@@ -17,6 +17,7 @@ GitHub wiki; links into the code (`../…`) would then need to become full GitHu
 
 - [README](../apps/rivet-shell/README.md): running it, starting it with your session, what it needs
 - [Plugins](../apps/rivet-shell/PLUGINS.md): the plugin API
+- [Qt apps](qt-apps.md): how Qt apps get the desktop's colors through qt6ct, and what Ladybird follows
 
 ## Rivet Files
 
