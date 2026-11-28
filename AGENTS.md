@@ -100,7 +100,8 @@ the crate. A piece that is still written as part of one app's window needs lifti
   colour files. Every app checks them every two seconds, so a new wallpaper recolours running
   apps with no restart, under Rivet Shell or any other desktop. Rivet Shell is one producer:
   it runs matugen on the wallpaper chosen. Changing a colour name means changing the reader
-  and the template together.
+  and the template together. Qt apps get the same palette through qt6ct and qt5ct
+  (`rivet-look::qt`; `docs/qt-apps.md` covers it and what Ladybird follows).
 - **Each app's own settings.** `key=value` lines, hand-editable, unknown keys skipped so a
   newer file still loads: `~/.config/rivet/settings` for Rivet Files (it is the `rivet`
   program), `~/.config/rivet-NAME/settings` for the rest. An app may read another's file only
