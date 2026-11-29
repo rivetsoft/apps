@@ -182,6 +182,86 @@ pub fn compress(sources: &[PathBuf], archive: &Path, format: Format, cancel: &At
     r
 }
 
+/// Whether `add` can put more into this archive: zip, 7z and a plain tar can take more in place.
+/// A compressed tar would have to be made again from the start, so it can't yet.
+pub fn can_add(archive: &Path) -> bool {
+    let name = archive.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    match archive_ext(&name) {
+        Some(".zip" | ".jar") => has("zip"),
+        Some(".7z") => seven_zip().is_some(),
+        Some(".tar") => has("tar"),
+        _ => false,
+    }
+}
+
+/// A name for `name` in the archive folder `folder` ("" at its top) that none of `existing`
+/// (paths in the archive) has: its own, else with a number after it, as [`free_name`] does.
+pub fn free_name_in(existing: &[String], folder: &str, name: &str, dir: bool) -> String {
+    let at = |n: &str| if folder.is_empty() { n.to_string() } else { format!("{folder}/{n}") };
+    let taken = |n: &str| existing.iter().any(|e| *e == at(n));
+    if !taken(name) {
+        return name.to_string();
+    }
+    let (stem, ext) = match archive_ext(name) {
+        Some(e) => name.split_at(name.len() - e.len()),
+        None if dir => (name, ""),
+        None => name.rfind('.').filter(|i| *i > 0).map_or((name, ""), |i| name.split_at(i)),
+    };
+    (2..).map(|i| format!("{stem} {i}{ext}")).find(|n| !taken(n)).unwrap_or_else(|| name.to_string())
+}
+
+/// Put `sources` into `archive`, inside its folder `folder` ("" for its top). `existing` is
+/// what the archive holds now (from [`list`]): nothing in it is written over, and a name that
+/// is taken gets a number after it. Returns the paths added, as they are in the archive.
+pub fn add(archive: &Path, sources: &[PathBuf], folder: &str, existing: &[String], cancel: &AtomicBool) -> Result<Vec<String>, String> {
+    if !can_add(archive) {
+        return Err("Rivet can't add to this kind of archive yet".into());
+    }
+    let archive = std::path::absolute(archive).map_err(|e| e.to_string())?;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    // A folder laid out as the archive will be, of links to the sources: each tool follows
+    // them, so what is stored is the files themselves, at the right place and name.
+    let stage = std::env::temp_dir().join(format!(".rivet-add-{}-{nanos}", std::process::id()));
+    let result = (|| {
+        let inner = stage.join(folder);
+        std::fs::create_dir_all(&inner).map_err(|e| e.to_string())?;
+        let mut taken = existing.to_vec();
+        let mut added = Vec::new();
+        for src in sources {
+            let src = std::path::absolute(src).map_err(|e| e.to_string())?;
+            let name = src.file_name().map(|n| n.to_string_lossy().to_string()).ok_or("Nothing to add")?;
+            let name = free_name_in(&taken, folder, &name, src.is_dir());
+            std::os::unix::fs::symlink(&src, inner.join(&name)).map_err(|e| e.to_string())?;
+            let path = if folder.is_empty() { name } else { format!("{folder}/{name}") };
+            taken.push(path.clone());
+            added.push(path);
+        }
+        let lower = archive.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let mut cmd = match archive_ext(&lower) {
+            Some(".7z") => {
+                let mut c = Command::new(seven_zip().ok_or("7-Zip is not installed")?);
+                c.args(["a", "-bd", "-y"]);
+                c
+            }
+            Some(".tar") => {
+                let mut c = Command::new("tar");
+                c.args(["-rhf"]);
+                c
+            }
+            _ => {
+                let mut c = Command::new("zip");
+                c.args(["-r", "-q"]);
+                c
+            }
+        };
+        cmd.arg(&archive).arg("--").args(&added).current_dir(&stage);
+        run(cmd, cancel)?;
+        Ok(added)
+    })();
+    let _ = std::fs::remove_dir_all(&stage);
+    result
+}
+
 /// Unpack `archive` into `into`. Like most file managers: an archive with a single
 /// top-level item puts just that item there; anything else gets its own folder
 /// named after the archive. Returns what was made. `free` gives a name that isn't taken, in a
@@ -327,6 +407,38 @@ mod tests {
             assert_eq!(std::fs::read_to_string(x.join("Both/b.txt")).unwrap(), "world", "{f:?}");
             // No temporary folders left behind.
             assert!(std::fs::read_dir(&x).unwrap().flatten().all(|d| !d.file_name().to_string_lossy().starts_with(".rivet-extract")));
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Adding to a zip, a 7z and a plain tar, inside a folder, with a name that is taken.
+    #[test]
+    fn adding() {
+        let go = AtomicBool::new(false);
+        let base = std::env::temp_dir().join(format!("rivet-archive-add-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("src/Folder")).unwrap();
+        std::fs::create_dir_all(base.join("more/Extra")).unwrap();
+        std::fs::write(base.join("src/Folder/a.txt"), "hello").unwrap();
+        std::fs::write(base.join("more/a.txt"), "second").unwrap();
+        std::fs::write(base.join("more/Extra/c.txt"), "deep").unwrap();
+        assert!(!can_add(Path::new("/x/y.tar.gz")));
+        for ext in [".zip", ".7z", ".tar"] {
+            let arc = base.join(format!("Folder{ext}"));
+            if !can_add(&arc) {
+                continue;
+            }
+            match ext {
+                ".zip" => compress(&[base.join("src/Folder")], &arc, Format::Zip, &go).unwrap(),
+                ".7z" => compress(&[base.join("src/Folder")], &arc, Format::SevenZ, &go).unwrap(),
+                _ => run({ let mut c = Command::new("tar"); c.args(["-cf"]).arg(&arc).arg("Folder").current_dir(base.join("src")); c }, &go).unwrap(),
+            }
+            let existing: Vec<String> = list(&arc, &go).unwrap().into_iter().map(|e| e.path).collect();
+            let added = add(&arc, &[base.join("more/a.txt"), base.join("more/Extra")], "Folder", &existing, &go).unwrap_or_else(|e| panic!("{ext}: {e}"));
+            assert_eq!(added, ["Folder/a 2.txt", "Folder/Extra"], "{ext}");
+            let l = list(&arc, &go).unwrap();
+            let size = |p: &str| l.iter().find(|e| e.path == p).map(|e| e.size).unwrap_or_else(|| panic!("{ext}: no {p} in {l:?}"));
+            assert_eq!((size("Folder/a.txt"), size("Folder/a 2.txt"), size("Folder/Extra/c.txt")), (5, 6, 4), "{ext}");
         }
         let _ = std::fs::remove_dir_all(&base);
     }

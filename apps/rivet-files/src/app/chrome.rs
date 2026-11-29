@@ -4,7 +4,7 @@ use eframe::egui::{self, Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, St
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use super::{r_md, r_sm, accent_color, paint_tex, Action, Dialog, DragFiles, RivetApp};
+use super::{r_md, accent_color, paint_tex, Action, Dialog, DragFiles, RivetApp};
 use crate::fsops;
 use crate::model::{self, Location};
 use crate::places;
@@ -14,7 +14,7 @@ use crate::settings::{SortKey, ToolItem, ViewMode};
 /// Extra side padding for the top-level menu bar items.
 const MENU_EXTRA_PAD: f32 = 3.0;
 /// Left/right padding of the toolbar, shared by the status bar so the two line up.
-pub(super) const TOOLBAR_SIDE_PAD: i8 = 12;
+pub(super) const TOOLBAR_SIDE_PAD: i8 = rivet_look::toolbar::SIDE_PAD;
 
 impl RivetApp {
     pub(super) fn window_resize_edges(&mut self, ctx: &egui::Context) {
@@ -451,34 +451,15 @@ impl RivetApp {
     pub(super) fn tool_button_resp(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, icons: &[&str], fallback: &str, tip: &str, enabled: bool, selected: bool) -> egui::Response {
         let tex = self.icon(ctx, icons, 16.0);
         let flat = self.toolbar_drawing || self.flat_buttons;
-        // Active buttons get the same look as a selected file; the icon keeps the normal text colour.
-        let fg = if selected && !flat { ui.visuals().selection.stroke.color } else if selected { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
-        let btn = match tex {
-            Some(t) => egui::Button::image(egui::Image::from_texture(&t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg)),
-            None => egui::Button::new(fallback),
-        };
-        let size = if self.toolbar_drawing { Vec2::new(34.0, 32.0) } else { Vec2::new(30.0, 28.0) };
-        // Reserve a slot underneath the button for the selected tile.
-        let under = ui.painter().add(egui::Shape::Noop);
-        let btn = btn.selected(selected && !flat).min_size(size).frame_when_inactive(!flat || (selected && !flat));
-        let resp = ui.add_enabled(enabled, btn);
-        if selected && flat {
-            let v = ui.visuals();
-            let (fill, stroke) = super::selected_tile(v, v.panel_fill);
-            let r = resp.rect;
-            ui.painter().set(under, egui::Shape::Vec(vec![
-                egui::Shape::rect_filled(r, r_sm(), fill),
-                egui::Shape::rect_stroke(r, r_sm(), stroke, StrokeKind::Inside),
-            ]));
-        }
-        resp.on_hover_text(tip)
+        let size = if self.toolbar_drawing { rivet_look::toolbar::BUTTON } else { rivet_look::toolbar::SMALL_BUTTON };
+        rivet_look::toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, selected, flat, size)
     }
 
     /// Draw one configurable toolbar item.
     fn toolbar_item(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, item: ToolItem) {
         use ToolItem::*;
         if item == Separator {
-            ui.add_space(7.0);
+            ui.add_space(rivet_look::toolbar::GROUP_GAP);
             return;
         }
         if item == Menu {
@@ -581,10 +562,8 @@ impl RivetApp {
 
     /// With the menu bar hidden, its menus live behind this hamburger button.
     fn hamburger_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let fg = ui.visuals().text_color();
-        let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false);
         self.roomy_menus = true;
-        let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
+        rivet_look::toolbar::menu_button(ui, "Menu — Ctrl+M shows the menu bar again", |ui| {
             self.roomy_menu(ui);
             if self.s.zen {
                 if ui.add(egui::Button::new("Leave Zen Mode").shortcut_text("F12")).clicked() {
@@ -597,20 +576,14 @@ impl RivetApp {
             ui.separator();
             self.menus(ui, ctx);
         });
-        // Drawn as three bars so it looks the same in every icon theme.
-        let c = r.0.rect.center();
-        for dy in [-4.5f32, 0.0, 4.5] {
-            ui.painter().line_segment([c + Vec2::new(-6.5, dy), c + Vec2::new(6.5, dy)], Stroke::new(1.8, fg));
-        }
         self.roomy_menus = false;
-        r.0.on_hover_text("Menu — Ctrl+M shows the menu bar again");
     }
 
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let fill = ctx.global_style().visuals.panel_fill;
         let panel = if self.s.toolbar_bottom { egui::Panel::bottom("toolbar") } else { egui::Panel::top("toolbar") };
         panel.show_separator_line(false)
-            .frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(TOOLBAR_SIDE_PAD, 9)))
+            .frame(rivet_look::toolbar::frame(fill))
             .show(ui, |ui| self.toolbar_contents(ui, ctx));
     }
 
@@ -636,7 +609,7 @@ impl RivetApp {
             }
         });
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.0;
+            ui.spacing_mut().item_spacing.x = rivet_look::toolbar::SPACING;
             for item in &left {
                 self.toolbar_item(ui, ctx, *item);
             }
@@ -645,15 +618,11 @@ impl RivetApp {
             let width = |t: &ToolItem| if *t == ToolItem::Menu && menubar { 0.0 } else { t.width() };
             let right_w: f32 = right.iter().map(width).sum::<f32>() + 14.0;
             let path_w = (ui.available_width() - right_w).max(80.0);
-            // The location bar sits on its own raised surface.
+            // The location bar sits on its own raised surface; terminal mode makes it a plain box.
             let v = ui.visuals();
-            let elevated = crate::palette::mix(v.window_fill, v.text_color(), 0.04);
-            let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) };
-            // Terminal mode: a plain box instead of a raised bar.
-            let (elevated, shadow, stroke) = if self.s.terminal { (v.extreme_bg_color, egui::Shadow::NONE, super::tui_line(v)) } else { (elevated, shadow, Stroke::NONE) };
+            let surface = rivet_look::toolbar::location_frame(v, self.s.terminal.then(|| super::tui_line(v)));
             ui.allocate_ui_with_layout(Vec2::new(path_w, 32.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                egui::Frame::NONE.fill(elevated).shadow(shadow).stroke(stroke).corner_radius(r_md()).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
-                    // Even padding all round; pills inside use r_md() − 4 = r_sm(), so corners nest.
+                surface.show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.set_min_height(24.0);
                     if self.search_open {
@@ -900,13 +869,7 @@ impl RivetApp {
                     for (i, (label, target, icon)) in crumbs.into_iter().enumerate() {
                         let tex = if icon.is_empty() { None } else { self.icon(ctx, &[&format!("{icon}-symbolic"), icon], 16.0) };
                         let sel = i == last;
-                        let fg = if sel { ui.visuals().selection.stroke.color } else { ui.visuals().text_color() };
-                        let text = if sel { egui::RichText::new(&label).strong().color(fg) } else { egui::RichText::new(&label) };
-                        let btn = match tex {
-                            Some(t) => egui::Button::image_and_text(egui::Image::from_texture(&t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg), text),
-                            None => egui::Button::new(text),
-                        };
-                        let resp = ui.add(btn.selected(sel).frame_when_inactive(sel).min_size(Vec2::new(0.0, 24.0)));
+                        let resp = rivet_look::toolbar::crumb(ui, tex.as_ref(), &label, sel);
                         // Folders are links: a pointing hand over them (the bar around them shows a text cursor).
                         if resp.hovered() && target.is_some() {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

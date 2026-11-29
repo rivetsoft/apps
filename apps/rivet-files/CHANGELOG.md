@@ -8,6 +8,7 @@
   With higher contrast or less motion asked for in the desktop's settings, edges and secondary
   text get stronger and animations stop. A screen reader says each file as the
   arrows reach it, and reads the sidebar's places, the folder tree, Preferences and the filters.
+  Each toolbar button is read by the name in its tooltip.
 - **Zoom in Preview**: the wheel or a pinch zooms a picture, a double-click goes between fitting
   and 100%, and a zoomed picture can be dragged around.
 - **Open in Rivet Long Shot**: with Rivet Long Shot installed, a picture's right-click menu opens it there.
