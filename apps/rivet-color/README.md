@@ -15,7 +15,8 @@ go with it, and keep colors in palettes.
 - **History** of the colors picked and copied, and **palettes**. Right-click any swatch to
   copy it, add it to a palette or remove it.
 
-> **Early alpha.** Rivet Color is young: things may still change or break.
+> **Alpha.** Rivet Color is young: things may still change or break, and its releases are
+> pre-releases ([every version](https://rivetsoft.github.io/releases/?app=color)).
 
 ## Install
 

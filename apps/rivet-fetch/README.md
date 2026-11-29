@@ -1,7 +1,7 @@
 # rivetfetch
 
-Shows this computer at a glance in the terminal, beside Rivet the mascot. **Just started**: not
-released yet; build it from source.
+Shows this computer at a glance in the terminal, beside Rivet the mascot. **Alpha**: its
+releases are pre-releases ([every version](https://rivetsoft.github.io/releases/?app=fetch)).
 
 Rivet is drawn from his pixel art (`docs/mascot/pixel/rivet-pixel.png`), two pixels to a
 character cell, so he looks the same as on the website. It needs a terminal with colour; plain

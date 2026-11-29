@@ -4,8 +4,9 @@
 
 Part of [Rivet Apps](../../README.md).
 
-> **Early alpha.** Rivet FTP is young: things may still change or break. Try it on servers and
-> files you have backups of. **SFTP works; FTP and FTPS aren't built yet.**
+> **Alpha.** Rivet FTP is young: things may still change or break, and its releases are
+> pre-releases ([every version](https://rivetsoft.github.io/releases/?app=ftp)). Try it on servers and files you have backups of.
+> **SFTP works; FTP and FTPS aren't built yet.**
 
 A dual-pane file-transfer app built on Rivet's core: this computer on one side, the server on
 the other, and a transfer queue underneath. See the [plan and keys](../../docs/rivet-ftp.md).
