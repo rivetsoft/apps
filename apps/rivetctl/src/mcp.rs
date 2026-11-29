@@ -20,7 +20,7 @@ use crate::apps::{self, Done, World};
 /// The protocol versions this speaks, newest first.
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Tools for the Rivet apps on this computer (a file manager, editor, terminal, notes and more, from github.com/rivetsoft/apps). Use list_apps or app_status to see what is installed and what each channel offers. install_app, update_apps and remove_app change the computer: call them first without confirm to see what they would do, tell the person, and call again with confirm set to true only once they agree. Apps are installed for this user alone, in ~/.local/bin.";
+const INSTRUCTIONS: &str = "Tools for the Rivet apps on this computer (a file manager, editor, terminal, notes and more, from github.com/rivetsoft/apps). Use list_apps or app_status to see what is installed and what each channel offers. install_app, update_apps and remove_app change the computer: call them first without confirm to see what they would do, tell the person, and call again with confirm set to true only once they agree. Apps are installed for this user alone, in ~/.local/bin. Softcore, the compositor, also goes on the login screen, which shows the person a password window; if they decline, install_app again tries again.";
 
 fn tools() -> Value {
     let app = json!({ "type": "string", "description": "The app: files, notes, edit, terminal, ftp, fetch… (list_apps has every id)" });
@@ -44,7 +44,7 @@ fn tools() -> Value {
         {
             "name": "install_app",
             "title": "Install an app",
-            "description": "Install a Rivet app from its release, or update it if it is installed. With channel, the app follows that channel from now on. Needs confirm: true to change anything.",
+            "description": "Install a Rivet app from its release, or update it if it is installed. With channel, the app follows that channel from now on. Installing Softcore also adds it to the login screen, which asks the person for their password. Needs confirm: true to change anything.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -68,7 +68,7 @@ fn tools() -> Value {
         {
             "name": "remove_app",
             "title": "Remove an app",
-            "description": "Remove a Rivet app this computer's user installed: its program, launcher entry and icons. Its settings and documents stay. Needs confirm: true to change anything.",
+            "description": "Remove a Rivet app this computer's user installed: its program, launcher entry and icons. Its settings and documents stay. Removing Softcore also takes it off the login screen, which asks the person for their password. Needs confirm: true to change anything.",
             "inputSchema": { "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "required": ["app"], "additionalProperties": false },
             "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false },
         },
@@ -214,8 +214,13 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                             .as_str()
                             .map(|v| format!(" over {v}"))
                             .unwrap_or_default();
+                        let login = if p["app"] == "softcore" {
+                            ", and add it to the login screen if it isn't there (a password window asks the person first)"
+                        } else {
+                            ""
+                        };
                         format!(
-                            "{}: would install {to}{from} from the {} channel",
+                            "{}: would install {to}{from} from the {} channel{login}",
                             p["title"].as_str().unwrap_or(""),
                             p["channel"].as_str().unwrap_or("")
                         )
@@ -281,12 +286,21 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                 Err(e) => return Ok(refused(e)),
             };
             if !confirm {
+                let login = if r.session.is_some_and(|s| s.ours()) {
+                    ", and take it off the login screen (a password window asks the person first)"
+                } else {
+                    ""
+                };
                 let what = match &r.installed {
                     Some(i) if i.ours => format!(
-                        "Nothing changed yet. remove_app would remove {} {} ({}), its launcher entry and icons; its settings and documents stay. Call remove_app again with confirm set to true to go ahead.",
+                        "Nothing changed yet. remove_app would remove {} {} ({}), its launcher entry and icons{login}; its settings and documents stay. Call remove_app again with confirm set to true to go ahead.",
                         r.entry.title,
                         apps::short(i.version.as_ref()),
                         i.path.display()
+                    ),
+                    None if !login.is_empty() => format!(
+                        "Nothing changed yet. {} is already removed, but the login screen still lists it: remove_app would take it off (a password window asks the person first). Call remove_app again with confirm set to true to go ahead.",
+                        r.entry.title
                     ),
                     Some(i) => {
                         return Ok(refused(format!(

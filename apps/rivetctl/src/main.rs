@@ -42,7 +42,9 @@ Options:
   --held     Include the apps held back from release
 
 Apps go in ~/.local/bin and your app launcher, for you alone, from
-https://github.com/rivetsoft/apps/releases. Rivet Welcome sees everything rivetctl does.";
+https://github.com/rivetsoft/apps/releases. Softcore, the compositor, comes from
+https://github.com/rivetsoft/softcore/releases, and installing it also adds it to the login
+screen, which sudo asks your password for. Rivet Welcome sees everything rivetctl does.";
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("rivetctl: {msg}");
@@ -58,7 +60,10 @@ fn stderr_is_terminal() -> bool {
 fn progress(title: &str) -> impl Fn(Stage) + '_ {
     let live = stderr_is_terminal();
     move |s: Stage| {
-        if live && !s.finished() {
+        if live && s == Stage::Listing {
+            // On a line of its own: sudo asks for the password right after it.
+            eprintln!("\r\x1b[K{title}: {}", s.label());
+        } else if live && !s.finished() {
             eprint!("\r\x1b[K{title}: {}", s.label());
         }
     }
@@ -154,10 +159,13 @@ fn cli_list(o: &Opts) -> ExitCode {
             None => "-".into(),
         };
         let [s, a, e] = w.offered(&r.entry);
-        let mark = match r.update() {
+        let mut mark = match r.update() {
             Some((_, v)) => format!("  update: {}", v.short()),
             None => String::new(),
         };
+        if r.installed.is_some() && r.session.is_some_and(|s| !s.shown()) {
+            mark.push_str("  not on the login screen yet");
+        }
         let channel = if r.own_channel {
             format!("{} (its own)", r.channel.name())
         } else {
@@ -230,6 +238,12 @@ fn cli_install(o: &Opts, update_only: bool) -> ExitCode {
             }
             Ok(Done::Already(v)) if !o.json => {
                 println!("{} {} is already installed.", r.entry.title, v.label())
+            }
+            Err(e) if !o.json && e.contains("won't show at login") => {
+                eprintln!(
+                    "rivetctl: {e}. rivetctl install {} tries again.",
+                    r.entry.id
+                )
             }
             Err(e) if !o.json => eprintln!("{}: {e}", r.entry.title),
             _ => {}

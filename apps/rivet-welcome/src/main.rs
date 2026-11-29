@@ -6,7 +6,7 @@ mod settings;
 mod tray;
 
 // The engine, shared with rivetctl.
-use rivet_install::{catalog, install, local, releases, state};
+use rivet_install::{catalog, install, local, releases, session, state};
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -206,10 +206,16 @@ fn cli_install(names: &[String]) -> ExitCode {
             && r.installed.as_ref().and_then(|i| i.version.as_ref()) == Some(v)
         {
             println!("{} {} is already installed.", r.entry.title, v.label());
+            if let Err(e) = install::list_on_login(&r.entry, &|_| {}) {
+                eprintln!("{e}");
+                failed = true;
+            }
             continue;
         }
         println!("Installing {} {}…", r.entry.title, v.label());
-        match install::run(&r.entry, rel, &|_| {}) {
+        match install::run(&r.entry, rel, &|_| {})
+            .and_then(|v| install::list_on_login(&r.entry, &|_| {}).map(|()| v))
+        {
             Ok(v) => println!("Installed {} {}.", r.entry.title, v.label()),
             Err(e) => {
                 eprintln!("{}: {e}", r.entry.title);
