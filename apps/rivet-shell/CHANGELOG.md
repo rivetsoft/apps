@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Modern or Retro**: Settings → Appearance → Style picks the desktop's style for the shell and
+  every Rivet app. Retro gives panels, the dock, the launcher, quick settings and widgets ink
+  outlines and hard shadows, and puts the names of Settings' sections on tags. Running apps change
+  straight away, and each app can keep a style of its own in its Preferences.
 - **A new lock screen**: it looks like Rivet's apps now, with the time large in the corner and
   your picture, name and password field on one card, or everything in a panel down the right
   with the Sidebar layout. With the Retro style it has three layouts of its own, in the

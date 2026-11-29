@@ -133,6 +133,9 @@ impl Entry<'_> {
 pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: bool, m: &mut Model, kit: &mut Kit) {
     // A steady cursor: a blinking one redraws the whole launcher twice a second.
     ui.visuals_mut().text_cursor.blink = false;
+    // The launcher's size counts on the search field's height (see `size`), so it stays the
+    // same whatever the theme's control height is (Retro's controls are taller).
+    ui.spacing_mut().interact_size.y = 24.0;
     let v = ui.visuals().clone();
     let id = egui::Id::unique("launcher-search");
     // A command's word, typed in full (or with a space after it), is locked in: it becomes a

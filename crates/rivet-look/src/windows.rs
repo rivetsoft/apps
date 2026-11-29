@@ -78,14 +78,7 @@ pub fn show<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Re
             let tint = if t.name().contains("symbolic") { fg } else { Color32::WHITE };
             paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(hrect.left() + 20.0, hrect.center().y), Vec2::splat(16.0)), tint);
         }
-        if crate::style::retro(ui.ctx()) {
-            // Retro: the title on a tag in the accent, and a rule under the title bar.
-            let accent = crate::style::drawn(ui.ctx()).accent;
-            crate::ink::tag(ui.painter(), hrect.center(), &chrome.title, crate::ink::mono(13.0 * crate::fonts::scale()), accent, -1.0);
-            ui.painter().hline(hrect.x_range(), hrect.bottom() - 0.5, v.window_stroke);
-        } else {
-            ui.painter().text(hrect.center(), Align2::CENTER_CENTER, &chrome.title, crate::fonts::ui_font(13.5), v.strong_text_color());
-        }
+        ui.painter().text(hrect.center(), Align2::CENTER_CENTER, &chrome.title, crate::fonts::ui_font(13.5), v.strong_text_color());
         // Pop-up windows only get a close button (no roll-up or maximize).
         let buttons: [(&Option<egui::TextureHandle>, u8); 1] = [(&chrome.close, 2)];
         let mut x = hrect.right() - 8.0;

@@ -156,6 +156,9 @@ impl FtpApp {
                             match page_now {
                                 Page::Appearance => {
                                     let pal = self.palette.clone();
+                                    section(ui, "Style", &mut |ui| {
+                                        rivet_look::style::choice(ui, &mut self.s.style);
+                                    });
                                     section(ui, "Desktop colors", &mut |ui| {
                                         ui.checkbox(&mut self.s.follow_desktop_colors, "Follow desktop colors");
                                         ui.add_space(6.0);

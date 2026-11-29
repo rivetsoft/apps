@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Modern or Retro**: Cinema follows the desktop's style, chosen in Rivet Shell's settings, and
+  Preferences → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
+  website.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.

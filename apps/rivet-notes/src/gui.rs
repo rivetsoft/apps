@@ -1135,6 +1135,7 @@ impl eframe::App for NotesApp {
         let c = self.choice();
         // Fonts first, so the look doesn't load the default interface font as well.
         self.look.set_fonts(&ctx, &self.s.ui_font, &self.s.editor_font, &self.s.mono_font);
+        self.look.set_style(self.s.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
         // Rivet's icon kit, in the theme's colors (they change with it).
         let kit = self.s.builtin_icons.then(|| {

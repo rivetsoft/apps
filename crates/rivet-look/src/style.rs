@@ -133,6 +133,22 @@ pub fn set_desktop(style: Style) -> std::io::Result<()> {
     std::fs::rename(&tmp, &p)
 }
 
+/// The style choice in an app's Preferences, the same in every app: Follow the Desktop, Modern
+/// or Retro, with a line saying where the desktop's choice is made. True when it changed.
+pub fn choice(ui: &mut egui::Ui, value: &mut Option<Style>) -> bool {
+    let before = *value;
+    ui.horizontal(|ui| {
+        ui.selectable_value(value, None, "Follow the Desktop");
+        for s in Style::ALL {
+            ui.selectable_value(value, Some(s), s.label());
+        }
+    });
+    ui.add_space(4.0);
+    let weak = ui.visuals().weak_text_color();
+    ui.add(egui::Label::new(egui::RichText::new("The desktop's style is chosen on the Appearance page of Rivet Shell's settings.").small().color(weak)).wrap());
+    *value != before
+}
+
 /// What a window was last themed with (see `theme::apply`): its style and the three colors
 /// Retro uses boldly.
 #[derive(Clone, Copy, Debug, PartialEq)]
