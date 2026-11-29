@@ -188,6 +188,7 @@ impl EditApp {
                         }
                     }
                 }
+                ev @ (lsp::Event::Edit { .. } | lsp::Event::Formatted { .. } | lsp::Event::Actions { .. } | lsp::Event::ServerEdit { .. } | lsp::Event::Refused { .. }) => self.lsp_change_answer(ev),
                 lsp::Event::Places { seq, places } => self.nav_places(seq, places),
                 lsp::Event::Hover { seq, text } => self.hover_answer(seq, text),
             }
@@ -216,7 +217,7 @@ impl EditApp {
     pub(crate) fn lsp_waiting(&self) -> bool {
         let Some(t) = self.tabs.get(self.active) else { return false };
         let (Some(path), Some(lang)) = (t.path.clone(), t.lang_now()) else { return false };
-        self.lsp.busy(lang, &self.lsp_root(&path)) || self.complete.as_ref().is_some_and(Complete::pending) || self.sig.as_ref().is_some_and(|s| s.help.is_none())
+        self.lsp.busy(lang, &self.lsp_root(&path)) || self.complete.as_ref().is_some_and(Complete::pending) || self.sig.as_ref().is_some_and(|s| s.help.is_none()) || self.lsp_job.is_some()
     }
 
     /// The open file's problems as character ranges.
