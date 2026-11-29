@@ -425,11 +425,10 @@ impl EditApp {
     }
 
     /// The box over the word.
-    pub(crate) fn hover_box(&self, ctx: &egui::Context, code_font: &egui::FontId) {
+    pub(crate) fn hover_box(&self, ctx: &egui::Context, code_font: &egui::FontId, colors: &rivet_look::highlight::Colors) {
         let Some(h) = &self.nav.hover else { return };
         let Some(text) = &h.text else { return };
-        let v = ctx.global_style().visuals.clone();
-        let lines: Vec<&str> = text.lines().take(24).collect();
+        let font = egui::FontId::monospace((code_font.size - 1.0).max(10.0));
         egui::Area::new(egui::Id::unique("edit-hover"))
             .order(egui::Order::Tooltip)
             .fixed_pos(h.at + Vec2::new(-6.0, -6.0))
@@ -439,25 +438,7 @@ impl EditApp {
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
                     ui.set_max_width(560.0);
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    // The signature (before the first blank line) in the code font, the rest as text.
-                    let mut in_code = true;
-                    for l in lines {
-                        if l.trim().is_empty() {
-                            if in_code {
-                                ui.add_space(4.0);
-                                ui.separator();
-                            }
-                            in_code = false;
-                            ui.add_space(2.0);
-                            continue;
-                        }
-                        if in_code {
-                            ui.add(egui::Label::new(egui::RichText::new(l).font(egui::FontId::monospace((code_font.size - 1.0).max(10.0))).color(v.strong_text_color())).wrap());
-                        } else {
-                            ui.add(egui::Label::new(egui::RichText::new(l.trim_start_matches('#').trim()).color(v.text_color())).wrap());
-                        }
-                    }
+                    super::markdown::show(ui, text, &font, colors, 14);
                 });
             });
     }

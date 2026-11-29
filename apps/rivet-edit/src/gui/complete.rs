@@ -2,10 +2,12 @@
 //! server's errors and warnings: wavy lines under them, the message under the pointer, a count in
 //! the status bar.
 
+use std::time::Instant;
+
 use eframe::egui::{self, Align2, Color32, Key, Modifiers, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{r_md, r_sm, r_xs, status};
 use rivet_look::fonts;
+use rivet_look::theme::{r_md, r_sm, r_xs, status};
 
 use super::*;
 use crate::lsp::{self, Item};
@@ -15,20 +17,46 @@ use crate::syntax::{Lang, Pick};
 pub(crate) struct Complete {
     /// Where the word being completed starts (a character index).
     anchor: usize,
+    /// The server's suggestions first, then the file's words that aren't among them.
     items: Vec<Item>,
+    /// How many of `items` are the server's.
+    server_n: usize,
+    /// What was typed (lowercase) when the file's words were gathered.
+    words_for: Option<String>,
     /// Indices into `items` that match what's typed, best first.
     shown: Vec<usize>,
     pub sel: usize,
-    /// The request the server's answer will carry.
-    seq: u64,
-    /// The server hasn't answered yet.
-    waiting: bool,
+    /// The questions to the server (None when there's no server).
+    ask: Option<lsp::Asking>,
+    /// Why the list opened (a trigger character, or a name typed).
+    first: lsp::Trigger,
     /// What was typed when `shown` was made (a change puts the choice back at the top).
     prefix: String,
-    /// Under the cursor, on screen.
-    at: Pos2,
+    /// The cursor's line on screen.
+    at: Rect,
     /// The server counts in UTF-8 bytes (else UTF-16).
     utf8: bool,
+    /// The selected suggestion's documentation asked for: (request, index into `items`).
+    resolving: Option<(u64, usize)>,
+}
+
+/// Help for the call being typed, above the cursor's line.
+pub(crate) struct SigHelp {
+    seq: u64,
+    help: Option<lsp::Signature>,
+    /// The cursor when it was asked for, and its line.
+    cur: usize,
+    line: usize,
+    at: Rect,
+}
+
+/// A snippet put in by a suggestion: its tab stops as character ranges in the text, the one the
+/// cursor is in, and the text's length when last seen (to follow typing in a stop).
+pub(crate) struct Snippet {
+    stops: Vec<(usize, usize)>,
+    current: usize,
+    len: usize,
+    tab: usize,
 }
 
 /// The server's state for the status bar: (words, tooltip, trouble).
@@ -77,6 +105,42 @@ fn at(text: &str, starts: &[(usize, usize)], (line, col): (u32, u32), utf8: bool
     ci + n
 }
 
+impl Complete {
+    /// Put the server's new suggestions in place of its old ones, keeping the file's words that
+    /// aren't among them.
+    fn set_server(&mut self, items: Vec<Item>) {
+        let words = self.items.split_off(self.server_n);
+        self.server_n = items.len();
+        self.items = items;
+        self.add_words(words);
+        self.resolving = None;
+        self.prefix = "\u{0}".into();
+    }
+
+    fn add_words(&mut self, words: Vec<Item>) {
+        let known: HashSet<String> = self.items[..self.server_n].iter().flat_map(|i| [i.label.clone(), i.filter.clone()]).collect();
+        self.items.extend(words.into_iter().filter(|w| !known.contains(&w.label)));
+    }
+
+    /// Gather the file's words for what's typed, once it's two letters or more (and again only
+    /// when what's typed no longer starts with what they were gathered for).
+    fn refresh_words(&mut self, text: &str, prefix: &str, cur: usize) {
+        let lower = prefix.to_lowercase();
+        if prefix.chars().count() < 2 || self.words_for.as_ref().is_some_and(|w| lower.starts_with(w.as_str())) {
+            return;
+        }
+        self.items.truncate(self.server_n);
+        self.add_words(lsp::word_items(text, prefix, cur));
+        self.words_for = Some(lower);
+        self.prefix = "\u{0}".into();
+    }
+
+    /// Nothing to show yet, but the server may still send something.
+    fn pending(&self) -> bool {
+        self.ask.as_ref().is_some_and(|a| a.pending(Instant::now()))
+    }
+}
+
 impl EditApp {
     /// The folder a file's server works in: the workspace when the file's in it.
     pub(crate) fn lsp_root(&self, p: &Path) -> PathBuf {
@@ -89,16 +153,38 @@ impl EditApp {
     /// Each frame: take in what the servers said, keep the open file's server up to date, and
     /// note its state for the status bar.
     pub(crate) fn lsp_tick(&mut self) {
+        let busy = self.tabs.get(self.active).and_then(|t| Some((t.path.clone()?, t.lang_now()?))).is_some_and(|(p, l)| self.lsp.busy(l, &self.lsp_root(&p)));
         for ev in self.lsp.poll() {
             match ev {
-                lsp::Event::Completion { seq, items } => {
+                lsp::Event::Completion { seq, items, incomplete, failed } => {
                     if let Some(c) = self.complete.as_mut()
-                        && c.seq == seq
+                        && c.ask.as_mut().is_some_and(|a| a.answered(seq, items.is_empty(), incomplete, failed, busy, Instant::now()))
+                        && !failed
                     {
-                        c.waiting = false;
-                        if !items.is_empty() {
-                            c.items = items;
-                            c.prefix = "\u{0}".into();
+                        c.set_server(items);
+                    }
+                }
+                lsp::Event::Resolved { seq, doc, detail } => {
+                    if let Some(c) = self.complete.as_mut()
+                        && let Some((s, i)) = c.resolving
+                        && s == seq
+                        && let Some(it) = c.items.get_mut(i)
+                    {
+                        it.doc = doc;
+                        if it.detail.is_empty() {
+                            it.detail = detail.lines().next().unwrap_or("").to_string();
+                        }
+                    }
+                }
+                lsp::Event::Signature { seq, help } => {
+                    if self.sig.as_ref().is_some_and(|s| s.seq == seq) {
+                        match help {
+                            Some(h) => {
+                                if let Some(s) = self.sig.as_mut() {
+                                    s.help = Some(h);
+                                }
+                            }
+                            None => self.sig = None,
                         }
                     }
                 }
@@ -119,9 +205,18 @@ impl EditApp {
         self.lsp_status = Some(match self.lsp.touch(lsp::Doc { path: &path, root: &root, lang, text: &t.text, generation: t.text.generation() }) {
             lsp::State::Ready(p) => (p.to_string(), format!("{p} gives the suggestions and errors"), false),
             lsp::State::Starting(p) => (format!("{p}…"), format!("{p} is starting"), false),
+            lsp::State::Working(p, what) => (format!("{p}…"), format!("{p}: {what}"), false),
             lsp::State::Failed(why) => ("No language server".into(), format!("{why}. Suggestions come from the file's own words."), true),
             lsp::State::None(l) => ("No language server".into(), format!("For suggestions and errors in {}, install {}. Until then, suggestions come from the file's own words.", l.name(), lsp::install_hint(l)), true),
         });
+    }
+
+    /// For screenshots that wait for the language server (`RIVET_EDIT_LSP_WAIT`): whether the open
+    /// file's server is still starting or loading, or a question to it is still out.
+    pub(crate) fn lsp_waiting(&self) -> bool {
+        let Some(t) = self.tabs.get(self.active) else { return false };
+        let (Some(path), Some(lang)) = (t.path.clone(), t.lang_now()) else { return false };
+        self.lsp.busy(lang, &self.lsp_root(&path)) || self.complete.as_ref().is_some_and(Complete::pending) || self.sig.as_ref().is_some_and(|s| s.help.is_none())
     }
 
     /// The open file's problems as character ranges.
@@ -144,6 +239,7 @@ impl EditApp {
     pub(crate) fn complete_keys(&mut self, ctx: &egui::Context, id: egui::Id) -> bool {
         if !ctx.memory(|m| m.has_focus(id)) {
             self.complete = None;
+            self.sig = None;
             return false;
         }
         let ctrl_space = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Space));
@@ -153,17 +249,8 @@ impl EditApp {
             return ctrl_space;
         }
         let none = Modifiers::NONE;
-        let (up, down, pgup, pgdn, enter, tab, esc) = ctx.input_mut(|i| {
-            (
-                i.consume_key(none, Key::ArrowUp),
-                i.consume_key(none, Key::ArrowDown),
-                i.consume_key(none, Key::PageUp),
-                i.consume_key(none, Key::PageDown),
-                i.consume_key(none, Key::Enter),
-                i.consume_key(none, Key::Tab),
-                i.consume_key(none, Key::Escape),
-            )
-        });
+        let (up, down, pgup, pgdn, enter, tab, esc) =
+            ctx.input_mut(|i| (i.consume_key(none, Key::ArrowUp), i.consume_key(none, Key::ArrowDown), i.consume_key(none, Key::PageUp), i.consume_key(none, Key::PageDown), i.consume_key(none, Key::Enter), i.consume_key(none, Key::Tab), i.consume_key(none, Key::Escape)));
         if up {
             c.sel = (c.sel + n - 1) % n;
         }
@@ -185,7 +272,8 @@ impl EditApp {
         ctrl_space
     }
 
-    /// Put in the chosen suggestion, in place of the word typed so far.
+    /// Put in the chosen suggestion, in place of the word typed so far, with the changes that
+    /// come with it (an import); a snippet's first stop is selected.
     fn accept(&mut self, ctx: &egui::Context, id: egui::Id, k: usize) {
         let Some(c) = self.complete.take() else { return };
         let Some(item) = c.shown.get(k).and_then(|i| c.items.get(*i)).cloned() else { return };
@@ -194,17 +282,97 @@ impl EditApp {
         let Some(r) = st.cursor.char_range() else { return };
         let cur = r.primary.index.0;
         let start = item.range.map(|(s, _)| lsp::from_pos(&t.text, s.0, s.1, c.utf8)).filter(|s| *s <= cur && cur - *s <= 256).unwrap_or(c.anchor).min(cur);
-        let byte = |ch: usize| t.text.char_indices().nth(ch).map(|(i, _)| i).unwrap_or(t.text.len());
-        let (bs, be) = (byte(start), byte(cur));
-        t.text.replace_range(bs..be, &item.insert);
-        let to = start + item.insert.chars().count();
-        st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(to))));
+        let (insert, stops) = if item.snippet { lsp::snippet(&item.insert) } else { (item.insert.clone(), Vec::new()) };
+        // Every change as a character range, put in from the last back so the earlier ranges
+        // still hold; the others mustn't overlap the suggestion's own.
+        let mut edits: Vec<(usize, usize, String)> = item.extra.iter().map(|e| (lsp::from_pos(&t.text, e.start.0, e.start.1, c.utf8), lsp::from_pos(&t.text, e.end.0, e.end.1, c.utf8), e.text.clone())).filter(|(a, b, _)| *b <= start || *a >= cur).collect();
+        let shift: isize = edits.iter().filter(|(_, b, _)| *b <= start).map(|(a, b, s)| s.chars().count() as isize - (b - a) as isize).sum();
+        edits.push((start, cur, insert.clone()));
+        edits.sort_by_key(|e| std::cmp::Reverse(e.0));
+        t.text.edit(|s| {
+            for (a, b, with) in &edits {
+                let byte = |ch: usize| s.char_indices().nth(ch).map(|(i, _)| i).unwrap_or(s.len());
+                let (ba, bb) = (byte(*a), byte(*b));
+                s.replace_range(ba..bb, with);
+            }
+        });
+        let base = (start as isize + shift).max(0) as usize;
+        let end = base + insert.chars().count();
+        // The stops in order, $0 (or the end) last; a number used twice keeps its first place.
+        let mut seen = HashSet::new();
+        let mut order: Vec<(u32, usize, usize)> = stops.into_iter().filter(|(n, _, _)| seen.insert(*n)).collect();
+        order.sort_by_key(|(n, _, _)| if *n == 0 { u32::MAX } else { *n });
+        let mut ranges: Vec<(usize, usize)> = order.iter().map(|(_, a, b)| (base + a, base + b)).collect();
+        if !order.iter().any(|(n, _, _)| *n == 0) {
+            ranges.push((end, end));
+        }
+        let (a, b) = if ranges.len() >= 2 { ranges[0] } else { ranges.first().copied().unwrap_or((end, end)) };
+        st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(a), egui::text::CCursor::new(b))));
         st.store(ctx, id);
+        self.snippet = (ranges.len() >= 2).then(|| Snippet { stops: ranges, current: 0, len: t.text.char_count(), tab: self.active });
         t.preview = false;
     }
 
-    /// After the text box: open, narrow or close the list for what was just typed.
-    pub(crate) fn complete_after(&mut self, caret: Option<(usize, Pos2)>, typed: Option<char>, ctrl_space: bool) {
+    /// Tab and Shift+Tab move between a snippet's stops (before the editor's own Tab); reaching
+    /// the last one, or Esc, ends it.
+    pub(crate) fn snippet_keys(&mut self, ctx: &egui::Context, id: egui::Id) {
+        let Some(sn) = self.snippet.as_mut() else { return };
+        if sn.tab != self.active || !ctx.memory(|m| m.has_focus(id)) {
+            self.snippet = None;
+            return;
+        }
+        let (next, prev, esc) = ctx.input_mut(|i| (i.consume_key(Modifiers::NONE, Key::Tab), i.consume_key(Modifiers::SHIFT, Key::Tab), i.key_pressed(Key::Escape)));
+        if esc {
+            self.snippet = None;
+            return;
+        }
+        if !next && !prev {
+            return;
+        }
+        sn.current = if next { (sn.current + 1).min(sn.stops.len() - 1) } else { sn.current.saturating_sub(1) };
+        let (a, b) = sn.stops[sn.current];
+        if sn.current + 1 == sn.stops.len() {
+            self.snippet = None;
+        }
+        let mut st = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+        st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(a), egui::text::CCursor::new(b))));
+        st.store(ctx, id);
+    }
+
+    /// After the text box: typing in a stop moves the stops after it; the cursor leaving the
+    /// snippet ends it.
+    pub(crate) fn snippet_track(&mut self, cursor: Option<usize>) {
+        let Some(sn) = self.snippet.as_mut() else { return };
+        let (Some(t), Some(p)) = (self.tabs.get(sn.tab), cursor) else {
+            self.snippet = None;
+            return;
+        };
+        let len = t.text.char_count();
+        let d = len as isize - sn.len as isize;
+        sn.len = len;
+        let (a, b) = sn.stops[sn.current];
+        if d != 0 {
+            let moved = |x: usize| (x as isize + d).max(a as isize) as usize;
+            for (k, s) in sn.stops.iter_mut().enumerate() {
+                if k == sn.current {
+                    s.1 = moved(s.1);
+                } else if s.0 >= b && s.0 > a {
+                    *s = (moved(s.0), moved(s.1));
+                } else if s.1 >= b {
+                    s.1 = moved(s.1);
+                }
+            }
+        }
+        let lo = sn.stops.iter().map(|s| s.0).min().unwrap_or(0);
+        let hi = sn.stops.iter().map(|s| s.1).max().unwrap_or(0);
+        if p < lo || p > hi {
+            self.snippet = None;
+        }
+    }
+
+    /// After the text box: open, narrow or close the list for what was just typed, and ask the
+    /// server (again) when it's due.
+    pub(crate) fn complete_after(&mut self, caret: Option<(usize, Rect)>, typed: Option<char>, ctrl_space: bool) {
         let Some((cur, pos)) = caret else {
             self.complete = None;
             return;
@@ -231,6 +399,7 @@ impl EditApp {
         let before: Vec<char> = t.text.chars().take(cur).collect();
         let ws = cur - before.iter().rev().take_while(|c| is_word(**c)).count();
         let prefix: String = before[ws..].iter().collect();
+        let doc = |t: &'_ Tab| (t.text.clone(), t.text.generation());
         if open_now {
             let fresh = ctrl_space || self.complete.as_ref().is_none_or(|c| c.anchor != ws);
             if fresh {
@@ -238,15 +407,18 @@ impl EditApp {
                     self.complete = None;
                     return;
                 }
-                self.complete_seq += 1;
-                let seq = self.complete_seq;
-                let items = lsp::word_items(&t.text, &prefix, cur);
-                let (text, generation) = (t.text.clone(), t.text.generation());
-                let (asked, utf8) = match (lang, &path, &root) {
-                    (Some(l), Some(p), Some(r)) => (self.lsp.complete(lsp::Doc { path: p, root: r, lang: l, text: &text, generation }, cur, trigger, seq), self.lsp.utf8(l, r)),
-                    _ => (false, false),
+                let first = match trigger {
+                    Some(c) => lsp::Trigger::Char(c),
+                    None => lsp::Trigger::Invoked,
                 };
-                self.complete = Some(Complete { anchor: ws, items, shown: Vec::new(), sel: 0, seq, waiting: asked, prefix: "\u{0}".into(), at: pos, utf8 });
+                let has_server = matches!((lang, &path, &root), (Some(_), Some(_), Some(_)));
+                let utf8 = match (lang, &root) {
+                    (Some(l), Some(r)) => self.lsp.utf8(l, r),
+                    _ => false,
+                };
+                let mut c = Complete { anchor: ws, items: Vec::new(), server_n: 0, words_for: None, shown: Vec::new(), sel: 0, ask: has_server.then(|| lsp::Asking::new(Instant::now())), first, prefix: "\u{0}".into(), at: pos, utf8, resolving: None };
+                c.refresh_words(&t.text, &prefix, cur);
+                self.complete = Some(c);
             }
         } else if let Some(c) = &self.complete
             && (typed.is_some() || cur < c.anchor || ws != c.anchor)
@@ -255,13 +427,48 @@ impl EditApp {
             self.complete = None;
             return;
         }
+        // Ask the server when it's due: the first time (as soon as it's ready), after an empty
+        // answer while it loads, and as typing goes on after a partial list.
+        if let (Some(l), Some(p), Some(r)) = (lang, &path, &root) {
+            let ready = self.lsp.ready(l, r);
+            let now = Instant::now();
+            if let Some(c) = self.complete.as_ref()
+                && let Some(a) = &c.ask
+            {
+                if a.due(&prefix, ready, now) {
+                    let kind = a.trigger(c.first);
+                    let (text, generation) = doc(&self.tabs[self.active]);
+                    self.complete_seq += 1;
+                    let seq = self.complete_seq;
+                    match self.lsp.complete(lsp::Doc { path: p, root: r, lang: l, text: &text, generation }, cur, kind, seq) {
+                        lsp::Asked::Sent => {
+                            if let Some(a) = self.complete.as_mut().and_then(|c| c.ask.as_mut()) {
+                                a.sent(seq, &prefix);
+                            }
+                        }
+                        lsp::Asked::Later => {}
+                        lsp::Asked::No => {
+                            if let Some(c) = self.complete.as_mut() {
+                                c.ask = None;
+                            }
+                        }
+                    }
+                } else if let (Some(wait), Some(ctx)) = (a.wake_in(now), &self.lsp.ctx) {
+                    ctx.request_repaint_after(wait);
+                }
+            }
+        }
+        let Some(t) = self.tabs.get(self.active) else { return };
         let Some(c) = self.complete.as_mut() else { return };
         c.at = pos;
+        c.refresh_words(&t.text, &prefix, cur);
         if c.prefix != prefix {
-            let mut ranked: Vec<(i32, usize)> = c.items.iter().enumerate().filter_map(|(i, it)| lsp::score(&it.filter, &prefix).map(|s| (s, i))).collect();
+            // Names that start with what's typed first, the server's before the file's words.
+            let server_n = c.server_n;
+            let mut ranked: Vec<(bool, bool, i32, usize)> = c.items.iter().enumerate().filter_map(|(i, it)| lsp::score(&it.filter, &prefix).map(|s| (s >= 700, i < server_n, s, i))).collect();
             let items = &c.items;
-            ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| items[a.1].sort.cmp(&items[b.1].sort)));
-            c.shown = ranked.into_iter().map(|(_, i)| i).take(200).collect();
+            ranked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(b.2.cmp(&a.2)).then_with(|| items[a.3].sort.cmp(&items[b.3].sort)));
+            c.shown = ranked.into_iter().map(|(.., i)| i).take(200).collect();
             // Only what's typed already: nothing to add.
             if c.shown.len() == 1 && items[c.shown[0]].insert == prefix {
                 c.shown.clear();
@@ -269,12 +476,110 @@ impl EditApp {
             c.sel = 0;
             c.prefix = prefix;
         }
-        if c.shown.is_empty() && !c.waiting {
+        if c.shown.is_empty() && !c.pending() {
             self.complete = None;
+            return;
+        }
+        // The selected suggestion's documentation, when the server sends it on request.
+        if let (Some(l), Some(r)) = (lang, &root)
+            && let Some(&i) = c.shown.get(c.sel)
+            && c.resolving.is_none_or(|(_, k)| k != i)
+            && !c.items[i].raw.is_null()
+        {
+            let raw = std::mem::take(&mut c.items[i].raw);
+            self.complete_seq += 1;
+            let seq = self.complete_seq;
+            if self.lsp.resolve(l, r, &raw, seq)
+                && let Some(c) = self.complete.as_mut()
+            {
+                c.resolving = Some((seq, i));
+            }
         }
     }
 
-    /// The list, under the cursor.
+    /// After the text box: ask for help with the call being typed, on the server's characters
+    /// ("(" ","), and keep it up to date while it shows; it closes on another line, or with Esc.
+    pub(crate) fn signature_after(&mut self, ctx: &egui::Context, caret: Option<(usize, Rect)>, typed: Option<char>) {
+        let Some((cur, pos)) = caret else {
+            self.sig = None;
+            return;
+        };
+        let Some(t) = self.tabs.get(self.active) else { return };
+        let (Some(path), Some(lang)) = (t.path.clone(), if self.s.lsp { t.lang_now() } else { None }) else {
+            self.sig = None;
+            return;
+        };
+        let line = t.text.line_col(cur.min(t.text.char_count())).0;
+        if self.sig.as_ref().is_some_and(|s| s.line != line) || ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.sig = None;
+        }
+        let root = self.lsp_root(&path);
+        let (triggers, retriggers) = self.lsp.sig_triggers(lang, &root);
+        let open = self.sig.is_some();
+        let ask = match typed {
+            Some(c) if triggers.contains(&c) || (open && retriggers.contains(&c)) => Some(Some(c)),
+            Some(_) if open => Some(None),
+            None if self.sig.as_ref().is_some_and(|s| s.cur != cur) => Some(None),
+            _ => None,
+        };
+        let Some(trigger) = ask else {
+            if let Some(s) = self.sig.as_mut() {
+                s.at = pos;
+            }
+            return;
+        };
+        let (text, generation) = (t.text.clone(), t.text.generation());
+        self.complete_seq += 1;
+        let seq = self.complete_seq;
+        if self.lsp.signature(lsp::Doc { path: &path, root: &root, lang, text: &text, generation }, cur, trigger, open, seq) {
+            let help = self.sig.take().and_then(|s| s.help);
+            self.sig = Some(SigHelp { seq, help, cur, line, at: pos });
+        }
+    }
+
+    /// The help for the call being typed, above the cursor's line.
+    pub(crate) fn signature_box(&self, ctx: &egui::Context, code_font: &egui::FontId, colors: &rivet_look::highlight::Colors) {
+        let Some(s) = &self.sig else { return };
+        let Some(h) = &s.help else { return };
+        let v = ctx.global_style().visuals.clone();
+        let font = egui::FontId::monospace((code_font.size - 1.0).max(10.0));
+        let mut job = egui::text::LayoutJob::default();
+        let active = h.active.and_then(|a| h.params.get(a)).copied();
+        let chars: Vec<char> = h.label.chars().collect();
+        let mut put = |a: usize, b: usize, on: bool| {
+            if a >= b {
+                return;
+            }
+            let s: String = chars[a.min(chars.len())..b.min(chars.len())].iter().collect();
+            let fmt = egui::TextFormat { font_id: font.clone(), color: if on { v.hyperlink_color } else { v.text_color() }, underline: if on { Stroke::new(1.0, v.hyperlink_color) } else { Stroke::NONE }, ..Default::default() };
+            job.append(&s, 0.0, fmt);
+        };
+        match active {
+            Some((a, b)) => {
+                put(0, a, false);
+                put(a, b, true);
+                put(b, chars.len(), false);
+            }
+            None => put(0, chars.len(), false),
+        }
+        if h.count.1 > 1 {
+            job.append(&format!("   {} of {}", h.count.0, h.count.1), 0.0, egui::TextFormat { font_id: fonts::ui_font(11.0), color: v.weak_text_color(), ..Default::default() });
+        }
+        egui::Area::new(egui::Id::unique("edit-signature")).order(egui::Order::Tooltip).fixed_pos(s.at.left_top() + Vec2::new(-6.0, -4.0)).pivot(Align2::LEFT_BOTTOM).constrain(true).interactable(false).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                ui.set_max_width(620.0);
+                ui.add(egui::Label::new(job).wrap());
+                let doc: String = h.doc.split("\n\n").next().unwrap_or("").to_string();
+                if !doc.trim().is_empty() {
+                    ui.add_space(4.0);
+                    super::markdown::show(ui, &doc, &font, colors, 6);
+                }
+            });
+        });
+    }
+
+    /// The list, below the cursor's line (above it when there's no room below), and the selected
+    /// suggestion's documentation beside it.
     pub(crate) fn complete_popup(&mut self, ctx: &egui::Context, id: egui::Id, code_font: &egui::FontId, colors: &rivet_look::highlight::Colors) {
         let Some(c) = &self.complete else { return };
         if c.shown.is_empty() {
@@ -287,12 +592,18 @@ impl EditApp {
         let first = c.sel.saturating_sub(ROWS - 1).min(c.shown.len().saturating_sub(ROWS));
         let rows: Vec<(usize, Item)> = c.shown.iter().enumerate().skip(first).take(ROWS).map(|(k, i)| (k, c.items[*i].clone())).collect();
         let sel = c.sel;
+        let selected = c.shown.get(sel).map(|i| c.items[*i].clone());
         let prefix_len = c.prefix.chars().count();
         let prefix_lower = c.prefix.to_lowercase();
         let total = c.shown.len();
         let font = egui::FontId::monospace((code_font.size - 1.0).max(10.0));
+        let screen = ctx.content_rect();
+        let height = rows.len() as f32 * row_h + 8.0 + if total > ROWS { 20.0 } else { 0.0 };
+        let below = screen.bottom() - c.at.bottom() - 4.0;
+        let above = c.at.top() - screen.top() - 4.0;
+        let (anchor, pivot) = if below >= height || below >= above { (c.at.left_bottom() + Vec2::new(-28.0, 4.0), Align2::LEFT_TOP) } else { (c.at.left_top() + Vec2::new(-28.0, -4.0), Align2::LEFT_BOTTOM) };
         let mut pick = None;
-        egui::Area::new(egui::Id::unique("edit-complete")).order(egui::Order::Foreground).fixed_pos(c.at + Vec2::new(-28.0, 4.0)).constrain(true).show(ctx, |ui| {
+        let list = egui::Area::new(egui::Id::unique("edit-complete")).order(egui::Order::Foreground).fixed_pos(anchor).pivot(pivot).constrain(true).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
                 ui.set_width(440.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -345,6 +656,23 @@ impl EditApp {
                 }
             });
         });
+        // The documentation beside the list: to its right, or its left when there's no room.
+        if let Some(it) = selected.filter(|it| !it.doc.trim().is_empty()) {
+            const W: f32 = 360.0;
+            let lr = list.response.rect;
+            let (at, piv) = if screen.right() - lr.right() >= W + 12.0 { (lr.right_top() + Vec2::new(6.0, 0.0), Align2::LEFT_TOP) } else { (lr.left_top() - Vec2::new(6.0, 0.0), Align2::RIGHT_TOP) };
+            let (at, piv) = if pivot == Align2::LEFT_BOTTOM { (Pos2::new(at.x, lr.bottom()), if piv == Align2::LEFT_TOP { Align2::LEFT_BOTTOM } else { Align2::RIGHT_BOTTOM }) } else { (at, piv) };
+            egui::Area::new(egui::Id::unique("edit-complete-doc")).order(egui::Order::Foreground).fixed_pos(at).pivot(piv).constrain(true).interactable(false).show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                    ui.set_width(W);
+                    if !it.detail.is_empty() {
+                        ui.add(egui::Label::new(egui::RichText::new(&it.detail).font(font.clone()).color(v.strong_text_color())).wrap());
+                        ui.add_space(4.0);
+                    }
+                    super::markdown::show(ui, &it.doc, &font, colors, 18);
+                });
+            });
+        }
         if let Some(k) = pick {
             self.accept(ctx, id, k);
             ctx.memory_mut(|m| m.request_focus(id));
