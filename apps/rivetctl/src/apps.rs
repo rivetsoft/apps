@@ -91,7 +91,7 @@ fn matches(e: &Entry, n: &str) -> bool {
 /// The group an app is listed under.
 pub fn category(id: &str) -> &'static str {
     match id {
-        "shell" | "greeter" => "Desktop",
+        "shell" | "softcore" | "greeter" => "Desktop",
         "files" | "vice" | "longshot" | "reader" => "Files and documents",
         "edit" | "terminal" | "notes" => "Writing and code",
         "cinema" | "snip" | "color" => "Pictures and media",
@@ -146,16 +146,22 @@ pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
         && r.update().is_none()
         && let Some(h) = have
     {
-        // The same version, or a newer one from a build: nothing to do.
+        // The same version, or a newer one from a build: nothing to do, except a compositor's
+        // place on the login screen when it's still missing (installing again tries again).
+        install::list_on_login(&r.entry, set)?;
         return Ok(Done::Already(h.clone()));
     }
-    install::run(&r.entry, rel, set).map(Done::Installed)
+    let v = install::run(&r.entry, rel, set)?;
+    install::list_on_login(&r.entry, set)?;
+    Ok(Done::Installed(v))
 }
 
 /// Take the app away: its program, launcher entries and icons. Settings and documents stay.
 pub fn remove(r: &Row) -> Result<(), String> {
     match &r.installed {
         Some(i) if i.ours => local::remove(&r.entry),
+        // Removed already, but the login screen still lists it: removing again takes it off.
+        None if r.session.is_some_and(|s| s.ours()) => local::remove(&r.entry),
         Some(i) => Err(format!("not removed: {}", i.left_alone())),
         None => Err(format!("{} isn't installed", r.entry.title)),
     }
@@ -179,6 +185,7 @@ pub fn kind(k: Kind) -> &'static str {
         Kind::Shell => "shell",
         Kind::Welcome => "welcome",
         Kind::Command => "command",
+        Kind::Compositor => "compositor",
     }
 }
 
@@ -214,6 +221,12 @@ pub fn row_json(w: &World, r: &Row) -> Value {
         "own_channel": r.own_channel,
         "offered": { "stable": stable, "alpha": alpha, "edge": edge },
         "update": r.update().map(|(_, v)| v.to_string()),
+        "login_screen": r.session.map(|s| match s {
+            rivet_install::session::Status::Listed => "listed",
+            rivet_install::session::Status::Other => "listed by another install",
+            rivet_install::session::Status::Changed => "needs updating",
+            rivet_install::session::Status::Missing => "not listed",
+        }),
     })
 }
 

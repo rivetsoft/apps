@@ -717,8 +717,10 @@ fn update_all(todo: Vec<Row>, tx: Sender<Cmd>) {
     for r in &todo {
         let Some((rel, v)) = r.update() else { continue };
         let _ = tx.send(Cmd::Busy(Some(format!("Updating {}…", r.entry.title))));
-        match crate::install::run(&r.entry, rel, &|_| {}) {
-            Ok(_) => ok.push(format!("{} {}", r.entry.title, v.short())),
+        match crate::install::run(&r.entry, rel, &|_| {})
+            .and_then(|_| crate::install::list_on_login(&r.entry, &|_| {}))
+        {
+            Ok(()) => ok.push(format!("{} {}", r.entry.title, v.short())),
             Err(e) => failed.push(format!("{}: {e}", r.entry.title)),
         }
     }

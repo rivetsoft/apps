@@ -135,6 +135,12 @@ pub fn build(
     reference: &str,
     log: Option<&mut dyn FnMut(&str)>,
 ) -> Result<(String, String), String> {
+    if let Some(repo) = e.repo {
+        return Err(format!(
+            "{} isn't built here: its source is in {repo}, which has its own build steps. rivetctl install {} installs its release",
+            e.title, e.id
+        ));
+    }
     for p in ["git", "cargo"] {
         if !have(p) {
             return Err(match p {

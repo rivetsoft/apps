@@ -648,6 +648,9 @@ fn event_loop(term: &mut DefaultTerminal, ui: &mut Ui, rx: &Receiver<Msg>) -> st
 }
 
 pub fn run(held: bool) -> ExitCode {
+    // sudo's prompt would land in the middle of the list: Softcore's login screen step asks in
+    // the desktop's password window instead.
+    rivet_install::session::ask_in_window();
     // SAFETY: isatty only looks at the descriptors.
     if unsafe { libc::isatty(0) != 1 || libc::isatty(1) != 1 } {
         eprintln!(

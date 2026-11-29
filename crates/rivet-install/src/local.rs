@@ -174,11 +174,12 @@ pub fn version_of(path: &Path) -> Option<Version> {
     parse_version_line(&out)
 }
 
-/// "Rivet Files 0.7.0" or "rivet-notes 0.2.0" → the version (another program that happens to
-/// have the same name doesn't say "rivet").
+/// "Rivet Files 0.7.0", "rivet-notes 0.2.0" or "softcore 0.1.0" → the version (another program
+/// that happens to have the same name doesn't say "rivet" or "softcore").
 pub fn parse_version_line(out: &str) -> Option<Version> {
     let line = out.lines().next()?.trim();
-    if !line.to_lowercase().contains("rivet") {
+    let lower = line.to_lowercase();
+    if !lower.contains("rivet") && !lower.starts_with("softcore ") {
         return None;
     }
     line.split_whitespace().last().and_then(Version::parse)
@@ -345,7 +346,26 @@ pub fn clear(e: &Entry) -> Result<(), String> {
 pub fn remove(e: &Entry) -> Result<(), String> {
     // Not while it's being installed or updated.
     let _lock = crate::install::lock(&e.id)?;
+    let bin = bin_home().join(&e.bin);
+    // A compositor takes its session's files away itself, while its program is still here.
+    if e.kind == Kind::Compositor && is_exe(&bin) {
+        let _ = Command::new(&bin)
+            .arg("uninstall")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
     clear(e)?;
+    if e.kind == Kind::Compositor {
+        crate::session::remove(crate::session::Ask::here()).map_err(|r| {
+            format!(
+                "{} is removed, but the login screen still lists it: {}",
+                e.title,
+                r.reason()
+            )
+        })?;
+    }
     // Rivet Welcome itself: the tray no longer starts at sign-in.
     if e.kind == Kind::Welcome {
         let p = rivet_xdg::places::config_home().join("autostart/rivet-welcome-tray.desktop");
@@ -398,6 +418,11 @@ mod tests {
             parse_version_line("rivet-shell 0.1.0-beta.1"),
             Version::parse("0.1.0-beta.1")
         );
+        assert_eq!(
+            parse_version_line("softcore 0.1.0\n"),
+            Version::parse("0.1.0")
+        );
+        assert_eq!(parse_version_line("softcorex 0.1.0"), None);
         assert_eq!(parse_version_line("rivet 2.1 (some other program)"), None);
         assert_eq!(parse_version_line("GNU coreutils 9.4"), None);
         assert_eq!(parse_version_line(""), None);
