@@ -342,7 +342,7 @@ impl SettingsApp {
                     segmented(ui, &mut p.edge, &[(Edge::Top, "Top"), (Edge::Bottom, "Bottom"), (Edge::Left, "Left"), (Edge::Right, "Right")]);
                     ui.end_row();
                 }
-                ui.label("Style");
+                ui.label("Shape");
                 segmented(ui, &mut p.floating, &[(true, "Floating"), (false, "Edge to Edge")]);
                 ui.end_row();
                 if !is_sub {
