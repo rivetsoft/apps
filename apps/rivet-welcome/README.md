@@ -2,7 +2,8 @@
 
 Installs and updates the Rivet apps, and tells you when there's something new. It's optional:
 every app can still be installed by hand from its release archive. **Alpha:** released as a
-pre-release while it earns a stable release ([the bar](../../docs/stability.md)).
+pre-release while it earns a stable release ([the bar](../../docs/stability.md);
+[every version](https://rivetsoft.github.io/releases/?app=welcome)).
 
 ![Rivet Welcome with two updates and an install under way](../../docs/screenshots/welcome-wide.png)
 

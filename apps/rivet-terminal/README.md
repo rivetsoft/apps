@@ -1,7 +1,7 @@
 # <img src="data/rivet-terminal.svg" width="40" alt=""> Rivet Terminal
 
-A terminal with tabs and split panes, in the Rivet apps' look. **Just started**: not released
-yet; build it from source.
+A terminal with tabs and split panes, in the Rivet apps' look. **Released**
+([every version](https://rivetsoft.github.io/releases/?app=terminal)).
 
 ![Rivet Terminal with three panes](../../docs/screenshots/rivet-terminal-wide.png)
 
