@@ -58,7 +58,7 @@ impl SettingsApp {
         section(ui, "Colors", &mut |ui| {
             let was = Source::of(&self.s);
             let mut src = was;
-            segmented(ui, &mut src, &[(Source::Wallpaper, "From the Wallpaper"), (Source::Palette, "A Palette"), (Source::Accent, "Style and Accent")]);
+            segmented(ui, &mut src, &[(Source::Wallpaper, "From the Wallpaper"), (Source::Palette, "A Palette"), (Source::Accent, "An Accent")]);
             if src != was {
                 src.set(&mut self.s, dark);
             }
@@ -66,7 +66,7 @@ impl SettingsApp {
             hint(ui, match src {
                 Source::Wallpaper => "Colors come from the wallpaper, in the shell and every app that reads the desktop's colors.",
                 Source::Palette => "A ready-made color set for the shell and every Rivet app.",
-                Source::Accent => "A light or dark style with an accent and a surface color, for the shell and every Rivet app.",
+                Source::Accent => "Light or dark, an accent and a surface color, for the shell and every Rivet app.",
             });
             ui.add_space(12.0);
             match src {

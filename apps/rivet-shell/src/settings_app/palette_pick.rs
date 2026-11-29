@@ -78,7 +78,7 @@ impl SettingsApp {
                         }
                     }
                     None => {
-                        p.text(Pos2::new(r.left() + 11.0, r.bottom() - 16.0), egui::Align2::LEFT_CENTER, "The style and accent above", font(11.0), mix(fg, bg, 0.4));
+                        p.text(Pos2::new(r.left() + 11.0, r.bottom() - 16.0), egui::Align2::LEFT_CENTER, "The accent above", font(11.0), mix(fg, bg, 0.4));
                     }
                 }
                 if on {
