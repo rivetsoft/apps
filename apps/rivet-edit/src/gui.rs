@@ -7,6 +7,7 @@ mod complete;
 mod context;
 mod draw;
 mod editing;
+mod markdown;
 mod navigate;
 mod prefs;
 mod quick;
@@ -202,6 +203,14 @@ pub struct EditApp {
     pub(crate) lsp: crate::lsp::Lsp,
     pub(crate) complete: Option<complete::Complete>,
     complete_seq: u64,
+    /// Help for the call being typed, and the snippet whose stops Tab moves between.
+    pub(crate) sig: Option<complete::SigHelp>,
+    pub(crate) snippet: Option<complete::Snippet>,
+    /// Screenshots: hold the scripted keys and the picture while the language server loads, until
+    /// then (`RIVET_EDIT_LSP_WAIT=SECONDS`).
+    lsp_wait: Option<std::time::Instant>,
+    /// This frame was held for it (no scripted input while held).
+    lsp_held: bool,
     pub(crate) lsp_status: Option<complete::LspStatus>,
     /// Vim keys' state (when they're on).
     pub(crate) vim: crate::vim::Vim,
@@ -309,6 +318,10 @@ impl EditApp {
             lsp: crate::lsp::Lsp::new(Some(_cc.egui_ctx.clone())),
             complete: None,
             complete_seq: 0,
+            sig: None,
+            snippet: None,
+            lsp_wait: None,
+            lsp_held: false,
             lsp_status: None,
             vim: Default::default(),
             nav: Default::default(),
@@ -321,6 +334,13 @@ impl EditApp {
         };
         // Checks run git on the window's thread, so the picture has its answers.
         app.git.sync = app.shot.is_some();
+        // RIVET_EDIT_LSP_WAIT=SECONDS: the scripted keys and the picture wait (up to that long) for
+        // the open file's language server to load and answer, so a picture can show its suggestions.
+        if app.shot.is_some()
+            && let Some(secs) = std::env::var("RIVET_EDIT_LSP_WAIT").ok().and_then(|v| v.parse::<u64>().ok())
+        {
+            app.lsp_wait = Some(std::time::Instant::now() + std::time::Duration::from_secs(secs));
+        }
         if let Some(f) = start.folder {
             app.open_folder(f);
         }
@@ -882,7 +902,9 @@ impl eframe::App for EditApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         // What the right-click menu asked for, as if typed.
         raw.events.append(&mut self.inject);
-        if let Some(shot) = &self.shot {
+        if let Some(shot) = &self.shot
+            && !self.lsp_held
+        {
             rivet_kit::scripted_click("RIVET_EDIT", shot.frames(), raw);
             // RIVET_EDIT_PICK=X,Y: a left click there at frame 45 (an item in a menu opened by
             // RIVET_EDIT_RIGHTCLICK).
@@ -988,8 +1010,13 @@ impl eframe::App for EditApp {
         if self.prefs_open {
             self.prefs_window(&ctx);
         }
+        self.lsp_held = self.lsp_wait.is_some_and(|until| std::time::Instant::now() < until) && self.lsp_waiting();
         if let Some(shot) = self.shot.as_mut() {
-            shot.step(&ctx);
+            if self.lsp_held {
+                ctx.request_repaint();
+            } else {
+                shot.step(&ctx);
+            }
         }
     }
 }
