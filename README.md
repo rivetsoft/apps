@@ -61,7 +61,7 @@ and they behave like one system.
 A desktop shell for Wayland compositors with the layer-shell protocol (niri, Hyprland, Sway and
 others): a panel, a dock, an app launcher, quick settings, notifications, desktop widgets and the
 wallpaper, which it gives to matugen so every app's colors follow it. Settings in the Rivet look.
-**Alpha:** its releases are pre-releases.
+**Alpha:** released as pre-releases ([every version](https://rivetsoft.github.io/releases/?app=shell)).
 [More about Rivet Shell](apps/rivet-shell/README.md)
 
 ![Rivet Shell: the panel, widgets and dock over a wallpaper](docs/screenshots/shell-wide.jpg)
@@ -83,7 +83,8 @@ your other apps' file picker.
 A dual-pane file-transfer client: this computer on one side, the server on the other, and a
 transfer queue. Saved connections in groups, tabs, editing server files in place, SSH keys, and
 saved connections that also work from the command line and plain `ssh`.
-**Early alpha, first release 0.1.0:** SFTP works; FTP and FTPS aren't built yet.
+**Alpha:** released as pre-releases ([every version](https://rivetsoft.github.io/releases/?app=ftp)). SFTP works; FTP and FTPS
+aren't built yet.
 [More about Rivet FTP](apps/rivet-ftp/README.md)
 
 ![Rivet FTP connected to a server, with finished transfers](docs/screenshots/ftp-connected-wide.png)
@@ -93,7 +94,7 @@ saved connections that also work from the command line and plain `ssh`.
 Markdown notes in plain folders. Live editing, properties from the frontmatter, links between
 notes with backlinks, folders and tags, a slash menu, and modules for daily notes and super
 todos with a list or board.
-**Early alpha, first release 0.1.0:** usable, but young.
+**Released** ([every version](https://rivetsoft.github.io/releases/?app=notes)).
 [More about Rivet Notes](apps/rivet-notes/README.md)
 
 ![Rivet Notes in live mode, with Peek open](docs/screenshots/notes-live-wide.png)
@@ -103,7 +104,7 @@ todos with a list or board.
 A lightweight code editor: open a folder or single files, tree-sitter colors for a dozen
 languages, Go to File (Ctrl+P) and Commands (Shift+Ctrl+P) on the same quick panel as the other
 apps.
-**Just started:** not released yet; build it from source.
+**Released** ([every version](https://rivetsoft.github.io/releases/?app=edit)).
 [More about Rivet Edit](apps/rivet-edit/README.md)
 
 ![Rivet Edit with a Rust project open](docs/screenshots/edit-editor-wide.png)
@@ -113,7 +114,7 @@ apps.
 A terminal with tabs and split panes in layouts (Tall, Fat, Grid, Side by Side, Stacked), in
 your desktop's colors or any of Rivet Edit's color themes. Its keys use Ctrl+Shift, so plain
 Ctrl+letters reach your programs.
-**Just started:** not released yet; build it from source.
+**Released** ([every version](https://rivetsoft.github.io/releases/?app=terminal)).
 [More about Rivet Terminal](apps/rivet-terminal/README.md)
 
 ![Rivet Terminal with three panes](docs/screenshots/rivet-terminal-wide.png)
@@ -123,7 +124,7 @@ Ctrl+letters reach your programs.
 Clips and marks up screenshots: crop, arrows, boxes, text, numbered steps, a highlighter and
 blur, then copy or save. A compositor that takes its own screenshots hands it the picture;
 anywhere else `rivet-snip capture` takes one first.
-**Just started:** not released yet; build it from source.
+**Alpha:** released as pre-releases ([every version](https://rivetsoft.github.io/releases/?app=snip)).
 [More about Rivet Snip](apps/rivet-snip/README.md)
 
 ![Rivet Snip with a marked-up screenshot](docs/screenshots/rivet-snip-wide.png)
@@ -134,7 +135,7 @@ A color picker: pick a color from anywhere on the screen with a loupe over the h
 screen, and it's copied in hex, RGB, HSL or OKLCH. Its shades, harmonies and contrast, a
 history, and palettes kept as GIMP palette files. In Rivet Shell, the panel shows the last
 color and `@color` in the launcher copies one.
-**Early alpha, first release 0.1.0.**
+**Alpha:** released as pre-releases ([every version](https://rivetsoft.github.io/releases/?app=color)).
 [More about Rivet Color](apps/rivet-color/README.md)
 
 ![Rivet Color with a picked color, its shades and harmonies](docs/screenshots/rivet-color-wide.png)
@@ -144,7 +145,7 @@ color and `@color` in the launcher copies one.
 An archive manager: open an archive and walk through it folder by folder, take out all of it or
 some, and make new ones as zip, tar.gz, tar.xz, tar.zst or 7z. Rivet Files opens an archive in it
 from the right-click menu.
-**Early alpha, first release 0.1.0.**
+**Alpha:** released as pre-releases ([every version](https://rivetsoft.github.io/releases/?app=vice)).
 [More about Rivet Vice](apps/rivet-vice/README.md)
 
 ![Rivet Vice inside a trip archive, with folders of photos, maps and notes](docs/screenshots/rivet-vice-wide.png)
@@ -154,7 +155,7 @@ from the right-click menu.
 A calendar kept in plain `.ics` folders that vdirsyncer and khal share: month, week, day and
 list views, repeating events, CalDAV, Google and Microsoft accounts, and feeds to subscribe to.
 In Rivet Shell, the panel's calendar shows its events.
-**Early alpha, first release 0.1.0.**
+**Alpha:** released as pre-releases ([every version](https://rivetsoft.github.io/releases/?app=calendar)).
 [More about Rivet Calendar](apps/rivet-calendar/README.md)
 
 ![Rivet Calendar's month view, with four calendars](docs/screenshots/rivet-calendar-wide.png)
@@ -163,13 +164,13 @@ In Rivet Shell, the panel's calendar shows its events.
 
 `rivetfetch`: this computer at a glance in the terminal, beside Rivet the mascot, in the
 desktop's accent. Choose what it shows and in what order.
-**Early alpha, first release 0.1.0.**
+**Alpha:** released as pre-releases ([every version](https://rivetsoft.github.io/releases/?app=fetch)).
 [More about Rivet Fetch](apps/rivet-fetch/README.md)
 
 ![rivetfetch in Rivet Terminal, beside the mascot](docs/screenshots/rivet-fetch-wide.png)
 
-> **About the alphas.** Rivet FTP, Rivet Notes and Rivet Color are young: things may still change or break.
-> Their releases are marked as pre-releases. Use them on servers and notes you have backups of.
+> **About the alphas.** The apps marked Alpha are young: things may still change or break.
+> Their releases are marked as pre-releases. Use them on servers and files you have backups of.
 
 ## Coming soon
 
@@ -222,7 +223,7 @@ Welcome.
 Optional: installs and updates the shell and the apps from their releases, and has a tray icon
 that looks for new versions when you sign in and tells you when there are some. Apps installed
 some other way (AUR, a distribution package) are shown but left alone.
-**Just started:** not released yet; build it from source.
+**Alpha:** released as pre-releases ([every version](https://rivetsoft.github.io/releases/?app=welcome)).
 [More about Rivet Welcome](apps/rivet-welcome/README.md)
 
 ![Rivet Welcome with two updates and an install under way](docs/screenshots/welcome-wide.png)
@@ -236,7 +237,7 @@ app's README has the steps.
 
 [Rivet Welcome](apps/rivet-welcome/README.md) can install and update all of them for you. The
 apps that aren't released yet are built from source: you need Rust 1.88 or newer, then
-`cargo build --release -p rivet-shell` (or `rivet-edit`, `rivet-terminal`, `rivet-welcome`, `rivet-snip`).
+`cargo build --release -p rivet-longshot` (or `rivet-reader`, `rivet-cinema`, `rivet-greeter`, `rivetctl`).
 
 ## Learn more
 
