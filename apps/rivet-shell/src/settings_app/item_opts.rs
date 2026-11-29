@@ -412,7 +412,7 @@ fn media(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
 }
 
 fn workspaces(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
-    section(ui, "Style");
+    section(ui, "Indicator");
     let choices: Vec<(WsStyle, &str)> = WsStyle::ALL.iter().map(|w| (*w, w.label())).collect();
     tiles(ui, &mut s.ws_style, &choices, accent, |p, r, style, col| ws_mini(p, r, style, col, accent));
     if s.ws_style != WsStyle::Dots {
@@ -426,7 +426,7 @@ fn workspaces(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
 }
 
 fn power(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
-    section(ui, "Menu style");
+    section(ui, "Menu layout");
     let choices: Vec<(PowerStyle, &str)> = PowerStyle::ALL.iter().map(|w| (*w, w.label())).collect();
     tiles(ui, &mut s.power_style, &choices, accent, |p, r, style, col| {
         let c = r.center();

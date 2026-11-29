@@ -150,12 +150,13 @@ impl FtpApp {
         let (mode, accent, pal) = self.look();
         let pal = pal.cloned();
         rivet_look::a11y::setup(ctx, self.shot.is_none());
-        let key = format!("{mode:?}{accent:?}{pal:?}{size}{}", rivet_look::a11y::generation());
+        let style = rivet_look::style::current(self.s.style);
+        let key = format!("{mode:?}{accent:?}{pal:?}{size}{style:?}{}", rivet_look::a11y::generation());
         if self.look_key.as_ref() == Some(&key) {
             return;
         }
         self.look_key = Some(key);
-        theme::apply(ctx, &theme::Look { mode, accent, palette: pal.as_ref(), terminal: false });
+        theme::apply(ctx, &theme::Look { mode, accent, palette: pal.as_ref(), terminal: false, style });
     }
 
     /// Follow the desktop's colors live: every two seconds, see whether a color file changed.

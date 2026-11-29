@@ -156,6 +156,9 @@ impl FtpApp {
                             match page_now {
                                 Page::Appearance => {
                                     let pal = self.palette.clone();
+                                    section(ui, "Style", &mut |ui| {
+                                        rivet_look::style::choice(ui, &mut self.s.style);
+                                    });
                                     section(ui, "Desktop colors", &mut |ui| {
                                         ui.checkbox(&mut self.s.follow_desktop_colors, "Follow desktop colors");
                                         ui.add_space(6.0);
@@ -172,14 +175,14 @@ impl FtpApp {
                                                     ui.label(egui::RichText::new(p.source_label()).small().color(weak)).on_hover_text(p.source.display().to_string());
                                                 });
                                             }
-                                            (None, true) => hint(ui, "No desktop color file was found, so the style and accent below are used."),
-                                            _ => hint(ui, "The style and accent below are used."),
+                                            (None, true) => hint(ui, "No desktop color file was found, so Light or dark and Accent below are used."),
+                                            _ => hint(ui, "Light or dark and Accent below are used."),
                                         }
                                     });
                                     let manual = rivet_look::palette::shown(pal.as_ref(), self.s.follow_desktop_colors).is_none();
-                                    section(ui, "Style and accent", &mut |ui| {
+                                    section(ui, "Colors", &mut |ui| {
                                         grid(ui, "ftp-look", &mut |ui| {
-                                            ui.label("Style");
+                                            ui.label("Light or dark");
                                             ui.add_enabled_ui(manual, |ui| {
                                                 ui.horizontal(|ui| {
                                                     ui.selectable_value(&mut self.s.theme, Mode::System, "Follow system");
@@ -222,7 +225,7 @@ impl FtpApp {
                                         });
                                         if !manual {
                                             ui.add_space(10.0);
-                                            hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose a style and accent here.");
+                                            hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark and an accent here.");
                                         }
                                     });
                                     section(ui, "Window", &mut |ui| {

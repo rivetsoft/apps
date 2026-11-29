@@ -749,8 +749,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
             p.ctx().data_mut(|d| d.get_temp_mut_or_default::<Vec<Glass>>(glass_id()).push((r, radius, shown)));
         }
     }
-    let shadow = egui::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
-    let stroke = Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08).gamma_multiply(alpha));
+    let (shadow, stroke, border) = edge_of(p.ctx(), v, alpha, border);
     match open {
         None => {
             p.add(shadow.as_shape(r, radius));
@@ -785,6 +784,17 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
     }
 }
 
+/// A surface's shadow and outline, and whether it has the outline: soft and faint, or in Retro
+/// a hard ink shadow down and right and an ink outline always.
+fn edge_of(ctx: &egui::Context, v: &egui::Visuals, alpha: f32, border: bool) -> (egui::Shadow, Stroke, bool) {
+    if rivet_look::style::retro(ctx) {
+        let ink = rivet_look::ink::INK;
+        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, ink), true);
+    }
+    let shadow = egui::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
+    (shadow, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08).gamma_multiply(alpha)), border)
+}
+
 /// A popup joined to its panel along `edge` (the panel's): no outline or shadow where they
 /// meet, flaring out into the panel with rounded corners of `flare` points (the look's
 /// radius), as see-through as the panel at the join and fading to solid.
@@ -810,7 +820,7 @@ fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visua
         Edge::Left => ((cr.nw, cr.sw), clip.min.x, line.min.x) = ((0, 0), rect.left(), rect.left() + 1.5),
         Edge::Right => ((cr.ne, cr.se), clip.max.x, line.max.x) = ((0, 0), rect.right(), rect.right() - 1.5),
     }
-    let shadow = egui::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
+    let (shadow, stroke, _) = edge_of(p.ctx(), v, look.opacity, true);
     // Its shadow as if it went on under the panel, so it doesn't thin toward the join.
     let mut under = rect;
     match edge {
@@ -836,7 +846,6 @@ fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visua
     mesh.add_triangle(0, 2, 3);
     p.add(egui::Shape::mesh(mesh));
     p.rect_filled(rest, cr, far);
-    let stroke = Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08).gamma_multiply(look.opacity));
     if flare >= 1.0 {
         // Along the join and away from it, to the screen.
         let at = |a: f32, d: f32| match edge {
@@ -873,7 +882,7 @@ fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visua
             }
         }
     }
-    if look.border {
+    if look.border || rivet_look::style::retro(p.ctx()) {
         p.with_clip_rect(line).rect_stroke(rect, cr, stroke, egui::StrokeKind::Inside);
     }
 }

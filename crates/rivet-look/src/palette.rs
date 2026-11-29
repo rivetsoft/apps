@@ -560,7 +560,8 @@ pub fn load() -> (Option<Palette>, Vec<PathBuf>) {
         (None, Some((m, _))) => Some(m),
         (g, None) => g,
     };
-    for c in candidates().into_iter().chain(settings_files()) {
+    // The desktop's style is watched with the colors, so switching it restyles running apps.
+    for c in candidates().into_iter().chain(settings_files()).chain([crate::style::path()]) {
         if !watched.contains(&c) {
             watched.push(c);
         }

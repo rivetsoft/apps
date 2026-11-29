@@ -28,6 +28,8 @@ pub struct LiveLook {
     own_key: String,
     /// The fonts last loaded by `set_fonts` (interface, editor, monospace).
     font_key: Option<(String, String, String)>,
+    /// The app's own style (None: the desktop's; see `set_style`).
+    style: Option<crate::style::Style>,
 }
 
 fn mtime(p: &std::path::Path) -> Option<SystemTime> {
@@ -155,6 +157,11 @@ impl LiveLook {
         }
     }
 
+    /// The app's own style, from its settings' `style=` line (None follows the desktop's).
+    pub fn set_style(&mut self, style: Option<crate::style::Style>) {
+        self.style = style;
+    }
+
     fn has_own(&self) -> bool {
         self.own.iter().any(|p| p.is_some())
     }
@@ -220,7 +227,7 @@ impl LiveLook {
             if woken || now - self.checked >= 2.0 || self.checked == 0.0 {
                 self.checked = now;
                 if self.watched.iter().any(|(p, t)| mtime(p) != *t) {
-                    *self = LiveLook { fonts_set: true, key: self.key.take(), font_key: self.font_key.take(), own: std::mem::take(&mut self.own), own_key: std::mem::take(&mut self.own_key), checked: now, watcher: self.watcher.take(), no_watcher: self.no_watcher, ..LiveLook::new() };
+                    *self = LiveLook { fonts_set: true, key: self.key.take(), font_key: self.font_key.take(), own: std::mem::take(&mut self.own), own_key: std::mem::take(&mut self.own_key), style: self.style, checked: now, watcher: self.watcher.take(), no_watcher: self.no_watcher, ..LiveLook::new() };
                     if let Some(w) = &self.watcher {
                         *w.files.lock().unwrap_or_else(|e| e.into_inner()) = self.watched.clone();
                     }
@@ -232,11 +239,12 @@ impl LiveLook {
         let accent = self.accent(c);
         let pal = if self.has_own() { self.own_palette(ctx, c.mode) } else { palette::shown(self.palette.as_ref(), c.follow_desktop_colors) }.cloned();
         let pal = pal.as_ref();
-        let key = format!("{:?}{accent:?}{pal:?}{size}{}", c.mode, crate::a11y::generation());
+        let style = crate::style::current(self.style);
+        let key = format!("{:?}{accent:?}{pal:?}{size}{style:?}{}", c.mode, crate::a11y::generation());
         if self.key.as_ref() == Some(&key) {
             return;
         }
         self.key = Some(key);
-        theme::apply(ctx, &theme::Look { mode: c.mode, accent, palette: pal, terminal: false });
+        theme::apply(ctx, &theme::Look { mode: c.mode, accent, palette: pal, terminal: false, style });
     }
 }

@@ -1233,6 +1233,9 @@ impl RivetApp {
                 }
                 match tab_now {
                     PrefsTab::Appearance => {
+                        section(ui, "Style", &mut |ui| {
+                            changed |= rivet_look::style::choice(ui, &mut self.s.style);
+                        });
                         section(ui, "Desktop colors", &mut |ui| {
                     changed |= ui.checkbox(&mut self.s.follow_desktop_colors, egui::RichText::new("Follow desktop colors").strong()).changed();
                     ui.add_space(6.0);
@@ -1266,9 +1269,9 @@ impl RivetApp {
                     });
                         });
                         let manual = palette::shown(self.palette.as_ref(), self.s.follow_desktop_colors).is_none();
-                        section(ui, "Style and accent", &mut |ui| {
+                        section(ui, "Colors", &mut |ui| {
                             egui::Grid::new("prefs-look").num_columns(2).spacing([24.0, 18.0]).min_col_width(120.0).show(ui, |ui| {
-                        ui.label("Style");
+                        ui.label("Light or dark");
                         ui.add_enabled_ui(manual, |ui| {
                             ui.horizontal(|ui| {
                                 changed |= ui.selectable_value(&mut self.s.theme, ThemeChoice::System, "Follow system").changed();

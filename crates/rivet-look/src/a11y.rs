@@ -277,7 +277,7 @@ mod tests {
     }
     #[test]
     fn high_contrast_strengthens_the_theme() {
-        let look = crate::theme::Look { mode: crate::theme::Mode::Dark, accent: egui::Color32::from_rgb(0x35, 0x84, 0xe4), palette: None, terminal: false };
+        let look = crate::theme::Look { mode: crate::theme::Mode::Dark, accent: egui::Color32::from_rgb(0x35, 0x84, 0xe4), palette: None, terminal: false, style: crate::style::Style::Modern };
         let ctx = egui::Context::default();
         set_prefs(false, false);
         crate::theme::apply(&ctx, &look);

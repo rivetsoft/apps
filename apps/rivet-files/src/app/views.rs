@@ -59,9 +59,20 @@ impl RivetApp {
             corner = egui::CornerRadius::same(r_lg());
             outer = outer.inner_margin(egui::Margin::same(super::zen::ZEN_GUTTER));
         }
+        // Retro: the files sit on a card with an outline and a hard shadow, clear of the
+        // window's edges so both show.
+        let retro = rivet_look::style::retro(ctx) && !self.s.terminal;
+        if retro && !self.s.zen {
+            corner = egui::CornerRadius::same(r_lg());
+            outer = outer.inner_margin(egui::Margin { left: 0, top: 0, right: 10, bottom: 10 });
+        }
         // Terminal mode: the files sit in a box titled with where you are.
         let term = self.s.terminal;
         let mut inner = egui::Frame::NONE.fill(bg).corner_radius(corner).inner_margin(egui::Margin { left: 6, top: 6, right: 0, bottom: 4 });
+        if retro {
+            let v = &ctx.global_style().visuals;
+            inner = inner.stroke(v.window_stroke).shadow(egui::Shadow { offset: [5, 5], ..v.window_shadow });
+        }
         if term {
             if !self.s.zen {
                 outer = outer.inner_margin(egui::Margin { left: 3, right: 3, top: 9, bottom: 5 });

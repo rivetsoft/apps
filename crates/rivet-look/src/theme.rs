@@ -37,6 +37,8 @@ pub struct Look<'a> {
     pub palette: Option<&'a Palette>,
     /// Terminal mode: flat, boxed, square.
     pub terminal: bool,
+    /// Modern or Retro (see `style::current`).
+    pub style: crate::style::Style,
 }
 
 /// One radius scale for the whole app. Nested shapes use the next step down by the
@@ -107,6 +109,9 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
     let pal = look.palette;
     let status = StatusColors::from_theme(accent);
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("rivet-status-colors"), status));
+    let retro = look.style == crate::style::Style::Retro && !look.terminal;
+    RETRO.store(retro, Ordering::Relaxed);
+    crate::style::set_drawn(ctx, crate::style::Drawn::new(if retro { crate::style::Style::Retro } else { crate::style::Style::Modern }, accent, pal.and_then(|p| p.secondary), pal.and_then(|p| p.tertiary)));
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let dark = theme == egui::Theme::Dark;
         // Start from a clean style each time so colours from an old palette never linger.
@@ -191,6 +196,33 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                 v.widgets.inactive.bg_stroke = Stroke::new(1.0, line);
                 v.window_fill = mix(v.extreme_bg_color, fg, 0.04);
             }
+            if retro {
+                // Retro: the website's sticker look. Outlines on windows, menus and controls,
+                // hard shadows that fall down and right with no blur, roomier controls, and
+                // hovers and presses in the accent.
+                let bg = v.panel_fill;
+                // Dark surfaces would swallow ink, so there the outline is a light line and the
+                // shadow pure black.
+                let (line, ink) = if dark { (mix(bg, v.text_color(), 0.5), Color32::BLACK) } else { (crate::ink::INK, crate::ink::INK) };
+                v.window_stroke = Stroke::new(2.0, line);
+                v.window_shadow = egui::Shadow { offset: [6, 6], blur: 0, spread: 0, color: ink };
+                v.popup_shadow = egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: ink };
+                v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, mix(bg, line, if dark { 0.6 } else { 0.45 }));
+                for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+                    w.bg_stroke = Stroke::new(1.5, line);
+                    w.expansion = 0.0;
+                }
+                let tint = |t: f32| mix(bg, accent, t);
+                v.widgets.hovered.weak_bg_fill = tint(0.3);
+                v.widgets.hovered.bg_fill = tint(0.4);
+                v.widgets.active.weak_bg_fill = tint(0.55);
+                v.widgets.active.bg_fill = tint(0.6);
+                v.widgets.open.weak_bg_fill = tint(0.25);
+                if dark {
+                    v.widgets.inactive.weak_bg_fill = mix(bg, Color32::WHITE, 0.06);
+                }
+                v.selection.stroke = Stroke::new(1.5, crate::ink::on(accent));
+            }
             if crate::a11y::high_contrast() {
                 // Higher contrast: text at full strength, secondary text close to it, and every
                 // edge drawn.
@@ -213,8 +245,8 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                 st.scroll_animation = egui::style::ScrollAnimation::none();
             }
             st.spacing.item_spacing = Vec2::new(6.0, 4.0);
-            st.spacing.button_padding = Vec2::new(6.0, 3.0);
-            st.spacing.interact_size.y = 24.0;
+            st.spacing.button_padding = if retro { Vec2::new(9.0, 4.0) } else { Vec2::new(6.0, 3.0) };
+            st.spacing.interact_size.y = if retro { 26.0 } else { 24.0 };
             // A little more room inside every pop-up menu.
             st.spacing.menu_margin = egui::Margin::same(8);
             for (ts, size) in [
@@ -226,6 +258,10 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                 if let Some(f) = st.text_styles.get_mut(&ts) {
                     f.size = size * crate::fonts::scale();
                 }
+            }
+            if retro && let Some(f) = st.text_styles.get_mut(&egui::TextStyle::Heading) {
+                // Headings in the website's mono, as on its tags.
+                f.family = egui::FontFamily::Monospace;
             }
         });
     }
@@ -240,6 +276,13 @@ pub fn paint_tex(painter: &egui::Painter, tex: &egui::TextureHandle, rect: Rect,
 }
 
 /// The tile behind a selected item on a surface `bg`: a light accent tint and an accent edge.
+/// In Retro: a bolder tint and an outline.
 pub fn selected_tile(v: &egui::Visuals, bg: Color32) -> (Color32, Stroke) {
+    if RETRO.load(Ordering::Relaxed) {
+        return (mix(bg, v.selection.bg_fill, 0.45), Stroke::new(1.5, v.widgets.inactive.bg_stroke.color));
+    }
     (mix(bg, v.selection.bg_fill, 0.30), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(0.65)))
 }
+
+/// Whether the theme last applied was Retro, for drawing that has visuals but no context.
+static RETRO: AtomicBool = AtomicBool::new(false);

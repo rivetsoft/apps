@@ -1671,7 +1671,7 @@ impl Settings {
             surface_light: self.surface_light,
             surface_tint: self.surface_tint,
             radius: self.base_look().radius,
-            style: rivet_lockscreen::Style::desktop(),
+            style: rivet_look::style::desktop(),
             modern: self.lock_modern,
             retro: self.lock_retro,
             date: self.lock_date,
