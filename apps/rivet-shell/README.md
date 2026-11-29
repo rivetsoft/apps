@@ -1,7 +1,8 @@
 # <img src="data/rivet-shell.svg" width="40" alt=""> Rivet Shell
 
 A desktop shell for Wayland, in the Rivet apps' look: a panel, a dock, desktop widgets and the
-wallpaper, with a settings window. **Just started**: not released yet; build it from source.
+wallpaper, with a settings window. **Alpha**: its releases are pre-releases. Install it with Rivet Welcome, or download it from
+the [releases page](https://rivetsoft.github.io/releases/?app=shell).
 
 ![Rivet Shell: the panel, widgets and dock over a wallpaper](../../docs/screenshots/shell-wide.jpg)
 
