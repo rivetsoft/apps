@@ -16,11 +16,12 @@
 pub mod face;
 pub mod handoff;
 pub mod look;
+mod modern;
 pub mod screen;
 pub mod shot;
 
 pub use face::glyph;
-pub use look::Look;
+pub use look::{Layout, Look, Style};
 
 use std::path::{Path, PathBuf};
 

@@ -892,6 +892,18 @@ pub struct Settings {
     pub lock_blur: bool,
     /// Suspend, restart and shut down on the lock screen.
     pub lock_power: bool,
+    /// The lock screen's layout in the Modern style and in the Retro one.
+    pub lock_modern: rivet_lockscreen::Layout,
+    pub lock_retro: rivet_lockscreen::Layout,
+    /// What the lock screen shows: the date, your picture and name, the battery, what's playing.
+    pub lock_date: bool,
+    pub lock_user: bool,
+    pub lock_battery: bool,
+    pub lock_media: bool,
+    /// How much the lock screen darkens the wallpaper, in percent.
+    pub lock_dim: u8,
+    /// A line of your own on the lock screen and the login screen.
+    pub lock_note: String,
     // ---- dock
     pub dock: bool,
     /// Pinned apps by desktop id (rivet-files, org.mozilla.firefox…).
@@ -1049,6 +1061,14 @@ impl Default for Settings {
             lock_cmd: String::new(),
             lock_blur: true,
             lock_power: true,
+            lock_modern: rivet_lockscreen::Layout::Widgets,
+            lock_retro: rivet_lockscreen::Layout::Sticker,
+            lock_date: true,
+            lock_user: true,
+            lock_battery: true,
+            lock_media: true,
+            lock_dim: 25,
+            lock_note: String::new(),
             dock: true,
             dock_apps: vec!["rivet-files".into(), "rivet-terminal".into(), "rivet-edit".into(), "rivet-notes".into(), "firefox".into()],
             dock_icon: 44.0,
@@ -1336,6 +1356,17 @@ impl Settings {
                 "lock_cmd" => self.lock_cmd = v.to_string(),
                 "lock_blur" => self.lock_blur = b,
                 "lock_power" => self.lock_power = b,
+                "lock_modern" | "lock_retro" => {
+                    // Read as the lock screen reads them, so a layout stays in its own style.
+                    let l = rivet_lockscreen::Look::from_text(&format!("{k}={v}"));
+                    (self.lock_modern, self.lock_retro) = if k == "lock_modern" { (l.modern, self.lock_retro) } else { (self.lock_modern, l.retro) };
+                }
+                "lock_date" => self.lock_date = b,
+                "lock_user" => self.lock_user = b,
+                "lock_battery" => self.lock_battery = b,
+                "lock_media" => self.lock_media = b,
+                "lock_dim" => self.lock_dim = v.parse::<u8>().unwrap_or(25).min(80),
+                "lock_note" => self.lock_note = rivet_lockscreen::look::one_line(v),
                 "osd_keys" => self.osd_keys = b,
                 "osd_place" => self.osd_place = OsdPlace::from(v),
                 "osd_size" => self.osd_size = LaunchSize::from(v),
@@ -1487,8 +1518,25 @@ impl Settings {
         ));
         t.push_str(&format!("browser_colors={}\nbrowser_accent={}\nbrowser_darker={}\nbrowser_accent_shade={}\nthemed_apps={}\nqt_colors={}\nquick_vpn={}\nzerotier_networks={}\n", self.browser_colors, self.browser_accent, self.browser_darker, self.browser_accent_shade, self.themed_apps.join(","), self.qt_colors, self.quick_vpn.replace('\n', ""), self.zerotier_networks.iter().map(|(id, name)| format!("{id}:{}", name.replace(['|', '\n'], " "))).collect::<Vec<_>>().join("|")));
         t.push_str(&format!(
-            "idle_on={}\nidle_dim={}\nidle_lock={}\nidle_screen_off={}\nidle_suspend={}\nidle_media={}\nlock_on_sleep={}\nlock_cmd={}\nlock_blur={}\nlock_power={}\n",
-            self.idle_on, self.idle_dim, self.idle_lock, self.idle_screen_off, self.idle_suspend, self.idle_media, self.lock_on_sleep, one(&self.lock_cmd), self.lock_blur, self.lock_power
+            "idle_on={}\nidle_dim={}\nidle_lock={}\nidle_screen_off={}\nidle_suspend={}\nidle_media={}\nlock_on_sleep={}\nlock_cmd={}\nlock_blur={}\nlock_power={}\nlock_modern={}\nlock_retro={}\nlock_date={}\nlock_user={}\nlock_battery={}\nlock_media={}\nlock_dim={}\nlock_note={}\n",
+            self.idle_on,
+            self.idle_dim,
+            self.idle_lock,
+            self.idle_screen_off,
+            self.idle_suspend,
+            self.idle_media,
+            self.lock_on_sleep,
+            one(&self.lock_cmd),
+            self.lock_blur,
+            self.lock_power,
+            self.lock_modern.key(),
+            self.lock_retro.key(),
+            self.lock_date,
+            self.lock_user,
+            self.lock_battery,
+            self.lock_media,
+            self.lock_dim,
+            rivet_lockscreen::look::one_line(&self.lock_note)
         ));
         t.push_str(&format!("osd_keys={}\nask_passwords={}\n", self.osd_keys, self.ask_passwords));
         t.push_str(&format!("clip_on={}\nclip_length={}\nclip_keep={}\n", self.clip_on, self.clip_length, self.clip_keep));
@@ -1622,6 +1670,16 @@ impl Settings {
             surface_dark: self.surface_dark,
             surface_light: self.surface_light,
             surface_tint: self.surface_tint,
+            radius: self.base_look().radius,
+            style: rivet_lockscreen::Style::desktop(),
+            modern: self.lock_modern,
+            retro: self.lock_retro,
+            date: self.lock_date,
+            user: self.lock_user,
+            battery: self.lock_battery,
+            media: self.lock_media,
+            dim: self.lock_dim,
+            note: self.lock_note.clone(),
             follow_desktop_colors: self.follow_desktop_colors,
             own_surfaces: self.own_colors(),
         }
@@ -1778,7 +1836,7 @@ mod tests {
 
     #[test]
     fn idle_round_trips() {
-        let s = Settings { idle_on: false, idle_dim: 0, idle_lock: 120, idle_screen_off: 900, idle_suspend: 1800, idle_media: false, lock_on_sleep: false, lock_cmd: "swaylock -f".into(), lock_blur: false, lock_power: false, osd_keys: false, osd_place: OsdPlace::Top, osd_size: LaunchSize::Large, osd_secs: 2.5, osd_color: Some(crate::style::Role::Tertiary), note_place: NotePlace::BottomLeft, note_width: LaunchSize::Large, note_secs: 12, note_max: 2, note_look: crate::style::Style { radius: Some(4.0), opacity: Some(0.8), ..Default::default() }, ask_passwords: false, media_text: MediaText::ArtistTitle, media_width: 300, media_art: false, media_controls: true, media_viz: true, media_click_plays: true, media_scroll: false, media_hide_paused: true, plugins: vec!["disk".into()], plugin_set: vec![("notes".into(), "vault".into(), "/home/me/My Notes".into())], hooks: vec![("lock".into(), "playerctl pause".into()), ("wallpaper".into(), "echo $RIVET_PATH >> /tmp/w".into())], softcore_colors: vec![("border_active".into(), "accent".into()), ("border_active_to".into(), "tertiary".into())], launch_view: LaunchView::List, launch_place: LaunchPlace::Panel, launch_size: LaunchSize::Large, launch_icon: 56, launch_rows: 7, launch_cols: 5, launch_calc: false, launch_dim: false, launch_favorites: true, launch_favorite_apps: vec!["firefox".into(), "rivet-files".into()], launch_source: false, ..Settings::default() };
+        let s = Settings { idle_on: false, idle_dim: 0, idle_lock: 120, idle_screen_off: 900, idle_suspend: 1800, idle_media: false, lock_on_sleep: false, lock_cmd: "swaylock -f".into(), lock_blur: false, lock_power: false, lock_modern: rivet_lockscreen::Layout::Sidebar, lock_retro: rivet_lockscreen::Layout::Poster, lock_date: false, lock_user: false, lock_battery: false, lock_media: false, lock_dim: 70, lock_note: "Call 555 0100 if found".into(), osd_keys: false, osd_place: OsdPlace::Top, osd_size: LaunchSize::Large, osd_secs: 2.5, osd_color: Some(crate::style::Role::Tertiary), note_place: NotePlace::BottomLeft, note_width: LaunchSize::Large, note_secs: 12, note_max: 2, note_look: crate::style::Style { radius: Some(4.0), opacity: Some(0.8), ..Default::default() }, ask_passwords: false, media_text: MediaText::ArtistTitle, media_width: 300, media_art: false, media_controls: true, media_viz: true, media_click_plays: true, media_scroll: false, media_hide_paused: true, plugins: vec!["disk".into()], plugin_set: vec![("notes".into(), "vault".into(), "/home/me/My Notes".into())], hooks: vec![("lock".into(), "playerctl pause".into()), ("wallpaper".into(), "echo $RIVET_PATH >> /tmp/w".into())], softcore_colors: vec![("border_active".into(), "accent".into()), ("border_active_to".into(), "tertiary".into())], launch_view: LaunchView::List, launch_place: LaunchPlace::Panel, launch_size: LaunchSize::Large, launch_icon: 56, launch_rows: 7, launch_cols: 5, launch_calc: false, launch_dim: false, launch_favorites: true, launch_favorite_apps: vec!["firefox".into(), "rivet-files".into()], launch_source: false, ..Settings::default() };
         let mut t = Settings::default();
         t.parse(&s.text());
         assert_eq!(s, t);
