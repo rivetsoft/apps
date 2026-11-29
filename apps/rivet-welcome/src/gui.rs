@@ -1083,7 +1083,7 @@ impl WelcomeApp {
                     });
                     section(ui, "Look", |ui| {
                         ui.horizontal(|ui| {
-                            ui.label("Style");
+                            ui.label("Light or dark");
                             for (m, label) in [(Mode::System, "Like the Desktop"), (Mode::Light, "Light"), (Mode::Dark, "Dark")] {
                                 ui.selectable_value(&mut self.s.theme, m, label);
                             }
