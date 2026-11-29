@@ -412,7 +412,7 @@ impl ShotApp {
                 Ok("caps") => Some((OsdKind::CapsLock, 1, false)),
                 _ => None,
             },
-            user: "Sam Rivers".into(),
+            user: "Rivet".into(),
             radios: demo_radios(),
             ai: demo_ai(),
             weather: match std::env::var("RIVET_SHELL_WEATHER").as_deref() {

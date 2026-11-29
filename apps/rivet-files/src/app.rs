@@ -924,7 +924,8 @@ impl RivetApp {
     fn apply_visuals(&mut self, ctx: &egui::Context) {
         rivet_look::a11y::setup(ctx, self.screenshot.is_none());
         let pal = palette::shown(self.palette.as_ref(), self.s.follow_desktop_colors).cloned();
-        let key = format!("{:?}{:?}{:?}{}{}{}", self.s.theme, self.s.accent, pal, crate::fonts::scale(), self.s.terminal, rivet_look::a11y::generation());
+        let style = rivet_look::style::current(None);
+        let key = format!("{:?}{:?}{:?}{}{}{style:?}{}", self.s.theme, self.s.accent, pal, crate::fonts::scale(), self.s.terminal, rivet_look::a11y::generation());
         if self.applied_visuals.as_ref() == Some(&key) {
             return;
         }
@@ -937,7 +938,7 @@ impl RivetApp {
             ThemeChoice::Light => rivet_look::theme::Mode::Light,
             ThemeChoice::Dark => rivet_look::theme::Mode::Dark,
         };
-        rivet_look::theme::apply(ctx, &rivet_look::theme::Look { mode, accent, palette: pal.as_ref(), terminal: self.s.terminal });
+        rivet_look::theme::apply(ctx, &rivet_look::theme::Look { mode, accent, palette: pal.as_ref(), terminal: self.s.terminal, style });
     }
 
     // ---------------------------------------------------------------- icons
