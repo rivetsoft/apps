@@ -4,8 +4,8 @@
 
 Part of [Rivet Apps](../../README.md).
 
-> **Just started.** Rivet Edit is brand new: the basics work, much is still to come (find and
-> replace, multiple cursors, a terminal). Keep backups of what you edit with it.
+> **Released.** Rivet Edit has stable releases; every version is on the
+> [releases page](https://rivetsoft.github.io/releases/?app=edit).
 
 A lightweight code editor built on the same parts as the other Rivet apps: your desktop's colors,
 fonts and icons, the same menus, Preferences and quick panel.
