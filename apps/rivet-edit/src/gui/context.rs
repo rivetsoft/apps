@@ -56,6 +56,15 @@ impl EditApp {
             if lsp && item(ui, "Show What It Is", if self.s.vim_keys { "K" } else { "" }, on_word) {
                 act = Some(Act::Nav(NavCmd::Hover));
             }
+            if lsp && item(ui, "Rename Symbol…", "F2", on_word) {
+                act = Some(Act::Nav(NavCmd::Rename));
+            }
+            if lsp && item(ui, "Quick Fix…", "Ctrl+.", true) {
+                act = Some(Act::Nav(NavCmd::Actions));
+            }
+            if lsp && item(ui, "Format Document", "Shift+Alt+F", true) {
+                act = Some(Act::Nav(NavCmd::Format));
+            }
             let can_back = self.nav_can(true);
             let can_fwd = self.nav_can(false);
             if can_back || can_fwd {

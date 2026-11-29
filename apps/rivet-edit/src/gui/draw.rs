@@ -1005,6 +1005,7 @@ impl EditApp {
         let mut act: Option<Act> = None;
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(r_lg());
         let names: Vec<String> = self.tabs.iter().map(Tab::name).collect();
+        let names_paths: Vec<PathBuf> = self.tabs.iter().filter_map(|t| t.path.clone()).collect();
         let dirty: Vec<String> = self.tabs.iter().filter(|t| t.dirty()).map(Tab::name).collect();
         let ws = self.workspace_name().unwrap_or_default();
         // Return is the highlighted button when no field or button has the keyboard.
@@ -1138,6 +1139,52 @@ impl EditApp {
                         None if esc => {}
                         None if enter => act = Some(go(rel.clone(), name.clone())),
                         None => next = Some(Prompt::Rename { rel, name }),
+                    }
+                }
+                Prompt::RenameSymbol { path, ch, old, mut name } => {
+                    title(ui, &format!("Rename {old}"), "Every use the language server finds changes. You see the changes before they're made.");
+                    let enter = field(ui, &mut name, "new name");
+                    let go = |path: PathBuf, old: String, name: String| -> Act { Box::new(move |a: &mut EditApp| a.rename_ask(path, ch, old, name)) };
+                    match buttons(ui, &["Rename", "Cancel"]) {
+                        Some(0) => act = Some(go(path.clone(), old.clone(), name.clone())),
+                        Some(_) => {}
+                        None if esc => {}
+                        None if enter => act = Some(go(path.clone(), old.clone(), name.clone())),
+                        None => next = Some(Prompt::RenameSymbol { path, ch, old, name }),
+                    }
+                }
+                Prompt::EditPreview { title: head, edit, utf8, rows } => {
+                    let files = edit.iter().filter(|f| !f.edits.is_empty()).count();
+                    let changes: usize = edit.iter().map(|f| f.edits.len()).sum();
+                    let closed = edit.iter().filter(|f| !f.edits.is_empty() && !names_paths.contains(&f.path)).count();
+                    let mut sub = format!("{changes} change{} in {files} file{}.", if changes == 1 { "" } else { "s" }, if files == 1 { "" } else { "s" });
+                    if closed > 0 {
+                        sub += &format!(" {closed} of them {} in new tabs, unsaved.", if closed == 1 { "opens" } else { "open" });
+                    }
+                    title(ui, &head, &sub);
+                    let mono = egui::FontId::monospace(12.5);
+                    egui::Frame::NONE.fill(palette::mix(v.window_fill, v.text_color(), 0.04)).corner_radius(r_md()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("edit-preview").max_height(280.0).auto_shrink([false, true]).show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            let mut last = String::new();
+                            for (file, line, before, after) in &rows {
+                                if *file != last {
+                                    if !last.is_empty() {
+                                        ui.add_space(6.0);
+                                    }
+                                    ui.label(egui::RichText::new(file).strong().color(v.strong_text_color()));
+                                    last = file.clone();
+                                }
+                                ui.label(egui::RichText::new(format!("{line:>5}  {before}")).font(mono.clone()).color(v.weak_text_color()).strikethrough());
+                                ui.label(egui::RichText::new(format!("{line:>5}  {after}")).font(mono.clone()).color(v.text_color()));
+                            }
+                        });
+                    });
+                    match buttons(ui, &["Rename", "Cancel"]) {
+                        Some(0) => act = Some(Box::new(move |a: &mut EditApp| a.apply_edit(edit, utf8))),
+                        Some(_) => {}
+                        None if esc => {}
+                        None => next = Some(Prompt::EditPreview { title: head, edit, utf8, rows }),
                     }
                 }
                 Prompt::Discard { tracked, untracked } => {

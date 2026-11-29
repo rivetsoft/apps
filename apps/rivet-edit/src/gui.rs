@@ -3,6 +3,7 @@
 //! runs any command. Built on the Rivet apps' shared look: theme and desktop colors, icons,
 //! fonts, in-app windows and the quick panel.
 
+mod actions;
 mod complete;
 mod context;
 mod draw;
@@ -144,6 +145,10 @@ pub(crate) enum Prompt {
     ReplaceInFiles { matches: usize, files: usize },
     /// Discard changes to tracked files and delete new ones (paths in the repository).
     Discard { tracked: Vec<String>, untracked: Vec<String> },
+    /// Rename Symbol: a new name for `old`, at character `ch` of `path`.
+    RenameSymbol { path: PathBuf, ch: usize, old: String, name: String },
+    /// The server's changes, shown before they're made.
+    EditPreview { title: String, edit: Vec<crate::lsp::FileEdit>, utf8: bool, rows: Vec<actions::PreviewRow> },
 }
 
 pub struct EditApp {
@@ -206,6 +211,9 @@ pub struct EditApp {
     /// Help for the call being typed, and the snippet whose stops Tab moves between.
     pub(crate) sig: Option<complete::SigHelp>,
     pub(crate) snippet: Option<complete::Snippet>,
+    /// A rename, formatting or quick fix waiting for the server, and the quick fixes offered.
+    pub(crate) lsp_job: Option<(u64, actions::Job)>,
+    pub(crate) actions: Vec<crate::lsp::Action>,
     /// Screenshots: hold the scripted keys and the picture while the language server loads, until
     /// then (`RIVET_EDIT_LSP_WAIT=SECONDS`).
     lsp_wait: Option<std::time::Instant>,
@@ -320,6 +328,8 @@ impl EditApp {
             complete_seq: 0,
             sig: None,
             snippet: None,
+            lsp_job: None,
+            actions: Vec::new(),
             lsp_wait: None,
             lsp_held: false,
             lsp_status: None,
