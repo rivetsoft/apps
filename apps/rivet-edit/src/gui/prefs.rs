@@ -240,7 +240,7 @@ impl EditApp {
                                     let manual = rivet_look::palette::shown(pal.as_ref(), self.s.follow_desktop_colors).is_none();
                                     section(ui, "Style and accent", &mut |ui| {
                                         grid(ui, "edit-look", &mut |ui| {
-                                            ui.label("Style");
+                                            ui.label("Light or dark");
                                             ui.add_enabled_ui(manual, |ui| {
                                                 ui.horizontal(|ui| {
                                                     ui.selectable_value(&mut self.s.theme, Mode::System, "Follow system");

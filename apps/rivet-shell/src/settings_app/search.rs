@@ -60,7 +60,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Appearance, "Colors", "Add Rivet's colors to matugen", "template config install"),
     // Appearance
     e(Page::Appearance, "Colors", "Where the colors come from", "wallpaper palette accent follow desktop colours matugen system source theme"),
-    e(Page::Appearance, "Colors", "Light or dark style", "theme mode dark light system appearance"),
+    e(Page::Appearance, "Colors", "Light or dark", "theme mode dark light system appearance style"),
     e(Page::Appearance, "Colors", "Accent color", "colour highlight tint"),
     e(Page::Appearance, "Colors", "Color palette", "colours scheme theme preset built-in nord dracula gruvbox catppuccin solarized tokyo night one dark without matugen"),
     e(Page::Appearance, "Colors", "Surface color", "background colour surface black slate navy paper custom own tint base"),

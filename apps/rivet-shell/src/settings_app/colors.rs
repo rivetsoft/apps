@@ -146,7 +146,7 @@ impl SettingsApp {
         }
         ui.add_space(10.0);
         grid(ui, "shell-matugen", &mut |ui| {
-            ui.label("Style");
+            ui.label("Light or dark");
             segmented(ui, &mut self.s.color_mode, &[(Mode::Dark, "Dark"), (Mode::Light, "Light")]);
             ui.end_row();
             ui.label("Scheme");
@@ -196,7 +196,7 @@ impl SettingsApp {
     /// The shell's own style and accent.
     fn own_colors(&mut self, ui: &mut egui::Ui) {
         grid(ui, "shell-look", &mut |ui| {
-            ui.label("Style");
+            ui.label("Light or dark");
             segmented(ui, &mut self.s.theme, &[(Mode::System, "Follow System"), (Mode::Light, "Light"), (Mode::Dark, "Dark")]);
             ui.end_row();
             ui.label("Accent");
