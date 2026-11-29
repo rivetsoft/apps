@@ -46,6 +46,15 @@ Every app follows the channel chosen in Rivet Welcome's settings (stable when th
 app can have its own: `rivetctl channel notes edge`. Rivet Welcome reads that too, so it
 doesn't move Rivet Notes back to stable.
 
+## Softcore
+
+`rivetctl install softcore` installs Softcore, the compositor, from rivetsoft/softcore's
+releases, then puts it on the login screen. That step needs root, so rivetctl says why and sudo
+asks for your password (the full-screen list and `rivetctl mcp` use the desktop's password
+window instead). It writes the same two files Rivet Welcome does, and installing again tries
+again if the password wasn't given. `rivetctl remove softcore` takes them away. Softcore isn't
+built here: `rivetctl build` covers the apps in rivetsoft/apps only.
+
 ## Building from source
 
 `rivetctl build APP[@REF]` keeps a copy of the source in `~/.cache/rivetctl/source`, checks out

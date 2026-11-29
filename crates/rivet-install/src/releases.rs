@@ -1,5 +1,6 @@
 //! The Rivet apps' releases, from GitHub: every app is released from the one repository and told
-//! apart by its tag (`v0.7.0` for Rivet Files, `rivet-notes-v0.2.0`…). The list is fetched with
+//! apart by its tag (`v0.7.0` for Rivet Files, `rivet-notes-v0.2.0`…), and Softcore from its own
+//! (`softcore-v0.1.0`), whose list is kept beside the apps'. The list is fetched with
 //! `curl` (no TLS stack in this program) and kept in the cache folder, so the window and the
 //! tray share one answer and the window has something to show before the network does.
 
@@ -222,13 +223,47 @@ pub fn parse(json: &str) -> Result<Vec<Release>, String> {
         .collect())
 }
 
-fn cache_file() -> PathBuf {
-    rivet_xdg::places::cache_home().join("rivet-welcome/releases.json")
+/// The repositories of what's released somewhere else (Softcore), each read on its own.
+fn other_repos() -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = crate::catalog::known()
+        .iter()
+        .filter_map(|e| e.repo)
+        .collect();
+    out.dedup();
+    out
 }
 
-/// GitHub's tag for the cached list: asking again with it costs nothing when nothing changed.
-fn etag_file() -> PathBuf {
-    rivet_xdg::places::cache_home().join("rivet-welcome/releases.etag")
+/// The cached list of one repository. rivetsoft/apps' keeps the name it always had, and holds
+/// only its own releases, so an older Rivet Welcome reading it never finds Softcore there as a
+/// new app it doesn't know how to install.
+fn cache_file_of(repo: Option<&str>) -> PathBuf {
+    let dir = rivet_xdg::places::cache_home().join("rivet-welcome");
+    match repo {
+        None => dir.join("releases.json"),
+        Some(r) => dir.join(format!("releases-{}.json", r.replace('/', "-"))),
+    }
+}
+
+fn cache_file() -> PathBuf {
+    cache_file_of(None)
+}
+
+/// GitHub's tag for a cached list: asking again with it costs nothing when nothing changed.
+fn etag_file_of(repo: Option<&str>) -> PathBuf {
+    cache_file_of(repo).with_extension("etag")
+}
+
+/// The cached releases of the other repositories, after rivetsoft/apps' own.
+fn with_others_cached(mut list: Vec<Release>) -> Vec<Release> {
+    for r in other_repos() {
+        if let Some(more) = std::fs::read_to_string(cache_file_of(Some(r)))
+            .ok()
+            .and_then(|t| parse(&t).ok())
+        {
+            list.extend(more);
+        }
+    }
+    list
 }
 
 /// The list fetched last time, and when.
@@ -236,7 +271,7 @@ pub fn load_cached() -> Option<(Vec<Release>, SystemTime)> {
     let p = cache_file();
     let when = std::fs::metadata(&p).and_then(|m| m.modified()).ok()?;
     let text = std::fs::read_to_string(&p).ok()?;
-    Some((parse(&text).ok()?, when))
+    Some((with_others_cached(parse(&text).ok()?), when))
 }
 
 /// When the cached list last changed (the tray watches this for checks made in the window).
@@ -407,14 +442,14 @@ fn get(url: &str, etag: Option<&str>) -> Result<Answer, String> {
 }
 
 /// Why GitHub said no, in words, with when to try again.
-fn refusal(a: &Answer, now: u64) -> String {
+fn refusal(a: &Answer, now: u64, repo: &str) -> String {
     let limited = a.status == 429 || (a.status == 403 && a.remaining == Some(0));
     if !limited {
         let msg = serde_json::from_str::<Value>(&a.body)
             .ok()
             .and_then(|v| v.get("message").and_then(Value::as_str).map(String::from));
         return match (a.status, msg) {
-            (404, _) => format!("GitHub has no releases for {}", repo()),
+            (404, _) => format!("GitHub has no releases for {repo}"),
             (s, Some(m)) => format!("GitHub answered {s}: {m}"),
             (s, None) => format!("GitHub answered {s}; try again in a while"),
         };
@@ -433,8 +468,11 @@ fn refusal(a: &Answer, now: u64) -> String {
 
 /// Every page of releases (up to `MAX_PAGES`) as one JSON array, or None when the first page
 /// hasn't changed since `etag`.
-fn fetch_remote(etag: Option<&str>) -> Result<Option<(String, Option<String>)>, String> {
-    let mut url = format!("{}/repos/{}/releases?per_page=100", api_base(), repo());
+fn fetch_remote(
+    repo: &str,
+    etag: Option<&str>,
+) -> Result<Option<(String, Option<String>)>, String> {
+    let mut url = format!("{}/repos/{repo}/releases?per_page=100", api_base());
     let mut all: Vec<Value> = Vec::new();
     let mut first_etag = None;
     for page in 0..MAX_PAGES {
@@ -447,7 +485,7 @@ fn fetch_remote(etag: Option<&str>) -> Result<Option<(String, Option<String>)>, 
                 .duration_since(SystemTime::UNIX_EPOCH)
                 .map(|d| d.as_secs())
                 .unwrap_or(0);
-            return Err(refusal(&a, now));
+            return Err(refusal(&a, now, repo));
         }
         // Checked one page at a time, so a page that isn't a list says what GitHub said.
         parse(&a.body)?;
@@ -487,27 +525,49 @@ pub fn check() -> Result<Vec<Release>, String> {
         write_whole(&cache_file(), &json);
         return Ok(list);
     }
-    let cached = load_cached();
+    let mut list = check_repo(&repo(), None)?;
+    // Another repository that can't be asked right now keeps the list it had last time.
+    for r in other_repos() {
+        match check_repo(r, Some(r)) {
+            Ok(more) => list.extend(more),
+            Err(_) => list.extend(
+                std::fs::read_to_string(cache_file_of(Some(r)))
+                    .ok()
+                    .and_then(|t| parse(&t).ok())
+                    .unwrap_or_default(),
+            ),
+        }
+    }
+    Ok(list)
+}
+
+/// One repository's releases, asked for with the last answer's tag and kept in its own file.
+fn check_repo(repo: &str, cached_as: Option<&str>) -> Result<Vec<Release>, String> {
+    let file = cache_file_of(cached_as);
+    let etag_file = etag_file_of(cached_as);
+    let cached = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|t| parse(&t).ok());
     let etag = cached
         .as_ref()
-        .and_then(|_| std::fs::read_to_string(etag_file()).ok())
+        .and_then(|_| std::fs::read_to_string(&etag_file).ok())
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty());
-    match fetch_remote(etag.as_deref())? {
+    match fetch_remote(repo, etag.as_deref())? {
         None => {
             // Unchanged: the cached list is current as of now.
-            if let Ok(f) = std::fs::File::options().append(true).open(cache_file()) {
+            if let Ok(f) = std::fs::File::options().append(true).open(&file) {
                 let _ = f.set_modified(SystemTime::now());
             }
-            Ok(cached.map(|(l, _)| l).unwrap_or_default())
+            Ok(cached.unwrap_or_default())
         }
         Some((json, tag)) => {
             let list = parse(&json)?;
-            write_whole(&cache_file(), &json);
+            write_whole(&file, &json);
             match tag {
-                Some(t) => write_whole(&etag_file(), &t),
+                Some(t) => write_whole(&etag_file, &t),
                 None => {
-                    let _ = std::fs::remove_file(etag_file());
+                    let _ = std::fs::remove_file(&etag_file);
                 }
             }
             Ok(list)
@@ -616,14 +676,15 @@ mod tests {
             body: r#"{"message":"API rate limit exceeded for 1.2.3.4."}"#.into(),
             ..Answer::default()
         };
-        assert!(refusal(&limited, 1_000).ends_with("try again in 23 minutes"));
+        assert!(refusal(&limited, 1_000, REPO).ends_with("try again in 23 minutes"));
         assert!(
             refusal(
                 &Answer {
                     status: 429,
                     ..Answer::default()
                 },
-                0
+                0,
+                REPO
             )
             .contains("in an hour")
         );
@@ -635,7 +696,7 @@ mod tests {
             ..Answer::default()
         };
         assert_eq!(
-            refusal(&other, 0),
+            refusal(&other, 0, REPO),
             "GitHub answered 403: Repository access blocked"
         );
     }

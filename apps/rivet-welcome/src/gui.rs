@@ -9,10 +9,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::SystemTime;
 
+use eframe::egui::accesskit::Role;
 use eframe::egui::{
     self, Align, Color32, Key, Layout, Modifiers, Rect, RichText, Sense, Stroke, Vec2,
 };
-use eframe::egui::accesskit::Role;
 use rivet_look::a11y::Access;
 use rivet_look::icons::{self, IconTheme};
 use rivet_look::live::{Choice, LiveLook};
@@ -23,6 +23,7 @@ use crate::catalog::Kind;
 use crate::install::{self, Progress, Stage};
 use crate::local::{self, Running};
 use crate::releases::{self, Release};
+use crate::session;
 use crate::settings::{self, Channel, Settings};
 use crate::state::{self, Row};
 
@@ -42,6 +43,9 @@ enum Act {
     Remove(usize),
     CancelRemove,
     Notes(usize),
+    /// A compositor: put it on the login screen again, or take it off.
+    AddToLogin(usize),
+    TakeOffLogin(usize),
 }
 
 pub struct WelcomeApp {
@@ -63,6 +67,9 @@ pub struct WelcomeApp {
     jobs: HashMap<String, Progress>,
     /// A line under a card (what went wrong, or what just happened), by app id.
     notes: HashMap<String, (String, bool)>,
+    /// Work that may wait on a password window (a compositor's removal, its login screen
+    /// entry), by app id: the line to show when it's done.
+    tasks: HashMap<String, Receiver<(String, bool)>>,
     confirm_remove: Option<String>,
     view: View,
     textures: HashMap<String, egui::TextureHandle>,
@@ -113,6 +120,7 @@ impl WelcomeApp {
             error: None,
             jobs: HashMap::new(),
             notes: HashMap::new(),
+            tasks: HashMap::new(),
             confirm_remove: None,
             view,
             textures: HashMap::new(),
@@ -259,6 +267,9 @@ impl WelcomeApp {
                         self.notes
                             .insert(id, (format!("{title} {v} is installed{restart}"), false));
                     }
+                    Stage::Unlisted(_, e) => {
+                        self.notes.insert(id, (format!("{e}."), true));
+                    }
                     Stage::Failed(e) => {
                         self.notes
                             .insert(id, (format!("Couldn't install {title}: {e}"), true));
@@ -268,10 +279,38 @@ impl WelcomeApp {
             }
             self.refresh_rows();
         }
-        if !self.jobs.is_empty() {
+        let finished: Vec<(String, (String, bool))> = self
+            .tasks
+            .iter()
+            .filter_map(|(id, rx)| rx.try_recv().ok().map(|n| (id.clone(), n)))
+            .collect();
+        if !finished.is_empty() {
+            for (id, note) in finished {
+                self.tasks.remove(&id);
+                self.notes.insert(id, note);
+            }
+            self.refresh_rows();
+        }
+        if !self.jobs.is_empty() || !self.tasks.is_empty() {
             self.ctx
                 .request_repaint_after(std::time::Duration::from_millis(150));
         }
+    }
+
+    /// Run `work` off this thread (it may wait on a password window), and show what it says
+    /// under the app's card.
+    fn task(&mut self, id: String, work: impl FnOnce() -> (String, bool) + Send + 'static) {
+        if self.shot.is_some() || self.tasks.contains_key(&id) {
+            return;
+        }
+        let (tx, rx) = channel();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(work());
+            ctx.request_repaint();
+        });
+        self.notes.remove(&id);
+        self.tasks.insert(id, rx);
     }
 
     fn start_install(&mut self, i: usize) {
@@ -322,6 +361,18 @@ impl WelcomeApp {
             Act::Remove(i) => {
                 self.confirm_remove = None;
                 if let Some(r) = self.rows.get(i).cloned()
+                    && r.entry.kind == Kind::Compositor
+                {
+                    // Taking it off the login screen asks for a password: not on this thread.
+                    let title = r.entry.title.clone();
+                    self.task(r.entry.id.clone(), move || match local::remove(&r.entry) {
+                        Ok(()) => (
+                            format!("{title} is removed (its settings are still here)"),
+                            false,
+                        ),
+                        Err(e) => (format!("Couldn't remove {title}: {e}"), true),
+                    });
+                } else if let Some(r) = self.rows.get(i).cloned()
                     && self.shot.is_none()
                 {
                     match local::remove(&r.entry) {
@@ -341,6 +392,31 @@ impl WelcomeApp {
                         ),
                     };
                     self.refresh_rows();
+                }
+            }
+            Act::AddToLogin(i) => {
+                if let Some(r) = self.rows.get(i).cloned() {
+                    let title = r.entry.title.clone();
+                    self.task(r.entry.id.clone(), move || {
+                        match install::list_on_login(&r.entry, &|_| {}) {
+                            Ok(()) => (format!("{title} is on the login screen now"), false),
+                            Err(e) => (format!("{e}."), true),
+                        }
+                    });
+                }
+            }
+            Act::TakeOffLogin(i) => {
+                if let Some(r) = self.rows.get(i).cloned() {
+                    let title = r.entry.title.clone();
+                    self.task(r.entry.id.clone(), move || {
+                        match session::remove(session::Ask::Window) {
+                            Ok(()) => (format!("{title} is off the login screen now"), false),
+                            Err(e) => (
+                                format!("The login screen still lists {title}: {}.", e.reason()),
+                                true,
+                            ),
+                        }
+                    });
                 }
             }
             Act::Notes(i) => {
@@ -452,7 +528,8 @@ impl WelcomeApp {
                 } else {
                     v.weak_text_color()
                 };
-                ui.label(RichText::new(line).font(fonts::ui_font(12.5)).color(color)).announce();
+                ui.label(RichText::new(line).font(fonts::ui_font(12.5)).color(color))
+                    .announce();
             });
             if wide {
                 ui.add_space(18.0);
@@ -499,30 +576,32 @@ impl WelcomeApp {
             .corner_radius(r_md())
             .inner_margin(egui::Margin::same(3))
             .show(ui, |ui| {
-                ui.scope_builder(rivet_look::a11y::area(Role::TabList, "View"), |ui| ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    for (view, label) in [(View::Apps, "Apps"), (View::Settings, "Settings")] {
-                        let on = self.view == view;
-                        let text = RichText::new(label).color(if on {
-                            v.selection.stroke.color
-                        } else {
-                            v.text_color()
-                        });
-                        let b = egui::Button::new(text)
-                            .fill(if on {
-                                v.selection.bg_fill
+                ui.scope_builder(rivet_look::a11y::area(Role::TabList, "View"), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        for (view, label) in [(View::Apps, "Apps"), (View::Settings, "Settings")] {
+                            let on = self.view == view;
+                            let text = RichText::new(label).color(if on {
+                                v.selection.stroke.color
                             } else {
-                                Color32::TRANSPARENT
-                            })
-                            .stroke(Stroke::NONE)
-                            .corner_radius(r_sm())
-                            .min_size(Vec2::new(72.0, 26.0));
-                        let resp = ui.add(b).role(Role::Tab, label).selected(on);
-                        if resp.clicked() {
-                            self.view = view;
+                                v.text_color()
+                            });
+                            let b = egui::Button::new(text)
+                                .fill(if on {
+                                    v.selection.bg_fill
+                                } else {
+                                    Color32::TRANSPARENT
+                                })
+                                .stroke(Stroke::NONE)
+                                .corner_radius(r_sm())
+                                .min_size(Vec2::new(72.0, 26.0));
+                            let resp = ui.add(b).role(Role::Tab, label).selected(on);
+                            if resp.clicked() {
+                                self.view = view;
+                            }
                         }
-                    }
-                }));
+                    })
+                });
             });
     }
 
@@ -541,23 +620,28 @@ impl WelcomeApp {
             });
             return;
         }
-        let mut groups: [(&str, Vec<usize>); 4] = [
+        let mut groups: [(&str, Vec<usize>); 5] = [
+            ("Desktop", vec![]),
             ("Updates", vec![]),
             ("Installed", vec![]),
             ("Get More Apps", vec![]),
             ("Coming Soon", vec![]),
         ];
         for (i, r) in self.rows.iter().enumerate() {
-            let g = if r.update().is_some()
+            // Rivet Shell and the compositor it runs on are a pair, kept together above the
+            // apps whatever their state.
+            let g = if matches!(r.entry.kind, Kind::Shell | Kind::Compositor) {
+                0
+            } else if r.update().is_some()
                 || (self.jobs.contains_key(&r.entry.id) && r.installed.is_some())
             {
-                0
-            } else if r.installed.is_some() {
                 1
-            } else if r.latest.is_some() {
+            } else if r.installed.is_some() {
                 2
-            } else {
+            } else if r.latest.is_some() {
                 3
+            } else {
+                4
             };
             groups[g].1.push(i);
         }
@@ -640,6 +724,7 @@ impl WelcomeApp {
             .and_then(|p| p.lock().ok().map(|s| s.clone()));
         let note = self.notes.get(&row.entry.id).cloned();
         let confirming = self.confirm_remove.as_deref() == Some(row.entry.id.as_str());
+        let busy = self.tasks.contains_key(&row.entry.id);
         let soon = row.installed.is_none() && row.latest.is_none();
         {
             ui.horizontal_top(|ui| {
@@ -677,9 +762,6 @@ impl WelcomeApp {
                             Some(_) => ("Stable", st.success),
                             None => ("Not released yet", v.weak_text_color()),
                         };
-                        if row.entry.kind == Kind::Shell {
-                            tag(ui, "Desktop", st.info);
-                        }
                         if row.entry.kind == Kind::Command {
                             tag(ui, "Terminal", st.info);
                         }
@@ -775,13 +857,19 @@ impl WelcomeApp {
                     if row.entry.kind == Kind::Command && row.installed.is_some() {
                         ui.label(weak(format!("Run {} in a terminal", row.entry.bin)));
                     }
+                    if row.installed.is_some() && row.session.is_some_and(|s| s.shown()) {
+                        ui.label(weak(format!(
+                            "Choose {} on the login screen to use it",
+                            row.entry.title
+                        )));
+                    }
                 });
                 if soon {
                     return;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    if job.is_some() {
+                    if job.is_some() || busy {
                         ui.add_enabled(false, egui::Button::new("Working…").corner_radius(r_sm()));
                         return;
                     }
@@ -822,7 +910,7 @@ impl WelcomeApp {
                     }
                     if row.installed.is_some()
                         && !row.is_welcome()
-                        && row.entry.kind != Kind::Command
+                        && !matches!(row.entry.kind, Kind::Command | Kind::Compositor)
                     {
                         let label = if row.entry.kind == Kind::Shell {
                             "Settings"
@@ -840,13 +928,60 @@ impl WelcomeApp {
             });
             if let Some(stage) = &job {
                 ui.add_space(8.0);
-                bar(ui, stage.fraction(), accent, &format!("{} progress", row.entry.title));
+                bar(
+                    ui,
+                    stage.fraction(),
+                    accent,
+                    &format!("{} progress", row.entry.title),
+                );
                 ui.add_space(2.0);
                 ui.label(
                     RichText::new(stage.label())
                         .font(fonts::ui_font(12.0))
                         .color(v.weak_text_color()),
                 );
+            }
+            // A compositor the login screen doesn't list yet, or still lists once it's gone.
+            let login = match (&row.installed, row.session) {
+                (Some(inst), Some(s)) if inst.ours && !s.shown() => Some((
+                    format!(
+                        "{} is installed, but it won't show at login yet.",
+                        row.entry.title
+                    ),
+                    "Add to Login Screen",
+                    Act::AddToLogin(i),
+                )),
+                (None, Some(s)) if s.ours() => Some((
+                    format!("The login screen still lists {}.", row.entry.title),
+                    "Take Off Login Screen",
+                    Act::TakeOffLogin(i),
+                )),
+                _ => None,
+            };
+            if let Some((text, button, a)) = login
+                && job.is_none()
+            {
+                ui.add_space(8.0);
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(text)
+                            .font(fonts::ui_font(12.5))
+                            .color(st.warning),
+                    )
+                    .wrap(),
+                );
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let b = ui.add_enabled(
+                            !busy,
+                            egui::Button::new(if busy { "Working…" } else { button })
+                                .corner_radius(r_sm()),
+                        );
+                        if b.clicked() {
+                            *act = Some(a);
+                        }
+                    });
+                });
             }
             if confirming {
                 ui.add_space(8.0);

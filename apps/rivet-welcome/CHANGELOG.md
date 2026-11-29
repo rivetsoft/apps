@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Softcore, the compositor.** It's listed beside Rivet Shell under Desktop, and installs and
+  updates like the apps. Installing it also puts it on the login screen, which asks for your
+  password once. If that doesn't happen, its card says Softcore won't show at login yet and has
+  Add to Login Screen to try again. Removing it takes it off the login screen too.
+- Rivet Shell and Softcore sit together at the top of the list, under Desktop, whatever their
+  state.
 - An app given a channel of its own in rivetctl, the new terminal installer, keeps that channel
   here too, and when rivetctl is installing an app, Rivet Welcome says so rather than waiting.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
