@@ -132,6 +132,12 @@ pub fn lookup(name: &str) -> Option<(&'static str, bool)> {
             "rivet-centered" | "format-justify-center" => "s:width-center",
             "rivet-live" | "live-mode" => "s:bolt",
             "rivet-source" | "text-x-script" | "code-context" => "s:code",
+            "document-open" | "rivet-open" => "s:open",
+            "view-sort-ascending" | "view-sort-descending" | "rivet-sort" => "s:sort",
+            "rivet-extract" | "archive-extract" | "extract-archive" => "s:extract",
+            "rivet-extract-selected" => "s:extract-selected",
+            "rivet-archive-new" | "archive-new" => "s:archive-new",
+            "rivet-archive-add" | "archive-insert" => "s:archive-add",
             _ => return None,
         };
         return Some((k, true));
@@ -348,6 +354,14 @@ fn symbolic(key: &str) -> String {
         "s:sidebar-right" => r##"<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M14.5 4v16"/>"##,
         "s:link" => r##"<path d="M10 14a4 4 0 0 0 5.7 0l3.6-3.6a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3.6 3.6a4 4 0 0 0 5.7 5.7l1.2-1.2"/>"##,
         "s:note-new" => r##"<path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z M14 3.5v5h5 M12 11.5v6M9 14.5h6"/>"##,
+        "s:open" => r##"<path d="M3 18.5V6a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v2 M3 18.5L6 11h16l-3 7.5a1.5 1.5 0 0 1-1.4 1H4.4A1.4 1.4 0 0 1 3 18.5z"/>"##,
+        "s:sort" => r##"<path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M13 6h8M13 11h6M13 16h4"/>"##,
+        // An archive box with an arrow coming out of it (Extract), going into it (Add), or a
+        // plus on its front (a new one).
+        "s:extract" => r##"<path d="M4.5 11v7.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V11M12 15.5V3.5M7.5 8L12 3.5 16.5 8"/>"##,
+        "s:extract-selected" => r##"<rect x="3" y="3.5" width="7.5" height="7.5" rx="1.5"/><path d="M5 7.4l1.5 1.5 2.4-2.6M3.5 15.5h6M3.5 19.5h6M17 20.5V8.5M13 12.5l4-4 4 4"/>"##,
+        "s:archive-add" => r##"<path d="M4.5 12v6.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V12M12 3.5v11M7.5 10L12 14.5 16.5 10"/>"##,
+        "s:archive-new" => r##"<rect x="3" y="4" width="18" height="4.5" rx="1.2"/><path d="M4.5 8.5v10A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-10M12 11.5v6M9 14.5h6"/>"##,
         _ => "",
     };
     format!("{SVG24}{body}</svg>")
@@ -379,6 +393,7 @@ mod tests {
             "window-maximize-symbolic", "window-restore-symbolic", "window-close-symbolic", "open-menu-symbolic",
             "tag-symbolic", "preferences-system-symbolic", "document-new-symbolic", "insert-link-symbolic",
             "sidebar-show-right-symbolic", "vault-symbolic", "rivet-board-symbolic", "rivet-columns-symbolic", "rivet-full-width-symbolic", "rivet-centered-symbolic", "rivet-live-symbolic", "rivet-source-symbolic",
+            "document-open-symbolic", "view-sort-ascending-symbolic", "rivet-extract-symbolic", "rivet-extract-selected-symbolic", "rivet-archive-new-symbolic", "rivet-archive-add-symbolic",
         ];
         for n in names {
             let (k, _) = lookup(n).unwrap_or_else(|| panic!("no built-in icon for {n}"));

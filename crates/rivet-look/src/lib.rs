@@ -1,6 +1,7 @@
 //! The look shared by the Rivet apps: live desktop colours (`palette`), fonts, icon themes and
 //! Rivet's own icons (`icons`, `builtin_icons`, `nerd`), theme-coloured code (`highlight`), and
-//! the egui theme built from them (`theme`), and in-app windows (`windows`).
+//! the egui theme built from them (`theme`), in-app windows (`windows`), and the toolbar Rivet
+//! Files and Rivet Vice share (`toolbar`).
 
 use rivet_xdg::places;
 
@@ -20,5 +21,6 @@ pub mod schemes;
 pub mod tabdrag;
 pub mod tabs;
 pub mod theme;
+pub mod toolbar;
 pub mod widgets;
 pub mod windows;

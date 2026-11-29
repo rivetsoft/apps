@@ -91,6 +91,30 @@ pub fn choose(kind: Pick, title: &str, start: Option<&Path>) -> Result<Option<Pa
     Ok(uris.first().and_then(|u| u.strip_prefix("file://")).map(|p| PathBuf::from(crate::places::percent_decode(p))))
 }
 
+/// Asks the picker for any number of files of any kind; empty when it was cancelled.
+pub fn choose_files(title: &str, start: Option<&Path>) -> Result<Vec<PathBuf>, String> {
+    let conn = Connection::session().map_err(|e| format!("no session bus ({e})"))?;
+    let (token, mut answers) = request(&conn)?;
+    let mut opts: HashMap<&str, Value> = HashMap::new();
+    opts.insert("handle_token", Value::from(token.as_str()));
+    opts.insert("modal", Value::from(true));
+    opts.insert("multiple", Value::from(true));
+    if let Some(d) = start.filter(|d| d.is_dir()) {
+        let mut bytes = d.as_os_str().as_encoded_bytes().to_vec();
+        bytes.push(0);
+        opts.insert("current_folder", Value::from(bytes));
+    }
+    let chooser = Proxy::new(&conn, DEST, PATH, "org.freedesktop.portal.FileChooser").map_err(|e| e.to_string())?;
+    let _: OwnedObjectPath = chooser.call("OpenFile", &("", title, opts)).map_err(|e| format!("the desktop has no file picker (xdg-desktop-portal): {e}"))?;
+    let msg = answers.next().ok_or("the file picker gave no answer")?;
+    let (code, results): (u32, HashMap<String, OwnedValue>) = msg.body().deserialize().map_err(|e| e.to_string())?;
+    if code != 0 {
+        return Ok(Vec::new());
+    }
+    let uris: Vec<String> = results.get("uris").and_then(|v| v.try_clone().ok()).and_then(|v| Vec::<String>::try_from(v).ok()).unwrap_or_default();
+    Ok(uris.iter().filter_map(|u| u.strip_prefix("file://")).map(|p| PathBuf::from(crate::places::percent_decode(p))).collect())
+}
+
 /// The object a portal request answers on, known before asking so its answer can't be missed.
 fn request(conn: &Connection) -> Result<(String, zbus::blocking::proxy::SignalIterator<'static>), String> {
     let sender = conn.unique_name().map(|n| n.trim_start_matches(':').replace('.', "_")).ok_or("no bus name")?;
