@@ -24,6 +24,9 @@ pub(crate) enum NavCmd {
     Hover,
     Back,
     Forward,
+    Rename,
+    Format,
+    Actions,
 }
 
 /// One place in the list of definitions or references.
@@ -94,7 +97,14 @@ impl EditApp {
                 i.consume_key(Modifiers::ALT, Key::ArrowRight),
             )
         });
-        let cmd = if refs {
+        let (rename, format, actions) = ctx.input_mut(|i| (i.consume_key(Modifiers::NONE, Key::F2), i.consume_key(Modifiers { shift: true, alt: true, ..Default::default() }, Key::F), i.consume_key(Modifiers::COMMAND, Key::Period)));
+        let cmd = if rename {
+            Some(NavCmd::Rename)
+        } else if format {
+            Some(NavCmd::Format)
+        } else if actions {
+            Some(NavCmd::Actions)
+        } else if refs {
             Some(NavCmd::References)
         } else if def {
             Some(NavCmd::Definition)
@@ -138,6 +148,18 @@ impl EditApp {
             Some(NavCmd::Forward) => {
                 self.nav.pending = None;
                 self.go_history(ctx, false);
+            }
+            Some(NavCmd::Rename) => {
+                self.nav.pending = None;
+                self.rename_start(ctx);
+            }
+            Some(NavCmd::Format) => {
+                self.nav.pending = None;
+                self.format_start(ctx);
+            }
+            Some(NavCmd::Actions) => {
+                self.nav.pending = None;
+                self.actions_start(ctx);
             }
             Some(c @ (NavCmd::Definition | NavCmd::References)) => {
                 self.nav.pending = None;

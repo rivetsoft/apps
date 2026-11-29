@@ -15,6 +15,12 @@
 - The file's own words stay in the list after the server answers, after the server's
   suggestions. The list opens below the line you're typing on, or above it near the bottom of
   the window, so it never covers what you type.
+- **Rename Symbol (F2)**: renames a name everywhere the language server finds it, and shows
+  every changed line before anything changes. Files that aren't open open in tabs with the
+  changes, unsaved.
+- **Format Document (Shift+Alt+F)** formats the file with the language server, and **Quick Fix
+  (Ctrl+.)** lists its fixes and refactorings for the cursor's place. Both are in the right-click
+  menu and the command list.
 - Enter keeps the line's indentation.
 - Hover shows formatted documentation: code in its colors, headings, lists and links, with no
   stray backticks or `---` lines.

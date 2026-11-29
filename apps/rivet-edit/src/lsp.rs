@@ -205,6 +205,28 @@ pub struct Diag {
     /// 1 error, 2 warning, 3 information, 4 hint.
     pub severity: u8,
     pub message: String,
+    /// As the server sent it, to hand back when asking for quick fixes.
+    pub raw: Value,
+}
+
+/// Changes to one file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FileEdit {
+    pub path: PathBuf,
+    pub edits: Vec<TextEdit>,
+}
+
+/// A quick fix or refactoring the server offers: its title and kind, and its changes, or a
+/// command for the server to run (which sends the changes back), or neither yet (ask with
+/// `Lsp::resolve_action`).
+#[derive(Clone, Debug)]
+pub struct Action {
+    pub title: String,
+    pub kind: String,
+    pub preferred: bool,
+    pub edit: Option<Vec<FileEdit>>,
+    pub command: Option<Value>,
+    pub raw: Value,
 }
 
 pub enum Event {
@@ -217,6 +239,16 @@ pub enum Event {
     Signature { seq: u64, help: Option<Signature> },
     /// Where something is defined, or used.
     Places { seq: u64, places: Vec<Place> },
+    /// Changes the server worked out for a question (a rename, or a quick fix asked about).
+    Edit { seq: u64, edit: Vec<FileEdit> },
+    /// A file's formatting changes.
+    Formatted { seq: u64, edits: Vec<TextEdit> },
+    /// The quick fixes and refactorings offered at a place.
+    Actions { seq: u64, actions: Vec<Action> },
+    /// Changes the server asks for on its own (after running a command).
+    ServerEdit { edit: Vec<FileEdit> },
+    /// A question failed: the server's message.
+    Refused { seq: u64, message: String },
     /// What the server says about what's under the pointer (markdown; empty when nothing).
     Hover { seq: u64, text: String },
 }
@@ -467,6 +499,76 @@ fn items_from(v: &Value, resolvable: bool) -> (Vec<Item>, bool) {
     (items, incomplete)
 }
 
+/// A WorkspaceEdit's text changes by file (`changes` or `documentChanges`; creating, renaming
+/// and deleting files are left out).
+fn workspace_edit(v: &Value) -> Vec<FileEdit> {
+    let mut out: Vec<FileEdit> = Vec::new();
+    let mut add = |u: &str, edits: &[Value]| {
+        let Some(path) = path_of(u) else { return };
+        let edits: Vec<TextEdit> = edits.iter().filter_map(edit_of).collect();
+        match out.iter_mut().find(|f| f.path == path) {
+            Some(f) => f.edits.extend(edits),
+            None => out.push(FileEdit { path, edits }),
+        }
+    };
+    if let Some(dc) = v.get("documentChanges").and_then(Value::as_array) {
+        for d in dc {
+            if let (Some(u), Some(e)) = (d.pointer("/textDocument/uri").and_then(Value::as_str), d.get("edits").and_then(Value::as_array)) {
+                add(u, e);
+            }
+        }
+    } else if let Some(ch) = v.get("changes").and_then(Value::as_object) {
+        for (u, e) in ch {
+            if let Some(e) = e.as_array() {
+                add(u, e);
+            }
+        }
+    }
+    out
+}
+
+fn action_of(v: &Value) -> Option<Action> {
+    let title = v.get("title")?.as_str()?.to_string();
+    // A bare Command (not a CodeAction): run it.
+    if v.get("command").is_some_and(Value::is_string) {
+        return Some(Action { title, kind: String::new(), preferred: false, edit: None, command: Some(v.clone()), raw: Value::Null });
+    }
+    if v.get("disabled").is_some() {
+        return None;
+    }
+    Some(Action {
+        title,
+        kind: v.get("kind").and_then(Value::as_str).unwrap_or("").to_string(),
+        preferred: v.get("isPreferred").and_then(Value::as_bool).unwrap_or(false),
+        edit: v.get("edit").map(workspace_edit),
+        command: v.get("command").cloned(),
+        raw: v.clone(),
+    })
+}
+
+/// `text` with `edits` made (their positions as the server counts, in the text before any of
+/// them); edits are made from the last back, so each one's place still holds.
+pub fn apply(text: &str, edits: &[TextEdit], utf8: bool) -> String {
+    let mut ranges: Vec<(usize, usize, &str)> = edits.iter().map(|e| (from_pos(text, e.start.0, e.start.1, utf8), from_pos(text, e.end.0, e.end.1, utf8), e.text.as_str())).collect();
+    ranges.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut out = text.to_string();
+    for (a, b, with) in ranges {
+        let byte = |ch: usize| out.char_indices().nth(ch).map(|(i, _)| i).unwrap_or(out.len());
+        let (ba, bb) = (byte(a), byte(b.max(a)));
+        out.replace_range(ba..bb, with);
+    }
+    out
+}
+
+/// What a server can do beyond suggestions and going places.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Can {
+    pub rename: bool,
+    pub format: bool,
+    pub actions: bool,
+    pub resolve_action: bool,
+}
+
 // ---------------------------------------------------------------- one server
 
 enum Pending {
@@ -476,6 +578,11 @@ enum Pending {
     Signature(u64),
     Places(u64),
     Hover(u64),
+    Rename(u64),
+    Format(u64),
+    Actions(u64),
+    ResolveAction(u64),
+    Command,
 }
 
 pub struct Server {
@@ -496,6 +603,8 @@ pub struct Server {
     /// Characters that open and update signature help ("(" ",").
     pub sig_triggers: Vec<char>,
     sig_retriggers: Vec<char>,
+    /// What else it can do: rename, format, quick fixes (and send a quick fix's changes later).
+    pub can: Can,
     /// Ended (or never started properly): why.
     pub failed: Option<String>,
     pub utf8: bool,
@@ -602,6 +711,7 @@ impl Server {
             resolve: false,
             sig_triggers: Vec::new(),
             sig_retriggers: Vec::new(),
+            can: Can::default(),
             failed: None,
             utf8: false,
             triggers: Vec::new(),
@@ -617,7 +727,7 @@ impl Server {
             "workspaceFolders": [{ "uri": uri(root), "name": name }],
             "capabilities": {
                 "general": { "positionEncodings": ["utf-8", "utf-16"] },
-                "workspace": { "configuration": true, "workspaceFolders": true },
+                "workspace": { "configuration": true, "workspaceFolders": true, "applyEdit": true, "workspaceEdit": { "documentChanges": true } },
                 "textDocument": {
                     "synchronization": { "didSave": true, "dynamicRegistration": false },
                     "completion": {
@@ -641,7 +751,15 @@ impl Server {
                     "publishDiagnostics": { "relatedInformation": false },
                     "definition": { "linkSupport": true },
                     "references": {},
-                    "hover": { "contentFormat": ["plaintext", "markdown"] }
+                    "hover": { "contentFormat": ["plaintext", "markdown"] },
+                    "rename": { "prepareSupport": false },
+                    "formatting": {},
+                    "codeAction": {
+                        "codeActionLiteralSupport": { "codeActionKind": { "valueSet": ["", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports"] } },
+                        "isPreferredSupport": true,
+                        "dataSupport": true,
+                        "resolveSupport": { "properties": ["edit"] }
+                    }
                 },
                 "window": { "workDoneProgress": true }
             }
@@ -722,6 +840,11 @@ impl Server {
             match (msg.get("method").and_then(Value::as_str), id) {
                 // A question from the server: answer it (blank answers are fine).
                 (Some(method), Some(id)) => {
+                    if method == "workspace/applyEdit" {
+                        out.push(Event::ServerEdit { edit: msg.pointer("/params/edit").map(workspace_edit).unwrap_or_default() });
+                        send(&self.stdin, &json!({ "jsonrpc": "2.0", "id": id, "result": { "applied": true } }));
+                        continue;
+                    }
                     let result = if method == "workspace/configuration" {
                         let n = msg.pointer("/params/items").and_then(Value::as_array).map(|a| a.len()).unwrap_or(1);
                         Value::Array(vec![Value::Null; n])
@@ -736,7 +859,7 @@ impl Server {
                     let Some(p) = msg.pointer("/params/uri").and_then(Value::as_str).and_then(path_of) else { continue };
                     let pos = |v: Option<&Value>| -> (u32, u32) { (v.and_then(|v| v.get("line")).and_then(Value::as_u64).unwrap_or(0) as u32, v.and_then(|v| v.get("character")).and_then(Value::as_u64).unwrap_or(0) as u32) };
                     let list = msg.pointer("/params/diagnostics").and_then(Value::as_array).cloned().unwrap_or_default();
-                    let ds = list.iter().map(|d| Diag { start: pos(d.pointer("/range/start")), end: pos(d.pointer("/range/end")), severity: d.get("severity").and_then(Value::as_u64).unwrap_or(1) as u8, message: d.get("message").and_then(Value::as_str).unwrap_or("").to_string() }).collect();
+                    let ds = list.iter().map(|d| Diag { start: pos(d.pointer("/range/start")), end: pos(d.pointer("/range/end")), severity: d.get("severity").and_then(Value::as_u64).unwrap_or(1) as u8, message: d.get("message").and_then(Value::as_str).unwrap_or("").to_string(), raw: d.clone() }).collect();
                     diags.insert(p, ds);
                 }
                 (Some("$/progress"), None) => {
@@ -772,6 +895,8 @@ impl Server {
                             self.resolve = caps.pointer("/completionProvider/resolveProvider").and_then(Value::as_bool).unwrap_or(false);
                             self.sig_triggers = chars("/signatureHelpProvider/triggerCharacters");
                             self.sig_retriggers = chars("/signatureHelpProvider/retriggerCharacters");
+                            let has = |p: &str| caps.pointer(p).is_some_and(|v| !matches!(v, Value::Null | Value::Bool(false)));
+                            self.can = Can { rename: has("/renameProvider"), format: has("/documentFormattingProvider"), actions: has("/codeActionProvider"), resolve_action: caps.pointer("/codeActionProvider/resolveProvider").and_then(Value::as_bool).unwrap_or(false) };
                             send(&self.stdin, &json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} }));
                             self.ready = true;
                             self.ready_at = Some(Instant::now());
@@ -787,6 +912,24 @@ impl Server {
                             let r = msg.get("result").cloned().unwrap_or(Value::Null);
                             let detail = r.get("detail").and_then(Value::as_str).unwrap_or("").to_string();
                             out.push(Event::Resolved { seq, doc: doc_of(&r), detail });
+                        }
+                        Some(Pending::Rename(seq) | Pending::Format(seq) | Pending::Actions(seq) | Pending::ResolveAction(seq)) if msg.get("error").is_some() => {
+                            let message = msg.pointer("/error/message").and_then(Value::as_str).unwrap_or("").to_string();
+                            out.push(Event::Refused { seq, message });
+                        }
+                        Some(Pending::Rename(seq)) => {
+                            out.push(Event::Edit { seq, edit: msg.get("result").map(workspace_edit).unwrap_or_default() });
+                        }
+                        Some(Pending::ResolveAction(seq)) => {
+                            out.push(Event::Edit { seq, edit: msg.pointer("/result/edit").map(workspace_edit).unwrap_or_default() });
+                        }
+                        Some(Pending::Format(seq)) => {
+                            let edits = msg.get("result").and_then(Value::as_array).map(|a| a.iter().filter_map(edit_of).collect()).unwrap_or_default();
+                            out.push(Event::Formatted { seq, edits });
+                        }
+                        Some(Pending::Actions(seq)) => {
+                            let actions = msg.get("result").and_then(Value::as_array).map(|a| a.iter().filter_map(action_of).collect()).unwrap_or_default();
+                            out.push(Event::Actions { seq, actions });
                         }
                         Some(Pending::Signature(seq)) => {
                             out.push(Event::Signature { seq, help: msg.get("result").and_then(signature_of) });
@@ -1011,6 +1154,58 @@ impl Lsp {
             Ask::Hover => ("textDocument/hover", Pending::Hover(seq)),
         };
         s.request_now(method, params, pending);
+        true
+    }
+
+    /// What the ready server for this language can do (nothing when there's none).
+    pub fn can(&mut self, lang: Lang, root: &Path) -> Can {
+        self.server(lang, root).filter(|s| s.ready).map(|s| s.can).unwrap_or_default()
+    }
+
+    /// Ask for the changes that rename the thing at `ch` to `name`; they come back as `seq`.
+    pub fn rename(&mut self, doc: Doc, ch: usize, name: &str, seq: u64) -> bool {
+        let Doc { path, root, lang, text, generation } = doc;
+        let Some(s) = self.server(lang, root).filter(|s| s.ready && s.can.rename) else { return false };
+        s.sync(path, lang, text, generation, true);
+        let (line, character) = to_pos(text, ch, s.utf8);
+        s.request_now("textDocument/rename", json!({ "textDocument": { "uri": uri(path) }, "position": { "line": line, "character": character }, "newName": name }), Pending::Rename(seq));
+        true
+    }
+
+    /// Ask for the file's formatting changes, indented with `tab_size` spaces or tabs.
+    pub fn format(&mut self, doc: Doc, tab_size: usize, spaces: bool, seq: u64) -> bool {
+        let Doc { path, root, lang, text, generation } = doc;
+        let Some(s) = self.server(lang, root).filter(|s| s.ready && s.can.format) else { return false };
+        s.sync(path, lang, text, generation, true);
+        s.request_now("textDocument/formatting", json!({ "textDocument": { "uri": uri(path) }, "options": { "tabSize": tab_size, "insertSpaces": spaces, "trimTrailingWhitespace": true } }), Pending::Format(seq));
+        true
+    }
+
+    /// Ask for the quick fixes and refactorings for characters `a` to `b`, with the problems
+    /// found there.
+    pub fn actions(&mut self, doc: Doc, (a, b): (usize, usize), diags: &[Diag], seq: u64) -> bool {
+        let Doc { path, root, lang, text, generation } = doc;
+        let Some(s) = self.server(lang, root).filter(|s| s.ready && s.can.actions) else { return false };
+        s.sync(path, lang, text, generation, true);
+        let (start, end) = (to_pos(text, a, s.utf8), to_pos(text, b, s.utf8));
+        let range = json!({ "start": { "line": start.0, "character": start.1 }, "end": { "line": end.0, "character": end.1 } });
+        let near: Vec<Value> = diags.iter().filter(|d| d.start <= end && d.end >= start).map(|d| d.raw.clone()).collect();
+        s.request_now("textDocument/codeAction", json!({ "textDocument": { "uri": uri(path) }, "range": range, "context": { "diagnostics": near, "triggerKind": 1 } }), Pending::Actions(seq));
+        true
+    }
+
+    /// Ask for a quick fix's changes (sent without them); they come back as an `Edit`.
+    pub fn resolve_action(&mut self, lang: Lang, root: &Path, raw: &Value, seq: u64) -> bool {
+        let Some(s) = self.server(lang, root).filter(|s| s.ready && s.can.resolve_action) else { return false };
+        s.request_now("codeAction/resolve", raw.clone(), Pending::ResolveAction(seq));
+        true
+    }
+
+    /// Have the server run a command (it sends any changes back as a `ServerEdit`).
+    pub fn run_command(&mut self, lang: Lang, root: &Path, command: &Value) -> bool {
+        let Some(s) = self.server(lang, root).filter(|s| s.ready) else { return false };
+        let params = json!({ "command": command.get("command").cloned().unwrap_or(Value::Null), "arguments": command.get("arguments").cloned().unwrap_or(json!([])) });
+        s.request_now("workspace/executeCommand", params, Pending::Command);
         true
     }
 
@@ -1432,5 +1627,24 @@ mod tests {
         assert!(ask.pending(t0));
         assert!(!ask.pending(t0 + KEEP_ASKING));
         assert!(!ask.due("x", true, t0 + KEEP_ASKING));
+    }
+
+    #[test]
+    fn workspace_edits_actions_and_apply() {
+        let r = |l1: u32, c1: u32, l2: u32, c2: u32| json!({ "start": { "line": l1, "character": c1 }, "end": { "line": l2, "character": c2 } });
+        let e = workspace_edit(&json!({ "changes": { "file:///p/a.rs": [{ "range": r(0, 3, 0, 8), "newText": "total" }, { "range": r(1, 4, 1, 9), "newText": "total" }] } }));
+        assert_eq!(e.len(), 1);
+        assert_eq!(e[0].path, PathBuf::from("/p/a.rs"));
+        assert_eq!(apply("fn count() {\n    count();\n}\n", &e[0].edits, true), "fn total() {\n    total();\n}\n");
+        let dc = workspace_edit(&json!({ "documentChanges": [{ "textDocument": { "uri": "file:///p/b.rs", "version": 3 }, "edits": [{ "range": r(0, 0, 0, 0), "newText": "use x;\n" }] }, { "kind": "create", "uri": "file:///p/c.rs" }] }));
+        assert_eq!((dc.len(), dc[0].edits[0].text.as_str()), (1, "use x;\n"));
+        // Edits are made from the last back, so each one's place holds; UTF-16 positions count 😀 as two.
+        let t = "a😀b\n";
+        assert_eq!(apply(t, &[TextEdit { start: (0, 3), end: (0, 4), text: "B".into() }, TextEdit { start: (0, 0), end: (0, 1), text: "AA".into() }], false), "AA😀B\n");
+        let a = action_of(&json!({ "title": "Import HashSet", "kind": "quickfix", "isPreferred": true, "edit": { "changes": { "file:///p/a.rs": [{ "range": r(0, 0, 0, 0), "newText": "use std::collections::HashSet;\n" }] } } })).unwrap();
+        assert!(a.preferred && a.edit.as_ref().is_some_and(|e| e.len() == 1));
+        let c = action_of(&json!({ "title": "Run", "command": "rust-analyzer.run", "arguments": [] })).unwrap();
+        assert!(c.command.is_some() && c.edit.is_none());
+        assert!(action_of(&json!({ "title": "Not here", "disabled": { "reason": "no" } })).is_none());
     }
 }
