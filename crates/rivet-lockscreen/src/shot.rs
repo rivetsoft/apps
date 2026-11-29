@@ -1,20 +1,36 @@
 //! The face drawn in memory over a made-up wallpaper and saved as a picture, for checks and
 //! screenshots. Made-up state from the environment: RIVET_LOCK_TYPED=N (dots),
 //! RIVET_LOCK_ERROR=1 (a wrong password, with Caps Lock on), RIVET_LOCK_CONFIRM=1 (Shut Down
-//! asking for a second click).
+//! asking for a second click), RIVET_LOCK_SIZE=1920x1080 (the screen, else 1280 by 800),
+//! RIVET_LOCK_TIME=9:41 (the clock, else now), RIVET_LOCK_LAYOUT=widgets|sidebar|sticker|poster|desk,
+//! RIVET_LOCK_BLUR=0 (the wallpaper sharp),
+//! RIVET_LOCK_EXTRAS=1 (a note, the battery and a track playing).
 
 use std::path::PathBuf;
 use std::time::Duration;
 
+use chrono::{Local, NaiveTime, TimeZone};
 use eframe::egui::{self, Pos2, Rect};
 
-use crate::face::{self, LockAct};
-use crate::look::{Look, Theme};
+use crate::face::{self, LockAct, Track};
+use crate::look::{Layout, Look, Theme};
 
-/// Draw the screen at 1280 by 800 and save it to `path`, over `wallpaper` (else a made-up one).
+/// Draw the screen and save it to `path`, over `wallpaper` (else a made-up one).
 /// `greeter`: the login screen, with its hint for other accounts.
-pub fn run(path: PathBuf, look: Look, greeter: bool, wallpaper: Option<PathBuf>) {
-    rivet_kit::headless::run([1280.0, 800.0], move |cc| Box::new(Shot::new(cc, path, look, greeter, wallpaper)));
+pub fn run(path: PathBuf, mut look: Look, greeter: bool, wallpaper: Option<PathBuf>) {
+    let size = std::env::var("RIVET_LOCK_SIZE").ok().and_then(|s| s.split_once('x').and_then(|(w, h)| Some([w.parse::<u32>().ok()?, h.parse::<u32>().ok()?]))).unwrap_or([1280, 800]);
+    if let Ok(l) = std::env::var("RIVET_LOCK_LAYOUT") {
+        let layout = Layout::from_key(&l);
+        look.style = layout.style();
+        match look.style {
+            crate::look::Style::Modern => look.modern = layout,
+            crate::look::Style::Retro => look.retro = layout,
+        }
+    }
+    if std::env::var("RIVET_LOCK_BLUR").as_deref() == Ok("0") {
+        look.blur = false;
+    }
+    rivet_kit::headless::run([size[0] as f32, size[1] as f32], move |cc| Box::new(Shot::new(cc, path, look, greeter, wallpaper, size)));
 }
 
 struct Shot {
@@ -26,14 +42,14 @@ struct Shot {
 }
 
 impl Shot {
-    fn new(cc: &eframe::CreationContext, path: PathBuf, look: Look, greeter: bool, wallpaper: Option<PathBuf>) -> Shot {
+    fn new(cc: &eframe::CreationContext, path: PathBuf, look: Look, greeter: bool, wallpaper: Option<PathBuf>, [w, h]: [u32; 2]) -> Shot {
         let dir = std::env::temp_dir().join(format!("rivet-lock-shot-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let wall = wallpaper.or_else(|| crate::demo_wallpaper(&dir)).and_then(|p| {
-            let px = crate::background(&p, 1280, 800, true)?;
-            // BGRA, blurred: back to RGBA for egui.
+            let px = crate::background(&p, w, h, look.blur)?;
+            // BGRA: back to RGBA for egui.
             let rgba: Vec<u8> = px.as_chunks::<4>().0.iter().flat_map(|c| [c[2], c[1], c[0], 255]).collect();
-            Some(egui::ColorImage::from_rgba_unmultiplied([1280, 800], &rgba))
+            Some(egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba))
         });
         let _ = std::fs::remove_dir_all(&dir);
         let wall = wall.map(|img| cc.egui_ctx.load_texture("lock-wall", img, egui::TextureOptions::LINEAR));
@@ -51,18 +67,33 @@ impl eframe::App for Shot {
         }
         let env = |k: &str| std::env::var(k).ok();
         let error = env("RIVET_LOCK_ERROR").as_deref() == Some("1");
+        let extras = env("RIVET_LOCK_EXTRAS").as_deref() == Some("1");
+        let now = env("RIVET_LOCK_TIME").and_then(|t| NaiveTime::parse_from_str(&t, "%H:%M").ok()).and_then(|t| Local.from_local_datetime(&Local::now().date_naive().and_time(t)).single()).unwrap_or_else(Local::now);
+        let [accent, second, third] = self.theme.colors(&self.look);
         let view = face::View {
-            name: "Sam Rivers",
+            name: "Rivet",
             avatar: None,
             typed: env("RIVET_LOCK_TYPED").and_then(|v| v.parse().ok()).unwrap_or(0),
             caps_lock: error,
             busy: false,
             message: error.then_some(("Wrong password", true)).or(self.greeter.then_some((face::ANOTHER, false))),
             since_error: error.then_some(Duration::from_secs(1)),
-            power: true,
+            power: self.look.power,
             confirm: (env("RIVET_LOCK_CONFIRM").as_deref() == Some("1")).then_some(LockAct::ShutDown),
-            accent: self.theme.accent(&self.look),
+            accent,
+            second,
+            third,
             clock_format: &self.look.clock_format,
+            now,
+            layout: self.look.layout(),
+            radius: self.look.radius,
+            date: self.look.date,
+            user: self.look.user || self.greeter,
+            locked: !self.greeter,
+            dim: self.look.dim as f32 / 100.0,
+            note: if extras { Some("Back at 2") } else { Some(self.look.note.as_str()).filter(|n| !n.is_empty()) },
+            battery: (extras && self.look.battery).then_some(82),
+            track: (extras && self.look.media).then_some(Track { title: "Low Tide", artist: "Harbor Lights", playing: true }),
         };
         face::draw(ui, &view);
         self.shot.step(&ctx);
