@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Looks like Rivet Files**: the toolbar has Rivet Files' icon buttons, each with a tooltip,
+  and its location bar with a button for each folder. The list shows each file's type icon and
+  a Type column, and selected rows look the way they do in Rivet Files. With no archive open,
+  the window says to open one or drop one, with buttons for both.
+- **Add to an archive**: Add puts files into the folder shown in a zip, 7z or tar archive, and
+  files dropped on such an archive go in too. A name already in the archive gets a number after
+  it, so nothing is written over.
+- **Find and sort**: Ctrl+F finds names anywhere in the archive, and the sort button sorts by
+  name, size, type or date, either way round. Ctrl+N makes a new archive of files, Ctrl+E
+  extracts everything, and a row's right-click menu extracts it.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
