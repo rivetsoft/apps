@@ -6,7 +6,8 @@
   every Rivet app. Retro gives panels, the dock, the launcher, quick settings and widgets ink
   outlines and hard shadows, and puts the names of Settings' sections on tags. Running apps change
   straight away, and each app can keep a style of its own in its Preferences.
-- **Clearer names in Settings**: the light and dark row is called Light or dark, a panel's
+- **Clearer names in Settings**: the colors can come from An Accent (was Style and Accent),
+  the light and dark row is called Light or dark, a panel's
   Floating or Edge to Edge row is Shape, the workspaces item's look is Indicator and the power
   menu's is Menu layout.
 - **A new lock screen**: it looks like Rivet's apps now, with the time large in the corner and
