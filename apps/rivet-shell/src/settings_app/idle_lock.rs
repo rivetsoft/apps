@@ -84,8 +84,41 @@ impl SettingsApp {
             }
             ui.add_space(6.0);
             if own {
-                super::controls::switch(ui, &mut s.lock_blur, "Blur the wallpaper");
+                let style = rivet_lockscreen::Style::desktop();
+                grid(ui, "lock-layout", &mut |ui| {
+                    ui.label("Layout");
+                    let layout = match style {
+                        rivet_lockscreen::Style::Modern => &mut s.lock_modern,
+                        rivet_lockscreen::Style::Retro => &mut s.lock_retro,
+                    };
+                    let choices: Vec<_> = style.layouts().iter().map(|l| (*l, l.label())).collect();
+                    super::panel_editor::segmented(ui, layout, &choices);
+                    ui.end_row();
+                });
+                hint(ui, "These follow the style chosen on the Look page.");
+                super::controls::rule(ui);
+                super::controls::switch(ui, &mut s.lock_date, "Show the date");
+                super::controls::switch(ui, &mut s.lock_user, "Show your picture and name");
+                super::controls::switch(ui, &mut s.lock_battery, "Show the battery");
+                super::controls::switch(ui, &mut s.lock_media, "Show what's playing");
+                hint(ui, "Anyone at the computer can pause or skip it without unlocking.");
                 super::controls::switch(ui, &mut s.lock_power, "Show suspend, restart and shut down buttons");
+                super::controls::rule(ui);
+                super::controls::switch(ui, &mut s.lock_blur, "Blur the wallpaper");
+                grid(ui, "lock-wall", &mut |ui| {
+                    ui.label("Darken the wallpaper");
+                    let mut d = s.lock_dim as f32;
+                    if ui.add(egui::Slider::new(&mut d, 0.0..=80.0).step_by(5.0).fixed_decimals(0).suffix("%")).accessible_name("Darken the wallpaper").changed() {
+                        s.lock_dim = d as u8;
+                    }
+                    ui.end_row();
+                    ui.label("Message");
+                    if ui.add(egui::TextEdit::singleline(&mut s.lock_note).desired_width(260.0).char_limit(120).hint_text("Back at 2")).accessible_name("Message").changed() {
+                        s.lock_note = s.lock_note.replace(['\n', '\t'], " ");
+                    }
+                    ui.end_row();
+                });
+                hint(ui, "Shown on the lock screen and the login screen, such as who to call if this computer is found.");
                 ui.add_space(10.0);
                 if super::controls::primary(ui, super::controls::Icon::Play, "Try It").on_hover_text("Shows the lock screen without locking anything. Press Escape to leave.").clicked()
                     && let Ok(exe) = std::env::current_exe()

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A new lock screen**: it looks like Rivet's apps now, with the time large in the corner and
+  your picture, name and password field on one card, or everything in a panel down the right
+  with the Sidebar layout. With the Retro style it has three layouts of its own, in the
+  website's sticker look. On the Idle & Lock page you choose the layout, whether it shows the
+  date, your picture and name, the battery and what's playing (with back, play and next), how
+  much it darkens the wallpaper, and a message such as who to call if the computer is found.
+  Its corners follow Corners on the Look page.
 - **Qt apps in the theme's colors**: with qt6ct installed, Qt apps such as Ladybird, Qt
   Designer and KDE apps take the same colors as Rivet's apps and change with the wallpaper,
   open ones within a few seconds. It's on the Applications page, on by default. If qt6ct already

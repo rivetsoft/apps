@@ -66,7 +66,10 @@ fn on_locked(on: bool) {
 
 /// `rivet-shell lock --screenshot FILE`: the lock screen over the demo wallpaper, with made-up
 /// state. Hooks: RIVET_LOCK_TYPED=N (dots), RIVET_LOCK_ERROR=1 (a wrong password),
-/// RIVET_LOCK_CONFIRM=1 (Shut Down asking for a second click), RIVET_SHELL_THEME, RIVET_SHELL_ACCENT.
+/// RIVET_LOCK_CONFIRM=1 (Shut Down asking for a second click), and the rest in
+/// rivet_lockscreen::shot; RIVET_SHELL_THEME, RIVET_SHELL_ACCENT, RIVET_SHELL_SECONDARY and
+/// RIVET_SHELL_TERTIARY (colors like e07aab), RIVET_SHELL_RADIUS (the corners, in points) and
+/// RIVET_SHELL_WALL (a picture to show instead of the made-up wallpaper).
 pub fn screenshot(path: PathBuf) -> std::process::ExitCode {
     crate::config::NO_SAVE.store(true, Ordering::Relaxed);
     let mut s = Settings::default();
@@ -77,6 +80,12 @@ pub fn screenshot(path: PathBuf) -> std::process::ExitCode {
         s.accent = [(c >> 16) as u8, (c >> 8) as u8, c as u8];
         s.follow_desktop_colors = false;
     }
-    rivet_lockscreen::shot::run(path, s.lock_look(), false, None);
+    let color = |k: &str| std::env::var(k).ok().and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok()).map(|c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
+    s.secondary = color("RIVET_SHELL_SECONDARY").or(s.secondary);
+    s.tertiary = color("RIVET_SHELL_TERTIARY").or(s.tertiary);
+    if let Some(r) = std::env::var("RIVET_SHELL_RADIUS").ok().and_then(|r| r.parse::<f32>().ok()) {
+        s.look.radius = Some(r);
+    }
+    rivet_lockscreen::shot::run(path, s.lock_look(), false, std::env::var_os("RIVET_SHELL_WALL").map(PathBuf::from));
     std::process::ExitCode::SUCCESS
 }
