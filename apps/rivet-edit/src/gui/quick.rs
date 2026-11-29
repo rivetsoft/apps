@@ -35,6 +35,8 @@ pub(crate) enum QuickKind {
     Themes,
     /// Definitions or uses found (Go to Definition with several, Find References).
     Places,
+    /// The language server's quick fixes and refactorings at the cursor.
+    Actions,
     /// The open tab's language: told from the file, plain text, or one chosen.
     Language,
     /// The open tab's indentation: tabs or spaces, how many, convert, detect.
@@ -203,6 +205,9 @@ impl EditApp {
         add("Edit", "Find", "Ctrl+F", None, Cmd::Find, has_tab);
         add("Edit", "Replace", "Ctrl+H", None, Cmd::Replace, has_tab);
         add("Edit", "Search in Folder", "Shift+Ctrl+F", None, Cmd::SearchFiles, has_root);
+        add("Edit", "Rename Symbol…", "F2", None, Cmd::Nav(super::navigate::NavCmd::Rename), has_tab);
+        add("Edit", "Format Document", "Shift+Alt+F", None, Cmd::Nav(super::navigate::NavCmd::Format), has_tab);
+        add("Edit", "Quick Fix…", "Ctrl+.", None, Cmd::Nav(super::navigate::NavCmd::Actions), has_tab);
         add("View", "Sidebar", "F9", Some(self.s.show_sidebar), Cmd::Sidebar, true);
         add("View", "Word Wrap", "Alt+Z", Some(self.s.word_wrap), Cmd::WordWrap, true);
         add("View", "Line Numbers", "", Some(self.s.line_numbers), Cmd::LineNumbers, true);
@@ -436,6 +441,21 @@ impl EditApp {
                         self.scheme_preview = None;
                         keep = false;
                     }
+                    None => {}
+                }
+            }
+            QuickKind::Actions => {
+                let ranked: Vec<usize> = (0..self.actions.len()).filter(|i| fuzzy_score(&self.actions[*i].title, &q).is_some()).collect();
+                let rows: Vec<QuickRow> = ranked.iter().map(|i| QuickRow::Item { icon: None, name: self.actions[*i].title.clone(), sub: action_kind(&self.actions[*i].kind).into() }).collect();
+                let text = QuickText { hint: "Quick fixes and refactorings", empty: "Nothing matches", legend: "Up/Down choose   ·   Enter apply   ·   Esc close" };
+                match panel.show(ctx, "edit-quick-actions", &rows, &text, search.as_ref()) {
+                    Some(QuickEvent::Pick(i)) => {
+                        if let Some(a) = ranked.get(i).and_then(|k| self.actions.get(*k)).cloned() {
+                            self.run_action(a);
+                        }
+                        keep = false;
+                    }
+                    Some(QuickEvent::Close) => keep = false,
                     None => {}
                 }
             }
@@ -705,4 +725,17 @@ fn ago(secs: i64) -> String {
         _ => (s / 31_536_000, "year"),
     };
     format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
+}
+
+/// A quick fix's kind, as shown under its title.
+fn action_kind(kind: &str) -> &'static str {
+    match kind.split('.').take(2).collect::<Vec<_>>().as_slice() {
+        ["quickfix", ..] => "Quick fix",
+        ["refactor", "extract"] => "Extract",
+        ["refactor", "inline"] => "Inline",
+        ["refactor", ..] => "Refactor",
+        ["source", "organizeImports"] => "Organize imports",
+        ["source", ..] => "Source",
+        _ => "",
+    }
 }
