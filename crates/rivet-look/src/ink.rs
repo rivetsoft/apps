@@ -106,13 +106,3 @@ pub fn tag_heading(ui: &mut egui::Ui, text_s: &str, size: f32, fill: Color32, i:
     tag(ui.painter(), r.left_center() + Vec2::new(s.x / 2.0 + 1.0, -1.0), text_s, font, fill, tilt);
     resp
 }
-
-/// A surface in the Retro style: a hard shadow `lift` points down and right, then the fill with
-/// an ink outline.
-pub fn card(p: &egui::Painter, r: Rect, radius: impl Into<CornerRadius>, fill: Color32, line: f32, lift: f32) {
-    let radius = radius.into();
-    if lift > 0.0 {
-        p.rect_filled(r.translate(Vec2::splat(lift)), radius, INK);
-    }
-    p.rect(r, radius, fill, Stroke::new(line, INK), StrokeKind::Inside);
-}
