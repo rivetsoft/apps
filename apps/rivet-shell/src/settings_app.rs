@@ -419,8 +419,17 @@ impl Drop for SettingsApp {
 
 fn section(ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)) {
     let fill = ui.visuals().faint_bg_color;
-    ui.label(egui::RichText::new(title).strong().size(15.0));
-    ui.add_space(6.0);
+    if rivet_look::style::retro(ui.ctx()) {
+        // Retro: the section's name on a tag, its color and lean picked by the name so they vary
+        // down the page and stay put between frames.
+        let i = title.bytes().map(usize::from).sum::<usize>();
+        let color = rivet_look::style::drawn(ui.ctx()).nth(i);
+        rivet_look::ink::tag_heading(ui, title, 13.5, color, i);
+        ui.add_space(8.0);
+    } else {
+        ui.label(egui::RichText::new(title).strong().size(15.0));
+        ui.add_space(6.0);
+    }
     let fr = egui::Frame::NONE.fill(fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(20, 18)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         on_card(ui.visuals_mut(), fill);
@@ -819,6 +828,23 @@ impl SettingsApp {
 
     fn appearance_page(&mut self, ui: &mut egui::Ui) {
         self.colors_preview(ui);
+        let live = self.shot.is_none();
+        section(ui, "Style", &mut |ui| {
+            grid(ui, "shell-style", &mut |ui| {
+                ui.label("Style");
+                let mut style = rivet_look::style::desktop();
+                let was = style;
+                panel_editor::segmented(ui, &mut style, &rivet_look::style::Style::ALL.map(|s| (s, s.label())));
+                // Screenshots never save; a live window writes the desktop's look file, which
+                // every Rivet app is watching.
+                if style != was && live && let Err(e) = rivet_look::style::set_desktop(style) {
+                    self.note = Some(format!("Couldn't save the style: {e}"));
+                }
+                ui.end_row();
+            });
+            ui.add_space(8.0);
+            hint(ui, "Retro draws the shell and every Rivet app with ink outlines, hard shadows and headings on tags.");
+        });
         self.colors_section(ui);
         section(ui, "Color use", &mut |ui| {
             grid(ui, "shell-color-use", &mut |ui| {

@@ -49,6 +49,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Wallpaper, "Wallpaper", "Wallpaper folder", "directory pictures path choose picker browse recent"),
     e(Page::Wallpaper, "Wallpaper", "Choose a picture", "file picker browse any image"),
     e(Page::Wallpaper, "Wallpaper", "No wallpaper", "plain background solid colour color none"),
+    e(Page::Appearance, "Style", "Style: modern or retro", "look retro modern sticker ink outline shadow tag website classic flat"),
     e(Page::Appearance, "Colors", "Colors from the wallpaper", "matugen colours dynamic material you scheme generate"),
     e(Page::Appearance, "Colors", "Color scheme: dark or light", "matugen colours mode theme"),
     e(Page::Appearance, "Colors", "Color scheme style", "matugen tonal spot vibrant expressive monochrome rainbow fidelity neutral content fruit salad"),

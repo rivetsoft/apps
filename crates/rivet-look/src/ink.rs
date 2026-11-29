@@ -3,7 +3,7 @@
 //! from one radius (the person's), so a square look stays square.
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Stroke, StrokeKind, Vec2,
+    self, Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2,
     epaint::{RectShape, TextShape},
 };
 
@@ -79,4 +79,40 @@ pub fn on(fill: Color32) -> Color32 {
 pub fn picture(p: &egui::Painter, r: Rect, tex: egui::TextureId, radius: f32, ink: Color32, line: f32) {
     p.add(RectShape::filled(r, corners(radius), Color32::WHITE).with_texture(tex, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))));
     p.add(RectShape::stroke(r, corners(radius), Stroke::new(line, ink), StrokeKind::Inside));
+}
+
+
+/// How a tag sits: its size around `text` in `font`.
+pub fn tag_size(p: &egui::Painter, text: &str, font: FontId) -> Vec2 {
+    measure(p, text, font) + Vec2::new(18.0, 8.0)
+}
+
+/// A tag sticker with a line of text, centered on `c`: `fill`, ink outline and a hard shadow,
+/// tilted `tilt` degrees. Gives its rect (untilted).
+pub fn tag(p: &egui::Painter, c: Pos2, text_s: &str, font: FontId, fill: Color32, tilt: f32) -> Rect {
+    let r = Rect::from_center_size(c, tag_size(p, text_s, font.clone()));
+    sticker(p, r, &Sticker { fill, ink: INK, shadow: INK, radius: crate::theme::r_xs() as f32, tilt, lift: 3.0, line: 1.5 });
+    text(p, c, text_s, font, on(fill), tilt, 0.0);
+    r
+}
+
+/// A heading as a tag, laid out in a ui: mono, on `fill`, a little crooked. `i` picks the tilt,
+/// so headings one after another lean different ways.
+pub fn tag_heading(ui: &mut egui::Ui, text_s: &str, size: f32, fill: Color32, i: usize) -> egui::Response {
+    let font = mono(size);
+    let s = tag_size(ui.painter(), text_s, font.clone());
+    let (r, resp) = ui.allocate_exact_size(s + Vec2::new(4.0, 6.0), Sense::hover());
+    let tilt = [-1.5, 1.0, -1.0, 1.5][i % 4];
+    tag(ui.painter(), r.left_center() + Vec2::new(s.x / 2.0 + 1.0, -1.0), text_s, font, fill, tilt);
+    resp
+}
+
+/// A surface in the Retro style: a hard shadow `lift` points down and right, then the fill with
+/// an ink outline.
+pub fn card(p: &egui::Painter, r: Rect, radius: impl Into<CornerRadius>, fill: Color32, line: f32, lift: f32) {
+    let radius = radius.into();
+    if lift > 0.0 {
+        p.rect_filled(r.translate(Vec2::splat(lift)), radius, INK);
+    }
+    p.rect(r, radius, fill, Stroke::new(line, INK), StrokeKind::Inside);
 }
