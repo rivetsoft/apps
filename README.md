@@ -61,7 +61,7 @@ and they behave like one system.
 A desktop shell for Wayland compositors with the layer-shell protocol (niri, Hyprland, Sway and
 others): a panel, a dock, an app launcher, quick settings, notifications, desktop widgets and the
 wallpaper, which it gives to matugen so every app's colors follow it. Settings in the Rivet look.
-**Just started:** not released yet; build it from source.
+**Alpha:** its releases are pre-releases.
 [More about Rivet Shell](apps/rivet-shell/README.md)
 
 ![Rivet Shell: the panel, widgets and dock over a wallpaper](docs/screenshots/shell-wide.jpg)
