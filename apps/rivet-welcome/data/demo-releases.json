@@ -21,6 +21,27 @@
   ]
  },
  {
+  "tag_name": "softcore-v0.1.0",
+  "name": "Softcore 0.1.0",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-11-28T00:00:00Z",
+  "html_url": "https://github.com/rivetsoft/softcore/releases/tag/softcore-v0.1.0",
+  "body": "",
+  "assets": [
+   {
+    "name": "softcore-0.1.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/softcore/releases/download/softcore-v0.1.0/softcore-0.1.0-x86_64-linux.tar.gz",
+    "size": 6858911
+   },
+   {
+    "name": "softcore-0.1.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/softcore/releases/download/softcore-v0.1.0/softcore-0.1.0-x86_64-linux.tar.gz.sha256",
+    "size": 100
+   }
+  ]
+ },
+ {
   "tag_name": "rivet-welcome-v0.1.0",
   "name": "Rivet Welcome 0.1.0",
   "draft": false,

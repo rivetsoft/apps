@@ -16,9 +16,9 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::catalog::{self, Entry};
-use crate::local;
+use crate::catalog::{self, Entry, Kind};
 use crate::releases::{Asset, Release, Version};
+use crate::{local, session};
 use std::io::{Read, Seek, Write};
 
 /// Where a job is.
@@ -39,13 +39,20 @@ pub enum Stage {
     Installing,
     /// The installer failed: the previous version is going back.
     RollingBack,
+    /// A compositor: adding it to the login screen, which asks for a password.
+    Listing,
     Done(Version),
+    /// Installed, but the login screen doesn't list it yet: why, and what to do.
+    Unlisted(Version, String),
     Failed(String),
 }
 
 impl Stage {
     pub fn finished(&self) -> bool {
-        matches!(self, Stage::Done(_) | Stage::Failed(_))
+        matches!(
+            self,
+            Stage::Done(_) | Stage::Unlisted(..) | Stage::Failed(_)
+        )
     }
 
     /// For a progress bar: 0..1 (the download is most of the time).
@@ -59,8 +66,8 @@ impl Stage {
             Stage::Downloading { .. } | Stage::Retrying { .. } => 0.0,
             Stage::Checking => 0.88,
             Stage::Installing => 0.94,
-            Stage::RollingBack => 0.97,
-            Stage::Done(_) | Stage::Failed(_) => 1.0,
+            Stage::RollingBack | Stage::Listing => 0.97,
+            Stage::Done(_) | Stage::Unlisted(..) | Stage::Failed(_) => 1.0,
         }
     }
 
@@ -76,8 +83,9 @@ impl Stage {
             Stage::Checking => "Checking the download…".into(),
             Stage::Installing => "Installing…".into(),
             Stage::RollingBack => "That didn't work. Putting the previous version back…".into(),
+            Stage::Listing => "Adding it to the login screen, which needs your password…".into(),
             Stage::Done(v) => format!("Installed {v}"),
-            Stage::Failed(e) => e.clone(),
+            Stage::Unlisted(_, e) | Stage::Failed(e) => e.clone(),
         }
     }
 }
@@ -107,7 +115,10 @@ pub fn start(e: &Entry, r: &Release, wake: impl Fn() + Send + 'static) -> Progre
                 wake();
             };
             let end = match run(&e, &r, &set) {
-                Ok(v) => Stage::Done(v),
+                Ok(v) => match list_on_login(&e, &set) {
+                    Ok(()) => Stage::Done(v),
+                    Err(why) => Stage::Unlisted(v, why),
+                },
                 Err(err) => Stage::Failed(err),
             };
             set(end);
@@ -241,6 +252,9 @@ fn install_from(
             .arg(&unpacked),
         "unpack the download",
     )?;
+    if e.kind == Kind::Compositor {
+        return install_compositor(e, dir, &unpacked, want, set);
+    }
     let installer =
         find_installer(&unpacked).ok_or("the download has no installer (install.sh) in it")?;
     let folder = installer.parent().unwrap_or(&unpacked).to_path_buf();
@@ -260,6 +274,142 @@ fn install_from(
         set(Stage::RollingBack);
         backup.restore(e, err)
     })
+}
+
+/// A compositor's last step: the login screen lists it, asking for a password when its entry is
+/// missing or has changed (an update that changes nothing there asks nothing). Nothing to do for
+/// anything else. When it can't be done, the whole sentence to show.
+pub fn list_on_login(e: &Entry, set: &dyn Fn(Stage)) -> Result<(), String> {
+    if e.kind != Kind::Compositor || !session::status().needs_writing() {
+        return Ok(());
+    }
+    set(Stage::Listing);
+    session::add(session::Ask::here()).map_err(|r| {
+        format!(
+            "{} is installed, but it won't show at login yet: {}",
+            e.title,
+            r.reason()
+        )
+    })
+}
+
+/// A compositor's download has its program and no installer to run (Softcore's own asks for
+/// root to install for everyone): the program goes in ~/.local/bin, then it puts the session's
+/// files under the home folder itself (`softcore install`). The libraries it needs are looked
+/// for first, so a computer without them gets their names rather than a program that won't
+/// start.
+fn install_compositor(
+    e: &Entry,
+    dir: &Path,
+    unpacked: &Path,
+    want: &Version,
+    set: &dyn Fn(Stage),
+) -> Result<Version, String> {
+    let program = std::iter::once(unpacked.join(&e.bin))
+        .chain(
+            std::fs::read_dir(unpacked)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|d| d.path().join(&e.bin)),
+        )
+        .find(|p| p.is_file())
+        .ok_or_else(|| format!("the download has no {} program in it", e.bin))?;
+    let missing = missing_libraries(&program);
+    if !missing.is_empty() {
+        return Err(format!(
+            "{} needs {}, which {} installed here, so nothing was installed. Install {} with your system's packages, then try again",
+            e.title,
+            and_list(&missing),
+            if missing.len() == 1 {
+                "isn't"
+            } else {
+                "aren't"
+            },
+            if missing.len() == 1 { "it" } else { "them" },
+        ));
+    }
+    let backup = Backup::take(e, &dir.join("backup"))?;
+    let bin = local::bin_home().join(&e.bin);
+    let outcome = put_program(&program, &bin)
+        .and_then(|()| match local::version_of(&bin) {
+            Some(v) if v == *want => Ok(v),
+            Some(v) => Err(format!(
+                "it installed, but the program says it's {v} rather than {want}"
+            )),
+            None => Err(format!("it installed, but {} doesn't start", bin.display())),
+        })
+        .and_then(|v| {
+            quiet(
+                Command::new(&bin).arg("install"),
+                "put the session's files in place",
+            )
+            .map(|()| v)
+        });
+    outcome.map_err(|err| {
+        set(Stage::RollingBack);
+        backup.restore(e, err)
+    })
+}
+
+/// Copied beside its place and moved in, so a copy that is running goes on running.
+fn put_program(from: &Path, to: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let beside = to.with_file_name(format!(
+        ".{}.rivet-welcome-new",
+        to.file_name().unwrap_or_default().to_string_lossy()
+    ));
+    std::fs::copy(from, &beside)
+        .and_then(|_| std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o755)))
+        .and_then(|()| std::fs::rename(&beside, to))
+        .map_err(|err| {
+            let _ = std::fs::remove_file(&beside);
+            format!("couldn't put the program in {}: {err}", to.display())
+        })
+}
+
+/// The libraries a program needs that this computer doesn't have, by the names people install
+/// them by (`libseat`, `libinput`). The dynamic loader says which of its links are missing;
+/// EGL is loaded only once it runs, so it's looked for on its own.
+pub fn missing_libraries(program: &Path) -> Vec<String> {
+    let mut out: Vec<String> = Command::new("ldd")
+        .arg(program)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| l.contains("=> not found"))
+        .filter_map(|l| l.split_whitespace().next())
+        .map(library_name)
+        .collect();
+    let known = ["ldconfig", "/sbin/ldconfig", "/usr/sbin/ldconfig"]
+        .iter()
+        .find_map(|p| Command::new(p).arg("-p").stdin(Stdio::null()).output().ok())
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    if let Some(k) = known
+        && !k.contains("libEGL.so.1 ")
+    {
+        out.push("EGL (libEGL)".into());
+    }
+    out.dedup();
+    out
+}
+
+/// "libseat.so.1" → "libseat".
+fn library_name(soname: &str) -> String {
+    soname.split(".so").next().unwrap_or(soname).to_string()
+}
+
+/// "a, b and c".
+fn and_list(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
 }
 
 /// Free bytes for this user on the disk that holds `p`.
@@ -735,6 +885,31 @@ mod tests {
             libc::waitpid(pid, std::ptr::null_mut(), 0);
         }
         assert!(again.is_ok(), "{:?}", again.err());
+    }
+
+    #[test]
+    fn missing_libraries_are_named_as_people_install_them() {
+        assert_eq!(library_name("libseat.so.1"), "libseat");
+        assert_eq!(library_name("libpipewire-0.3.so.0"), "libpipewire-0.3");
+        let l = |v: &[&str]| and_list(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(l(&["libseat"]), "libseat");
+        assert_eq!(
+            l(&["libseat", "libinput", "libgbm"]),
+            "libseat, libinput and libgbm"
+        );
+        // A program with every library it links: only EGL could be missing.
+        let sh = std::path::PathBuf::from("/bin/sh");
+        assert!(missing_libraries(&sh).iter().all(|m| m.starts_with("EGL")));
+    }
+
+    /// Anything that isn't a compositor has no login-screen step.
+    #[test]
+    fn only_compositors_go_on_the_login_screen() {
+        let notes = catalog::known()
+            .into_iter()
+            .find(|e| e.id == "notes")
+            .unwrap();
+        assert!(list_on_login(&notes, &|_| panic!("no stage for an app")).is_ok());
     }
 
     #[test]

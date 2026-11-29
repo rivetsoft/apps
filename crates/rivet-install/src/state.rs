@@ -16,6 +16,8 @@ pub struct Row {
     pub channel: Channel,
     /// It has a channel of its own (`rivetctl channel`).
     pub own_channel: bool,
+    /// A compositor: whether the login screen lists it.
+    pub session: Option<crate::session::Status>,
 }
 
 impl Row {
@@ -94,6 +96,7 @@ fn rows_of(entries: Vec<Entry>, releases: &[Release], channel: Channel) -> Vec<R
             let channel = mine.unwrap_or(channel);
             let latest = catalog::latest(&entry, releases, channel).map(|(r, v)| (r.clone(), v));
             Row {
+                session: (entry.kind == Kind::Compositor).then(crate::session::status),
                 entry,
                 installed,
                 latest,
@@ -141,6 +144,7 @@ mod tests {
             latest,
             channel: Channel::Stable,
             own_channel: false,
+            session: None,
         }
     }
 

@@ -16,6 +16,9 @@ pub enum Kind {
     Welcome,
     /// A program for the terminal, with no window (rivetfetch): nothing to open.
     Command,
+    /// A Wayland compositor (Softcore): chosen on the login screen, so installing it also lists
+    /// it there, which asks for a password once.
+    Compositor,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -37,6 +40,8 @@ pub struct Entry {
     pub icon: Option<&'static str>,
     /// Held back from release (HOLD=1 in utilities/lib/apps.sh): known here, never offered.
     pub held: bool,
+    /// Released from a repository of its own rather than rivetsoft/apps (`rivetsoft/softcore`).
+    pub repo: Option<&'static str>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -65,6 +70,7 @@ fn entry(
         },
         icon: Some(icon),
         held: false,
+        repo: None,
     }
 }
 
@@ -249,6 +255,21 @@ pub fn known() -> Vec<Entry> {
             Kind::Shell,
             include_str!("../../../apps/rivet-shell/data/rivet-shell.svg"),
         ),
+        // Released from its own repository, with a download but no installer to run: the
+        // program goes in ~/.local/bin and the login screen lists it (see `session`).
+        Entry {
+            repo: Some("rivetsoft/softcore"),
+            ..entry(
+                "softcore",
+                "Softcore",
+                "softcore",
+                "softcore",
+                "softcore-v",
+                "A scrolling-tiling compositor for Rivet Shell, which you choose on the login screen.",
+                Kind::Compositor,
+                include_str!("../data/softcore.svg"),
+            )
+        },
         entry(
             "welcome",
             "Rivet Welcome",
@@ -414,6 +435,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
             open_args: Vec::new(),
             icon: None,
             held: false,
+            repo: None,
         };
         if archive(&e, r).is_some() {
             out.push(e);
@@ -684,14 +706,18 @@ mod tests {
                 "{id}"
             );
         }
-        assert_eq!(k.len(), line.trim_matches('"').split_whitespace().count());
+        // Everything else in the list comes from a repository of its own.
+        assert_eq!(
+            k.iter().filter(|e| e.repo.is_none()).count(),
+            line.trim_matches('"').split_whitespace().count()
+        );
         // Held apps (HOLD=1 on their line in apps.sh) are the ones held here.
         let held: Vec<&str> = script
             .lines()
             .filter(|l| l.contains("HOLD=1"))
             .filter_map(|l| l.split("APP_ID=").nth(1)?.split_whitespace().next())
             .collect();
-        for e in &k {
+        for e in k.iter().filter(|e| e.repo.is_none()) {
             assert_eq!(e.held, held.contains(&e.id.as_str()), "{} held", e.id);
         }
         assert!(with_discovered(&[]).iter().all(|e| !e.held));
@@ -730,5 +756,45 @@ mod tests {
         assert!(all.iter().all(|e| e.id != "rivet-paint"));
         assert_eq!(all.iter().filter(|e| e.id == "notes").count(), 1);
         assert_eq!(title_from("rivet-big-clock"), "Rivet Big Clock");
+    }
+
+    /// Softcore comes from rivetsoft/softcore, as softcore-vX.Y.Z with its own download, and
+    /// is listed once, as the compositor, beside Rivet Shell.
+    #[test]
+    fn softcore_is_known_from_its_own_repository() {
+        let sc = entry_of("softcore");
+        assert_eq!(sc.repo, Some("rivetsoft/softcore"));
+        assert_eq!((sc.kind, sc.bin.as_str()), (Kind::Compositor, "softcore"));
+        assert!(!sc.held && sc.open_args.is_empty());
+        let order: Vec<String> = known().into_iter().map(|e| e.id).collect();
+        let shell = order.iter().position(|i| i == "shell").unwrap();
+        assert_eq!(order[shell + 1], "softcore");
+        let list = vec![
+            release(
+                "softcore-v0.1.0",
+                true,
+                &[
+                    "softcore-0.1.0-ARCH-linux.tar.gz",
+                    "softcore-0.1.0-ARCH-linux.tar.gz.sha256",
+                ],
+            ),
+            release("softcore-v0.2.0", true, &[]),
+        ];
+        let (a, sum) = archive(&sc, &list[0]).unwrap();
+        assert_eq!(a.name, format!("softcore-0.1.0-{}-linux.tar.gz", arch()));
+        assert!(sum.is_some());
+        // Only pre-releases so far: every channel offers the newest one with a download.
+        for c in Channel::ALL {
+            assert_eq!(
+                latest(&sc, &list, c).map(|(_, v)| v.to_string()).as_deref(),
+                Some("0.1.0"),
+                "{c:?}"
+            );
+        }
+        // Its tags are its own, and never found again as a new app.
+        assert_eq!(tag_version("softcore-v", "rivet-shell-v0.1.0"), None);
+        assert_eq!(tag_version("rivet-shell-v", "softcore-v0.1.0"), None);
+        let all = with_discovered(&list);
+        assert_eq!(all.iter().filter(|e| e.dist == "softcore").count(), 1);
     }
 }

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Softcore, the compositor**, is in the list under Desktop. `rivetctl install softcore`
+  installs or updates it and puts it on the login screen, saying why before sudo asks for your
+  password. When the password isn't given, it says Softcore won't show at login yet and that
+  installing again tries again. `rivetctl remove softcore` takes it off the login screen too. If
+  libraries it needs are missing, it names them and installs nothing. The MCP tools do the same,
+  through the desktop's password window.
 - **rivetctl, a new program**: install, update and remove the Rivet apps from the terminal. Run
   it on its own for a full-screen list of every app by category, with what's installed and
   what the stable, alpha and edge channels offer, and each install's progress.
