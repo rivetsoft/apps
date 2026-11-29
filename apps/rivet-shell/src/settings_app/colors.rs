@@ -58,7 +58,7 @@ impl SettingsApp {
         section(ui, "Colors", &mut |ui| {
             let was = Source::of(&self.s);
             let mut src = was;
-            segmented(ui, &mut src, &[(Source::Wallpaper, "From the Wallpaper"), (Source::Palette, "A Palette"), (Source::Accent, "Style and Accent")]);
+            segmented(ui, &mut src, &[(Source::Wallpaper, "From the Wallpaper"), (Source::Palette, "A Palette"), (Source::Accent, "An Accent")]);
             if src != was {
                 src.set(&mut self.s, dark);
             }
@@ -66,7 +66,7 @@ impl SettingsApp {
             hint(ui, match src {
                 Source::Wallpaper => "Colors come from the wallpaper, in the shell and every app that reads the desktop's colors.",
                 Source::Palette => "A ready-made color set for the shell and every Rivet app.",
-                Source::Accent => "A light or dark style with an accent and a surface color, for the shell and every Rivet app.",
+                Source::Accent => "Light or dark, an accent and a surface color, for the shell and every Rivet app.",
             });
             ui.add_space(12.0);
             match src {
@@ -146,7 +146,7 @@ impl SettingsApp {
         }
         ui.add_space(10.0);
         grid(ui, "shell-matugen", &mut |ui| {
-            ui.label("Style");
+            ui.label("Light or dark");
             segmented(ui, &mut self.s.color_mode, &[(Mode::Dark, "Dark"), (Mode::Light, "Light")]);
             ui.end_row();
             ui.label("Scheme");
@@ -196,7 +196,7 @@ impl SettingsApp {
     /// The shell's own style and accent.
     fn own_colors(&mut self, ui: &mut egui::Ui) {
         grid(ui, "shell-look", &mut |ui| {
-            ui.label("Style");
+            ui.label("Light or dark");
             segmented(ui, &mut self.s.theme, &[(Mode::System, "Follow System"), (Mode::Light, "Light"), (Mode::Dark, "Dark")]);
             ui.end_row();
             ui.label("Accent");

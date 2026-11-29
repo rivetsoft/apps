@@ -18,6 +18,8 @@ pub struct Settings {
     pub theme: Mode,
     pub accent: [u8; 3],
     pub follow_desktop_colors: bool,
+    /// Modern or Retro of its own (None follows the desktop's).
+    pub style: Option<rivet_look::style::Style>,
     /// Interface text size in points; 0 follows the desktop's.
     pub text_size: f32,
     /// Keep the tray icon, started when you sign in.
@@ -35,6 +37,7 @@ impl Default for Settings {
             theme: Mode::System,
             accent: [0xe6, 0x61, 0x00],
             follow_desktop_colors: true,
+            style: None,
             text_size: 0.0,
             tray: true,
             notify: true,
@@ -79,6 +82,7 @@ impl Settings {
                     }
                 }
                 "follow_desktop_colors" => s.follow_desktop_colors = b,
+                "style" => s.style = rivet_look::style::parse_override(v),
                 "text_size" => s.text_size = v.parse().unwrap_or(0.0),
                 "tray" => s.tray = b,
                 "notify" => s.notify = b,
@@ -102,8 +106,8 @@ impl Settings {
         };
         let [r, g, b] = self.accent;
         let text = format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\ntray={}\nnotify={}\ncheck_hours={}\nchannel={}\n",
-            self.follow_desktop_colors,
+            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\ntray={}\nnotify={}\ncheck_hours={}\nchannel={}\n",
+            self.follow_desktop_colors, rivet_look::style::override_name(self.style),
             self.text_size,
             self.tray,
             self.notify,

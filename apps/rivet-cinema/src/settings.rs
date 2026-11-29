@@ -19,11 +19,13 @@ pub struct Settings {
     pub sub_scale: f64,
     pub repeat: Repeat,
     pub shuffle: bool,
+    /// Modern or Retro of its own (None follows the desktop's).
+    pub style: Option<rivet_look::style::Style>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { volume: 100.0, muted: false, resume: true, hardware: true, audio_lang: String::new(), sub_lang: String::new(), sub_scale: 1.0, repeat: Repeat::Off, shuffle: false }
+        Settings { volume: 100.0, muted: false, resume: true, hardware: true, audio_lang: String::new(), sub_lang: String::new(), sub_scale: 1.0, repeat: Repeat::Off, shuffle: false, style: None }
     }
 }
 
@@ -52,6 +54,7 @@ impl Settings {
                 "subtitle_scale" => s.sub_scale = v.parse::<f64>().map(|x| x.clamp(0.5, 3.0)).unwrap_or(1.0),
                 "repeat" => s.repeat = Repeat::from_key(v),
                 "shuffle" => s.shuffle = on,
+                "style" => s.style = rivet_look::style::parse_override(v),
                 _ => {}
             }
         }
@@ -60,7 +63,7 @@ impl Settings {
 
     pub fn text(&self) -> String {
         format!(
-            "volume={}\nmuted={}\nresume={}\nhardware_decoding={}\naudio_language={}\nsubtitle_language={}\nsubtitle_scale={}\nrepeat={}\nshuffle={}\n",
+            "volume={}\nmuted={}\nresume={}\nhardware_decoding={}\naudio_language={}\nsubtitle_language={}\nsubtitle_scale={}\nrepeat={}\nshuffle={}\nstyle={}\n",
             self.volume.round(),
             self.muted,
             self.resume,
@@ -69,7 +72,8 @@ impl Settings {
             self.sub_lang,
             self.sub_scale,
             self.repeat.key(),
-            self.shuffle
+            self.shuffle,
+            rivet_look::style::override_name(self.style)
         )
     }
 
@@ -92,7 +96,7 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let s = Settings { volume: 63.0, muted: true, resume: false, hardware: false, audio_lang: "fr,fre".into(), sub_lang: "en".into(), sub_scale: 1.25, repeat: Repeat::All, shuffle: true };
+        let s = Settings { volume: 63.0, muted: true, resume: false, hardware: false, audio_lang: "fr,fre".into(), sub_lang: "en".into(), sub_scale: 1.25, repeat: Repeat::All, shuffle: true, style: Some(rivet_look::style::Style::Retro) };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("volume=400\nnonsense\nnew_key=1\n").volume, 100.0);
         assert_eq!(Settings::parse(""), Settings::default());

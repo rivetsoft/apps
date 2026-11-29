@@ -17,42 +17,8 @@ pub const KEYS: &[&str] = &["theme", "accent", "secondary", "tertiary", "color_u
 /// The usual surface grays, dark and light.
 pub const SURFACES: [[u8; 3]; 2] = [[0x30, 0x30, 0x30], [0xea, 0xea, 0xec]];
 
-/// Stand-in for rivet_look::style::Style (being added for the whole desktop): Modern, the
-/// apps' own look, or Retro, the website's sticker look.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Style {
-    #[default]
-    Modern,
-    Retro,
-}
-
-impl Style {
-    pub fn key(self) -> &'static str {
-        match self {
-            Style::Modern => "modern",
-            Style::Retro => "retro",
-        }
-    }
-
-    pub fn from_key(k: &str) -> Style {
-        if k.trim() == "retro" { Style::Retro } else { Style::Modern }
-    }
-
-    /// The desktop's style: the `style=` line of ~/.config/rivet/look, else Modern.
-    pub fn desktop() -> Style {
-        let dir = std::env::var_os("XDG_CONFIG_HOME").map(std::path::PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")));
-        let text = dir.and_then(|d| std::fs::read_to_string(d.join("rivet/look")).ok()).unwrap_or_default();
-        text.lines().find_map(|l| l.trim().strip_prefix("style=")).map(Style::from_key).unwrap_or_default()
-    }
-
-    /// The layouts this style offers, its default first.
-    pub fn layouts(self) -> &'static [Layout] {
-        match self {
-            Style::Modern => &[Layout::Widgets, Layout::Sidebar],
-            Style::Retro => &[Layout::Sticker, Layout::Poster, Layout::Desk],
-        }
-    }
-}
+/// The desktop's Modern or Retro style (the desktop's choice is `rivet_look::style::desktop()`).
+pub use rivet_look::style::Style;
 
 /// Where the screen puts the time, who it is and the password field. Each belongs to a style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -105,9 +71,18 @@ impl Layout {
         }
     }
 
+    /// The layouts a style offers, its default first.
+    pub fn for_style(style: Style) -> &'static [Layout] {
+        match style {
+            Style::Modern => &[Layout::Widgets, Layout::Sidebar],
+            Style::Retro => &[Layout::Sticker, Layout::Poster, Layout::Desk],
+        }
+    }
+
     /// A layout of `style` by its key, else that style's default.
     fn of(style: Style, k: &str) -> Layout {
-        style.layouts().iter().copied().find(|l| l.key() == k.trim()).unwrap_or(style.layouts()[0])
+        let all = Layout::for_style(style);
+        all.iter().copied().find(|l| l.key() == k.trim()).unwrap_or(all[0])
     }
 }
 
@@ -261,7 +236,7 @@ impl Look {
                         l.radius = r.clamp(0.0, 24.0);
                     }
                 }
-                "style" => l.style = Style::from_key(v),
+                "style" => l.style = Style::parse(v).unwrap_or_default(),
                 "lock_modern" => l.modern = Layout::of(Style::Modern, v),
                 "lock_retro" => l.retro = Layout::of(Style::Retro, v),
                 "lock_date" => l.date = b,
@@ -294,7 +269,7 @@ impl Look {
             self.blur,
             self.power,
             self.radius,
-            self.style.key(),
+            self.style.name(),
             self.modern.key(),
             self.retro.key(),
             self.date,

@@ -33,7 +33,7 @@ impl SettingsApp {
                 Err(_) => ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)),
             }
         }
-        let name = if shot { "Sam Rivers".to_string() } else { crate::sys::user_name() };
+        let name = if shot { "Rivet".to_string() } else { crate::sys::user_name() };
         section(ui, "You", &mut |ui| {
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(88.0), Sense::hover());

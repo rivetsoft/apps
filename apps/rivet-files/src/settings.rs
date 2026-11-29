@@ -63,6 +63,8 @@ pub struct Settings {
     pub accent: [u8; 3],
     /// Use the desktop's generated colours (matugen, Noctalia, GTK theme) when available.
     pub follow_desktop_colors: bool,
+    /// Modern or Retro of its own (None follows the desktop's).
+    pub style: Option<rivet_look::style::Style>,
     /// Accent currently supplied by the desktop palette (not saved).
     pub live_accent: Option<[u8; 3]>,
     pub window_w: f32,
@@ -128,6 +130,7 @@ impl Default for Settings {
             confirm_trash: false,
             accent: [0x35, 0x84, 0xe4],
             follow_desktop_colors: true,
+            style: None,
             live_accent: None,
             window_w: 1000.0,
             window_h: 640.0,
@@ -190,6 +193,7 @@ impl Settings {
                 "single_click" => s.single_click = b,
                 "confirm_trash" => s.confirm_trash = b,
                 "follow_desktop_colors" => s.follow_desktop_colors = b,
+                "style" => s.style = rivet_look::style::parse_override(v),
                 "accent" => {
                     let h = v.trim_start_matches('#');
                     if h.len() == 6
@@ -246,10 +250,10 @@ impl Settings {
         let sort = match self.sort { SortKey::Name => "name", SortKey::Size => "size", SortKey::Type => "type", SortKey::Modified => "modified" };
         let theme = match self.theme { ThemeChoice::System => "system", ThemeChoice::Light => "light", ThemeChoice::Dark => "dark" };
         format!(
-            "view={view}\nsort={sort}\nsort_desc={}\nfolders_first={}\nshow_hidden={}\nzoom={}\nlist_zoom={}\ndecorations={}\nicon_theme={}\nbuiltin_icons={}\nui_font={}\nui_font_size={}\nicon_color={}\ntheme={theme}\nshow_sidebar={}\nsidebar_icon={}\nsidebar_tree={}\nshow_statusbar={}\nshow_menubar={}\nshow_thumbnails={}\nsingle_click={}\nconfirm_trash={}\nfollow_desktop_colors={}\naccent=#{:02x}{:02x}{:02x}\nwindow_w={}\nwindow_h={}\nsidebar_width={}\ntoolbar={}\ncompress_format={}\nsidebar_right={}\nshow_peek={}\npeek_left={}\npeek_width={}\npeek_preview_h={}\ntoolbar_bottom={}\nstatusbar_top={}\nmedia_tools={}\nbulk_rename={}\nzen={}\nterminal={}\nmono_font={}\nvim_keys={}\ncustom_actions={}\n",
+            "view={view}\nsort={sort}\nsort_desc={}\nfolders_first={}\nshow_hidden={}\nzoom={}\nlist_zoom={}\ndecorations={}\nicon_theme={}\nbuiltin_icons={}\nui_font={}\nui_font_size={}\nicon_color={}\ntheme={theme}\nshow_sidebar={}\nsidebar_icon={}\nsidebar_tree={}\nshow_statusbar={}\nshow_menubar={}\nshow_thumbnails={}\nsingle_click={}\nconfirm_trash={}\nfollow_desktop_colors={}\nstyle={}\naccent=#{:02x}{:02x}{:02x}\nwindow_w={}\nwindow_h={}\nsidebar_width={}\ntoolbar={}\ncompress_format={}\nsidebar_right={}\nshow_peek={}\npeek_left={}\npeek_width={}\npeek_preview_h={}\ntoolbar_bottom={}\nstatusbar_top={}\nmedia_tools={}\nbulk_rename={}\nzen={}\nterminal={}\nmono_font={}\nvim_keys={}\ncustom_actions={}\n",
             self.sort_desc, self.folders_first, self.show_hidden, self.zoom, self.list_zoom, self.decorations,
             self.icon_theme, self.builtin_icons, self.ui_font, self.ui_font_size, self.icon_color.id(), self.show_sidebar, self.sidebar_icon, self.sidebar_tree, self.show_statusbar, self.show_menubar, self.show_thumbnails,
-            self.single_click, self.confirm_trash, self.follow_desktop_colors, self.accent[0], self.accent[1], self.accent[2],
+            self.single_click, self.confirm_trash, self.follow_desktop_colors, rivet_look::style::override_name(self.style), self.accent[0], self.accent[1], self.accent[2],
             self.window_w, self.window_h, self.sidebar_width, toolbar_string(&self.toolbar), self.compress_format,
             self.sidebar_right, self.show_peek, self.peek_left, self.peek_width, self.peek_preview_h, self.toolbar_bottom, self.statusbar_top, self.media_tools, self.bulk_rename, self.zen, self.terminal, self.mono_font, self.vim_keys, self.custom_actions
         )

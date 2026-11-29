@@ -1687,6 +1687,7 @@ impl TermApp {
         let c = self.choice();
         // The terminal font is the monospace family; the interface follows the desktop.
         self.look.set_fonts(&ctx, "", "", &self.s.font);
+        self.look.set_style(self.s.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
         let kit = self.s.builtin_icons.then(|| {
             let v = ctx.global_style().visuals.clone();

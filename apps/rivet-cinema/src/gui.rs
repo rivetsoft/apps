@@ -1521,6 +1521,9 @@ impl PlayApp {
         egui::Window::new("Preferences").open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).frame(egui::Frame::window(&ctx.global_style()).inner_margin(18)).show(ctx, |ui| {
             ui.set_width(420.0);
             let s = &mut self.settings;
+            ui.label(egui::RichText::new("Style").strong());
+            rivet_look::style::choice(ui, &mut s.style);
+            ui.add_space(12.0);
             ui.checkbox(&mut s.resume, "Start where you left off");
             ui.label(egui::RichText::new("For files over a minute long. Press Home to start over.").size(12.5).color(weak));
             ui.add_space(8.0);
@@ -1674,6 +1677,7 @@ impl eframe::App for PlayApp {
         let ctx = ui.ctx().clone();
         let choice = Choice { mode: Mode::System, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: true, text_size: 0.0 };
         let live = self.live();
+        self.look.set_style(self.settings.style);
         self.look.frame(&ctx, &choice, live);
         let accent = self.look.accent(&choice);
         self.dropped(&ctx);
