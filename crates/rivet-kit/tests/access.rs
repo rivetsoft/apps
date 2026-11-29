@@ -5,7 +5,7 @@
 use eframe::egui::{self, Color32, Rect, Vec2};
 use rivet_kit::access;
 use rivet_look::quick::{QuickPanel, QuickRow, QuickText};
-use rivet_look::{tabs, widgets, windows};
+use rivet_look::{tabs, toolbar, widgets, windows};
 
 fn sample(ui: &mut egui::Ui, quick: &mut QuickPanel, win: &mut windows::WinState, on: &mut bool, text: &mut String) {
     let ctx = ui.ctx().clone();
@@ -21,6 +21,18 @@ fn sample(ui: &mut egui::Ui, quick: &mut QuickPanel, win: &mut windows::WinState
         widgets::arrow_button(ui, false, false);
         widgets::trash_button(ui);
         widgets::danger_button(ui, "Delete");
+    });
+    // The toolbar Rivet Files and Rivet Vice share: icon buttons are named by their tooltips.
+    let icon = ctx.load_texture("sample-icon", egui::ColorImage::new([16, 16], vec![Color32::WHITE; 256]), Default::default());
+    ui.horizontal(|ui| {
+        toolbar::icon_button(ui, Some(&icon), "▲", "Up a folder", true, false, true, toolbar::BUTTON);
+        toolbar::icon_button(ui, Some(&icon), "Find", "Find in this archive", true, true, true, toolbar::BUTTON);
+        toolbar::icon_menu_button(ui, Some(&icon), "Sort", "Sort", true, |ui| ui.label("By Name"));
+        toolbar::location_frame(ui.visuals(), None).show(ui, |ui| {
+            toolbar::crumb(ui, Some(&icon), "Trip.zip", false);
+            toolbar::crumb(ui, None, "Photos", true);
+        });
+        toolbar::menu_button(ui, "Menu", |ui| ui.label("Open Archive"));
     });
     ui.checkbox(on, "Show hidden files");
     ui.horizontal(|ui| {
@@ -47,7 +59,7 @@ fn every_control_in_the_sample_window_has_a_name() {
     let all = access::describe(&tree);
     assert!(missing.is_empty(), "controls with no name or role:\n{}\n\nthe whole tree:\n{all}", missing.join("\n"));
     // The shared controls are really in the tree, with the names a screen reader says.
-    for want in ["Tab \"notes.md\"", "Button \"Move up\"", "Button \"Remove\"", "TitleBar \"Preferences\"", "Button \"Close\"", "ListBoxOption \"Documents\"", "ListBoxOption \"View: Show hidden files\""] {
+    for want in ["Tab \"notes.md\"", "Button \"Move up\"", "Button \"Remove\"", "TitleBar \"Preferences\"", "Button \"Close\"", "ListBoxOption \"Documents\"", "ListBoxOption \"View: Show hidden files\"", "Button \"Up a folder\"", "Button \"Find in this archive\"", "Button \"Sort\"", "Button \"Photos\"", "Button \"Menu\""] {
         assert!(all.contains(want), "no {want} in the tree:\n{all}");
     }
 }

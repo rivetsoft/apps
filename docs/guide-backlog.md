@@ -451,7 +451,8 @@ Location: `apps/rivet-vice/src/gui.rs`; the work is `crates/rivet-archive`.
   zip, 7z, rar, iso, cab, deb and rpm; without 7-Zip, unzip reads zip and bsdtar the rest.
   With none that fits, opening says so and names 7-Zip as the one to install.
 - The list shows the archive as folders. An archive whose top is one folder opens inside
-  it. A folder's Size column counts the files under it. Changed is the time the archive
+  it. A folder's Size column counts the files under it. Type comes from each file's name.
+  Date Modified is the time the archive
   tool prints, which is the time on the clock where the file was packed for zip, and this
   computer's local time for tar.
 - Extract All asks for a folder. One thing at the archive's top comes out as itself;
@@ -459,14 +460,20 @@ Location: `apps/rivet-vice/src/gui.rs`; the work is `crates/rivet-archive`.
   ("Trip 2"), so nothing is written over. Extract Selected puts the selected rows in the
   folder chosen, inside the folders they have in the archive, and does write over files of
   the same name there, as the archive tools do.
-- Compress a Folder, or files dropped on the window, asks for a name and a kind. The archive
-  is made beside what it holds, and then opened. A kind whose tool isn't installed is
-  greyed out.
+- New Archive (the toolbar button, Ctrl+N, or files dropped on the window) asks for a name
+  and a kind. The archive is made beside what it holds, and then opened. A kind whose tool
+  isn't installed is grayed out.
+- Add, and files dropped on an open archive, put files into the folder shown. It works for
+  zip, 7z and plain tar, whose tools can add in place; a compressed tar would have to be made
+  again, so Add is off for it and its tooltip says so, and files dropped on it make a new
+  archive instead. A name already in that folder of the archive gets a number after it.
+- Find (Ctrl+F) looks at names in every folder of the archive; the Folder column says where
+  each one is. Double-click a folder it found to go there.
 - Stop, on the bottom line while work is under way, ends the tool and removes a half-made
   archive.
 - Show in Files, after extracting or making, opens the folder in the file manager.
-- Not there yet: adding to or deleting from an archive, opening one file from an archive,
-  passwords, split archives.
+- Not there yet: adding to a compressed tar, deleting from an archive, opening one file from
+  an archive, passwords, split archives.
 
 ### Rivet Files: Open in Rivet Vice
 
