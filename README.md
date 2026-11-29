@@ -243,6 +243,7 @@ apps that aren't released yet are built from source: you need Rust 1.88 or newer
 - [Documentation](docs/README.md): each app in depth, and the plans
 - [Development](docs/development.md): building, checking, releasing, and the repository layout
 - Each app's README and changelog, linked from its section above
+- [Contributing](CONTRIBUTING.md): how to send a change, and the rules it follows
 
 ## License
 
