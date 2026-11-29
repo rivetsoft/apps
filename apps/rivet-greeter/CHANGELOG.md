@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The lock screen's new look**: the login screen takes the layout, corners, message and the
+  rest of what you chose for Rivet Shell's lock screen, in the Modern or Retro style.
 - **Rivet Greeter, a login screen for greetd**: it is Rivet Shell's lock screen as the screen you
   sign in from, over the wallpaper and in the colors you chose last. It shows whoever changed
   their wallpaper last, and Tab or the arrow keys go to the next account. It runs in cage, Sway

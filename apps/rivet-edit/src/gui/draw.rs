@@ -475,6 +475,10 @@ impl EditApp {
         } else {
             self.complete_keys(&ctx, id)
         };
+        // A snippet's Tab stops, before Tab indents.
+        if !quick_open {
+            self.snippet_keys(&ctx, id);
+        }
         // Vim keys take what they need before anything else edits.
         if !quick_open {
             self.vim_keys(&ctx, id);
@@ -490,7 +494,7 @@ impl EditApp {
             self.editor_keys(&ctx, id);
         }
         let diags = self.diag_ranges();
-        let mut caret: Option<(usize, Pos2)> = None;
+        let mut caret: Option<(usize, Rect)> = None;
         // The character under a resting pointer (for hover), and a Ctrl+click (Go to Definition).
         let mut probe: Option<(usize, Pos2)> = None;
         let mut ctrl_click = false;
@@ -530,6 +534,22 @@ impl EditApp {
                 let line_start = t.text[..ba].rfind('\n').map(|i| i + 1).unwrap_or(0);
                 let col = t.text[line_start..ba].chars().count();
                 let put = if ind.tabs { "\t".to_string() } else { " ".repeat(ind.width - col % ind.width.max(1)) };
+                let n = put.chars().count();
+                t.text.replace_range(ba..bb, &put);
+                st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(a + n))));
+                st.store(&ctx, id);
+            }
+        }
+        // Enter: a new line indented as the cursor's line is (up to the cursor).
+        if !quick_open && !vim_block && multi_sels.len() < 2 && ctx.memory(|m| m.has_focus(id)) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter)) {
+            let mut st = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
+            if let Some(r) = st.cursor.char_range() {
+                let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
+                let byte = |c: usize| t.text.char_indices().nth(c).map(|(i, _)| i).unwrap_or(t.text.len());
+                let (ba, bb) = (byte(a), byte(b));
+                let line_start = t.text[..ba].rfind('\n').map(|i| i + 1).unwrap_or(0);
+                let indent: String = t.text[line_start..ba].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+                let put = format!("\n{indent}");
                 let n = put.chars().count();
                 t.text.replace_range(ba..bb, &put);
                 st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(a + n))));
@@ -637,11 +657,7 @@ impl EditApp {
                 complete::draw_diags(ui, &out, text, &diags);
                 if let Some(r) = out.cursor_range {
                     let cr = out.galley.pos_from_cursor(r.primary).translate(out.galley_pos.to_vec2());
-                    caret = Some((r.primary.index.0, cr.left_bottom()));
-                    // K's box sits above the cursor's line.
-                    if let Some(c) = caret.as_mut() {
-                        c.1 = cr.left_top();
-                    }
+                    caret = Some((r.primary.index.0, cr));
                 }
                 let resp = &out.response.response;
                 if let Some(pp) = ui.ctx().pointer_hover_pos().filter(|pp| resp.rect.contains(*pp) && ui.clip_rect().contains(*pp))
@@ -686,6 +702,7 @@ impl EditApp {
         if let (Some((c, _)), Some(p)) = (caret, self.tabs.get(self.active).and_then(|t| t.path.clone())) {
             self.last_cursor.insert(p, c);
         }
+        self.snippet_track(caret.map(|c| c.0));
         if ctrl_click {
             self.nav.pending = Some(navigate::NavCmd::Definition);
         }
@@ -711,11 +728,14 @@ impl EditApp {
             self.context_menu(&resp, id, word, has_sel);
         }
         if !quick_open {
-            let caret_now = if ctx.memory(|m| m.has_focus(id)) { caret } else { None };
+            // K's box sits above the cursor's line.
+            let caret_now = if ctx.memory(|m| m.has_focus(id)) { caret.map(|(c, r)| (c, r.left_top())) } else { None };
             self.hover_tick(&ctx, probe, caret_now, typed.is_some());
-            self.hover_box(&ctx, &font);
+            self.hover_box(&ctx, &font, &colors);
         }
         if !quick_open && ctx.memory(|m| m.has_focus(id)) {
+            self.signature_after(&ctx, caret, typed);
+            self.signature_box(&ctx, &font, &colors);
             self.complete_after(caret, typed, ctrl_space);
             self.complete_popup(&ctx, id, &font, &colors);
         }
@@ -985,6 +1005,7 @@ impl EditApp {
         let mut act: Option<Act> = None;
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(r_lg());
         let names: Vec<String> = self.tabs.iter().map(Tab::name).collect();
+        let names_paths: Vec<PathBuf> = self.tabs.iter().filter_map(|t| t.path.clone()).collect();
         let dirty: Vec<String> = self.tabs.iter().filter(|t| t.dirty()).map(Tab::name).collect();
         let ws = self.workspace_name().unwrap_or_default();
         // Return is the highlighted button when no field or button has the keyboard.
@@ -1118,6 +1139,52 @@ impl EditApp {
                         None if esc => {}
                         None if enter => act = Some(go(rel.clone(), name.clone())),
                         None => next = Some(Prompt::Rename { rel, name }),
+                    }
+                }
+                Prompt::RenameSymbol { path, ch, old, mut name } => {
+                    title(ui, &format!("Rename {old}"), "Every use the language server finds changes. You see the changes before they're made.");
+                    let enter = field(ui, &mut name, "new name");
+                    let go = |path: PathBuf, old: String, name: String| -> Act { Box::new(move |a: &mut EditApp| a.rename_ask(path, ch, old, name)) };
+                    match buttons(ui, &["Rename", "Cancel"]) {
+                        Some(0) => act = Some(go(path.clone(), old.clone(), name.clone())),
+                        Some(_) => {}
+                        None if esc => {}
+                        None if enter => act = Some(go(path.clone(), old.clone(), name.clone())),
+                        None => next = Some(Prompt::RenameSymbol { path, ch, old, name }),
+                    }
+                }
+                Prompt::EditPreview { title: head, edit, utf8, rows } => {
+                    let files = edit.iter().filter(|f| !f.edits.is_empty()).count();
+                    let changes: usize = edit.iter().map(|f| f.edits.len()).sum();
+                    let closed = edit.iter().filter(|f| !f.edits.is_empty() && !names_paths.contains(&f.path)).count();
+                    let mut sub = format!("{changes} change{} in {files} file{}.", if changes == 1 { "" } else { "s" }, if files == 1 { "" } else { "s" });
+                    if closed > 0 {
+                        sub += &format!(" {closed} of them {} in new tabs, unsaved.", if closed == 1 { "opens" } else { "open" });
+                    }
+                    title(ui, &head, &sub);
+                    let mono = egui::FontId::monospace(12.5);
+                    egui::Frame::NONE.fill(palette::mix(v.window_fill, v.text_color(), 0.04)).corner_radius(r_md()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("edit-preview").max_height(280.0).auto_shrink([false, true]).show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            let mut last = String::new();
+                            for (file, line, before, after) in &rows {
+                                if *file != last {
+                                    if !last.is_empty() {
+                                        ui.add_space(6.0);
+                                    }
+                                    ui.label(egui::RichText::new(file).strong().color(v.strong_text_color()));
+                                    last = file.clone();
+                                }
+                                ui.label(egui::RichText::new(format!("{line:>5}  {before}")).font(mono.clone()).color(v.weak_text_color()).strikethrough());
+                                ui.label(egui::RichText::new(format!("{line:>5}  {after}")).font(mono.clone()).color(v.text_color()));
+                            }
+                        });
+                    });
+                    match buttons(ui, &["Rename", "Cancel"]) {
+                        Some(0) => act = Some(Box::new(move |a: &mut EditApp| a.apply_edit(edit, utf8))),
+                        Some(_) => {}
+                        None if esc => {}
+                        None => next = Some(Prompt::EditPreview { title: head, edit, utf8, rows }),
                     }
                 }
                 Prompt::Discard { tracked, untracked } => {

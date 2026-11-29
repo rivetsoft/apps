@@ -83,7 +83,45 @@ pub struct Screen {
 
 enum LMsg {
     Auth(Result<(), String>),
+    Live(Live),
     Bg { size: (u32, u32), pixels: Option<Vec<u8>> },
+}
+
+/// What the screen shows of the computer while it's locked: the battery's charge and what's
+/// playing (title, artist, playing or paused). Read on a thread every two seconds.
+#[derive(Clone, Default, PartialEq)]
+struct Live {
+    battery: Option<u8>,
+    track: Option<(String, String, bool)>,
+}
+
+impl Live {
+    fn read(media: bool) -> Live {
+        Live { battery: battery(), track: if media { track() } else { None } }
+    }
+}
+
+/// The first battery's charge, from the kernel's power supplies.
+fn battery() -> Option<u8> {
+    std::fs::read_dir("/sys/class/power_supply").ok()?.flatten().find_map(|e| {
+        let p = e.path();
+        if std::fs::read_to_string(p.join("type")).ok()?.trim() != "Battery" {
+            return None;
+        }
+        std::fs::read_to_string(p.join("capacity")).ok()?.trim().parse::<u8>().ok().map(|c| c.min(100))
+    })
+}
+
+/// What the player playerctl picks is playing; none without playerctl or a player.
+fn track() -> Option<(String, String, bool)> {
+    let out = std::process::Command::new("playerctl").args(["metadata", "--format", "{{status}}\t{{title}}\t{{artist}}"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut it = text.trim_end().splitn(3, '\t');
+    let (status, title, artist) = (it.next()?, it.next()?, it.next().unwrap_or(""));
+    if !out.status.success() || title.is_empty() || status == "Stopped" {
+        return None;
+    }
+    Some((title.to_string(), artist.to_string(), status == "Playing"))
 }
 
 enum Role {
@@ -148,6 +186,7 @@ struct Lock {
     error_at: Option<Instant>,
     fails: u32,
     confirm: Option<(LockAct, Instant)>,
+    live: Live,
     bgs: Vec<((u32, u32), Vec<u8>)>,
     loading: Vec<(u32, u32)>,
     minute: u32,
@@ -222,12 +261,30 @@ pub fn run(screen: Screen) -> Result<u8, String> {
         error_at: None,
         fails: 0,
         confirm: None,
+        live: Live::default(),
         bgs: Vec::new(),
         loading: Vec::new(),
         minute: 99,
         exit: None,
     };
     l.show_person(0);
+    // The battery and what's playing, for the lock screen (the login screen has no player).
+    if l.screen.mode != Mode::Greet {
+        let (tx, media) = (l.tx.clone(), l.person().look.media);
+        std::thread::spawn(move || {
+            let mut last = Live::default();
+            loop {
+                let now = Live::read(media);
+                if now != last {
+                    last = now.clone();
+                    if tx.send(LMsg::Live(now)).is_err() {
+                        return;
+                    }
+                }
+                std::thread::sleep(Duration::from_secs(2));
+            }
+        });
+    }
     if let Some(ls) = &lock_state {
         l.session = Some(ls.lock(&qh).map_err(|_| "this compositor doesn't offer the session-lock protocol (ext-session-lock-v1)")?);
     }
@@ -348,6 +405,7 @@ impl Lock {
                     }
                 }
             }
+            LMsg::Live(live) => self.live = live,
             LMsg::Bg { size, pixels } => {
                 self.loading.retain(|s| *s != size);
                 if let Some(px) = pixels {
@@ -411,7 +469,8 @@ impl Lock {
             return;
         }
         self.confirm = None;
-        if let Ok(mut child) = std::process::Command::new("systemctl").arg(a.systemctl()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
+        let Some(what) = a.systemctl() else { return };
+        if let Ok(mut child) = std::process::Command::new("systemctl").arg(what).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
             std::thread::spawn(move || child.wait());
         }
     }
@@ -492,7 +551,7 @@ impl Lock {
         let bg = self.bg_for((pw, ph));
         let mut acts = Vec::new();
         let several = self.screen.mode == Mode::Greet && self.screen.people.len() > 1 && self.typed.is_empty();
-        let Lock { surfs, screen, who, avatar, typed, busy, message, error_at, confirm, mods, bgs, .. } = self;
+        let Lock { surfs, screen, who, avatar, typed, busy, message, error_at, confirm, mods, bgs, live, .. } = self;
         let person = &screen.people[*who];
         let look = &person.look;
         let surf = &mut surfs[i];
@@ -516,6 +575,7 @@ impl Lock {
         }
         let out = surf.ctx.run_ui(raw, |ui| {
             surf.theme.begin(ui.ctx(), look);
+            let [accent, second, third] = surf.theme.colors(look);
             let view = face::View {
                 name: &person.name,
                 avatar: surf.avatar.as_ref(),
@@ -526,8 +586,20 @@ impl Lock {
                 since_error: error_at.map(|t| t.elapsed()),
                 power: look.power,
                 confirm: confirm.map(|(a, _)| a),
-                accent: surf.theme.accent(look),
+                accent,
+                second,
+                third,
                 clock_format: &look.clock_format,
+                now: chrono::Local::now(),
+                layout: look.layout(),
+                radius: look.radius,
+                date: look.date,
+                user: look.user || screen.mode == Mode::Greet,
+                locked: screen.mode != Mode::Greet,
+                dim: look.dim as f32 / 100.0,
+                note: Some(look.note.as_str()).filter(|n| !n.is_empty()),
+                battery: live.battery.filter(|_| look.battery),
+                track: live.track.as_ref().filter(|_| look.media).map(|(title, artist, playing)| face::Track { title, artist, playing: *playing }),
             };
             acts = face::draw(ui, &view);
         });
@@ -562,7 +634,14 @@ impl Lock {
         let delay = out.viewport_output.get(&ViewportId::ROOT).map(|v| v.repaint_delay).unwrap_or(Duration::MAX);
         surf.repaint_at = (delay < Duration::from_secs(1)).then(|| Instant::now() + delay.max(Duration::from_millis(16)));
         for a in acts {
-            self.power(a);
+            match a.playerctl() {
+                Some(what) => {
+                    if let Ok(mut child) = std::process::Command::new("playerctl").arg(what).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
+                        std::thread::spawn(move || child.wait());
+                    }
+                }
+                None => self.power(a),
+            }
             self.dirty_all();
         }
     }

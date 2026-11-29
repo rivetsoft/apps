@@ -1,14 +1,17 @@
 //! The screen's face: the time and date, who it is, the password field, what the password
-//! check said, and suspend, restart and shut down. Drawn over the (blurred) wallpaper, the same
-//! on every screen, by the lock screen and the login screen alike.
+//! check said, and suspend, restart and shut down, with what else the person chose to show.
+//! Drawn over the wallpaper, the same on every screen, by the lock screen and the login screen
+//! alike, in one of two styles: Modern (see `modern`), the look of Rivet's apps, or Retro, the
+//! website's sticker look (see `ink`). Every corner comes from the person's corner radius.
 
 use rivet_look::a11y::{Access, Role};
-use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Local;
-use eframe::egui::{self, Align2, Color32, FontId, Galley, Pos2, Rect, Sense, Stroke, Vec2};
-use rivet_look::fonts::ui_font;
+use chrono::{DateTime, Local};
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
+
+use crate::look::Layout;
+use rivet_look::ink::{self, Sticker};
 
 /// The login screen's hint while there's more than one account and nothing is typed.
 pub const ANOTHER: &str = "Press Tab to sign in as someone else";
@@ -18,25 +21,50 @@ pub enum LockAct {
     Suspend,
     Restart,
     ShutDown,
+    /// What's playing: back, play or pause, next.
+    Previous,
+    PlayPause,
+    Next,
 }
 
 impl LockAct {
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             LockAct::Suspend => "Suspend",
             LockAct::Restart => "Restart",
             LockAct::ShutDown => "Shut Down",
+            LockAct::Previous => "Previous",
+            LockAct::PlayPause => "Play or Pause",
+            LockAct::Next => "Next",
         }
     }
 
-    /// What systemctl is asked to do.
-    pub fn systemctl(self) -> &'static str {
+    /// What systemctl is asked to do, for the power buttons.
+    pub fn systemctl(self) -> Option<&'static str> {
         match self {
-            LockAct::Suspend => "suspend",
-            LockAct::Restart => "reboot",
-            LockAct::ShutDown => "poweroff",
+            LockAct::Suspend => Some("suspend"),
+            LockAct::Restart => Some("reboot"),
+            LockAct::ShutDown => Some("poweroff"),
+            _ => None,
         }
     }
+
+    /// What playerctl is asked to do, for the player's buttons.
+    pub fn playerctl(self) -> Option<&'static str> {
+        match self {
+            LockAct::Previous => Some("previous"),
+            LockAct::PlayPause => Some("play-pause"),
+            LockAct::Next => Some("next"),
+            _ => None,
+        }
+    }
+}
+
+/// A track playing: its title, who it's by, and whether it's playing or paused.
+pub struct Track<'a> {
+    pub title: &'a str,
+    pub artist: &'a str,
+    pub playing: bool,
 }
 
 /// What the face shows.
@@ -58,155 +86,428 @@ pub struct View<'a> {
     pub power: bool,
     /// A power button clicked once, waiting for the second click.
     pub confirm: Option<LockAct>,
+    /// The wallpaper's colors: the accent, then the two that go with it.
     pub accent: Color32,
+    pub second: Color32,
+    pub third: Color32,
     pub clock_format: &'a str,
+    pub now: DateTime<Local>,
+    pub layout: Layout,
+    /// The person's corner radius; every corner on the screen is cut from it.
+    pub radius: f32,
+    /// The date under the time.
+    pub date: bool,
+    /// Their picture and name.
+    pub user: bool,
+    /// The screen is locked (not the login screen), and says so under the name.
+    pub locked: bool,
+    /// How much the wallpaper is darkened, 0 to 1.
+    pub dim: f32,
+    /// The person's own line ("Back at 2").
+    pub note: Option<&'a str>,
+    /// Battery charge in percent, when there's a battery and it's shown.
+    pub battery: Option<u8>,
+    /// What's playing, when it's shown.
+    pub track: Option<Track<'a>>,
 }
 
-const FIELD_W: f32 = 300.0;
-const FIELD_H: f32 = 44.0;
+/// The colors and sizes every part of the face is drawn with.
+pub(crate) struct Kit {
+    pub(crate) p: egui::Painter,
+    pub(crate) full: Rect,
+    /// Points per point of a 1920 by 1080 screen.
+    pub(crate) k: f32,
+    pub(crate) dark: bool,
+    pub(crate) ink: Color32,
+    pub(crate) shadow: Color32,
+    pub(crate) surface: Color32,
+    pub(crate) well: Color32,
+    pub(crate) text: Color32,
+    pub(crate) weak: Color32,
+    pub(crate) bad: Color32,
+    /// Corners: cards, then controls inside them, then tags.
+    pub(crate) r_card: f32,
+    pub(crate) r_ctl: f32,
+    pub(crate) r_tag: f32,
+}
+
+impl Kit {
+    fn card(&self, fill: Color32, tilt: f32, lift: f32, radius: f32) -> Sticker {
+        Sticker { fill, ink: self.ink, shadow: self.shadow, radius, tilt, lift: lift * self.k, line: (2.5 * self.k).max(2.0) }
+    }
+
+    /// A tag: a line of text on a tilted sticker centered on `c`; its size comes back.
+    fn tag(&self, c: Pos2, text: &str, fill: Color32, tilt: f32, size: f32) -> Vec2 {
+        let font = ink::mono(size * self.k);
+        let t = ink::measure(&self.p, text, font.clone());
+        let r = Rect::from_center_size(c, t + Vec2::new(26.0, 12.0) * self.k);
+        ink::sticker(&self.p, r, &self.card(fill, tilt, 4.0, self.r_tag));
+        ink::text(&self.p, c, text, font, ink::on(fill), tilt, 0.0);
+        r.size()
+    }
+}
 
 /// Draw the face over whatever is already there; what was clicked comes back.
 pub fn draw(ui: &mut egui::Ui, v: &View) -> Vec<LockAct> {
-    let mut acts = Vec::new();
     let full = ui.max_rect();
-    let p = ui.painter().clone();
-    let white = Color32::WHITE;
-    let soft = Color32::from_white_alpha(190);
-    // A veil over the wallpaper, darker at the bottom where the field is.
-    p.rect_filled(full, 0.0, Color32::from_black_alpha(70));
-    let steps = 24;
-    for i in 0..steps {
-        let t = i as f32 / steps as f32;
-        let band = Rect::from_min_max(Pos2::new(full.left(), full.top() + full.height() * (0.45 + 0.55 * t)), Pos2::new(full.right(), full.top() + full.height() * (0.45 + 0.55 * (t + 1.0 / steps as f32))));
-        p.rect_filled(band, 0.0, Color32::from_black_alpha((t * 70.0) as u8));
-    }
-
-    // The time and date, a third of the way down.
-    let now = Local::now();
-    let small = full.height() < 500.0;
-    let cy = full.top() + full.height() * if small { 0.24 } else { 0.30 };
-    let time = now.format(time_part(v.clock_format)).to_string();
-    p.text(Pos2::new(full.center().x, cy), Align2::CENTER_CENTER, time, ui_font(if small { 64.0 } else { 104.0 }), white);
-    p.text(Pos2::new(full.center().x, cy + if small { 52.0 } else { 78.0 }), Align2::CENTER_CENTER, now.format("%A, %B %-d").to_string(), ui_font(if small { 16.0 } else { 20.0 }), soft);
-
-    // Who, then the field.
-    let fy = full.top() + full.height() * if small { 0.66 } else { 0.64 };
-    let ac = Pos2::new(full.center().x, fy - 104.0);
-    let ar = 36.0;
-    match v.avatar {
-        Some(t) => {
-            // Round: drawn as a mesh of the circle's slices.
-            let mut mesh = egui::Mesh::with_texture(t.id());
-            let n = 64;
-            mesh.vertices.push(egui::epaint::Vertex { pos: ac, uv: Pos2::new(0.5, 0.5), color: white });
-            for i in 0..=n {
-                let a = i as f32 / n as f32 * std::f32::consts::TAU;
-                let (s, c) = a.sin_cos();
-                mesh.vertices.push(egui::epaint::Vertex { pos: ac + Vec2::new(c, s) * ar, uv: Pos2::new(0.5 + c * 0.5, 0.5 + s * 0.5), color: white });
-            }
-            for i in 0..n as u32 {
-                mesh.add_triangle(0, i + 1, i + 2);
-            }
-            p.add(egui::Shape::mesh(mesh));
-        }
-        None => {
-            p.circle_filled(ac, ar, mix(v.accent, Color32::BLACK, 0.25));
-            let initial = v.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-            p.text(ac, Align2::CENTER_CENTER, initial, ui_font(30.0), white);
-        }
-    }
-    p.circle_stroke(ac, ar + 1.0, Stroke::new(2.0, Color32::from_white_alpha(60)));
-    p.text(Pos2::new(full.center().x, ac.y + ar + 20.0), Align2::CENTER_CENTER, v.name, ui_font(17.0), white);
-
-    // A wrong password shakes the field side to side for a moment.
-    let shake = v.since_error.map(|d| d.as_secs_f32()).filter(|t| *t < 0.45).map(|t| (t * 40.0).sin() * 10.0 * (1.0 - t / 0.45)).unwrap_or(0.0);
-    let field = Rect::from_center_size(Pos2::new(full.center().x + shake, fy), Vec2::new(FIELD_W, FIELD_H));
-    let error = v.since_error.is_some_and(|d| d < Duration::from_secs(2));
-    p.rect_filled(field, FIELD_H / 2.0, Color32::from_white_alpha(28));
-    let edge = if error { Color32::from_rgb(240, 110, 110) } else if v.busy { Color32::from_white_alpha(70) } else { v.accent };
-    p.rect_stroke(field, FIELD_H / 2.0, Stroke::new(if error { 2.0 } else { 1.5 }, edge), egui::StrokeKind::Inside);
-    if v.busy {
-        // Three dots taking turns while the password is checked.
-        let t = ui.input(|i| i.time) as f32;
-        for i in 0..3 {
-            let a = 0.35 + 0.65 * (((t * 4.0 - i as f32 * 0.6).sin() + 1.0) / 2.0);
-            p.circle_filled(Pos2::new(field.center().x + (i as f32 - 1.0) * 14.0, field.center().y), 4.0, Color32::from_white_alpha((a * 255.0) as u8));
-        }
-        ui.ctx().request_repaint_after(Duration::from_millis(50));
-    } else if v.typed == 0 {
-        p.text(field.center(), Align2::CENTER_CENTER, "Password", ui_font(14.5), Color32::from_white_alpha(140));
-    } else {
-        // One dot per character, as many as fit.
-        let room = ((field.width() - 40.0) / 14.0) as usize;
-        let n = v.typed.min(room);
-        let x0 = field.center().x - (n as f32 - 1.0) * 7.0;
-        for i in 0..n {
-            p.circle_filled(Pos2::new(x0 + i as f32 * 14.0, field.center().y), 4.5, white);
-        }
-    }
-    // Under it: what the check said, or Caps Lock.
-    let mut y = field.bottom() + 22.0;
-    if let Some((m, bad)) = v.message {
-        let col = if bad { Color32::from_rgb(255, 150, 150) } else { soft };
-        let g = one_line(&p, m, ui_font(13.5), col, FIELD_W + 160.0);
-        p.galley(Pos2::new(full.center().x - g.size().x / 2.0, y - g.size().y / 2.0), g, col);
-        y += 22.0;
-    }
-    if v.caps_lock {
-        p.text(Pos2::new(full.center().x, y), Align2::CENTER_CENTER, "Caps Lock is on", ui_font(13.0), Color32::from_rgb(255, 210, 120));
-    }
-
-    // Power, at the bottom right: a second click within a few seconds does it.
-    if v.power {
-        let size = 44.0;
-        let gap = 12.0;
-        let all = [LockAct::Suspend, LockAct::Restart, LockAct::ShutDown];
-        let mut x = full.right() - 28.0 - size / 2.0;
-        for a in all.iter().rev() {
-            let c = Pos2::new(x, full.bottom() - 28.0 - size / 2.0);
-            let r = Rect::from_center_size(c, Vec2::splat(size));
-            let resp = ui.interact(r, egui::Id::unique(("lock-power", *a as u8)), Sense::click()).role(Role::Button, a.label());
-            let asking = v.confirm == Some(*a);
-            let fill = if asking { mix(v.accent, Color32::BLACK, 0.1) } else if resp.hovered() { Color32::from_white_alpha(50) } else { Color32::from_white_alpha(24) };
-            p.circle_filled(c, size / 2.0, fill);
-            match a {
-                LockAct::Suspend => glyph::moon(&p, c, white, false),
-                LockAct::Restart => glyph::refresh(&p, c, white),
-                LockAct::ShutDown => glyph::power(&p, c, white),
-            }
-            if asking {
-                let label = format!("{}? Click again", a.label());
-                p.text(Pos2::new(full.right() - 28.0, c.y - size / 2.0 - 16.0), Align2::RIGHT_CENTER, label, ui_font(13.0), white);
-            }
-            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(a.label()).clicked() {
-                acts.push(*a);
-            }
-            x -= size + gap;
-        }
+    let vis = ui.visuals().clone();
+    let dark = vis.dark_mode;
+    let r = if rivet_look::theme::square() { 0.0 } else { v.radius.max(0.0) };
+    let kit = Kit {
+        p: ui.painter().clone(),
+        full,
+        k: (full.width() / 1920.0).min(full.height() / 1080.0).clamp(0.55, 1.6),
+        dark,
+        ink: if dark { Color32::from_rgb(0x0b, 0x06, 0x09) } else { ink::INK },
+        shadow: if dark { Color32::BLACK } else { ink::INK },
+        surface: vis.panel_fill,
+        well: vis.extreme_bg_color,
+        text: vis.text_color(),
+        weak: vis.weak_text_color(),
+        bad: Color32::from_rgb(0xe8, 0x4a, 0x5f),
+        r_card: r,
+        r_ctl: r * 0.6,
+        r_tag: r * 0.35,
+    };
+    // The wallpaper darkened as much as asked, so what's on it reads.
+    kit.p.rect_filled(full, 0.0, Color32::from_black_alpha((v.dim.clamp(0.0, 1.0) * 255.0) as u8));
+    let mut acts = Vec::new();
+    match v.layout {
+        Layout::Widgets => crate::modern::widgets_face(ui, &kit, v, &mut acts),
+        Layout::Sidebar => crate::modern::sidebar_face(ui, &kit, v, &mut acts),
+        Layout::Sticker => sticker_face(ui, &kit, v, &mut acts),
+        Layout::Poster => poster_face(ui, &kit, v, &mut acts),
+        Layout::Desk => desk_face(ui, &kit, v, &mut acts),
     }
     acts
 }
 
+/// Everything in the middle: the time on a big tilted sticker, the date on a tag across its
+/// corner, and a card with who it is and the password field.
+fn sticker_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) {
+    let (p, full, k) = (&kit.p, kit.full, kit.k);
+    let cx = full.center().x;
+    let time = v.now.format(time_part(v.clock_format)).to_string();
+    let font = ink::heavy(176.0 * k);
+    let ts = ink::measure(p, &time, font.clone());
+    let clock = Rect::from_center_size(Pos2::new(cx, full.top() + full.height() * 0.28), Vec2::new(ts.x + 80.0 * k, ts.y + 12.0 * k));
+    ink::sticker(p, clock, &kit.card(v.accent, -2.5, 12.0, kit.r_card));
+    ink::text(p, clock.center(), &time, font, ink::on(v.accent), -2.5, 1.4 * k);
+    if v.date {
+        let date = v.now.format("%A, %B %-d").to_string().to_uppercase();
+        let dw = ink::measure(p, &date, ink::mono(20.0 * k)).x;
+        kit.tag(Pos2::new(clock.right() - dw / 2.0 + 10.0 * k, clock.bottom() + 8.0 * k), &date, v.third, 3.0, 20.0);
+    }
+
+    // Who, and the field.
+    let w = (460.0 * k).max(340.0);
+    let pad = 26.0 * k;
+    let av = 68.0 * k;
+    let fh = (54.0 * k).max(42.0);
+    let top = if v.user { av + 20.0 * k } else { 0.0 };
+    let h = pad + top + fh + 40.0 * k;
+    let card = Rect::from_center_size(Pos2::new(cx, full.top() + full.height() * 0.66), Vec2::new(w, h));
+    ink::sticker(p, card, &kit.card(kit.surface, 0.0, 10.0, kit.r_card));
+    if v.user {
+        let ar = Rect::from_min_size(card.min + Vec2::splat(pad), Vec2::splat(av));
+        who(kit, v, ar, kit.r_ctl);
+        p.text(Pos2::new(ar.right() + 18.0 * k, ar.center().y - 2.0 * k), egui::Align2::LEFT_BOTTOM, v.name, ink::heavy(30.0 * k), kit.text);
+        if v.locked {
+            p.text(Pos2::new(ar.right() + 18.0 * k, ar.center().y + 4.0 * k), egui::Align2::LEFT_TOP, "Locked", ink::mono(15.0 * k), kit.weak);
+        }
+    }
+    let field = Rect::from_min_size(Pos2::new(card.left() + pad, card.top() + pad + top), Vec2::new(w - 2.0 * pad, fh));
+    password(ui, kit, v, field);
+    under_field(kit, v, Pos2::new(cx, field.bottom() + 20.0 * k));
+    if let Some(n) = v.note {
+        kit.tag(Pos2::new(card.left() + 70.0 * k, card.top() - 4.0 * k), n, v.second, -4.0, 17.0);
+    }
+    status(kit, v, Pos2::new(full.right() - 36.0 * k, full.top() + 36.0 * k));
+    if let Some(t) = &v.track {
+        track(ui, kit, v, t, Rect::from_min_size(Pos2::new(full.left() + 36.0 * k, full.bottom() - 36.0 * k - 92.0 * k), Vec2::new(360.0 * k, 92.0 * k)), 1.5, acts);
+    }
+    if v.power {
+        power(ui, kit, v, Pos2::new(full.right() - 36.0 * k, full.bottom() - 36.0 * k), acts, true);
+    }
+}
+
+/// A tall card down the left like a poster: the hours over the minutes in big type, and who it
+/// is with the field at its foot. The wallpaper stays clear on the right.
+fn poster_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) {
+    let (p, full, k) = (&kit.p, kit.full, kit.k);
+    let m = 40.0 * k;
+    let w = (full.width() * 0.34).max(420.0 * k).min(full.width() - 2.0 * m);
+    let slab = Rect::from_min_size(full.min + Vec2::splat(m), Vec2::new(w, full.height() - 2.0 * m));
+    ink::sticker(p, slab, &kit.card(kit.surface, 0.0, 14.0, kit.r_card));
+    let pad = 48.0 * k;
+    let left = slab.left() + pad;
+    let day = v.now.format("%A").to_string().to_uppercase();
+    let ds = if v.date { kit.tag(Pos2::new(left + ink::measure(p, &day, ink::mono(22.0 * k)).x / 2.0 + 13.0 * k, slab.top() + pad + 14.0 * k), &day, v.accent, -3.0, 22.0) } else { Vec2::new(0.0, 20.0 * k) };
+    let (hh, mm) = split_time(&v.now.format(time_part(v.clock_format)).to_string());
+    let font = ink::heavy(250.0 * k);
+    let hs = ink::measure(p, &hh, font.clone());
+    let y = slab.top() + pad + ds.y + 16.0 * k;
+    ink::text(p, Pos2::new(left + hs.x / 2.0, y + hs.y / 2.0 - 10.0 * k), &hh, font.clone(), kit.text, 0.0, 1.8 * k);
+    let ms = ink::measure(p, &mm, font.clone());
+    ink::text(p, Pos2::new(left + ms.x / 2.0 + 4.0 * k, y + hs.y * 1.5 - 48.0 * k), &mm, font, v.accent, 0.0, 1.8 * k);
+    if v.date {
+        p.text(Pos2::new(left, y + hs.y * 2.0 - 60.0 * k), egui::Align2::LEFT_TOP, v.now.format("%B %-d").to_string(), ink::mono(24.0 * k), kit.weak);
+    }
+
+    // At the foot: power, then the field, then who, built upward.
+    let fh = (54.0 * k).max(42.0);
+    let mut bottom = slab.bottom() - pad;
+    if v.power {
+        power(ui, kit, v, Pos2::new(slab.right() - pad, bottom), acts, false);
+        bottom -= 48.0 * k + 34.0 * k;
+    }
+    under_field(kit, v, Pos2::new(slab.center().x, bottom - 6.0 * k));
+    bottom -= 26.0 * k;
+    let field = Rect::from_min_max(Pos2::new(left, bottom - fh), Pos2::new(slab.right() - pad, bottom));
+    password(ui, kit, v, field);
+    if v.user {
+        let av = 60.0 * k;
+        let ar = Rect::from_min_size(Pos2::new(left, field.top() - 18.0 * k - av), Vec2::splat(av));
+        who(kit, v, ar, kit.r_ctl);
+        p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y), egui::Align2::LEFT_CENTER, v.name, ink::heavy(28.0 * k), kit.text);
+    }
+
+    // The right: what's going on, and the note.
+    status(kit, v, Pos2::new(full.right() - 40.0 * k, full.top() + 40.0 * k));
+    if let Some(t) = &v.track {
+        track(ui, kit, v, t, Rect::from_min_size(Pos2::new(full.right() - 40.0 * k - 380.0 * k, full.top() + 110.0 * k), Vec2::new(380.0 * k, 96.0 * k)), -1.5, acts);
+    }
+    if let Some(n) = v.note {
+        let tw = ink::measure(p, n, ink::mono(22.0 * k)).x;
+        kit.tag(Pos2::new(full.right() - 60.0 * k - tw / 2.0, full.bottom() - 70.0 * k), n, v.second, -3.0, 22.0);
+    }
+}
+
+/// The wallpaper left mostly clear: the time large in its top left corner, and one bar at the
+/// bottom, like a panel, with who it is, the field and power.
+fn desk_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) {
+    let (p, full, k) = (&kit.p, kit.full, kit.k);
+    let m = 56.0 * k;
+    let time = v.now.format(time_part(v.clock_format)).to_string();
+    let font = ink::heavy(210.0 * k);
+    let ts = ink::measure(p, &time, font.clone());
+    let tc = Pos2::new(full.left() + m + ts.x / 2.0, full.top() + m + ts.y / 2.0);
+    ink::text_lifted(p, tc, &time, font, Color32::WHITE, kit.shadow, 9.0 * k, 1.6 * k);
+    if v.date {
+        let date = v.now.format("%A, %B %-d").to_string().to_uppercase();
+        let dw = ink::measure(p, &date, ink::mono(22.0 * k)).x;
+        kit.tag(Pos2::new(full.left() + m + dw / 2.0 + 16.0 * k, tc.y + ts.y / 2.0 + 14.0 * k), &date, v.accent, -2.0, 22.0);
+    }
+    status(kit, v, Pos2::new(full.right() - m, full.top() + m));
+    if let Some(t) = &v.track {
+        track(ui, kit, v, t, Rect::from_min_size(Pos2::new(full.right() - m - 380.0 * k, full.top() + m + 70.0 * k), Vec2::new(380.0 * k, 96.0 * k)), 1.5, acts);
+    }
+
+    // The bar.
+    let bh = 92.0 * k;
+    let bw = (820.0 * k).min(full.width() - 2.0 * m);
+    let bar = Rect::from_center_size(Pos2::new(full.center().x, full.bottom() - m - bh / 2.0), Vec2::new(bw, bh));
+    ink::sticker(p, bar, &kit.card(kit.surface, 0.0, 10.0, kit.r_card));
+    let pad = 18.0 * k;
+    let av = bh - 2.0 * pad;
+    let mut fx = bar.left() + pad;
+    if v.user {
+        let ar = Rect::from_min_size(bar.min + Vec2::splat(pad), Vec2::splat(av));
+        who(kit, v, ar, (kit.r_card - pad).max(0.0));
+        let nx = ar.right() + 14.0 * k;
+        let name_w = ink::measure(p, v.name, ink::heavy(24.0 * k)).x;
+        p.text(Pos2::new(nx, bar.center().y), egui::Align2::LEFT_CENTER, v.name, ink::heavy(24.0 * k), kit.text);
+        fx = nx + name_w + 20.0 * k;
+    }
+    let pw = if v.power { 3.0 * 48.0 * k + 2.0 * 10.0 * k + pad } else { 0.0 };
+    let field = Rect::from_min_max(Pos2::new(fx, bar.top() + pad), Pos2::new(bar.right() - pad - pw, bar.bottom() - pad));
+    password(ui, kit, v, field);
+    if v.power {
+        power(ui, kit, v, Pos2::new(bar.right() - pad, bar.bottom() - pad - (av - 48.0 * k) / 2.0), acts, false);
+    }
+    under_field(kit, v, Pos2::new(field.center().x, bar.top() - 28.0 * k));
+    if let Some(n) = v.note {
+        let tw = ink::measure(p, n, ink::mono(18.0 * k)).x;
+        kit.tag(Pos2::new(bar.right() - tw / 2.0 - 20.0 * k, bar.top() - 6.0 * k), n, v.second, 3.0, 18.0);
+    }
+}
+
+/// Their picture in a rounded square, else their initial on an accent sticker.
+fn who(kit: &Kit, v: &View, r: Rect, radius: f32) {
+    let line = (2.5 * kit.k).max(2.0);
+    match v.avatar {
+        Some(t) => ink::picture(&kit.p, r, t.id(), radius, kit.ink, line),
+        None => {
+            ink::sticker(&kit.p, r, &kit.card(v.accent, 0.0, 0.0, radius));
+            let initial = v.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+            ink::text(&kit.p, r.center(), &initial, ink::heavy(r.height() * 0.5), ink::on(v.accent), 0.0, 0.8 * kit.k);
+        }
+    }
+}
+
+/// The password field: dots for what's typed, a shake and a red edge for a wrong password,
+/// three dots taking turns while it's checked.
+fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect) {
+    let (p, k) = (&kit.p, kit.k);
+    // A wrong password shakes the field side to side for a moment.
+    let shake = v.since_error.map(|d| d.as_secs_f32()).filter(|t| *t < 0.45).map(|t| (t * 40.0).sin() * 10.0 * (1.0 - t / 0.45)).unwrap_or(0.0);
+    let field = field.translate(Vec2::new(shake, 0.0));
+    let error = v.since_error.is_some_and(|d| d < Duration::from_secs(2));
+    let edge = if error { kit.bad } else { kit.ink };
+    let mut s = kit.card(kit.well, 0.0, 4.0, kit.r_ctl);
+    s.ink = edge;
+    ink::sticker(p, field, &s);
+    // The field always has the keys: an accent bar along its left edge says so.
+    if !v.busy && !error {
+        let bar = Rect::from_min_size(field.min + Vec2::new(7.0 * k, 9.0 * k), Vec2::new(4.0 * k, field.height() - 18.0 * k));
+        p.rect_filled(bar, 2.0 * k, v.accent);
+    }
+    ui.interact(field, egui::Id::unique("lock-password"), Sense::hover()).role(Role::PasswordInput, "Password");
+    let c = field.center();
+    if v.busy {
+        let t = ui.input(|i| i.time) as f32;
+        for i in 0..3 {
+            let a = 0.35 + 0.65 * (((t * 4.0 - i as f32 * 0.6).sin() + 1.0) / 2.0);
+            p.circle_filled(Pos2::new(c.x + (i as f32 - 1.0) * 16.0 * k, c.y), 5.0 * k, kit.text.gamma_multiply(a));
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(50));
+    } else if v.typed == 0 {
+        p.text(Pos2::new(field.left() + 24.0 * k, c.y), egui::Align2::LEFT_CENTER, "Password", ink::mono(18.0 * k), kit.weak);
+    } else {
+        let step = 18.0 * k;
+        let room = ((field.width() - 48.0 * k) / step) as usize;
+        for i in 0..v.typed.min(room) {
+            let d = Rect::from_center_size(Pos2::new(field.left() + 30.0 * k + i as f32 * step, c.y), Vec2::splat(10.0 * k));
+            p.rect_filled(d, kit.r_tag.min(5.0 * k), kit.text);
+        }
+    }
+}
+
+/// Under the field: what the check said, and Caps Lock, as tags.
+fn under_field(kit: &Kit, v: &View, at: Pos2) {
+    let mut y = at.y;
+    if let Some((m, bad)) = v.message {
+        if bad {
+            kit.tag(Pos2::new(at.x, y), m, kit.bad, -1.0, 15.0);
+        } else {
+            kit.p.text(Pos2::new(at.x, y), egui::Align2::CENTER_CENTER, m, ink::mono(15.0 * kit.k), if kit.dark { Color32::WHITE } else { kit.text });
+        }
+        y += 34.0 * kit.k;
+    }
+    if v.caps_lock {
+        kit.tag(Pos2::new(at.x, y), "Caps Lock is on", v.third, 1.0, 15.0);
+    }
+}
+
+/// The battery's charge on a tag ending at `top_right`.
+fn status(kit: &Kit, v: &View, top_right: Pos2) {
+    if let Some(b) = v.battery {
+        let t = format!("Battery {b}%");
+        let w = ink::measure(&kit.p, &t, ink::mono(17.0 * kit.k)).x + 26.0 * kit.k;
+        kit.tag(Pos2::new(top_right.x - w / 2.0, top_right.y + 16.0 * kit.k), &t, v.second, 2.0, 17.0);
+    }
+}
+
+/// A player's button (back, play or pause, next) over its symbol, for the keyboard-less and
+/// screen readers alike.
+pub(crate) fn media_button(ui: &mut egui::Ui, c: Pos2, size: f32, a: LockAct, acts: &mut Vec<LockAct>) {
+    let r = Rect::from_center_size(c, Vec2::splat(size));
+    let resp = ui.interact(r, egui::Id::unique(("lock-media", a as u8)), Sense::click()).role(Role::Button, a.label());
+    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(a.label()).clicked() {
+        acts.push(a);
+    }
+}
+
+/// What's playing, on a card with back, play or pause, and next.
+#[allow(clippy::too_many_arguments)]
+fn track(ui: &mut egui::Ui, kit: &Kit, v: &View, t: &Track, r: Rect, tilt: f32, acts: &mut Vec<LockAct>) {
+    let (p, k) = (&kit.p, kit.k);
+    ink::sticker(p, r, &kit.card(kit.surface, tilt, 7.0, kit.r_card));
+    let rot = egui::emath::Rot2::from_angle(tilt.to_radians());
+    let at = |d: Vec2| r.center() + rot * d;
+    let art = r.height() - 28.0 * k;
+    let ac = at(Vec2::new(-r.width() / 2.0 + 14.0 * k + art / 2.0, 0.0));
+    ink::sticker(p, Rect::from_center_size(ac, Vec2::splat(art)), &kit.card(v.third, tilt, 0.0, kit.r_ctl));
+    glyph::note(p, ac, ink::on(v.third), k);
+    let tx = -r.width() / 2.0 + 28.0 * k + art;
+    let title_w = ink::measure(p, t.title, ink::heavy(18.0 * k)).x;
+    let artist_w = ink::measure(p, t.artist, ink::mono(14.0 * k)).x;
+    ink::text(p, at(Vec2::new(tx + title_w / 2.0, -12.0 * k)), t.title, ink::heavy(18.0 * k), kit.text, tilt, 0.4 * k);
+    ink::text(p, at(Vec2::new(tx + artist_w / 2.0, 14.0 * k)), t.artist, ink::mono(14.0 * k), kit.weak, tilt, 0.0);
+    let col = kit.text;
+    let right = r.width() / 2.0 - 30.0 * k;
+    glyph::skip(p, at(Vec2::new(right - 64.0 * k, 0.0)), col, k, true);
+    if t.playing {
+        glyph::pause(p, at(Vec2::new(right - 32.0 * k, 0.0)), col, k)
+    } else {
+        glyph::play(p, at(Vec2::new(right - 32.0 * k, 0.0)), col, k)
+    }
+    glyph::skip(p, at(Vec2::new(right, 0.0)), col, k, false);
+    for (dx, a) in [(-64.0, LockAct::Previous), (-32.0, LockAct::PlayPause), (0.0, LockAct::Next)] {
+        media_button(ui, at(Vec2::new(right + dx * k, 0.0)), 30.0 * k, a, acts);
+    }
+}
+
+/// Suspend, restart and shut down, as small stickers in a row ending at `bottom_right`: a
+/// second click within a few seconds does it.
+fn power(ui: &mut egui::Ui, kit: &Kit, v: &View, bottom_right: Pos2, acts: &mut Vec<LockAct>, lifted: bool) {
+    let (p, k) = (&kit.p, kit.k);
+    let size = 48.0 * k;
+    let gap = 10.0 * k;
+    let mut x = bottom_right.x - size / 2.0;
+    for a in [LockAct::ShutDown, LockAct::Restart, LockAct::Suspend] {
+        let c = Pos2::new(x, bottom_right.y - size / 2.0);
+        let r = Rect::from_center_size(c, Vec2::splat(size));
+        let resp = ui.interact(r, egui::Id::unique(("lock-power", a as u8)), Sense::click()).role(Role::Button, a.label());
+        let asking = v.confirm == Some(a);
+        let fill = if asking {
+            v.accent
+        } else if resp.hovered() {
+            rivet_look::palette::mix(kit.surface, v.accent, 0.25)
+        } else {
+            kit.surface
+        };
+        let pressed = resp.is_pointer_button_down_on();
+        let lift = if lifted && !pressed { 4.0 } else { 0.0 };
+        let shift = if pressed && lifted { Vec2::splat(3.0 * k) } else { Vec2::ZERO };
+        ink::sticker(p, r.translate(shift), &kit.card(fill, 0.0, lift, kit.r_ctl));
+        let col = if asking { ink::on(v.accent) } else { kit.text };
+        match a {
+            LockAct::Suspend => glyph::moon(p, c + shift, col, false),
+            LockAct::Restart => glyph::refresh(p, c + shift, col),
+            LockAct::ShutDown => glyph::power(p, c + shift, col),
+            _ => {}
+        }
+        if asking {
+            let label = format!("{}? Click again", a.label());
+            let w = ink::measure(p, &label, ink::mono(15.0 * k)).x;
+            kit.tag(Pos2::new(bottom_right.x - w / 2.0 - 13.0 * k, r.top() - 26.0 * k), &label, v.accent, -2.0, 15.0);
+        }
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(a.label()).clicked() {
+            acts.push(a);
+        }
+        x -= size + gap;
+    }
+}
+
 /// The time from the panel's clock format (the date is shown on its own line): the part with
 /// the hour and minutes, else 24-hour time.
-fn time_part(fmt: &str) -> &'static str {
+pub(crate) fn time_part(fmt: &str) -> &'static str {
     if fmt.contains("%I") || fmt.contains("%l") || fmt.contains("%p") || fmt.contains("%r") { "%-I:%M" } else { "%H:%M" }
 }
 
-fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
-    rivet_look::palette::mix(a, b, t)
+/// The hours and the minutes of a time, for a clock set as two lines.
+pub(crate) fn split_time(t: &str) -> (String, String) {
+    match t.split_once(':') {
+        Some((h, m)) => (format!("{h:0>2}"), m.to_string()),
+        None => (t.to_string(), String::new()),
+    }
 }
 
-/// Text on one line, cut with an ellipsis where it doesn't fit.
-fn one_line(p: &egui::Painter, text: &str, font: FontId, color: Color32, max_w: f32) -> Arc<Galley> {
-    let mut job = egui::text::LayoutJob::single_section(text.replace('\n', " "), egui::TextFormat { font_id: font, color, ..Default::default() });
-    job.wrap = egui::text::TextWrapping { max_width: max_w.max(10.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
-    p.layout_job(job)
-}
-
-/// The power buttons' symbols, drawn with lines (Rivet Shell draws the same ones elsewhere).
+/// The power buttons' and the media card's symbols, drawn with lines (Rivet Shell draws the same
+/// ones elsewhere).
 pub mod glyph {
-    use eframe::egui::{self, Color32, Pos2, Shape, Stroke, Vec2};
+    use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, Vec2};
 
     fn arc(p: &egui::Painter, c: Pos2, r: f32, from: f32, to: f32, s: Stroke) {
         let n = 14;
@@ -220,24 +521,50 @@ pub mod glyph {
     }
 
     pub fn power(p: &egui::Painter, c: Pos2, col: Color32) {
-        let s = Stroke::new(1.7, col);
+        let s = Stroke::new(1.9, col);
         use std::f32::consts::PI;
-        arc(p, c + Vec2::new(0.0, 1.0), 6.5, -PI / 2.0 + 0.7, 3.0 * PI / 2.0 - 0.7, s);
-        p.line_segment([c + Vec2::new(0.0, -7.0), c + Vec2::new(0.0, 0.5)], s);
+        arc(p, c + Vec2::new(0.0, 1.0), 7.0, -PI / 2.0 + 0.7, 3.0 * PI / 2.0 - 0.7, s);
+        p.line_segment([c + Vec2::new(0.0, -7.5), c + Vec2::new(0.0, 0.5)], s);
     }
 
     pub fn moon(p: &egui::Painter, c: Pos2, col: Color32, _on: bool) {
         use std::f32::consts::PI;
-        let s = Stroke::new(1.7, col);
-        arc(p, c, 7.0, PI * 0.15, PI * 1.85, s);
-        arc(p, c + Vec2::new(3.6, -2.4), 5.2, PI * 0.42, PI * 1.25, s);
+        let s = Stroke::new(1.9, col);
+        arc(p, c, 7.5, PI * 0.15, PI * 1.85, s);
+        arc(p, c + Vec2::new(3.8, -2.6), 5.5, PI * 0.42, PI * 1.25, s);
     }
 
     pub fn refresh(p: &egui::Painter, c: Pos2, col: Color32) {
         use std::f32::consts::PI;
-        arc(p, c, 6.0, -PI * 0.3, PI * 1.45, Stroke::new(1.6, col));
-        let tip = c + Vec2::new((-PI * 0.3).cos(), (-PI * 0.3).sin()) * 6.0;
-        p.add(Shape::convex_polygon(vec![tip + Vec2::new(-3.6, -2.4), tip + Vec2::new(1.8, -3.6), tip + Vec2::new(0.6, 2.2)], col, Stroke::NONE));
+        arc(p, c, 6.5, -PI * 0.3, PI * 1.45, Stroke::new(1.8, col));
+        let tip = c + Vec2::new((-PI * 0.3).cos(), (-PI * 0.3).sin()) * 6.5;
+        p.add(Shape::convex_polygon(vec![tip + Vec2::new(-3.8, -2.6), tip + Vec2::new(2.0, -3.8), tip + Vec2::new(0.6, 2.4)], col, Stroke::NONE));
+    }
+
+    pub fn play(p: &egui::Painter, c: Pos2, col: Color32, k: f32) {
+        let s = 8.0 * k;
+        p.add(Shape::convex_polygon(vec![c + Vec2::new(-s * 0.7, -s), c + Vec2::new(s, 0.0), c + Vec2::new(-s * 0.7, s)], col, Stroke::NONE));
+    }
+
+    pub fn pause(p: &egui::Painter, c: Pos2, col: Color32, k: f32) {
+        for dx in [-4.5, 4.5] {
+            p.rect_filled(Rect::from_center_size(c + Vec2::new(dx * k, 0.0), Vec2::new(4.0 * k, 16.0 * k)), 1.0, col);
+        }
+    }
+
+    pub fn skip(p: &egui::Painter, c: Pos2, col: Color32, k: f32, back: bool) {
+        let s = 6.5 * k;
+        let d = if back { -1.0 } else { 1.0 };
+        p.add(Shape::convex_polygon(vec![c + Vec2::new(-s * 0.8 * d, -s), c + Vec2::new(s * 0.6 * d, 0.0), c + Vec2::new(-s * 0.8 * d, s)], col, Stroke::NONE));
+        p.rect_filled(Rect::from_center_size(c + Vec2::new(s * 0.85 * d, 0.0), Vec2::new(2.6 * k, 2.0 * s)), 0.0, col);
+    }
+
+    /// A music note, for a track with no cover.
+    pub fn note(p: &egui::Painter, c: Pos2, col: Color32, k: f32) {
+        let s = Stroke::new(2.4 * k, col);
+        p.circle_filled(c + Vec2::new(-5.0, 8.0) * k, 5.0 * k, col);
+        p.line_segment([c + Vec2::new(-0.5, 8.0) * k, c + Vec2::new(-0.5, -11.0) * k], s);
+        p.line_segment([c + Vec2::new(-0.5, -11.0) * k, c + Vec2::new(8.0, -7.0) * k], s);
     }
 }
 
@@ -249,5 +576,11 @@ mod tests {
     fn takes_the_clocks_hours() {
         assert_eq!(time_part("%a %b %-d  %H:%M"), "%H:%M");
         assert_eq!(time_part("%-I:%M %p"), "%-I:%M");
+    }
+
+    #[test]
+    fn splits_the_time() {
+        assert_eq!(split_time("9:41"), ("09".into(), "41".into()));
+        assert_eq!(split_time("21:05"), ("21".into(), "05".into()));
     }
 }
