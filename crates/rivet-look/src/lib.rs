@@ -10,6 +10,7 @@ pub mod builtin_icons;
 pub mod crash;
 pub mod fonts;
 pub mod highlight;
+pub mod ink;
 pub mod live;
 pub mod icons;
 pub mod mdi;

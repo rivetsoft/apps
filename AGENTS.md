@@ -85,6 +85,8 @@ What "the same in every app" means in practice is a module of `rivet-look`:
 - `schemes`: colour schemes for code and terminals. Edit, Terminal and the Shell's palette
   picker all read the one list, which is how Terminal has Edit's themes.
 - `highlight`: the light code colouring Files' Peek and other previews use.
+- `ink`: the Retro look, as on the website: outlined stickers and tags with hard shadows,
+  and tilted text. Every corner comes from one radius.
 
 Before writing something an app needs, look for it here. Before adding to one app something a
 second app will want (a control, a dialog, a file-type rule, a way to launch things), put it in
