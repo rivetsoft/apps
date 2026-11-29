@@ -475,6 +475,10 @@ impl EditApp {
         } else {
             self.complete_keys(&ctx, id)
         };
+        // A snippet's Tab stops, before Tab indents.
+        if !quick_open {
+            self.snippet_keys(&ctx, id);
+        }
         // Vim keys take what they need before anything else edits.
         if !quick_open {
             self.vim_keys(&ctx, id);
@@ -490,7 +494,7 @@ impl EditApp {
             self.editor_keys(&ctx, id);
         }
         let diags = self.diag_ranges();
-        let mut caret: Option<(usize, Pos2)> = None;
+        let mut caret: Option<(usize, Rect)> = None;
         // The character under a resting pointer (for hover), and a Ctrl+click (Go to Definition).
         let mut probe: Option<(usize, Pos2)> = None;
         let mut ctrl_click = false;
@@ -530,6 +534,22 @@ impl EditApp {
                 let line_start = t.text[..ba].rfind('\n').map(|i| i + 1).unwrap_or(0);
                 let col = t.text[line_start..ba].chars().count();
                 let put = if ind.tabs { "\t".to_string() } else { " ".repeat(ind.width - col % ind.width.max(1)) };
+                let n = put.chars().count();
+                t.text.replace_range(ba..bb, &put);
+                st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(a + n))));
+                st.store(&ctx, id);
+            }
+        }
+        // Enter: a new line indented as the cursor's line is (up to the cursor).
+        if !quick_open && !vim_block && multi_sels.len() < 2 && ctx.memory(|m| m.has_focus(id)) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter)) {
+            let mut st = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
+            if let Some(r) = st.cursor.char_range() {
+                let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
+                let byte = |c: usize| t.text.char_indices().nth(c).map(|(i, _)| i).unwrap_or(t.text.len());
+                let (ba, bb) = (byte(a), byte(b));
+                let line_start = t.text[..ba].rfind('\n').map(|i| i + 1).unwrap_or(0);
+                let indent: String = t.text[line_start..ba].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+                let put = format!("\n{indent}");
                 let n = put.chars().count();
                 t.text.replace_range(ba..bb, &put);
                 st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(a + n))));
@@ -637,11 +657,7 @@ impl EditApp {
                 complete::draw_diags(ui, &out, text, &diags);
                 if let Some(r) = out.cursor_range {
                     let cr = out.galley.pos_from_cursor(r.primary).translate(out.galley_pos.to_vec2());
-                    caret = Some((r.primary.index.0, cr.left_bottom()));
-                    // K's box sits above the cursor's line.
-                    if let Some(c) = caret.as_mut() {
-                        c.1 = cr.left_top();
-                    }
+                    caret = Some((r.primary.index.0, cr));
                 }
                 let resp = &out.response.response;
                 if let Some(pp) = ui.ctx().pointer_hover_pos().filter(|pp| resp.rect.contains(*pp) && ui.clip_rect().contains(*pp))
@@ -686,6 +702,7 @@ impl EditApp {
         if let (Some((c, _)), Some(p)) = (caret, self.tabs.get(self.active).and_then(|t| t.path.clone())) {
             self.last_cursor.insert(p, c);
         }
+        self.snippet_track(caret.map(|c| c.0));
         if ctrl_click {
             self.nav.pending = Some(navigate::NavCmd::Definition);
         }
@@ -711,11 +728,14 @@ impl EditApp {
             self.context_menu(&resp, id, word, has_sel);
         }
         if !quick_open {
-            let caret_now = if ctx.memory(|m| m.has_focus(id)) { caret } else { None };
+            // K's box sits above the cursor's line.
+            let caret_now = if ctx.memory(|m| m.has_focus(id)) { caret.map(|(c, r)| (c, r.left_top())) } else { None };
             self.hover_tick(&ctx, probe, caret_now, typed.is_some());
-            self.hover_box(&ctx, &font);
+            self.hover_box(&ctx, &font, &colors);
         }
         if !quick_open && ctx.memory(|m| m.has_focus(id)) {
+            self.signature_after(&ctx, caret, typed);
+            self.signature_box(&ctx, &font, &colors);
             self.complete_after(caret, typed, ctrl_space);
             self.complete_popup(&ctx, id, &font, &colors);
         }

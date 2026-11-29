@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -166,6 +166,35 @@ pub struct Item {
     pub sort: String,
     /// The server's range to replace: (line, character) start and end.
     pub range: Option<((u32, u32), (u32, u32))>,
+    /// `insert` is a snippet, with tab stops (`$1`, `${2:name}`, `$0`).
+    pub snippet: bool,
+    /// Other changes that come with it, such as an import at the top of the file.
+    pub extra: Vec<TextEdit>,
+    /// The documentation, as markdown (filled in by a resolve when the server sends it later).
+    pub doc: String,
+    /// The item as the server sent it, to ask for the rest (`completionItem/resolve`); Null once
+    /// asked, or when there's nothing to ask.
+    pub raw: Value,
+}
+
+/// A change the server asks for: (line, character) start and end, and the new text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextEdit {
+    pub start: (u32, u32),
+    pub end: (u32, u32),
+    pub text: String,
+}
+
+/// What the server says about the call being typed: its label, where each parameter is in the
+/// label (character ranges), which one the cursor is on, and the documentation (markdown).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Signature {
+    pub label: String,
+    pub params: Vec<(usize, usize)>,
+    pub active: Option<usize>,
+    pub doc: String,
+    /// "1 of 3" when there are overloads.
+    pub count: (usize, usize),
 }
 
 /// A problem the server found.
@@ -179,10 +208,16 @@ pub struct Diag {
 }
 
 pub enum Event {
-    Completion { seq: u64, items: Vec<Item> },
+    /// `incomplete`: the server's list is partial and should be asked for again as typing goes
+    /// on. `failed`: an error came back instead (often the server still loading the project).
+    Completion { seq: u64, items: Vec<Item>, incomplete: bool, failed: bool },
+    /// The rest of a suggestion: its documentation (markdown) and detail.
+    Resolved { seq: u64, doc: String, detail: String },
+    /// Help for the call being typed (None: not in a call).
+    Signature { seq: u64, help: Option<Signature> },
     /// Where something is defined, or used.
     Places { seq: u64, places: Vec<Place> },
-    /// What the server says about what's under the pointer (plain text; empty when nothing).
+    /// What the server says about what's under the pointer (markdown; empty when nothing).
     Hover { seq: u64, text: String },
 }
 
@@ -219,100 +254,201 @@ fn places_from(v: &Value) -> Vec<Place> {
     }
 }
 
-/// Hover contents as plain text: MarkupContent, a MarkedString, or a list of them. Code fences
-/// are dropped (their lines kept).
-fn hover_text(v: &Value) -> String {
-    fn piece(v: &Value) -> String {
-        match v {
-            Value::String(s) => s.clone(),
-            Value::Object(o) => o.get("value").and_then(Value::as_str).unwrap_or("").to_string(),
-            Value::Array(a) => a.iter().map(piece).filter(|s| !s.trim().is_empty()).collect::<Vec<_>>().join("\n\n"),
-            _ => String::new(),
+/// Documentation as markdown: MarkupContent, a MarkedString (code in a language becomes a fenced
+/// block), a plain string, or a list of them.
+fn markdown_of(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Object(o) => {
+            let value = o.get("value").and_then(Value::as_str).unwrap_or("");
+            match o.get("language").and_then(Value::as_str) {
+                Some(lang) => format!("```{lang}\n{value}\n```"),
+                None if o.get("kind").and_then(Value::as_str) == Some("plaintext") => value.replace('\\', "\\\\").replace('*', "\\*").replace('_', "\\_").replace('`', "\\`"),
+                None => value.to_string(),
+            }
         }
+        Value::Array(a) => a.iter().map(markdown_of).filter(|s| !s.trim().is_empty()).collect::<Vec<_>>().join("\n\n"),
+        _ => String::new(),
     }
-    let raw = v.get("contents").map(piece).unwrap_or_default();
-    let mut out: Vec<&str> = raw.lines().filter(|l| !l.trim_start().starts_with("```")).collect();
-    while out.first().is_some_and(|l| l.trim().is_empty()) {
-        out.remove(0);
-    }
-    while out.last().is_some_and(|l| l.trim().is_empty()) {
-        out.pop();
-    }
-    out.join("\n").replace("\\_", "_").replace("&nbsp;", " ")
 }
 
-/// A completion item's text without snippet marks (`$1`, `${2:name}` → name).
-fn strip_snippet(s: &str) -> String {
-    let mut out = String::new();
-    let cs: Vec<char> = s.chars().collect();
-    let mut i = 0;
-    while i < cs.len() {
-        match cs[i] {
-            '\\' if i + 1 < cs.len() => {
-                out.push(cs[i + 1]);
-                i += 2;
+/// Hover contents as markdown.
+fn hover_text(v: &Value) -> String {
+    v.get("contents").map(markdown_of).unwrap_or_default().trim().to_string()
+}
+
+/// A snippet's text and tab stops: (number, start, end) as character offsets into the text, in
+/// the order they come. `$1` and `${1:name}` are stops (the second with `name` put in and
+/// selected), `${1|a,b|}` puts in its first choice, `$0` is where the cursor ends, and variables
+/// (`$TM_FILENAME`, `${NAME:default}`) become their default, or nothing.
+pub fn snippet(s: &str) -> (String, Vec<(u32, usize, usize)>) {
+    fn parse(cs: &[char], i: &mut usize, until_brace: bool, out: &mut String, n: &mut usize, stops: &mut Vec<(u32, usize, usize)>) {
+        while *i < cs.len() {
+            let c = cs[*i];
+            if until_brace && c == '}' {
+                return;
             }
-            '$' if i + 1 < cs.len() && cs[i + 1].is_ascii_digit() => {
-                i += 1;
-                while i < cs.len() && cs[i].is_ascii_digit() {
-                    i += 1;
-                }
+            if c == '\\' && *i + 1 < cs.len() && matches!(cs[*i + 1], '$' | '}' | '\\' | ',' | '|') {
+                out.push(cs[*i + 1]);
+                *n += 1;
+                *i += 2;
+                continue;
             }
-            '$' if i + 1 < cs.len() && cs[i + 1] == '{' => {
-                // ${1:text} → text; ${1} → nothing.
-                let mut j = i + 2;
+            if c != '$' || *i + 1 >= cs.len() {
+                out.push(c);
+                *n += 1;
+                *i += 1;
+                continue;
+            }
+            let next = cs[*i + 1];
+            if next.is_ascii_digit() {
+                let mut j = *i + 1;
+                let mut num = 0u32;
                 while j < cs.len() && cs[j].is_ascii_digit() {
+                    num = num.saturating_mul(10).saturating_add(cs[j] as u32 - '0' as u32);
                     j += 1;
                 }
-                let start = if j < cs.len() && cs[j] == ':' { j + 1 } else { j };
-                let mut depth = 1;
-                let mut k = start;
-                while k < cs.len() {
-                    if cs[k] == '{' {
-                        depth += 1;
-                    } else if cs[k] == '}' {
-                        depth -= 1;
-                        if depth == 0 {
-                            break;
-                        }
+                stops.push((num, *n, *n));
+                *i = j;
+            } else if next == '{' {
+                let mut j = *i + 2;
+                let numbered = j < cs.len() && cs[j].is_ascii_digit();
+                let mut num = 0u32;
+                let mut name = String::new();
+                while j < cs.len() && (cs[j].is_alphanumeric() || cs[j] == '_') {
+                    if numbered {
+                        num = num.saturating_mul(10).saturating_add(cs[j].to_digit(10).unwrap_or(0));
+                    } else {
+                        name.push(cs[j]);
                     }
-                    k += 1;
+                    j += 1;
                 }
-                out.push_str(&strip_snippet(&cs[start.min(k)..k].iter().collect::<String>()));
-                i = k + 1;
-            }
-            c => {
+                let start = *n;
+                match cs.get(j) {
+                    Some(':') => {
+                        *i = j + 1;
+                        parse(cs, i, true, out, n, stops);
+                        *i += 1;
+                    }
+                    Some('|') => {
+                        // A choice: the first one goes in.
+                        let mut k = j + 1;
+                        let mut first = true;
+                        while k < cs.len() && !(cs[k] == '|' && cs.get(k + 1) == Some(&'}')) {
+                            if cs[k] == ',' && (k == 0 || cs[k - 1] != '\\') {
+                                first = false;
+                            } else if first && cs[k] != '\\' {
+                                out.push(cs[k]);
+                                *n += 1;
+                            }
+                            k += 1;
+                        }
+                        *i = k + 2;
+                    }
+                    _ => {
+                        // `${1}`, or a variable with no default; skip to its brace.
+                        let mut k = j;
+                        while k < cs.len() && cs[k] != '}' {
+                            k += 1;
+                        }
+                        *i = k + 1;
+                    }
+                }
+                if numbered {
+                    stops.push((num, start, *n));
+                }
+            } else if next.is_alphabetic() || next == '_' {
+                let mut j = *i + 1;
+                while j < cs.len() && (cs[j].is_alphanumeric() || cs[j] == '_') {
+                    j += 1;
+                }
+                *i = j;
+            } else {
                 out.push(c);
-                i += 1;
+                *n += 1;
+                *i += 1;
             }
         }
     }
-    out
+    let cs: Vec<char> = s.chars().collect();
+    let (mut out, mut n, mut stops) = (String::new(), 0, Vec::new());
+    let mut i = 0;
+    parse(&cs, &mut i, false, &mut out, &mut n, &mut stops);
+    (out, stops)
 }
 
-fn items_from(v: &Value) -> Vec<Item> {
-    let list = match v {
-        Value::Array(a) => a.clone(),
-        Value::Object(_) => v.get("items").and_then(Value::as_array).cloned().unwrap_or_default(),
-        _ => Vec::new(),
+fn pos_of(p: &Value) -> Option<(u32, u32)> {
+    Some((p.get("line")?.as_u64()? as u32, p.get("character")?.as_u64()? as u32))
+}
+
+fn edit_of(e: &Value) -> Option<TextEdit> {
+    let r = e.get("range")?;
+    Some(TextEdit { start: pos_of(r.get("start")?)?, end: pos_of(r.get("end")?)?, text: e.get("newText")?.as_str()?.to_string() })
+}
+
+fn doc_of(it: &Value) -> String {
+    it.get("documentation").map(markdown_of).unwrap_or_default().trim().to_string()
+}
+
+fn signature_of(v: &Value) -> Option<Signature> {
+    let sigs = v.get("signatures")?.as_array()?;
+    if sigs.is_empty() {
+        return None;
+    }
+    let k = (v.get("activeSignature").and_then(Value::as_u64).unwrap_or(0) as usize).min(sigs.len() - 1);
+    let s = &sigs[k];
+    let label = s.get("label")?.as_str()?.to_string();
+    let chars = |byte: usize| label.char_indices().position(|(b, _)| b >= byte).unwrap_or(label.chars().count());
+    let utf16_to_char = |u: u64| {
+        let mut units = 0u64;
+        for (i, c) in label.chars().enumerate() {
+            if units >= u {
+                return i;
+            }
+            units += c.len_utf16() as u64;
+        }
+        label.chars().count()
     };
-    let pos = |p: &Value| -> Option<(u32, u32)> { Some((p.get("line")?.as_u64()? as u32, p.get("character")?.as_u64()? as u32)) };
-    list.iter()
+    let params = s
+        .get("parameters")
+        .and_then(Value::as_array)
+        .map(|ps| {
+            ps.iter()
+                .filter_map(|p| match p.get("label")? {
+                    Value::String(name) => label.find(name.as_str()).map(|b| (chars(b), chars(b + name.len()))),
+                    Value::Array(a) if a.len() == 2 => Some((utf16_to_char(a[0].as_u64()?), utf16_to_char(a[1].as_u64()?))),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let active = s.get("activeParameter").or_else(|| v.get("activeParameter")).and_then(Value::as_u64).map(|a| a as usize);
+    Some(Signature { label, params, active, doc: doc_of(s), count: (k + 1, sigs.len()) })
+}
+
+/// The suggestions in an answer, and whether the server says the list is partial.
+fn items_from(v: &Value, resolvable: bool) -> (Vec<Item>, bool) {
+    let (list, incomplete) = match v {
+        Value::Array(a) => (a.as_slice(), false),
+        Value::Object(_) => (v.get("items").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]), v.get("isIncomplete").and_then(Value::as_bool).unwrap_or(false)),
+        _ => (&[][..], false),
+    };
+    let items = list
+        .iter()
         .take(2000)
         .filter_map(|it| {
             let label = it.get("label")?.as_str()?.to_string();
             let snippet = it.get("insertTextFormat").and_then(Value::as_u64) == Some(2);
-            let edit = it.get("textEdit");
-            let (text, range) = match edit {
+            let (insert, range) = match it.get("textEdit") {
                 Some(e) => {
                     let r = e.get("range").or_else(|| e.get("replace")).or_else(|| e.get("insert"));
-                    let range = r.and_then(|r| Some((pos(r.get("start")?)?, pos(r.get("end")?)?)));
+                    let range = r.and_then(|r| Some((pos_of(r.get("start")?)?, pos_of(r.get("end")?)?)));
                     (e.get("newText").and_then(Value::as_str).unwrap_or(&label).to_string(), range)
                 }
                 None => (it.get("insertText").and_then(Value::as_str).unwrap_or(&label).to_string(), None),
             };
-            let insert = if snippet { strip_snippet(&text) } else { text };
             let detail = it.get("detail").and_then(Value::as_str).or_else(|| it.get("labelDetails").and_then(|d| d.get("description")).and_then(Value::as_str)).unwrap_or("").lines().next().unwrap_or("").to_string();
+            let doc = doc_of(it);
             Some(Item {
                 filter: it.get("filterText").and_then(Value::as_str).unwrap_or(&label).to_string(),
                 sort: it.get("sortText").and_then(Value::as_str).unwrap_or(&label).to_string(),
@@ -321,9 +457,14 @@ fn items_from(v: &Value) -> Vec<Item> {
                 detail,
                 insert,
                 range,
+                snippet,
+                extra: it.get("additionalTextEdits").and_then(Value::as_array).map(|a| a.iter().filter_map(edit_of).collect()).unwrap_or_default(),
+                raw: if resolvable && doc.is_empty() { it.clone() } else { Value::Null },
+                doc,
             })
         })
-        .collect()
+        .collect();
+    (items, incomplete)
 }
 
 // ---------------------------------------------------------------- one server
@@ -331,19 +472,30 @@ fn items_from(v: &Value) -> Vec<Item> {
 enum Pending {
     Init,
     Completion(u64),
+    Resolve(u64),
+    Signature(u64),
     Places(u64),
     Hover(u64),
 }
 
 pub struct Server {
     pub program: &'static str,
-    child: Child,
-    stdin: Arc<Mutex<ChildStdin>>,
+    /// None for a server talked to in a test.
+    child: Option<Child>,
+    stdin: Input,
     rx: Receiver<Option<Value>>,
     next_id: i64,
     pending: HashMap<i64, Pending>,
-    /// Answered `initialize`.
+    /// Answered `initialize`, and when.
     pub ready: bool,
+    ready_at: Option<Instant>,
+    /// Work the server says it's doing (loading the project, indexing), by token, with its title.
+    progress: HashMap<String, String>,
+    /// It can send a suggestion's documentation later (`completionItem/resolve`).
+    resolve: bool,
+    /// Characters that open and update signature help ("(" ",").
+    pub sig_triggers: Vec<char>,
+    sig_retriggers: Vec<char>,
     /// Ended (or never started properly): why.
     pub failed: Option<String>,
     pub utf8: bool,
@@ -354,7 +506,10 @@ pub struct Server {
     queued: Vec<Value>,
 }
 
-fn send(stdin: &Arc<Mutex<ChildStdin>>, msg: &Value) -> bool {
+/// Where messages to the server go: its standard input (or a pipe, in tests).
+type Input = Arc<Mutex<Box<dyn Write + Send>>>;
+
+fn send(stdin: &Input, msg: &Value) -> bool {
     let body = msg.to_string();
     let Ok(mut w) = stdin.lock() else { return false };
     write!(w, "Content-Length: {}\r\n\r\n{body}", body.len()).and_then(|_| w.flush()).is_ok()
@@ -377,20 +532,22 @@ const QUIET: Duration = Duration::from_millis(250);
 /// …or at least this often while it doesn't. Each send is the whole file, and the server
 /// works through each one.
 const MOST: Duration = Duration::from_secs(1);
+/// How long after starting a server counts as still loading even when it reports nothing.
+const SETTLING: Duration = Duration::from_secs(4);
 
 impl Server {
     fn start(program: &'static str, args: &[&str], root: &Path, ctx: Option<eframe::egui::Context>) -> Result<Server, String> {
         let exe = find_program(program).ok_or_else(|| format!("{program} isn't installed"))?;
-        let mut child = Command::new(exe)
-            .args(args)
-            .current_dir(root)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("{program} couldn't start: {e}"))?;
-        let stdin = Arc::new(Mutex::new(child.stdin.take().ok_or("no input")?));
+        let mut child = Command::new(exe).args(args).current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("{program} couldn't start: {e}"))?;
+        let stdin: Box<dyn Write + Send> = Box::new(child.stdin.take().ok_or("no input")?);
         let stdout = child.stdout.take().ok_or("no output")?;
+        Ok(Server::over(program, Some(child), stdin, Box::new(stdout), root, ctx))
+    }
+
+    /// A server that reads `input` and answers on `output`: `initialize` is sent at once.
+    fn over(program: &'static str, child: Option<Child>, input: Box<dyn Write + Send>, output: Box<dyn Read + Send>, root: &Path, ctx: Option<eframe::egui::Context>) -> Server {
+        let stdin = Arc::new(Mutex::new(input));
+        let stdout = output;
         let (tx, rx): (Sender<Option<Value>>, Receiver<Option<Value>>) = channel();
         std::thread::spawn(move || {
             let mut r = BufReader::new(stdout);
@@ -432,7 +589,25 @@ impl Server {
                 }
             }
         });
-        let mut s = Server { program, child, stdin, rx, next_id: 1, pending: HashMap::new(), ready: false, failed: None, utf8: false, triggers: Vec::new(), docs: HashMap::new(), queued: Vec::new() };
+        let mut s = Server {
+            program,
+            child,
+            stdin,
+            rx,
+            next_id: 1,
+            pending: HashMap::new(),
+            ready: false,
+            ready_at: None,
+            progress: HashMap::new(),
+            resolve: false,
+            sig_triggers: Vec::new(),
+            sig_retriggers: Vec::new(),
+            failed: None,
+            utf8: false,
+            triggers: Vec::new(),
+            docs: HashMap::new(),
+            queued: Vec::new(),
+        };
         let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let params = json!({
             "processId": std::process::id(),
@@ -446,7 +621,21 @@ impl Server {
                 "textDocument": {
                     "synchronization": { "didSave": true, "dynamicRegistration": false },
                     "completion": {
-                        "completionItem": { "snippetSupport": false, "insertReplaceSupport": false, "labelDetailsSupport": true },
+                        "completionItem": {
+                            "snippetSupport": true,
+                            "insertReplaceSupport": false,
+                            "labelDetailsSupport": true,
+                            "documentationFormat": ["markdown", "plaintext"],
+                            "resolveSupport": { "properties": ["documentation", "detail"] }
+                        },
+                        "contextSupport": true
+                    },
+                    "signatureHelp": {
+                        "signatureInformation": {
+                            "documentationFormat": ["markdown", "plaintext"],
+                            "parameterInformation": { "labelOffsetSupport": true },
+                            "activeParameterSupport": true
+                        },
                         "contextSupport": true
                     },
                     "publishDiagnostics": { "relatedInformation": false },
@@ -454,11 +643,22 @@ impl Server {
                     "references": {},
                     "hover": { "contentFormat": ["plaintext", "markdown"] }
                 },
-                "window": { "workDoneProgress": false }
+                "window": { "workDoneProgress": true }
             }
         });
         s.request_now("initialize", params, Pending::Init);
-        Ok(s)
+        s
+    }
+
+    /// Still loading: `initialize` not answered, work in progress, or only just ready (a server
+    /// often starts loading the project a moment after it says it's ready).
+    pub fn busy(&self) -> bool {
+        !self.ready || !self.progress.is_empty() || self.ready_at.is_some_and(|t| t.elapsed() < SETTLING)
+    }
+
+    /// What it says it's doing, when it says.
+    pub fn doing(&self) -> Option<&str> {
+        self.progress.values().next().map(String::as_str)
     }
 
     fn request_now(&mut self, method: &str, params: Value, kind: Pending) {
@@ -536,16 +736,25 @@ impl Server {
                     let Some(p) = msg.pointer("/params/uri").and_then(Value::as_str).and_then(path_of) else { continue };
                     let pos = |v: Option<&Value>| -> (u32, u32) { (v.and_then(|v| v.get("line")).and_then(Value::as_u64).unwrap_or(0) as u32, v.and_then(|v| v.get("character")).and_then(Value::as_u64).unwrap_or(0) as u32) };
                     let list = msg.pointer("/params/diagnostics").and_then(Value::as_array).cloned().unwrap_or_default();
-                    let ds = list
-                        .iter()
-                        .map(|d| Diag {
-                            start: pos(d.pointer("/range/start")),
-                            end: pos(d.pointer("/range/end")),
-                            severity: d.get("severity").and_then(Value::as_u64).unwrap_or(1) as u8,
-                            message: d.get("message").and_then(Value::as_str).unwrap_or("").to_string(),
-                        })
-                        .collect();
+                    let ds = list.iter().map(|d| Diag { start: pos(d.pointer("/range/start")), end: pos(d.pointer("/range/end")), severity: d.get("severity").and_then(Value::as_u64).unwrap_or(1) as u8, message: d.get("message").and_then(Value::as_str).unwrap_or("").to_string() }).collect();
                     diags.insert(p, ds);
+                }
+                (Some("$/progress"), None) => {
+                    let token = match msg.pointer("/params/token") {
+                        Some(Value::String(s)) => s.clone(),
+                        Some(t) => t.to_string(),
+                        None => continue,
+                    };
+                    match msg.pointer("/params/value/kind").and_then(Value::as_str) {
+                        Some("begin") => {
+                            let title = msg.pointer("/params/value/title").and_then(Value::as_str).unwrap_or("Working").to_string();
+                            self.progress.insert(token, title);
+                        }
+                        Some("end") => {
+                            self.progress.remove(&token);
+                        }
+                        _ => {}
+                    }
                 }
                 (Some(_), None) => {}
                 (None, Some(id)) => {
@@ -558,16 +767,29 @@ impl Server {
                                 continue;
                             }
                             self.utf8 = caps.get("positionEncoding").and_then(Value::as_str) == Some("utf-8");
-                            self.triggers = caps.pointer("/completionProvider/triggerCharacters").and_then(Value::as_array).map(|a| a.iter().filter_map(|c| c.as_str()?.chars().next()).collect()).unwrap_or_default();
+                            let chars = |p: &str| caps.pointer(p).and_then(Value::as_array).map(|a| a.iter().filter_map(|c| c.as_str()?.chars().next()).collect()).unwrap_or_default();
+                            self.triggers = chars("/completionProvider/triggerCharacters");
+                            self.resolve = caps.pointer("/completionProvider/resolveProvider").and_then(Value::as_bool).unwrap_or(false);
+                            self.sig_triggers = chars("/signatureHelpProvider/triggerCharacters");
+                            self.sig_retriggers = chars("/signatureHelpProvider/retriggerCharacters");
                             send(&self.stdin, &json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} }));
                             self.ready = true;
+                            self.ready_at = Some(Instant::now());
                             for m in std::mem::take(&mut self.queued) {
                                 send(&self.stdin, &m);
                             }
                         }
                         Some(Pending::Completion(seq)) => {
-                            let items = msg.get("result").map(items_from).unwrap_or_default();
-                            out.push(Event::Completion { seq, items });
+                            let (items, incomplete) = msg.get("result").map(|r| items_from(r, self.resolve)).unwrap_or_default();
+                            out.push(Event::Completion { seq, items, incomplete, failed: msg.get("error").is_some() });
+                        }
+                        Some(Pending::Resolve(seq)) => {
+                            let r = msg.get("result").cloned().unwrap_or(Value::Null);
+                            let detail = r.get("detail").and_then(Value::as_str).unwrap_or("").to_string();
+                            out.push(Event::Resolved { seq, doc: doc_of(&r), detail });
+                        }
+                        Some(Pending::Signature(seq)) => {
+                            out.push(Event::Signature { seq, help: msg.get("result").and_then(signature_of) });
                         }
                         Some(Pending::Places(seq)) => {
                             let places = msg.get("result").map(places_from).unwrap_or_default();
@@ -592,8 +814,10 @@ impl Drop for Server {
             send(&self.stdin, &json!({ "jsonrpc": "2.0", "id": 0, "method": "shutdown" }));
             send(&self.stdin, &json!({ "jsonrpc": "2.0", "method": "exit" }));
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(c) = self.child.as_mut() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
     }
 }
 
@@ -625,8 +849,31 @@ pub struct Doc<'a> {
 pub enum State {
     None(Lang),
     Starting(&'static str),
+    /// Ready, but loading or indexing (what it says it's doing).
+    Working(&'static str, String),
     Ready(&'static str),
     Failed(String),
+}
+
+/// Why suggestions were asked for (LSP's trigger kinds).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trigger {
+    /// Typing a name, or Ctrl+Space.
+    Invoked,
+    /// One of the server's characters ("." "::").
+    Char(char),
+    /// Typing on after a partial list.
+    Incomplete,
+}
+
+/// What became of a question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    Sent,
+    /// The server is starting: ask again once it's ready.
+    Later,
+    /// No server to ask.
+    No,
 }
 
 impl Lsp {
@@ -668,7 +915,26 @@ impl Lsp {
         {
             c.request_repaint_after(wait);
         }
-        if s.ready { State::Ready(s.program) } else { State::Starting(s.program) }
+        match (s.ready, s.doing()) {
+            (false, _) => State::Starting(s.program),
+            (true, Some(what)) => State::Working(s.program, what.to_string()),
+            (true, None) => State::Ready(s.program),
+        }
+    }
+
+    /// The running server for this language and folder (whether or not it's ready).
+    fn running(&self, lang: Lang, root: &Path) -> Option<&Server> {
+        self.servers.iter().find(|((p, r), s)| r == root && s.failed.is_none() && candidates(lang).iter().any(|(c, _)| c == p)).map(|(_, s)| s)
+    }
+
+    /// Whether the server is still loading (see `Server::busy`); false with no server.
+    pub fn busy(&self, lang: Lang, root: &Path) -> bool {
+        self.running(lang, root).is_some_and(Server::busy)
+    }
+
+    /// The characters that open signature help, and those that update it.
+    pub fn sig_triggers(&self, lang: Lang, root: &Path) -> (Vec<char>, Vec<char>) {
+        self.running(lang, root).map(|s| (s.sig_triggers.clone(), s.sig_retriggers.clone())).unwrap_or_default()
     }
 
     /// The server's characters that open suggestions ("." "::" …).
@@ -686,19 +952,42 @@ impl Lsp {
     }
 
     /// Ask for suggestions at `ch` (a character index); the answer comes back as `seq`.
-    pub fn complete(&mut self, doc: Doc, ch: usize, trigger: Option<char>, seq: u64) -> bool {
+    pub fn complete(&mut self, doc: Doc, ch: usize, trigger: Trigger, seq: u64) -> Asked {
         let Doc { path, root, lang, text, generation } = doc;
-        let Some(s) = self.server(lang, root) else { return false };
+        let Some(s) = self.server(lang, root) else { return Asked::No };
         if !s.ready {
-            return false;
+            return Asked::Later;
         }
         s.sync(path, lang, text, generation, true);
         let (line, character) = to_pos(text, ch, s.utf8);
         let context = match trigger {
-            Some(c) => json!({ "triggerKind": 2, "triggerCharacter": c.to_string() }),
-            None => json!({ "triggerKind": 1 }),
+            Trigger::Char(c) => json!({ "triggerKind": 2, "triggerCharacter": c.to_string() }),
+            Trigger::Invoked => json!({ "triggerKind": 1 }),
+            Trigger::Incomplete => json!({ "triggerKind": 3 }),
         };
         s.request_now("textDocument/completion", json!({ "textDocument": { "uri": uri(path) }, "position": { "line": line, "character": character }, "context": context }), Pending::Completion(seq));
+        Asked::Sent
+    }
+
+    /// Ask for the rest of a suggestion (its documentation); the answer comes back as `seq`.
+    pub fn resolve(&mut self, lang: Lang, root: &Path, raw: &Value, seq: u64) -> bool {
+        let Some(s) = self.server(lang, root).filter(|s| s.ready && s.resolve) else { return false };
+        s.request_now("completionItem/resolve", raw.clone(), Pending::Resolve(seq));
+        true
+    }
+
+    /// Ask for help with the call at `ch`: `trigger` is the character typed that asked for it,
+    /// `again` whether help is already showing. The answer comes back as `seq`.
+    pub fn signature(&mut self, doc: Doc, ch: usize, trigger: Option<char>, again: bool, seq: u64) -> bool {
+        let Doc { path, root, lang, text, generation } = doc;
+        let Some(s) = self.server(lang, root).filter(|s| s.ready) else { return false };
+        s.sync(path, lang, text, generation, true);
+        let (line, character) = to_pos(text, ch, s.utf8);
+        let mut context = json!({ "triggerKind": if trigger.is_some() { 2 } else { 3 }, "isRetrigger": again });
+        if let Some(c) = trigger {
+            context["triggerCharacter"] = json!(c.to_string());
+        }
+        s.request_now("textDocument/signatureHelp", json!({ "textDocument": { "uri": uri(path) }, "position": { "line": line, "character": character }, "context": context }), Pending::Signature(seq));
         true
     }
 
@@ -785,7 +1074,7 @@ pub fn word_items(text: &str, prefix: &str, skip_at: usize) -> Vec<Item> {
                     continue;
                 }
                 if word.len() > prefix.len() && word.to_lowercase().starts_with(&lower) && !word.chars().next().is_some_and(|c| c.is_ascii_digit()) && seen.insert(word) {
-                    out.push(Item { label: word.into(), detail: String::new(), kind: 0, insert: word.into(), filter: word.into(), sort: word.into(), range: None });
+                    out.push(Item { label: word.into(), detail: String::new(), kind: 0, insert: word.into(), filter: word.into(), sort: word.into(), range: None, snippet: false, extra: Vec::new(), doc: String::new(), raw: Value::Null });
                     if out.len() >= 200 {
                         break;
                     }
@@ -819,9 +1108,89 @@ pub fn score(filter: &str, typed: &str) -> Option<i32> {
     (j == t.len() && t.first() == f.first()).then_some(500 - gaps - f.len() as i32)
 }
 
+// ---------------------------------------------------------------- asking again
+
+/// How long a suggestion list keeps asking a server that's starting or still loading.
+const KEEP_ASKING: Duration = Duration::from_secs(30);
+/// How soon to ask again after an empty answer or an error while the server is loading.
+const ASK_AGAIN: Duration = Duration::from_millis(400);
+
+/// One suggestion list's questions to its server: what's in flight, and when to ask again. A
+/// question made while the server is starting waits for it to be ready; an empty answer or an
+/// error while it's loading is asked again shortly; a partial list (`isIncomplete`) is asked again
+/// as typing goes on.
+#[derive(Debug)]
+pub struct Asking {
+    /// The question in flight.
+    in_flight: Option<u64>,
+    /// What was typed when the last question went out (None: not asked yet).
+    asked: Option<String>,
+    /// The last answer was partial.
+    incomplete: bool,
+    /// Ask again then (after an empty answer while loading).
+    again_at: Option<Instant>,
+    since: Instant,
+}
+
+impl Asking {
+    pub fn new(now: Instant) -> Asking {
+        Asking { in_flight: None, asked: None, incomplete: false, again_at: None, since: now }
+    }
+
+    /// Whether to ask now, with `typed` the word typed so far and `ready` the server's state.
+    pub fn due(&self, typed: &str, ready: bool, now: Instant) -> bool {
+        if self.in_flight.is_some() || !ready {
+            return false;
+        }
+        match &self.asked {
+            None => now - self.since < KEEP_ASKING,
+            Some(a) => (self.incomplete && a != typed) || self.again_at.is_some_and(|t| now >= t),
+        }
+    }
+
+    /// The kind of question to ask now (see `due`): `first` for the first one.
+    pub fn trigger(&self, first: Trigger) -> Trigger {
+        match &self.asked {
+            None => first,
+            Some(_) if self.incomplete => Trigger::Incomplete,
+            Some(_) => Trigger::Invoked,
+        }
+    }
+
+    pub fn sent(&mut self, seq: u64, typed: &str) {
+        self.in_flight = Some(seq);
+        self.asked = Some(typed.to_string());
+        self.again_at = None;
+    }
+
+    /// An answer came back: whether it's this list's. `busy`: the server is still loading.
+    pub fn answered(&mut self, seq: u64, empty: bool, incomplete: bool, failed: bool, busy: bool, now: Instant) -> bool {
+        if self.in_flight != Some(seq) {
+            return false;
+        }
+        self.in_flight = None;
+        self.incomplete = incomplete && !failed;
+        if (failed || (empty && busy)) && now - self.since < KEEP_ASKING {
+            self.again_at = Some(now + ASK_AGAIN);
+        }
+        true
+    }
+
+    /// Something may still come, so the list stays open with nothing to show yet.
+    pub fn pending(&self, now: Instant) -> bool {
+        self.in_flight.is_some() || self.again_at.is_some() || (self.asked.is_none() && now - self.since < KEEP_ASKING)
+    }
+
+    /// How long until a question waiting on a timer is due.
+    pub fn wake_in(&self, now: Instant) -> Option<Duration> {
+        self.again_at.map(|t| t.saturating_duration_since(now))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{PipeReader, PipeWriter};
 
     #[test]
     fn positions_and_addresses() {
@@ -843,20 +1212,225 @@ mod tests {
         let l = places_from(&json!([{ "targetUri": "file:///y.c", "targetRange": { "start": { "line": 0, "character": 0 } }, "targetSelectionRange": { "start": { "line": 2, "character": 7 }, "end": { "line": 2, "character": 9 } } }]));
         assert_eq!(l[0].start, (2, 7));
         assert_eq!(places_from(&Value::Null), vec![]);
-        assert_eq!(hover_text(&json!({ "contents": { "kind": "markdown", "value": "```rust\nfn len(&self) -> usize\n```\n\nThe length." } })), "fn len(&self) -> usize\n\nThe length.");
-        assert_eq!(hover_text(&json!({ "contents": [{ "language": "c", "value": "int x" }, "a value"] })), "int x\n\na value");
+        // Hover stays markdown, for the hover box to draw; code in a language becomes a fence.
+        assert_eq!(hover_text(&json!({ "contents": { "kind": "markdown", "value": "```rust\nfn len(&self) -> usize\n```\n\nThe length.\n" } })), "```rust\nfn len(&self) -> usize\n```\n\nThe length.");
+        assert_eq!(hover_text(&json!({ "contents": [{ "language": "c", "value": "int x" }, "a value"] })), "```c\nint x\n```\n\na value");
+        assert_eq!(hover_text(&json!({ "contents": { "kind": "plaintext", "value": "a_b *c*" } })), "a\\_b \\*c\\*");
     }
 
     #[test]
     fn snippets_words_and_scores() {
-        assert_eq!(strip_snippet("push(${1:value})$0"), "push(value)");
-        assert_eq!(strip_snippet("fn ${1:name}(${2})"), "fn name()");
+        assert_eq!(snippet("push(${1:value})$0").0, "push(value)");
+        assert_eq!(snippet("fn ${1:name}(${2})").0, "fn name()");
         let w = word_items("counts count_words cou counts", "cou", 21);
         assert_eq!(w.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), vec!["counts", "count_words"]);
         assert!(score("count_words", "cw").is_some());
         assert!(score("counts", "xo").is_none());
         assert!(score("counts", "cou").unwrap() > score("count_words", "cou").unwrap());
-        let items = items_from(&json!({ "items": [{ "label": "len", "kind": 2, "detail": "fn(&self) -> usize", "insertText": "len()", "insertTextFormat": 1 }] }));
-        assert_eq!((items[0].insert.as_str(), items[0].kind), ("len()", 2));
+        let (items, incomplete) = items_from(&json!({ "items": [{ "label": "len", "kind": 2, "detail": "fn(&self) -> usize", "insertText": "len()", "insertTextFormat": 1 }] }), false);
+        assert_eq!((items[0].insert.as_str(), items[0].kind, incomplete), ("len()", 2, false));
+    }
+
+    #[test]
+    fn snippet_stops() {
+        // Placeholders are put in and become stops; $0 is where the cursor ends.
+        assert_eq!(snippet("push(${1:value})$0"), ("push(value)".into(), vec![(1, 5, 10), (0, 11, 11)]));
+        assert_eq!(snippet("fn ${1:name}(${2:arg}: ${3:u8})"), ("fn name(arg: u8)".into(), vec![(1, 3, 7), (2, 8, 11), (3, 13, 15)]));
+        // Nested placeholders, choices, variables and escapes.
+        assert_eq!(snippet("${1:a ${2:b}}"), ("a b".into(), vec![(2, 2, 3), (1, 0, 3)]));
+        assert_eq!(snippet("${1|one,two|}"), ("one".into(), vec![(1, 0, 3)]));
+        assert_eq!(snippet("$TM_FILENAME ${NAME:x} \\$1"), (" x $1".into(), vec![]));
+    }
+
+    #[test]
+    fn items_signatures_and_more() {
+        let (items, incomplete) = items_from(
+            &json!({ "isIncomplete": true, "items": [{
+                "label": "HashSet", "insertTextFormat": 2,
+                "textEdit": { "range": { "start": { "line": 4, "character": 2 }, "end": { "line": 4, "character": 5 } }, "newText": "HashSet::new()$0" },
+                "additionalTextEdits": [{ "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } }, "newText": "use std::collections::HashSet;\n" }],
+                "data": { "id": 7 }
+            }, { "label": "len", "documentation": { "kind": "markdown", "value": "The **length**." } }] }),
+            true,
+        );
+        assert!(incomplete);
+        assert!(items[0].snippet);
+        assert_eq!(items[0].range, Some(((4, 2), (4, 5))));
+        assert_eq!(items[0].extra, vec![TextEdit { start: (0, 0), end: (0, 0), text: "use std::collections::HashSet;\n".into() }]);
+        // Asked about later when there's no documentation yet; not when there is.
+        assert_eq!(items[0].raw["data"]["id"], 7);
+        assert_eq!((items[1].doc.as_str(), &items[1].raw), ("The **length**.", &Value::Null));
+        let s = signature_of(&json!({ "signatures": [{ "label": "fn add(a: u8, b: u8) -> u8", "parameters": [{ "label": "a: u8" }, { "label": [14, 19] }], "documentation": "Adds." }], "activeSignature": 0, "activeParameter": 1 })).unwrap();
+        assert_eq!((s.params, s.active, s.doc.as_str(), s.count), (vec![(7, 12), (14, 19)], Some(1), "Adds.", (1, 1)));
+        assert_eq!(signature_of(&json!({ "signatures": [] })), None);
+    }
+
+    /// A language server in a thread, over pipes: it answers `initialize` once told to, and
+    /// each completion with the next of `answers` (a result, or an error with `{"error": …}`).
+    /// What it was asked comes back on the returned channel.
+    fn fake_server(answers: Vec<Value>) -> (Server, Sender<()>, Receiver<Value>) {
+        let (to_server_r, to_server_w): (PipeReader, PipeWriter) = std::io::pipe().unwrap();
+        let (from_server_r, mut from_server_w): (PipeReader, PipeWriter) = std::io::pipe().unwrap();
+        let (go_tx, go_rx) = channel::<()>();
+        let (seen_tx, seen_rx) = channel::<Value>();
+        std::thread::spawn(move || {
+            let mut r = BufReader::new(to_server_r);
+            let mut answers = answers.into_iter();
+            let reply = |w: &mut PipeWriter, v: Value| {
+                let body = v.to_string();
+                let _ = write!(w, "Content-Length: {}\r\n\r\n{body}", body.len());
+            };
+            loop {
+                let mut len = 0usize;
+                loop {
+                    let mut line = String::new();
+                    if r.read_line(&mut line).unwrap_or(0) == 0 {
+                        return;
+                    }
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some(v) = line.trim().strip_prefix("Content-Length:") {
+                        len = v.trim().parse().unwrap();
+                    }
+                }
+                let mut buf = vec![0u8; len];
+                r.read_exact(&mut buf).unwrap();
+                let msg: Value = serde_json::from_slice(&buf).unwrap();
+                let _ = seen_tx.send(msg.clone());
+                let id = msg.get("id").cloned();
+                match msg.get("method").and_then(Value::as_str) {
+                    Some("initialize") => {
+                        let _ = go_rx.recv();
+                        reply(&mut from_server_w, json!({ "jsonrpc": "2.0", "id": id, "result": { "capabilities": { "positionEncoding": "utf-8", "completionProvider": { "triggerCharacters": ["."], "resolveProvider": true } } } }));
+                        reply(&mut from_server_w, json!({ "jsonrpc": "2.0", "method": "$/progress", "params": { "token": "load", "value": { "kind": "begin", "title": "Indexing" } } }));
+                    }
+                    Some("textDocument/completion") => {
+                        let a = answers.next().unwrap_or(Value::Null);
+                        let m = match a.get("error") {
+                            Some(e) => json!({ "jsonrpc": "2.0", "id": id, "error": e }),
+                            None => json!({ "jsonrpc": "2.0", "id": id, "result": a }),
+                        };
+                        reply(&mut from_server_w, m);
+                        if answers.len() == 0 {
+                            reply(&mut from_server_w, json!({ "jsonrpc": "2.0", "method": "$/progress", "params": { "token": "load", "value": { "kind": "end" } } }));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        });
+        (Server::over("rust-analyzer", None, Box::new(to_server_w), Box::new(from_server_r), Path::new("/p"), None), go_tx, seen_rx)
+    }
+
+    /// Poll until `f` finds what it wants among the events (or two seconds pass).
+    fn poll_until<T>(lsp: &mut Lsp, mut f: impl FnMut(&mut Lsp, Event) -> Option<T>) -> Option<T> {
+        let end = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < end {
+            for ev in lsp.poll() {
+                if let Some(t) = f(lsp, ev) {
+                    return Some(t);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        None
+    }
+
+    #[test]
+    fn completion_waits_for_a_starting_server_and_asks_again() {
+        let answers = vec![json!({ "error": { "code": -32801, "message": "content modified" } }), json!({ "isIncomplete": false, "items": [] }), json!({ "isIncomplete": true, "items": [{ "label": "len" }] }), json!({ "isIncomplete": false, "items": [{ "label": "len" }, { "label": "let" }] })];
+        let (server, go, seen) = fake_server(answers);
+        let mut lsp = Lsp::default();
+        lsp.servers.insert(("rust-analyzer", PathBuf::from("/p")), server);
+        let (path, root, text) = (Path::new("/p/src/main.rs"), Path::new("/p"), "fn main() {\n    counts.le\n}\n");
+        let doc = |g| Doc { path, root, lang: Lang::Rust, text, generation: g };
+        let t0 = Instant::now();
+        let mut ask = Asking::new(t0);
+
+        // Typed while the server starts: nothing is sent, and the list waits for it.
+        assert_eq!(lsp.complete(doc(1), 23, Trigger::Char('.'), 1), Asked::Later);
+        assert!(!ask.due("", lsp.ready(Lang::Rust, root), t0));
+        assert!(ask.pending(t0));
+        assert!(matches!(lsp.touch(doc(1)), State::Starting(_)));
+
+        // Ready: the question goes out, as typed with ".".
+        go.send(()).unwrap();
+        poll_until(&mut lsp, |l, _| l.ready(Lang::Rust, root).then_some(())).or_else(|| lsp.ready(Lang::Rust, root).then_some(())).expect("ready");
+        assert!(lsp.busy(Lang::Rust, root));
+        assert!(ask.due("", true, t0));
+        assert_eq!(ask.trigger(Trigger::Char('.')), Trigger::Char('.'));
+        assert_eq!(lsp.complete(doc(1), 23, Trigger::Char('.'), 2), Asked::Sent);
+        ask.sent(2, "");
+
+        // An error while loading: asked again a little later.
+        let (failed, empty) = poll_until(&mut lsp, |_, e| match e {
+            Event::Completion { seq: 2, items, failed, .. } => Some((failed, items.is_empty())),
+            _ => None,
+        })
+        .unwrap();
+        assert!(failed);
+        assert!(ask.answered(2, empty, false, failed, true, t0));
+        assert!(!ask.due("", true, t0));
+        assert!(ask.pending(t0));
+        let t1 = t0 + Duration::from_millis(500);
+        assert!(ask.due("", true, t1));
+        assert_eq!(lsp.complete(doc(1), 23, ask.trigger(Trigger::Char('.')), 3), Asked::Sent);
+        ask.sent(3, "");
+
+        // Empty while still loading: again.
+        let e3 = poll_until(&mut lsp, |l, e| match e {
+            Event::Completion { seq: 3, items, incomplete, failed } => Some((items.is_empty(), incomplete, failed, l.busy(Lang::Rust, root))),
+            _ => None,
+        })
+        .unwrap();
+        assert_eq!(e3, (true, false, false, true));
+        assert!(ask.answered(3, e3.0, e3.1, e3.2, e3.3, t1));
+        let t2 = t1 + Duration::from_millis(500);
+        assert!(ask.due("l", true, t2));
+        assert_eq!(lsp.complete(doc(1), 24, ask.trigger(Trigger::Char('.')), 4), Asked::Sent);
+        ask.sent(4, "l");
+
+        // A partial list: asked again as typing goes on, as "incomplete".
+        let e4 = poll_until(&mut lsp, |_, e| match e {
+            Event::Completion { seq: 4, items, incomplete, failed } => Some((items.len(), incomplete, failed)),
+            _ => None,
+        })
+        .unwrap();
+        assert_eq!(e4, (1, true, false));
+        assert!(ask.answered(4, false, true, false, true, t2));
+        assert!(!ask.due("l", true, t2));
+        assert!(ask.due("le", true, t2));
+        assert_eq!(ask.trigger(Trigger::Char('.')), Trigger::Incomplete);
+        assert_eq!(lsp.complete(doc(1), 25, Trigger::Incomplete, 5), Asked::Sent);
+        ask.sent(5, "le");
+
+        // A whole list: no more questions, and the server is done loading.
+        let e5 = poll_until(&mut lsp, |_, e| match e {
+            Event::Completion { seq: 5, items, incomplete, .. } => Some((items.len(), incomplete)),
+            _ => None,
+        })
+        .unwrap();
+        assert_eq!(e5, (2, false));
+        assert!(ask.answered(5, false, false, false, false, t2));
+        assert!(!ask.due("let", true, t2));
+        assert!(!ask.pending(t2));
+        // An answer to an older question isn't this list's.
+        assert!(!ask.answered(4, false, false, false, false, t2));
+
+        // What the server was asked, in order.
+        let asked: Vec<Value> = seen.try_iter().filter(|m| m.get("method").and_then(Value::as_str) == Some("textDocument/completion")).collect();
+        let kinds: Vec<u64> = asked.iter().map(|m| m.pointer("/params/context/triggerKind").and_then(Value::as_u64).unwrap()).collect();
+        assert_eq!(kinds, vec![2, 1, 1, 3]);
+        assert_eq!(asked[3].pointer("/params/position/character"), Some(&json!(13)));
+    }
+
+    #[test]
+    fn asking_gives_up_on_a_server_that_never_starts() {
+        let t0 = Instant::now();
+        let ask = Asking::new(t0);
+        assert!(ask.pending(t0));
+        assert!(!ask.pending(t0 + KEEP_ASKING));
+        assert!(!ask.due("x", true, t0 + KEEP_ASKING));
     }
 }

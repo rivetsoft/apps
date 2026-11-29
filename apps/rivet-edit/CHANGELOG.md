@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Suggestions from a language server that's still starting**: suggestions asked for while the
+  server starts or loads the project arrive once it's ready, so a fresh Rust project gets
+  rust-analyzer's list as you type. Servers that send part of a list are asked again as you
+  type on, so nothing is missed.
+- **Snippets with tab stops**: a suggestion such as a function call puts in its arguments as
+  placeholders. Tab and Shift+Tab move between them, and the last Tab goes to where the snippet
+  ends. Suggestions that need an import add it at the top of the file.
+- **Documentation beside the suggestions**: the selected suggestion's documentation shows next to
+  the list, and typing a call's arguments shows its parameters above the line, the current one
+  underlined.
+- The file's own words stay in the list after the server answers, after the server's
+  suggestions. The list opens below the line you're typing on, or above it near the bottom of
+  the window, so it never covers what you type.
+- Enter keeps the line's indentation.
+- Hover shows formatted documentation: code in its colors, headings, lists and links, with no
+  stray backticks or `---` lines.
+
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
