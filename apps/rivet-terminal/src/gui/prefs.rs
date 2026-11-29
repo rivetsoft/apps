@@ -173,12 +173,12 @@ impl TermApp {
                                                     ui.label(egui::RichText::new(p.source_label()).small().color(weak)).on_hover_text(p.source.display().to_string());
                                                 });
                                             }
-                                            (None, true) => hint(ui, "No desktop color file was found, so the style and accent below are used."),
-                                            _ => hint(ui, "The style and accent below are used."),
+                                            (None, true) => hint(ui, "No desktop color file was found, so Light or dark and Accent below are used."),
+                                            _ => hint(ui, "Light or dark and Accent below are used."),
                                         }
                                     });
                                     let manual = rivet_look::palette::shown(pal.as_ref(), self.s.follow_desktop_colors).is_none();
-                                    section(ui, "Style and accent", &mut |ui| {
+                                    section(ui, "Colors", &mut |ui| {
                                         grid(ui, "term-look", &mut |ui| {
                                             ui.label("Light or dark");
                                             ui.add_enabled_ui(manual, |ui| {
@@ -222,7 +222,7 @@ impl TermApp {
                                         });
                                         if !manual {
                                             ui.add_space(10.0);
-                                            hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose a style and accent here.");
+                                            hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark and an accent here.");
                                         }
                                     });
                                     section(ui, "Window", &mut |ui| {
