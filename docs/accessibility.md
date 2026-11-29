@@ -72,9 +72,15 @@ keyboard.
   --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status
   IsEnabled '<true>'`, or start Orca), then read it with a pyatspi script or Accerciser.
 
+## Rivet Shell's surfaces
+
+Rivet Shell's panels, dock, launcher, pop-ups and notifications are layer-shell surfaces drawn
+without winit, so eframe's AccessKit adapter never sees them. Each surface gets an adapter of
+its own instead (`apps/rivet-shell/src/access.rs`): it costs nothing until a screen reader
+asks, and what the screen reader asks for (a click, focus) comes back as egui input. Its
+Settings window is an ordinary window and uses eframe's.
+
 ## What AccessKit doesn't carry yet
 
 AccessKit 0.25's AT-SPI side has no expanded or collapsed state, so Orca can't say whether a
 folding section is open even though Rivet sets it; the state is in the tree for when it does.
-Rivet Shell's panels, dock, launcher and popups are layer-shell surfaces drawn without winit,
-so they have no AccessKit adapter yet; its Settings window is an ordinary window and does.
