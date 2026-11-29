@@ -97,7 +97,8 @@ simply doesn't show. Stop another shell or bar
 
 ## How it's made
 
-Each part is a layer surface drawn with egui by Rivet's own software renderer
-(`rivet_kit::soft`) into shared memory: no GPU, and only when something changed (the clock each
-minute, the status when it changes, hover effects). Settings live in
+It sits still when you do: while nothing on screen changes, it uses no CPU and no GPU. Each part
+is a layer surface drawn with egui by Rivet's own software renderer (`rivet_kit::soft`) into
+shared memory, and painted again only when something moves (the clock each minute, a status,
+a hover). Settings live in
 `~/.config/rivet-shell/settings`.
