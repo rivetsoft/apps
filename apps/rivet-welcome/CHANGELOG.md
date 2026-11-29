@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Modern or Retro**: Welcome follows the desktop's style, chosen in Rivet Shell's settings, and
+  Settings → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
+  website.
 - **Softcore, the compositor.** It's listed beside Rivet Shell under Desktop, and installs and
   updates like the apps. Installing it also puts it on the login screen, which asks for your
   password once. If that doesn't happen, its card says Softcore won't show at login yet and has

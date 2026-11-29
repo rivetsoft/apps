@@ -171,6 +171,8 @@ pub struct Settings {
     pub theme: Mode,
     pub accent: [u8; 3],
     pub follow_desktop_colors: bool,
+    /// Modern or Retro of its own (None follows the desktop's).
+    pub style: Option<rivet_look::style::Style>,
     /// Text size in points; 0 follows the desktop's.
     pub text_size: f32,
     pub show_menubar: bool,
@@ -198,6 +200,7 @@ impl Default for Settings {
             theme: Mode::System,
             accent: [0x35, 0x84, 0xe4],
             follow_desktop_colors: true,
+            style: None,
             text_size: 0.0,
             show_menubar: true,
             show_sidebar: true,
@@ -236,6 +239,7 @@ impl Settings {
                     }
                 }
                 "follow_desktop_colors" => s.follow_desktop_colors = b,
+                "style" => s.style = rivet_look::style::parse_override(v),
                 "text_size" => s.text_size = v.parse::<f32>().unwrap_or(0.0).clamp(0.0, 24.0),
                 "show_menubar" => s.show_menubar = b,
                 "show_sidebar" => s.show_sidebar = b,
@@ -273,8 +277,8 @@ impl Settings {
         };
         let [r, g, b] = self.accent;
         let text = format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nshow_menubar={}\nshow_sidebar={}\nshow_queue={}\nshow_hidden={}\non_exists={on_exists}\ndouble_click_sends={}\nconfirm_delete={}\nclear_finished={}\nremember_local={}\nlast_local={}\neditor={}\ntoolbar={}\ncollapsed={}\n",
-            self.follow_desktop_colors,
+            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nshow_menubar={}\nshow_sidebar={}\nshow_queue={}\nshow_hidden={}\non_exists={on_exists}\ndouble_click_sends={}\nconfirm_delete={}\nclear_finished={}\nremember_local={}\nlast_local={}\neditor={}\ntoolbar={}\ncollapsed={}\n",
+            self.follow_desktop_colors, rivet_look::style::override_name(self.style),
             self.text_size,
             self.show_menubar,
             self.show_sidebar,

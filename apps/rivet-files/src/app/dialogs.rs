@@ -1233,6 +1233,9 @@ impl RivetApp {
                 }
                 match tab_now {
                     PrefsTab::Appearance => {
+                        section(ui, "Style", &mut |ui| {
+                            changed |= rivet_look::style::choice(ui, &mut self.s.style);
+                        });
                         section(ui, "Desktop colors", &mut |ui| {
                     changed |= ui.checkbox(&mut self.s.follow_desktop_colors, egui::RichText::new("Follow desktop colors").strong()).changed();
                     ui.add_space(6.0);

@@ -151,6 +151,9 @@ impl NotesApp {
                             }
                             match page_now {
                                 Page::Appearance => {
+                                    section(ui, "Style", &mut |ui| {
+                                        rivet_look::style::choice(ui, &mut self.s.style);
+                                    });
                                     section(ui, "Desktop colors", &mut |ui| {
                                         ui.checkbox(&mut self.s.follow_desktop_colors, "Follow desktop colors");
                                         match (&pal, rivet_look::palette::follows(pal.as_ref(), self.s.follow_desktop_colors)) {

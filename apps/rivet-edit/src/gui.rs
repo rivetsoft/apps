@@ -974,6 +974,7 @@ impl eframe::App for EditApp {
         let c = self.choice();
         // The code font is the monospace family; the interface follows the desktop.
         self.look.set_fonts(&ctx, "", "", &self.s.code_font);
+        self.look.set_style(self.s.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
         let kit = self.s.builtin_icons.then(|| {
             let v = ctx.global_style().visuals.clone();

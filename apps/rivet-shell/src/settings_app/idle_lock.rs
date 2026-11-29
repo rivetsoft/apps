@@ -84,14 +84,14 @@ impl SettingsApp {
             }
             ui.add_space(6.0);
             if own {
-                let style = rivet_lockscreen::Style::desktop();
+                let style = rivet_look::style::desktop();
                 grid(ui, "lock-layout", &mut |ui| {
                     ui.label("Layout");
                     let layout = match style {
                         rivet_lockscreen::Style::Modern => &mut s.lock_modern,
                         rivet_lockscreen::Style::Retro => &mut s.lock_retro,
                     };
-                    let choices: Vec<_> = style.layouts().iter().map(|l| (*l, l.label())).collect();
+                    let choices: Vec<_> = rivet_lockscreen::Layout::for_style(style).iter().map(|l| (*l, l.label())).collect();
                     super::panel_editor::segmented(ui, layout, &choices);
                     ui.end_row();
                 });

@@ -1078,6 +1078,9 @@ impl WelcomeApp {
                             });
                         });
                     });
+                    section(ui, "Style", |ui| {
+                        rivet_look::style::choice(ui, &mut self.s.style);
+                    });
                     section(ui, "Look", |ui| {
                         ui.horizontal(|ui| {
                             ui.label("Style");
@@ -1228,6 +1231,7 @@ impl eframe::App for WelcomeApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let c = self.choice();
+        self.look.set_style(self.s.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
         if self.raise.swap(false, Ordering::Relaxed) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Modern or Retro**: Vice follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
+  website.
 - **Looks like Rivet Files**: the toolbar has Rivet Files' icon buttons, each with a tooltip,
   and its location bar with a button for each folder. The list shows each file's type icon and
   a Type column, and selected rows look the way they do in Rivet Files. With no archive open,

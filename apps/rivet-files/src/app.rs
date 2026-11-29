@@ -924,7 +924,7 @@ impl RivetApp {
     fn apply_visuals(&mut self, ctx: &egui::Context) {
         rivet_look::a11y::setup(ctx, self.screenshot.is_none());
         let pal = palette::shown(self.palette.as_ref(), self.s.follow_desktop_colors).cloned();
-        let style = rivet_look::style::current(None);
+        let style = rivet_look::style::current(self.s.style);
         let key = format!("{:?}{:?}{:?}{}{}{style:?}{}", self.s.theme, self.s.accent, pal, crate::fonts::scale(), self.s.terminal, rivet_look::a11y::generation());
         if self.applied_visuals.as_ref() == Some(&key) {
             return;

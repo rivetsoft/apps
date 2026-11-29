@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Modern or Retro**: Edit follows the desktop's style, chosen in Rivet Shell's settings, and
+  Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
+  website.
 - **Suggestions from a language server that's still starting**: suggestions asked for while the
   server starts or loads the project arrive once it's ready, so a fresh Rust project gets
   rust-analyzer's list as you type. Servers that send part of a list are asked again as you
