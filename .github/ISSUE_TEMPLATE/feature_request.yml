@@ -1,0 +1,59 @@
+# The site's Request a Feature links open this form; an app page's link fills in the title with
+# the app's name, since GitHub fills only text fields from a link, not the dropdown.
+name: Feature request
+description: Ask for something a Rivet app or Rivet Shell doesn't do yet.
+labels: ["feature"]
+body:
+  - type: markdown
+    attributes:
+      value: Say what you want to do and why it matters to you. Search the open issues first, and if someone has asked already, add your reasons there.
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      description: Choose Something new for an app Rivet doesn't have yet.
+      options:
+        - Rivet Shell
+        - Rivet Welcome
+        - Rivet Files
+        - Rivet FTP
+        - Rivet Notes
+        - Rivet Edit
+        - Rivet Terminal
+        - Rivet Color
+        - Rivet Snip
+        - Rivet Vice
+        - Rivet Calendar
+        - Rivet Fetch
+        - Rivet Long Shot
+        - Rivet Reader
+        - Rivet Cinema
+        - Rivet Greeter
+        - rivetctl
+        - Something new
+    validations:
+      required: true
+  - type: textarea
+    id: want
+    attributes:
+      label: What do you want to do?
+      description: Describe the result you're after, in your own words.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter to you?
+      description: What it would save you, or what you can't do without it.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+      description: Optional. Another app, a workaround, or not at all.
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Screenshots or mockups
+      description: Optional. Drag pictures or sketches in here.
