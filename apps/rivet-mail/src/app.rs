@@ -37,6 +37,9 @@ use prefs::{Page, Prefs};
 use status::{Fix, Level, Notice};
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-mail.svg");
+/// The search field's width on the toolbar, and the room on each side of it.
+const SEARCH_WIDTH: f32 = 250.0;
+const SEARCH_PAD: f32 = 8.0;
 
 /// What the file picker was asked for.
 #[derive(Clone, Debug, PartialEq)]
@@ -1031,13 +1034,7 @@ impl eframe::App for MailApp {
         egui::Panel::top("mail-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
         egui::Panel::bottom("mail-status").show_separator_line(true).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 3, bottom: 4 })).show(ui, |ui| self.status_bar(ui));
         if !self.accounts.is_empty() {
-            egui::Panel::left("mail-folders")
-                .show_separator_line(false)
-                .resizable(true)
-                .default_size(self.s.sidebar_width)
-                .size_range(170.0..=360.0)
-                .frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 10, bottom: 10 }))
-                .show(ui, |ui| self.sidebar(ui, accent));
+            egui::Panel::left("mail-folders").show_separator_line(false).resizable(true).default_size(self.s.sidebar_width).size_range(170.0..=360.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 10, bottom: 10 })).show(ui, |ui| self.sidebar(ui));
             egui::Panel::left("mail-list").show_separator_line(true).resizable(true).default_size(self.s.list_width).size_range(260.0..=620.0).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 0, right: 6, top: 4, bottom: 6 })).show(ui, |ui| self.list(ui, accent));
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 18, right: 18, top: 12, bottom: 12 })).show(ui, |ui| {
@@ -1105,12 +1102,9 @@ impl MailApp {
         rivet_look::toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, false, true, rivet_look::toolbar::BUTTON).clicked()
     }
 
-    /// Draws the toolbar from the arranged layout: the buttons before the search field on the
-    /// left and the ones after it on the right.
+    /// Draws the toolbar from the arranged layout, the flexible spaces sharing the free width.
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         let layout = self.s.toolbar.clone();
-        let split = layout.iter().position(|t| *t == Tool::Search).unwrap_or(layout.len());
-        let (left, right) = (&layout[..split], &layout[(split + 1).min(layout.len())..]);
         let bg = ui.interact(ui.max_rect(), egui::Id::unique("mail-toolbar-bg"), Sense::click()).role(egui::accesskit::Role::Toolbar, "Toolbar");
         bg.context_menu(|ui| {
             if ui.button("Customize Toolbar…").clicked() {
@@ -1123,22 +1117,46 @@ impl MailApp {
                 ui.close();
             }
         });
+        let width = |t: Tool| match t {
+            _ if self.hidden(t) => 0.0,
+            Tool::Flex => 0.0,
+            Tool::Gap => rivet_look::toolbar::GROUP_GAP + 4.0,
+            Tool::Search => SEARCH_WIDTH + 2.0 * SEARCH_PAD + 10.0,
+            _ => rivet_look::toolbar::BUTTON.x + 2.0,
+        };
+        let widths: Vec<(Tool, f32)> = layout.iter().map(|t| (*t, width(*t))).collect();
+        let (first, last) = (layout.first().copied(), layout.last().copied());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             let mut gap = false;
-            for t in left {
-                self.tool_item(ui, *t, &mut gap);
-            }
-            ui.add_space(8.0);
-            self.search_field(ui);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                let mut gap = false;
-                // Right to left: drawn in reverse so the saved order reads left to right.
-                for t in right.iter().rev() {
-                    self.tool_item(ui, *t, &mut gap);
-                }
-            });
+            let width = |t: Tool| widths.iter().find(|w| w.0 == t).map_or(0.0, |w| w.1);
+            rivet_look::toolbar::flex_row(
+                ui,
+                &layout,
+                |t| t == Tool::Flex,
+                width,
+                14.0,
+                |ui, t, w| match t {
+                    Tool::Flex => {
+                        ui.add_space(w);
+                        gap = false;
+                    }
+                    Tool::Search => {
+                        // A little room on each side sets the field apart from the buttons.
+                        let pad = |ui: &mut egui::Ui, end: Option<Tool>| {
+                            if end != Some(Tool::Search) {
+                                ui.add_space(SEARCH_PAD);
+                            }
+                        };
+                        let rtl = ui.layout().prefer_right_to_left();
+                        pad(ui, if rtl { last } else { first });
+                        self.search_field(ui);
+                        pad(ui, if rtl { first } else { last });
+                        gap = true;
+                    }
+                    _ => self.tool_item(ui, t, &mut gap),
+                },
+            );
         });
     }
 
@@ -1148,7 +1166,7 @@ impl MailApp {
         let tex = self.icon(ui.ctx(), "edit-find-symbolic");
         let v = ui.visuals().clone();
         rivet_look::toolbar::location_frame(&v, None).show(ui, |ui| {
-            ui.set_width(250.0);
+            ui.set_width(SEARCH_WIDTH);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let (r, _) = ui.allocate_exact_size(Vec2::new(20.0, 24.0), Sense::hover());
@@ -1174,7 +1192,7 @@ impl MailApp {
         let here = if reading { self.here() } else { None };
         let icon = |t: Tool| t.icon().unwrap_or("");
         match t {
-            Tool::Search => return,
+            Tool::Search | Tool::Flex => return,
             Tool::Gap => {
                 if *gap {
                     ui.add_space(rivet_look::toolbar::GROUP_GAP + 4.0);
@@ -1196,17 +1214,13 @@ impl MailApp {
                     }
                 }
             }
-            _ if !reading => return,
+            _ if self.hidden(t) => return,
             Tool::Delete => {
                 if self.tool(ui, icon(t), "🗑", "Delete (Delete)", here.is_some()) {
                     self.delete();
                 }
             }
             Tool::Archive => {
-                let role = self.caches.get(self.acct).and_then(|c| c.find(&self.folder).map(|i| c.folders[i].folder.role));
-                if matches!(role, Some(Role::Archive | Role::Trash | Role::Sent | Role::Drafts)) {
-                    return;
-                }
                 if self.tool(ui, icon(t), "⬇", "Archive (A)", here.is_some()) {
                     self.archive();
                 }
@@ -1240,6 +1254,21 @@ impl MailApp {
         *gap = true;
     }
 
+    /// Whether a button is left off the toolbar for now: those for a conversation while none
+    /// is open, and Archive in a folder it can't archive from.
+    fn hidden(&self, t: Tool) -> bool {
+        let reading = self.open.is_some() && self.composer.is_none();
+        match t {
+            Tool::Search | Tool::Flex | Tool::Gap | Tool::Menu | Tool::Write | Tool::Refresh => false,
+            _ if !reading => true,
+            Tool::Archive => {
+                let role = self.caches.get(self.acct).and_then(|c| c.find(&self.folder).map(|i| c.folders[i].folder.role));
+                matches!(role, Some(Role::Archive | Role::Trash | Role::Sent | Role::Drafts))
+            }
+            _ => false,
+        }
+    }
+
     fn menu(&mut self, ui: &mut egui::Ui) {
         rivet_look::toolbar::menu_button(ui, "Menu", |ui| {
             if ui.button("Add Account…").clicked() {
@@ -1258,7 +1287,7 @@ impl MailApp {
         });
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui, accent: Color32) {
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let retro = rivet_look::style::retro(ui.ctx());
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -1304,15 +1333,9 @@ impl MailApp {
                     let font = ui_font(14.0);
                     p.text(egui::pos2(r.left() + 34.0, r.center().y), Align2::LEFT_CENTER, &shown, font.clone(), ink);
                     if unread > 0 {
-                        let t = unread.to_string();
-                        let g = p.layout_no_wrap(t.clone(), ui_font(11.5), rivet_look::theme::StatusColors::on(accent));
-                        let pill = Rect::from_center_size(egui::pos2(r.right() - 8.0 - (g.size().x + 10.0) / 2.0, r.center().y), Vec2::new(g.size().x + 10.0, 17.0));
-                        if retro {
-                            p.rect(pill, r_button(), accent, egui::Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
-                        } else {
-                            p.rect_filled(pill, 9.0, accent);
-                        }
-                        p.galley(pill.center() - g.size() / 2.0, g, Color32::WHITE);
+                        // A plain count in the muted text color; on the selected row, the row's own text color, softened.
+                        let fg = if selected { ink.gamma_multiply(0.8) } else { v.weak_text_color() };
+                        p.text(egui::pos2(r.right() - 10.0, r.center().y), Align2::RIGHT_CENTER, unread.to_string(), ui_font(12.5), fg);
                     }
                     let resp = resp.role(egui::accesskit::Role::TreeItem, if unread > 0 { format!("{shown}, {unread} unread") } else { shown.clone() }).selected(selected);
                     if resp.clicked() {

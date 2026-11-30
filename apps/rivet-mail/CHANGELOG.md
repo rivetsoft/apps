@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Folder unread counts are plain numbers in the muted text color, without a colored pill.
+- **Flexible spaces on the toolbar.** Add a Flexible Space in Preferences, Toolbar, to push the
+  buttons after it to the right; with more than one, they share the room equally. The search
+  field is an ordinary item you can place anywhere. A toolbar you arranged before keeps its
+  look, with a flexible space after the search field.
 - **First version, early alpha.** Add an account with Google or Microsoft (signing in in the
   browser) or any IMAP and SMTP server with a password; the servers of common providers are
   found from the address. Read mail as conversations, with replies from Sent shown in place, and
