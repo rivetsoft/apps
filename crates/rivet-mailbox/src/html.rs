@@ -2,8 +2,9 @@
 //! headings, lists, quotes and preformatted text, with bold, italic and links kept. Scripts,
 //! styles and hidden parts are left out. Pictures are kept as a list: remote ones are only
 //! fetched when the person asks (`Show Images`), and tracking pixels (pictures too small or
-//! hidden to see, or from known trackers) are dropped and counted. Links lose their `utm_`
-//! tracking parameters.
+//! hidden to see, or from known trackers) are dropped and counted. A picture that is a link
+//! keeps that link on its text, so it stays clickable while the picture is held back. Links
+//! lose their `utm_` tracking parameters.
 //!
 //! Plain text goes through the same form (`from_text`), so a window draws every message one way.
 
@@ -210,6 +211,16 @@ fn px(v: Option<&str>) -> Option<f32> {
     v?.trim().trim_end_matches("px").trim().parse().ok()
 }
 
+/// A link address from an attribute: whitespace folded out (a wrapped line in the HTML),
+/// fragments and `javascript:` left out, `utm_` parameters removed.
+fn href_of(a: &[(String, String)]) -> Option<String> {
+    let h: String = attr(a, "href")?.split_whitespace().collect();
+    if h.is_empty() || h.starts_with('#') || h.to_ascii_lowercase().starts_with("javascript:") {
+        return None;
+    }
+    Some(clean_link(&h))
+}
+
 /// A link's address without the `utm_` parameters that tell the sender where it was clicked.
 pub fn clean_link(url: &str) -> String {
     let Some((base, query)) = url.split_once('?') else { return url.to_string() };
@@ -327,12 +338,22 @@ impl Builder {
         }
         let remote = lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("//");
         let alt = attr(a, "alt").or(attr(a, "title")).unwrap_or("").trim().to_string();
-        self.doc.images.push(Image { src, alt, remote, link: self.link() });
+        let link = self.link();
+        self.doc.images.push(Image { src, alt, remote, link: link.clone() });
         let n = self.doc.images.len() - 1;
         self.start(Kind::Image(n));
         if let Some(b) = self.cur.as_mut() {
             let alt = &self.doc.images[n].alt;
-            b.spans.push(Span { text: if alt.is_empty() { "Picture".into() } else { alt.clone() }, ..Default::default() });
+            // The words stay a link, so a button made of a picture is still clickable while the
+            // picture is held back. An empty alt falls back to the address.
+            let text = if !alt.is_empty() {
+                alt.clone()
+            } else if let Some(url) = &link {
+                url.clone()
+            } else {
+                "Picture".into()
+            };
+            b.spans.push(Span { text, link, ..Default::default() });
         }
         let b = self.cur.take();
         if let Some(b) = b {
@@ -400,12 +421,20 @@ pub fn convert(html: &str) -> Doc {
             ("i" | "em" | "cite", true) => b.italic = b.italic.saturating_sub(1),
             ("code" | "tt" | "kbd" | "samp", false) => b.mono += 1,
             ("code" | "tt" | "kbd" | "samp", true) => b.mono = b.mono.saturating_sub(1),
-            ("a", false) => {
-                let href = attr(&a, "href").map(str::trim).filter(|h| !h.is_empty() && !h.starts_with('#') && !h.to_ascii_lowercase().starts_with("javascript:")).map(clean_link);
-                b.links.push(href);
-            }
+            ("a", false) => b.links.push(href_of(&a)),
             ("a", true) => {
                 b.links.pop();
+            }
+            // An image map's areas are the links; the picture itself has none.
+            ("area", false) => {
+                if let Some(href) = href_of(&a) {
+                    let alt = attr(&a, "alt").unwrap_or("").trim();
+                    let text = if alt.is_empty() { href.clone() } else { alt.to_string() };
+                    b.links.push(Some(href));
+                    b.push_text(&text);
+                    b.links.pop();
+                    b.push_text(" ");
+                }
             }
             ("br", _) => {
                 let kind = b.cur.as_ref().map(|c| if matches!(c.kind, Kind::Item(..)) { Kind::Para } else { c.kind.clone() }).unwrap_or(Kind::Para);
@@ -601,6 +630,33 @@ mod tests {
         let d = convert("<div style=\"display:none;max-height:0\">Preview text <b>hidden</b></div><table><tr><td>  Cell\n one </td><td>Cell two</td></tr></table><p>a&nbsp;&nbsp;b &#x263A; &#9731; &bogus;</p>");
         let texts: Vec<String> = d.blocks.iter().map(Block::text).collect();
         assert_eq!(texts, ["Cell one Cell two", "a  b ☺ ☃ &bogus;"]);
+    }
+
+    #[test]
+    fn a_newsletter_keeps_its_links() {
+        // A table layout, an image button, a wrapped href, an image map, and an Outlook
+        // conditional comment. The hidden preheader's link stays hidden.
+        let d = convert(
+            r#"<html><head><style>a{color:blue}</style></head><body>
+            <div style="display:none;max-height:0;overflow:hidden">Preview <a href="https://hidden.example/x">hidden</a></div>
+            <!--[if mso]><v:roundrect href="https://news.example/mso-only" style="height:40px;"><center>Read</center></v:roundrect><![endif]-->
+            <table><tr><td><a href="https://news.example/logo"><img src="https://cdn.example/logo.png" alt="Harbor Weekly" width="120"></a></td></tr>
+            <tr><td><a href="https://news.example/story?utm_source=nl&amp;utm_medium=email&id=9">Read the story</a></td>
+            <td><a href="https://news.example/join?utm_campaign=nov">Join Thursday</a></td></tr>
+            <tr><td><a href="https://news.example/arrivals/
+this-week">https://news.example/arrivals/this-week</a></td></tr></table>
+            <map><area href="https://news.example/map?utm_source=nl" alt="The shelf"></map>
+            </body></html>"#,
+        );
+        let links: Vec<String> = d.blocks.iter().flat_map(|b| b.spans.iter()).filter_map(|s| s.link.clone()).collect();
+        assert!(links.iter().any(|u| u == "https://news.example/logo"), "{links:?}");
+        assert!(links.iter().any(|u| u == "https://news.example/story?id=9"), "{links:?}");
+        assert!(links.iter().any(|u| u == "https://news.example/join"), "{links:?}");
+        assert!(links.iter().any(|u| u == "https://news.example/arrivals/this-week"), "{links:?}");
+        assert!(links.iter().any(|u| u == "https://news.example/map"), "{links:?}");
+        assert!(links.iter().all(|u| !u.contains("hidden.example") && !u.contains("mso-only")), "{links:?}");
+        let logo = d.images.iter().find(|i| i.alt == "Harbor Weekly").expect("logo");
+        assert_eq!(logo.link.as_deref(), Some("https://news.example/logo"));
     }
 
     #[test]
