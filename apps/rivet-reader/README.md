@@ -1,7 +1,8 @@
 # Rivet Reader
 
 Read PDFs and comics: one long scroll of pages or one page at a time, with thumbnails, the
-outline, search, dark pages, and the page you left each file at. It is unreleased and built
+outline, search, dark pages, and the page you left each file at. It is unreleased: Rivet Welcome and
+rivetctl install its nightly edge builds on the Edge channel, which carry PDFium, or build it
 from source.
 
 ![Rivet Reader reading a field guide, with the page thumbnails beside it](../../docs/screenshots/rivet-reader-wide.png)

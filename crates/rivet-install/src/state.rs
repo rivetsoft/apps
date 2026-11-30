@@ -275,13 +275,22 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let edge = ids(Channel::Edge);
-        assert!(edge.contains(&"rivetctl".to_string()));
+        let edge_while_held = ["rivetctl", "longshot", "reader", "cinema"];
+        for id in edge_while_held {
+            assert!(edge.contains(&id.to_string()), "{id} on edge");
+            assert!(
+                !ids(Channel::Stable).contains(&id.to_string()),
+                "{id} on stable"
+            );
+            assert!(
+                !ids(Channel::Pre).contains(&id.to_string()),
+                "{id} on alpha"
+            );
+        }
         assert!(
             !edge
                 .iter()
-                .any(|i| ["longshot", "reader", "cinema", "greeter"].contains(&i.as_str()))
+                .any(|i| ["greeter", "mail"].contains(&i.as_str()))
         );
-        assert!(!ids(Channel::Stable).contains(&"rivetctl".to_string()));
-        assert!(!ids(Channel::Pre).contains(&"rivetctl".to_string()));
     }
 }
