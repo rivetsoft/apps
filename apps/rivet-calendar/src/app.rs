@@ -18,6 +18,7 @@ use rivet_look::palette::mix;
 use rivet_look::theme::{r_button, r_md, r_sm, r_xs, retro_ink, retro_line};
 use rivet_look::windows::{self, WinState};
 
+use crate::notices::{self, Fix, Notice};
 use crate::settings::{Settings, View};
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-calendar.svg");
@@ -205,7 +206,12 @@ type OccKey = ((NaiveDate, NaiveDate, u64, Vec<String>), Vec<Occurrence>);
 const LOOK: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// Something running on a thread (a feed being read), and what it'll say.
-type Job = std::sync::mpsc::Receiver<Result<String, String>>;
+enum Done {
+    Note(Result<String, String>),
+    Sync(Vec<rivet_cal::caldav::SyncFailure>, bool),
+}
+
+type Job = std::sync::mpsc::Receiver<Done>;
 
 /// The calendars, read on a thread so the window never waits on a folder of thousands of events.
 /// It looks at the folder every few seconds on its own (see `Watch`), and at once when asked
@@ -294,6 +300,10 @@ pub struct CalendarApp {
     signing_in: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Asking before an account is removed: its id and name.
     account_ask: Option<(String, String)>,
+    /// What couldn't sync, and other notices, one line each in the bar along the bottom.
+    notices: Vec<Notice>,
+    /// The account a Sign In Again is for, while the browser is open.
+    signing_account: Option<String>,
     /// When the calendars on servers were last synced, and a sync asked for soon (a change here).
     synced_at: f64,
     sync_soon: Option<f64>,
@@ -301,12 +311,40 @@ pub struct CalendarApp {
     open_uid: Option<String>,
     /// The week and day views scrolled to the morning once.
     scrolled: bool,
-    problem: Option<String>,
     /// The desktop's file picker, for a calendar file to import.
     chooser: Chooser<()>,
     shot: Option<rivet_kit::Shot>,
     /// Rivet's own symbols, for Retro's buttons.
     icons: IconTheme,
+}
+
+fn account_who(id: &str) -> String {
+    rivet_cal::caldav::accounts().into_iter().find(|a| a.id == id).map(|a| if a.user.contains('@') { a.user } else { a.name }).unwrap_or_default()
+}
+
+/// Checks: RIVET_CALENDAR_STATUS=several,signin,missing. Sample accounts only, never a person's.
+fn sample_status(which: &str) -> Vec<Notice> {
+    use rivet_cal::caldav::{Account, SyncFailure};
+    let accounts = vec![
+        Account { id: "rivet".into(), user: "rivet@example.com".into(), name: "Rivet".into(), provider: Some(Provider::Google), ..Default::default() },
+        Account { id: "work".into(), user: "rivet@work.example".into(), name: "Work".into(), provider: Some(Provider::Google), ..Default::default() },
+        Account { id: "studio".into(), user: "studio@example.org".into(), name: "Studio".into(), provider: Some(Provider::Google), ..Default::default() },
+    ];
+    let mut failures = Vec::new();
+    let mut add = |account: &str, calendar: &str, error: &str| failures.push(SyncFailure { account: account.into(), calendar: calendar.into(), error: error.into() });
+    for w in which.split(',') {
+        match w.trim() {
+            "several" => {
+                for name in ["Personal", "Work", "Family", "Holidays"] {
+                    add("rivet", name, "The server didn't answer.");
+                }
+            }
+            "signin" => add("work", "Work", "Google didn't sign in: invalid_grant"),
+            "missing" => add("studio", "Studio", "This build has no Google client ID: remove the account and add it again with your own."),
+            _ => {}
+        }
+    }
+    notices::from_sync(&failures, &accounts)
 }
 
 /// Sample calendars for screenshot runs (checks never show the person's own), around today.
@@ -363,6 +401,12 @@ impl CalendarApp {
         if let Some(v) = std::env::var("RIVET_CALENDAR_VIEW").ok().filter(|_| checking) {
             s.view = View::from(&v);
         }
+        // Checks: RIVET_CALENDAR_THEME=light|dark, with the app's own colours so a render doesn't
+        // follow whatever this computer's desktop is using.
+        if checking && let Ok(v) = std::env::var("RIVET_CALENDAR_THEME") {
+            s.theme = if v == "light" { rivet_look::theme::Mode::Light } else { rivet_look::theme::Mode::Dark };
+            s.follow_desktop_colors = false;
+        }
         let root = if checking { sample_root() } else { s.root() };
         // Checks read their sample now; a window reads the calendars on a thread.
         let (store, loader) = if checking { (Store::open(&root), None) } else { (Store { root: root.clone(), calendars: Vec::new() }, Some(Loader::start(root.clone(), _cc.egui_ctx.clone()))) };
@@ -398,7 +442,8 @@ impl CalendarApp {
             sync_soon: None,
             open_uid,
             scrolled: false,
-            problem: None,
+            notices: Vec::new(),
+            signing_account: None,
             chooser: Chooser::default(),
             shot: screenshot.map(rivet_kit::Shot::new),
             icons: IconTheme::new("hicolor"),
@@ -424,11 +469,16 @@ impl CalendarApp {
         }
         // Checks: RIVET_CALENDAR_PROBLEM=1 shows the bar a problem is told in.
         if checking && std::env::var_os("RIVET_CALENDAR_PROBLEM").is_some() {
-            app.problem = Some("Couldn't save the calendar: the folder can only be read.".into());
+            app.fail("Couldn't save the calendar: the folder can only be read.".into());
         }
         // Checks: RIVET_CALENDAR_SUBSCRIBE=1 opens the subscribe dialog.
         if checking && std::env::var_os("RIVET_CALENDAR_SUBSCRIBE").is_some() {
             app.cal_edit = Some(CalEdit { dir: None, name: String::new(), color: COLORS[1], feed: Some(String::new()) });
+        }
+        // Checks: RIVET_CALENDAR_STATUS=several,signin,missing fills the status bar.
+        if checking && let Ok(which) = std::env::var("RIVET_CALENDAR_STATUS") {
+            app.s.follow_desktop_colors = false;
+            app.notices = sample_status(&which);
         }
         app
     }
@@ -440,16 +490,16 @@ impl CalendarApp {
             Ok(text) => {
                 let count = rivet_cal::feed::split(&text).len();
                 let Some((cal, _)) = self.writable().into_iter().next() else {
-                    self.problem = Some("Every calendar here can only be read. Make one with + beside Calendars, then open the file again.".into());
+                    self.fail("Every calendar here can only be read. Make one with + beside Calendars, then open the file again.".into());
                     return;
                 };
                 if count == 0 {
-                    self.problem = Some(format!("{} has no events in it.", file_label(&path)));
+                    self.fail(format!("{} has no events in it.", file_label(&path)));
                     return;
                 }
                 self.import = Some(Import { file: file_label(&path), text, count, cal });
             }
-            Err(e) => self.problem = Some(format!("Couldn't open {}: {e}.", file_label(&path))),
+            Err(e) => self.fail(format!("Couldn't open {}: {e}.", file_label(&path))),
         }
     }
 
@@ -463,7 +513,7 @@ impl CalendarApp {
             let ctx = ctx.clone();
             std::thread::spawn(move || {
                 let changed = rivet_cal::feed::refresh_due(&root);
-                let _ = tx.send(Ok(if changed { "Subscriptions updated".into() } else { String::new() }));
+                let _ = tx.send(Done::Note(Ok(if changed { "Subscriptions updated".into() } else { String::new() })));
                 ctx.request_repaint();
             });
             self.job = Some((String::new(), rx));
@@ -474,12 +524,13 @@ impl CalendarApp {
         if self.job.is_none() && has_accounts && (soon || now - self.synced_at > 300.0) {
             self.synced_at = now;
             self.sync_soon = None;
+            self.working("Syncing calendars…");
             let root = self.root.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             let ctx = ctx.clone();
             std::thread::spawn(move || {
                 let (done, problems) = rivet_cal::caldav::sync_all(&root);
-                let _ = tx.send(if problems.is_empty() { Ok(if done == rivet_cal::caldav::Synced::default() { String::new() } else { "Synced".into() }) } else { Err(format!("Couldn't sync {}", problems.join("; "))) });
+                let _ = tx.send(Done::Sync(problems, done != rivet_cal::caldav::Synced::default()));
                 ctx.request_repaint();
             });
             self.job = Some((String::new(), rx));
@@ -496,9 +547,11 @@ impl CalendarApp {
             && let Ok(r) = rx.try_recv()
         {
             self.job = None;
+            self.notices.retain(|n| !n.working);
             match r {
-                Ok(n) => {
+                Done::Note(Ok(n)) => {
                     let added = n.starts_with("Added");
+                    let signed_in = n.starts_with("Signed in");
                     self.note = Some(n).filter(|n| !n.is_empty());
                     if self.cal_edit.as_ref().is_some_and(|c| c.feed.is_some() && c.dir.is_none()) {
                         self.cal_edit = None;
@@ -508,11 +561,36 @@ impl CalendarApp {
                         // Its calendars are brought down now, in the background.
                         self.sync_soon = Some(0.0);
                     }
+                    if signed_in {
+                        if let Some(id) = self.signing_account.take() {
+                            self.notices.retain(|n| n.account != id);
+                        }
+                        self.sync_soon = Some(0.0);
+                    }
                     self.signing_in = None;
                 }
-                Err(e) => {
+                Done::Note(Err(e)) => {
                     self.signing_in = None;
-                    self.problem = Some(e);
+                    if let Some(id) = self.signing_account.take() {
+                        self.notices.retain(|n| n.account != id);
+                        if e != "Signing in was stopped." {
+                            let who = account_who(&id);
+                            let fix = (!e.contains("client ID")).then_some(Fix::SignIn);
+                            self.notices.push(Notice { account: id, who, working: false, text: "Calendar couldn't sign in. Try again.".into(), detail: e, fix });
+                        }
+                    } else {
+                        self.fail(e);
+                    }
+                }
+                Done::Sync(problems, changed) => {
+                    self.signing_in = None;
+                    self.notices.retain(|n| n.account.is_empty());
+                    if problems.is_empty() {
+                        self.note = changed.then(|| "Synced".into());
+                    } else {
+                        self.note = None;
+                        self.notices.extend(notices::from_sync(&problems, &rivet_cal::caldav::accounts()));
+                    }
                 }
             }
             self.changed();
@@ -524,10 +602,79 @@ impl CalendarApp {
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(work());
+            let _ = tx.send(Done::Note(work()));
             ctx.request_repaint();
         });
         self.job = Some((what.to_string(), rx));
+    }
+
+    /// A notice that isn't about one account, in place of the last one like it.
+    fn fail(&mut self, text: String) {
+        self.notices.retain(|n| !n.account.is_empty() || n.working);
+        self.notices.push(Notice { account: String::new(), who: String::new(), working: false, text, detail: String::new(), fix: None });
+    }
+
+    fn working(&mut self, text: &str) {
+        self.notices.retain(|n| !n.working);
+        self.notices.insert(0, Notice { account: String::new(), who: String::new(), working: true, text: text.into(), detail: String::new(), fix: None });
+    }
+
+    /// Sign in to an account again. The calendars stay; the new token replaces the old one.
+    fn sign_in_again(&mut self, ctx: &egui::Context, id: &str) {
+        if self.job.is_some() {
+            return;
+        }
+        let id = id.to_string();
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.signing_in = Some(flag.clone());
+        self.signing_account = Some(id.clone());
+        self.notices.retain(|n| n.account != id);
+        self.notices.insert(0, Notice { account: id.clone(), who: account_who(&id), working: true, text: "Finish signing in in your browser.".into(), detail: String::new(), fix: Some(Fix::Stop) });
+        self.run(ctx, "", move || rivet_cal::caldav::sign_in_again(&id, &flag).map(|()| "Signed in".into()));
+    }
+
+    fn status_bar(&mut self, ui: &mut egui::Ui) {
+        if self.notices.is_empty() {
+            return;
+        }
+        let lines: Vec<rivet_look::status::Line> = self.notices
+            .iter()
+            .map(|n| rivet_look::status::Line {
+                who: n.who.clone(),
+                mark: if n.working { rivet_look::status::Mark::Working } else { rivet_look::status::Mark::Problem },
+                text: n.text.clone(),
+                detail: n.detail.clone(),
+                fix: match n.fix {
+                    Some(Fix::SignIn) => "Sign In Again".into(),
+                    Some(Fix::Retry) => "Retry".into(),
+                    Some(Fix::Stop) => "Stop".into(),
+                    None => String::new(),
+                },
+            })
+            .collect();
+        let Some(act) = rivet_look::status::panel(ui, "calendar-status", &lines) else { return };
+        let k = match act {
+            rivet_look::status::Click::Dismiss(k) | rivet_look::status::Click::Fix(k) => k,
+        };
+        let Some(n) = self.notices.get(k).cloned() else { return };
+        match act {
+            rivet_look::status::Click::Dismiss(_) => {
+                self.notices.retain(|x| x.account != n.account || x.text != n.text);
+            }
+            rivet_look::status::Click::Fix(_) => match n.fix {
+                Some(Fix::Retry) => {
+                    self.notices.retain(|x| x.account != n.account || x.text != n.text);
+                    self.sync_soon = Some(0.0);
+                }
+                Some(Fix::SignIn) => self.sign_in_again(ui.ctx(), &n.account),
+                Some(Fix::Stop) => {
+                    if let Some(flag) = self.signing_in.take() {
+                        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
+                None => {}
+            },
+        }
     }
 
     fn choice(&self) -> Choice {
@@ -619,7 +766,7 @@ impl CalendarApp {
     /// The editor on a new event: at `start` (a whole day when there's no time).
     fn new_event(&mut self, day: NaiveDate, at: Option<NaiveTime>) {
         let Some((dir, _)) = self.writable().into_iter().next() else {
-            self.problem = Some("Every calendar here can only be read. Make one with + beside Calendars.".into());
+            self.fail("Every calendar here can only be read. Make one with + beside Calendars.".into());
             return;
         };
         let start = at.unwrap_or(NaiveTime::from_hms_opt(9, 0, 0).unwrap_or(NaiveTime::MIN));
@@ -649,9 +796,7 @@ impl CalendarApp {
     fn edit(&mut self, o: &Occurrence) {
         let Some(ev) = self.store.event(o).cloned() else { return };
         let Some(cal) = self.store.calendars.get(o.cal) else { return };
-        if cal.read_only {
-            self.problem = Some(format!("“{}” can only be read: its events can't be changed here.", cal.name));
-        }
+        let read_only = cal.read_only.then(|| cal.name.clone());
         let h24 = self.s.clock_24;
         // A whole-day event's last day is the day before its end.
         let last = if o.all_day { (o.end - Duration::days(1)).date().max(o.start.date()) } else { o.end.date() };
@@ -678,6 +823,9 @@ impl CalendarApp {
             focus: false,
             was: Some((ev, cal.dir.clone(), o.original.clone())),
         });
+        if let Some(name) = read_only {
+            self.fail(format!("“{}” can only be read: its events can't be changed here.", name));
+        }
     }
 
     /// Save what the editor holds. Gives why it couldn't.
@@ -863,27 +1011,11 @@ impl eframe::App for CalendarApp {
         let accent = v.selection.bg_fill;
         let side_fill = mix(v.window_fill, v.panel_fill, 0.6);
         egui::Panel::top("calendar-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui, accent));
+        self.status_bar(ui);
         if self.s.show_sidebar {
             egui::Panel::left("calendar-sidebar").show_separator_line(false).resizable(false).exact_size(232.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 12, bottom: 10 })).show(ui, |ui| self.sidebar(ui, accent, side_fill));
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 12, top: 4, bottom: 10 })).show(ui, |ui| {
-            if let Some(p) = self.problem.clone() {
-                let warning = rivet_look::theme::status(ui.ctx()).warning;
-                let frame = egui::Frame::NONE.fill(warning.gamma_multiply(0.18)).corner_radius(r_sm());
-                // Retro: solid, outlined in ink.
-                let frame = if rivet_look::style::retro(ui.ctx()) { frame.fill(mix(v.panel_fill, warning, 0.18)).corner_radius(r_button()).stroke(Stroke::new(1.5, retro_line(&v))) } else { frame };
-                let r = frame.inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(p);
-                        ui.button("Dismiss").clicked()
-                    })
-                    .inner
-                });
-                if r.inner {
-                    self.problem = None;
-                }
-                ui.add_space(6.0);
-            }
             match self.s.view {
                 View::Month => self.month(ui, accent),
                 View::Week => self.days(ui, accent, 7),
@@ -1734,7 +1866,7 @@ impl CalendarApp {
                 None => self.store.create_calendar(ce.name.trim(), ce.color).map(|_| ()),
             };
             if let Err(e) = r {
-                self.problem = Some(format!("Couldn't save the calendar: {e}"));
+                self.fail(format!("Couldn't save the calendar: {e}"));
             }
             self.changed();
         }
@@ -1796,7 +1928,7 @@ impl CalendarApp {
         if act == Some(true) {
             self.trash_ask = None;
             if let Err(e) = self.store.trash_calendar(&dir) {
-                self.problem = Some(format!("Couldn't move “{name}” to the Trash: {e}"));
+                self.fail(format!("Couldn't move “{name}” to the Trash: {e}"));
             }
             self.s.hidden.retain(|h| Some(h.as_str()) != dir.file_name().and_then(|n| n.to_str()));
             self.changed();
@@ -1959,7 +2091,7 @@ impl CalendarApp {
         if act == Some(true) {
             self.account_ask = None;
             if let Err(e) = rivet_cal::caldav::remove_account(&self.root, &id) {
-                self.problem = Some(format!("Couldn't remove “{name}”: {e}"));
+                self.fail(format!("Couldn't remove “{name}”: {e}"));
             }
             self.changed();
         }
@@ -2010,7 +2142,7 @@ impl CalendarApp {
                     self.note = Some(format!("Added {}", events_word(n)));
                     self.sync_soon = Some(ctx.input(|i| i.time) + 3.0);
                 }
-                Err(e) => self.problem = Some(format!("Couldn't add the events: {e}")),
+                Err(e) => self.fail(format!("Couldn't add the events: {e}")),
             }
             self.changed();
         }

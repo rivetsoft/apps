@@ -1,8 +1,8 @@
 //! The look shared by the Rivet apps: live desktop colours (`palette`), fonts, icon themes and
 //! Rivet's own icons (`icons`, `builtin_icons`, `nerd`), theme-coloured code (`highlight`), and
 //! the egui theme built from them (`theme`) in the desktop's Modern or Retro style (`style`, drawn
-//! with `ink`), in-app windows (`windows`), and the toolbar Rivet Files and Rivet Vice share
-//! (`toolbar`).
+//! with `ink`), in-app windows (`windows`), the status bar Mail and Calendar share (`status`), and
+//! the toolbar Rivet Files and Rivet Vice share (`toolbar`).
 
 use rivet_xdg::places;
 
@@ -21,6 +21,7 @@ pub mod palette;
 pub mod qt;
 pub mod quick;
 pub mod schemes;
+pub mod status;
 pub mod style;
 pub mod tabdrag;
 pub mod tabs;

@@ -1,7 +1,8 @@
 //! The status bar along the bottom of the window: what Mail is doing, what went wrong and how to
 //! fix it, a line each with the account it's about. It stays empty while there's nothing to say.
+//! The bar itself is `rivet_look::status`, shared with Calendar.
 
-use eframe::egui::{self, Rect, Sense, Vec2};
+use eframe::egui;
 use rivet_mailbox::account::Auth;
 
 use super::prefs::Page;
@@ -135,64 +136,30 @@ impl MailApp {
                 ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.05)));
             }
         }
-        let v = ui.visuals().clone();
-        let warning = rivet_look::theme::status(&ctx).warning;
         let notices = self.notices.clone();
-        let mut act: Option<(usize, Option<Fix>)> = None;
-        ui.set_min_height(24.0);
-        for (k, n) in notices.iter().enumerate() {
-            ui.horizontal(|ui| {
-                ui.set_min_height(24.0);
-                ui.spacing_mut().item_spacing.x = 8.0;
-                let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-                match n.level {
-                    Level::Working => {
-                        egui::Spinner::new().size(13.0).paint_at(ui, Rect::from_center_size(r.center(), Vec2::splat(13.0)));
-                    }
-                    Level::Problem => {
-                        ui.painter().circle_filled(r.center(), 7.5, warning);
-                        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "!", rivet_look::fonts::ui_font(12.0), rivet_look::theme::StatusColors::on(warning));
-                    }
-                    Level::Done => {
-                        let c = r.center();
-                        let tick = [c + Vec2::new(-5.0, 0.5), c + Vec2::new(-1.5, 4.0), c + Vec2::new(5.0, -4.0)];
-                        ui.painter().line(tick.to_vec(), egui::Stroke::new(1.6, v.weak_text_color()));
-                    }
-                }
-                if !n.who.is_empty() {
-                    ui.label(egui::RichText::new(&n.who).size(12.5).strong().color(v.strong_text_color()));
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    let small = |t: &str| egui::Button::new(egui::RichText::new(t).size(12.5));
-                    if n.level != Level::Working && ui.add(small("Dismiss")).clicked() {
-                        act = Some((k, None));
-                    }
-                    let fix = match n.fix {
-                        Fix::None => None,
-                        Fix::SignIn => Some("Sign In Again"),
-                        Fix::Password => Some("Enter Password"),
-                        Fix::Retry => Some("Retry"),
-                    };
-                    if let Some(label) = fix
-                        && ui.add(small(label)).clicked()
-                    {
-                        act = Some((k, Some(n.fix)));
-                    }
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
-                        let color = if n.level == Level::Problem { v.text_color() } else { v.weak_text_color() };
-                        let line = egui::Label::new(egui::RichText::new(&n.text).size(12.5).color(color)).truncate();
-                        let r = ui.add(line);
-                        if !n.detail.is_empty() && !n.detail.eq_ignore_ascii_case(&n.text) {
-                            ui.add(egui::Label::new(egui::RichText::new(&n.detail).size(12.0).color(v.weak_text_color())).truncate()).on_hover_text(n.detail.as_str());
-                        } else {
-                            r.on_hover_text(n.text.as_str());
-                        }
-                    });
-                });
-            });
-        }
+        let lines: Vec<rivet_look::status::Line> = notices
+            .iter()
+            .map(|n| rivet_look::status::Line {
+                who: n.who.clone(),
+                mark: match n.level {
+                    Level::Working => rivet_look::status::Mark::Working,
+                    Level::Done => rivet_look::status::Mark::Done,
+                    Level::Problem => rivet_look::status::Mark::Problem,
+                },
+                text: n.text.clone(),
+                detail: n.detail.clone(),
+                fix: match n.fix {
+                    Fix::None => String::new(),
+                    Fix::SignIn => "Sign In Again".into(),
+                    Fix::Password => "Enter Password".into(),
+                    Fix::Retry => "Retry".into(),
+                },
+            })
+            .collect();
+        let act = rivet_look::status::panel(ui, "mail-status", &lines).map(|c| match c {
+            rivet_look::status::Click::Dismiss(k) => (k, None),
+            rivet_look::status::Click::Fix(k) => (k, Some(notices[k].fix)),
+        });
         let Some((k, fix)) = act else { return };
         let n = notices[k].clone();
         self.notices.retain(|x| x.who != n.who || x.text != n.text);
