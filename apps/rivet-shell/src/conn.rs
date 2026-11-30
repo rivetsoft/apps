@@ -5,7 +5,7 @@
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
-use rivet_look::theme::{r_md, r_sm, selected_tile};
+use rivet_look::theme::{r_md, r_sm};
 
 use crate::glyph;
 use crate::quick::tool_button;
@@ -130,9 +130,7 @@ pub(crate) fn row(ui: &mut egui::Ui, selected: bool, title: &str, sub: &str, sub
     let resp = resp.role(Role::ListBoxOption, title).selected(selected).described(sub).on_hover_cursor(egui::CursorIcon::PointingHand);
     let p = ui.painter();
     if selected {
-        let (fill, stroke) = selected_tile(&v, v.panel_fill);
-        p.rect_filled(r.shrink2(Vec2::new(0.0, 1.0)), r_md(), fill);
-        p.rect_stroke(r.shrink2(Vec2::new(0.0, 1.0)), r_md(), stroke, egui::StrokeKind::Inside);
+        rivet_look::theme::paint_selected(p, r.shrink2(Vec2::new(0.0, 1.0)), r_md(), &v, v.panel_fill, false);
     } else if resp.hovered() || ui.rect_contains_pointer(r) {
         p.rect_filled(r.shrink2(Vec2::new(0.0, 1.0)), r_md(), mix(v.panel_fill, v.text_color(), 0.06));
     }

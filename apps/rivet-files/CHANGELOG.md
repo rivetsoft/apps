@@ -7,7 +7,7 @@
   needing xdg-mime installed.
 - **Modern or Retro**: Files follows the desktop's style, chosen in Rivet Shell's settings, and
   Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website. The files
+  website, with 4 px corners on buttons and selected items in solid colors outlined in ink. The files
   sit on an outlined card.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has

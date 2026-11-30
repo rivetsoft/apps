@@ -32,6 +32,8 @@ struct Toggle {
     sub: String,
     on: bool,
     glyph: fn(&egui::Painter, Pos2, Color32, bool),
+    /// Its name in Rivet's own icon set, for the Retro style (empty: the drawn glyph).
+    icon: &'static str,
     act: Act,
 }
 
@@ -46,22 +48,22 @@ fn toggles(m: &Model) -> Vec<Toggle> {
             (Net::Wired, true) => "On · wired in use".into(),
             _ => "On".into(),
         };
-        t.push(Toggle { title: "Wi-Fi", sub, on, glyph: |p, c, col, _| glyph::wifi(p, c, col), act: Act::Wifi(!on) });
+        t.push(Toggle { title: "Wi-Fi", icon: "network-wireless-symbolic", sub, on, glyph: |p, c, col, _| glyph::wifi(p, c, col), act: Act::Wifi(!on) });
     }
     if let Some(on) = st.bluetooth {
-        t.push(Toggle { title: "Bluetooth", sub: if on { "On" } else { "Off" }.into(), on, glyph: glyph::bluetooth, act: Act::Bluetooth(!on) });
+        t.push(Toggle { title: "Bluetooth", icon: "bluetooth-symbolic", sub: if on { "On" } else { "Off" }.into(), on, glyph: glyph::bluetooth, act: Act::Bluetooth(!on) });
     }
     if let Some((key, name, on)) = crate::vpn::chosen(&st.vpns, &m.s.quick_vpn) {
-        t.push(Toggle { title: "VPN", sub: if on && !name.is_empty() { name } else if on { "On".into() } else { "Off".into() }, on, glyph: glyph::vpn, act: Act::Vpn(key, !on) });
+        t.push(Toggle { title: "VPN", icon: "network-vpn-symbolic", sub: if on && !name.is_empty() { name } else if on { "On".into() } else { "Off".into() }, on, glyph: glyph::vpn, act: Act::Vpn(key, !on) });
     }
     if let Some(on) = ex.night {
-        t.push(Toggle { title: "Night Light", sub: if on { format!("{} K", m.s.night_kelvin) } else { "Off".into() }, on, glyph: glyph::moon, act: Act::NightLight(!on) });
+        t.push(Toggle { title: "Night Light", icon: "night-light-symbolic", sub: if on { format!("{} K", m.s.night_kelvin) } else { "Off".into() }, on, glyph: glyph::moon, act: Act::NightLight(!on) });
     }
     if ex.notifying {
-        t.push(Toggle { title: "Do Not Disturb", sub: if ex.dnd { "On" } else { "Off" }.into(), on: ex.dnd, glyph: |p, c, col, _| glyph::bell(p, c, col, true), act: Act::Dnd(!ex.dnd) });
+        t.push(Toggle { title: "Do Not Disturb", icon: "rivet-dnd-symbolic", sub: if ex.dnd { "On" } else { "Off" }.into(), on: ex.dnd, glyph: |p, c, col, _| glyph::bell(p, c, col, true), act: Act::Dnd(!ex.dnd) });
     }
     if let Some(on) = ex.awake {
-        t.push(Toggle { title: "Keep Awake", sub: if on { "Screen stays on" } else { "Off" }.into(), on, glyph: glyph::cup, act: Act::KeepAwake(!on) });
+        t.push(Toggle { title: "Keep Awake", icon: "rivet-keep-awake-symbolic", sub: if on { "Screen stays on" } else { "Off" }.into(), on, glyph: glyph::cup, act: Act::KeepAwake(!on) });
     }
     if let Some(pr) = &st.profile {
         let sub = match pr.as_str() {
@@ -69,16 +71,16 @@ fn toggles(m: &Model) -> Vec<Toggle> {
             "performance" => "Performance",
             _ => "Balanced",
         };
-        t.push(Toggle { title: "Power Mode", sub: sub.into(), on: pr != "balanced", glyph: glyph::bolt, act: Act::NextProfile });
+        t.push(Toggle { title: "Power Mode", icon: "rivet-power-profile-symbolic", sub: sub.into(), on: pr != "balanced", glyph: glyph::bolt, act: Act::NextProfile });
     }
     if let Some((_, muted)) = st.mic {
-        t.push(Toggle { title: "Microphone", sub: if muted { "Muted" } else { "On" }.into(), on: !muted, glyph: |p, c, col, on| glyph::mic(p, c, col, !on), act: Act::MicMute });
+        t.push(Toggle { title: "Microphone", icon: "", sub: if muted { "Muted" } else { "On" }.into(), on: !muted, glyph: |p, c, col, on| glyph::mic(p, c, col, !on), act: Act::MicMute });
     }
     if let Some(on) = m.status.workspaces.iter().find(|w| w.focused).and_then(|w| w.floating) {
-        t.push(Toggle { title: "Floating Windows", sub: if on { "On for this workspace" } else { "Off" }.into(), on, glyph: glyph::floating, act: Act::FloatingLayout });
+        t.push(Toggle { title: "Floating Windows", icon: "", sub: if on { "On for this workspace" } else { "Off" }.into(), on, glyph: glyph::floating, act: Act::FloatingLayout });
     }
     let dark = m.s.color_mode == Mode::Dark;
-    t.push(Toggle { title: "Dark Style", sub: if dark { "On" } else { "Off" }.into(), on: dark, glyph: |p, c, col, _| glyph::contrast(p, c, col), act: Act::DarkStyle(!dark) });
+    t.push(Toggle { title: "Dark Style", icon: "preferences-desktop-appearance-symbolic", sub: if dark { "On" } else { "Off" }.into(), on: dark, glyph: |p, c, col, _| glyph::contrast(p, c, col), act: Act::DarkStyle(!dark) });
     t
 }
 
@@ -230,6 +232,7 @@ fn slider_row(ui: &mut egui::Ui, which: u8, value: u32, muted: bool, draw: &dyn 
 pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut Model, kit: &mut Kit) {
     let v = ui.visuals().clone();
     let accent = kit.accent(m.s);
+    let retro = rivet_look::style::retro(ui.ctx());
     use crate::style::Slot;
     let (toggle, slide, playing) = (kit.tone(m.s, Slot::Toggle), kit.tone(m.s, Slot::Slider), kit.tone(m.s, Slot::Dot));
     let (fg, weak) = (v.text_color(), v.weak_text_color());
@@ -299,14 +302,29 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
                         // On: lit like a selected item in the apps; off: a quiet row.
                         if t.on {
                             // In the accent as every Rivet app's; in the toggles' own colour when they have one.
-                            let (fill, stroke) = if toggle == accent { selected_tile(&v, v.panel_fill) } else { (mix(v.panel_fill, toggle, 0.2), Stroke::new(1.0, mix(v.panel_fill, toggle, 0.6))) };
+                            let (fill, stroke) = if toggle == accent || retro { selected_tile(&v, v.panel_fill) } else { (mix(v.panel_fill, toggle, 0.2), Stroke::new(1.0, mix(v.panel_fill, toggle, 0.6))) };
+                            if retro {
+                                // A solid sticker: an ink outline and a hard shadow.
+                                ui.painter().rect_filled(r.translate(Vec2::splat(3.0)), r_md(), rivet_look::theme::retro_ink(&v));
+                            }
                             ui.painter().rect_filled(r, r_md(), if resp.hovered() { mix(fill, fg, 0.05) } else { fill });
                             ui.painter().rect_stroke(r, r_md(), stroke, egui::StrokeKind::Inside);
                         } else {
                             ui.painter().rect_filled(r, r_md(), mix(v.panel_fill, fg, if resp.hovered() { 0.09 } else { 0.04 }));
                         }
-                        let icol = if t.on { toggle } else { weak };
-                        (t.glyph)(ui.painter(), Pos2::new(r.left() + 22.0, r.center().y), icol, t.on);
+                        let icol = if t.on && retro {
+                            v.strong_text_color()
+                        } else if t.on {
+                            toggle
+                        } else {
+                            weak
+                        };
+                        let at = Pos2::new(r.left() + 22.0, r.center().y);
+                        // Retro takes the symbol from Rivet's own icon set.
+                        match kit.set_icon(ui.ctx(), t.icon, 18.0).filter(|_| retro) {
+                            Some(tex) => rivet_look::theme::paint_tex(ui.painter(), &tex, Rect::from_center_size(at, Vec2::splat(18.0)), icol),
+                            None => (t.glyph)(ui.painter(), at, icol, t.on),
+                        }
                         let tcol = if t.on { v.strong_text_color() } else { fg };
                         ui.painter().text(Pos2::new(r.left() + 44.0, r.center().y - 9.0), Align2::LEFT_CENTER, t.title, ui_font(13.0), tcol);
                         // Wi-Fi and Bluetooth: a › at the right opens their list.
@@ -318,8 +336,10 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
                         // VPN: its › opens the VPN page in Settings.
                         let page = (t.title == "VPN").then_some(("VPN", "VPN settings"));
                         let room = if more.is_some() || page.is_some() { 26.0 } else { 0.0 };
-                        let g = one_line(ui.painter(), &t.sub, ui_font(11.5), weak, r.width() - 52.0 - room);
-                        ui.painter().galley(Pos2::new(r.left() + 44.0, r.center().y + 2.0), g, weak);
+                        // On Retro's solid tile, the line under the title in the title's color, softened.
+                        let sub_col = if t.on && retro { mix(v.strong_text_color(), selected_tile(&v, v.panel_fill).0, 0.25) } else { weak };
+                        let g = one_line(ui.painter(), &t.sub, ui_font(11.5), sub_col, r.width() - 52.0 - room);
+                        ui.painter().galley(Pos2::new(r.left() + 44.0, r.center().y + 2.0), g, sub_col);
                         if more.is_some() || page.is_some() {
                             let tip = more.as_ref().map(|m| m.1).or(page.map(|p| p.1)).unwrap_or_default();
                             let mr = Rect::from_min_max(Pos2::new(r.right() - room - 2.0, r.top() + 6.0), Pos2::new(r.right() - 6.0, r.bottom() - 6.0));

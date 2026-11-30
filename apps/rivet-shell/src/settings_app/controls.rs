@@ -6,7 +6,7 @@ use eframe::egui::{self, Align2, Color32, Pos2, Rect, Response, Sense, Shape, St
 use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
 use rivet_look::palette::mix;
-use rivet_look::theme::r_sm;
+use rivet_look::theme::{r_button, r_sm};
 
 /// The symbol on a button, saying what kind of thing it does.
 #[derive(Clone, Copy, PartialEq)]
@@ -106,6 +106,7 @@ fn pill(ui: &mut egui::Ui, icon: Icon, text: &str, kind: Kind) -> Response {
     let on = ui.is_enabled();
     let w = if resp.is_pointer_button_down_on() { &v.widgets.active } else if resp.hovered() && on { &v.widgets.hovered } else { &v.widgets.inactive };
     let accent = v.selection.bg_fill;
+    let retro = rivet_look::style::retro(ui.ctx());
     let (fill, line, ink, mark) = match kind {
         // Greyed while it can't be used, so it doesn't call for a click that does nothing.
         Kind::Strong if !on => (w.weak_bg_fill, w.bg_stroke, v.weak_text_color(), v.weak_text_color()),
@@ -114,12 +115,17 @@ fn pill(ui: &mut egui::Ui, icon: Icon, text: &str, kind: Kind) -> Response {
         Kind::Danger => {
             let red = rivet_look::theme::status(ui.ctx()).danger;
             let ink = mix(v.text_color(), red, 0.6);
-            (if resp.hovered() && on { red.gamma_multiply(0.16) } else { Color32::TRANSPARENT }, Stroke::new(1.0, red.gamma_multiply(if resp.hovered() { 1.0 } else { 0.7 })), ink, ink)
+            // Retro: solid, never see-through.
+            let hover = if retro { mix(v.faint_bg_color, red, 0.16) } else { red.gamma_multiply(0.16) };
+            (if resp.hovered() && on { hover } else { Color32::TRANSPARENT }, Stroke::new(1.0, red.gamma_multiply(if resp.hovered() { 1.0 } else { 0.7 })), ink, ink)
         }
     };
+    // A pill, or in Retro a button with 4 px corners and an ink outline.
+    let round = if retro { r_button() as f32 } else { h / 2.0 };
+    let line = if retro && line == Stroke::NONE { w.bg_stroke } else { line };
     let p = ui.painter();
-    p.rect_filled(r, h / 2.0, fill);
-    p.rect_stroke(r, h / 2.0, line, egui::StrokeKind::Inside);
+    p.rect_filled(r, round, fill);
+    p.rect_stroke(r, round, line, egui::StrokeKind::Inside);
     draw_icon(p, icon, Pos2::new(r.left() + 19.0, r.center().y), mark);
     p.galley(Pos2::new(r.left() + 31.0, r.center().y - g.size().y / 2.0), g, ink);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -168,7 +174,7 @@ pub(super) fn reset(ui: &mut egui::Ui) -> Response {
     let resp = resp.role(Role::Button, "Reset");
     let col = if resp.hovered() { v.text_color() } else { v.weak_text_color() };
     if resp.hovered() {
-        ui.painter().rect_filled(r, r_sm(), v.widgets.inactive.weak_bg_fill);
+        ui.painter().rect_filled(r, r_button(), v.widgets.inactive.weak_bg_fill);
     }
     draw_icon(ui.painter(), Icon::Reset, Pos2::new(r.left() + 11.0, r.center().y), col);
     ui.painter().galley(Pos2::new(r.left() + 21.0, r.center().y - g.size().y / 2.0), g, col);
@@ -180,7 +186,7 @@ pub(super) fn icon_button(ui: &mut egui::Ui, icon: Icon) -> Response {
     let v = ui.visuals().clone();
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
     if resp.hovered() {
-        ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+        ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
     }
     draw_icon(ui.painter(), icon, r.center(), if resp.hovered() { v.text_color() } else { v.weak_text_color() });
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)

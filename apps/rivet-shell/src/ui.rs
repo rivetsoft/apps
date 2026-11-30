@@ -543,6 +543,14 @@ impl Kit {
         }
     }
 
+    /// One of Rivet's own symbolic icons by name, white to be tinted: the Retro style's symbols.
+    pub fn set_icon(&mut self, ctx: &egui::Context, name: &str, px: f32) -> Option<egui::TextureHandle> {
+        if name.is_empty() {
+            return None;
+        }
+        self.icons.symbolic(ctx, name, (px * ctx.pixels_per_point()).round() as u32)
+    }
+
     /// An icon by its name in the icon theme, or a picture's path (a plugin's).
     pub fn named_icon(&mut self, ctx: &egui::Context, icon: &str, px: f32) -> Option<egui::TextureHandle> {
         let size = (px * ctx.pixels_per_point()).round() as u32;
@@ -1323,8 +1331,11 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     match pop.attach.filter(|_| anchored && pop.from.is_some()) {
         Some(idx) => {
             // Joined to its panel: in the panel's colours and as see-through, square where they meet, and no
-            // shadow cast back over the panel.
-            let look = m.s.panel_look(idx);
+            // shadow cast back over the panel. In Retro, solid.
+            let mut look = m.s.panel_look(idx);
+            if rivet_look::style::retro(ui.ctx()) {
+                look.opacity = 1.0;
+            }
             let (pv, _) = crate::style::visuals(&v, &look, &crate::style::Roles::new(&kit.look, m.s));
             let flare = crate::style::radius(&look).nw as f32;
             joined(ui.painter(), full, rect, edge, &pv, &look, flare);
@@ -1333,7 +1344,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         }
         None => {
             pop.join = None;
-            card(ui.painter(), rect, &v, 0.98, r_lg());
+            card(ui.painter(), rect, &v, if rivet_look::style::retro(ui.ctx()) { 1.0 } else { 0.98 }, r_lg());
         }
     }
     let pad = match pop.kind {
