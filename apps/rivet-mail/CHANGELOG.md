@@ -4,6 +4,11 @@
 
 - **Google accounts in builds from GitHub.** An account signed in to Google keeps working after an
   update installed from GitHub, including an edge build.
+- **Pictures from people you've written to.** In Preferences, Reading, pictures from the internet
+  can show for people this account has sent mail to, and stay hidden for everyone else until
+  Show Images. Ask each time is still the default.
+- Long lines in a message wrap in the reading pane. A link that is only a picture stays
+  clickable while the picture is hidden.
 - Folder unread counts are plain numbers in the muted text color, without a colored pill.
 - **Flexible spaces on the toolbar.** Add a Flexible Space in Preferences, Toolbar, to push the
   buttons after it to the right; with more than one, they share the room equally. The search

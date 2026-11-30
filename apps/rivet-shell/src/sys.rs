@@ -705,10 +705,88 @@ pub fn reap(mut child: std::process::Child) {
     });
 }
 
+/// A Lua string literal, for a value placed inside `hyprctl dispatch`.
+fn lua_quote(s: &str) -> String {
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '\\' | '"' => {
+                o.push('\\');
+                o.push(c);
+            }
+            '\n' => o.push_str("\\n"),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+/// Hyprland 0.55 evaluates `hyprctl dispatch`'s argument as Lua (`hl.dsp.…`).
+/// 0.54 and earlier take the old words (`dispatch workspace 2`). 0.57 dropped
+/// hyprland.conf, so every session on it is on the Lua side. Reading
+/// (`hyprctl -j workspaces`) is the same on both.
+fn hypr_lua() -> bool {
+    static LUA: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LUA.get_or_init(|| {
+        let text = output("hyprctl", &["version"]).or_else(|| output("Hyprland", &["--version"])).unwrap_or_default();
+        hypr_version_is_lua(&text)
+    })
+}
+
+fn hypr_version_is_lua(text: &str) -> bool {
+    let Some((major, minor)) = text.split(|c: char| !(c.is_ascii_digit() || c == '.')).find_map(|w| {
+        let mut p = w.split('.');
+        let major = p.next()?.parse::<u32>().ok()?;
+        let minor = p.next()?.parse::<u32>().ok()?;
+        let _patch = p.next()?.parse::<u32>().ok()?;
+        p.next().is_none().then_some((major, minor))
+    }) else {
+        return false;
+    };
+    major > 0 || minor >= 55
+}
+
+/// `dispatch` in the words this Hyprland accepts. `legacy` is the old argument
+/// list (`workspace`, `2`); `expr` is the Lua dispatcher call, without
+/// `hl.dispatch` around it (`hyprctl dispatch` adds that).
+fn hypr_dispatch(legacy: &[&str], expr: &str) {
+    if hypr_lua() {
+        spawn("hyprctl", &["dispatch", expr]);
+    } else {
+        let mut args = Vec::with_capacity(1 + legacy.len());
+        args.push("dispatch");
+        args.extend_from_slice(legacy);
+        spawn("hyprctl", &args);
+    }
+}
+
+/// The same, waiting for it, so a close can be told apart from a refused one.
+fn hypr_dispatch_wait(legacy: &[&str], expr: &str) -> Option<String> {
+    if hypr_lua() {
+        output("hyprctl", &["dispatch", expr])
+    } else {
+        let mut args = Vec::with_capacity(1 + legacy.len());
+        args.push("dispatch");
+        args.extend_from_slice(legacy);
+        output("hyprctl", &args)
+    }
+}
+
+/// Turn Hyprland's screens off or on. 0.55 and later: `hl.dsp.dpms`.
+pub fn hypr_screens(on: bool) {
+    let action = if on { "on" } else { "off" };
+    let expr = format!("hl.dsp.dpms({{ action = \"{action}\" }})");
+    hypr_dispatch(&["dpms", action], &expr);
+}
+
 pub fn focus_workspace(c: Compositor, key: &str) {
     match c {
         Compositor::Niri | Compositor::Softcore => spawn(c.msg(), &["msg", "action", "focus-workspace", key]),
-        Compositor::Hyprland => spawn("hyprctl", &["dispatch", "workspace", key]),
+        Compositor::Hyprland => {
+            let expr = format!("hl.dsp.focus({{ workspace = {} }})", lua_quote(key));
+            hypr_dispatch(&["workspace", key], &expr);
+        }
         Compositor::Mango => spawn("mmsg", &["dispatch", &format!("view,{key},0")]),
         Compositor::Sway => spawn("swaymsg", &["workspace", "number", key]),
         Compositor::Other => {}
@@ -746,7 +824,9 @@ pub fn close_windows(c: Compositor, ids: Vec<String>) {
                     if has(&w, "class")
                         && let Some(at) = w.get("address").and_then(Value::as_str)
                     {
-                        output("hyprctl", &["dispatch", "closewindow", &format!("address:{at}")]);
+                        let sel = format!("address:{at}");
+                        let expr = format!("hl.dsp.window.close({{ window = {} }})", lua_quote(&sel));
+                        hypr_dispatch_wait(&["closewindow", &sel], &expr);
                     }
                 }
             }
@@ -936,7 +1016,7 @@ pub fn power(c: Compositor, p: Power) {
         Power::ShutDown => spawn("systemctl", &["poweroff"]),
         Power::LogOut => match c {
             Compositor::Niri | Compositor::Softcore => spawn(c.msg(), &["msg", "action", "quit", "--skip-confirmation"]),
-            Compositor::Hyprland => spawn("hyprctl", &["dispatch", "exit"]),
+            Compositor::Hyprland => hypr_dispatch(&["exit"], "hl.dsp.exit()"),
             Compositor::Mango => spawn("mmsg", &["dispatch", "quit"]),
             Compositor::Sway => spawn("swaymsg", &["exit"]),
             Compositor::Other => {
@@ -954,6 +1034,20 @@ mod tests {
 
     /// Programs run to read something, counted.
     pub static RUNS: AtomicU64 = AtomicU64::new(0);
+
+    #[test]
+    fn hyprland_055_speaks_lua() {
+        assert!(hypr_version_is_lua("Hyprland 0.57.2 built from branch v0.57.2 at commit 11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947 clean"));
+        assert!(hypr_version_is_lua("Hyprland 0.55.0 built from branch v0.55.0"));
+        assert!(hypr_version_is_lua("Hyprland 1.0.0 built from branch v1.0.0"));
+        assert!(!hypr_version_is_lua("Hyprland 0.54.2 built from branch v0.54.2"));
+        assert!(!hypr_version_is_lua("Hyprland 0.45.2 built from branch v0.45.2"));
+        // A later library version must not decide it. The first x.y.z is Hyprland's.
+        assert!(!hypr_version_is_lua("Hyprland 0.49.0 built against Hyprgraphics 0.55.1"));
+        assert!(!hypr_version_is_lua(""));
+        assert_eq!(lua_quote("address:0xabc"), "\"address:0xabc\"");
+        assert_eq!(lua_quote("a\"b\\c"), "\"a\\\"b\\\\c\"");
+    }
 
     #[test]
     fn events_are_picked() {

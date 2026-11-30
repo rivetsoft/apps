@@ -20,8 +20,9 @@ text in the composer, address completion, accepting invitations and PGP. [docs/m
   Mail that can't be sent waits and goes with the next sync.
 - **New mail** comes in as it arrives on servers that can say so, and every 10 minutes
   otherwise, with a notification.
-- **Private by default.** Pictures from the internet stay hidden until you choose Show Images,
-  tracking pixels are removed, and links lose their `utm_` tracking parameters.
+- **Private by default.** Pictures from the internet stay hidden until you choose Show Images.
+  Preferences, Reading, can show them for people you've written to instead. Tracking pixels are
+  removed, and links lose their `utm_` tracking parameters.
 - **Writing.** Write, reply, reply to all and forward, with attachments, from any of your
   accounts. Email links open here once Rivet Mail is the app for them.
 - **Search** covers the mail kept on this computer.
