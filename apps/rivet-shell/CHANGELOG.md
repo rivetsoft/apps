@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Signing in to Hyprland on Arch**: a session whose program isn't installed, such as
+  Hyprland's uwsm session without uwsm, is skipped, so the login screen starts the session you
+  were using instead of one that can't start.
 - **Panels and dock follow their look straight away**: changing Corners, Opacity, Outline,
   Popups, Background, Tint, Highlight or Blur on the Appearance page, or the dock's own look,
   redraws the panels and the dock at once. Before, they kept the old look until something else
