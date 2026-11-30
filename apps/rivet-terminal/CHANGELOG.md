@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Closing out of sight**: a window that's covered or on another workspace closes as soon as
+  its program ends, and gives its memory back then, instead of waiting until it's shown again.
 - **Modern or Retro**: Terminal follows the desktop's style, chosen in Rivet Shell's settings, and
   Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
