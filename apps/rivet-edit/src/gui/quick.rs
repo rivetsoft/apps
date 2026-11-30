@@ -8,6 +8,7 @@ use eframe::egui;
 use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score};
 use rivet_look::theme::Mode;
 
+use super::folds::TreeCmd;
 use super::*;
 
 /// At most this many files are listed in Go to File (the best matches).
@@ -91,6 +92,7 @@ enum Cmd {
     NextChange(bool),
     Branches,
     Git(crate::vcs::Op),
+    Tree(super::folds::TreeCmd),
 }
 
 struct Action {
@@ -214,6 +216,13 @@ impl EditApp {
         add("Edit", "Rename Symbol…", "F2", None, Cmd::Nav(super::navigate::NavCmd::Rename), has_tab);
         add("Edit", "Format Document", "Shift+Alt+F", None, Cmd::Nav(super::navigate::NavCmd::Format), has_tab);
         add("Edit", "Quick Fix…", "Ctrl+.", None, Cmd::Nav(super::navigate::NavCmd::Actions), has_tab);
+        let tree = self.tabs.get(self.active).is_some_and(|t| t.structure.active());
+        add("Edit", "Expand Selection", "Shift+Alt+Right", None, Cmd::Tree(TreeCmd::Expand), tree);
+        add("Edit", "Shrink Selection", "Shift+Alt+Left", None, Cmd::Tree(TreeCmd::Shrink), tree);
+        add("View", "Fold", "Shift+Ctrl+[", None, Cmd::Tree(TreeCmd::Fold), tree);
+        add("View", "Unfold", "Shift+Ctrl+]", None, Cmd::Tree(TreeCmd::Unfold), tree);
+        add("View", "Fold All", "", None, Cmd::Tree(TreeCmd::FoldAll), tree);
+        add("View", "Unfold All", "", None, Cmd::Tree(TreeCmd::UnfoldAll), tree);
         add("View", "Sidebar", "F9", Some(self.s.show_sidebar), Cmd::Sidebar, true);
         add("View", "Word Wrap", "Alt+Z", Some(self.s.word_wrap), Cmd::WordWrap, true);
         add("View", "Line Numbers", "", Some(self.s.line_numbers), Cmd::LineNumbers, true);
@@ -279,6 +288,7 @@ impl EditApp {
             Cmd::SearchFiles => self.open_search(),
             Cmd::Sidebar => self.s.show_sidebar = !self.s.show_sidebar,
             Cmd::WordWrap => self.s.word_wrap = !self.s.word_wrap,
+            Cmd::Tree(c) => self.tree_asked = Some(c),
             Cmd::LineNumbers => self.s.line_numbers = !self.s.line_numbers,
             Cmd::StatusBar => self.s.show_statusbar = !self.s.show_statusbar,
             Cmd::MenuBar => self.s.show_menubar = !self.s.show_menubar,

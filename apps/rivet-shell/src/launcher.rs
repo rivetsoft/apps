@@ -217,7 +217,9 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
             hover_fill(p, r, &v);
         }
     };
-    let enter = ui.input(|i| i.key_pressed(Key::Enter));
+    // With an app's menu open, the arrow keys, Enter and Escape are the menu's.
+    let menu_open = egui::Popup::is_id_open(ui.ctx(), menu_id());
+    let enter = !menu_open && ui.input(|i| i.key_pressed(Key::Enter));
     // A sum: its answer, and Enter copies it.
     if m.s.launch_calc
         && command.is_none()
@@ -309,6 +311,28 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     let n = ranked.len();
     *sel = (*sel).min((nf + n).saturating_sub(1));
     let in_favs = *sel < nf;
+    // An app's menu: what it is for and the item the keys are on, kept from frame to frame.
+    let mut menu: Option<Menu> = if menu_open { ui.data(|d| d.get_temp(menu_id())) } else { None };
+    let mut picked_act: Option<Act> = None;
+    if let Some(mn) = &mut menu
+        && let Some(app) = find_app(m.apps, &mn.app)
+    {
+        let items = menu_items(m, app, faving, is_fav(app));
+        let (up, down, enter, esc) = ui.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, Key::Enter), i.consume_key(egui::Modifiers::NONE, Key::Escape)));
+        if down {
+            mn.item = Some(mn.item.map_or(0, |k| (k + 1).min(items.len() - 1)));
+        }
+        if up {
+            mn.item = Some(mn.item.map_or(0, |k| k.saturating_sub(1)));
+        }
+        if enter {
+            picked_act = mn.item.and_then(|k| items.into_iter().nth(k)).map(|(_, act)| act);
+        }
+        if esc || picked_act.is_some() {
+            egui::Popup::close_id(ui.ctx(), menu_id());
+            menu = None;
+        }
+    }
     let (up, down, left, right) = ui.input_mut(|i| {
         let grab = in_favs || !list;
         let side = in_favs || query.is_empty();
@@ -366,6 +390,21 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         };
         toggle = app.map(|a| a.id.trim_end_matches(".desktop").to_string());
     }
+    // The menu key, or Shift+F10, opens the selected app's menu.
+    if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Menu) || i.consume_key(egui::Modifiers::SHIFT, Key::F10)) || SHOT_MENU.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        let app = if *sel < nf {
+            Some(favs[*sel])
+        } else {
+            match ranked.get(*sel - nf) {
+                Some((_, Entry::App(a))) => Some(*a),
+                _ => None,
+            }
+        };
+        if let Some(a) = app {
+            menu = Some(Menu { app: a.id.clone(), item: Some(0) });
+            egui::Popup::open_id(ui.ctx(), menu_id());
+        }
+    }
     let moved = up || down || left || right;
     // The directions along the bottom, kept clear of the rows.
     let foot = faving.then(|| {
@@ -400,7 +439,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                         if ui.rect_contains_pointer(r) && star_button(ui, Pos2::new(r.right() - 13.0, r.top() + 13.0), true, accent, &v, egui::Id::unique(("launcher-fav-star", &a.id))) {
                             toggle = Some(a.id.trim_end_matches(".desktop").to_string());
                         }
-                        fav_menu(&resp, a, true, &mut toggle);
+                        app_menu(&resp, a, || menu_items(m, a, faving, true), &mut menu, &mut picked_act);
                         if j == *sel && moved {
                             ui.scroll_to_rect(r, None);
                         }
@@ -480,10 +519,8 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                 {
                     toggle = Some(app.id.trim_end_matches(".desktop").to_string());
                 }
-                if let Entry::App(app) = a
-                    && faving
-                {
-                    fav_menu(&resp, app, is_fav(app), &mut toggle);
+                if let Entry::App(app) = a {
+                    app_menu(&resp, app, || menu_items(m, app, faving, is_fav(app)), &mut menu, &mut picked_act);
                 }
                 if chosen && moved {
                     ui.scroll_to_rect(r, None);
@@ -516,7 +553,9 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                             if (on || ui.rect_contains_pointer(r)) && star_button(ui, Pos2::new(r.right() - 13.0, r.top() + 13.0), on, accent, &v, egui::Id::unique(("launcher-star", &app.id))) {
                                 toggle = Some(app.id.trim_end_matches(".desktop").to_string());
                             }
-                            fav_menu(&resp, app, on, &mut toggle);
+                        }
+                        if let Entry::App(app) = a {
+                            app_menu(&resp, app, || menu_items(m, app, faving, is_fav(app)), &mut menu, &mut picked_act);
                         }
                     }
                     if nf + k == *sel && moved {
@@ -557,6 +596,10 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     if let Some(id) = toggle {
         m.acts.push(Act::Favorite(id));
     }
+    if let Some(mn) = menu {
+        ui.data_mut(|d| d.insert_temp(menu_id(), mn));
+    }
+    m.acts.extend(picked_act);
     // What was chosen: an app or a plugin's entry is told; a command's word is typed in, for
     // its entries to show.
     let mut fill = None;
@@ -643,12 +686,49 @@ fn star(p: &egui::Painter, c: Pos2, r: f32, filled: bool, color: Color32) {
     p.add(egui::Shape::closed_line(pts, Stroke::new(1.3, color)));
 }
 
-/// An app's right-click menu in the launcher: add it to the favourites or take it off.
-fn fav_menu(resp: &egui::Response, app: &DesktopApp, on: bool, toggle: &mut Option<String>) {
-    resp.context_menu(|ui| {
-        if ui.button(if on { "Remove from Favorites" } else { "Add to Favorites" }).clicked() {
-            *toggle = Some(app.id.trim_end_matches(".desktop").to_string());
-            ui.close();
+/// Checks: open the selected app's menu once, as the menu key does (RIVET_SHELL_APP_MENU=1).
+pub static SHOT_MENU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The one app menu the launcher has open at a time.
+pub fn menu_id() -> egui::Id {
+    egui::Id::unique("launcher-app-menu")
+}
+
+/// Which app the menu is for, and the item the arrow keys are on (None after a right-click,
+/// until a key is pressed).
+#[derive(Clone)]
+struct Menu {
+    app: String,
+    item: Option<usize>,
+}
+
+/// What an app's menu offers: the favorites, when the launcher has them, and the dock, with
+/// the same pins as the dock's own menu.
+fn menu_items(m: &Model, app: &DesktopApp, faving: bool, fav: bool) -> Vec<(&'static str, Act)> {
+    let id = app.id.trim_end_matches(".desktop").to_string();
+    let mut items = Vec::new();
+    if faving {
+        items.push((if fav { "Remove from Favorites" } else { "Add to Favorites" }, Act::Favorite(id.clone())));
+    }
+    let pinned = m.s.dock_apps.iter().any(|d| find_app(m.apps, d).is_some_and(|a| a.id == app.id));
+    items.push(if pinned { ("Unpin from Dock", Act::Unpin(id)) } else { ("Pin to Dock", Act::Pin(id)) });
+    items
+}
+
+/// An app's menu in the launcher, under its row or tile: opened by a right-click here, or by
+/// the menu key on the selected app.
+fn app_menu(resp: &egui::Response, app: &DesktopApp, items: impl FnOnce() -> Vec<(&'static str, Act)>, menu: &mut Option<Menu>, chosen: &mut Option<Act>) {
+    if resp.secondary_clicked() {
+        *menu = Some(Menu { app: app.id.clone(), item: None });
+        egui::Popup::open_id(&resp.ctx, menu_id());
+    }
+    let Some(item) = menu.as_ref().filter(|mn| mn.app == app.id).map(|mn| mn.item) else { return };
+    egui::Popup::from_response(resp).id(menu_id()).open_memory(None).kind(egui::PopupKind::Menu).layout(egui::Layout::top_down_justified(egui::Align::Min)).style(egui::containers::menu::menu_style).show(|ui| {
+        for (k, (label, act)) in items().into_iter().enumerate() {
+            if ui.add(egui::Button::new(label).selected(item == Some(k))).clicked() {
+                *chosen = Some(act);
+                ui.close();
+            }
         }
     });
 }

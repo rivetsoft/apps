@@ -1,5 +1,5 @@
 //! Syntax highlighting. Tree-sitter parses the languages it has a grammar for here (Rust,
-//! Python, JavaScript, TypeScript and TSX, JSON, shell, C, Go, HTML, CSS, TOML, YAML); every
+//! Python, JavaScript, TypeScript and TSX, JSON, shell, C, C++, Go, HTML, CSS, TOML, YAML); every
 //! other file gets the shared highlighter Rivet Files' Peek and Rivet Notes use. Colors come
 //! from the theme (`rivet_look::highlight::Colors`), so they follow the desktop's palette.
 
@@ -60,6 +60,7 @@ pub enum Lang {
     Json,
     Bash,
     C,
+    Cpp,
     Go,
     Html,
     Css,
@@ -81,6 +82,10 @@ pub enum Pick {
 /// node or a shell; `<!DOCTYPE html>`).
 pub fn detect(name: &str, text: &str) -> Option<Lang> {
     if let Some(l) = Lang::for_file(name) {
+        // A `.h` file is C++ as often as C: told by what's near its top.
+        if l == Lang::C && name.to_lowercase().ends_with(".h") && looks_like_cpp(text) {
+            return Some(Lang::Cpp);
+        }
         return Some(l);
     }
     let first = text.lines().next().unwrap_or("").trim().to_lowercase();
@@ -97,6 +102,16 @@ pub fn detect(name: &str, text: &str) -> Option<Lang> {
         return Some(Lang::Html);
     }
     None
+}
+
+/// Whether a header's first 16 KB use anything only C++ has.
+fn looks_like_cpp(text: &str) -> bool {
+    let mut end = text.len().min(16 * 1024);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let head = &text[..end];
+    ["namespace ", "template <", "template<", "class ", "public:", "private:", "std::", "#include <iostream>", "constexpr "].iter().any(|w| head.contains(w))
 }
 
 /// What the status bar calls a tab's language.
@@ -121,7 +136,7 @@ impl Lang {
         }
     }
 
-    pub const ALL: [Lang; 13] = [Lang::Rust, Lang::Python, Lang::JavaScript, Lang::TypeScript, Lang::Tsx, Lang::Json, Lang::Bash, Lang::C, Lang::Go, Lang::Html, Lang::Css, Lang::Toml, Lang::Yaml];
+    pub const ALL: [Lang; 14] = [Lang::Rust, Lang::Python, Lang::JavaScript, Lang::TypeScript, Lang::Tsx, Lang::Json, Lang::Bash, Lang::C, Lang::Cpp, Lang::Go, Lang::Html, Lang::Css, Lang::Toml, Lang::Yaml];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -133,6 +148,7 @@ impl Lang {
             Lang::Json => "JSON",
             Lang::Bash => "Shell",
             Lang::C => "C",
+            Lang::Cpp => "C++",
             Lang::Go => "Go",
             Lang::Html => "HTML",
             Lang::Css => "CSS",
@@ -154,6 +170,7 @@ impl Lang {
             "json" | "jsonc" | "geojson" => Lang::Json,
             "sh" | "bash" | "zsh" | "ksh" => Lang::Bash,
             "c" | "h" => Lang::C,
+            "cpp" | "cc" | "cxx" | "c++" | "hpp" | "hh" | "hxx" | "h++" | "ipp" | "tpp" | "inl" => Lang::Cpp,
             "go" => Lang::Go,
             "html" | "htm" | "xhtml" => Lang::Html,
             "css" => Lang::Css,
@@ -167,8 +184,21 @@ impl Lang {
         })
     }
 
+    /// The grammar, for the trees folding and Expand Selection read (`structure.rs`).
+    pub fn grammar(self) -> tree_sitter::Language {
+        self.parts().0.into()
+    }
+
     fn config(self) -> Option<HighlightConfiguration> {
-        let (lang, name, hl): (tree_sitter_language::LanguageFn, &str, String) = match self {
+        let (lang, name, hl) = self.parts();
+        let mut c = HighlightConfiguration::new(lang.into(), name, &hl, "", "").ok()?;
+        c.configure(NAMES);
+        Some(c)
+    }
+
+    /// The grammar, its name and its highlight query.
+    fn parts(self) -> (tree_sitter_language::LanguageFn, &'static str, String) {
+        match self {
             Lang::Rust => (tree_sitter_rust::LANGUAGE, "rust", tree_sitter_rust::HIGHLIGHTS_QUERY.into()),
             Lang::Python => (tree_sitter_python::LANGUAGE, "python", tree_sitter_python::HIGHLIGHTS_QUERY.into()),
             Lang::JavaScript => (tree_sitter_javascript::LANGUAGE, "javascript", format!("{}\n{}", tree_sitter_javascript::HIGHLIGHT_QUERY, tree_sitter_javascript::JSX_HIGHLIGHT_QUERY)),
@@ -178,15 +208,14 @@ impl Lang {
             Lang::Json => (tree_sitter_json::LANGUAGE, "json", tree_sitter_json::HIGHLIGHTS_QUERY.into()),
             Lang::Bash => (tree_sitter_bash::LANGUAGE, "bash", tree_sitter_bash::HIGHLIGHT_QUERY.into()),
             Lang::C => (tree_sitter_c::LANGUAGE, "c", tree_sitter_c::HIGHLIGHT_QUERY.into()),
+            // C++'s queries add to C's.
+            Lang::Cpp => (tree_sitter_cpp::LANGUAGE, "cpp", format!("{}\n{}", tree_sitter_cpp::HIGHLIGHT_QUERY, tree_sitter_c::HIGHLIGHT_QUERY)),
             Lang::Go => (tree_sitter_go::LANGUAGE, "go", tree_sitter_go::HIGHLIGHTS_QUERY.into()),
             Lang::Html => (tree_sitter_html::LANGUAGE, "html", tree_sitter_html::HIGHLIGHTS_QUERY.into()),
             Lang::Css => (tree_sitter_css::LANGUAGE, "css", tree_sitter_css::HIGHLIGHTS_QUERY.into()),
             Lang::Toml => (tree_sitter_toml_ng::LANGUAGE, "toml", tree_sitter_toml_ng::HIGHLIGHTS_QUERY.into()),
             Lang::Yaml => (tree_sitter_yaml::LANGUAGE, "yaml", tree_sitter_yaml::HIGHLIGHTS_QUERY.into()),
-        };
-        let mut c = HighlightConfiguration::new(lang.into(), name, &hl, "", "").ok()?;
-        c.configure(NAMES);
-        Some(c)
+        }
     }
 }
 
@@ -259,6 +288,10 @@ pub struct Cache {
     /// starts it over, which leaves this galley pointing at glyphs that are no longer there.
     atlas_fill: f32,
     galley: Option<Arc<Galley>>,
+    /// Folded lines (character ranges) the galley hides, and its colored text without them
+    /// hidden (kept only while something is folded; otherwise it's the galley's own).
+    hidden: Vec<Range<usize>>,
+    clean: Option<LayoutJob>,
     /// The galley's colors are the old ones moved along, until the worker's arrive.
     approx: bool,
     worker: Option<Worker>,
@@ -282,9 +315,10 @@ impl Drop for Worker {
 
 impl Cache {
     /// The laid-out text of `name` in `font`, wrapped at `wrap_width`. `line_height` is the
-    /// space each line takes, as a multiple of the font's own.
+    /// space each line takes, as a multiple of the font's own. The `hidden` characters (folded
+    /// lines, in order) take no space.
     #[allow(clippy::too_many_arguments)]
-    pub fn galley(&mut self, ui: &Ui, text: &str, generation: u64, name: &str, pick: Pick, colors: &Colors, font: &FontId, line_height: f32, wrap_width: f32) -> Arc<Galley> {
+    pub fn galley(&mut self, ui: &Ui, text: &str, generation: u64, name: &str, pick: Pick, colors: &Colors, font: &FontId, line_height: f32, wrap_width: f32, hidden: &[Range<usize>]) -> Arc<Galley> {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         name.hash(&mut h);
         pick.hash(&mut h);
@@ -312,18 +346,20 @@ impl Cache {
             && self.wrap == wrap_width
             && self.pixels_per_point == pixels_per_point
             && atlas_fill >= self.atlas_fill
+            && self.hidden == hidden
             && let Some(g) = &self.galley
         {
             return g.clone();
         }
+        let shown = self.clean.as_ref().or(self.galley.as_ref().map(|g| &*g.job));
         let (mut job, approx) = match fresh {
             Some(f) if f.text == text => (f, false),
-            fresh => match &self.galley {
+            fresh => match shown {
                 // Only rewrapped or laid out again: the same colors.
-                Some(g) if same_job && fresh.is_none() => ((*g.job).clone(), self.approx),
+                Some(j) if same_job && fresh.is_none() => (j.clone(), self.approx),
                 _ if text.len() > SYNC_HIGHLIGHT && text.len() <= MAX_HIGHLIGHT && pick != Pick::Plain => {
                     // The newest real colors to move along: the worker's, else what's shown.
-                    let base = fresh.as_ref().or(self.galley.as_ref().map(|g| &*g.job));
+                    let base = fresh.as_ref().or(shown);
                     (base.map(|b| shifted(b, text, font, colors.text)).unwrap_or_else(|| plain(text, font, colors.text)), true)
                 }
                 _ => (build(text, name, pick, colors, font, None), false),
@@ -344,6 +380,11 @@ impl Cache {
                 s.format.line_height = row;
             }
         }
+        self.clean = None;
+        if !hidden.is_empty() {
+            self.clean = Some(job.clone());
+            hide(&mut job, hidden);
+        }
         let galley = ui.fonts_mut(|f| f.layout_job(job));
         self.style = style;
         self.generation = generation;
@@ -351,9 +392,48 @@ impl Cache {
         self.pixels_per_point = pixels_per_point;
         self.atlas_fill = ui.fonts_mut(|f| f.font_atlas_fill_ratio());
         self.galley = Some(galley.clone());
+        self.hidden = hidden.to_vec();
         self.approx = approx;
         galley
     }
+}
+
+/// Hide the `hidden` characters (folded lines, in order): they're laid out invisible, as
+/// small as the text allows, on rows with no height, so the lines after them close up.
+fn hide(job: &mut LayoutJob, hidden: &[Range<usize>]) {
+    // The ranges in bytes.
+    let mut bytes = Vec::with_capacity(hidden.len());
+    let mut chars = job.text.char_indices().map(|(i, _)| i).chain(std::iter::once(job.text.len())).enumerate();
+    for r in hidden {
+        let Some(a) = chars.by_ref().find(|(c, _)| *c == r.start).map(|(_, b)| b) else { break };
+        let b = if r.end == r.start { a } else { chars.by_ref().find(|(c, _)| *c == r.end).map(|(_, b)| b).unwrap_or(job.text.len()) };
+        bytes.push(a..b);
+    }
+    let mut out = Vec::with_capacity(job.sections.len() + bytes.len() * 2);
+    let mut h = 0;
+    for s in job.sections.drain(..) {
+        let (mut a, b) = (s.byte_range.start.0, s.byte_range.end.0);
+        while a < b {
+            while h < bytes.len() && bytes[h].end <= a {
+                h += 1;
+            }
+            let (cut, gone) = match bytes.get(h) {
+                Some(r) if r.start <= a => (r.end.min(b), true),
+                Some(r) => (r.start.min(b), false),
+                None => (b, false),
+            };
+            let mut part = s.clone();
+            part.byte_range = eframe::egui::text::ByteIndex(a)..eframe::egui::text::ByteIndex(cut);
+            if gone {
+                part.format.color = Color32::TRANSPARENT;
+                part.format.font_id.size = 1.0;
+                part.format.line_height = Some(0.0);
+            }
+            out.push(part);
+            a = cut;
+        }
+    }
+    job.sections = out;
 }
 
 /// Color `text` on another thread, asking for a repaint when it's done.
@@ -516,7 +596,6 @@ pub fn language_name(name: &str) -> &'static str {
         "md" | "markdown" => "Markdown",
         "java" => "Java",
         "kt" | "kts" => "Kotlin",
-        "cpp" | "cc" | "cxx" | "hpp" => "C++",
         "cs" => "C#",
         "rb" => "Ruby",
         "php" => "PHP",
@@ -549,6 +628,7 @@ mod tests {
             (Lang::Json, "{\"a\": 1, \"b\": true}"),
             (Lang::Bash, "echo \"hi\" # hi\n"),
             (Lang::C, "int main(void) { return 0; } /* hi */"),
+            (Lang::Cpp, "namespace a { template <class T> struct B { int f() const { return 0; } }; } // hi"),
             (Lang::Go, "package main\nfunc main() {} // hi"),
             (Lang::Html, "<p class=\"a\">hi</p>"),
             (Lang::Css, "a { color: red; }"),
@@ -642,6 +722,12 @@ mod tests {
         assert_eq!(Lang::for_file("Cargo.lock"), Some(Lang::Toml));
         assert_eq!(Lang::for_file("README.md"), None);
         assert_eq!(language_name("README.md"), "Markdown");
+        assert_eq!(Lang::for_file("widget.cc"), Some(Lang::Cpp));
+        assert_eq!(Lang::for_file("widget.HPP"), Some(Lang::Cpp));
+        assert_eq!(language_name("widget.cxx"), "C++");
+        // A header is C unless its top says C++.
+        assert_eq!(detect("list.h", "struct node { int v; };\n"), Some(Lang::C));
+        assert_eq!(detect("list.h", "#pragma once\nnamespace rivet {\nclass List;\n}\n"), Some(Lang::Cpp));
     }
 }
 
