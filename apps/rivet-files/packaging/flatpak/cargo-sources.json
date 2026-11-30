@@ -4955,6 +4955,19 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/tree-sitter-cpp/tree-sitter-cpp-0.23.4.crate",
+        "sha256": "df2196ea9d47b4ab4a31b9297eaa5a5d19a0b121dceb9f118f6790ad0ab94743",
+        "dest": "cargo/vendor/tree-sitter-cpp-0.23.4"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"df2196ea9d47b4ab4a31b9297eaa5a5d19a0b121dceb9f118f6790ad0ab94743\", \"files\": {}}",
+        "dest": "cargo/vendor/tree-sitter-cpp-0.23.4",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/tree-sitter-css/tree-sitter-css-0.25.0.crate",
         "sha256": "a5cbc5e18f29a2c6d6435891f42569525cf95435a3e01c2f1947abcde178686f",
         "dest": "cargo/vendor/tree-sitter-css-0.25.0"

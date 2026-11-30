@@ -153,6 +153,14 @@ impl EditApp {
                 self.undo_asked = Some(true);
             }
             ui.separator();
+            let tree = self.tabs.get(self.active).is_some_and(|t| t.structure.active());
+            if item(ui, "Expand Selection", "Shift+Alt+Right", tree) {
+                self.tree_asked = Some(folds::TreeCmd::Expand);
+            }
+            if item(ui, "Shrink Selection", "Shift+Alt+Left", tree) {
+                self.tree_asked = Some(folds::TreeCmd::Shrink);
+            }
+            ui.separator();
             if item(ui, "Go to Line…", "Ctrl+G", has_tab) {
                 self.open_quick(quick::QuickKind::Line);
             }
@@ -180,6 +188,13 @@ impl EditApp {
             if item(ui, "Smaller Code", "Ctrl+-", true) {
                 self.s.code_size = (self.s.code_size - 1.0).max(8.0);
                 self.s.save();
+            }
+            ui.separator();
+            let tree = self.tabs.get(self.active).is_some_and(|t| t.structure.active());
+            for (label, keys, cmd) in [("Fold", "Shift+Ctrl+[", folds::TreeCmd::Fold), ("Unfold", "Shift+Ctrl+]", folds::TreeCmd::Unfold), ("Fold All", "", folds::TreeCmd::FoldAll), ("Unfold All", "", folds::TreeCmd::UnfoldAll)] {
+                if item(ui, label, keys, tree) {
+                    self.tree_asked = Some(cmd);
+                }
             }
         });
         ui.menu_button("Go", |ui| {
@@ -512,6 +527,8 @@ impl EditApp {
             }
         }
         let reveal = std::mem::take(&mut self.reveal) || select.is_some();
+        let tree_asked = self.tree_asked.take();
+        let tree_script = self.tree_script.take();
         let find_matches: Vec<(usize, usize)> = self.find.as_ref().map(|f| f.matches.clone()).unwrap_or_default();
         let mut layout_out: Option<editing::LastLayout> = None;
         let alt_click = std::mem::take(&mut self.alt_click);
@@ -567,12 +584,20 @@ impl EditApp {
             st.store(&ctx, id);
             ctx.memory_mut(|m| m.request_focus(id));
         }
+        if let Some(cmd) = tree_asked {
+            t.tree_cmd(&ctx, id, cmd);
+        }
+        if let Some((fold, expand)) = tree_script {
+            t.tree_script(&ctx, id, &fold, expand);
+        }
         let digits = t.text.line_count().to_string().len().max(3) as f32;
         let char_w = ctx.fonts_mut(|f| f.glyph_width(&font, '0'));
-        let gutter = if numbers { digits * char_w + 28.0 } else { 14.0 };
-        let Tab { text, cache, line_col, gutter: changes, .. } = t;
+        let folding = t.structure.active();
+        let gutter = if numbers { digits * char_w + 28.0 } else { 14.0 } + if folding { folds::MARKER_W } else { 0.0 };
+        let Tab { text, cache, line_col, gutter: changes, structure, .. } = t;
         let generation = text.generation_handle();
-        let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap_w: f32| cache.galley(ui, buf.as_str(), generation.load(std::sync::atomic::Ordering::Relaxed), &name, pick, &colors, &font, line_height, if wrap { wrap_w } else { f32::INFINITY });
+        // Folded lines, moved along with whatever the text box changes before laying it out.
+        let change = text.change_handle();
         // egui's own undo would keep up to a hundred copies of the whole text, taken every
         // pause; Edit has its own (`History`), so the text box keeps the least it can.
         let undoer_set = id.with("rivet-undoer");
@@ -590,6 +615,10 @@ impl EditApp {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 let left = ui.cursor().left();
                 ui.add_space(gutter);
+                let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap_w: f32| {
+                    let hidden = structure.hidden_now(change.lock().ok().and_then(|c| *c));
+                    cache.galley(ui, buf.as_str(), generation.load(std::sync::atomic::Ordering::Relaxed), &name, pick, &colors, &font, line_height, if wrap { wrap_w } else { f32::INFINITY }, &hidden)
+                };
                 let out = egui::TextEdit::multiline(text)
                     .id(id)
                     .code_editor()
@@ -604,38 +633,42 @@ impl EditApp {
                     .layouter(&mut layouter)
                     .show(ui);
                 (*out.response).clone().accessible_name("Editor");
+                // The tree catches up with what the text box changed; the folds move with it.
+                structure.sync(text, &name, pick, &ctx);
+                // A cursor that moved into folded lines steps over them, unless it was sent there
+                // (a line gone to, a match found): then they open.
+                if let Some(r) = out.cursor_range {
+                    let c = r.primary.index.0;
+                    if goto.is_some() || reveal {
+                        structure.reveal(c);
+                    } else {
+                        let from = structure.caret;
+                        let column = |to: usize| {
+                            let x = out.galley.pos_from_cursor(egui::text::CCursor::new(from)).center().x;
+                            let y = out.galley.pos_from_cursor(egui::text::CCursor::new(to)).center().y;
+                            out.galley.cursor_from_pos(Vec2::new(x, y)).index.0
+                        };
+                        if let Some(to) = structure.step_over(from, c, text.char_count(), column) {
+                            let mut st = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
+                            let range = if r.secondary == r.primary { egui::text::CCursorRange::one(egui::text::CCursor::new(to)) } else { egui::text::CCursorRange::two(r.secondary, egui::text::CCursor::new(to)) };
+                            st.cursor.set_char_range(Some(range));
+                            st.store(&ctx, id);
+                            ctx.request_repaint();
+                        }
+                    }
+                    structure.caret = c;
+                }
                 // The cursor's line and column, for the status bar and the gutter.
                 let cur = if vim_block && vim_visual { Some(vim_head) } else { out.cursor_range.map(|r| r.primary.index.0) };
                 if let Some(c) = cur {
                     *line_col = text.line_col(c.min(text.char_count()));
                 }
-                // Line numbers (once per line, also when it wraps), the cursor's brighter. Only
-                // those on screen are drawn: each is text to lay out, every frame.
-                if numbers {
-                    let p = ui.painter();
-                    let clip = ui.clip_rect();
-                    let mut n = 1;
-                    let mut first = true;
-                    for row in &out.galley.rows {
-                        let top = out.galley_pos.y + row.pos.y;
-                        if top > clip.bottom() {
-                            break;
-                        }
-                        if first && top + row.rect().height() >= clip.top() {
-                            let y = top + row.rect().height() / 2.0;
-                            let on = n == line_col.0;
-                            let col = if on { v.text_color() } else { v.weak_text_color().gamma_multiply(0.7) };
-                            p.text(Pos2::new(left + gutter - 14.0, y), Align2::RIGHT_CENTER, n.to_string(), font.clone(), col);
-                            if on && cur.is_some() {
-                                let r = Rect::from_min_max(Pos2::new(left, out.galley_pos.y + row.pos.y), Pos2::new(ui.clip_rect().right(), out.galley_pos.y + row.pos.y + row.rect().height()));
-                                p.rect_filled(r, 0.0, v.text_color().gamma_multiply(0.035));
-                            }
-                        }
-                        first = row.ends_with_newline;
-                        if row.ends_with_newline {
-                            n += 1;
-                        }
-                    }
+                // Line numbers (once per line, also when it wraps), the cursor's brighter, and
+                // the fold markers. Only those on screen are drawn: each is text to lay out, every
+                // frame.
+                let g = folds::Gutter { left, width: gutter, numbers, folding, cursor_line: cur.map(|_| line_col.0 - 1), font: &font };
+                if let Some(header) = folds::paint_gutter(ui, &out, text, structure, &g, id) {
+                    structure.toggle(text, header);
                 }
                 // Git's marks between the numbers and the text; a click opens a change's box.
                 let marks = EditApp::paint_changes(ui, &out.galley, out.galley_pos, ui.clip_rect(), left + gutter - 9.0, &changes.hunks, peek_k);

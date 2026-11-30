@@ -5,8 +5,8 @@
 //! bar and gutter read the line starts rather than counting through the text every frame.
 
 use std::ops::{Deref, Range};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use eframe::egui::{TextBuffer, text::CharIndex};
 
@@ -25,6 +25,26 @@ pub struct Text {
     /// The character index each line starts at; the first is always 0.
     starts: Vec<usize>,
     chars: usize,
+    /// What changed since [`Text::take_change`] last asked, shared so the layout code can move
+    /// folded lines along before the change is taken.
+    change: Arc<Mutex<Option<Change>>>,
+}
+
+/// The part of a text that changed, in characters: everything before `prefix` and the last
+/// `suffix` characters are as they were. Several edits merge into one span that covers them all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub prefix: usize,
+    pub suffix: usize,
+    pub old_len: usize,
+    pub new_len: usize,
+}
+
+impl Change {
+    /// Where the changed span ended in the text before it.
+    pub fn old_end(&self) -> usize {
+        self.old_len - self.suffix
+    }
 }
 
 impl Default for Text {
@@ -43,7 +63,35 @@ impl Deref for Text {
 impl Text {
     pub fn new(s: String) -> Text {
         let (starts, chars) = line_starts(&s);
-        Text { s, generation: Arc::new(AtomicU64::new(next())), starts, chars }
+        Text { s, generation: Arc::new(AtomicU64::new(next())), starts, chars, change: Default::default() }
+    }
+
+    /// What changed since this was last asked (None when nothing did).
+    pub fn take_change(&self) -> Option<Change> {
+        self.change.lock().ok()?.take()
+    }
+
+    /// What has changed and not been taken yet, as it is when read.
+    pub fn change_handle(&self) -> Arc<Mutex<Option<Change>>> {
+        self.change.clone()
+    }
+
+    /// Note that `removed` characters at `at` became `inserted` ones (`len` is the count before).
+    fn note(&self, at: usize, removed: usize, inserted: usize, len: usize) {
+        let Ok(mut c) = self.change.lock() else { return };
+        let (prefix, suffix) = (at, len - at - removed);
+        *c = Some(match *c {
+            Some(old) => Change { prefix: old.prefix.min(prefix), suffix: old.suffix.min(suffix), old_len: old.old_len, new_len: len - removed + inserted },
+            None => Change { prefix, suffix, old_len: len, new_len: len - removed + inserted },
+        });
+    }
+
+    /// Note the change from `old` to the text as it is now.
+    fn note_from(&self, old: &str, old_chars: usize) {
+        let (at, removed, inserted) = diff(old, &self.s);
+        if removed + inserted > 0 {
+            self.note(at, removed, inserted, old_chars);
+        }
     }
 
     /// The edit number: different after every change.
@@ -57,21 +105,30 @@ impl Text {
     }
 
     pub fn set(&mut self, s: String) {
-        (self.starts, self.chars) = line_starts(&s);
-        self.s = s;
+        let old = std::mem::replace(&mut self.s, s);
+        let old_chars = self.chars;
+        (self.starts, self.chars) = line_starts(&self.s);
+        self.note_from(&old, old_chars);
         self.bump();
     }
 
     /// Change the text in place (the line starts are counted again afterwards).
     pub fn edit<R>(&mut self, f: impl FnOnce(&mut String) -> R) -> R {
+        let (old, old_chars) = (self.s.clone(), self.chars);
         let r = f(&mut self.s);
         (self.starts, self.chars) = line_starts(&self.s);
+        self.note_from(&old, old_chars);
         self.bump();
         r
     }
 
     pub fn replace_range(&mut self, bytes: Range<usize>, with: &str) {
-        self.edit(|s| s.replace_range(bytes, with));
+        let at = self.s[..bytes.start].chars().count();
+        let removed = self.s[bytes.clone()].chars().count();
+        self.note(at, removed, with.chars().count(), self.chars);
+        self.s.replace_range(bytes, with);
+        (self.starts, self.chars) = line_starts(&self.s);
+        self.bump();
     }
 
     fn bump(&mut self) {
@@ -101,6 +158,22 @@ impl Text {
     }
 }
 
+/// Where `old` and `new` differ, in characters: where the difference starts, how many
+/// characters of `old` it covers and how many of `new`.
+fn diff(old: &str, new: &str) -> (usize, usize, usize) {
+    let (a, b) = (old.as_bytes(), new.as_bytes());
+    let mut pre = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    while !old.is_char_boundary(pre) {
+        pre -= 1;
+    }
+    let room = a.len().min(b.len()) - pre;
+    let mut suf = a.iter().rev().zip(b.iter().rev()).take(room).take_while(|(x, y)| x == y).count();
+    while !old.is_char_boundary(a.len() - suf) || !new.is_char_boundary(b.len() - suf) {
+        suf -= 1;
+    }
+    (old[..pre].chars().count(), old[pre..a.len() - suf].chars().count(), new[pre..b.len() - suf].chars().count())
+}
+
 /// Where each line starts, and how many characters there are.
 fn line_starts(s: &str) -> (Vec<usize>, usize) {
     let mut v = vec![0];
@@ -127,7 +200,9 @@ impl TextBuffer for Text {
 
     fn insert_text(&mut self, text: &str, char_index: CharIndex) -> usize {
         let at = char_index.0.min(self.chars);
+        let len = self.chars;
         let n = self.s.insert_text(text, CharIndex(at));
+        self.note(at, 0, n, len);
         let line = self.starts.partition_point(|&s| s <= at);
         let mut tail = self.starts.split_off(line);
         tail.iter_mut().for_each(|s| *s += n);
@@ -140,6 +215,7 @@ impl TextBuffer for Text {
 
     fn delete_char_range(&mut self, char_range: Range<CharIndex>) {
         let (a, b) = (char_range.start.0.min(self.chars), char_range.end.0.min(self.chars));
+        self.note(a, b.saturating_sub(a), 0, self.chars);
         self.s.delete_char_range(char_range);
         let gone = b - a;
         self.starts.retain(|&s| s <= a || s > b);
@@ -204,6 +280,23 @@ mod tests {
         assert_eq!(t.line_start(2), 3);
         assert_eq!(t.line_start(9), 6);
         assert_eq!(t.line_count(), 3);
+    }
+
+    #[test]
+    fn changes_merge_into_one_span() {
+        let mut t = Text::new("abc\ndef\nghi\n".into());
+        assert_eq!(t.take_change(), None);
+        t.insert_text("X", CharIndex(5));
+        t.delete_char_range(CharIndex(9)..CharIndex(10));
+        assert_eq!(t.take_change(), Some(Change { prefix: 5, suffix: 3, old_len: 12, new_len: 12 }));
+        t.replace_range(0..1, "zz");
+        assert_eq!(t.take_change(), Some(Change { prefix: 0, suffix: 11, old_len: 12, new_len: 13 }));
+        t.set("zzbc\ndXef\ngi\n!".into());
+        assert_eq!(t.take_change(), Some(Change { prefix: 10, suffix: 0, old_len: 13, new_len: 14 }));
+        t.set(t.s.clone());
+        assert_eq!(t.take_change(), None);
+        t.edit(|s| s.insert(0, 'é'));
+        assert_eq!(t.take_change(), Some(Change { prefix: 0, suffix: 14, old_len: 14, new_len: 15 }));
     }
 
     #[test]
