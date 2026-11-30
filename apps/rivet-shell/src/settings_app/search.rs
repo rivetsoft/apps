@@ -145,6 +145,17 @@ pub const INDEX: &[Entry] = &[
     e(Page::Notifications, "Notification look", "Notification look", "cards corners radius opacity color background outline border style"),
     e(Page::Notifications, "Volume and brightness pop-up", "Volume and brightness pop-up", "osd on-screen display indicator popup position place top middle bottom size color primary secondary tertiary duration caps num lock"),
     e(Page::Notifications, "Night Light", "Night light", "warmth kelvin temperature blue light gammastep hyprsunset wlsunset"),
+    e(Page::DefaultApps, "Default apps", "Default apps", "applications open with file types associations mimeapps defaults choose"),
+    e(Page::DefaultApps, "Default apps", "Default web browser", "browser internet web links http firefox chrome"),
+    e(Page::DefaultApps, "Default apps", "Default email app", "mail mailto client thunderbird"),
+    e(Page::DefaultApps, "Default apps", "Default file manager", "files folders directory browse"),
+    e(Page::DefaultApps, "Default apps", "Default terminal", "terminal emulator console shell open in terminal xdg-terminal-exec"),
+    e(Page::DefaultApps, "Default apps", "Default text editor", "editor text code plain source"),
+    e(Page::DefaultApps, "Default apps", "Default music and video players", "audio media player video movie songs"),
+    e(Page::DefaultApps, "Default apps", "Default picture viewer", "image photo pictures viewer"),
+    e(Page::DefaultApps, "Default apps", "Default PDF and document reader", "pdf documents reader comics epub"),
+    e(Page::DefaultApps, "Default apps", "Default archive manager", "zip tar archives compress extract"),
+    e(Page::DefaultApps, "Default apps", "Default calendar", "ics calendar events webcal"),
     e(Page::Clipboard, "Clipboard history", "Clipboard history", "copy paste copies clipboard manager history pin remember keep restart save passwords"),
     e(Page::Notifications, "Keys", "Keyboard shortcuts", "keys bind hotkeys commands msg launcher"),
     // About
@@ -354,6 +365,8 @@ mod tests {
         assert_eq!(first("dock size"), Some("Dock icon size"));
         assert_eq!(first("24 hour"), Some("Clock format"));
         assert_eq!(first("autohide"), Some("Hide the dock"));
+        assert_eq!(first("default terminal"), Some("Default terminal"));
+        assert_eq!(first("default browser"), Some("Default web browser"));
         assert!(find("battery").iter().any(|e| e.item == Some("battery")));
         assert!(find("zzz").is_empty());
         assert!(find("  ").is_empty());
@@ -362,7 +375,7 @@ mod tests {
     #[test]
     fn sections_exist() {
         // Every card an entry points to is one a page draws (checked against the source).
-        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs")].concat();
+        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("default_apps.rs")].concat();
         for en in INDEX.iter().filter(|e| !e.section.is_empty()) {
             assert!(src.contains(&format!("section(ui, \"{}\"", en.section)), "no card titled {}", en.section);
         }

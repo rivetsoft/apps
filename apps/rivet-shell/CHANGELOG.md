@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Default Apps**: a new page under System in Settings picks the app for each task: web
+  browser, email, files, terminal, text editor, music, video, pictures, documents, archives and
+  calendar. Each list shows the installed apps that can do it, and the choice holds for every app
+  on the desktop. The terminal chosen is the one Rivet Files' Open in Terminal and apps that run
+  in a terminal open.
 - **Modern or Retro**: Settings → Appearance → Style picks the desktop's style for the shell and
   every Rivet app. Retro gives panels, the dock, the launcher, quick settings and widgets ink
   outlines and hard shadows, and puts the names of Settings' sections on tags. Running apps change

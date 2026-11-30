@@ -1761,7 +1761,7 @@ mod tests {
     }
 
     fn app(id: &str, name: &str) -> DesktopApp {
-        DesktopApp { id: id.into(), name: name.into(), exec: String::new(), icon: String::new(), mimes: Vec::new(), terminal: false }
+        DesktopApp { id: id.into(), name: name.into(), exec: String::new(), icon: String::new(), mimes: Vec::new(), categories: Vec::new(), terminal: false }
     }
 
     #[test]
