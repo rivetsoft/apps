@@ -1,12 +1,14 @@
-//! The toolbar Rivet Files and Rivet Vice share: flat icon buttons with tooltips, the raised
-//! location bar with its folder buttons, and the menu button drawn as three bars. Each app
-//! keeps its own actions; these are only how they look and what a screen reader hears.
+//! The toolbar Rivet Files, Rivet Vice and Rivet Mail share: flat icon buttons with tooltips,
+//! the raised location bar with its folder buttons, the menu button drawn as three bars, and the
+//! editor that arranges a toolbar. Each app keeps its own actions; these are only how they look
+//! and what a screen reader hears.
 
 use eframe::egui::{self, Color32, Stroke, StrokeKind, Vec2};
 
 use crate::a11y::Access;
 use crate::palette::mix;
 use crate::theme::{r_md, r_sm, selected_tile};
+use crate::widgets::{arrow_button, trash_button};
 
 /// Left and right padding of a toolbar; a status bar under it uses the same so the two line up.
 pub const SIDE_PAD: i8 = 12;
@@ -95,4 +97,83 @@ pub fn menu_button<R>(ui: &mut egui::Ui, tip: &str, menu: impl FnOnce(&mut egui:
         ui.painter().line_segment([c + Vec2::new(-6.5, dy), c + Vec2::new(6.5, dy)], Stroke::new(1.8, fg));
     }
     r.0.tip(tip)
+}
+
+/// Something an app lets people place on its toolbar.
+pub trait Item: Copy + PartialEq {
+    /// Its name in the toolbar editor.
+    fn label(self) -> &'static str;
+    /// The item the toolbar is built around (Rivet Files' location bar, Rivet Mail's search
+    /// field): its row is tinted and its name bold in the editor.
+    fn anchor(self) -> bool;
+    /// Can be moved but not removed.
+    fn fixed(self) -> bool;
+    /// Can be on the toolbar more than once (a gap).
+    fn repeats(self) -> bool;
+}
+
+/// The toolbar editor Rivet Files has in Preferences: a row per item with its icon, name, move
+/// up and down and remove, then a choice of the items not on the toolbar and a reset. `icon`
+/// draws an item's icon in the 18-point square it is given. Returns whether `layout` changed.
+pub fn editor<T: Item>(ui: &mut egui::Ui, layout: &mut Vec<T>, all: &[T], default: &[T], mut icon: impl FnMut(&egui::Ui, egui::Rect, T)) -> bool {
+    let mut changed = false;
+    ui.add_space(2.0);
+    let mut op: Option<(usize, i32)> = None; // (index, -1 up / +1 down / 0 remove)
+    let n = layout.len();
+    for (i, item) in layout.clone().into_iter().enumerate() {
+        let anchor = item.anchor();
+        let row_fill = if anchor { ui.visuals().selection.bg_fill.gamma_multiply(0.18) } else { Color32::TRANSPARENT };
+        egui::Frame::NONE.fill(row_fill).corner_radius(r_sm()).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.set_width(ui.available_width());
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::hover());
+                icon(ui, r, item);
+                let label = if anchor { egui::RichText::new(item.label()).strong() } else { egui::RichText::new(item.label()) };
+                ui.label(label);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    // A fixed-width slot keeps the arrows lined up in every row.
+                    ui.allocate_ui_with_layout(Vec2::new(28.0, 22.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.set_min_width(28.0);
+                        if !item.fixed() && trash_button(ui).on_hover_text("Remove from the toolbar").clicked() {
+                            op = Some((i, 0));
+                        }
+                    });
+                    if arrow_button(ui, false, i + 1 < n).on_hover_text("Move down").clicked() {
+                        op = Some((i, 1));
+                    }
+                    if arrow_button(ui, true, i > 0).on_hover_text("Move up").clicked() {
+                        op = Some((i, -1));
+                    }
+                });
+            });
+        });
+    }
+    if let Some((i, d)) = op {
+        match d {
+            0 => {
+                layout.remove(i);
+            }
+            -1 => layout.swap(i, i - 1),
+            _ => layout.swap(i, i + 1),
+        }
+        changed = true;
+    }
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let missing: Vec<T> = all.iter().copied().filter(|t| t.repeats() || (!t.fixed() && !layout.contains(t))).collect();
+        egui::ComboBox::from_id_salt("toolbar-add").selected_text("Add a button…").width(200.0).show_ui(ui, |ui| {
+            for t in missing {
+                if ui.selectable_label(false, t.label()).clicked() {
+                    layout.push(t);
+                    changed = true;
+                }
+            }
+        });
+        if ui.button("Reset to default").clicked() {
+            *layout = default.to_vec();
+            changed = true;
+        }
+    });
+    changed
 }

@@ -466,6 +466,25 @@ impl ToolItem {
     }
 }
 
+impl rivet_look::toolbar::Item for ToolItem {
+    fn label(self) -> &'static str {
+        ToolItem::label(self)
+    }
+
+    fn anchor(self) -> bool {
+        self == ToolItem::PathBar
+    }
+
+    /// The location bar and the menu button can be moved but not removed.
+    fn fixed(self) -> bool {
+        matches!(self, ToolItem::PathBar | ToolItem::Menu)
+    }
+
+    fn repeats(self) -> bool {
+        self == ToolItem::Separator
+    }
+}
+
 pub fn parse_toolbar(v: &str) -> Vec<ToolItem> {
     let mut out: Vec<ToolItem> = Vec::new();
     for t in v.split(',').filter_map(|x| ToolItem::from_id(x.trim())) {
