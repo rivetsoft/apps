@@ -5,6 +5,8 @@
 - **Signing in to Hyprland on Arch**: a session whose program isn't installed, such as
   Hyprland's uwsm session without uwsm, is skipped, so the login screen starts the session you
   were using instead of one that can't start.
+- **Tidier system widget when made taller**: Processor, Memory and Battery stay together at the
+  top of the widget instead of spreading out, and any room left over is empty at the bottom.
 - **Pin apps to the dock from the launcher**: right-click an app in the launcher, or press the
   menu key or Shift+F10 on the selected one, for Pin to Dock (or Unpin from Dock). The dock
   changes at once. Add to Favorites moved into the same menu.

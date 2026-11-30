@@ -80,11 +80,11 @@ impl EventListener for Listener {
         let _ = self.tx.send(event);
         // A window gets no frames while it's covered or on another workspace, so the end is
         // passed on here as well as through `poll`.
-        if ended {
-            self.ended.store(true, Ordering::SeqCst);
-            if let Some(hook) = &*self.on_exit.lock().unwrap_or_else(|e| e.into_inner()) {
-                hook();
-            }
+        // ChildExit and Exit both arrive for one program. The hook runs on the first, so a
+        // window that isn't drawing doesn't take the pane out twice, or mistake two events
+        // for two panes.
+        if ended && !self.ended.swap(true, Ordering::SeqCst) && let Some(hook) = &*self.on_exit.lock().unwrap_or_else(|e| e.into_inner()) {
+            hook();
         }
         if let Some(c) = &self.ctx {
             let vp = *self.viewport.lock().unwrap_or_else(|e| e.into_inner());

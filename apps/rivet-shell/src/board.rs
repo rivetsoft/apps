@@ -139,8 +139,9 @@ fn system(p: &egui::Painter, r: Rect, m: &Model, kit: &Kit, v: &egui::Visuals) {
     let p = p.with_clip_rect(r.intersect(p.clip_rect()));
     let pad = 16.0;
     let first = pad + 8.0;
-    // The rows spread over a taller card.
-    let step = ((r.height() - first - pad - if st.battery.is_some() { 15.0 } else { 8.0 }) / 2.0).max(36.0);
+    // The rows stack from the top: a little more room between them in a taller card, never
+    // spread over it, so any height left over is empty at the foot.
+    let step = ((r.height() - first - pad - if st.battery.is_some() { 15.0 } else { 8.0 }) / 2.0).clamp(36.0, 42.0);
     let (txt, weak) = (v.text_color(), v.weak_text_color());
     let (bar2, bar3) = (kit.tone(m.s, crate::style::Slot::Bar2), kit.tone(m.s, crate::style::Slot::Bar3));
     let row = |label: &str, value: String, frac: f32, yy: f32, accent: Color32| {
