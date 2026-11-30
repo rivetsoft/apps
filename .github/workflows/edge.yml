@@ -46,6 +46,10 @@ jobs:
           else
             list=$(./utilities/rivet-dev edge-changed)
           fi
+          # Held apps never get edge builds, unless their line in apps.sh has EDGE_WHILE_HELD=1.
+          for a in $list; do
+            (app_select "$a" && edge_ok) || { echo "::error::$a is held back (HOLD=1 in utilities/lib/apps.sh) and has no EDGE_WHILE_HELD=1, so it gets no edge build"; exit 1; }
+          done
           echo "Edge builds for: ${list:-nothing}"
           echo "apps=$(printf '%s\n' $list | python3 -c 'import json, sys; print(json.dumps(sys.stdin.read().split()))')" >> "$GITHUB_OUTPUT"
 
