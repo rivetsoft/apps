@@ -163,6 +163,9 @@ pub struct SettingsApp {
     conn: connect::State,
     sound: sound::State,
     defaults: default_apps::State,
+    /// The name of the program screenshots are edited in (None: none is installed), and when
+    /// it was last looked for: once every two seconds, so one installed meanwhile shows up.
+    editor: (Option<String>, Option<f64>),
     user: user_page::State,
     vpn: vpn_page::State,
     apps: Vec<DesktopApp>,
@@ -373,6 +376,7 @@ impl SettingsApp {
             conn: connect::State::new(shot_mode),
             sound: sound::State::new(shot_mode),
             defaults: Default::default(),
+            editor: (None, None),
             user: Default::default(),
             vpn: vpn_page::State::new(shot_mode),
             apps,
@@ -999,6 +1003,38 @@ impl SettingsApp {
         });
     }
 
+    /// What happens to a screenshot's notification: shown with Edit Image, or the picture opened
+    /// in the editor at once. Screenshots draw as if Rivet Snip is installed.
+    fn screenshots_section(&mut self, ui: &mut egui::Ui) {
+        let now = ui.input(|i| i.time);
+        if self.editor.1.is_none_or(|t| now - t > 2.0) {
+            self.editor = (if self.shot.is_some() { Some("Rivet Snip".into()) } else { rivet_xdg::edit::find(&self.apps, &self.s.picture_editor).map(|e| e.name) }, Some(now));
+        }
+        let editor = self.editor.0.clone();
+        let on = self.s.notifications;
+        let s = &mut self.s;
+        section(ui, "Screenshots", &mut |ui| {
+            use crate::config::AfterShot;
+            let name = editor.as_deref().unwrap_or("Rivet Snip");
+            let open = format!("Open in {name}");
+            ui.add_enabled_ui(on && editor.is_some(), |ui| {
+                grid(ui, "shell-shots", &mut |ui| {
+                    ui.label("After a screenshot");
+                    panel_editor::segmented(ui, &mut s.after_shot, &[(AfterShot::Notify, "Show a Notification"), (AfterShot::Edit, open.as_str())]);
+                    ui.end_row();
+                });
+            });
+            ui.add_space(6.0);
+            let says = match (on, &editor, s.after_shot) {
+                (false, ..) => "This works while the shell shows apps' notifications.".to_string(),
+                (_, None, _) => "Install Rivet Snip to edit screenshots.".to_string(),
+                (_, Some(_), AfterShot::Notify) => format!("Edit Image on the notification opens the picture in {name}."),
+                (_, Some(_), AfterShot::Edit) => "The notification goes to the history in quick settings.".to_string(),
+            };
+            hint(ui, &says);
+        });
+    }
+
     fn notifications_page(&mut self, ui: &mut egui::Ui) {
         section(ui, "Notifications", &mut |ui| {
             controls::master(ui, &mut self.s.notifications, "Show apps' notifications");
@@ -1036,6 +1072,7 @@ impl SettingsApp {
                 hint(ui, "Apps that ask for their own time keep it, and urgent ones stay until you close them.");
             });
         });
+        self.screenshots_section(ui);
         self.note_look_section(ui);
         section(ui, "Volume and brightness pop-up", &mut |ui| {
             controls::master(ui, &mut self.s.osd, "Show volume and brightness as they change");

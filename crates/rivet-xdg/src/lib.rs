@@ -1,10 +1,11 @@
 //! Desktop plumbing shared by the Rivet apps, with no user interface: the XDG folders,
 //! bookmarks and drives (`places`), file types from shared-mime-info (`mime`), and default
 //! applications, Open With and terminals (`launch`), and the default app for each role, such as
-//! the web browser or the terminal (`defaults`).
+//! the web browser or the terminal (`defaults`), and the program that marks pictures up (`edit`).
 
 pub mod crash;
 pub mod defaults;
+pub mod edit;
 pub mod keyring;
 pub mod launch;
 pub mod mime;
