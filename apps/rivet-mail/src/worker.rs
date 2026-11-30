@@ -61,6 +61,8 @@ pub enum Reply {
         query: String,
         hits: Vec<(usize, u32)>,
     },
+    /// An account's mail as kept here, read again after another program synced it.
+    Reloaded { id: String, cache: Cache },
     /// An account's mail as kept here, read at the start.
     Loaded {
         id: String,
@@ -205,6 +207,13 @@ impl Worker {
         });
     }
 
+    pub fn reload(&self, id: String) {
+        self.spawn(move |say| {
+            let cache = Cache::open(&id);
+            say(Reply::Reloaded { id, cache });
+        });
+    }
+
     pub fn push(&self, acct: Account) {
         self.spawn(move |say| {
             let cache = Cache::open(&acct.id);
@@ -242,7 +251,7 @@ pub fn read(raw: &[u8]) -> Opened {
 }
 
 /// A notification for new mail.
-fn announce(acct: &Account, new: &[Summary]) {
+pub fn announce(acct: &Account, new: &[Summary]) {
     let (summary, body) = match new {
         [one] => (one.from.first().map(|a| a.shown().to_string()).unwrap_or_else(|| "New mail".into()), one.subject.clone()),
         many => (format!("{} new messages", many.len()), many.iter().take(3).map(|m| format!("{}: {}", m.from.first().map(|a| a.shown()).unwrap_or(""), m.subject)).collect::<Vec<_>>().join("\n")),

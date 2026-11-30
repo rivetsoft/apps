@@ -175,21 +175,36 @@ sign-in). Screenshots of the window use sample mail (`apps/rivet-mail/README.md`
 - Attachments are attached and saved through the Open and Save window (Rivet Files' portal when
   it's there), and opened with the default app for their type.
 - New mail is a freedesktop notification.
+- **Rivet Shell's Mail plugin** (`apps/rivet-shell/data/plugins/mail`, run as
+  `rivet-mail shell-plugin`, `apps/rivet-mail/src/shell.rs`) reads the kept mail every 15
+  seconds. The panel item shows the inboxes' unread count, and its menu lists the newest unread
+  messages by sender and subject, plus Write a Message and Open Rivet Mail. In the launcher,
+  Write a Message shows in an ordinary search that matches it; under `@mail` come Search Mail and the inboxes'
+  newest 300 messages, labelled by subject with the sender after, so the launcher's matching
+  covers both. Choosing a message runs `rivet-mail --open ACCOUNT FOLDER UID`, which opens a
+  window on its conversation; Search Mail runs `rivet-mail --search WORDS`.
+- The plugin also brings new mail down as often as the window would (every 10 minutes by
+  default) and notifies, so the count is right with the window closed. One sync of an account
+  runs at a time across programs: a sync holds the file `syncing` in the account's cache folder,
+  with its process id, and a second one is told the account is busy (a file left by a process
+  that's gone is taken over). The window, told so, reads what the other brought down and looks
+  again half a minute later.
 
 ## Ships now, and later
 
 Now: Google, Microsoft and password accounts with servers found from the address; folders;
 conversations; reading HTML and plain text with pictures held back and trackers dropped; writing,
 replying, replying to all and forwarding, with attachments; archive, delete, star, read and
-unread, offline included; search of the kept mail; notifications; IDLE; `mailto:` links.
+unread, offline included; search of the kept mail; notifications; IDLE; `mailto:` links; Rivet
+Shell's Mail plugin.
 
 Later, roughly in order:
 
-1. Rivet Shell plugin: the unread count on the panel, and `@mail` in the launcher to search and
-   write.
-2. Drafts saved as you write, to the server's Drafts.
-3. Moving to any folder by dragging, and folder management.
-4. Address completion from the addresses in the kept mail.
-5. A unified inbox.
-6. Showing calendar invitations as events with Accept and Decline, through Rivet Calendar.
-7. PGP, JMAP and Exchange (EWS) accounts.
+1. Drafts saved as you write, to the server's Drafts.
+2. Moving to any folder by dragging, and folder management.
+3. Address completion from the addresses in the kept mail.
+4. A unified inbox.
+5. Showing calendar invitations as events with Accept and Decline, through Rivet Calendar.
+6. PGP, JMAP and Exchange (EWS) accounts.
+7. One window: `--open` and `--search` from the plugin open a new window even when one is
+   open, as Rivet FTP's plugin does.

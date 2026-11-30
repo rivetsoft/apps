@@ -270,3 +270,8 @@ to it.
 `data/plugins/edit` (Edit) is Rivet Edit's (`exec=rivet-edit shell-plugin`,
 `apps/rivet-edit/src/shell.rs`): the five folders opened most recently in the item's menu and
 in the launcher (`@edit`), each opening in a new Rivet Edit window.
+
+`data/plugins/mail` (Mail) is Rivet Mail's (`exec=rivet-mail shell-plugin`,
+`apps/rivet-mail/src/shell.rs`): the inboxes' unread count as the item's text, the newest unread
+messages in its menu, and in the launcher Write a Message and, under `@mail` with `scoped`
+entries, every recent message by subject and sender, each opening its conversation in Rivet Mail.

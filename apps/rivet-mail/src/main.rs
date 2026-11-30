@@ -4,6 +4,7 @@
 mod app;
 mod sample;
 mod settings;
+mod shell;
 mod worker;
 
 use std::path::PathBuf;
@@ -14,8 +15,12 @@ const HELP: &str = "Rivet Mail: mail from IMAP and SMTP accounts, read as conver
 Usage:
   rivet-mail                       Open the window
   rivet-mail mailto:ADDRESS        Open the window to write to that address
+  rivet-mail --search WORDS        Open the window searching the mail for these words
+  rivet-mail --open ACCOUNT FOLDER UID
+                                   Open the window on the conversation of that message
   rivet-mail account [list]        The accounts
   rivet-mail sync                  Bring every account's new mail down now
+  rivet-mail shell-plugin          Run as Rivet Shell's Mail plugin (the shell starts this)
   rivet-mail --install-desktop-entry
                                    Add Rivet Mail to the app launcher, and make it the
                                    app for email links (for this user)
@@ -59,6 +64,8 @@ fn main() -> ExitCode {
             println!("{HELP}");
             return ExitCode::SUCCESS;
         }
+        // --sample: what it says for the sample mail, once (for checks).
+        Some("shell-plugin") => return shell::run(args.get(1).is_some_and(|a| a == "--sample")),
         Some("-V" | "--version" | "version") => {
             println!("rivet-mail {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
@@ -106,7 +113,11 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
-    let mailto = args.into_iter().find(|a| a.starts_with("mailto:"));
+    let start = match args.first().map(String::as_str) {
+        Some("--open") if args.len() >= 4 => args[3].parse().ok().map(|uid| app::Start::Open(args[1].clone(), args[2].clone(), uid)),
+        Some("--search") => Some(app::Start::Search(args[1..].join(" "))),
+        _ => args.into_iter().find(|a| a.starts_with("mailto:")).map(app::Start::Write),
+    };
     if screenshot.is_some() {
         rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         // RIVET_SHOT_SIZE=WxH for documentation pictures (1200x760 by default).
@@ -116,7 +127,7 @@ fn main() -> ExitCode {
         });
         // RIVET_MAIL_SCENE=main (the default) | compose | newsletter | attachment | search | setup |
         // setup-password | setup-google | empty.
-        rivet_kit::headless::run(size.unwrap_or([1200.0, 760.0]), move |cc| Box::new(app::MailApp::new(cc, mailto, screenshot)));
+        rivet_kit::headless::run(size.unwrap_or([1200.0, 760.0]), move |cc| Box::new(app::MailApp::new(cc, start, screenshot)));
         return ExitCode::SUCCESS;
     }
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Mail").with_app_id("rivet-mail").with_inner_size([1200.0, 780.0]).with_min_inner_size([760.0, 480.0]);
@@ -125,7 +136,7 @@ fn main() -> ExitCode {
         viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    match eframe::run_native("Rivet Mail", options, Box::new(move |cc| Ok(Box::new(app::MailApp::new(cc, mailto, None))))) {
+    match eframe::run_native("Rivet Mail", options, Box::new(move |cc| Ok(Box::new(app::MailApp::new(cc, start, None))))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-mail: couldn't open the window: {e}");
