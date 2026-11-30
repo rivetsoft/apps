@@ -86,10 +86,17 @@ jobs:
           . utilities/lib/apps.sh
           case " $ALL_APPS " in *" ${{ matrix.app }} "*) ;; *) echo "::error::${{ matrix.app }} isn't in ALL_APPS"; exit 1 ;; esac
 
+      # Rivet's Google client for Calendar and Mail, only on this repository's own pushes and runs by
+      # hand: pull requests build without it.
       - name: Build the AppImage (portable binary, bundled keyboard libraries, glibc check)
+        env:
+          RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
+          RIVET_GOOGLE_CLIENT_SECRET: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_SECRET || '' }}
         run: ./utilities/rivet-dev appimage ${{ matrix.app }}
 
       - name: Smoke-test on this glibc
+        env:
+          RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
         run: |
           set -eu
           . utilities/lib/apps.sh
@@ -97,6 +104,8 @@ jobs:
           bin=$(RIVET_PKG=$PKG RIVET_BIN=$BIN ./utilities/rivet-dev portable-bin)
           ./utilities/rivet-dev check-glibc --max 2.35 "$bin"
           "$bin" --version | grep -q "$(app_version)"
+          # Calendar and Mail sign in to Google with Rivet's client, built in from the repository's secrets.
+          case ${{ matrix.app }} in calendar|mail) [ -z "$RIVET_GOOGLE_CLIENT_ID" ] || grep -qaF "$RIVET_GOOGLE_CLIENT_ID" "$bin" || { echo "::error::the build has no Google client ID"; exit 1; } ;; esac
           image=$(echo dist/*-"$(app_version)"-x86_64.AppImage)
           # No FUSE on the runner: unpack the payload and run it.
           APPIMAGE_EXTRACT_AND_RUN=1 "$image" --version | grep -q "$(app_version)"
