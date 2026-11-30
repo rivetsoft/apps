@@ -622,8 +622,22 @@ pub fn remove_account(root: &Path, id: &str) -> Result<(), String> {
     save_accounts(&list).map_err(|e| e.to_string())
 }
 
+/// One calendar that couldn't be synced, with the account it belongs to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SyncFailure {
+    pub account: String,
+    pub calendar: String,
+    pub error: String,
+}
+
+impl std::fmt::Display for SyncFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.calendar, self.error)
+    }
+}
+
 /// Sync every calendar on a server. Gives what changed in all, and why any couldn't be synced.
-pub fn sync_all(root: &Path) -> (Synced, Vec<String>) {
+pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
     let mut total = Synced::default();
     let mut problems = Vec::new();
     for d in std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).filter(|d| link(d).is_some()) {
@@ -635,11 +649,34 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<String>) {
             }
             Err(e) => {
                 let name = std::fs::read_to_string(d.join("displayname")).unwrap_or_default();
-                problems.push(format!("{}: {e}", name.trim()));
+                let account = link(&d).map(|l| l.account).unwrap_or_default();
+                problems.push(SyncFailure { account, calendar: name.trim().to_string(), error: e });
             }
         }
     }
     (total, problems)
+}
+
+/// Sign in to an account again in the browser, and keep the new token in place of the old one.
+/// The calendars stay. `cancel` stops the wait for the browser.
+pub fn sign_in_again(id: &str, cancel: &std::sync::atomic::AtomicBool) -> Result<(), String> {
+    let acct = accounts().into_iter().find(|a| a.id == id).ok_or("That account is gone: add it again.")?;
+    let p = acct.provider.ok_or("This account signs in with a password, not in the browser.")?;
+    let client = client_of(&acct, p)?;
+    // Drop a token the server already turned down before the new one is kept.
+    crate::oauth::forget(&acct.id);
+    if let Some(s) = shared_sign_in(&acct, &signins::list()) {
+        signins::forget(&s, Service::Calendar);
+    }
+    let tokens = crate::oauth::sign_in(p, &client, Service::Calendar, cancel)?;
+    let own = !acct.client.is_empty();
+    if acct.user.is_empty() {
+        rivet_xdg::keyring::store(&format!("Rivet Calendar sign-in for {}", acct.name), &token_attrs(&acct.id), &tokens.refresh)?;
+        crate::oauth::remember(&acct.id, &tokens);
+    } else {
+        signins::keep(p, &acct.user, &client, own, Service::Calendar, &tokens)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
