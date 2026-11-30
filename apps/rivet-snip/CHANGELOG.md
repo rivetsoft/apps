@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The toolbar fits a narrow window**: when the tools and Undo, Redo, Copy, Save and More
+  don't fit on one row, the buttons move to a second row instead of being drawn over the
+  tools. In a narrower window the tools wrap too. The picture's size at the bottom is left out
+  when it would run into the line thicknesses.
 - **The file picker works**: Open and Save As open the desktop's own file picker, which
   didn't open before. With no file picker on the desktop, Snip shows one of its own.
 - **Modern or Retro**: Snip follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's

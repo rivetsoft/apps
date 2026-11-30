@@ -142,6 +142,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::User, "Weather", "Weather place and units", "city town location celsius fahrenheit forecast"),
     // Notifications
     e(Page::Notifications, "Notifications", "Notifications", "popups toasts cards history mako dunst corner position place width timeout duration seconds how many"),
+    e(Page::Notifications, "Screenshots", "Screenshots", "screenshot capture edit image mark up annotate crop snip satty swappy after"),
     e(Page::Notifications, "Notification look", "Notification look", "cards corners radius opacity color background outline border style"),
     e(Page::Notifications, "Volume and brightness pop-up", "Volume and brightness pop-up", "osd on-screen display indicator popup position place top middle bottom size color primary secondary tertiary duration caps num lock"),
     e(Page::Notifications, "Night Light", "Night light", "warmth kelvin temperature blue light gammastep hyprsunset wlsunset"),

@@ -220,6 +220,8 @@ pub struct Extra {
     /// The clipboard history, newest first (None: off, or the compositor doesn't share the
     /// clipboard).
     pub clip: Option<Vec<crate::clip::Clip>>,
+    /// A program that marks pictures up is installed, so copied pictures have Edit Image.
+    pub can_edit: bool,
 }
 
 /// Files being dragged over the dock: where the pointer is on it, and the files' types once
@@ -380,6 +382,8 @@ pub enum Act {
     MediaSeek(u32),
     /// Put a copy back on the clipboard, pin it, remove it…
     Clip(crate::clip::Job),
+    /// Open a copied picture in the program that marks pictures up.
+    ClipEdit(u64),
 }
 
 /// What's asked of a sub panel.
@@ -1242,7 +1246,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     let beside = edge.vertical();
     let (edge_in, inset) = if beside { (inset, top_room + bottom_room + MARGIN) } else { (0.0, inset) };
     // Esc while a Wi-Fi password is being typed only stops that.
-    let esc = ui.input(|i| i.key_pressed(Key::Escape)) && !matches!(pop.kind, PopupKind::Network { ask: Some(_) });
+    // Esc with an app's menu open in the launcher only closes the menu.
+    let esc = ui.input(|i| i.key_pressed(Key::Escape)) && !matches!(pop.kind, PopupKind::Network { ask: Some(_) }) && !(matches!(pop.kind, PopupKind::Launcher { .. }) && egui::Popup::is_id_open(ui.ctx(), crate::launcher::menu_id()));
     let size = match &pop.kind {
         PopupKind::Launcher { .. } => {
             let size = crate::launcher::size(m.s, full);

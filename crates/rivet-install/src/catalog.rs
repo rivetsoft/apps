@@ -163,6 +163,7 @@ pub fn known() -> Vec<Entry> {
         ),
         Entry {
             held: true,
+            edge_while_held: true,
             ..entry(
                 "cinema",
                 "Rivet Cinema",
@@ -186,6 +187,7 @@ pub fn known() -> Vec<Entry> {
         ),
         Entry {
             held: true,
+            edge_while_held: true,
             ..entry(
                 "longshot",
                 "Rivet Long Shot",
@@ -199,6 +201,7 @@ pub fn known() -> Vec<Entry> {
         },
         Entry {
             held: true,
+            edge_while_held: true,
             ..entry(
                 "reader",
                 "Rivet Reader",
