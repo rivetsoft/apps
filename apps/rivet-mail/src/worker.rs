@@ -148,8 +148,9 @@ impl Worker {
         });
     }
 
-    /// Sign in at Google or Microsoft in the browser, then add the account it signed in to.
-    pub fn add_with_sign_in(&self, name: String, provider: Provider, own: Option<Client>, cancel: Arc<AtomicBool>) {
+    /// Sign in at Google or Microsoft in the browser, then add the account it signed in to. When
+    /// it renews an account's sign-in (again), that account's address must be the one signed in to.
+    pub fn add_with_sign_in(&self, name: String, provider: Provider, own: Option<Client>, cancel: Arc<AtomicBool>, again: Option<Account>) {
         self.spawn(move |say| {
             let result = (|| {
                 let client = match &own {
@@ -164,9 +165,17 @@ impl Worker {
                     Provider::Google => autoconfig::known("x@gmail.com").unwrap_or_else(|| unreachable!()),
                     Provider::Microsoft => autoconfig::known("x@outlook.com").unwrap_or_else(|| unreachable!()),
                 });
+                if let Some(old) = &again
+                    && !old.email.eq_ignore_ascii_case(&tokens.email)
+                {
+                    return Err(format!("You signed in as {}. Sign in as {} to renew this account.", tokens.email, old.email));
+                }
                 signins::keep(provider, &tokens.email, &client, own.is_some(), Service::Mail, &tokens)?;
                 let acct = Account { email: tokens.email.clone(), name, auth: Auth::SignIn(provider), imap: found.imap, smtp: found.smtp, client: if own.is_some() { client.id.clone() } else { String::new() }, ..Default::default() };
-                account::add(acct, None)
+                match again {
+                    Some(old) => account::add(Account { auth: Auth::SignIn(provider), client: acct.client, ..old }, None),
+                    None => account::add(acct, None),
+                }
             })();
             say(Reply::Added(result));
         });

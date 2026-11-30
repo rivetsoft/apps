@@ -141,6 +141,7 @@ fn check(busy: Arc<AtomicBool>) {
             let mut cache = Cache::open(&a.id);
             if let Ok(report) = sync::sync(&a, &mut cache, s.first_sync, &|_| {})
                 && s.notify
+                && !s.quiet.contains(&a.id)
                 && !report.new_mail.is_empty()
             {
                 crate::worker::announce(&a, &report.new_mail);
