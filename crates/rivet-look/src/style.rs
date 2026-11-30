@@ -13,7 +13,10 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-use eframe::egui::{self, Color32, ecolor::Hsva};
+use eframe::egui::{
+    self, Color32,
+    ecolor::{self, Hsva},
+};
 use rivet_xdg::places;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -173,6 +176,31 @@ impl Drawn {
     pub fn nth(&self, i: usize) -> Color32 {
         [self.accent, self.secondary, self.tertiary][i % 3]
     }
+
+    /// The colors in turn, clear enough to fill a sticker. A theme's secondary is often a grayed
+    /// accent (matugen's is) and its tertiary may sit near another's hue, so a muted one takes
+    /// more color and one too close to another turns away from it.
+    pub fn bold(&self, i: usize) -> Color32 {
+        let near = |a: f32, b: f32| {
+            let d = (a - b).abs();
+            d.min(1.0 - d) < 1.0 / 12.0
+        };
+        // Hue, saturation and value of the color as it shows (not in linear light).
+        let hsv = |c: Color32| ecolor::hsv_from_rgb([c.r(), c.g(), c.b()].map(|x| x as f32 / 255.0));
+        // At least this much color (saturation times value), so no fill reads as gray, and not
+        // so dark that the color is lost in it.
+        let vivid = |c: Color32, h: f32| {
+            let (_, s, v) = hsv(c);
+            let v = v.max(0.55);
+            let [r, g, b] = ecolor::rgb_from_hsv((h, s.max(0.38 / v), v)).map(|x| (x * 255.0).round() as u8);
+            Color32::from_rgb(r, g, b)
+        };
+        let (a, s, t) = (hsv(self.accent), hsv(self.secondary), hsv(self.tertiary));
+        // A gray has no hue of its own to keep.
+        let sh = if near(s.0, a.0) || s.1 < 0.08 { (a.0 + 1.0 / 3.0).fract() } else { s.0 };
+        let th = [t.0, a.0 + 2.0 / 3.0, a.0 + 0.5, a.0 + 1.0 / 6.0].into_iter().map(f32::fract).find(|h| (t.1 >= 0.08 || *h != t.0) && !near(*h, a.0) && !near(*h, sh)).unwrap_or(t.0);
+        [vivid(self.accent, a.0), vivid(self.secondary, sh), vivid(self.tertiary, th)][i % 3]
+    }
 }
 
 fn drawn_id() -> egui::Id {
@@ -218,6 +246,39 @@ mod tests {
         for s in Style::ALL {
             assert_eq!(parse_file(&with_style("x=y\n", s)), s);
         }
+    }
+
+    #[test]
+    fn bold_colors_are_never_gray_and_never_alike() {
+        let hsv = |c: Color32| ecolor::hsv_from_rgb([c.r(), c.g(), c.b()].map(|x| x as f32 / 255.0));
+        let apart = |a: f32, b: f32| {
+            let d = (a - b).abs();
+            d.min(1.0 - d) >= 1.0 / 12.0
+        };
+        let hex = |n: u32| Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8);
+        // Matugen's dark and light schemes from a blue picture, a theme with a gray secondary,
+        // and colors made from the accent.
+        let themes = [
+            Drawn::new(Style::Retro, hex(0xaac7ff), Some(hex(0xbec6dc)), Some(hex(0xddbce0))),
+            Drawn::new(Style::Retro, hex(0x415f91), Some(hex(0x565f71)), Some(hex(0x705575))),
+            Drawn::new(Style::Retro, hex(0xb1d18a), Some(hex(0xbfcbad)), Some(hex(0xa0d0cb))),
+            Drawn::new(Style::Retro, hex(0xe66100), Some(hex(0x808080)), Some(hex(0xe86a10))),
+            Drawn::new(Style::Retro, hex(0x3584e4), None, None),
+        ];
+        for d in themes {
+            let c = [d.bold(0), d.bold(1), d.bold(2)];
+            for x in c {
+                let (_, s, v) = hsv(x);
+                assert!(s * v >= 0.37, "{x:?} of {d:?} is too gray");
+            }
+            let [a, b, t] = c.map(|x| hsv(x).0);
+            assert!(apart(a, b) && apart(a, t) && apart(b, t), "{c:?} of {d:?} are alike");
+            assert_eq!(d.bold(3), d.bold(0));
+        }
+        // A clear color keeps its hue and saturation.
+        let d = Drawn::new(Style::Retro, hex(0x3584e4), Some(hex(0x26a269)), Some(hex(0xc061cb)));
+        let (got, want) = (d.bold(1), hex(0x26a269));
+        assert!((0..3).all(|i| got[i].abs_diff(want[i]) <= 1), "{got:?}");
     }
 
     #[test]

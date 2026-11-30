@@ -193,15 +193,14 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
             let hero = Rect::from_min_size(Pos2::new(left + 4.0, band.top()), Vec2::new(wide - 14.0, 120.0));
             let p = ui.painter();
             // Dots only on the right side, clear of the words and the field.
-            let dots = Halftone { dot: palette::mix(accent, ink::INK, 0.45), spacing: 11.0, from: -0.7, to: 1.0, toward: Vec2::new(1.0, 0.3) };
-            ink::halftone_sticker(p, hero, &Sticker { fill: accent, ink: edge, shadow: shade, radius: r_md() as f32, tilt: 0.0, lift: 6.0, line: 2.0 }, &dots);
-            let on = ink::on(accent);
-            let font = ink::heavy(30.0);
-            let size = ink::measure(p, "Settings", font.clone());
-            ink::text_lifted(p, Pos2::new(hero.left() + 22.0 + size.x / 2.0, hero.top() + 32.0), "Settings", font, on, shade, 2.5, 0.0);
+            let fill = drawn.bold(0);
+            let dots = Halftone { dot: palette::mix(fill, ink::INK, 0.45), spacing: 11.0, from: -0.7, to: 1.0, toward: Vec2::new(1.0, 0.3) };
+            ink::halftone_sticker(p, hero, &Sticker { fill, ink: edge, shadow: shade, radius: r_md() as f32, tilt: 0.0, lift: 6.0, line: 2.0 }, &dots);
+            let on = ink::on(fill);
+            p.text(Pos2::new(hero.left() + 22.0, hero.top() + 32.0), egui::Align2::LEFT_CENTER, "Settings", ink::heavy(30.0), on);
             let tag = ink::mono(12.0);
             let ts = ink::tag_size(p, "Rivet Shell", tag.clone());
-            ink::tag(p, Pos2::new(hero.right() - ts.x / 2.0 - 4.0, hero.top() + 2.0), "Rivet Shell", tag, drawn.secondary, 3.0);
+            ink::tag(p, Pos2::new(hero.right() - ts.x / 2.0 - 4.0, hero.top() + 2.0), "Rivet Shell", tag, drawn.bold(1), 3.0);
             let field = Rect::from_min_size(Pos2::new(hero.left() + 22.0, hero.bottom() - 50.0), Vec2::new((hero.width() - 44.0).min(340.0), 32.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(field), |ui| search::field(ui, query));
             ui.add_space(4.0);
@@ -224,12 +223,12 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
         let mut tiles: Vec<(Page, Rect, egui::Id)> = Vec::new();
         for (gi, (name, pages)) in groups.into_iter().enumerate() {
             // Each group's pages in one of the theme's colors, its name on a tag of the next.
-            let color = drawn.nth(gi);
+            let color = drawn.bold(gi);
             if retro {
                 let (head, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::hover());
                 let font = ink::mono(12.0);
                 let ts = ink::tag_size(ui.painter(), name, font.clone());
-                ink::tag(ui.painter(), Pos2::new(left + 8.0 + ts.x / 2.0, head.bottom() - 16.0), name, font, drawn.nth(gi + 1), [-1.5, 1.0, -1.0, 1.5][gi % 4]);
+                ink::tag(ui.painter(), Pos2::new(left + 8.0 + ts.x / 2.0, head.bottom() - 16.0), name, font, drawn.bold(gi + 1), [-1.5, 1.0, -1.0, 1.5][gi % 4]);
             } else {
                 let (head, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::hover());
                 ui.painter().text(Pos2::new(left + 14.0, head.bottom() - 10.0), egui::Align2::LEFT_CENTER, name.to_uppercase(), fonts::ui_font(10.5), v.weak_text_color().gamma_multiply(0.8));
