@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Keep an app at a version.** `rivetctl pin APP` keeps it at the version it has, and
+  `rivetctl pin APP VERSION` installs that version first, older or newer. `update`, Update All
+  and Rivet Welcome then leave it alone, while `list` shows it in the kept column with the update
+  that's waiting. `rivetctl unpin APP` lets it update again. In the full-screen list, p keeps the
+  selected app or lets it go. `--json` and the MCP server's new `pin_app` tool do the same.
+  Softcore and rivetctl itself can be kept too.
+- `rivetctl install APP@VERSION` installs that exact version, and says how to keep it there.
+- `rivetctl build` keeps the version that was installed until the new build answers with the
+  version its source says, and puts it back when it doesn't start or says another version.
+- Programs from a release go into place as a copy that's renamed over the old one, so rivetctl
+  can update itself while it's running.
+- rivetctl's nightly edge builds keep going out while it's held back from release, so people on
+  the Edge channel can install it from Rivet Welcome or rivetctl.
 - **Softcore, the compositor**, is in the list under Desktop. `rivetctl install softcore`
   installs or updates it and puts it on the login screen, saying why before sudo asks for your
   password. When the password isn't given, it says Softcore won't show at login yet and that

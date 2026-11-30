@@ -13,6 +13,7 @@ use std::process::ExitCode;
 
 use rivet_install::catalog;
 use rivet_install::channel::Channel;
+use rivet_install::releases::Version;
 use serde_json::{Value, json};
 
 use crate::apps::{self, Done, World};
@@ -20,7 +21,7 @@ use crate::apps::{self, Done, World};
 /// The protocol versions this speaks, newest first.
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Tools for the Rivet apps on this computer (a file manager, editor, terminal, notes and more, from github.com/rivetsoft/apps). Use list_apps or app_status to see what is installed and what each channel offers. install_app, update_apps and remove_app change the computer: call them first without confirm to see what they would do, tell the person, and call again with confirm set to true only once they agree. Apps are installed for this user alone, in ~/.local/bin. Softcore, the compositor, also goes on the login screen, which shows the person a password window; if they decline, install_app again tries again.";
+const INSTRUCTIONS: &str = "Tools for the Rivet apps on this computer (a file manager, editor, terminal, notes and more, from github.com/rivetsoft/apps). Use list_apps or app_status to see what is installed and what each channel offers. An app kept at a version (pinned) is never updated until pin_app lets it go. install_app, update_apps, pin_app and remove_app change the computer: call them first without confirm to see what they would do, tell the person, and call again with confirm set to true only once they agree. Apps are installed for this user alone, in ~/.local/bin. Softcore, the compositor, also goes on the login screen, which shows the person a password window; if they decline, install_app again tries again.";
 
 fn tools() -> Value {
     let app = json!({ "type": "string", "description": "The app: files, notes, edit, terminal, ftp, fetch… (list_apps has every id)" });
@@ -63,6 +64,24 @@ fn tools() -> Value {
             "title": "Install updates",
             "description": "Install the updates of one Rivet app, or of every app when app is left out. Needs confirm: true to change anything.",
             "inputSchema": { "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "additionalProperties": false },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+        },
+        {
+            "name": "pin_app",
+            "title": "Keep an app at a version",
+            "description": "Keep a Rivet app at the version it has, or at version (installed first when it isn't the one here), so updates leave it alone; with unpin: true, let it update again. Needs confirm: true to change anything.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "app": app,
+                    "version": { "type": "string", "description": "The version to keep it at, such as 0.6.0; left out, the one installed" },
+                    "unpin": { "type": "boolean", "description": "true to let the app update again", "default": false },
+                    "held": held,
+                    "confirm": confirm,
+                },
+                "required": ["app"],
+                "additionalProperties": false,
+            },
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
         },
         {
@@ -115,10 +134,14 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                         .as_ref()
                         .map(|i| format!("{} installed", apps::short(i.version.as_ref())))
                         .unwrap_or_else(|| "not installed".into());
-                    let up = r
-                        .update()
-                        .map(|(_, v)| format!(", update to {}", v.short()))
-                        .unwrap_or_default();
+                    let up = match (r.update(), &r.pinned) {
+                        (Some((_, v)), _) => format!(", update to {}", v.short()),
+                        (None, Some(p)) => match r.available() {
+                            Some((_, v)) => format!(", kept at {}, {} waits", p.short(), v.short()),
+                            None => format!(", kept at {}", p.short()),
+                        },
+                        (None, None) => String::new(),
+                    };
                     format!(
                         "{} ({}): {have}{up}, follows {}",
                         r.entry.title,
@@ -201,12 +224,19 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                         let c = channel.unwrap_or(r.channel);
                         let offered = catalog::latest(&r.entry, &w.releases, c).map(|(_, v)| v);
                         let have = r.installed.as_ref().and_then(|i| i.version.as_ref()).map(|v| v.to_string());
-                        json!({ "app": r.entry.id, "title": r.entry.title, "channel": c.name(), "installed": have, "would_install": offered.map(|v| v.to_string()) })
+                        let offered = offered.filter(|_| r.pinned.is_none());
+                        json!({ "app": r.entry.id, "title": r.entry.title, "channel": c.name(), "installed": have, "would_install": offered.map(|v| v.to_string()), "pinned": r.pinned.as_ref().map(|v| v.to_string()) })
                     })
                     .collect();
                 let text = plan
                     .iter()
                     .map(|p| {
+                        if let Some(k) = p["pinned"].as_str() {
+                            return format!(
+                                "{}: kept at {k}, so nothing would change (pin_app with unpin: true lets it update)",
+                                p["title"].as_str().unwrap_or("")
+                            );
+                        }
                         let to = p["would_install"]
                             .as_str()
                             .unwrap_or("nothing (no release on that channel)");
@@ -263,6 +293,14 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                         ));
                         done.push(json!({ "app": id, "ok": true, "already": v.to_string() }));
                     }
+                    Ok(Done::Kept(v)) => {
+                        lines.push(format!(
+                            "{} is kept at {}; its update waits.",
+                            r.entry.title,
+                            v.label()
+                        ));
+                        done.push(json!({ "app": id, "ok": true, "kept": v.to_string() }));
+                    }
                     Err(e) => {
                         failed = true;
                         lines.push(format!("{}: {e}", r.entry.title));
@@ -275,6 +313,81 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                 json!({ "confirmed": true, "done": done }),
                 failed,
             )
+        }
+        "pin_app" => {
+            let Some(app) = app else {
+                return Err((-32602, "pin_app needs app".into()));
+            };
+            let version = args.get("version").and_then(Value::as_str);
+            let unpin = flag(args, "unpin");
+            let w = if version.is_some() {
+                World::load(held)
+            } else {
+                World::cached(held)
+            };
+            let r = match w.find(app, held) {
+                Ok(r) => r,
+                Err(e) => return Ok(refused(e)),
+            };
+            let have = r.installed.as_ref().and_then(|i| i.version.as_ref());
+            if !confirm {
+                let what = match (unpin, version) {
+                    (true, _) if r.pinned.is_none() => {
+                        return Ok(refused(format!(
+                            "{} isn't kept at a version",
+                            r.entry.title
+                        )));
+                    }
+                    (true, _) => format!("pin_app would let {} update again", r.entry.title),
+                    (false, Some(v))
+                        if have.is_none_or(|h| Some(h) != Version::parse(v).as_ref()) =>
+                    {
+                        format!(
+                            "pin_app would install {} {v}{} and keep it there",
+                            r.entry.title,
+                            have.map(|h| format!(" over {h}")).unwrap_or_default()
+                        )
+                    }
+                    (false, _) => match have.map(|h| h.to_string()).or(version.map(String::from)) {
+                        Some(v) => format!("pin_app would keep {} at {v}", r.entry.title),
+                        None => {
+                            return Ok(refused(format!(
+                                "{} isn't installed; give a version to install and keep",
+                                r.entry.title
+                            )));
+                        }
+                    },
+                };
+                return Ok(answer(
+                    format!(
+                        "Nothing changed yet. {what}. Call pin_app again with confirm set to true to go ahead."
+                    ),
+                    json!({ "confirmed": false, "app": r.entry.id }),
+                    false,
+                ));
+            }
+            if unpin {
+                return Ok(match apps::unpin_app(r) {
+                    Ok(()) => answer(
+                        format!("{} updates again.", r.entry.title),
+                        json!({ "confirmed": true, "app": r.entry.id, "pinned": null, "update": r.available().map(|(_, v)| v.to_string()) }),
+                        false,
+                    ),
+                    Err(e) => refused(e),
+                });
+            }
+            match apps::pin_app(&w, r, version, &|_| {}) {
+                Ok(v) => answer(
+                    format!(
+                        "{} stays at {} until it's let go.",
+                        r.entry.title,
+                        v.label()
+                    ),
+                    json!({ "confirmed": true, "app": r.entry.id, "pinned": v.to_string() }),
+                    false,
+                ),
+                Err(e) => refused(e),
+            }
         }
         "remove_app" => {
             let Some(app) = app else {
@@ -449,6 +562,7 @@ mod tests {
                 "app_status",
                 "install_app",
                 "update_apps",
+                "pin_app",
                 "remove_app",
                 "doctor"
             ]

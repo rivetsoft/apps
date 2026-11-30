@@ -16,6 +16,7 @@ set -e
 cd "$(dirname "$0")/../.."
 . ./utilities/lib/apps.sh
 app_select "${RIVET_APP:-files}"
+refuse_held
 
 if [ -n "$(git status --porcelain)" ]; then
     echo "Commit your changes first." >&2

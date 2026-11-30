@@ -18,13 +18,22 @@ pub struct Row {
     pub own_channel: bool,
     /// A compositor: whether the login screen lists it.
     pub session: Option<crate::session::Status>,
+    /// Kept at this version (`pin`): its update is shown but never counted or installed.
+    pub pinned: Option<Version>,
 }
 
 impl Row {
-    /// The release to update to, when there's a newer one and it's ours to update. An edge
-    /// build is replaced by any other edge build (they're told apart by commit), and by the
-    /// channel's release once the channel isn't Edge any more, even though that's older.
+    /// The release to update to, when there's a newer one, it's ours to update and the app
+    /// isn't kept at its version.
     pub fn update(&self) -> Option<&(Release, Version)> {
+        self.available().filter(|_| self.pinned.is_none())
+    }
+
+    /// The update there is, whether or not the app is kept at its version: what "kept at 0.6.0,
+    /// 0.7.0 is out" names. An edge build is replaced by any other edge build (they're told apart
+    /// by commit), and by the channel's release once the channel isn't Edge any more, even
+    /// though that's older.
+    pub fn available(&self) -> Option<&(Release, Version)> {
         let i = self.installed.as_ref()?;
         let l = self.latest.as_ref()?;
         let have_edge = i.version.as_ref().is_some_and(|v| v.edge().is_some());
@@ -69,18 +78,24 @@ impl Row {
 }
 
 /// Every app, with what's installed (each program is asked its version, side by side), and what
-/// its channel offers: its own, else `channel` (the setting).
+/// its channel offers: its own, else `channel` (the setting). A held app whose edge builds go
+/// out is listed to people on the Edge channel.
 pub fn rows(releases: &[Release], channel: Channel) -> Vec<Row> {
-    rows_of(catalog::with_discovered(releases), releases, channel)
+    rows_of(releases, channel, false)
 }
 
 /// The same, held apps included (`rivetctl --held`).
 pub fn rows_held(releases: &[Release], channel: Channel) -> Vec<Row> {
-    rows_of(catalog::discovered(releases, true), releases, channel)
+    rows_of(releases, channel, true)
 }
 
-fn rows_of(entries: Vec<Entry>, releases: &[Release], channel: Channel) -> Vec<Row> {
+fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
     let own = crate::channel::own();
+    let pins = crate::pin::all();
+    let entries: Vec<Entry> = catalog::discovered(releases, true)
+        .into_iter()
+        .filter(|e| listed(e, own.get(&e.id).copied().unwrap_or(channel), held))
+        .collect();
     let found: Vec<Option<Installed>> = std::thread::scope(|s| {
         let hs: Vec<_> = entries
             .iter()
@@ -95,6 +110,7 @@ fn rows_of(entries: Vec<Entry>, releases: &[Release], channel: Channel) -> Vec<R
             let mine = own.get(&entry.id).copied();
             let channel = mine.unwrap_or(channel);
             let latest = catalog::latest(&entry, releases, channel).map(|(r, v)| (r.clone(), v));
+            let pinned = installed.as_ref().and(pins.get(&entry.id).cloned());
             Row {
                 session: (entry.kind == Kind::Compositor).then(crate::session::status),
                 entry,
@@ -102,9 +118,16 @@ fn rows_of(entries: Vec<Entry>, releases: &[Release], channel: Channel) -> Vec<R
                 latest,
                 channel,
                 own_channel: mine.is_some(),
+                pinned,
             }
         })
         .collect()
+}
+
+/// Whether an app following `channel` is listed: a held one only when the held apps are asked
+/// for, or when it follows Edge and its edge builds go out.
+fn listed(e: &Entry, channel: Channel, held: bool) -> bool {
+    held || !e.held || (e.edge_while_held && channel == Channel::Edge)
 }
 
 /// The ones with updates.
@@ -145,6 +168,7 @@ mod tests {
             channel: Channel::Stable,
             own_channel: false,
             session: None,
+            pinned: None,
         }
     }
 
@@ -202,5 +226,62 @@ mod tests {
         let back = with(e2, "0.2.0");
         assert!(back.update().is_some() && back.leaves_edge());
         assert!(!with("0.1.0", "0.2.0").leaves_edge());
+    }
+
+    #[test]
+    fn kept_apps_show_their_update_but_never_count_it() {
+        let keep = |id: &str, have: &str| {
+            let mut r = row(id, Some((have, true)));
+            r.pinned = Version::parse(have);
+            r
+        };
+        let files = keep("files", "0.6.0");
+        assert!(files.update().is_none());
+        assert_eq!(
+            files.available().map(|l| l.1.to_string()).as_deref(),
+            Some("0.7.0")
+        );
+        // Update All, the tray's count and its notification all go by these.
+        let rows = [
+            files,
+            keep("notes", "0.1.0"),
+            row("edit", Some(("0.1.0", true))),
+            row("terminal", Some(("0.0.1", true))),
+        ];
+        assert!(updates(&rows).iter().all(|r| r.pinned.is_none()));
+        assert_eq!(update_names(&rows).len(), updates(&rows).len());
+        assert!(
+            !update_names(&rows)
+                .iter()
+                .any(|n| n.starts_with("Rivet Files") || n.starts_with("Rivet Notes"))
+        );
+        // Let go again, it updates as before.
+        let mut free = keep("files", "0.6.0");
+        free.pinned = None;
+        assert!(free.update().is_some());
+        // Kept on an edge build: the next edge build and the way back to a release both wait.
+        let mut e = keep("notes", "0.2.1-edge.20261126.g1111111");
+        e.latest.as_mut().unwrap().1 = Version::parse("0.2.1-edge.20261127.g2222222").unwrap();
+        assert!(e.update().is_none() && e.available().is_some() && !e.leaves_edge());
+    }
+
+    #[test]
+    fn held_apps_with_edge_builds_show_on_the_edge_channel_only() {
+        let ids = |c: Channel| {
+            catalog::known()
+                .into_iter()
+                .filter(|e| listed(e, c, false))
+                .map(|e| e.id)
+                .collect::<Vec<_>>()
+        };
+        let edge = ids(Channel::Edge);
+        assert!(edge.contains(&"rivetctl".to_string()));
+        assert!(
+            !edge
+                .iter()
+                .any(|i| ["longshot", "reader", "cinema", "greeter"].contains(&i.as_str()))
+        );
+        assert!(!ids(Channel::Stable).contains(&"rivetctl".to_string()));
+        assert!(!ids(Channel::Pre).contains(&"rivetctl".to_string()));
     }
 }

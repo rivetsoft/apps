@@ -10,8 +10,8 @@
 #    pre-releases only when asked, follows the Edge channel's nightly builds by commit and goes
 #    back to the stable release, refuses a damaged download and one with no checksum, puts an
 #    app back when its installer fails, says when GitHub's limit is used up, leaves an app
-#    installed elsewhere alone, waits its turn behind another Rivet Welcome, and removes an app
-#    and then itself.
+#    installed elsewhere alone, waits its turn behind another Rivet Welcome, leaves an app kept
+#    at its version out of updates until it's let go, and removes an app and then itself.
 # After each step it checks what --version says and the launcher entries.
 #
 # RIVET_WELCOME_BIN=PATH tests that program instead of building target/debug/rivet-welcome.
@@ -387,10 +387,32 @@ else
 fi
 
 # ---------------------------------------------------------------------------------------------
+step "An app kept at its version is left out of updates until it's let go"
+# rivetctl pin, or Keep This Version in the window, writes these lines. Rivet Notes has 0.3.0
+# waiting from the step before, and is kept at 0.2.0 throughout.
+printf 'edit=0.3.0\nnotes=0.2.0\n' > "$XDG_CONFIG_HOME/rivet-welcome/pins"
+pack edit 0.3.1 "$(fake edit 0.3.1)"; publish edit 0.3.1 stable
+rivet-welcome check || fail "a kept app's update was counted"
+rivet-welcome update
+rivet-welcome install edit | grep -q "kept at 0.3.0" || fail "installing a kept app by name didn't say it's kept"
+expect_version rivet-edit 0.3.0
+rivet-welcome list | grep "^edit " | grep -q "update, kept at this version" || fail "the list doesn't show the kept app's update"
+ok "the update is listed, and neither Update nor Install takes it"
+printf 'notes=0.2.0\n' > "$XDG_CONFIG_HOME/rivet-welcome/pins"
+set +e; rivet-welcome check; code=$?; set -e
+[ $code = 2 ] || fail "let go, the kept app's update should be offered (check said $code)"
+rivet-welcome update
+expect_version rivet-edit 0.3.1
+ok "let go, it updates to 0.3.1"
+printf 'edit=0.3.1\nnotes=0.2.0\n' > "$XDG_CONFIG_HOME/rivet-welcome/pins"
+
+# ---------------------------------------------------------------------------------------------
 step "Remove one app"
 rivet-welcome remove edit
 [ ! -e "$BIN/rivet-edit" ] || fail "rivet-edit is still in $BIN"
 expect_no_entry rivet-edit
+! grep -q "^edit=" "$XDG_CONFIG_HOME/rivet-welcome/pins" || fail "the removed app is still kept at a version"
+ok "removing it let go of the version it was kept at"
 expect_version rivet-notes 0.2.0
 expect_entry rivet-notes rivet-notes
 
