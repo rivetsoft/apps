@@ -100,7 +100,7 @@ if [ ! -f "$OUT/$NAME.tar.gz" ] || [ ! -f "$OUT/$APPIMAGE" ] || [ ! -f "$NOTES" 
             mv "$APP/CHANGELOG.md.new" "$APP/CHANGELOG.md"
         fi
         git commit -q -a -m "Edge build of $TITLE $EDGE"
-        RIVET_APP=$APP_ID sh ./utilities/lib/release.sh
+        RIVET_EDGE_BUILD=1 RIVET_APP=$APP_ID sh ./utilities/lib/release.sh
     )
     mkdir -p "$OUT"
     rm -f "$OUT/$DIST_NAME"-*-edge.* "$OUT/$(echo "$TITLE" | tr ' ' _)"-*-edge.* "$OUT/notes-$DIST_NAME"-*
