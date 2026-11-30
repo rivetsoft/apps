@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
+
 - **Closing out of sight**: a window that's covered or on another workspace closes as soon as
   its program ends, and gives its memory back then, instead of waiting until it's shown again.
 - In the Retro style, panes, the find bar, a pane being dragged and Preferences now have square 4 px corners, ink outlines and hard shadows, like the rest of the desktop. The focused pane is outlined in the accent instead of dimming the others. Section names in Preferences sit on tags, beside Rivet's own symbols.
