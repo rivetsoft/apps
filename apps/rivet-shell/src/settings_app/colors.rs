@@ -115,15 +115,22 @@ impl SettingsApp {
         let gap = 8.0;
         let bw = ((inner.width() - gap * 2.0) / 3.0).min(112.0);
         let y = top.top() + 36.0;
+        // Pills, or in Retro buttons as Retro draws them: 4 px corners and an ink outline.
+        let retro = rivet_look::style::retro(ui.ctx());
+        let round = if retro { rivet_look::theme::r_button() as f32 } else { 14.0 };
+        let ink = Stroke::new(1.5, rivet_look::theme::retro_line(&v));
         for (i, (name, fill)) in [("Primary", colors.primary), ("Secondary", colors.secondary), ("Tertiary", colors.tertiary)].into_iter().enumerate() {
             let b = egui::Rect::from_min_size(egui::pos2(inner.left() + (bw + gap) * i as f32, y), Vec2::new(bw, 28.0));
-            p.rect_filled(b, 14.0, fill);
+            p.rect_filled(b, round, fill);
+            if retro {
+                p.rect_stroke(b, round, ink, egui::StrokeKind::Inside);
+            }
             p.text(b.center(), egui::Align2::CENTER_CENTER, name, font(12.0), crate::ui::on(fill));
         }
         let y = y + 28.0 + 12.0;
         let b = egui::Rect::from_min_size(egui::pos2(inner.left(), y), Vec2::new(bw, 28.0));
-        p.rect_filled(b, 14.0, palette::mix(v.window_fill, text, 0.07));
-        p.rect_stroke(b, 14.0, Stroke::new(1.0, palette::mix(v.window_fill, text, 0.2)), egui::StrokeKind::Inside);
+        p.rect_filled(b, round, palette::mix(v.window_fill, text, 0.07));
+        p.rect_stroke(b, round, if retro { ink } else { Stroke::new(1.0, palette::mix(v.window_fill, text, 0.2)) }, egui::StrokeKind::Inside);
         p.text(b.center(), egui::Align2::CENTER_CENTER, "Button", font(12.0), text);
         let track = egui::Rect::from_min_size(egui::pos2(b.right() + gap + 4.0, b.center().y - 9.0), Vec2::new(32.0, 18.0));
         let on = colors.tone(crate::style::Slot::Toggle, self.s.color_use);
