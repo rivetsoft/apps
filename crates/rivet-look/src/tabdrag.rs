@@ -140,8 +140,13 @@ impl TabDrag {
         if !self.lifted(i) {
             return;
         }
-        let shadow = egui::epaint::Shadow { offset: [0, 5], blur: 16, spread: 0, color: Color32::from_black_alpha(70) };
-        p.add(shadow.as_shape(r, radius));
+        if crate::theme::retro() {
+            // Retro: a hard shadow, never a blur.
+            p.rect_filled(r.translate(egui::Vec2::splat(4.0)), radius, Color32::BLACK);
+        } else {
+            let shadow = egui::epaint::Shadow { offset: [0, 5], blur: 16, spread: 0, color: Color32::from_black_alpha(70) };
+            p.add(shadow.as_shape(r, radius));
+        }
         p.rect_filled(r, radius, fill);
     }
 
@@ -150,7 +155,10 @@ impl TabDrag {
         if !self.lifted(i) {
             return;
         }
-        p.rect_stroke(r.expand(2.0), radius.saturating_add(2), Stroke::new(3.0, accent.gamma_multiply(0.18)), egui::StrokeKind::Outside);
+        if !crate::theme::retro() {
+            // The glow. Retro keeps the solid edge only.
+            p.rect_stroke(r.expand(2.0), radius.saturating_add(2), Stroke::new(3.0, accent.gamma_multiply(0.18)), egui::StrokeKind::Outside);
+        }
         p.rect_stroke(r, radius, Stroke::new(1.5, accent), egui::StrokeKind::Inside);
     }
 
