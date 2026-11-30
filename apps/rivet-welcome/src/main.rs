@@ -117,6 +117,10 @@ fn cli_list() -> ExitCode {
             .unwrap_or_else(|| "not released".into());
         let mark = if r.update().is_some() {
             "  ← update"
+        } else if r.pinned.is_some() && r.available().is_some() {
+            "  ← update, kept at this version"
+        } else if r.pinned.is_some() {
+            "  kept at this version"
         } else {
             ""
         };
@@ -194,6 +198,14 @@ fn cli_install(names: &[String]) -> ExitCode {
                     .as_ref()
                     .map(|i| i.left_alone())
                     .unwrap_or_default()
+            );
+            continue;
+        }
+        if let (Some(p), Some(_)) = (&r.pinned, r.available()) {
+            println!(
+                "{} is kept at {}, so its update waits.",
+                r.entry.title,
+                p.label()
             );
             continue;
         }

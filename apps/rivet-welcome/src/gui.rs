@@ -46,6 +46,9 @@ enum Act {
     /// A compositor: put it on the login screen again, or take it off.
     AddToLogin(usize),
     TakeOffLogin(usize),
+    /// Keep the app at the version it has, or let it update again.
+    Keep(usize),
+    LetUpdate(usize),
 }
 
 pub struct WelcomeApp {
@@ -419,6 +422,41 @@ impl WelcomeApp {
                     });
                 }
             }
+            Act::Keep(i) | Act::LetUpdate(i) => {
+                let Some(r) = self.rows.get(i).cloned() else {
+                    return;
+                };
+                if self.shot.is_some() {
+                    return;
+                }
+                let keep = matches!(a, Act::Keep(_));
+                let have = r.installed.as_ref().and_then(|i| i.version.clone());
+                let note = match (keep, have) {
+                    (true, Some(v)) => rivet_install::pin::set(&r.entry.id, Some(&v)).map(|()| {
+                        format!(
+                            "{} stays at {} until you allow updates again",
+                            r.entry.title,
+                            v.label()
+                        )
+                    }),
+                    (true, None) => Err("it doesn't say which version it is".into()),
+                    (false, _) => rivet_install::pin::set(&r.entry.id, None)
+                        .map(|()| format!("{} updates again", r.entry.title)),
+                };
+                let note = match note {
+                    Ok(n) => (n, false),
+                    Err(e) if keep => (
+                        format!("Couldn't keep {} at this version: {e}", r.entry.title),
+                        true,
+                    ),
+                    Err(e) => (
+                        format!("Couldn't allow updates for {}: {e}", r.entry.title),
+                        true,
+                    ),
+                };
+                self.notes.insert(r.entry.id.clone(), note);
+                self.refresh_rows();
+            }
             Act::Notes(i) => {
                 if let Some(r) = self.rows.get(i)
                     && let Some((rel, _)) = &r.latest
@@ -766,6 +804,9 @@ impl WelcomeApp {
                             tag(ui, "Terminal", st.info);
                         }
                         tag(ui, pill, color);
+                        if row.pinned.is_some() {
+                            tag(ui, "Kept", v.weak_text_color());
+                        }
                     });
                     ui.add(
                         egui::Label::new(
@@ -812,6 +853,15 @@ impl WelcomeApp {
                                         format!("{have} · {}, left as it is", inst.origin())
                                     }
                                     _ => format!("{have} · {}, updated there", inst.origin()),
+                                };
+                                ui.label(weak(line));
+                            } else if row.pinned.is_some() {
+                                let line = match row.available() {
+                                    Some((_, new)) => format!(
+                                        "{have} · kept at this version · {} is out",
+                                        new.label()
+                                    ),
+                                    None => format!("{have} · kept at this version"),
                                 };
                                 ui.label(weak(line));
                             } else if let Some((_, new)) = row.update() {
@@ -885,6 +935,19 @@ impl WelcomeApp {
                                 && ui.button("Install on This Computer").clicked()
                             {
                                 *act = Some(Act::Install(i));
+                                ui.close();
+                            }
+                            let known = row.installed.as_ref().is_some_and(|i| i.version.is_some());
+                            if ours && row.pinned.is_some() && ui.button("Allow Updates").clicked()
+                            {
+                                *act = Some(Act::LetUpdate(i));
+                                ui.close();
+                            } else if ours
+                                && known
+                                && row.pinned.is_none()
+                                && ui.button("Keep This Version").clicked()
+                            {
+                                *act = Some(Act::Keep(i));
                                 ui.close();
                             }
                             if ours && !row.is_welcome() && ui.button("Remove…").clicked() {

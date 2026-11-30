@@ -357,6 +357,8 @@ pub fn remove(e: &Entry) -> Result<(), String> {
             .status();
     }
     clear(e)?;
+    // Installed again later, it comes at the newest version rather than the one it was kept at.
+    crate::pin::forget(&e.id)?;
     if e.kind == Kind::Compositor {
         crate::session::remove(crate::session::Ask::here()).map_err(|r| {
             format!(
