@@ -178,7 +178,8 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         Some((word, name, icon)) => ui
             .horizontal(|ui| {
                 let accent = kit.accent(m.s);
-                egui::Frame::NONE.fill(accent.gamma_multiply(0.22)).stroke(Stroke::new(1.0, accent.gamma_multiply(0.6))).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
+                let (fill, edge) = if rivet_look::style::retro(ui.ctx()) { rivet_look::theme::selected_tile(&v, v.panel_fill) } else { (accent.gamma_multiply(0.22), Stroke::new(1.0, accent.gamma_multiply(0.6))) };
+                egui::Frame::NONE.fill(fill).stroke(edge).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     ui.horizontal(|ui| {
                         if let Some(t) = kit.named_icon(ui.ctx(), icon, 16.0) {
@@ -204,6 +205,18 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     }
     ui.add_space(12.0);
     let accent = kit.accent(m.s);
+    let retro = rivet_look::style::retro(ui.ctx());
+    // The chosen row: a tint of the accent, or in Retro a solid sticker with a hard shadow.
+    let mark = |p: &egui::Painter, r: Rect, chosen: bool, hovered: bool| {
+        if chosen && retro {
+            rivet_look::theme::paint_selected(p, r, r_md(), &v, v.panel_fill, false);
+        } else if chosen {
+            p.rect_filled(r, r_md(), accent.gamma_multiply(0.22));
+            p.rect_stroke(r, r_md(), Stroke::new(1.0, accent.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+        } else if hovered {
+            hover_fill(p, r, &v);
+        }
+    };
     let enter = ui.input(|i| i.key_pressed(Key::Enter));
     // A sum: its answer, and Enter copies it.
     if m.s.launch_calc
@@ -213,8 +226,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         let text = calc_text(answer);
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.0), Sense::click());
         let resp = resp.role(Role::Button, format!("= {text}"));
-        ui.painter().rect_filled(r, r_md(), accent.gamma_multiply(0.22));
-        ui.painter().rect_stroke(r, r_md(), Stroke::new(1.0, accent.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+        mark(ui.painter(), r, true, false);
         ui.painter().text(Pos2::new(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, format!("= {text}"), ui_font(20.0), v.strong_text_color());
         ui.painter().text(Pos2::new(r.right() - 16.0, r.center().y), Align2::RIGHT_CENTER, "Enter to copy", ui_font(12.0), v.weak_text_color());
         if enter || resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -355,14 +367,6 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         toggle = app.map(|a| a.id.trim_end_matches(".desktop").to_string());
     }
     let moved = up || down || left || right;
-    let mark = |p: &egui::Painter, r: Rect, chosen: bool, hovered: bool| {
-        if chosen {
-            p.rect_filled(r, r_md(), accent.gamma_multiply(0.22));
-            p.rect_stroke(r, r_md(), Stroke::new(1.0, accent.gamma_multiply(0.6)), egui::StrokeKind::Inside);
-        } else if hovered {
-            hover_fill(p, r, &v);
-        }
-    };
     // The directions along the bottom, kept clear of the rows.
     let foot = faving.then(|| {
         let r = ui.max_rect();

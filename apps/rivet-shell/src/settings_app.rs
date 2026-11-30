@@ -9,7 +9,7 @@ use std::sync::mpsc::Receiver;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_look::icons::IconTheme;
 use rivet_look::live::LiveLook;
-use rivet_look::theme::{Mode, r_md, r_xs, selected_tile};
+use rivet_look::theme::{Mode, r_md, r_xs};
 use rivet_look::{fonts, palette};
 use rivet_xdg::launch::DesktopApp;
 
@@ -539,6 +539,7 @@ impl eframe::App for SettingsApp {
             self.app_icon = rivet_look::icons::render_svg(ICON_SVG.as_bytes(), (96.0 * ctx.pixels_per_point()) as u32).map(|img| ctx.load_texture("rivet-shell-icon", img, egui::TextureOptions::LINEAR));
         }
         let before = self.s.clone();
+        let retro = rivet_look::style::retro(&ctx);
         let side_fill = palette::mix(v.window_fill, v.panel_fill, 0.6);
         // The overview takes the whole window; typing in its search brings the sidebar and its
         // results, and clearing the search brings the overview back.
@@ -555,7 +556,7 @@ impl eframe::App for SettingsApp {
         if overview {
             self.search_chosen = None;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {
-                if let Some(p) = nav::overview(ui, &mut self.search, accent) {
+                if let Some(p) = nav::overview(ui, &mut self.search, accent, &mut self.icons) {
                     self.page = p;
                     self.home = false;
                 }
@@ -621,16 +622,24 @@ impl eframe::App for SettingsApp {
                                 }
                             }
                             let sel = *p == self.page && !self.home;
-                            if sel {
-                                let (fill, stroke) = selected_tile(&v, side_fill);
-                                ui.painter().rect_filled(r, r_md(), fill);
-                                ui.painter().rect_stroke(r, r_md(), stroke, egui::StrokeKind::Inside);
-                            } else if resp.hovered() {
-                                ui.painter().rect_filled(r, r_md(), palette::mix(side_fill, v.text_color(), 0.07));
-                            }
+                            // The chosen page: lit, and in Retro a solid accent sticker.
+                            let fg = if sel {
+                                rivet_look::theme::paint_selected(ui.painter(), r, r_md(), &v, side_fill, true)
+                            } else {
+                                if resp.hovered() {
+                                    ui.painter().rect_filled(r, r_md(), palette::mix(side_fill, v.text_color(), 0.07));
+                                }
+                                v.text_color()
+                            };
                             // The symbol in the accent colour; on the chosen page, in the text's.
-                            let fg = if sel { v.strong_text_color() } else { v.text_color() };
-                            nav::icon(ui.painter(), *p, Pos2::new(r.left() + 21.0, r.center().y), if sel { fg } else { accent });
+                            // Retro takes it from Rivet's own icon set.
+                            let at = Pos2::new(r.left() + 21.0, r.center().y);
+                            let col = if sel { fg } else { accent };
+                            if retro {
+                                nav::set_icon(ui.painter(), &mut self.icons, *p, at, 18.0, col);
+                            } else {
+                                nav::icon(ui.painter(), *p, at, col);
+                            }
                             ui.painter().text(Pos2::new(r.left() + 42.0, r.center().y), egui::Align2::LEFT_CENTER, p.label(), fonts::ui_font(13.5), fg);
                             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 self.page = *p;
@@ -651,7 +660,9 @@ impl eframe::App for SettingsApp {
                         ui.set_width(ui.available_width().max(380.0));
                         ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
                         ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
-                        if self.page != Page::About {
+                        if self.page != Page::About && retro {
+                            self.retro_header(ui);
+                        } else if self.page != Page::About {
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 3.0;
                                 ui.label(egui::RichText::new(self.page.label()).size(21.0).strong());
@@ -714,6 +725,25 @@ impl eframe::App for SettingsApp {
 }
 
 impl SettingsApp {
+    /// A page's title in Retro: on a sticker in one of the theme's colors, with a halftone screen
+    /// along its right side and the page's symbol from Rivet's own icon set.
+    fn retro_header(&mut self, ui: &mut egui::Ui) {
+        let v = ui.visuals().clone();
+        let line = rivet_look::theme::retro_ink(&v);
+        let fill = rivet_look::style::drawn(ui.ctx()).nth(Page::in_order().iter().position(|p| *p == self.page).unwrap_or(0));
+        let on = rivet_look::ink::on(fill);
+        let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 84.0), Sense::hover());
+        let card = Rect::from_min_size(r.min, r.size() - Vec2::new(8.0, 8.0));
+        let p = ui.painter();
+        let dots = rivet_look::ink::Halftone { dot: palette::mix(fill, rivet_look::ink::INK, 0.4), spacing: 10.0, from: -0.8, to: 1.0, toward: Vec2::new(1.0, 0.25) };
+        rivet_look::ink::halftone_sticker(p, card, &rivet_look::ink::Sticker { fill, ink: line, shadow: line, radius: r_md() as f32, tilt: 0.0, lift: 5.0, line: 2.0 }, &dots);
+        nav::set_icon(p, &mut self.icons, self.page, Pos2::new(card.left() + 36.0, card.center().y), 30.0, on);
+        p.text(Pos2::new(card.left() + 68.0, card.center().y - 11.0), egui::Align2::LEFT_CENTER, self.page.label(), rivet_look::ink::heavy(22.0), on);
+        let about = crate::ui::one_line(p, nav::about(self.page), fonts::ui_font(12.5), on, card.width() * 0.62);
+        p.galley(Pos2::new(card.left() + 68.0, card.center().y + 4.0), about, on);
+        ui.add_space(18.0);
+    }
+
     /// The keys that work anywhere in the window: the next or previous page (Ctrl+Page Down
     /// and Up, or Alt+Down and Up), and back to All Settings (Alt+Left, or Esc when nothing is
     /// being typed and no menu is open). Also notes whether the keyboard is in use.

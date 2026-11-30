@@ -6,7 +6,7 @@
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
-use rivet_look::theme::{r_md, r_sm, selected_tile};
+use rivet_look::theme::{r_md, r_sm};
 
 use super::Page;
 
@@ -335,9 +335,7 @@ pub fn results(ui: &mut egui::Ui, hits: &[&'static Entry], sel: &mut usize, keys
         let on = chosen == Some(en.title);
         let resp = resp.role(Role::ListBoxOption, en.title).selected(on).described(place(en));
         if on {
-            let (fill, stroke) = selected_tile(&v, side);
-            ui.painter().rect_filled(r, r_sm(), fill);
-            ui.painter().rect_stroke(r, r_sm(), stroke, egui::StrokeKind::Inside);
+            rivet_look::theme::paint_selected(ui.painter(), r, r_sm(), &v, side, false);
         } else if resp.hovered() || (keys && k == *sel) {
             ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
         }

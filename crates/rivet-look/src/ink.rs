@@ -81,6 +81,65 @@ pub fn picture(p: &egui::Painter, r: Rect, tex: egui::TextureId, radius: f32, in
     p.add(RectShape::stroke(r, corners(radius), Stroke::new(line, ink), StrokeKind::Inside));
 }
 
+/// A halftone screen, as on the website's stickers and icons: dots on a grid turned 45°, growing
+/// across the shape from `from` to `to` (0 is no dot, 1 is dots just touching) in the
+/// direction `toward`.
+#[derive(Clone, Copy)]
+pub struct Halftone {
+    pub dot: Color32,
+    /// From one dot to the next along a row, in points.
+    pub spacing: f32,
+    pub from: f32,
+    pub to: f32,
+    pub toward: Vec2,
+}
+
+/// Fill `r` (its corners rounded by `radius`) with a halftone screen. Draw it over a fill and
+/// under the outline.
+pub fn halftone(p: &egui::Painter, r: Rect, radius: f32, h: &Halftone) {
+    let p = p.with_clip_rect(p.clip_rect().intersect(r));
+    if !p.clip_rect().is_positive() {
+        return;
+    }
+    let s = h.spacing.max(3.0);
+    let dir = if h.toward.length_sq() > 0.0 { h.toward.normalized() } else { Vec2::X };
+    let along = |c: Pos2| c.to_vec2().dot(dir);
+    let ends = [r.left_top(), r.right_top(), r.left_bottom(), r.right_bottom()].map(along);
+    let lo = ends.iter().copied().fold(f32::INFINITY, f32::min);
+    let span = (ends.iter().copied().fold(f32::NEG_INFINITY, f32::max) - lo).max(1.0);
+    // Neighbours on the turned grid are s/√2 apart, so a dot of this radius just touches them.
+    let full = s * std::f32::consts::FRAC_1_SQRT_2 / 2.0;
+    let radius = radius.min(r.width().min(r.height()) / 2.0);
+    let rows = (r.height() / (s / 2.0)).ceil() as i32;
+    for j in 0..=rows {
+        let y = r.top() + j as f32 * s / 2.0;
+        let mut x = r.left() + if j % 2 == 1 { s / 2.0 } else { 0.0 };
+        while x <= r.right() {
+            let c = Pos2::new(x, y);
+            x += s;
+            let t = ((along(c) - lo) / span).clamp(0.0, 1.0);
+            let d = (h.from + (h.to - h.from) * t) * full;
+            if d < 0.4 {
+                continue;
+            }
+            // Leave out the dots past a rounded corner.
+            let cx = c.x.clamp(r.left() + radius, r.right() - radius);
+            let cy = c.y.clamp(r.top() + radius, r.bottom() - radius);
+            if (c - Pos2::new(cx, cy)).length() > radius - d.min(radius) {
+                continue;
+            }
+            p.circle_filled(c, d, h.dot);
+        }
+    }
+}
+
+/// A sticker with a halftone screen on it: its shadow, its fill, the dots, then its outline.
+/// The dots are laid straight, so give it a sticker with no tilt.
+pub fn halftone_sticker(p: &egui::Painter, r: Rect, s: &Sticker, h: &Halftone) {
+    sticker(p, r, &Sticker { line: 0.0, ..*s });
+    halftone(p, r, s.radius, h);
+    p.add(RectShape::stroke(r, corners(s.radius), Stroke::new(s.line, s.ink), StrokeKind::Inside));
+}
 
 /// How a tag sits: its size around `text` in `font`.
 pub fn tag_size(p: &egui::Painter, text: &str, font: FontId) -> Vec2 {

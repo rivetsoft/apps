@@ -59,6 +59,11 @@ pub fn r_xs() -> u8 { radius(4) } // tiny things: swatches, selection band
 pub fn r_sm() -> u8 { radius(6) } // controls: buttons, pills, tabs, items, list rows
 pub fn r_md() -> u8 { radius(10) } // bars and cards: location bar, sidebar rows, menus, settings cards
 pub fn r_lg() -> u8 { radius(14) } // big surfaces: the file area, in-app windows
+/// Buttons and the controls drawn like them (choices, dropdowns, symbol buttons): the control
+/// radius, or in Retro 4 px, as on the website's buttons.
+pub fn r_button() -> u8 {
+    if RETRO.load(Ordering::Relaxed) { radius(4) } else { r_sm() }
+}
 
 
 /// Info / danger / warning / success: a fixed base hue (70%) tinted by the theme accent (30%),
@@ -211,6 +216,7 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                 for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
                     w.bg_stroke = Stroke::new(1.5, line);
                     w.expansion = 0.0;
+                    w.corner_radius = CornerRadius::same(r_button());
                 }
                 let tint = |t: f32| mix(bg, accent, t);
                 v.widgets.hovered.weak_bg_fill = tint(0.3);
@@ -276,12 +282,38 @@ pub fn paint_tex(painter: &egui::Painter, tex: &egui::TextureHandle, rect: Rect,
 }
 
 /// The tile behind a selected item on a surface `bg`: a light accent tint and an accent edge.
-/// In Retro: a bolder tint and an outline.
+/// In Retro: a solid half-and-half of the surface and the accent, outlined in ink, so it reads
+/// as a sticker and never as glass.
 pub fn selected_tile(v: &egui::Visuals, bg: Color32) -> (Color32, Stroke) {
     if RETRO.load(Ordering::Relaxed) {
-        return (mix(bg, v.selection.bg_fill, 0.45), Stroke::new(1.5, v.widgets.inactive.bg_stroke.color));
+        return (mix(bg, v.selection.bg_fill, 0.5), Stroke::new(1.5, retro_ink(v)));
     }
     (mix(bg, v.selection.bg_fill, 0.30), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(0.65)))
+}
+
+/// Retro's ink for outlines and hard shadows on small things: the website's ink, or black on
+/// dark surfaces.
+pub fn retro_ink(v: &egui::Visuals) -> Color32 {
+    if v.dark_mode { Color32::BLACK } else { crate::ink::INK }
+}
+
+/// A selected item's tile, painted: `selected_tile`, and in Retro a hard shadow under it. With
+/// `full`, Retro fills it with the accent itself, as a sticker. Gives the color for the text and
+/// symbols on it.
+pub fn paint_selected(p: &egui::Painter, r: Rect, radius: impl Into<CornerRadius>, v: &egui::Visuals, bg: Color32, full: bool) -> Color32 {
+    let radius = radius.into();
+    let (mut fill, stroke) = selected_tile(v, bg);
+    let mut text = v.strong_text_color();
+    if RETRO.load(Ordering::Relaxed) {
+        p.rect_filled(r.translate(Vec2::splat(3.0)), radius, stroke.color);
+        if full {
+            fill = v.selection.bg_fill;
+            text = crate::ink::on(fill);
+        }
+    }
+    p.rect_filled(r, radius, fill);
+    p.rect_stroke(r, radius, stroke, egui::StrokeKind::Inside);
+    text
 }
 
 /// Whether the theme last applied was Retro, for drawing that has visuals but no context.
