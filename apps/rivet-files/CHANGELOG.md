@@ -3,6 +3,7 @@
 ## Unreleased
 
 - In the Retro style, the file area, the location bar and the tab strip have square 4 px corners, ink outlines and hard shadows, like the rest of the desktop.
+- In the Retro style, a tab being dragged has a hard shadow and no glow, and a window's close button is square, like the other buttons.
 
 - **Flexible spaces on the toolbar.** Add a Flexible Space in Preferences to push the buttons
   after it to the right; flexible spaces share the free width equally with the location bar.
