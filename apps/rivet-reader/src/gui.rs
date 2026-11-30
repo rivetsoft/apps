@@ -16,7 +16,7 @@ use rivet_look::a11y::{self, Access, Role};
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::palette;
 use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score};
-use rivet_look::theme::{Mode, r_md, r_sm};
+use rivet_look::theme::{Mode, r_button, r_md, r_sm, retro_ink, retro_line};
 use rivet_look::chooser::{Ask, Chooser, Filter};
 
 use crate::places::{self, Place};
@@ -742,8 +742,10 @@ enum Icon {
 fn icon_button(ui: &mut egui::Ui, icon: Icon, tip: &str, on: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());
     let v = ui.visuals().clone();
-    if on || resp.hovered() {
-        ui.painter().rect_filled(r, r_sm(), palette::mix(v.panel_fill, v.text_color(), if on { 0.14 } else { 0.08 }));
+    if on && rivet_look::style::retro(ui.ctx()) {
+        rivet_look::theme::paint_selected(ui.painter(), r, r_button(), &v, v.panel_fill, false);
+    } else if on || resp.hovered() {
+        ui.painter().rect_filled(r, r_button(), palette::mix(v.panel_fill, v.text_color(), if on { 0.14 } else { 0.08 }));
     }
     let c = if on || resp.hovered() { v.strong_text_color() } else { v.text_color() };
     let s = Stroke::new(1.5, c);
@@ -1039,6 +1041,7 @@ impl DocsApp {
             area = area.vertical_scroll_offset((self.current as f32 * row_h - (ui.available_height() - row_h) / 2.0).max(0.0));
         }
         let paper = if self.dark_pages.is_some() { v.extreme_bg_color } else { Color32::WHITE };
+        let retro = rivet_look::style::retro(ui.ctx());
         let mut go = None;
         let mut wanted = Vec::new();
         ui.scope_builder(a11y::area(Role::ListBox, "Pages"), |ui| {
@@ -1052,6 +1055,10 @@ impl DocsApp {
                 let fit = (THUMB_BOX.x / w.max(1.0)).min(THUMB_BOX.y / h.max(1.0));
                 let tr = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 4.0 + THUMB_BOX.y / 2.0), Vec2::new(w * fit, h * fit));
                 let painter = ui.painter();
+                // Retro: the current page stands out with a hard shadow.
+                if retro && p == self.current {
+                    painter.rect_filled(tr.translate(Vec2::splat(4.0)), 2.0, retro_ink(&v));
+                }
                 painter.rect_filled(tr, 2.0, paper);
                 let (uw, uh) = ((size[0] * fit * ppp).round().max(1.0) as u32, (size[1] * fit * ppp).round().max(1.0) as u32);
                 match self.thumbs.get(&p) {
@@ -1065,7 +1072,11 @@ impl DocsApp {
                 }
                 let on = p == self.current;
                 let stroke = if on { Stroke::new(2.0, accent) } else if resp.hovered() { Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.4)) } else { Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.12)) };
-                painter.rect_stroke(tr.expand(if on { 2.0 } else { 0.5 }), 3.0, stroke, egui::StrokeKind::Middle);
+                if retro && !on {
+                    painter.rect_stroke(tr, 2.0, Stroke::new(1.5, if resp.hovered() { v.selection.bg_fill } else { retro_line(&v) }), egui::StrokeKind::Outside);
+                } else {
+                    painter.rect_stroke(tr.expand(if on { 2.0 } else { 0.5 }), 3.0, stroke, egui::StrokeKind::Middle);
+                }
                 let label = if on { egui::RichText::new((p + 1).to_string()).strong().color(v.strong_text_color()) } else { egui::RichText::new((p + 1).to_string()).color(v.weak_text_color()) };
                 painter.text(Pos2::new(r.center().x, tr.bottom() + 11.0), Align2::CENTER_CENTER, label.text(), egui::FontId::proportional(12.0), if on { v.strong_text_color() } else { v.weak_text_color() });
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -1099,6 +1110,7 @@ impl DocsApp {
         let here = all.iter().filter(|r| r.page.is_some_and(|p| p <= self.current)).max_by_key(|r| r.page).map(|r| r.path.clone());
         let mut toggle = None;
         let mut go = None;
+        let retro = rivet_look::style::retro(ui.ctx());
         ui.scope_builder(a11y::area(Role::Tree, "Outline"), |ui| {
         egui::ScrollArea::vertical().id_salt("docs-outline").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -1108,10 +1120,14 @@ impl DocsApp {
                 let resp = if row.parent { resp.expanded(self.outline_open.contains(&row.path)) } else { resp };
                 // The current section, or the entry it is folded away under.
                 let on = here.as_ref().is_some_and(|h| *h == row.path || (h.starts_with(&row.path) && !self.outline_open.contains(&row.path)));
-                if on {
+                if on && retro {
+                    // Retro: a tile with a hard shadow, kept clear of the edge so it shows.
+                    let tile = Rect::from_min_max(r.min, r.max - Vec2::new(4.0, 0.0)).shrink2(Vec2::new(0.0, 1.0));
+                    rivet_look::theme::paint_selected(ui.painter(), tile, r_button(), &v, v.panel_fill, false);
+                } else if on {
                     ui.painter().rect_filled(r, r_sm(), palette::mix(v.panel_fill, accent, 0.22));
                 } else if resp.hovered() {
-                    ui.painter().rect_filled(r, r_sm(), palette::mix(v.panel_fill, v.text_color(), 0.06));
+                    ui.painter().rect_filled(r, r_button(), palette::mix(v.panel_fill, v.text_color(), 0.06));
                 }
                 let x = r.left() + 6.0 + row.depth as f32 * 14.0;
                 if row.parent {
@@ -1182,6 +1198,7 @@ impl DocsApp {
             return;
         };
         let (id, kind, sizes) = (d.id, d.kind, d.sizes.clone());
+        let retro = rivet_look::style::retro(ui.ctx());
         let ppp = ui.ctx().pixels_per_point();
         let view = rect.size();
         self.view = view;
@@ -1311,7 +1328,13 @@ impl DocsApp {
                 under = Some((p, r));
             }
             let size = sizes[p];
-            painter.rect_filled(r.expand(1.0), 1.0, palette::mix(v.panel_fill, Color32::BLACK, 0.25));
+            if retro {
+                // Retro: each page sits on a hard shadow, outlined in ink.
+                painter.rect_filled(r.translate(Vec2::splat(4.0)), 0.0, retro_ink(&v));
+                painter.rect_filled(r.expand(1.5), 0.0, retro_line(&v));
+            } else {
+                painter.rect_filled(r.expand(1.0), 1.0, palette::mix(v.panel_fill, Color32::BLACK, 0.25));
+            }
             painter.rect_filled(r, 0.0, paper);
             let (fw, fh) = (size[0] * self.scale * ppp, size[1] * self.scale * ppp);
             let k = (CAP / fw.max(fh)).min(1.0);
@@ -1481,8 +1504,14 @@ impl DocsApp {
             let col = if bad { rivet_look::theme::status(ui.ctx()).danger } else { v.text_color() };
             let g = painter.layout(text, egui::FontId::proportional(12.5), col, (view.x - 40.0).max(100.0));
             let b = Rect::from_min_size(Pos2::new(rect.left() + 10.0, rect.bottom() - g.size().y - 18.0), g.size() + Vec2::new(16.0, 10.0));
-            painter.rect_filled(b, r_sm(), v.window_fill);
-            painter.rect_stroke(b, r_sm(), Stroke::new(1.0, palette::mix(v.window_fill, v.text_color(), 0.15)), egui::StrokeKind::Inside);
+            if retro {
+                painter.rect_filled(b.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v));
+                painter.rect_filled(b, r_button(), v.window_fill);
+                painter.rect_stroke(b, r_button(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+            } else {
+                painter.rect_filled(b, r_sm(), v.window_fill);
+                painter.rect_stroke(b, r_sm(), Stroke::new(1.0, palette::mix(v.window_fill, v.text_color(), 0.15)), egui::StrokeKind::Inside);
+            }
             painter.galley(b.min + Vec2::new(8.0, 5.0), g, col);
         }
 
@@ -1736,6 +1765,9 @@ impl eframe::App for DocsApp {
             egui::Panel::left("docs-side").show_separator_line(false).resizable(false).exact_size(THUMB_W + 44.0).frame(bar(4, 8)).show(ui, |ui| self.sidebar(ui, accent));
         }
         let middle = egui::Frame::new().fill(palette::mix(v.panel_fill, v.extreme_bg_color, 0.5)).corner_radius(r_md());
+        // Retro: the pages sit in a box with square corners, an ink outline and a hard shadow,
+        // clear of the window's edges so the shadow shows.
+        let middle = if rivet_look::style::retro(&ctx) { middle.corner_radius(r_button()).stroke(Stroke::new(1.5, retro_line(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }).outer_margin(egui::Margin { left: 0, top: 0, right: 6, bottom: 6 }) } else { middle };
         egui::CentralPanel::default().frame(middle).show(ui, |ui| self.pages_view(ui, accent));
         self.password_window(&ctx);
         self.properties_window(&ctx);

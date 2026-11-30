@@ -11,7 +11,7 @@ use eframe::egui::{self, Align2, Color32, CursorIcon, Key, Modifiers, Pos2, Rect
 use rivet_look::a11y::{self, Access, Role};
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::palette;
-use rivet_look::theme::{Mode, r_lg, r_md, r_sm};
+use rivet_look::theme::{Mode, r_button, r_lg, r_md, r_sm, retro_ink, retro_line};
 use rivet_media::mpv::{self, Display, Event, Node, Player, ProcAddress, Track};
 use rivet_media::preview::duration_text;
 use rivet_xdg::mime::MimeDb;
@@ -998,7 +998,9 @@ impl PlayApp {
             n.set_max_numeric_value(len);
             n.set_numeric_value(at_secs);
         });
-        let track = Rect::from_center_size(r.center(), Vec2::new(r.width(), 4.0));
+        // Retro: a thicker track, outlined in ink, and a knob with a hard shadow.
+        let retro = rivet_look::style::retro(ui.ctx());
+        let track = Rect::from_center_size(r.center(), Vec2::new(r.width(), if retro { 6.0 } else { 4.0 }));
         let frac = if len > 0.0 { (self.st.pos / len).clamp(0.0, 1.0) as f32 } else { 0.0 };
         let p = ui.painter();
         p.rect_filled(track, 2.0, palette::mix(v.panel_fill, v.text_color(), 0.22));
@@ -1009,9 +1011,19 @@ impl PlayApp {
                 p.line_segment([Pos2::new(x, track.top() - 1.0), Pos2::new(x, track.bottom() + 1.0)], egui::Stroke::new(2.0, v.panel_fill));
             }
         }
+        if retro {
+            p.rect_stroke(track, 2.0, egui::Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Outside);
+        }
         let hover = self.hover_at.map(|s| track.left() + track.width() * (s / len.max(1.0)) as f32).or_else(|| resp.hover_pos().map(|h| h.x));
         if resp.hovered() || resp.dragged() || self.hover_at.is_some() {
-            p.circle_filled(Pos2::new(track.left() + track.width() * frac, track.center().y), 6.5, accent);
+            let knob = Pos2::new(track.left() + track.width() * frac, track.center().y);
+            if retro {
+                p.circle_filled(knob + Vec2::splat(2.0), 6.5, retro_ink(&v));
+            }
+            p.circle_filled(knob, 6.5, accent);
+            if retro {
+                p.circle_stroke(knob, 6.5, egui::Stroke::new(1.5, retro_line(&v)));
+            }
         }
         if len <= 0.0 {
             return;
@@ -1231,7 +1243,7 @@ impl PlayApp {
         let v = ctx.global_style().visuals.clone();
         let w = (rect.width() - 32.0).clamp(300.0, 1000.0);
         let bar = egui::Area::new(egui::Id::unique("play-controls")).order(egui::Order::Foreground).fixed_pos(Pos2::new(rect.center().x, rect.bottom() - 16.0)).pivot(Align2::CENTER_BOTTOM).show(&ctx, |ui| {
-            egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.94)).corner_radius(r_lg()).inner_margin(egui::Margin { left: 16, right: 12, top: 8, bottom: 8 }).show(ui, |ui| {
+            retro_box(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.94)).corner_radius(r_lg()), &ctx, &v).inner_margin(egui::Margin { left: 16, right: 12, top: 8, bottom: 8 }).show(ui, |ui| {
                 ui.set_width(w - 28.0);
                 self.seek_row(ui, accent);
                 self.button_row(ui, accent);
@@ -1242,7 +1254,7 @@ impl PlayApp {
         if self.fullscreen() {
             let title = self.now().title;
             egui::Area::new(egui::Id::unique("play-title")).order(egui::Order::Foreground).fixed_pos(rect.left_top() + Vec2::new(20.0, 16.0)).interactable(false).show(&ctx, |ui| {
-                egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.85)).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+                retro_box(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.85)).corner_radius(r_md()), &ctx, &v).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
                     ui.label(egui::RichText::new(title).size(15.0).strong());
                 });
             });
@@ -1253,23 +1265,28 @@ impl PlayApp {
     fn cover(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame, r: Rect) {
         let v = ui.visuals().clone();
         let ctx = ui.ctx().clone();
-        ui.painter().rect_filled(r, r_lg(), palette::mix(v.panel_fill, v.text_color(), 0.07));
+        // Retro: a box with square corners, a hard shadow and an ink outline over the cover.
+        let retro = rivet_look::style::retro(&ctx);
+        if retro {
+            ui.painter().rect_filled(r.translate(Vec2::splat(4.0)), r_button(), retro_ink(&v));
+        }
+        ui.painter().rect_filled(r, if retro { r_button() } else { r_lg() }, palette::mix(v.panel_fill, v.text_color(), 0.07));
         let fit = |size: Vec2| Rect::from_center_size(r.center(), size * (r.width() / size.x).min(r.height() / size.y));
+        let ppp = ctx.pixels_per_point();
+        let px = [(r.width() * ppp).round() as i32, (r.height() * ppp).round() as i32];
         if let Some(t) = &self.cover {
             ui.painter().image(t.id(), fit(t.size_vec2()), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-            return;
-        }
-        if self.has_cover()
+        } else if self.has_cover()
             && let Some(p) = &self.player
+            && let Some(id) = self.screen.frame(frame, p, self.proc.as_ref(), self.display, &ctx, px)
         {
-            let ppp = ctx.pixels_per_point();
-            let px = [(r.width() * ppp).round() as i32, (r.height() * ppp).round() as i32];
-            if let Some(id) = self.screen.frame(frame, p, self.proc.as_ref(), self.display, &ctx, px) {
-                ui.painter().image(id, r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-                return;
-            }
+            ui.painter().image(id, r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+        } else {
+            glyphs::draw(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(r.width() * 0.32)), G::Music, palette::mix(v.panel_fill, v.text_color(), 0.35));
         }
-        glyphs::draw(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(r.width() * 0.32)), G::Music, palette::mix(v.panel_fill, v.text_color(), 0.35));
+        if retro {
+            ui.painter().rect_stroke(r, r_button(), egui::Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+        }
     }
 
     /// Play, previous, next, repeat and shuffle, centered.
@@ -1351,7 +1368,11 @@ impl PlayApp {
     fn queue_list(&mut self, ui: &mut egui::Ui, accent: Color32) {
         let v = ui.visuals().clone();
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Queue").size(15.0).strong());
+            if rivet_look::style::retro(ui.ctx()) {
+                rivet_look::ink::tag_heading(ui, "Queue", 14.0, rivet_look::style::drawn(ui.ctx()).bold(0), 0);
+            } else {
+                ui.label(egui::RichText::new("Queue").size(15.0).strong());
+            }
             let n = self.queue.len();
             ui.label(egui::RichText::new(if n == 1 { "1 file".to_string() } else { format!("{n} files") }).weak());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1382,6 +1403,7 @@ impl PlayApp {
         const ROW: f32 = 34.0;
         let names: Vec<String> = self.queue.items().iter().map(|p| name_of(p)).collect();
         let current = self.queue.current();
+        let retro = rivet_look::style::retro(ui.ctx());
         let (mut play, mut remove, mut moved) = (None, None, None);
         let released = ui.input(|i| i.pointer.any_released());
         ui.scope_builder(a11y::area(Role::ListBox, "Queue"), |ui| {
@@ -1413,7 +1435,15 @@ impl PlayApp {
                 } else {
                     None
                 };
-                if let Some(bg) = bg {
+                if retro {
+                    // Retro: the one playing is a tile with a hard shadow, kept clear of the edge so it shows.
+                    let tile = Rect::from_min_max(r.min, r.max - Vec2::new(4.0, 0.0)).shrink2(Vec2::new(0.0, 2.0));
+                    if on {
+                        rivet_look::theme::paint_selected(ui.painter(), tile, r_button(), &v, v.panel_fill, false);
+                    } else if let Some(bg) = bg {
+                        ui.painter().rect_filled(tile, r_button(), bg);
+                    }
+                } else if let Some(bg) = bg {
                     ui.painter().rect_filled(r.shrink2(Vec2::new(0.0, 1.0)), r_sm(), bg);
                 }
                 let num = Rect::from_min_size(r.min, Vec2::new(36.0, ROW));
@@ -1651,6 +1681,15 @@ impl PlayApp {
     }
 }
 
+/// Retro's boxes: solid, with square corners, an ink outline and a hard shadow. In Modern,
+/// `modern` as it is.
+fn retro_box(modern: egui::Frame, ctx: &egui::Context, v: &egui::Visuals) -> egui::Frame {
+    if !rivet_look::style::retro(ctx) {
+        return modern;
+    }
+    modern.fill(v.panel_fill).corner_radius(r_button()).stroke(egui::Stroke::new(1.5, retro_line(v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(v) })
+}
+
 impl eframe::App for PlayApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         if let Some(shot) = &self.shot {
@@ -1705,7 +1744,7 @@ impl eframe::App for PlayApp {
         if let Some((text, until)) = self.note.clone() {
             if t < until {
                 egui::Area::new(egui::Id::unique("play-note")).order(egui::Order::Foreground).interactable(false).anchor(Align2::CENTER_TOP, Vec2::new(0.0, 18.0)).show(&ctx, |ui| {
-                    egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.94)).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
+                    retro_box(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.94)).corner_radius(r_md()), &ctx, &v).inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
                         ui.label(egui::RichText::new(text).size(14.0));
                     });
                 });
