@@ -729,14 +729,14 @@ impl SettingsApp {
     /// along its right side and the page's symbol from Rivet's own icon set.
     fn retro_header(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
-        let line = rivet_look::theme::retro_ink(&v);
+        let (line, shade) = (rivet_look::theme::retro_line(&v), rivet_look::theme::retro_ink(&v));
         let fill = rivet_look::style::drawn(ui.ctx()).nth(Page::in_order().iter().position(|p| *p == self.page).unwrap_or(0));
         let on = rivet_look::ink::on(fill);
         let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 84.0), Sense::hover());
         let card = Rect::from_min_size(r.min, r.size() - Vec2::new(8.0, 8.0));
         let p = ui.painter();
         let dots = rivet_look::ink::Halftone { dot: palette::mix(fill, rivet_look::ink::INK, 0.4), spacing: 10.0, from: -0.8, to: 1.0, toward: Vec2::new(1.0, 0.25) };
-        rivet_look::ink::halftone_sticker(p, card, &rivet_look::ink::Sticker { fill, ink: line, shadow: line, radius: r_md() as f32, tilt: 0.0, lift: 5.0, line: 2.0 }, &dots);
+        rivet_look::ink::halftone_sticker(p, card, &rivet_look::ink::Sticker { fill, ink: line, shadow: shade, radius: r_md() as f32, tilt: 0.0, lift: 5.0, line: 2.0 }, &dots);
         nav::set_icon(p, &mut self.icons, self.page, Pos2::new(card.left() + 36.0, card.center().y), 30.0, on);
         p.text(Pos2::new(card.left() + 68.0, card.center().y - 11.0), egui::Align2::LEFT_CENTER, self.page.label(), rivet_look::ink::heavy(22.0), on);
         let about = crate::ui::one_line(p, nav::about(self.page), fonts::ui_font(12.5), on, card.width() * 0.62);

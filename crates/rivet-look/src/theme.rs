@@ -286,15 +286,20 @@ pub fn paint_tex(painter: &egui::Painter, tex: &egui::TextureHandle, rect: Rect,
 /// as a sticker and never as glass.
 pub fn selected_tile(v: &egui::Visuals, bg: Color32) -> (Color32, Stroke) {
     if RETRO.load(Ordering::Relaxed) {
-        return (mix(bg, v.selection.bg_fill, 0.5), Stroke::new(1.5, retro_ink(v)));
+        return (mix(bg, v.selection.bg_fill, 0.5), Stroke::new(1.5, retro_line(v)));
     }
     (mix(bg, v.selection.bg_fill, 0.30), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(0.65)))
 }
 
-/// Retro's ink for outlines and hard shadows on small things: the website's ink, or black on
-/// dark surfaces.
+/// Retro's hard shadows: the website's ink, or black on dark surfaces.
 pub fn retro_ink(v: &egui::Visuals) -> Color32 {
     if v.dark_mode { Color32::BLACK } else { crate::ink::INK }
+}
+
+/// Retro's outlines: the website's ink, or on dark surfaces the light line windows have, since
+/// ink would vanish there.
+pub fn retro_line(v: &egui::Visuals) -> Color32 {
+    if v.dark_mode { v.window_stroke.color } else { crate::ink::INK }
 }
 
 /// A selected item's tile, painted: `selected_tile`, and in Retro a hard shadow under it. With
@@ -305,7 +310,7 @@ pub fn paint_selected(p: &egui::Painter, r: Rect, radius: impl Into<CornerRadius
     let (mut fill, stroke) = selected_tile(v, bg);
     let mut text = v.strong_text_color();
     if RETRO.load(Ordering::Relaxed) {
-        p.rect_filled(r.translate(Vec2::splat(3.0)), radius, stroke.color);
+        p.rect_filled(r.translate(Vec2::splat(3.0)), radius, retro_ink(v));
         if full {
             fill = v.selection.bg_fill;
             text = crate::ink::on(fill);
