@@ -6,6 +6,11 @@
   through the desktop's file picker.
 - **Modern or Retro**: Calendar follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
+- **Retro, all the way through**: in the Retro style, events in the week and day views are
+  solid, with square 4 px corners, ink outlines and hard shadows; today is a square sticker,
+  whole-day events and calendar colors get ink outlines, the problem bar is solid, the arrows
+  use Rivet's own symbols, and Calendars and the agenda's days are headed by tags, like the
+  rest of the desktop.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
