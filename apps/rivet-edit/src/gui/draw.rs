@@ -802,7 +802,7 @@ impl EditApp {
             self.hover_tick(&ctx, probe, caret_now, typed.is_some());
             self.hover_box(&ctx, &font, &colors);
         }
-        if !quick_open && ctx.memory(|m| m.has_focus(id)) {
+        if !quick_open && (ctx.memory(|m| m.has_focus(id)) || std::env::var_os("RIVET_EDIT_COMPLETE").is_some()) {
             self.signature_after(&ctx, caret, typed);
             self.signature_box(&ctx, &font, &colors);
             self.complete_after(caret, typed, ctrl_space);
