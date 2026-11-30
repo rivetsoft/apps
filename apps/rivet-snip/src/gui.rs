@@ -58,19 +58,7 @@ enum Tool {
 }
 
 impl Tool {
-    const ALL: [Tool; 11] = [
-        Tool::Select,
-        Tool::Crop,
-        Tool::Draw(Kind::Arrow),
-        Tool::Draw(Kind::Line),
-        Tool::Draw(Kind::Rect),
-        Tool::Draw(Kind::Ellipse),
-        Tool::Draw(Kind::Pen),
-        Tool::Draw(Kind::Marker),
-        Tool::Draw(Kind::Text),
-        Tool::Draw(Kind::Step),
-        Tool::Draw(Kind::Blur),
-    ];
+    const ALL: [Tool; 11] = [Tool::Select, Tool::Crop, Tool::Draw(Kind::Arrow), Tool::Draw(Kind::Line), Tool::Draw(Kind::Rect), Tool::Draw(Kind::Ellipse), Tool::Draw(Kind::Pen), Tool::Draw(Kind::Marker), Tool::Draw(Kind::Text), Tool::Draw(Kind::Step), Tool::Draw(Kind::Blur)];
 
     fn name(self) -> &'static str {
         match self {
@@ -129,8 +117,15 @@ enum Drag {
     /// Drawing the last mark.
     Draw,
     /// Moving mark `i`; `moved` once it has gone anywhere (the change is recorded then).
-    Move { i: usize, last: Pos2, moved: bool },
-    Crop { from: Pos2, to: Pos2 },
+    Move {
+        i: usize,
+        last: Pos2,
+        moved: bool,
+    },
+    Crop {
+        from: Pos2,
+        to: Pos2,
+    },
     Pan,
 }
 
@@ -151,9 +146,18 @@ enum Want {
 enum Done {
     /// The picture is on the clipboard (or, when `wl-copy` couldn't take it, is here for the
     /// window's own clipboard).
-    Copied { image: Option<egui::ColorImage>, edits: u64 },
-    Saved { file: PathBuf, edits: u64 },
-    Opened { image: egui::ColorImage, file: PathBuf },
+    Copied {
+        image: Option<egui::ColorImage>,
+        edits: u64,
+    },
+    Saved {
+        file: PathBuf,
+        edits: u64,
+    },
+    Opened {
+        image: egui::ColorImage,
+        file: PathBuf,
+    },
     Failed(String),
 }
 
@@ -251,6 +255,7 @@ impl SnipApp {
             None => {}
         }
         let choice = app.choice();
+        let mut crop_drag = None;
         if checking && let Some(doc) = app.doc.as_mut() {
             // Test hook: RIVET_SNIP_PLAIN leaves the sample picture without its sample marks.
             if std::env::var_os("RIVET_SNIP_PLAIN").is_none() {
@@ -269,6 +274,11 @@ impl SnipApp {
             if app.selected.is_some() {
                 app.tool = Tool::Select;
             }
+            // Test hook: RIVET_SNIP_CROPPING shows the size label drawn while a crop is dragged.
+            if std::env::var_os("RIVET_SNIP_CROPPING").is_some() {
+                let full = doc.full();
+                crop_drag = Some((full.min + egui::Vec2::new(full.width() * 0.18, full.height() * 0.22), full.min + egui::Vec2::new(full.width() * 0.72, full.height() * 0.68)));
+            }
             if std::env::var_os("RIVET_SNIP_PROMPT").is_some() {
                 app.prompt = Some(Prompt::Close);
             }
@@ -280,6 +290,9 @@ impl SnipApp {
                     eprintln!("rivet-snip: {e}");
                 }
             }
+        }
+        if let Some((from, to)) = crop_drag {
+            app.drag = Drag::Crop { from, to };
         }
         app
     }
@@ -497,7 +510,11 @@ impl SnipApp {
     fn undo(&mut self, redo: bool) {
         self.stop_typing();
         if let Some(doc) = self.doc.as_mut() {
-            if redo { doc.redo() } else { doc.undo() }
+            if redo {
+                doc.redo()
+            } else {
+                doc.undo()
+            }
             self.selected = None;
             (self.zoom, self.pan) = (None, Vec2::ZERO);
         }
@@ -772,55 +789,55 @@ impl SnipApp {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.scope_builder(a11y::area(Role::RadioGroup, "Color"), |ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            for (i, (c, name)) in COLORS.iter().enumerate() {
-                let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-                let on = self.s.color == i;
-                let resp = resp.role(Role::RadioButton, *name).selected(on);
-                if on {
-                    ui.painter().circle_stroke(r.center(), 10.0, Stroke::new(1.6, v.strong_text_color()));
-                }
-                ui.painter().circle_filled(r.center(), if on { 6.5 } else { 7.5 }, *c);
-                // White and black need an edge to show against a light or dark window; in Retro
-                // every color has an ink one.
-                let edge = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::new(1.0, palette::mix(*c, v.text_color(), 0.25)) };
-                ui.painter().circle_stroke(r.center(), if on { 6.5 } else { 7.5 }, edge);
-                if resp.tip(*name).clicked() {
-                    self.s.color = i;
-                    self.s.save();
-                    // The colour of a selected mark changes with it.
-                    if let (Some(sel), Some(doc)) = (self.selected, self.doc.as_mut())
-                        && doc.marks.get(sel).is_some_and(|m| m.color != *c && m.kind != Kind::Blur)
-                    {
-                        doc.checkpoint();
-                        doc.marks[sel].color = *c;
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for (i, (c, name)) in COLORS.iter().enumerate() {
+                    let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+                    let on = self.s.color == i;
+                    let resp = resp.role(Role::RadioButton, *name).selected(on);
+                    if on {
+                        ui.painter().circle_stroke(r.center(), 10.0, Stroke::new(1.6, v.strong_text_color()));
+                    }
+                    ui.painter().circle_filled(r.center(), if on { 6.5 } else { 7.5 }, *c);
+                    // White and black need an edge to show against a light or dark window; in Retro
+                    // every color has an ink one.
+                    let edge = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::new(1.0, palette::mix(*c, v.text_color(), 0.25)) };
+                    ui.painter().circle_stroke(r.center(), if on { 6.5 } else { 7.5 }, edge);
+                    if resp.tip(*name).clicked() {
+                        self.s.color = i;
+                        self.s.save();
+                        // The colour of a selected mark changes with it.
+                        if let (Some(sel), Some(doc)) = (self.selected, self.doc.as_mut())
+                            && doc.marks.get(sel).is_some_and(|m| m.color != *c && m.kind != Kind::Blur)
+                        {
+                            doc.checkpoint();
+                            doc.marks[sel].color = *c;
+                        }
                     }
                 }
-            }
             });
             ui.add_space(10.0);
             let scale = self.scale();
             ui.scope_builder(a11y::area(Role::RadioGroup, "Line thickness"), |ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            for (i, (w, name)) in WIDTHS.iter().enumerate() {
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(28.0, 22.0), Sense::click());
-                let on = self.s.width == i;
-                let resp = resp.role(Role::RadioButton, *name).selected(on);
-                if on {
-                    tile(ui.painter(), r, palette::mix(v.panel_fill, v.text_color(), 0.14), true, &v, retro);
-                }
-                ui.painter().line_segment([r.left_center() + Vec2::new(6.0, 0.0), r.right_center() - Vec2::new(6.0, 0.0)], Stroke::new(w * 0.6, if on { v.strong_text_color() } else { v.text_color() }));
-                if resp.tip(*name).clicked() {
-                    self.s.width = i;
-                    self.s.save();
-                    if let (Some(sel), Some(doc)) = (self.selected, self.doc.as_mut())
-                        && doc.marks.get(sel).is_some_and(|m| m.width != w * scale && m.kind != Kind::Blur)
-                    {
-                        doc.checkpoint();
-                        doc.marks[sel].width = w * scale;
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for (i, (w, name)) in WIDTHS.iter().enumerate() {
+                    let (r, resp) = ui.allocate_exact_size(Vec2::new(28.0, 22.0), Sense::click());
+                    let on = self.s.width == i;
+                    let resp = resp.role(Role::RadioButton, *name).selected(on);
+                    if on {
+                        tile(ui.painter(), r, palette::mix(v.panel_fill, v.text_color(), 0.14), true, &v, retro);
+                    }
+                    ui.painter().line_segment([r.left_center() + Vec2::new(6.0, 0.0), r.right_center() - Vec2::new(6.0, 0.0)], Stroke::new(w * 0.6, if on { v.strong_text_color() } else { v.text_color() }));
+                    if resp.tip(*name).clicked() {
+                        self.s.width = i;
+                        self.s.save();
+                        if let (Some(sel), Some(doc)) = (self.selected, self.doc.as_mut())
+                            && doc.marks.get(sel).is_some_and(|m| m.width != w * scale && m.kind != Kind::Blur)
+                        {
+                            doc.checkpoint();
+                            doc.marks[sel].width = w * scale;
+                        }
                     }
                 }
-            }
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // The size is left out where it would run into the line thicknesses.
@@ -1329,14 +1346,7 @@ mod demo {
         text.text = "Press this one".into();
         let mut marker = mark(Kind::Marker, (430.0, 373.0), (0.0, 0.0), 2, 5.0);
         marker.pts = vec![Pos2::new(430.0, 373.0), Pos2::new(940.0, 373.0)];
-        let mut out = vec![
-            mark(Kind::Blur, (186.0, 250.0), (378.0, 420.0), 0, 5.0),
-            mark(Kind::Rect, (418.0, 608.0), (712.0, 672.0), 0, 5.0),
-            mark(Kind::Arrow, (900.0, 560.0), (724.0, 636.0), 0, 5.0),
-            text,
-            marker,
-            mark(Kind::Ellipse, (1150.0, 2.0), (1272.0, 32.0), 3, 3.0),
-        ];
+        let mut out = vec![mark(Kind::Blur, (186.0, 250.0), (378.0, 420.0), 0, 5.0), mark(Kind::Rect, (418.0, 608.0), (712.0, 672.0), 0, 5.0), mark(Kind::Arrow, (900.0, 560.0), (724.0, 636.0), 0, 5.0), text, marker, mark(Kind::Ellipse, (1150.0, 2.0), (1272.0, 32.0), 3, 3.0)];
         for (n, y) in [(1, 184.0), (2, 222.0)] {
             let mut s = mark(Kind::Step, (360.0, y), (0.0, 0.0), 4, 5.0);
             s.n = n;

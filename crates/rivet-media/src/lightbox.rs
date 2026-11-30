@@ -289,19 +289,24 @@ impl LightBox {
                 let chev_r = Rect::from_min_max(Pos2::new(main_r.right(), full.top()), full.max);
                 let mresp = ui.interact(main_r, egui::Id::unique("quick-open"), Sense::click());
                 let cresp = opener.choose.then(|| ui.interact(chev_r, egui::Id::unique("quick-open-with"), Sense::click()));
-                // Accent-tinted glass that stands out on the dark backdrop.
+                // Accent-tinted, solid. Retro outlines it in ink with a hard shadow and the 4 px corner.
+                let retro = rivet_look::style::retro(ui.ctx());
+                let rad = if retro { rivet_look::theme::r_button() } else { r_md() };
                 let base = palette::mix(Color32::from_gray(24), accent, 0.42);
                 let hover = palette::mix(Color32::from_gray(24), accent, 0.6);
-                let border = Stroke::new(1.0, accent.gamma_multiply(0.85));
-                ui.painter().rect_filled(full, r_md(), base);
-                let main_corners = if opener.choose { egui::CornerRadius { nw: r_md(), sw: r_md(), ne: 0, se: 0 } } else { egui::CornerRadius::same(r_md()) };
+                let border = if retro { Stroke::new(1.5, rivet_look::theme::retro_line(&v)) } else { Stroke::new(1.0, accent.gamma_multiply(0.85)) };
+                if retro {
+                    ui.painter().rect_filled(full.translate(Vec2::splat(3.0)), rad, rivet_look::theme::retro_ink(&v));
+                }
+                ui.painter().rect_filled(full, rad, base);
+                let main_corners = if opener.choose { egui::CornerRadius { nw: rad, sw: rad, ne: 0, se: 0 } } else { egui::CornerRadius::same(rad) };
                 if mresp.hovered() {
                     ui.painter().rect_filled(main_r, main_corners, hover);
                 }
                 if cresp.as_ref().is_some_and(|r| r.hovered()) {
-                    ui.painter().rect_filled(chev_r, egui::CornerRadius { nw: 0, sw: 0, ne: r_md(), se: r_md() }, hover);
+                    ui.painter().rect_filled(chev_r, egui::CornerRadius { nw: 0, sw: 0, ne: rad, se: rad }, hover);
                 }
-                ui.painter().rect_stroke(full, r_md(), border, egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(full, rad, border, egui::StrokeKind::Inside);
                 if opener.choose {
                     ui.painter().line_segment([Pos2::new(chev_r.left(), full.top() + 1.0), Pos2::new(chev_r.left(), full.bottom() - 1.0)], border);
                 }
@@ -341,7 +346,7 @@ impl LightBox {
                 let r = Rect::from_center_size(stage_rect.center(), size * scale);
                 // The picture itself doesn't close the light box.
                 let iresp = ui.interact(r, egui::Id::unique("quick-image"), Sense::click());
-                egui::Image::from_texture(t).corner_radius(r_md()).paint_at(ui, r);
+                egui::Image::from_texture(t).corner_radius(if rivet_look::style::retro(ui.ctx()) { rivet_look::theme::r_button() } else { r_md() }).paint_at(ui, r);
                 if kind == Kind::Video {
                     if !playing {
                         let c = r.center();
@@ -364,8 +369,15 @@ impl LightBox {
                 let w = stage_rect.width().min(900.0);
                 let card = Rect::from_center_size(stage_rect.center(), Vec2::new(w, stage_rect.height()));
                 // Solid underneath: the theme's panel colour can be see-through.
-                ui.painter().rect_filled(card, r_lg(), v.extreme_bg_color);
-                ui.painter().rect_filled(card, r_lg(), code_bg);
+                let card_r = if rivet_look::style::retro(ui.ctx()) { rivet_look::theme::r_button() } else { r_lg() };
+                if rivet_look::style::retro(ui.ctx()) {
+                    ui.painter().rect_filled(card.translate(Vec2::splat(4.0)), card_r, rivet_look::theme::retro_ink(&v));
+                }
+                ui.painter().rect_filled(card, card_r, v.extreme_bg_color);
+                ui.painter().rect_filled(card, card_r, code_bg);
+                if rivet_look::style::retro(ui.ctx()) {
+                    ui.painter().rect_stroke(card, card_r, Stroke::new(1.5, rivet_look::theme::retro_line(&v)), egui::StrokeKind::Inside);
+                }
                 let _ = ui.interact(card, egui::Id::unique("quick-text"), Sense::click());
                 let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(card.shrink(18.0)));
                 egui::ScrollArea::both().id_salt("quick-text-scroll").show(&mut cui, |ui| {

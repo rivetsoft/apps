@@ -19,7 +19,7 @@ use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 
 use crate::a11y::{self, Access, Role};
 use crate::tabdrag::{self, TabDrag};
-use crate::theme::{paint_tex, r_md, r_sm};
+use crate::theme::{paint_tex, r_button, r_md};
 use crate::{fonts, palette};
 
 /// A tab to show.
@@ -117,6 +117,9 @@ impl TabStrip {
     pub fn show(self, ui: &mut egui::Ui, tabs: &[Tab], active: usize) -> TabOutput {
         let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
+        // Retro is hard-edged. Tabs sit 2 px apart, so an outline, not a shadow that would run into the next tab.
+        let retro = crate::theme::retro();
+        let tab_r = if retro { r_button() } else { r_md() };
         let mut events = Vec::new();
         let key = |what: &str| egui::Id::unique(("rivet-tabs", self.id, what.to_string()));
         let (over_id, shown_id, goto_id) = (key("overflow"), key("shown"), key("goto"));
@@ -181,12 +184,15 @@ impl TabStrip {
                     let p = drag.painter(ui, i);
                     // While a tab is dragged, the others show no hover (the drag holds its slot).
                     let hover = resp.hovered() && lifted.is_none();
-                    drag.under(&p, i, r, raised, r_md());
+                    drag.under(&p, i, r, raised, tab_r);
                     if on {
-                        p.rect_filled(r, r_md(), raised);
+                        p.rect_filled(r, tab_r, raised);
+                        if retro {
+                            p.rect_stroke(r, tab_r, Stroke::new(1.5, crate::theme::retro_line(&v)), egui::StrokeKind::Inside);
+                        }
                         p.line_segment([r.left_bottom() + Vec2::new(10.0, -1.0), r.right_bottom() + Vec2::new(-10.0, -1.0)], Stroke::new(2.0, self.accent));
                     } else if hover {
-                        p.rect_filled(r, r_md(), palette::mix(v.panel_fill, v.text_color(), 0.05));
+                        p.rect_filled(r, tab_r, palette::mix(v.panel_fill, v.text_color(), 0.05));
                     }
                     let mut x = r.left() + 14.0;
                     if let Some(tex) = &t.icon {
@@ -207,11 +213,11 @@ impl TabStrip {
                         p.circle_filled(xr.center(), 4.0, fg);
                     } else if on || hover {
                         if over_x {
-                            p.rect_filled(xr, r_sm(), v.widgets.hovered.weak_bg_fill);
+                            p.rect_filled(xr, r_button(), v.widgets.hovered.weak_bg_fill);
                         }
                         p.text(xr.center(), Align2::CENTER_CENTER, "×", fonts::ui_font(15.0), fg);
                     }
-                    drag.over(&p, i, r, self.accent, r_md());
+                    drag.over(&p, i, r, self.accent, tab_r);
                     if resp.double_clicked() {
                         events.push(TabEvent::Keep(i));
                     }
@@ -263,7 +269,7 @@ impl TabStrip {
                 let r = Rect::from_center_size(Pos2::new(x, tabs_rect.center().y), Vec2::new(26.0, 26.0));
                 let resp = ui.interact(r, key(if left { "left" } else { "right" }), Sense::click());
                 if on && resp.hovered() {
-                    ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                    ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
                 }
                 let col = if on { v.text_color() } else { v.weak_text_color().gamma_multiply(0.5) };
                 let c = r.center();

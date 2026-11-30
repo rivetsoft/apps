@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - In the Retro style, the list's rows and headings have square 4 px corners, chosen rows are
   outlined in ink, and the box shown while dropping files is outlined in ink with a hard shadow,
   like the rest of the desktop.

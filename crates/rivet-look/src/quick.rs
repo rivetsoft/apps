@@ -6,7 +6,7 @@ use eframe::egui::{self, Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, St
 
 use crate::a11y::{self, Access, Role};
 use crate::fonts::ui_font;
-use crate::theme::{paint_tex, r_lg, r_sm, selected_tile};
+use crate::theme::{paint_tex, r_button, r_lg, selected_tile};
 
 /// One row of the panel.
 pub enum QuickRow {
@@ -48,14 +48,7 @@ impl QuickPanel {
 
     /// Draw the panel with these rows (already ranked for `self.query`).
     pub fn show(&mut self, ctx: &egui::Context, id: &str, rows: &[QuickRow], text: &QuickText, search_icon: Option<&egui::TextureHandle>) -> Option<QuickEvent> {
-        let (up, down, enter, esc) = ctx.input_mut(|i| {
-            (
-                i.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
-                i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
-                i.consume_key(egui::Modifiers::NONE, Key::Enter),
-                i.consume_key(egui::Modifiers::NONE, Key::Escape),
-            )
-        });
+        let (up, down, enter, esc) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, Key::Enter), i.consume_key(egui::Modifiers::NONE, Key::Escape)));
         let n = rows.len();
         if self.sel >= n {
             self.sel = 0;
@@ -68,13 +61,24 @@ impl QuickPanel {
                 self.sel = (self.sel + n - 1) % n;
             }
         }
-        let mut out = if esc { Some(QuickEvent::Close) } else if enter && n > 0 { Some(QuickEvent::Pick(self.sel)) } else { None };
+        let mut out = if esc {
+            Some(QuickEvent::Close)
+        } else if enter && n > 0 {
+            Some(QuickEvent::Pick(self.sel))
+        } else {
+            None
+        };
 
         let screen = ctx.content_rect();
         let w = 600f32.min(screen.width() - 40.0);
         let top = (screen.height() * 0.16).max(30.0);
         let id = Id::unique(id);
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(8)).corner_radius(r_lg());
+        let retro = crate::theme::retro();
+        let mut frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(8)).corner_radius(if retro { r_button() } else { r_lg() });
+        if retro {
+            let v = &ctx.global_style().visuals;
+            frame = frame.stroke(egui::Stroke::new(1.5, crate::theme::retro_line(v)));
+        }
         let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, Vec2::new(0.0, top));
         let backdrop = Color32::from_black_alpha(if ctx.global_style().visuals.dark_mode { 90 } else { 50 });
         let before = self.query.clone();
@@ -92,13 +96,7 @@ impl QuickPanel {
                     let (r, _) = ui.allocate_exact_size(Vec2::new(22.0, 36.0), Sense::hover());
                     paint_tex(ui.painter(), t, Rect::from_center_size(r.center(), Vec2::splat(18.0)), weak);
                 }
-                let edit = egui::TextEdit::singleline(&mut self.query)
-                    .frame(egui::Frame::NONE)
-                    .font(egui::FontId::proportional(18.0))
-                    .align(Align2::LEFT_CENTER)
-                    .min_size(Vec2::new(0.0, 36.0))
-                    .desired_width(f32::INFINITY)
-                    .hint_text(text.hint);
+                let edit = egui::TextEdit::singleline(&mut self.query).frame(egui::Frame::NONE).font(egui::FontId::proportional(18.0)).align(Align2::LEFT_CENTER).min_size(Vec2::new(0.0, 36.0)).desired_width(f32::INFINITY).hint_text(text.hint);
                 let o = edit.show(ui);
                 search = Some(egui::Response::clone(&o.response).role(Role::SearchInput, text.hint));
                 if self.focus {
@@ -122,83 +120,83 @@ impl QuickPanel {
             egui::ScrollArea::vertical().max_height(row_h * max_rows + 4.0).auto_shrink([false, true]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = if tall { 2.0 } else { 1.0 };
                 ui.scope_builder(a11y::area(Role::ListBox, text.hint), |ui| {
-                for (i, row) in rows.iter().enumerate() {
-                    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
-                    let resp = match row {
-                        QuickRow::Item { name, sub, .. } => resp.role(Role::ListBoxOption, name.as_str()).described(sub.as_str()),
-                        QuickRow::Command { group, label, keys, state } => {
-                            let r = resp.role(Role::ListBoxOption, format!("{group}: {label}"));
-                            let r = if keys.is_empty() { r } else { r.described(keys.as_str()) };
-                            match state {
-                                Some(on) => r.toggled(*on),
-                                None => r,
-                            }
-                        }
-                    }
-                    .selected(i == self.sel);
-                    if i == self.sel {
-                        chosen = Some(resp.id);
-                    }
-                    if resp.hovered() && ui.input(|i| i.pointer.delta() != Vec2::ZERO) {
-                        self.sel = i;
-                    }
-                    if i == self.sel {
-                        let (fill, stroke) = selected_tile(&v, v.window_fill);
-                        ui.painter().rect_filled(rect, r_sm(), fill);
-                        ui.painter().rect_stroke(rect, r_sm(), stroke, StrokeKind::Inside);
-                        if up || down {
-                            ui.scroll_to_rect(rect, None);
-                        }
-                    }
-                    let cy = rect.center().y;
-                    match row {
-                        QuickRow::Item { icon, name, sub } => {
-                            if let Some(t) = icon {
-                                paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(rect.left() + 22.0, cy), Vec2::splat(24.0)), Color32::WHITE);
-                            }
-                            let x = rect.left() + 44.0;
-                            let maxw = rect.right() - x - 10.0;
-                            let mut job = egui::text::LayoutJob::simple_singleline(name.clone(), ui_font(14.0), v.strong_text_color());
-                            job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
-                            let g = ui.painter().layout_job(job);
-                            ui.painter().galley(Pos2::new(x, rect.top() + 5.0), g, v.strong_text_color());
-                            let mut job = egui::text::LayoutJob::simple_singleline(sub.clone(), ui_font(12.0), weak);
-                            job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
-                            let g = ui.painter().layout_job(job);
-                            ui.painter().galley(Pos2::new(x, rect.bottom() - 6.0 - g.size().y), g, weak);
-                        }
-                        QuickRow::Command { group, label, keys, state } => {
-                            // On / off options show a check box like the menus do.
-                            if let Some(on) = state {
-                                let b = Rect::from_center_size(Pos2::new(rect.left() + 18.0, cy), Vec2::splat(14.0));
-                                if *on {
-                                    ui.painter().rect_filled(b, 3.0, v.selection.bg_fill);
-                                    let c = b.center();
-                                    let s = Stroke::new(1.6, v.selection.stroke.color);
-                                    ui.painter().line_segment([c + Vec2::new(-3.5, 0.0), c + Vec2::new(-1.0, 2.8)], s);
-                                    ui.painter().line_segment([c + Vec2::new(-1.0, 2.8), c + Vec2::new(3.8, -2.8)], s);
-                                } else {
-                                    ui.painter().rect_stroke(b, 3.0, Stroke::new(1.2, weak), StrokeKind::Inside);
+                    for (i, row) in rows.iter().enumerate() {
+                        let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
+                        let resp = match row {
+                            QuickRow::Item { name, sub, .. } => resp.role(Role::ListBoxOption, name.as_str()).described(sub.as_str()),
+                            QuickRow::Command { group, label, keys, state } => {
+                                let r = resp.role(Role::ListBoxOption, format!("{group}: {label}"));
+                                let r = if keys.is_empty() { r } else { r.described(keys.as_str()) };
+                                match state {
+                                    Some(on) => r.toggled(*on),
+                                    None => r,
                                 }
                             }
-                            let x = rect.left() + 36.0;
-                            let g = ui.painter().layout_no_wrap(format!("{group}  "), ui_font(12.5), weak);
-                            let gw = g.size().x;
-                            ui.painter().galley(Pos2::new(x, cy - g.size().y / 2.0), g, weak);
-                            let g = ui.painter().layout_no_wrap(label.clone(), ui_font(14.0), v.strong_text_color());
-                            ui.painter().galley(Pos2::new(x + gw.max(52.0), cy - g.size().y / 2.0), g, v.strong_text_color());
-                            if !keys.is_empty() {
-                                let g = ui.painter().layout_no_wrap(keys.clone(), ui_font(12.0), weak);
-                                let kr = Rect::from_min_size(Pos2::new(rect.right() - 12.0 - g.size().x - 12.0, cy - 10.0), Vec2::new(g.size().x + 12.0, 20.0));
-                                ui.painter().rect_stroke(kr, 5.0, Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color), StrokeKind::Inside);
-                                ui.painter().galley(Pos2::new(kr.left() + 6.0, cy - g.size().y / 2.0), g, weak);
+                        }
+                        .selected(i == self.sel);
+                        if i == self.sel {
+                            chosen = Some(resp.id);
+                        }
+                        if resp.hovered() && ui.input(|i| i.pointer.delta() != Vec2::ZERO) {
+                            self.sel = i;
+                        }
+                        if i == self.sel {
+                            let (fill, stroke) = selected_tile(&v, v.window_fill);
+                            ui.painter().rect_filled(rect, r_button(), fill);
+                            ui.painter().rect_stroke(rect, r_button(), stroke, StrokeKind::Inside);
+                            if up || down {
+                                ui.scroll_to_rect(rect, None);
                             }
                         }
+                        let cy = rect.center().y;
+                        match row {
+                            QuickRow::Item { icon, name, sub } => {
+                                if let Some(t) = icon {
+                                    paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(rect.left() + 22.0, cy), Vec2::splat(24.0)), Color32::WHITE);
+                                }
+                                let x = rect.left() + 44.0;
+                                let maxw = rect.right() - x - 10.0;
+                                let mut job = egui::text::LayoutJob::simple_singleline(name.clone(), ui_font(14.0), v.strong_text_color());
+                                job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
+                                let g = ui.painter().layout_job(job);
+                                ui.painter().galley(Pos2::new(x, rect.top() + 5.0), g, v.strong_text_color());
+                                let mut job = egui::text::LayoutJob::simple_singleline(sub.clone(), ui_font(12.0), weak);
+                                job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
+                                let g = ui.painter().layout_job(job);
+                                ui.painter().galley(Pos2::new(x, rect.bottom() - 6.0 - g.size().y), g, weak);
+                            }
+                            QuickRow::Command { group, label, keys, state } => {
+                                // On / off options show a check box like the menus do.
+                                if let Some(on) = state {
+                                    let b = Rect::from_center_size(Pos2::new(rect.left() + 18.0, cy), Vec2::splat(14.0));
+                                    if *on {
+                                        ui.painter().rect_filled(b, 3.0, v.selection.bg_fill);
+                                        let c = b.center();
+                                        let s = Stroke::new(1.6, v.selection.stroke.color);
+                                        ui.painter().line_segment([c + Vec2::new(-3.5, 0.0), c + Vec2::new(-1.0, 2.8)], s);
+                                        ui.painter().line_segment([c + Vec2::new(-1.0, 2.8), c + Vec2::new(3.8, -2.8)], s);
+                                    } else {
+                                        ui.painter().rect_stroke(b, 3.0, Stroke::new(1.2, weak), StrokeKind::Inside);
+                                    }
+                                }
+                                let x = rect.left() + 36.0;
+                                let g = ui.painter().layout_no_wrap(format!("{group}  "), ui_font(12.5), weak);
+                                let gw = g.size().x;
+                                ui.painter().galley(Pos2::new(x, cy - g.size().y / 2.0), g, weak);
+                                let g = ui.painter().layout_no_wrap(label.clone(), ui_font(14.0), v.strong_text_color());
+                                ui.painter().galley(Pos2::new(x + gw.max(52.0), cy - g.size().y / 2.0), g, v.strong_text_color());
+                                if !keys.is_empty() {
+                                    let g = ui.painter().layout_no_wrap(keys.clone(), ui_font(12.0), weak);
+                                    let kr = Rect::from_min_size(Pos2::new(rect.right() - 12.0 - g.size().x - 12.0, cy - 10.0), Vec2::new(g.size().x + 12.0, 20.0));
+                                    ui.painter().rect_stroke(kr, 5.0, Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color), StrokeKind::Inside);
+                                    ui.painter().galley(Pos2::new(kr.left() + 6.0, cy - g.size().y / 2.0), g, weak);
+                                }
+                            }
+                        }
+                        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                            out = Some(QuickEvent::Pick(i));
+                        }
                     }
-                    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        out = Some(QuickEvent::Pick(i));
-                    }
-                }
                 });
             });
             if rows.is_empty() && !self.query.trim().is_empty() {

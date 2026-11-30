@@ -4,12 +4,12 @@ use eframe::egui::{self, Align2, Color32, Id, Pos2, Rect, Sense, Stroke, StrokeK
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use super::{r_lg, r_sm, r_xs, accent_color, fmt_time, paint_tex, Action, DragFiles, RivetApp};
+use super::{Action, DragFiles, RivetApp, accent_color, fmt_time, paint_tex, r_lg, r_sm, r_xs};
 use crate::fsops;
 use crate::launch;
 use crate::model::{Entry, Location};
-use rivet_look::a11y::{Access, Role};
 use crate::settings::{SortKey, ViewMode};
+use rivet_look::a11y::{Access, Role};
 
 /// What the item menu needs to know about the selection, worked out once per selection rather
 /// than every frame the menu is open.
@@ -63,7 +63,7 @@ impl RivetApp {
         // window's edges so both show.
         let retro = rivet_look::style::retro(ctx) && !self.s.terminal;
         if retro && !self.s.zen {
-            corner = egui::CornerRadius::same(r_lg());
+            corner = egui::CornerRadius::same(rivet_look::theme::r_button());
             outer = outer.inner_margin(egui::Margin { left: 0, top: 0, right: 10, bottom: 10 });
         }
         // Terminal mode: the files sit in a box titled with where you are.
@@ -87,8 +87,8 @@ impl RivetApp {
                 return;
             }
             let r = inner.show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            cols = self.pane_contents(ui, ctx, true);
+                ui.set_min_size(ui.available_size());
+                cols = self.pane_contents(ui, ctx, true);
             });
             box_rect = Some(r.response.rect);
         });
@@ -123,9 +123,7 @@ impl RivetApp {
             let anchor = ui.interact(ui.max_rect(), egui::Id::unique("file-list-focus"), Sense::FOCUSABLE);
             let anchor = anchor.role(Role::ListBox, "Files");
             rivet_look::a11y::ring_inside(ui.ctx(), anchor.id);
-            ui.memory_mut(|m| {
-                m.set_focus_lock_filter(anchor.id, egui::EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: false })
-            });
+            ui.memory_mut(|m| m.set_focus_lock_filter(anchor.id, egui::EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: false }));
             self.file_list_focus = Some(anchor.id);
         }
         self.filter_strip(ui);
@@ -175,9 +173,10 @@ impl RivetApp {
             ui.painter().text(rect.center(), Align2::CENTER_CENTER, msg, crate::fonts::ui_font(15.0), ui.visuals().weak_text_color());
             resp.context_menu(|ui| self.background_menu(ui));
             if let Some(p) = resp.dnd_release_payload::<DragFiles>()
-                && let Some(d) = self.current_dir() {
-                    self.pending.push(Action::Transfer(p.0.clone(), d, ctx.input(|i| i.modifiers.ctrl)));
-                }
+                && let Some(d) = self.current_dir()
+            {
+                self.pending.push(Action::Transfer(p.0.clone(), d, ctx.input(|i| i.modifiers.ctrl)));
+            }
             return cols;
         }
         cols = match self.s.view {
@@ -203,37 +202,40 @@ impl RivetApp {
             self.tab_mut().selected.clear();
         }
         if resp.drag_started_by(egui::PointerButton::Primary)
-            && let Some(p) = resp.interact_pointer_pos() {
-                self.tab_mut().rubber = Some((p - rect.min).to_pos2());
-                if !(mods.command || mods.shift) {
-                    self.tab_mut().selected.clear();
-                }
+            && let Some(p) = resp.interact_pointer_pos()
+        {
+            self.tab_mut().rubber = Some((p - rect.min).to_pos2());
+            if !(mods.command || mods.shift) {
+                self.tab_mut().selected.clear();
             }
+        }
         if let (Some(start), true) = (self.tab().rubber, resp.dragged_by(egui::PointerButton::Primary))
-            && let Some(cur) = ctx.input(|i| i.pointer.latest_pos()) {
-                let a = rect.min + start.to_vec2();
-                let band = Rect::from_two_pos(a, cur);
-                let accent = accent_color(&self.s);
-                ui.painter().rect_filled(band, r_xs(), accent.gamma_multiply(0.18));
-                ui.painter().rect_stroke(band, r_xs(), Stroke::new(1.0, accent), StrokeKind::Inside);
-                let t = &mut self.tabs[self.active];
-                let sel: crate::model::Selection = item_rects.iter().filter(|(_, r)| r.intersects(band)).map(|(i, _)| t.entries[t.visible[*i]].path.clone()).collect();
-                t.selected = sel;
-                let clip = ui.clip_rect();
-                if cur.y > clip.bottom() - 20.0 {
-                    ui.scroll_with_delta(Vec2::new(0.0, -12.0));
-                } else if cur.y < clip.top() + 20.0 {
-                    ui.scroll_with_delta(Vec2::new(0.0, 12.0));
-                }
+            && let Some(cur) = ctx.input(|i| i.pointer.latest_pos())
+        {
+            let a = rect.min + start.to_vec2();
+            let band = Rect::from_two_pos(a, cur);
+            let accent = accent_color(&self.s);
+            ui.painter().rect_filled(band, r_xs(), accent.gamma_multiply(0.18));
+            ui.painter().rect_stroke(band, r_xs(), Stroke::new(1.0, accent), StrokeKind::Inside);
+            let t = &mut self.tabs[self.active];
+            let sel: crate::model::Selection = item_rects.iter().filter(|(_, r)| r.intersects(band)).map(|(i, _)| t.entries[t.visible[*i]].path.clone()).collect();
+            t.selected = sel;
+            let clip = ui.clip_rect();
+            if cur.y > clip.bottom() - 20.0 {
+                ui.scroll_with_delta(Vec2::new(0.0, -12.0));
+            } else if cur.y < clip.top() + 20.0 {
+                ui.scroll_with_delta(Vec2::new(0.0, 12.0));
             }
+        }
         if resp.drag_stopped() {
             self.tab_mut().rubber = None;
         }
         resp.context_menu(|ui| self.background_menu(ui));
         if let Some(p) = resp.dnd_release_payload::<DragFiles>()
-            && let Some(d) = self.current_dir() {
-                self.pending.push(Action::Transfer(p.0.clone(), d, ctx.input(|i| i.modifiers.ctrl)));
-            }
+            && let Some(d) = self.current_dir()
+        {
+            self.pending.push(Action::Transfer(p.0.clone(), d, ctx.input(|i| i.modifiers.ctrl)));
+        }
     }
 
     fn name_galley(&self, ui: &egui::Ui, name: &str, width: f32, rows: usize, color: Color32) -> Arc<egui::Galley> {
@@ -426,23 +428,20 @@ impl RivetApp {
             if sorted {
                 // Sort direction arrow, drawn so it never depends on the font having the glyph.
                 let c = Pos2::new(tr.right() + 10.0, r.center().y);
-                let pts = if self.s.sort_desc {
-                    vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)]
-                } else {
-                    vec![c + Vec2::new(-4.0, 2.0), c + Vec2::new(4.0, 2.0), c + Vec2::new(0.0, -3.0)]
-                };
+                let pts = if self.s.sort_desc { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-4.0, 2.0), c + Vec2::new(4.0, 2.0), c + Vec2::new(0.0, -3.0)] };
                 ui.painter().add(egui::Shape::convex_polygon(pts, v.strong_text_color(), Stroke::NONE));
             }
             if resp.clicked()
-                && let Some(k) = key {
-                    if self.s.sort == *k {
-                        self.s.sort_desc = !self.s.sort_desc;
-                    } else {
-                        self.s.sort = *k;
-                        self.s.sort_desc = false;
-                    }
-                    self.resort_all();
+                && let Some(k) = key
+            {
+                if self.s.sort == *k {
+                    self.s.sort_desc = !self.s.sort_desc;
+                } else {
+                    self.s.sort = *k;
+                    self.s.sort_desc = false;
                 }
+                self.resort_all();
+            }
             x += w;
         }
 
@@ -514,11 +513,7 @@ impl RivetApp {
                 };
                 cell(icon_rect.right() + 8.0, name_w - z - 12.0, e.name.clone(), fg);
                 let mut x = row.left() + 4.0 + name_w;
-                let size_txt = if e.is_dir {
-                    e.child_count.map(|c| format!("{c} item{}", if c == 1 { "" } else { "s" })).unwrap_or_else(|| "—".into())
-                } else {
-                    fsops::human_size(e.size)
-                };
+                let size_txt = if e.is_dir { e.child_count.map(|c| format!("{c} item{}", if c == 1 { "" } else { "s" })).unwrap_or_else(|| "—".into()) } else { fsops::human_size(e.size) };
                 cell(x + 8.0, size_w, size_txt, weak);
                 x += size_w;
                 cell(x + 8.0, type_w, self.mime.describe(&e.mime), weak);
@@ -691,12 +686,7 @@ impl RivetApp {
                 self.pending.push(Action::QuickView(e.path.clone()));
             }
             // A picture, with Rivet Long Shot installed and not already what Open uses.
-            if sel.len() == 1
-                && rivet_media::picture::is_picture(&e.path)
-                && launch::default_app(&self.apps, &e.mime).is_none_or(|a| a.id != "rivet-longshot.desktop")
-                && Self::rivet_longshot().is_some()
-                && ui.button("Open in Rivet Long Shot").clicked()
-            {
+            if sel.len() == 1 && rivet_media::picture::is_picture(&e.path) && launch::default_app(&self.apps, &e.mime).is_none_or(|a| a.id != "rivet-longshot.desktop") && Self::rivet_longshot().is_some() && ui.button("Open in Rivet Long Shot").clicked() {
                 let p = e.path.clone();
                 self.open_in_view(&p);
                 ui.close();
@@ -706,11 +696,7 @@ impl RivetApp {
             }
             ui.menu_button("Open With", |ui| {
                 Self::comfy_menu(ui);
-                let apps: Vec<(usize, String)> = launch::apps_for(&self.apps, &e.mime)
-                    .into_iter()
-                    .filter_map(|a| self.apps.iter().position(|x| x.id == a.id).map(|i| (i, a.name.clone())))
-                    .take(15)
-                    .collect();
+                let apps: Vec<(usize, String)> = launch::apps_for(&self.apps, &e.mime).into_iter().filter_map(|a| self.apps.iter().position(|x| x.id == a.id).map(|i| (i, a.name.clone()))).take(15).collect();
                 for (i, name) in apps {
                     if ui.button(name).clicked() {
                         self.pending.push(Action::Launch(i, sel.clone()));
@@ -795,9 +781,10 @@ impl RivetApp {
         }
         if matches!(self.tab().loc, Location::Search { .. } | Location::Recent)
             && let Some(parent) = e.path.parent()
-                && ui.button("Open Containing Folder").clicked() {
-                    self.pending.push(Action::Navigate(Location::Dir(parent.to_path_buf())));
-                }
+            && ui.button("Open Containing Folder").clicked()
+        {
+            self.pending.push(Action::Navigate(Location::Dir(parent.to_path_buf())));
+        }
         self.action_items(ui, false);
         ui.separator();
         if ui.button("Properties").clicked() {
@@ -877,24 +864,25 @@ impl RivetApp {
             self.pending.push(Action::NewFolder);
         }
         ui.menu_button("Create New Document", |ui| {
-                Self::comfy_menu(ui);
+            Self::comfy_menu(ui);
             if ui.button("Empty Document").clicked() {
                 self.pending.push(Action::NewFile(None));
             }
             if let Some(tdir) = self.user_dirs.templates.clone()
-                && let Ok(rd) = std::fs::read_dir(&tdir) {
-                    let mut items: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
-                    items.sort();
-                    if !items.is_empty() {
-                        ui.separator();
-                    }
-                    for t in items.into_iter().take(20) {
-                        let label = t.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                        if ui.button(label).clicked() {
-                            self.pending.push(Action::NewFile(Some(t)));
-                        }
+                && let Ok(rd) = std::fs::read_dir(&tdir)
+            {
+                let mut items: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
+                items.sort();
+                if !items.is_empty() {
+                    ui.separator();
+                }
+                for t in items.into_iter().take(20) {
+                    let label = t.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                    if ui.button(label).clicked() {
+                        self.pending.push(Action::NewFile(Some(t)));
                     }
                 }
+            }
         });
         if ui.button("Open in Terminal").clicked() {
             self.pending.push(Action::Terminal(dir.clone()));
