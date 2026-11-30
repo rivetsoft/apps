@@ -11,6 +11,9 @@ use chrono::{DateTime, Local};
 use zbus::zvariant::OwnedValue;
 
 pub const NAME: &str = "org.freedesktop.Notifications";
+/// The Edit Image button the shell adds to a screenshot's notification. It is the shell's own:
+/// pressed, the shell opens the picture, and the app that sent the notification hears nothing.
+pub const EDIT_IMAGE: &str = "rivet-shell-edit-image";
 const PATH: &str = "/org/freedesktop/Notifications";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +41,23 @@ impl Note {
     /// Buttons to show (the "default" action is the card's click, not a button).
     pub fn buttons(&self) -> impl Iterator<Item = &(String, String)> {
         self.actions.iter().filter(|(k, _)| k != "default")
+    }
+
+    /// The picture a screenshot's notification is about: its image is a picture file, and its
+    /// title or the file's name says screenshot. Softcore, grimblast, hyprshot and the like all
+    /// send one so.
+    pub fn screenshot(&self) -> Option<&std::path::Path> {
+        let file = std::path::Path::new(&self.icon);
+        let ext = file.extension()?.to_str()?.to_ascii_lowercase();
+        let named = |s: &str| s.to_lowercase().contains("screenshot");
+        (file.is_absolute() && ["png", "jpg", "jpeg", "webp"].contains(&ext.as_str()) && (named(&self.summary) || file.file_name().is_some_and(|n| named(&n.to_string_lossy())))).then_some(file)
+    }
+
+    /// Add the shell's Edit Image button, unless the app gave it one already.
+    pub fn offer_edit(&mut self) {
+        if !self.actions.iter().any(|(k, l)| k == EDIT_IMAGE || l.eq_ignore_ascii_case("edit image")) {
+            self.actions.push((EDIT_IMAGE.into(), "Edit Image".into()));
+        }
     }
 }
 
@@ -244,6 +264,23 @@ mod tests {
         assert!(n.cards.is_empty() && n.list.len() == 6);
         n.remove(3);
         assert!(n.get(3).is_none());
+    }
+
+    #[test]
+    fn a_screenshots_notification_is_known_by_its_picture() {
+        let shot = |icon: &str, summary: &str| Note { icon: icon.into(), summary: summary.into(), ..note(1) };
+        // Softcore's, and hyprshot's (a date for a name, "Screenshot saved" for a title).
+        assert!(shot("/home/me/Pictures/Screenshots/Screenshot from 2026-11-30 10-22-33.png", "Screenshot saved").screenshot().is_some());
+        assert!(shot("/home/me/Pictures/2026-11-30-102233_hyprshot.png", "Screenshot saved").screenshot().is_some());
+        assert!(shot("/tmp/screenshot-1.JPG", "Saved").screenshot().is_some());
+        // An app's icon, a picture that isn't a screenshot, a name that isn't a file.
+        assert!(shot("camera-photo", "Screenshot saved").screenshot().is_none());
+        assert!(shot("/home/me/.cache/chat/avatar.png", "New message").screenshot().is_none());
+        assert!(shot("Screenshot.png", "Screenshot saved").screenshot().is_none());
+        let mut n = shot("/p/Screenshot.png", "Screenshot saved");
+        n.offer_edit();
+        n.offer_edit();
+        assert_eq!(n.buttons().map(|b| b.1.as_str()).collect::<Vec<_>>(), ["Edit Image"]);
     }
 
     /// Run with a private bus: `dbus-run-session -- cargo test -p rivet-shell serves -- --ignored`.
