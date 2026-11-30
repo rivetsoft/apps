@@ -1515,6 +1515,7 @@ impl RivetApp {
                             None if item == ToolItem::Filters => {
                                 super::filterview::paint_funnel(ui.painter(), r.center(), 14.0, fg);
                             }
+                            None if item == ToolItem::FlexSpace => rivet_look::toolbar::paint_flexible_space(ui.painter(), r, weak),
                             None if item == ToolItem::Separator => {
                                 let c = r.center();
                                 ui.painter().line_segment([c - Vec2::new(0.0, 7.0), c + Vec2::new(0.0, 7.0)], Stroke::new(1.5, weak));
