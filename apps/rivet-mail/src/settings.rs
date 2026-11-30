@@ -119,6 +119,7 @@ impl Settings {
 
     pub fn parse(text: &str) -> Settings {
         let mut s = Settings::default();
+        let mut layout = false;
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
             let (k, v) = (k.trim(), v.trim());
@@ -140,7 +141,12 @@ impl Settings {
                 "last" => s.last = v.to_string(),
                 "sidebar_width" => s.sidebar_width = v.parse().unwrap_or(220.0),
                 "list_width" => s.list_width = v.parse().unwrap_or(360.0),
-                "toolbar" => s.toolbar = Tool::parse(v),
+                "toolbar_layout" => {
+                    s.toolbar = Tool::parse(v);
+                    layout = true;
+                }
+                // Saved before flexible spaces, when the search field split the toolbar.
+                "toolbar" if !layout => s.toolbar = Tool::migrate(v),
                 "remote_pictures" => s.pictures = v == "always",
                 "mark_read" => s.mark_read = [MarkRead::Now, MarkRead::Later, MarkRead::Never].into_iter().find(|m| m.key() == v).unwrap_or(MarkRead::Now),
                 "conversations" => s.conversations = v != "false",
@@ -159,7 +165,7 @@ impl Settings {
     pub fn text(&self) -> String {
         let [r, g, b] = self.accent;
         format!(
-            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nstyle={}\nnotify={}\ncheck_minutes={}\nfirst_sync={}\nlast={}\nsidebar_width={}\nlist_width={}\ntoolbar={}\nremote_pictures={}\nmark_read={}\nconversations={}\nlist={}\nsender_pictures={}\nfrom={}\nquote={}\nsign_replies={}\nquiet={}\n",
+            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nstyle={}\nnotify={}\ncheck_minutes={}\nfirst_sync={}\nlast={}\nsidebar_width={}\nlist_width={}\ntoolbar_layout={}\nremote_pictures={}\nmark_read={}\nconversations={}\nlist={}\nsender_pictures={}\nfrom={}\nquote={}\nsign_replies={}\nquiet={}\n",
             match self.theme {
                 Mode::Light => "light",
                 Mode::System => "system",
@@ -214,15 +220,17 @@ pub enum Tool {
     Archive,
     Delete,
     Gap,
+    /// Takes up the free width, shared with any other flexible space.
+    Flex,
     Menu,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 12] = [Tool::Write, Tool::Refresh, Tool::Search, Tool::Reply, Tool::ReplyAll, Tool::Forward, Tool::Read, Tool::Star, Tool::Archive, Tool::Delete, Tool::Gap, Tool::Menu];
+    pub const ALL: [Tool; 13] = [Tool::Write, Tool::Refresh, Tool::Search, Tool::Reply, Tool::ReplyAll, Tool::Forward, Tool::Read, Tool::Star, Tool::Archive, Tool::Delete, Tool::Gap, Tool::Flex, Tool::Menu];
 
     pub fn default_layout() -> Vec<Tool> {
         use Tool::*;
-        vec![Write, Refresh, Search, Reply, ReplyAll, Forward, Gap, Read, Star, Archive, Delete, Menu]
+        vec![Write, Refresh, Search, Flex, Reply, ReplyAll, Forward, Gap, Read, Star, Archive, Delete, Menu]
     }
 
     pub fn id(self) -> &'static str {
@@ -239,11 +247,12 @@ impl Tool {
             Archive => "archive",
             Delete => "delete",
             Gap => "gap",
+            Flex => "flex",
             Menu => "menu",
         }
     }
 
-    /// Its icon, or None for those drawn by hand (the gap and the menu).
+    /// Its icon, or None for those drawn by hand (the gap, the flexible space and the menu).
     pub fn icon(self) -> Option<&'static str> {
         use Tool::*;
         Some(match self {
@@ -257,7 +266,7 @@ impl Tool {
             Star => "mail-mark-important-symbolic",
             Archive => "mail-archive-symbolic",
             Delete => "user-trash-symbolic",
-            Gap | Menu => return None,
+            Gap | Flex | Menu => return None,
         })
     }
 
@@ -265,7 +274,7 @@ impl Tool {
     pub fn parse(v: &str) -> Vec<Tool> {
         let mut out: Vec<Tool> = Vec::new();
         for t in v.split(',').filter_map(|x| Tool::ALL.into_iter().find(|t| t.id() == x.trim())) {
-            if t == Tool::Gap || !out.contains(&t) {
+            if matches!(t, Tool::Gap | Tool::Flex) || !out.contains(&t) {
                 out.push(t);
             }
         }
@@ -273,6 +282,16 @@ impl Tool {
             if !out.contains(&must) {
                 out.push(must);
             }
+        }
+        out
+    }
+
+    /// Reads a layout saved when the buttons after the search field sat on the right, keeping
+    /// that look with a flexible space after the search field.
+    pub fn migrate(v: &str) -> Vec<Tool> {
+        let mut out = Tool::parse(v);
+        if let Some(i) = out.iter().position(|t| *t == Tool::Search) {
+            out.insert(i + 1, Tool::Flex);
         }
         out
     }
@@ -297,12 +316,13 @@ impl rivet_look::toolbar::Item for Tool {
             Archive => "Archive",
             Delete => "Delete",
             Gap => "Gap",
+            Flex => "Flexible space",
             Menu => "Menu",
         }
     }
 
     fn anchor(self) -> bool {
-        self == Tool::Search
+        false
     }
 
     fn fixed(self) -> bool {
@@ -310,7 +330,7 @@ impl rivet_look::toolbar::Item for Tool {
     }
 
     fn repeats(self) -> bool {
-        self == Tool::Gap
+        matches!(self, Tool::Gap | Tool::Flex)
     }
 }
 
@@ -351,5 +371,17 @@ mod tests {
     fn toolbar_keeps_search_and_menu() {
         assert_eq!(Tool::parse("write,write,nonsense,refresh"), vec![Tool::Write, Tool::Refresh, Tool::Search, Tool::Menu]);
         assert_eq!(Tool::parse(&Tool::text(&Tool::default_layout())), Tool::default_layout());
+    }
+
+    #[test]
+    fn an_old_toolbar_gets_a_flexible_space_after_the_search_field() {
+        use Tool::*;
+        let old = Settings::parse("toolbar=menu,write,refresh,search,reply,forward,gap,delete\n");
+        assert_eq!(old.toolbar, vec![Menu, Write, Refresh, Search, Flex, Reply, Forward, Gap, Delete]);
+        // Once saved in the new form it loads as it was, without a second flexible space.
+        assert_eq!(Settings::parse(&old.text()).toolbar, old.toolbar);
+        // A toolbar arranged with no flexible space stays that way.
+        assert_eq!(Settings::parse("toolbar_layout=write,search,delete,menu\n").toolbar, vec![Write, Search, Delete, Menu]);
+        assert_eq!(Settings::parse("toolbar_layout=flex,write,search,flex,flex,menu\n").toolbar, vec![Flex, Write, Search, Flex, Flex, Menu]);
     }
 }
