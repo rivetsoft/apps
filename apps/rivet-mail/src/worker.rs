@@ -1,0 +1,261 @@
+//! Everything that takes time, on threads: syncing, waiting for new mail, opening messages,
+//! sending, finding a provider's servers, signing in, fetching pictures and searching. Each
+//! answers on one channel and wakes the window.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+use std::time::Duration;
+
+use eframe::egui::{self, ColorImage};
+use rivet_accounts::{Client, Provider, Service, signins};
+use rivet_mailbox::account::{self, Account, Auth, Credential};
+use rivet_mailbox::autoconfig::{self, Found};
+use rivet_mailbox::cache::{Cache, Summary};
+use rivet_mailbox::html::{self, Doc};
+use rivet_mailbox::imap::Imap;
+use rivet_mailbox::mime::{self, Message};
+use rivet_mailbox::sync::{self, Report};
+
+/// A message opened to read.
+pub struct Opened {
+    pub msg: Message,
+    pub doc: Doc,
+    /// Pictures attached to it that its HTML shows (`cid:`), decoded.
+    pub inline: Vec<(String, ColorImage)>,
+}
+
+pub enum Reply {
+    /// What's being done, for the status line.
+    Note(String),
+    Synced {
+        id: String,
+        cache: Cache,
+        report: Report,
+    },
+    SyncFailed {
+        id: String,
+        problem: String,
+    },
+    Opened {
+        key: u64,
+        messages: Vec<Opened>,
+    },
+    Sent {
+        id: String,
+        result: Result<(), String>,
+    },
+    Detected {
+        email: String,
+        found: Result<Found, String>,
+    },
+    Added(Result<Account, String>),
+    /// The server said something changed in an inbox.
+    Changed(String),
+    Picture {
+        url: String,
+        image: Option<ColorImage>,
+    },
+    Searched {
+        query: String,
+        hits: Vec<(usize, u32)>,
+    },
+    /// An account's mail as kept here, read at the start.
+    Loaded {
+        id: String,
+        cache: Cache,
+    },
+    /// Changes taken to the server; what it turned down.
+    Pushed {
+        id: String,
+        result: Result<Vec<String>, String>,
+    },
+}
+
+#[derive(Clone)]
+pub struct Worker {
+    tx: Sender<Reply>,
+    ctx: egui::Context,
+}
+
+impl Worker {
+    pub fn new(tx: Sender<Reply>, ctx: egui::Context) -> Worker {
+        Worker { tx, ctx }
+    }
+
+    fn spawn(&self, work: impl FnOnce(&dyn Fn(Reply)) + Send + 'static) {
+        let w = self.clone();
+        std::thread::spawn(move || {
+            let say = |r: Reply| {
+                let _ = w.tx.send(r);
+                w.ctx.request_repaint();
+            };
+            work(&say);
+        });
+    }
+
+    pub fn sync(&self, acct: Account, first: usize, notify: bool) {
+        self.spawn(move |say| {
+            let mut cache = Cache::open(&acct.id);
+            match sync::sync(&acct, &mut cache, first, &|n| say(Reply::Note(n))) {
+                Ok(report) => {
+                    if notify && !report.new_mail.is_empty() {
+                        announce(&acct, &report.new_mail);
+                    }
+                    say(Reply::Synced { id: acct.id.clone(), cache, report });
+                }
+                Err(problem) => say(Reply::SyncFailed { id: acct.id.clone(), problem }),
+            }
+        });
+    }
+
+    /// Read and make ready the messages of a conversation, from their files.
+    pub fn open(&self, key: u64, items: Vec<PathBuf>) {
+        self.spawn(move |say| {
+            let messages = items.into_iter().filter_map(|path| std::fs::read(path).ok().map(|raw| read(&raw))).collect();
+            say(Reply::Opened { key, messages });
+        });
+    }
+
+    pub fn send(&self, acct: Account, cache: Cache, to: Vec<String>, bytes: Vec<u8>) {
+        self.spawn(move |say| {
+            say(Reply::Note("Sending…".into()));
+            let result = sync::send(&acct, &cache, &to, &bytes);
+            say(Reply::Sent { id: acct.id.clone(), result });
+        });
+    }
+
+    pub fn detect(&self, email: String) {
+        self.spawn(move |say| {
+            let found = autoconfig::lookup(&email);
+            say(Reply::Detected { email, found });
+        });
+    }
+
+    /// Check a password account can sign in to its server, then add it.
+    pub fn add_with_password(&self, acct: Account, password: String) {
+        self.spawn(move |say| {
+            say(Reply::Note(format!("Signing in to {}…", acct.imap.host)));
+            let cred = Credential::Password { user: acct.user().to_string(), pass: password.clone() };
+            let result = Imap::connect(&acct.imap, &cred).and_then(|imap| {
+                imap.logout();
+                account::add(acct, Some(&password))
+            });
+            say(Reply::Added(result));
+        });
+    }
+
+    /// Sign in at Google or Microsoft in the browser, then add the account it signed in to.
+    pub fn add_with_sign_in(&self, name: String, provider: Provider, own: Option<Client>, cancel: Arc<AtomicBool>) {
+        self.spawn(move |say| {
+            let result = (|| {
+                let client = match &own {
+                    Some(c) if !c.id.trim().is_empty() => c.clone(),
+                    _ => provider.builtin().ok_or_else(|| format!("This build has no {} client ID: use your own.", provider.name()))?,
+                };
+                let tokens = rivet_accounts::oauth::sign_in(provider, &client, Service::Mail, &cancel)?;
+                if tokens.email.is_empty() {
+                    return Err(format!("{} didn't say which address was signed in to.", provider.name()));
+                }
+                let found = autoconfig::known(&tokens.email).filter(|f| f.provider == Some(provider)).unwrap_or_else(|| match provider {
+                    Provider::Google => autoconfig::known("x@gmail.com").unwrap_or_else(|| unreachable!()),
+                    Provider::Microsoft => autoconfig::known("x@outlook.com").unwrap_or_else(|| unreachable!()),
+                });
+                signins::keep(provider, &tokens.email, &client, own.is_some(), Service::Mail, &tokens)?;
+                let acct = Account { email: tokens.email.clone(), name, auth: Auth::SignIn(provider), imap: found.imap, smtp: found.smtp, client: if own.is_some() { client.id.clone() } else { String::new() }, ..Default::default() };
+                account::add(acct, None)
+            })();
+            say(Reply::Added(result));
+        });
+    }
+
+    /// Wait on an account's inbox for new mail until `stop`; after a failure, try again in a
+    /// minute.
+    pub fn watch(&self, acct: Account, stop: Arc<AtomicBool>) {
+        self.spawn(move |say| {
+            while !stop.load(Ordering::Relaxed) {
+                let id = acct.id.clone();
+                let _ = sync::watch(&acct, &stop, || say(Reply::Changed(id.clone())));
+                for _ in 0..120 {
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+            }
+        });
+    }
+
+    /// Fetch pictures from the internet (asked for with Show Images).
+    pub fn pictures(&self, urls: Vec<String>) {
+        for url in urls {
+            self.spawn(move |say| {
+                let full = if url.starts_with("//") { format!("https:{url}") } else { url.clone() };
+                let image = rivet_accounts::http::download(&full, 8 << 20).ok().and_then(|b| decode(&b));
+                say(Reply::Picture { url, image });
+            });
+        }
+    }
+
+    pub fn load(&self, id: String) {
+        self.spawn(move |say| {
+            let cache = Cache::open(&id);
+            say(Reply::Loaded { id, cache });
+        });
+    }
+
+    pub fn push(&self, acct: Account) {
+        self.spawn(move |say| {
+            let cache = Cache::open(&acct.id);
+            let result = sync::push(&acct, &cache);
+            say(Reply::Pushed { id: acct.id.clone(), result });
+        });
+    }
+
+    pub fn search(&self, cache: Cache, query: String) {
+        self.spawn(move |say| {
+            let hits = cache.search(&query);
+            say(Reply::Searched { query, hits });
+        });
+    }
+}
+
+/// A picture's bytes decoded, no wider than a message.
+pub fn decode(bytes: &[u8]) -> Option<ColorImage> {
+    let img = image::load_from_memory(bytes).ok()?;
+    let img = if img.width() > 1200 { img.resize(1200, 1200 * img.height() / img.width().max(1), image::imageops::FilterType::Triangle) } else { img };
+    let rgba = img.to_rgba8();
+    Some(ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
+}
+
+/// A message read and made ready to draw.
+pub fn read(raw: &[u8]) -> Opened {
+    let msg = mime::parse(raw);
+    let doc = match (&msg.html, &msg.text) {
+        (Some(h), _) => html::convert(h),
+        (None, Some(t)) => html::from_text(t),
+        (None, None) => Doc::default(),
+    };
+    let inline = msg.attachments.iter().filter(|a| !a.cid.is_empty() && a.mime.starts_with("image/") && doc.images.iter().any(|i| i.src.eq_ignore_ascii_case(&format!("cid:{}", a.cid)))).filter_map(|a| decode(&a.data).map(|img| (format!("cid:{}", a.cid), img))).collect();
+    Opened { msg, doc, inline }
+}
+
+/// A notification for new mail.
+fn announce(acct: &Account, new: &[Summary]) {
+    let (summary, body) = match new {
+        [one] => (one.from.first().map(|a| a.shown().to_string()).unwrap_or_else(|| "New mail".into()), one.subject.clone()),
+        many => (format!("{} new messages", many.len()), many.iter().take(3).map(|m| format!("{}: {}", m.from.first().map(|a| a.shown()).unwrap_or(""), m.subject)).collect::<Vec<_>>().join("\n")),
+    };
+    // With more than one account, which one it came to.
+    let body = if account::list().len() > 1 {
+        format!(
+            "{body}
+To {}",
+            acct.email
+        )
+    } else {
+        body
+    };
+    let _ = rivet_xdg::notify::notify("Rivet Mail", "rivet-mail", &summary, &body, -1, false);
+}

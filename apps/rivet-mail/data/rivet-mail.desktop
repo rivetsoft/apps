@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Rivet Mail
+GenericName=Mail
+Comment=Read and send mail from your accounts, as conversations
+Exec=rivet-mail %u
+Icon=rivet-mail
+Terminal=false
+Categories=Network;Email;Office;
+Keywords=mail;email;inbox;imap;smtp;gmail;outlook;
+StartupWMClass=rivet-mail
+MimeType=x-scheme-handler/mailto;

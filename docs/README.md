@@ -50,3 +50,9 @@ GitHub wiki; links into the code (`../…`) would then need to become full GitHu
 ## Rivet Color (early alpha)
 
 - [Rivet Color](../apps/rivet-color/README.md): picking, the shell plugin, key bindings and where colors are kept
+
+## Rivet Mail (early alpha)
+
+- [Rivet Mail](mail.md): the design, the accounts, the protocols, the cache, and the plan
+- [README](../apps/rivet-mail/README.md): features, keys, build and run
+- [Calendar and mail accounts](calendar-accounts.md): Rivet's Google and Microsoft client IDs, and what each provider asks before publishing

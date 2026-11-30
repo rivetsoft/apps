@@ -1,0 +1,143 @@
+//! Sample mail for screenshot runs: an account for a person called Rivet, with conversations,
+//! a newsletter with pictures held back and a tracker, attachments and an invitation. Checks never
+//! show a person's own mail.
+
+use std::path::PathBuf;
+
+use chrono::{Duration, Local};
+use rivet_mailbox::account::{Account, Auth, Security, Server};
+use rivet_mailbox::cache::{Cache, Kept};
+use rivet_mailbox::imap::{Folder, Role};
+
+pub fn account() -> Account {
+    Account {
+        id: "rivet-example-com".into(),
+        email: "rivet@example.com".into(),
+        name: "Rivet".into(),
+        auth: Auth::Password("rivet@example.com".into()),
+        imap: Server::new("imap.example.com", 993, Security::Tls),
+        smtp: Server::new("smtp.example.com", 465, Security::Tls),
+        client: String::new(),
+        signature: "Rivet".into(),
+    }
+}
+
+pub fn work_account() -> Account {
+    Account {
+        id: "rivet-work-example".into(),
+        email: "rivet@work.example".into(),
+        name: "Rivet".into(),
+        auth: Auth::SignIn(rivet_accounts::Provider::Microsoft),
+        imap: Server::new("outlook.office365.com", 993, Security::Tls),
+        smtp: Server::new("smtp-mail.outlook.com", 587, Security::StartTls),
+        client: String::new(),
+        signature: String::new(),
+    }
+}
+
+struct Mail<'a> {
+    from: &'a str,
+    to: &'a str,
+    subject: &'a str,
+    /// Hours ago.
+    ago: i64,
+    id: &'a str,
+    reply_to: &'a str,
+    body: &'a str,
+    html: Option<&'a str>,
+    attach: Option<(&'a str, &'a str, &'a [u8])>,
+    seen: bool,
+    flagged: bool,
+}
+
+fn raw(m: &Mail) -> Vec<u8> {
+    // Counted back from 5:20 this afternoon, so the times read as a day's mail whenever it's drawn.
+    let now = Local::now().date_naive().and_hms_opt(17, 20, 0).and_then(|t| t.and_local_timezone(Local).single()).unwrap_or_else(Local::now);
+    let date = (now - Duration::minutes(m.ago * 60 + 7)).to_rfc2822();
+    let mut h = format!("From: {}\r\nTo: {}\r\nSubject: {}\r\nDate: {date}\r\nMessage-ID: <{}@example.com>\r\nMIME-Version: 1.0\r\n", m.from, m.to, m.subject, m.id);
+    if !m.reply_to.is_empty() {
+        h.push_str(&format!("In-Reply-To: <{0}@example.com>\r\nReferences: <{0}@example.com>\r\n", m.reply_to));
+    }
+    let text = format!("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n{}\r\n", rivet_mailbox::codec::qp(m.body));
+    let body = match (m.html, m.attach) {
+        (Some(html), _) => format!("Content-Type: multipart/alternative; boundary=\"alt\"\r\n\r\n--alt\r\n{text}--alt\r\nContent-Type: text/html; charset=utf-8\r\n\r\n{html}\r\n--alt--\r\n"),
+        (None, Some((name, mime, data))) => {
+            format!("Content-Type: multipart/mixed; boundary=\"mix\"\r\n\r\n--mix\r\n{text}--mix\r\nContent-Type: {mime}\r\nContent-Disposition: attachment; filename=\"{name}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{}--mix--\r\n", rivet_mailbox::codec::b64_lines(data))
+        }
+        (None, None) => text,
+    };
+    (h + &body).into_bytes()
+}
+
+const NEWSLETTER: &str = r#"<html><head><style>.x{color:red}</style></head><body><div style="display:none">Ten new arrivals and a reading night</div><table><tr><td><img src="https://books.example/logo.png" alt="Harbor Books" width="160"></td></tr></table><h1>Ten new arrivals this week</h1><p>Winter is here, and so is a shelf of <b>new arrivals</b>: sea stories, a field guide to clouds and three new cookbooks.</p><p><img src="https://books.example/shelf.jpg" alt="The new arrivals shelf"></p><ul><li>Reading night: Thursday at 7</li><li>Members get 10% off all week</li></ul><p><a href="https://books.example/new?utm_source=newsletter&amp;utm_medium=email">See the whole list</a></p><img src="https://track.books.example/open.gif?u=81" width="1" height="1"></body></html>"#;
+
+/// The sample mail in a folder of its own (removed and made again each run).
+pub fn caches() -> Vec<Cache> {
+    let root = std::env::temp_dir().join(format!("rivet-mail-sample-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let me = "Rivet <rivet@example.com>";
+    let folders = [("INBOX", Role::Inbox), ("Drafts", Role::Drafts), ("Sent", Role::Sent), ("Archive", Role::Archive), ("Junk", Role::Junk), ("Trash", Role::Trash), ("Projects", Role::Other), ("Receipts", Role::Other)];
+    let mut c = Cache { dir: root.join("rivet-example-com"), folders: folders.iter().map(|(n, r)| Kept { folder: Folder { name: n.to_string(), delim: Some('/'), attrs: Vec::new(), role: *r }, uidvalidity: 1, uidnext: 100, messages: Vec::new() }).collect() };
+    let report = b"%PDF-1.4\n% Q4 report (sample)\n";
+    let invite = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:review@example.com\r\nSUMMARY:Design review\r\nDTSTART:20261203T150000Z\r\nDTEND:20261203T160000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let inbox: Vec<Mail> = vec![
+        Mail { from: "Sam Lee <sam@example.org>", to: me, subject: "Lunch on Friday?", ago: 30, id: "lunch1", reply_to: "", body: "Hi Rivet,\n\nAre you free for lunch on Friday? The blue café by the harbor has a new winter menu.\n\nSam", html: None, attach: None, seen: true, flagged: false },
+        Mail { from: "Sam Lee <sam@example.org>", to: me, subject: "Re: Lunch on Friday?", ago: 1, id: "lunch3", reply_to: "lunch2", body: "Noon it is. I'll book a table by the window.\n\nSam\n\n> Friday works. Noon?\n", html: None, attach: None, seen: false, flagged: false },
+        Mail {
+            from: "Kim Park <kim@example.org>",
+            to: me,
+            subject: "Q4 report draft",
+            ago: 3,
+            id: "q4",
+            reply_to: "",
+            body: "Here's the draft of the Q4 report. The numbers on page 3 still need a second look before Thursday.\n\nThanks,\nKim",
+            html: None,
+            attach: Some(("Q4 report.pdf", "application/pdf", report)),
+            seen: false,
+            flagged: true,
+        },
+        Mail { from: "Harbor Books <news@books.example>", to: me, subject: "Ten new arrivals this week", ago: 5, id: "news", reply_to: "", body: "Ten new arrivals this week. See the whole list: https://books.example/new", html: Some(NEWSLETTER), attach: None, seen: false, flagged: false },
+        Mail {
+            from: "Ada Moreno <ada@example.net>",
+            to: me,
+            subject: "Design review on Thursday",
+            ago: 8,
+            id: "invite",
+            reply_to: "",
+            body: "I've put the design review in for Thursday at 3. The invitation is attached.\n\nAda",
+            html: None,
+            attach: Some(("invite.ics", "text/calendar", invite)),
+            seen: true,
+            flagged: false,
+        },
+        Mail { from: "Build Server <builds@ci.example>", to: me, subject: "Nightly build passed", ago: 14, id: "build", reply_to: "", body: "All 1,204 checks passed on main.\n\nhttps://ci.example/runs/4821", html: None, attach: None, seen: true, flagged: false },
+        Mail { from: "Lee Chen <lee@example.org>", to: me, subject: "Climbing on Saturday", ago: 26, id: "climb", reply_to: "", body: "The gym opens at 9. Bring your own chalk, theirs is always out.\n\nLee", html: None, attach: None, seen: true, flagged: false },
+        Mail { from: "City Library <holds@library.example>", to: me, subject: "Your hold is ready", ago: 50, id: "hold", reply_to: "", body: "\"A Field Guide to Clouds\" is ready for you at the Main Street branch until Saturday.", html: None, attach: None, seen: true, flagged: false },
+        Mail { from: "Priya Nair <priya@example.org>", to: me, subject: "Garden plans", ago: 75, id: "garden", reply_to: "", body: "I sketched the beds for spring. Tomatoes along the fence this time?\n\nPriya", html: None, attach: None, seen: true, flagged: false },
+    ];
+    let sent: Vec<Mail> = vec![Mail { from: me, to: "Sam Lee <sam@example.org>", subject: "Re: Lunch on Friday?", ago: 4, id: "lunch2", reply_to: "lunch1", body: "Friday works. Noon?\n\nRivet\n\n> Are you free for lunch on Friday?\n", html: None, attach: None, seen: true, flagged: false }];
+    for (folder, list) in [(0usize, inbox), (2, sent)] {
+        for (n, m) in list.iter().enumerate() {
+            let mut flags = Vec::new();
+            if m.seen {
+                flags.push("\\Seen".to_string());
+            }
+            if m.flagged {
+                flags.push("\\Flagged".to_string());
+            }
+            let _ = c.put(folder, 10 + n as u32, flags, &raw(m));
+        }
+    }
+    for i in 0..c.folders.len() {
+        let _ = c.save_folder(i);
+    }
+    let _ = c.save_folders();
+    let work =
+        Cache { dir: root.join("rivet-work-example"), folders: [("INBOX", Role::Inbox), ("Sent Items", Role::Sent), ("Deleted Items", Role::Trash)].iter().map(|(n, r)| Kept { folder: Folder { name: n.to_string(), delim: Some('/'), attrs: Vec::new(), role: *r }, ..Default::default() }).collect() };
+    vec![c, work]
+}
+
+/// The folder sample mail is in, to remove at the end of a run.
+pub fn root() -> PathBuf {
+    std::env::temp_dir().join(format!("rivet-mail-sample-{}", std::process::id()))
+}

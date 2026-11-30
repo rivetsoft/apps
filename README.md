@@ -212,6 +212,14 @@ the colors each person chose last.
 
 ![Rivet Greeter: the time, who's signing in and the password field over a wallpaper](docs/screenshots/rivet-greeter-wide.png)
 
+### <img src="apps/rivet-mail/data/rivet-mail.svg" width="32" alt=""> Rivet Mail
+
+A mail client for Google, Microsoft and IMAP accounts, read as conversations and kept on this
+computer to read offline, with pictures from the internet held back until you ask.
+[More about Rivet Mail](apps/rivet-mail/README.md)
+
+![Rivet Mail with a conversation open](docs/screenshots/rivet-mail-wide.png)
+
 ### <img src="apps/rivetctl/data/rivetctl.svg" width="32" alt=""> rivetctl
 
 Installs, updates and removes the Rivet apps from the terminal, on the same engine as Rivet
@@ -241,7 +249,7 @@ app's README has the steps.
 
 [Rivet Welcome](apps/rivet-welcome/README.md) can install and update all of them for you. The
 apps that aren't released yet are built from source: you need Rust 1.88 or newer, then
-`cargo build --release -p rivet-longshot` (or `rivet-reader`, `rivet-cinema`, `rivet-greeter`, `rivetctl`).
+`cargo build --release -p rivet-longshot` (or `rivet-reader`, `rivet-cinema`, `rivet-greeter`, `rivet-mail`, `rivetctl`).
 
 ## Learn more
 

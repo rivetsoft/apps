@@ -9,13 +9,20 @@
 //! aren't on CalDAV, and are synced through Microsoft Graph instead (`graph`), with the same
 //! `.rivet-caldav` record and the same rules.
 //!
-//! Requests are made with curl. The password (or the token a sign-in gives) is in the desktop's
-//! keyring and goes to curl on its input, never on a command line or in a file.
+//! Requests are made with curl (`rivet_accounts::http`). The password (or the token a sign-in
+//! gives) is in the desktop's keyring and goes to curl on its input, never on a command line or
+//! in a file.
+//!
+//! A Google or Microsoft account signed in to since Rivet Mail came is kept as a shared sign-in
+//! (`rivet_accounts::signins`), which Mail can use too; one signed in to before keeps its token
+//! where it was (`service=rivet-calendar account=ID kind=token`) and goes on working.
 
 use std::collections::HashMap;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+
+use rivet_accounts::{Service, signins};
+
+pub use rivet_accounts::http::{Login, Resp, request};
 
 use crate::oauth::{Client, Provider};
 use crate::xml::{self, Node};
@@ -41,7 +48,10 @@ fn accounts_path() -> PathBuf {
 
 /// The accounts, from `~/.config/rivet-calendar/accounts` (`[id]` then `url=`, `user=`, `name=`).
 pub fn accounts() -> Vec<Account> {
-    let text = std::fs::read_to_string(accounts_path()).unwrap_or_default();
+    parse_accounts(&std::fs::read_to_string(accounts_path()).unwrap_or_default())
+}
+
+fn parse_accounts(text: &str) -> Vec<Account> {
     let mut out: Vec<Account> = Vec::new();
     for line in text.lines().map(str::trim) {
         if let Some(id) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
@@ -60,15 +70,18 @@ pub fn accounts() -> Vec<Account> {
     out
 }
 
-pub fn save_accounts(list: &[Account]) -> std::io::Result<()> {
-    let text: String = list
-        .iter()
+fn accounts_text(list: &[Account]) -> String {
+    list.iter()
         .map(|a| {
             let kind = a.provider.map(|p| format!("kind={}\n", p.key())).unwrap_or_default();
             let client = if a.client.is_empty() { String::new() } else { format!("client={}\n", a.client) };
             format!("[{}]\n{kind}url={}\nuser={}\nname={}\n{client}\n", a.id, a.url, a.user, a.name)
         })
-        .collect();
+        .collect()
+}
+
+pub fn save_accounts(list: &[Account]) -> std::io::Result<()> {
+    let text = accounts_text(list);
     let p = accounts_path();
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d)?;
@@ -101,115 +114,31 @@ fn client_of(a: &Account, p: Provider) -> Result<Client, String> {
     Ok(Client { id: a.client.clone(), secret: rivet_xdg::keyring::lookup(&client_secret_attrs(&a.id)).unwrap_or_default() })
 }
 
+/// The shared sign-in a signed-in account uses: one for its address and client that covers
+/// calendars. None for an account that keeps its own token (signed in to before sign-ins were
+/// shared), or whose shared sign-in is another app's grant only.
+pub fn shared_sign_in(a: &Account, list: &[signins::SignIn]) -> Option<signins::SignIn> {
+    let p = a.provider?;
+    let id = signins::id_for(p, &a.user);
+    list.iter().find(|s| s.id == id && s.client == a.client && s.covers(Service::Calendar)).cloned()
+}
+
 /// How an account's requests sign in: its password, or a current token.
 pub fn login_for(a: &Account) -> Result<Login, String> {
-    match a.provider {
-        None => Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new() }),
-        Some(p) => {
-            let client = client_of(a, p)?;
-            let refresh = rivet_xdg::keyring::lookup(&token_attrs(&a.id)).ok_or("It isn't signed in: remove the account and add it again.")?;
-            let id = a.id.clone();
-            let name = a.name.clone();
-            let token = crate::oauth::access_token(&a.id, p, &client, &refresh, |new| {
-                let _ = rivet_xdg::keyring::store(&format!("Rivet Calendar sign-in for {name}"), &token_attrs(&id), new);
-            })?;
-            Ok(Login { token, ..Default::default() })
-        }
+    let Some(p) = a.provider else {
+        return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new() });
+    };
+    if let Some(s) = shared_sign_in(a, &signins::list()) {
+        return Ok(Login { token: signins::access(&s, Service::Calendar)?, ..Default::default() });
     }
-}
-
-/// An answer from the server.
-#[derive(Debug, Default)]
-pub struct Resp {
-    pub status: u16,
-    pub headers: Vec<(String, String)>,
-    pub body: String,
-}
-
-impl Resp {
-    pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
-    }
-
-    fn ok(&self) -> bool {
-        (200..300).contains(&self.status)
-    }
-}
-
-/// A string for curl's config: quoted, with what needs it escaped.
-fn quoted(s: &str) -> String {
-    let mut out = String::from("\"");
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
-/// Who to sign in as, for a request: a user name and password, or a token from a sign-in.
-#[derive(Clone, Default)]
-pub struct Login {
-    pub user: String,
-    pub pass: String,
-    pub token: String,
-}
-
-/// One request. Everything (the password and the body too) goes to curl as its config, on its
-/// input. Redirects are followed, keeping the method.
-pub fn request(method: &str, url: &str, login: &Login, headers: &[(&str, &str)], body: Option<&str>) -> Result<Resp, String> {
-    let mut cfg = format!("url = {}\nrequest = {}\nsilent\nshow-error\nlocation\nmax-time = 60\ndump-header = \"-\"\n", quoted(url), quoted(method));
-    if !login.user.is_empty() {
-        cfg.push_str(&format!("user = {}\n", quoted(&format!("{}:{}", login.user, login.pass))));
-    }
-    if !login.token.is_empty() {
-        cfg.push_str(&format!("header = {}\n", quoted(&format!("Authorization: Bearer {}", login.token))));
-    }
-    for (k, v) in headers {
-        cfg.push_str(&format!("header = {}\n", quoted(&format!("{k}: {v}"))));
-    }
-    if let Some(b) = body {
-        cfg.push_str(&format!("data-binary = {}\n", quoted(b)));
-    }
-    let mut child = Command::new("curl")
-        .args(["-K", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|_| "Syncing needs curl, which isn't installed.".to_string())?;
-    child.stdin.take().ok_or("no input")?.write_all(cfg.as_bytes()).map_err(|e| e.to_string())?;
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !out.status.success() && out.stdout.is_empty() {
-        let why = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("The server didn't answer ({}).", why.trim().trim_start_matches("curl: ")));
-    }
-    Ok(parse_response(&String::from_utf8_lossy(&out.stdout)))
-}
-
-/// Headers then body, as curl gives them; after a redirect or a `100 Continue` the last block of
-/// headers is the answer's.
-fn parse_response(text: &str) -> Resp {
-    let mut r = Resp::default();
-    let mut rest = text;
-    while rest.starts_with("HTTP/") {
-        let (block, after) = match rest.find("\r\n\r\n") {
-            Some(i) => (&rest[..i], &rest[i + 4..]),
-            None => (rest, ""),
-        };
-        let mut lines = block.lines();
-        r.status = lines.next().and_then(|l| l.split_whitespace().nth(1)).and_then(|s| s.parse().ok()).unwrap_or(0);
-        r.headers = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).collect();
-        rest = after;
-    }
-    r.body = rest.to_string();
-    r
+    let client = client_of(a, p)?;
+    let refresh = rivet_xdg::keyring::lookup(&token_attrs(&a.id)).ok_or("It isn't signed in: remove the account and add it again.")?;
+    let id = a.id.clone();
+    let name = a.name.clone();
+    let token = crate::oauth::access_token(&a.id, p, &client, Service::Calendar, &refresh, |new| {
+        let _ = rivet_xdg::keyring::store(&format!("Rivet Calendar sign-in for {name}"), &token_attrs(&id), new);
+    })?;
+    Ok(Login { token, ..Default::default() })
 }
 
 /// `href` (a path on the server, or a whole address) made whole against `base`.
@@ -393,6 +322,9 @@ pub fn sync(dir: &Path) -> Result<Synced, String> {
     if result.as_ref().is_err_and(|e| e.contains("didn't take")) {
         // A token turned down is asked for again next time.
         crate::oauth::forget(&acct.id);
+        if let Some(s) = shared_sign_in(&acct, &signins::list()) {
+            signins::forget(&s, Service::Calendar);
+        }
     }
     let _ = save_link(dir, &l);
     let _ = std::fs::remove_file(&busy);
@@ -566,7 +498,7 @@ pub fn add_signed_in(root: &Path, p: Provider, own: Option<Client>, name: &str, 
         Some(c) if !c.id.trim().is_empty() => Client { id: c.id.trim().to_string(), secret: c.secret.trim().to_string() },
         _ => p.builtin().ok_or_else(|| format!("This build has no {} client ID: use your own.", p.name()))?,
     };
-    let tokens = crate::oauth::sign_in(p, &client, cancel)?;
+    let tokens = crate::oauth::sign_in(p, &client, Service::Calendar, cancel)?;
     let login = Login { token: tokens.access.clone(), ..Default::default() };
     let (user, found) = match p {
         Provider::Google => google_calendars(&login)?,
@@ -579,13 +511,19 @@ pub fn add_signed_in(root: &Path, p: Provider, own: Option<Client>, name: &str, 
     let name = if name.trim().is_empty() { if user.is_empty() { p.name().to_string() } else { user.clone() } } else { name.trim().to_string() };
     let own = own.is_some_and(|c| !c.id.trim().is_empty());
     let acct = Account { url: String::new(), user, name, provider: Some(p), client: if own { client.id.clone() } else { String::new() }, ..Default::default() };
+    let user = acct.user.clone();
     make_account(root, acct, &found, |id, name| {
-        rivet_xdg::keyring::store(&format!("Rivet Calendar sign-in for {name}"), &token_attrs(id), &tokens.refresh)?;
-        crate::oauth::remember(id, &tokens);
-        if own && !client.secret.is_empty() {
-            rivet_xdg::keyring::store(&format!("Rivet Calendar client secret for {name}"), &client_secret_attrs(id), &client.secret)?;
+        // Kept as a sign-in Rivet Mail can use too; an account with no address to share it under
+        // keeps its token itself.
+        if user.is_empty() {
+            rivet_xdg::keyring::store(&format!("Rivet Calendar sign-in for {name}"), &token_attrs(id), &tokens.refresh)?;
+            crate::oauth::remember(id, &tokens);
+            if own && !client.secret.is_empty() {
+                rivet_xdg::keyring::store(&format!("Rivet Calendar client secret for {name}"), &client_secret_attrs(id), &client.secret)?;
+            }
+            return Ok(());
         }
-        Ok(())
+        signins::keep(p, &user, &client, own, Service::Calendar, &tokens).map(|_| ())
     })
 }
 
@@ -672,6 +610,14 @@ pub fn remove_account(root: &Path, id: &str) -> Result<(), String> {
         }
     }
     rivet_xdg::keyring::clear(&keyring_attrs(id));
+    rivet_xdg::keyring::clear(&token_attrs(id));
+    rivet_xdg::keyring::clear(&client_secret_attrs(id));
+    if let Some(a) = accounts().into_iter().find(|a| a.id == id)
+        && let Some(p) = a.provider
+        && shared_sign_in(&a, &signins::list()).is_some()
+    {
+        signins::release(p, &a.user, Service::Calendar);
+    }
     let list: Vec<Account> = accounts().into_iter().filter(|a| a.id != id).collect();
     save_accounts(&list).map_err(|e| e.to_string())
 }
@@ -701,16 +647,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn curl_config_strings_are_escaped() {
-        assert_eq!(quoted("a\"b\\c\nd"), "\"a\\\"b\\\\c\\nd\"");
-    }
-
-    #[test]
-    fn the_last_header_block_is_the_answer() {
-        let r = parse_response("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 201 Created\r\nETag: \"42\"\r\n\r\nbody");
-        assert_eq!(r.status, 201);
-        assert_eq!(r.header("etag"), Some("\"42\""));
-        assert_eq!(r.body, "body");
+    fn accounts_signed_in_before_sharing_keep_their_own_token() {
+        // An accounts file as Rivet Calendar 0.1 wrote it.
+        let text = "[rivet-example-org]\nkind=google\nurl=\nuser=rivet@example.org\nname=rivet@example.org\n\n[work]\nkind=microsoft\nurl=\nuser=rivet@work.example\nname=Work\nclient=own-id\n\n";
+        let list = parse_accounts(text);
+        assert_eq!(list.len(), 2);
+        assert_eq!((list[0].provider, list[0].user.as_str(), list[0].client.as_str()), (Some(Provider::Google), "rivet@example.org", ""));
+        assert_eq!(accounts_text(&list), text);
+        // No shared sign-in: the account's own token.
+        assert_eq!(shared_sign_in(&list[0], &[]), None);
+        // Mail's grant alone doesn't cover calendars, so it isn't used.
+        let mail = signins::merged(None, Provider::Google, "rivet@example.org", "", Service::Mail);
+        assert_eq!(shared_sign_in(&list[0], std::slice::from_ref(&mail)), None);
+        // Once Calendar's scopes are in the grant, it is; but only for the same client.
+        let both = signins::merged(Some(&mail), Provider::Google, "rivet@example.org", "", Service::Calendar);
+        assert_eq!(shared_sign_in(&list[0], std::slice::from_ref(&both)), Some(both.clone()));
+        let ms = signins::merged(None, Provider::Microsoft, "rivet@work.example", "", Service::Calendar);
+        assert_eq!(shared_sign_in(&list[1], &[ms]), None);
     }
 
     #[test]

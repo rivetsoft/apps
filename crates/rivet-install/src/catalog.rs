@@ -225,6 +225,19 @@ pub fn known() -> Vec<Entry> {
                 include_str!("../../../apps/rivet-greeter/data/rivet-greeter.svg"),
             )
         },
+        Entry {
+            held: true,
+            ..entry(
+                "mail",
+                "Rivet Mail",
+                "rivet-mail",
+                "rivet-mail",
+                "rivet-mail-v",
+                "Read and send mail from Google, Microsoft and IMAP accounts, as conversations.",
+                Kind::App,
+                include_str!("../../../apps/rivet-mail/data/rivet-mail.svg"),
+            )
+        },
         entry(
             "fetch",
             "Rivet Fetch",
