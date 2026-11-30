@@ -7,6 +7,7 @@
   own.
 - **Modern or Retro**: Reader follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
+- **Retro's pages and sidebar**: in the Retro style, the pages sit in a box with square 4 px corners, an ink outline and a hard shadow, like the rest of the desktop, and each page has its own outline and shadow. The page you're on and the section you're in stand out in the sidebar with a hard shadow.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
