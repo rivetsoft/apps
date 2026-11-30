@@ -288,6 +288,18 @@ impl ShotApp {
                 }
             }
         }
+        // RIVET_SHELL_WIDGET_SIZES=0.2,0.5:0.25,0.6: the clock's and the system widget's sizes, as
+        // fractions of the room (a part left empty keeps its own size), to see a resized widget.
+        if let Ok(w) = std::env::var("RIVET_SHELL_WIDGET_SIZES") {
+            let mut it = w.split(':');
+            let pair = |p: Option<&str>| p.and_then(|p| p.split_once(',')).and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+            for kind in [WidgetKind::Clock, WidgetKind::System] {
+                let size = pair(it.next());
+                if let Some(w) = s.widgets.iter_mut().find(|w| w.board == Board::Desktop && w.kind == kind) {
+                    w.size = size;
+                }
+            }
+        }
         // RIVET_SHELL_FONTS=base:panel:launcher sets the three fonts (a part left empty follows).
         if let Ok(f) = std::env::var("RIVET_SHELL_FONTS") {
             let mut it = f.split(':').map(str::to_string);
