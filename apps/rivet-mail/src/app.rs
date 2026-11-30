@@ -27,7 +27,7 @@ use rivet_mailbox::imap::Role;
 use rivet_mailbox::mime::{Addr, Attachment};
 use rivet_mailbox::{sync, thread};
 
-use crate::settings::{MarkRead, Settings, Tool};
+use crate::settings::{MarkRead, Pictures, Settings, Tool};
 use crate::worker::{Opened, Reply, Worker};
 
 mod prefs;
@@ -318,6 +318,14 @@ impl MailApp {
         }
         if checking && std::env::var("RIVET_MAIL_PICTURES").is_ok_and(|v| v == "off") {
             s.sender_pictures = false;
+        }
+        // Checks: RIVET_MAIL_REMOTE=ask|known|always selects Pictures from the internet.
+        if checking && let Ok(v) = std::env::var("RIVET_MAIL_REMOTE") {
+            s.pictures = match v.as_str() {
+                "always" => Pictures::Always,
+                "known" => Pictures::Known,
+                _ => Pictures::Ask,
+            };
         }
         let (tx, rx) = channel();
         let worker = Worker::new(tx, cc.egui_ctx.clone());
@@ -1484,6 +1492,10 @@ impl MailApp {
             return;
         }
         let mut want_pictures: Vec<String> = Vec::new();
+        let written = match self.s.pictures {
+            Pictures::Known => self.caches.get(self.acct).map(|c| people_written_to(c, self.accounts.get(self.acct).map(|a| a.email.as_str()).unwrap_or(""))).unwrap_or_default(),
+            _ => HashSet::new(),
+        };
         let mut save: Option<(usize, usize)> = None;
         let mut open_file: Option<(usize, usize)> = None;
         let retro = rivet_look::style::retro(ui.ctx());
@@ -1529,7 +1541,9 @@ impl MailApp {
                     }
                     ui.add_space(8.0);
                     let show = open.show_images.get(mi).copied().unwrap_or(false);
-                    if self.s.pictures && !show && m.doc.has_remote_images() {
+                    // Known senders are people this account has sent mail to, from the Sent folder kept here.
+                    let allow = matches!(self.s.pictures, Pictures::Always) || written.contains(&from.email.trim().to_ascii_lowercase());
+                    if allow && !show && m.doc.has_remote_images() {
                         want_pictures.push(mi.to_string());
                     }
                     if m.doc.has_remote_images() && !show {
@@ -1983,7 +1997,35 @@ fn one_line(p: &egui::Painter, text: &str, font: egui::FontId, color: Color32, m
     p.layout_job(job)
 }
 
-/// A message's text, formatted.
+/// Addresses this account has sent mail to, from every Sent folder kept here. The account's own
+/// address is left out: writing to yourself is not a person you write to.
+fn people_written_to(cache: &Cache, own: &str) -> HashSet<String> {
+    let own = own.trim().to_ascii_lowercase();
+    let mut out = HashSet::new();
+    for folder in cache.folders.iter().filter(|k| k.folder.role == Role::Sent) {
+        for m in &folder.messages {
+            for a in m.to.iter().chain(&m.cc) {
+                let email = a.email.trim().to_ascii_lowercase();
+                if !email.is_empty() && email != own {
+                    out.insert(email);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Open a link from a message. A protocol-relative address is fetched over https.
+fn open_link(url: &str) {
+    let url = match url.strip_prefix("//") {
+        Some(rest) => format!("https://{rest}"),
+        None => url.to_string(),
+    };
+    let _ = rivet_xdg::launch::open_url(&url);
+}
+
+/// A message's text, formatted. Each block is one wrapping run, so a long line or a long link
+/// stays inside the card and the link stays clickable where the words landed.
 fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui::TextureHandle>>, show: bool, accent: Color32) {
     let v = ui.visuals().clone();
     let mut gap = false;
@@ -2013,57 +2055,30 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
                             if let Some(link) = &img.link
                                 && resp.on_hover_text(link.as_str()).clicked()
                             {
-                                let _ = rivet_xdg::launch::open_url(link);
+                                open_link(link);
                             }
                         }
-                        None if img.remote && !show => {}
+                        // A picture that is the link (a button made of an image) stays clickable
+                        // while the picture is held back.
+                        None if img.remote && !show => {
+                            if img.link.is_some() {
+                                draw_spans(ui, &b.spans, "", 0.0, SpanLook { size: None, mono: false, quote: b.quote > 0, accent, visuals: &v });
+                            }
+                        }
                         None => {
                             ui.label(egui::RichText::new(format!("[{}]", b.text())).size(12.5).color(v.weak_text_color()));
                         }
                     }
                 }
                 kind => {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        let size = match kind {
-                            Kind::Heading(1) => Some(20.0),
-                            Kind::Heading(2) => Some(17.5),
-                            Kind::Heading(_) => Some(15.5),
-                            _ => None,
-                        };
-                        if let Kind::Item(d, m) = kind {
-                            ui.add_space((*d as f32 - 1.0) * 16.0);
-                            ui.label(format!("{m}  "));
-                        }
-                        for s in &b.spans {
-                            let mut rt = egui::RichText::new(&s.text);
-                            if let Some(px) = size {
-                                rt = rt.size(px).strong();
-                            }
-                            if s.bold {
-                                rt = rt.strong();
-                            }
-                            if s.italic {
-                                rt = rt.italics();
-                            }
-                            if s.mono || matches!(kind, Kind::Pre) {
-                                rt = rt.monospace();
-                            }
-                            if b.quote > 0 {
-                                rt = rt.color(v.text_color().gamma_multiply(0.8));
-                            }
-                            match &s.link {
-                                Some(url) => {
-                                    if ui.add(egui::Link::new(rt.color(accent))).on_hover_text(url.as_str()).clicked() {
-                                        let _ = rivet_xdg::launch::open_url(url);
-                                    }
-                                }
-                                None => {
-                                    ui.label(rt);
-                                }
-                            }
-                        }
-                    });
+                    let (size, prefix, nest) = match kind {
+                        Kind::Heading(1) => (Some(20.0), String::new(), 0.0),
+                        Kind::Heading(2) => (Some(17.5), String::new(), 0.0),
+                        Kind::Heading(_) => (Some(15.5), String::new(), 0.0),
+                        Kind::Item(d, m) => (None, format!("{m}  "), (*d as f32 - 1.0).max(0.0) * 16.0),
+                        _ => (None, String::new(), 0.0),
+                    };
+                    draw_spans(ui, &b.spans, &prefix, nest, SpanLook { size, mono: matches!(kind, Kind::Pre), quote: b.quote > 0, accent, visuals: &v });
                 }
             });
         });
@@ -2074,6 +2089,85 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
             }
         }
     }
+}
+
+/// How one block of a message is drawn.
+struct SpanLook<'a> {
+    /// A heading's size; body text when none.
+    size: Option<f32>,
+    mono: bool,
+    quote: bool,
+    accent: Color32,
+    visuals: &'a egui::Visuals,
+}
+
+/// One block of formatted text, wrapped to the width it is given.
+fn draw_spans(ui: &mut egui::Ui, spans: &[rivet_mailbox::html::Span], prefix: &str, nest: f32, look: SpanLook<'_>) {
+    let SpanLook { size, mono: mono_block, quote, accent, visuals: v } = look;
+    let width = ui.available_width();
+    let width = if width.is_finite() { (width - nest).max(1.0) } else { 640.0 };
+    let body = ui.style().text_styles.get(&egui::TextStyle::Body).cloned().unwrap_or_else(|| ui_font(14.0));
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = width;
+    let mut links: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    let format_of = |text_size: f32, bold: bool, italic: bool, mono: bool, link: bool| {
+        let color = if link {
+            accent
+        } else if quote {
+            v.text_color().gamma_multiply(0.8)
+        } else if bold || size.is_some() {
+            v.strong_text_color()
+        } else {
+            v.text_color()
+        };
+        egui::TextFormat { font_id: if mono || mono_block { egui::FontId::monospace(text_size) } else { egui::FontId::new(text_size, body.family.clone()) }, color, italics: italic, underline: if link { egui::Stroke::new(1.0, accent) } else { egui::Stroke::NONE }, ..Default::default() }
+    };
+    if !prefix.is_empty() {
+        job.append(prefix, nest, format_of(body.size, false, false, false, false));
+    } else if nest > 0.0 {
+        job.append(" ", nest, format_of(body.size, false, false, false, false));
+    }
+    for s in spans {
+        if s.text.is_empty() {
+            continue;
+        }
+        let start = job.text.chars().count();
+        let text_size = size.unwrap_or(body.size);
+        job.append(&s.text, 0.0, format_of(text_size, s.bold || size.is_some(), s.italic, s.mono, s.link.is_some()));
+        if let Some(url) = &s.link {
+            links.push((start..job.text.chars().count(), url.clone()));
+        }
+    }
+    if job.text.is_empty() {
+        return;
+    }
+    let galley = ui.painter().layout_job(job);
+    let (rect, resp) = ui.allocate_exact_size(galley.size(), Sense::click());
+    ui.painter().galley(rect.min, galley.clone(), v.text_color());
+    let at = |pos: egui::Pos2| link_at(&galley, pos - rect.min, &links);
+    if let Some(pos) = resp.hover_pos()
+        && let Some(url) = at(pos)
+    {
+        resp.clone().on_hover_text(&url);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if resp.clicked()
+        && let Some(pos) = resp.interact_pointer_pos()
+        && let Some(url) = at(pos)
+    {
+        open_link(&url);
+    }
+}
+
+/// The link under a point in a wrapped block, if the point is on its text.
+fn link_at(galley: &egui::Galley, rel: egui::Vec2, links: &[(std::ops::Range<usize>, String)]) -> Option<String> {
+    let row = galley.rows.iter().find(|r| r.min_y() <= rel.y && rel.y <= r.max_y())?;
+    let rect = row.rect();
+    if rel.x < rect.left() - 1.0 || rel.x > rect.right() + 1.0 {
+        return None;
+    }
+    let i = galley.cursor_from_pos(rel).index.0;
+    links.iter().find(|(range, _)| range.contains(&i) || i > 0 && range.contains(&(i - 1))).map(|(_, url)| url.clone())
 }
 
 /// The corners of rows, cards and banners: Retro's, or `modern` in the Modern style.
@@ -2097,6 +2191,26 @@ fn symbol_button(ui: &mut egui::Ui, icons: &mut IconTheme, retro: bool, icon: &s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn people_written_to_uses_sent_to_and_cc() {
+        use rivet_mailbox::cache::Kept;
+        use rivet_mailbox::imap::Folder;
+        let sent = Summary { to: vec![Addr::new("Sam", "Sam@Example.org")], cc: vec![Addr::new("Kim", "kim@example.org"), Addr::new("Rivet", "rivet@example.com")], ..Default::default() };
+        let inbox = Summary { to: vec![Addr::new("Other", "other@example.org")], ..Default::default() };
+        let cache = Cache {
+            dir: PathBuf::new(),
+            folders: vec![
+                Kept { folder: Folder { name: "INBOX".into(), delim: None, attrs: Vec::new(), role: Role::Inbox }, messages: vec![inbox], ..Default::default() },
+                Kept { folder: Folder { name: "Sent".into(), delim: None, attrs: Vec::new(), role: Role::Sent }, messages: vec![sent], ..Default::default() },
+            ],
+        };
+        let known = people_written_to(&cache, "rivet@example.com");
+        assert!(known.contains("sam@example.org"));
+        assert!(known.contains("kim@example.org"));
+        assert!(!known.contains("rivet@example.com"));
+        assert!(!known.contains("other@example.org"));
+    }
 
     #[test]
     fn initials_of_names_and_addresses() {
