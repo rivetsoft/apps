@@ -27,7 +27,7 @@ use rivet_mailbox::imap::Role;
 use rivet_mailbox::mime::{Addr, Attachment};
 use rivet_mailbox::{sync, thread};
 
-use crate::settings::Settings;
+use crate::settings::{Settings, Tool};
 use crate::worker::{Opened, Reply, Worker};
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-mail.svg");
@@ -157,6 +157,8 @@ pub struct MailApp {
     composer: Option<Composer>,
     setup: Option<Setup>,
     remove_ask: Option<usize>,
+    /// The Customize Toolbar window, while it's open.
+    customize: Option<WinState>,
     note: Option<String>,
     problem: Option<String>,
     pictures: HashMap<String, Option<egui::TextureHandle>>,
@@ -303,6 +305,7 @@ impl MailApp {
             composer: None,
             setup: None,
             remove_ask: None,
+            customize: None,
             note: None,
             problem: None,
             pictures: HashMap::new(),
@@ -376,6 +379,10 @@ impl MailApp {
                 self.select(pick(self, "Q4"));
             }
             "attachment" => self.select(pick(self, "Q4")),
+            "toolbar" => {
+                self.select(pick(self, "Lunch"));
+                self.customize = Some(customize_win());
+            }
             _ => self.select(pick(self, "Lunch")),
         }
     }
@@ -914,7 +921,7 @@ impl eframe::App for MailApp {
         let v = ctx.global_style().visuals.clone();
         let accent = v.selection.bg_fill;
         let side_fill = mix(v.window_fill, v.panel_fill, 0.6);
-        egui::Panel::top("mail-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui, accent));
+        egui::Panel::top("mail-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
         if !self.accounts.is_empty() {
             egui::Panel::left("mail-folders")
                 .show_separator_line(false)
@@ -947,6 +954,7 @@ impl eframe::App for MailApp {
             }
         });
         self.setup_window(&ctx, accent);
+        self.customize_window(&ctx);
         self.remove_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
@@ -1000,89 +1008,213 @@ impl MailApp {
         rivet_look::toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, false, true, rivet_look::toolbar::BUTTON).clicked()
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui, accent: Color32) {
+    /// Draws the toolbar from the arranged layout: the buttons before the search field on the
+    /// left, the ones after it on the right, and what Mail is doing in the space between.
+    fn toolbar(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
+        let layout = self.s.toolbar.clone();
+        let split = layout.iter().position(|t| *t == Tool::Search).unwrap_or(layout.len());
+        let (left, right) = (&layout[..split], &layout[(split + 1).min(layout.len())..]);
+        let bg = ui.interact(ui.max_rect(), egui::Id::unique("mail-toolbar-bg"), Sense::click()).role(egui::accesskit::Role::Toolbar, "Toolbar");
+        bg.context_menu(|ui| {
+            if ui.button("Customize Toolbar…").clicked() {
+                self.customize = Some(customize_win());
+                ui.close();
+            }
+            if ui.button("Reset Toolbar").clicked() {
+                self.s.toolbar = Tool::default_layout();
+                self.s.save();
+                ui.close();
+            }
+        });
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let compose = egui::Button::new(egui::RichText::new("Write").color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
-            if ui.add_enabled(!self.accounts.is_empty(), compose).on_hover_text("Ctrl+N").clicked() {
-                let d = Draft { from: self.me(self.acct), ..Default::default() };
-                self.compose(d);
+            ui.spacing_mut().item_spacing.x = 2.0;
+            let mut gap = false;
+            for t in left {
+                self.tool_item(ui, *t, &mut gap);
             }
-            ui.add_space(4.0);
-            let search = egui::TextEdit::singleline(&mut self.query).hint_text("Search mail").desired_width(240.0);
-            ui.add_enabled(!self.accounts.is_empty(), search).accessible_name("Search mail");
-            if !self.query.is_empty() && ui.small_button("✕").on_hover_text("Clear the search").clicked() {
-                self.query.clear();
-            }
-            let status = self.note.clone().or_else(|| self.syncing.iter().any(|s| *s).then(|| "Checking for mail…".to_string()));
-            if let Some(t) = status {
-                ui.add_space(8.0);
-                let short: String = t.chars().take(90).collect();
-                if ui.add(egui::Label::new(egui::RichText::new(&short).size(12.5).color(v.weak_text_color())).sense(Sense::click()).truncate()).on_hover_text(t.as_str()).clicked() {
-                    self.note = None;
-                }
-            }
+            ui.add_space(8.0);
+            self.search_field(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                rivet_look::toolbar::menu_button(ui, "Menu", |ui| {
-                    if ui.button("Add Account…").clicked() {
-                        self.setup = Some(Setup::new());
-                        ui.close();
-                    }
-                    if ui.add_enabled(!self.accounts.is_empty(), egui::Button::new("Remove This Account…")).clicked() {
-                        self.remove_ask = Some(self.acct);
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.checkbox(&mut self.s.notify, "Notify about new mail").changed() {
-                        self.s.save();
-                    }
-                    ui.label(egui::RichText::new("Style").color(v.weak_text_color()).size(12.0));
-                    if rivet_look::style::choice(ui, &mut self.s.style) {
-                        self.look.set_style(self.s.style);
-                        self.s.save();
-                    }
-                });
-                let can_check = !self.accounts.is_empty();
-                if self.tool(ui, "view-refresh-symbolic", "⟳", "Check for new mail", can_check) {
+                let mut gap = false;
+                // Right to left: drawn in reverse so the saved order reads left to right.
+                for t in right.iter().rev() {
+                    self.tool_item(ui, *t, &mut gap);
+                }
+                let status = self.note.clone().or_else(|| self.syncing.iter().any(|s| *s).then(|| "Checking for mail…".to_string()));
+                if let Some(t) = status {
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add_space(8.0);
+                        let short: String = t.chars().take(90).collect();
+                        if ui.add(egui::Label::new(egui::RichText::new(&short).size(12.5).color(v.weak_text_color())).sense(Sense::click()).truncate()).on_hover_text(t.as_str()).clicked() {
+                            self.note = None;
+                        }
+                    });
+                }
+            });
+        });
+    }
+
+    /// The search field, on the raised surface Rivet Files' location bar and search have.
+    fn search_field(&mut self, ui: &mut egui::Ui) {
+        let enabled = !self.accounts.is_empty();
+        let tex = self.icon(ui.ctx(), "edit-find-symbolic");
+        let v = ui.visuals().clone();
+        rivet_look::toolbar::location_frame(&v, None).show(ui, |ui| {
+            ui.set_width(250.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let (r, _) = ui.allocate_exact_size(Vec2::new(20.0, 24.0), Sense::hover());
+                if let Some(t) = tex {
+                    paint_tex(ui.painter(), &t, Rect::from_center_size(r.center(), Vec2::splat(15.0)), v.weak_text_color());
+                }
+                let clear = !self.query.is_empty();
+                let w = ui.available_width() - if clear { 26.0 } else { 4.0 };
+                let edit = egui::TextEdit::singleline(&mut self.query).frame(egui::Frame::NONE).hint_text("Search mail").align(Align2::LEFT_CENTER).min_size(Vec2::new(0.0, 24.0)).desired_width(w);
+                ui.add_enabled(enabled, edit).accessible_name("Search mail");
+                if clear && ui.add(egui::Button::new("✕").frame_when_inactive(false).min_size(Vec2::splat(22.0))).on_hover_text("Clear the search").clicked() {
+                    self.query.clear();
+                }
+            });
+        });
+    }
+
+    /// One toolbar item. Buttons for a conversation show only while one is open, and a gap
+    /// only after a button, so hidden buttons leave no space behind.
+    fn tool_item(&mut self, ui: &mut egui::Ui, t: Tool, gap: &mut bool) {
+        let some = !self.accounts.is_empty();
+        let reading = self.open.is_some() && self.composer.is_none();
+        let here = if reading { self.here() } else { None };
+        let icon = |t: Tool| t.icon().unwrap_or("");
+        match t {
+            Tool::Search => return,
+            Tool::Gap => {
+                if *gap {
+                    ui.add_space(rivet_look::toolbar::GROUP_GAP + 4.0);
+                    *gap = false;
+                }
+                return;
+            }
+            Tool::Menu => self.menu(ui),
+            Tool::Write => {
+                if self.tool(ui, icon(t), "✎", "Write a Message (Ctrl+N)", some) {
+                    let d = Draft { from: self.me(self.acct), ..Default::default() };
+                    self.compose(d);
+                }
+            }
+            Tool::Refresh => {
+                if self.tool(ui, icon(t), "⟳", "Check for New Mail", some) {
                     for i in 0..self.accounts.len() {
                         self.sync(i);
                     }
                 }
-                if self.open.is_some() && self.composer.is_none() {
-                    ui.add_space(8.0);
-                    let here = self.here();
-                    let role = self.caches.get(self.acct).and_then(|c| c.find(&self.folder).map(|i| c.folders[i].folder.role));
-                    if self.tool(ui, "user-trash-symbolic", "🗑", "Delete (Delete)", here.is_some()) {
-                        self.delete();
-                    }
-                    let archivable = !matches!(role, Some(Role::Archive | Role::Trash | Role::Sent | Role::Drafts));
-                    if archivable && self.tool(ui, "mail-archive-symbolic", "⬇", "Archive (A)", here.is_some()) {
-                        self.archive();
-                    }
-                    if let Some((conv, _)) = here {
-                        let (flag_tip, read_tip) = (if conv.flagged { "Unstar (S)" } else { "Star (S)" }, if conv.unread > 0 { "Mark as Read" } else { "Mark as Unread" });
-                        if self.tool(ui, "mail-mark-important-symbolic", "⚑", flag_tip, true) {
-                            self.mark(&conv, "\\Flagged", !conv.flagged);
-                        }
-                        if self.tool(ui, "mail-unread-symbolic", "✉", read_tip, true) {
-                            self.mark(&conv, "\\Seen", conv.unread > 0);
-                        }
-                    }
-                    ui.add_space(8.0);
-                    if self.tool(ui, "mail-forward-symbolic", "→", "Forward (Ctrl+L)", true) {
-                        self.forward();
-                    }
-                    if self.tool(ui, "mail-reply-all-symbolic", "«", "Reply to All (Ctrl+Shift+R)", true) {
-                        self.reply(true);
-                    }
-                    if self.tool(ui, "mail-reply-sender-symbolic", "←", "Reply (Ctrl+R)", true) {
-                        self.reply(false);
-                    }
+            }
+            _ if !reading => return,
+            Tool::Delete => {
+                if self.tool(ui, icon(t), "🗑", "Delete (Delete)", here.is_some()) {
+                    self.delete();
                 }
+            }
+            Tool::Archive => {
+                let role = self.caches.get(self.acct).and_then(|c| c.find(&self.folder).map(|i| c.folders[i].folder.role));
+                if matches!(role, Some(Role::Archive | Role::Trash | Role::Sent | Role::Drafts)) {
+                    return;
+                }
+                if self.tool(ui, icon(t), "⬇", "Archive (A)", here.is_some()) {
+                    self.archive();
+                }
+            }
+            Tool::Star | Tool::Read => {
+                let Some((conv, _)) = here else { return };
+                if t == Tool::Star {
+                    if self.tool(ui, icon(t), "⚑", if conv.flagged { "Unstar (S)" } else { "Star (S)" }, true) {
+                        self.mark(&conv, "\\Flagged", !conv.flagged);
+                    }
+                } else if self.tool(ui, icon(t), "✉", if conv.unread > 0 { "Mark as Read" } else { "Mark as Unread" }, true) {
+                    self.mark(&conv, "\\Seen", conv.unread > 0);
+                }
+            }
+            Tool::Forward => {
+                if self.tool(ui, icon(t), "→", "Forward (Ctrl+L)", true) {
+                    self.forward();
+                }
+            }
+            Tool::ReplyAll => {
+                if self.tool(ui, icon(t), "«", "Reply to All (Ctrl+Shift+R)", true) {
+                    self.reply(true);
+                }
+            }
+            Tool::Reply => {
+                if self.tool(ui, icon(t), "←", "Reply (Ctrl+R)", true) {
+                    self.reply(false);
+                }
+            }
+        }
+        *gap = true;
+    }
+
+    fn menu(&mut self, ui: &mut egui::Ui) {
+        let v = ui.visuals().clone();
+        rivet_look::toolbar::menu_button(ui, "Menu", |ui| {
+            if ui.button("Add Account…").clicked() {
+                self.setup = Some(Setup::new());
+                ui.close();
+            }
+            if ui.add_enabled(!self.accounts.is_empty(), egui::Button::new("Remove This Account…")).clicked() {
+                self.remove_ask = Some(self.acct);
+                ui.close();
+            }
+            ui.separator();
+            if ui.checkbox(&mut self.s.notify, "Notify about new mail").changed() {
+                self.s.save();
+            }
+            if ui.button("Customize Toolbar…").clicked() {
+                self.customize = Some(customize_win());
+                ui.close();
+            }
+            ui.label(egui::RichText::new("Style").color(v.weak_text_color()).size(12.0));
+            if rivet_look::style::choice(ui, &mut self.s.style) {
+                self.look.set_style(self.s.style);
+                self.s.save();
+            }
+        });
+    }
+
+    /// The Customize Toolbar window: Rivet Files' toolbar editor, saved on every change.
+    fn customize_window(&mut self, ctx: &egui::Context) {
+        let Some(mut win) = self.customize.take() else { return };
+        let chrome = windows::Chrome { title: "Customize Toolbar".into(), icon: None, close: None, flush: false };
+        let mut changed = false;
+        let icons = &mut self.icons;
+        let toolbar = &mut self.s.toolbar;
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(360.0, 300.0), |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                changed = rivet_look::toolbar::editor(ui, toolbar, &Tool::ALL, &Tool::default_layout(), |ui, r, t| {
+                    let fg = ui.visuals().text_color();
+                    let p = ui.painter();
+                    match t.icon().and_then(|name| icons.symbolic(ui.ctx(), name, 32)) {
+                        Some(tex) => paint_tex(p, &tex, r.shrink(1.0), fg),
+                        None if t == Tool::Menu => {
+                            let c = r.center();
+                            for dy in [-4.0f32, 0.0, 4.0] {
+                                p.line_segment([c + Vec2::new(-6.0, dy), c + Vec2::new(6.0, dy)], egui::Stroke::new(1.6, fg));
+                            }
+                        }
+                        None => {
+                            let c = r.center();
+                            p.line_segment([c - Vec2::new(0.0, 7.0), c + Vec2::new(0.0, 7.0)], egui::Stroke::new(1.5, ui.visuals().weak_text_color()));
+                        }
+                    }
+                });
             });
         });
+        if changed {
+            self.s.save();
+        }
+        if shown.open {
+            self.customize = Some(win);
+        }
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui, accent: Color32) {
@@ -1152,9 +1284,6 @@ impl MailApp {
                 }
                 ui.add_space(12.0);
             }
-            if symbol_button(ui, &mut self.icons, retro, "list-add-symbolic", "+ Add Account", "Add Account").clicked() {
-                self.setup = Some(Setup::new());
-            }
         });
     }
 
@@ -1210,11 +1339,12 @@ impl MailApp {
                     }
                     v.text_color()
                 };
-                let weak = if sel { ink.gamma_multiply(0.75) } else { v.weak_text_color() };
-                let left = r.left() + 22.0;
+                // Unread: a thin accent border, a little heavier on the selected row so it shows over the selection's own edge.
                 if c.unread > 0 {
-                    p.circle_filled(egui::pos2(r.left() + 10.0, r.top() + 17.0), 4.0, accent);
+                    p.rect_stroke(r, corner(retro, r_md()), egui::Stroke::new(if sel { 2.0 } else { 1.5 }, accent), egui::StrokeKind::Inside);
                 }
+                let weak = if sel { ink.gamma_multiply(0.75) } else { v.weak_text_color() };
+                let left = r.left() + 12.0;
                 let date = when(c.latest);
                 let dg = p.layout_no_wrap(date.clone(), ui_font(12.0), weak);
                 p.galley(egui::pos2(r.right() - 8.0 - dg.size().x, r.top() + 9.0), dg.clone(), weak);
@@ -1872,6 +2002,11 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
     }
 }
 
+/// A new Customize Toolbar window.
+fn customize_win() -> WinState {
+    WinState::new(72, Vec2::new(440.0, 500.0))
+}
+
 /// The corners of rows, cards and banners: Retro's, or `modern` in the Modern style.
 fn corner(retro: bool, modern: u8) -> u8 {
     if retro { r_button() } else { modern }
@@ -1940,6 +2075,7 @@ mod tests {
             composer: None,
             setup: None,
             remove_ask: None,
+            customize: None,
             note: None,
             problem: None,
             pictures: HashMap::new(),

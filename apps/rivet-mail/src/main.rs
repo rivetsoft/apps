@@ -126,7 +126,7 @@ fn main() -> ExitCode {
             Some([w.parse().ok()?, h.parse().ok()?])
         });
         // RIVET_MAIL_SCENE=main (the default) | compose | newsletter | attachment | search | setup |
-        // setup-password | setup-google | empty.
+        // setup-password | setup-google | empty | toolbar (the Customize Toolbar window).
         rivet_kit::headless::run(size.unwrap_or([1200.0, 760.0]), move |cc| Box::new(app::MailApp::new(cc, start, screenshot)));
         return ExitCode::SUCCESS;
     }
