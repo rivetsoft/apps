@@ -89,7 +89,11 @@ pub fn show<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Re
             let hover = resp.hovered();
             if hover {
                 let c = if *kind == 2 { crate::theme::status(ui.ctx()).danger } else { v.widgets.hovered.bg_fill };
-                ui.painter().circle_filled(r.center(), 11.0, c);
+                if crate::theme::retro() {
+                    ui.painter().rect_filled(r, crate::theme::r_button(), c);
+                } else {
+                    ui.painter().circle_filled(r.center(), 11.0, c);
+                }
             }
             let tint = if hover && *kind == 2 { crate::theme::StatusColors::on(crate::theme::status(ui.ctx()).danger) } else { fg };
             match tex {
