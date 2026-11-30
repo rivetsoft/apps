@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- In the Retro style, the list's rows and headings have square 4 px corners, chosen rows are
+  outlined in ink, and the box shown while dropping files is outlined in ink with a hard shadow,
+  like the rest of the desktop.
 - **The file picker works**: Open Archive shows archives in the desktop's own file picker, which
   didn't open before. With no file picker on the desktop, Vice shows one of its own.
 - **Modern or Retro**: Vice follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's

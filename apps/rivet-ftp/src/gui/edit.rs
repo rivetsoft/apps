@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use eframe::egui;
-use rivet_look::theme::{r_sm, status};
+use rivet_look::theme::{r_button, status};
 use rivet_xdg::launch::{self, DesktopApp};
 
 use super::*;
@@ -358,7 +358,7 @@ impl FtpApp {
                 ui.label(egui::RichText::new(format!("{app} · {}", ed.conn)).color(weak));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    if ui.add(egui::Button::new("Stop").corner_radius(r_sm())).on_hover_text("Stop sending saves to the server and delete the copy").clicked() {
+                    if ui.add(egui::Button::new("Stop").corner_radius(r_button())).on_hover_text("Stop sending saves to the server and delete the copy").clicked() {
                         stop = Some(i);
                     }
                     match &ed.state {
@@ -371,7 +371,7 @@ impl FtpApp {
                             ui.label(egui::RichText::new("Saving to the server").color(weak));
                         }
                         EditState::Watching => {
-                            if ui.add(egui::Button::new("Open").corner_radius(r_sm())).on_hover_text("Bring it up in the editor again").clicked() {
+                            if ui.add(egui::Button::new("Open").corner_radius(r_button())).on_hover_text("Bring it up in the editor again").clicked() {
                                 reopen = Some(i);
                             }
                             let text = match &ed.saved_at {
@@ -385,7 +385,7 @@ impl FtpApp {
                             ui.label(egui::RichText::new(text).color(status(&ctx).warning));
                         }
                         EditState::Failed(e) => {
-                            if ed.seen.is_some() && ui.add(egui::Button::new("Try Again").corner_radius(r_sm())).clicked() {
+                            if ed.seen.is_some() && ui.add(egui::Button::new("Try Again").corner_radius(r_button())).clicked() {
                                 retry = Some(i);
                             }
                             ui.label(egui::RichText::new("Not saved").color(status(&ctx).danger)).on_hover_text(e);

@@ -10,7 +10,7 @@ use rivet_connections::Connection;
 use eframe::egui::accesskit::Role;
 use rivet_look::a11y::Access;
 use rivet_look::fonts;
-use rivet_look::theme::{r_sm, status};
+use rivet_look::theme::{r_button, retro_line, status};
 
 use super::*;
 
@@ -182,7 +182,12 @@ impl FtpApp {
                 let resp = resp.role(Role::Tab, title.as_str()).selected(sel);
                 let v = ui.visuals().clone();
                 let bg = if sel { v.extreme_bg_color } else if resp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.panel_fill };
-                ui.painter().rect_filled(rect, CornerRadius { nw: r_sm(), ne: r_sm(), sw: 0, se: 0 }, bg);
+                let top = CornerRadius { nw: r_button(), ne: r_button(), sw: 0, se: 0 };
+                ui.painter().rect_filled(rect, top, bg);
+                // Retro: the open tab is outlined in ink.
+                if sel && rivet_look::style::retro(&ctx) {
+                    ui.painter().rect_stroke(rect, top, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                }
                 if sel {
                     ui.painter().line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(2.0, v.selection.bg_fill));
                 }

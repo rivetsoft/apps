@@ -16,7 +16,7 @@ use eframe::egui::{
 use rivet_look::a11y::Access;
 use rivet_look::icons::{self, IconTheme};
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{Mode, r_md, r_sm, status};
+use rivet_look::theme::{Mode, r_button, r_md, retro_ink, retro_line, status};
 use rivet_look::{fonts, palette};
 
 use crate::catalog::Kind;
@@ -587,7 +587,7 @@ impl WelcomeApp {
                     if ui
                         .add_enabled(
                             !self.checking,
-                            egui::Button::new(label).corner_radius(r_sm()),
+                            egui::Button::new(label).corner_radius(r_button()),
                         )
                         .on_hover_text("Ctrl+R")
                         .clicked()
@@ -609,9 +609,17 @@ impl WelcomeApp {
     /// Apps | Settings.
     fn switch(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
+        let retro = rivet_look::style::retro(ui.ctx());
+        // Retro: square corners and ink outlines on the bar and the view chosen.
+        let ink = if retro {
+            Stroke::new(1.5, retro_line(&v))
+        } else {
+            Stroke::NONE
+        };
         egui::Frame::NONE
             .fill(palette::mix(v.panel_fill, v.text_color(), 0.06))
-            .corner_radius(r_md())
+            .corner_radius(if retro { r_button() } else { r_md() })
+            .stroke(ink)
             .inner_margin(egui::Margin::same(3))
             .show(ui, |ui| {
                 ui.scope_builder(rivet_look::a11y::area(Role::TabList, "View"), |ui| {
@@ -630,8 +638,8 @@ impl WelcomeApp {
                                 } else {
                                     Color32::TRANSPARENT
                                 })
-                                .stroke(Stroke::NONE)
-                                .corner_radius(r_sm())
+                                .stroke(if on { ink } else { Stroke::NONE })
+                                .corner_radius(r_button())
                                 .min_size(Vec2::new(72.0, 26.0));
                             let resp = ui.add(b).role(Role::Tab, label).selected(on);
                             if resp.clicked() {
@@ -684,10 +692,13 @@ impl WelcomeApp {
             groups[g].1.push(i);
         }
         let mut acts = Vec::new();
+        let retro = rivet_look::style::retro(ui.ctx());
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                let width = ui.available_width();
+                // Retro's hard shadows fall right and down, so the cards leave room for them.
+                let width = ui.available_width() - if retro { 5.0 } else { 0.0 };
+                let mut shown = 0;
                 let cols = if width >= 860.0 { 2 } else { 1 };
                 let gap = 12.0;
                 let card_w = ((width - gap * (cols as f32 - 1.0)) / cols as f32).floor();
@@ -696,12 +707,8 @@ impl WelcomeApp {
                         continue;
                     }
                     ui.add_space(6.0);
-                    ui.label(
-                        RichText::new(*title)
-                            .font(fonts::ui_font(13.0))
-                            .strong()
-                            .color(ui.visuals().weak_text_color()),
-                    );
+                    heading(ui, title, shown);
+                    shown += 1;
                     ui.add_space(4.0);
                     for chunk in ids.chunks(cols) {
                         ui.horizontal_top(|ui| {
@@ -733,9 +740,7 @@ impl WelcomeApp {
             v.text_color(),
             if v.dark_mode { 0.05 } else { 0.035 },
         );
-        egui::Frame::NONE
-            .fill(fill)
-            .corner_radius(r_md())
+        card_frame(&v, fill, rivet_look::style::retro(&ctx))
             .inner_margin(egui::Margin::same(14))
             .show(ui, |ui| {
                 ui.set_width(width - 28.0);
@@ -920,7 +925,7 @@ impl WelcomeApp {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     if job.is_some() || busy {
-                        ui.add_enabled(false, egui::Button::new("Working…").corner_radius(r_sm()));
+                        ui.add_enabled(false, egui::Button::new("Working…").corner_radius(r_button()));
                         return;
                     }
                     let ours = row.installed.as_ref().is_some_and(|i| i.ours);
@@ -981,7 +986,7 @@ impl WelcomeApp {
                             "Open"
                         };
                         if ui
-                            .add(egui::Button::new(label).corner_radius(r_sm()))
+                            .add(egui::Button::new(label).corner_radius(r_button()))
                             .clicked()
                         {
                             *act = Some(Act::Open(i));
@@ -1038,7 +1043,7 @@ impl WelcomeApp {
                         let b = ui.add_enabled(
                             !busy,
                             egui::Button::new(if busy { "Working…" } else { button })
-                                .corner_radius(r_sm()),
+                                .corner_radius(r_button()),
                         );
                         if b.clicked() {
                             *act = Some(a);
@@ -1062,12 +1067,12 @@ impl WelcomeApp {
                                 .color(rivet_look::theme::StatusColors::on(st.danger)),
                         )
                         .fill(st.danger)
-                        .corner_radius(r_sm());
+                        .corner_radius(r_button());
                         if ui.add(b).clicked() {
                             *act = Some(Act::Remove(i));
                         }
                         if ui
-                            .add(egui::Button::new("Cancel").corner_radius(r_sm()))
+                            .add(egui::Button::new("Cancel").corner_radius(r_button()))
                             .clicked()
                         {
                             *act = Some(Act::CancelRemove);
@@ -1100,7 +1105,7 @@ impl WelcomeApp {
                 ui.vertical(|ui| {
                     ui.set_width(w);
                     let weak = |t: &str| RichText::new(t).font(fonts::ui_font(12.0)).color(v.weak_text_color());
-                    section(ui, "Updates", |ui| {
+                    section(ui, "Updates", 0, |ui| {
                         ui.checkbox(&mut self.s.tray, "Keep Rivet Welcome in the tray");
                         ui.indent("tray-note", |ui| {
                             ui.visuals_mut().indent_has_left_vline = false;
@@ -1141,10 +1146,10 @@ impl WelcomeApp {
                             });
                         });
                     });
-                    section(ui, "Style", |ui| {
+                    section(ui, "Style", 1, |ui| {
                         rivet_look::style::choice(ui, &mut self.s.style);
                     });
-                    section(ui, "Look", |ui| {
+                    section(ui, "Look", 2, |ui| {
                         ui.horizontal(|ui| {
                             ui.label("Light or dark");
                             for (m, label) in [(Mode::System, "Like the Desktop"), (Mode::Light, "Light"), (Mode::Dark, "Dark")] {
@@ -1153,7 +1158,7 @@ impl WelcomeApp {
                         });
                         ui.checkbox(&mut self.s.follow_desktop_colors, "Use the desktop's colors");
                     });
-                    section(ui, "Where Apps Go", |ui| {
+                    section(ui, "Where Apps Go", 3, |ui| {
                         let home = rivet_xdg::places::home();
                         let bin = local::bin_home();
                         let shown = bin.strip_prefix(&home).map(|p| format!("~/{}", p.display())).unwrap_or_else(|_| bin.display().to_string());
@@ -1165,11 +1170,11 @@ impl WelcomeApp {
                         ui.add_space(4.0);
                         ui.label(weak("Apps installed some other way (a distribution package, AUR, Flatpak) are shown but left to that."));
                     });
-                    section(ui, "About", |ui| {
+                    section(ui, "About", 4, |ui| {
                         ui.label(format!("Rivet Welcome {}", env!("CARGO_PKG_VERSION")));
                         ui.label(weak(&format!("Releases come from github.com/{}, checked against their SHA-256 sums.", releases::repo())));
                         ui.add_space(6.0);
-                        if ui.add(egui::Button::new("Open the Releases Page").corner_radius(r_sm())).clicked() {
+                        if ui.add(egui::Button::new("Open the Releases Page").corner_radius(r_button())).clicked() {
                             open_url(&format!("https://github.com/{}/releases", releases::repo()));
                         }
                     });
@@ -1206,7 +1211,7 @@ fn primary(ui: &mut egui::Ui, text: &str) -> bool {
     ui.add(
         egui::Button::new(RichText::new(text).color(v.selection.stroke.color))
             .fill(v.selection.bg_fill)
-            .corner_radius(r_sm()),
+            .corner_radius(r_button()),
     )
     .clicked()
 }
@@ -1220,9 +1225,16 @@ fn tag(ui: &mut egui::Ui, text: &str, color: Color32) {
         v.strong_text_color(),
         if v.dark_mode { 0.35 } else { 0.25 },
     );
+    // Retro: outlined in ink, like a sticker.
+    let line = if rivet_look::style::retro(ui.ctx()) {
+        Stroke::new(1.5, retro_line(v))
+    } else {
+        Stroke::NONE
+    };
     egui::Frame::NONE
         .fill(bg)
-        .corner_radius(r_sm())
+        .corner_radius(r_button())
+        .stroke(line)
         .inner_margin(egui::Margin::symmetric(6, 1))
         .show(ui, |ui| {
             ui.label(RichText::new(text).font(fonts::ui_font(11.0)).color(fg));
@@ -1244,33 +1256,69 @@ fn bar(ui: &mut egui::Ui, f: f32, accent: Color32, name: &str) {
     let mut done = r;
     done.set_width((r.width() * f.clamp(0.0, 1.0)).max(6.0));
     ui.painter().rect_filled(done, 3.0, accent);
+    // Retro: the bar is outlined in ink.
+    if rivet_look::style::retro(ui.ctx()) {
+        let line = Stroke::new(1.5, retro_line(v));
+        ui.painter()
+            .rect_stroke(r, 3.0, line, egui::StrokeKind::Outside);
+    }
 }
 
-/// A settings card with a heading.
-fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+/// A settings card with a heading; `i` is its place on the page, for Retro's tags.
+fn section(ui: &mut egui::Ui, title: &str, i: usize, add: impl FnOnce(&mut egui::Ui)) {
     let v = ui.visuals().clone();
     ui.add_space(6.0);
-    ui.label(
-        RichText::new(title)
-            .font(fonts::ui_font(13.0))
-            .strong()
-            .color(v.weak_text_color()),
-    );
+    heading(ui, title, i);
     ui.add_space(4.0);
     let fill = palette::mix(
         v.panel_fill,
         v.text_color(),
         if v.dark_mode { 0.05 } else { 0.035 },
     );
-    egui::Frame::NONE
-        .fill(fill)
-        .corner_radius(r_md())
+    // Retro's hard shadows fall right and down, so the cards leave room for them.
+    let retro = rivet_look::style::retro(ui.ctx());
+    let room = if retro { 5.0 } else { 0.0 };
+    card_frame(&v, fill, retro)
         .inner_margin(egui::Margin::same(14))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
+            ui.set_width(ui.available_width() - room);
             add(ui);
         });
     ui.add_space(10.0);
+}
+
+/// A group's heading: in Retro, a tag; `i` is its place on the page, so tags one after
+/// another lean different ways.
+fn heading(ui: &mut egui::Ui, title: &str, i: usize) {
+    if rivet_look::style::retro(ui.ctx()) {
+        let fill = rivet_look::style::drawn(ui.ctx()).bold(i);
+        rivet_look::ink::tag_heading(ui, title, 12.5, fill, i);
+        return;
+    }
+    let weak = ui.visuals().weak_text_color();
+    ui.label(
+        RichText::new(title)
+            .font(fonts::ui_font(13.0))
+            .strong()
+            .color(weak),
+    );
+}
+
+/// A card: in Retro, a sticker outlined in ink with a hard shadow.
+fn card_frame(v: &egui::Visuals, fill: Color32, retro: bool) -> egui::Frame {
+    let frame = egui::Frame::NONE.fill(fill).corner_radius(r_md());
+    if !retro {
+        return frame;
+    }
+    frame
+        .corner_radius(r_button())
+        .stroke(Stroke::new(1.5, retro_line(v)))
+        .shadow(egui::Shadow {
+            offset: [4, 4],
+            blur: 0,
+            spread: 0,
+            color: retro_ink(v),
+        })
 }
 
 fn open_url(url: &str) {

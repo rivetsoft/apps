@@ -16,7 +16,7 @@ use rivet_look::builtin_icons::BuiltinColors;
 use rivet_look::fonts::ui_font;
 use rivet_look::icons::IconTheme;
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{Mode, StatusColors, paint_tex, r_md, r_sm};
+use rivet_look::theme::{Mode, StatusColors, paint_tex, r_button, r_md, r_sm, retro_ink, retro_line};
 use rivet_look::{toolbar, windows};
 use rivet_xdg::mime::MimeDb;
 use rivet_look::chooser::{self, Chooser, Filter};
@@ -827,8 +827,9 @@ impl ViceApp {
         let [size_w, type_w, date_w] = widths.map(|w| w * fit);
         let name_w = (full_w - 16.0 - size_w - type_w - date_w).max(0.0);
         // The headings: click one to sort by it, again to turn the order round.
+        let retro = rivet_look::style::retro(&ctx);
         let (hrect, _) = ui.allocate_exact_size(Vec2::new(full_w, HEADER), Sense::hover());
-        ui.painter().rect_filled(hrect.shrink2(Vec2::new(4.0, 1.0)), r_sm(), v.faint_bg_color);
+        ui.painter().rect_filled(hrect.shrink2(Vec2::new(4.0, 1.0)), corner(retro, r_sm()), v.faint_bg_color);
         let mut x = hrect.left() + 4.0;
         let columns = [("Name", Some(Sort::Name), name_w), ("Size", Some(Sort::Size), size_w), if found { ("Folder", None, type_w) } else { ("Type", Some(Sort::Type), type_w) }, ("Date Modified", Some(Sort::Changed), date_w)];
         for (label, key, w) in columns {
@@ -898,11 +899,15 @@ impl ViceApp {
                     // Rows are inset and rounded like every other item, as in Rivet Files.
                     let pill = row.shrink2(Vec2::new(4.0, 0.0));
                     if on {
-                        ui.painter().rect_filled(pill, r_sm(), v.selection.bg_fill);
+                        ui.painter().rect_filled(pill, corner(retro, r_sm()), v.selection.bg_fill);
+                        // Retro: outlined in ink. Rows touch, so no shadow.
+                        if retro {
+                            ui.painter().rect_stroke(pill, r_button(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                        }
                     } else if resp.hovered() {
-                        ui.painter().rect_filled(pill, r_sm(), v.widgets.hovered.weak_bg_fill);
+                        ui.painter().rect_filled(pill, corner(retro, r_sm()), v.widgets.hovered.weak_bg_fill);
                     } else if k % 2 == 1 {
-                        ui.painter().rect_filled(pill, r_sm(), v.faint_bg_color);
+                        ui.painter().rect_filled(pill, corner(retro, r_sm()), v.faint_bg_color);
                     }
                     let fg = if on { v.selection.stroke.color } else { v.text_color() };
                     let weak = if on { v.selection.stroke.color } else { v.weak_text_color() };
@@ -1010,8 +1015,15 @@ impl ViceApp {
         let v = ctx.global_style().visuals.clone();
         let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("vice-drop")));
         let r = area.shrink(10.0);
-        p.rect_filled(r, r_md(), rivet_look::palette::mix(v.extreme_bg_color, accent, 0.10));
-        p.rect_stroke(r, r_md(), Stroke::new(2.0, accent), egui::StrokeKind::Inside);
+        if rivet_look::style::retro(ctx) {
+            // Retro: a sticker, outlined in ink with a hard shadow.
+            p.rect_filled(r.translate(Vec2::splat(4.0)), r_button(), retro_ink(&v));
+            p.rect_filled(r, r_button(), rivet_look::palette::mix(v.extreme_bg_color, accent, 0.10));
+            p.rect_stroke(r, r_button(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+        } else {
+            p.rect_filled(r, r_md(), rivet_look::palette::mix(v.extreme_bg_color, accent, 0.10));
+            p.rect_stroke(r, r_md(), Stroke::new(2.0, accent), egui::StrokeKind::Inside);
+        }
         let (title, under) = if self.addable() {
             let place = if self.folder.is_empty() { self.archive_name() } else { self.folder.rsplit('/').next().unwrap_or_default().to_string() };
             (format!("Drop to add to {place}"), format!("Nothing in {} is written over.", self.archive_name()))
@@ -1146,6 +1158,11 @@ fn trouble(what: &str, e: &str) -> String {
 fn show_in_files(p: &Path) {
     let folder = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
     let _ = std::process::Command::new("xdg-open").arg(folder).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+}
+
+/// The corners of rows and boxes: Retro's, or `modern` in the Modern style.
+fn corner(retro: bool, modern: u8) -> u8 {
+    if retro { r_button() } else { modern }
 }
 
 /// A line in the middle of the empty space, with a quieter one under it.
