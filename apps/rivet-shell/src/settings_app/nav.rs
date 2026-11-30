@@ -179,7 +179,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
     let v = ui.visuals().clone();
     let retro = rivet_look::style::retro(ui.ctx());
     let drawn = rivet_look::style::drawn(ui.ctx());
-    let edge = rivet_look::theme::retro_ink(&v);
+    let (edge, shade) = (rivet_look::theme::retro_line(&v), rivet_look::theme::retro_ink(&v));
     let mut picked = None;
     egui::ScrollArea::vertical().id_salt("shell-overview").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
@@ -194,11 +194,11 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
             let p = ui.painter();
             // Dots only on the right side, clear of the words and the field.
             let dots = Halftone { dot: palette::mix(accent, ink::INK, 0.45), spacing: 11.0, from: -0.7, to: 1.0, toward: Vec2::new(1.0, 0.3) };
-            ink::halftone_sticker(p, hero, &Sticker { fill: accent, ink: edge, shadow: edge, radius: r_md() as f32, tilt: 0.0, lift: 6.0, line: 2.0 }, &dots);
+            ink::halftone_sticker(p, hero, &Sticker { fill: accent, ink: edge, shadow: shade, radius: r_md() as f32, tilt: 0.0, lift: 6.0, line: 2.0 }, &dots);
             let on = ink::on(accent);
             let font = ink::heavy(30.0);
             let size = ink::measure(p, "Settings", font.clone());
-            ink::text_lifted(p, Pos2::new(hero.left() + 22.0 + size.x / 2.0, hero.top() + 32.0), "Settings", font, on, edge, 2.5, 0.0);
+            ink::text_lifted(p, Pos2::new(hero.left() + 22.0 + size.x / 2.0, hero.top() + 32.0), "Settings", font, on, shade, 2.5, 0.0);
             let tag = ink::mono(12.0);
             let ts = ink::tag_size(p, "Rivet Shell", tag.clone());
             ink::tag(p, Pos2::new(hero.right() - ts.x / 2.0 - 4.0, hero.top() + 2.0), "Rivet Shell", tag, drawn.secondary, 3.0);
@@ -246,7 +246,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
                         let hot = resp.hovered() || resp.has_focus();
                         let t = r.shrink(3.0).translate(if hot { Vec2::splat(-1.5) } else { Vec2::ZERO });
                         let dots = Halftone { dot: palette::mix(color, ink::INK, 0.32), spacing: 8.0, from: -0.3, to: 0.9, toward: Vec2::new(1.0, -1.0) };
-                        ink::halftone_sticker(ui.painter(), t, &Sticker { fill: color, ink: edge, shadow: edge, radius: r_md() as f32, tilt: 0.0, lift: if hot { 6.0 } else { 4.0 }, line: 2.0 }, &dots);
+                        ink::halftone_sticker(ui.painter(), t, &Sticker { fill: color, ink: edge, shadow: shade, radius: r_md() as f32, tilt: 0.0, lift: if hot { 6.0 } else { 4.0 }, line: 2.0 }, &dots);
                         let on = ink::on(color);
                         set_icon(ui.painter(), icons, *page, Pos2::new(t.center().x, t.top() + 32.0), 30.0, on);
                         ui.painter().text(Pos2::new(t.center().x, t.bottom() - 17.0), egui::Align2::CENTER_CENTER, page.label(), ink::heavy(12.5), on);

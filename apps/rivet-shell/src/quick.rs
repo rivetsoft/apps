@@ -305,7 +305,7 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
                             let (fill, stroke) = if toggle == accent || retro { selected_tile(&v, v.panel_fill) } else { (mix(v.panel_fill, toggle, 0.2), Stroke::new(1.0, mix(v.panel_fill, toggle, 0.6))) };
                             if retro {
                                 // A solid sticker: an ink outline and a hard shadow.
-                                ui.painter().rect_filled(r.translate(Vec2::splat(3.0)), r_md(), stroke.color);
+                                ui.painter().rect_filled(r.translate(Vec2::splat(3.0)), r_md(), rivet_look::theme::retro_ink(&v));
                             }
                             ui.painter().rect_filled(r, r_md(), if resp.hovered() { mix(fill, fg, 0.05) } else { fill });
                             ui.painter().rect_stroke(r, r_md(), stroke, egui::StrokeKind::Inside);
