@@ -158,7 +158,7 @@ impl Role {
 }
 
 /// The desktops named in `XDG_CURRENT_DESKTOP`, in lower case, as their own lists are named.
-fn desktops() -> Vec<String> {
+pub(crate) fn desktops() -> Vec<String> {
     std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').filter(|d| !d.is_empty()).map(str::to_lowercase).collect()
 }
 

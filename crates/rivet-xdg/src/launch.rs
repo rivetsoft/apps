@@ -135,16 +135,10 @@ pub fn all_apps() -> Vec<DesktopApp> {
 }
 
 pub fn mimeapps_default(mime: &str) -> Option<String> {
-    let mut files = vec![places::config_home().join("mimeapps.list")];
-    if let Ok(d) = std::env::var("XDG_CURRENT_DESKTOP") {
-        for de in d.split(':') {
-            files.insert(0, places::config_home().join(format!("{}-mimeapps.list", de.to_lowercase())));
-        }
-    }
-    for dd in app_dirs() {
-        files.push(dd.join("mimeapps.list"));
-        files.push(dd.join("defaults.list"));
-    }
+    let mut config_dirs = vec![places::config_home()];
+    let sys = std::env::var("XDG_CONFIG_DIRS").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/etc/xdg".into());
+    config_dirs.extend(sys.split(':').map(PathBuf::from));
+    let files = mimeapps_lists(&config_dirs, &app_dirs(), &crate::defaults::desktops());
     // Each list read so far: its modification time and size when read, and its defaults.
     // Peek and the context menu ask every frame, so a list is read again only when it changes.
     type Lists = HashMap<PathBuf, ((Option<SystemTime>, u64), HashMap<String, String>)>;
@@ -165,6 +159,19 @@ pub fn mimeapps_default(mime: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// The mimeapps.list files to ask, in the spec's order: the config folders, then the data
+/// folders' applications, each with the desktops' own lists (`gnome-mimeapps.list`) before the
+/// shared one. Some distributions ship their defaults only in a desktop's list in /usr/share.
+fn mimeapps_lists(config_dirs: &[PathBuf], app_dirs: &[PathBuf], desktops: &[String]) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for dir in config_dirs.iter().chain(app_dirs) {
+        files.extend(desktops.iter().map(|d| dir.join(format!("{d}-mimeapps.list"))));
+        files.push(dir.join("mimeapps.list"));
+    }
+    files.extend(app_dirs.iter().map(|d| d.join("defaults.list")));
+    files
 }
 
 /// A mimeapps.list's [Default Applications]: each type's first app, the first line for a type winning.
@@ -457,5 +464,27 @@ mod tests {
         assert_eq!(d.get("text/plain").map(String::as_str), Some("edit.desktop"));
         assert_eq!(d.get("image/png").map(String::as_str), Some("view.desktop"));
         assert_eq!(d.len(), 2);
+    }
+
+    #[test]
+    fn a_desktops_own_system_list_is_asked_before_the_shared_ones() {
+        let p = |s: &str| PathBuf::from(s);
+        let files = mimeapps_lists(&[p("/home/me/.config"), p("/etc/xdg")], &[p("/home/me/.local/share/applications"), p("/usr/share/applications")], &["gnome".into()]);
+        let order: Vec<_> = files.iter().map(|f| f.to_string_lossy().to_string()).collect();
+        assert_eq!(
+            order,
+            [
+                "/home/me/.config/gnome-mimeapps.list",
+                "/home/me/.config/mimeapps.list",
+                "/etc/xdg/gnome-mimeapps.list",
+                "/etc/xdg/mimeapps.list",
+                "/home/me/.local/share/applications/gnome-mimeapps.list",
+                "/home/me/.local/share/applications/mimeapps.list",
+                "/usr/share/applications/gnome-mimeapps.list",
+                "/usr/share/applications/mimeapps.list",
+                "/home/me/.local/share/applications/defaults.list",
+                "/usr/share/applications/defaults.list",
+            ]
+        );
     }
 }
