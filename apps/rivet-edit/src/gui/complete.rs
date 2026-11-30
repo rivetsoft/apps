@@ -260,8 +260,11 @@ impl EditApp {
     /// Ctrl+Space to open it. Returns whether Ctrl+Space was pressed.
     pub(crate) fn complete_keys(&mut self, ctx: &egui::Context, id: egui::Id) -> bool {
         if !ctx.memory(|m| m.has_focus(id)) {
-            self.complete = None;
-            self.sig = None;
+            // A screenshot of the suggestion list has no focused editor, so keep the made-up list.
+            if std::env::var_os("RIVET_EDIT_COMPLETE").is_none() {
+                self.complete = None;
+                self.sig = None;
+            }
             return false;
         }
         let ctrl_space = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Space));
@@ -395,6 +398,10 @@ impl EditApp {
     /// After the text box: open, narrow or close the list for what was just typed, and ask the
     /// server (again) when it's due.
     pub(crate) fn complete_after(&mut self, caret: Option<(usize, Rect)>, typed: Option<char>, ctrl_space: bool) {
+        // The made-up list is for a screenshot. Don't narrow it to the cursor's word.
+        if std::env::var_os("RIVET_EDIT_COMPLETE").is_some() {
+            return;
+        }
         let Some((cur, pos)) = caret else {
             self.complete = None;
             return;
