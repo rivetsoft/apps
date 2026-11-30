@@ -7,7 +7,7 @@ use std::time::Instant;
 use eframe::egui::{self, Align2, Color32, Key, Modifiers, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts;
-use rivet_look::theme::{r_md, r_sm, r_xs, status};
+use rivet_look::theme::{r_button, r_md, r_xs, status};
 
 use super::*;
 use crate::lsp::{self, Item};
@@ -567,7 +567,7 @@ impl EditApp {
             job.append(&format!("   {} of {}", h.count.0, h.count.1), 0.0, egui::TextFormat { font_id: fonts::ui_font(11.0), color: v.weak_text_color(), ..Default::default() });
         }
         egui::Area::new(egui::Id::unique("edit-signature")).order(egui::Order::Tooltip).fixed_pos(s.at.left_top() + Vec2::new(-6.0, -4.0)).pivot(Align2::LEFT_BOTTOM).constrain(true).interactable(false).show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+            egui::Frame::popup(ui.style()).corner_radius(corner(rivet_look::style::retro(ctx), r_md())).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                 ui.set_max_width(620.0);
                 ui.add(egui::Label::new(job).wrap());
                 let doc: String = h.doc.split("\n\n").next().unwrap_or("").to_string();
@@ -604,23 +604,32 @@ impl EditApp {
         let above = c.at.top() - screen.top() - 4.0;
         let (anchor, pivot) = if below >= height || below >= above { (c.at.left_bottom() + Vec2::new(-28.0, 4.0), Align2::LEFT_TOP) } else { (c.at.left_top() + Vec2::new(-28.0, -4.0), Align2::LEFT_BOTTOM) };
         let mut pick = None;
+        // Retro: solid fills, mixed with the popup's color rather than laid over it.
+        let retro = rivet_look::style::retro(ctx);
         let list = egui::Area::new(egui::Id::unique("edit-complete")).order(egui::Order::Foreground).fixed_pos(anchor).pivot(pivot).constrain(true).show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
+            egui::Frame::popup(ui.style()).corner_radius(corner(retro, r_md())).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
                 ui.set_width(440.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (k, it) in &rows {
                     let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
                     let on = *k == sel;
                     let resp = resp.role(Role::ListBoxOption, it.label.as_str()).selected(on).described(it.detail.as_str());
-                    if on {
-                        ui.painter().rect_filled(r, r_sm(), v.selection.bg_fill.gamma_multiply(0.28));
+                    if on && retro {
+                        let (fill, edge) = rivet_look::theme::selected_tile(&v, v.window_fill);
+                        ui.painter().rect(r, r_button(), fill, edge, egui::StrokeKind::Inside);
+                    } else if on {
+                        ui.painter().rect_filled(r, r_button(), v.selection.bg_fill.gamma_multiply(0.28));
                     } else if resp.hovered() {
-                        ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                        ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
                     }
                     // What kind it is: a little lettered badge.
                     let (letter, col) = kind_badge(it.kind, colors, weak);
                     let b = Rect::from_center_size(Pos2::new(r.left() + 14.0, r.center().y), Vec2::splat(16.0));
-                    ui.painter().rect_filled(b, r_xs(), col.gamma_multiply(0.22));
+                    if retro {
+                        ui.painter().rect_filled(b, r_xs(), rivet_look::palette::mix(v.window_fill, col, 0.22));
+                    } else {
+                        ui.painter().rect_filled(b, r_xs(), col.gamma_multiply(0.22));
+                    }
                     ui.painter().text(b.center(), Align2::CENTER_CENTER, letter, fonts::ui_font(10.5), col);
                     // The name, the part typed so far brighter.
                     let mut job = egui::text::LayoutJob::default();
@@ -664,7 +673,7 @@ impl EditApp {
             let (at, piv) = if screen.right() - lr.right() >= W + 12.0 { (lr.right_top() + Vec2::new(6.0, 0.0), Align2::LEFT_TOP) } else { (lr.left_top() - Vec2::new(6.0, 0.0), Align2::RIGHT_TOP) };
             let (at, piv) = if pivot == Align2::LEFT_BOTTOM { (Pos2::new(at.x, lr.bottom()), if piv == Align2::LEFT_TOP { Align2::LEFT_BOTTOM } else { Align2::RIGHT_BOTTOM }) } else { (at, piv) };
             egui::Area::new(egui::Id::unique("edit-complete-doc")).order(egui::Order::Foreground).fixed_pos(at).pivot(piv).constrain(true).interactable(false).show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                egui::Frame::popup(ui.style()).corner_radius(corner(retro, r_md())).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
                     ui.set_width(W);
                     if !it.detail.is_empty() {
                         ui.add(egui::Label::new(egui::RichText::new(&it.detail).font(font.clone()).color(v.strong_text_color())).wrap());
