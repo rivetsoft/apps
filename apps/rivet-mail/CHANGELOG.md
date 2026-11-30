@@ -9,6 +9,7 @@
   Show Images. Ask each time is still the default.
 - Long lines in a message wrap in the reading pane. A link that is only a picture stays
   clickable while the picture is hidden.
+- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - Folder unread counts are plain numbers in the muted text color, without a colored pill.
 - **Flexible spaces on the toolbar.** Add a Flexible Space in Preferences, Toolbar, to push the
   buttons after it to the right; with more than one, they share the room equally. The search

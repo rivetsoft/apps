@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **The toolbar fits a narrow window**: when the tools and Undo, Redo, Copy, Save and More
   don't fit on one row, the buttons move to a second row instead of being drawn over the
   tools. In a narrower window the tools wrap too. The picture's size at the bottom is left out

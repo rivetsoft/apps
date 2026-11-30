@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **Open Folder as Vault** shows Rivet's own folder picker when the desktop has none, in place
   of a field to type the folder in.
 - **Modern or Retro**: Notes follows the desktop's style, chosen in Rivet Shell's settings, and

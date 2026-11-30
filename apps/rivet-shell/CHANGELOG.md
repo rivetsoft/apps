@@ -5,6 +5,7 @@
 - **Hyprland 0.57**: workspace buttons, Close on a dock icon, Log Out and turning the screens
   off work on Hyprland 0.57, which no longer accepts the older commands. Older Hyprland is
   unchanged.
+- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **Signing in to Hyprland on Arch**: a session whose program isn't installed, such as
   Hyprland's uwsm session without uwsm, is skipped, so the login screen starts the session you
   were using instead of one that can't start.

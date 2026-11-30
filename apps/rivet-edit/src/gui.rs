@@ -427,6 +427,10 @@ impl EditApp {
         if let Some(n) = std::env::var("RIVET_EDIT_LINE").ok().and_then(|v| v.parse().ok()) {
             app.goto = Some(n);
         }
+        // RIVET_EDIT_COMPLETE shows a made-up suggestion list, so its drawing can be checked.
+        if std::env::var_os("RIVET_EDIT_COMPLETE").is_some() {
+            app.complete = Some(complete::Complete::sample(egui::Rect::from_min_size(egui::pos2(320.0, 200.0), egui::vec2(240.0, 20.0))));
+        }
         if let Ok(q) = std::env::var("RIVET_EDIT_QUICK") {
             let (k, query) = q.split_once(':').unwrap_or((q.as_str(), ""));
             let kind = match k {

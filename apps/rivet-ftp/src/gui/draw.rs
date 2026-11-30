@@ -1,8 +1,8 @@
 //! Drawing: the toolbar, the connection list, the two panes and the transfer queue.
 
+use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_connections::Protocol;
-use eframe::egui::accesskit::Role;
 use rivet_look::a11y::Access;
 use rivet_look::fonts;
 use rivet_look::theme::{r_button, r_lg, r_md, r_sm, retro_ink, retro_line, status};
@@ -304,11 +304,7 @@ impl FtpApp {
                 if on {
                     // A small drawn triangle: up for ascending, down for descending.
                     let cx = tr.right() + 8.0;
-                    let pts = if sort.desc {
-                        vec![Pos2::new(cx - 3.5, head_y - 1.5), Pos2::new(cx + 3.5, head_y - 1.5), Pos2::new(cx, head_y + 2.5)]
-                    } else {
-                        vec![Pos2::new(cx - 3.5, head_y + 2.0), Pos2::new(cx + 3.5, head_y + 2.0), Pos2::new(cx, head_y - 2.0)]
-                    };
+                    let pts = if sort.desc { vec![Pos2::new(cx - 3.5, head_y - 1.5), Pos2::new(cx + 3.5, head_y - 1.5), Pos2::new(cx, head_y + 2.5)] } else { vec![Pos2::new(cx - 3.5, head_y + 2.0), Pos2::new(cx + 3.5, head_y + 2.0), Pos2::new(cx, head_y - 2.0)] };
                     ui.painter().add(egui::Shape::convex_polygon(pts, c, Stroke::NONE));
                 }
                 let resp = resp.role(Role::Button, format!("Sort by {}", label.to_lowercase())).described(if on { if sort.desc { "Sorted from last to first" } else { "Sorted from first to last" } } else { "" });
@@ -339,7 +335,16 @@ impl FtpApp {
             if quick {
                 ctx.request_repaint_after(std::time::Duration::from_millis(250));
             }
-            Some((if quick { String::new() } else if self.connecting { "Connecting…".into() } else { "Loading…".into() }, weak))
+            Some((
+                if quick {
+                    String::new()
+                } else if self.connecting {
+                    "Connecting…".into()
+                } else {
+                    "Loading…".into()
+                },
+                weak,
+            ))
         } else if let Some(e) = &pane.error {
             Some((first_line(e).to_string(), status(&ctx).danger))
         } else if pane.entries.is_empty() {
@@ -459,35 +464,31 @@ impl FtpApp {
                 let last = crumbs.len() - 1;
                 let icons: Vec<Option<egui::TextureHandle>> = crumbs.iter().map(|(_, _, i)| if i.is_empty() { None } else { self.named_icon(&ctx, &[&format!("{i}-symbolic"), i]) }).collect();
                 let pane = self.pane(side);
-                egui::ScrollArea::horizontal()
-                    .id_salt(("crumbs", side as u8))
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                    .stick_to_right(true)
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 2.0;
-                            for (i, (label, target, _)) in crumbs.iter().enumerate() {
-                                let sel = i == last;
-                                let fg = if sel { v.selection.stroke.color } else { v.text_color() };
-                                let text = if sel { egui::RichText::new(label).strong().color(fg) } else { egui::RichText::new(label) };
-                                let btn = match &icons[i] {
-                                    Some(t) => egui::Button::image_and_text(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(fg), text),
-                                    None => egui::Button::new(text),
-                                };
-                                let resp = ui.add(btn.selected(sel).frame_when_inactive(sel).min_size(Vec2::new(0.0, 22.0)).corner_radius(r_button()));
-                                if resp.hovered() {
-                                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                                }
-                                if resp.clicked() {
-                                    go = Some(target.clone());
-                                }
+                egui::ScrollArea::horizontal().id_salt(("crumbs", side as u8)).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).stick_to_right(true).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        for (i, (label, target, _)) in crumbs.iter().enumerate() {
+                            let sel = i == last;
+                            let fg = if sel { v.selection.stroke.color } else { v.text_color() };
+                            let text = if sel { egui::RichText::new(label).strong().color(fg) } else { egui::RichText::new(label) };
+                            let btn = match &icons[i] {
+                                Some(t) => egui::Button::image_and_text(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(fg), text),
+                                None => egui::Button::new(text),
+                            };
+                            let resp = ui.add(btn.selected(sel).frame_when_inactive(sel).min_size(Vec2::new(0.0, 22.0)).corner_radius(r_button()));
+                            if resp.hovered() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                             }
-                            let rest = ui.allocate_response(Vec2::new(ui.available_width().max(24.0), 22.0), Sense::click()).role(Role::Button, "Type a path").on_hover_cursor(egui::CursorIcon::Text);
-                            if rest.clicked() {
-                                pane.editing = Some(path.clone());
+                            if resp.clicked() {
+                                go = Some(target.clone());
                             }
-                        });
+                        }
+                        let rest = ui.allocate_response(Vec2::new(ui.available_width().max(24.0), 22.0), Sense::click()).role(Role::Button, "Type a path").on_hover_cursor(egui::CursorIcon::Text);
+                        if rest.clicked() {
+                            pane.editing = Some(path.clone());
+                        }
                     });
+                });
             }
         });
         if let Some(p) = go {
@@ -904,9 +905,9 @@ impl FtpApp {
                     JobState::Failed(e) => {
                         mark_icon(p, &bad, mark, st.danger);
                         if self.transfer.is_some() {
-                            let b = Rect::from_min_max(Pos2::new(text_right - 52.0, rect.top() + 3.0), Pos2::new(text_right, rect.bottom() - 3.0));
-                            // In a child of its own, so the button doesn't move the next row.
-                            if ui.new_child(egui::UiBuilder::new().max_rect(b)).add(egui::Button::new("Retry").corner_radius(r_button())).clicked() {
+                            let b = Rect::from_min_max(Pos2::new(text_right - 76.0, rect.top() + 3.0), Pos2::new(text_right, rect.bottom() - 3.0));
+                            // In a child of its own, so the button doesn't move the next row. Wide enough that Retry stays one word.
+                            if ui.new_child(egui::UiBuilder::new().max_rect(b)).add(egui::Button::new("Retry").wrap_mode(egui::TextWrapMode::Extend).corner_radius(r_button())).clicked() {
                                 retry = Some(idx);
                             }
                             text_right = b.left() - 8.0;
@@ -1011,7 +1012,6 @@ impl FtpApp {
     }
 }
 
-
 /// The corners of rows and boxes: Retro's, or `modern` in the Modern style.
 pub(super) fn corner(retro: bool, modern: u8) -> u8 {
     if retro { r_button() } else { modern }
@@ -1039,11 +1039,7 @@ fn category_header(ui: &mut egui::Ui, name: &str, count: usize, open: bool, conn
     let v = ui.visuals();
     let col = if resp.hovered() { v.strong_text_color() } else { v.text_color() };
     let c = Pos2::new(rect.left() + 10.0, rect.center().y);
-    let pts = if open {
-        vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)]
-    } else {
-        vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)]
-    };
+    let pts = if open { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
     ui.painter().add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
     let right = rect.right() - 8.0;
     let n = ui.painter().text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, count.to_string(), fonts::ui_font(12.0), v.weak_text_color());
