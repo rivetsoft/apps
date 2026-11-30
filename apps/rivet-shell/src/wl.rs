@@ -2656,6 +2656,9 @@ fn key_of(k: Keysym) -> Option<egui::Key> {
         Keysym::Down => egui::Key::ArrowDown,
         Keysym::Home => egui::Key::Home,
         Keysym::End => egui::Key::End,
+        // The menu key and Shift+F10 open the launcher's app menu.
+        Keysym::Menu => egui::Key::Menu,
+        Keysym::F10 => egui::Key::F10,
         // Letters and digits, for shortcuts with Ctrl (Ctrl+A, the launcher's Ctrl+D); what
         // they type comes as text.
         _ => {

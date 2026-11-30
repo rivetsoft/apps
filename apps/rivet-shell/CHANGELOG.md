@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Pin apps to the dock from the launcher**: right-click an app in the launcher, or press the
+  menu key or Shift+F10 on the selected one, for Pin to Dock (or Unpin from Dock). The dock
+  changes at once. Add to Favorites moved into the same menu.
 - **Edit Image after a screenshot**: a screenshot's notification has an Edit Image button that
   opens the picture in Rivet Snip, and so does a picture in the clipboard history. Under
   Notifications in Settings, "After a screenshot" can open the picture in Rivet Snip straight

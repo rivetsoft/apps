@@ -380,10 +380,12 @@ impl ShotApp {
         let _ = std::fs::remove_dir_all(&dir);
         let query = std::env::var("RIVET_SHELL_QUERY").unwrap_or_default();
         let query_clip = query.trim_start().starts_with("@clip");
+        crate::launcher::SHOT_MENU.store(std::env::var("RIVET_SHELL_APP_MENU").is_ok(), std::sync::atomic::Ordering::Relaxed);
         // Checks: popups joined to the panel (with RIVET_SHELL_LOOK's `popups=attached`).
         let attached = s.look.attach == Some(true);
         let popup = match std::env::var("RIVET_SHELL_POPUP").as_deref() {
-            Ok("launcher") => Some(Popup { kind: PopupKind::Launcher { query, sel: 0 }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
+            // RIVET_SHELL_SEL=N selects an entry; RIVET_SHELL_APP_MENU=1 opens its menu.
+            Ok("launcher") => Some(Popup { kind: PopupKind::Launcher { query, sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()).unwrap_or(0) }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("calendar") => Some(Popup { kind: PopupKind::Calendar { month: 0, day: None }, anchor_x: 550.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("power") => Some(Popup { kind: PopupKind::Power { confirm: None }, anchor_x: 1080.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("control") => Some(Popup { kind: PopupKind::Control { drag: None }, anchor_x: 1050.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
