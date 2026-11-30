@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Your terminal**: Open in Terminal opens the terminal chosen in Rivet Shell's Default Apps
+  page, or in xdg-terminals.list on other desktops. Always Open With saves the choice without
+  needing xdg-mime installed.
 - **Modern or Retro**: Files follows the desktop's style, chosen in Rivet Shell's settings, and
   Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website. The files

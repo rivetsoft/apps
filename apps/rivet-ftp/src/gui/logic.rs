@@ -301,7 +301,7 @@ impl FtpApp {
                             && let Some(e) = self.remote.entries.iter().find(|e| e.name == name).cloned()
                         {
                             // Test hook: RIVET_FTP_EDITOR_CMD is the "editor" (an Exec line).
-                            let app = std::env::var("RIVET_FTP_EDITOR_CMD").ok().map(|exec| rivet_xdg::launch::DesktopApp { id: "test-editor".into(), name: "Test editor".into(), exec, icon: String::new(), mimes: Vec::new(), terminal: false });
+                            let app = std::env::var("RIVET_FTP_EDITOR_CMD").ok().map(|exec| rivet_xdg::launch::DesktopApp { id: "test-editor".into(), name: "Test editor".into(), exec, icon: String::new(), mimes: Vec::new(), categories: Vec::new(), terminal: false });
                             self.edit_remote(&e, app);
                         }
                     }

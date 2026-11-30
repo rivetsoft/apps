@@ -16,6 +16,8 @@ pub struct DesktopApp {
     pub exec: String,
     pub icon: String,
     pub mimes: Vec<String>,
+    /// Its menu categories (`TerminalEmulator`, `TextEditor`…).
+    pub categories: Vec<String>,
     pub terminal: bool,
 }
 
@@ -73,7 +75,7 @@ fn app_dirs() -> Vec<PathBuf> {
 fn parse_desktop(path: &Path, id: String) -> Option<DesktopApp> {
     let text = std::fs::read_to_string(path).ok()?;
     let mut in_entry = false;
-    let (mut name, mut exec, mut icon, mut mimes) = (None, None, String::new(), Vec::new());
+    let (mut name, mut exec, mut icon, mut mimes, mut categories) = (None, None, String::new(), Vec::new(), Vec::new());
     let mut hidden = false;
     let mut terminal = false;
     let mut is_app = false;
@@ -92,6 +94,7 @@ fn parse_desktop(path: &Path, id: String) -> Option<DesktopApp> {
             "Exec" => exec = Some(v.trim().to_string()),
             "Icon" => icon = v.trim().to_string(),
             "MimeType" => mimes = v.split(';').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect(),
+            "Categories" => categories = v.split(';').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect(),
             "NoDisplay" | "Hidden" => hidden |= v.trim() == "true",
             "Terminal" => terminal = v.trim() == "true",
             "Type" => is_app = v.trim() == "Application",
@@ -101,7 +104,7 @@ fn parse_desktop(path: &Path, id: String) -> Option<DesktopApp> {
     if hidden || !is_app {
         return None;
     }
-    Some(DesktopApp { id, name: name?, exec: exec?, icon, mimes, terminal })
+    Some(DesktopApp { id, name: name?, exec: exec?, icon, mimes, categories, terminal })
 }
 
 pub fn all_apps() -> Vec<DesktopApp> {
@@ -165,7 +168,7 @@ pub fn mimeapps_default(mime: &str) -> Option<String> {
 }
 
 /// A mimeapps.list's [Default Applications]: each type's first app, the first line for a type winning.
-fn parse_defaults(text: &str) -> HashMap<String, String> {
+pub(crate) fn parse_defaults(text: &str) -> HashMap<String, String> {
     let mut defaults = HashMap::new();
     let mut in_default = false;
     for line in text.lines() {
@@ -184,16 +187,9 @@ fn parse_defaults(text: &str) -> HashMap<String, String> {
     defaults
 }
 
-/// Make an app the default for a file type (writes ~/.config/mimeapps.list via xdg-mime).
+/// Make an app the default for a file type, in the person's own mimeapps.list.
 pub fn set_default_app(app_id: &str, mime: &str) -> Result<(), String> {
-    let ok = Command::new("xdg-mime")
-        .args(["default", app_id, mime])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if ok { Ok(()) } else { Err("Could not change the default application.".into()) }
+    crate::defaults::set_defaults(app_id, &[mime.to_string()]).map_err(|_| "Could not change the default application.".to_string())
 }
 
 pub fn default_app<'a>(apps: &'a [DesktopApp], mime: &str) -> Option<&'a DesktopApp> {
@@ -258,10 +254,7 @@ pub fn launch_app(app: &DesktopApp, files: &[PathBuf]) -> Result<(), String> {
         return Err("Nothing to run".into());
     }
     if app.terminal {
-        let mut t = terminal_command();
-        t.push("-e".into());
-        t.extend(args);
-        args = t;
+        args = in_terminal(args);
     }
     spawn_detached(&args, files.first().and_then(|f| f.parent()))
 }
@@ -369,7 +362,19 @@ fn which(bin: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// The terminal to open: the one chosen in xdg-terminals.list (Settings → Default Apps writes it)
+/// when it is installed, else `$TERMINAL`, else the first well-known one found.
 fn terminal_command() -> Vec<String> {
+    let chosen = crate::defaults::chosen_terminals();
+    if !chosen.is_empty() {
+        let apps = all_apps();
+        if let Some(app) = chosen.iter().find_map(|id| apps.iter().find(|a| &a.id == id)) {
+            let args = exec_args(app, &[]);
+            if !args.is_empty() {
+                return args;
+            }
+        }
+    }
     if let Ok(t) = std::env::var("TERMINAL")
         && !t.is_empty() && which(&t) {
             return vec![t];
@@ -391,8 +396,14 @@ pub fn run_shell(cmd: &str, dir: Option<&Path>, terminal: bool) -> Result<(), St
     if !terminal {
         return spawn_detached(&["sh".into(), "-c".into(), cmd.to_string()], dir);
     }
-    let t = terminal_command();
-    let name = Path::new(&t[0]).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let args = in_terminal(vec!["sh".into(), "-c".into(), format!("{cmd}; echo; printf 'Press Enter to close'; read _")]);
+    spawn_detached(&args, dir)
+}
+
+/// A command line run in a new terminal window.
+fn in_terminal(cmd: Vec<String>) -> Vec<String> {
+    let mut args = terminal_command();
+    let name = Path::new(&args[0]).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     // How each terminal is told what to run.
     let flag: &[&str] = match name.as_str() {
         "gnome-terminal" | "kgx" | "ptyxis" => &["--"],
@@ -400,10 +411,20 @@ pub fn run_shell(cmd: &str, dir: Option<&Path>, terminal: bool) -> Result<(), St
         "xfce4-terminal" | "terminator" => &["-x"],
         _ => &["-e"],
     };
-    let mut args = t;
     args.extend(flag.iter().map(|s| s.to_string()));
-    args.extend(["sh".into(), "-c".into(), format!("{cmd}; echo; printf 'Press Enter to close'; read _")]);
-    spawn_detached(&args, dir)
+    args.extend(cmd);
+    args
+}
+
+/// The terminal app that opens now, among these: the one chosen in xdg-terminals.list, else the
+/// terminal app whose program is the one found.
+pub fn terminal_app(apps: &[DesktopApp]) -> Option<&DesktopApp> {
+    if let Some(a) = crate::defaults::chosen_terminals().iter().find_map(|id| apps.iter().find(|a| &a.id == id)) {
+        return Some(a);
+    }
+    let program = |args: &[String]| args.first().and_then(|p| Path::new(p).file_name()).map(|n| n.to_os_string());
+    let found = program(&terminal_command())?;
+    apps.iter().filter(|a| a.categories.iter().any(|c| c == "TerminalEmulator")).find(|a| program(&exec_args(a, &[])).as_ref() == Some(&found))
 }
 
 pub fn open_terminal(dir: &Path) -> Result<(), String> {
@@ -421,7 +442,7 @@ mod tests {
 
     #[test]
     fn an_apps_source_is_read_from_what_it_runs() {
-        let app = |exec: &str| DesktopApp { id: String::new(), name: String::new(), exec: exec.into(), icon: String::new(), mimes: Vec::new(), terminal: false };
+        let app = |exec: &str| DesktopApp { id: String::new(), name: String::new(), exec: exec.into(), icon: String::new(), mimes: Vec::new(), categories: Vec::new(), terminal: false };
         assert_eq!(app("/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=run.sh dev.aunetx.deezer @@u %U @@").source(), Some(Source::Flatpak));
         assert_eq!(app("/var/lib/snapd/snap/bin/telegram-desktop -- %U").source(), Some(Source::Snap));
         assert_eq!(app("env BAMF_DESKTOP_FILE_HINT=x /snap/bin/moonlight %U").source(), Some(Source::Snap));
