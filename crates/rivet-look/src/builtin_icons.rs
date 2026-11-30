@@ -162,7 +162,7 @@ pub fn lookup(name: &str) -> Option<(&'static str, bool)> {
             "rivet-keep-awake" => "s:cup",
             "power-profile-balanced" | "rivet-power-profile" => "s:bolt",
             // Mail.
-            "mail-unread" | "mail-message" | "rivet-mail" => "s:mail",
+            "mail-unread" | "mail-message" => "s:mail",
             "mail-inbox" | "rivet-inbox" => "s:inbox",
             "mail-send" | "mail-sent" | "rivet-send" => "s:send",
             "mail-reply-sender" | "rivet-reply" => "s:reply",
