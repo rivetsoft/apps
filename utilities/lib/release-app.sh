@@ -16,6 +16,7 @@ cd "$(dirname "$0")/../.."
 . ./utilities/lib/apps.sh
 app_select "${RIVET_APP:?which app}"
 [ "$APP_ID" != files ] || { echo "Rivet Files is released by release.sh." >&2; exit 1; }
+refuse_held
 
 VERSION=$(app_version)
 ARCH=$(uname -m)
