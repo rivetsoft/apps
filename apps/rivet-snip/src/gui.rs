@@ -11,7 +11,7 @@ use eframe::egui::{self, Align, Align2, Color32, Key, Layout, Modifiers, Pos2, R
 use rivet_look::a11y::{self, Access, Role};
 use rivet_look::chooser::{Ask, Chooser, Filter};
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{Mode, r_lg, r_md, r_sm, status};
+use rivet_look::theme::{Mode, r_button, r_lg, r_md, retro_ink, retro_line, status};
 use rivet_look::{fonts, palette};
 
 use crate::capture;
@@ -636,6 +636,7 @@ impl SnipApp {
         let v = ui.visuals().clone();
         let accent = self.accent();
         let has = self.doc.is_some();
+        let retro = rivet_look::style::retro(ui.ctx());
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             for t in Tool::ALL {
@@ -649,7 +650,7 @@ impl SnipApp {
                 } else {
                     Color32::TRANSPARENT
                 };
-                ui.painter().rect_filled(r, r_sm(), fill);
+                tile(ui.painter(), r, fill, on, &v, retro);
                 let col = if !has {
                     v.weak_text_color().gamma_multiply(0.5)
                 } else if on {
@@ -692,10 +693,10 @@ impl SnipApp {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.menu_button("More", |ui| self.more(ui));
             let busy = self.busy;
-            if ui.add_enabled(has && !busy, egui::Button::new("Save").corner_radius(r_sm())).on_hover_text("Ctrl+S").clicked() {
+            if ui.add_enabled(has && !busy, egui::Button::new("Save").corner_radius(r_button())).on_hover_text("Ctrl+S").clicked() {
                 self.save(None, false);
             }
-            let copy = egui::Button::new(RichText::new("Copy").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm());
+            let copy = egui::Button::new(RichText::new("Copy").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button());
             if ui.add_enabled(has && !busy, copy).on_hover_text("Ctrl+C").clicked() {
                 self.copy();
             }
@@ -707,7 +708,7 @@ impl SnipApp {
             for (redo, can, tip) in [(true, can_redo, "Redo (Ctrl+Shift+Z)"), (false, can_undo, "Undo (Ctrl+Z)")] {
                 let (r, resp) = ui.allocate_exact_size(Vec2::splat(30.0), if can { Sense::click() } else { Sense::hover() });
                 if resp.hovered() && can {
-                    ui.painter().rect_filled(r, r_sm(), palette::mix(v.panel_fill, v.text_color(), 0.10));
+                    ui.painter().rect_filled(r, r_button(), palette::mix(v.panel_fill, v.text_color(), 0.10));
                 }
                 turn_glyph(ui.painter(), r.shrink(8.0), redo, if can { v.text_color() } else { v.weak_text_color().gamma_multiply(0.5) });
                 if resp.role(Role::Button, if redo { "Redo" } else { "Undo" }).tip(tip).clicked() {
@@ -767,6 +768,7 @@ impl SnipApp {
     fn bottom_bar(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let now = ui.input(|i| i.time);
+        let retro = rivet_look::style::retro(ui.ctx());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.scope_builder(a11y::area(Role::RadioGroup, "Color"), |ui| {
@@ -779,8 +781,10 @@ impl SnipApp {
                     ui.painter().circle_stroke(r.center(), 10.0, Stroke::new(1.6, v.strong_text_color()));
                 }
                 ui.painter().circle_filled(r.center(), if on { 6.5 } else { 7.5 }, *c);
-                // White and black need an edge to show against a light or dark window.
-                ui.painter().circle_stroke(r.center(), if on { 6.5 } else { 7.5 }, Stroke::new(1.0, palette::mix(*c, v.text_color(), 0.25)));
+                // White and black need an edge to show against a light or dark window; in Retro
+                // every color has an ink one.
+                let edge = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::new(1.0, palette::mix(*c, v.text_color(), 0.25)) };
+                ui.painter().circle_stroke(r.center(), if on { 6.5 } else { 7.5 }, edge);
                 if resp.tip(*name).clicked() {
                     self.s.color = i;
                     self.s.save();
@@ -803,7 +807,7 @@ impl SnipApp {
                 let on = self.s.width == i;
                 let resp = resp.role(Role::RadioButton, *name).selected(on);
                 if on {
-                    ui.painter().rect_filled(r, r_sm(), palette::mix(v.panel_fill, v.text_color(), 0.14));
+                    tile(ui.painter(), r, palette::mix(v.panel_fill, v.text_color(), 0.14), true, &v, retro);
                 }
                 ui.painter().line_segment([r.left_center() + Vec2::new(6.0, 0.0), r.right_center() - Vec2::new(6.0, 0.0)], Stroke::new(w * 0.6, if on { v.strong_text_color() } else { v.text_color() }));
                 if resp.tip(*name).clicked() {
@@ -868,10 +872,10 @@ impl SnipApp {
                 ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
                 ui.spacing_mut().item_spacing.x = 8.0;
                 ui.add_space(((w - 250.0) / 2.0).max(0.0));
-                if ui.add(egui::Button::new(RichText::new("Take a Screenshot").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm())).clicked() {
+                if ui.add(egui::Button::new(RichText::new("Take a Screenshot").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button())).clicked() {
                     self.take_another(&ctx);
                 }
-                if ui.add(egui::Button::new("Open…").corner_radius(r_sm())).clicked() {
+                if ui.add(egui::Button::new("Open…").corner_radius(r_button())).clicked() {
                     self.open();
                 }
             });
@@ -1059,7 +1063,14 @@ impl SnipApp {
 
         // ---- drawing
         let p = ui.painter_at(area);
-        p.rect_filled(frame.expand(1.0), 0.0, palette::mix(v.panel_fill, v.text_color(), 0.22));
+        let retro = rivet_look::style::retro(&ctx);
+        if retro {
+            // Retro: the picture sits on the page like a print, outlined in ink with a hard shadow.
+            p.rect_filled(frame.expand(1.5).translate(Vec2::splat(4.0)), 0.0, retro_ink(&v));
+            p.rect_filled(frame.expand(1.5), 0.0, retro_line(&v));
+        } else {
+            p.rect_filled(frame.expand(1.0), 0.0, palette::mix(v.panel_fill, v.text_color(), 0.22));
+        }
         let full = doc.full();
         let uv = Rect::from_min_max((crop.min.to_vec2() / full.size()).to_pos2(), (crop.max.to_vec2() / full.size()).to_pos2());
         p.image(tex.id(), frame, uv, Color32::WHITE);
@@ -1071,7 +1082,7 @@ impl SnipApp {
         if let Some(i) = self.selected.filter(|i| *i < doc.marks.len()) {
             let size = if doc.marks[i].kind == Kind::Text { paint::text_size(&ctx, &doc.marks[i]) } else { Vec2::ZERO };
             let r = view.rect(doc.marks[i].bounds(size)).expand(4.0);
-            p.rect_stroke(r, r_sm(), Stroke::new(1.5, accent), egui::StrokeKind::Outside);
+            p.rect_stroke(r, r_button(), Stroke::new(1.5, accent), egui::StrokeKind::Outside);
         }
         if let Some((i, _)) = self.typing
             && let Some(m) = doc.marks.get(i)
@@ -1079,7 +1090,7 @@ impl SnipApp {
             let galley = p.layout_no_wrap(m.text.clone(), egui::FontId::proportional(m.text_size() * zoom), m.color);
             let caret = galley.pos_from_cursor(galley.end()).translate(view.to_screen(m.a).to_vec2());
             let r = Rect::from_min_size(view.to_screen(m.a), galley.size().max(Vec2::new(8.0, m.text_size() * zoom))).expand(4.0);
-            p.rect_stroke(r, r_sm(), Stroke::new(1.0, accent), egui::StrokeKind::Outside);
+            p.rect_stroke(r, r_button(), Stroke::new(1.0, accent), egui::StrokeKind::Outside);
             // The caret blinks, so it reads as a place to type and not as a mark.
             if ctx.input(|i| i.time).fract() < 0.6 || self.shot.is_some() {
                 p.line_segment([caret.left_top(), caret.left_bottom()], Stroke::new((1.5 * zoom).max(1.5), m.color));
@@ -1101,10 +1112,17 @@ impl SnipApp {
             let r = Rect::from_two_pos(from, to);
             let label = format!("{} × {}", (r.max.x.ceil() - r.min.x.floor()) as usize, (r.max.y.ceil() - r.min.y.floor()) as usize);
             let at = Pos2::new(keep.center().x, (keep.max.y + 8.0).min(area.max.y - 22.0));
-            let g = p.layout_no_wrap(label, fonts::ui_font(12.0), Color32::WHITE);
+            let ink = if retro { v.text_color() } else { Color32::WHITE };
+            let g = p.layout_no_wrap(label, fonts::ui_font(12.0), ink);
             let pill = Rect::from_center_size(at + Vec2::new(0.0, g.size().y / 2.0), g.size() + Vec2::new(14.0, 6.0));
-            p.rect_filled(pill, r_md(), Color32::from_black_alpha(200));
-            p.galley(pill.center() - g.size() / 2.0, g, Color32::WHITE);
+            if retro {
+                // Retro: a solid tag with an ink outline and a hard shadow, never see-through.
+                p.rect_filled(pill.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v));
+                p.rect(pill, r_button(), v.panel_fill, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+            } else {
+                p.rect_filled(pill, r_md(), Color32::from_black_alpha(200));
+            }
+            p.galley(pill.center() - g.size() / 2.0, g, ink);
         }
     }
 
@@ -1133,6 +1151,12 @@ impl SnipApp {
         };
         let mut answer = (rivet_look::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))).then_some(true);
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(r_lg());
+        let frame = if rivet_look::style::retro(ctx) {
+            let v = ctx.global_style().visuals.clone();
+            frame.corner_radius(r_button()).stroke(Stroke::new(1.5, retro_line(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) })
+        } else {
+            frame
+        };
         egui::Modal::new(egui::Id::unique("rivet-snip-prompt")).frame(frame).show(ctx, |ui| {
             ui.set_width(420.0);
             let v = ui.visuals().clone();
@@ -1142,10 +1166,10 @@ impl SnipApp {
             ui.add_space(18.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-                if ui.add(egui::Button::new(RichText::new(yes).color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm())).clicked() {
+                if ui.add(egui::Button::new(RichText::new(yes).color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button())).clicked() {
                     answer = Some(true);
                 }
-                if ui.add(egui::Button::new(no).corner_radius(r_sm())).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                if ui.add(egui::Button::new(no).corner_radius(r_button())).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                     answer = Some(false);
                 }
             });
@@ -1168,6 +1192,17 @@ fn tidy(file: &Path) -> String {
     match file.strip_prefix(rivet_xdg::places::home()) {
         Ok(rest) => format!("~/{}", rest.display()),
         Err(_) => file.display().to_string(),
+    }
+}
+
+/// The tile behind a tool or a line thickness. In Retro the chosen one is a sticker: outlined
+/// in ink, with a hard shadow.
+fn tile(p: &egui::Painter, r: Rect, fill: Color32, chosen: bool, v: &egui::Visuals, retro: bool) {
+    if retro && chosen {
+        p.rect_filled(r.translate(Vec2::splat(3.0)), r_button(), retro_ink(v));
+        p.rect(r, r_button(), fill, Stroke::new(1.5, retro_line(v)), egui::StrokeKind::Inside);
+    } else {
+        p.rect_filled(r, r_button(), fill);
     }
 }
 

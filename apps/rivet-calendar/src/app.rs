@@ -12,9 +12,10 @@ use eframe::egui::accesskit::Role;
 use rivet_look::a11y::Access;
 use rivet_look::chooser::{Ask, Chooser, Filter};
 use rivet_look::fonts::ui_font;
+use rivet_look::icons::IconTheme;
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::palette::mix;
-use rivet_look::theme::{r_md, r_sm, r_xs};
+use rivet_look::theme::{r_button, r_md, r_sm, r_xs, retro_ink, retro_line};
 use rivet_look::windows::{self, WinState};
 
 use crate::settings::{Settings, View};
@@ -304,6 +305,8 @@ pub struct CalendarApp {
     /// The desktop's file picker, for a calendar file to import.
     chooser: Chooser<()>,
     shot: Option<rivet_kit::Shot>,
+    /// Rivet's own symbols, for Retro's buttons.
+    icons: IconTheme,
 }
 
 /// Sample calendars for screenshot runs (checks never show the person's own), around today.
@@ -398,6 +401,7 @@ impl CalendarApp {
             problem: None,
             chooser: Chooser::default(),
             shot: screenshot.map(rivet_kit::Shot::new),
+            icons: IconTheme::new("hicolor"),
         };
         if let Some(path) = open.filter(|o| !is_feed_address(o)) {
             app.ask_import(&path);
@@ -417,6 +421,10 @@ impl CalendarApp {
                 ae.client_secret = "secret".into();
             }
             app.account_edit = Some(ae);
+        }
+        // Checks: RIVET_CALENDAR_PROBLEM=1 shows the bar a problem is told in.
+        if checking && std::env::var_os("RIVET_CALENDAR_PROBLEM").is_some() {
+            app.problem = Some("Couldn't save the calendar: the folder can only be read.".into());
         }
         // Checks: RIVET_CALENDAR_SUBSCRIBE=1 opens the subscribe dialog.
         if checking && std::env::var_os("RIVET_CALENDAR_SUBSCRIBE").is_some() {
@@ -860,7 +868,11 @@ impl eframe::App for CalendarApp {
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 12, top: 4, bottom: 10 })).show(ui, |ui| {
             if let Some(p) = self.problem.clone() {
-                let r = egui::Frame::NONE.fill(rivet_look::theme::status(ui.ctx()).warning.gamma_multiply(0.18)).corner_radius(r_sm()).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                let warning = rivet_look::theme::status(ui.ctx()).warning;
+                let frame = egui::Frame::NONE.fill(warning.gamma_multiply(0.18)).corner_radius(r_sm());
+                // Retro: solid, outlined in ink.
+                let frame = if rivet_look::style::retro(ui.ctx()) { frame.fill(mix(v.panel_fill, warning, 0.18)).corner_radius(r_button()).stroke(Stroke::new(1.5, retro_line(&v))) } else { frame };
+                let r = frame.inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(p);
                         ui.button("Dismiss").clicked()
@@ -894,6 +906,7 @@ impl eframe::App for CalendarApp {
 impl CalendarApp {
     fn toolbar(&mut self, ui: &mut egui::Ui, accent: Color32) {
         let v = ui.visuals().clone();
+        let retro = rivet_look::style::retro(ui.ctx());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
@@ -901,10 +914,10 @@ impl CalendarApp {
                 self.day = Local::now().date_naive();
                 self.mini = self.day.with_day(1).unwrap_or(self.day);
             }
-            if ui.button("‹").on_hover_text("Back (Left)").role(Role::Button, "Previous").clicked() {
+            if symbol_button(ui, &mut self.icons, retro, "go-previous-symbolic", "‹", false).on_hover_text("Back (Left)").role(Role::Button, "Previous").clicked() {
                 self.step(-1);
             }
-            if ui.button("›").on_hover_text("On (Right)").role(Role::Button, "Next").clicked() {
+            if symbol_button(ui, &mut self.icons, retro, "go-next-symbolic", "›", false).on_hover_text("On (Right)").role(Role::Button, "Next").clicked() {
                 self.step(1);
             }
             ui.add_space(6.0);
@@ -945,15 +958,16 @@ impl CalendarApp {
 
     fn sidebar(&mut self, ui: &mut egui::Ui, accent: Color32, side: Color32) {
         let v = ui.visuals().clone();
+        let retro = rivet_look::style::retro(ui.ctx());
         // ---- the small month
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(self.mini.format("%B %Y").to_string()).font(ui_font(13.5)).color(v.strong_text_color()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                if ui.small_button("›").role(Role::Button, "Next month").clicked() {
+                if symbol_button(ui, &mut self.icons, retro, "go-next-symbolic", "›", true).role(Role::Button, "Next month").clicked() {
                     self.mini = add_months(self.mini, 1);
                 }
-                if ui.small_button("‹").role(Role::Button, "Previous month").clicked() {
+                if symbol_button(ui, &mut self.icons, retro, "go-previous-symbolic", "‹", true).role(Role::Button, "Previous month").clicked() {
                     self.mini = add_months(self.mini, -1);
                 }
             });
@@ -978,11 +992,11 @@ impl CalendarApp {
                 let resp = ui.interact(r, egui::Id::unique(("mini", d)), Sense::click()).role(Role::Button, d.format("%A %-d %B %Y").to_string()).selected(d == self.day);
                 let p = ui.painter();
                 if d == today {
-                    p.circle_filled(r.center(), 11.0, accent);
+                    day_mark(p, r.center(), 11.0, accent, &v, retro, true);
                 } else if d == self.day {
-                    p.circle_filled(r.center(), 11.0, mix(side, v.text_color(), 0.14));
+                    day_mark(p, r.center(), 11.0, mix(side, v.text_color(), 0.14), &v, retro, true);
                 } else if resp.hovered() {
-                    p.circle_filled(r.center(), 11.0, mix(side, v.text_color(), 0.07));
+                    day_mark(p, r.center(), 11.0, mix(side, v.text_color(), 0.07), &v, retro, false);
                 }
                 let ink = if d == today { rivet_look::theme::StatusColors::on(accent) } else if d.month() != self.mini.month() { v.weak_text_color().gamma_multiply(0.6) } else { v.text_color() };
                 p.text(r.center(), Align2::CENTER_CENTER, d.day().to_string(), ui_font(11.5), ink);
@@ -1000,7 +1014,11 @@ impl CalendarApp {
         ui.add_space(14.0);
         // ---- the calendars
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("CALENDARS").font(ui_font(10.5)).color(v.weak_text_color().gamma_multiply(0.85)));
+            if retro {
+                rivet_look::ink::tag_heading(ui, "Calendars", 12.0, rivet_look::style::drawn(ui.ctx()).bold(0), 0);
+            } else {
+                ui.label(egui::RichText::new("CALENDARS").font(ui_font(10.5)).color(v.weak_text_color().gamma_multiply(0.85)));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let plus = ui.small_button("+").on_hover_text("New Calendar or Subscription").role(Role::Button, "New calendar or subscription");
                 let color = COLORS[self.store.calendars.len() % COLORS.len()];
@@ -1047,12 +1065,15 @@ impl CalendarApp {
             let shown = !self.s.hidden.contains(&cal.id);
             let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
             if resp.hovered() {
-                ui.painter().rect_filled(r, r_md(), mix(side, v.text_color(), 0.06));
+                ui.painter().rect_filled(r, if retro { r_button() } else { r_md() }, mix(side, v.text_color(), 0.06));
             }
             let c = self.color_of(i);
             let bx = Rect::from_center_size(Pos2::new(r.left() + 16.0, r.center().y), Vec2::splat(14.0));
             if shown {
                 ui.painter().rect_filled(bx, r_xs(), c);
+                if retro {
+                    ui.painter().rect_stroke(bx, r_xs(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                }
                 ui.painter().add(egui::Shape::line(vec![bx.center() + Vec2::new(-3.5, 0.0), bx.center() + Vec2::new(-1.0, 2.8), bx.center() + Vec2::new(3.8, -2.8)], Stroke::new(1.6, ink_on(c))));
             } else {
                 ui.painter().rect_stroke(bx, r_xs(), Stroke::new(1.5, c), egui::StrokeKind::Inside);
@@ -1166,6 +1187,9 @@ impl CalendarApp {
         if o.all_day {
             p.rect_filled(r, r_xs(), if resp.hovered() { mix(c, Color32::WHITE, 0.12) } else { c });
             self.also_stripes(p, r, o);
+            if rivet_look::style::retro(ui.ctx()) {
+                p.rect_stroke(r, r_xs(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+            }
             let g = one_line(p, &title, 11.5, ink_on(c), r.width() - 10.0 - 4.0 * o.also.len().min(3) as f32);
             p.galley(Pos2::new(r.left() + 6.0, r.center().y - g.size().y / 2.0), g, ink_on(c));
         } else {
@@ -1209,6 +1233,7 @@ impl CalendarApp {
         let (cw, ch) = (area.width() / 7.0, (area.height() - head) / 6.0);
         let line = Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.09));
         let today = Local::now().date_naive();
+        let retro = rivet_look::style::retro(ui.ctx());
         for i in 0..7 {
             let d = first + Duration::days(i);
             ui.painter().text(Pos2::new(area.left() + cw * (i as f32 + 0.5), area.top() + head / 2.0), Align2::CENTER_CENTER, d.format("%a").to_string(), ui_font(11.5), v.weak_text_color());
@@ -1223,13 +1248,17 @@ impl CalendarApp {
                 let resp = ui.interact(r, egui::Id::unique(("month-cell", d)), Sense::CLICK).role(Role::GridCell, d.format("%A %-d %B %Y").to_string()).selected(d == self.day);
                 let p = ui.painter();
                 if d == self.day {
-                    p.rect_filled(r.shrink(1.0), r_sm(), mix(v.panel_fill, accent, 0.08));
+                    if retro {
+                        p.rect(r.shrink(1.0), r_button(), mix(v.panel_fill, accent, 0.08), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                    } else {
+                        p.rect_filled(r.shrink(1.0), r_sm(), mix(v.panel_fill, accent, 0.08));
+                    }
                 }
                 p.rect_stroke(r, 0.0, line, egui::StrokeKind::Inside);
                 // The day's number: today's on the accent.
                 let n = Pos2::new(r.left() + 16.0, r.top() + 14.0);
                 if d == today {
-                    p.circle_filled(n, 11.0, accent);
+                    day_mark(p, n, 11.0, accent, &v, retro, true);
                 }
                 let ink = if d == today { rivet_look::theme::StatusColors::on(accent) } else if d.month() != first_of.month() { v.weak_text_color().gamma_multiply(0.6) } else { v.text_color() };
                 p.text(n, Align2::CENTER_CENTER, d.day().to_string(), ui_font(12.0), ink);
@@ -1277,6 +1306,7 @@ impl CalendarApp {
         let all = self.occurrences(first, first + Duration::days(n));
         let today = Local::now().date_naive();
         let line = Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.09));
+        let retro = rivet_look::style::retro(ui.ctx());
         let w = ui.available_width();
         let col = (w - GUTTER) / n as f32;
         // ---- the days' names
@@ -1288,7 +1318,7 @@ impl CalendarApp {
             p.text(Pos2::new(x, head.top() + 11.0), Align2::CENTER_CENTER, d.format("%a").to_string(), ui_font(11.0), v.weak_text_color());
             let c = Pos2::new(x, head.top() + 30.0);
             if d == today {
-                p.circle_filled(c, 13.0, accent);
+                day_mark(p, c, 13.0, accent, &v, retro, true);
             }
             p.text(c, Align2::CENTER_CENTER, d.day().to_string(), ui_font(15.0), if d == today { rivet_look::theme::StatusColors::on(accent) } else { v.text_color() });
         }
@@ -1354,7 +1384,13 @@ impl CalendarApp {
                     let resp = ui.interact(r, egui::Id::unique(("block", d, o.cal, o.item, o.ev, o.start)), Sense::click());
                     let c = self.color_of(o.cal);
                     let p = ui.painter();
-                    p.rect_filled(r, r_sm(), if resp.hovered() { mix(c, Color32::WHITE, 0.12) } else { c.gamma_multiply(0.92) });
+                    if retro {
+                        // Retro: solid, outlined in ink, with a hard shadow.
+                        p.rect_filled(r.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v));
+                        p.rect(r, r_button(), if resp.hovered() { mix(c, Color32::WHITE, 0.12) } else { c }, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                    } else {
+                        p.rect_filled(r, r_sm(), if resp.hovered() { mix(c, Color32::WHITE, 0.12) } else { c.gamma_multiply(0.92) });
+                    }
                     self.also_stripes(p, r.shrink(1.0), o);
                     let ink = ink_on(c);
                     let title = self.store.event(o).map(|e| if e.summary.trim().is_empty() { "Untitled event".to_string() } else { e.summary.clone() }).unwrap_or_default();
@@ -1404,6 +1440,8 @@ impl CalendarApp {
         const DAYS: i64 = 60;
         let all = self.occurrences(self.day, self.day + Duration::days(DAYS));
         let mut open: Option<Occurrence> = None;
+        let retro = rivet_look::style::retro(ui.ctx());
+        let mut heads = 0;
         egui::ScrollArea::vertical().id_salt("calendar-agenda").auto_shrink([false, false]).show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(760.0));
             if all.is_empty() {
@@ -1420,12 +1458,17 @@ impl CalendarApp {
                     last = Some(d);
                     ui.add_space(10.0);
                     let label = if d == today { format!("Today · {}", d.format("%A %-d %B")) } else { d.format("%A %-d %B").to_string() };
-                    ui.label(egui::RichText::new(label).font(ui_font(13.0)).color(if d == today { accent } else { v.strong_text_color() }));
+                    if retro {
+                        rivet_look::ink::tag_heading(ui, &label, 12.0, if d == today { accent } else { rivet_look::style::drawn(ui.ctx()).bold(heads) }, heads);
+                        heads += 1;
+                    } else {
+                        ui.label(egui::RichText::new(label).font(ui_font(13.0)).color(if d == today { accent } else { v.strong_text_color() }));
+                    }
                     ui.add_space(2.0);
                 }
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
                 if resp.hovered() {
-                    ui.painter().rect_filled(r, r_sm(), mix(v.panel_fill, v.text_color(), 0.06));
+                    ui.painter().rect_filled(r, r_button(), mix(v.panel_fill, v.text_color(), 0.06));
                 }
                 // Its calendar's colour as a bar, split between the calendars it's in.
                 let colors: Vec<Color32> = std::iter::once(self.color_of(o.cal)).chain(self.also_colors(o)).collect();
@@ -1637,6 +1680,9 @@ impl CalendarApp {
                     let (r, resp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
                     let resp = resp.role(Role::RadioButton, format!("Color {}", n + 1)).selected(ce.color == c);
                     ui.painter().circle_filled(r.center(), 10.0, rgb(c));
+                    if rivet_look::style::retro(ui.ctx()) {
+                        ui.painter().circle_stroke(r.center(), 9.25, Stroke::new(1.5, retro_line(ui.visuals())));
+                    }
                     if ce.color == c {
                         ui.painter().circle_stroke(r.center(), 12.0, Stroke::new(2.0, ui.visuals().text_color()));
                     }
@@ -1968,6 +2014,39 @@ impl CalendarApp {
             }
             self.changed();
         }
+    }
+}
+
+/// Today's or the chosen day's mark behind its number: a circle, or in Retro a square sticker
+/// outlined in ink, with a hard shadow when `stuck` (a hovered day gets the plain square).
+fn day_mark(p: &egui::Painter, c: Pos2, radius: f32, fill: Color32, v: &egui::Visuals, retro: bool, stuck: bool) {
+    if !retro {
+        p.circle_filled(c, radius, fill);
+        return;
+    }
+    let r = Rect::from_center_size(c, Vec2::splat(radius * 2.0));
+    if !stuck {
+        p.rect_filled(r, r_button(), fill);
+        return;
+    }
+    p.rect_filled(r.translate(Vec2::splat(2.0)), r_button(), retro_ink(v));
+    p.rect(r, r_button(), fill, Stroke::new(1.5, retro_line(v)), egui::StrokeKind::Inside);
+}
+
+/// A back or on button: in Retro, Rivet's own symbol, as Settings draws its symbols; otherwise
+/// `plain` as its text.
+fn symbol_button(ui: &mut egui::Ui, icons: &mut IconTheme, retro: bool, icon: &str, plain: &str, small: bool) -> egui::Response {
+    let tex = if retro { icons.symbolic(ui.ctx(), icon, 32) } else { None };
+    match tex {
+        Some(t) => {
+            let img = egui::Image::new(egui::load::SizedTexture::from_handle(&t)).fit_to_exact_size(Vec2::splat(if small { 12.0 } else { 14.0 })).tint(ui.visuals().text_color());
+            if small {
+                ui.spacing_mut().button_padding = Vec2::new(3.0, 2.0);
+            }
+            ui.add(egui::Button::image(img))
+        }
+        None if small => ui.small_button(plain),
+        None => ui.button(plain),
     }
 }
 
