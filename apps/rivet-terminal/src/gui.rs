@@ -227,6 +227,24 @@ impl Win {
         Some(t)
     }
 
+    /// Take out the panes whose program ended. Returns how many went.
+    fn reap(&mut self) -> usize {
+        let mut gone = 0;
+        for ti in (0..self.tabs.len()).rev() {
+            for pi in (0..self.tabs[ti].panes.len()).rev() {
+                if self.tabs[ti].panes[pi].session.ended() {
+                    drop(self.remove_pane(ti, pi));
+                    gone += 1;
+                }
+            }
+        }
+        // A question about closing a tab or pane may now point at another one.
+        if gone > 0 && matches!(self.prompt, Some(Prompt::ClosePane { .. } | Prompt::CloseTab { .. })) {
+            self.prompt = None;
+        }
+        gone
+    }
+
     fn after_removal(&mut self) {
         self.refocus = true;
         self.labels_at = -10.0;
@@ -296,6 +314,10 @@ pub struct TermApp {
     /// Quit was chosen: every window closes.
     quitting: bool,
     ctx: egui::Context,
+    /// Wakes the thread that takes out panes whose program ended (see [`TermApp::reap`]).
+    ended: std::sync::mpsc::Sender<()>,
+    /// That thread's end, until [`Windows::new`] starts it (not in checks).
+    ended_rx: Option<std::sync::mpsc::Receiver<()>>,
 }
 
 impl TermApp {
@@ -333,6 +355,8 @@ impl TermApp {
             crate::instance::serve(l, tx, cc.egui_ctx.clone());
             rx
         });
+        let (ended, ended_rx) = std::sync::mpsc::channel();
+        let ended_rx = screenshot.is_none().then_some(ended_rx);
         let mut app = TermApp {
             s,
             look: LiveLook::new(),
@@ -352,6 +376,8 @@ impl TermApp {
             flight: None,
             quitting: false,
             ctx: cc.egui_ctx.clone(),
+            ended,
+            ended_rx,
         };
         // Checks: RIVET_TERM_TABS=n tabs, RIVET_TERM_SPLIT=n panes in the first, RIVET_TERM_LAYOUT.
         let tabs: usize = std::env::var("RIVET_TERM_TABS").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 8);
@@ -464,6 +490,10 @@ impl TermApp {
         let size = Size { cols: 80, lines: 24, cell_w: 8, cell_h: 16 };
         match Session::spawn(&spec, size, Some(self.ctx.clone())) {
             Ok(session) => {
+                let ended = self.ended.clone();
+                session.on_exit(move || {
+                    let _ = ended.send(());
+                });
                 let id = self.next_id;
                 self.next_id += 1;
                 Some(Pane { id, session })
@@ -1653,8 +1683,19 @@ fn layout_glyph(p: &egui::Painter, c: Pos2, l: Layout, col: Color32) {
 pub struct Windows(Arc<Mutex<TermApp>>);
 
 impl Windows {
-    pub fn new(app: TermApp) -> Windows {
-        Windows(Arc::new(Mutex::new(app)))
+    pub fn new(mut app: TermApp) -> Windows {
+        let ended = app.ended_rx.take();
+        let shared = Arc::new(Mutex::new(app));
+        if let Some(rx) = ended {
+            let app = Arc::downgrade(&shared);
+            let _ = std::thread::Builder::new().name("terminal exits".into()).spawn(move || {
+                for () in rx {
+                    let Some(app) = app.upgrade() else { break };
+                    lock(&app).reap();
+                }
+            });
+        }
+        Windows(shared)
     }
 }
 
@@ -1727,6 +1768,27 @@ impl TermApp {
         self.window(ui);
         std::mem::swap(&mut self.w, &mut self.others[k]);
         self.settle(&ui.ctx().clone());
+    }
+
+    /// Take out the panes whose program ended, from a thread of its own. A window that's covered
+    /// or on another workspace gets no frames, so waiting for its next one kept the program's
+    /// screen and scrollback (and the window) until it was shown again. A window left empty is
+    /// let go of by the first window's next frame; when none is left, the program ends here.
+    fn reap(&mut self) {
+        let mut gone = self.w.reap();
+        for w in &mut self.others {
+            gone += w.reap();
+        }
+        if gone == 0 {
+            return;
+        }
+        if self.w.gone && self.others.iter().all(|w| w.gone) {
+            std::process::exit(0);
+        }
+        self.others.retain(|w| !w.gone);
+        for vp in std::iter::once(&self.w).chain(self.others.iter()).map(|w| w.vp) {
+            self.ctx.request_repaint_of(vp);
+        }
     }
 
     /// After any window's frame: land what was dragged out, drop windows that closed, and when
@@ -1804,6 +1866,45 @@ mod tests {
         assert_eq!(w.panes(), 2);
         // The last tab goes: the window is done.
         assert_eq!(w.remove_tab(0).map(|t| t.panes.len()), Some(2));
+        assert!(w.gone && w.allow_close);
+    }
+
+    #[test]
+    fn panes_whose_program_ended_are_taken_out_without_a_frame() {
+        let ends = |id| {
+            let spawn = Spawn { program: Some(("true".into(), Vec::new())), ..Default::default() };
+            Pane { id, session: Session::spawn(&spawn, Size { cols: 80, lines: 24, cell_w: 8, cell_h: 16 }, None).unwrap() }
+        };
+        let mut w = Win::new(egui::ViewportId::ROOT, egui::ViewportBuilder::default(), Start::default());
+        w.tabs.push(TermTab { panes: vec![pane(1), ends(2)], focus: 1, layout: Layout::Tall, label: String::new() });
+        w.tabs.push(TermTab { panes: vec![ends(3)], focus: 0, layout: Layout::Tall, label: String::new() });
+        w.active = 1;
+        w.prompt = Some(Prompt::ClosePane { tab: 0, pane: 0, what: "sleep".into() });
+        let (tx, rx) = std::sync::mpsc::channel();
+        for p in w.tabs.iter().flat_map(|t| &t.panes) {
+            let tx = tx.clone();
+            p.session.on_exit(move || {
+                let _ = tx.send(());
+            });
+        }
+        // Nothing draws the window: the two ends arrive on the readers' threads.
+        for _ in 0..2 {
+            rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+        }
+        assert_eq!(w.reap(), 2);
+        assert_eq!((w.tabs.len(), w.active, w.tabs[0].focus, w.gone), (1, 0, 0, false));
+        assert_eq!(w.tabs[0].panes[0].id, 1);
+        assert_eq!(w.prompt, None);
+        assert_eq!(w.reap(), 0);
+        // The last pane's program ends: the window is done.
+        let mut w = Win::new(egui::ViewportId::ROOT, egui::ViewportBuilder::default(), Start::default());
+        w.tabs.push(TermTab { panes: vec![ends(4)], focus: 0, layout: Layout::Tall, label: String::new() });
+        let (tx, rx) = std::sync::mpsc::channel();
+        w.tabs[0].panes[0].session.on_exit(move || {
+            let _ = tx.send(());
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+        assert_eq!(w.reap(), 1);
         assert!(w.gone && w.allow_close);
     }
 }
