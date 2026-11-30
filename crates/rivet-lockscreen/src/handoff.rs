@@ -74,27 +74,77 @@ fn small_png(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
     Some(out.into_inner())
 }
 
-/// The installed Wayland sessions: (desktop names, the command), from their .desktop files.
-fn sessions() -> Vec<(Vec<String>, String)> {
-    let mut files: Vec<PathBuf> = ["/usr/share/wayland-sessions", "/usr/local/share/wayland-sessions"].iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "desktop")).collect();
-    files.sort();
-    files
-        .iter()
-        .filter_map(|p| {
-            let text = std::fs::read_to_string(p).ok()?;
-            let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=').map(str::trim).map(String::from));
-            let exec = get("Exec")?;
-            let names = get("DesktopNames").unwrap_or_default().split(';').filter(|x| !x.is_empty()).map(String::from).collect();
-            Some((names, exec))
-        })
-        .collect()
+/// A desktop to sign in to, from its session file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Session {
+    /// What it's called on the login screen.
+    pub name: String,
+    /// Its desktop names (DesktopNames), as XDG_CURRENT_DESKTOP gives them.
+    pub desktops: Vec<String>,
+    pub exec: String,
+    /// An X11 session, started through startx.
+    pub x11: bool,
+}
+
+impl Session {
+    pub fn command(&self) -> Vec<String> {
+        command(&self.exec)
+    }
+}
+
+/// The installed sessions: Wayland's first, then X11's where startx is installed (an X11 one
+/// with the same file name as a Wayland one is left out), each by file name.
+pub fn sessions() -> Vec<Session> {
+    let files = |dirs: [&str; 2]| {
+        let mut v: Vec<PathBuf> = dirs.iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "desktop")).collect();
+        v.sort();
+        v
+    };
+    let wayland = files(["/usr/share/wayland-sessions", "/usr/local/share/wayland-sessions"]);
+    let x11 = if installed("startx") { files(["/usr/share/xsessions", "/usr/local/share/xsessions"]) } else { Vec::new() };
+    let stems: Vec<_> = wayland.iter().filter_map(|p| p.file_stem()).collect();
+    let wayland = wayland.iter().filter_map(|p| session_entry(&std::fs::read_to_string(p).ok()?, false));
+    let x11 = x11.iter().filter(|p| p.file_stem().is_none_or(|s| !stems.contains(&s))).filter_map(|p| session_entry(&std::fs::read_to_string(p).ok()?, true));
+    wayland.chain(x11).collect()
+}
+
+/// A program on the PATH, or at its full path.
+fn installed(program: &str) -> bool {
+    if program.contains('/') { Path::new(program).is_file() } else { std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file())) }
+}
+
+/// A session file, unless its TryExec program isn't installed (Arch's Hyprland ships a uwsm
+/// session beside the plain one, and uwsm is optional) or it's hidden.
+fn session_entry(text: &str, x11: bool) -> Option<Session> {
+    let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=').map(str::trim).map(String::from));
+    if get("TryExec").is_some_and(|t| !installed(&t)) || get("Hidden").as_deref() == Some("true") || get("NoDisplay").as_deref() == Some("true") {
+        return None;
+    }
+    let exec = get("Exec")?;
+    let desktops = get("DesktopNames").unwrap_or_default().split(';').filter(|x| !x.is_empty()).map(String::from).collect();
+    let name = get("Name").filter(|n| !n.is_empty()).unwrap_or_else(|| exec.clone());
+    Some(Session { name, desktops, exec, x11 })
+}
+
+/// How greetd starts a session: its command (an X11 one through startx), and what a login
+/// manager tells it, as GDM does: the session's type for logind, and the desktop's names.
+/// GNOME Shell won't start without them, and logind would count the session as a text one.
+pub fn launch(cmd: &[String]) -> (Vec<String>, Vec<String>) {
+    let Some(s) = sessions().into_iter().find(|s| s.command() == cmd) else { return (cmd.to_vec(), vec!["XDG_SESSION_TYPE=wayland".to_string()]) };
+    let mut env = vec![format!("XDG_SESSION_TYPE={}", if s.x11 { "x11" } else { "wayland" })];
+    if let Some(first) = s.desktops.first() {
+        env.push(format!("XDG_CURRENT_DESKTOP={}", s.desktops.join(":")));
+        env.push(format!("XDG_SESSION_DESKTOP={}", first.to_lowercase()));
+    }
+    let cmd = if s.x11 { ["startx", "/usr/bin/env"].iter().map(|w| w.to_string()).chain(cmd.iter().cloned()).collect() } else { cmd.to_vec() };
+    (cmd, env)
 }
 
 /// The command of the session running now, by its desktop name.
 fn current_session() -> Option<String> {
     let now = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let now: Vec<&str> = now.split(':').filter(|x| !x.is_empty()).collect();
-    sessions().into_iter().find(|(names, _)| names.iter().any(|n| now.iter().any(|c| c.eq_ignore_ascii_case(n)))).map(|(_, exec)| exec)
+    sessions().into_iter().find(|s| s.desktops.iter().any(|n| now.iter().any(|c| c.eq_ignore_ascii_case(n)))).map(|s| s.exec)
 }
 
 /// The full name of who's running this, from the account (else the login).
@@ -113,7 +163,7 @@ pub fn people() -> Vec<Person> {
 }
 
 fn people_in(passwd: &str, root: &Path) -> Vec<Person> {
-    let fallback = sessions().into_iter().next().map(|(_, e)| e).unwrap_or_default();
+    let fallback = sessions().into_iter().next().map(|s| s.exec).unwrap_or_default();
     let mut out: Vec<(Person, Option<SystemTime>)> = passwd
         .lines()
         .filter_map(|l| {
@@ -130,13 +180,51 @@ fn people_in(passwd: &str, root: &Path) -> Vec<Person> {
             let wallpaper = file("wallpaper.png");
             let changed = wallpaper.as_ref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
             let name = Some(read("name").trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| gecos.split(',').next().filter(|g| !g.trim().is_empty()).unwrap_or(login).trim().to_string());
-            let session = Some(read("session").trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| fallback.clone());
+            // The desktop they chose at the login screen, or the one their session left, whichever is newer.
+            let left = file("session").and_then(|p| Some((std::fs::metadata(&p).ok()?.modified().ok(), std::fs::read_to_string(p).ok()?)));
+            let session = [left, chosen(root, login)].into_iter().flatten().filter(|(_, s)| !s.trim().is_empty()).max_by_key(|(t, _)| *t).map(|(_, s)| s.trim().to_string()).unwrap_or_else(|| fallback.clone());
             let faces = file("face.png").into_iter().chain([crate::accounts_face(login)]).collect();
             Some((Person { login: login.to_string(), name, look: Look::from_text(&read("look")), wallpaper, faces, session: command(&session) }, changed))
         })
         .collect();
     out.sort_by_key(|(_, changed)| std::cmp::Reverse(*changed));
     out.into_iter().map(|(p, _)| p).collect()
+}
+
+/// The greeter's own folder in the shared one, for the desktop each person chose there. It's
+/// trusted only when the greeter's account made it, and so is each file in it.
+pub const CHOSEN: &str = ".chosen";
+
+fn greeter_owns(p: &Path) -> bool {
+    std::fs::metadata(p).is_ok_and(|m| m.uid() == unsafe { libc::geteuid() })
+}
+
+/// Keep the desktop `login` chose at the login screen, for the next time.
+pub fn remember(login: &str, cmd: &[String]) {
+    if login.is_empty() || login.contains('/') || login.starts_with('.') {
+        return;
+    }
+    let dir = dir().join(CHOSEN);
+    if !dir.exists() && std::fs::create_dir(&dir).is_ok() {
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755));
+    }
+    if !greeter_owns(&dir) {
+        return;
+    }
+    let tmp = dir.join(format!(".{login}.new"));
+    if std::fs::write(&tmp, cmd.join(" ")).is_ok() {
+        let _ = std::fs::rename(&tmp, dir.join(login));
+    }
+}
+
+/// The desktop `login` chose at the login screen, and when.
+fn chosen(root: &Path, login: &str) -> Option<(Option<SystemTime>, String)> {
+    let dir = root.join(CHOSEN);
+    let f = dir.join(login);
+    if !greeter_owns(&dir) || !greeter_owns(&f) {
+        return None;
+    }
+    Some((std::fs::metadata(&f).ok()?.modified().ok(), std::fs::read_to_string(&f).ok()?))
 }
 
 /// A .desktop Exec line as a command: its field codes (%f, %U…) left out.
@@ -191,6 +279,43 @@ mod tests {
         assert_eq!(people.len(), 1);
         assert_eq!((people[0].name.as_str(), people[0].look.accent, people[0].wallpaper.is_none()), ("Sam Rivers", Look::default().accent, true));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_session_whose_try_exec_is_missing_is_left_out() {
+        let uwsm = "[Desktop Entry]\nName=Hyprland (uwsm-managed)\nExec=uwsm start -e -D Hyprland hyprland.desktop\nTryExec=/nonexistent/uwsm\nDesktopNames=Hyprland\n";
+        assert_eq!(session_entry(uwsm, false), None);
+        let plain = "[Desktop Entry]\nName=Hyprland\nExec=/usr/bin/start-hyprland\nTryExec=sh\nDesktopNames=Hyprland\n";
+        assert_eq!(session_entry(plain, false), Some(Session { name: "Hyprland".into(), desktops: vec!["Hyprland".into()], exec: "/usr/bin/start-hyprland".into(), x11: false }));
+        assert_eq!(session_entry("[Desktop Entry]\nName=Old\nExec=old\nHidden=true\n", false), None);
+    }
+
+    /// The desktop chosen at the login screen and the one the session left: the newer wins.
+    #[test]
+    fn the_newer_of_the_chosen_and_the_left_desktop_wins() {
+        let (login, uid) = me();
+        if uid == 0 {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("rivet-greeter-chosen-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(&login)).unwrap();
+        std::fs::create_dir_all(dir.join(CHOSEN)).unwrap();
+        let (left, chose) = (dir.join(&login).join("session"), dir.join(CHOSEN).join(&login));
+        std::fs::write(&left, "left-desktop --x").unwrap();
+        std::fs::write(&chose, "chosen-desktop").unwrap();
+        let at = |p: &Path, secs: u64| std::fs::File::options().write(true).open(p).unwrap().set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs)).unwrap();
+        let passwd = format!("{login}:x:{uid}:{uid}:Sam:/home/{login}:/bin/bash\n");
+        at(&left, 1_000);
+        at(&chose, 2_000);
+        assert_eq!(people_in(&passwd, &dir)[0].session, ["chosen-desktop"]);
+        at(&left, 3_000);
+        assert_eq!(people_in(&passwd, &dir)[0].session, ["left-desktop", "--x"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unknown_session_is_still_a_wayland_one() {
+        assert_eq!(launch(&["no-such-session".into()]), (vec!["no-such-session".to_string()], vec!["XDG_SESSION_TYPE=wayland".to_string()]));
     }
 
     #[test]

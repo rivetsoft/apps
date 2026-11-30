@@ -13,7 +13,7 @@ use eframe::egui::{self, Align2, Color32, Key, Modifiers, Pos2, Rect, Sense, Str
 use rivet_look::a11y::{Access, Role};
 use rivet_look::icons::{self, IconTheme};
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{r_lg, r_md, r_sm};
+use rivet_look::theme::{r_button, r_lg, r_md, retro_ink, retro_line};
 use rivet_look::{fonts, palette, windows};
 use rivet_term::{Notice, Session, Size, Spawn, TermColors, view};
 
@@ -227,6 +227,24 @@ impl Win {
         Some(t)
     }
 
+    /// Take out the panes whose program ended. Returns how many went.
+    fn reap(&mut self) -> usize {
+        let mut gone = 0;
+        for ti in (0..self.tabs.len()).rev() {
+            for pi in (0..self.tabs[ti].panes.len()).rev() {
+                if self.tabs[ti].panes[pi].session.ended() {
+                    drop(self.remove_pane(ti, pi));
+                    gone += 1;
+                }
+            }
+        }
+        // A question about closing a tab or pane may now point at another one.
+        if gone > 0 && matches!(self.prompt, Some(Prompt::ClosePane { .. } | Prompt::CloseTab { .. })) {
+            self.prompt = None;
+        }
+        gone
+    }
+
     fn after_removal(&mut self) {
         self.refocus = true;
         self.labels_at = -10.0;
@@ -296,6 +314,10 @@ pub struct TermApp {
     /// Quit was chosen: every window closes.
     quitting: bool,
     ctx: egui::Context,
+    /// Wakes the thread that takes out panes whose program ended (see [`TermApp::reap`]).
+    ended: std::sync::mpsc::Sender<()>,
+    /// That thread's end, until [`Windows::new`] starts it (not in checks).
+    ended_rx: Option<std::sync::mpsc::Receiver<()>>,
 }
 
 impl TermApp {
@@ -333,6 +355,8 @@ impl TermApp {
             crate::instance::serve(l, tx, cc.egui_ctx.clone());
             rx
         });
+        let (ended, ended_rx) = std::sync::mpsc::channel();
+        let ended_rx = screenshot.is_none().then_some(ended_rx);
         let mut app = TermApp {
             s,
             look: LiveLook::new(),
@@ -352,6 +376,8 @@ impl TermApp {
             flight: None,
             quitting: false,
             ctx: cc.egui_ctx.clone(),
+            ended,
+            ended_rx,
         };
         // Checks: RIVET_TERM_TABS=n tabs, RIVET_TERM_SPLIT=n panes in the first, RIVET_TERM_LAYOUT.
         let tabs: usize = std::env::var("RIVET_TERM_TABS").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 8);
@@ -464,6 +490,10 @@ impl TermApp {
         let size = Size { cols: 80, lines: 24, cell_w: 8, cell_h: 16 };
         match Session::spawn(&spec, size, Some(self.ctx.clone())) {
             Ok(session) => {
+                let ended = self.ended.clone();
+                session.on_exit(move || {
+                    let _ = ended.send(());
+                });
                 let id = self.next_id;
                 self.next_id += 1;
                 Some(Pane { id, session })
@@ -886,7 +916,7 @@ impl TermApp {
             ui.set_min_height(32.0);
             ui.spacing_mut().item_spacing.x = 4.0;
             if !self.s.show_menubar {
-                let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_sm());
+                let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_button());
                 let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
                     ui.set_min_width(240.0);
                     if ui.add(egui::Button::new("Show Menu Bar").shortcut_text("Ctrl+Shift+M")).clicked() {
@@ -942,7 +972,7 @@ impl TermApp {
             // A new tab.
             let (r, resp) = ui.allocate_exact_size(Vec2::new(30.0, 30.0), Sense::click());
             if resp.hovered() {
-                ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
             }
             let c = r.center();
             ui.painter().line_segment([c + Vec2::new(-5.5, 0.0), c + Vec2::new(5.5, 0.0)], Stroke::new(1.6, v.text_color()));
@@ -956,7 +986,7 @@ impl TermApp {
                 let layout = self.w.tabs.get(self.w.active).map(|t| t.layout).unwrap_or_default();
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(34.0, 30.0), Sense::click());
                 if resp.hovered() {
-                    ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                    ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
                 }
                 layout_glyph(ui.painter(), r.center(), layout, v.text_color());
                 if resp.role(Role::Button, format!("Layout: {}", layout.name())).described("Ctrl+Shift+L for the next").on_hover_text(format!("Layout: {} (Ctrl+Shift+L for the next)", layout.name())).clicked() {
@@ -964,7 +994,7 @@ impl TermApp {
                 }
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(34.0, 30.0), Sense::click());
                 if resp.hovered() {
-                    ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                    ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
                 }
                 let b = Rect::from_center_size(r.center(), Vec2::new(16.0, 13.0));
                 ui.painter().rect_stroke(b, 2.5, Stroke::new(1.5, v.text_color()), egui::StrokeKind::Inside);
@@ -1122,7 +1152,9 @@ impl TermApp {
         let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
         let colors = self.term_colors(&v);
-        let style = rivet_term::Style { font: self.font(), colors, cursor: self.s.cursor, padding: self.s.padding, bold_is_bright: self.s.bold_is_bright, visual_bell: self.s.visual_bell, radius: r_lg() as f32 };
+        // Retro is hard-edged: panes take the 4 px corner, as buttons do.
+        let card = if rivet_look::style::retro(&ctx) { r_button() } else { r_lg() };
+        let style = rivet_term::Style { font: self.font(), colors, cursor: self.s.cursor, padding: self.s.padding, bold_is_bright: self.s.bold_is_bright, visual_bell: self.s.visual_bell, radius: card as f32 };
         let area = ui.max_rect();
         let Some(t) = self.w.tabs.get(self.w.active) else { return };
         let rects = t.layout.rects(area, t.panes.len(), t.focus, 8.0);
@@ -1141,12 +1173,18 @@ impl TermApp {
         // The focused pane has the keyboard whenever nothing else wants it (a field, a dialog).
         let idle = self.w.quick.is_none() && self.w.prompt.is_none() && ctx.memory(|m| m.focused().is_none());
         let refocus = std::mem::take(&mut self.w.refocus) || idle;
+        // Retro: each pane is a card with an ink outline and a hard shadow, the focused one's
+        // outline in the accent, and none dimmed.
+        let retro = rivet_look::style::retro(&ctx);
         let t = &mut self.w.tabs[self.w.active];
         for (i, (p, r)) in t.panes.iter_mut().zip(rects).enumerate() {
             let Some(r) = r else { continue };
             let id = egui::Id::unique(("rivet-term-pane", p.id));
             if refocus && i == focus {
                 ctx.memory_mut(|m| m.request_focus(id));
+            }
+            if retro {
+                ui.painter().rect_filled(r.translate(Vec2::splat(4.0)), card, retro_ink(&v));
             }
             let out = view::show(ui, id, r, &mut p.session, &style);
             if out.clicked {
@@ -1164,7 +1202,10 @@ impl TermApp {
                 menu = menu.or(Some((resp, i)).filter(|(r, _)| r.secondary_clicked() || egui::Popup::is_id_open(&ctx, egui::Popup::default_response_id(r))));
             }
             // With several panes, the focused one has a quiet accent edge; the others are dimmed.
-            if many {
+            if retro {
+                let edge = if many && i == focus { accent } else { retro_line(&v) };
+                ui.painter().rect_stroke(r, card, Stroke::new(1.5, edge), egui::StrokeKind::Inside);
+            } else if many {
                 if i == focus {
                     ui.painter().rect_stroke(r, r_lg(), Stroke::new(1.5, accent.gamma_multiply(0.75)), egui::StrokeKind::Inside);
                 } else {
@@ -1182,7 +1223,7 @@ impl TermApp {
                 if dragging || hover.is_some_and(|h| r.contains(h)) {
                     let strong = resp.hovered() || dragging;
                     let bar = Rect::from_center_size(g.center(), Vec2::new(if strong { 32.0 } else { 26.0 }, 4.0));
-                    ui.painter().rect_filled(bar, 2.0, if strong { accent } else { v.weak_text_color().gamma_multiply(0.7) });
+                    ui.painter().rect_filled(bar, 2.0, if strong { accent } else if retro { v.weak_text_color() } else { v.weak_text_color().gamma_multiply(0.7) });
                 }
                 if resp.hovered() && !dragging {
                     ctx.set_cursor_icon(egui::CursorIcon::Grab);
@@ -1228,17 +1269,26 @@ impl TermApp {
         let under = shown.iter().find(|(j, r)| *j != i && r.contains(pos)).map(|x| x.0);
         if resp.dragged() {
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+            let retro = rivet_look::style::retro(&ctx);
             if let Some(j) = under.and_then(|j| shown.iter().find(|x| x.0 == j)) {
-                ui.painter().rect_filled(j.1, r_lg(), accent.gamma_multiply(0.12));
-                ui.painter().rect_stroke(j.1, r_lg(), Stroke::new(2.0, accent), egui::StrokeKind::Inside);
+                if !retro {
+                    ui.painter().rect_filled(j.1, r_lg(), accent.gamma_multiply(0.12));
+                }
+                ui.painter().rect_stroke(j.1, if retro { r_button() } else { r_lg() }, Stroke::new(2.0, accent), egui::StrokeKind::Inside);
             }
             let label = self.w.tabs.get(self.w.active).and_then(|t| t.panes.get(i)).map(|p| self.pane_label(p)).unwrap_or_else(|| "Terminal".into());
             let card = Rect::from_center_size(pos + Vec2::new(0.0, 34.0), Vec2::new(180.0, 52.0));
             let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique(("rivet-term-pane-drag", self.w.vp))));
-            let shadow = egui::epaint::Shadow { offset: [0, 5], blur: 16, spread: 0, color: Color32::from_black_alpha(70) };
-            p.add(shadow.as_shape(card, r_md()));
-            p.rect_filled(card, r_md(), v.extreme_bg_color);
-            p.rect_stroke(card, r_md(), Stroke::new(1.5, accent), egui::StrokeKind::Inside);
+            if retro {
+                // Retro: a solid card outlined in ink, with a hard shadow.
+                p.rect_filled(card.translate(Vec2::splat(4.0)), r_button(), retro_ink(&v));
+                p.rect(card, r_button(), v.extreme_bg_color, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+            } else {
+                let shadow = egui::epaint::Shadow { offset: [0, 5], blur: 16, spread: 0, color: Color32::from_black_alpha(70) };
+                p.add(shadow.as_shape(card, r_md()));
+                p.rect_filled(card, r_md(), v.extreme_bg_color);
+                p.rect_stroke(card, r_md(), Stroke::new(1.5, accent), egui::StrokeKind::Inside);
+            }
             p.text(card.center(), Align2::CENTER_CENTER, label, fonts::ui_font(13.0), v.strong_text_color());
             ctx.request_repaint();
             return;
@@ -1365,7 +1415,8 @@ impl TermApp {
         let mut close = false;
         let mut step: Option<bool> = None;
         egui::Area::new(egui::Id::unique(("rivet-term-find", self.w.vp))).order(egui::Order::Foreground).fixed_pos(Pos2::new(area.right() - 372.0, area.top() + 10.0)).show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
+            let corner = if rivet_look::style::retro(ctx) { r_button() } else { r_md() };
+            egui::Frame::popup(ui.style()).corner_radius(corner).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let id = egui::Id::unique(("rivet-term-find-field", self.w.vp));
@@ -1438,10 +1489,10 @@ impl TermApp {
             ui.add_space(18.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-                if ui.add(egui::Button::new(egui::RichText::new(yes).color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm())).clicked() {
+                if ui.add(egui::Button::new(egui::RichText::new(yes).color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button())).clicked() {
                     answer = Some(true);
                 }
-                if ui.add(egui::Button::new("Cancel").corner_radius(r_sm())).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                if ui.add(egui::Button::new("Cancel").corner_radius(r_button())).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                     answer = Some(false);
                 }
             });
@@ -1558,7 +1609,13 @@ impl TermApp {
                 let g = ctx.fonts_mut(|f| f.layout_no_wrap(text.clone(), fonts::ui_font(12.5), v.strong_text_color()));
                 let r = Rect::from_center_size(Pos2::new(area.center().x, area.bottom() - 30.0), g.size() + Vec2::new(28.0, 14.0));
                 let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("rivet-term-note")));
-                painter.rect_filled(r, r_md(), palette::mix(v.window_fill, v.text_color(), 0.08).gamma_multiply(a));
+                if rivet_look::style::retro(&ctx) {
+                    // Retro: a solid box outlined in ink, with a hard shadow, fading as a whole.
+                    painter.rect_filled(r.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v).gamma_multiply(a));
+                    painter.rect(r, r_button(), palette::mix(v.window_fill, v.text_color(), 0.08).gamma_multiply(a), Stroke::new(1.5, retro_line(&v).gamma_multiply(a)), egui::StrokeKind::Inside);
+                } else {
+                    painter.rect_filled(r, r_md(), palette::mix(v.window_fill, v.text_color(), 0.08).gamma_multiply(a));
+                }
                 painter.galley(r.center() - g.size() / 2.0, g, v.strong_text_color().gamma_multiply(a));
                 ctx.request_repaint();
             } else {
@@ -1653,8 +1710,19 @@ fn layout_glyph(p: &egui::Painter, c: Pos2, l: Layout, col: Color32) {
 pub struct Windows(Arc<Mutex<TermApp>>);
 
 impl Windows {
-    pub fn new(app: TermApp) -> Windows {
-        Windows(Arc::new(Mutex::new(app)))
+    pub fn new(mut app: TermApp) -> Windows {
+        let ended = app.ended_rx.take();
+        let shared = Arc::new(Mutex::new(app));
+        if let Some(rx) = ended {
+            let app = Arc::downgrade(&shared);
+            let _ = std::thread::Builder::new().name("terminal exits".into()).spawn(move || {
+                for () in rx {
+                    let Some(app) = app.upgrade() else { break };
+                    lock(&app).reap();
+                }
+            });
+        }
+        Windows(shared)
     }
 }
 
@@ -1727,6 +1795,27 @@ impl TermApp {
         self.window(ui);
         std::mem::swap(&mut self.w, &mut self.others[k]);
         self.settle(&ui.ctx().clone());
+    }
+
+    /// Take out the panes whose program ended, from a thread of its own. A window that's covered
+    /// or on another workspace gets no frames, so waiting for its next one kept the program's
+    /// screen and scrollback (and the window) until it was shown again. A window left empty is
+    /// let go of by the first window's next frame; when none is left, the program ends here.
+    fn reap(&mut self) {
+        let mut gone = self.w.reap();
+        for w in &mut self.others {
+            gone += w.reap();
+        }
+        if gone == 0 {
+            return;
+        }
+        if self.w.gone && self.others.iter().all(|w| w.gone) {
+            std::process::exit(0);
+        }
+        self.others.retain(|w| !w.gone);
+        for vp in std::iter::once(&self.w).chain(self.others.iter()).map(|w| w.vp) {
+            self.ctx.request_repaint_of(vp);
+        }
     }
 
     /// After any window's frame: land what was dragged out, drop windows that closed, and when
@@ -1804,6 +1893,45 @@ mod tests {
         assert_eq!(w.panes(), 2);
         // The last tab goes: the window is done.
         assert_eq!(w.remove_tab(0).map(|t| t.panes.len()), Some(2));
+        assert!(w.gone && w.allow_close);
+    }
+
+    #[test]
+    fn panes_whose_program_ended_are_taken_out_without_a_frame() {
+        let ends = |id| {
+            let spawn = Spawn { program: Some(("true".into(), Vec::new())), ..Default::default() };
+            Pane { id, session: Session::spawn(&spawn, Size { cols: 80, lines: 24, cell_w: 8, cell_h: 16 }, None).unwrap() }
+        };
+        let mut w = Win::new(egui::ViewportId::ROOT, egui::ViewportBuilder::default(), Start::default());
+        w.tabs.push(TermTab { panes: vec![pane(1), ends(2)], focus: 1, layout: Layout::Tall, label: String::new() });
+        w.tabs.push(TermTab { panes: vec![ends(3)], focus: 0, layout: Layout::Tall, label: String::new() });
+        w.active = 1;
+        w.prompt = Some(Prompt::ClosePane { tab: 0, pane: 0, what: "sleep".into() });
+        let (tx, rx) = std::sync::mpsc::channel();
+        for p in w.tabs.iter().flat_map(|t| &t.panes) {
+            let tx = tx.clone();
+            p.session.on_exit(move || {
+                let _ = tx.send(());
+            });
+        }
+        // Nothing draws the window: the two ends arrive on the readers' threads.
+        for _ in 0..2 {
+            rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+        }
+        assert_eq!(w.reap(), 2);
+        assert_eq!((w.tabs.len(), w.active, w.tabs[0].focus, w.gone), (1, 0, 0, false));
+        assert_eq!(w.tabs[0].panes[0].id, 1);
+        assert_eq!(w.prompt, None);
+        assert_eq!(w.reap(), 0);
+        // The last pane's program ends: the window is done.
+        let mut w = Win::new(egui::ViewportId::ROOT, egui::ViewportBuilder::default(), Start::default());
+        w.tabs.push(TermTab { panes: vec![ends(4)], focus: 0, layout: Layout::Tall, label: String::new() });
+        let (tx, rx) = std::sync::mpsc::channel();
+        w.tabs[0].panes[0].session.on_exit(move || {
+            let _ = tx.send(());
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+        assert_eq!(w.reap(), 1);
         assert!(w.gone && w.allow_close);
     }
 }

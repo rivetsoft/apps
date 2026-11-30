@@ -8,6 +8,7 @@
   on the desktop, Long Shot shows one of its own.
 - **Modern or Retro**: Long Shot follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
+- **Retro's bars and details**: in the Retro style, the picture's area, the bars about turning and undoing, the arrows at the sides and the Details cards are solid, with square 4 px corners, ink outlines and hard shadows, like the rest of the desktop. The Details headings are tags, and the strip marks the picture shown with a hard shadow.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.

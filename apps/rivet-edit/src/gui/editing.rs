@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Align2, Color32, Key, Modifiers, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{r_sm, status};
+use rivet_look::theme::{r_button, retro_line, status};
 use rivet_look::{fonts, palette};
 
 use super::folds::TreeCmd;
@@ -117,7 +117,7 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip: &str) -> bool {
     let b = egui::Button::new(egui::RichText::new(label).font(egui::FontId::monospace(12.0)).color(if *on { v.selection.stroke.color } else { v.weak_text_color() }))
         .fill(if *on { v.selection.bg_fill } else { Color32::TRANSPARENT })
         .min_size(Vec2::new(26.0, 22.0))
-        .corner_radius(r_sm());
+        .corner_radius(r_button());
     let r = ui.add(b).role(Role::Button, tip).toggled(*on).on_hover_text(tip);
     if r.clicked() {
         *on = !*on;
@@ -129,11 +129,19 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip: &str) -> bool {
 fn field(ui: &mut egui::Ui, text: &mut String, hint: &str, id: egui::Id, width: f32, bad: bool) -> egui::Response {
     let v = ui.visuals().clone();
     let focused = ui.memory(|m| m.has_focus(id));
-    let stroke = if bad { Stroke::new(1.3, status(ui.ctx()).danger) } else if focused { Stroke::new(1.3, v.selection.bg_fill) } else { Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color) };
+    let stroke = if bad {
+        Stroke::new(1.3, status(ui.ctx()).danger)
+    } else if focused {
+        Stroke::new(1.3, v.selection.bg_fill)
+    } else if rivet_look::style::retro(ui.ctx()) {
+        Stroke::new(1.5, retro_line(&v))
+    } else {
+        Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color)
+    };
     egui::Frame::NONE
         .fill(palette::mix(v.extreme_bg_color, v.text_color(), 0.05))
         .stroke(stroke)
-        .corner_radius(r_sm())
+        .corner_radius(r_button())
         .inner_margin(egui::Margin::symmetric(8, 4))
         .show(ui, |ui| ui.add(egui::TextEdit::singleline(text).id(id).frame(egui::Frame::NONE).margin(egui::Margin::ZERO).font(fonts::ui_font(13.0)).min_size(Vec2::new(0.0, 18.0)).align(Align2::LEFT_CENTER).hint_text(hint).desired_width(width)))
         .inner
@@ -145,7 +153,7 @@ fn chevron(ui: &mut egui::Ui, open: bool, tip: &str) -> bool {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(20.0, 26.0), Sense::click());
     let v = ui.visuals().clone();
     if resp.hovered() {
-        ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+        ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
     }
     let c = r.center();
     let pts = if open { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
@@ -535,7 +543,7 @@ impl EditApp {
                 let nav = |ui: &mut egui::Ui, up: bool, tip: &str| -> bool {
                     let (r, resp) = ui.allocate_exact_size(Vec2::new(24.0, 24.0), Sense::click());
                     if resp.hovered() {
-                        ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                        ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
                     }
                     let c = r.center();
                     let d = if up { -1.0 } else { 1.0 };
@@ -566,10 +574,10 @@ impl EditApp {
                     if r.has_focus() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                         close = true;
                     }
-                    if ui.add_enabled(!bar.matches.is_empty(), egui::Button::new("Replace").corner_radius(r_sm())).on_hover_text("Replace this one and go to the next (Enter)").clicked() {
+                    if ui.add_enabled(!bar.matches.is_empty(), egui::Button::new("Replace").corner_radius(r_button())).on_hover_text("Replace this one and go to the next (Enter)").clicked() {
                         rep_one = true;
                     }
-                    if ui.add_enabled(!bar.matches.is_empty(), egui::Button::new("Replace All").corner_radius(r_sm())).clicked() {
+                    if ui.add_enabled(!bar.matches.is_empty(), egui::Button::new("Replace All").corner_radius(r_button())).clicked() {
                         rep_all = true;
                     }
                 });
@@ -752,7 +760,7 @@ impl EditApp {
                 ui.add_space(21.0);
                 let w = (ui.available_width() - 90.0).max(60.0);
                 field(ui, &mut self.search.replace, "Replace", egui::Id::unique("search-replace"), w, false);
-                replace_all = ui.add_enabled(!self.search.results.is_empty(), egui::Button::new("Replace All").corner_radius(r_sm())).clicked();
+                replace_all = ui.add_enabled(!self.search.results.is_empty(), egui::Button::new("Replace All").corner_radius(r_button())).clicked();
             });
         }
         // Searching one folder: say which, with a way back to all of them.
@@ -808,7 +816,7 @@ impl EditApp {
                     Some(j) => resp.role(Role::TreeItem, format!("Line {}: {}{}{}", f.hits[j].line, f.hits[j].pre, f.hits[j].hit, f.hits[j].post)),
                 };
                 if resp.hovered() {
-                    ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                    ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
                 }
                 let Some(j) = j else {
                     let folded = self.search.folded.contains(&f.rel);

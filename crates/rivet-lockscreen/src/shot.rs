@@ -4,7 +4,8 @@
 //! asking for a second click), RIVET_LOCK_SIZE=1920x1080 (the screen, else 1280 by 800),
 //! RIVET_LOCK_TIME=9:41 (the clock, else now), RIVET_LOCK_LAYOUT=widgets|sidebar|sticker|poster|desk,
 //! RIVET_LOCK_BLUR=0 (the wallpaper sharp),
-//! RIVET_LOCK_EXTRAS=1 (a note, the battery and a track playing).
+//! RIVET_LOCK_EXTRAS=1 (a note, the battery and a track playing),
+//! RIVET_LOCK_SESSION=NAME (the login screen's desktop to start, as its control shows it).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -68,6 +69,7 @@ impl eframe::App for Shot {
         let env = |k: &str| std::env::var(k).ok();
         let error = env("RIVET_LOCK_ERROR").as_deref() == Some("1");
         let extras = env("RIVET_LOCK_EXTRAS").as_deref() == Some("1");
+        let session = env("RIVET_LOCK_SESSION");
         let now = env("RIVET_LOCK_TIME").and_then(|t| NaiveTime::parse_from_str(&t, "%H:%M").ok()).and_then(|t| Local.from_local_datetime(&Local::now().date_naive().and_time(t)).single()).unwrap_or_else(Local::now);
         let [accent, second, third] = self.theme.colors(&self.look);
         let view = face::View {
@@ -94,6 +96,7 @@ impl eframe::App for Shot {
             note: if extras { Some("Back at 2") } else { Some(self.look.note.as_str()).filter(|n| !n.is_empty()) },
             battery: (extras && self.look.battery).then_some(82),
             track: (extras && self.look.media).then_some(Track { title: "Low Tide", artist: "Harbor Lights", playing: true }),
+            session: session.as_deref().filter(|_| self.greeter),
         };
         face::draw(ui, &view);
         self.shot.step(&ctx);

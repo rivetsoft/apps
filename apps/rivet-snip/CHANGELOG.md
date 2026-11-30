@@ -10,6 +10,10 @@
   didn't open before. With no file picker on the desktop, Snip shows one of its own.
 - **Modern or Retro**: Snip follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
+- **Retro, all the way through**: in the Retro style, the chosen tool and line thickness, the
+  question asked before closing and the size shown while cropping are solid, with square 4 px
+  corners, ink outlines and hard shadows, and the picture sits on an ink edge with a hard
+  shadow, like the rest of the desktop.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.

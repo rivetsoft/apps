@@ -72,6 +72,9 @@ pub struct Screen {
     /// Who can unlock or sign in: the first is shown first, and Tab goes through the rest
     /// (the greeter's).
     pub people: Vec<Person>,
+    /// The desktops to choose from on the login screen (the greeter's): Left and Right, or a
+    /// click, go through them. Each person starts on the one they had last.
+    pub sessions: Vec<crate::handoff::Session>,
     pub check: Check,
     /// Told when the compositor has locked the screens (true), and when they unlock (false).
     pub on_locked: fn(bool),
@@ -175,6 +178,8 @@ struct Lock {
     locked: bool,
     screen: Screen,
     who: usize,
+    /// The desktop chosen in `screen.sessions`.
+    chosen: usize,
     surfs: Vec<LSurf>,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
@@ -250,6 +255,7 @@ pub fn run(screen: Screen) -> Result<u8, String> {
         locked: false,
         screen,
         who: 0,
+        chosen: 0,
         surfs: Vec::new(),
         pointer: None,
         keyboard: None,
@@ -364,6 +370,7 @@ impl Lock {
             return;
         }
         self.who = i;
+        self.chosen = self.screen.sessions.iter().position(|s| s.command() == self.person().session).unwrap_or(0);
         self.avatar = crate::avatar(&self.person().faces);
         self.bgs.clear();
         self.loading.clear();
@@ -439,7 +446,8 @@ impl Lock {
         }
         self.busy = true;
         self.message = None;
-        let (user, session) = (self.person().login.clone(), self.person().session.clone());
+        let user = self.person().login.clone();
+        let session = self.screen.sessions.get(self.chosen).map(|s| s.command()).unwrap_or_else(|| self.person().session.clone());
         let (mut pw, tx, check) = (std::mem::take(&mut self.typed), self.tx.clone(), self.screen.check);
         std::thread::spawn(move || {
             let r = check(&user, &pw, &session);
@@ -492,6 +500,8 @@ impl Lock {
                 let back = matches!(e.keysym, Keysym::ISO_Left_Tab | Keysym::Up) || self.mods.shift;
                 self.show_person(if back { (self.who + n - 1) % n } else { (self.who + 1) % n });
             }
+            // The greeter: another desktop.
+            Keysym::Left | Keysym::Right if mode == Mode::Greet && !self.busy => self.next_session(e.keysym == Keysym::Left),
             Keysym::BackSpace if ctrl => wipe(&mut self.typed),
             Keysym::BackSpace => {
                 self.typed.pop();
@@ -510,6 +520,13 @@ impl Lock {
             }
         }
         self.dirty_all();
+    }
+
+    fn next_session(&mut self, back: bool) {
+        let n = self.screen.sessions.len();
+        if n > 1 {
+            self.chosen = if back { (self.chosen + n - 1) % n } else { (self.chosen + 1) % n };
+        }
     }
 
     fn bg_for(&mut self, size: (u32, u32)) -> Option<usize> {
@@ -551,19 +568,12 @@ impl Lock {
         let bg = self.bg_for((pw, ph));
         let mut acts = Vec::new();
         let several = self.screen.mode == Mode::Greet && self.screen.people.len() > 1 && self.typed.is_empty();
-        let Lock { surfs, screen, who, avatar, typed, busy, message, error_at, confirm, mods, bgs, live, .. } = self;
+        let Lock { surfs, screen, who, chosen, avatar, typed, busy, message, error_at, confirm, mods, bgs, live, .. } = self;
         let person = &screen.people[*who];
         let look = &person.look;
         let surf = &mut surfs[i];
         surf.dirty = false;
-        let mut raw = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32))),
-            time: Some(surf.start.elapsed().as_secs_f64()),
-            predicted_dt: 1.0 / 60.0,
-            focused: true,
-            events: std::mem::take(&mut surf.events),
-            ..Default::default()
-        };
+        let mut raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32))), time: Some(surf.start.elapsed().as_secs_f64()), predicted_dt: 1.0 / 60.0, focused: true, events: std::mem::take(&mut surf.events), ..Default::default() };
         if let Some(v) = raw.viewports.get_mut(&ViewportId::ROOT) {
             v.native_pixels_per_point = Some(scale as f32);
             v.focused = Some(true);
@@ -600,6 +610,7 @@ impl Lock {
                 note: Some(look.note.as_str()).filter(|n| !n.is_empty()),
                 battery: live.battery.filter(|_| look.battery),
                 track: live.track.as_ref().filter(|_| look.media).map(|(title, artist, playing)| face::Track { title, artist, playing: *playing }),
+                session: screen.sessions.get(*chosen).filter(|_| screen.mode == Mode::Greet && screen.sessions.len() > 1).map(|s| s.name.as_str()),
             };
             acts = face::draw(ui, &view);
         });
@@ -640,6 +651,7 @@ impl Lock {
                         std::thread::spawn(move || child.wait());
                     }
                 }
+                None if a == LockAct::NextSession => self.next_session(false),
                 None => self.power(a),
             }
             self.dirty_all();
@@ -822,4 +834,3 @@ delegate_session_lock!(Lock);
 delegate_xdg_shell!(Lock);
 delegate_xdg_window!(Lock);
 delegate_registry!(Lock);
-

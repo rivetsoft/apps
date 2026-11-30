@@ -318,12 +318,14 @@ pub enum ToolItem {
     Peek,
     Filters,
     Separator,
+    /// Takes up the free width, shared with the location bar and any other flexible space.
+    FlexSpace,
     /// The hamburger menu, shown only while the menu bar is hidden.
     Menu,
 }
 
 impl ToolItem {
-    pub const ALL: [ToolItem; 25] = [
+    pub const ALL: [ToolItem; 26] = [
         ToolItem::Back,
         ToolItem::Forward,
         ToolItem::Up,
@@ -348,6 +350,7 @@ impl ToolItem {
         ToolItem::Peek,
         ToolItem::Filters,
         ToolItem::Separator,
+        ToolItem::FlexSpace,
         ToolItem::Menu,
     ];
 
@@ -384,6 +387,7 @@ impl ToolItem {
             Peek => "peek",
             Filters => "filters",
             Separator => "separator",
+            FlexSpace => "flex",
             Menu => "menu",
         }
     }
@@ -415,6 +419,7 @@ impl ToolItem {
             Peek => "Show/hide Peek panel",
             Filters => "Filters",
             Separator => "Gap",
+            FlexSpace => "Flexible space",
             Menu => "Menu (when the menu bar is hidden)",
         }
     }
@@ -448,6 +453,7 @@ impl ToolItem {
             // Drawn as a funnel by the toolbar (the same in every icon theme).
             Filters => (&[], " "),
             Separator => (&[], "|"),
+            FlexSpace => (&[], "↔"),
             Menu => (&[], "≡"),
         }
     }
@@ -460,7 +466,7 @@ impl ToolItem {
     pub fn width(self) -> f32 {
         match self {
             ToolItem::Separator => 12.0,
-            ToolItem::PathBar => 0.0,
+            ToolItem::PathBar | ToolItem::FlexSpace => 0.0,
             _ => 39.0,
         }
     }
@@ -481,14 +487,14 @@ impl rivet_look::toolbar::Item for ToolItem {
     }
 
     fn repeats(self) -> bool {
-        self == ToolItem::Separator
+        matches!(self, ToolItem::Separator | ToolItem::FlexSpace)
     }
 }
 
 pub fn parse_toolbar(v: &str) -> Vec<ToolItem> {
     let mut out: Vec<ToolItem> = Vec::new();
     for t in v.split(',').filter_map(|x| ToolItem::from_id(x.trim())) {
-        if t == ToolItem::Separator || !out.contains(&t) {
+        if matches!(t, ToolItem::Separator | ToolItem::FlexSpace) || !out.contains(&t) {
             out.push(t);
         }
     }
