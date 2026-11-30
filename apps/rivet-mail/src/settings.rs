@@ -30,8 +30,8 @@ pub struct Settings {
     pub list_width: f32,
     /// The toolbar's buttons, in order.
     pub toolbar: Vec<Tool>,
-    /// Show pictures from the internet without asking.
-    pub pictures: bool,
+    /// When pictures from the internet are fetched.
+    pub pictures: Pictures,
     /// When an opened conversation is marked as read.
     pub mark_read: MarkRead,
     /// Messages of one conversation are shown together.
@@ -48,6 +48,33 @@ pub struct Settings {
     pub sign_replies: bool,
     /// Accounts whose new mail shows no notification (their ids).
     pub quiet: Vec<String>,
+}
+
+/// When pictures from the internet are fetched. Ask is the default: hidden until Show Images.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pictures {
+    Ask,
+    /// Shown when this account has sent that person mail.
+    Known,
+    Always,
+}
+
+impl Pictures {
+    fn key(self) -> &'static str {
+        match self {
+            Pictures::Ask => "ask",
+            Pictures::Known => "known",
+            Pictures::Always => "always",
+        }
+    }
+
+    fn parse(v: &str) -> Pictures {
+        match v {
+            "always" => Pictures::Always,
+            "known" => Pictures::Known,
+            _ => Pictures::Ask,
+        }
+    }
 }
 
 /// When an opened conversation is marked as read.
@@ -86,7 +113,7 @@ impl Default for Settings {
             sidebar_width: 220.0,
             list_width: 360.0,
             toolbar: Tool::default_layout(),
-            pictures: false,
+            pictures: Pictures::Ask,
             mark_read: MarkRead::Now,
             conversations: true,
             compact: false,
@@ -147,7 +174,7 @@ impl Settings {
                 }
                 // Saved before flexible spaces, when the search field split the toolbar.
                 "toolbar" if !layout => s.toolbar = Tool::migrate(v),
-                "remote_pictures" => s.pictures = v == "always",
+                "remote_pictures" => s.pictures = Pictures::parse(v),
                 "mark_read" => s.mark_read = [MarkRead::Now, MarkRead::Later, MarkRead::Never].into_iter().find(|m| m.key() == v).unwrap_or(MarkRead::Now),
                 "conversations" => s.conversations = v != "false",
                 "list" => s.compact = v == "compact",
@@ -181,7 +208,7 @@ impl Settings {
             self.sidebar_width,
             self.list_width,
             Tool::text(&self.toolbar),
-            if self.pictures { "always" } else { "ask" },
+            self.pictures.key(),
             self.mark_read.key(),
             self.conversations,
             if self.compact { "compact" } else { "comfortable" },
@@ -353,7 +380,7 @@ mod tests {
             sidebar_width: 200.0,
             list_width: 300.0,
             toolbar: vec![Tool::Menu, Tool::Search, Tool::Delete, Tool::Gap, Tool::Gap, Tool::Write],
-            pictures: true,
+            pictures: Pictures::Always,
             mark_read: MarkRead::Later,
             conversations: false,
             compact: true,
@@ -365,6 +392,9 @@ mod tests {
         };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("unknown=1\ncheck_minutes=nonsense\n"), Settings::default());
+        assert_eq!(Settings::parse("remote_pictures=known\n").pictures, Pictures::Known);
+        assert_eq!(Settings::parse("remote_pictures=ask\n").pictures, Pictures::Ask);
+        assert_eq!(Settings::parse("remote_pictures=nope\n").pictures, Pictures::Ask);
     }
 
     #[test]

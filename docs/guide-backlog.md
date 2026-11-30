@@ -670,3 +670,15 @@ From `gui.rs`, "Started from …" and Preferences.
 Rivet Cinema keeps the place in files over a minute long, once past the first 30 seconds and
 until the last 5%. The places are kept for the newest 500 files, under a key made from the
 file's path and size, so a file replaced by another starts from the top.
+
+## Rivet Mail
+
+### Pictures from the internet
+
+From `prefs.rs`, Pictures from the internet.
+
+Ask each time hides pictures until Show Images on that message. From people I write to shows
+them when the open account's Sent folder, as kept on this computer, has a message to that
+address, in To or Cc. The account's own address does not count. Always show fetches them for
+every sender. Tracking pixels are removed either way. Showing a picture asks the sender's
+server for it, which can tell them the message was opened.
