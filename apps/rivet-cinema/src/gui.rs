@@ -15,7 +15,8 @@ use rivet_look::theme::{Mode, r_lg, r_md, r_sm};
 use rivet_media::mpv::{self, Display, Event, Node, Player, ProcAddress, Track};
 use rivet_media::preview::duration_text;
 use rivet_xdg::mime::MimeDb;
-use rivet_xdg::portal::{IdleInhibit, Pick};
+use rivet_look::chooser::{self, Chooser, Filter};
+use rivet_xdg::portal::IdleInhibit;
 
 use crate::glyphs::{self, G};
 use crate::mpris::{Cmd, Mpris, Now, Status};
@@ -43,7 +44,6 @@ fn mime_db() -> &'static MimeDb {
 enum Msg {
     /// The files to play among what was opened, and whether to play the first now.
     Expanded(Vec<PathBuf>, bool),
-    Picked(Ask, Result<Option<PathBuf>, String>),
     Inhibit(Option<IdleInhibit>),
     /// A cover for a file in the queue, as a picture file (for the desktop's player controls).
     Art(PathBuf, Option<PathBuf>),
@@ -129,7 +129,7 @@ pub struct PlayApp {
     previews: Previews,
     /// The picture-cover file for the desktop, per file.
     art: Option<(PathBuf, PathBuf)>,
-    picking: bool,
+    chooser: Chooser<Ask>,
     title: String,
     saved_at: f64,
     /// Dragging a row of the queue: from where.
@@ -290,7 +290,7 @@ impl PlayApp {
             inhibit_wanted: false,
             previews: Previews::default(),
             art: None,
-            picking: false,
+            chooser: Chooser::default(),
             title: String::new(),
             saved_at: 0.0,
             drag_row: None,
@@ -428,21 +428,28 @@ impl PlayApp {
     }
 
     fn pick(&mut self, ask: Ask) {
-        if self.picking || !self.live() {
+        if !self.live() {
             return;
         }
-        self.picking = true;
         let start = self.queue.current_path().and_then(Path::parent).map(PathBuf::from);
-        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
-        std::thread::spawn(move || {
-            let (kind, title) = match ask {
-                Ask::File => (Pick::Media, "Open a Video or Music File"),
-                Ask::Folder => (Pick::Folder, "Open a Folder"),
-                Ask::Subtitles => (Pick::Subtitles, "Add a Subtitle File"),
-            };
-            let _ = tx.send(Msg::Picked(ask, rivet_xdg::portal::choose(kind, title, start.as_deref())));
-            ctx.request_repaint();
-        });
+        let question = match ask {
+            Ask::File => chooser::Ask::open("Open a Video or Music File").filter(Filter::media()).filter(Filter::all()),
+            Ask::Folder => chooser::Ask::folder("Open a Folder"),
+            Ask::Subtitles => chooser::Ask::open("Add a Subtitle File").filter(Filter::subtitles()).filter(Filter::all()),
+        };
+        self.chooser.ask(ask, question.in_folder(start.as_deref()));
+    }
+
+    /// What the file picker answered.
+    fn chosen(&mut self, ask: Ask, paths: Vec<PathBuf>) {
+        let Some(p) = paths.into_iter().next() else { return };
+        if ask == Ask::Subtitles {
+            if let Some(Err(e)) = self.player.as_ref().map(|pl| pl.command(&["sub-add", &p.to_string_lossy(), "select"])) {
+                self.note(format!("Couldn't load those subtitles: {e}."));
+            }
+            return;
+        }
+        self.open(vec![p], true);
     }
 
     /// Where the file playing is, kept for next time.
@@ -646,19 +653,6 @@ impl PlayApp {
                     let first = self.queue.add(list);
                     if play || self.queue.current().is_none() {
                         self.play_index(first);
-                    }
-                }
-                Msg::Picked(ask, answer) => {
-                    self.picking = false;
-                    match (ask, answer) {
-                        (_, Err(e)) => self.note(format!("Couldn't open the file picker: {e}.")),
-                        (_, Ok(None)) => {}
-                        (Ask::Subtitles, Ok(Some(p))) => {
-                            if let Some(Err(e)) = self.player.as_ref().map(|pl| pl.command(&["sub-add", &p.to_string_lossy(), "select"])) {
-                                self.note(format!("Couldn't load those subtitles: {e}."));
-                            }
-                        }
-                        (_, Ok(Some(p))) => self.open(vec![p], true),
                     }
                 }
                 // Kept only if the screen should still stay awake; dropping it lets it sleep.
@@ -1680,6 +1674,10 @@ impl eframe::App for PlayApp {
         self.look.set_style(self.settings.style);
         self.look.frame(&ctx, &choice, live);
         let accent = self.look.accent(&choice);
+        self.chooser.watch(frame);
+        if let Some((ask, paths)) = self.chooser.show(&ctx) {
+            self.chosen(ask, paths);
+        }
         self.dropped(&ctx);
         self.shortcuts(&ctx);
         let v = ctx.global_style().visuals.clone();

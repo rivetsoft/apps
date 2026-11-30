@@ -101,13 +101,13 @@ impl EditApp {
                 self.new_window(None);
             }
             if item(ui, "Open Folder…", "Ctrl+O", true) {
-                self.open_quick(quick::QuickKind::Browse { files: false, window: false });
+                self.ask_open(false, false);
             }
             if item(ui, "Open Folder in New Window…", "", true) {
-                self.open_quick(quick::QuickKind::Browse { files: false, window: true });
+                self.ask_open(false, true);
             }
             if item(ui, "Open File…", "", true) {
-                self.open_quick(quick::QuickKind::Browse { files: true, window: false });
+                self.ask_open(true, false);
             }
             ui.menu_button("Open Recent", |ui| {
                 menu_style(ui);
@@ -129,6 +129,9 @@ impl EditApp {
             ui.separator();
             if item(ui, "Save", "Ctrl+S", has_tab) {
                 self.save(self.active);
+            }
+            if item(ui, "Save As…", "", has_tab) {
+                self.save_as(self.active);
             }
             if item(ui, "Save All", "Shift+Ctrl+S", has_tab) {
                 self.save_all();
@@ -983,8 +986,8 @@ impl EditApp {
         }
         match go {
             Some(Go::Files) => self.open_quick(quick::QuickKind::Files),
-            Some(Go::Folder) => self.open_quick(quick::QuickKind::Browse { files: false, window: false }),
-            Some(Go::File) => self.open_quick(quick::QuickKind::Browse { files: true, window: false }),
+            Some(Go::Folder) => self.ask_open(false, false),
+            Some(Go::File) => self.ask_open(true, false),
             Some(Go::New) => self.new_tab(),
             Some(Go::Commands) => self.open_quick(quick::QuickKind::Commands),
             Some(Go::Prefs) => self.prefs_open = true,
@@ -1082,17 +1085,6 @@ impl EditApp {
                         Some(_) => {}
                         None if esc => {}
                         None => next = Some(Prompt::Quit),
-                    }
-                }
-                Prompt::SaveAs { tab, mut path } => {
-                    title(ui, "Save As", "Type where to save it. Missing folders are created.");
-                    let enter = field(ui, &mut path, "~/file.txt");
-                    match buttons(ui, &["Save", "Cancel"]) {
-                        Some(0) => act = Some(save_as(tab, path.clone())),
-                        Some(_) => {}
-                        None if esc => {}
-                        None if enter => act = Some(save_as(tab, path.clone())),
-                        None => next = Some(Prompt::SaveAs { tab, path }),
                     }
                 }
                 Prompt::ReplaceInFiles { matches, files } => {
@@ -1239,28 +1231,6 @@ type Act = Box<dyn FnOnce(&mut EditApp)>;
 
 /// Set when the window should close (read each frame by `main`'s close check).
 pub(crate) static QUIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn save_as(tab: usize, path: String) -> Act {
-    Box::new(move |a: &mut EditApp| {
-        let p = path.trim();
-        let p = match p.strip_prefix("~/") {
-            Some(rest) => rivet_xdg::places::home().join(rest),
-            None => PathBuf::from(p),
-        };
-        if p.as_os_str().is_empty() {
-            return;
-        }
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        if let Some(t) = a.tabs.get_mut(tab) {
-            t.path = Some(p.clone());
-        }
-        if a.save(tab) {
-            a.rescan();
-        }
-    })
-}
 
 fn new_file(folder: String, name: String) -> Act {
     Box::new(move |a: &mut EditApp| {

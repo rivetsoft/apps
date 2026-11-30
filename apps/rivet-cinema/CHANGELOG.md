@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The file picker works**: Open File and Add Subtitles show videos, music and subtitle files
+  in the desktop's own file picker, which didn't open before. With no file picker on the
+  desktop, Cinema shows one of its own.
 - **Modern or Retro**: Cinema follows the desktop's style, chosen in Rivet Shell's settings, and
   Preferences → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.

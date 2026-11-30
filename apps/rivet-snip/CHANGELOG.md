@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The file picker works**: Open and Save As open the desktop's own file picker, which
+  didn't open before. With no file picker on the desktop, Snip shows one of its own.
 - **Modern or Retro**: Snip follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's

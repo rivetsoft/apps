@@ -1,7 +1,8 @@
-//! The desktop's file picker, through the desktop portal (xdg-desktop-portal's FileChooser):
-//! whichever picker the desktop uses opens (Rivet Files' when it's set as the picker, else
-//! GTK's, KDE's…). Blocking: call it from a thread. Behind the `portal` feature, so only
-//! the apps that ask for it build the D-Bus code.
+//! The desktop's file picker and other desktop dialogs, through the desktop portal
+//! (xdg-desktop-portal): whichever picker the desktop uses opens (Rivet Files' when it's set as
+//! the picker, else GTK's, KDE's…). Blocking: call it from a thread. Behind the `portal` feature,
+//! so only the apps that ask for it build the D-Bus code. The apps reach the picker through
+//! `rivet_look::chooser`, which runs it on a thread and falls back to a built-in one.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,107 +13,210 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 const DEST: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 
-/// What to choose.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pick {
-    Folder,
-    Picture,
-    /// A picture or a drawing (SVG) for an icon.
-    Icon,
-    /// An archive: a zip, a tar of any kind, a 7z and the like.
-    Archive,
-    /// Something to read: a PDF, a comic or a picture.
-    Document,
-    /// A video or audio file, or a playlist.
-    Media,
-    /// A subtitle file.
-    Subtitles,
+/// A kind of file the picker can show, by name endings and MIME types ("Pictures").
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Filter {
+    pub name: String,
+    /// Name patterns ("*.png"), matched as the picker matches them.
+    pub globs: Vec<String>,
+    /// MIME types, maybe with a wildcard ("image/*").
+    pub mimes: Vec<String>,
 }
 
-/// Asks the picker; `Ok(None)` when it was cancelled.
-pub fn choose(kind: Pick, title: &str, start: Option<&Path>) -> Result<Option<PathBuf>, String> {
-    let conn = Connection::session().map_err(|e| format!("no session bus ({e})"))?;
-    // The request's object path is known before asking, so its answer can't be missed.
-    let sender = conn.unique_name().map(|n| n.trim_start_matches(':').replace('.', "_")).ok_or("no bus name")?;
-    let token = format!("rivet_{}_{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0));
-    let handle = format!("{PATH}/request/{sender}/{token}");
-    let request = Proxy::new(&conn, DEST, handle.as_str(), "org.freedesktop.portal.Request").map_err(|e| e.to_string())?;
-    let mut answers = request.receive_signal("Response").map_err(|e| e.to_string())?;
+impl Filter {
+    pub fn new(name: &str) -> Self {
+        Filter { name: name.to_string(), ..Default::default() }
+    }
 
-    let mut opts: HashMap<&str, Value> = HashMap::new();
-    opts.insert("handle_token", Value::from(token.as_str()));
-    opts.insert("modal", Value::from(true));
-    if kind == Pick::Folder {
-        opts.insert("directory", Value::from(true));
-    } else if kind == Pick::Archive {
-        const ENDS: [&str; 22] = ["zip", "jar", "7z", "rar", "tar", "tar.gz", "tgz", "tar.xz", "txz", "tar.bz2", "tbz2", "tar.zst", "tzst", "gz", "xz", "bz2", "zst", "iso", "cab", "deb", "rpm", "lz"];
-        let pats: Vec<(u32, String)> = ENDS.iter().flat_map(|e| [(0u32, format!("*.{e}")), (0u32, format!("*.{}", e.to_uppercase()))]).collect();
-        opts.insert("filters", Value::from(vec![Value::from(("Archives".to_string(), pats)), Value::from(("All files".to_string(), vec![(0u32, "*".to_string())]))]));
-    } else if kind == Pick::Document {
-        let ends = |list: &[&str]| -> Vec<(u32, String)> { list.iter().flat_map(|e| [(0u32, format!("*.{e}")), (0u32, format!("*.{}", e.to_uppercase()))]).collect() };
-        let mut all = ends(&["pdf", "cbz", "cbr", "cb7"]);
-        all.push((1, "application/pdf".to_string()));
-        opts.insert(
-            "filters",
-            Value::from(vec![
-                Value::from(("Documents and comics".to_string(), all)),
-                Value::from(("Pictures".to_string(), ends(&["png", "jpg", "jpeg", "webp", "gif", "bmp"]))),
-                Value::from(("All files".to_string(), vec![(0u32, "*".to_string())])),
-            ]),
-        );
-    } else if kind == Pick::Media {
-        let pats: Vec<(u32, String)> = ["video/*", "audio/*", "application/vnd.apple.mpegurl"].iter().map(|m| (1u32, m.to_string())).collect();
-        opts.insert("filters", Value::from(vec![Value::from(("Videos and music".to_string(), pats)), Value::from(("All files".to_string(), vec![(0u32, "*".to_string())]))]));
-    } else if kind == Pick::Subtitles {
-        const ENDS: [&str; 6] = ["srt", "ass", "ssa", "vtt", "sub", "sup"];
-        let pats: Vec<(u32, String)> = ENDS.iter().flat_map(|e| [(0u32, format!("*.{e}")), (0u32, format!("*.{}", e.to_uppercase()))]).collect();
-        opts.insert("filters", Value::from(vec![Value::from(("Subtitles".to_string(), pats)), Value::from(("All files".to_string(), vec![(0u32, "*".to_string())]))]));
-    } else {
-        let mut pats: Vec<(u32, String)> = ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.JPG", "*.JPEG", "*.PNG", "*.WEBP"].iter().map(|g| (0u32, g.to_string())).collect();
-        pats.extend(["image/jpeg", "image/png", "image/webp"].iter().map(|m| (1u32, m.to_string())));
-        if kind == Pick::Icon {
-            pats.extend([(0u32, "*.svg".to_string()), (0, "*.SVG".to_string()), (1, "image/svg+xml".to_string())]);
+    /// Files ending in these (without the dot), in lower and upper case, since some pickers
+    /// match case.
+    pub fn exts(mut self, exts: &[&str]) -> Self {
+        for e in exts {
+            for g in [format!("*.{}", e.to_lowercase()), format!("*.{}", e.to_uppercase())] {
+                if !self.globs.contains(&g) {
+                    self.globs.push(g);
+                }
+            }
         }
-        opts.insert("filters", Value::from(vec![Value::from(("Pictures".to_string(), pats))]));
+        self
     }
-    if let Some(d) = start.filter(|d| d.is_dir()) {
-        let mut bytes = d.as_os_str().as_encoded_bytes().to_vec();
-        bytes.push(0);
-        opts.insert("current_folder", Value::from(bytes));
+
+    pub fn mimes(mut self, mimes: &[&str]) -> Self {
+        self.mimes.extend(mimes.iter().map(|m| m.to_string()));
+        self
     }
-    let chooser = Proxy::new(&conn, DEST, PATH, "org.freedesktop.portal.FileChooser").map_err(|e| e.to_string())?;
-    let _: OwnedObjectPath = chooser.call("OpenFile", &("", title, opts)).map_err(|e| format!("the desktop has no file picker (xdg-desktop-portal): {e}"))?;
-    let msg = answers.next().ok_or("the file picker gave no answer")?;
-    let (code, results): (u32, HashMap<String, OwnedValue>) = msg.body().deserialize().map_err(|e| e.to_string())?;
-    if code != 0 {
-        return Ok(None);
+
+    /// Every file.
+    pub fn all() -> Self {
+        Filter { name: "All files".into(), globs: vec!["*".into()], mimes: Vec::new() }
     }
-    let uris: Vec<String> = results.get("uris").and_then(|v| v.try_clone().ok()).and_then(|v| Vec::<String>::try_from(v).ok()).unwrap_or_default();
-    Ok(uris.first().and_then(|u| u.strip_prefix("file://")).map(|p| PathBuf::from(crate::places::percent_decode(p))))
+
+    pub fn pictures() -> Self {
+        Filter::new("Pictures").exts(&["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "avif", "heic", "heif", "jxl", "svg"]).mimes(&["image/*"])
+    }
+
+    /// An archive: a zip, a tar of any kind, a 7z and the like.
+    pub fn archives() -> Self {
+        Filter::new("Archives").exts(&["zip", "jar", "7z", "rar", "tar", "tar.gz", "tgz", "tar.xz", "txz", "tar.bz2", "tbz2", "tar.zst", "tzst", "gz", "xz", "bz2", "zst", "iso", "cab", "deb", "rpm", "lz"])
+    }
+
+    /// Something to read: a PDF or a comic.
+    pub fn documents() -> Self {
+        Filter::new("Documents and comics").exts(&["pdf", "cbz", "cbr", "cb7"]).mimes(&["application/pdf"])
+    }
+
+    /// A video or audio file, or a playlist.
+    pub fn media() -> Self {
+        Filter::new("Videos and music").exts(&["mp4", "mkv", "webm", "mov", "avi", "m4v", "ogv", "mpg", "mpeg", "ts", "wmv", "flv", "mp3", "flac", "ogg", "opus", "m4a", "aac", "wav", "wma", "m3u", "m3u8", "pls"]).mimes(&["video/*", "audio/*", "application/vnd.apple.mpegurl"])
+    }
+
+    pub fn subtitles() -> Self {
+        Filter::new("Subtitles").exts(&["srt", "ass", "ssa", "vtt", "sub", "sup"])
+    }
+
+    /// Calendar files (iCalendar).
+    pub fn calendars() -> Self {
+        Filter::new("Calendars").exts(&["ics", "ical", "ifb"]).mimes(&["text/calendar"])
+    }
+
+    /// Whether a file of this name is one of these, by its name patterns. A filter with none
+    /// (only MIME types) lets every file through, since the type isn't known from here.
+    pub fn matches(&self, name: &str) -> bool {
+        if self.globs.is_empty() {
+            return true;
+        }
+        let lower = name.to_lowercase();
+        self.globs.iter().any(|g| crate::mime::glob_match(&g.to_lowercase(), &lower))
+    }
+
+    /// The portal's form: a name and its patterns, `(sa(us))`, 0 for a pattern and 1 for a type.
+    fn portal(&self) -> (String, Vec<(u32, String)>) {
+        let mut pats: Vec<(u32, String)> = self.globs.iter().map(|g| (0u32, g.clone())).collect();
+        pats.extend(self.mimes.iter().map(|m| (1u32, m.clone())));
+        (self.name.clone(), pats)
+    }
 }
 
-/// Asks the picker for any number of files of any kind; empty when it was cancelled.
-pub fn choose_files(title: &str, start: Option<&Path>) -> Result<Vec<PathBuf>, String> {
+/// What the picker is asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// One file to open.
+    Open,
+    /// Any number of files to open.
+    OpenMany,
+    /// A folder.
+    Folder,
+    /// Where to save, suggesting this name.
+    Save(String),
+}
+
+/// One question for the picker.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ask {
+    pub mode: Mode,
+    /// The picker's title, in Title Case ("Open a Picture").
+    pub title: String,
+    /// The kinds of file to show, the first chosen at the start. Empty: every file.
+    pub filters: Vec<Filter>,
+    /// The folder to start in.
+    pub folder: Option<PathBuf>,
+}
+
+impl Ask {
+    pub fn open(title: &str) -> Self {
+        Ask { mode: Mode::Open, title: title.to_string(), filters: Vec::new(), folder: None }
+    }
+
+    pub fn open_many(title: &str) -> Self {
+        Ask { mode: Mode::OpenMany, ..Ask::open(title) }
+    }
+
+    pub fn folder(title: &str) -> Self {
+        Ask { mode: Mode::Folder, ..Ask::open(title) }
+    }
+
+    pub fn save(title: &str, name: &str) -> Self {
+        Ask { mode: Mode::Save(name.to_string()), ..Ask::open(title) }
+    }
+
+    pub fn filter(mut self, f: Filter) -> Self {
+        self.filters.push(f);
+        self
+    }
+
+    /// Start in this folder, when it is one.
+    pub fn in_folder(mut self, dir: Option<&Path>) -> Self {
+        self.folder = dir.filter(|d| d.is_dir()).map(Path::to_path_buf);
+        self
+    }
+
+    /// The options the portal is sent, besides the request's token.
+    fn options(&self) -> HashMap<&'static str, Value<'static>> {
+        let mut opts: HashMap<&str, Value> = HashMap::new();
+        opts.insert("modal", Value::from(true));
+        match &self.mode {
+            Mode::Open | Mode::Save(_) => {}
+            Mode::OpenMany => {
+                opts.insert("multiple", Value::from(true));
+            }
+            Mode::Folder => {
+                opts.insert("directory", Value::from(true));
+            }
+        }
+        if let Mode::Save(name) = &self.mode {
+            opts.insert("current_name", Value::from(name.replace('/', "_")));
+        }
+        if !self.filters.is_empty() && self.mode != Mode::Folder {
+            // A typed list, `a(sa(us))`: the portal turns down a list of variants (`av`).
+            opts.insert("filters", Value::from(self.filters.iter().map(Filter::portal).collect::<Vec<_>>()));
+            opts.insert("current_filter", Value::from(self.filters[0].portal()));
+        }
+        if let Some(d) = &self.folder {
+            let mut bytes = d.as_os_str().as_encoded_bytes().to_vec();
+            bytes.push(0);
+            opts.insert("current_folder", Value::from(bytes));
+        }
+        opts
+    }
+}
+
+/// Ask the desktop's picker. `parent` is the window it belongs to in the portal's form
+/// ("wayland:HANDLE", "x11:XID", or empty), so it opens over that window. Empty when it was
+/// cancelled; an error when there is no picker to ask or it failed, so the caller can offer
+/// another way.
+pub fn ask(a: &Ask, parent: &str) -> Result<Vec<PathBuf>, String> {
     let conn = Connection::session().map_err(|e| format!("no session bus ({e})"))?;
     let (token, mut answers) = request(&conn)?;
-    let mut opts: HashMap<&str, Value> = HashMap::new();
-    opts.insert("handle_token", Value::from(token.as_str()));
-    opts.insert("modal", Value::from(true));
-    opts.insert("multiple", Value::from(true));
-    if let Some(d) = start.filter(|d| d.is_dir()) {
-        let mut bytes = d.as_os_str().as_encoded_bytes().to_vec();
-        bytes.push(0);
-        opts.insert("current_folder", Value::from(bytes));
-    }
+    let mut opts = a.options();
+    opts.insert("handle_token", Value::from(token));
+    let method = if matches!(a.mode, Mode::Save(_)) { "SaveFile" } else { "OpenFile" };
     let chooser = Proxy::new(&conn, DEST, PATH, "org.freedesktop.portal.FileChooser").map_err(|e| e.to_string())?;
-    let _: OwnedObjectPath = chooser.call("OpenFile", &("", title, opts)).map_err(|e| format!("the desktop has no file picker (xdg-desktop-portal): {e}"))?;
+    let _: OwnedObjectPath = chooser.call(method, &(parent, a.title.as_str(), opts)).map_err(|e| format!("the desktop has no file picker (xdg-desktop-portal): {e}"))?;
     let msg = answers.next().ok_or("the file picker gave no answer")?;
     let (code, results): (u32, HashMap<String, OwnedValue>) = msg.body().deserialize().map_err(|e| e.to_string())?;
-    if code != 0 {
-        return Ok(Vec::new());
+    answer(code, &results)
+}
+
+/// What a picker's answer means: 0 chosen, 1 cancelled, anything else failed.
+fn answer(code: u32, results: &HashMap<String, OwnedValue>) -> Result<Vec<PathBuf>, String> {
+    match code {
+        0 => Ok(paths_of(results)),
+        1 => Ok(Vec::new()),
+        _ => Err("the file picker stopped without an answer".into()),
     }
+}
+
+/// The local files in an answer's `uris`.
+fn paths_of(results: &HashMap<String, OwnedValue>) -> Vec<PathBuf> {
     let uris: Vec<String> = results.get("uris").and_then(|v| v.try_clone().ok()).and_then(|v| Vec::<String>::try_from(v).ok()).unwrap_or_default();
-    Ok(uris.iter().filter_map(|u| u.strip_prefix("file://")).map(|p| PathBuf::from(crate::places::percent_decode(p))).collect())
+    uris.iter().filter_map(|u| file_path(u)).collect()
+}
+
+/// The path of a `file://` address, with `%20`-style escapes undone.
+fn file_path(uri: &str) -> Option<PathBuf> {
+    let rest = uri.strip_prefix("file://")?;
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    rest.starts_with('/').then(|| PathBuf::from(crate::places::percent_decode(rest)))
 }
 
 /// The object a portal request answers on, known before asking so its answer can't be missed.
@@ -140,27 +244,7 @@ fn answered(answers: &mut zbus::blocking::proxy::SignalIterator<'static>, key: &
         },
         None => None,
     };
-    Ok(uri.as_deref().and_then(|u| u.strip_prefix("file://")).map(|p| PathBuf::from(crate::places::percent_decode(p))))
-}
-
-/// Asks the picker where to save a picture, suggesting `name` in `start`; `Ok(None)` when it
-/// was cancelled. The picker has already asked about writing over a file that is there.
-pub fn save_picture(title: &str, name: &str, start: Option<&Path>) -> Result<Option<PathBuf>, String> {
-    let conn = Connection::session().map_err(|e| format!("no session bus ({e})"))?;
-    let (token, mut answers) = request(&conn)?;
-    let mut opts: HashMap<&str, Value> = HashMap::new();
-    opts.insert("handle_token", Value::from(token.as_str()));
-    opts.insert("modal", Value::from(true));
-    opts.insert("current_name", Value::from(name));
-    opts.insert("filters", Value::from(vec![Value::from(("PNG pictures".to_string(), vec![(0u32, "*.png".to_string()), (1u32, "image/png".to_string())]))]));
-    if let Some(d) = start.filter(|d| d.is_dir()) {
-        let mut bytes = d.as_os_str().as_encoded_bytes().to_vec();
-        bytes.push(0);
-        opts.insert("current_folder", Value::from(bytes));
-    }
-    let chooser = Proxy::new(&conn, DEST, PATH, "org.freedesktop.portal.FileChooser").map_err(|e| e.to_string())?;
-    let _: OwnedObjectPath = chooser.call("SaveFile", &("", title, opts)).map_err(|e| format!("the desktop has no file picker (xdg-desktop-portal): {e}"))?;
-    answered(&mut answers, "uris")
+    Ok(uri.as_deref().and_then(file_path))
 }
 
 /// Asks the desktop for a picture of the screen (xdg-desktop-portal's Screenshot), for
@@ -263,4 +347,66 @@ pub fn inhibit_idle(reason: &str) -> Result<IdleInhibit, String> {
     let inhibit = Proxy::new(&conn, DEST, PATH, "org.freedesktop.portal.Inhibit").map_err(|e| e.to_string())?;
     let handle: OwnedObjectPath = inhibit.call("Inhibit", &("", IDLE, opts)).map_err(|e| format!("the desktop can't keep the screen awake for an app (xdg-desktop-portal): {e}"))?;
     Ok(IdleInhibit { conn, handle })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn endings_in_both_cases_once() {
+        let f = Filter::new("Pictures").exts(&["png", "PNG", "tar.gz"]);
+        assert_eq!(f.globs, vec!["*.png", "*.PNG", "*.tar.gz", "*.TAR.GZ"]);
+    }
+
+    #[test]
+    fn filter_in_the_portals_form() {
+        let f = Filter::new("Calendars").exts(&["ics"]).mimes(&["text/calendar"]);
+        let (name, pats) = f.portal();
+        assert_eq!(name, "Calendars");
+        assert_eq!(pats, vec![(0, "*.ics".into()), (0, "*.ICS".into()), (1, "text/calendar".into())]);
+    }
+
+    #[test]
+    fn matching_names() {
+        let f = Filter::archives();
+        assert!(f.matches("backup.TAR.GZ"));
+        assert!(f.matches("a.zip"));
+        assert!(!f.matches("notes.txt"));
+        assert!(Filter::all().matches("anything"));
+        assert!(Filter::new("Videos").mimes(&["video/*"]).matches("clip.mkv"));
+        assert!(Filter::pictures().matches("Cat.GIF"));
+    }
+
+    #[test]
+    fn options_for_each_mode() {
+        let dir = std::env::temp_dir();
+        let open = Ask::open_many("Add Files").filter(Filter::pictures()).filter(Filter::all()).in_folder(Some(&dir)).options();
+        assert_eq!(open.get("multiple"), Some(&Value::from(true)));
+        assert_eq!(open.get("filters").map(|v| v.value_signature().to_string()).as_deref(), Some("a(sa(us))"));
+        assert_eq!(open.get("current_filter").map(|v| v.value_signature().to_string()).as_deref(), Some("(sa(us))"));
+        let mut folder = dir.as_os_str().as_encoded_bytes().to_vec();
+        folder.push(0);
+        assert_eq!(open.get("current_folder"), Some(&Value::from(folder)));
+
+        let pick = Ask::folder("Extract Into").filter(Filter::all()).options();
+        assert_eq!(pick.get("directory"), Some(&Value::from(true)));
+        assert!(!pick.contains_key("filters"));
+        assert!(!pick.contains_key("multiple"));
+
+        let save = Ask::save("Save a Copy", "a/b.png").in_folder(Some(Path::new("/no/such/folder"))).options();
+        assert_eq!(save.get("current_name"), Some(&Value::from("a_b.png")));
+        assert!(!save.contains_key("current_folder"));
+    }
+
+    #[test]
+    fn reading_answers() {
+        let uris = vec!["file:///home/me/My%20Pictures/cat.png".to_string(), "file://localhost/tmp/x".to_string(), "https://example.com/y".to_string()];
+        let mut results = HashMap::new();
+        results.insert("uris".to_string(), OwnedValue::try_from(Value::from(uris)).unwrap());
+        assert_eq!(answer(0, &results), Ok(vec![PathBuf::from("/home/me/My Pictures/cat.png"), PathBuf::from("/tmp/x")]));
+        assert_eq!(answer(1, &HashMap::new()), Ok(Vec::new()));
+        assert!(answer(2, &HashMap::new()).is_err());
+        assert_eq!(answer(0, &HashMap::new()), Ok(Vec::new()));
+    }
 }

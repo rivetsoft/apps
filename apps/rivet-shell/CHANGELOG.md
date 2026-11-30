@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Settings' file pickers work**: choosing a wallpaper, your picture or a launcher icon opens
+  the desktop's own file picker, which didn't open for pictures before. With no file picker on
+  the desktop, Settings shows one of its own.
 - **Default Apps**: a new page under System in Settings picks the app for each task: web
   browser, email, files, terminal, text editor, music, video, pictures, documents, archives and
   calendar. Each list shows the installed apps that can do it, and the choice holds for every app

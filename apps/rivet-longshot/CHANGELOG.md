@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The file picker works**: Open shows every kind of picture Long Shot reads (GIF, TIFF, BMP,
+  AVIF, HEIC, camera raw and more) in the desktop's own file picker, which didn't open before.
+  New: **Open Folder…** (Ctrl+Shift+O) and **Save a Copy…** (Ctrl+Shift+S). With no file picker
+  on the desktop, Long Shot shows one of its own.
 - **Modern or Retro**: Long Shot follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's

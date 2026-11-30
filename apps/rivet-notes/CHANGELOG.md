@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Open Folder as Vault** shows Rivet's own folder picker when the desktop has none, in place
+  of a field to type the folder in.
 - **Modern or Retro**: Notes follows the desktop's style, chosen in Rivet Shell's settings, and
   Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.

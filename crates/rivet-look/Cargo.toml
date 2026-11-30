@@ -14,3 +14,12 @@ eframe = { version = "0.37.0", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] }
 resvg = { version = "0.50.0", default-features = false }
 skrifa = "0.44.0"
+# The file picker: the window it opens over (chooser.rs).
+raw-window-handle = "0.6"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+
+[dev-dependencies]
+# The tests build alone (eframe needs a windowing backend to compile).
+eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "wayland", "x11"] }
