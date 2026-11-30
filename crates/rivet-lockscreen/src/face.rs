@@ -14,7 +14,7 @@ use crate::look::Layout;
 use rivet_look::ink::{self, Sticker};
 
 /// The login screen's hint while there's more than one account and nothing is typed.
-pub const ANOTHER: &str = "Press Tab to sign in as someone else";
+pub const ANOTHER: &str = "Press Up or Down to sign in as someone else";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LockAct {
@@ -350,6 +350,24 @@ fn who(kit: &Kit, v: &View, r: Rect, radius: f32) {
     }
 }
 
+/// The password field's id: it has the keyboard whenever none of the buttons does.
+pub fn password_id() -> egui::Id {
+    egui::Id::unique("lock-password")
+}
+
+/// The password field in the screen reader's tree. It has the keyboard whenever no button does,
+/// so a screen reader starts there and comes back to it after Escape.
+pub(crate) fn password_node(ui: &mut egui::Ui, field: Rect) {
+    let r = ui.interact(field, password_id(), Sense::focusable_noninteractive()).role(Role::PasswordInput, "Password");
+    // Tab moves to the next button. When the field is the last control (the Sidebar layout),
+    // that leaves nothing focused until the next frame, and asking for focus here would take
+    // the keyboard straight back.
+    let tabbing = ui.input(|i| i.key_pressed(egui::Key::Tab));
+    if !tabbing && ui.memory(|m| m.focused().is_none()) {
+        r.request_focus();
+    }
+}
+
 /// The password field: dots for what's typed, a shake and a red edge for a wrong password,
 /// three dots taking turns while it's checked.
 fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, acts: &mut Vec<LockAct>) {
@@ -367,7 +385,7 @@ fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, acts: &mut Vec<
         let bar = Rect::from_min_size(field.min + Vec2::new(7.0 * k, 9.0 * k), Vec2::new(4.0 * k, field.height() - 18.0 * k));
         p.rect_filled(bar, 2.0 * k, v.accent);
     }
-    ui.interact(field, egui::Id::unique("lock-password"), Sense::hover()).role(Role::PasswordInput, "Password");
+    password_node(ui, field);
     let pill = session_pill(ui, kit, v, field, false, acts);
     let c = field.center();
     if v.busy {
@@ -610,6 +628,9 @@ pub mod glyph {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::look::Layout;
+    use chrono::Local;
+    use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 
     #[test]
     fn takes_the_clocks_hours() {
@@ -621,5 +642,67 @@ mod tests {
     fn splits_the_time() {
         assert_eq!(split_time("9:41"), ("09".into(), "41".into()));
         assert_eq!(split_time("21:05"), ("21".into(), "05".into()));
+    }
+
+    /// One frame of the screen in each layout with `keys` pressed: the acts, what has the
+    /// keyboard, and the screen reader's tree.
+    fn frame(ctx: &egui::Context, layout: Layout, keys: &[egui::Key]) -> (Vec<LockAct>, Option<egui::Id>, egui::accesskit::TreeUpdate) {
+        let look = crate::look::Look { power: true, ..Default::default() };
+        let events = keys.iter().map(|k| egui::Event::Key { key: *k, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }).collect();
+        let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))), events, ..Default::default() };
+        let mut acts = Vec::new();
+        let mut out = ctx.run_ui(raw, |ui| {
+            let view = View {
+                name: "Rivet",
+                avatar: None,
+                typed: 0,
+                caps_lock: false,
+                busy: false,
+                message: None,
+                since_error: None,
+                power: true,
+                confirm: None,
+                accent: Color32::from_rgb(0x35, 0x84, 0xe4),
+                second: Color32::from_rgb(0x3e, 0xcf, 0x9a),
+                third: Color32::from_rgb(0xff, 0xf2, 0x70),
+                clock_format: &look.clock_format,
+                now: Local::now(),
+                layout,
+                radius: look.radius,
+                date: true,
+                user: true,
+                locked: true,
+                dim: 0.3,
+                note: None,
+                battery: None,
+                track: Some(Track { title: "Low Tide", artist: "Harbor Lights", playing: true }),
+                session: None,
+            };
+            acts = draw(ui, &view);
+        });
+        out.textures_delta.clear();
+        (acts, ctx.memory(|m| m.focused()), out.platform_output.accesskit_update.expect("a tree"))
+    }
+
+    #[test]
+    fn the_keyboard_and_a_screen_reader_reach_every_control() {
+        for layout in [Layout::Widgets, Layout::Sidebar, Layout::Sticker, Layout::Poster, Layout::Desk] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let (_, _, _) = frame(&ctx, layout, &[]);
+            // The password has the keyboard first, and the screen reader hears it by name.
+            let (acts, focus, tree) = frame(&ctx, layout, &[]);
+            assert!(acts.is_empty());
+            assert_eq!(focus, Some(password_id()), "{layout:?}");
+            let named = |role| tree.nodes.iter().filter(|(_, n)| n.role() == role).map(|(_, n)| n.label().unwrap_or_default().to_string()).collect::<Vec<_>>();
+            assert_eq!(named(egui::accesskit::Role::PasswordInput), ["Password"], "{layout:?}");
+            let buttons = named(egui::accesskit::Role::Button);
+            assert!(buttons.iter().any(|b| b == "Shut Down") && buttons.iter().all(|b| !b.is_empty()), "{layout:?} {buttons:?}");
+            // Tab leaves the password for a button, and Enter presses that button.
+            let (_, focus, _) = frame(&ctx, layout, &[egui::Key::Tab]);
+            assert_ne!(focus, Some(password_id()), "{layout:?}");
+            let (pressed, _, _) = frame(&ctx, layout, &[egui::Key::Enter]);
+            assert!(!pressed.is_empty(), "{layout:?}");
+        }
     }
 }

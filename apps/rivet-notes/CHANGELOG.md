@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Tick todos from the keyboard**: on the Todos page, Space ticks the task that has the keyboard,
+  and on the board Left and Right move its card to the next column.
 - In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **Open Folder as Vault** shows Rivet's own folder picker when the desktop has none, in place
   of a field to type the folder in.

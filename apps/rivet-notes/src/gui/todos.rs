@@ -297,8 +297,27 @@ fn board_view(ui: &mut egui::Ui, rows: &[&(PathBuf, String, Item)], triggers: &[
                             }
                         }
                     });
-                    let resp = ui.interact(fr.response.rect, egui::Id::unique(("card", path.to_string_lossy().into_owned(), it.line)), Sense::click_and_drag());
-                    let resp = resp.role(Role::Button, if it.title.is_empty() { "Task" } else { it.title.as_str() }).described("Opens its note");
+                    let id = egui::Id::unique(("card", path.to_string_lossy().into_owned(), it.line));
+                    // The keyboard's way to what dragging does: Left and Right move the card a
+                    // column, and Space ticks it (taken before the card sees it as a click).
+                    if ui.memory(|m| m.has_focus(id)) {
+                        let to = ui.input_mut(|i| {
+                            if i.consume_key(egui::Modifiers::NONE, Key::Space) {
+                                Some(if k == 2 { 0 } else { 2 })
+                            } else if i.consume_key(egui::Modifiers::NONE, Key::ArrowLeft) {
+                                k.checked_sub(1)
+                            } else if i.consume_key(egui::Modifiers::NONE, Key::ArrowRight) {
+                                Some(k + 1).filter(|c| *c < 3)
+                            } else {
+                                None
+                            }
+                        });
+                        if let Some(c) = to {
+                            act = Some(BoardAct::Move(path.clone(), it.clone(), [' ', '/', 'x'][c]));
+                        }
+                    }
+                    let resp = ui.interact(fr.response.rect, id, Sense::click_and_drag());
+                    let resp = resp.role(Role::Button, if it.title.is_empty() { "Task" } else { it.title.as_str() }).described("Opens its note. Left and Right move it a column, Space ticks it");
                     if resp.hovered() && dragging.is_none() {
                         ui.painter().rect_stroke(fr.response.rect, r_md(), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(0.6)), egui::StrokeKind::Inside);
                     }
@@ -944,7 +963,14 @@ impl NotesApp {
                     let (sep, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
                     ui.painter().hline(Rect::from_min_max(Pos2::new(sep.left() + 38.0, sep.top()), sep.max).x_range(), sep.center().y, Stroke::new(1.0, hair));
                 }
-                let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::click());
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::hover());
+                // Space ticks the task that has the keyboard (taken before the row sees it as a
+                // click, which opens the note).
+                let id = egui::Id::unique(("todo-row", path.to_string_lossy().into_owned(), it.line));
+                if ui.memory(|m| m.has_focus(id)) && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Space)) {
+                    toggle = Some((path.clone(), it.clone()));
+                }
+                let resp = ui.interact(rect, id, Sense::click());
                 if resp.hovered() {
                     ui.painter().rect_filled(rect, r_sm(), v.widgets.hovered.weak_bg_fill.gamma_multiply(0.45));
                 }
@@ -995,7 +1021,7 @@ impl NotesApp {
                 job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
                 let g = p.layout_job(job);
                 p.galley(Pos2::new(x, rect.bottom() - 6.0 - g.size().y), g, weak);
-                let resp = resp.role(Role::Button, if it.title.is_empty() { "Task" } else { it.title.as_str() }).described(format!("{}{note}", if it.done { "Done. " } else { "" })).on_hover_text(format!("Open {note}"));
+                let resp = resp.role(Role::Button, if it.title.is_empty() { "Task" } else { it.title.as_str() }).described(format!("{}{note}. Space ticks it", if it.done { "Done. " } else { "" })).on_hover_text(format!("Open {note}"));
                 if resp.clicked() {
                     if on_box {
                         toggle = Some((path.clone(), it.clone()));

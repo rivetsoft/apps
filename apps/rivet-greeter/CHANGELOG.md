@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A screen reader and the keyboard on the login screen**: Orca reads the password field and
+  buttons, and Tab goes through the power buttons with a ring round the one that has the
+  keyboard. Up or Down goes to the next account, so Tab is free for the buttons. Left and Right
+  still change the desktop.
 - **Pick the desktop to sign in to**: the end of the password field names the desktop, such as
   GNOME or Softcore, and a click or Left and Right changes it. The login screen remembers each
   person's choice for next time.
@@ -14,7 +18,7 @@
   rest of what you chose for Rivet Shell's lock screen, in the Modern or Retro style.
 - **Rivet Greeter, a login screen for greetd**: it is Rivet Shell's lock screen as the screen you
   sign in from, over the wallpaper and in the colors you chose last. It shows whoever changed
-  their wallpaper last, and Tab or the arrow keys go to the next account. It runs in cage, Sway
+  their wallpaper last, and Up or Down goes to the next account. It runs in cage, Sway
   or Softcore and no longer needs Rivet Shell: it was `rivet-shell greeter` before.
 - Run `sudo rivet-greeter --setup` once to make the folder it reads everyone's wallpaper and look
   from; it prints the lines for greetd's settings, and says so when they still start

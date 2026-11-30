@@ -32,6 +32,7 @@ stops one, Ctrl+D ends the shell).
 | Ctrl+Shift+N | New window |
 | Ctrl+Shift+Right / Left, Ctrl+Tab | Next / previous tab |
 | Ctrl+Shift+. / Ctrl+Shift+, | Move the tab |
+| Ctrl+Alt+Shift+. / Ctrl+Alt+Shift+, | Move the pane |
 | Ctrl+Shift+] / Ctrl+Shift+[ | Next / previous pane |
 | Ctrl+Shift+L, Ctrl+Shift+Z | Next layout, one pane at a time |
 | Ctrl+Shift+C / Ctrl+Shift+V | Copy / paste |
