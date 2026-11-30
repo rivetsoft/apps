@@ -256,6 +256,9 @@ impl EditApp {
             if item(ui, "Previous Change", "Shift+Alt+F5", has_tab) {
                 self.step_change(true);
             }
+            if item(ui, "Show Change", "", has_tab) {
+                self.show_change();
+            }
             ui.separator();
             if item(ui, "Switch Branch…", "", repo && !busy) {
                 self.open_branches();
@@ -759,7 +762,7 @@ impl EditApp {
         });
         self.last_layout = layout_out;
         if let (Some(k), Some(p)) = (change_click, open_path) {
-            self.peek = if peek_k == Some(k) { None } else { Some(super::scm::Peek { path: p, hunk: k }) };
+            self.peek = if peek_k == Some(k) { None } else { Some(super::scm::Peek { path: p, hunk: k, keys: false }) };
         } else if let Some((r, x, w)) = peek_at {
             self.peek_box(&ctx, r, x, w, &font);
         }

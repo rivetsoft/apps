@@ -126,10 +126,21 @@ pub(crate) struct TermTab {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Prompt {
     /// Close this tab (or the window) while something still runs?
-    ClosePane { tab: usize, pane: usize, what: String },
-    CloseTab { tab: usize, what: String },
-    CloseWindow { what: String },
-    Quit { what: String },
+    ClosePane {
+        tab: usize,
+        pane: usize,
+        what: String,
+    },
+    CloseTab {
+        tab: usize,
+        what: String,
+    },
+    CloseWindow {
+        what: String,
+    },
+    Quit {
+        what: String,
+    },
 }
 
 /// Searching the focused pane's screen and scrollback.
@@ -551,7 +562,8 @@ impl TermApp {
 
     pub(crate) fn close_tab(&mut self, tab: usize, force: bool) {
         let Some(t) = self.w.tabs.get(tab) else { return };
-        if !force && self.s.confirm_close
+        if !force
+            && self.s.confirm_close
             && let Some(p) = t.panes.iter().find(|p| p.session.busy())
         {
             let what = p.session.foreground().unwrap_or_else(|| "A program".into());
@@ -573,6 +585,18 @@ impl TermApp {
         let n = self.w.tabs.len() as i32;
         if n > 0 {
             self.w.active = ((self.w.active as i32 + step).rem_euclid(n)) as usize;
+            self.w.refocus = true;
+        }
+    }
+
+    /// Swap the focused pane with the next one (`step` 1) or the one before (-1): the keyboard's
+    /// way to what dragging a pane by its grip does.
+    pub(crate) fn move_pane(&mut self, step: i32) {
+        let Some(t) = self.w.tabs.get_mut(self.w.active) else { return };
+        let to = t.focus as i32 + step;
+        if (0..t.panes.len() as i32).contains(&to) {
+            t.panes.swap(t.focus, to as usize);
+            t.focus = to as usize;
             self.w.refocus = true;
         }
     }
@@ -840,6 +864,8 @@ impl TermApp {
             (c, &[Key::Tab], |a| a.go_tab(1)),
             (cs, &[Key::Period], |a| a.move_tab(1)),
             (cs, &[Key::Comma], |a| a.move_tab(-1)),
+            (cs | Modifiers::ALT, &[Key::Period], |a| a.move_pane(1)),
+            (cs | Modifiers::ALT, &[Key::Comma], |a| a.move_pane(-1)),
             (cs, &[Key::C], |a| a.copy()),
             (cs, &[Key::V], |a| a.paste()),
             (sh, &[Key::Insert], |a| a.paste()),
@@ -1218,7 +1244,8 @@ impl TermApp {
             // The grip: a small bar at the top middle, shown while the pointer is on the pane.
             if grips {
                 let g = Rect::from_center_size(r.center_top() + Vec2::new(0.0, 7.0), Vec2::new(48.0, 14.0));
-                let resp = ui.interact(g, egui::Id::unique(("rivet-term-grip", p.id)), Sense::drag());
+                // Not a Tab stop: the keyboard moves panes with Ctrl+Alt+Shift+. and , instead.
+                let resp = ui.interact(g, egui::Id::unique(("rivet-term-grip", p.id)), Sense::DRAG);
                 let dragging = resp.dragged();
                 if dragging || hover.is_some_and(|h| r.contains(h)) {
                     let strong = resp.hovered() || dragging;

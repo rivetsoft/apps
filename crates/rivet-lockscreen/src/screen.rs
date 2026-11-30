@@ -6,7 +6,11 @@
 //! - `Mode::Preview` shows the screen over the desktop on a layer without locking (Escape
 //!   leaves), to try the look and the password safely.
 //! - `Mode::Greet` is greetd's login screen: a layer over every screen where there's layer
-//!   shell, else one full-screen window (cage), with Tab going through the accounts.
+//!   shell, else one full-screen window (cage), with Up and Down going through the accounts.
+//!
+//! Typing goes to the password. Tab walks the buttons (power, the player) with a ring round the
+//! one that has the keyboard, and Return or Space presses it. Each surface is in the screen
+//! reader's tree through an adapter of its own.
 //!
 //! SIGUSR1 unlocks. The password is checked by the program's own `check` on a thread: it can
 //! take seconds (a wrong password waits on purpose).
@@ -20,6 +24,7 @@ use calloop::{EventLoop, LoopHandle};
 use calloop_wayland_source::WaylandSource;
 use eframe::egui::{self, Pos2, Rect, Vec2, ViewportId};
 use rivet_kit::soft;
+use rivet_look::access_surface::SurfAccess;
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
@@ -69,7 +74,7 @@ pub type Check = fn(&str, &str, &[String]) -> Result<(), String>;
 /// What to show, and how to check the password.
 pub struct Screen {
     pub mode: Mode,
-    /// Who can unlock or sign in: the first is shown first, and Tab goes through the rest
+    /// Who can unlock or sign in: the first is shown first, and Up and Down go through the rest
     /// (the greeter's).
     pub people: Vec<Person>,
     /// The desktops to choose from on the login screen (the greeter's): Left and Right, or a
@@ -88,6 +93,8 @@ enum LMsg {
     Auth(Result<(), String>),
     Live(Live),
     Bg { size: (u32, u32), pixels: Option<Vec<u8>> },
+    /// A screen reader asked for something.
+    Access,
 }
 
 /// What the screen shows of the computer while it's locked: the battery's charge and what's
@@ -160,6 +167,7 @@ struct LSurf {
     events: Vec<egui::Event>,
     start: Instant,
     avatar: Option<egui::TextureHandle>,
+    access: SurfAccess,
 }
 
 struct Lock {
@@ -183,6 +191,8 @@ struct Lock {
     surfs: Vec<LSurf>,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    /// The surface the keyboard is on: Tab, Return and Space for its buttons go there.
+    kb_surface: Option<wl_surface::WlSurface>,
     mods: Modifiers,
     avatar: Option<egui::ColorImage>,
     typed: String,
@@ -259,6 +269,7 @@ pub fn run(screen: Screen) -> Result<u8, String> {
         surfs: Vec::new(),
         pointer: None,
         keyboard: None,
+        kb_surface: None,
         mods: Modifiers::default(),
         avatar: None,
         typed: String::new(),
@@ -361,6 +372,12 @@ impl Lock {
             events: Vec::new(),
             start: Instant::now(),
             avatar: None,
+            access: SurfAccess::new({
+                let tx = self.tx.clone();
+                move || {
+                    let _ = tx.send(LMsg::Access);
+                }
+            }),
         });
     }
 
@@ -419,6 +436,7 @@ impl Lock {
                     self.bgs.push((size, px));
                 }
             }
+            LMsg::Access => {}
         }
         self.dirty_all();
     }
@@ -483,10 +501,33 @@ impl Lock {
         }
     }
 
+    /// The surface the keyboard is on (the first, before the compositor says).
+    fn kb_surf(&mut self) -> Option<&mut LSurf> {
+        let i = self.kb_surface.as_ref().and_then(|ws| self.surfs.iter().position(|s| s.role.wl_surface() == ws)).unwrap_or(0);
+        self.surfs.get_mut(i)
+    }
+
     fn key(&mut self, e: &KeyEvent) {
         let ctrl = self.mods.ctrl;
         let mode = self.screen.mode;
+        let shift = self.mods.shift;
+        // A button has the keyboard (Tab took it there): Return and Space press it, Escape
+        // leaves it, and typing goes back to the password.
+        let button = self.kb_surf().is_some_and(|s| s.ctx.memory(|m| m.focused().is_some_and(|id| id != face::password_id())));
+        let to_egui = |l: &mut Lock, key: egui::Key| {
+            if let Some(s) = l.kb_surf() {
+                let modifiers = egui::Modifiers { shift, ..Default::default() };
+                s.events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers });
+            }
+        };
         match e.keysym {
+            Keysym::Tab | Keysym::ISO_Left_Tab => to_egui(self, egui::Key::Tab),
+            Keysym::Return | Keysym::KP_Enter | Keysym::space if button => to_egui(self, if e.keysym == Keysym::space { egui::Key::Space } else { egui::Key::Enter }),
+            Keysym::Escape if button => {
+                if let Some(s) = self.kb_surf() {
+                    s.ctx.memory_mut(|m| m.surrender_focus(m.focused().unwrap_or(egui::Id::NULL)));
+                }
+            }
             Keysym::Return | Keysym::KP_Enter => self.submit(),
             Keysym::Escape => {
                 if mode == Mode::Preview && self.typed.is_empty() {
@@ -495,9 +536,9 @@ impl Lock {
                 wipe(&mut self.typed);
             }
             // The greeter: another account.
-            Keysym::Tab | Keysym::ISO_Left_Tab | Keysym::Down | Keysym::Up if mode == Mode::Greet && !self.busy && self.screen.people.len() > 1 => {
+            Keysym::Down | Keysym::Up if mode == Mode::Greet && !self.busy && self.screen.people.len() > 1 => {
                 let n = self.screen.people.len();
-                let back = matches!(e.keysym, Keysym::ISO_Left_Tab | Keysym::Up) || self.mods.shift;
+                let back = e.keysym == Keysym::Up;
                 self.show_person(if back { (self.who + n - 1) % n } else { (self.who + 1) % n });
             }
             // The greeter: another desktop.
@@ -513,6 +554,9 @@ impl Lock {
                     && self.typed.len() < 512
                 {
                     self.typed.push_str(t);
+                    if button && let Some(s) = self.kb_surf() {
+                        s.ctx.memory_mut(|m| m.surrender_focus(m.focused().unwrap_or(egui::Id::NULL)));
+                    }
                     if self.message.as_ref().is_some_and(|m| m.1) {
                         self.message = None;
                     }
@@ -583,6 +627,10 @@ impl Lock {
         {
             surf.avatar = Some(surf.ctx.load_texture("lock-avatar", img.clone(), egui::TextureOptions::LINEAR));
         }
+        // The ring around the control that has the keyboard. The theme's frame adds it too;
+        // this is first, so the ring is there for this frame.
+        rivet_look::a11y::setup(&surf.ctx, false);
+        surf.access.before(&surf.ctx, &mut raw);
         let out = surf.ctx.run_ui(raw, |ui| {
             surf.theme.begin(ui.ctx(), look);
             let [accent, second, third] = surf.theme.colors(look);
@@ -615,6 +663,7 @@ impl Lock {
             acts = face::draw(ui, &view);
         });
         let mut out = out;
+        surf.access.after(&mut out.platform_output, if screen.mode == Mode::Greet { "Sign in" } else { "Lock screen" });
         let mut delta = std::mem::take(&mut out.textures_delta);
         surf.tex.update(&delta);
         delta.clear();
@@ -768,7 +817,12 @@ impl SeatHandler for Lock {
 }
 
 impl KeyboardHandler for Lock {
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {}
+    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, surface: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {
+        for s in &mut self.surfs {
+            s.access.set_focused(s.role.wl_surface() == surface);
+        }
+        self.kb_surface = Some(surface.clone());
+    }
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
     fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, e: KeyEvent) {
         self.key(&e);

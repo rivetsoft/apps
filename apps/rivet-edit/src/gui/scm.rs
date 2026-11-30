@@ -26,6 +26,8 @@ const ROW_H: f32 = 26.0;
 pub(crate) struct Peek {
     pub path: PathBuf,
     pub hunk: usize,
+    /// Opened from the keyboard: its first button takes the keyboard.
+    pub keys: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -632,6 +634,23 @@ impl EditApp {
         t.gutter.update(&t.text, base.as_ref());
     }
 
+    /// Open the box on the change at the cursor, else the next one: the keyboard's way to what
+    /// clicking a mark in the gutter does.
+    pub(crate) fn show_change(&mut self) {
+        self.update_gutter();
+        let Some(t) = self.tabs.get(self.active) else { return };
+        let Some(path) = t.path.clone() else { return };
+        let hunks = &t.gutter.hunks;
+        let cur = t.line_col.0.saturating_sub(1);
+        let here = hunks.iter().position(|h| h.new.start <= cur && cur < h.new.end.max(h.new.start + 1)).or_else(|| hunks.iter().position(|h| h.new.start >= cur)).or(hunks.first().map(|_| 0));
+        let Some(k) = here else {
+            self.note = Some(("No changes in this file".into(), false));
+            return;
+        };
+        self.goto = Some(hunks[k].new.start + 1);
+        self.peek = Some(Peek { path, hunk: k, keys: true });
+    }
+
     /// Put the cursor on the next (or previous) change in the open file.
     pub(crate) fn step_change(&mut self, back: bool) {
         self.update_gutter();
@@ -770,7 +789,11 @@ impl EditApp {
                             act = Some("prev");
                         }
                         ui.add_space(6.0);
-                        if ui.add(egui::Button::new("Revert").corner_radius(r_button())).on_hover_text("Restores the staged lines. Ctrl+Z undoes this.").clicked() {
+                        let revert = ui.add(egui::Button::new("Revert").corner_radius(r_button()));
+                        if peek.keys {
+                            revert.request_focus();
+                        }
+                        if revert.on_hover_text("Restores the staged lines. Ctrl+Z undoes this.").clicked() {
                             act = Some("revert");
                         }
                         if rel.is_some() && ui.add_enabled(self.git.running.is_none(), egui::Button::new("Stage").corner_radius(r_button())).on_hover_text("Stages only this change").clicked() {
@@ -793,6 +816,9 @@ impl EditApp {
                 }
             });
         });
+        if let Some(p) = self.peek.as_mut() {
+            p.keys = false;
+        }
         let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
         // A click outside closes it (not the click that opened it, on its mark).
         let clicked_out = ctx.input(|i| i.pointer.primary_clicked()) && ctx.pointer_interact_pos().is_some_and(|p| !resp.response.rect.contains(p) && !at.expand2(Vec2::new(6.0, 2.0)).contains(p));
@@ -806,7 +832,7 @@ impl EditApp {
                 if let Some(h2) = self.tabs.get(self.active).and_then(|t| t.gutter.hunks.get(k)) {
                     self.goto = Some(h2.new.start + 1);
                 }
-                self.peek = Some(Peek { path: peek.path, hunk: k });
+                self.peek = Some(Peek { path: peek.path, hunk: k, keys: false });
             }
             Some("revert") => {
                 if let Some(t) = self.tabs.get_mut(self.active) {
