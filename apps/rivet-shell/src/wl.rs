@@ -224,6 +224,9 @@ pub struct Shell {
     clip: crate::clip::ClipLive,
     clip_gen: u64,
     apps: Vec<rivet_xdg::launch::DesktopApp>,
+    /// The program that marks pictures up, found again when the app list or the settings
+    /// change (None: none is installed, and Edit Image is left out).
+    editor: Option<rivet_xdg::edit::Editor>,
     popup: Option<Popup>,
     comp: Compositor,
     walls: Vec<WallCache>,
@@ -375,6 +378,8 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     });
     let mut event_loop: EventLoop<Shell> = EventLoop::try_new().map_err(|e| e.to_string())?;
     let handle: LoopHandle<Shell> = event_loop.handle();
+    let apps = load_apps();
+    let editor = rivet_xdg::edit::find(&apps, &settings.picture_editor);
     let mut shell = Shell {
         conn: conn.clone(),
         qh: qh.clone(),
@@ -409,7 +414,8 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         tray_gen: 0,
         clip,
         clip_gen: 0,
-        apps: load_apps(),
+        apps,
+        editor,
         popup: None,
         comp,
         walls: Vec::new(),
@@ -1082,6 +1088,7 @@ impl Shell {
                 }
             }
             Msg::Apps(apps) => {
+                self.editor = rivet_xdg::edit::find(&apps, &self.s.picture_editor);
                 let key = |l: &[rivet_xdg::launch::DesktopApp]| l.iter().map(|a| format!("{}\t{}\t{}", a.id, a.name, a.icon)).collect::<Vec<_>>();
                 if key(&apps) != key(&self.apps) {
                     self.apps = apps;
@@ -1108,8 +1115,17 @@ impl Shell {
             Msg::Note(NoteMsg::New(n)) => {
                 self.event("notification", &[("app", &n.app), ("summary", &n.summary), ("body", &n.body), ("urgency", ["low", "normal", "critical"][n.urgency.min(2) as usize])]);
                 // Do Not Disturb keeps them off the screen (all but the urgent), not out of the history.
-                let card = !self.dnd || n.urgency >= 2;
+                let mut card = !self.dnd || n.urgency >= 2;
                 let mut n = n;
+                // A screenshot: Edit Image on its card, or straight into the editor, the
+                // notification kept in the history.
+                if let (Some(editor), Some(file)) = (&self.editor, n.screenshot().filter(|f| f.is_file()).map(|f| f.to_path_buf())) {
+                    if self.s.after_shot == crate::config::AfterShot::Edit && editor.open(&file).is_ok() {
+                        card = false;
+                    } else {
+                        n.offer_edit();
+                    }
+                }
                 if !n.own_time && n.show_for.is_some() {
                     n.show_for = Some(Duration::from_secs(self.s.note_secs as u64));
                 }
@@ -1476,6 +1492,9 @@ impl Shell {
             return;
         }
         let old = std::mem::replace(&mut self.s, new);
+        if old.picture_editor != self.s.picture_editor || force {
+            self.editor = rivet_xdg::edit::find(&self.apps, &self.s.picture_editor);
+        }
         if old.panels != self.s.panels || old.ai_enabled() != self.s.ai_enabled() {
             self.set_ai();
         }
@@ -1845,6 +1864,7 @@ impl Shell {
             viz: self.viz.able().then(|| if matches!(kind, Kind::Panel | Kind::Popup) { self.viz.get() } else { Vec::new() }),
             drop: if kind == Kind::Dock { self.drag_in.as_ref().map(|d| ui::DockDrop { pos: d.pos, mimes: d.mimes.clone() }) } else { None },
             clip: if matches!(kind, Kind::Panel | Kind::Popup) { self.clip.get() } else { None },
+            can_edit: self.editor.is_some(),
         };
         let join_was = self.popup.as_ref().and_then(|p| p.join);
         let Shell { surfs, s: settings, apps, popup, comp, walls, compositor, blur_mgr, blur_cap, qh, .. } = self;
@@ -2174,6 +2194,12 @@ impl Shell {
                 self.live.refresh(false);
             }
             Act::Clip(job) => self.clip.run(job),
+            Act::ClipEdit(id) => {
+                let pic = self.clip.get().unwrap_or_default().into_iter().find(|c| c.id == id).and_then(|c| if let crate::clip::Body::Image(p) = c.body { Some(p) } else { None });
+                if let (Some(editor), Some(pic)) = (&self.editor, pic) {
+                    let _ = editor.open_bytes(pic.bytes.to_vec());
+                }
+            }
             Act::MediaSeek(secs) => {
                 sys::media_seek(secs);
                 self.live.refresh(false);
@@ -2338,6 +2364,16 @@ impl Shell {
                 } else {
                     self.notes.uncard(id);
                 }
+                self.sync_cards();
+            }
+            Act::NoteAction(id, key) if key == notes::EDIT_IMAGE => {
+                if let (Some(editor), Some(file)) = (&self.editor, self.notes.get(id).and_then(|n| n.screenshot())) {
+                    let _ = editor.open(file);
+                }
+                if let Some(s) = &self.note_server {
+                    s.closed(id, Reason::Dismissed);
+                }
+                self.notes.remove(id);
                 self.sync_cards();
             }
             Act::NoteAction(id, key) => {

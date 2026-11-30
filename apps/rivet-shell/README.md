@@ -33,6 +33,10 @@ Rivet Welcome, or download it from the [releases page](https://rivetsoft.github.
   `@clip` in the launcher or `rivet-shell msg clipboard`. Choose one to copy it again; pin,
   remove or clear them. Passwords a password manager marks as secret are left out. Kept for the
   session, or across restarts if you choose (Settings, Clipboard).
+- **Edit Image**: a screenshot's notification, and a picture in the clipboard history, open in
+  [Rivet Snip](../rivet-snip) to crop and mark up (else Satty or Swappy; `picture_editor=` in the
+  settings file names another). "After a screenshot" (Settings, Notifications) can open it there
+  straight away.
 - **On-screen display**: volume and brightness show as they change, from keys or anywhere else.
 - **Dock**: pinned apps, then open apps that aren't pinned; a dot under the ones with windows
   open (Softcore, niri, Hyprland); right-click an icon to pin, unpin or move it. It can auto-hide (back when the pointer
