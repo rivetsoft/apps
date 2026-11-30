@@ -468,14 +468,22 @@ impl IconTheme {
     /// no icon theme, so they come from the built-in set even when the theme's icons are used.
     /// Without this, a theme's icon for a later name in the list stood in for them.
     fn own_icon(&mut self, ctx: &egui::Context, names: &[&str], px: u32) -> Option<Option<egui::TextureHandle>> {
-        let key = names.iter().filter(|n| n.starts_with("rivet-")).find_map(|n| crate::builtin_icons::lookup(n)).map(|(k, _)| k).filter(|k| k.starts_with("s:"))?;
+        let name = names.iter().filter(|n| n.starts_with("rivet-")).find(|n| crate::builtin_icons::lookup(n).is_some_and(|(k, _)| k.starts_with("s:")))?;
+        Some(self.symbolic(ctx, name, px))
+    }
+
+    /// One of Rivet's own symbolic icons, by any name it answers to, in white to be tinted when
+    /// drawn, whichever icon theme is chosen: for an app's own interface, such as the symbols
+    /// beside settings pages in the Retro style.
+    pub fn symbolic(&mut self, ctx: &egui::Context, name: &str, px: u32) -> Option<egui::TextureHandle> {
+        let key = crate::builtin_icons::lookup(name).map(|(k, _)| k).filter(|k| k.starts_with("s:"))?;
         if let Some(t) = self.builtin_tex.get(&(key, px)) {
-            return Some(Some(t.clone()));
+            return Some(t.clone());
         }
         // Symbolic icons are white strokes, tinted when drawn, so the colours don't matter.
         let white = crate::builtin_icons::BuiltinColors { accent: egui::Color32::WHITE, bg: egui::Color32::BLACK, fg: egui::Color32::WHITE, dark: true };
-        let t = render_svg(crate::builtin_icons::svg(key, &white).as_bytes(), px).map(|img| ctx.load_texture(format!("builtin:{key}:{px}"), img, egui::TextureOptions::LINEAR));
-        self.builtin_tex.insert((key, px), t.clone()?);
+        let t = render_svg(crate::builtin_icons::svg(key, &white).as_bytes(), px).map(|img| ctx.load_texture(format!("builtin:{key}:{px}"), img, egui::TextureOptions::LINEAR))?;
+        self.builtin_tex.insert((key, px), t.clone());
         Some(t)
     }
 

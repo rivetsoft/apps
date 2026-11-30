@@ -11,6 +11,10 @@
   every Rivet app. Retro gives panels, the dock, the launcher, quick settings and widgets ink
   outlines and hard shadows, and puts the names of Settings' sections on tags. Running apps change
   straight away, and each app can keep a style of its own in its Preferences.
+  In Retro, All Settings and each page's title sit on halftone stickers in the wallpaper's
+  colors, the pages' symbols come from Rivet's own icon set (as in Rivet Files and in quick
+  settings), buttons have 4 px corners, and the chosen page, selected rows and popups are solid
+  colors with ink outlines and hard shadows instead of see-through.
 - **Clearer names in Settings**: the colors can come from An Accent (was Style and Accent),
   the light and dark row is called Light or dark, a panel's
   Floating or Edge to Edge row is Shape, the workspaces item's look is Indicator and the power
