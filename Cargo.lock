@@ -3361,6 +3361,7 @@ dependencies = [
  "rivet-look",
  "rivet-mailbox",
  "rivet-xdg",
+ "serde_json",
 ]
 
 [[package]]

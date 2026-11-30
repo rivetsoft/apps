@@ -1,7 +1,11 @@
 //! Keeping the cache in step with the server: changes made here go up first, then each folder's
 //! new messages come down, flags are brought up to date and messages gone from the server are
 //! dropped. Mail waiting in the outbox is sent. `watch` waits on the inbox for new mail (IDLE).
+//!
+//! One sync of an account runs at a time, whichever program starts it (the window, `rivet-mail
+//! sync`, Rivet Shell's plugin): the others are told [`BUSY`].
 
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -22,6 +26,42 @@ pub struct Report {
 
 /// Messages fetched in one command.
 const BATCH: usize = 25;
+
+/// What `sync` and `push` give when another program is syncing the account.
+pub const BUSY: &str = "This account is being brought up to date already.";
+
+/// An account held for one sync: the file `syncing` in its cache folder, holding this process's
+/// id, removed when it's dropped. A file left by a process that's gone is taken over.
+struct Held(PathBuf);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn hold(dir: &Path) -> Option<Held> {
+    use std::io::Write;
+    let _ = std::fs::create_dir_all(dir);
+    let p = dir.join("syncing");
+    for _ in 0..2 {
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+            Ok(mut f) => {
+                let _ = write!(f, "{}", std::process::id());
+                return Some(Held(p));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                let pid = std::fs::read_to_string(&p).ok().and_then(|s| s.trim().parse::<u32>().ok());
+                if pid.is_some_and(|pid| Path::new(&format!("/proc/{pid}")).exists()) {
+                    return None;
+                }
+                let _ = std::fs::remove_file(&p);
+            }
+            Err(_) => return None,
+        }
+    }
+    None
+}
 
 /// The account's password or token; a token the server turned down is asked for again once.
 pub fn connect(acct: &Account) -> Result<(Imap, Credential), String> {
@@ -140,6 +180,8 @@ pub fn push(acct: &Account, cache: &Cache) -> Result<Vec<String>, String> {
     if cache.pending().is_empty() {
         return Ok(Vec::new());
     }
+    // A sync under way takes the changes up itself.
+    let Some(_held) = hold(&cache.dir) else { return Ok(Vec::new()) };
     let (mut imap, _) = connect(acct)?;
     let mut problems = Vec::new();
     replay(&mut imap, cache, &mut problems)?;
@@ -155,6 +197,7 @@ fn kept(role: Role, selectable: bool) -> bool {
 /// Sync an account: changes up, the folder list, every folder's new mail down, the outbox sent.
 /// `say` is told what's being done.
 pub fn sync(acct: &Account, cache: &mut Cache, first: usize, say: &dyn Fn(String)) -> Result<Report, String> {
+    let _held = hold(&cache.dir).ok_or(BUSY)?;
     say(format!("Connecting to {}…", acct.imap.host));
     let (imap, cred) = connect(acct)?;
     sync_with(acct, imap, &cred, cache, first, say)
@@ -284,4 +327,23 @@ pub fn watch_with(mut imap: Imap, stop: &AtomicBool, mut changed: impl FnMut()) 
     }
     imap.logout();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_sync_of_an_account_at_a_time() {
+        let dir = std::env::temp_dir().join(format!("rivet-mail-hold-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = hold(&dir).expect("free at first");
+        assert!(hold(&dir).is_none(), "held while the first is");
+        drop(first);
+        assert!(!dir.join("syncing").exists());
+        // Left behind by a process that's gone: taken over.
+        std::fs::write(dir.join("syncing"), "4194304999").unwrap();
+        assert!(hold(&dir).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -4,8 +4,7 @@ A mail client for Google, Microsoft and any IMAP and SMTP account. Mail is read 
 conversations and kept on this computer, so the window opens at once and reads offline.
 
 **Early alpha**, held back from release: build it from source. Not there yet: saving drafts, rich
-text in the composer, address completion, accepting invitations, PGP, and a panel item for Rivet
-Shell. [docs/mail.md](../../docs/mail.md) is the design and the plan.
+text in the composer, address completion, accepting invitations and PGP. [docs/mail.md](../../docs/mail.md) is the design and the plan.
 
 ![Rivet Mail with a conversation open](../../docs/screenshots/rivet-mail-wide.png)
 
@@ -26,6 +25,10 @@ Shell. [docs/mail.md](../../docs/mail.md) is the design and the plan.
 - **Writing.** Write, reply, reply to all and forward, with attachments, from any of your
   accounts. Email links open here once Rivet Mail is the app for them.
 - **Search** covers the mail kept on this computer.
+- **On Rivet Shell's panel.** Turn on the Mail plugin in Rivet Shell's Settings, Plugins: the
+  unread count on the panel and the newest unread messages in its menu; in the launcher, Write a
+  Message, and under `@mail` your messages by subject and sender, each opening its conversation
+  here. The plugin brings new mail down while the window is closed too.
 - **Keys.** Ctrl+N write, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+L forward, A archive,
   S star, Delete, J and K or the arrows to move, Ctrl+Enter send.
 
@@ -34,6 +37,8 @@ cargo run -p rivet-mail                     # the window
 rivet-mail mailto:sam@example.org           # write to someone
 rivet-mail account                          # the accounts
 rivet-mail sync                             # bring every account's new mail down now
+rivet-mail --search lunch                   # the window, searching
+rivet-mail --open ACCOUNT INBOX 42          # the window on one message's conversation
 rivet-mail --install-desktop-entry          # into the app launcher, and the app for email links
 ```
 
