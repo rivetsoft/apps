@@ -177,6 +177,28 @@ impl NotePlace {
     }
 }
 
+/// What the shell does with a screenshot's notification (one that names the picture's file).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum AfterShot {
+    /// Show it, with an Edit Image button.
+    #[default]
+    Notify,
+    /// Open the picture in the editor at once, and keep the notification in the history.
+    Edit,
+}
+
+impl AfterShot {
+    pub fn from(v: &str) -> AfterShot {
+        if v == "edit" { AfterShot::Edit } else { AfterShot::Notify }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            AfterShot::Notify => "notify",
+            AfterShot::Edit => "edit",
+        }
+    }
+}
+
 /// How big the launcher, the on-screen display or the notification cards are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum LaunchSize {
@@ -802,6 +824,11 @@ pub struct Settings {
     pub note_secs: u32,
     pub note_max: usize,
     pub note_look: crate::style::Style,
+    /// After a screenshot: its notification, or the picture opened in the editor.
+    pub after_shot: AfterShot,
+    /// The program that marks pictures up, the picture added to its end (empty: the first of
+    /// Rivet Snip, Satty and Swappy that is installed). Only in the file.
+    pub picture_editor: String,
     /// Clipboard history: kept at all, how many copies (pinned ones aside), and saved for the
     /// next session (off: forgotten when the shell ends).
     pub clip_on: bool,
@@ -1009,6 +1036,8 @@ impl Default for Settings {
             note_secs: 6,
             note_max: 4,
             note_look: crate::style::Style::default(),
+            after_shot: AfterShot::Notify,
+            picture_editor: String::new(),
             clip_on: true,
             clip_length: 50,
             clip_keep: false,
@@ -1326,6 +1355,8 @@ impl Settings {
                 "note_secs" => self.note_secs = v.parse::<u32>().unwrap_or(6).clamp(2, 60),
                 "note_max" => self.note_max = v.parse::<usize>().unwrap_or(4).clamp(1, 8),
                 "note_look" => self.note_look = crate::style::Style::parse(v, '=', ';'),
+                "after_screenshot" => self.after_shot = AfterShot::from(v),
+                "picture_editor" => self.picture_editor = v.to_string(),
                 "clip_on" => self.clip_on = b,
                 "clip_length" => self.clip_length = v.parse::<u32>().unwrap_or(50).clamp(*crate::clip::LENGTH.start(), *crate::clip::LENGTH.end()),
                 "clip_keep" => self.clip_keep = b,
@@ -1540,6 +1571,7 @@ impl Settings {
         ));
         t.push_str(&format!("osd_keys={}\nask_passwords={}\n", self.osd_keys, self.ask_passwords));
         t.push_str(&format!("clip_on={}\nclip_length={}\nclip_keep={}\n", self.clip_on, self.clip_length, self.clip_keep));
+        t.push_str(&format!("after_screenshot={}\npicture_editor={}\n", self.after_shot.name(), self.picture_editor));
         t.push_str(&format!(
             "osd_place={}\nosd_size={}\nosd_secs={}\nosd_color={}\nnote_place={}\nnote_width={}\nnote_secs={}\nnote_max={}\nnote_look={}\n",
             self.osd_place.name(),
@@ -1798,6 +1830,7 @@ mod tests {
         assert_eq!((s.wallpaper_on("DP-2"), s.wallpaper_on("DP-1"), s.matugen_picture()), ("/p/two.png", "/p/a b.jpg", "/p/two.png"));
         (s.power_style, s.power_confirm, s.power_hide) = (PowerStyle::Grid, false, vec!["suspend".into(), "logout".into()]);
         (s.clip_on, s.clip_length, s.clip_keep) = (false, 120, true);
+        (s.after_shot, s.picture_editor) = (AfterShot::Edit, "swappy -f".into());
         s.panels.push(PanelCfg { screen: "DP-2".into(), ..PanelCfg::new_bottom() });
         let mut t = Settings::default();
         t.parse(&s.text());

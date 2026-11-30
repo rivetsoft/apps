@@ -12,6 +12,7 @@ use rivet_look::a11y::{Access, Role};
 use rivet_look::theme::{r_sm, status};
 use rivet_look::{fonts, palette};
 
+use super::folds::TreeCmd;
 use super::*;
 use crate::find::{self, FileHits, Query};
 use crate::ops::{self, Move, Sel};
@@ -188,6 +189,25 @@ impl EditApp {
         let shift_alt = Modifiers { shift: true, alt: true, ..Default::default() };
         let cmd_alt = Modifiers { alt: true, ..Modifiers::COMMAND };
         let k = |m: Modifiers, key: Key| KeyboardShortcut::new(m, key);
+        // Folding and Expand Selection, before Ctrl+[ and Ctrl+] (which would take them too). With
+        // Shift a bracket key may come as a brace.
+        let tree = ctx.input_mut(|i| {
+            [
+                (k(shift, Key::OpenBracket), TreeCmd::Fold),
+                (k(shift, Key::OpenCurlyBracket), TreeCmd::Fold),
+                (k(shift, Key::CloseBracket), TreeCmd::Unfold),
+                (k(shift, Key::CloseCurlyBracket), TreeCmd::Unfold),
+                (k(shift_alt, Key::ArrowRight), TreeCmd::Expand),
+                (k(shift_alt, Key::ArrowLeft), TreeCmd::Shrink),
+            ]
+            .into_iter()
+            .find(|(s, _)| i.consume_shortcut(s))
+            .map(|(_, c)| c)
+        });
+        if tree.is_some() {
+            self.tree_asked = tree;
+            return;
+        }
         #[derive(PartialEq)]
         enum Op {
             Next,
@@ -605,7 +625,8 @@ impl EditApp {
         // Matches: only those on screen (they're in order).
         for &(a, b) in matches.iter().take(find::MAX_MATCHES) {
             let r = at(a);
-            if r.bottom() < clip.top() {
+            // Above the screen, or in folded lines.
+            if r.bottom() < clip.top() || r.height() < 0.5 {
                 continue;
             }
             if r.top() > clip.bottom() {

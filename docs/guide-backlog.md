@@ -414,6 +414,29 @@ From `clip.rs` and the Clipboard page (`settings_app.rs`, "Keep a history of wha
   copy in the list again (pinned ones come first); `rivet-shell msg clipboard clear` clears the
   copies that aren't pinned. In the list, the arrow keys choose, Enter copies and Delete removes.
 
+### Screenshots: Edit Image
+
+From `notes.rs`, `clip_pop.rs`, `rivet-xdg/src/edit.rs` and the Notifications page
+(`settings_app.rs`, "After a screenshot").
+
+- Rivet Shell doesn't take screenshots itself: the compositor or a screenshot tool does, and
+  sends a notification. The shell treats a notification as a screenshot's when its picture is a
+  PNG, JPEG or WebP file and its title or the file's name has the word "screenshot" in it.
+  Softcore's, grimblast's and hyprshot's notifications all do. Tools that only copy the picture
+  (niri's own screenshots) send no such notification; the picture is still in the clipboard
+  history, which has its own Edit Image.
+- Edit Image opens the picture in the first of these that is installed: Rivet Snip, Satty,
+  Swappy. `picture_editor=` in `~/.config/rivet-shell/settings` names another program, the
+  picture's file added to the end (`picture_editor=pinta`). With none installed, the button and
+  the "Open in" choice are left out.
+- What the editor saves goes where it decides. Rivet Snip makes a new file beside the screenshot
+  (`NAME marked.png`), and Copy puts the result on the clipboard. A picture from the clipboard
+  history has no file: Rivet Snip saves it in `Pictures/Screenshots`.
+- "After a screenshot: Open in Rivet Snip" opens the editor as soon as the notification comes,
+  and the notification goes straight to the history in quick settings. It needs the shell to be
+  showing notifications. Softcore's own E key in its screenshot view does the same for one
+  picture, through Softcore's `screenshot_edit` setting.
+
 ### Login screen (greetd)
 
 From `apps/rivet-greeter` (`rivet-greeter --setup`, `rivet-greeter sync`) and Rivet Shell's

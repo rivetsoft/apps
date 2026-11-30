@@ -103,7 +103,7 @@ pub fn popup(ui: &mut egui::Ui, sel: &mut Option<usize>, m: &mut Model, kit: &mu
             if chosen && (up || down) {
                 ui.scroll_to_rect(r, None);
             }
-            row(ui, r, c, chosen, accent, kit, &mut acts);
+            row(ui, r, c, chosen, accent, m.extra.can_edit, kit, &mut acts);
             ui.add_space(ROW_GAP);
         }
     });
@@ -111,8 +111,9 @@ pub fn popup(ui: &mut egui::Ui, sel: &mut Option<usize>, m: &mut Model, kit: &mu
 }
 
 /// One copy: its text (two lines of it) or its picture, when it was copied, and on hover
-/// Pin and Remove.
-fn row(ui: &mut egui::Ui, r: Rect, c: &Clip, chosen: bool, accent: Color32, kit: &mut Kit, acts: &mut Vec<Act>) {
+/// Pin and Remove, and Edit Image for a picture when there is a program to edit it in.
+#[allow(clippy::too_many_arguments)]
+fn row(ui: &mut egui::Ui, r: Rect, c: &Clip, chosen: bool, accent: Color32, can_edit: bool, kit: &mut Kit, acts: &mut Vec<Act>) {
     let v = ui.visuals().clone();
     let weak = v.weak_text_color();
     let resp = ui.interact(r, egui::Id::unique(("clip-row", c.id)), Sense::click()).role(Role::Button, c.line(80));
@@ -124,7 +125,7 @@ fn row(ui: &mut egui::Ui, r: Rect, c: &Clip, chosen: bool, accent: Color32, kit:
         p.rect_stroke(r, r_md(), Stroke::new(1.0, accent.gamma_multiply(0.7)), egui::StrokeKind::Inside);
     }
     let mut tx = r.left() + 12.0;
-    let tw_right = r.right() - 64.0;
+    let tw_right = r.right() - if can_edit && matches!(c.body, Body::Image(_)) { 92.0 } else { 64.0 };
     let meta_y = r.bottom() - 13.0;
     match &c.body {
         Body::Text(_) => {
@@ -163,6 +164,10 @@ fn row(ui: &mut egui::Ui, r: Rect, c: &Clip, chosen: bool, accent: Color32, kit:
         let xr = Rect::from_center_size(Pos2::new(r.right() - 16.0, y), Vec2::splat(24.0));
         if tool_button(ui, xr, &format!("clip-x-{}", c.id), "Remove", &|p, ctr, col| glyph::x(p, ctr, 4.0, col)) {
             acts.push(Act::Clip(Job::Remove(c.id)));
+        }
+        let er = Rect::from_center_size(Pos2::new(r.right() - 72.0, y), Vec2::splat(24.0));
+        if can_edit && matches!(c.body, Body::Image(_)) && tool_button(ui, er, &format!("clip-edit-{}", c.id), "Edit Image", &|p, ctr, col| glyph::pencil(p, ctr, col)) {
+            acts.extend([Act::ClipEdit(c.id), Act::Close]);
         }
     }
     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Put back on the clipboard").clicked() {
