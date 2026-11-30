@@ -124,12 +124,18 @@ edge build, though its number is lower.
 An app that is built and listed but not ready to go out has `HOLD=1` on its line in
 `app_select` (`utilities/lib/apps.sh`). Rivet Long Shot is held this way.
 
-- `utilities/rivet-dev release-all`, `ship all` and `live all` pass over it, and say so.
-- Naming it still works: `ship longshot`, `live longshot`, `release longshot`, or `release-all --only longshot`.
+- `utilities/rivet-dev release longshot` and `bump longshot` refuse it, saying it's held and
+  that removing `HOLD=1` from its line releases it. There's no flag around this: releasing a
+  held app takes that one-line change.
+- `release-all` (`--only` included), `ship` and `live` pass over it, and say so.
 - Rivet Welcome knows it (`held: true` in `catalog.rs`) but never offers it, even when a
   release of it turns up. Its test `every_released_app_is_known` checks that the apps held
   there are the ones with `HOLD=1`.
 - CI still builds its portable release, so it keeps building the way a release would.
+- It gets no edge build: `edge-changed` leaves it out, `rivet-dev edge longshot` refuses, and
+  the Edge builds workflow fails if one is asked for. An app that should have edge builds while
+  it's held (rivetctl) also has `EDGE_WHILE_HELD=1` on its line, and `edge_while_held: true` in
+  `catalog.rs`; Rivet Welcome and rivetctl then list it to people on the Edge channel only.
 
 To let it go out, remove `HOLD=1` from `apps.sh` and `held: true` from `catalog.rs` in the
 same pull request, with a line in Rivet Welcome's changelog.

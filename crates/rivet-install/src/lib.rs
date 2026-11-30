@@ -6,6 +6,7 @@
 //! - `channel`: Stable, Alpha and Edge, for every app and for one app on its own.
 //! - `releases`: the list from GitHub, kept in the cache folder.
 //! - `local`: what is installed here, and taking an app away.
+//! - `pin`: apps kept at the version they have, whose updates are left out.
 //! - `install`: download, check, unpack and install a release, with the lock that keeps two
 //!   programs off one app.
 //! - `state`: each app with what is installed and what its channel offers.
@@ -18,6 +19,7 @@ pub mod catalog;
 pub mod channel;
 pub mod install;
 pub mod local;
+pub mod pin;
 pub mod releases;
 pub mod session;
 pub mod state;

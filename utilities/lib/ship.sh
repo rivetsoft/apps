@@ -40,8 +40,8 @@ fi
 tagged=
 for a in $LIST; do
     app_select "$a"
-    if [ -n "$ALL" ] && [ -n "$HOLD" ]; then
-        echo "$TITLE is held back (HOLD=1 in utilities/lib/apps.sh): skipped. Name it to go ahead."
+    if [ -n "$HOLD" ]; then
+        echo "$(held_message) Skipped."
         continue
     fi
     VERSION=$(app_version)

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Keep This Version**, in an app's … menu, keeps the app at the version it has. Its card is
+  marked Kept and still says when a newer version is out, but Update All, the tray's count and
+  its notifications leave it alone until you choose Allow Updates in the same menu. A version
+  kept with `rivetctl pin` shows the same way, and removing an app lets go of it.
+- On the Edge channel, rivetctl is listed with the other apps: it's still in early alpha and has
+  no stable or alpha release, but its nightly edge builds are out.
 - **Modern or Retro**: Welcome follows the desktop's style, chosen in Rivet Shell's settings, and
   Settings → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.

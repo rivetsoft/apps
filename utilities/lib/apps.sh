@@ -13,15 +13,21 @@
 
 # Every app that is released, in the order the release commands go through them. An app with
 # HOLD=1 below is held back: `release-all`, `ship all` and `live all` pass over it and Rivet
-# Welcome doesn't offer it, while naming it (`ship longshot`) still works. See docs/releasing.md.
+# Welcome doesn't offer it, and `release` and `bump` refuse it even when it's named: releasing it
+# takes removing HOLD=1 from its line. A held app also gets no nightly edge build unless it has
+# EDGE_WHILE_HELD=1 too. See docs/releasing.md.
 ALL_APPS="files notes edit terminal ftp snip shell vice calendar color fetch longshot reader cinema greeter rivetctl welcome"
 
 app_select() {
     # STABLE=1: published as a full release, not a pre-release (Rivet Welcome badges
     # pre-releases "Alpha"). Rivet Files is always "latest"; the others never are.
     # HOLD=1: not ready to go out; commands that go through every app pass over it.
+    # EDGE_WHILE_HELD=1: held, but its nightly edge builds still go out, and Rivet Welcome offers
+    # them to people on the Edge channel (crates/rivet-install/src/catalog.rs, which a test there
+    # checks against this file).
     STABLE=
     HOLD=
+    EDGE_WHILE_HELD=
     # Libraries the release carries beside the program (pdfium: utilities/lib/pdfium.sh).
     BUNDLE=
     case "${1:-files}" in
@@ -58,7 +64,7 @@ app_select() {
         greeter | rivet-greeter)
             APP_ID=greeter TITLE="Rivet Greeter" HOLD=1 ;;
         rivetctl | ctl)
-            APP_ID=rivetctl TITLE=rivetctl HOLD=1 ;;
+            APP_ID=rivetctl TITLE=rivetctl HOLD=1 EDGE_WHILE_HELD=1 ;;
         *)
             echo "Unknown app: $1 (one of: $ALL_APPS)" >&2
             return 1 ;;
@@ -115,6 +121,25 @@ release_shot() {
 # The app's version, from its Cargo.toml.
 app_version() {
     sed -n 's/^version = "\(.*\)"/\1/p' "$APP/Cargo.toml" | head -1
+}
+
+# What's said when a held app is asked to be released.
+held_message() {
+    echo "$TITLE is held back from release (HOLD=1 on its line in utilities/lib/apps.sh). Remove HOLD=1 from that line to release it."
+}
+
+# Stop here when the selected app is held. An edge build isn't a release: edge.sh runs the
+# release scripts with RIVET_EDGE_BUILD=1, and checks EDGE_WHILE_HELD itself.
+refuse_held() {
+    if [ -n "$HOLD" ] && [ -z "${RIVET_EDGE_BUILD:-}" ]; then
+        held_message >&2
+        exit 1
+    fi
+}
+
+# Does the selected app get nightly edge builds? Not when it's held, unless EDGE_WHILE_HELD=1.
+edge_ok() {
+    [ -z "$HOLD" ] || [ -n "$EDGE_WHILE_HELD" ]
 }
 
 # Is this word an app name? (For commands that take one first.)

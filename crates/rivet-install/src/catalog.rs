@@ -40,6 +40,9 @@ pub struct Entry {
     pub icon: Option<&'static str>,
     /// Held back from release (HOLD=1 in utilities/lib/apps.sh): known here, never offered.
     pub held: bool,
+    /// Held, but its nightly edge builds go out (EDGE_WHILE_HELD=1 in utilities/lib/apps.sh):
+    /// offered to people on the Edge channel only.
+    pub edge_while_held: bool,
     /// Released from a repository of its own rather than rivetsoft/apps (`rivetsoft/softcore`).
     pub repo: Option<&'static str>,
 }
@@ -70,6 +73,7 @@ fn entry(
         },
         icon: Some(icon),
         held: false,
+        edge_while_held: false,
         repo: None,
     }
 }
@@ -234,6 +238,7 @@ pub fn known() -> Vec<Entry> {
         // The terminal's Rivet Welcome: installs and updates the apps, and serves them over MCP.
         Entry {
             held: true,
+            edge_while_held: true,
             ..entry(
                 "rivetctl",
                 "rivetctl",
@@ -435,6 +440,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
             open_args: Vec::new(),
             icon: None,
             held: false,
+            edge_while_held: false,
             repo: None,
         };
         if archive(&e, r).is_some() {
@@ -719,6 +725,21 @@ mod tests {
             .collect();
         for e in k.iter().filter(|e| e.repo.is_none()) {
             assert_eq!(e.held, held.contains(&e.id.as_str()), "{} held", e.id);
+        }
+        // And the held apps whose edge builds still go out (EDGE_WHILE_HELD=1) are those here.
+        let edge: Vec<&str> = script
+            .lines()
+            .filter(|l| l.contains("EDGE_WHILE_HELD=1") && l.contains("APP_ID="))
+            .filter_map(|l| l.split("APP_ID=").nth(1)?.split_whitespace().next())
+            .collect();
+        for e in k.iter().filter(|e| e.repo.is_none()) {
+            assert_eq!(
+                e.edge_while_held,
+                edge.contains(&e.id.as_str()),
+                "{} edge while held",
+                e.id
+            );
+            assert!(e.held || !e.edge_while_held, "{} isn't held", e.id);
         }
         assert!(with_discovered(&[]).iter().all(|e| !e.held));
     }

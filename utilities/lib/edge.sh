@@ -10,6 +10,9 @@
 #                                            dist/edge/ yet)
 #   utilities/rivet-dev edge-changed         the apps changed since their last edge build
 #
+# A held app (HOLD=1 in apps.sh) gets no edge build, and asking for one fails, unless its line
+# also has EDGE_WHILE_HELD=1.
+#
 # The version, its changelog section and a commit are made in a throwaway worktree that shares
 # target/ with this one, so the branch here is never touched; the local tag the release scripts
 # make there is deleted afterwards. The edge tag has no "-v" in it, so the Release workflow,
@@ -43,6 +46,7 @@ if [ "${1:-}" = --changed ]; then
     for a in $ALL_APPS; do
         (
             app_select "$a"
+            edge_ok || exit 0
             last=$(git rev-parse -q --verify "refs/tags/$DIST_NAME-edge^{commit}" || true)
             # shellcheck disable=SC2046
             if [ -z "$last" ] || ! git diff --quiet "$last" HEAD -- $(app_paths); then
@@ -54,6 +58,10 @@ if [ "${1:-}" = --changed ]; then
 fi
 
 app_select "${RIVET_APP:?which app: utilities/rivet-dev edge APP}"
+if ! edge_ok; then
+    echo "$TITLE is held back (HOLD=1 in utilities/lib/apps.sh), so it gets no edge build. Add EDGE_WHILE_HELD=1 to its line to give it one." >&2
+    exit 1
+fi
 ARCH=$(uname -m)
 FULL=$(git rev-parse HEAD)
 SHA=$(git rev-parse --short=7 HEAD)
@@ -92,7 +100,7 @@ if [ ! -f "$OUT/$NAME.tar.gz" ] || [ ! -f "$OUT/$APPIMAGE" ] || [ ! -f "$NOTES" 
             mv "$APP/CHANGELOG.md.new" "$APP/CHANGELOG.md"
         fi
         git commit -q -a -m "Edge build of $TITLE $EDGE"
-        RIVET_APP=$APP_ID sh ./utilities/lib/release.sh
+        RIVET_EDGE_BUILD=1 RIVET_APP=$APP_ID sh ./utilities/lib/release.sh
     )
     mkdir -p "$OUT"
     rm -f "$OUT/$DIST_NAME"-*-edge.* "$OUT/$(echo "$TITLE" | tr ' ' _)"-*-edge.* "$OUT/notes-$DIST_NAME"-*
