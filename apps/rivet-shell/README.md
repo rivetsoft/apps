@@ -77,8 +77,12 @@ Start it with your session and bind a key to the launcher:
 | Compositor | Start | Launcher key |
 | --- | --- | --- |
 | niri | `spawn-at-startup "rivet-shell"` | `Mod+Space { spawn "rivet-shell" "msg" "launcher"; }` |
-| Hyprland | `exec-once = rivet-shell` | `bind = SUPER, SPACE, exec, rivet-shell msg launcher` |
+| Hyprland 0.57 and later | In `~/.config/hypr/hyprland.lua`: `hl.on("hyprland.start", function() hl.exec_cmd("rivet-shell") end)` | `hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("rivet-shell msg launcher"))` |
+| Hyprland before 0.57 | In `hyprland.conf`: `exec-once = rivet-shell` | `bind = SUPER, SPACE, exec, rivet-shell msg launcher` |
 | Sway | `exec rivet-shell` | `bindsym $mod+space exec rivet-shell msg launcher` |
+
+Hyprland 0.57 ignores `hyprland.conf`. The line has to be in `hyprland.lua`, or the shell
+never starts. Earlier Hyprland still uses `hyprland.conf`.
 
 The lock screen can also be your login screen: [Rivet Greeter](../rivet-greeter/README.md) is
 the same screen as a greeter for greetd, over the wallpaper you chose last. Rivet Shell leaves
