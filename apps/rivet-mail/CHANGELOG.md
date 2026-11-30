@@ -19,8 +19,15 @@
 - In the Retro style, messages, the conversation list and the composer are drawn as stickers,
   with ink outlines and hard shadows, and headings sit on tags.
 - **A toolbar you can arrange.** Write a Message and Check for New Mail are icon buttons at the
-  left. Choose which buttons the toolbar has and their order in Customize Toolbar, in the menu
-  or by right-clicking the toolbar, as in Rivet Files.
+  left. Choose which buttons the toolbar has and their order in Preferences, or by right-clicking
+  the toolbar, as in Rivet Files.
 - Unread conversations have a thin border in the accent color instead of a dot, and the search
   field sits on a raised surface like Rivet Files' location bar. Add Account is in the menu.
+- **Preferences** (in the menu, or Ctrl+,) has Mail's settings on pages. On Accounts, edit an
+  account's name, signature and servers, change its password or sign in again. Choose whether
+  pictures from the internet show without asking, when a conversation is marked as read, and
+  whether messages are grouped into conversations. Pick the account new messages are written
+  from, and whether replies quote and get your signature. Turn notifications off for one
+  account, and set the style, colors, text size and a compact conversation list. The toolbar is
+  arranged on its own page.
 - Not there yet: saving drafts, rich text in the composer, accepting invitations and PGP.
