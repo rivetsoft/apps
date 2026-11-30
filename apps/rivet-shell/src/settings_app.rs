@@ -424,7 +424,7 @@ fn section(ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)) 
         // Retro: the section's name on a tag, its color and lean picked by the name so they vary
         // down the page and stay put between frames.
         let i = title.bytes().map(usize::from).sum::<usize>();
-        let color = rivet_look::style::drawn(ui.ctx()).nth(i);
+        let color = rivet_look::style::drawn(ui.ctx()).bold(i);
         rivet_look::ink::tag_heading(ui, title, 13.5, color, i);
         ui.add_space(8.0);
     } else {
@@ -734,7 +734,7 @@ impl SettingsApp {
     fn retro_header(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let (line, shade) = (rivet_look::theme::retro_line(&v), rivet_look::theme::retro_ink(&v));
-        let fill = rivet_look::style::drawn(ui.ctx()).nth(Page::in_order().iter().position(|p| *p == self.page).unwrap_or(0));
+        let fill = rivet_look::style::drawn(ui.ctx()).bold(Page::in_order().iter().position(|p| *p == self.page).unwrap_or(0));
         let on = rivet_look::ink::on(fill);
         let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 84.0), Sense::hover());
         let card = Rect::from_min_size(r.min, r.size() - Vec2::new(8.0, 8.0));

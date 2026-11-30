@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Panels and dock follow their look straight away**: changing Corners, Opacity, Outline,
+  Popups, Background, Tint, Highlight or Blur on the Appearance page, or the dock's own look,
+  redraws the panels and the dock at once. Before, they kept the old look until something else
+  redrew them. In Retro the Outline switch shows that the ink outline is always on.
+- **Clearer colors in Retro Settings**: All Settings' tiles, its banner and each page's title
+  take clear colors from the theme, so a theme with a grayish secondary or tertiary color no
+  longer makes a group of tiles look gray. The Settings title is drawn plainly, without the
+  shadow that made it look doubled.
+
 - **Settings' file pickers work**: choosing a wallpaper, your picture or a launcher icon opens
   the desktop's own file picker, which didn't open for pictures before. With no file picker on
   the desktop, Settings shows one of its own.
