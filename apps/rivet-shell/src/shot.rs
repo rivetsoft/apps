@@ -3,7 +3,7 @@
 //! with made-up status, so checks never show the person's wallpaper or machine.
 //!
 //! Hooks: RIVET_SHELL_POPUP=launcher|calendar|power|control|notifications|dock-menu|downloads|trash|auth (the password dialog), RIVET_SHELL_THEME=light|dark,
-//! RIVET_SHELL_EDGE=bottom, RIVET_SHELL_ACCENT=rrggbb, RIVET_SHELL_CARDS=1 (notification cards),
+//! RIVET_SHELL_EDGE=bottom, RIVET_SHELL_ACCENT=rrggbb, RIVET_SHELL_CARDS=1|screenshot (notification cards),
 //! RIVET_SHELL_OSD=1|caps (the volume or Caps Lock display), RIVET_SHELL_POPUP=sound, RIVET_SHELL_QUERY=text (typed into the launcher),
 //! RIVET_SHELL_WS=pills|dots|numbers (the workspaces item's style), RIVET_SHELL_LEVELS=both|icon|text
 //! (RIVET_SHELL_POWER=menu|grid|row: the power menu's style)
@@ -119,6 +119,26 @@ pub fn demo_notes() -> Vec<Note> {
         note(2, "Calendar", "x-office-calendar", "Team check-in in 10 minutes", "", 4, &[]),
         note(1, "Updates", "system-software-update", "Updates are ready", "Restart when it suits you to finish installing them.", 62, &[]),
     ]
+}
+
+/// A screenshot's notification as Softcore sends it, the picture from the source tree, with the
+/// shell's Edit Image button.
+pub fn demo_screenshot_note() -> Note {
+    let mut n = Note {
+        id: 4,
+        app: "Softcore".into(),
+        icon: concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/screenshots/shell-wide.jpg").into(),
+        desktop: String::new(),
+        summary: "Screenshot saved".into(),
+        body: "/home/me/Pictures/Screenshots/Screenshot from 2026-11-30 10-22-33.png, and on the clipboard".into(),
+        actions: Vec::new(),
+        urgency: 1,
+        show_for: Some(Duration::from_secs(6)),
+        own_time: false,
+        at: Local::now(),
+    };
+    n.offer_edit();
+    n
 }
 
 impl ShotApp {
@@ -360,10 +380,12 @@ impl ShotApp {
         let _ = std::fs::remove_dir_all(&dir);
         let query = std::env::var("RIVET_SHELL_QUERY").unwrap_or_default();
         let query_clip = query.trim_start().starts_with("@clip");
+        crate::launcher::SHOT_MENU.store(std::env::var("RIVET_SHELL_APP_MENU").is_ok(), std::sync::atomic::Ordering::Relaxed);
         // Checks: popups joined to the panel (with RIVET_SHELL_LOOK's `popups=attached`).
         let attached = s.look.attach == Some(true);
         let popup = match std::env::var("RIVET_SHELL_POPUP").as_deref() {
-            Ok("launcher") => Some(Popup { kind: PopupKind::Launcher { query, sel: 0 }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
+            // RIVET_SHELL_SEL=N selects an entry; RIVET_SHELL_APP_MENU=1 opens its menu.
+            Ok("launcher") => Some(Popup { kind: PopupKind::Launcher { query, sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()).unwrap_or(0) }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("calendar") => Some(Popup { kind: PopupKind::Calendar { month: 0, day: None }, anchor_x: 550.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("power") => Some(Popup { kind: PopupKind::Power { confirm: None }, anchor_x: 1080.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("control") => Some(Popup { kind: PopupKind::Control { drag: None }, anchor_x: 1050.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
@@ -401,7 +423,14 @@ impl ShotApp {
         let notes = demo_notes();
         let on = |k: &str| std::env::var(k).is_ok_and(|v| v == "1");
         let extra = Extra {
-            cards: if on("RIVET_SHELL_CARDS") { notes[..2].to_vec() } else { Vec::new() },
+            // RIVET_SHELL_CARDS=screenshot: a screenshot's card, with its Edit Image button.
+            cards: if on("RIVET_SHELL_CARDS") {
+                notes[..2].to_vec()
+            } else if std::env::var("RIVET_SHELL_CARDS").as_deref() == Ok("screenshot") {
+                vec![demo_screenshot_note()]
+            } else {
+                Vec::new()
+            },
             notes,
             notifying: true,
             dnd: false,
@@ -437,6 +466,7 @@ impl ShotApp {
             } else {
                 (clip_on || query_clip).then(crate::clip::sample)
             },
+            can_edit: true,
             // RIVET_SHELL_PLUGIN=1: a plugin's item on the first panel (RIVET_SHELL_POPUP=plugin: its menu).
             // RIVET_SHELL_PLUGIN_SAYS=file: the "disk" item is what that file's lines say (a real
             // plugin's output, to see how the shell shows it).

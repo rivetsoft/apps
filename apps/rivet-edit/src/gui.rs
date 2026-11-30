@@ -8,6 +8,7 @@ mod complete;
 mod context;
 mod draw;
 mod editing;
+mod folds;
 mod markdown;
 mod navigate;
 mod prefs;
@@ -64,6 +65,8 @@ pub(crate) struct Tab {
     pub hist: crate::history::History,
     /// Its changes against the staged copy, for the gutter.
     pub gutter: crate::vcs::Gutter,
+    /// Its syntax tree: where it folds, what's folded, and Expand Selection's steps.
+    pub structure: crate::structure::Structure,
 }
 
 impl Tab {
@@ -202,6 +205,10 @@ pub struct EditApp {
     pub(crate) alt_click: bool,
     /// Undo (false) or Redo (true) chosen from a menu, for the next frame.
     pub(crate) undo_asked: Option<bool>,
+    /// A folding or selection command from a key, a menu or the command list, for the editor.
+    pub(crate) tree_asked: Option<folds::TreeCmd>,
+    /// Checks: folds to make and Expand Selection steps to take once the tree is in.
+    tree_script: Option<(String, usize)>,
     /// Open the find bar next frame (from a command; true: with replace).
     pub(crate) find_pending: Option<bool>,
     /// The language servers, and the suggestion list.
@@ -324,6 +331,8 @@ impl EditApp {
             last_layout: None,
             alt_click: false,
             undo_asked: None,
+            tree_asked: None,
+            tree_script: None,
             find_pending: None,
             lsp: crate::lsp::Lsp::new(Some(_cc.egui_ctx.clone())),
             complete: None,
@@ -402,6 +411,13 @@ impl EditApp {
         if let Ok(q) = std::env::var("RIVET_EDIT_SEARCH") {
             app.side = editing::Side::Search;
             app.search.q.text = q;
+        }
+        // RIVET_EDIT_FOLD=all or a list of lines (from 1) folds those; RIVET_EDIT_EXPAND=N takes N
+        // Expand Selection steps from the cursor (after RIVET_EDIT_SELECT or RIVET_EDIT_LINE).
+        let fold = std::env::var("RIVET_EDIT_FOLD").unwrap_or_default();
+        let expand = std::env::var("RIVET_EDIT_EXPAND").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        if app.shot.is_some() && (!fold.is_empty() || expand > 0) {
+            app.tree_script = Some((fold, expand));
         }
         if let Some(n) = std::env::var("RIVET_EDIT_LINE").ok().and_then(|v| v.parse().ok()) {
             app.goto = Some(n);
@@ -646,7 +662,7 @@ impl EditApp {
         match workspace::open_text(&p) {
             Ok(text) => {
                 let indent = self.indent_for(&text);
-                let tab = Tab { path: Some(p.clone()), saved: text.clone(), text: crate::text::Text::new(text), dirty_seen: Default::default(), hist_seen: 0, disk: mtime(&p), cache: Default::default(), line_col: (1, 1), preview, sels: Vec::new(), lang: Default::default(), indent, hist: Default::default(), gutter: Default::default() };
+                let tab = Tab { path: Some(p.clone()), saved: text.clone(), text: crate::text::Text::new(text), dirty_seen: Default::default(), hist_seen: 0, disk: mtime(&p), cache: Default::default(), line_col: (1, 1), preview, sels: Vec::new(), lang: Default::default(), indent, hist: Default::default(), gutter: Default::default(), structure: Default::default() };
                 // A new preview takes the old one's place (when it wasn't changed).
                 match self.tabs.iter().position(|t| t.preview && !t.dirty()).filter(|_| preview) {
                     Some(i) => {
@@ -680,7 +696,7 @@ impl EditApp {
 
     pub(crate) fn new_tab(&mut self) {
         let indent = self.default_indent();
-        self.tabs.push(Tab { path: None, text: Default::default(), saved: String::new(), dirty_seen: Default::default(), hist_seen: 0, disk: None, cache: Default::default(), line_col: (1, 1), preview: false, sels: Vec::new(), lang: Default::default(), indent, hist: Default::default(), gutter: Default::default() });
+        self.tabs.push(Tab { path: None, text: Default::default(), saved: String::new(), dirty_seen: Default::default(), hist_seen: 0, disk: None, cache: Default::default(), line_col: (1, 1), preview: false, sels: Vec::new(), lang: Default::default(), indent, hist: Default::default(), gutter: Default::default(), structure: Default::default() });
         self.active = self.tabs.len() - 1;
     }
 

@@ -41,6 +41,8 @@ pub enum Effect {
     Reveal,
     /// Copied: put on the clipboard as well.
     Yanked(String),
+    /// zc, zo, za, zM, zR: fold, unfold, toggle, fold all, unfold all (the letter after z).
+    Fold(char),
     /// gd, gr, K: Go to Definition, Find References, what it is.
     Definition,
     References,
@@ -1175,7 +1177,10 @@ impl Vim {
                 }
             }
             ':' | '/' | '?' => self.cmdline = Some((c, String::new())),
-            'z' => fx.push(Effect::Reveal),
+            'z' => fx.push(match extra {
+                Some(c @ ('c' | 'o' | 'a' | 'M' | 'R' | 'C' | 'O' | 'A')) => Effect::Fold(c),
+                _ => Effect::Reveal,
+            }),
             'g' => fx.push(if extra == Some('d') { Effect::Definition } else { Effect::References }),
             'K' => fx.push(Effect::Hover),
             ENTER => {}

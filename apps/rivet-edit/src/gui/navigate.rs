@@ -93,8 +93,9 @@ impl EditApp {
             (
                 i.consume_key(Modifiers::SHIFT, Key::F12),
                 i.consume_key(Modifiers::NONE, Key::F12),
-                i.consume_key(Modifiers::ALT, Key::ArrowLeft),
-                i.consume_key(Modifiers::ALT, Key::ArrowRight),
+                // Not with Shift: Shift+Alt+Left and Right shrink and expand the selection.
+                !i.modifiers.shift && i.consume_key(Modifiers::ALT, Key::ArrowLeft),
+                !i.modifiers.shift && i.consume_key(Modifiers::ALT, Key::ArrowRight),
             )
         });
         let (rename, format, actions) = ctx.input_mut(|i| (i.consume_key(Modifiers::NONE, Key::F2), i.consume_key(Modifiers { shift: true, alt: true, ..Default::default() }, Key::F), i.consume_key(Modifiers::COMMAND, Key::Period)));
