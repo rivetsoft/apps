@@ -63,7 +63,7 @@ fn main() -> ExitCode {
 
 /// The login screen: sign in, and greetd starts the session when this leaves.
 fn greet() -> ExitCode {
-    let screen = Screen { mode: Mode::Greet, people: rivet_lockscreen::handoff::people(), check: greetd::sign_in, on_locked: |_| {}, app_id: "rivet-greeter", title: "Rivet Greeter" };
+    let screen = Screen { mode: Mode::Greet, people: rivet_lockscreen::handoff::people(), sessions: rivet_lockscreen::handoff::sessions(), check: greetd::sign_in, on_locked: |_| {}, app_id: "rivet-greeter", title: "Rivet Greeter" };
     match screen::run(screen) {
         Ok(code) => ExitCode::from(code),
         Err(e) => {

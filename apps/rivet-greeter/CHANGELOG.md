@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Pick the desktop to sign in to**: the end of the password field names the desktop, such as
+  GNOME or Softcore, and a click or Left and Right changes it. The login screen remembers each
+  person's choice for next time.
 - **GNOME from the login screen**: the session you sign in to is told it's a Wayland session and
   which desktop it is, as GDM does, so GNOME starts instead of failing back to the login screen.
 - **Signing in to Hyprland on Arch**: a session whose program isn't installed, such as

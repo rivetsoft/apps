@@ -39,7 +39,7 @@ pub fn run(preview: bool) -> std::process::ExitCode {
     let s = Settings::load();
     let login = crate::auth::login_name();
     let me = rivet_lockscreen::Person { name: crate::sys::user_name(), look: s.lock_look(), wallpaper: (!s.wallpaper.is_empty()).then(|| PathBuf::from(&s.wallpaper)), faces: faces(&login), session: Vec::new(), login };
-    let screen = Screen { mode: if preview { Mode::Preview } else { Mode::Lock }, people: vec![me], check: |user, pw, _| crate::auth::check(user, pw), on_locked, app_id: "rivet-shell-lock", title: "Rivet Shell" };
+    let screen = Screen { mode: if preview { Mode::Preview } else { Mode::Lock }, people: vec![me], sessions: Vec::new(), check: |user, pw, _| crate::auth::check(user, pw), on_locked, app_id: "rivet-shell-lock", title: "Rivet Shell" };
     match screen::run(screen) {
         Ok(code) => std::process::ExitCode::from(code),
         Err(e) => {
