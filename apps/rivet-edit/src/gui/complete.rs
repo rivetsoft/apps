@@ -723,7 +723,8 @@ pub(crate) fn draw_diags(ui: &egui::Ui, out: &egui::text_edit::TextEditOutput, t
     for (a, b, sev, msg) in diags {
         let (a, b) = ((*a).min(n), (*b).min(n));
         let ra = to_screen(a);
-        if ra.bottom() < clip.top() || ra.top() > clip.bottom() {
+        // Off screen, or in folded lines.
+        if ra.bottom() < clip.top() || ra.top() > clip.bottom() || ra.height() < 0.5 {
             continue;
         }
         let line_end = ends.iter().copied().find(|e| *e >= a).unwrap_or(n);
