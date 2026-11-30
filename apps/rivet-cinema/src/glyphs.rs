@@ -4,7 +4,7 @@
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::palette;
-use rivet_look::theme::r_sm;
+use rivet_look::theme::{r_button, retro_ink, retro_line};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum G {
@@ -120,7 +120,7 @@ pub fn button(ui: &mut egui::Ui, g: G, size: f32, tip: &str, on: bool, accent: C
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     let v = ui.visuals().clone();
     if resp.hovered() {
-        ui.painter().rect_filled(r, r_sm(), palette::mix(v.panel_fill, v.text_color(), 0.1));
+        ui.painter().rect_filled(r, r_button(), palette::mix(v.panel_fill, v.text_color(), 0.1));
     }
     draw(ui.painter(), r.shrink(size * 0.27), g, if on { accent } else { v.text_color() });
     let name = tip.split(" (").next().and_then(|t| t.split(':').next()).unwrap_or(tip);
@@ -133,7 +133,16 @@ pub fn button(ui: &mut egui::Ui, g: G, size: f32, tip: &str, on: bool, accent: C
 pub fn big_button(ui: &mut egui::Ui, playing: bool, size: f32, accent: Color32) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     let fill = if resp.hovered() { palette::mix(accent, Color32::WHITE, 0.12) } else { accent };
+    // Retro: a sticker, with a hard shadow and an ink outline.
+    let retro = rivet_look::style::retro(ui.ctx());
+    let v = ui.visuals().clone();
+    if retro {
+        ui.painter().circle_filled(r.center() + Vec2::splat(3.0), size / 2.0 - 1.5, retro_ink(&v));
+    }
     ui.painter().circle_filled(r.center(), size / 2.0, fill);
+    if retro {
+        ui.painter().circle_stroke(r.center(), size / 2.0 - 0.75, Stroke::new(1.5, retro_line(&v)));
+    }
     let g = if playing { G::Pause } else { G::Play };
     let inner = Rect::from_center_size(r.center() + Vec2::new(if playing { 0.0 } else { size * 0.03 }, 0.0), Vec2::splat(size * 0.4));
     draw(ui.painter(), inner, g, rivet_look::theme::StatusColors::on(accent));

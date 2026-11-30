@@ -15,7 +15,7 @@ use eframe::egui::accesskit::{Action, Role};
 use rivet_look::a11y::Access;
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::palette;
-use rivet_look::theme::{Mode, r_md, r_sm};
+use rivet_look::theme::{Mode, r_button, r_md, r_sm, retro_ink, retro_line};
 
 use crate::color::{Format, Harmony, Rgb, parse};
 use crate::store::{self, Palette};
@@ -283,9 +283,17 @@ impl ColorApp {
         let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
         let w = ui.available_width();
+        let retro = rivet_look::style::retro(&ctx);
         let (r, big) = ui.allocate_exact_size(Vec2::new(w, 150.0), Sense::hover());
         big.role(Role::Image, format!("Current color {}", self.color.hex()));
-        ui.painter().rect(r, r_md(), c32(self.color), Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.15)), egui::StrokeKind::Inside);
+        if retro {
+            // Retro: a sticker, outlined in ink with a hard shadow, with room left for the shadow.
+            let r = Rect::from_min_size(r.min, r.size() - Vec2::new(4.0, 0.0));
+            ui.painter().rect_filled(r.translate(Vec2::splat(4.0)), r_button(), retro_ink(&v));
+            ui.painter().rect(r, r_button(), c32(self.color), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+        } else {
+            ui.painter().rect(r, r_md(), c32(self.color), Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.15)), egui::StrokeKind::Inside);
+        }
         let ink = c32(self.color.ink());
         ui.painter().text(r.left_bottom() + Vec2::new(14.0, -12.0), Align2::LEFT_BOTTOM, self.color.hex(), FontId::monospace(20.0), ink);
         ui.add_space(10.0);
@@ -294,7 +302,7 @@ impl ColorApp {
             let (row, resp) = ui.allocate_exact_size(Vec2::new(w, 28.0), Sense::click());
             let resp = resp.role(Role::Button, format!("Copy {} {text}", f.name()));
             if resp.hovered() {
-                ui.painter().rect_filled(row, r_sm(), v.widgets.hovered.weak_bg_fill);
+                ui.painter().rect_filled(row, r_button(), v.widgets.hovered.weak_bg_fill);
                 ui.painter().text(row.right_center() - Vec2::new(10.0, 0.0), Align2::RIGHT_CENTER, "Copy", FontId::proportional(12.0), v.weak_text_color());
             }
             ui.painter().text(row.left_center() + Vec2::new(8.0, 0.0), Align2::LEFT_CENTER, f.name(), FontId::proportional(12.0), v.weak_text_color());
@@ -306,12 +314,12 @@ impl ColorApp {
             }
         }
         ui.add_space(12.0);
-        heading(ui, "Contrast");
+        heading(ui, "Contrast", 0);
         for (name, bg) in [("On white", Rgb(255, 255, 255)), ("On black", Rgb(0, 0, 0))] {
             let ratio = self.color.contrast(bg);
             let (row, rr) = ui.allocate_exact_size(Vec2::new(w, 30.0), Sense::hover());
             let chip = Rect::from_min_size(row.left_center() - Vec2::new(0.0, 12.0), Vec2::new(44.0, 24.0));
-            ui.painter().rect(chip, r_sm(), c32(bg), Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.15)), egui::StrokeKind::Inside);
+            ui.painter().rect(chip, r_button(), c32(bg), edge(&v, retro), egui::StrokeKind::Inside);
             ui.painter().text(chip.center(), Align2::CENTER_CENTER, "Aa", FontId::proportional(14.0), c32(self.color));
             ui.painter().text(chip.right_center() + Vec2::new(10.0, 0.0), Align2::LEFT_CENTER, name, FontId::proportional(13.0), v.text_color());
             let (grade, good) = match ratio {
@@ -325,7 +333,7 @@ impl ColorApp {
             ui.painter().text(row.right_center(), Align2::RIGHT_CENTER, words, FontId::proportional(13.0), if good { v.text_color() } else { v.weak_text_color() });
         }
         ui.add_space(12.0);
-        heading(ui, "Adjust");
+        heading(ui, "Adjust", 1);
         let [h, s, l] = self.hsl;
         let mut changed = false;
         changed |= gradient(ui, "Hue", &mut self.hsl[0], 360.0, |t| Rgb::from_hsl([t * 360.0, s.max(0.5), l.clamp(0.3, 0.7)]));
@@ -340,11 +348,11 @@ impl ColorApp {
     /// Shades, harmonies, palettes and history, down the right.
     fn related(&mut self, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
         let palettes = self.palettes.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
-        heading(ui, "Shades");
+        heading(ui, "Shades", 0);
         let shades = self.color.shades(SHADES);
         row(ui, &shades, Some(SHADES), From::Elsewhere, &palettes, todo);
         ui.add_space(16.0);
-        heading(ui, "Harmonies");
+        heading(ui, "Harmonies", 1);
         for h in Harmony::ALL {
             ui.label(egui::RichText::new(h.name()).size(12.0).color(ui.visuals().weak_text_color()));
             row(ui, &self.color.harmony(h), Some(0), From::Elsewhere, &palettes, todo);
@@ -354,7 +362,7 @@ impl ColorApp {
         self.palettes_section(ui, todo, &palettes);
         ui.add_space(16.0);
         ui.horizontal(|ui| {
-            heading(ui, "History");
+            heading(ui, "History", 3);
             if !self.history.is_empty() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if self.confirm_clear {
@@ -386,7 +394,7 @@ impl ColorApp {
         let n = self.palettes.len();
         self.chosen = self.chosen.min(if desktop.is_empty() { n.saturating_sub(1) } else { n });
         ui.horizontal(|ui| {
-            heading(ui, "Palettes");
+            heading(ui, "Palettes", 2);
             ui.add_space(6.0);
             let title = if self.chosen < n { self.palettes[self.chosen].name.clone() } else if !desktop.is_empty() { "Desktop colors".into() } else { "No palettes".into() };
             let before = self.chosen;
@@ -580,9 +588,19 @@ fn watch_files(changed: Arc<AtomicBool>, mut seen: (Option<SystemTime>, Option<S
     });
 }
 
-fn heading(ui: &mut egui::Ui, text: &str) {
-    ui.label(egui::RichText::new(text).strong().size(14.0));
+/// A section's heading; in Retro a tag, `i` choosing its color and tilt.
+fn heading(ui: &mut egui::Ui, text: &str, i: usize) {
+    if rivet_look::style::retro(ui.ctx()) {
+        rivet_look::ink::tag_heading(ui, text, 13.0, rivet_look::style::drawn(ui.ctx()).bold(i), i);
+    } else {
+        ui.label(egui::RichText::new(text).strong().size(14.0));
+    }
     ui.add_space(2.0);
+}
+
+/// The edge of a swatch or chip: faint, or in Retro an ink outline.
+fn edge(v: &egui::Visuals, retro: bool) -> Stroke {
+    if retro { Stroke::new(1.5, retro_line(v)) } else { Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.15)) }
 }
 
 fn quiet(ui: &mut egui::Ui, text: &str) {
@@ -611,7 +629,9 @@ fn gradient(ui: &mut egui::Ui, name: &str, value: &mut f32, whole: f32, at: impl
         }
     }
     ui.painter().add(mesh);
-    ui.painter().rect_stroke(bar, CornerRadius::same(2), Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.2)), egui::StrokeKind::Outside);
+    let retro = rivet_look::style::retro(ui.ctx());
+    let outline = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.2)) };
+    ui.painter().rect_stroke(bar, CornerRadius::same(2), outline, egui::StrokeKind::Outside);
     let mut changed = false;
     if (resp.dragged() || resp.clicked())
         && let Some(p) = resp.interact_pointer_pos()
@@ -644,7 +664,7 @@ fn gradient(ui: &mut egui::Ui, name: &str, value: &mut f32, whole: f32, at: impl
     let t = *value / whole;
     let c = Pos2::new(bar.left() + bar.width() * t, bar.center().y);
     ui.painter().circle(c, 8.0, c32(at(t)), Stroke::new(2.0, Color32::WHITE));
-    ui.painter().circle_stroke(c, 9.5, Stroke::new(1.0, Color32::from_black_alpha(140)));
+    ui.painter().circle_stroke(c, 9.5, if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::new(1.0, Color32::from_black_alpha(140)) });
     ui.add_space(4.0);
     changed
 }
@@ -655,8 +675,13 @@ fn swatch(ui: &mut egui::Ui, c: Rgb, size: Vec2, marked: bool) -> egui::Response
     let (r, resp) = ui.allocate_exact_size(size, Sense::click());
     let resp = resp.role(Role::Button, c.hex());
     let lift = if resp.hovered() { -2.0 } else { 0.0 };
+    let retro = rivet_look::style::retro(ui.ctx());
+    if retro {
+        // Retro: a hard shadow that stays put, so a hovered swatch lifts off it.
+        ui.painter().rect_filled(r.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v));
+    }
     let r = r.translate(Vec2::new(0.0, lift));
-    ui.painter().rect(r, r_sm(), c32(c), Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.15)), egui::StrokeKind::Inside);
+    ui.painter().rect(r, if retro { r_button() } else { r_sm() }, c32(c), edge(&v, retro), egui::StrokeKind::Inside);
     if marked {
         ui.painter().circle_filled(r.center(), 3.5, c32(c.ink()));
     }
@@ -701,7 +726,9 @@ fn menu(resp: egui::Response, c: Rgb, from: From, at: usize, palettes: &[String]
 /// Swatches sharing the width in one row; `mark` is the one with a dot (the color itself).
 fn row(ui: &mut egui::Ui, colors: &[Rgb], mark: Option<usize>, from: From, palettes: &[String], todo: &mut Vec<Do>) {
     let gap = 6.0;
-    let w = ((ui.available_width() - gap * (colors.len() as f32 - 1.0)) / colors.len() as f32).min(96.0);
+    // Retro's hard shadows fall right, so the last swatch leaves room for its own.
+    let room = ui.available_width() - if rivet_look::style::retro(ui.ctx()) { 3.0 } else { 0.0 };
+    let w = ((room - gap * (colors.len() as f32 - 1.0)) / colors.len() as f32).min(96.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
         for (i, c) in colors.iter().enumerate() {
@@ -714,6 +741,9 @@ fn row(ui: &mut egui::Ui, colors: &[Rgb], mark: Option<usize>, from: From, palet
 /// Small swatches that wrap onto more lines.
 fn grid(ui: &mut egui::Ui, colors: &[Rgb], from: From, palettes: &[String], todo: &mut Vec<Do>) {
     ui.horizontal_wrapped(|ui| {
+        if rivet_look::style::retro(ui.ctx()) {
+            ui.set_max_width(ui.available_width() - 3.0);
+        }
         ui.spacing_mut().item_spacing = Vec2::splat(6.0);
         for (i, c) in colors.iter().enumerate() {
             let resp = swatch(ui, *c, Vec2::splat(34.0), false);
@@ -753,7 +783,7 @@ impl eframe::App for ColorApp {
         egui::Panel::left("color-detail").show_separator_line(false).resizable(false).exact_size(300.0).frame(bar(6, 6)).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("detail").show(ui, |ui| self.detail(ui));
         });
-        let middle = egui::Frame::new().fill(palette::mix(v.panel_fill, v.extreme_bg_color, 0.5)).inner_margin(egui::Margin::same(14)).corner_radius(r_md());
+        let middle = egui::Frame::new().fill(palette::mix(v.panel_fill, v.extreme_bg_color, 0.5)).inner_margin(egui::Margin::same(14)).corner_radius(if rivet_look::style::retro(&ctx) { r_button() } else { r_md() });
         let mut todo = Vec::new();
         egui::CentralPanel::default().frame(middle).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("related").show(ui, |ui| self.related(ui, &mut todo));

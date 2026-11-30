@@ -25,6 +25,8 @@ pub enum LockAct {
     Previous,
     PlayPause,
     Next,
+    /// The login screen's next desktop.
+    NextSession,
 }
 
 impl LockAct {
@@ -36,6 +38,7 @@ impl LockAct {
             LockAct::Previous => "Previous",
             LockAct::PlayPause => "Play or Pause",
             LockAct::Next => "Next",
+            LockAct::NextSession => "Change Desktop",
         }
     }
 
@@ -109,6 +112,8 @@ pub struct View<'a> {
     pub battery: Option<u8>,
     /// What's playing, when it's shown.
     pub track: Option<Track<'a>>,
+    /// The desktop that starts, on a login screen with more than one to choose from.
+    pub session: Option<&'a str>,
 }
 
 /// The colors and sizes every part of the face is drawn with.
@@ -217,7 +222,7 @@ fn sticker_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>)
         }
     }
     let field = Rect::from_min_size(Pos2::new(card.left() + pad, card.top() + pad + top), Vec2::new(w - 2.0 * pad, fh));
-    password(ui, kit, v, field);
+    password(ui, kit, v, field, acts);
     under_field(kit, v, Pos2::new(cx, field.bottom() + 20.0 * k));
     if let Some(n) = v.note {
         kit.tag(Pos2::new(card.left() + 70.0 * k, card.top() - 4.0 * k), n, v.second, -4.0, 17.0);
@@ -264,7 +269,7 @@ fn poster_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) 
     under_field(kit, v, Pos2::new(slab.center().x, bottom - 6.0 * k));
     bottom -= 26.0 * k;
     let field = Rect::from_min_max(Pos2::new(left, bottom - fh), Pos2::new(slab.right() - pad, bottom));
-    password(ui, kit, v, field);
+    password(ui, kit, v, field, acts);
     if v.user {
         let av = 60.0 * k;
         let ar = Rect::from_min_size(Pos2::new(left, field.top() - 18.0 * k - av), Vec2::splat(av));
@@ -321,7 +326,7 @@ fn desk_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) {
     }
     let pw = if v.power { 3.0 * 48.0 * k + 2.0 * 10.0 * k + pad } else { 0.0 };
     let field = Rect::from_min_max(Pos2::new(fx, bar.top() + pad), Pos2::new(bar.right() - pad - pw, bar.bottom() - pad));
-    password(ui, kit, v, field);
+    password(ui, kit, v, field, acts);
     if v.power {
         power(ui, kit, v, Pos2::new(bar.right() - pad, bar.bottom() - pad - (av - 48.0 * k) / 2.0), acts, false);
     }
@@ -347,7 +352,7 @@ fn who(kit: &Kit, v: &View, r: Rect, radius: f32) {
 
 /// The password field: dots for what's typed, a shake and a red edge for a wrong password,
 /// three dots taking turns while it's checked.
-fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect) {
+fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, acts: &mut Vec<LockAct>) {
     let (p, k) = (&kit.p, kit.k);
     // A wrong password shakes the field side to side for a moment.
     let shake = v.since_error.map(|d| d.as_secs_f32()).filter(|t| *t < 0.45).map(|t| (t * 40.0).sin() * 10.0 * (1.0 - t / 0.45)).unwrap_or(0.0);
@@ -363,6 +368,7 @@ fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect) {
         p.rect_filled(bar, 2.0 * k, v.accent);
     }
     ui.interact(field, egui::Id::unique("lock-password"), Sense::hover()).role(Role::PasswordInput, "Password");
+    let pill = session_pill(ui, kit, v, field, false, acts);
     let c = field.center();
     if v.busy {
         let t = ui.input(|i| i.time) as f32;
@@ -375,12 +381,45 @@ fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect) {
         p.text(Pos2::new(field.left() + 24.0 * k, c.y), egui::Align2::LEFT_CENTER, "Password", ink::mono(18.0 * k), kit.weak);
     } else {
         let step = 18.0 * k;
-        let room = ((field.width() - 48.0 * k) / step) as usize;
+        let room = ((field.width() - pill - 48.0 * k) / step) as usize;
         for i in 0..v.typed.min(room) {
             let d = Rect::from_center_size(Pos2::new(field.left() + 30.0 * k + i as f32 * step, c.y), Vec2::splat(10.0 * k));
             p.rect_filled(d, kit.r_tag.min(5.0 * k), kit.text);
         }
     }
+}
+
+/// The desktop that starts, as a small control at the right end of the password field: a click
+/// (or Left and Right) goes to the next one. Gives back how much of the field it takes.
+pub(crate) fn session_pill(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, modern: bool, acts: &mut Vec<LockAct>) -> f32 {
+    let Some(name) = v.session else { return 0.0 };
+    let (p, k) = (&kit.p, kit.k);
+    let font = if modern { rivet_look::fonts::ui_font(15.0 * k) } else { ink::mono(15.0 * k) };
+    let inset = if modern { 7.0 } else { 9.0 } * k;
+    let w = ink::measure(p, name, font.clone()).x + 44.0 * k;
+    let r = Rect::from_min_max(Pos2::new(field.right() - inset - w, field.top() + inset), Pos2::new(field.right() - inset, field.bottom() - inset));
+    let resp = ui.interact(r, egui::Id::unique("lock-session"), Sense::click()).role(Role::Button, format!("Desktop: {name}"));
+    let col = if modern {
+        let fill = rivet_look::palette::mix(kit.well, kit.text, if resp.hovered() { 0.16 } else { 0.08 });
+        p.rect_filled(r, egui::CornerRadius::same((kit.r_ctl * 0.7).clamp(0.0, 255.0).round() as u8), fill);
+        kit.text
+    } else {
+        let fill = if resp.hovered() { rivet_look::palette::mix(v.second, kit.surface, 0.2) } else { v.second };
+        ink::sticker(p, r, &kit.card(fill, 0.0, 0.0, kit.r_tag));
+        ink::on(fill)
+    };
+    p.text(Pos2::new(r.left() + 14.0 * k, r.center().y), egui::Align2::LEFT_CENTER, name, font, col);
+    // Up and down marks, as on a list to choose from.
+    let (cx, cy, s) = (r.right() - 16.0 * k, r.center().y, 3.5 * k);
+    let stroke = egui::Stroke::new(1.6 * k, col);
+    p.line_segment([Pos2::new(cx - s, cy - 2.0 * k), Pos2::new(cx, cy - 2.0 * k - s)], stroke);
+    p.line_segment([Pos2::new(cx, cy - 2.0 * k - s), Pos2::new(cx + s, cy - 2.0 * k)], stroke);
+    p.line_segment([Pos2::new(cx - s, cy + 2.0 * k), Pos2::new(cx, cy + 2.0 * k + s)], stroke);
+    p.line_segment([Pos2::new(cx, cy + 2.0 * k + s), Pos2::new(cx + s, cy + 2.0 * k)], stroke);
+    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Click, or press Left or Right, to change the desktop that starts").clicked() {
+        acts.push(LockAct::NextSession);
+    }
+    w + inset
 }
 
 /// Under the field: what the check said, and Caps Lock, as tags.

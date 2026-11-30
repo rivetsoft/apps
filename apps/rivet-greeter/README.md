@@ -8,11 +8,14 @@ the colors each person chose last. **Just started**: not released yet; build it 
 - **The lock screen's face.** The same clock, picture, password field and power buttons as
   Rivet Shell's lock screen: both draw it from the `rivet-lockscreen` crate.
 - **Everyone's own wallpaper.** It shows whoever changed their wallpaper last, in their colors
-  and with their clock. Tab or the arrow keys go to the next account.
+  and with their clock. Tab or the Up and Down keys go to the next account.
+- **Pick the desktop.** With more than one installed, the end of the password field names the
+  desktop you'll sign in to; click it or press Left or Right to change it. It remembers each
+  person's choice.
 - **Works without Rivet Shell.** Rivet Shell leaves your wallpaper and look for it whenever they
   change. On any other desktop, `rivet-greeter sync` does the same.
-- **Signs in through greetd**, which starts the session you were using last (else the first
-  Wayland session installed).
+- **Signs in through greetd**, which starts the desktop you picked (else the one you were
+  using last, else the first Wayland session installed).
 
 ![A wrong password: the field turns red and says so](../../docs/screenshots/rivet-greeter-error-wide.png)
 

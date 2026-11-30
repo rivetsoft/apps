@@ -3,7 +3,8 @@
 use eframe::egui::{self, Color32, Key, Sense, Stroke, Vec2};
 use rivet_connections::Protocol;
 use rivet_look::palette;
-use rivet_look::theme::{paint_tex, r_lg, r_md, r_sm, status};
+use rivet_look::theme::{paint_tex, r_button, r_lg, r_md, retro_ink, retro_line, status};
+use super::draw::corner;
 
 use super::logic::expand;
 use super::*;
@@ -12,11 +13,11 @@ use rivet_connections::keys::KeyType;
 /// A filled accent button (the main choice in a dialog).
 fn primary(ui: &mut egui::Ui, text: &str) -> bool {
     let v = ui.visuals().clone();
-    ui.add(egui::Button::new(egui::RichText::new(text).color(v.selection.stroke.color)).fill(v.selection.bg_fill).corner_radius(r_sm())).clicked()
+    ui.add(egui::Button::new(egui::RichText::new(text).color(v.selection.stroke.color)).fill(v.selection.bg_fill).corner_radius(r_button())).clicked()
 }
 
 fn plain(ui: &mut egui::Ui, text: &str) -> bool {
-    ui.add(egui::Button::new(text).corner_radius(r_sm())).clicked()
+    ui.add(egui::Button::new(text).corner_radius(r_button())).clicked()
 }
 
 /// A small group heading inside a dialog.
@@ -45,17 +46,9 @@ fn field_name(id: &str) -> &'static str {
 }
 
 fn raised(ui: &mut egui::Ui, id: &str, text: &mut String, hint: &str, width: f32, accent: Color32, focus: bool) -> bool {
-    let v = ui.visuals().clone();
     let field_id = egui::Id::unique(("form-field", id));
     let focused = ui.memory(|m| m.has_focus(field_id));
-    let fill = palette::mix(v.window_fill, v.text_color(), 0.06);
-    let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
-    let stroke = Stroke::new(1.5, if focused { accent } else { Color32::TRANSPARENT });
-    let resp = egui::Frame::NONE
-        .fill(fill)
-        .shadow(shadow)
-        .stroke(stroke)
-        .corner_radius(r_md())
+    let resp = raised_frame(ui, focused, accent)
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             // The margin (2 × 10) and the outline (2 × 1.5) are outside this width.
@@ -67,6 +60,19 @@ fn raised(ui: &mut egui::Ui, id: &str, text: &mut String, hint: &str, width: f32
         resp.request_focus();
     }
     resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
+}
+
+/// The surface of `raised` and `secret`: lifted, outlined in the accent while typing. In Retro,
+/// outlined in ink with a hard shadow.
+fn raised_frame(ui: &egui::Ui, focused: bool, accent: Color32) -> egui::Frame {
+    let v = ui.visuals();
+    let fill = palette::mix(v.window_fill, v.text_color(), 0.06);
+    if rivet_look::style::retro(ui.ctx()) {
+        let shadow = egui::Shadow { offset: [3, 3], blur: 0, spread: 0, color: retro_ink(v) };
+        return egui::Frame::NONE.fill(fill).shadow(shadow).stroke(Stroke::new(1.5, if focused { accent } else { retro_line(v) })).corner_radius(r_button());
+    }
+    let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
+    egui::Frame::NONE.fill(fill).shadow(shadow).stroke(Stroke::new(1.5, if focused { accent } else { Color32::TRANSPARENT })).corner_radius(r_md())
 }
 
 /// Which is newer: the one being sent (Greater) or the one already there (Less). Server
@@ -91,7 +97,14 @@ fn full_date(e: &crate::listing::Entry) -> String {
 
 /// A small colored tag ("Newer").
 fn tag(ui: &mut egui::Ui, text: &str, color: Color32) {
-    egui::Frame::NONE.fill(color.gamma_multiply(0.22)).corner_radius(rivet_look::theme::r_xs()).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
+    let v = ui.visuals();
+    // Retro: solid, the color mixed into the dialog, and outlined in ink.
+    let frame = if rivet_look::style::retro(ui.ctx()) {
+        egui::Frame::NONE.fill(palette::mix(v.window_fill, color, 0.22)).stroke(Stroke::new(1.5, retro_line(v))).corner_radius(r_button())
+    } else {
+        egui::Frame::NONE.fill(color.gamma_multiply(0.22)).corner_radius(rivet_look::theme::r_xs())
+    };
+    frame.inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
         ui.label(egui::RichText::new(text).size(11.0).color(ui.visuals().strong_text_color()));
     });
 }
@@ -119,14 +132,9 @@ fn mode_text(mode: u32, dir: bool) -> String {
 
 /// `raised`, for a password: the text is hidden.
 fn secret(ui: &mut egui::Ui, id: &str, text: &mut String, hint: &str, width: f32, accent: Color32) -> bool {
-    let v = ui.visuals().clone();
     let field_id = egui::Id::unique(("form-field", id));
     let focused = ui.memory(|m| m.has_focus(field_id));
-    let resp = egui::Frame::NONE
-        .fill(palette::mix(v.window_fill, v.text_color(), 0.06))
-        .shadow(egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) })
-        .stroke(Stroke::new(1.5, if focused { accent } else { Color32::TRANSPARENT }))
-        .corner_radius(r_md())
+    let resp = raised_frame(ui, focused, accent)
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.set_width(width - 23.0);
@@ -213,7 +221,7 @@ impl FtpApp {
                 if !cats.is_empty() {
                     ui.add_space(4.0);
                     // A drawn chevron (the same in every font).
-                    let btn = egui::Button::new("").min_size(Vec2::new(34.0, 34.0)).corner_radius(r_md());
+                    let btn = egui::Button::new("").min_size(Vec2::new(34.0, 34.0)).corner_radius(corner(rivet_look::style::retro(ui.ctx()), r_md()));
                     let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
                         super::menus::menu_style(ui);
                         if ui.selectable_label(form.category.is_empty(), "None").clicked() {
@@ -269,12 +277,14 @@ impl FtpApp {
                     let w = ui.available_width();
                     // Dressed like the raised fields around it.
                     let fill = palette::mix(ui.visuals().window_fill, ui.visuals().text_color(), 0.06);
+                    let retro = rivet_look::style::retro(ui.ctx());
+                    let line = retro_line(ui.visuals());
                     let st = ui.style_mut();
                     st.spacing.interact_size.y = 34.0;
                     st.spacing.button_padding = Vec2::new(10.0, 8.0);
                     for wv in [&mut st.visuals.widgets.inactive, &mut st.visuals.widgets.hovered, &mut st.visuals.widgets.active, &mut st.visuals.widgets.open] {
-                        wv.corner_radius = egui::CornerRadius::same(r_md());
-                        wv.bg_stroke = Stroke::NONE;
+                        wv.corner_radius = egui::CornerRadius::same(corner(retro, r_md()));
+                        wv.bg_stroke = if retro { Stroke::new(1.5, line) } else { Stroke::NONE };
                     }
                     st.visuals.widgets.inactive.weak_bg_fill = fill;
                     st.visuals.widgets.hovered.weak_bg_fill = palette::mix(fill, st.visuals.widgets.hovered.weak_bg_fill, 0.5);
@@ -574,7 +584,7 @@ impl FtpApp {
                     ui.add_space(10.0);
                     let (mut ok, mut cancel) = (false, false);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ok = ui.add(egui::Button::new(egui::RichText::new("Delete").color(rivet_look::theme::StatusColors::on(status(ctx).danger))).fill(status(ctx).danger).corner_radius(r_sm())).clicked();
+                        ok = ui.add(egui::Button::new(egui::RichText::new("Delete").color(rivet_look::theme::StatusColors::on(status(ctx).danger))).fill(status(ctx).danger).corner_radius(r_button())).clicked();
                         cancel = plain(ui, "Cancel");
                     });
                     if ok || (ret && !cancel) {
@@ -647,6 +657,9 @@ impl FtpApp {
                 Prompt::Info(mut info) => {
                     let v = ui.visuals().clone();
                     let weak = v.weak_text_color();
+                    let retro = rivet_look::style::retro(ui.ctx());
+                    // Retro: the box is outlined in ink.
+                    let boxed = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::NONE };
                     let e = info.entry.clone();
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 12.0;
@@ -686,7 +699,7 @@ impl FtpApp {
                     ui.add_space(14.0);
                     ui.label(egui::RichText::new("Permissions").strong());
                     ui.add_space(4.0);
-                    egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+                    egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(corner(retro, r_md())).stroke(boxed).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         egui::Grid::new("perm-grid").num_columns(4).spacing([22.0, 8.0]).show(ui, |ui| {
                             ui.label("");
@@ -721,7 +734,7 @@ impl FtpApp {
                     let (mut ok, mut cancel) = (false, false);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().button_padding = Vec2::new(14.0, 6.0);
-                        ok = ui.add_enabled(changed, egui::Button::new(egui::RichText::new("Apply").color(if changed { v.selection.stroke.color } else { weak })).fill(if changed { v.selection.bg_fill } else { v.widgets.inactive.weak_bg_fill }).corner_radius(r_sm())).clicked();
+                        ok = ui.add_enabled(changed, egui::Button::new(egui::RichText::new("Apply").color(if changed { v.selection.stroke.color } else { weak })).fill(if changed { v.selection.bg_fill } else { v.widgets.inactive.weak_bg_fill }).corner_radius(r_button())).clicked();
                         cancel = plain(ui, "Close");
                     });
                     // Test hook for checks: RIVET_FTP_CHMOD=755 applies these permissions.
@@ -795,6 +808,9 @@ impl FtpApp {
                 Prompt::Replace(mut p) => {
                     let v = ui.visuals().clone();
                     let weak = v.weak_text_color();
+                    let retro = rivet_look::style::retro(ui.ctx());
+                    // Retro: the box is outlined in ink.
+                    let boxed = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::NONE };
                     let n = p.clashes.len();
                     let (place, from, there) = if p.dir == Dir::Up { ("on the server", "From this computer", "On the server") } else { ("on this computer", "From the server", "On this computer") };
                     ui.set_width(460.0);
@@ -811,7 +827,7 @@ impl FtpApp {
                             if newer == std::cmp::Ordering::Less || newer == std::cmp::Ordering::Equal {
                                 older += 1;
                             }
-                            egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+                            egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(corner(retro, r_md())).stroke(boxed).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 ui.add(egui::Label::new(egui::RichText::new(name).strong()).truncate());
                                 ui.add_space(4.0);
@@ -847,7 +863,7 @@ impl FtpApp {
                         replace = primary(ui, if n == 1 { "Replace" } else { "Replace All" });
                         // Only worth offering when it would leave some out and send others.
                         if older > 0 && older < n {
-                            newer_only = ui.add(egui::Button::new("Replace Older").corner_radius(r_sm())).on_hover_text("Replace only what's older than what you're sending").clicked();
+                            newer_only = ui.add(egui::Button::new("Replace Older").corner_radius(r_button())).on_hover_text("Replace only what's older than what you're sending").clicked();
                         }
                         skip = plain(ui, if p.items.len() > n { "Skip These" } else { "Keep Theirs" });
                         cancel = plain(ui, "Cancel");

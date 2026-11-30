@@ -10,7 +10,7 @@ use eframe::egui::{self, Align, Align2, Color32, Key, Layout, Modifiers, Pos2, R
 use rivet_look::a11y::{self, Access, Role};
 use rivet_look::chooser::{Ask, Chooser, Filter};
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{r_lg, r_md, r_sm};
+use rivet_look::theme::{r_button, r_lg, r_md, r_sm, retro_ink, retro_line};
 use rivet_look::{fonts, palette};
 use rivet_media::stage::{Shown, Stage, Zoom};
 use rivet_media::thumbs::Thumbnailer;
@@ -648,7 +648,11 @@ impl ViewApp {
         } else {
             Color32::TRANSPARENT
         };
-        ui.painter().rect_filled(r, r_sm(), fill);
+        if on && rivet_look::style::retro(ui.ctx()) {
+            rivet_look::theme::paint_selected(ui.painter(), r, r_button(), &v, v.panel_fill, false);
+        } else {
+            ui.painter().rect_filled(r, r_button(), fill);
+        }
         let col = if !enabled { v.weak_text_color().gamma_multiply(0.5) } else if on { v.strong_text_color() } else { v.text_color() };
         glyph(ui.painter(), r.shrink(8.0), g, col);
         let resp = resp.role(Role::Button, tip.split(" (").next().unwrap_or(tip)).described(tip);
@@ -817,29 +821,38 @@ impl ViewApp {
         let mut x = area.center().x - total / 2.0;
         let px = (cell.y * ctx.pixels_per_point() * 1.4) as u32;
         let mut go = None;
+        let retro = rivet_look::style::retro(&ctx);
         ui.scope_builder(a11y::area(Role::ListBox, "Pictures in this folder"), |ui| {
         for i in first..first + shown {
             let it = &self.items[i];
             let r = Rect::from_min_size(Pos2::new(x, area.top()), cell);
             x += cell.x + gap;
             let resp = ui.interact(r, ui.scope_id().with(("strip", i)), Sense::CLICK).role(Role::ListBoxOption, &it.name).selected(i == self.idx);
-            ui.painter().rect_filled(r, r_sm(), palette::mix(v.panel_fill, v.extreme_bg_color, 0.6));
+            // Retro: the one shown has a hard shadow; every one has square corners and an ink outline.
+            let corner = if retro { r_button() } else { r_sm() };
+            if retro && i == self.idx {
+                ui.painter().rect_filled(r.translate(Vec2::splat(3.0)), corner, retro_ink(&v));
+            }
+            ui.painter().rect_filled(r, corner, palette::mix(v.panel_fill, v.extreme_bg_color, 0.6));
             if let Some(t) = self.thumbs.get(&it.path, it.size, &it.mime, it.modified, px) {
                 let size = t.size_vec2();
                 let scale = (cell.x / size.x).max(cell.y / size.y);
                 let uv_w = (cell.x / (size.x * scale)).min(1.0);
                 let uv_h = (cell.y / (size.y * scale)).min(1.0);
                 let uv = Rect::from_center_size(Pos2::new(0.5, 0.5), Vec2::new(uv_w, uv_h));
-                egui::Image::from_texture(&t).uv(uv).corner_radius(r_sm()).paint_at(ui, r);
+                egui::Image::from_texture(&t).uv(uv).corner_radius(corner).paint_at(ui, r);
             } else {
                 glyph(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(18.0)), Glyph::Open, v.weak_text_color());
             }
             if i == self.idx {
-                ui.painter().rect_stroke(r.expand(1.5), r_sm(), Stroke::new(2.5, v.selection.bg_fill), egui::StrokeKind::Outside);
+                ui.painter().rect_stroke(r.expand(1.5), corner, Stroke::new(2.5, v.selection.bg_fill), egui::StrokeKind::Outside);
             } else if resp.hovered() {
-                ui.painter().rect_stroke(r, r_sm(), Stroke::new(1.0, v.text_color().gamma_multiply(0.5)), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(r, corner, Stroke::new(1.0, v.text_color().gamma_multiply(0.5)), egui::StrokeKind::Inside);
             } else {
-                ui.painter().rect_filled(r, r_sm(), Color32::from_black_alpha(60));
+                ui.painter().rect_filled(r, corner, Color32::from_black_alpha(60));
+            }
+            if retro {
+                ui.painter().rect_stroke(r, corner, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
             }
             if resp.on_hover_text(&it.name).clicked() {
                 go = Some(i);
@@ -856,12 +869,20 @@ impl ViewApp {
         let Some(item) = self.current().cloned() else { return };
         let ready = self.ready();
         let card = palette::mix(v.panel_fill, v.extreme_bg_color, 0.5);
-        let section = |ui: &mut egui::Ui, title: &str, rows: &[(String, String)]| {
+        let retro = rivet_look::style::retro(ui.ctx());
+        let section = |ui: &mut egui::Ui, title: &str, i: usize, rows: &[(String, String)]| {
             ui.add_space(10.0);
-            ui.label(RichText::new(title.to_uppercase()).small().strong().color(v.weak_text_color()));
+            // Retro: the heading is a tag, and the card a sticker with room left for its shadow.
+            if retro {
+                rivet_look::ink::tag_heading(ui, title, 13.0, rivet_look::style::drawn(ui.ctx()).bold(i), i);
+            } else {
+                ui.label(RichText::new(title.to_uppercase()).small().strong().color(v.weak_text_color()));
+            }
             ui.add_space(4.0);
-            egui::Frame::new().fill(card).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
+            let frame = egui::Frame::new().fill(card).corner_radius(r_md());
+            let frame = if retro { frame.corner_radius(r_button()).stroke(Stroke::new(1.5, retro_line(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { frame };
+            frame.inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                ui.set_width(ui.available_width() - if retro { 5.0 } else { 0.0 });
                 egui::Grid::new(title).num_columns(2).spacing(Vec2::new(12.0, 7.0)).show(ui, |ui| {
                     for (k, val) in rows {
                         ui.label(RichText::new(k).color(v.weak_text_color()));
@@ -893,11 +914,11 @@ impl ViewApp {
         if let Some(d) = item.path.parent() {
             rows.push(("Folder".into(), tidy(d)));
         }
-        section(ui, "Picture", &rows);
+        section(ui, "Picture", 0, &rows);
         if let Some(r) = &ready
             && !r.exif.is_empty()
         {
-            section(ui, "Camera", &r.exif);
+            section(ui, "Camera", 1, &r.exif);
         }
     }
 
@@ -909,7 +930,17 @@ impl ViewApp {
         let area = ui.max_rect();
         let now = ctx.input(|i| i.time);
         let bg = if chrome { palette::mix(v.panel_fill, v.extreme_bg_color, 0.6) } else { palette::mix(v.extreme_bg_color, Color32::BLACK, 0.6) };
-        ui.painter().rect_filled(area, if chrome { r_lg() } else { 0 }, bg);
+        // Retro: the picture's area is a box with square corners and an ink outline, inside a
+        // margin wide enough for its hard shadow.
+        let retro = rivet_look::style::retro(&ctx);
+        let area = if retro && chrome { Rect::from_min_max(area.min, area.max - Vec2::splat(5.0)) } else { area };
+        if retro && chrome {
+            ui.painter().rect_filled(area.translate(Vec2::splat(5.0)), r_button(), retro_ink(&v));
+            ui.painter().rect_filled(area, r_button(), bg);
+            ui.painter().rect_stroke(area, r_button(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+        } else {
+            ui.painter().rect_filled(area, if chrome { r_lg() } else { 0 }, bg);
+        }
         let Some(item) = self.current().cloned() else {
             self.empty(ui, area);
             return;
@@ -943,8 +974,13 @@ impl ViewApp {
             && sl.paused
         {
             let r = Rect::from_center_size(Pos2::new(area.center().x, area.top() + 36.0), Vec2::new(200.0, 34.0));
-            ui.painter().rect_filled(r, r_md(), Color32::from_black_alpha(170));
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, "Slideshow paused", fonts::ui_font(13.0), Color32::from_gray(235));
+            if retro {
+                retro_box(ui.painter(), r, &v);
+                ui.painter().text(r.center(), Align2::CENTER_CENTER, "Slideshow paused", fonts::ui_font(13.0), v.strong_text_color());
+            } else {
+                ui.painter().rect_filled(r, r_md(), Color32::from_black_alpha(170));
+                ui.painter().text(r.center(), Align2::CENTER_CENTER, "Slideshow paused", fonts::ui_font(13.0), Color32::from_gray(235));
+            }
         }
     }
 
@@ -954,7 +990,7 @@ impl ViewApp {
         glyph(ui.painter(), Rect::from_center_size(c - Vec2::new(0.0, 56.0), Vec2::splat(44.0)), Glyph::Open, v.weak_text_color());
         ui.painter().text(c - Vec2::new(0.0, 14.0), Align2::CENTER_CENTER, "No picture open", fonts::ui_font(17.0), v.strong_text_color());
         ui.painter().text(c + Vec2::new(0.0, 12.0), Align2::CENTER_CENTER, "Open one, or drop one here, to look through its folder.", fonts::ui_font(13.0), v.weak_text_color());
-        let b = egui::Button::new(RichText::new("Open…").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm()).min_size(Vec2::new(110.0, 32.0));
+        let b = egui::Button::new(RichText::new("Open…").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button()).min_size(Vec2::new(110.0, 32.0));
         if ui.put(Rect::from_center_size(c + Vec2::new(0.0, 52.0), Vec2::new(110.0, 32.0)), b).clicked() {
             self.pick(false);
         }
@@ -965,6 +1001,8 @@ impl ViewApp {
         let ctx = ui.ctx().clone();
         let pointer = ctx.pointer_hover_pos();
         let mut go = None;
+        let v = ui.visuals().clone();
+        let retro = rivet_look::style::retro(&ctx);
         for (dir, x) in [(-1isize, area.left() + 40.0), (1, area.right() - 40.0)] {
             let target = self.idx as isize + dir;
             if target < 0 || target >= self.items.len() as isize {
@@ -976,8 +1014,16 @@ impl ViewApp {
                 continue;
             }
             let resp = ui.interact(r, ui.scope_id().with(("arrow", dir)), Sense::CLICK).role(Role::Button, if dir < 0 { "Previous picture" } else { "Next picture" });
-            ui.painter().circle_filled(r.center(), 23.0, Color32::from_black_alpha(if resp.hovered() { 190 } else { 120 }));
-            glyph(ui.painter(), r.shrink(14.0), if dir < 0 { Glyph::Back } else { Glyph::Forward }, Color32::from_gray(240));
+            if retro {
+                // Retro: a solid round sticker with a hard shadow, in place of the see-through one.
+                ui.painter().circle_filled(r.center() + Vec2::splat(3.0), 23.0, retro_ink(&v));
+                ui.painter().circle_filled(r.center(), 23.0, if resp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.window_fill });
+                ui.painter().circle_stroke(r.center(), 22.25, Stroke::new(1.5, retro_line(&v)));
+                glyph(ui.painter(), r.shrink(14.0), if dir < 0 { Glyph::Back } else { Glyph::Forward }, v.strong_text_color());
+            } else {
+                ui.painter().circle_filled(r.center(), 23.0, Color32::from_black_alpha(if resp.hovered() { 190 } else { 120 }));
+                glyph(ui.painter(), r.shrink(14.0), if dir < 0 { Glyph::Back } else { Glyph::Forward }, Color32::from_gray(240));
+            }
             if resp.on_hover_text(if dir < 0 { "Previous (Left)" } else { "Next (Right)" }).clicked() {
                 go = Some(target as usize);
             }
@@ -995,18 +1041,22 @@ impl ViewApp {
         let text = if how == How::No { "Turned for viewing only: this kind of picture can't be saved turned." } else { "Turned for viewing. Save it this way?" };
         let w = if how == How::No { 600.0 } else { 440.0 };
         let r = Rect::from_center_size(Pos2::new(area.center().x, area.bottom() - 40.0), Vec2::new(w, 44.0));
-        ui.painter().rect_filled(r, r_md(), v.window_fill);
-        ui.painter().rect_stroke(r, r_md(), v.window_stroke, egui::StrokeKind::Inside);
+        if rivet_look::style::retro(&ctx) {
+            retro_box(ui.painter(), r, &v);
+        } else {
+            ui.painter().rect_filled(r, r_md(), v.window_fill);
+            ui.painter().rect_stroke(r, r_md(), v.window_stroke, egui::StrokeKind::Inside);
+        }
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(Vec2::new(14.0, 6.0))).layout(Layout::left_to_right(Align::Center)));
         child.label(RichText::new(text).color(v.strong_text_color()));
         child.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if how != How::No {
-                let b = egui::Button::new(RichText::new("Save").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm());
+                let b = egui::Button::new(RichText::new("Save").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button());
                 if ui.add_enabled(!self.saving, b).on_hover_text("Ctrl+S").clicked() {
                     self.save_turn(&ctx);
                 }
             }
-            if ui.add(egui::Button::new("Turn Back").corner_radius(r_sm())).clicked() {
+            if ui.add(egui::Button::new("Turn Back").corner_radius(r_button())).clicked() {
                 self.stage.orient = rivet_media::picture::Orient::NONE;
                 self.stage.fit();
             }
@@ -1028,12 +1078,16 @@ impl ViewApp {
         let bottom = if turned { area.bottom() - 92.0 } else { area.bottom() - 40.0 };
         let r = Rect::from_center_size(Pos2::new(area.center().x, bottom), Vec2::new(w, 40.0));
         let col = if note.bad { rivet_look::theme::status(&ctx).danger } else { v.strong_text_color() };
-        ui.painter().rect_filled(r, r_md(), v.window_fill);
-        ui.painter().rect_stroke(r, r_md(), v.window_stroke, egui::StrokeKind::Inside);
+        if rivet_look::style::retro(&ctx) {
+            retro_box(ui.painter(), r, &v);
+        } else {
+            ui.painter().rect_filled(r, r_md(), v.window_fill);
+            ui.painter().rect_stroke(r, r_md(), v.window_stroke, egui::StrokeKind::Inside);
+        }
         ui.painter().text(Pos2::new(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, &note.text, font, col);
         if note.undo.is_some() {
             let b = Rect::from_center_size(Pos2::new(r.right() - 46.0, r.center().y), Vec2::new(70.0, 28.0));
-            if ui.put(b, egui::Button::new("Undo").corner_radius(r_sm())).clicked()
+            if ui.put(b, egui::Button::new("Undo").corner_radius(r_button())).clicked()
                 && let Some((item, at, trashed)) = self.note.take().and_then(|n| n.undo)
             {
                 self.restore(&ctx, item, at, trashed);
@@ -1061,7 +1115,7 @@ impl ViewApp {
         if rivet_look::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
             answer = Some(Some(true));
         }
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(r_lg());
+        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(if rivet_look::style::retro(ctx) { r_button() } else { r_lg() });
         egui::Modal::new(egui::Id::unique("rivet-longshot-save")).frame(frame).show(ctx, |ui| {
             ui.set_width(420.0);
             let v = ui.visuals().clone();
@@ -1071,10 +1125,10 @@ impl ViewApp {
             ui.add_space(18.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-                if ui.add(egui::Button::new(RichText::new("Save Turned").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm())).clicked() {
+                if ui.add(egui::Button::new(RichText::new("Save Turned").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button())).clicked() {
                     answer = Some(Some(true));
                 }
-                if ui.add(egui::Button::new("Leave As It Was").corner_radius(r_sm())).clicked() {
+                if ui.add(egui::Button::new("Leave As It Was").corner_radius(r_button())).clicked() {
                     answer = Some(Some(false));
                 }
                 if ui.input(|i| i.key_pressed(Key::Escape)) {
@@ -1099,6 +1153,13 @@ impl ViewApp {
             }
         }
     }
+}
+
+/// Retro's floating bars: solid, with square corners, an ink outline and a hard shadow.
+fn retro_box(p: &egui::Painter, r: Rect, v: &egui::Visuals) {
+    p.rect_filled(r.translate(Vec2::splat(4.0)), r_button(), retro_ink(v));
+    p.rect_filled(r, r_button(), v.window_fill);
+    p.rect_stroke(r, r_button(), Stroke::new(1.5, retro_line(v)), egui::StrokeKind::Inside);
 }
 
 /// Copy the picture to the clipboard, through wl-copy or xclip.

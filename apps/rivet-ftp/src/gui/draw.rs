@@ -5,7 +5,7 @@ use rivet_connections::Protocol;
 use eframe::egui::accesskit::Role;
 use rivet_look::a11y::Access;
 use rivet_look::fonts;
-use rivet_look::theme::{r_lg, r_md, r_sm, status};
+use rivet_look::theme::{r_button, r_lg, r_md, r_sm, retro_ink, retro_line, status};
 
 use super::logic::{expand, first_line};
 use super::menus::menu_style;
@@ -106,12 +106,16 @@ impl FtpApp {
                     // Everything else is in the tooltip, so the sidebar can stay narrow.
                     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
                     let v = ui.visuals();
-                    if current {
+                    let retro = rivet_look::style::retro(&ctx);
+                    // Retro: the connection shown is an accent sticker, outlined in ink with a hard shadow.
+                    let mut fg = if current { v.selection.stroke.color } else { v.text_color() };
+                    if current && retro {
+                        fg = rivet_look::theme::paint_selected(ui.painter(), rect, r_button(), v, v.panel_fill, true);
+                    } else if current {
                         ui.painter().rect_filled(rect, r_md(), v.selection.bg_fill);
                     } else if resp.hovered() {
-                        ui.painter().rect_filled(rect, r_md(), v.widgets.hovered.weak_bg_fill);
+                        ui.painter().rect_filled(rect, corner(retro, r_md()), v.widgets.hovered.weak_bg_fill);
                     }
-                    let fg = if current { v.selection.stroke.color } else { v.text_color() };
                     if let Some(t) = &server_icon {
                         let r = Rect::from_center_size(Pos2::new(rect.left() + 16.0, rect.center().y), Vec2::splat(16.0));
                         ui.painter().image(t.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
@@ -221,9 +225,12 @@ impl FtpApp {
     pub(super) fn draw_pane(&mut self, ui: &mut egui::Ui, side: Side, rect: Rect) {
         let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
-        ui.painter().rect_filled(rect, r_lg(), v.extreme_bg_color);
+        let retro = rivet_look::style::retro(&ctx);
+        let rect = card(ui.painter(), rect, &v, retro);
         if self.focus == side {
-            ui.painter().rect_stroke(rect, r_lg(), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(0.55)), egui::StrokeKind::Inside);
+            // Retro: the pane with the keyboard is outlined in the accent instead of ink.
+            let line = if retro { Stroke::new(2.0, v.selection.bg_fill) } else { Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(0.55)) };
+            ui.painter().rect_stroke(rect, corner(retro, r_lg()), line, egui::StrokeKind::Inside);
         }
         let inner = rect.shrink2(Vec2::new(10.0, 8.0));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
@@ -367,7 +374,7 @@ impl FtpApp {
             && p.from != side
             && ctx.pointer_hover_pos().is_some_and(|pos| list_rect.contains(pos))
         {
-            ui.painter().rect_stroke(list_rect.expand(3.0), r_md(), Stroke::new(2.0, v.selection.bg_fill), egui::StrokeKind::Outside);
+            ui.painter().rect_stroke(list_rect.expand(3.0), corner(retro, r_md()), Stroke::new(2.0, v.selection.bg_fill), egui::StrokeKind::Outside);
             if ctx.input(|i| i.pointer.any_released()) {
                 egui::DragAndDrop::clear_payload(&ctx);
                 self.transfer_items(p.from, p.items.clone());
@@ -404,7 +411,7 @@ impl FtpApp {
             }
             None => egui::Button::new(text),
         };
-        let b = bui.add_enabled(can, button.fill(fill).corner_radius(r_sm()).min_size(br.size()));
+        let b = bui.add_enabled(can, button.fill(fill).corner_radius(r_button()).min_size(br.size()));
         if b.on_disabled_hover_text(tip).clicked() {
             let items = self.pane_ref(side).selected_entries();
             self.transfer_items(side, items);
@@ -415,7 +422,9 @@ impl FtpApp {
         let v = ui.visuals().clone();
         let ctx = ui.ctx().clone();
         let mut go: Option<String> = None;
-        egui::Frame::new().fill(v.text_edit_bg_color()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| {
+        let retro = rivet_look::style::retro(&ctx);
+        let line = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::NONE };
+        egui::Frame::new().fill(v.text_edit_bg_color()).corner_radius(corner(retro, r_md())).stroke(line).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             let pane = self.pane(side);
             if let Some(text) = pane.editing.as_mut() {
@@ -465,7 +474,7 @@ impl FtpApp {
                                     Some(t) => egui::Button::image_and_text(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(fg), text),
                                     None => egui::Button::new(text),
                                 };
-                                let resp = ui.add(btn.selected(sel).frame_when_inactive(sel).min_size(Vec2::new(0.0, 22.0)).corner_radius(r_sm()));
+                                let resp = ui.add(btn.selected(sel).frame_when_inactive(sel).min_size(Vec2::new(0.0, 22.0)).corner_radius(r_button()));
                                 if resp.hovered() {
                                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                                 }
@@ -507,6 +516,7 @@ impl FtpApp {
         let (name_w, size_w) = cols;
         let entries = std::sync::Arc::clone(&self.pane_ref(side).entries);
         let focused = self.focus == side;
+        let retro = rivet_look::style::retro(&ctx);
         let scroll_to = {
             let p = self.pane(side);
             let s = if p.scroll_to_cursor { p.cursor } else { None };
@@ -538,11 +548,16 @@ impl FtpApp {
                     ctx.accesskit_node_builder(egui::Id::unique(("pane-bg", side as u8)), |n| n.set_active_descendant(resp.id.accesskit_id()));
                     rivet_look::a11y::menu_at(&ctx, egui::Id::unique(("pane-bg", side as u8)), resp.rect.center());
                 }
-                if selected {
+                if selected && retro {
+                    // Retro: solid, outlined in ink; out of focus, the accent mixed into the list.
+                    let fill = if focused { v.selection.bg_fill } else { rivet_look::palette::mix(v.extreme_bg_color, v.selection.bg_fill, 0.4) };
+                    ui.painter().rect_filled(rect, r_button(), fill);
+                    ui.painter().rect_stroke(rect, r_button(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                } else if selected {
                     let fill = if focused { v.selection.bg_fill } else { v.selection.bg_fill.gamma_multiply(0.4) };
                     ui.painter().rect_filled(rect, r_sm(), fill);
                 } else if resp.hovered() {
-                    ui.painter().rect_filled(rect, r_sm(), v.widgets.hovered.weak_bg_fill);
+                    ui.painter().rect_filled(rect, corner(retro, r_sm()), v.widgets.hovered.weak_bg_fill);
                 }
                 let fg = if selected && focused { v.selection.stroke.color } else { v.text_color() };
                 let weak = if selected && focused { fg.gamma_multiply(0.8) } else { v.weak_text_color() };
@@ -620,7 +635,13 @@ impl FtpApp {
             let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("drag-label")));
             let g = painter.layout_no_wrap(text, fonts::ui_font(12.5), v.selection.stroke.color);
             let r = Rect::from_min_size(pos + Vec2::new(14.0, 10.0), g.size() + Vec2::new(16.0, 8.0));
-            painter.rect_filled(r, r_sm(), v.selection.bg_fill);
+            if rivet_look::style::retro(&ctx) {
+                painter.rect_filled(r.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v));
+                painter.rect_filled(r, r_button(), v.selection.bg_fill);
+                painter.rect_stroke(r, r_button(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+            } else {
+                painter.rect_filled(r, r_sm(), v.selection.bg_fill);
+            }
             painter.galley(r.min + Vec2::new(8.0, 4.0), g, v.selection.stroke.color);
         }
     }
@@ -738,10 +759,11 @@ impl FtpApp {
         let st = status(&ctx);
         let weak = v.weak_text_color();
         let accent = v.selection.bg_fill;
-        let card = ui.max_rect();
-        ui.painter().rect_filled(card, r_lg(), v.extreme_bg_color);
+        let retro = rivet_look::style::retro(&ctx);
+        let full = ui.max_rect();
+        let card = card(ui.painter(), full, &v, retro);
         // The card fills the panel, so the panel keeps its height whatever is in it.
-        ui.advance_cursor_after_rect(card);
+        ui.advance_cursor_after_rect(full);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(card.shrink2(Vec2::new(10.0, 8.0))).layout(egui::Layout::top_down(egui::Align::Min)));
         let ui = &mut child;
 
@@ -792,7 +814,7 @@ impl FtpApp {
                 ui.label(egui::RichText::new(format!("{failed} failed")).color(st.danger));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let flat = |label: &str| egui::Button::new(label).frame_when_inactive(false).corner_radius(r_sm());
+                let flat = |label: &str| egui::Button::new(label).frame_when_inactive(false).corner_radius(r_button());
                 if waiting < n && ui.add(flat("Clear Finished")).clicked() {
                     self.queue.retain(|j| j.state == JobState::Waiting);
                 }
@@ -845,7 +867,7 @@ impl FtpApp {
                 let is_running = Some(j.id) == running;
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
                 if resp.hovered() {
-                    ui.painter().rect_filled(rect, r_sm(), v.widgets.hovered.weak_bg_fill);
+                    ui.painter().rect_filled(rect, corner(retro, r_sm()), v.widgets.hovered.weak_bg_fill);
                 }
                 let p = ui.painter();
                 let cy = rect.center().y;
@@ -884,7 +906,7 @@ impl FtpApp {
                         if self.transfer.is_some() {
                             let b = Rect::from_min_max(Pos2::new(text_right - 52.0, rect.top() + 3.0), Pos2::new(text_right, rect.bottom() - 3.0));
                             // In a child of its own, so the button doesn't move the next row.
-                            if ui.new_child(egui::UiBuilder::new().max_rect(b)).add(egui::Button::new("Retry").corner_radius(r_sm())).clicked() {
+                            if ui.new_child(egui::UiBuilder::new().max_rect(b)).add(egui::Button::new("Retry").corner_radius(r_button())).clicked() {
                                 retry = Some(idx);
                             }
                             text_right = b.left() - 8.0;
@@ -985,10 +1007,29 @@ impl FtpApp {
             Some(t) => egui::Button::image(egui::Image::from_texture(&t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg)),
             None => egui::Button::new(fallback),
         };
-        ui.add(b.frame_when_inactive(false).min_size(Vec2::new(26.0, 24.0)).corner_radius(r_sm())).role(Role::Button, tip.split(" (").next().unwrap_or(tip)).on_hover_text(tip)
+        ui.add(b.frame_when_inactive(false).min_size(Vec2::new(26.0, 24.0)).corner_radius(r_button())).role(Role::Button, tip.split(" (").next().unwrap_or(tip)).on_hover_text(tip)
     }
 }
 
+
+/// The corners of rows and boxes: Retro's, or `modern` in the Modern style.
+pub(super) fn corner(retro: bool, modern: u8) -> u8 {
+    if retro { r_button() } else { modern }
+}
+
+/// A pane's or the transfer list's card filling `rect`; gives the card's rect. In Retro it is a
+/// sticker, outlined in ink, with a hard shadow inside `rect`.
+fn card(p: &egui::Painter, rect: Rect, v: &egui::Visuals, retro: bool) -> Rect {
+    if !retro {
+        p.rect_filled(rect, r_lg(), v.extreme_bg_color);
+        return rect;
+    }
+    let r = Rect::from_min_max(rect.min, rect.max - Vec2::splat(4.0));
+    p.rect_filled(r.translate(Vec2::splat(4.0)), r_button(), retro_ink(v));
+    p.rect_filled(r, r_button(), v.extreme_bg_color);
+    p.rect_stroke(r, r_button(), Stroke::new(1.5, retro_line(v)), egui::StrokeKind::Inside);
+    r
+}
 
 /// A category's header in the sidebar, like Rivet's section headers: a triangle that points
 /// down when open, the name, and how many connections are in it (a dot when one is connected).

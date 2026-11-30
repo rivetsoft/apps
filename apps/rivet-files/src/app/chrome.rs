@@ -556,7 +556,7 @@ impl RivetApp {
                 self.dirty_settings = true;
             }
             Filters => self.toggle_filters(),
-            PathBar | Separator | Menu => {}
+            PathBar | Separator | FlexSpace | Menu => {}
         }
     }
 
@@ -594,8 +594,6 @@ impl RivetApp {
         if self.s.zen && !layout.contains(&ToolItem::Menu) {
             layout.insert(0, ToolItem::Menu);
         }
-        let split = layout.iter().position(|t| *t == ToolItem::PathBar).unwrap_or(layout.len());
-        let (left, right) = (layout[..split].to_vec(), layout[(split + 1).min(layout.len())..].to_vec());
         // Right-click on empty toolbar space to customize it.
         let bg = ui.interact(ui.max_rect(), Id::unique("toolbar-bg"), Sense::CLICK).role(Role::Toolbar, "Toolbar");
         bg.context_menu(|ui| {
@@ -610,38 +608,39 @@ impl RivetApp {
         });
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = rivet_look::toolbar::SPACING;
-            for item in &left {
-                self.toolbar_item(ui, ctx, *item);
-            }
-            ui.add_space(8.0);
             let menubar = self.s.show_menubar && !self.s.zen;
-            let width = |t: &ToolItem| if *t == ToolItem::Menu && menubar { 0.0 } else { t.width() };
-            let right_w: f32 = right.iter().map(width).sum::<f32>() + 14.0;
-            let path_w = (ui.available_width() - right_w).max(80.0);
-            // The location bar sits on its own raised surface; terminal mode makes it a plain box.
-            let v = ui.visuals();
-            let surface = rivet_look::toolbar::location_frame(v, self.s.terminal.then(|| super::tui_line(v)));
-            ui.allocate_ui_with_layout(Vec2::new(path_w, 32.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                surface.show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
-                    ui.set_min_height(24.0);
-                    if self.search_open {
-                        self.search_bar(ui, ctx);
-                    } else if self.path_editing {
-                        self.location_entry(ui);
-                    } else {
-                        self.breadcrumbs(ui, ctx);
-                    }
-                });
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Right-to-left layout: draw in reverse so the saved order reads left to right.
-                for item in right.iter().rev() {
-                    self.toolbar_item(ui, ctx, *item);
-                }
+            let width = |t: ToolItem| if t == ToolItem::Menu && menubar { 0.0 } else { t.width() };
+            // The location bar is flexible too: it shares the free width with the flexible spaces.
+            let flex = |t: ToolItem| matches!(t, ToolItem::PathBar | ToolItem::FlexSpace);
+            rivet_look::toolbar::flex_row(ui, &layout, flex, width, 14.0, |ui, item, w| match item {
+                ToolItem::FlexSpace => ui.add_space(w),
+                ToolItem::PathBar => self.location_bar(ui, ctx, w),
+                _ => self.toolbar_item(ui, ctx, item),
             });
         });
         self.toolbar_drawing = false;
+    }
+
+    /// The location bar, `w` wide with the gap before it.
+    fn location_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, w: f32) {
+        ui.add_space(8.0);
+        let path_w = (w - 8.0).max(80.0);
+        // The location bar sits on its own raised surface; terminal mode makes it a plain box.
+        let v = ui.visuals();
+        let surface = rivet_look::toolbar::location_frame(v, self.s.terminal.then(|| super::tui_line(v)));
+        ui.allocate_ui_with_layout(Vec2::new(path_w, 32.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            surface.show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.set_min_height(24.0);
+                if self.search_open {
+                    self.search_bar(ui, ctx);
+                } else if self.path_editing {
+                    self.location_entry(ui);
+                } else {
+                    self.breadcrumbs(ui, ctx);
+                }
+            });
+        });
     }
 
     pub(super) fn start_path_editing(&mut self) {

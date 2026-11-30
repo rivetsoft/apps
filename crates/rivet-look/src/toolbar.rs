@@ -99,16 +99,61 @@ pub fn menu_button<R>(ui: &mut egui::Ui, tip: &str, menu: impl FnOnce(&mut egui:
     r.0.tip(tip)
 }
 
+/// Draws a toolbar's items in a row, where the flexible ones share the width the others leave
+/// free equally. Items up to the first flexible one are drawn from the left, items after the
+/// last one are drawn from the right edge, and those between follow the flexible ones. `width`
+/// is how wide an item that isn't flexible is expected to be, with its spacing, and `slack` is
+/// width kept back so that guess can't push the row past the edge. `item` draws one item and
+/// is given the width a flexible one gets.
+pub fn flex_row<T: Copy>(ui: &mut egui::Ui, layout: &[T], flex: impl Fn(T) -> bool, width: impl Fn(T) -> f32, slack: f32, mut item: impl FnMut(&mut egui::Ui, T, f32)) {
+    let (Some(first), Some(last)) = (layout.iter().position(|t| flex(*t)), layout.iter().rposition(|t| flex(*t))) else {
+        for t in layout {
+            item(ui, *t, 0.0);
+        }
+        return;
+    };
+    for t in &layout[..first] {
+        item(ui, *t, 0.0);
+    }
+    let rest = &layout[first..];
+    let fixed: f32 = rest.iter().filter(|t| !flex(**t)).map(|t| width(*t)).sum();
+    let n = rest.iter().filter(|t| flex(**t)).count() as f32;
+    let each = ((ui.available_width() - fixed - slack) / n).max(0.0);
+    for t in &layout[first..=last] {
+        item(ui, *t, if flex(*t) { each } else { 0.0 });
+    }
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        // Right to left: drawn in reverse so the saved order reads left to right.
+        for t in layout[last + 1..].iter().rev() {
+            item(ui, *t, 0.0);
+        }
+    });
+}
+
+/// The editor's icon for a flexible space: two bars with an arrow stretching between them.
+pub fn paint_flexible_space(p: &egui::Painter, r: egui::Rect, color: Color32) {
+    let (c, s) = (r.center(), Stroke::new(1.5, color));
+    for x in [-7.5f32, 7.5] {
+        p.line_segment([c + Vec2::new(x, -6.0), c + Vec2::new(x, 6.0)], s);
+    }
+    p.line_segment([c + Vec2::new(-4.5, 0.0), c + Vec2::new(4.5, 0.0)], s);
+    for dir in [-1.0f32, 1.0] {
+        let tip = c + Vec2::new(4.5 * dir, 0.0);
+        p.line_segment([tip, tip + Vec2::new(-3.0 * dir, -3.0)], s);
+        p.line_segment([tip, tip + Vec2::new(-3.0 * dir, 3.0)], s);
+    }
+}
+
 /// Something an app lets people place on its toolbar.
 pub trait Item: Copy + PartialEq {
     /// Its name in the toolbar editor.
     fn label(self) -> &'static str;
-    /// The item the toolbar is built around (Rivet Files' location bar, Rivet Mail's search
-    /// field): its row is tinted and its name bold in the editor.
+    /// The item the toolbar is built around (Rivet Files' location bar): its row is tinted and
+    /// its name bold in the editor.
     fn anchor(self) -> bool;
     /// Can be moved but not removed.
     fn fixed(self) -> bool;
-    /// Can be on the toolbar more than once (a gap).
+    /// Can be on the toolbar more than once (a gap, a flexible space).
     fn repeats(self) -> bool;
 }
 

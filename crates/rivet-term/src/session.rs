@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
@@ -58,6 +59,9 @@ impl From<Size> for WindowSize {
     }
 }
 
+/// Run on the reader thread when the program ends.
+type ExitHook = Box<dyn Fn() + Send>;
+
 /// Passes the terminal's events to the window, waking it.
 #[derive(Clone)]
 pub struct Listener {
@@ -65,11 +69,23 @@ pub struct Listener {
     ctx: Option<egui::Context>,
     /// The window (viewport) the session is shown in, which is the one to wake.
     viewport: Arc<std::sync::Mutex<egui::ViewportId>>,
+    /// Set as soon as the program ends, without waiting for the window to poll.
+    ended: Arc<AtomicBool>,
+    on_exit: Arc<std::sync::Mutex<Option<ExitHook>>>,
 }
 
 impl EventListener for Listener {
     fn send_event(&self, event: Event) {
+        let ended = matches!(event, Event::ChildExit(_) | Event::Exit);
         let _ = self.tx.send(event);
+        // A window gets no frames while it's covered or on another workspace, so the end is
+        // passed on here as well as through `poll`.
+        // ChildExit and Exit both arrive for one program. The hook runs on the first, so a
+        // window that isn't drawing doesn't take the pane out twice, or mistake two events
+        // for two panes.
+        if ended && !self.ended.swap(true, Ordering::SeqCst) && let Some(hook) = &*self.on_exit.lock().unwrap_or_else(|e| e.into_inner()) {
+            hook();
+        }
         if let Some(c) = &self.ctx {
             let vp = *self.viewport.lock().unwrap_or_else(|e| e.into_inner());
             c.request_repaint_of(vp);
@@ -101,6 +117,8 @@ pub struct Session {
     /// The last bell, by the window's clock (for a short flash).
     pub bell_at: Option<f64>,
     viewport: Arc<std::sync::Mutex<egui::ViewportId>>,
+    ended: Arc<AtomicBool>,
+    on_exit: Arc<std::sync::Mutex<Option<ExitHook>>>,
     /// The reader thread, which owns the other reference to `term` until it ends.
     reader: Option<JoinHandle<(EventLoop<tty::Pty, Listener>, State)>>,
 }
@@ -122,13 +140,30 @@ impl Session {
         let pty = tty::new(&options, size.into(), 0).map_err(|e| format!("couldn't start the shell: {e}"))?;
         let pid = pty.child().id();
         let (tx, rx) = channel();
-        let listener = Listener { tx, ctx, viewport: viewport.clone() };
+        let ended = Arc::new(AtomicBool::new(false));
+        let on_exit = Arc::new(std::sync::Mutex::new(None));
+        let listener = Listener { tx, ctx, viewport: viewport.clone(), ended: ended.clone(), on_exit: on_exit.clone() };
         let config = Config { scrolling_history: spawn.scrollback.clamp(100, MAX_SCROLLBACK), ..Default::default() };
         let term = Arc::new(FairMutex::new(Term::new(config, &size, listener.clone())));
         let event_loop = EventLoop::new(term.clone(), listener, pty, true, false).map_err(|e| e.to_string())?;
         let sender = event_loop.channel();
         let reader = Some(event_loop.spawn());
-        Ok(Session { term, sender, rx, size, title: None, exited: false, pid, bell_at: None, viewport, reader })
+        Ok(Session { term, sender, rx, size, title: None, exited: false, pid, bell_at: None, viewport, ended, on_exit, reader })
+    }
+
+    /// Whether the program has ended, known as soon as it does (`exited` waits for [`Session::poll`]).
+    pub fn ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
+
+    /// Call `hook` on the reader thread when the program ends (right away when it already has),
+    /// so a window that isn't drawing can still let go of the pane.
+    pub fn on_exit(&self, hook: impl Fn() + Send + 'static) {
+        let mut slot = self.on_exit.lock().unwrap_or_else(|e| e.into_inner());
+        let hook = slot.insert(Box::new(hook));
+        if self.ended() {
+            hook();
+        }
     }
 
     /// Say which window shows the session now, so its output wakes that one (an app with
@@ -252,5 +287,31 @@ impl Drop for Session {
             }
             rivet_mem::alloc::trim_soon();
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn the_end_is_known_without_polling() {
+        let spawn = Spawn { program: Some(("true".into(), Vec::new())), ..Default::default() };
+        let size = Size { cols: 80, lines: 24, cell_w: 8, cell_h: 16 };
+        let session = Session::spawn(&spawn, size, None).unwrap();
+        let (tx, rx) = channel();
+        session.on_exit(move || {
+            let _ = tx.send(());
+        });
+        // Nothing polls the session, as when its window is covered and gets no frames.
+        rx.recv_timeout(Duration::from_secs(10)).expect("the hook runs when the program ends");
+        assert!(session.ended() && !session.exited);
+        // A hook set after the end runs at once.
+        let (tx, rx) = channel();
+        session.on_exit(move || {
+            let _ = tx.send(());
+        });
+        assert!(rx.try_recv().is_ok());
     }
 }

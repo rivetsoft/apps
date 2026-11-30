@@ -4,7 +4,8 @@
 
 use eframe::egui::{self, Color32, Key, Pos2, Sense, Stroke, Vec2};
 use rivet_connections::Connection;
-use rivet_look::theme::{r_md, r_sm, selected_tile};
+use rivet_look::theme::{r_button, r_md, retro_ink, retro_line, selected_tile};
+use super::draw::corner;
 
 use eframe::egui::accesskit::Role;
 use rivet_look::a11y::Access;
@@ -60,7 +61,8 @@ impl FtpApp {
         let busy = self.connecting;
         let can = !busy && !self.quick.trim().is_empty();
         let (fill, fg) = if can { (v.selection.bg_fill, v.selection.stroke.color) } else { (v.widgets.inactive.weak_bg_fill, v.weak_text_color()) };
-        let connect = egui::Button::new(egui::RichText::new("Connect").color(fg)).fill(fill).corner_radius(r_md()).min_size(Vec2::new(80.0, 32.0));
+        let retro = rivet_look::style::retro(ctx);
+        let connect = egui::Button::new(egui::RichText::new("Connect").color(fg)).fill(fill).corner_radius(corner(retro, r_md())).min_size(Vec2::new(80.0, 32.0));
         let clicked = ui.add_enabled(can, connect).on_hover_text("Connect without saving (Ctrl+K to type an address)").clicked();
         // A link: the field takes an address (the server icon is the Saved Connections button).
         let server = self.named_icon(ctx, &["insert-link-symbolic", "emblem-symbolic-link", "network-workgroup-symbolic"]);
@@ -68,9 +70,11 @@ impl FtpApp {
         // The same raised surface as Rivet's location bar.
         let elevated = rivet_look::palette::mix(v.window_fill, v.text_color(), 0.04);
         let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) };
+        // Retro: outlined in ink with a hard shadow.
+        let (shadow, line) = if retro { (egui::Shadow { offset: [3, 3], blur: 0, spread: 0, color: retro_ink(&v) }, Stroke::new(1.5, retro_line(&v))) } else { (shadow, Stroke::NONE) };
         let w = ui.available_width().max(160.0);
         ui.allocate_ui_with_layout(Vec2::new(w, 32.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            egui::Frame::NONE.fill(elevated).shadow(shadow).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+            egui::Frame::NONE.fill(elevated).shadow(shadow).stroke(line).corner_radius(corner(retro, r_md())).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.horizontal(|ui| {
                     if let Some(t) = &server {
@@ -211,10 +215,10 @@ impl FtpApp {
         };
         // A switched-on button sits on the same tile as a selected item.
         let under = ui.painter().add(egui::Shape::Noop);
-        let resp = ui.add_enabled(enabled, b.frame_when_inactive(false).min_size(Vec2::new(34.0, 32.0)).corner_radius(r_sm()));
+        let resp = ui.add_enabled(enabled, b.frame_when_inactive(false).min_size(Vec2::new(34.0, 32.0)).corner_radius(r_button()));
         if on {
             let (fill, stroke) = selected_tile(&v, v.panel_fill);
-            ui.painter().set(under, egui::Shape::Vec(vec![egui::Shape::rect_filled(resp.rect, r_sm(), fill), egui::Shape::rect_stroke(resp.rect, r_sm(), stroke, egui::StrokeKind::Inside)]));
+            ui.painter().set(under, egui::Shape::Vec(vec![egui::Shape::rect_filled(resp.rect, r_button(), fill), egui::Shape::rect_stroke(resp.rect, r_button(), stroke, egui::StrokeKind::Inside)]));
         }
         resp.role(Role::Button, tip.split(" (").next().unwrap_or(tip)).on_hover_text(tip).on_disabled_hover_text(tip)
     }
@@ -223,7 +227,7 @@ impl FtpApp {
     /// Rivet's: Show Menubar first, then every menu as a submenu.
     fn mini_menu(&mut self, ui: &mut egui::Ui) {
         let fg = ui.visuals().text_color();
-        let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_sm());
+        let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_button());
         let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
             menu_style(ui);
             ui.spacing_mut().button_padding = Vec2::new(10.0, 6.0);

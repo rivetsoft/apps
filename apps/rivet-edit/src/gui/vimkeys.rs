@@ -202,8 +202,14 @@ impl EditApp {
         let fg = if v.dark_mode { rivet_look::palette::mix(col, egui::Color32::WHITE, 0.25) } else { rivet_look::palette::mix(col, egui::Color32::BLACK, 0.3) };
         let g = ui.painter().layout_no_wrap(self.vim.mode_name().to_string(), egui::FontId::new(10.5, egui::FontFamily::Proportional), fg);
         let (r, resp) = ui.allocate_exact_size(egui::Vec2::new(g.size().x + 16.0, 18.0), egui::Sense::hover());
-        ui.painter().rect_filled(r, rivet_look::theme::r_sm(), col.gamma_multiply(if v.dark_mode { 0.24 } else { 0.18 }));
-        ui.painter().rect_stroke(r, rivet_look::theme::r_sm(), egui::Stroke::new(1.0, col.gamma_multiply(0.45)), egui::StrokeKind::Inside);
+        if rivet_look::style::retro(ui.ctx()) {
+            // Retro: a solid chip outlined in ink.
+            let fill = rivet_look::palette::mix(v.panel_fill, col, if v.dark_mode { 0.24 } else { 0.18 });
+            ui.painter().rect(r, rivet_look::theme::r_button(), fill, egui::Stroke::new(1.5, rivet_look::theme::retro_line(&v)), egui::StrokeKind::Inside);
+        } else {
+            ui.painter().rect_filled(r, rivet_look::theme::r_button(), col.gamma_multiply(if v.dark_mode { 0.24 } else { 0.18 }));
+            ui.painter().rect_stroke(r, rivet_look::theme::r_button(), egui::Stroke::new(1.0, col.gamma_multiply(0.45)), egui::StrokeKind::Inside);
+        }
         // A touch of weight: the text drawn twice, a hair apart.
         let pos = r.center() - g.size() / 2.0;
         ui.painter().galley(pos, g.clone(), fg);
@@ -241,9 +247,15 @@ impl EditApp {
         let w = need.max(280.0).min(bar.width() * 0.6);
         let r = egui::Rect::from_center_size(bar.center(), egui::Vec2::new(w, 22.0));
         let p = ui.painter().with_clip_rect(bar.expand(4.0));
-        p.rect_filled(r, rivet_look::theme::r_md(), rivet_look::palette::mix(v.panel_fill, v.text_color(), 0.07));
-        let edge = if editing { accent.gamma_multiply(0.7) } else { accent.gamma_multiply(0.35) };
-        p.rect_stroke(r, rivet_look::theme::r_md(), egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+        if rivet_look::style::retro(ui.ctx()) {
+            // Retro: a solid box outlined in ink, the accent while typing.
+            let edge = if editing { accent } else { rivet_look::theme::retro_line(&v) };
+            p.rect(r, rivet_look::theme::r_button(), rivet_look::palette::mix(v.panel_fill, v.text_color(), 0.07), egui::Stroke::new(1.5, edge), egui::StrokeKind::Inside);
+        } else {
+            p.rect_filled(r, rivet_look::theme::r_md(), rivet_look::palette::mix(v.panel_fill, v.text_color(), 0.07));
+            let edge = if editing { accent.gamma_multiply(0.7) } else { accent.gamma_multiply(0.35) };
+            p.rect_stroke(r, rivet_look::theme::r_md(), egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+        }
         let x = r.left() + 12.0;
         let y = r.center().y;
         let kw = gk.size().x;

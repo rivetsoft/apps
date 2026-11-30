@@ -3,7 +3,7 @@
 
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{paint_tex, r_lg, r_md, r_sm, selected_tile, status};
+use rivet_look::theme::{paint_tex, r_button, r_lg, r_md, retro_ink, retro_line, selected_tile, status};
 use rivet_look::{builtin_icons, fonts, highlight, palette};
 
 use super::*;
@@ -57,10 +57,30 @@ impl EditApp {
             egui::Panel::left("edit-side").show_separator_line(false).frame(f).resizable(true).default_size(250.0).size_range(170.0..=480.0).show(ui, |ui| self.sidebar(ui));
         }
         let main = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: if side { 0 } else { 12 }, right: 12, top: 0, bottom: if self.s.show_statusbar { 0 } else { 12 } });
+        // Retro: the card has an ink outline and a hard shadow, with room left under it for the
+        // shadow.
+        let retro = rivet_look::style::retro(ctx);
+        // Retro is hard-edged: the card takes the 4 px corner, as buttons do.
+        let card = if retro { r_button() } else { r_lg() };
+        let shade = |p: &egui::Painter, r: Rect| {
+            if retro {
+                p.rect_filled(r.translate(Vec2::splat(4.0)), card, retro_ink(&v));
+            }
+        };
+        let outline = |p: &egui::Painter, r: Rect| {
+            if retro {
+                p.rect_stroke(r, card, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+            }
+        };
         egui::CentralPanel::default().frame(main).show(ui, |ui| {
-            let r = ui.max_rect();
+            let mut r = ui.max_rect();
+            if retro {
+                r.max -= Vec2::new(0.0, if self.s.show_statusbar { 6.0 } else { 0.0 });
+            }
             if self.tabs.is_empty() {
-                ui.painter().rect_filled(r, r_lg(), v.extreme_bg_color);
+                shade(ui.painter(), r);
+                ui.painter().rect_filled(r, card, v.extreme_bg_color);
+                outline(ui.painter(), r);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)));
                 self.welcome(&mut child);
             } else {
@@ -78,10 +98,12 @@ impl EditApp {
                     }
                     None => v.extreme_bg_color,
                 };
-                ui.painter().rect_filled(rest, r_lg(), fill);
+                shade(ui.painter(), rest);
+                ui.painter().rect_filled(rest, card, fill);
                 // The scroll fades would take the window's color, not the code's.
                 code.spacing_mut().scroll.fade.strength = 0.0;
                 self.editor(&mut code);
+                outline(ui.painter(), rest);
             }
         });
         self.quick_panel(ctx);
@@ -270,10 +292,10 @@ impl EditApp {
                         Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(ui.visuals().text_color())),
                         None => egui::Button::new(fallback),
                     };
-                    ui.add_enabled(on, b.frame_when_inactive(false).min_size(Vec2::new(34.0, 32.0)).corner_radius(r_sm())).role(Role::Button, tip).on_hover_text(tip)
+                    ui.add_enabled(on, b.frame_when_inactive(false).min_size(Vec2::new(34.0, 32.0)).corner_radius(r_button())).role(Role::Button, tip).on_hover_text(tip)
                 };
                 if !self.s.show_menubar {
-                    let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_sm());
+                    let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_button());
                     let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
                         ui.set_min_width(220.0);
                         if ui.add(egui::Button::new("Show Menu Bar").shortcut_text("Ctrl+M")).clicked() {
@@ -308,9 +330,15 @@ impl EditApp {
         let rect = Rect::from_center_size(Pos2::new(cx, row.center().y), Vec2::new(w, 32.0));
         let resp = ui.interact(rect, egui::Id::unique("edit-goto-box"), Sense::click());
         let fill = palette::mix(v.window_fill, v.text_color(), if resp.hovered() { 0.07 } else { 0.04 });
-        let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) };
-        ui.painter().add(shadow.as_shape(rect, r_md()));
-        ui.painter().rect_filled(rect, r_md(), fill);
+        if rivet_look::style::retro(&ctx) {
+            // Retro: a solid box with an ink outline and a hard shadow.
+            ui.painter().rect_filled(rect.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v));
+            ui.painter().rect(rect, r_button(), fill, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+        } else {
+            let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) };
+            ui.painter().add(shadow.as_shape(rect, r_md()));
+            ui.painter().rect_filled(rect, r_md(), fill);
+        }
         if let Some(t) = self.icon(&ctx, &["edit-find-symbolic", "system-search-symbolic"], 14.0) {
             paint_tex(ui.painter(), &t, Rect::from_center_size(Pos2::new(rect.left() + 18.0, rect.center().y), Vec2::splat(14.0)), v.weak_text_color());
         }
@@ -340,8 +368,13 @@ impl EditApp {
             for (side, label, tip) in [(editing::Side::Files, "FILES", "The folder's files"), (editing::Side::Search, "SEARCH", "Search the folder (Shift+Ctrl+F)"), (editing::Side::Git, git_label.as_str(), "Changes, commits and branches (Shift+Ctrl+G)")] {
                 let on = self.side == side;
                 let col = if on { v.text_color() } else { v.weak_text_color() };
-                let b = egui::Button::new(egui::RichText::new(label).font(fonts::ui_font(11.5)).strong().color(col)).frame_when_inactive(false).corner_radius(r_sm());
-                let b = if on { b.fill(selected_tile(&v, v.panel_fill).0) } else { b };
+                let b = egui::Button::new(egui::RichText::new(label).font(fonts::ui_font(11.5)).strong().color(col)).frame_when_inactive(false).corner_radius(r_button());
+                let b = if on {
+                    let (fill, edge) = selected_tile(&v, v.panel_fill);
+                    if rivet_look::style::retro(&ctx) { b.fill(fill).stroke(edge) } else { b.fill(fill) }
+                } else {
+                    b
+                };
                 let name = format!("{}{}", &label[..1], label[1..].to_lowercase());
                 if ui.add(b).role(Role::Tab, name).selected(on).on_hover_text(tip).clicked() {
                     self.side = side;
@@ -809,7 +842,7 @@ impl EditApp {
                 let (r, resp) = ui.allocate_exact_size(g.size() + Vec2::new(30.0, 4.0), Sense::click());
                 let resp = resp.role(Role::Button, format!("Git branch {}", words.trim()));
                 let col = if resp.hovered() {
-                    ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                    ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
                     v.text_color()
                 } else {
                     weak
@@ -945,16 +978,22 @@ impl EditApp {
         });
         ui.add_space(26.0);
 
-        let heading = |ui: &mut egui::Ui, t: &str| {
-            ui.label(egui::RichText::new(t).font(fonts::ui_font(11.5)).strong().color(weak));
-            ui.add_space(2.0);
+        let retro = rivet_look::style::retro(&ctx);
+        let heading = |ui: &mut egui::Ui, t: &str, i: usize| {
+            if retro {
+                rivet_look::ink::tag_heading(ui, t, 11.5, rivet_look::style::drawn(ui.ctx()).bold(i), i);
+                ui.add_space(4.0);
+            } else {
+                ui.label(egui::RichText::new(t).font(fonts::ui_font(11.5)).strong().color(weak));
+                ui.add_space(2.0);
+            }
         };
         // One row: an icon, the label, and a weak note or keys on the right.
         let row = |ui: &mut egui::Ui, tex: &Option<egui::TextureHandle>, tint: bool, label: &str, note: &str, keys: &str| -> bool {
             let (rr, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
             let resp = resp.role(Role::Button, label).described(keys);
             if resp.hovered() {
-                ui.painter().rect_filled(rr, r_md(), v.widgets.hovered.weak_bg_fill);
+                ui.painter().rect_filled(rr, corner(retro, r_md()), v.widgets.hovered.weak_bg_fill);
             }
             if let Some(t) = tex {
                 paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(rr.left() + 18.0, rr.center().y), Vec2::splat(16.0)), if tint { v.text_color() } else { Color32::WHITE });
@@ -966,7 +1005,12 @@ impl EditApp {
             if !keys.is_empty() {
                 let kg = ui.painter().layout_no_wrap(keys.to_string(), fonts::ui_font(11.5), weak);
                 let kr = Rect::from_min_size(Pos2::new(right - kg.size().x - 14.0, rr.center().y - 10.0), Vec2::new(kg.size().x + 14.0, 20.0));
-                ui.painter().rect_filled(kr, rivet_look::theme::r_xs(), palette::mix(v.extreme_bg_color, v.text_color(), 0.07));
+                let key_fill = palette::mix(v.extreme_bg_color, v.text_color(), 0.07);
+                if retro {
+                    ui.painter().rect(kr, r_button(), key_fill, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                } else {
+                    ui.painter().rect_filled(kr, rivet_look::theme::r_xs(), key_fill);
+                }
                 ui.painter().galley(Pos2::new(kr.left() + 7.0, kr.center().y - kg.size().y / 2.0), kg, weak);
                 right = kr.left() - 8.0;
             }
@@ -982,7 +1026,7 @@ impl EditApp {
         let mut go: Option<Go> = None;
         let mut open: Option<(PathBuf, bool)> = None;
         let mut start_col = |ui: &mut egui::Ui| {
-            heading(ui, "START");
+            heading(ui, "START", 0);
             for (tex, label, keys, g) in &start {
                 if row(ui, tex, true, label, "", keys) {
                     go = Some(*g);
@@ -990,7 +1034,7 @@ impl EditApp {
             }
         };
         let mut recent_col = |ui: &mut egui::Ui| {
-            heading(ui, "RECENT");
+            heading(ui, "RECENT", 1);
             for (k, (p, name, dir, is_dir)) in recent.iter().enumerate() {
                 if row(ui, &recent_icons[k], *is_dir, name, dir, "") {
                     open = Some((p.clone(), *is_dir));
@@ -1064,19 +1108,27 @@ impl EditApp {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     for (i, l) in labels.iter().enumerate() {
                         let b = if i == 0 { egui::Button::new(egui::RichText::new(*l).color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill) } else { egui::Button::new(*l) };
-                        if ui.add(b.corner_radius(r_sm())).clicked() {
+                        if ui.add(b.corner_radius(r_button())).clicked() {
                             hit = Some(i);
                         }
                     }
                 });
                 hit.or(ret.then_some(0))
             };
+            let retro = rivet_look::style::retro(ui.ctx());
             let field = |ui: &mut egui::Ui, text: &mut String, hint: &str| -> bool {
                 let id = egui::Id::unique(("edit-field", hint));
+                let edge = if ui.memory(|m| m.has_focus(id)) {
+                    v.selection.bg_fill
+                } else if retro {
+                    retro_line(&v)
+                } else {
+                    Color32::TRANSPARENT
+                };
                 let r = egui::Frame::NONE
                     .fill(palette::mix(v.window_fill, v.text_color(), 0.06))
-                    .stroke(Stroke::new(1.5, if ui.memory(|m| m.has_focus(id)) { v.selection.bg_fill } else { Color32::TRANSPARENT }))
-                    .corner_radius(r_md())
+                    .stroke(Stroke::new(1.5, edge))
+                    .corner_radius(corner(retro, r_md()))
                     .inner_margin(egui::Margin::symmetric(12, 8))
                     .show(ui, |ui| ui.add(egui::TextEdit::singleline(text).id(id).frame(egui::Frame::NONE).font(fonts::ui_font(14.5)).hint_text(hint).desired_width(f32::INFINITY)).accessible_name(hint))
                     .inner;
@@ -1188,7 +1240,9 @@ impl EditApp {
                     }
                     title(ui, &head, &sub);
                     let mono = egui::FontId::monospace(12.5);
-                    egui::Frame::NONE.fill(palette::mix(v.window_fill, v.text_color(), 0.04)).corner_radius(r_md()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                    let list = egui::Frame::NONE.fill(palette::mix(v.window_fill, v.text_color(), 0.04)).corner_radius(corner(retro, r_md()));
+                    let list = if retro { list.stroke(Stroke::new(1.5, retro_line(&v))) } else { list };
+                    list.inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                         egui::ScrollArea::vertical().id_salt("edit-preview").max_height(280.0).auto_shrink([false, true]).show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 2.0;
                             let mut last = String::new();
@@ -1323,7 +1377,7 @@ fn tree(
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click());
         let resp = resp.role(Role::TreeItem, name).expanded(is_open);
         if resp.hovered() {
-            ui.painter().rect_filled(rect, r_sm(), v.widgets.hovered.weak_bg_fill);
+            ui.painter().rect_filled(rect, r_button(), v.widgets.hovered.weak_bg_fill);
         }
         let x = rect.left() + 6.0 + depth as f32 * indent;
         let c = Pos2::new(x + 4.0, rect.center().y);
@@ -1367,10 +1421,10 @@ fn tree(
         let resp = resp.role(Role::TreeItem, name).selected(on);
         if on {
             let (fill, stroke) = selected_tile(&v, v.panel_fill);
-            ui.painter().rect_filled(rect, r_sm(), fill);
-            ui.painter().rect_stroke(rect, r_sm(), stroke, egui::StrokeKind::Inside);
+            ui.painter().rect_filled(rect, r_button(), fill);
+            ui.painter().rect_stroke(rect, r_button(), stroke, egui::StrokeKind::Inside);
         } else if resp.hovered() {
-            ui.painter().rect_filled(rect, r_sm(), v.widgets.hovered.weak_bg_fill);
+            ui.painter().rect_filled(rect, r_button(), v.widgets.hovered.weak_bg_fill);
         }
         let x = rect.left() + 6.0 + depth as f32 * indent + 12.0;
         if let Some(Some(t)) = icons.get(name) {
@@ -1414,7 +1468,7 @@ fn status_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let g = ui.painter().layout_no_wrap(text.to_string(), egui::TextStyle::Body.resolve(ui.style()), v.weak_text_color());
     let (r, resp) = ui.allocate_exact_size(g.size() + Vec2::new(12.0, 4.0), Sense::click());
     let fg = if resp.hovered() {
-        ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+        ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
         v.text_color()
     } else {
         v.weak_text_color()

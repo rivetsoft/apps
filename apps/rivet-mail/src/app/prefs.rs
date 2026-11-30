@@ -454,14 +454,13 @@ impl MailApp {
                                                         p.line_segment([c + Vec2::new(-6.0, dy), c + Vec2::new(6.0, dy)], Stroke::new(1.6, fg));
                                                     }
                                                 }
+                                                None if t == Tool::Flex => rivet_look::toolbar::paint_flexible_space(p, r, ui.visuals().weak_text_color()),
                                                 None => {
                                                     let c = r.center();
                                                     p.line_segment([c - Vec2::new(0.0, 7.0), c + Vec2::new(0.0, 7.0)], Stroke::new(1.5, ui.visuals().weak_text_color()));
                                                 }
                                             }
                                         });
-                                        ui.add_space(4.0);
-                                        hint(ui, "Buttons before the search field sit on the left, the rest on the right.");
                                     });
                                 }
                                 Page::About => {
