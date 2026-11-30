@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Google accounts in builds from GitHub.** An account signed in to Google keeps working after an
+  update installed from GitHub, including an edge build.
 - **Pictures from people you've written to.** In Preferences, Reading, pictures from the internet
   can show for people this account has sent mail to, and stay hidden for everyone else until
   Show Images. Ask each time is still the default.

@@ -85,6 +85,9 @@ jobs:
       # The archive and the AppImage, exactly as utilities/rivet-dev release builds them on a
       # computer (release.sh tags only when the tag isn't there, so the pushed tag is kept).
       - name: Build the downloads
+        env:
+          RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
+          RIVET_GOOGLE_CLIENT_SECRET: ${{ github.repository == 'rivetsoft/apps' && secrets.RIVET_GOOGLE_CLIENT_SECRET || '' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -92,6 +95,8 @@ jobs:
 
       # What Rivet Welcome will do with them: check the sums, unpack, install, ask the version.
       - name: Check the downloads
+        env:
+          RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
         run: |
           set -eu
           cd dist
@@ -103,6 +108,8 @@ jobs:
           tar -xzf ./*-"$v"-x86_64-linux.tar.gz -C "$home/unpacked"
           (cd "$home"/unpacked/*/ && HOME=$home XDG_BIN_HOME=$home/bin XDG_DATA_HOME=$home/share sh ./install.sh)
           "$home/bin/$bin" --version | tee /dev/stderr | grep -q "$v"
+          # Calendar and Mail sign in to Google with Rivet's client, built in from the repository's secrets.
+          case ${{ steps.app.outputs.id }} in calendar|mail) [ -z "$RIVET_GOOGLE_CLIENT_ID" ] || grep -qaF "$RIVET_GOOGLE_CLIENT_ID" "$home/bin/$bin" || { echo "::error::the build has no Google client ID"; exit 1; } ;; esac
           # No FUSE on the runner: the AppImage unpacks itself and runs.
           APPIMAGE_EXTRACT_AND_RUN=1 ./*-"$v"-x86_64.AppImage --version | grep -q "$v"
           ls -l

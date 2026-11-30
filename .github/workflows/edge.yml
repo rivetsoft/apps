@@ -87,7 +87,12 @@ jobs:
       - name: Install packaging tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binutils squashfs-tools curl ca-certificates xz-utils shared-mime-info librsvg2-bin libpam0g-dev libxkbcommon-dev
 
+      # Rivet's Google client, so Calendar and Mail can sign in to Google; never Microsoft's,
+      # which Rivet doesn't have yet.
       - name: Build it
+        env:
+          RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
+          RIVET_GOOGLE_CLIENT_SECRET: ${{ github.repository == 'rivetsoft/apps' && secrets.RIVET_GOOGLE_CLIENT_SECRET || '' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -95,6 +100,8 @@ jobs:
 
       # What Rivet Welcome will do with it: check the sums, unpack, install, ask the version.
       - name: Check the downloads
+        env:
+          RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
         run: |
           set -eu
           . utilities/lib/apps.sh
@@ -108,6 +115,8 @@ jobs:
           tar -xzf ./*-linux.tar.gz -C "$home/unpacked"
           (cd "$home"/unpacked/*/ && HOME=$home XDG_BIN_HOME=$home/bin XDG_DATA_HOME=$home/share sh ./install.sh)
           "$home/bin/$BIN" --version | tee /dev/stderr | grep -qF "$v"
+          # Calendar and Mail sign in to Google with Rivet's client, built in from the repository's secrets.
+          case ${{ matrix.app }} in calendar|mail) [ -z "$RIVET_GOOGLE_CLIENT_ID" ] || grep -qaF "$RIVET_GOOGLE_CLIENT_ID" "$home/bin/$BIN" || { echo "::error::the build has no Google client ID"; exit 1; } ;; esac
           APPIMAGE_EXTRACT_AND_RUN=1 ./*.AppImage --version | grep -qF "$v"
           ls -l
 

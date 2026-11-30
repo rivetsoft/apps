@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Google accounts in builds from GitHub.** An account signed in to Google keeps working after an
+  update installed from GitHub, including an edge build.
 - **Import Events…** in the + menu beside Calendars adds the events of a calendar file (.ics)
   through the desktop's file picker.
 - **Modern or Retro**: Calendar follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
