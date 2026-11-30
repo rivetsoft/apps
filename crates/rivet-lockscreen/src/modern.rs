@@ -78,7 +78,7 @@ pub(crate) fn widgets_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Ve
         }
     }
     let field = Rect::from_min_size(Pos2::new(c.left() + pad, c.top() + pad + top), Vec2::new(cw - 2.0 * pad, fh));
-    password(ui, kit, v, field);
+    password(ui, kit, v, field, acts);
     if foot > 0.0 {
         let fy = field.bottom() + 14.0 * k + 22.0 * k;
         if let Some(n) = v.note {
@@ -136,7 +136,7 @@ pub(crate) fn sidebar_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Ve
     said(kit, v, Pos2::new(cx, bottom - 6.0 * k));
     bottom -= 30.0 * k;
     let field = Rect::from_min_max(Pos2::new(inner.left(), bottom - fh), Pos2::new(inner.right(), bottom));
-    password(ui, kit, v, field);
+    password(ui, kit, v, field, acts);
     if v.user {
         p.text(Pos2::new(cx, field.top() - 18.0 * k), Align2::CENTER_BOTTOM, v.name, ui_font(26.0 * k), kit.text);
         let av = 92.0 * k;
@@ -160,7 +160,7 @@ fn avatar(kit: &Kit, v: &View, r: Rect, radius: f32) {
 }
 
 /// The field as Rivet's text fields are: a well with a ring in the accent while it has the keys.
-fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect) {
+fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, acts: &mut Vec<LockAct>) {
     let (p, k) = (&kit.p, kit.k);
     let shake = v.since_error.map(|d| d.as_secs_f32()).filter(|t| *t < 0.45).map(|t| (t * 40.0).sin() * 10.0 * (1.0 - t / 0.45)).unwrap_or(0.0);
     let field = field.translate(Vec2::new(shake, 0.0));
@@ -176,6 +176,7 @@ fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect) {
     };
     p.rect_stroke(field, rad, ring, StrokeKind::Inside);
     ui.interact(field, egui::Id::unique("lock-password"), Sense::hover()).role(Role::PasswordInput, "Password");
+    let pill = crate::face::session_pill(ui, kit, v, field, true, acts);
     let c = field.center();
     if v.busy {
         let t = ui.input(|i| i.time) as f32;
@@ -188,7 +189,7 @@ fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect) {
         p.text(Pos2::new(field.left() + 16.0 * k, c.y), Align2::LEFT_CENTER, "Password", ui_font(17.0 * k), kit.weak);
     } else {
         let step = 15.0 * k;
-        let room = ((field.width() - 32.0 * k) / step) as usize;
+        let room = ((field.width() - pill - 32.0 * k) / step) as usize;
         for i in 0..v.typed.min(room) {
             p.circle_filled(Pos2::new(field.left() + 22.0 * k + i as f32 * step, c.y), 4.5 * k, kit.text);
         }
