@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui::{self, Align, Align2, Color32, Key, Layout, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use rivet_look::a11y::{self, Access, Role};
+use rivet_look::chooser::{Ask, Chooser, Filter};
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::theme::{r_lg, r_md, r_sm};
 use rivet_look::{fonts, palette};
@@ -35,7 +36,6 @@ enum Msg {
     Mime(Arc<MimeDb>),
     Listed { items: Vec<Item>, focus: Option<PathBuf> },
     Apps(Vec<DesktopApp>),
-    Picked(Result<Option<PathBuf>, String>),
     Saved(PathBuf, Result<(), String>),
     Trashed(Item, usize, Result<PathBuf, String>),
     Restored(Item, usize, Result<(), String>),
@@ -47,6 +47,15 @@ enum Msg {
 enum Then {
     Go(usize),
     Open,
+    OpenFolder,
+}
+
+/// What the file picker was asked for.
+enum Want {
+    Picture,
+    Folder,
+    /// Where to save a copy of this picture.
+    Copy(PathBuf),
 }
 
 /// The line over the bottom of the picture: what happened, whether it's trouble, and a picture
@@ -98,7 +107,7 @@ pub struct ViewApp {
     note: Option<Note>,
     ask: Option<Then>,
     saving: bool,
-    picking: bool,
+    chooser: Chooser<Want>,
     /// Rivet Shell answers in this session (for Set as Wallpaper).
     shell: bool,
     title: String,
@@ -173,7 +182,7 @@ impl ViewApp {
             note: None,
             ask: None,
             saving: false,
-            picking: false,
+            chooser: Chooser::default(),
             shell: !checking && shell_running(),
             title: String::new(),
             crash: if checking { None } else { rivet_look::crash::Notice::unseen(crate::CRASH).map(Box::new) },
@@ -288,14 +297,6 @@ impl ViewApp {
                     }
                 }
                 Msg::Apps(apps) => self.apps = apps,
-                Msg::Picked(r) => {
-                    self.picking = false;
-                    match r {
-                        Ok(Some(p)) => self.open(ctx, p),
-                        Ok(None) => {}
-                        Err(e) => self.say(ctx, format!("The file picker couldn't open: {e}"), true),
-                    }
-                }
                 Msg::Saved(path, r) => {
                     self.saving = false;
                     match r {
@@ -362,22 +363,52 @@ impl ViewApp {
         });
     }
 
-    fn pick(&mut self, ctx: &egui::Context) {
+    /// Ask for a picture, or with `folder` a folder, to open.
+    fn pick(&mut self, folder: bool) {
         if self.turn_pending() {
-            self.ask = Some(Then::Open);
+            self.ask = Some(if folder { Then::OpenFolder } else { Then::Open });
             return;
         }
-        if self.picking {
-            return;
-        }
-        self.picking = true;
-        let (tx, c) = (self.tx.clone(), ctx.clone());
         let start = self.current().and_then(|i| i.path.parent().map(PathBuf::from));
-        std::thread::spawn(move || {
-            let r = rivet_xdg::portal::choose(rivet_xdg::portal::Pick::Picture, "Open a Picture", start.as_deref());
-            let _ = tx.send(Msg::Picked(r));
-            c.request_repaint();
-        });
+        let (want, ask) = if folder {
+            (Want::Folder, Ask::folder("Open a Folder"))
+        } else {
+            let pictures = Filter::new("Pictures").exts(rivet_media::picture::EXTENSIONS).mimes(rivet_media::picture::MIME_TYPES);
+            (Want::Picture, Ask::open("Open a Picture").filter(pictures).filter(Filter::all()))
+        };
+        self.chooser.ask(want, ask.in_folder(start.as_deref()));
+    }
+
+    /// Ask where to save a copy of the picture shown.
+    fn ask_copy(&mut self) {
+        let Some(item) = self.current().cloned() else { return };
+        let mut ask = Ask::save("Save a Copy", &item.name).in_folder(item.path.parent());
+        if let Some(ext) = item.path.extension().and_then(|e| e.to_str()) {
+            ask = ask.filter(Filter::new(&format!("{} pictures", ext.to_uppercase())).exts(&[ext])).filter(Filter::all());
+        }
+        self.chooser.ask(Want::Copy(item.path), ask);
+    }
+
+    /// What the file picker answered.
+    fn chosen(&mut self, ctx: &egui::Context, want: Want, paths: Vec<PathBuf>) {
+        let Some(path) = paths.into_iter().next() else { return };
+        match want {
+            Want::Picture | Want::Folder => self.open(ctx, path),
+            Want::Copy(from) => {
+                if path == from {
+                    return;
+                }
+                let (tx, c) = (self.tx.clone(), ctx.clone());
+                std::thread::spawn(move || {
+                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let _ = tx.send(match std::fs::copy(&from, &path) {
+                        Ok(_) => Msg::Said(format!("Saved a copy as “{name}”."), false),
+                        Err(e) => Msg::Said(format!("Couldn't save a copy as “{name}”: {e}."), true),
+                    });
+                    c.request_repaint();
+                });
+            }
+        }
     }
 
     /// The picture shown, when it's been read.
@@ -515,7 +546,7 @@ impl ViewApp {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.ask.is_some() || self.crash.is_some() {
+        if self.ask.is_some() || self.crash.is_some() || self.chooser.busy() {
             return;
         }
         // Keys typed into a field (a menu's) are the field's.
@@ -524,6 +555,7 @@ impl ViewApp {
         }
         let key = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
         let shift = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, k));
+        let cmd_shift = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, k));
         let cmd = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, k));
         if let Some(sl) = &mut self.slideshow {
             if key(Key::Escape) || key(Key::F5) {
@@ -586,8 +618,14 @@ impl ViewApp {
         if cmd(Key::C) {
             self.copy(ctx);
         }
+        if cmd_shift(Key::O) {
+            self.pick(true);
+        }
+        if cmd_shift(Key::S) {
+            self.ask_copy();
+        }
         if cmd(Key::O) {
-            self.pick(ctx);
+            self.pick(false);
         }
         if cmd(Key::S) && self.turn_pending() {
             self.save_turn(ctx);
@@ -633,7 +671,7 @@ impl ViewApp {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             if self.glyph_button(ui, Glyph::Open, "Open a picture (Ctrl+O)", true, false) {
-                self.pick(&ctx);
+                self.pick(false);
             }
             Self::divider(ui);
             if self.glyph_button(ui, Glyph::Back, "Previous (Left)", idx > 0, false) {
@@ -712,7 +750,10 @@ impl ViewApp {
         };
         let has = self.current().is_some();
         if item(ui, "Open…", "Ctrl+O", true) {
-            self.pick(&ctx);
+            self.pick(false);
+        }
+        if item(ui, "Open Folder…", "Ctrl+Shift+O", true) {
+            self.pick(true);
         }
         if let Some(cur) = self.current().cloned() {
             let choices: Vec<DesktopApp> = launch::apps_for(&self.apps, &cur.mime).into_iter().filter(|a| a.id != "rivet-longshot.desktop").cloned().collect();
@@ -730,6 +771,9 @@ impl ViewApp {
             }
         }
         ui.separator();
+        if item(ui, "Save a Copy…", "Ctrl+Shift+S", has) {
+            self.ask_copy();
+        }
         if item(ui, "Copy", "Ctrl+C", has) {
             self.copy(&ctx);
         }
@@ -906,14 +950,13 @@ impl ViewApp {
 
     fn empty(&mut self, ui: &mut egui::Ui, area: Rect) {
         let v = ui.visuals().clone();
-        let ctx = ui.ctx().clone();
         let c = area.center();
         glyph(ui.painter(), Rect::from_center_size(c - Vec2::new(0.0, 56.0), Vec2::splat(44.0)), Glyph::Open, v.weak_text_color());
         ui.painter().text(c - Vec2::new(0.0, 14.0), Align2::CENTER_CENTER, "No picture open", fonts::ui_font(17.0), v.strong_text_color());
         ui.painter().text(c + Vec2::new(0.0, 12.0), Align2::CENTER_CENTER, "Open one, or drop one here, to look through its folder.", fonts::ui_font(13.0), v.weak_text_color());
         let b = egui::Button::new(RichText::new("Open…").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm()).min_size(Vec2::new(110.0, 32.0));
         if ui.put(Rect::from_center_size(c + Vec2::new(0.0, 52.0), Vec2::new(110.0, 32.0)), b).clicked() {
-            self.pick(&ctx);
+            self.pick(false);
         }
     }
 
@@ -1050,7 +1093,8 @@ impl ViewApp {
                 self.stage.orient = rivet_media::picture::Orient::NONE;
                 match then {
                     Then::Go(i) => self.go(ctx, i),
-                    Then::Open => self.pick(ctx),
+                    Then::Open => self.pick(false),
+                    Then::OpenFolder => self.pick(true),
                 }
             }
         }
@@ -1162,11 +1206,15 @@ impl eframe::App for ViewApp {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let c = self.choice();
         self.look.frame(&ctx, &c, self.shot.is_none());
         self.poll(&ctx);
+        self.chooser.watch(frame);
+        if let Some((want, paths)) = self.chooser.show(&ctx) {
+            self.chosen(&ctx, want, paths);
+        }
         self.loader.poll(&ctx);
         self.thumbs.poll(&ctx);
         if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty())) {

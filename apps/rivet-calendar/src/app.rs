@@ -10,6 +10,7 @@ use rivet_cal::oauth::{Client, Provider};
 use rivet_cal::{Event, Occurrence, Store, Watch, When};
 use eframe::egui::accesskit::Role;
 use rivet_look::a11y::Access;
+use rivet_look::chooser::{Ask, Chooser, Filter};
 use rivet_look::fonts::ui_font;
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::palette::mix;
@@ -300,6 +301,8 @@ pub struct CalendarApp {
     /// The week and day views scrolled to the morning once.
     scrolled: bool,
     problem: Option<String>,
+    /// The desktop's file picker, for a calendar file to import.
+    chooser: Chooser<()>,
     shot: Option<rivet_kit::Shot>,
 }
 
@@ -393,6 +396,7 @@ impl CalendarApp {
             open_uid,
             scrolled: false,
             problem: None,
+            chooser: Chooser::default(),
             shot: screenshot.map(rivet_kit::Shot::new),
         };
         if let Some(path) = open.filter(|o| !is_feed_address(o)) {
@@ -811,11 +815,17 @@ fn days_in(y: i32, m: u32) -> u32 {
 // ------------------------------------------------------------------ drawing
 
 impl eframe::App for CalendarApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let c = self.choice();
         self.look.set_fonts(&ctx, "", "", "");
         self.look.frame(&ctx, &c, self.shot.is_none());
+        self.chooser.watch(frame);
+        if let Some(((), paths)) = self.chooser.show(&ctx)
+            && let Some(p) = paths.first()
+        {
+            self.ask_import(&p.to_string_lossy());
+        }
         // Changes made elsewhere (another program, a sync) show within seconds: the loader wakes
         // the window when it has them, so nothing here runs on a timer.
         if let Some(l) = &self.loader {
@@ -1001,6 +1011,12 @@ impl CalendarApp {
                     }
                     if ui.button("Subscribe to a Feed…").clicked() {
                         self.cal_edit = Some(CalEdit { dir: None, name: String::new(), color, feed: Some(String::new()) });
+                        ui.close();
+                    }
+                    if ui.button("Import Events…").clicked() {
+                        if self.shot.is_none() {
+                            self.chooser.ask((), Ask::open("Import Events").filter(Filter::calendars()).filter(Filter::all()).in_folder(Some(&rivet_xdg::places::home())));
+                        }
                         ui.close();
                     }
                     ui.separator();

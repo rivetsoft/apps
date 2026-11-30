@@ -56,7 +56,10 @@ enum Cmd {
     NewWindow,
     OpenFolderNewWindow,
     OpenFile,
+    BrowseFolder,
+    BrowseFile,
     Save,
+    SaveAs,
     SaveAll,
     CloseTab,
     GoToFile,
@@ -193,7 +196,10 @@ impl EditApp {
         add("File", "New Window", "Shift+Ctrl+N", None, Cmd::NewWindow, true);
         add("File", "Open Folder in New Window…", "", None, Cmd::OpenFolderNewWindow, true);
         add("File", "Open File…", "", None, Cmd::OpenFile, true);
+        add("File", "Open Folder by Path…", "", None, Cmd::BrowseFolder, true);
+        add("File", "Open File by Path…", "", None, Cmd::BrowseFile, true);
         add("File", "Save", "Ctrl+S", None, Cmd::Save, has_tab);
+        add("File", "Save As…", "", None, Cmd::SaveAs, has_tab);
         add("File", "Save All", "Shift+Ctrl+S", None, Cmd::SaveAll, has_tab);
         add("File", "Close Tab", "Ctrl+W", None, Cmd::CloseTab, has_tab);
         add("Go", "Go to Line…", "Ctrl+G", None, Cmd::GoToLine, has_tab);
@@ -254,10 +260,13 @@ impl EditApp {
         match cmd {
             Cmd::NewFile => self.new_tab(),
             Cmd::NewFileHere => self.prompt = Some(Prompt::NewFile { folder: String::new(), name: String::new() }),
-            Cmd::OpenFolder => self.open_quick(QuickKind::Browse { files: false, window: false }),
+            Cmd::OpenFolder => self.ask_open(false, false),
+            Cmd::BrowseFolder => self.open_quick(QuickKind::Browse { files: false, window: false }),
+            Cmd::BrowseFile => self.open_quick(QuickKind::Browse { files: true, window: false }),
+            Cmd::SaveAs => self.save_as(self.active),
             Cmd::NewWindow => self.new_window(None),
-            Cmd::OpenFolderNewWindow => self.open_quick(QuickKind::Browse { files: false, window: true }),
-            Cmd::OpenFile => self.open_quick(QuickKind::Browse { files: true, window: false }),
+            Cmd::OpenFolderNewWindow => self.ask_open(false, true),
+            Cmd::OpenFile => self.ask_open(true, false),
             Cmd::Save => {
                 self.save(self.active);
             }

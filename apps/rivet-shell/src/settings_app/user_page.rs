@@ -1,7 +1,6 @@
 //! The User page: the person's picture and name, and the place the weather is for.
 
-use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, channel};
+use rivet_look::chooser::{Ask, Filter};
 
 use eframe::egui::{self, Sense, Vec2};
 
@@ -10,29 +9,13 @@ use super::{SettingsApp, hint, section, weather_opts};
 
 #[derive(Default)]
 pub(super) struct State {
-    /// The file picker, while it is open.
-    picking: Option<Receiver<Result<Option<PathBuf>, String>>>,
     /// What went wrong with the last picture.
-    said: Option<String>,
+    pub(super) said: Option<String>,
 }
 
 impl SettingsApp {
     pub(super) fn user_page(&mut self, ui: &mut egui::Ui, accent: egui::Color32) {
         let shot = self.shot.is_some();
-        // The picker's answer, when it has one.
-        if let Some(rx) = &self.user.picking {
-            match rx.try_recv() {
-                Ok(answer) => {
-                    self.user.picking = None;
-                    self.user.said = match answer {
-                        Ok(Some(p)) => crate::user::set_face(&p).err().map(|e| format!("That picture couldn't be used: {e}")),
-                        Ok(None) => None,
-                        Err(e) => Some(format!("Couldn't open the file picker: {e}")),
-                    };
-                }
-                Err(_) => ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)),
-            }
-        }
         let name = if shot { "Rivet".to_string() } else { crate::sys::user_name() };
         section(ui, "You", &mut |ui| {
             ui.horizontal(|ui| {
@@ -44,13 +27,8 @@ impl SettingsApp {
                     ui.label(egui::RichText::new(&name).size(18.0).strong());
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        if controls::button_if(ui, self.user.picking.is_none(), Icon::Picture, "Choose a Picture…").clicked() && !shot {
-                            let (tx, rx) = channel();
-                            std::thread::spawn(move || {
-                                let start = std::env::var_os("HOME").map(PathBuf::from);
-                                let _ = tx.send(rivet_xdg::portal::choose(rivet_xdg::portal::Pick::Picture, "Your Picture", start.as_deref()));
-                            });
-                            self.user.picking = Some(rx);
+                        if controls::button_if(ui, !self.file_picker.busy(), Icon::Picture, "Choose a Picture…").clicked() && !shot {
+                            self.file_picker.ask(super::Want::Face, Ask::open("Your Picture").filter(Filter::pictures()).in_folder(Some(&rivet_xdg::places::home())));
                         }
                         if !shot && crate::user::own_face() && controls::button(ui, Icon::Off, "Remove").clicked() {
                             self.user.said = crate::user::remove_face().err().map(|e| format!("The picture couldn't be removed: {e}"));

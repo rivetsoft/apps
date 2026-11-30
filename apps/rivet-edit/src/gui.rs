@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
+use rivet_look::chooser::{Ask, Chooser};
 use rivet_look::icons::{self, IconTheme};
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::windows;
@@ -132,7 +133,6 @@ pub(crate) enum Prompt {
     /// Quit with changes not saved.
     Quit,
     /// Save a new file: where (a path; folders made as needed).
-    SaveAs { tab: usize, path: String },
     /// A new file in the workspace: its folder (inside it) and name.
     NewFile { folder: String, name: String },
     /// A new folder in the workspace: where, and its name.
@@ -230,6 +230,8 @@ pub struct EditApp {
     pub(crate) inject: Vec<egui::Event>,
     /// Quitting is fine (changes saved or let go).
     allow_close: bool,
+    /// The desktop's file picker, and what it was asked for.
+    chooser: Chooser<Want>,
     /// A scheme shown while the theme list is open (before it's chosen).
     pub(crate) scheme_preview: Option<String>,
     /// The workspace's Git repository: status, staged copies, commands running.
@@ -338,6 +340,7 @@ impl EditApp {
             last_cursor: HashMap::new(),
             inject: Vec::new(),
             allow_close: false,
+            chooser: Chooser::default(),
             scheme_preview: None,
             git: Default::default(),
             peek: None,
@@ -504,6 +507,53 @@ impl EditApp {
 
     // ---------------------------------------------------------------- workspace and files
 
+    /// Ask the desktop's file picker for a file to open, or a folder (in a new window with
+    /// `window`). Typing a path stays in the quick panel (Open Folder by Path…).
+    pub(crate) fn ask_open(&mut self, files: bool, window: bool) {
+        if self.shot.is_some() {
+            return;
+        }
+        let start = self.tabs.get(self.active).and_then(|t| t.path.as_deref()).and_then(Path::parent).map(Path::to_path_buf).or_else(|| self.root.clone());
+        let (want, ask) = match (files, window) {
+            (true, _) => (Want::OpenFile, Ask::open_many("Open File")),
+            (false, false) => (Want::OpenFolder, Ask::folder("Open Folder")),
+            (false, true) => (Want::OpenFolderNewWindow, Ask::folder("Open Folder in New Window")),
+        };
+        self.chooser.ask(want, ask.in_folder(start.as_deref()));
+    }
+
+    /// Ask the desktop's file picker where to save a tab.
+    pub(crate) fn save_as(&mut self, i: usize) {
+        let Some(t) = self.tabs.get(i) else { return };
+        if self.shot.is_some() {
+            return;
+        }
+        let name = if t.path.is_some() { t.name() } else { "untitled.txt".to_string() };
+        let dir = t.path.as_deref().and_then(Path::parent).map(Path::to_path_buf).or_else(|| self.root.clone()).unwrap_or_else(rivet_xdg::places::home);
+        self.chooser.ask(Want::SaveAs(i), Ask::save("Save As", &name).in_folder(Some(&dir)));
+    }
+
+    /// What the file picker answered.
+    fn chosen(&mut self, want: Want, paths: Vec<PathBuf>) {
+        let Some(first) = paths.first().cloned() else { return };
+        match want {
+            Want::OpenFile => {
+                for p in &paths {
+                    self.open_file(p);
+                }
+            }
+            Want::OpenFolder => self.open_folder(first),
+            Want::OpenFolderNewWindow => self.new_window(Some(first)),
+            Want::SaveAs(i) => {
+                let Some(t) = self.tabs.get_mut(i) else { return };
+                t.path = Some(first);
+                if self.save(i) {
+                    self.rescan();
+                }
+            }
+        }
+    }
+
     pub(crate) fn open_folder(&mut self, p: PathBuf) {
         let p = std::fs::canonicalize(&p).unwrap_or(p);
         if !p.is_dir() {
@@ -657,8 +707,7 @@ impl EditApp {
         }
         let Some(t) = self.tabs.get_mut(i) else { return false };
         let Some(p) = t.path.clone() else {
-            let dir = self.root.clone().unwrap_or_else(rivet_xdg::places::home);
-            self.prompt = Some(Prompt::SaveAs { tab: i, path: format!("{}/untitled.txt", dir.display()) });
+            self.save_as(i);
             return false;
         };
         match workspace::write_text(&p, &t.text) {
@@ -875,7 +924,7 @@ impl EditApp {
             self.new_tab();
         }
         if open {
-            self.open_quick(quick::QuickKind::Browse { files: false, window: false });
+            self.ask_open(false, false);
         }
         if close {
             self.close_tab(self.active, false);
@@ -969,8 +1018,12 @@ impl eframe::App for EditApp {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.chooser.watch(frame);
+        if let Some((want, paths)) = self.chooser.show(&ctx) {
+            self.chosen(want, paths);
+        }
         let c = self.choice();
         // The code font is the monospace family; the interface follows the desktop.
         self.look.set_fonts(&ctx, "", "", &self.s.code_font);
@@ -1030,4 +1083,13 @@ impl eframe::App for EditApp {
             }
         }
     }
+}
+
+/// What the file picker was asked for.
+enum Want {
+    OpenFile,
+    OpenFolder,
+    OpenFolderNewWindow,
+    /// Where to save the tab at this index.
+    SaveAs(usize),
 }

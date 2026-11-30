@@ -257,22 +257,7 @@ impl SettingsApp {
         let danger = rivet_look::theme::status(ui.ctx()).danger;
         // What a card's buttons asked for, carried out after the cards are drawn.
         let (mut install, mut ask_remove, mut remove, mut keep) = (None::<Listing>, None::<String>, None::<(String, String)>, false);
-        // A folder chosen with the picker, for a plugin's setting.
-        if let Some((id, key, rx)) = &self.plugin_pick {
-            match rx.try_recv() {
-                Ok(answer) => {
-                    match answer {
-                        Ok(Some(p)) => self.s.set_plugin(&id.clone(), &key.clone(), &p.to_string_lossy()),
-                        Ok(None) => {}
-                        Err(e) => self.note = Some(format!("Couldn't open the file picker: {e}")),
-                    }
-                    self.plugin_pick = None;
-                }
-                Err(std::sync::mpsc::TryRecvError::Empty) => ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)),
-                Err(_) => self.plugin_pick = None,
-            }
-        }
-        let can_pick = self.plugin_pick.is_none() && self.shot.is_none();
+        let can_pick = !self.file_picker.busy() && self.shot.is_none();
         let mut ask: Option<(String, String, String)> = None;
         section(ui, "Installed", &mut |ui| {
             // How the last install, update or removal went (the Get Plugins window says it too).
@@ -432,11 +417,7 @@ impl SettingsApp {
         }
         if let Some((id, key, title)) = ask {
             let start = Some(self.s.plugin_value(&id, &key)).filter(|v| !v.is_empty()).map(crate::wall::expand).or_else(|| Some(rivet_xdg::places::home()));
-            let (tx, rx) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                let _ = tx.send(rivet_xdg::portal::choose(rivet_xdg::portal::Pick::Folder, &title, start.as_deref()));
-            });
-            self.plugin_pick = Some((id, key, rx));
+            self.file_picker.ask(super::Want::PluginFolder(id, key), rivet_look::chooser::Ask::folder(&title).in_folder(start.as_deref()));
         }
         section(ui, "Hooks", &mut |ui| {
             hint(ui, "Run a command of your own when one of these happens.");

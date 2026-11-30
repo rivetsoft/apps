@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::theme::r_md;
 
-use rivet_xdg::portal::Pick;
 use crate::wall::{self, Gallery, Picture};
 
 #[derive(Default)]
@@ -27,8 +26,8 @@ pub struct Out {
     pub picture: Option<PathBuf>,
     /// Another folder was chosen.
     pub dir: Option<PathBuf>,
-    /// The desktop's picker was asked for (the caller opens it).
-    pub ask: Option<Pick>,
+    /// The desktop's folder picker was asked for (the caller opens it).
+    pub ask_folder: bool,
 }
 
 /// A texture drawn to cover `r`, cropping its longer side.
@@ -76,7 +75,7 @@ impl Picker {
                     let _ = std::process::Command::new("xdg-open").arg(dir).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
                 }
                 if ui.add_enabled(can_ask, egui::Button::new("Choose…")).on_hover_text("Pick the folder with the file picker").clicked() {
-                    out.ask = Some(Pick::Folder);
+                    out.ask_folder = true;
                 }
                 let id = egui::Id::unique("shell-wall-dir");
                 if !ui.memory(|m| m.has_focus(id)) {

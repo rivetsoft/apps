@@ -271,11 +271,15 @@ fn valid(f: &str) -> bool {
     !f.trim().is_empty() && !StrftimeItems::new(f).any(|i| matches!(i, Item::Error))
 }
 
+/// Asks Settings to open the file picker for the launcher's icon (its value is the folder to
+/// start in); the answer goes into the settings.
+pub(super) const ASK_LAUNCHER_ICON: &str = "rivet-settings-ask-launcher-icon";
+/// Whether the file picker is open (or can't be), set by Settings each frame.
+pub(super) const PICKER_BUSY: &str = "rivet-settings-picker-busy";
+
 /// The launcher's symbol: the grid, the system's logo, or an icon or picture of one's own.
 fn launcher(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
     use crate::config::LauncherIcon;
-    use std::sync::{Arc, Mutex, mpsc};
-    type Asked = Arc<Mutex<mpsc::Receiver<Result<Option<std::path::PathBuf>, String>>>>;
     section(ui, "Symbol");
     let choices: Vec<(LauncherIcon, &str)> = LauncherIcon::ALL.iter().map(|c| (*c, c.label())).collect();
     tiles(ui, &mut s.launcher_icon, &choices, accent, |p, r, c, col| {
@@ -300,29 +304,12 @@ fn launcher(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
         LauncherIcon::Grid => {}
         LauncherIcon::System => note(ui, "Your system's logo, or the grid if the icon theme has none."),
         LauncherIcon::Custom => {
-            // The file picker's answer, asked for on a thread (kept with the card).
-            let key = egui::Id::unique("launcher-icon-pick");
-            let asked: Option<Asked> = ui.data(|d| d.get_temp(key));
-            if let Some(rx) = &asked {
-                match rx.lock().ok().and_then(|r| r.try_recv().ok()) {
-                    Some(answer) => {
-                        if let Ok(Some(p)) = answer {
-                            s.launcher_custom = p.to_string_lossy().into_owned();
-                        }
-                        ui.data_mut(|d| d.remove::<Asked>(key));
-                    }
-                    None => ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)),
-                }
-            }
+            let busy = ui.data(|d| d.get_temp::<bool>(egui::Id::unique(PICKER_BUSY))).unwrap_or(false);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if super::controls::button_if(ui, asked.is_none(), super::controls::Icon::Folder, "Choose…").clicked() {
-                    let (tx, rx) = mpsc::channel();
+                if super::controls::button_if(ui, !busy, super::controls::Icon::Folder, "Choose…").clicked() {
                     let start = crate::wall::expand(s.launcher_custom.trim()).parent().map(std::path::Path::to_path_buf);
-                    std::thread::spawn(move || {
-                        let _ = tx.send(rivet_xdg::portal::choose(rivet_xdg::portal::Pick::Icon, "Launcher Icon", start.as_deref()));
-                    });
-                    ui.data_mut(|d| d.insert_temp::<Asked>(key, Arc::new(Mutex::new(rx))));
+                    ui.data_mut(|d| d.insert_temp(egui::Id::unique(ASK_LAUNCHER_ICON), start));
                 }
                 ui.add(egui::TextEdit::singleline(&mut s.launcher_custom).hint_text("Icon name or picture").desired_width(f32::INFINITY)).accessible_name("Icon name or picture");
             });

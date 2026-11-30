@@ -9,6 +9,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui::{self, Align, Align2, Color32, Key, Layout, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use rivet_look::a11y::{self, Access, Role};
+use rivet_look::chooser::{Ask, Chooser, Filter};
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::theme::{Mode, r_lg, r_md, r_sm, status};
 use rivet_look::{fonts, palette};
@@ -141,14 +142,18 @@ enum Prompt {
 }
 
 /// Work done off the frame, and what it came back with.
+/// What the file picker was asked for.
+enum Want {
+    Save,
+    Open,
+}
+
 enum Done {
     /// The picture is on the clipboard (or, when `wl-copy` couldn't take it, is here for the
     /// window's own clipboard).
     Copied { image: Option<egui::ColorImage>, edits: u64 },
     Saved { file: PathBuf, edits: u64 },
     Opened { image: egui::ColorImage, file: PathBuf },
-    /// Nothing was chosen in the file picker.
-    Cancelled,
     Failed(String),
 }
 
@@ -180,6 +185,7 @@ pub struct SnipApp {
     /// Why there is no picture, on the empty window.
     trouble: Option<String>,
     busy: bool,
+    chooser: Chooser<Want>,
     tx: Sender<Done>,
     rx: Receiver<Done>,
     allow_close: bool,
@@ -228,6 +234,7 @@ impl SnipApp {
             note: None,
             trouble: None,
             busy: false,
+            chooser: Chooser::default(),
             tx,
             rx,
             allow_close: false,
@@ -350,36 +357,23 @@ impl SnipApp {
         }
     }
 
-    /// Save to `file`, or ask where when it is None.
+    /// Save to `file` (or where it goes by itself), or with `ask` ask where first.
     fn save(&mut self, file: Option<PathBuf>, ask: bool) {
         self.stop_typing();
-        let (Some(base), Some(doc), false) = (self.base.clone(), self.doc.clone(), self.busy) else { return };
+        let (Some(base), Some(doc), false) = (self.base.clone(), self.doc.clone(), self.busy || self.chooser.busy()) else { return };
         if self.shot.is_some() {
             return;
         }
-        self.busy = true;
         let target = file.unwrap_or_else(|| self.save_target());
+        if ask {
+            let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(capture::name_now);
+            let png = Filter::new("PNG pictures").exts(&["png"]).mimes(&["image/png"]);
+            self.chooser.ask(Want::Save, Ask::save("Save Picture", &name).filter(png).in_folder(target.parent()));
+            return;
+        }
+        self.busy = true;
         let (tx, choice) = (self.tx.clone(), self.choice());
         std::thread::spawn(move || {
-            let target = if ask {
-                let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(capture::name_now);
-                match rivet_xdg::portal::save_picture("Save Picture", &name, target.parent()) {
-                    Ok(Some(f)) if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) => f,
-                    // The file is a PNG whatever it was called, so it says so.
-                    Ok(Some(f)) => PathBuf::from(format!("{}.png", f.display())),
-                    Ok(None) => {
-                        let _ = tx.send(Done::Cancelled);
-                        return;
-                    }
-                    Err(e) => {
-                        eprintln!("rivet-snip: {e}");
-                        let _ = tx.send(Done::Failed("The desktop's file picker isn't running. Save still works: it chooses the place itself.".into()));
-                        return;
-                    }
-                }
-            } else {
-                target
-            };
             let out = crate::export::render(&base, &doc, &choice);
             if let Some(d) = target.parent() {
                 let _ = std::fs::create_dir_all(d);
@@ -393,7 +387,7 @@ impl SnipApp {
     }
 
     fn open(&mut self) {
-        if self.busy || self.shot.is_some() {
+        if self.busy || self.chooser.busy() || self.shot.is_some() {
             return;
         }
         if self.unsaved() && self.prompt != Some(Prompt::Open) {
@@ -401,23 +395,31 @@ impl SnipApp {
             return;
         }
         self.prompt = None;
-        self.busy = true;
-        let tx = self.tx.clone();
         let from = self.source.as_ref().and_then(|f| f.parent().map(Path::to_path_buf)).unwrap_or_else(|| capture::folder(&self.s.save_dir));
-        std::thread::spawn(move || {
-            let done = match rivet_xdg::portal::choose(rivet_xdg::portal::Pick::Picture, "Open Picture", Some(&from)) {
-                Ok(Some(file)) => match capture::open(&file) {
-                    Ok(image) => Done::Opened { image, file },
-                    Err(e) => Done::Failed(format!("{e}.")),
-                },
-                Ok(None) => Done::Cancelled,
-                Err(e) => {
-                    eprintln!("rivet-snip: {e}");
-                    Done::Failed("The desktop's file picker isn't running. Drop a picture on this window instead.".into())
-                }
-            };
-            let _ = tx.send(done);
-        });
+        self.chooser.ask(Want::Open, Ask::open("Open Picture").filter(Filter::pictures()).filter(Filter::all()).in_folder(Some(&from)));
+    }
+
+    /// What the file picker answered.
+    fn chosen(&mut self, want: Want, paths: Vec<PathBuf>) {
+        let Some(file) = paths.into_iter().next() else { return };
+        match want {
+            Want::Save => {
+                // The file is a PNG whatever it was called, so it says so.
+                let file = if file.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) { file } else { PathBuf::from(format!("{}.png", file.display())) };
+                self.save(Some(file), false);
+            }
+            Want::Open => {
+                self.busy = true;
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    let done = match capture::open(&file) {
+                        Ok(image) => Done::Opened { image, file },
+                        Err(e) => Done::Failed(format!("{e}.")),
+                    };
+                    let _ = tx.send(done);
+                });
+            }
+        }
     }
 
     /// Take a new screenshot: this window closes first so it isn't in the picture, and a new
@@ -458,7 +460,6 @@ impl SnipApp {
                     self.saved_to = Some(file);
                 }
                 Done::Opened { image, file } => self.set_picture(ctx, image, Some(file)),
-                Done::Cancelled => {}
                 Done::Failed(e) => self.say(ctx, e, true),
             }
         }
@@ -1281,11 +1282,15 @@ impl eframe::App for SnipApp {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let c = self.choice();
         self.look.frame(&ctx, &c, self.shot.is_none());
         self.poll(&ctx);
+        self.chooser.watch(frame);
+        if let Some((want, paths)) = self.chooser.show(&ctx) {
+            self.chosen(want, paths);
+        }
         // Closing with marks that were never copied or saved asks first.
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close && self.unsaved() && self.shot.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
