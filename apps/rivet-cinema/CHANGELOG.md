@@ -8,6 +8,7 @@
 - **Modern or Retro**: Cinema follows the desktop's style, chosen in Rivet Shell's settings, and
   Preferences → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
+- **Retro's controls and queue**: in the Retro style, the controls over a video, the notes at the top, the cover and the play button are solid, with square 4 px corners, ink outlines and hard shadows, like the rest of the desktop. The queue's heading is a tag, and the file playing is a tile with a hard shadow.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
