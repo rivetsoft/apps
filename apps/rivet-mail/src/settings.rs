@@ -38,6 +38,8 @@ pub struct Settings {
     pub conversations: bool,
     /// The conversation list without the preview line.
     pub compact: bool,
+    /// The conversation list shows each sender's picture (their initials in a circle).
+    pub sender_pictures: bool,
     /// The account new messages are written from (its id); empty for the open one.
     pub from: String,
     /// Replies quote the message replied to.
@@ -88,6 +90,7 @@ impl Default for Settings {
             mark_read: MarkRead::Now,
             conversations: true,
             compact: false,
+            sender_pictures: true,
             from: String::new(),
             quote: true,
             sign_replies: false,
@@ -142,6 +145,7 @@ impl Settings {
                 "mark_read" => s.mark_read = [MarkRead::Now, MarkRead::Later, MarkRead::Never].into_iter().find(|m| m.key() == v).unwrap_or(MarkRead::Now),
                 "conversations" => s.conversations = v != "false",
                 "list" => s.compact = v == "compact",
+                "sender_pictures" => s.sender_pictures = v != "false",
                 "from" => s.from = v.to_string(),
                 "quote" => s.quote = v != "false",
                 "sign_replies" => s.sign_replies = v == "true",
@@ -155,7 +159,7 @@ impl Settings {
     pub fn text(&self) -> String {
         let [r, g, b] = self.accent;
         format!(
-            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nstyle={}\nnotify={}\ncheck_minutes={}\nfirst_sync={}\nlast={}\nsidebar_width={}\nlist_width={}\ntoolbar={}\nremote_pictures={}\nmark_read={}\nconversations={}\nlist={}\nfrom={}\nquote={}\nsign_replies={}\nquiet={}\n",
+            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nstyle={}\nnotify={}\ncheck_minutes={}\nfirst_sync={}\nlast={}\nsidebar_width={}\nlist_width={}\ntoolbar={}\nremote_pictures={}\nmark_read={}\nconversations={}\nlist={}\nsender_pictures={}\nfrom={}\nquote={}\nsign_replies={}\nquiet={}\n",
             match self.theme {
                 Mode::Light => "light",
                 Mode::System => "system",
@@ -175,6 +179,7 @@ impl Settings {
             self.mark_read.key(),
             self.conversations,
             if self.compact { "compact" } else { "comfortable" },
+            self.sender_pictures,
             self.from,
             self.quote,
             self.sign_replies,
@@ -332,6 +337,7 @@ mod tests {
             mark_read: MarkRead::Later,
             conversations: false,
             compact: true,
+            sender_pictures: false,
             from: "work".into(),
             quote: false,
             sign_replies: true,

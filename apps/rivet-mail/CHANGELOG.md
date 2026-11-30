@@ -21,8 +21,15 @@
 - **A toolbar you can arrange.** Write a Message and Check for New Mail are icon buttons at the
   left. Choose which buttons the toolbar has and their order in Preferences, or by right-clicking
   the toolbar, as in Rivet Files.
-- Unread conversations have a thin border in the accent color instead of a dot, and the search
-  field sits on a raised surface like Rivet Files' location bar. Add Account is in the menu.
+- Unread conversations have a bar in the accent color along the list's left edge instead of a
+  dot, and the search field sits on a raised surface like Rivet Files' location bar. Add Account
+  is in the menu.
+- **A status bar** along the bottom says what Mail is doing and what went wrong, a line per
+  account, with the fix as a button: Sign In Again when Google or Microsoft turns down the
+  sign-in, Enter Password when a server turns down the password, and Retry when the server
+  can't be reached.
+- The conversation list shows each sender's initials in a circle of their color, as beside their
+  messages. Turn it off with Show sender pictures in Preferences, Look.
 - **Preferences** (in the menu, or Ctrl+,) has Mail's settings on pages. On Accounts, edit an
   account's name, signature and servers, change its password or sign in again. Choose whether
   pictures from the internet show without asking, when a conversation is marked as read, and
