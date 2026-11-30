@@ -60,14 +60,16 @@ impl EditApp {
         // Retro: the card has an ink outline and a hard shadow, with room left under it for the
         // shadow.
         let retro = rivet_look::style::retro(ctx);
+        // Retro is hard-edged: the card takes the 4 px corner, as buttons do.
+        let card = if retro { r_button() } else { r_lg() };
         let shade = |p: &egui::Painter, r: Rect| {
             if retro {
-                p.rect_filled(r.translate(Vec2::splat(4.0)), r_lg(), retro_ink(&v));
+                p.rect_filled(r.translate(Vec2::splat(4.0)), card, retro_ink(&v));
             }
         };
         let outline = |p: &egui::Painter, r: Rect| {
             if retro {
-                p.rect_stroke(r, r_lg(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                p.rect_stroke(r, card, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
             }
         };
         egui::CentralPanel::default().frame(main).show(ui, |ui| {
@@ -77,7 +79,7 @@ impl EditApp {
             }
             if self.tabs.is_empty() {
                 shade(ui.painter(), r);
-                ui.painter().rect_filled(r, r_lg(), v.extreme_bg_color);
+                ui.painter().rect_filled(r, card, v.extreme_bg_color);
                 outline(ui.painter(), r);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)));
                 self.welcome(&mut child);
@@ -97,7 +99,7 @@ impl EditApp {
                     None => v.extreme_bg_color,
                 };
                 shade(ui.painter(), rest);
-                ui.painter().rect_filled(rest, r_lg(), fill);
+                ui.painter().rect_filled(rest, card, fill);
                 // The scroll fades would take the window's color, not the code's.
                 code.spacing_mut().scroll.fade.strength = 0.0;
                 self.editor(&mut code);
