@@ -4,6 +4,9 @@
 
 - **Flexible spaces on the toolbar.** Add a Flexible Space in Preferences to push the buttons
   after it to the right; flexible spaces share the free width equally with the location bar.
+- **The desktop's default apps**: Open uses the apps your desktop ships as defaults, such as
+  GNOME's on Arch Linux, where they're kept only in `gnome-mimeapps.list`. Before, a folder
+  could open in Disk Usage Analyzer and a text file in a terminal editor.
 - **Your terminal**: Open in Terminal opens the terminal chosen in Rivet Shell's Default Apps
   page, or in xdg-terminals.list on other desktops. Always Open With saves the choice without
   needing xdg-mime installed.

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Folding**: the arrow beside a line number folds a function, block or list down to its first
+  line, and the dots after that line open it again. Shift+Ctrl+[ and Shift+Ctrl+] fold and unfold
+  at the cursor, Fold All and Unfold All are in the View menu, and Vim keys have zc, zo, za, zM
+  and zR. Folds stay folded while you edit around them, and the cursor steps over them.
+- **Expand Selection (Shift+Alt+Right)** selects the word at the cursor, then the expression,
+  statement and block around it, one step each time. Shrink Selection (Shift+Alt+Left) steps back.
+- **C++**: `.cpp`, `.cc`, `.hpp` and other C++ files get colors, folding and clangd. A `.h` file
+  that uses C++ opens as C++.
 - **Open File, Open Folder and Save As use the desktop's file picker.** Typing a path is still
   there in the command palette: Open Folder by Path… and Open File by Path…. Save As… is in the
   File menu for any tab. With no file picker on the desktop, Edit shows one of its own.

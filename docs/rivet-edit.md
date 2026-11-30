@@ -9,7 +9,8 @@ highlighter's colors) and `rivet-kit` (screenshots for checks).
 ## Highlighting
 
 Tree-sitter (`tree-sitter-highlight`) with the grammars' own highlight queries, for Rust, Python,
-JavaScript, TypeScript, TSX, JSON, Bash, C, Go, HTML, CSS, TOML and YAML. Captures map onto the
+JavaScript, TypeScript, TSX, JSON, Bash, C, C++, Go, HTML, CSS, TOML and YAML. A `.h` file is C
+unless its first 16 KB use something only C++ has (`namespace`, `class`, `template`, `std::`). Captures map onto the
 theme's code colors (`rivet_look::highlight::Colors`): keywords, strings, numbers and constants,
 comments, functions, types, punctuation. Other files use the shared highlighter. The colored
 layout is cached until the text, colors or font change, and files over 1.5 MB are shown plain.
@@ -17,6 +18,28 @@ layout is cached until the text, colors or font change, and files over 1.5 MB ar
 Adding a language: its grammar crate in `apps/rivet-edit/Cargo.toml`, a `Lang` in `syntax.rs`
 (file endings, grammar, query), then `utilities/rivet-dev flatpak-sources` (the Flatpak build
 fetches the whole lockfile offline).
+
+## Folding and Expand Selection
+
+`structure.rs` keeps a syntax tree per tab on a thread of its own (the highlighter keeps none):
+each edit is reparsed from the last tree, about 13 ms for a 2.3 MB file against 1.4 s for a
+first parse, and the fold points are worked out there too (about 40 ms at that size), so a frame
+never waits on either. Files over 1.5 MB get no tree, as they get no colors.
+
+Every node over more than one line folds from its first line. The hidden lines stop before the
+code comes back to that line's indentation (a closing brace, `} else {`, Python's `else:`); when
+that's the very next line and the first line ends with an opening bracket (a Go or C `switch`, an
+unindented namespace) they run to the end short of the closing line. Where several nodes start on
+one line, the one hiding the most wins.
+
+Folded lines are character ranges, moved along with each edit as it happens (`Text::take_change`)
+and given the new tree's range for their first line when it arrives. They're laid out invisible on
+rows with no height (`syntax::Cache`), so the text box, its cursor and selection all still see the
+whole text; a cursor that moves into them steps over them, and one sent there (Go to Line, a
+search result, a definition) opens them. An edit inside a fold opens it.
+
+Expand Selection walks up from the smallest node around the selection; Shrink Selection goes back
+through the steps taken. Checks: `RIVET_EDIT_FOLD=all` or a list of lines, `RIVET_EDIT_EXPAND=N`.
 
 ## Workspaces
 

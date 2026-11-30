@@ -185,6 +185,9 @@ pub struct SnipApp {
     /// Why there is no picture, on the empty window.
     trouble: Option<String>,
     busy: bool,
+    /// How wide Undo, Redo, Copy, Save and More were last drawn: the tools share their row
+    /// only when both fit.
+    actions_w: f32,
     chooser: Chooser<Want>,
     tx: Sender<Done>,
     rx: Receiver<Done>,
@@ -234,6 +237,7 @@ impl SnipApp {
             note: None,
             trouble: None,
             busy: false,
+            actions_w: 0.0,
             chooser: Chooser::default(),
             tx,
             rx,
@@ -610,11 +614,29 @@ impl SnipApp {
 
     // ---------------------------------------------------------------- the bars
 
+    /// The tools, then Undo, Redo, Copy, Save and More at the right. In a window too narrow
+    /// for one row, the actions move to a row of their own under the tools, and the tools
+    /// wrap onto as many rows as they need.
     fn top_bar(&mut self, ui: &mut egui::Ui) {
+        let seps = Tool::ALL.iter().filter(|t| matches!(t, Tool::Crop | Tool::Draw(Kind::Marker))).count() as f32;
+        let tools_w = Tool::ALL.len() as f32 * 35.0 - 3.0 + seps * 17.0;
+        if self.actions_w == 0.0 || tools_w + 12.0 + self.actions_w <= ui.available_width() {
+            ui.horizontal(|ui| {
+                self.tool_buttons(ui);
+                self.actions(ui);
+            });
+        } else {
+            ui.horizontal_wrapped(|ui| self.tool_buttons(ui));
+            ui.add_space(4.0);
+            ui.horizontal(|ui| self.actions(ui));
+        }
+    }
+
+    fn tool_buttons(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let accent = self.accent();
         let has = self.doc.is_some();
-        ui.horizontal(|ui| {
+        ui.scope(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             for t in Tool::ALL {
                 let (r, resp) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
@@ -660,34 +682,44 @@ impl SnipApp {
                     ui.add_space(5.0);
                 }
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                ui.menu_button("More", |ui| self.more(ui));
-                let busy = self.busy;
-                if ui.add_enabled(has && !busy, egui::Button::new("Save").corner_radius(r_sm())).on_hover_text("Ctrl+S").clicked() {
-                    self.save(None, false);
-                }
-                let copy = egui::Button::new(RichText::new("Copy").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm());
-                if ui.add_enabled(has && !busy, copy).on_hover_text("Ctrl+C").clicked() {
-                    self.copy();
-                }
-                if busy {
-                    ui.add(egui::Spinner::new().size(16.0));
-                }
-                ui.add_space(6.0);
-                let (can_undo, can_redo) = self.doc.as_ref().map(|d| (d.can_undo(), d.can_redo())).unwrap_or_default();
-                for (redo, can, tip) in [(true, can_redo, "Redo (Ctrl+Shift+Z)"), (false, can_undo, "Undo (Ctrl+Z)")] {
-                    let (r, resp) = ui.allocate_exact_size(Vec2::splat(30.0), if can { Sense::click() } else { Sense::hover() });
-                    if resp.hovered() && can {
-                        ui.painter().rect_filled(r, r_sm(), palette::mix(v.panel_fill, v.text_color(), 0.10));
-                    }
-                    turn_glyph(ui.painter(), r.shrink(8.0), redo, if can { v.text_color() } else { v.weak_text_color().gamma_multiply(0.5) });
-                    if resp.role(Role::Button, if redo { "Redo" } else { "Undo" }).tip(tip).clicked() {
-                        self.undo(redo);
-                    }
-                }
-            });
         });
+    }
+
+    fn actions(&mut self, ui: &mut egui::Ui) {
+        let v = ui.visuals().clone();
+        let has = self.doc.is_some();
+        let drawn = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.menu_button("More", |ui| self.more(ui));
+            let busy = self.busy;
+            if ui.add_enabled(has && !busy, egui::Button::new("Save").corner_radius(r_sm())).on_hover_text("Ctrl+S").clicked() {
+                self.save(None, false);
+            }
+            let copy = egui::Button::new(RichText::new("Copy").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm());
+            if ui.add_enabled(has && !busy, copy).on_hover_text("Ctrl+C").clicked() {
+                self.copy();
+            }
+            if busy {
+                ui.add(egui::Spinner::new().size(16.0));
+            }
+            ui.add_space(6.0);
+            let (can_undo, can_redo) = self.doc.as_ref().map(|d| (d.can_undo(), d.can_redo())).unwrap_or_default();
+            for (redo, can, tip) in [(true, can_redo, "Redo (Ctrl+Shift+Z)"), (false, can_undo, "Undo (Ctrl+Z)")] {
+                let (r, resp) = ui.allocate_exact_size(Vec2::splat(30.0), if can { Sense::click() } else { Sense::hover() });
+                if resp.hovered() && can {
+                    ui.painter().rect_filled(r, r_sm(), palette::mix(v.panel_fill, v.text_color(), 0.10));
+                }
+                turn_glyph(ui.painter(), r.shrink(8.0), redo, if can { v.text_color() } else { v.weak_text_color().gamma_multiply(0.5) });
+                if resp.role(Role::Button, if redo { "Redo" } else { "Undo" }).tip(tip).clicked() {
+                    self.undo(redo);
+                }
+            }
+            ui.min_rect().width()
+        });
+        if (drawn.inner - self.actions_w).abs() > 0.5 {
+            self.actions_w = drawn.inner;
+            ui.ctx().request_repaint();
+        }
     }
 
     fn more(&mut self, ui: &mut egui::Ui) {
@@ -787,10 +819,15 @@ impl SnipApp {
             }
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                // The size is left out where it would run into the line thicknesses.
                 if let Some(d) = &self.doc {
                     let zoom = self.zoom.map(|z| format!("{:.0}%", z * 100.0)).unwrap_or_else(|| "Fit".into());
-                    ui.label(RichText::new(format!("{} × {}  ·  {zoom}", d.crop.width() as usize, d.crop.height() as usize)).font(fonts::ui_font(12.0)).color(v.weak_text_color()));
-                    ui.add_space(10.0);
+                    let size = RichText::new(format!("{} × {}  ·  {zoom}", d.crop.width() as usize, d.crop.height() as usize)).font(fonts::ui_font(12.0)).color(v.weak_text_color());
+                    let w = ui.painter().layout_no_wrap(size.text().to_string(), fonts::ui_font(12.0), v.weak_text_color()).size().x;
+                    if w + 16.0 <= ui.available_width() {
+                        ui.label(size);
+                        ui.add_space(10.0);
+                    }
                 }
                 if let Some((text, bad, at)) = &self.note {
                     if now - at < 6.0 || *bad {
