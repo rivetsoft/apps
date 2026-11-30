@@ -163,6 +163,15 @@ impl EditApp {
                 }
                 Effect::Message(m, bad) => self.note = Some((m, bad)),
                 Effect::Reveal => self.reveal = true,
+                Effect::Fold(c) => {
+                    self.tree_asked = Some(match c {
+                        'c' | 'C' => super::folds::TreeCmd::Fold,
+                        'o' | 'O' => super::folds::TreeCmd::Unfold,
+                        'M' => super::folds::TreeCmd::FoldAll,
+                        'R' => super::folds::TreeCmd::UnfoldAll,
+                        _ => super::folds::TreeCmd::Toggle,
+                    })
+                }
                 Effect::Definition => self.nav.pending = Some(super::navigate::NavCmd::Definition),
                 Effect::References => self.nav.pending = Some(super::navigate::NavCmd::References),
                 Effect::Hover => self.nav.pending = Some(super::navigate::NavCmd::Hover),
