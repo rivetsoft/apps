@@ -1536,6 +1536,9 @@ impl Shell {
         }
         if look || force {
             self.redraw_kinds(&[Kind::Background, Kind::Panel, Kind::Dock, Kind::Popup]);
+        } else if old.look != s.look || old.dock_look != s.dock_look || old.blur != s.blur {
+            // Appearance's look for the panels and dock, the dock's own, or the blur behind them.
+            self.redraw_kinds(&[Kind::Panel, Kind::Dock, Kind::Popup]);
         }
         // The panel: on or off, moved or reshaped, or just drawn again.
         if panels_changed {
