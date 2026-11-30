@@ -7,6 +7,10 @@
 //! Rivet signs in as its own registered app, whose client IDs a release build is given. Someone
 //! can use their own instead (their own Google Cloud project or Microsoft Entra registration),
 //! kept with the account.
+//!
+//! Each app asks for what it needs (`Service`). Google is asked to add to what the person granted
+//! before, and Microsoft keeps each consent with the app's registration, so after Rivet Calendar
+//! and Rivet Mail have both signed in to one account, its newest token serves both (`signins`).
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -17,13 +21,58 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::caldav::{Login, request};
+use crate::http::{Login, request};
 
 /// Who an account signs in with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Provider {
     Google,
     Microsoft,
+}
+
+/// What an app signs in for: the access it asks the provider for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Service {
+    /// Rivet Calendar: calendars and their events.
+    Calendar,
+    /// Rivet Mail: reading mail over IMAP and sending it over SMTP, and the address signed in as.
+    Mail,
+}
+
+impl Service {
+    pub fn key(self) -> &'static str {
+        match self {
+            Service::Calendar => "calendar",
+            Service::Mail => "mail",
+        }
+    }
+
+    pub fn from_key(k: &str) -> Option<Service> {
+        match k {
+            "calendar" => Some(Service::Calendar),
+            "mail" => Some(Service::Mail),
+            _ => None,
+        }
+    }
+
+    /// The app that signs in for it, as the browser's page names it.
+    pub fn app(self) -> &'static str {
+        match self {
+            Service::Calendar => "Rivet Calendar",
+            Service::Mail => "Rivet Mail",
+        }
+    }
+
+    /// The scopes asked for. Mail's include `openid email`, whose answer says which address was
+    /// signed in to (IMAP and SMTP need it to sign in with the token).
+    pub fn scope(self, p: Provider) -> &'static str {
+        match (self, p) {
+            (Service::Calendar, Provider::Google) => "https://www.googleapis.com/auth/calendar",
+            (Service::Calendar, Provider::Microsoft) => "offline_access Calendars.ReadWrite User.Read",
+            (Service::Mail, Provider::Google) => "openid email https://mail.google.com/",
+            (Service::Mail, Provider::Microsoft) => "offline_access openid email https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send",
+        }
+    }
 }
 
 /// An app registered with a provider: its client ID, and for Google the secret that goes with it
@@ -50,7 +99,7 @@ impl Provider {
         }
     }
 
-    /// As the accounts file writes it.
+    /// As the accounts files write it.
     pub fn key(self) -> &'static str {
         match self {
             Provider::Google => "google",
@@ -95,13 +144,6 @@ impl Provider {
         }
     }
 
-    fn scope(self) -> &'static str {
-        match self {
-            Provider::Google => "https://www.googleapis.com/auth/calendar",
-            Provider::Microsoft => "offline_access Calendars.ReadWrite User.Read",
-        }
-    }
-
     /// Where the browser is sent back to. Microsoft takes `localhost` with any port for a
     /// desktop app; Google takes the loopback address with any port.
     fn redirect(self, port: u16) -> String {
@@ -118,6 +160,8 @@ pub struct Tokens {
     pub access: String,
     pub refresh: String,
     pub expires: u64,
+    /// The address signed in to, when the scopes asked for it (`openid email`).
+    pub email: String,
 }
 
 /// Percent-encoding for a query or a form.
@@ -159,10 +203,43 @@ fn b64url(data: &[u8]) -> String {
     out
 }
 
+/// Base64 for addresses read back, padded or not; None when it isn't base64.
+fn b64url_decode(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let (mut acc, mut bits) = (0u32, 0);
+    for c in s.trim_end_matches('=').bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            _ => return None,
+        } as u32;
+        acc = acc << 6 | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits & 0xff) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// The address in an OpenID Connect ID token: its middle part is JSON with `email` (Google) or
+/// `email` and `preferred_username` (Microsoft). The token came straight from the provider over
+/// TLS, so its signature isn't checked here.
+pub fn id_token_email(token: &str) -> Option<String> {
+    let claims: Value = serde_json::from_slice(&b64url_decode(token.split('.').nth(1)?)?).ok()?;
+    ["email", "preferred_username", "upn"].iter().find_map(|k| claims.get(*k).and_then(Value::as_str).filter(|v| v.contains('@')).map(str::to_string))
+}
+
 /// SHA-256 (FIPS 180-4), for the PKCE challenge.
 fn sha256(data: &[u8]) -> [u8; 32] {
     const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
     ];
     let mut h: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
     let mut msg = data.to_vec();
@@ -215,8 +292,8 @@ fn query(q: &str) -> HashMap<String, String> {
 }
 
 /// The page the browser shows after coming back.
-fn answer(stream: &mut TcpStream, ok: bool) {
-    let (title, line) = if ok { ("Signed in", "Rivet Calendar is signed in. You can close this tab.") } else { ("Not signed in", "Rivet Calendar wasn't signed in. You can close this tab and try again.") };
+fn answer(stream: &mut TcpStream, app: &str, ok: bool) {
+    let (title, line) = if ok { ("Signed in", format!("{app} is signed in. You can close this tab.")) } else { ("Not signed in", format!("{app} wasn't signed in. You can close this tab and try again.")) };
     let body = format!("<!doctype html><meta charset=utf-8><title>{title}</title><body style=\"font:16px system-ui,sans-serif;display:grid;place-items:center;height:90vh;margin:0\"><div><h1 style=\"font-size:22px\">{title}</h1><p>{line}</p></div>");
     let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
 }
@@ -240,12 +317,25 @@ fn token_call(p: Provider, pairs: &[(&str, &str)]) -> Result<Value, String> {
 
 fn tokens_of(v: &Value) -> Tokens {
     let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    Tokens { access: s("access_token"), refresh: s("refresh_token"), expires: v.get("expires_in").and_then(Value::as_u64).unwrap_or(3600) }
+    Tokens { access: s("access_token"), refresh: s("refresh_token"), expires: v.get("expires_in").and_then(Value::as_u64).unwrap_or(3600), email: id_token_email(&s("id_token")).unwrap_or_default() }
 }
 
-/// Sign in in the browser: open the provider's page and wait (up to 5 minutes, or until `cancel`)
-/// for it to send the browser back here.
-pub fn sign_in(p: Provider, client: &Client, cancel: &AtomicBool) -> Result<Tokens, String> {
+/// The sign-in page's address, with what it's asked.
+fn auth_address(p: Provider, client: &Client, service: Service, redirect: &str, state: &str, challenge: &str) -> String {
+    let mut pairs = vec![("client_id", client.id.as_str()), ("redirect_uri", redirect), ("response_type", "code"), ("scope", service.scope(p)), ("state", state), ("code_challenge", challenge), ("code_challenge_method", "S256")];
+    if p == Provider::Google {
+        // A refresh token every time, so a second sign-in still gets one; and what was granted
+        // to Rivet before is kept in the new grant, so one token serves Calendar and Mail.
+        pairs.extend([("access_type", "offline"), ("prompt", "consent"), ("include_granted_scopes", "true")]);
+    } else {
+        pairs.push(("prompt", "select_account"));
+    }
+    format!("{}?{}", p.auth_url(), form(&pairs))
+}
+
+/// Sign in in the browser for `service`: open the provider's page and wait (up to 5 minutes, or
+/// until `cancel`) for it to send the browser back here.
+pub fn sign_in(p: Provider, client: &Client, service: Service, cancel: &AtomicBool) -> Result<Tokens, String> {
     if client.id.trim().is_empty() {
         return Err(format!("This build has no {} client ID: use your own.", p.name()));
     }
@@ -260,14 +350,7 @@ pub fn sign_in(p: Provider, client: &Client, cancel: &AtomicBool) -> Result<Toke
     let challenge = b64url(&sha256(verifier.as_bytes()));
     let state = b64url(&random(16));
     let redirect = p.redirect(port);
-    let mut pairs = vec![("client_id", client.id.as_str()), ("redirect_uri", redirect.as_str()), ("response_type", "code"), ("scope", p.scope()), ("state", state.as_str()), ("code_challenge", challenge.as_str()), ("code_challenge_method", "S256")];
-    if p == Provider::Google {
-        // A refresh token every time, so a second sign-in still gets one.
-        pairs.extend([("access_type", "offline"), ("prompt", "consent")]);
-    } else {
-        pairs.push(("prompt", "select_account"));
-    }
-    let url = format!("{}?{}", p.auth_url(), form(&pairs));
+    let url = auth_address(p, client, service, &redirect, &state, &challenge);
     rivet_xdg::launch::open_url(&url).map_err(|e| format!("Couldn't open the browser: {e}"))?;
     let until = Instant::now() + Duration::from_secs(300);
     let code = loop {
@@ -294,19 +377,19 @@ pub fn sign_in(p: Provider, client: &Client, cancel: &AtomicBool) -> Result<Toke
         };
         let q = query(q);
         if q.get("state") != Some(&state) {
-            answer(&mut stream, false);
+            answer(&mut stream, service.app(), false);
             continue;
         }
         match (q.get("code"), q.get("error")) {
             (Some(c), _) => {
-                answer(&mut stream, true);
+                answer(&mut stream, service.app(), true);
                 break c.clone();
             }
             (None, Some(e)) => {
-                answer(&mut stream, false);
+                answer(&mut stream, service.app(), false);
                 return Err(if e == "access_denied" { "Signing in was turned down.".into() } else { format!("{} didn't sign in: {e}", p.name()) });
             }
-            (None, None) => answer(&mut stream, false),
+            (None, None) => answer(&mut stream, service.app(), false),
         }
     };
     let v = token_call(p, &[("client_id", &client.id), ("client_secret", &client.secret), ("code", &code), ("code_verifier", &verifier), ("grant_type", "authorization_code"), ("redirect_uri", &redirect)])?;
@@ -317,45 +400,52 @@ pub fn sign_in(p: Provider, client: &Client, cancel: &AtomicBool) -> Result<Toke
     Ok(t)
 }
 
-/// Access tokens in this process, by account: the token and when it runs out.
+/// Access tokens in this process, by what they're for: the token and when it runs out.
 fn cache() -> &'static Mutex<HashMap<String, (String, Instant)>> {
     static C: OnceLock<Mutex<HashMap<String, (String, Instant)>>> = OnceLock::new();
     C.get_or_init(Default::default)
 }
 
-/// Keep a token just got for an account (as a sign-in gives one).
-pub fn remember(account: &str, t: &Tokens) {
+/// Keep a token just got (as a sign-in gives one), under `key`.
+pub fn remember(key: &str, t: &Tokens) {
     if let Ok(mut c) = cache().lock() {
-        c.insert(account.to_string(), (t.access.clone(), Instant::now() + Duration::from_secs(t.expires.saturating_sub(60))));
+        c.insert(key.to_string(), (t.access.clone(), Instant::now() + Duration::from_secs(t.expires.saturating_sub(60))));
     }
 }
 
-/// A current access token for an account, from its refresh token. A provider that hands out a
-/// new refresh token with it (Microsoft) has that one kept instead.
-pub fn access_token(account: &str, p: Provider, client: &Client, refresh: &str, keep: impl FnOnce(&str)) -> Result<String, String> {
+/// A current access token for `service`, from a refresh token; kept under `key` until it runs out.
+/// A provider that hands out a new refresh token with it (Microsoft) has that one given to
+/// `keep`. Microsoft gives a token for one kind of server at a time, so its scope is named.
+pub fn access_token(key: &str, p: Provider, client: &Client, service: Service, refresh: &str, keep: impl FnOnce(&str)) -> Result<String, String> {
     if let Ok(c) = cache().lock()
-        && let Some((t, until)) = c.get(account)
+        && let Some((t, until)) = c.get(key)
         && Instant::now() < *until
     {
         return Ok(t.clone());
     }
     let mut pairs = vec![("client_id", client.id.as_str()), ("client_secret", client.secret.as_str()), ("refresh_token", refresh), ("grant_type", "refresh_token")];
     if p == Provider::Microsoft {
-        pairs.push(("scope", p.scope()));
+        pairs.push(("scope", service.scope(p)));
     }
     let t = tokens_of(&token_call(p, &pairs)?);
     if !t.refresh.is_empty() && t.refresh != refresh {
         keep(&t.refresh);
     }
-    remember(account, &t);
+    remember(key, &t);
     Ok(t.access)
 }
 
-/// Forget an account's access token (it was turned down).
-pub fn forget(account: &str) {
+/// Forget the access token kept under `key` (it was turned down).
+pub fn forget(key: &str) {
     if let Ok(mut c) = cache().lock() {
-        c.remove(account);
+        c.remove(key);
     }
+}
+
+/// The SASL XOAUTH2 answer IMAP and SMTP servers take for a token (Google's and Microsoft's),
+/// before it's base64-encoded.
+pub fn xoauth2(user: &str, token: &str) -> String {
+    format!("user={user}\x01auth=Bearer {token}\x01\x01")
 }
 
 #[cfg(test)]
@@ -369,6 +459,8 @@ mod tests {
         assert_eq!(b64url(&sha256(b"")), "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU");
         assert_eq!(b64url(b"f"), "Zg");
         assert_eq!(b64url(b"foobar"), "Zm9vYmFy");
+        assert_eq!(b64url_decode("Zm9vYmFy").unwrap(), b"foobar");
+        assert_eq!(b64url_decode("Zg").unwrap(), b"f");
     }
 
     #[test]
@@ -377,5 +469,29 @@ mod tests {
         let q = query("code=4%2F0A&state=abc");
         assert_eq!(q["code"], "4/0A");
         assert_eq!(q["state"], "abc");
+    }
+
+    #[test]
+    fn the_address_comes_from_the_id_token() {
+        let claims = b64url(br#"{"iss":"https://accounts.google.com","email":"rivet@example.org","email_verified":true}"#);
+        assert_eq!(id_token_email(&format!("e30.{claims}.sig")).as_deref(), Some("rivet@example.org"));
+        let ms = b64url(br#"{"preferred_username":"rivet@outlook.example","name":"Rivet"}"#);
+        assert_eq!(id_token_email(&format!("e30.{ms}.sig")).as_deref(), Some("rivet@outlook.example"));
+        assert_eq!(id_token_email("not a token"), None);
+        let v: Value = serde_json::json!({"access_token": "a", "refresh_token": "r", "expires_in": 100, "id_token": format!("e30.{claims}.x")});
+        let t = tokens_of(&v);
+        assert_eq!((t.access.as_str(), t.refresh.as_str(), t.expires, t.email.as_str()), ("a", "r", 100, "rivet@example.org"));
+    }
+
+    #[test]
+    fn each_app_asks_for_its_own_scopes() {
+        let c = Client { id: "id".into(), secret: String::new() };
+        let mail = auth_address(Provider::Google, &c, Service::Mail, "http://127.0.0.1:5", "s", "ch");
+        assert!(mail.contains("scope=openid%20email%20https%3A%2F%2Fmail.google.com%2F"));
+        assert!(mail.contains("include_granted_scopes=true") && mail.contains("access_type=offline"));
+        let cal = auth_address(Provider::Microsoft, &c, Service::Calendar, "http://localhost:5", "s", "ch");
+        assert!(cal.contains("scope=offline_access%20Calendars.ReadWrite%20User.Read"));
+        assert!(Service::Mail.scope(Provider::Microsoft).contains("IMAP.AccessAsUser.All") && Service::Mail.scope(Provider::Microsoft).contains("SMTP.Send"));
+        assert_eq!(xoauth2("a@b.c", "T"), "user=a@b.c\x01auth=Bearer T\x01\x01");
     }
 }

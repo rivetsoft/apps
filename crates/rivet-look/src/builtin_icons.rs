@@ -161,6 +161,19 @@ pub fn lookup(name: &str) -> Option<(&'static str, bool)> {
             "weather-clear-night" | "night-light" | "rivet-night-light" => "s:moon",
             "rivet-keep-awake" => "s:cup",
             "power-profile-balanced" | "rivet-power-profile" => "s:bolt",
+            // Mail.
+            "mail-unread" | "mail-message" | "rivet-mail" => "s:mail",
+            "mail-inbox" | "rivet-inbox" => "s:inbox",
+            "mail-send" | "mail-sent" | "rivet-send" => "s:send",
+            "mail-reply-sender" | "rivet-reply" => "s:reply",
+            "mail-reply-all" | "rivet-reply-all" => "s:reply-all",
+            "mail-forward" | "rivet-forward" => "s:mail-forward",
+            "mail-archive" | "rivet-archive" => "s:archive",
+            "mail-attachment" | "rivet-attach" => "s:attach",
+            "mail-mark-important" | "flag" | "rivet-flag" => "s:flag",
+            "mail-drafts" | "rivet-drafts" => "s:draft",
+            "mail-mark-junk" | "rivet-junk" => "s:junk",
+            "mail-message-new" | "rivet-compose" => "s:compose",
             _ => return None,
         };
         return Some((k, true));
@@ -355,6 +368,18 @@ fn symbolic(key: &str) -> String {
         "s:trash" => r##"<path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 13h10l1-13M10 11v5M14 11v5"/>"##,
         "s:info" => r##"<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.2"/>"##,
         "s:star" => r##"<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>"##,
+        "s:mail" => r##"<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/>"##,
+        "s:inbox" => r##"<path d="M3 13l2.5-8h13L21 13v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>"##,
+        "s:send" => r##"<path d="M21 3L10 14M21 3l-6.5 18-4.5-7-7-4.5z"/>"##,
+        "s:reply" => r##"<path d="M10 5L4 11l6 6M4 11h9a7 7 0 0 1 7 7v1"/>"##,
+        "s:reply-all" => r##"<path d="M8 5L2 11l6 6M13 5l-6 6 6 6M7 11h7a7 7 0 0 1 7 7v1"/>"##,
+        "s:mail-forward" => r##"<path d="M14 5l6 6-6 6M20 11h-9a7 7 0 0 0-7 7v1"/>"##,
+        "s:archive" => r##"<rect x="3" y="4" width="18" height="4.5" rx="1.2"/><path d="M4.5 8.5v10A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-10M10 12.5h4"/>"##,
+        "s:attach" => r##"<path d="M20 11.5l-8.3 8.3a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>"##,
+        "s:flag" => r##"<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>"##,
+        "s:draft" => r##"<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/>"##,
+        "s:junk" => r##"<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>"##,
+        "s:compose" => r##"<path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/>"##,
         "s:sidebar" => r##"<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9.5 4v16"/>"##,
         "s:tree" => r##"<path d="M5 4v13a1 1 0 0 0 1 1h5M5 10h6"/><rect x="13" y="7.5" width="7" height="5" rx="1.2"/><rect x="13" y="15.5" width="7" height="5" rx="1.2"/>"##,
         "s:eject" => r##"<path d="M5 14.5h14L12 6z" fill="#fff"/><path d="M5 19h14"/>"##,
@@ -445,6 +470,7 @@ mod tests {
             "preferences-system-notifications-symbolic", "rivet-dnd-symbolic", "video-display-symbolic", "system-lock-screen-symbolic",
             "edit-paste-symbolic", "preferences-desktop-default-applications-symbolic", "application-x-addon-symbolic",
             "rivet-softcore-symbolic", "help-about-symbolic", "night-light-symbolic", "rivet-keep-awake-symbolic", "rivet-power-profile-symbolic",
+            "mail-unread-symbolic", "mail-inbox-symbolic", "mail-send-symbolic", "mail-reply-sender-symbolic", "mail-reply-all-symbolic", "mail-forward-symbolic", "mail-archive-symbolic", "mail-attachment-symbolic", "mail-mark-important-symbolic", "mail-drafts-symbolic", "mail-mark-junk-symbolic", "mail-message-new-symbolic",
         ];
         for n in names {
             let (k, _) = lookup(n).unwrap_or_else(|| panic!("no built-in icon for {n}"));

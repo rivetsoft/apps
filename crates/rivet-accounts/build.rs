@@ -1,5 +1,5 @@
-//! Rivet's own OAuth client IDs (`oauth.rs`), from the environment or, when they aren't set
-//! there, from `keys.env` at the top of the workspace (`NAME=value` lines). That file is kept out
+//! Rivet's own OAuth client IDs (`src/oauth.rs`), for Rivet Calendar and Rivet Mail alike, from
+//! the environment or, when they aren't set there, from `keys.env` at the top of the workspace (`NAME=value` lines). That file is kept out
 //! of git: it's how a maintainer's or release machine's builds sign in as Rivet.
 
 use std::path::Path;

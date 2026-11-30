@@ -9,9 +9,10 @@ pub mod expand;
 pub mod feed;
 pub mod graph;
 pub mod ics;
-pub mod oauth;
 pub mod store;
 pub mod xml;
 
 pub use event::{Event, When};
+/// Signing in to Google and Microsoft, shared with Rivet Mail.
+pub use rivet_accounts::oauth;
 pub use store::{Calendar, Occurrence, Store, Watch, default_root};
