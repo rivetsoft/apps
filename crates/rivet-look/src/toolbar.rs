@@ -112,10 +112,18 @@ pub trait Item: Copy + PartialEq {
     fn repeats(self) -> bool;
 }
 
-/// The toolbar editor Rivet Files has in Preferences: a row per item with its icon, name, move
-/// up and down and remove, then a choice of the items not on the toolbar and a reset. `icon`
-/// draws an item's icon in the 18-point square it is given. Returns whether `layout` changed.
-pub fn editor<T: Item>(ui: &mut egui::Ui, layout: &mut Vec<T>, all: &[T], default: &[T], mut icon: impl FnMut(&egui::Ui, egui::Rect, T)) -> bool {
+/// The toolbar editor Rivet Files has in Preferences: [`editor_rows`], then [`editor_buttons`].
+/// Returns whether `layout` changed.
+pub fn editor<T: Item>(ui: &mut egui::Ui, layout: &mut Vec<T>, all: &[T], default: &[T], icon: impl FnMut(&egui::Ui, egui::Rect, T)) -> bool {
+    let changed = editor_rows(ui, layout, icon);
+    ui.add_space(6.0);
+    editor_buttons(ui, layout, all, default) || changed
+}
+
+/// The editor's rows, one per item with its icon, name, move up and down and remove. `icon`
+/// draws an item's icon in the 18-point square it is given. A window can scroll these and keep
+/// [`editor_buttons`] below them in view. Returns whether `layout` changed.
+pub fn editor_rows<T: Item>(ui: &mut egui::Ui, layout: &mut Vec<T>, mut icon: impl FnMut(&egui::Ui, egui::Rect, T)) -> bool {
     let mut changed = false;
     ui.add_space(2.0);
     let mut op: Option<(usize, i32)> = None; // (index, -1 up / +1 down / 0 remove)
@@ -159,7 +167,13 @@ pub fn editor<T: Item>(ui: &mut egui::Ui, layout: &mut Vec<T>, all: &[T], defaul
         }
         changed = true;
     }
-    ui.add_space(6.0);
+    changed
+}
+
+/// The editor's buttons: a choice of the items not on the toolbar, and a reset. Returns whether
+/// `layout` changed.
+pub fn editor_buttons<T: Item>(ui: &mut egui::Ui, layout: &mut Vec<T>, all: &[T], default: &[T]) -> bool {
+    let mut changed = false;
     ui.horizontal(|ui| {
         let missing: Vec<T> = all.iter().copied().filter(|t| t.repeats() || (!t.fixed() && !layout.contains(t))).collect();
         egui::ComboBox::from_id_salt("toolbar-add").selected_text("Add a button…").width(200.0).show_ui(ui, |ui| {
