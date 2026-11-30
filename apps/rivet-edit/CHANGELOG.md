@@ -2,8 +2,10 @@
 
 ## Unreleased
 
+- **A change from the keyboard**: Show Change, in the Git menu and the command list, opens the
+  box a gutter mark opens on the change at the cursor, with its Revert button ready for the
+  keyboard.
 - In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
-
 - **Folding**: the arrow beside a line number folds a function, block or list down to its first
   line, and the dots after that line open it again. Shift+Ctrl+[ and Shift+Ctrl+] fold and unfold
   at the cursor, Fold All and Unfold All are in the View menu, and Vim keys have zc, zo, za, zM

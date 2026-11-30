@@ -54,6 +54,7 @@ pub(crate) const KEYS: &[(&str, &[(&str, &str)])] = &[
             ("Close the pane / the tab", "Ctrl+Shift+W / Ctrl+Shift+Q"),
             ("Next / previous tab", "Ctrl+Shift+Right / Left"),
             ("Move the tab", "Ctrl+Shift+. / Ctrl+Shift+,"),
+            ("Move the pane", "Ctrl+Alt+Shift+. / Ctrl+Alt+Shift+,"),
             ("Next / previous pane", "Ctrl+Shift+] / Ctrl+Shift+["),
             ("Next layout", "Ctrl+Shift+L"),
             ("One pane at a time", "Ctrl+Shift+Z"),

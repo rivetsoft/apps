@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The month grid from the keyboard**: Tab lands on a day, the arrow keys move between days, and
+  Enter opens that day's first event. Each event is a Tab stop too, and Enter opens it.
 - **Google accounts in builds from GitHub.** An account signed in to Google keeps working after an
   update installed from GitHub, including an edge build.
 - In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.

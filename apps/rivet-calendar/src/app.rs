@@ -5,10 +5,10 @@
 use std::path::PathBuf;
 
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
+use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_cal::oauth::{Client, Provider};
 use rivet_cal::{Event, Occurrence, Store, Watch, When};
-use eframe::egui::accesskit::Role;
 use rivet_look::a11y::Access;
 use rivet_look::chooser::{Ask, Chooser, Filter};
 use rivet_look::fonts::ui_font;
@@ -274,6 +274,9 @@ pub struct CalendarApp {
     occ_cache: std::cell::RefCell<Vec<OccKey>>,
     /// The day the views are around (the one picked).
     day: NaiveDate,
+    /// A day or event in the month grid had the keyboard last frame, so the arrow keys move
+    /// between days instead of changing the month.
+    grid_keys: bool,
     /// The small month's first day.
     mini: NaiveDate,
     editor: Option<Editor>,
@@ -380,6 +383,7 @@ impl CalendarApp {
             store,
             root,
             day,
+            grid_keys: false,
             mini: day.with_day(1).unwrap_or(day),
             editor: None,
             editor_win: WinState::new(41, Vec2::new(460.0, 520.0)),
@@ -783,11 +787,21 @@ impl CalendarApp {
             self.day = Local::now().date_naive();
             self.mini = self.day.with_day(1).unwrap_or(self.day);
         }
-        if k(Key::ArrowLeft) || k(Key::J) {
-            self.step(-1);
-        }
-        if k(Key::ArrowRight) || k(Key::K) {
-            self.step(1);
+        // The month grid has the keyboard: its own arrows move between days.
+        if self.grid_keys && self.s.view == View::Month {
+            if k(Key::J) {
+                self.step(-1);
+            }
+            if k(Key::K) {
+                self.step(1);
+            }
+        } else {
+            if k(Key::ArrowLeft) || k(Key::J) {
+                self.step(-1);
+            }
+            if k(Key::ArrowRight) || k(Key::K) {
+                self.step(1);
+            }
         }
         for (key, v) in [(Key::D, View::Day), (Key::W, View::Week), (Key::M, View::Month), (Key::A, View::Agenda)] {
             if k(key) {
@@ -998,7 +1012,13 @@ impl CalendarApp {
                 } else if resp.hovered() {
                     day_mark(p, r.center(), 11.0, mix(side, v.text_color(), 0.07), &v, retro, false);
                 }
-                let ink = if d == today { rivet_look::theme::StatusColors::on(accent) } else if d.month() != self.mini.month() { v.weak_text_color().gamma_multiply(0.6) } else { v.text_color() };
+                let ink = if d == today {
+                    rivet_look::theme::StatusColors::on(accent)
+                } else if d.month() != self.mini.month() {
+                    v.weak_text_color().gamma_multiply(0.6)
+                } else {
+                    v.text_color()
+                };
                 p.text(r.center(), Align2::CENTER_CENTER, d.day().to_string(), ui_font(11.5), ink);
                 if busy.contains(&d) && d != today {
                     p.circle_filled(Pos2::new(r.center().x, r.bottom() - 2.0), 1.6, accent);
@@ -1241,11 +1261,44 @@ impl CalendarApp {
         let mut open: Option<Occurrence> = None;
         let mut new_on: Option<NaiveDate> = None;
         let mut go_day: Option<NaiveDate> = None;
+        let mut keyed = false;
+        // Arrow keys move the selected day while the grid has the keyboard (the keys were left
+        // for this, in `keys`). Focus follows, so the ring moves with it.
+        let by = if self.grid_keys {
+            ui.input_mut(|i| {
+                let none = egui::Modifiers::NONE;
+                if i.consume_key(none, Key::ArrowLeft) {
+                    Some(-1)
+                } else if i.consume_key(none, Key::ArrowRight) {
+                    Some(1)
+                } else if i.consume_key(none, Key::ArrowUp) {
+                    Some(-7)
+                } else if i.consume_key(none, Key::ArrowDown) {
+                    Some(7)
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
+        if let Some(by) = by {
+            self.day += Duration::days(by);
+            self.mini = self.day.with_day(1).unwrap_or(self.day);
+        }
+        let follow = by.is_some();
         for row in 0..6 {
             for col in 0..7 {
                 let d = first + Duration::days(row * 7 + col);
                 let r = Rect::from_min_size(Pos2::new(area.left() + cw * col as f32, area.top() + head + ch * row as f32), Vec2::new(cw, ch));
-                let resp = ui.interact(r, egui::Id::unique(("month-cell", d)), Sense::CLICK).role(Role::GridCell, d.format("%A %-d %B %Y").to_string()).selected(d == self.day);
+                let cell_id = egui::Id::unique(("month-cell", d));
+                if follow && d == self.day {
+                    ui.memory_mut(|m| m.request_focus(cell_id));
+                }
+                let resp = ui.interact(r, cell_id, Sense::click()).role(Role::GridCell, d.format("%A %-d %B %Y").to_string()).selected(d == self.day).described("Arrow keys move between days, and Enter opens the first event.");
+                if resp.has_focus() {
+                    keyed = true;
+                }
                 let p = ui.painter();
                 if d == self.day {
                     if retro {
@@ -1260,14 +1313,24 @@ impl CalendarApp {
                 if d == today {
                     day_mark(p, n, 11.0, accent, &v, retro, true);
                 }
-                let ink = if d == today { rivet_look::theme::StatusColors::on(accent) } else if d.month() != first_of.month() { v.weak_text_color().gamma_multiply(0.6) } else { v.text_color() };
+                let ink = if d == today {
+                    rivet_look::theme::StatusColors::on(accent)
+                } else if d.month() != first_of.month() {
+                    v.weak_text_color().gamma_multiply(0.6)
+                } else {
+                    v.text_color()
+                };
                 p.text(n, Align2::CENTER_CENTER, d.day().to_string(), ui_font(12.0), ink);
                 let mine: Vec<&Occurrence> = all.iter().filter(|o| o.days().any(|x| x == d)).collect();
                 let room = ((r.height() - 30.0) / (CHIP + 2.0)).floor().max(0.0) as usize;
                 let fits = if mine.len() > room { room.saturating_sub(1) } else { mine.len() };
                 for (k, o) in mine.iter().take(fits).enumerate() {
                     let cr = Rect::from_min_size(Pos2::new(r.left() + 4.0, r.top() + 28.0 + k as f32 * (CHIP + 2.0)), Vec2::new(r.width() - 8.0, CHIP));
-                    if self.chip(ui, cr, o, egui::Id::unique(("chip", d, o.cal, o.item, o.ev, o.start))).clicked() {
+                    let chip = self.chip(ui, cr, o, egui::Id::unique(("chip", d, o.cal, o.item, o.ev, o.start)));
+                    if chip.has_focus() {
+                        keyed = true;
+                    }
+                    if chip.clicked() {
                         open = Some((*o).clone());
                     }
                 }
@@ -1279,7 +1342,13 @@ impl CalendarApp {
                         go_day = Some(d);
                     }
                 }
-                if resp.double_clicked() {
+                let keyboard = resp.clicked() && ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space));
+                if keyboard {
+                    match mine.first() {
+                        Some(o) => open = Some((*o).clone()),
+                        None => new_on = Some(d),
+                    }
+                } else if resp.double_clicked() {
                     new_on = Some(d);
                 } else if resp.clicked() {
                     self.day = d;
@@ -1297,6 +1366,7 @@ impl CalendarApp {
             self.day = d;
             self.set_view(View::Day);
         }
+        self.grid_keys = keyed || follow;
     }
 
     /// The week (`n` = 7) or one day: a strip of whole-day events, then the hours.
@@ -1552,23 +1622,33 @@ impl CalendarApp {
                 ui.end_row();
                 ui.label("Calendar");
                 let name = writable.iter().find(|(d, _)| *d == ed.cal).map(|(_, n)| n.clone()).unwrap_or_else(|| "Read-only calendar".into());
-                egui::ComboBox::from_id_salt("event-calendar").selected_text(name).width(200.0).show_ui(ui, |ui| {
-                    for (dir, n) in &writable {
-                        ui.selectable_value(&mut ed.cal, dir.clone(), n);
-                    }
-                }).response.accessible_name("Calendar");
+                egui::ComboBox::from_id_salt("event-calendar")
+                    .selected_text(name)
+                    .width(200.0)
+                    .show_ui(ui, |ui| {
+                        for (dir, n) in &writable {
+                            ui.selectable_value(&mut ed.cal, dir.clone(), n);
+                        }
+                    })
+                    .response
+                    .accessible_name("Calendar");
                 ui.end_row();
                 ui.label("Repeats");
-                egui::ComboBox::from_id_salt("event-repeat").selected_text(ed.repeat.label()).width(200.0).show_ui(ui, |ui| {
-                    let mut options = vec![Repeat::Never, Repeat::Daily, Repeat::Weekdays, Repeat::Weekly, Repeat::Monthly, Repeat::Yearly];
-                    if let Repeat::Other(r) = &ed.repeat {
-                        options.push(Repeat::Other(r.clone()));
-                    }
-                    for r in options {
-                        let label = r.label();
-                        ui.selectable_value(&mut ed.repeat, r, label);
-                    }
-                }).response.accessible_name("Repeats");
+                egui::ComboBox::from_id_salt("event-repeat")
+                    .selected_text(ed.repeat.label())
+                    .width(200.0)
+                    .show_ui(ui, |ui| {
+                        let mut options = vec![Repeat::Never, Repeat::Daily, Repeat::Weekdays, Repeat::Weekly, Repeat::Monthly, Repeat::Yearly];
+                        if let Repeat::Other(r) = &ed.repeat {
+                            options.push(Repeat::Other(r.clone()));
+                        }
+                        for r in options {
+                            let label = r.label();
+                            ui.selectable_value(&mut ed.repeat, r, label);
+                        }
+                    })
+                    .response
+                    .accessible_name("Repeats");
                 ui.end_row();
                 ui.label("Place");
                 ui.add(egui::TextEdit::singleline(&mut ed.location).desired_width(f32::INFINITY).hint_text("Optional")).accessible_name("Place");
@@ -1720,10 +1800,12 @@ impl CalendarApp {
             && let Some(CalEdit { dir: None, feed: Some(url), name, color }) = self.cal_edit.as_ref().map(|c| CalEdit { dir: c.dir.clone(), feed: c.feed.clone(), name: c.name.clone(), color: c.color })
         {
             let root = self.root.clone();
-            self.run(ctx, "Subscribing…", move || rivet_cal::feed::subscribe(&root, &url, &name, color).map(|dir| {
-                let n = std::fs::read_dir(&dir).map(|r| r.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "ics")).count()).unwrap_or(0);
-                format!("Subscribed: {}", events_word(n))
-            }));
+            self.run(ctx, "Subscribing…", move || {
+                rivet_cal::feed::subscribe(&root, &url, &name, color).map(|dir| {
+                    let n = std::fs::read_dir(&dir).map(|r| r.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "ics")).count()).unwrap_or(0);
+                    format!("Subscribed: {}", events_word(n))
+                })
+            });
             return;
         }
         if act == Some(true)
@@ -1982,11 +2064,16 @@ impl CalendarApp {
             ui.horizontal(|ui| {
                 ui.label("Into");
                 let name = writable.iter().find(|(d, _)| *d == im.cal).map(|(_, n)| n.clone()).unwrap_or_default();
-                egui::ComboBox::from_id_salt("import-calendar").selected_text(name).width(220.0).show_ui(ui, |ui| {
-                    for (dir, n) in &writable {
-                        ui.selectable_value(&mut im.cal, dir.clone(), n);
-                    }
-                }).response.accessible_name("Into");
+                egui::ComboBox::from_id_salt("import-calendar")
+                    .selected_text(name)
+                    .width(220.0)
+                    .show_ui(ui, |ui| {
+                        for (dir, n) in &writable {
+                            ui.selectable_value(&mut im.cal, dir.clone(), n);
+                        }
+                    })
+                    .response
+                    .accessible_name("Into");
             });
             ui.label(egui::RichText::new("An event already in that calendar is replaced by the file's.").color(v.weak_text_color()).size(12.5));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

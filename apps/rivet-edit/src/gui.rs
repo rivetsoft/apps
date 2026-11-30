@@ -411,7 +411,7 @@ impl EditApp {
         if let Some(n) = std::env::var("RIVET_EDIT_PEEK").ok().and_then(|v| v.parse::<usize>().ok())
             && let Some(p) = app.tabs.get(app.active).and_then(|t| t.path.clone())
         {
-            app.peek = Some(scm::Peek { path: p, hunk: n.saturating_sub(1) });
+            app.peek = Some(scm::Peek { path: p, hunk: n.saturating_sub(1), keys: false });
         }
         if let Ok(q) = std::env::var("RIVET_EDIT_SEARCH") {
             app.side = editing::Side::Search;

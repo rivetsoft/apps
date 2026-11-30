@@ -8,7 +8,7 @@ the colors each person chose last. **Just started**: not released yet; build it 
 - **The lock screen's face.** The same clock, picture, password field and power buttons as
   Rivet Shell's lock screen: both draw it from the `rivet-lockscreen` crate.
 - **Everyone's own wallpaper.** It shows whoever changed their wallpaper last, in their colors
-  and with their clock. Tab or the Up and Down keys go to the next account.
+  and with their clock. Up or Down goes to the next account.
 - **Pick the desktop.** With more than one installed, the end of the password field names the
   desktop you'll sign in to; click it or press Left or Right to change it. It remembers each
   person's choice.

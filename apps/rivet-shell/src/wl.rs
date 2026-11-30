@@ -118,7 +118,7 @@ struct Surf {
     repaint_at: Option<Instant>,
     ctx: egui::Context,
     /// Its tree for a screen reader.
-    access: crate::access::SurfAccess,
+    access: rivet_look::access_surface::SurfAccess,
     kit: Kit,
     tex: soft::Textures,
     pool: SlotPool,
@@ -600,7 +600,7 @@ impl Shell {
             None => (egui::Context::default(), Kit::new(true), soft::Textures::default(), Instant::now()),
         };
         Surf {
-            access: crate::access::SurfAccess::new(&self.tx),
+            access: crate::access::surface(&self.tx),
             kind,
             idx,
             layer,

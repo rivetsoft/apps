@@ -26,6 +26,8 @@ enum Cmd {
     PrevTab,
     NextPane,
     PrevPane,
+    PaneForward,
+    PaneBack,
     NextLayout,
     Layout(Layout),
     Zoom,
@@ -77,6 +79,10 @@ impl TermApp {
         add("Go", "Previous Tab", "Ctrl+Shift+Left", None, Cmd::PrevTab);
         add("Go", "Next Pane", "Ctrl+Shift+]", None, Cmd::NextPane);
         add("Go", "Previous Pane", "Ctrl+Shift+[", None, Cmd::PrevPane);
+        if self.w.tabs.get(self.w.active).is_some_and(|t| t.panes.len() > 1) {
+            add("Layout", "Move Pane Forward", "Ctrl+Alt+Shift+.", None, Cmd::PaneForward);
+            add("Layout", "Move Pane Back", "Ctrl+Alt+Shift+,", None, Cmd::PaneBack);
+        }
         add("Layout", "Next Layout", "Ctrl+Shift+L", None, Cmd::NextLayout);
         for l in Layout::ALL {
             add("Layout", l.name(), "", Some(layout == l), Cmd::Layout(l));
@@ -120,6 +126,8 @@ impl TermApp {
             Cmd::PrevTab => self.go_tab(-1),
             Cmd::NextPane => self.focus_pane(1),
             Cmd::PrevPane => self.focus_pane(-1),
+            Cmd::PaneForward => self.move_pane(1),
+            Cmd::PaneBack => self.move_pane(-1),
             Cmd::NextLayout => self.next_layout(),
             Cmd::Layout(l) => self.set_layout(l),
             Cmd::Zoom => self.toggle_zoom(),
