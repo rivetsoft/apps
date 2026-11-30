@@ -27,8 +27,12 @@ use rivet_mailbox::imap::Role;
 use rivet_mailbox::mime::{Addr, Attachment};
 use rivet_mailbox::{sync, thread};
 
-use crate::settings::{Settings, Tool};
+use crate::settings::{MarkRead, Settings, Tool};
 use crate::worker::{Opened, Reply, Worker};
+
+mod prefs;
+
+use prefs::{Page, Prefs};
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-mail.svg");
 
@@ -96,6 +100,8 @@ struct Setup {
     busy: bool,
     cancel: Option<Arc<AtomicBool>>,
     problem: Option<String>,
+    /// The account a sign-in renews (Sign In Again in Preferences).
+    again: Option<Account>,
 }
 
 impl Setup {
@@ -118,6 +124,7 @@ impl Setup {
             busy: false,
             cancel: None,
             problem: None,
+            again: None,
         }
     }
 
@@ -157,8 +164,10 @@ pub struct MailApp {
     composer: Option<Composer>,
     setup: Option<Setup>,
     remove_ask: Option<usize>,
-    /// The Customize Toolbar window, while it's open.
-    customize: Option<WinState>,
+    /// The Preferences window, while it's open.
+    prefs: Option<Prefs>,
+    /// The conversation to mark as read once it has been open a moment, and when it was opened.
+    read_due: Option<(u64, std::time::Instant)>,
     note: Option<String>,
     problem: Option<String>,
     pictures: HashMap<String, Option<egui::TextureHandle>>,
@@ -305,7 +314,8 @@ impl MailApp {
             composer: None,
             setup: None,
             remove_ask: None,
-            customize: None,
+            prefs: None,
+            read_due: None,
             note: None,
             problem: None,
             pictures: HashMap::new(),
@@ -333,6 +343,11 @@ impl MailApp {
             }
         } else {
             app.scene(&scene);
+        }
+        // Checks: RIVET_MAIL_PREFS=accounts|reading|writing|notifications|look|toolbar|about opens
+        // Preferences on that page.
+        if let Some(page) = std::env::var("RIVET_MAIL_PREFS").ok().filter(|_| checking) {
+            app.open_prefs(Page::from_name(&page));
         }
         app
     }
@@ -379,10 +394,6 @@ impl MailApp {
                 self.select(pick(self, "Q4"));
             }
             "attachment" => self.select(pick(self, "Q4")),
-            "toolbar" => {
-                self.select(pick(self, "Lunch"));
-                self.customize = Some(customize_win());
-            }
             _ => self.select(pick(self, "Lunch")),
         }
     }
@@ -411,7 +422,7 @@ impl MailApp {
             return;
         }
         self.syncing[i] = true;
-        self.worker.sync(self.accounts[i].clone(), self.s.first_sync, self.s.notify);
+        self.worker.sync(self.accounts[i].clone(), self.s.first_sync, self.s.notify && !self.s.quiet.contains(&self.accounts[i].id));
     }
 
     /// Take a change to the server soon: now when nothing else is talking to it.
@@ -459,11 +470,12 @@ impl MailApp {
         // Trash and Junk keep to themselves; other folders' conversations take in each other's
         // messages (a reply in Sent beside the message in the inbox).
         let separate = |r: Role| matches!(r, Role::Trash | Role::Junk);
+        let together = self.s.conversations;
         let mut all: Vec<(usize, usize)> = Vec::new();
         for (i, k) in cache.folders.iter().enumerate() {
             let take = if hits.is_some() {
                 true
-            } else if separate(role) {
+            } else if separate(role) || !together {
                 i == fi
             } else {
                 !separate(k.folder.role)
@@ -474,7 +486,7 @@ impl MailApp {
         }
         let msg = |&(i, j): &(usize, usize)| &cache.folders[i].messages[j];
         let keys: Vec<(&str, &[String])> = all.iter().map(|p| (msg(p).message_id.as_str(), msg(p).parents.as_slice())).collect();
-        let groups = thread::group(&keys);
+        let groups = if together { thread::group(&keys) } else { (0..keys.len()).collect() };
         let mut by_group: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
         for (p, g) in all.iter().zip(groups) {
             by_group.entry(g).or_default().push(*p);
@@ -565,7 +577,12 @@ impl MailApp {
         }
         self.open = Some(OpenConv { key, loading: true, messages: Vec::new(), expanded, show_images: vec![false; n] });
         self.worker.open(key, items);
-        self.mark(&conv, "\\Seen", true);
+        self.read_due = None;
+        match self.s.mark_read {
+            MarkRead::Now => self.mark(&conv, "\\Seen", true),
+            MarkRead::Later if conv.unread > 0 => self.read_due = Some((key, std::time::Instant::now())),
+            _ => {}
+        }
     }
 
     /// Set a flag on a conversation's messages (those not set already).
@@ -639,13 +656,17 @@ impl MailApp {
     }
 
     fn compose(&mut self, mut draft: Draft) {
-        let acct = self.acct.min(self.accounts.len().saturating_sub(1));
+        let fresh = draft.in_reply_to.is_empty() && draft.body.is_empty();
+        let chosen = self.accounts.iter().position(|a| a.id == self.s.from).filter(|_| fresh && draft.to.is_empty());
+        let acct = chosen.unwrap_or(self.acct).min(self.accounts.len().saturating_sub(1));
+        if chosen.is_some() {
+            draft.from = self.me(acct);
+        }
         if let Some(a) = self.accounts.get(acct)
             && !a.signature.is_empty()
-            && draft.in_reply_to.is_empty()
-            && draft.body.is_empty()
+            && (fresh || self.s.sign_replies)
         {
-            draft.body = format!("\n\n-- \n{}", a.signature);
+            draft.body = format!("\n\n-- \n{}{}", a.signature, draft.body);
         }
         self.composer = Some(Composer { acct, show_cc: !draft.cc.is_empty() || !draft.bcc.is_empty(), draft, sending: false, discard_ask: false, problem: None });
     }
@@ -653,7 +674,10 @@ impl MailApp {
     fn reply(&mut self, all: bool) {
         let Some(open) = &self.open else { return };
         let Some(last) = open.messages.last() else { return };
-        let d = compose::reply(&last.msg, &self.me(self.acct), all);
+        let mut d = compose::reply(&last.msg, &self.me(self.acct), all);
+        if !self.s.quote {
+            d.body.clear();
+        }
         self.compose(d);
     }
 
@@ -785,6 +809,11 @@ impl MailApp {
                     }
                 }
                 Reply::Added(result) => match result {
+                    Ok(a) if self.setup.as_ref().is_some_and(|st| st.again.is_some()) => {
+                        self.setup = None;
+                        self.reload_accounts();
+                        self.note = Some(format!("Signed in to {} again.", a.email));
+                    }
                     Ok(a) => {
                         self.setup = None;
                         self.reload_accounts();
@@ -821,6 +850,19 @@ impl MailApp {
     fn tend(&mut self, ctx: &egui::Context) {
         if self.checking {
             return;
+        }
+        if let Some((key, at)) = self.read_due {
+            let left = MarkRead::DELAY - at.elapsed().as_secs_f64();
+            if self.selected != Some(key) {
+                self.read_due = None;
+            } else if left <= 0.0 {
+                self.read_due = None;
+                if let Some(conv) = self.conv(key).cloned() {
+                    self.mark(&conv, "\\Seen", true);
+                }
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+            }
         }
         let now = ctx.input(|i| i.time);
         let every = self.s.check_minutes as f64 * 60.0;
@@ -860,6 +902,9 @@ impl MailApp {
         let typing = ctx.memory(|m| m.focused().is_some());
         let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
         let pressed = |k: egui::Key| ctx.input(|i| i.key_pressed(k));
+        if cmd && pressed(egui::Key::Comma) {
+            self.open_prefs(Page::Accounts);
+        }
         if cmd && pressed(egui::Key::N) && !self.accounts.is_empty() {
             self.compose(Draft { from: self.me(self.acct), ..Default::default() });
         }
@@ -954,7 +999,7 @@ impl eframe::App for MailApp {
             }
         });
         self.setup_window(&ctx, accent);
-        self.customize_window(&ctx);
+        self.prefs_window(&ctx);
         self.remove_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
@@ -1018,7 +1063,7 @@ impl MailApp {
         let bg = ui.interact(ui.max_rect(), egui::Id::unique("mail-toolbar-bg"), Sense::click()).role(egui::accesskit::Role::Toolbar, "Toolbar");
         bg.context_menu(|ui| {
             if ui.button("Customize Toolbar…").clicked() {
-                self.customize = Some(customize_win());
+                self.open_prefs(Page::Toolbar);
                 ui.close();
             }
             if ui.button("Reset Toolbar").clicked() {
@@ -1155,7 +1200,6 @@ impl MailApp {
     }
 
     fn menu(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
         rivet_look::toolbar::menu_button(ui, "Menu", |ui| {
             if ui.button("Add Account…").clicked() {
                 self.setup = Some(Setup::new());
@@ -1166,59 +1210,11 @@ impl MailApp {
                 ui.close();
             }
             ui.separator();
-            if ui.checkbox(&mut self.s.notify, "Notify about new mail").changed() {
-                self.s.save();
-            }
-            if ui.button("Customize Toolbar…").clicked() {
-                self.customize = Some(customize_win());
+            if ui.add(egui::Button::new("Preferences…").shortcut_text("Ctrl+,")).clicked() {
+                self.open_prefs(Page::Accounts);
                 ui.close();
             }
-            ui.label(egui::RichText::new("Style").color(v.weak_text_color()).size(12.0));
-            if rivet_look::style::choice(ui, &mut self.s.style) {
-                self.look.set_style(self.s.style);
-                self.s.save();
-            }
         });
-    }
-
-    /// The Customize Toolbar window: Rivet Files' toolbar editor, saved on every change.
-    fn customize_window(&mut self, ctx: &egui::Context) {
-        let Some(mut win) = self.customize.take() else { return };
-        let chrome = windows::Chrome { title: "Customize Toolbar".into(), icon: None, close: None, flush: false };
-        let mut changed = false;
-        let icons = &mut self.icons;
-        let toolbar = &mut self.s.toolbar;
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(360.0, 300.0), |ui| {
-            // The list scrolls when the window is short; the buttons under it stay in view.
-            let list_h = (ui.available_height() - 40.0).max(60.0);
-            egui::ScrollArea::vertical().max_height(list_h).auto_shrink([false, true]).show(ui, |ui| {
-                changed = rivet_look::toolbar::editor_rows(ui, toolbar, |ui, r, t| {
-                    let fg = ui.visuals().text_color();
-                    let p = ui.painter();
-                    match t.icon().and_then(|name| icons.symbolic(ui.ctx(), name, 32)) {
-                        Some(tex) => paint_tex(p, &tex, r.shrink(1.0), fg),
-                        None if t == Tool::Menu => {
-                            let c = r.center();
-                            for dy in [-4.0f32, 0.0, 4.0] {
-                                p.line_segment([c + Vec2::new(-6.0, dy), c + Vec2::new(6.0, dy)], egui::Stroke::new(1.6, fg));
-                            }
-                        }
-                        None => {
-                            let c = r.center();
-                            p.line_segment([c - Vec2::new(0.0, 7.0), c + Vec2::new(0.0, 7.0)], egui::Stroke::new(1.5, ui.visuals().weak_text_color()));
-                        }
-                    }
-                });
-            });
-            ui.add_space(6.0);
-            changed |= rivet_look::toolbar::editor_buttons(ui, toolbar, &Tool::ALL, &Tool::default_layout());
-        });
-        if changed {
-            self.s.save();
-        }
-        if shown.open {
-            self.customize = Some(win);
-        }
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui, accent: Color32) {
@@ -1327,7 +1323,8 @@ impl MailApp {
         let retro = rivet_look::style::retro(ui.ctx());
         let selected = self.selected;
         let mut clicked = None;
-        let row_h = 74.0;
+        let compact = self.s.compact;
+        let row_h = if compact { 54.0 } else { 74.0 };
         let n = self.convs.len();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, row_h, n, |ui, range| {
             for k in range {
@@ -1369,8 +1366,10 @@ impl MailApp {
                 }
                 let g = one_line(&p, if c.subject.is_empty() { "(No subject)" } else { &c.subject }, ui_font(13.5), ink, r.right() - left - 12.0 - badges);
                 p.galley(egui::pos2(left, r.top() + 29.0), g, ink);
-                let g = one_line(&p, &c.preview, ui_font(12.5), weak, r.right() - left - 10.0);
-                p.galley(egui::pos2(left, r.top() + 50.0), g, weak);
+                if !compact {
+                    let g = one_line(&p, &c.preview, ui_font(12.5), weak, r.right() - left - 10.0);
+                    p.galley(egui::pos2(left, r.top() + 50.0), g, weak);
+                }
                 let label = format!("{}{}, {}, {}", if c.unread > 0 { "Unread, " } else { "" }, c.people, c.subject, date);
                 let resp = resp.role(egui::accesskit::Role::ListItem, label).selected(sel);
                 if resp.clicked() {
@@ -1463,6 +1462,9 @@ impl MailApp {
                     }
                     ui.add_space(8.0);
                     let show = open.show_images.get(mi).copied().unwrap_or(false);
+                    if self.s.pictures && !show && m.doc.has_remote_images() {
+                        want_pictures.push(mi.to_string());
+                    }
                     if m.doc.has_remote_images() && !show {
                         let banner = egui::Frame::NONE.fill(mix(v.panel_fill, accent, 0.10)).corner_radius(corner(retro, r_sm())).stroke(if retro { egui::Stroke::new(1.5, retro_line(&v)) } else { egui::Stroke::NONE }).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                             ui.set_width(ui.available_width());
@@ -1854,7 +1856,7 @@ impl MailApp {
                 st.cancel = Some(cancel.clone());
                 st.busy = true;
                 st.problem = None;
-                self.worker.add_with_sign_in(st.name.trim().to_string(), p, own, cancel);
+                self.worker.add_with_sign_in(st.name.trim().to_string(), p, own, cancel, st.again.clone());
             }
             Some("add") if !self.checking => {
                 st.imap.port = st.imap_port.trim().parse().unwrap_or(st.imap.port);
@@ -2006,11 +2008,6 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
     }
 }
 
-/// A new Customize Toolbar window.
-fn customize_win() -> WinState {
-    WinState::new(72, Vec2::new(440.0, 560.0))
-}
-
 /// The corners of rows, cards and banners: Retro's, or `modern` in the Modern style.
 fn corner(retro: bool, modern: u8) -> u8 {
     if retro { r_button() } else { modern }
@@ -2079,7 +2076,8 @@ mod tests {
             composer: None,
             setup: None,
             remove_ask: None,
-            customize: None,
+            prefs: None,
+            read_due: None,
             note: None,
             problem: None,
             pictures: HashMap::new(),
