@@ -1189,8 +1189,10 @@ impl MailApp {
         let icons = &mut self.icons;
         let toolbar = &mut self.s.toolbar;
         let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(360.0, 300.0), |ui| {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                changed = rivet_look::toolbar::editor(ui, toolbar, &Tool::ALL, &Tool::default_layout(), |ui, r, t| {
+            // The list scrolls when the window is short; the buttons under it stay in view.
+            let list_h = (ui.available_height() - 40.0).max(60.0);
+            egui::ScrollArea::vertical().max_height(list_h).auto_shrink([false, true]).show(ui, |ui| {
+                changed = rivet_look::toolbar::editor_rows(ui, toolbar, |ui, r, t| {
                     let fg = ui.visuals().text_color();
                     let p = ui.painter();
                     match t.icon().and_then(|name| icons.symbolic(ui.ctx(), name, 32)) {
@@ -1208,6 +1210,8 @@ impl MailApp {
                     }
                 });
             });
+            ui.add_space(6.0);
+            changed |= rivet_look::toolbar::editor_buttons(ui, toolbar, &Tool::ALL, &Tool::default_layout());
         });
         if changed {
             self.s.save();
@@ -2004,7 +2008,7 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
 
 /// A new Customize Toolbar window.
 fn customize_win() -> WinState {
-    WinState::new(72, Vec2::new(440.0, 500.0))
+    WinState::new(72, Vec2::new(440.0, 560.0))
 }
 
 /// The corners of rows, cards and banners: Retro's, or `modern` in the Modern style.
