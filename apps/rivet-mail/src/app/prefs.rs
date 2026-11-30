@@ -9,7 +9,7 @@ use rivet_mailbox::account::{self, Account, Auth, Security};
 
 use super::status::{Fix, Level};
 use super::{MailApp, Setup};
-use crate::settings::{MarkRead, Tool};
+use crate::settings::{MarkRead, Pictures, Tool};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
@@ -291,12 +291,20 @@ impl MailApp {
                                 }
                                 Page::Reading => {
                                     section(ui, "Pictures from the internet", &mut |ui| {
-                                        ui.horizontal(|ui| {
-                                            ui.selectable_value(&mut self.s.pictures, false, "Ask each time");
-                                            ui.selectable_value(&mut self.s.pictures, true, "Always show");
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.selectable_value(&mut self.s.pictures, Pictures::Ask, "Ask each time");
+                                            ui.selectable_value(&mut self.s.pictures, Pictures::Known, "From people I write to");
+                                            ui.selectable_value(&mut self.s.pictures, Pictures::Always, "Always show");
                                         });
                                         ui.add_space(4.0);
-                                        hint(ui, if self.s.pictures { "Showing them lets a sender see when you open a message, though trackers are still removed." } else { "Hidden pictures can't tell a sender you opened the message, and Show Images shows them for one." });
+                                        hint(
+                                            ui,
+                                            match self.s.pictures {
+                                                Pictures::Always => "Showing them lets a sender see when you open a message, though trackers are still removed.",
+                                                Pictures::Known => "People you've written to can see when you open a message; everyone else's pictures stay hidden.",
+                                                Pictures::Ask => "Hidden pictures can't tell a sender you opened the message, and Show Images shows them for one.",
+                                            },
+                                        );
                                     });
                                     section(ui, "Mark as read", &mut |ui| {
                                         ui.horizontal(|ui| {

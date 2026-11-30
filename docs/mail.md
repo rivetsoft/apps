@@ -145,9 +145,11 @@ egui: paragraphs, headings, lists, quotes and preformatted text, with bold, ital
 Scripts, styles and hidden parts are left out. Tables are read as rows of text.
 
 Pictures are kept as a list beside the text. Pictures attached to the message are shown. Remote
-ones are fetched only after **Show Images**, so a sender can't tell when the message was opened.
-Tracking pixels (pictures too small or hidden to see, or from known trackers' addresses) are
-dropped and counted, and the banner says how many. Links lose their `utm_` parameters.
+ones are fetched only after **Show Images**, or for people the account has sent mail to when
+Reading is set that way, so a sender can't tell when the message was opened. A picture that is
+itself a link stays as that link while the picture is held back, and long lines wrap. Tracking
+pixels (pictures too small or hidden to see, or from known trackers' addresses) are dropped and
+counted, and the banner says how many. Links lose their `utm_` parameters.
 
 Plain text goes through the same form, so every message is drawn one way.
 
