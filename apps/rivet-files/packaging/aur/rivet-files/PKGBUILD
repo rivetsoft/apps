@@ -13,20 +13,20 @@ source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz
 sha256sums=('6971e8579fd3d39959b521740e8984773de1c406dfad08087a5733756b67c26c')
 
 prepare() {
-  cd "${pkgname}-${pkgver}"
+  cd "apps-${pkgver}"
   export RUSTUP_TOOLCHAIN=stable
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-  cd "${pkgname}-${pkgver}"
+  cd "apps-${pkgver}"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
   cargo build --frozen --release -p rivet
 }
 
 package() {
-  cd "${pkgname}-${pkgver}"
+  cd "apps-${pkgver}"
   install -Dm755 target/release/rivet "${pkgdir}/usr/bin/rivet"
   install -Dm644 apps/rivet-files/data/rivet-files.desktop "${pkgdir}/usr/share/applications/rivet-files.desktop"
   mkdir -p "${pkgdir}/usr/share/icons"
