@@ -130,6 +130,10 @@ An app that is built and listed but not ready to go out has `HOLD=1` on its line
   release of it turns up. Its test `every_released_app_is_known` checks that the apps held
   there are the ones with `HOLD=1`.
 - CI still builds its portable release, so it keeps building the way a release would.
+- It gets no edge build: `edge-changed` leaves it out, `rivet-dev edge longshot` refuses, and
+  the Edge builds workflow fails if one is asked for. An app that should have edge builds while
+  it's held (rivetctl) also has `EDGE_WHILE_HELD=1` on its line, and `edge_while_held: true` in
+  `catalog.rs`; Rivet Welcome and rivetctl then list it to people on the Edge channel only.
 
 To let it go out, remove `HOLD=1` from `apps.sh` and `held: true` from `catalog.rs` in the
 same pull request, with a line in Rivet Welcome's changelog.
