@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **The file picker works**: Open File and Add Subtitles show videos, music and subtitle files
   in the desktop's own file picker, which didn't open before. With no file picker on the
   desktop, Cinema shows one of its own.

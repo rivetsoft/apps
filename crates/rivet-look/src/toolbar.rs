@@ -7,7 +7,7 @@ use eframe::egui::{self, Color32, Stroke, StrokeKind, Vec2};
 
 use crate::a11y::Access;
 use crate::palette::mix;
-use crate::theme::{r_md, r_sm, selected_tile};
+use crate::theme::{r_button, r_md, r_sm, selected_tile};
 use crate::widgets::{arrow_button, trash_button};
 
 /// Left and right padding of a toolbar; a status bar under it uses the same so the two line up.
@@ -33,7 +33,13 @@ pub fn frame(fill: Color32) -> egui::Frame {
 #[allow(clippy::too_many_arguments)]
 pub fn icon_button(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, fallback: &str, tip: &str, enabled: bool, selected: bool, flat: bool, size: Vec2) -> egui::Response {
     // Active buttons get the same look as a selected file; the icon keeps the normal text color.
-    let fg = if selected && !flat { ui.visuals().selection.stroke.color } else if selected { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
+    let fg = if selected && !flat {
+        ui.visuals().selection.stroke.color
+    } else if selected {
+        ui.visuals().strong_text_color()
+    } else {
+        ui.visuals().text_color()
+    };
     let btn = match icon {
         Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg)),
         None => egui::Button::new(fallback),
@@ -55,6 +61,15 @@ pub fn icon_button(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, fallba
 /// the pills inside (`r_sm`) nest in its corners (`r_md`). `plain` draws a flat box with
 /// that edge instead (Rivet Files' terminal mode).
 pub fn location_frame(v: &egui::Visuals, plain: Option<Stroke>) -> egui::Frame {
+    if crate::theme::retro() {
+        // Retro: a solid bar, ink outline, hard shadow, the 4 px corner. Never the soft shadow.
+        let stroke = plain.unwrap_or_else(|| Stroke::new(1.5, crate::theme::retro_line(v)));
+        let fill = match plain {
+            Some(_) => v.extreme_bg_color,
+            None => mix(v.window_fill, v.text_color(), 0.04),
+        };
+        return egui::Frame::NONE.fill(fill).stroke(stroke).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: crate::theme::retro_ink(v) }).corner_radius(r_button()).inner_margin(egui::Margin::same(4));
+    }
     let (fill, shadow, stroke) = match plain {
         Some(stroke) => (v.extreme_bg_color, egui::Shadow::NONE, stroke),
         None => (mix(v.window_fill, v.text_color(), 0.04), egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) }, Stroke::NONE),

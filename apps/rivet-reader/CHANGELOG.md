@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **The file picker works**: Open shows PDFs, comics and pictures in the desktop's own file
   picker, which didn't open before. With no file picker on the desktop, Reader shows one of its
   own.

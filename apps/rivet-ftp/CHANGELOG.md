@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retry on a failed transfer stays one word, instead of wrapping to "Retr / y".
+
 - In the Retro style, the panes, the transfer list, the saved connections, tabs, text fields and
   the boxes in dialogs have square 4 px corners, ink outlines and hard shadows, and Preferences
   headings are tags, like the rest of the desktop.

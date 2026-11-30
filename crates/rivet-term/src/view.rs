@@ -2,8 +2,8 @@
 //! sends it the keyboard and mouse while it has focus. Apps put their own shortcuts first
 //! (Rivet's use Ctrl+Shift, so plain Ctrl+letters reach the program), then call [`show`].
 
-pub use alacritty_terminal::grid::Scroll;
 use alacritty_terminal::grid::Dimensions;
+pub use alacritty_terminal::grid::Scroll;
 pub use alacritty_terminal::index::Point;
 use alacritty_terminal::index::{Column, Direction, Line};
 use alacritty_terminal::selection::{Selection, SelectionType};
@@ -94,12 +94,7 @@ pub fn fit(ctx: &egui::Context, style: &Style, rect: Rect) -> Size {
 fn fit_cells(ctx: &egui::Context, style: &Style, rect: Rect, c: Vec2) -> Size {
     let inner = rect.shrink(style.padding);
     let ppp = ctx.pixels_per_point();
-    Size {
-        cols: ((inner.width() / c.x).floor() as u16).max(2),
-        lines: ((inner.height() / c.y).floor() as u16).max(1),
-        cell_w: (c.x * ppp).round() as u16,
-        cell_h: (c.y * ppp).round() as u16,
-    }
+    Size { cols: ((inner.width() / c.x).floor() as u16).max(2), lines: ((inner.height() / c.y).floor() as u16).max(1), cell_w: (c.x * ppp).round() as u16, cell_h: (c.y * ppp).round() as u16 }
 }
 
 /// Paste text the way the program wants it (bracketed when it asked).
@@ -356,11 +351,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, rect: Rect, session: &mut Session, 
                 egui::Event::Key { key, pressed: true, modifiers, .. } => {
                     // Letters with only Alt come as text too.
                     let letter = key.name().len() == 1;
-                    if letter && !(modifiers.ctrl || modifiers.command) {
-                        None
-                    } else {
-                        encode_key(key, modifiers, app_cursor)
-                    }
+                    if letter && !(modifiers.ctrl || modifiers.command) { None } else { encode_key(key, modifiers, app_cursor) }
                 }
                 _ => None,
             };
@@ -401,7 +392,13 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, rect: Rect, session: &mut Session, 
                         }
                     }
                 } else if mode.contains(TermMode::ALT_SCREEN) && mode.contains(TermMode::ALTERNATE_SCROLL) {
-                    let k = if lines > 0 { if mode.contains(TermMode::APP_CURSOR) { "\x1bOA" } else { "\x1b[A" } } else if mode.contains(TermMode::APP_CURSOR) { "\x1bOB" } else { "\x1b[B" };
+                    let k = if lines > 0 {
+                        if mode.contains(TermMode::APP_CURSOR) { "\x1bOA" } else { "\x1b[A" }
+                    } else if mode.contains(TermMode::APP_CURSOR) {
+                        "\x1bOB"
+                    } else {
+                        "\x1b[B"
+                    };
                     session.write(k.repeat(lines.unsigned_abs().min(10) as usize).into_bytes());
                 } else {
                     session.scroll(Scroll::Delta(lines * 3));
@@ -431,9 +428,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, rect: Rect, session: &mut Session, 
     }
     if reporting && link.is_none() {
         // Clicks go to the program.
-        let pressed = ctx.input(|i| {
-            i.events.iter().filter_map(|e| if let egui::Event::PointerButton { button, pressed, pos, .. } = e { Some((*button, *pressed, *pos)) } else { None }).collect::<Vec<_>>()
-        });
+        let pressed = ctx.input(|i| i.events.iter().filter_map(|e| if let egui::Event::PointerButton { button, pressed, pos, .. } = e { Some((*button, *pressed, *pos)) } else { None }).collect::<Vec<_>>());
         for (button, down, pos) in pressed {
             if !inner.contains(pos) && down {
                 continue;
@@ -578,20 +573,7 @@ fn snapshot(session: &Session, style: &Style) -> Snapshot {
     let sel = content.selection;
     let cur = content.cursor;
     let show_cursor = content.mode.contains(TermMode::SHOW_CURSOR) && offset == 0;
-    let mut snap = Snapshot {
-        bg,
-        fills: Vec::new(),
-        underlines: Vec::new(),
-        doubles: Vec::new(),
-        strikes: Vec::new(),
-        runs: Vec::new(),
-        glyphs: Vec::new(),
-        offset,
-        cursor: None,
-        cursor_shape: cur.shape,
-        history: 0,
-        screen_lines: 0,
-    };
+    let mut snap = Snapshot { bg, fills: Vec::new(), underlines: Vec::new(), doubles: Vec::new(), strikes: Vec::new(), runs: Vec::new(), glyphs: Vec::new(), offset, cursor: None, cursor_shape: cur.shape, history: 0, screen_lines: 0 };
     // A cell's colours (before the selection), from its own and its look.
     let colors_of = |cfg: Color, cbg: Color, flags: Flags| {
         let mut fg = c.resolve(cfg, &set);
@@ -748,7 +730,8 @@ fn draw(ui: &egui::Ui, rect: Rect, inner: Rect, cell: Vec2, session: &Session, s
     let font = &style.font;
     let (x0, y0) = (inner.left(), inner.top());
     let at = |row: usize, col: usize| Pos2::new(x0 + col as f32 * cell.x, y0 + row as f32 * cell.y);
-    p.rect_filled(rect, style.radius, bg);
+    let radius = if rivet_look::theme::retro() { rivet_look::theme::r_button() as f32 } else { style.radius };
+    p.rect_filled(rect, radius, bg);
     for s in &snap.fills {
         p.rect_filled(Rect::from_min_max(at(s.row, s.a), at(s.row + 1, s.b)), 0.0, s.color);
     }
@@ -840,7 +823,7 @@ fn draw(ui: &egui::Ui, rect: Rect, inner: Rect, cell: Vec2, session: &Session, s
     {
         let age = (now - t) as f32;
         if age < 0.25 {
-            p.rect_filled(rect, style.radius, c.fg.gamma_multiply(0.08 * (1.0 - age / 0.25)));
+            p.rect_filled(rect, radius, c.fg.gamma_multiply(0.08 * (1.0 - age / 0.25)));
             ui.ctx().request_repaint();
         }
     }
