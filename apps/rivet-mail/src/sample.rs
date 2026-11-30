@@ -71,6 +71,10 @@ fn raw(m: &Mail) -> Vec<u8> {
 
 const NEWSLETTER: &str = r#"<html><head><style>.x{color:red}</style></head><body><div style="display:none">Ten new arrivals and a reading night</div><table><tr><td><img src="https://books.example/logo.png" alt="Harbor Books" width="160"></td></tr></table><h1>Ten new arrivals this week</h1><p>Winter is here, and so is a shelf of <b>new arrivals</b>: sea stories, a field guide to clouds and three new cookbooks.</p><p><img src="https://books.example/shelf.jpg" alt="The new arrivals shelf"></p><ul><li>Reading night: Thursday at 7</li><li>Members get 10% off all week</li></ul><p><a href="https://books.example/new?utm_source=newsletter&amp;utm_medium=email">See the whole list</a></p><img src="https://track.books.example/open.gif?u=81" width="1" height="1"></body></html>"#;
 
+/// Tests that make the sample mail take turns, as they share its folder.
+#[cfg(test)]
+pub static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// The sample mail in a folder of its own (removed and made again each run).
 pub fn caches() -> Vec<Cache> {
     let root = std::env::temp_dir().join(format!("rivet-mail-sample-{}", std::process::id()));
