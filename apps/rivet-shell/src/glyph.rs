@@ -100,6 +100,15 @@ pub fn sun(p: &egui::Painter, c: Pos2, col: Color32) {
     }
 }
 
+/// A pencil, slanting up to the right: edit.
+pub fn pencil(p: &egui::Painter, c: Pos2, col: Color32) {
+    let s = Stroke::new(1.4, col);
+    let (a, b) = (Vec2::new(0.71, -0.71), Vec2::new(0.71, 0.71));
+    let tip = c - a * 6.5;
+    let (l, r) = (tip + a * 3.0 - b * 1.9, tip + a * 3.0 + b * 1.9);
+    p.add(Shape::closed_line(vec![tip, l, l + a * 8.5, r + a * 8.5, r], s));
+    p.line_segment([l + a * 6.5, r + a * 6.5], s);
+}
 
 /// A push pin, upright; filled when pinned.
 pub fn pin(p: &egui::Painter, c: Pos2, col: Color32, filled: bool) {

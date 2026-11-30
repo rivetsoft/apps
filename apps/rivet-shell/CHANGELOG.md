@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Edit Image after a screenshot**: a screenshot's notification has an Edit Image button that
+  opens the picture in Rivet Snip, and so does a picture in the clipboard history. Under
+  Notifications in Settings, "After a screenshot" can open the picture in Rivet Snip straight
+  away instead. This works with any screenshot tool whose notification shows the picture, such
+  as Softcore's, grimblast or hyprshot. Satty or Swappy is used where Rivet Snip isn't installed,
+  and the button is left out when none of them is.
 - **Panels and dock follow their look straight away**: changing Corners, Opacity, Outline,
   Popups, Background, Tint, Highlight or Blur on the Appearance page, or the dock's own look,
   redraws the panels and the dock at once. Before, they kept the old look until something else
