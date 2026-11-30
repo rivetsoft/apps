@@ -78,16 +78,36 @@ fn small_png(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
 fn sessions() -> Vec<(Vec<String>, String)> {
     let mut files: Vec<PathBuf> = ["/usr/share/wayland-sessions", "/usr/local/share/wayland-sessions"].iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "desktop")).collect();
     files.sort();
-    files
-        .iter()
-        .filter_map(|p| {
-            let text = std::fs::read_to_string(p).ok()?;
-            let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=').map(str::trim).map(String::from));
-            let exec = get("Exec")?;
-            let names = get("DesktopNames").unwrap_or_default().split(';').filter(|x| !x.is_empty()).map(String::from).collect();
-            Some((names, exec))
-        })
-        .collect()
+    files.iter().filter_map(|p| session_entry(&std::fs::read_to_string(p).ok()?)).collect()
+}
+
+/// A session file's desktop names and command, unless its TryExec program isn't installed:
+/// Arch's Hyprland ships a uwsm session beside the plain one, and uwsm is optional.
+fn session_entry(text: &str) -> Option<(Vec<String>, String)> {
+    let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=').map(str::trim).map(String::from));
+    if let Some(try_exec) = get("TryExec") {
+        let found = if try_exec.contains('/') { Path::new(&try_exec).is_file() } else { std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(&try_exec).is_file())) };
+        if !found {
+            return None;
+        }
+    }
+    let exec = get("Exec")?;
+    let names = get("DesktopNames").unwrap_or_default().split(';').filter(|x| !x.is_empty()).map(String::from).collect();
+    Some((names, exec))
+}
+
+/// What a login manager tells the session it starts, as GDM does: a Wayland session for logind,
+/// and the desktop's names. GNOME Shell won't start without them, and logind would count the
+/// session as a text one.
+pub fn session_env(cmd: &[String]) -> Vec<String> {
+    let mut env = vec!["XDG_SESSION_TYPE=wayland".to_string()];
+    if let Some((names, _)) = sessions().into_iter().find(|(_, exec)| command(exec) == cmd)
+        && let Some(first) = names.first()
+    {
+        env.push(format!("XDG_CURRENT_DESKTOP={}", names.join(":")));
+        env.push(format!("XDG_SESSION_DESKTOP={}", first.to_lowercase()));
+    }
+    env
 }
 
 /// The command of the session running now, by its desktop name.
@@ -191,6 +211,19 @@ mod tests {
         assert_eq!(people.len(), 1);
         assert_eq!((people[0].name.as_str(), people[0].look.accent, people[0].wallpaper.is_none()), ("Sam Rivers", Look::default().accent, true));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_session_whose_try_exec_is_missing_is_left_out() {
+        let uwsm = "[Desktop Entry]\nName=Hyprland (uwsm-managed)\nExec=uwsm start -e -D Hyprland hyprland.desktop\nTryExec=/nonexistent/uwsm\nDesktopNames=Hyprland\n";
+        assert_eq!(session_entry(uwsm), None);
+        let plain = "[Desktop Entry]\nName=Hyprland\nExec=/usr/bin/start-hyprland\nTryExec=sh\nDesktopNames=Hyprland\n";
+        assert_eq!(session_entry(plain), Some((vec!["Hyprland".to_string()], "/usr/bin/start-hyprland".to_string())));
+    }
+
+    #[test]
+    fn an_unknown_session_is_still_a_wayland_one() {
+        assert_eq!(session_env(&["no-such-session".into()]), ["XDG_SESSION_TYPE=wayland"]);
     }
 
     #[test]
