@@ -8,17 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::palette::{self, Palette, mix};
 
 /// The accent colours every Rivet app offers, with their names.
-pub const ACCENTS: [([u8; 3], &str); 9] = [
-    ([0x35, 0x84, 0xe4], "Blue"),
-    ([0x5e, 0x9c, 0x3c], "Green"),
-    ([0x1f, 0x9e, 0x9a], "Teal"),
-    ([0x91, 0x41, 0xac], "Purple"),
-    ([0xd5, 0x3f, 0x8c], "Pink"),
-    ([0xe5, 0xa5, 0x0a], "Yellow"),
-    ([0xe6, 0x61, 0x00], "Orange"),
-    ([0xc0, 0x1c, 0x28], "Red"),
-    ([0x77, 0x76, 0x7b], "Grey"),
-];
+pub const ACCENTS: [([u8; 3], &str); 9] =
+    [([0x35, 0x84, 0xe4], "Blue"), ([0x5e, 0x9c, 0x3c], "Green"), ([0x1f, 0x9e, 0x9a], "Teal"), ([0x91, 0x41, 0xac], "Purple"), ([0xd5, 0x3f, 0x8c], "Pink"), ([0xe5, 0xa5, 0x0a], "Yellow"), ([0xe6, 0x61, 0x00], "Orange"), ([0xc0, 0x1c, 0x28], "Red"), ([0x77, 0x76, 0x7b], "Grey")];
 
 /// Light, dark, or whatever the desktop prefers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,16 +46,23 @@ pub fn square() -> bool {
 fn radius(r: u8) -> u8 {
     if square() { 0 } else { r }
 }
-pub fn r_xs() -> u8 { radius(4) } // tiny things: swatches, selection band
-pub fn r_sm() -> u8 { radius(6) } // controls: buttons, pills, tabs, items, list rows
-pub fn r_md() -> u8 { radius(10) } // bars and cards: location bar, sidebar rows, menus, settings cards
-pub fn r_lg() -> u8 { radius(14) } // big surfaces: the file area, in-app windows
+pub fn r_xs() -> u8 {
+    radius(4)
+} // tiny things: swatches, selection band
+pub fn r_sm() -> u8 {
+    radius(6)
+} // controls: buttons, pills, tabs, items, list rows
+pub fn r_md() -> u8 {
+    radius(10)
+} // bars and cards: location bar, sidebar rows, menus, settings cards
+pub fn r_lg() -> u8 {
+    radius(14)
+} // big surfaces: the file area, in-app windows
 /// Buttons and the controls drawn like them (choices, dropdowns, symbol buttons): the control
 /// radius, or in Retro 4 px, as on the website's buttons.
 pub fn r_button() -> u8 {
     if RETRO.load(Ordering::Relaxed) { radius(4) } else { r_sm() }
 }
-
 
 /// Info / danger / warning / success: a fixed base hue (70%) tinted by the theme accent (30%),
 /// so action colors belong to the current palette.
@@ -79,12 +77,7 @@ pub struct StatusColors {
 impl StatusColors {
     pub fn from_theme(theme: Color32) -> Self {
         let m = |b: Color32| mix(b, theme, 0.3);
-        StatusColors {
-            info: m(Color32::from_rgb(0x35, 0x84, 0xe4)),
-            danger: m(Color32::from_rgb(0xe0, 0x1b, 0x24)),
-            warning: m(Color32::from_rgb(0xe5, 0xa5, 0x0a)),
-            success: m(Color32::from_rgb(0x26, 0xa2, 0x69)),
-        }
+        StatusColors { info: m(Color32::from_rgb(0x35, 0x84, 0xe4)), danger: m(Color32::from_rgb(0xe0, 0x1b, 0x24)), warning: m(Color32::from_rgb(0xe5, 0xa5, 0x0a)), success: m(Color32::from_rgb(0x26, 0xa2, 0x69)) }
     }
 
     /// Readable text on a filled button of this color.
@@ -95,8 +88,7 @@ impl StatusColors {
 
 /// The current status colors (set whenever the visuals change).
 pub fn status(ctx: &egui::Context) -> StatusColors {
-    ctx.data(|d| d.get_temp::<StatusColors>(egui::Id::unique("rivet-status-colors")))
-        .unwrap_or_else(|| StatusColors::from_theme(Color32::from_rgb(0x35, 0x84, 0xe4)))
+    ctx.data(|d| d.get_temp::<StatusColors>(egui::Id::unique("rivet-status-colors"))).unwrap_or_else(|| StatusColors::from_theme(Color32::from_rgb(0x35, 0x84, 0xe4)))
 }
 
 /// Set egui's light and dark styles from a look. A generated palette is made for one mode,
@@ -104,7 +96,11 @@ pub fn status(ctx: &egui::Context) -> StatusColors {
 pub fn apply(ctx: &egui::Context, look: &Look) {
     ctx.set_theme(match (look.palette, look.mode) {
         (Some(p), _) => {
-            if p.is_dark() { egui::ThemePreference::Dark } else { egui::ThemePreference::Light }
+            if p.is_dark() {
+                egui::ThemePreference::Dark
+            } else {
+                egui::ThemePreference::Light
+            }
         }
         (None, Mode::System) => egui::ThemePreference::System,
         (None, Mode::Light) => egui::ThemePreference::Light,
@@ -210,6 +206,8 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                 // shadow pure black.
                 let (line, ink) = if dark { (mix(bg, v.text_color(), 0.5), Color32::BLACK) } else { (crate::ink::INK, crate::ink::INK) };
                 v.window_stroke = Stroke::new(2.0, line);
+                v.window_corner_radius = CornerRadius::same(r_button());
+                v.menu_corner_radius = CornerRadius::same(r_button());
                 v.window_shadow = egui::Shadow { offset: [6, 6], blur: 0, spread: 0, color: ink };
                 v.popup_shadow = egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: ink };
                 v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, mix(bg, line, if dark { 0.6 } else { 0.45 }));
@@ -255,12 +253,7 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
             st.spacing.interact_size.y = if retro { 26.0 } else { 24.0 };
             // A little more room inside every pop-up menu.
             st.spacing.menu_margin = egui::Margin::same(8);
-            for (ts, size) in [
-                (egui::TextStyle::Body, 13.5),
-                (egui::TextStyle::Button, 13.5),
-                (egui::TextStyle::Small, 11.0),
-                (egui::TextStyle::Heading, 18.0),
-            ] {
+            for (ts, size) in [(egui::TextStyle::Body, 13.5), (egui::TextStyle::Button, 13.5), (egui::TextStyle::Small, 11.0), (egui::TextStyle::Heading, 18.0)] {
                 if let Some(f) = st.text_styles.get_mut(&ts) {
                     f.size = size * crate::fonts::scale();
                 }
@@ -323,3 +316,8 @@ pub fn paint_selected(p: &egui::Painter, r: Rect, radius: impl Into<CornerRadius
 
 /// Whether the theme last applied was Retro, for drawing that has visuals but no context.
 static RETRO: AtomicBool = AtomicBool::new(false);
+
+/// Whether the window is drawn Retro. Set by `apply`, so drawing code with no context can ask.
+pub fn retro() -> bool {
+    RETRO.load(Ordering::Relaxed)
+}
