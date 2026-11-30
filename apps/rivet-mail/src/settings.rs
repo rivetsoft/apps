@@ -28,11 +28,13 @@ pub struct Settings {
     /// The width of the folder list and of the conversation list.
     pub sidebar_width: f32,
     pub list_width: f32,
+    /// The toolbar's buttons, in order.
+    pub toolbar: Vec<Tool>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Mode::Dark, accent: [0x3f, 0x8f, 0xe0], follow_desktop_colors: true, text_size: 0.0, style: None, notify: true, check_minutes: 10, first_sync: 500, last: String::new(), sidebar_width: 220.0, list_width: 360.0 }
+        Settings { theme: Mode::Dark, accent: [0x3f, 0x8f, 0xe0], follow_desktop_colors: true, text_size: 0.0, style: None, notify: true, check_minutes: 10, first_sync: 500, last: String::new(), sidebar_width: 220.0, list_width: 360.0, toolbar: Tool::default_layout() }
     }
 }
 
@@ -71,6 +73,7 @@ impl Settings {
                 "last" => s.last = v.to_string(),
                 "sidebar_width" => s.sidebar_width = v.parse().unwrap_or(220.0),
                 "list_width" => s.list_width = v.parse().unwrap_or(360.0),
+                "toolbar" => s.toolbar = Tool::parse(v),
                 _ => {}
             }
         }
@@ -80,7 +83,7 @@ impl Settings {
     pub fn text(&self) -> String {
         let [r, g, b] = self.accent;
         format!(
-            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nstyle={}\nnotify={}\ncheck_minutes={}\nfirst_sync={}\nlast={}\nsidebar_width={}\nlist_width={}\n",
+            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nstyle={}\nnotify={}\ncheck_minutes={}\nfirst_sync={}\nlast={}\nsidebar_width={}\nlist_width={}\ntoolbar={}\n",
             if self.theme == Mode::Light { "light" } else { "dark" },
             self.follow_desktop_colors,
             self.text_size,
@@ -90,7 +93,8 @@ impl Settings {
             self.first_sync,
             self.last,
             self.sidebar_width,
-            self.list_width
+            self.list_width,
+            Tool::text(&self.toolbar)
         )
     }
 
@@ -106,14 +110,148 @@ impl Settings {
     }
 }
 
+/// Something that can be placed on the toolbar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tool {
+    Write,
+    Refresh,
+    /// The search field.
+    Search,
+    Reply,
+    ReplyAll,
+    Forward,
+    Read,
+    Star,
+    Archive,
+    Delete,
+    Gap,
+    Menu,
+}
+
+impl Tool {
+    pub const ALL: [Tool; 12] = [Tool::Write, Tool::Refresh, Tool::Search, Tool::Reply, Tool::ReplyAll, Tool::Forward, Tool::Read, Tool::Star, Tool::Archive, Tool::Delete, Tool::Gap, Tool::Menu];
+
+    pub fn default_layout() -> Vec<Tool> {
+        use Tool::*;
+        vec![Write, Refresh, Search, Reply, ReplyAll, Forward, Gap, Read, Star, Archive, Delete, Menu]
+    }
+
+    pub fn id(self) -> &'static str {
+        use Tool::*;
+        match self {
+            Write => "write",
+            Refresh => "refresh",
+            Search => "search",
+            Reply => "reply",
+            ReplyAll => "reply-all",
+            Forward => "forward",
+            Read => "read",
+            Star => "star",
+            Archive => "archive",
+            Delete => "delete",
+            Gap => "gap",
+            Menu => "menu",
+        }
+    }
+
+    /// Its icon, or None for those drawn by hand (the gap and the menu).
+    pub fn icon(self) -> Option<&'static str> {
+        use Tool::*;
+        Some(match self {
+            Write => "mail-message-new-symbolic",
+            Refresh => "view-refresh-symbolic",
+            Search => "edit-find-symbolic",
+            Reply => "mail-reply-sender-symbolic",
+            ReplyAll => "mail-reply-all-symbolic",
+            Forward => "mail-forward-symbolic",
+            Read => "mail-unread-symbolic",
+            Star => "mail-mark-important-symbolic",
+            Archive => "mail-archive-symbolic",
+            Delete => "user-trash-symbolic",
+            Gap | Menu => return None,
+        })
+    }
+
+    /// Reads a saved layout. The search field and the menu are always there.
+    pub fn parse(v: &str) -> Vec<Tool> {
+        let mut out: Vec<Tool> = Vec::new();
+        for t in v.split(',').filter_map(|x| Tool::ALL.into_iter().find(|t| t.id() == x.trim())) {
+            if t == Tool::Gap || !out.contains(&t) {
+                out.push(t);
+            }
+        }
+        for must in [Tool::Search, Tool::Menu] {
+            if !out.contains(&must) {
+                out.push(must);
+            }
+        }
+        out
+    }
+
+    pub fn text(v: &[Tool]) -> String {
+        v.iter().map(|t| t.id()).collect::<Vec<_>>().join(",")
+    }
+}
+
+impl rivet_look::toolbar::Item for Tool {
+    fn label(self) -> &'static str {
+        use Tool::*;
+        match self {
+            Write => "Write a message",
+            Refresh => "Check for new mail",
+            Search => "Search field",
+            Reply => "Reply",
+            ReplyAll => "Reply to all",
+            Forward => "Forward",
+            Read => "Mark as read or unread",
+            Star => "Star",
+            Archive => "Archive",
+            Delete => "Delete",
+            Gap => "Gap",
+            Menu => "Menu",
+        }
+    }
+
+    fn anchor(self) -> bool {
+        self == Tool::Search
+    }
+
+    fn fixed(self) -> bool {
+        matches!(self, Tool::Search | Tool::Menu)
+    }
+
+    fn repeats(self) -> bool {
+        self == Tool::Gap
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn settings_round_trip() {
-        let s = Settings { theme: Mode::Light, accent: [1, 2, 3], follow_desktop_colors: false, text_size: 15.0, style: Some(Style::Retro), notify: false, check_minutes: 5, first_sync: 200, last: "rivet\tINBOX".replace('\t', ":"), sidebar_width: 200.0, list_width: 300.0 };
+        let s = Settings {
+            theme: Mode::Light,
+            accent: [1, 2, 3],
+            follow_desktop_colors: false,
+            text_size: 15.0,
+            style: Some(Style::Retro),
+            notify: false,
+            check_minutes: 5,
+            first_sync: 200,
+            last: "rivet\tINBOX".replace('\t', ":"),
+            sidebar_width: 200.0,
+            list_width: 300.0,
+            toolbar: vec![Tool::Menu, Tool::Search, Tool::Delete, Tool::Gap, Tool::Gap, Tool::Write],
+        };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("unknown=1\ncheck_minutes=nonsense\n"), Settings::default());
+    }
+
+    #[test]
+    fn toolbar_keeps_search_and_menu() {
+        assert_eq!(Tool::parse("write,write,nonsense,refresh"), vec![Tool::Write, Tool::Refresh, Tool::Search, Tool::Menu]);
+        assert_eq!(Tool::parse(&Tool::text(&Tool::default_layout())), Tool::default_layout());
     }
 }
