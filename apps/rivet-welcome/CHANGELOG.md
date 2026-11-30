@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- In the Retro style, the app cards, the Settings cards and the Apps and Settings switch have
+  square 4 px corners, ink outlines and hard shadows, and the group headings are tags, like the
+  rest of the desktop.
 - **Keep This Version**, in an app's … menu, keeps the app at the version it has. Its card is
   marked Kept and still says when a newer version is out, but Update All, the tray's count and
   its notifications leave it alone until you choose Allow Updates in the same menu. A version
