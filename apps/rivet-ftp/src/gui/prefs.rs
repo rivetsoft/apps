@@ -1,7 +1,7 @@
 //! Preferences, Keyboard Shortcuts and About: in-app windows drawn like Rivet's.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
-use rivet_look::theme::{self, ACCENTS, Mode, paint_tex, r_lg, r_md, r_sm, r_xs, selected_tile};
+use rivet_look::theme::{self, ACCENTS, Mode, paint_tex, r_button, r_lg, r_md, r_xs, retro_ink, retro_line, selected_tile};
 use rivet_look::{fonts, palette, windows};
 
 use rivet_look::a11y::{Access, Role};
@@ -106,10 +106,10 @@ impl FtpApp {
                                 let resp = resp.role(rivet_look::a11y::Role::Tab, p.label()).selected(sel);
                                 if sel {
                                     let (fill, stroke) = selected_tile(&v, side_fill);
-                                    ui.painter().rect_filled(r, r_sm(), fill);
-                                    ui.painter().rect_stroke(r, r_sm(), stroke, egui::StrokeKind::Inside);
+                                    ui.painter().rect_filled(r, r_button(), fill);
+                                    ui.painter().rect_stroke(r, r_button(), stroke, egui::StrokeKind::Inside);
                                 } else if resp.hovered() {
-                                    ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                                    ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
                                 }
                                 let fg = if sel { v.strong_text_color() } else { v.text_color() };
                                 if let Some(t) = &tab_icons[i] {
@@ -130,11 +130,22 @@ impl FtpApp {
                             ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
                             ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
                             let card_fill = v.faint_bg_color;
+                            let retro = rivet_look::style::retro(ui.ctx());
+                            // Retro: headings are tags, one after another leaning different ways, and cards are
+                            // stickers outlined in ink with a hard shadow, with room left for it.
+                            let shown = std::cell::Cell::new(0);
+                            let card = egui::Frame::NONE.fill(card_fill).corner_radius(r_md());
+                            let card = if retro { card.corner_radius(r_button()).stroke(Stroke::new(1.5, retro_line(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { card };
                             let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
-                                ui.label(egui::RichText::new(title).strong().size(14.5));
+                                if retro {
+                                    let i = shown.replace(shown.get() + 1);
+                                    rivet_look::ink::tag_heading(ui, title, 13.0, rivet_look::style::drawn(ui.ctx()).bold(i), i);
+                                } else {
+                                    ui.label(egui::RichText::new(title).strong().size(14.5));
+                                }
                                 ui.add_space(4.0);
-                                egui::Frame::NONE.fill(card_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
-                                    ui.set_width(ui.available_width());
+                                card.inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
+                                    ui.set_width(ui.available_width() - if retro { 5.0 } else { 0.0 });
                                     body(ui);
                                 });
                                 ui.add_space(22.0);
@@ -199,7 +210,9 @@ impl FtpApp {
                                                         let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
                                                         let resp = resp.role(Role::RadioButton, name).selected(self.s.accent == c);
                                                         let col = Color32::from_rgb(c[0], c[1], c[2]);
-                                                        ui.painter().circle_filled(r.center(), 9.0, if manual { col } else { col.gamma_multiply(0.4) });
+                                                        // Retro: solid, so turned off the color is mixed into the card.
+                                                        let off = if retro { palette::mix(card_fill, col, 0.4) } else { col.gamma_multiply(0.4) };
+                                                        ui.painter().circle_filled(r.center(), 9.0, if manual { col } else { off });
                                                         if self.s.accent == c {
                                                             ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, ui.visuals().strong_text_color()));
                                                         }
@@ -249,7 +262,9 @@ impl FtpApp {
                                         for (i, t) in self.s.toolbar.clone().into_iter().enumerate() {
                                             let field = t == Tool::QuickConnect;
                                             let row_fill = if field { v.selection.bg_fill.gamma_multiply(0.18) } else { Color32::TRANSPARENT };
-                                            egui::Frame::NONE.fill(row_fill).corner_radius(r_sm()).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
+                                            // Retro: solid, the accent mixed into the card.
+                                            let row_fill = if field && retro { palette::mix(card_fill, v.selection.bg_fill, 0.18) } else { row_fill };
+                                            egui::Frame::NONE.fill(row_fill).corner_radius(r_button()).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
                                                 ui.horizontal(|ui| {
                                                     ui.set_width(ui.available_width());
                                                     let (r, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
@@ -666,7 +681,9 @@ impl FtpApp {
 fn badge(ui: &mut egui::Ui, text: &str, accent: bool) {
     let v = ui.visuals().clone();
     let (fill, fg) = if accent { (palette::mix(v.faint_bg_color, v.selection.bg_fill, 0.35), v.text_color()) } else { (palette::mix(v.faint_bg_color, v.text_color(), 0.08), v.weak_text_color()) };
-    egui::Frame::NONE.fill(fill).corner_radius(r_xs()).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
+    // Retro: outlined in ink, like a sticker.
+    let line = if rivet_look::style::retro(ui.ctx()) { Stroke::new(1.5, retro_line(&v)) } else { Stroke::NONE };
+    egui::Frame::NONE.fill(fill).corner_radius(r_xs()).stroke(line).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
         ui.label(egui::RichText::new(text).size(11.0).color(fg));
     });
 }
@@ -675,7 +692,7 @@ fn badge(ui: &mut egui::Ui, text: &str, accent: bool) {
 fn chip(ui: &mut egui::Ui, text: &str) {
     ui.horizontal(|ui| {
         let v = ui.visuals().clone();
-        egui::Frame::NONE.fill(palette::mix(v.faint_bg_color, v.text_color(), 0.06)).corner_radius(r_sm()).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+        egui::Frame::NONE.fill(palette::mix(v.faint_bg_color, v.text_color(), 0.06)).corner_radius(r_button()).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             // Long paths are shortened (the whole line is in the tooltip and on Copy).
             ui.set_max_width(250.0);
             ui.add(egui::Label::new(egui::RichText::new(text).monospace().size(12.5)).truncate()).on_hover_text(text);
