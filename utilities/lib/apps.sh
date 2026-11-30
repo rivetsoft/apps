@@ -56,11 +56,11 @@ app_select() {
         fetch | rivet-fetch | rivetfetch)
             APP_ID=fetch TITLE="Rivet Fetch" BIN=rivetfetch ;;
         longshot | rivet-longshot)
-            APP_ID=longshot TITLE="Rivet Long Shot" HOLD=1 ;;
+            APP_ID=longshot TITLE="Rivet Long Shot" HOLD=1 EDGE_WHILE_HELD=1 ;;
         reader | rivet-reader)
-            APP_ID=reader TITLE="Rivet Reader" HOLD=1 BUNDLE=pdfium ;;
+            APP_ID=reader TITLE="Rivet Reader" HOLD=1 EDGE_WHILE_HELD=1 BUNDLE=pdfium ;;
         cinema | rivet-cinema)
-            APP_ID=cinema TITLE="Rivet Cinema" HOLD=1 ;;
+            APP_ID=cinema TITLE="Rivet Cinema" HOLD=1 EDGE_WHILE_HELD=1 ;;
         greeter | rivet-greeter)
             APP_ID=greeter TITLE="Rivet Greeter" HOLD=1 ;;
         mail | rivet-mail)
