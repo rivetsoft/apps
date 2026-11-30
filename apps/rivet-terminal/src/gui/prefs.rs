@@ -2,7 +2,7 @@
 //! Behavior, Keyboard, About) beside the chosen page's settings in titled cards.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
-use rivet_look::theme::{ACCENTS, Mode, paint_tex, r_lg, r_md, r_sm, r_xs, selected_tile};
+use rivet_look::theme::{ACCENTS, Mode, paint_selected, paint_tex, r_button, r_lg, r_md, r_xs};
 use rivet_look::{fonts, palette, windows};
 use rivet_term::{CursorStyle, MAX_SCROLLBACK};
 
@@ -81,7 +81,10 @@ impl TermApp {
         let chrome = windows::Chrome { title: "Preferences".into(), icon: self.icon(ctx, &["preferences-system-symbolic", "emblem-system-symbolic"], 16.0), close: self.icon(ctx, &["window-close-symbolic"], 14.0), flush: true };
         let area = ctx.content_rect().shrink(6.0);
         let app_icon = self.app_icon(ctx);
-        let tab_icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icon(ctx, p.icons(), 16.0)).collect();
+        // Retro: Rivet's own symbols beside the pages, as Rivet Shell's Settings has them.
+        let retro = rivet_look::style::retro(ctx);
+        let px = (16.0 * ctx.pixels_per_point()).round() as u32;
+        let tab_icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| if retro { p.icons().iter().find_map(|n| self.icons.symbolic(ctx, n, px)) } else { None }.or_else(|| self.icon(ctx, p.icons(), 16.0))).collect();
         let pal = self.palette();
         let fams = self.families.get_or_insert_with(fonts::mono_families).clone();
         let system_mono = fonts::system_mono_name();
@@ -109,11 +112,9 @@ impl TermApp {
                             let sel = *p == page_now;
                             resp.clone().role(Role::Tab, p.label()).selected(sel);
                             if sel {
-                                let (fill, stroke) = selected_tile(&v, side_fill);
-                                ui.painter().rect_filled(r, r_sm(), fill);
-                                ui.painter().rect_stroke(r, r_sm(), stroke, egui::StrokeKind::Inside);
+                                paint_selected(ui.painter(), r, r_button(), &v, side_fill, false);
                             } else if resp.hovered() {
-                                ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                                ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
                             }
                             let fg = if sel { v.strong_text_color() } else { v.text_color() };
                             if let Some(t) = &tab_icons[i] {
@@ -134,8 +135,16 @@ impl TermApp {
                             ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
                             let card_fill = v.faint_bg_color;
                             let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
-                                ui.label(egui::RichText::new(title).strong().size(14.5));
-                                ui.add_space(4.0);
+                                if retro {
+                                    // Retro: the section's name on a tag, its color and lean picked by
+                                    // the name, as in Rivet Shell's Settings.
+                                    let i = title.bytes().map(usize::from).sum::<usize>();
+                                    rivet_look::ink::tag_heading(ui, title, 13.5, rivet_look::style::drawn(ui.ctx()).bold(i), i);
+                                    ui.add_space(8.0);
+                                } else {
+                                    ui.label(egui::RichText::new(title).strong().size(14.5));
+                                    ui.add_space(4.0);
+                                }
                                 egui::Frame::NONE.fill(card_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
                                     ui.set_width(ui.available_width());
                                     body(ui);

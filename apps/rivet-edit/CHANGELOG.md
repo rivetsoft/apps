@@ -10,6 +10,7 @@
   statement and block around it, one step each time. Shrink Selection (Shift+Alt+Left) steps back.
 - **C++**: `.cpp`, `.cc`, `.hpp` and other C++ files get colors, folding and clangd. A `.h` file
   that uses C++ opens as C++.
+- In the Retro style, the code card, the Go to a file box, the sidebar, the find bar, the Git panel, suggestions and Preferences now have square 4 px corners, ink outlines and hard shadows, like the rest of the desktop. Section names sit on tags, and Preferences shows Rivet's own symbols.
 - **Open File, Open Folder and Save As use the desktop's file picker.** Typing a path is still
   there in the command palette: Open Folder by Path… and Open File by Path…. Save As… is in the
   File menu for any tab. With no file picker on the desktop, Edit shows one of its own.

@@ -30,6 +30,11 @@ use rivet_look::windows;
 use crate::settings::Settings;
 use crate::{syntax, workspace};
 
+/// The corners of rows, boxes and popups: Retro's 4 px, or `modern` in the Modern style.
+pub(crate) fn corner(retro: bool, modern: u8) -> u8 {
+    if retro { rivet_look::theme::r_button() } else { modern }
+}
+
 /// A finished workspace scan: its files, and whether the list was cut short.
 type ScanResult = (Vec<String>, bool);
 
