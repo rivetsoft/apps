@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Open File, Open Folder and Save As use the desktop's file picker.** Typing a path is still
+  there in the command palette: Open Folder by Path… and Open File by Path…. Save As… is in the
+  File menu for any tab. With no file picker on the desktop, Edit shows one of its own.
 - **Modern or Retro**: Edit follows the desktop's style, chosen in Rivet Shell's settings, and
   Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.

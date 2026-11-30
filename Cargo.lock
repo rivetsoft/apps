@@ -3263,10 +3263,14 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "image",
+ "raw-window-handle",
  "resvg",
  "rivet-mem",
  "rivet-xdg",
  "skrifa",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
 ]
 
 [[package]]
