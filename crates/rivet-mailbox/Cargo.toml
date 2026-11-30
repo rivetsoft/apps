@@ -1,0 +1,19 @@
+[package]
+name = "rivet-mailbox"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Mail with no interface: IMAP and SMTP over TLS, reading and writing MIME messages, mail HTML as text, conversations, and a plain-file cache for reading offline"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/rivetsoft/apps"
+publish = false
+
+[dependencies]
+rivet-accounts = { path = "../rivet-accounts" }
+rivet-xdg = { path = "../rivet-xdg" }
+chrono = "0.4.45"
+# Text in any character set mail is written in (Shift JIS, GBK, KOI8-R…), not only UTF-8 and Latin-1.
+encoding_rs = "0.8.35"
+# TLS for IMAP and SMTP: curl can't hold an IMAP session open to wait for new mail.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"

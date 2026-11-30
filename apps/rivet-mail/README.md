@@ -1,0 +1,58 @@
+# Rivet Mail
+
+A mail client for Google, Microsoft and any IMAP and SMTP account. Mail is read as
+conversations and kept on this computer, so the window opens at once and reads offline.
+
+**Early alpha**, held back from release: build it from source. Not there yet: saving drafts, rich
+text in the composer, address completion, accepting invitations, PGP, and a panel item for Rivet
+Shell. [docs/mail.md](../../docs/mail.md) is the design and the plan.
+
+![Rivet Mail with a conversation open](../../docs/screenshots/rivet-mail-wide.png)
+
+- **Accounts.** Google and Microsoft sign in in the browser; the sign-in is shared with Rivet
+  Calendar, so an account used in both has one sign-in. Any other address signs
+  in with a password, kept in the keyring, and its servers are found from the address (common
+  providers, then the Thunderbird provider database, then the domain's own settings). Server
+  settings shows them to check or change.
+- **Conversations.** Messages are grouped by the replies they answer, and your own replies from
+  Sent are shown in place. Older messages fold to one line.
+- **Offline first.** Mail is kept in `~/.local/share/rivet-mail` as plain files. Read, star,
+  archive and delete apply at once, and go to the server at the next sync, offline included.
+  Mail that can't be sent waits and goes with the next sync.
+- **New mail** comes in as it arrives on servers that can say so, and every 10 minutes
+  otherwise, with a notification.
+- **Private by default.** Pictures from the internet stay hidden until you choose Show Images,
+  tracking pixels are removed, and links lose their `utm_` tracking parameters.
+- **Writing.** Write, reply, reply to all and forward, with attachments, from any of your
+  accounts. Email links open here once Rivet Mail is the app for them.
+- **Search** covers the mail kept on this computer.
+- **Keys.** Ctrl+N write, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+L forward, A archive,
+  S star, Delete, J and K or the arrows to move, Ctrl+Enter send.
+
+```sh
+cargo run -p rivet-mail                     # the window
+rivet-mail mailto:sam@example.org           # write to someone
+rivet-mail account                          # the accounts
+rivet-mail sync                             # bring every account's new mail down now
+rivet-mail --install-desktop-entry          # into the app launcher, and the app for email links
+```
+
+Checks: `rivet-mail --screenshot out.png` draws sample mail for an account called Rivet, never
+your own. `RIVET_MAIL_SCENE` picks what it shows: `compose`, `newsletter`, `attachment`,
+`search`, `setup`, `setup-password`, `setup-google` or `empty`. `RIVET_MAIL_THEME=light` draws
+it light, and `RIVET_STYLE=retro` in the Retro style.
+
+`crates/rivet-mailbox` has a test that sends and reads mail on a real server, run when
+`RIVET_MAIL_LIVE=HOST:IMAP_PORT:SMTP_PORT` names one that takes any user and password (GreenMail):
+
+```sh
+podman run -d --name rivet-mail-test -p 127.0.0.1:3143:3143 -p 127.0.0.1:3025:3025 \
+  -e GREENMAIL_OPTS="-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled" \
+  docker.io/greenmail/standalone:2.1.2
+RIVET_MAIL_LIVE=127.0.0.1:3143:3025 cargo test -p rivet-mailbox --test live
+```
+
+Release builds are given Rivet's client IDs as `RIVET_GOOGLE_CLIENT_ID`,
+`RIVET_GOOGLE_CLIENT_SECRET` and `RIVET_MICROSOFT_CLIENT_ID` when they're compiled (or from
+`keys.env`, never committed); a build without them asks for your own
+([docs/calendar-accounts.md](../../docs/calendar-accounts.md)).

@@ -1,0 +1,25 @@
+//! Mail with no interface, for Rivet Mail: IMAP for reading (`imap`) and SMTP for sending
+//! (`smtp`), over TLS (`net`); messages read and written as MIME (`mime`, `compose`); mail's HTML
+//! made into formatted text with its links, its remote pictures held back and its tracking pixels
+//! dropped (`html`); messages grouped into conversations (`thread`); a cache of plain files that
+//! opens at once and reads offline (`cache`); the accounts and finding a provider's servers
+//! (`account`, `autoconfig`); and keeping the cache in step with the server (`sync`).
+//!
+//! Everything here blocks: an app runs it on a thread. `docs/mail.md` is the design.
+
+pub mod account;
+pub mod autoconfig;
+pub mod cache;
+pub mod codec;
+pub mod compose;
+pub mod html;
+pub mod imap;
+pub mod mime;
+pub mod net;
+pub mod smtp;
+pub mod sync;
+pub mod thread;
+
+pub use account::{Account, Auth, Security, Server};
+pub use cache::{Cache, Summary};
+pub use mime::{Addr, Message};
