@@ -502,9 +502,35 @@ impl SettingsApp {
                             ui.label(egui::RichText::new(panel.zones[z].len().to_string()).color(v.weak_text_color()).size(12.0));
                         });
                         let mut rows: Vec<Rect> = Vec::new();
+                        let zones = panel.zones.len();
                         for (k, id) in panel.zones[z].iter().enumerate() {
-                            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::click_and_drag());
-                            let resp = resp.role(Role::ListBoxOption, label(id));
+                            let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::hover());
+                            // Keyed by the item (and which copy, for spacers), so the keyboard stays
+                            // on it as it moves.
+                            let nth = panel.zones.iter().flatten().take_while(|x| !std::ptr::eq(*x, id)).filter(|x| *x == id).count();
+                            let row_id = Id::unique(("panel-item", sel, id.as_str(), nth));
+                            // Alt and an arrow key move the item that has the keyboard: up and down
+                            // in its zone, left and right to the end of the zone beside.
+                            if ui.memory(|m| m.has_focus(row_id)) {
+                                let alt = egui::Modifiers::ALT;
+                                let to = ui.input_mut(|i| {
+                                    if i.consume_key(alt, egui::Key::ArrowUp) {
+                                        k.checked_sub(1).map(|t| (z, t))
+                                    } else if i.consume_key(alt, egui::Key::ArrowDown) {
+                                        (k + 1 < panel.zones[z].len()).then_some((z, k + 2))
+                                    } else if i.consume_key(alt, egui::Key::ArrowLeft) {
+                                        z.checked_sub(1).map(|t| (t, panel.zones[t].len()))
+                                    } else if i.consume_key(alt, egui::Key::ArrowRight) {
+                                        (z + 1 < zones).then_some((z + 1, panel.zones[z + 1].len()))
+                                    } else {
+                                        None
+                                    }
+                                });
+                                if let Some(to) = to {
+                                    ops.push(Op::MoveItem(sel, (z, k), to));
+                                }
+                            }
+                            let resp = ui.interact(r, row_id, Sense::click_and_drag()).role(Role::ListBoxOption, label(id)).described("Alt and the arrow keys move it");
                             rows.push(r);
                             resp.dnd_set_drag_payload(Held(z, k));
                             let me = held == Some(Held(z, k));

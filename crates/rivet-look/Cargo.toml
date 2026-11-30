@@ -10,7 +10,10 @@ publish = false
 [dependencies]
 rivet-mem = { path = "../rivet-mem" }
 rivet-xdg = { path = "../rivet-xdg", features = ["portal"] }
-eframe = { version = "0.37.0", default-features = false }
+eframe = { version = "0.37.0", default-features = false, features = ["accesskit"] }
+# Surfaces drawn without eframe (Rivet Shell's, the lock screen) in the screen reader's tree.
+accesskit = "0.25.2"
+accesskit_unix = "0.24.1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 resvg = { version = "0.50.0", default-features = false }
 skrifa = "0.44.0"

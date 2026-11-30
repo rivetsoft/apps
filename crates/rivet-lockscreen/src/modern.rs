@@ -175,7 +175,7 @@ fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, acts: &mut Vec<
         Stroke::new(2.0, v.accent)
     };
     p.rect_stroke(field, rad, ring, StrokeKind::Inside);
-    ui.interact(field, egui::Id::unique("lock-password"), Sense::hover()).role(Role::PasswordInput, "Password");
+    crate::face::password_node(ui, field);
     let pill = crate::face::session_pill(ui, kit, v, field, true, acts);
     let c = field.center();
     if v.busy {

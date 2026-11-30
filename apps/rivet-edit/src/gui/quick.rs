@@ -90,6 +90,7 @@ enum Cmd {
     StageFile(bool),
     StageAll,
     NextChange(bool),
+    ShowChange,
     Branches,
     Git(crate::vcs::Op),
     Tree(super::folds::TreeCmd),
@@ -250,6 +251,7 @@ impl EditApp {
         add("Git", "Stage All Changes", "", None, Cmd::StageAll, repo);
         add("Git", "Next Change", "Alt+F5", None, Cmd::NextChange(false), has_tab);
         add("Git", "Previous Change", "Shift+Alt+F5", None, Cmd::NextChange(true), has_tab);
+        add("Git", "Show Change", "", None, Cmd::ShowChange, has_tab);
         add("Git", "Switch Branch…", "", None, Cmd::Branches, repo);
         add("Git", "Fetch", "", None, Cmd::Git(crate::vcs::Op::Fetch), repo);
         add("Git", "Pull", "", None, Cmd::Git(crate::vcs::Op::Pull), repo && up);
@@ -316,6 +318,7 @@ impl EditApp {
                 self.git.run(crate::vcs::Op::StageAll);
             }
             Cmd::NextChange(back) => self.step_change(back),
+            Cmd::ShowChange => self.show_change(),
             Cmd::Branches => self.open_branches(),
             Cmd::Git(op) => {
                 if !self.git.run(op) {

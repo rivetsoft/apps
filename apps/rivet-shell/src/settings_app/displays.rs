@@ -71,6 +71,19 @@ fn tidy(draft: &mut [Display]) {
     }
 }
 
+/// Move screen `i` by `by`, the keyboard's way to dragging it: onto another's edge when one is
+/// within half the step, then tidied as after a drag.
+fn nudge(draft: &mut [Display], sizes: &[(f32, f32)], i: usize, by: (i32, i32)) {
+    let (w, h) = sizes[i];
+    let (x, y) = ((draft[i].pos.0 + by.0) as f32, (draft[i].pos.1 + by.1) as f32);
+    let reach = (by.0.abs().max(by.1.abs()) as f32 / 2.0).max(1.0);
+    let others: Vec<(f32, f32, f32, f32)> = draft.iter().zip(sizes).enumerate().filter(|(j, _)| *j != i).map(|(_, (d, s))| (d.pos.0 as f32, d.pos.1 as f32, s.0, s.1)).collect();
+    let x = if by.0 != 0 { snap(x, others.iter().flat_map(|&(ox, _, ow, _)| [ox - w, ox + ow, ox, ox + ow - w]), reach) } else { x };
+    let y = if by.1 != 0 { snap(y, others.iter().flat_map(|&(_, oy, _, oh)| [oy - h, oy + oh, oy, oy + oh - h]), reach) } else { y };
+    draft[i].pos = (x.round() as i32, y.round() as i32);
+    tidy(draft);
+}
+
 /// `at` moved onto the nearest of `spots` within `reach`.
 fn snap(at: f32, spots: impl Iterator<Item = f32>, reach: f32) -> f32 {
     spots.map(|s| (s, (s - at).abs())).filter(|s| s.1 <= reach).min_by(|a, b| a.1.total_cmp(&b.1)).map(|s| s.0).unwrap_or(at)
@@ -184,7 +197,29 @@ impl SettingsApp {
         let mut released = false;
         for i in 0..st.draft.len() {
             let r = to_screen(rect_of(&st.draft[i], sizes[i])).shrink(1.5);
-            let resp = ui.interact(r, egui::Id::unique(("display", i)), Sense::click_and_drag()).role(Role::Button, format!("Screen {}", i + 1)).selected(st.sel == i);
+            let id = egui::Id::unique(("display", i));
+            // Alt and an arrow key move the screen that has the keyboard 100 points, with Shift 10.
+            if ui.memory(|m| m.has_focus(id)) {
+                let by = ui.input_mut(|inp| {
+                    [(egui::Key::ArrowLeft, (-1, 0)), (egui::Key::ArrowRight, (1, 0)), (egui::Key::ArrowUp, (0, -1)), (egui::Key::ArrowDown, (0, 1))].into_iter().find_map(|(key, (dx, dy))| {
+                        let step = if inp.consume_key(egui::Modifiers::ALT | egui::Modifiers::SHIFT, key) {
+                            10
+                        } else if inp.consume_key(egui::Modifiers::ALT, key) {
+                            100
+                        } else {
+                            return None;
+                        };
+                        Some((dx * step, dy * step))
+                    })
+                });
+                if let Some(by) = by {
+                    nudge(&mut st.draft, &sizes, i, by);
+                    st.sel = i;
+                    st.edited = true;
+                    st.view = None;
+                }
+            }
+            let resp = ui.interact(r, id, Sense::click_and_drag()).role(Role::Button, format!("Screen {}", i + 1)).selected(st.sel == i).described("Alt and the arrow keys move it");
             if resp.clicked() || resp.drag_started() {
                 st.sel = i;
             }
@@ -229,7 +264,7 @@ impl SettingsApp {
         if clash && st.drag.is_none() {
             ui.label(egui::RichText::new("Two screens overlap. Drag them apart, then apply.").small().color(rivet_look::theme::status(&ctx).warning));
         } else {
-            hint(ui, "Drag each screen to where it sits on your desk.");
+            hint(ui, "Drag each screen to where it sits on your desk, or move it with Alt and the arrow keys.");
         }
         ui.add_space(14.0);
         // ---- the chosen screen
@@ -420,5 +455,24 @@ mod tests {
         d[0].pos = (-100, 50);
         tidy(&mut d);
         assert_eq!((d[0].pos, d[1].pos), ((0, 50), (2660, 0)));
+    }
+
+    #[test]
+    fn the_keyboard_moves_a_screen_onto_the_others_edges() {
+        let mut d: Vec<Display> = demo().into_iter().map(|o| o.now).take(2).collect();
+        let sizes = [(2560.0, 1440.0), (1920.0, 1080.0)];
+        d[0].pos = (0, 0);
+        d[1].pos = (2560, 0);
+        // Down a step: the second screen moves 100 points; 10 more is near nothing, so it goes.
+        nudge(&mut d, &sizes, 1, (0, 100));
+        assert_eq!(d[1].pos, (2560, 100));
+        nudge(&mut d, &sizes, 1, (0, 10));
+        assert_eq!(d[1].pos, (2560, 110));
+        // A step that passes near an edge lands on it.
+        nudge(&mut d, &sizes, 1, (0, 300));
+        assert_eq!(d[1].pos, (2560, 360), "its bottom meets the first's bottom");
+        // Past the left edge: everything shifts so the leftmost screen starts at 0.
+        nudge(&mut d, &sizes, 0, (-100, 0));
+        assert_eq!((d[0].pos.0, d[1].pos.0), (0, 2660));
     }
 }

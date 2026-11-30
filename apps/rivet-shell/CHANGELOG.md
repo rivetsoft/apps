@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The lock screen with a screen reader and the keyboard**: Orca reads the lock screen's password
+  field and buttons, Tab goes through the power and player buttons with a ring round the one
+  that has the keyboard, and Return or Space presses it. Typing always goes to the password.
+- **Arrange screens and panel items from the keyboard**: in Settings, Alt and the arrow keys move
+  the screen that has the keyboard on the Displays page (Shift for smaller steps), and move a
+  panel item up and down its zone or to the zone beside it on the Panels page.
 - **Hyprland 0.57**: workspace buttons, Close on a dock icon, Log Out and turning the screens
   off work on Hyprland 0.57, which no longer accepts the older commands. Older Hyprland is
   unchanged.

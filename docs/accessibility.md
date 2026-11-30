@@ -76,9 +76,10 @@ keyboard.
 
 Rivet Shell's panels, dock, launcher, pop-ups and notifications are layer-shell surfaces drawn
 without winit, so eframe's AccessKit adapter never sees them. Each surface gets an adapter of
-its own instead (`apps/rivet-shell/src/access.rs`): it costs nothing until a screen reader
-asks, and what the screen reader asks for (a click, focus) comes back as egui input. Its
-Settings window is an ordinary window and uses eframe's.
+its own instead (`rivet_look::access_surface`, started from `apps/rivet-shell/src/access.rs`):
+it costs nothing until a screen reader asks, and what the screen reader asks for (a click, focus)
+comes back as egui input. The lock screen and the login screen use the same adapter, one per
+screen. The Settings window is an ordinary window and uses eframe's.
 
 ## What AccessKit doesn't carry yet
 
