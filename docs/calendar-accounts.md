@@ -19,6 +19,11 @@ as Google's too); `crates/rivet-accounts/build.rs`
 reads it when the environment doesn't set them. **Never commit `keys.env`.** After adding it
 for the first time, `touch crates/rivet-accounts/build.rs` so the next build reads it.
 
+Release and edge builds on GitHub Actions get Google's client from the repository secrets
+`RIVET_GOOGLE_CLIENT_ID` and `RIVET_GOOGLE_CLIENT_SECRET`, and only on a push or a run by hand
+from this repository, never on a pull request. `RIVET_MICROSOFT_CLIENT_ID` stays unset until
+Rivet has a Microsoft client. An unset or empty one still means the build has none.
+
 A build without them still works: the Add Account dialog then asks for the person's own client
 ID. Anyone can also choose their own in a build that has Rivet's ("Sign in with my own client
 ID"). The steps below are the same for Rivet's registration and for someone's own.

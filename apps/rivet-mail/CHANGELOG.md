@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Google accounts in builds from GitHub.** An account signed in to Google keeps working after an
+  update installed from GitHub, including an edge build.
 - **First version, early alpha.** Add an account with Google or Microsoft (signing in in the
   browser) or any IMAP and SMTP server with a password; the servers of common providers are
   found from the address. Read mail as conversations, with replies from Sent shown in place, and
