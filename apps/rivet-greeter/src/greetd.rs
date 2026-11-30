@@ -56,7 +56,7 @@ fn sign_in_at(path: &Path, login: &str, password: &str, session: &[String]) -> R
         let _ = send(&mut sock, &json!({ "type": "cancel_session" }));
         return Err("No session to start: install a Wayland desktop".into());
     }
-    let reply = send(&mut sock, &json!({ "type": "start_session", "cmd": session, "env": [] }))?;
+    let reply = send(&mut sock, &json!({ "type": "start_session", "cmd": session, "env": rivet_lockscreen::handoff::session_env(session) }))?;
     if reply["type"].as_str() == Some("success") { Ok(()) } else { Err(reply["description"].as_str().unwrap_or("greetd couldn't start the session").to_string()) }
 }
 
