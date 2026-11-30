@@ -91,8 +91,9 @@ Usage:
   rivet-shell -h, --help            This help
   rivet-shell -V, --version         The version
 
-Start it from your compositor (niri: spawn-at-startup \"rivet-shell\"; Hyprland: exec-once =
-rivet-shell; Sway: exec rivet-shell), or as a service with --install-service where the
+Start it from your compositor (niri: spawn-at-startup \"rivet-shell\"; Hyprland 0.57 and
+later, in hyprland.lua: hl.on(\"hyprland.start\", function() hl.exec_cmd(\"rivet-shell\") end);
+Hyprland before 0.57, in hyprland.conf: exec-once = rivet-shell; Sway: exec rivet-shell), or as a service with --install-service where the
 compositor starts systemd's graphical session (niri-session, uwsm). Bind a key to
 `rivet-shell msg launcher`, and one to `rivet-shell msg hud` for the HUD. It needs the
 layer-shell protocol (niri, Hyprland, Sway, river, labwc, Wayfire, COSMIC; not GNOME), and
