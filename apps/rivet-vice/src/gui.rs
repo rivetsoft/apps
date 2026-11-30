@@ -19,7 +19,7 @@ use rivet_look::live::{Choice, LiveLook};
 use rivet_look::theme::{Mode, StatusColors, paint_tex, r_md, r_sm};
 use rivet_look::{toolbar, windows};
 use rivet_xdg::mime::MimeDb;
-use rivet_xdg::portal::Pick;
+use rivet_look::chooser::{self, Chooser, Filter};
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-vice.svg");
 
@@ -40,7 +40,6 @@ enum Msg {
     Made(PathBuf),
     /// Things were put into the archive: read it again, and say what was added.
     Added(PathBuf, String),
-    Picked(Ask, Result<Vec<PathBuf>, String>),
 }
 
 /// What the file picker was asked for.
@@ -106,7 +105,7 @@ pub struct ViceApp {
     busy: Option<(String, Arc<AtomicBool>)>,
     /// The line along the bottom: what it says, whether it is trouble, something to show.
     note: Option<(String, bool, Option<PathBuf>)>,
-    picking: Option<Ask>,
+    chooser: Chooser<Ask>,
     making: Option<Making>,
     making_win: windows::WinState,
     /// Checks draw what dropping files would do, without files being dragged.
@@ -256,7 +255,7 @@ impl ViceApp {
             find_focus: false,
             busy: None,
             note: None,
-            picking: None,
+            chooser: Chooser::default(),
             making: None,
             making_win: windows::WinState::new(1, Vec2::new(440.0, 230.0)),
             drop_preview: false,
@@ -355,25 +354,32 @@ impl ViceApp {
         });
     }
 
-    /// Ask the desktop's file picker, on a thread.
+    /// Ask the desktop's file picker.
     fn pick(&mut self, ask: Ask) {
-        if self.picking.is_some() || self.busy.is_some() || !self.live() {
+        if self.chooser.busy() || self.busy.is_some() || !self.live() {
             return;
         }
-        self.picking = Some(ask);
         let start = self.archive.as_ref().and_then(|a| a.parent().map(PathBuf::from)).or_else(|| std::env::var_os("HOME").map(PathBuf::from));
-        let tx = self.tx.clone();
-        std::thread::spawn(move || {
-            let one = |kind, title| rivet_xdg::portal::choose(kind, title, start.as_deref()).map(|p| p.into_iter().collect());
-            let answer = match ask {
-                Ask::Archive => one(Pick::Archive, "Open an Archive"),
-                Ask::ExtractAll | Ask::ExtractSome => one(Pick::Folder, "Extract Into"),
-                Ask::Folder => one(Pick::Folder, "Folder to Compress"),
-                Ask::Files => rivet_xdg::portal::choose_files("Files to Compress", start.as_deref()),
-                Ask::Add => rivet_xdg::portal::choose_files("Add to the Archive", start.as_deref()),
-            };
-            let _ = tx.send(Msg::Picked(ask, answer));
-        });
+        let question = match ask {
+            Ask::Archive => chooser::Ask::open("Open an Archive").filter(Filter::archives()).filter(Filter::all()),
+            Ask::ExtractAll | Ask::ExtractSome => chooser::Ask::folder("Extract Into"),
+            Ask::Folder => chooser::Ask::folder("Folder to Compress"),
+            Ask::Files => chooser::Ask::open_many("Files to Compress"),
+            Ask::Add => chooser::Ask::open_many("Add to the Archive"),
+        };
+        self.chooser.ask(ask, question.in_folder(start.as_deref()));
+    }
+
+    /// What the file picker answered.
+    fn chosen(&mut self, ask: Ask, v: Vec<PathBuf>) {
+        let Some(first) = v.first().cloned() else { return };
+        match ask {
+            Ask::Archive => self.open(first),
+            Ask::ExtractAll => self.extract(first, false),
+            Ask::ExtractSome => self.extract(first, true),
+            Ask::Folder | Ask::Files => self.ask_compress(v),
+            Ask::Add => self.add(v),
+        }
     }
 
     /// Run work on a thread, with a line saying so and a way to stop it.
@@ -487,22 +493,9 @@ impl ViceApp {
                     self.keep = keep;
                     self.note = Some((says, false, None));
                 }
-                Msg::Picked(ask, answer) => {
-                    self.picking = None;
-                    let first = |v: &[PathBuf]| v.first().cloned();
-                    match (ask, answer) {
-                        (_, Err(e)) => self.note = Some((format!("Couldn't open the file picker: {e}."), true, None)),
-                        (_, Ok(v)) if v.is_empty() => {}
-                        (Ask::Archive, Ok(v)) => self.open(first(&v).unwrap_or_default()),
-                        (Ask::ExtractAll, Ok(v)) => self.extract(first(&v).unwrap_or_default(), false),
-                        (Ask::ExtractSome, Ok(v)) => self.extract(first(&v).unwrap_or_default(), true),
-                        (Ask::Folder | Ask::Files, Ok(v)) => self.ask_compress(v),
-                        (Ask::Add, Ok(v)) => self.add(v),
-                    }
-                }
             }
         }
-        if self.busy.is_some() || self.loading || self.picking.is_some() {
+        if self.busy.is_some() || self.loading {
             ctx.request_repaint_after(std::time::Duration::from_millis(120));
         }
         // Files dropped on the window: into the archive that is open when it can take more;
@@ -596,7 +589,7 @@ impl ViceApp {
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let has = self.archive.is_some() && !self.loading;
-        let free = self.busy.is_none() && self.picking.is_none();
+        let free = self.busy.is_none() && !self.chooser.busy();
         let n = self.selected.len();
         let (b, gap) = (toolbar::BUTTON, toolbar::GROUP_GAP);
         ui.scope_builder(a11y::area(Role::Toolbar, "Toolbar"), |ui| {
@@ -698,7 +691,7 @@ impl ViceApp {
     fn main_menu(&mut self, ui: &mut egui::Ui) {
         Self::roomy(ui);
         let has = self.archive.is_some() && !self.loading;
-        let free = self.busy.is_none() && self.picking.is_none();
+        let free = self.busy.is_none() && !self.chooser.busy();
         if ui.add_enabled(free, egui::Button::new("Open Archive…").shortcut_text("Ctrl+O")).clicked() {
             self.pick(Ask::Archive);
         }
@@ -990,7 +983,7 @@ impl ViceApp {
         ui.painter().text(c - Vec2::new(0.0, 14.0), Align2::CENTER_CENTER, "Open an archive or drop one here", ui_font(18.0), v.strong_text_color());
         ui.painter().text(c + Vec2::new(0.0, 12.0), Align2::CENTER_CENTER, "Drop other files or a folder to make a new archive.", ui_font(13.0), v.weak_text_color());
         let accent = v.selection.bg_fill;
-        let free = self.busy.is_none() && self.picking.is_none();
+        let free = self.busy.is_none() && !self.chooser.busy();
         // The two buttons, centered: their width is their words plus padding and the gap.
         let (pad, gap) = (14.0, 8.0);
         let font = egui::TextStyle::Button.resolve(ui.style());
@@ -1174,11 +1167,15 @@ impl eframe::App for ViceApp {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let choice = Choice { mode: self.mode, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: true, text_size: 0.0 };
         self.look.frame(&ctx, &choice, self.live());
         self.poll(&ctx);
+        self.chooser.watch(frame);
+        if let Some((ask, paths)) = self.chooser.show(&ctx) {
+            self.chosen(ask, paths);
+        }
         self.shortcuts(&ctx);
         let v = ctx.global_style().visuals.clone();
         let accent = self.look.accent(&choice);

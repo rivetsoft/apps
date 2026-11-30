@@ -17,7 +17,7 @@ use rivet_look::live::{Choice, LiveLook};
 use rivet_look::palette;
 use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score};
 use rivet_look::theme::{Mode, r_md, r_sm};
-use rivet_xdg::portal::Pick;
+use rivet_look::chooser::{Ask, Chooser, Filter};
 
 use crate::places::{self, Place};
 use crate::settings::{DarkPages, Settings, Side};
@@ -103,7 +103,6 @@ impl Selection {
 
 /// What other threads report back.
 enum Msg {
-    Picked(Result<Option<PathBuf>, String>),
     Printed(Result<bool, String>),
     CanPrint(bool),
 }
@@ -179,7 +178,7 @@ pub struct DocsApp {
     note: Option<(String, bool, Instant)>,
     can_print: bool,
     printing: bool,
-    picking: bool,
+    chooser: Chooser<()>,
     /// When the place in the file last changed, to remember it a moment later.
     moved: Option<Instant>,
     tx: Sender<Msg>,
@@ -243,7 +242,7 @@ impl DocsApp {
             note: None,
             can_print: false,
             printing: false,
-            picking: false,
+            chooser: Chooser::default(),
             moved: None,
             tx,
             rx,
@@ -441,15 +440,12 @@ impl DocsApp {
     }
 
     fn pick(&mut self) {
-        if self.picking || !self.live() {
+        if !self.live() {
             return;
         }
-        self.picking = true;
         let start = self.doc.as_ref().and_then(|d| d.path.parent().map(PathBuf::from)).or_else(|| std::env::var_os("HOME").map(PathBuf::from));
-        let tx = self.tx.clone();
-        std::thread::spawn(move || {
-            let _ = tx.send(Msg::Picked(rivet_xdg::portal::choose(Pick::Document, "Open a Document", start.as_deref())));
-        });
+        let pictures = Filter::new("Pictures").exts(&["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
+        self.chooser.ask((), Ask::open("Open a Document").filter(Filter::documents()).filter(pictures).filter(Filter::all()).in_folder(start.as_deref()));
     }
 
     fn print(&mut self) {
@@ -515,14 +511,6 @@ impl DocsApp {
         }
         while let Ok(m) = self.rx.try_recv() {
             match m {
-                Msg::Picked(r) => {
-                    self.picking = false;
-                    match r {
-                        Ok(Some(p)) => self.open(p, None),
-                        Ok(None) => {}
-                        Err(e) => self.say(format!("The file picker didn't open: {e}."), true),
-                    }
-                }
                 Msg::Printed(r) => {
                     self.printing = false;
                     match r {
@@ -534,7 +522,7 @@ impl DocsApp {
                 Msg::CanPrint(yes) => self.can_print = yes,
             }
         }
-        if self.opening.is_some() || self.picking || self.printing || (self.find.open && !self.find.done && !self.find.sent.0.is_empty()) {
+        if self.opening.is_some() || self.printing || (self.find.open && !self.find.done && !self.find.sent.0.is_empty()) {
             ctx.request_repaint_after(Duration::from_millis(150));
         }
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
@@ -861,7 +849,7 @@ impl DocsApp {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
             let Some((name, n, kind, path)) = self.doc.as_ref().map(|d| (d.info.title.clone().filter(|t| t.len() < 80).unwrap_or_else(|| d.name()), d.sizes.len(), d.kind, d.path.display().to_string())) else {
-                if ui.add_enabled(!self.picking, egui::Button::new("Open…")).on_hover_text("Ctrl+O").clicked() {
+                if ui.add_enabled(!self.chooser.busy(), egui::Button::new("Open…")).on_hover_text("Ctrl+O").clicked() {
                     self.pick();
                 }
                 return;
@@ -1706,10 +1694,16 @@ impl eframe::App for DocsApp {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let choice = Choice { mode: Mode::System, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: true, text_size: 0.0 };
         self.look.frame(&ctx, &choice, self.live());
+        self.chooser.watch(frame);
+        if let Some(((), paths)) = self.chooser.show(&ctx)
+            && let Some(p) = paths.into_iter().next()
+        {
+            self.open(p, None);
+        }
         let v = ctx.global_style().visuals.clone();
         let accent = self.look.accent(&choice);
         // Dark pages: when asked for (or the desktop is dark), for documents.

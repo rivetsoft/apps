@@ -1491,35 +1491,6 @@ impl NotesApp {
                         next = Some(Prompt::Delete(path));
                     }
                 }
-                Prompt::OpenVault(mut text) => {
-                    ui.heading("Open Folder as Vault");
-                    ui.label(egui::RichText::new("Any folder works; its Markdown files become the vault's notes. Nothing is added to it.").color(v.weak_text_color()));
-                    ui.add_space(10.0);
-                    let enter = field(ui, &mut text, "~/Documents/Notes");
-                    // Folders that match what's typed so far.
-                    let typed = expand(&text);
-                    let (dir, stem) = if text.ends_with('/') { (typed.clone(), String::new()) } else { (typed.parent().map(Path::to_path_buf).unwrap_or_default(), typed.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default()) };
-                    let mut sugg: Vec<PathBuf> = std::fs::read_dir(&dir).map(|rd| rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).filter(|p| {
-                        let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-                        !n.starts_with('.') && n.starts_with(&stem)
-                    }).collect()).unwrap_or_default();
-                    sugg.sort();
-                    sugg.truncate(6);
-                    for s in sugg {
-                        if ui.link(s.display().to_string()).clicked() {
-                            text = format!("{}/", s.display());
-                        }
-                    }
-                    let (ok, cancel) = buttons(ui, "Open");
-                    if (ok || enter) && typed.is_dir() {
-                        self.open_vault(typed);
-                    } else if (ok || enter) && !text.trim().is_empty() {
-                        self.note_msg = Some((format!("There's no folder {}", typed.display()), true));
-                        next = Some(Prompt::OpenVault(text));
-                    } else if !(cancel || esc) {
-                        next = Some(Prompt::OpenVault(text));
-                    }
-                }
                 Prompt::Conflict => {
                     ui.heading("The note changed on disk");
                     ui.add_space(6.0);
@@ -1639,16 +1610,6 @@ fn mono_code(job: &mut egui::text::LayoutJob, text: &str, mono: &egui::FontId) {
         }
     }
     job.sections = out;
-}
-
-/// `~/x` → the home folder's x.
-fn expand(p: &str) -> PathBuf {
-    let p = p.trim();
-    match p.strip_prefix("~/") {
-        Some(rest) => rivet_xdg::places::home().join(rest),
-        None if p == "~" => rivet_xdg::places::home(),
-        None => PathBuf::from(p),
-    }
 }
 
 /// A note or folder being dragged in the sidebar.

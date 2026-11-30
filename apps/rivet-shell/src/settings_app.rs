@@ -4,10 +4,10 @@
 
 use rivet_look::a11y::{Access, Role};
 use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_look::icons::IconTheme;
+use rivet_look::chooser::{Ask, Chooser, Filter};
 use rivet_look::live::LiveLook;
 use rivet_look::theme::{Mode, r_md, r_xs};
 use rivet_look::{fonts, palette};
@@ -168,12 +168,8 @@ pub struct SettingsApp {
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
     picker: crate::wall_pick::Picker,
-    /// The file picker's answer, on its way.
-    #[allow(clippy::type_complexity)]
-    picking: Option<Receiver<(rivet_xdg::portal::Pick, Result<Option<PathBuf>, String>)>>,
-    /// A folder being chosen for a plugin's setting: (plugin, key), and the picker's answer.
-    #[allow(clippy::type_complexity)]
-    plugin_pick: Option<(String, String, Receiver<Result<Option<PathBuf>, String>>)>,
+    /// The desktop's file picker, and what it was asked for.
+    file_picker: Chooser<Want>,
     store: plugins::Store,
     /// The screen pictures are being chosen for (none: every screen without its own).
     wall_screen: String,
@@ -381,8 +377,7 @@ impl SettingsApp {
             vpn: vpn_page::State::new(shot_mode),
             apps,
             picker: Default::default(),
-            picking: None,
-            plugin_pick: None,
+            file_picker: Chooser::default(),
             // Checks: RIVET_SHELL_PLUGIN_REMOVING=ID shows the question Remove asks.
             store: plugins::Store::asking(std::env::var("RIVET_SHELL_PLUGIN_REMOVING").ok().filter(|_| shot.is_some())),
             wall_screen: std::env::var("RIVET_SHELL_WALL_SCREEN").ok().filter(|_| shot.is_some()).unwrap_or_default(),
@@ -505,7 +500,7 @@ impl eframe::App for SettingsApp {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let live = self.shot.is_none();
         // Changed from elsewhere since it was read here: read it again (twice a second, and not
@@ -539,6 +534,11 @@ impl eframe::App for SettingsApp {
             self.app_icon = rivet_look::icons::render_svg(ICON_SVG.as_bytes(), (96.0 * ctx.pixels_per_point()) as u32).map(|img| ctx.load_texture("rivet-shell-icon", img, egui::TextureOptions::LINEAR));
         }
         let before = self.s.clone();
+        self.file_picker.watch(frame);
+        if let Some((want, paths)) = self.file_picker.show(&ctx) {
+            self.chosen(want, paths);
+        }
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(item_opts::PICKER_BUSY), self.file_picker.busy() || self.shot.is_some()));
         let retro = rivet_look::style::retro(&ctx);
         let side_fill = palette::mix(v.window_fill, v.panel_fill, 0.6);
         // The overview takes the whole window; typing in its search brings the sidebar and its
@@ -702,6 +702,10 @@ impl eframe::App for SettingsApp {
         }
         if self.page == Page::Plugins && !overview {
             self.plugin_overlay(&ctx);
+        }
+        if let Some(start) = ctx.data_mut(|d| d.remove_temp::<Option<PathBuf>>(egui::Id::unique(item_opts::ASK_LAUNCHER_ICON))) {
+            let icons = Filter::new("Pictures and drawings").exts(&["png", "jpg", "jpeg", "webp", "svg"]).mimes(&["image/png", "image/jpeg", "image/webp", "image/svg+xml"]);
+            self.file_picker.ask(Want::LauncherIcon, Ask::open("Launcher Icon").filter(icons).in_folder(start.as_deref()));
         }
         if self.s != before {
             self.s.save();
@@ -1278,5 +1282,29 @@ impl SettingsApp {
             ui.label(egui::RichText::new("Licensed under MIT or Apache-2.0").small().color(weak));
         });
         let _ = r_xs();
+    }
+}
+
+/// What the file picker was asked for.
+enum Want {
+    Wallpaper,
+    WallpaperFolder,
+    Face,
+    LauncherIcon,
+    /// A folder for a plugin's setting: the plugin and the key.
+    PluginFolder(String, String),
+}
+
+impl SettingsApp {
+    /// What the file picker answered.
+    fn chosen(&mut self, want: Want, paths: Vec<PathBuf>) {
+        let Some(p) = paths.into_iter().next() else { return };
+        match want {
+            Want::Wallpaper => self.set_wall(p.to_string_lossy().into_owned()),
+            Want::WallpaperFolder => self.set_wall_dir(&p),
+            Want::Face => self.user.said = crate::user::set_face(&p).err().map(|e| format!("That picture couldn't be used: {e}")),
+            Want::LauncherIcon => self.s.launcher_custom = p.to_string_lossy().into_owned(),
+            Want::PluginFolder(id, key) => self.s.set_plugin(&id, &key, &p.to_string_lossy()),
+        }
     }
 }
