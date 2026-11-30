@@ -77,6 +77,12 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
         ui.end_row();
         ui.label("Outline");
         ui.horizontal(|ui| {
+            // Retro always draws its ink outline, so the switch shows it on and can't be turned.
+            if rivet_look::style::retro(ui.ctx()) {
+                ui.add_enabled_ui(false, |ui| super::controls::switch(ui, &mut true, "").accessible_name("Outline"));
+                ui.label(egui::RichText::new("Always on in Retro.").small().color(ui.visuals().weak_text_color()));
+                return;
+            }
             let mut b = now.border;
             super::controls::switch(ui, &mut b, "").accessible_name("Outline");
             if b != now.border {
