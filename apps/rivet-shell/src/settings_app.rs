@@ -21,6 +21,7 @@ mod item_opts;
 mod launcher;
 mod nav;
 mod controls;
+mod default_apps;
 mod look_opts;
 mod font_pick;
 mod wallpaper;
@@ -68,6 +69,8 @@ enum Page {
     Notifications,
     /// The clipboard history.
     Clipboard,
+    /// The app for each role: web browser, terminal, music and the rest.
+    DefaultApps,
     Displays,
     Idle,
     Plugins,
@@ -77,7 +80,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 19] = [Page::User, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard, Page::Displays, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 20] = [Page::User, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -121,6 +124,7 @@ impl Page {
             Page::Launcher => "Launcher",
             Page::Notifications => "Notifications",
             Page::Clipboard => "Clipboard",
+            Page::DefaultApps => "Default Apps",
             Page::Displays => "Displays",
             Page::Idle => "Idle & Lock",
             Page::Plugins => "Plugins",
@@ -158,6 +162,7 @@ pub struct SettingsApp {
     /// The Network and Bluetooth pages' lists, and the Sound page's devices.
     conn: connect::State,
     sound: sound::State,
+    defaults: default_apps::State,
     user: user_page::State,
     vpn: vpn_page::State,
     apps: Vec<DesktopApp>,
@@ -371,6 +376,7 @@ impl SettingsApp {
             home,
             conn: connect::State::new(shot_mode),
             sound: sound::State::new(shot_mode),
+            defaults: Default::default(),
             user: Default::default(),
             vpn: vpn_page::State::new(shot_mode),
             apps,
@@ -672,6 +678,7 @@ impl eframe::App for SettingsApp {
                             Page::Launcher => self.launcher_page(ui),
                             Page::Notifications => self.notifications_page(ui),
                             Page::Clipboard => self.clipboard_page(ui),
+                            Page::DefaultApps => self.default_apps_page(ui),
                             Page::Displays => self.displays_page(ui, accent),
                             Page::Idle => self.idle_page(ui),
                             Page::Plugins => self.plugins_page(ui),
