@@ -6,6 +6,7 @@ use rivet_install::catalog::{self, Entry, Kind};
 use rivet_install::channel::{self, Channel};
 use rivet_install::install::{self, Stage};
 use rivet_install::local::{self, Source};
+use rivet_install::pin;
 use rivet_install::releases::{self, Release, Version};
 use rivet_install::state::{self, Row};
 use serde_json::{Value, json};
@@ -76,6 +77,12 @@ pub fn find<'a>(rows: &'a [Row], name: &str, held: bool) -> Result<&'a Row, Stri
             .into_iter()
             .find(|e| e.held && matches(e, &n))
     {
+        if e.edge_while_held {
+            return Err(format!(
+                "{} is held back from release, and only its edge builds go out: rivetctl channel {} edge --held gives it the edge channel",
+                e.title, e.id
+            ));
+        }
         return Err(format!(
             "{} is held back from release; include the held apps to use it (--held, or held: true)",
             e.title
@@ -123,6 +130,8 @@ pub fn ordered(rows: &[Row]) -> Vec<&Row> {
 pub enum Done {
     Installed(Version),
     Already(Version),
+    /// Kept at this version, with an update left waiting.
+    Kept(Version),
 }
 
 /// Install the app from its channel, or update it, as Rivet Welcome's Install does. A copy
@@ -142,6 +151,11 @@ pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
         ));
     };
     let have = r.installed.as_ref().and_then(|i| i.version.as_ref());
+    if let (Some(p), Some(_)) = (&r.pinned, r.available())
+        && r.install_copy().is_none()
+    {
+        return Ok(Done::Kept(have.unwrap_or(p).clone()));
+    }
     if r.install_copy().is_none()
         && r.update().is_none()
         && let Some(h) = have
@@ -154,6 +168,99 @@ pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
     let v = install::run(&r.entry, rel, set)?;
     install::list_on_login(&r.entry, set)?;
     Ok(Done::Installed(v))
+}
+
+/// The release of this app with version `v`, from any channel.
+fn release_of<'a>(w: &'a World, e: &Entry, v: &Version) -> Result<&'a Release, String> {
+    w.releases
+        .iter()
+        .find(|r| {
+            catalog::release_version(e, r).as_ref() == Some(v) && catalog::archive(e, r).is_some()
+        })
+        .ok_or_else(|| {
+            format!(
+                "{} {v} isn't in the releases (rivetctl list shows what each channel offers)",
+                e.title
+            )
+        })
+}
+
+/// Install this exact version, older or newer than what's there. A kept app stays where it is
+/// unless it's this version it's kept at.
+pub fn install_version(w: &World, r: &Row, v: &str, set: &dyn Fn(Stage)) -> Result<Done, String> {
+    let v =
+        Version::parse(v).ok_or_else(|| format!("{v} isn't a version number, such as 0.6.0"))?;
+    if let Some(i) = &r.installed
+        && !i.ours
+    {
+        return Err(format!("not installed here: {}", i.left_alone()));
+    }
+    if let Some(p) = r.pinned.as_ref().filter(|p| **p != v) {
+        return Err(format!(
+            "it's kept at {p}; rivetctl pin {} {v} moves it to {v}, or rivetctl unpin {} lets it update",
+            r.entry.id, r.entry.id
+        ));
+    }
+    if let Some(h) = r.installed.as_ref().and_then(|i| i.version.as_ref())
+        && *h == v
+    {
+        return Ok(Done::Already(h.clone()));
+    }
+    let rel = release_of(w, &r.entry, &v)?;
+    let got = install::run(&r.entry, rel, set)?;
+    install::list_on_login(&r.entry, set)?;
+    Ok(Done::Installed(got))
+}
+
+/// Keep the app at a version: the one installed, or `version`, installed first when it isn't
+/// the one here. Its updates are still listed, and never installed until it's let go.
+pub fn pin_app(
+    w: &World,
+    r: &Row,
+    version: Option<&str>,
+    set: &dyn Fn(Stage),
+) -> Result<Version, String> {
+    if let Some(i) = &r.installed
+        && !i.ours
+    {
+        return Err(format!("not kept here: {}", i.left_alone()));
+    }
+    let have = r.installed.as_ref().and_then(|i| i.version.clone());
+    let v = match (version, have) {
+        (None, Some(h)) => h,
+        (None, None) if r.installed.is_some() => {
+            return Err(format!(
+                "{} doesn't say which version it is, so it can't be kept at one",
+                r.entry.title
+            ));
+        }
+        (None, None) => {
+            return Err(format!(
+                "{} isn't installed; rivetctl pin {} VERSION installs that version and keeps it",
+                r.entry.title, r.entry.id
+            ));
+        }
+        (Some(s), have) => {
+            let v = Version::parse(s)
+                .ok_or_else(|| format!("{s} isn't a version number, such as 0.6.0"))?;
+            if have.as_ref() != Some(&v) {
+                let rel = release_of(w, &r.entry, &v)?;
+                install::run(&r.entry, rel, set)?;
+                install::list_on_login(&r.entry, set)?;
+            }
+            v
+        }
+    };
+    pin::set(&r.entry.id, Some(&v))?;
+    Ok(v)
+}
+
+/// Let a kept app update again.
+pub fn unpin_app(r: &Row) -> Result<(), String> {
+    if r.pinned.is_none() {
+        return Err(format!("{} isn't kept at a version", r.entry.title));
+    }
+    pin::set(&r.entry.id, None)
 }
 
 /// Take the app away: its program, launcher entries and icons. Settings and documents stay.
@@ -221,6 +328,8 @@ pub fn row_json(w: &World, r: &Row) -> Value {
         "own_channel": r.own_channel,
         "offered": { "stable": stable, "alpha": alpha, "edge": edge },
         "update": r.update().map(|(_, v)| v.to_string()),
+        "pinned": r.pinned.as_ref().map(|v| v.to_string()),
+        "update_waiting": r.pinned.as_ref().and(r.available()).map(|(_, v)| v.to_string()),
         "login_screen": r.session.map(|s| match s {
             rivet_install::session::Status::Listed => "listed",
             rivet_install::session::Status::Other => "listed by another install",

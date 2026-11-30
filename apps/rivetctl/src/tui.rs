@@ -113,6 +113,11 @@ impl Ui {
                     r.entry.title,
                     v.label()
                 )),
+                Ok(Done::Kept(v)) => Ok(format!(
+                    "{} is kept at {}; press p to let it update.",
+                    r.entry.title,
+                    v.label()
+                )),
                 Err(e) => Err(format!("{}: {e}", r.entry.title)),
             };
             let _ = tx.send(Msg::Finished(r.entry.id.clone(), out));
@@ -167,7 +172,16 @@ impl Ui {
             }
             KeyCode::Enter | KeyCode::Char('i') | KeyCode::Char('u') => {
                 if let Some(r) = self.current().cloned() {
-                    if r.installed.is_some() && r.update().is_none() && r.install_copy().is_none() {
+                    if let (Some(p), Some(_)) = (&r.pinned, r.available()) {
+                        self.note = format!(
+                            "{} is kept at {}; press p to let it update.",
+                            r.entry.title,
+                            p.label()
+                        );
+                    } else if r.installed.is_some()
+                        && r.update().is_none()
+                        && r.install_copy().is_none()
+                    {
                         self.note = format!("{} is up to date.", r.entry.title);
                     } else if r.latest.is_none() {
                         self.note = format!(
@@ -215,6 +229,28 @@ impl Ui {
                             None
                         }
                     };
+                }
+            }
+            KeyCode::Char('p') => {
+                if let (Some(r), Some(w)) = (self.current().cloned(), self.world.as_ref()) {
+                    let done = if r.pinned.is_some() {
+                        apps::unpin_app(&r).map(|()| match r.available() {
+                            Some((_, v)) => {
+                                format!("{} updates again: {} is ready.", r.entry.title, v.label())
+                            }
+                            None => format!("{} updates again.", r.entry.title),
+                        })
+                    } else {
+                        apps::pin_app(w, &r, None, &|_| {}).map(|v| {
+                            format!(
+                                "{} stays at {} until you press p again.",
+                                r.entry.title,
+                                v.label()
+                            )
+                        })
+                    };
+                    self.note = done.unwrap_or_else(|e| format!("{}: {e}.", r.entry.title));
+                    self.refresh();
                 }
             }
             KeyCode::Char('c') => {
@@ -431,6 +467,10 @@ fn draw(f: &mut Frame, ui: &Ui) {
                 format!("Update to {}", v.short()),
                 Style::new().fg(Color::Yellow),
             )
+        } else if let (Some(_), Some((_, v))) = (&r.pinned, r.available()) {
+            Span::styled(format!("Kept, {} waits", v.short()), dim())
+        } else if r.pinned.is_some() {
+            Span::styled("Kept", dim())
         } else if r.entry.held {
             Span::styled("Held", dim())
         } else {
@@ -455,7 +495,7 @@ fn draw(f: &mut Frame, ui: &Ui) {
         Constraint::Length(12),
         Constraint::Length(12),
         Constraint::Length(14),
-        Constraint::Length(18),
+        Constraint::Length(22),
     ];
     let header = TableRow::new(["App", "Installed", "Stable", "Alpha", "Edge", ""]).style(dim());
     let table = Table::new(lines, widths)
@@ -488,7 +528,13 @@ fn draw(f: &mut Frame, ui: &Ui) {
                 " {follows} Installed {}, so it's updated there.",
                 i.origin()
             ),
-            _ => format!(" {follows}"),
+            _ => match &r.pinned {
+                Some(v) => format!(
+                    " {follows} Kept at {}: press p to let it update.",
+                    v.label()
+                ),
+                None => format!(" {follows}"),
+            },
         };
         l.push(Line::styled(where_, dim()));
         f.render_widget(Paragraph::new(l).wrap(Wrap { trim: false }), text);
@@ -517,6 +563,7 @@ fn draw(f: &mut Frame, ui: &Ui) {
         ("Enter", "Install"),
         ("U", "Update All"),
         ("c", "Channel"),
+        ("p", "Keep"),
         ("r", "Remove"),
         ("R", "Check"),
         ("h", "Held"),
@@ -604,6 +651,7 @@ fn draw(f: &mut Frame, ui: &Ui) {
                 ("Enter or i", "Install it, or install its update"),
                 ("U", "Install every update"),
                 ("c", "Choose its channel: stable, alpha or edge"),
+                ("p", "Keep it at this version, or let it update again"),
                 ("r", "Remove it (its settings and documents stay)"),
                 ("R or F5", "Look for new releases"),
                 ("h", "Show or hide the apps held back from release"),

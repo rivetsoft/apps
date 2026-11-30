@@ -711,8 +711,8 @@ fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), Stri
     })
 }
 
-/// What the app had on this computer before an install, kept to put back if it fails.
-struct Backup {
+/// What the app had on this computer before an install or a build, kept to put back if it fails.
+pub struct Backup {
     /// Each file and where its copy is.
     saved: Vec<(PathBuf, PathBuf)>,
     /// The version that was there; None when it wasn't installed.
@@ -721,7 +721,7 @@ struct Backup {
 }
 
 impl Backup {
-    fn take(e: &Entry, into: &Path) -> Result<Backup, String> {
+    pub fn take(e: &Entry, into: &Path) -> Result<Backup, String> {
         let bin = local::bin_home().join(&e.bin);
         let existed = bin.is_file();
         let mut files = local::app_files(e);
@@ -748,7 +748,7 @@ impl Backup {
     }
 
     /// Put things back as they were, and say so after `err` (what went wrong).
-    fn restore(self, e: &Entry, err: String) -> String {
+    pub fn restore(self, e: &Entry, err: String) -> String {
         let cleared = local::clear(e);
         if !self.existed {
             return match cleared {

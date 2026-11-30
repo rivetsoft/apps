@@ -15,7 +15,15 @@ else
     SRC="target/release/$BIN_NAME"
 fi
 DEST="${XDG_BIN_HOME:-$HOME/.local/bin}"
-install -Dm755 "$SRC" "$DEST/$BIN_NAME"
+# Copied beside its place and moved in: a copy that is running (rivetctl updating itself) goes on
+# running, and there is never half a program where it goes.
+mkdir -p "$DEST"
+NEW="$DEST/.$BIN_NAME.rivet-new-$$"
+if ! { cp "$SRC" "$NEW" && chmod 755 "$NEW" && mv -f "$NEW" "$DEST/$BIN_NAME"; }; then
+    rm -f "$NEW"
+    echo "Couldn't put $BIN_NAME in $DEST." >&2
+    exit 1
+fi
 # Libraries the program loads from beside it (Rivet Reader' PDFium): lib/ next to the program's
 # folder. A release archive carries them; from source they are downloaded.
 if [ -d ./lib ] && [ "$SRC" = "./$BIN_NAME" ]; then

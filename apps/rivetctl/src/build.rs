@@ -2,7 +2,8 @@
 //! `utilities/rivet-dev install` does: the repository's own installer at that commit builds it
 //! with cargo, puts the program in ~/.local/bin and adds its launcher entry, and fetches anything
 //! it needs beside it (Rivet Reader's pinned PDFium). One clone is kept in the cache folder and
-//! reused, with its build folder, so a second build is quicker.
+//! reused, with its build folder, so a second build is quicker. What was installed is kept
+//! until the new program answers with the version its source says, and put back if it doesn't.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -166,6 +167,18 @@ pub fn build(
     let mut relay = |s: &str| say(log, s);
     let commit = checkout(&dir, reference, &mut relay)?;
     let short = commit.get(..7).unwrap_or(&commit).to_string();
+    let want = std::fs::read_to_string(dir.join("apps").join(&e.dist).join("Cargo.toml"))
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .find_map(|l| l.strip_prefix("version = "))
+                .and_then(|v| releases::Version::parse(v.trim().trim_matches('"')))
+        });
+    let keep = rivet_xdg::places::cache_home()
+        .join("rivetctl/backup")
+        .join(&e.id);
+    let _ = std::fs::remove_dir_all(&keep);
+    let backup = install::Backup::take(e, &keep)?;
     say(
         log,
         &format!("Building {} from {reference} ({short})…", e.title),
@@ -216,16 +229,30 @@ pub fn build(
         }
         child.wait().map_err(|err| err.to_string())?.success()
     };
-    if !ok {
-        return Err(format!(
+    let bin = local::bin_home().join(&e.bin);
+    let checked = if !ok {
+        Err(format!(
             "{} didn't build from {reference} ({short}); the lines above say why",
             e.title
-        ));
-    }
-    let bin = local::bin_home().join(&e.bin);
-    let v = local::version_of(&bin)
-        .ok_or_else(|| format!("it built, but {} doesn't start", bin.display()))?;
-    Ok((v.to_string(), commit))
+        ))
+    } else {
+        match (local::version_of(&bin), want) {
+            (None, _) => Err(format!("it built, but {} doesn't start", bin.display())),
+            (Some(v), Some(w)) if v != w => Err(format!(
+                "it built, but the program says it's {v} rather than {w}"
+            )),
+            (Some(v), _) => Ok(v),
+        }
+    };
+    let result = match checked {
+        Ok(v) => Ok((v.to_string(), commit)),
+        Err(err) => {
+            say(log, "Putting back what was installed before…");
+            Err(backup.restore(e, err))
+        }
+    };
+    let _ = std::fs::remove_dir_all(&keep);
+    result
 }
 
 #[cfg(test)]
