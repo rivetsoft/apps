@@ -31,8 +31,10 @@ use crate::settings::{MarkRead, Settings, Tool};
 use crate::worker::{Opened, Reply, Worker};
 
 mod prefs;
+mod status;
 
 use prefs::{Page, Prefs};
+use status::{Fix, Level, Notice};
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-mail.svg");
 
@@ -55,6 +57,8 @@ struct Conv {
     attachments: bool,
     subject: String,
     people: String,
+    /// Who the conversation shows a picture of: the newest message's sender, not counting mine.
+    sender: Addr,
     preview: String,
 }
 
@@ -168,8 +172,10 @@ pub struct MailApp {
     prefs: Option<Prefs>,
     /// The conversation to mark as read once it has been open a moment, and when it was opened.
     read_due: Option<(u64, std::time::Instant)>,
-    note: Option<String>,
-    problem: Option<String>,
+    /// The status bar's lines, oldest first.
+    notices: Vec<Notice>,
+    /// The window's clock at the start of this frame.
+    clock: f64,
     pictures: HashMap<String, Option<egui::TextureHandle>>,
     worker: Worker,
     rx: Receiver<Reply>,
@@ -221,6 +227,31 @@ fn person_color(email: &str) -> Color32 {
     let n = email.bytes().fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
     let [r, g, b] = C[(n % 8) as usize];
     Color32::from_rgb(r, g, b)
+}
+
+/// Up to two initials for a name, the first letters of its first and last words; for an
+/// address, the first letter of the part before the @.
+fn initials(name: &str) -> String {
+    let first = |w: &str| w.chars().find(|c| c.is_alphanumeric());
+    let words: Vec<&str> = if name.contains('@') { name.split('@').take(1).collect() } else { name.split_whitespace().collect() };
+    let mut out: String = words.first().and_then(|w| first(w)).into_iter().collect();
+    if words.len() > 1
+        && let Some(c) = words.last().and_then(|w| first(w))
+    {
+        out.push(c);
+    }
+    out.to_uppercase()
+}
+
+/// A person's picture: their initials on a circle of their color. The conversation list and the
+/// messages both draw senders with it, so a sender looks the same in both.
+fn avatar(p: &egui::Painter, center: egui::Pos2, radius: f32, who: &Addr, retro: bool, v: &egui::Visuals) {
+    let col = person_color(&who.email);
+    p.circle_filled(center, radius, col);
+    if retro {
+        p.circle_stroke(center, radius - 0.75, egui::Stroke::new(1.5, retro_line(v)));
+    }
+    p.text(center, Align2::CENTER_CENTER, initials(who.shown()), ui_font(radius * 0.8), rivet_look::theme::StatusColors::on(col));
 }
 
 fn role_icon(role: Role) -> &'static str {
@@ -278,6 +309,13 @@ impl MailApp {
         if checking && std::env::var("RIVET_MAIL_THEME").is_ok_and(|v| v == "light") {
             s.theme = rivet_look::theme::Mode::Light;
         }
+        // Checks: RIVET_MAIL_LIST=compact and RIVET_MAIL_PICTURES=off set the conversation list.
+        if checking && std::env::var("RIVET_MAIL_LIST").is_ok_and(|v| v == "compact") {
+            s.compact = true;
+        }
+        if checking && std::env::var("RIVET_MAIL_PICTURES").is_ok_and(|v| v == "off") {
+            s.sender_pictures = false;
+        }
         let (tx, rx) = channel();
         let worker = Worker::new(tx, cc.egui_ctx.clone());
         let scene = if checking { std::env::var("RIVET_MAIL_SCENE").unwrap_or_default() } else { String::new() };
@@ -316,8 +354,8 @@ impl MailApp {
             remove_ask: None,
             prefs: None,
             read_due: None,
-            note: None,
-            problem: None,
+            notices: Vec::new(),
+            clock: 0.0,
             pictures: HashMap::new(),
             worker,
             rx,
@@ -343,6 +381,9 @@ impl MailApp {
             }
         } else {
             app.scene(&scene);
+            if let Ok(which) = std::env::var("RIVET_MAIL_STATUS") {
+                app.sample_status(&which);
+            }
         }
         // Checks: RIVET_MAIL_PREFS=accounts|reading|writing|notifications|look|toolbar|about opens
         // Preferences on that page.
@@ -422,6 +463,8 @@ impl MailApp {
             return;
         }
         self.syncing[i] = true;
+        let who = self.accounts[i].email.clone();
+        self.say(&who, Level::Working, "Checking for mail…", "", Fix::None);
         self.worker.sync(self.accounts[i].clone(), self.s.first_sync, self.s.notify && !self.s.quiet.contains(&self.accounts[i].id));
     }
 
@@ -513,6 +556,8 @@ impl MailApp {
                     people.push(name);
                 }
             }
+            let sent = |p: &(usize, usize)| cache.folders[p.0].folder.role == Role::Sent;
+            let sender = items.iter().rev().find(|p| !sent(p)).map(msg).unwrap_or(first).from.first().cloned().unwrap_or_default();
             if people.len() == 1 && people[0] != "Me" {
                 people[0] = last.from.first().filter(|_| cache.folders[items.last().map(|p| p.0).unwrap_or(0)].folder.role != Role::Sent).or(first.from.first()).map(|a| a.shown().to_string()).unwrap_or_default();
             }
@@ -524,6 +569,7 @@ impl MailApp {
                 attachments: items.iter().any(|p| msg(p).attachments),
                 subject: thread::base_subject(&first.subject).to_string(),
                 people: people.join(", "),
+                sender,
                 preview: last.preview.clone(),
                 items,
             });
@@ -646,7 +692,8 @@ impl MailApp {
         self.changed();
         self.refresh_convs();
         let next = self.convs.get(pos).or(self.convs.last()).map(|c| c.key);
-        self.note = Some(word.to_string());
+        let who = self.accounts.get(self.acct).map(|a| a.email.clone()).unwrap_or_default();
+        self.say(&who, Level::Done, word, "", Fix::None);
         self.select(next);
         self.push(self.acct);
     }
@@ -691,7 +738,7 @@ impl MailApp {
     fn take_replies(&mut self, ctx: &egui::Context) {
         while let Ok(r) = self.rx.try_recv() {
             match r {
-                Reply::Note(n) => self.note = Some(n),
+                Reply::Note { who, text } => self.say(&who, Level::Working, text, "", Fix::None),
                 Reply::Reloaded { id, cache } => {
                     if let Some(i) = self.accounts.iter().position(|a| a.id == id) {
                         self.caches[i] = cache;
@@ -715,9 +762,14 @@ impl MailApp {
                         self.caches[i] = cache;
                         self.syncing[i] = false;
                         self.synced_at[i] = ctx.input(|inp| inp.time);
-                        self.note = if report.problems.is_empty() { None } else { Some(report.problems.join("; ")) };
-                        if report.sent > 0 {
-                            self.note = Some(format!("Sent {} from the Outbox", report.sent));
+                        let who = self.accounts[i].email.clone();
+                        if !report.problems.is_empty() {
+                            self.partly_synced(i, &report.problems);
+                        } else if report.sent > 0 {
+                            let text = if report.sent == 1 { "Sent the message waiting in the Outbox.".to_string() } else { format!("Sent the {} messages waiting in the Outbox.", report.sent) };
+                            self.say(&who, Level::Done, text, "", Fix::None);
+                        } else {
+                            self.notices.retain(|n| n.who != who || n.level == Level::Done);
                         }
                         if self.caches[i].find(&self.folder).is_none() && i == self.acct {
                             self.folder = "INBOX".into();
@@ -736,9 +788,11 @@ impl MailApp {
                             // brought down and look again in half a minute.
                             self.synced_at[i] = ctx.input(|inp| inp.time) - self.s.check_minutes as f64 * 60.0 + 30.0;
                             self.worker.reload(id);
+                            let who = self.accounts[i].email.clone();
+                            self.done_working(&who);
                         } else {
                             self.synced_at[i] = ctx.input(|inp| inp.time);
-                            self.note = Some(format!("{}: {problem}", self.accounts[i].email));
+                            self.sync_problem(i, &problem);
                         }
                     }
                 }
@@ -746,9 +800,12 @@ impl MailApp {
                     if let Some(i) = self.accounts.iter().position(|a| a.id == id) {
                         self.syncing[i] = false;
                         match result {
-                            Ok(p) if !p.is_empty() => self.note = Some(p.join("; ")),
+                            Ok(p) if !p.is_empty() => {
+                                let who = self.accounts[i].email.clone();
+                                self.say(&who, Level::Problem, "The server turned down some changes, so they were left out.", p.join("; "), Fix::None);
+                            }
                             Ok(_) => {}
-                            Err(e) => self.note = Some(format!("Offline: changes go to the server later ({e})")),
+                            Err(e) => self.account_problem(i, &e, "Mail couldn't reach the server. Your changes go up at the next check.".into()),
                         }
                         if std::mem::take(&mut self.again[i]) {
                             self.sync(i);
@@ -776,19 +833,21 @@ impl MailApp {
                 }
                 Reply::Sent { id, result } => {
                     let i = self.accounts.iter().position(|a| a.id == id);
+                    let who = i.map(|i| self.accounts[i].email.clone()).unwrap_or_default();
                     match result {
                         Ok(()) => {
                             self.composer = None;
-                            self.note = Some("Sent".into());
+                            self.say(&who, Level::Done, "Message sent.", "", Fix::None);
                             if let Some(i) = i {
                                 self.sync(i);
                             }
                         }
                         Err(e) if e.contains("Outbox") => {
                             self.composer = None;
-                            self.note = Some(e);
+                            self.say(&who, Level::Done, e, "", Fix::None);
                         }
                         Err(e) => {
+                            self.done_working(&who);
                             if let Some(c) = self.composer.as_mut() {
                                 c.sending = false;
                                 c.problem = Some(e);
@@ -812,7 +871,7 @@ impl MailApp {
                     Ok(a) if self.setup.as_ref().is_some_and(|st| st.again.is_some()) => {
                         self.setup = None;
                         self.reload_accounts();
-                        self.note = Some(format!("Signed in to {} again.", a.email));
+                        self.say(&a.email, Level::Done, "Signed in again.", "", Fix::None);
                     }
                     Ok(a) => {
                         self.setup = None;
@@ -820,11 +879,13 @@ impl MailApp {
                         if let Some(i) = self.accounts.iter().position(|x| x.id == a.id) {
                             self.acct = i;
                             self.folder = "INBOX".into();
-                            self.note = Some(format!("Added {}: bringing your mail down…", a.email));
                             self.sync(i);
                         }
                     }
                     Err(e) => {
+                        if let Some(email) = self.setup.as_ref().map(|st| st.email.trim().to_string()) {
+                            self.done_working(&email);
+                        }
                         if let Some(st) = self.setup.as_mut() {
                             st.busy = false;
                             st.cancel = None;
@@ -959,6 +1020,7 @@ impl eframe::App for MailApp {
         if let Some((want, paths)) = self.chooser.show(&ctx) {
             self.chosen(want, paths);
         }
+        self.clock = ctx.input(|i| i.time);
         self.take_replies(&ctx);
         self.tend(&ctx);
         self.refresh_convs();
@@ -967,6 +1029,7 @@ impl eframe::App for MailApp {
         let accent = v.selection.bg_fill;
         let side_fill = mix(v.window_fill, v.panel_fill, 0.6);
         egui::Panel::top("mail-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
+        egui::Panel::bottom("mail-status").show_separator_line(true).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 3, bottom: 4 })).show(ui, |ui| self.status_bar(ui));
         if !self.accounts.is_empty() {
             egui::Panel::left("mail-folders")
                 .show_separator_line(false)
@@ -975,21 +1038,9 @@ impl eframe::App for MailApp {
                 .size_range(170.0..=360.0)
                 .frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 10, bottom: 10 }))
                 .show(ui, |ui| self.sidebar(ui, accent));
-            egui::Panel::left("mail-list").show_separator_line(true).resizable(true).default_size(self.s.list_width).size_range(260.0..=620.0).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 6, right: 6, top: 4, bottom: 6 })).show(ui, |ui| self.list(ui, accent));
+            egui::Panel::left("mail-list").show_separator_line(true).resizable(true).default_size(self.s.list_width).size_range(260.0..=620.0).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 0, right: 6, top: 4, bottom: 6 })).show(ui, |ui| self.list(ui, accent));
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 18, right: 18, top: 12, bottom: 12 })).show(ui, |ui| {
-            if let Some(p) = self.problem.clone() {
-                let r = egui::Frame::NONE.fill(rivet_look::theme::status(ui.ctx()).warning.gamma_multiply(0.18)).corner_radius(r_sm()).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(p);
-                        ui.button("Dismiss").clicked()
-                    })
-                    .inner
-                });
-                if r.inner {
-                    self.problem = None;
-                }
-            }
             if self.accounts.is_empty() {
                 self.no_accounts(ui, accent);
             } else if self.composer.is_some() {
@@ -1039,10 +1090,11 @@ impl MailApp {
             Want::Save(m, a) => {
                 let (Some(p), Some(open)) = (paths.first(), self.open.as_ref()) else { return };
                 if let Some(att) = open.messages.get(m).and_then(|o| o.msg.attachments.get(a)) {
-                    self.note = Some(match std::fs::write(p, &att.data) {
-                        Ok(()) => format!("Saved {}", p.display()),
-                        Err(e) => format!("Couldn't save {}: {e}", p.display()),
-                    });
+                    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    match std::fs::write(p, &att.data) {
+                        Ok(()) => self.say("", Level::Done, format!("Saved {name}."), "", Fix::None),
+                        Err(e) => self.say("", Level::Problem, format!("Couldn't save {name}. Choose another folder and try again."), e.to_string(), Fix::None),
+                    }
                 }
             }
         }
@@ -1054,9 +1106,8 @@ impl MailApp {
     }
 
     /// Draws the toolbar from the arranged layout: the buttons before the search field on the
-    /// left, the ones after it on the right, and what Mail is doing in the space between.
+    /// left and the ones after it on the right.
     fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
         let layout = self.s.toolbar.clone();
         let split = layout.iter().position(|t| *t == Tool::Search).unwrap_or(layout.len());
         let (left, right) = (&layout[..split], &layout[(split + 1).min(layout.len())..]);
@@ -1086,16 +1137,6 @@ impl MailApp {
                 // Right to left: drawn in reverse so the saved order reads left to right.
                 for t in right.iter().rev() {
                     self.tool_item(ui, *t, &mut gap);
-                }
-                let status = self.note.clone().or_else(|| self.syncing.iter().any(|s| *s).then(|| "Checking for mail…".to_string()));
-                if let Some(t) = status {
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.add_space(8.0);
-                        let short: String = t.chars().take(90).collect();
-                        if ui.add(egui::Label::new(egui::RichText::new(&short).size(12.5).color(v.weak_text_color())).sense(Sense::click()).truncate()).on_hover_text(t.as_str()).clicked() {
-                            self.note = None;
-                        }
-                    });
                 }
             });
         });
@@ -1296,7 +1337,7 @@ impl MailApp {
         };
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ui.add_space(6.0);
+            ui.add_space(12.0);
             if rivet_look::style::retro(ui.ctx()) {
                 rivet_look::ink::tag_heading(ui, &title, 15.0, rivet_look::style::drawn(ui.ctx()).bold(0), 0);
             } else {
@@ -1324,13 +1365,17 @@ impl MailApp {
         let selected = self.selected;
         let mut clicked = None;
         let compact = self.s.compact;
+        let pictures = self.s.sender_pictures;
         let row_h = if compact { 54.0 } else { 74.0 };
         let n = self.convs.len();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, row_h, n, |ui, range| {
             for k in range {
                 let c = &self.convs[k];
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h - 2.0), Sense::click());
-                let p = ui.painter_at(r.expand(4.0));
+                // The row reaches the list's left edge, where the unread bar goes; what's drawn
+                // in it keeps a margin from that edge.
+                let (full, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h - 2.0), Sense::click());
+                let r = full.with_min_x(full.left() + 6.0);
+                let p = ui.painter_at(full.expand(4.0));
                 let sel = selected == Some(c.key);
                 let ink = if sel {
                     rivet_look::theme::paint_selected(&p, r, corner(retro, r_md()), &v, v.panel_fill, false)
@@ -1340,12 +1385,17 @@ impl MailApp {
                     }
                     v.text_color()
                 };
-                // Unread: a thin accent border, a little heavier on the selected row so it shows over the selection's own edge.
+                // Unread: a 2 px accent bar against the list's left edge, the row's full height.
                 if c.unread > 0 {
-                    p.rect_stroke(r, corner(retro, r_md()), egui::Stroke::new(if sel { 2.0 } else { 1.5 }, accent), egui::StrokeKind::Inside);
+                    p.rect_filled(Rect::from_min_max(full.left_top(), egui::pos2(full.left() + 2.0, full.bottom())), 0.0, accent);
                 }
                 let weak = if sel { ink.gamma_multiply(0.75) } else { v.weak_text_color() };
-                let left = r.left() + 12.0;
+                let mut left = r.left() + 12.0;
+                if pictures {
+                    let radius = if compact { 15.0 } else { 17.0 };
+                    avatar(&p, egui::pos2(r.left() + 10.0 + radius, r.top() + 27.0), radius, &c.sender, retro, &v);
+                    left += 2.0 * radius + 8.0;
+                }
                 let date = when(c.latest);
                 let dg = p.layout_no_wrap(date.clone(), ui_font(12.0), weak);
                 p.galley(egui::pos2(r.right() - 8.0 - dg.size().x, r.top() + 9.0), dg.clone(), weak);
@@ -1429,13 +1479,7 @@ impl MailApp {
                     let from = m.msg.from.first().cloned().unwrap_or_default();
                     let head = ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
-                        let col = person_color(&from.email);
-                        ui.painter().circle_filled(r.center(), 17.0, col);
-                        if retro {
-                            ui.painter().circle_stroke(r.center(), 16.25, egui::Stroke::new(1.5, retro_line(&v)));
-                        }
-                        let initial = from.shown().chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-                        ui.painter().text(r.center(), Align2::CENTER_CENTER, initial, ui_font(15.0), rivet_look::theme::StatusColors::on(col));
+                        avatar(ui.painter(), r.center(), 17.0, &from, retro, &v);
                         ui.vertical(|ui| {
                             ui.horizontal(|ui| {
                                 ui.label(egui::RichText::new(from.shown()).strong().color(v.strong_text_color()));
@@ -1539,7 +1583,8 @@ impl MailApp {
             let path = dir.join(a.name.replace('/', "-"));
             let done = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, &a.data)).map_err(|e| e.to_string()).and_then(|()| rivet_xdg::launch::open_url(&format!("file://{}", path.display())));
             if let Err(e) = done {
-                self.note = Some(format!("Couldn't open {}: {e}", a.name));
+                let text = format!("Couldn't open {}. Save it and open it from Files instead.", a.name);
+                self.say("", Level::Problem, text, e, Fix::None);
             }
         }
     }
@@ -1899,7 +1944,7 @@ impl MailApp {
             self.remove_ask = None;
             if !self.checking {
                 if let Err(e) = account::remove(&a.id) {
-                    self.problem = Some(e);
+                    self.say("", Level::Problem, format!("Couldn't remove {}.", a.email), e, Fix::None);
                 }
                 self.select(None);
                 self.reload_accounts();
@@ -2031,6 +2076,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn initials_of_names_and_addresses() {
+        assert_eq!(initials("Ada Lovelace"), "AL");
+        assert_eq!(initials("Grace Brewster Hopper"), "GH");
+        assert_eq!(initials("rivet@example.com"), "R");
+        assert_eq!(initials("Harbor"), "H");
+        assert_eq!(initials(""), "");
+    }
+
+    #[test]
     fn mailto_links_become_drafts() {
         let d = mailto_draft("mailto:sam@example.org,kim@example.org?subject=Lunch%20plans&body=Noon%3F&cc=lee@example.org", Addr::new("Rivet", "rivet@example.com"));
         assert_eq!(d.to, "sam@example.org,kim@example.org");
@@ -2078,8 +2132,8 @@ mod tests {
             remove_ask: None,
             prefs: None,
             read_due: None,
-            note: None,
-            problem: None,
+            notices: Vec::new(),
+            clock: 0.0,
             pictures: HashMap::new(),
             worker: Worker::new(tx, ctx),
             rx,
