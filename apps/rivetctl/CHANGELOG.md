@@ -15,6 +15,8 @@
   can update itself while it's running.
 - rivetctl's nightly edge builds keep going out while it's held back from release, so people on
   the Edge channel can install it from Rivet Welcome or rivetctl.
+- On the Edge channel, `rivetctl list` and `install` also offer Rivet Long Shot, Rivet Reader and
+  Rivet Cinema, whose nightly edge builds go out while they're held back from release.
 - **Softcore, the compositor**, is in the list under Desktop. `rivetctl install softcore`
   installs or updates it and puts it on the login screen, saying why before sudo asks for your
   password. When the password isn't given, it says Softcore won't show at login yet and that
