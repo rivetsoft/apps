@@ -333,6 +333,7 @@ mod tests {
             exec: "\"/home/me/My Apps/rivet\" %U".into(),
             icon: String::new(),
             mimes: vec![],
+            categories: vec![],
             terminal: false,
         };
         assert_eq!(crate::launch::exec_args(&app, &[std::path::PathBuf::from("/tmp")]), vec!["/home/me/My Apps/rivet".to_string(), "/tmp".to_string()]);
