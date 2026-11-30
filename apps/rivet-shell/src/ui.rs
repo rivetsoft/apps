@@ -220,6 +220,8 @@ pub struct Extra {
     /// The clipboard history, newest first (None: off, or the compositor doesn't share the
     /// clipboard).
     pub clip: Option<Vec<crate::clip::Clip>>,
+    /// A program that marks pictures up is installed, so copied pictures have Edit Image.
+    pub can_edit: bool,
 }
 
 /// Files being dragged over the dock: where the pointer is on it, and the files' types once
@@ -380,6 +382,8 @@ pub enum Act {
     MediaSeek(u32),
     /// Put a copy back on the clipboard, pin it, remove it…
     Clip(crate::clip::Job),
+    /// Open a copied picture in the program that marks pictures up.
+    ClipEdit(u64),
 }
 
 /// What's asked of a sub panel.

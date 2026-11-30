@@ -216,7 +216,7 @@ pub fn apps_for<'a>(apps: &'a [DesktopApp], mime: &str) -> Vec<&'a DesktopApp> {
     v
 }
 
-fn split_exec(exec: &str) -> Vec<String> {
+pub(crate) fn split_exec(exec: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut in_q = false;
@@ -294,7 +294,7 @@ pub fn exec_args(app: &DesktopApp, files: &[PathBuf]) -> Vec<String> {
 
 /// Variables the apps launched from here get on top of this program's own: a desktop shell
 /// sets them for the session it runs (Rivet Shell names Qt's platform theme).
-static ENV: std::sync::RwLock<Vec<(String, String)>> = std::sync::RwLock::new(Vec::new());
+pub(crate) static ENV: std::sync::RwLock<Vec<(String, String)>> = std::sync::RwLock::new(Vec::new());
 
 /// Give apps launched from now on this variable, or stop giving it (None).
 pub fn set_env(key: &str, value: Option<&str>) {
