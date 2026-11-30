@@ -39,6 +39,10 @@ Rivet Shell runs alongside whatever apps you already use; nothing needs anything
 Each one is released separately, with its own version and changelog. Put them together, though,
 and they behave like one system.
 
+The apps have zero telemetry: nothing about you or how you use them is collected or sent, and
+crash reports stay on your computer unless you choose to share one, and the
+[privacy page](https://rivetsoft.github.io/docs/privacy/) lists what does go online.
+
 ## How they fit together
 
 - **One look.** Every app takes your desktop's colors, fonts and icon theme, light or dark, and
