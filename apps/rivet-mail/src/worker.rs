@@ -27,8 +27,11 @@ pub struct Opened {
 }
 
 pub enum Reply {
-    /// What's being done, for the status line.
-    Note(String),
+    /// What's being done for an account (its address), for the status bar.
+    Note {
+        who: String,
+        text: String,
+    },
     Synced {
         id: String,
         cache: Cache,
@@ -62,7 +65,10 @@ pub enum Reply {
         hits: Vec<(usize, u32)>,
     },
     /// An account's mail as kept here, read again after another program synced it.
-    Reloaded { id: String, cache: Cache },
+    Reloaded {
+        id: String,
+        cache: Cache,
+    },
     /// An account's mail as kept here, read at the start.
     Loaded {
         id: String,
@@ -100,7 +106,7 @@ impl Worker {
     pub fn sync(&self, acct: Account, first: usize, notify: bool) {
         self.spawn(move |say| {
             let mut cache = Cache::open(&acct.id);
-            match sync::sync(&acct, &mut cache, first, &|n| say(Reply::Note(n))) {
+            match sync::sync(&acct, &mut cache, first, &|text| say(Reply::Note { who: acct.email.clone(), text })) {
                 Ok(report) => {
                     if notify && !report.new_mail.is_empty() {
                         announce(&acct, &report.new_mail);
@@ -122,7 +128,7 @@ impl Worker {
 
     pub fn send(&self, acct: Account, cache: Cache, to: Vec<String>, bytes: Vec<u8>) {
         self.spawn(move |say| {
-            say(Reply::Note("Sending…".into()));
+            say(Reply::Note { who: acct.email.clone(), text: "Sending…".into() });
             let result = sync::send(&acct, &cache, &to, &bytes);
             say(Reply::Sent { id: acct.id.clone(), result });
         });
@@ -138,7 +144,7 @@ impl Worker {
     /// Check a password account can sign in to its server, then add it.
     pub fn add_with_password(&self, acct: Account, password: String) {
         self.spawn(move |say| {
-            say(Reply::Note(format!("Signing in to {}…", acct.imap.host)));
+            say(Reply::Note { who: acct.email.clone(), text: format!("Signing in to {}…", acct.imap.host) });
             let cred = Credential::Password { user: acct.user().to_string(), pass: password.clone() };
             let result = Imap::connect(&acct.imap, &cred).and_then(|imap| {
                 imap.logout();

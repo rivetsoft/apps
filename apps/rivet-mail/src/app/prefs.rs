@@ -7,7 +7,8 @@ use rivet_look::theme::{ACCENTS, Mode, paint_tex, r_lg, r_md, r_sm, r_xs, select
 use rivet_look::{fonts, palette, windows};
 use rivet_mailbox::account::{self, Account, Auth, Security};
 
-use super::{MailApp, Setup, Step};
+use super::status::{Fix, Level};
+use super::{MailApp, Setup};
 use crate::settings::{MarkRead, Tool};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -59,7 +60,7 @@ impl Page {
 pub struct Prefs {
     page: Page,
     win: windows::WinState,
-    acct: usize,
+    pub(super) acct: usize,
     password: String,
     about_icon: Option<egui::TextureHandle>,
 }
@@ -434,6 +435,9 @@ impl MailApp {
                                         });
                                         ui.add_space(4.0);
                                         hint(ui, "Compact leaves out the line of each conversation's newest message.");
+                                        ui.add_space(6.0);
+                                        ui.checkbox(&mut self.s.sender_pictures, "Show sender pictures");
+                                        hint(ui, "Each conversation shows its sender's initials in a circle, colored as beside their messages.");
                                     });
                                 }
                                 Page::Toolbar => {
@@ -493,30 +497,25 @@ impl MailApp {
                         *x = a;
                     }
                 }
-                Err(e) => self.problem = Some(format!("Couldn't save the account: {e}")),
+                Err(e) => {
+                    let who = a.email.clone();
+                    self.say(&who, Level::Problem, "Couldn't save the account's changes. Try again.", e, Fix::None);
+                }
             }
         }
         match act {
             Some(AccountAct::Add) => self.setup = Some(Setup::new()),
             Some(AccountAct::Remove(i)) => self.remove_ask = Some(i),
-            Some(AccountAct::SignInAgain(i)) => {
-                if let Some(a) = self.accounts.get(i).cloned()
-                    && let Some(p) = a.provider()
-                {
-                    let mut st = Setup::new();
-                    st.step = Step::SignIn(p);
-                    st.name = a.name.clone();
-                    st.email = a.email.clone();
-                    st.again = Some(a);
-                    self.setup = Some(st);
-                }
-            }
+            Some(AccountAct::SignInAgain(i)) => self.sign_in_again(i),
             Some(AccountAct::SavePassword(i)) => {
-                if let Some(a) = self.accounts.get(i) {
-                    self.note = Some(match account::set_password(&a.id, &a.email, &pr.password) {
-                        Ok(()) => format!("Saved the password for {}.", a.email),
-                        Err(e) => format!("Couldn't save the password: {e}"),
-                    });
+                if let Some(a) = self.accounts.get(i).cloned() {
+                    match account::set_password(&a.id, &a.email, &pr.password) {
+                        Ok(()) => {
+                            self.say(&a.email, Level::Done, "Saved the password.", "", Fix::None);
+                            self.sync(i);
+                        }
+                        Err(e) => self.say(&a.email, Level::Problem, "Couldn't save the password, so Mail still uses the old one.", e, Fix::None),
+                    }
                     pr.password.clear();
                 }
             }
