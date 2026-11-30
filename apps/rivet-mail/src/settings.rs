@@ -30,11 +30,69 @@ pub struct Settings {
     pub list_width: f32,
     /// The toolbar's buttons, in order.
     pub toolbar: Vec<Tool>,
+    /// Show pictures from the internet without asking.
+    pub pictures: bool,
+    /// When an opened conversation is marked as read.
+    pub mark_read: MarkRead,
+    /// Messages of one conversation are shown together.
+    pub conversations: bool,
+    /// The conversation list without the preview line.
+    pub compact: bool,
+    /// The account new messages are written from (its id); empty for the open one.
+    pub from: String,
+    /// Replies quote the message replied to.
+    pub quote: bool,
+    /// Replies and forwards get the signature too.
+    pub sign_replies: bool,
+    /// Accounts whose new mail shows no notification (their ids).
+    pub quiet: Vec<String>,
+}
+
+/// When an opened conversation is marked as read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkRead {
+    Now,
+    Later,
+    Never,
+}
+
+impl MarkRead {
+    /// How long a conversation stays open before `Later` marks it as read.
+    pub const DELAY: f64 = 3.0;
+
+    fn key(self) -> &'static str {
+        match self {
+            MarkRead::Now => "now",
+            MarkRead::Later => "later",
+            MarkRead::Never => "never",
+        }
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Mode::Dark, accent: [0x3f, 0x8f, 0xe0], follow_desktop_colors: true, text_size: 0.0, style: None, notify: true, check_minutes: 10, first_sync: 500, last: String::new(), sidebar_width: 220.0, list_width: 360.0, toolbar: Tool::default_layout() }
+        Settings {
+            theme: Mode::Dark,
+            accent: [0x3f, 0x8f, 0xe0],
+            follow_desktop_colors: true,
+            text_size: 0.0,
+            style: None,
+            notify: true,
+            check_minutes: 10,
+            first_sync: 500,
+            last: String::new(),
+            sidebar_width: 220.0,
+            list_width: 360.0,
+            toolbar: Tool::default_layout(),
+            pictures: false,
+            mark_read: MarkRead::Now,
+            conversations: true,
+            compact: false,
+            from: String::new(),
+            quote: true,
+            sign_replies: false,
+            quiet: Vec::new(),
+        }
     }
 }
 
@@ -62,7 +120,13 @@ impl Settings {
             let Some((k, v)) = line.split_once('=') else { continue };
             let (k, v) = (k.trim(), v.trim());
             match k {
-                "theme" => s.theme = if v == "light" { Mode::Light } else { Mode::Dark },
+                "theme" => {
+                    s.theme = match v {
+                        "light" => Mode::Light,
+                        "system" => Mode::System,
+                        _ => Mode::Dark,
+                    }
+                }
                 "accent" => s.accent = color(v).unwrap_or(s.accent),
                 "follow_desktop_colors" => s.follow_desktop_colors = v == "true",
                 "text_size" => s.text_size = v.parse().unwrap_or(0.0),
@@ -74,6 +138,14 @@ impl Settings {
                 "sidebar_width" => s.sidebar_width = v.parse().unwrap_or(220.0),
                 "list_width" => s.list_width = v.parse().unwrap_or(360.0),
                 "toolbar" => s.toolbar = Tool::parse(v),
+                "remote_pictures" => s.pictures = v == "always",
+                "mark_read" => s.mark_read = [MarkRead::Now, MarkRead::Later, MarkRead::Never].into_iter().find(|m| m.key() == v).unwrap_or(MarkRead::Now),
+                "conversations" => s.conversations = v != "false",
+                "list" => s.compact = v == "compact",
+                "from" => s.from = v.to_string(),
+                "quote" => s.quote = v != "false",
+                "sign_replies" => s.sign_replies = v == "true",
+                "quiet" => s.quiet = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
                 _ => {}
             }
         }
@@ -83,8 +155,12 @@ impl Settings {
     pub fn text(&self) -> String {
         let [r, g, b] = self.accent;
         format!(
-            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nstyle={}\nnotify={}\ncheck_minutes={}\nfirst_sync={}\nlast={}\nsidebar_width={}\nlist_width={}\ntoolbar={}\n",
-            if self.theme == Mode::Light { "light" } else { "dark" },
+            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nstyle={}\nnotify={}\ncheck_minutes={}\nfirst_sync={}\nlast={}\nsidebar_width={}\nlist_width={}\ntoolbar={}\nremote_pictures={}\nmark_read={}\nconversations={}\nlist={}\nfrom={}\nquote={}\nsign_replies={}\nquiet={}\n",
+            match self.theme {
+                Mode::Light => "light",
+                Mode::System => "system",
+                Mode::Dark => "dark",
+            },
             self.follow_desktop_colors,
             self.text_size,
             rivet_look::style::override_name(self.style),
@@ -94,7 +170,15 @@ impl Settings {
             self.last,
             self.sidebar_width,
             self.list_width,
-            Tool::text(&self.toolbar)
+            Tool::text(&self.toolbar),
+            if self.pictures { "always" } else { "ask" },
+            self.mark_read.key(),
+            self.conversations,
+            if self.compact { "compact" } else { "comfortable" },
+            self.from,
+            self.quote,
+            self.sign_replies,
+            self.quiet.join(",")
         )
     }
 
@@ -244,6 +328,14 @@ mod tests {
             sidebar_width: 200.0,
             list_width: 300.0,
             toolbar: vec![Tool::Menu, Tool::Search, Tool::Delete, Tool::Gap, Tool::Gap, Tool::Write],
+            pictures: true,
+            mark_read: MarkRead::Later,
+            conversations: false,
+            compact: true,
+            from: "work".into(),
+            quote: false,
+            sign_replies: true,
+            quiet: vec!["rivet".into(), "work".into()],
         };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("unknown=1\ncheck_minutes=nonsense\n"), Settings::default());
