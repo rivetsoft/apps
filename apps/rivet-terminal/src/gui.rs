@@ -1152,7 +1152,9 @@ impl TermApp {
         let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
         let colors = self.term_colors(&v);
-        let style = rivet_term::Style { font: self.font(), colors, cursor: self.s.cursor, padding: self.s.padding, bold_is_bright: self.s.bold_is_bright, visual_bell: self.s.visual_bell, radius: r_lg() as f32 };
+        // Retro is hard-edged: panes take the 4 px corner, as buttons do.
+        let card = if rivet_look::style::retro(&ctx) { r_button() } else { r_lg() };
+        let style = rivet_term::Style { font: self.font(), colors, cursor: self.s.cursor, padding: self.s.padding, bold_is_bright: self.s.bold_is_bright, visual_bell: self.s.visual_bell, radius: card as f32 };
         let area = ui.max_rect();
         let Some(t) = self.w.tabs.get(self.w.active) else { return };
         let rects = t.layout.rects(area, t.panes.len(), t.focus, 8.0);
@@ -1182,7 +1184,7 @@ impl TermApp {
                 ctx.memory_mut(|m| m.request_focus(id));
             }
             if retro {
-                ui.painter().rect_filled(r.translate(Vec2::splat(4.0)), r_lg(), retro_ink(&v));
+                ui.painter().rect_filled(r.translate(Vec2::splat(4.0)), card, retro_ink(&v));
             }
             let out = view::show(ui, id, r, &mut p.session, &style);
             if out.clicked {
@@ -1202,7 +1204,7 @@ impl TermApp {
             // With several panes, the focused one has a quiet accent edge; the others are dimmed.
             if retro {
                 let edge = if many && i == focus { accent } else { retro_line(&v) };
-                ui.painter().rect_stroke(r, r_lg(), Stroke::new(1.5, edge), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(r, card, Stroke::new(1.5, edge), egui::StrokeKind::Inside);
             } else if many {
                 if i == focus {
                     ui.painter().rect_stroke(r, r_lg(), Stroke::new(1.5, accent.gamma_multiply(0.75)), egui::StrokeKind::Inside);
@@ -1272,7 +1274,7 @@ impl TermApp {
                 if !retro {
                     ui.painter().rect_filled(j.1, r_lg(), accent.gamma_multiply(0.12));
                 }
-                ui.painter().rect_stroke(j.1, r_lg(), Stroke::new(2.0, accent), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(j.1, if retro { r_button() } else { r_lg() }, Stroke::new(2.0, accent), egui::StrokeKind::Inside);
             }
             let label = self.w.tabs.get(self.w.active).and_then(|t| t.panes.get(i)).map(|p| self.pane_label(p)).unwrap_or_else(|| "Terminal".into());
             let card = Rect::from_center_size(pos + Vec2::new(0.0, 34.0), Vec2::new(180.0, 52.0));
