@@ -13,7 +13,7 @@
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_git::{Change, HunkKind};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{paint_tex, r_md, r_sm, selected_tile, status};
+use rivet_look::theme::{paint_tex, r_button, r_md, retro_line, selected_tile, status};
 use rivet_look::{fonts, palette};
 
 use super::*;
@@ -121,7 +121,7 @@ pub(crate) fn glyph_button(ui: &mut egui::Ui, g: Glyph, tip: &str, on: bool) -> 
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), if on { Sense::click() } else { Sense::hover() });
     let v = ui.visuals().clone();
     if resp.hovered() && on {
-        ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+        ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
     }
     let col = if !on { v.weak_text_color().gamma_multiply(0.5) } else if resp.hovered() { v.text_color() } else { v.weak_text_color() };
     glyph(ui.painter(), r.shrink(5.0), g, col);
@@ -189,7 +189,7 @@ impl EditApp {
             ui.label(small("This folder isn't a Git repository yet."));
             ui.add_space(8.0);
             let busy = self.git.running.is_some();
-            let b = egui::Button::new(egui::RichText::new("Initialize Repository").color(v.selection.stroke.color)).fill(v.selection.bg_fill).corner_radius(r_sm()).min_size(Vec2::new(ui.available_width(), 28.0));
+            let b = egui::Button::new(egui::RichText::new("Initialize Repository").color(v.selection.stroke.color)).fill(v.selection.bg_fill).corner_radius(r_button()).min_size(Vec2::new(ui.available_width(), 28.0));
             if ui.add_enabled(!busy && self.root.is_some(), b).on_hover_text("Runs git init in this folder").clicked()
                 && let Some(r) = self.root.clone()
             {
@@ -221,7 +221,7 @@ impl EditApp {
             let (r, resp) = ui.allocate_exact_size(Vec2::new((ui.available_width() - 52.0).max(60.0), 24.0), Sense::click());
             let resp = resp.role(Role::Button, format!("Git branch {label}")).described(tip.as_str());
             if resp.hovered() {
-                ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
             }
             glyph(ui.painter(), Rect::from_center_size(Pos2::new(r.left() + 12.0, r.center().y), Vec2::splat(13.0)), Glyph::Branch, v.text_color());
             let mut job = egui::text::LayoutJob::default();
@@ -294,8 +294,8 @@ impl EditApp {
         let hint = if self.git.amend { "Message (leave empty to keep the last one)".to_string() } else { format!("Message (Ctrl+Enter to commit on {})", st.branch.label()) };
         egui::Frame::NONE
             .fill(palette::mix(v.extreme_bg_color, v.text_color(), 0.05))
-            .stroke(if focused { Stroke::new(1.3, v.selection.bg_fill) } else { Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color) })
-            .corner_radius(r_sm())
+            .stroke(if focused { Stroke::new(1.3, v.selection.bg_fill) } else if rivet_look::style::retro(&ctx) { Stroke::new(1.5, retro_line(&v)) } else { Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color) })
+            .corner_radius(r_button())
             .inner_margin(egui::Margin::symmetric(8, 6))
             .show(ui, |ui| {
                 ui.add(egui::TextEdit::multiline(&mut self.git.message).id(mid).frame(egui::Frame::NONE).margin(egui::Margin::ZERO).font(fonts::ui_font(13.0)).hint_text(hint.clone()).desired_rows(2).desired_width(f32::INFINITY)).accessible_name(hint);
@@ -322,7 +322,7 @@ impl EditApp {
             "Commits what's staged (Ctrl+Enter in the message)"
         };
         let fg = if can { v.selection.stroke.color } else { weak };
-        let b = egui::Button::new(egui::RichText::new(label).color(fg).strong()).fill(if can { v.selection.bg_fill } else { palette::mix(v.panel_fill, v.text_color(), 0.06) }).corner_radius(r_sm()).min_size(Vec2::new(ui.available_width(), 28.0));
+        let b = egui::Button::new(egui::RichText::new(label).color(fg).strong()).fill(if can { v.selection.bg_fill } else { palette::mix(v.panel_fill, v.text_color(), 0.06) }).corner_radius(r_button()).min_size(Vec2::new(ui.available_width(), 28.0));
         if ui.add_enabled(can, b).on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
             ask = Some(Ask::Commit);
         }
@@ -354,6 +354,7 @@ impl EditApp {
         if counts.iter().all(|n| *n == 0) {
             ui.label(small("No changes."));
         }
+        let retro = rivet_look::style::retro(&ctx);
         egui::ScrollArea::vertical().id_salt("git-files").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for list in [List::Conflicts, List::Staged, List::Changes] {
@@ -369,11 +370,22 @@ impl EditApp {
                 let c = Pos2::new(rect.left() + 8.0, rect.center().y);
                 let pts = if !folded { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
                 ui.painter().add(egui::Shape::convex_polygon(pts, weak, Stroke::NONE));
-                ui.painter().text(Pos2::new(rect.left() + 20.0, rect.center().y), Align2::LEFT_CENTER, list.title(), fonts::ui_font(11.0), weak);
+                if !retro {
+                    ui.painter().text(Pos2::new(rect.left() + 20.0, rect.center().y), Align2::LEFT_CENTER, list.title(), fonts::ui_font(11.0), weak);
+                }
                 // The count, in a little pill.
                 let g = ui.painter().layout_no_wrap(n.to_string(), fonts::ui_font(10.5), v.text_color());
                 let pill = Rect::from_center_size(Pos2::new(rect.right() - 6.0 - (g.size().x + 10.0) / 2.0, rect.center().y), Vec2::new(g.size().x + 10.0, 16.0));
-                ui.painter().rect_filled(pill, 8.0, palette::mix(v.panel_fill, v.text_color(), 0.12));
+                if retro {
+                    // Retro: the title on a tag, and the pill outlined in ink.
+                    let i = list as usize;
+                    let font = rivet_look::ink::mono(10.5);
+                    let w = rivet_look::ink::tag_size(ui.painter(), list.title(), font.clone()).x;
+                    rivet_look::ink::tag(ui.painter(), Pos2::new(rect.left() + 18.0 + w / 2.0, rect.center().y - 1.0), list.title(), font, rivet_look::style::drawn(&ctx).bold(i), [-1.5, 1.0, -1.0][i % 3]);
+                    ui.painter().rect(pill, r_button(), palette::mix(v.panel_fill, v.text_color(), 0.12), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                } else {
+                    ui.painter().rect_filled(pill, 8.0, palette::mix(v.panel_fill, v.text_color(), 0.12));
+                }
                 ui.painter().galley(pill.center() - g.size() / 2.0, g, v.text_color());
                 if resp.clicked() {
                     ask = Some(Ask::Fold(list.title()));
@@ -385,7 +397,7 @@ impl EditApp {
                         let r = Rect::from_min_size(Pos2::new(x, rect.center().y - 11.0), Vec2::splat(22.0));
                         let b = ui.interact(r, ui.scope_id().with(("git-sec", list.title(), salt)), Sense::click()).role(Role::Button, tip);
                         if b.hovered() {
-                            ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                            ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
                         }
                         glyph(ui.painter(), r.shrink(5.0), g, if b.hovered() { v.text_color() } else { weak });
                         b.on_hover_text(tip).clicked()
@@ -428,10 +440,10 @@ impl EditApp {
                     let hover = ui.rect_contains_pointer(rect);
                     if on {
                         let (fill, stroke) = selected_tile(&v, v.panel_fill);
-                        ui.painter().rect_filled(rect, r_sm(), fill);
-                        ui.painter().rect_stroke(rect, r_sm(), stroke, egui::StrokeKind::Inside);
+                        ui.painter().rect_filled(rect, r_button(), fill);
+                        ui.painter().rect_stroke(rect, r_button(), stroke, egui::StrokeKind::Inside);
                     } else if hover {
-                        ui.painter().rect_filled(rect, r_sm(), v.widgets.hovered.weak_bg_fill);
+                        ui.painter().rect_filled(rect, r_button(), v.widgets.hovered.weak_bg_fill);
                     }
                     let x = rect.left() + 20.0;
                     if let Some(Some(t)) = icons.get(name) {
@@ -462,7 +474,7 @@ impl EditApp {
                             let r = Rect::from_min_size(Pos2::new(bx, rect.center().y - 11.0), Vec2::splat(22.0));
                             let b = ui.interact(r, ui.scope_id().with(("git-row", &e.path, list.title(), salt)), Sense::click()).role(Role::Button, tip);
                             if b.hovered() {
-                                ui.painter().rect_filled(r, r_sm(), palette::mix(v.widgets.hovered.weak_bg_fill, v.text_color(), 0.08));
+                                ui.painter().rect_filled(r, r_button(), palette::mix(v.widgets.hovered.weak_bg_fill, v.text_color(), 0.08));
                             }
                             glyph(ui.painter(), r.shrink(5.0), g, if b.hovered() { v.text_color() } else { weak });
                             b.on_hover_text(tip).clicked()
@@ -736,7 +748,7 @@ impl EditApp {
         let mut act: Option<&str> = None;
         let area = egui::Area::new(egui::Id::unique("git-peek")).order(egui::Order::Foreground).fixed_pos(Pos2::new(text_left, at.bottom() + 2.0));
         let resp = area.show(ctx, |ui| {
-            egui::Frame::popup(&ctx.global_style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+            egui::Frame::popup(&ctx.global_style()).corner_radius(corner(rivet_look::style::retro(ctx), r_md())).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
                 ui.set_width(width.clamp(260.0, 900.0));
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
@@ -758,10 +770,10 @@ impl EditApp {
                             act = Some("prev");
                         }
                         ui.add_space(6.0);
-                        if ui.add(egui::Button::new("Revert").corner_radius(r_sm())).on_hover_text("Restores the staged lines. Ctrl+Z undoes this.").clicked() {
+                        if ui.add(egui::Button::new("Revert").corner_radius(r_button())).on_hover_text("Restores the staged lines. Ctrl+Z undoes this.").clicked() {
                             act = Some("revert");
                         }
-                        if rel.is_some() && ui.add_enabled(self.git.running.is_none(), egui::Button::new("Stage").corner_radius(r_sm())).on_hover_text("Stages only this change").clicked() {
+                        if rel.is_some() && ui.add_enabled(self.git.running.is_none(), egui::Button::new("Stage").corner_radius(r_button())).on_hover_text("Stages only this change").clicked() {
                             act = Some("stage");
                         }
                     });
@@ -769,7 +781,7 @@ impl EditApp {
                 if !old.is_empty() {
                     ui.add_space(6.0);
                     let bg = palette::mix(v.extreme_bg_color, st.danger, 0.14);
-                    egui::Frame::NONE.fill(bg).corner_radius(r_sm()).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+                    egui::Frame::NONE.fill(bg).corner_radius(r_button()).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
                         egui::ScrollArea::both().max_height(260.0).auto_shrink([false, true]).show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 0.0;
                             for l in &old {

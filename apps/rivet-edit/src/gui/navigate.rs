@@ -459,7 +459,7 @@ impl EditApp {
             .constrain(true)
             .interactable(false)
             .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                egui::Frame::popup(ui.style()).corner_radius(corner(rivet_look::style::retro(ctx), r_md())).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
                     ui.set_max_width(560.0);
                     super::markdown::show(ui, text, &font, colors, 14);
                 });
