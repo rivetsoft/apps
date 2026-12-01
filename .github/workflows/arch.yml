@@ -1,0 +1,237 @@
+name: Arch repository
+
+# The rivet pacman repository (docs/arch.md), kept on one rolling release tagged "arch". The tag
+# has no "-v", so Rivet Welcome, the website and the Release workflow pass over it, as they do
+# edge builds.
+#
+# - A published app release rebuilds the repository: every app whose newest release isn't in it
+#   yet is built, so releases published together all get in.
+# - Run workflow rebuilds the apps named, or all of them (dry run: build and check only).
+# - A pull request that touches the packaging builds one package, signs it with a key made for
+#   the run, installs it with pacman and publishes nothing.
+#
+# Publishing always signs, with RIVET_ARCH_SIGNING_KEY (the key packaging/arch/rivet.asc is the
+# public half of). Without that secret the run fails, so an unsigned repository never goes online.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: "Apps to rebuild, separated by spaces (notes edit), or all"
+        required: true
+        default: all
+      dry_run:
+        description: "Build, sign with a throwaway key and check, but publish nothing"
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - "packaging/arch/**"
+      - "utilities/lib/arch.sh"
+      - "utilities/lib/apps.sh"
+      - ".github/workflows/arch.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arch-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: false
+
+jobs:
+  repo:
+    name: Build the pacman repository
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Install the build tools
+        run: pacman -Syu --noconfirm --needed git rust github-cli
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Choose what to build
+        id: plan
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+          APPS: ${{ inputs.apps }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . utilities/lib/apps.sh
+          case "$EVENT" in
+            release)
+              app=$(app_of_tag "$TAG")
+              if [ -z "$app" ] || ! (app_select "$app" && [ -z "$HOLD" ]); then
+                echo "$TAG isn't a release of an app in the repository, so there's nothing to build."
+                echo "apps=" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              apps=all publish=true fresh= ;;
+            workflow_dispatch)
+              apps=$APPS fresh=1
+              if [ "$DRY_RUN" = true ]; then publish=false; else publish=true; fi ;;
+            *)
+              apps=fetch publish=false fresh= ;;
+          esac
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "fresh=$fresh" >> "$GITHUB_OUTPUT"
+          echo "Building: $apps (publish: $publish)"
+
+      - name: Make a user to build as
+        if: steps.plan.outputs.apps != ''
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          install -d -m700 -o builder /home/builder/.gnupg
+
+      - name: Set up the signing key
+        if: steps.plan.outputs.apps != ''
+        shell: bash
+        env:
+          PUBLISH: ${{ steps.plan.outputs.publish }}
+          SIGNING_KEY: ${{ secrets.RIVET_ARCH_SIGNING_KEY }}
+        run: |
+          as_builder() { runuser -u builder -- env HOME=/home/builder GNUPGHOME=/home/builder/.gnupg "$@"; }
+          if [ "$PUBLISH" = true ]; then
+            if [ -z "$SIGNING_KEY" ]; then
+              echo "::error::The RIVET_ARCH_SIGNING_KEY secret isn't set, so the packages can't be signed. Nothing was published: the repository only goes online signed."
+              exit 1
+            fi
+            printf '%s\n' "$SIGNING_KEY" | as_builder gpg --batch --import
+          else
+            # A key for this run only, so the real key never signs test builds. Deleted at the end.
+            as_builder gpg --batch --pinentry-mode loopback --passphrase '' \
+              --quick-gen-key "Rivet throwaway test key <noreply@rivetsoft.github.io>" ed25519 sign 1d
+          fi
+          fpr=$(as_builder gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')
+          [ -n "$fpr" ] || { echo "::error::No signing key was set up."; exit 1; }
+          if [ "$PUBLISH" = true ]; then
+            # People trust packaging/arch/rivet.asc; the secret has to be the same key.
+            want=$(as_builder gpg --show-keys --with-colons packaging/arch/rivet.asc | awk -F: '/^fpr/ {print $10; exit}')
+            if [ "$fpr" != "$want" ]; then
+              echo "::error::RIVET_ARCH_SIGNING_KEY ($fpr) isn't the key in packaging/arch/rivet.asc ($want). Nothing was published."
+              exit 1
+            fi
+          fi
+          echo "Signing with $fpr"
+          echo "GPGKEY=$fpr" >> "$GITHUB_ENV"
+
+      - name: Fetch the published repository
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          APPS: ${{ steps.plan.outputs.apps }}
+          FRESH: ${{ steps.plan.outputs.fresh }}
+        run: |
+          mkdir -p dist/arch
+          if gh release view arch >/dev/null 2>&1; then
+            gh release download arch -D dist/arch
+          fi
+          if [ -n "$FRESH" ]; then
+            # Run workflow: the apps named are built again even when their version is there.
+            . utilities/lib/apps.sh
+            [ "$APPS" = all ] && APPS=$ALL_APPS
+            for a in $APPS; do
+              app_select "$a"
+              rm -f dist/arch/"$DIST_NAME"-[0-9]*.pkg.tar.zst dist/arch/"$DIST_NAME"-[0-9]*.pkg.tar.zst.sig
+            done
+          fi
+          chown -R builder dist
+
+      - name: Build and sign the packages and the database
+        if: steps.plan.outputs.apps != ''
+        env:
+          APPS: ${{ steps.plan.outputs.apps }}
+        run: |
+          as_builder() { runuser -u builder -- env HOME=/home/builder GNUPGHOME=/home/builder/.gnupg GPGKEY="$GPGKEY" "$@"; }
+          as_builder utilities/rivet-dev arch-pkgbuild $APPS
+          as_builder utilities/rivet-dev arch-repo $APPS
+
+      - name: Install a package from it with pacman, checking signatures
+        if: steps.plan.outputs.apps != ''
+        shell: bash
+        run: |
+          as_builder() { runuser -u builder -- env HOME=/home/builder GNUPGHOME=/home/builder/.gnupg "$@"; }
+          trap 'echo "::error::Line $LINENO failed: $BASH_COMMAND"' ERR
+          # A failing command's last lines go in the run's summary, which anyone can read.
+          check() {
+            if ! out=$("$@" 2>&1); then
+              printf '%s\n' "$out"
+              echo "::error::$* failed: $(printf '%s' "$out" | tail -n 6 | tr '\n' ' ')"
+              return 1
+            fi
+            printf '%s\n' "$out"
+          }
+          . utilities/lib/apps.sh
+          first=$(ls dist/arch/*.pkg.tar.zst | head -n 1)
+          app_select "$(basename "$first" | sed -E 's/-[0-9][^-]*-[0-9]+-[^-]+\.pkg\.tar\.zst$//')"
+          as_builder gpg --armor --export "$GPGKEY" > /tmp/rivet-test.asc
+          # The container's keyring has Arch's keys but no local key to vouch with, as a real
+          # system does after its install.
+          check pacman-key --init
+          check pacman-key --add /tmp/rivet-test.asc
+          check pacman-key --lsign-key "$GPGKEY"
+          cp /etc/pacman.conf /tmp/pacman.conf
+          printf '\n[rivet]\nSigLevel = Required DatabaseRequired\nServer = file://%s/dist/arch\n' "$GITHUB_WORKSPACE" >> /tmp/pacman.conf
+          check pacman --config /tmp/pacman.conf -Sy --noconfirm "rivet/$DIST_NAME"
+          check "/usr/bin/$BIN" --version
+          check pacman --config /tmp/pacman.conf -Rns --noconfirm "$DIST_NAME"
+          if pacman -Q "$DIST_NAME" 2>/dev/null; then echo "::error::$DIST_NAME is still installed."; exit 1; fi
+          # The same repository with the package unsigned, or signed by another key, is refused.
+          mkdir /tmp/unsigned
+          cp dist/arch/rivet.* dist/arch/*.pkg.tar.zst* /tmp/unsigned/
+          sed 's#^Server = file://.*/dist/arch$#Server = file:///tmp/unsigned#' /tmp/pacman.conf > /tmp/pacman-unsigned.conf
+          pkg=$(basename "$first")
+          refuse() {
+            rm -f /var/cache/pacman/pkg/"$pkg"*
+            if refused=$(pacman --config /tmp/pacman-unsigned.conf -Sy --noconfirm "rivet/$DIST_NAME" 2>&1); then
+              echo "::error::pacman installed $pkg $1."
+              exit 1
+            fi
+            printf '%s\n' "$refused"
+            case "$refused" in
+              *$2*) echo "Refused $1, as it should be." ;;
+              *) echo "::error::pacman refused $pkg $1, but not for that: $(printf '%s' "$refused" | tail -n 4 | tr '\n' ' ')"; exit 1 ;;
+            esac
+          }
+          rm "/tmp/unsigned/$pkg.sig"
+          refuse "without its signature" "$pkg.sig"
+          other=$(mktemp -d)
+          chmod 700 "$other"
+          gpg --homedir "$other" --batch --pinentry-mode loopback --passphrase '' --quick-gen-key "Someone else <nobody@example.org>" ed25519 sign 1d
+          gpg --homedir "$other" --batch --detach-sign --no-armor -o "/tmp/unsigned/$pkg.sig" "/tmp/unsigned/$pkg"
+          refuse "signed by another key" "key"
+          rm -rf "$other"
+          echo "pacman installed $DIST_NAME from the signed repository, and refused it unsigned or signed by another key."
+
+      - name: Publish on the arch release
+        if: steps.plan.outputs.publish == 'true'
+        working-directory: dist/arch
+        run: |
+          if ! gh release view arch >/dev/null 2>&1; then
+            gh release create arch --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Rivet pacman repository" \
+              --notes "The rivet repository for Arch Linux: signed packages of the released Rivet apps, and the database pacman reads. How to add it: https://github.com/rivetsoft/apps/blob/main/docs/arch.md"
+          fi
+          # Packages first, then the database that lists them, then whatever it no longer lists.
+          gh release upload arch --clobber ./*.pkg.tar.zst ./*.pkg.tar.zst.sig
+          gh release upload arch --clobber rivet.db rivet.db.sig rivet.db.tar.gz rivet.db.tar.gz.sig \
+            rivet.files rivet.files.sig rivet.files.tar.gz rivet.files.tar.gz.sig
+          gh release view arch --json assets -q '.assets[].name' | while read -r name; do
+            [ -e "$name" ] || gh release delete-asset arch "$name" -y
+          done
+
+      - name: Delete the signing key
+        if: always()
+        run: |
+          if [ -n "${GPGKEY:-}" ]; then pacman-key --delete "$GPGKEY" || true; fi
+          runuser -u builder -- env GNUPGHOME=/home/builder/.gnupg gpgconf --kill gpg-agent || true
+          rm -rf /home/builder/.gnupg /tmp/rivet-test.asc
