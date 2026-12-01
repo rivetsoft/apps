@@ -297,7 +297,7 @@ pub fn print_pdf(path: &Path, title: &str) -> Result<bool, String> {
     opts.insert("handle_token", Value::from(token.as_str()));
     opts.insert("modal", Value::from(true));
     let none: HashMap<&str, Value> = HashMap::new();
-    let _: OwnedObjectPath = printer.call("PreparePrint", &("", title, &none, &none, opts)).map_err(|e| format!("the desktop can't print for an app (xdg-desktop-portal): {e}"))?;
+    let _: OwnedObjectPath = printer.call("PreparePrint", &("", title, &none, &none, opts)).map_err(|_| "The desktop has no print dialog.".to_string())?;
     let msg = answers.next().ok_or("the print dialog gave no answer")?;
     let (code, results): (u32, HashMap<String, OwnedValue>) = msg.body().deserialize().map_err(|e| e.to_string())?;
     if code != 0 {
