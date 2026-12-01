@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - The connection menu's Copy SSH Command is spelled like the other menu items.
 - Retry on a failed transfer stays one word, instead of wrapping to "Retr / y".
 
