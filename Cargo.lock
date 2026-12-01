@@ -3666,6 +3666,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-team"
+version = "0.1.0"
+dependencies = [
+ "rivet-engine",
+]
+
+[[package]]
 name = "rivet-term"
 version = "0.1.0"
 dependencies = [
@@ -3748,6 +3755,7 @@ dependencies = [
  "rivet-engine",
  "rivet-kit",
  "rivet-look",
+ "rivet-team",
  "rivet-xdg",
 ]
 

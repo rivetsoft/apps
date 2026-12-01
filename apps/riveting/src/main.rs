@@ -8,17 +8,16 @@
 //! and the cards they move ([`board`]).
 //! What each Rivet and each room remember is [`memory`], plain Markdown files.
 
-mod board;
-mod desk;
 mod face;
 mod gui;
 mod markdown;
-mod memory;
 mod memory_view;
 mod prefs;
 mod settings;
-mod talk;
-mod team;
+
+// Riveting's core is the rivet-team crate, which Rivet Cloud's server runs too. Its modules are
+// used here under their own names.
+use rivet_team::{desk, memory, talk, team};
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -91,7 +90,7 @@ fn say(args: &[String]) -> ExitCode {
         return fail("say needs a message");
     }
     let settings = settings::Settings::load();
-    let memories = memory::Memories::person();
+    let memories = settings::memories();
     if let Some(id) = &settings.migrated {
         memories.migrate_room(id);
     }
@@ -111,9 +110,8 @@ fn say(args: &[String]) -> ExitCode {
             (None, None) => return fail("no Rivets yet. Open Riveting and add one"),
         },
     };
-    let pick = |r: &desk::Rivet| team::job_for(r, &settings.default_model, settings.stream_replies, model.as_deref());
-    let mut room = team::Team::new(None);
-    room.memory = memories;
+    let pick = |r: &desk::Rivet| team::job_for(r, &settings.default_model, settings.stream_replies, model.as_deref(), &settings::data_dir());
+    let mut room = team::Team::new(memories, None);
     room.limit = hops;
     let from = desk.lines(&conv).len();
     if let Err(why) = room.send(&mut desk, &conv, &text, &pick) {

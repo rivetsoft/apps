@@ -235,11 +235,6 @@ impl Memories {
         Memories { dir: dir.into() }
     }
 
-    /// The person's own: `memory` in Riveting's data folder.
-    pub fn person() -> Memories {
-        Memories::at(crate::settings::data_dir().join("memory"))
-    }
-
     /// The file's place inside the folder, as Rivet Notes takes it.
     pub fn relative(whose: &Whose) -> PathBuf {
         match whose {

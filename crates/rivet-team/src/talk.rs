@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
-use eframe::egui;
 use rivet_engine::{Engine, Error, Event, Protocol, Reply, ReplyMode, Session, Stopper, Token, TokenAsk};
 
 /// One turn for one Rivet.
@@ -70,7 +69,7 @@ pub struct Talk {
 }
 
 impl Talk {
-    pub fn spawn(rivet: String, out: Sender<Msg>, wake: Option<egui::Context>) -> Talk {
+    pub fn spawn(rivet: String, out: Sender<Msg>, wake: Option<crate::Wake>) -> Talk {
         let (tx, rx) = channel();
         let stopper = Arc::new(Mutex::new(None));
         let worker = Worker { rivet, out, wake, stopper: stopper.clone(), session: None, waiting: None };
@@ -131,7 +130,7 @@ impl Talk {
 struct Worker {
     rivet: String,
     out: Sender<Msg>,
-    wake: Option<egui::Context>,
+    wake: Option<crate::Wake>,
     stopper: Arc<Mutex<Option<Stopper>>>,
     /// The running engine, and what it was started as, so a changed model or soul starts afresh.
     session: Option<(String, Session)>,
@@ -229,10 +228,10 @@ impl Worker {
     }
 }
 
-fn tell(out: &Sender<Msg>, wake: &Option<egui::Context>, rivet: &str, update: Update) {
+fn tell(out: &Sender<Msg>, wake: &Option<crate::Wake>, rivet: &str, update: Update) {
     let _ = out.send(Msg { rivet: rivet.to_string(), update });
-    if let Some(ctx) = wake {
-        ctx.request_repaint();
+    if let Some(wake) = wake {
+        wake();
     }
 }
 

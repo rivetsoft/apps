@@ -2820,7 +2820,7 @@ mod tests {
         let c = app.composer.take().unwrap();
         app.forget_draft(c.acct, &c.id);
         assert!(app.caches[0].drafts().is_empty());
-        assert_eq!(app.caches[0].pending(), [Action::Delete { folder: "Drafts".into(), uids: vec![10] }]);
+        assert_eq!(app.caches[0].pending(), [Action::Delete { folder: "Drafts".into(), uids: vec![10], uidvalidity: 1 }]);
         app.folder = "Drafts".into();
         app.refresh_convs();
         assert!(app.convs.iter().all(|c| c.subject != "Garden plans"), "gone from the list at once");

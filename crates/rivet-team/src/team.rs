@@ -17,7 +17,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use eframe::egui;
 use rivet_engine::{Protocol, ReplyMode, Token, TokenAsk};
 
 use crate::board;
@@ -81,7 +80,7 @@ pub struct Team {
     talks: HashMap<String, Talk>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
-    wake: Option<egui::Context>,
+    wake: Option<crate::Wake>,
     turns: HashMap<String, Turn>,
     /// Turns asked for, in order, that haven't started. A Rivet still answering waits here
     /// until it is done.
@@ -101,12 +100,11 @@ pub struct Team {
 pub type Pick<'a> = &'a dyn Fn(&Rivet) -> Result<Job, String>;
 
 /// The job for a Rivet from the person's settings: its model or the default (or `model`, for
-/// every Rivet), and its folders under Riveting's data folder.
-pub fn job_for(r: &Rivet, default_model: &str, stream: bool, model: Option<&str>) -> Result<Job, String> {
+/// every Rivet), and its folders under the data folder (Riveting's, or an instance's on Rivet Cloud).
+pub fn job_for(r: &Rivet, default_model: &str, stream: bool, model: Option<&str>, data: &std::path::Path) -> Result<Job, String> {
     let model = model.map(str::to_string).unwrap_or(if r.model.is_empty() { default_model.to_string() } else { r.model.clone() });
     let engine = talk::engine_for(&model)?;
     let mode = if r.replies.streams(stream) { ReplyMode::Stream } else { ReplyMode::Wait };
-    let data = rivet_xdg::places::data_home().join("riveting");
     Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id) })
 }
 
@@ -119,9 +117,10 @@ fn room_of<'a>(desk: &'a Desk, conv: &Conv) -> Option<(&'a str, &'a str)> {
 }
 
 impl Team {
-    pub fn new(wake: Option<egui::Context>) -> Team {
+    /// A team keeping memory in `memory`, calling `wake` after each engine update.
+    pub fn new(memory: Memories, wake: Option<crate::Wake>) -> Team {
         let (tx, rx) = channel();
-        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: HashMap::new(), paused: HashSet::new(), limit: HOPS, memory: Memories::person(), unkept: HashMap::new() }
+        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: HashMap::new(), paused: HashSet::new(), limit: HOPS, memory, unkept: HashMap::new() }
     }
 
     /// True while a Rivet answers or waits to.
@@ -529,7 +528,7 @@ mod tests {
                 let reply = replies.iter().find(|(n, _)| *n == r.name).map(|(_, t)| *t);
                 fakes.insert(r.id.clone(), Fake::with_reply("claude", scenario, reply));
             }
-            let mut team = Team::new(None);
+            let mut team = Team::new(crate::memory::tests::scratch("team-new"), None);
             team.memory = crate::memory::tests::scratch("team");
             Room { desk, team, fakes }
         }
@@ -695,7 +694,7 @@ mod tests {
     fn writing_to_an_archived_rivet_says_to_restore_it() {
         let mut desk = Desk::sample();
         desk.archive("kai");
-        let mut team = Team::new(None);
+        let mut team = Team::new(crate::memory::tests::scratch("team-new"), None);
         let pick = |_: &Rivet| Err::<Job, String>("unused".into());
         assert_eq!(team.send(&mut desk, &chat("kai"), "hi", &pick), Err("Kai is archived. Restore Kai to write to it.".into()));
     }
@@ -880,7 +879,7 @@ mod tests {
     #[test]
     fn a_model_no_engine_offers_says_so_in_the_conversation() {
         let mut desk = Desk::sample();
-        let mut team = Team::new(None);
+        let mut team = Team::new(crate::memory::tests::scratch("team-new"), None);
         let pick = |_: &Rivet| Err::<Job, String>("No engine offers llama.".into());
         team.send(&mut desk, &chat("ada"), "hi", &pick).unwrap();
         assert!(!team.busy());
