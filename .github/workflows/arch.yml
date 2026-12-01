@@ -173,6 +173,9 @@ jobs:
           first=$(ls dist/arch/*.pkg.tar.zst | head -n 1)
           app_select "$(basename "$first" | sed -E 's/-[0-9][^-]*-[0-9]+-[^-]+\.pkg\.tar\.zst$//')"
           as_builder gpg --armor --export "$GPGKEY" > /tmp/rivet-test.asc
+          # The container's keyring has Arch's keys but no local key to vouch with, as a real
+          # system does after its install.
+          check pacman-key --init
           check pacman-key --add /tmp/rivet-test.asc
           check pacman-key --lsign-key "$GPGKEY"
           cp /etc/pacman.conf /tmp/pacman.conf
