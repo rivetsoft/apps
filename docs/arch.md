@@ -93,7 +93,8 @@ utilities/rivet-dev arch-repo
 ```
 
 That builds every app into `dist/arch`; name the ones you want to build fewer
-(`utilities/rivet-dev arch-repo notes files`). The apps share most of their code, so it's built
+(`utilities/rivet-dev arch-repo notes files`). It asks for your password to install, with
+pacman, what each app needs to build and run. The apps share most of their code, so it's built
 once for all of them. A repository you build is unsigned, so add it with its full path and
 `SigLevel = Optional TrustAll` instead of the section above:
 
@@ -119,9 +120,10 @@ builds. The release is a pre-release and never the latest.
   in, whichever run comes last.
 - **Actions → Arch repository → Run workflow** rebuilds the apps named, or `all`. With **dry
   run** it builds and checks with a throwaway key and publishes nothing.
-- **A pull request** that changes the packaging builds Rivet Fetch, signs it with a key made for
-  that run and deleted at its end, installs it with `SigLevel = Required`, checks that pacman
-  refuses it without its signature, and publishes nothing.
+- **A pull request** that changes the packaging builds every package in a clean container, so a
+  missing dependency shows before merging. It signs them with a key made for that run and
+  deleted at its end, installs one with `SigLevel = Required`, checks that pacman refuses it
+  unsigned or signed by another key, and publishes nothing.
 
 The recipes are written by `utilities/lib/arch.sh` from the names in
 [`utilities/lib/apps.sh`](../utilities/lib/apps.sh), so held apps get none. Change a package's
