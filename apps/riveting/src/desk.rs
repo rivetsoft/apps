@@ -328,7 +328,9 @@ impl Desk {
                 at(Line { secs: 3, ..Line::said("Nova", "Lilia has a long table for eight at 7. Misi is full. Should I hold Lilia?") }, 3),
             ],
         );
-        chats.insert("ada".to_string(), vec![at(Line::said(PERSON, "Keep the invite to two lines."), 12), at(Line::said("Ada", "Two lines it is. I'll send you the draft once Nova has a place."), 12)]);
+        let yesterday = |line: Line, min: u64| Line { at: T - 24 * 3600 + min * 60, ..line };
+        let draft = "Here's the draft:\n\n> **Sam turns 30.** Dinner at Lilia, Saturday at 7. Tell Milo's page if you're in.\n\nTwo things to check:\n\n- Is Lilia *final*?\n- Should the time go in the first line?";
+        chats.insert("ada".to_string(), vec![yesterday(Line::said(PERSON, "Keep the invite to two lines."), 300), yesterday(Line::said("Ada", "Two lines it is. I'll send you the draft once Nova has a place."), 301), at(Line::said("Ada", draft), 12)]);
         let room = Room {
             id: "sams-birthday".into(),
             name: "Sam's birthday".into(),
@@ -394,6 +396,12 @@ impl Desk {
             Conv::Room(id) => self.room(id).map(|r| r.lines.as_slice()).unwrap_or_default(),
             Conv::Side(id) => self.side(id).map(|s| s.lines.as_slice()).unwrap_or_default(),
         }
+    }
+
+    /// The last thing the person said in a conversation: what Up brings back to the composer,
+    /// and what Try Again asks again.
+    pub fn last_ask(&self, conv: &Conv) -> Option<&str> {
+        self.lines(conv).iter().rev().find(|l| l.speaker == PERSON && !l.text.trim().is_empty()).map(|l| l.text.as_str())
     }
 
     /// The conversation's lines to change. A chat is made on its first line; a room or side

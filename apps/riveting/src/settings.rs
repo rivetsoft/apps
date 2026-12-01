@@ -20,6 +20,9 @@ use crate::desk::{Aside, Conv, Desk, Face, Line, LineState, Replies, Rivet, Room
 pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
 
 const SEP: char = '\u{1f}';
+/// Stands for a line break inside a said line, so a message keeps its paragraphs, lists and code
+/// across a restart. Files from before it have none.
+const NL: char = '\u{1e}';
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -285,7 +288,8 @@ fn lines_text(lines: &[Line]) -> String {
     let mut out = String::new();
     for line in lines.iter().filter(|l| matches!(l.state, LineState::Said | LineState::Note)) {
         let (side, from) = line.aside.as_ref().map(|a| (a.side.clone(), a.from.to_string())).unwrap_or_default();
-        out.push_str(&format!("line={}\n", join(&[&line.speaker, &line.text, &line.reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from])));
+        let (text, reasoning) = (keep_breaks(&line.text), keep_breaks(&line.reasoning));
+        out.push_str(&format!("line={}\n", join(&[&line.speaker, &text, &reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from])));
     }
     out
 }
@@ -330,6 +334,10 @@ fn parse_side(id: &str, text: &str) -> Option<Side> {
     Some(Side { id: id.to_string(), chat: get("chat=")?, from: get("from=")?, to: get("to=")?, lines: lines_of(text) })
 }
 
+fn keep_breaks(s: &str) -> String {
+    s.replace('\r', "").replace('\n', &NL.to_string())
+}
+
 fn field(s: &str) -> String {
     s.replace(['\n', '\r', SEP], " ")
 }
@@ -342,11 +350,11 @@ fn join(parts: &[&str]) -> String {
 /// first build wrote only the first two.
 fn parse_line(v: &str) -> Option<Line> {
     let mut p = v.split(SEP);
-    let mut line = Line::said(p.next()?, p.next()?);
+    let mut line = Line::said(p.next()?, p.next()?.replace(NL, "\n"));
     if line.speaker.is_empty() {
         line.state = LineState::Note;
     }
-    line.reasoning = p.next().unwrap_or_default().to_string();
+    line.reasoning = p.next().unwrap_or_default().replace(NL, "\n");
     line.secs = p.next().and_then(|s| s.parse().ok()).unwrap_or(0);
     line.at = p.next().and_then(|s| s.parse().ok()).unwrap_or(0);
     let side = p.next().unwrap_or_default();
@@ -408,6 +416,7 @@ mod tests {
         s.desk.archive(&id);
         s.desk.edit(&id, crate::desk::Edit { name: "Ada Lane".into(), title: "Invites".into(), soul: "Keep it short.".into(), model: "left unused".into(), replies: Replies::Stream }).unwrap();
         s.desk.push(&Conv::Chat(id.clone()), Line { at: 1_800_000_000, ..Line::said("Ada Lane", "Hi") });
+        s.desk.push(&Conv::Chat(id.clone()), Line { reasoning: "First,\nthen".into(), ..Line::said("Ada Lane", "Two things:\n\n- one\n- two\n\n```\nlet x = 1;\n```") });
         s.desk.push(&Conv::Room("sams-birthday".into()), Line::note("Paused: the Rivets went back and forth 6 times. Write to the room to carry on."));
         let dir = scratch("trip");
         let (file, data) = (dir.join("config/settings"), dir.join("data"));
