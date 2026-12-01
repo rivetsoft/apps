@@ -9,7 +9,6 @@
   in your desktop's colors and style and over your wallpaper, changing when they do. Preferences
   runs it whenever you're logged in and makes it the home page of Firefox and its forks, and of
   Chromium and the browsers made from it, putting back what they had when you turn it off.
-- **Import from HomeLink**, from a browser's exported bookmarks, and export for a browser or for
-  HomeLink. Importing from HomeLink offers to stop its service and leaves its files as they are.
+- **Import a browser's exported bookmarks**, and export yours as a file any browser imports.
 - **On Rivet Shell's panel**, with the Bookmarks plugin: your groups in its menu and every link in
   the launcher under `@bookmarks`.
