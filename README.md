@@ -245,7 +245,7 @@ some other way (AUR, a distribution package) are shown but left alone.
 Each app is released on its own, with its own version and changelog, on the
 [Releases page](https://github.com/rivetsoft/apps/releases). Rivet Files has an AppImage,
 Flatpak and AUR packages; the other released apps come as an archive with an installer. Each
-app's README has the steps. On Arch Linux, every released app can also be built into a pacman
+app's README has the steps. On Arch Linux, every released app is also in a signed pacman
 repository: see [Rivet on Arch Linux](docs/arch.md).
 
 [Rivet Welcome](apps/rivet-welcome/README.md) can install and update all of them for you. The
