@@ -23,6 +23,10 @@ rivet-team = { path = "../../crates/rivet-team" }
 rivet-usage = { path = "../../crates/rivet-usage" }
 # Thumbnails of attached pictures, the same ones Rivet Files makes.
 rivet-media = { path = "../../crates/rivet-media" }
+# Reactions in color: the desktop's color emoji font read (skrifa, as egui does) and painted
+# (tiny-skia, as rivet-look's icons are).
+skrifa = "0.44"
+tiny-skia = "0.12"
 # A Rivet's own computer, and the tool server its engine starts for it (riveting computer-mcp).
 rivet-computer = { path = "../../crates/rivet-computer" }
 chrono = "0.4.45"
