@@ -7,7 +7,8 @@
 # Each PKGBUILD builds the program from GitHub's source archive of the app's release tag, checked
 # against its sha256. They're written from the table below and the names in apps.sh, so change
 # them here and run arch-pkgbuild again rather than editing one by hand. Held apps are left out.
-# The repository is unsigned for now; docs/arch.md says what signing it would take.
+# With GPGKEY set (a key in gpg's keyring), arch-repo signs every package and the database; the
+# Arch repository workflow does that, and publishes the result on the release tagged "arch".
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
@@ -147,6 +148,11 @@ build_repo() {
     }
     mkdir -p "$OUT/build" "$OUT/sources" "$OUT/target"
     out=$(cd "$OUT" && pwd)
+    sign= repo_sign=
+    if [ -n "${GPGKEY:-}" ]; then
+        sign="--sign --key $GPGKEY"
+        repo_sign="--sign --key $GPGKEY --verify"
+    fi
     # One target folder for every package, so the crates they share are built once.
     export CARGO_TARGET_DIR="$out/target"
     export PKGDEST="$out" SRCDEST="$out/sources"
@@ -160,24 +166,36 @@ build_repo() {
         # packaging/arch/makepkg.conf: built for every x86-64 computer, not only this one.
         conf="$ROOT/packaging/arch/makepkg.conf"
         pkg=$(cd "$out/build/$DIST_NAME" && makepkg --config "$conf" --packagelist)
+        # Another version of this package (the one the published repository had) gives way.
+        for old in "$out/$DIST_NAME"-[0-9]*.pkg.tar.zst; do
+            if [ -e "$old" ] && [ "$old" != "$pkg" ]; then rm -f "$old" "$old.sig"; fi
+        done
         if [ -f "$pkg" ]; then
             echo "$(basename "$pkg") is already built."
+            if [ -n "$sign" ] && [ ! -f "$pkg.sig" ]; then
+                gpg --batch --yes --detach-sign --no-armor -u "$GPGKEY" -o "$pkg.sig" "$pkg"
+            fi
             continue
         fi
         echo "Building $DIST_NAME…"
         # --nodeps: building needs cargo, not the app's own run-time dependencies.
-        (cd "$out/build/$DIST_NAME" && makepkg --config "$conf" --nodeps --noconfirm)
+        (cd "$out/build/$DIST_NAME" && makepkg --config "$conf" --nodeps --noconfirm $sign)
     done
     rm -f "$out/$REPO_NAME".db* "$out/$REPO_NAME".files*
-    repo-add -q "$out/$REPO_NAME.db.tar.gz" "$out"/*.pkg.tar.zst
-    # repo-add links rivet.db to rivet.db.tar.gz. A release can't hold a link, so these are copies.
+    repo-add -q $repo_sign "$out/$REPO_NAME.db.tar.gz" "$out"/*.pkg.tar.zst
+    # repo-add links rivet.db to rivet.db.tar.gz (and the same for .sig). A release can't hold a
+    # link, so these are copies.
     for f in db files; do
         rm "$out/$REPO_NAME.$f"
         cp "$out/$REPO_NAME.$f.tar.gz" "$out/$REPO_NAME.$f"
+        if [ -n "$repo_sign" ]; then
+            rm "$out/$REPO_NAME.$f.sig"
+            cp "$out/$REPO_NAME.$f.tar.gz.sig" "$out/$REPO_NAME.$f.sig"
+        fi
     done
     echo
     echo "The $REPO_NAME repository is in $OUT/, every file ready to be a release asset:"
-    (cd "$out" && ls -1 "$REPO_NAME".db "$REPO_NAME".db.tar.gz "$REPO_NAME".files "$REPO_NAME".files.tar.gz ./*.pkg.tar.zst | sed 's#^\./##; s/^/  /')
+    (cd "$out" && ls -1 "$REPO_NAME".db* "$REPO_NAME".files* ./*.pkg.tar.zst* | sed 's#^\./##; s/^/  /')
     echo "To try it, add a [$REPO_NAME] section with Server = file://$out (docs/arch.md)."
 }
 

@@ -1,12 +1,38 @@
 # Rivet on Arch Linux
 
-Rivet's released apps come as Arch packages too, in a pacman repository named `rivet`. Each
-package builds the app from the source of its release, checked against the release's checksum,
-and pacman then installs, updates and removes it like any other package.
+Rivet's released apps come as Arch packages, in a signed pacman repository named `rivet`. pacman
+installs, updates and removes them like any other package, and each new release of an app is in
+the repository soon after it's published.
 
-A ready-made repository to download from isn't online yet. Until it is, you build the repository
-on your own computer with one command, or build a single app with `makepkg`. Both use the
-same recipes, which are in [packaging/arch](../packaging/arch).
+## Add the repository
+
+1. Trust Rivet's signing key. It's in this repository as
+   [`packaging/arch/rivet.asc`](../packaging/arch/rivet.asc), with the fingerprint
+   `7A4C 976C 3B08 82D9 8950  9FFE 8ADF 8312 2F0C F0B2`.
+
+   ```sh
+   curl -fLO https://raw.githubusercontent.com/rivetsoft/apps/main/packaging/arch/rivet.asc
+   sudo pacman-key --add rivet.asc
+   sudo pacman-key --lsign-key 7A4C976C3B0882D989509FFE8ADF83122F0CF0B2
+   ```
+
+2. Add the repository to `/etc/pacman.conf`, after the other repositories:
+
+   ```ini
+   [rivet]
+   SigLevel = Required DatabaseRequired
+   Server = https://github.com/rivetsoft/apps/releases/download/arch
+   ```
+
+   pacman then installs nothing from it that the key above didn't sign.
+
+3. Install apps from it:
+
+   ```sh
+   sudo pacman -Syu rivet-files rivet-notes
+   ```
+
+Updates come with the rest of your system, through `sudo pacman -Syu`.
 
 ## The apps
 
@@ -28,55 +54,6 @@ same recipes, which are in [packaging/arch](../packaging/arch).
 Alpha apps are early: some features are missing or rough, and their READMEs say which. Apps that
 haven't been released yet have no package.
 
-## Build one app
-
-You need `base-devel`, `git` and `rust` (or `rustup` with a stable toolchain).
-
-```sh
-git clone https://github.com/rivetsoft/apps.git
-cd apps/packaging/arch/rivet-notes
-makepkg -si
-```
-
-`makepkg` downloads the release's source, checks it, builds the app and asks pacman to install
-it. Building takes a few minutes. To update, pull the repository and run `makepkg -si` again.
-
-## Build the repository
-
-With the whole repository on your computer, pacman updates every Rivet app with the rest of your
-system.
-
-1. Build it. In the `apps` folder:
-
-   ```sh
-   utilities/rivet-dev arch-repo
-   ```
-
-   That builds every app; name the ones you want instead to build fewer
-   (`utilities/rivet-dev arch-repo notes files`). The first build takes a while, because the
-   apps share most of their code and it's built once for all of them. The repository is in
-   `dist/arch`.
-
-2. Add it to `/etc/pacman.conf`, after the other repositories, with the full path to
-   `dist/arch`:
-
-   ```ini
-   [rivet]
-   SigLevel = Optional TrustAll
-   Server = file:///home/you/apps/dist/arch
-   ```
-
-   The packages aren't signed yet, which is what the `SigLevel` line allows. Each app's
-   source is still checked against its release's checksum when it's built.
-
-3. Install apps from it:
-
-   ```sh
-   sudo pacman -Syu rivet-files rivet-notes
-   ```
-
-To update, pull the repository, build again (step 1) and run `sudo pacman -Syu`.
-
 ## Rivet Welcome and the packages
 
 Rivet Welcome installs apps into your home folder (`~/.local/bin`), and pacman installs them
@@ -90,56 +67,83 @@ package, or remove the package before installing the app with Rivet Welcome.
 sudo pacman -Rns rivet-notes
 ```
 
-To stop using the repository, remove the apps you installed from it, then the `[rivet]`
-section from `/etc/pacman.conf`, then `/var/lib/pacman/sync/rivet.db` and
-`/var/lib/pacman/sync/rivet.files`.
+To stop using the repository, remove the apps you installed from it, then the `[rivet]` section
+from `/etc/pacman.conf`, then `/var/lib/pacman/sync/rivet.db` and
+`/var/lib/pacman/sync/rivet.files`. `sudo pacman-key --delete 7A4C976C3B0882D989509FFE8ADF83122F0CF0B2`
+removes the key.
+
+## Build it yourself
+
+The packages are built from the recipes in [packaging/arch](../packaging/arch), each from the
+source of the app's release, checked against its checksum. You can build them on your own
+computer instead. You need `base-devel`, `git` and `rust` (or `rustup` with a stable toolchain).
+
+One app:
+
+```sh
+git clone https://github.com/rivetsoft/apps.git
+cd apps/packaging/arch/rivet-notes
+makepkg -si
+```
+
+The whole repository, in the `apps` folder:
+
+```sh
+utilities/rivet-dev arch-repo
+```
+
+That builds every app into `dist/arch`; name the ones you want to build fewer
+(`utilities/rivet-dev arch-repo notes files`). The apps share most of their code, so it's built
+once for all of them. A repository you build is unsigned, so add it with its full path and
+`SigLevel = Optional TrustAll` instead of the section above:
+
+```ini
+[rivet]
+SigLevel = Optional TrustAll
+Server = file:///home/you/apps/dist/arch
+```
 
 ## For maintainers
 
-### Keeping the packages up to date
+### How the repository is kept
+
+The [Arch repository workflow](../.github/workflows/arch.yml) builds the packages in an
+`archlinux:base-devel` container and keeps them on one rolling release, tagged `arch`. That tag
+has no `-v`, so Rivet Welcome, the website and the Release workflow pass over it, as they do edge
+builds. The release is a pre-release and never the latest.
+
+- **A published app release** (`utilities/rivet-dev live`) starts it. It points every
+  PKGBUILD at its app's newest tag, builds each app whose version isn't in the repository yet,
+  signs the packages and the database, installs one with pacman as a check, then uploads the new
+  files and removes the ones the database no longer lists. Releases published together all get
+  in, whichever run comes last.
+- **Actions → Arch repository → Run workflow** rebuilds the apps named, or `all`. With **dry
+  run** it builds and checks with a throwaway key and publishes nothing.
+- **A pull request** that changes the packaging builds Rivet Fetch, signs it with a key made for
+  that run and deleted at its end, installs it with `SigLevel = Required`, checks that pacman
+  refuses it without its signature, and publishes nothing.
 
 The recipes are written by `utilities/lib/arch.sh` from the names in
 [`utilities/lib/apps.sh`](../utilities/lib/apps.sh), so held apps get none. Change a package's
-description or dependencies in `arch.sh`, not in its PKGBUILD.
+description or dependencies in `arch.sh`, not in its PKGBUILD, and after a release run
+`utilities/rivet-dev arch-pkgbuild notes` (or `all`) so the PKGBUILDs here match what the
+workflow builds. Packages are built with
+[`packaging/arch/makepkg.conf`](../packaging/arch/makepkg.conf): Arch's flags for any x86-64
+computer, so a distribution that builds for its own processor (CachyOS's `-march=native`)
+doesn't make packages that only run there.
 
-1. After a release goes live, `utilities/rivet-dev arch-pkgbuild notes` (or `all`) points
-   the app's PKGBUILD at its newest tag and writes the source archive's sha256. Commit it in a
-   pull request.
-2. `utilities/rivet-dev arch-repo` builds the repository in `dist/arch`: one
-   `.pkg.tar.zst` per app, and `rivet.db` and `rivet.files` with their `.tar.gz`
-   twins, made by `repo-add`. They're plain files, not links, so each can be a release asset.
-   It builds with [`packaging/arch/makepkg.conf`](../packaging/arch/makepkg.conf): your own
-   `makepkg.conf` with Arch's flags for any x86-64 computer, so a distribution that builds for
-   its own processor (CachyOS's `-march=native`) doesn't make packages that only run there.
+### The signing key
 
-Nothing is published yet. Hosting the repository would mean uploading every file in
-`dist/arch` to one rolling release (a tag with no `-v`, such as `arch`, so Rivet Welcome,
-the website and the release workflow pass over it, as they do edge builds) and replacing the old
-files each time. People would then use
-`Server = https://github.com/rivetsoft/apps/releases/download/arch` instead of the
-`file://` line.
+The packages and the database are signed with the key in `packaging/arch/rivet.asc` (ed25519,
+expires 2029-11-30). Its private half is the `RIVET_ARCH_SIGNING_KEY` secret, armored and
+without a passphrase. The workflow refuses to publish when the secret is missing or isn't the key
+in `rivet.asc`, so the repository is never online unsigned.
 
-### What signing would take
+Before the key expires, extend it (`gpg --quick-set-expire`), commit the new `rivet.asc` and
+update the secret. People who already trust the key run `sudo pacman-key --add rivet.asc` again
+to pick up the new date. Changing to a different key means a new fingerprint in this page, and
+everyone trusting it again; a `rivet-keyring` package could carry that later, as Arch's
+`archlinux-keyring` does.
 
-The repository is unsigned, so people must trust whoever serves it. Signing it needs:
-
-1. **A key of its own for the repository.** A new OpenPGP key (ed25519) for "Rivetsoft packages", with
-   a signing subkey. The main key stays offline with a revocation certificate; only the subkey is
-   used to sign. Who holds the key, and where, is decided before anything is signed.
-2. **Signing the packages and the database.** `makepkg --sign` (or `sign` in
-   `BUILDENV`, with `GPGKEY` set) writes a `.sig` beside each package, and
-   `repo-add --sign --verify` signs `rivet.db` and `rivet.files`. arch.sh would pass
-   both through when `GPGKEY` is set, and the `.sig` files go up as assets too.
-3. **Signing in GitHub Actions**, if the repository is built there: the subkey as an encrypted
-   secret, imported into a throwaway GnuPG home for the run.
-4. **Publishing the key**: its fingerprint on the website and in this page, and the key on
-   keys.openpgp.org. People then trust it once:
-
-   ```sh
-   sudo pacman-key --recv-keys FINGERPRINT
-   sudo pacman-key --lsign-key FINGERPRINT
-   ```
-
-   and use `SigLevel = Required DatabaseRequired` instead of `Optional TrustAll`. A
-   `rivet-keyring` package could later carry the key and its renewals, as Arch's
-   `archlinux-keyring` does.
+On a computer, `GPGKEY=FINGERPRINT utilities/rivet-dev arch-repo` signs the same way, with a key
+in your own keyring.
