@@ -8,6 +8,7 @@
 //! and the cards they move ([`board`]).
 //! What each Rivet and each room remember is [`memory`], plain Markdown files.
 
+mod computer_view;
 mod face;
 mod gui;
 mod markdown;
@@ -36,6 +37,9 @@ Usage:
                                     hand-offs (6 at most, and by default). --reasoning also
                                     prints what each Rivet thought first. Only what the
                                     Rivets add to their memory is saved.
+  riveting computer-mcp RIVET SETTINGS
+                                    The tool server a Rivet's engine starts for its computer.
+                                    Riveting runs it; there's no need to run it yourself.
   riveting --screenshot FILE        Draw the window to a PNG and quit
   riveting --install-desktop-entry  Add Riveting to the app launcher (for this user)
   riveting -h, --help               This help
@@ -193,6 +197,20 @@ fn fail(e: impl std::fmt::Display) -> ExitCode {
 /// Where crash reports go, and the issue form they're shared on.
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Riveting", id: "riveting", state: "riveting", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
+/// `riveting computer-mcp RIVET SETTINGS`: the tool server a Rivet's engine starts for its
+/// computer (`rivet_computer::mcp`), until the engine closes it.
+fn computer_mcp(args: &[String]) -> ExitCode {
+    let (Some(rivet), Some(record)) = (args.first(), args.get(1)) else {
+        return fail("computer-mcp needs a Rivet and its computer's settings");
+    };
+    if !rivet_team::store::safe(rivet) {
+        return fail(format!("{rivet:?} isn't a Rivet's id"));
+    }
+    let runtime = rivet_computer::Runtime::detect().unwrap_or(rivet_computer::Runtime { kind: rivet_computer::Kind::Podman, program: "podman".into() });
+    rivet_computer::mcp::serve(rivet_computer::Computer::new(runtime, rivet, rivet_computer::Settings::parse(record)), std::io::stdin().lock(), std::io::stdout().lock());
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     // A bug that stops Riveting leaves a report on this computer (shown on the next start).
     rivet_xdg::crash::install(CRASH);
@@ -215,6 +233,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Some("say") => return say(&args[1..]),
+        Some("computer-mcp") => return computer_mcp(&args[1..]),
         Some("--install-desktop-entry") => {
             return match install_desktop_entry() {
                 Ok(p) => {
