@@ -160,17 +160,29 @@ jobs:
         shell: bash
         run: |
           as_builder() { runuser -u builder -- env HOME=/home/builder GNUPGHOME=/home/builder/.gnupg "$@"; }
+          # A failing command's last lines go in the run's summary, which anyone can read.
+          check() {
+            if ! out=$("$@" 2>&1); then
+              printf '%s
+' "$out"
+              echo "::error::$* failed: $(printf '%s' "$out" | tail -n 6 | tr '
+' ' ')"
+              return 1
+            fi
+            printf '%s
+' "$out"
+          }
           . utilities/lib/apps.sh
           first=$(ls dist/arch/*.pkg.tar.zst | head -n 1)
           app_select "$(basename "$first" | sed -E 's/-[0-9][^-]*-[0-9]+-[^-]+\.pkg\.tar\.zst$//')"
           as_builder gpg --armor --export "$GPGKEY" > /tmp/rivet-test.asc
-          pacman-key --add /tmp/rivet-test.asc
-          pacman-key --lsign-key "$GPGKEY"
+          check pacman-key --add /tmp/rivet-test.asc
+          check pacman-key --lsign-key "$GPGKEY"
           cp /etc/pacman.conf /tmp/pacman.conf
           printf '\n[rivet]\nSigLevel = Required DatabaseRequired\nServer = file://%s/dist/arch\n' "$GITHUB_WORKSPACE" >> /tmp/pacman.conf
-          pacman --config /tmp/pacman.conf -Sy --noconfirm "rivet/$DIST_NAME"
-          "/usr/bin/$BIN" --version
-          pacman --config /tmp/pacman.conf -Rns --noconfirm "$DIST_NAME"
+          check pacman --config /tmp/pacman.conf -Sy --noconfirm "rivet/$DIST_NAME"
+          check "/usr/bin/$BIN" --version
+          check pacman --config /tmp/pacman.conf -Rns --noconfirm "$DIST_NAME"
           if pacman -Q "$DIST_NAME" 2>/dev/null; then echo "::error::$DIST_NAME is still installed."; exit 1; fi
           # The same repository with that package's signature missing is refused.
           mkdir /tmp/unsigned
