@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rivet Bookmarks
+GenericName=Bookmarks
+Comment=Keep your bookmarks in groups, with a start page for your browser
+Exec=rivet-bookmarks
+Icon=rivet-bookmarks
+Terminal=false
+Categories=Network;WebBrowser;Utility;
+Keywords=bookmarks;links;start page;home page;homepage;favorites;
+StartupWMClass=rivet-bookmarks
