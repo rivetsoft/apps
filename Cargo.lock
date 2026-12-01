@@ -3768,6 +3768,8 @@ dependencies = [
  "rivet-team",
  "rivet-usage",
  "rivet-xdg",
+ "skrifa",
+ "tiny-skia",
 ]
 
 [[package]]

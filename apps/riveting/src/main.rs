@@ -10,6 +10,7 @@
 
 mod add;
 mod computer_view;
+mod emoji;
 mod face;
 mod files_view;
 mod gui;

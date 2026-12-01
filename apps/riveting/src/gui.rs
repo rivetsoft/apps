@@ -1519,7 +1519,12 @@ impl App {
                     let mut drop = None;
                     ui.horizontal(|ui| {
                         for (k, e) in line.reactions.iter().enumerate() {
-                            if ui.add(egui::Button::new(RichText::new(e).size(14.0)).small().corner_radius(corner(10))).on_hover_text("Your reaction. Click to take it back.").clicked() {
+                            let (r, resp) = ui.allocate_exact_size(Vec2::new(36.0, 26.0), Sense::click());
+                            let vis = ui.visuals();
+                            let fill = if resp.hovered() { vis.widgets.hovered.weak_bg_fill } else { vis.faint_bg_color };
+                            ui.painter().rect(r, corner(13), fill, Stroke::new(1.0, vis.selection.bg_fill.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+                            crate::emoji::paint(ui, ui.painter(), e, Rect::from_center_size(r.center(), Vec2::splat(20.0)));
+                            if resp.on_hover_text("Your reaction. Click to take it back.").role(Role::Button, format!("Your reaction {e}. Click to take it back.")).clicked() {
                                 drop = Some(k);
                             }
                         }
@@ -1633,7 +1638,7 @@ impl App {
         let mut close = false;
         let area = egui::Area::new(egui::Id::unique("riveting-react")).order(egui::Order::Foreground).fixed_pos(Pos2::new(at.x.max(8.0), at.y)).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
-                ui.set_width(252.0);
+                ui.set_width(330.0);
                 let field = ui.add(egui::TextEdit::singleline(&mut self.react_search).hint_text("Search reactions").desired_width(f32::INFINITY)).accessible_name("Search reactions");
                 if !self.checking && field.ctx.memory(|m| m.focused().is_none()) {
                     field.request_focus();
@@ -1646,7 +1651,13 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(2.0, 2.0);
                     for (e, name) in shown {
-                        if ui.add(egui::Button::new(RichText::new(*e).size(18.0)).frame(false).min_size(Vec2::splat(34.0))).on_hover_text(*name).role(Role::Button, *name).clicked() {
+                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(38.0), Sense::click());
+                        if resp.hovered() || resp.has_focus() {
+                            ui.painter().rect_filled(r, corner(8), ui.visuals().widgets.hovered.weak_bg_fill);
+                        }
+                        crate::emoji::paint(ui, ui.painter(), e, Rect::from_center_size(r.center(), Vec2::splat(28.0)));
+                        let label = name.split_whitespace().next().unwrap_or(name);
+                        if resp.on_hover_text(label).role(Role::Button, label).clicked() {
                             chosen = Some(e.to_string());
                         }
                     }
