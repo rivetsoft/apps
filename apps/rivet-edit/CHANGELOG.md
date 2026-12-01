@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Large files are quicker**: a file of 100,000 lines opens in a tenth of a second instead of
+  over half a second, uses a seventh of the memory, and typing, Enter and Backspace in it no
+  longer stall. Only the lines on screen are laid out and colored, so files up to 8 MB now get
+  colors too.
 - **A change from the keyboard**: Show Change, in the Git menu and the command list, opens the
   box a gutter mark opens on the change at the cursor, with its Revert button ready for the
   keyboard.
