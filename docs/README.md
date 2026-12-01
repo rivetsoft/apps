@@ -14,50 +14,53 @@ GitHub wiki; links into the code (`../…`) would then need to become full GitHu
 - [From alpha to stable](stability.md): the bar an app meets to be stable, and how to promote it
 - [Shared crates](shared-crates.md): which code the apps share, and the order of the move
 
-## Rivet Shell (just started)
+## Rivet Shell (alpha)
 
 - [README](../apps/rivet-shell/README.md): running it, starting it with your session, what it needs
 - [Plugins](../apps/rivet-shell/PLUGINS.md): the plugin API
 - [Qt apps](qt-apps.md): how Qt apps get the desktop's colors through qt6ct, and what Ladybird follows
 
-## Rivet Files
+## Rivet Files (stable)
 
 - [README](../apps/rivet-files/README.md): features, install, shortcuts, performance and developer notes
 - [Changelog](../apps/rivet-files/CHANGELOG.md)
 - [Packaging](../apps/rivet-files/packaging/README.md): Flatpak, AUR and AppImage
 
-## Rivet FTP (early alpha)
+## Rivet FTP (alpha)
 
 - [Rivet FTP](rivet-ftp.md): what it is, how it should work, and the plan
 - [Feature checklist](rivet-ftp-parity.md): what a mature transfer client has, and what's done
 - [Command line](../apps/rivet-ftp/README.md): saved connections, `ssh` and `sftp`
 
-## Rivet Notes (early alpha)
+## Rivet Notes (stable)
 
 - [Rivet Notes](rivet-notes.md): vaults, frontmatter, folders and tags
 - [README](../apps/rivet-notes/README.md): build and run
 
-## Rivet Edit (just started)
+## Rivet Edit (stable)
 
 - [Rivet Edit](rivet-edit.md): workspaces, tree-sitter highlighting, Go to File and Commands
 - [README](../apps/rivet-edit/README.md): keys, build and run
 
-## Rivet Terminal, Rivet Welcome and Rivet Snip (just started)
+## Rivet Terminal (stable)
 
 - [Rivet Terminal](../apps/rivet-terminal/README.md): keys, build and run
+
+## Rivet Welcome and Rivet Snip (alpha)
+
 - [Rivet Welcome](../apps/rivet-welcome/README.md): installing and updating the apps
 - [Rivet Snip](../apps/rivet-snip/README.md): clipping and marking up screenshots, and handing it a picture from a compositor
 
-## Rivet Color (early alpha)
+## Rivet Color (alpha)
 
 - [Rivet Color](../apps/rivet-color/README.md): picking, the shell plugin, key bindings and where colors are kept
 
-## Rivet Mail (early alpha)
+## Rivet Mail (not released yet)
 
 - [Rivet Mail](mail.md): the design, the accounts, the protocols, the cache, and the plan
 - [README](../apps/rivet-mail/README.md): features, keys, build and run
 - [Calendar and mail accounts](calendar-accounts.md): Rivet's Google and Microsoft client IDs, and what each provider asks before publishing
 
-## Rivet Bookmarks (early alpha)
+## Rivet Bookmarks (not released yet)
 
 - [Rivet Bookmarks](../apps/rivet-bookmarks/README.md): the bookmarks file, the start page and its port, browsers' home pages, importing from HomeLink, and the shell plugin

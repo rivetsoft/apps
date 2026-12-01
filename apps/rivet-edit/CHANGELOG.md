@@ -142,7 +142,7 @@ The first version.
   operators with motions and text objects, registers, `.` repeat, search, and `:` commands
   (w, q, wq, x, a line number, s///). A block cursor, and the mode in the status bar.
 - Esc no longer takes the keyboard away from the editor.
-- File and folder icons by type (Material Design Icons), each kind in its own colour leaning a
+- File and folder icons by type (Material Design Icons), each kind in its own color leaning a
   little toward the accent; Preferences > Appearance > Icons can switch back to the icon theme.
 - Suggestions as you type (Ctrl+Space any time) and errors underlined, from the language's
   server when one is installed (rust-analyzer, clangd, pyright, typescript-language-server,
