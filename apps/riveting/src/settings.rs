@@ -1,16 +1,18 @@
 //! Riveting's settings, in `~/.config/riveting/settings` as plain `key=value` lines.
 //! Lines this build doesn't know are kept as they are and written back, so a newer file loses
-//! nothing here. A Rivet's soul, model and title live here too. No token is ever written here.
+//! nothing here. No token is ever written here.
 //!
-//! The conversations and the board are Riveting's data, in `~/.local/share/riveting`, kept by
-//! `rivet_team::store` in the same kind of lines. Checks (screenshot runs) never save.
+//! The Rivets, the conversations and the board are Riveting's data, in `~/.local/share/riveting`,
+//! kept by `rivet_team::store` in the same kind of lines, so a server can keep each person's in a
+//! folder of their own. Rivets saved here by earlier builds are read once and move there on the
+//! next save. Checks (screenshot runs) never save.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rivet_look::theme::Mode;
 
-use rivet_team::store::{Old, field, parse_line, parse_rivet, parse_task, put, rivet_record};
+use rivet_team::store::{Old, field, parse_line, parse_rivet, parse_task, put};
 
 use crate::desk::Desk;
 use crate::memory::Memories;
@@ -156,9 +158,6 @@ impl Settings {
         let [r, g, b] = self.accent;
         let mut out =
             format!("theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nstream_replies={}\ndefault_model={}\n", self.follow_desktop_colors, rivet_look::style::override_name(self.style), self.text_size, self.stream_replies, field(&self.default_model),);
-        for rivet in &self.desk.rivets {
-            out.push_str(&format!("rivet={}\n", rivet_record(rivet)));
-        }
         for line in &self.other {
             out.push_str(line);
             out.push('\n');
@@ -174,8 +173,8 @@ impl Settings {
     }
 
     pub fn write(&self, path: &Path, data: &Path) -> Result<(), String> {
-        put(path, &self.text()).map_err(|_| "Couldn't save the changes. Check that your settings folder can be written to.".to_string())?;
-        rivet_team::store::write_data(&self.desk, data).map_err(|_| "Couldn't save the conversations. Check that your Riveting data folder can be written to.".to_string())
+        rivet_team::store::write_data(&self.desk, data).map_err(|_| "Couldn't save the Rivets and conversations. Check that your Riveting data folder can be written to.".to_string())?;
+        put(path, &self.text()).map_err(|_| "Couldn't save the changes. Check that your settings folder can be written to.".to_string())
     }
 }
 
@@ -208,7 +207,8 @@ mod tests {
         s.write(&file, &data).unwrap();
         let back = Settings::read(&file, &data);
         assert_eq!(back, s, "a restart keeps every conversation and the board");
-        assert!(!std::fs::read_to_string(&file).unwrap().contains("line="), "the conversations are in the data folder, not the settings");
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(!saved.contains("line=") && !saved.contains("rivet="), "the Rivets and conversations are in the data folder, not the settings");
         let room = Conv::Room("sams-birthday".into());
         s.desk.push(&room, Line { state: LineState::Working, ..Line::said("Ada", "Half a rep") });
         s.desk.push(&room, Line { state: LineState::Failed, ..Line::said("", "No Rivet named Davis in this room.") });
@@ -218,6 +218,22 @@ mod tests {
         s.desk.delete_room("sams-birthday");
         s.write(&file, &data).unwrap();
         assert!(!data.join("chats/ada").exists() && !data.join("rooms/sams-birthday").exists(), "a deleted Rivet's chat and a deleted room leave no file");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rivets_in_the_settings_move_to_the_data_folder() {
+        let dir = scratch("move");
+        let (file, data) = (dir.join("settings"), dir.join("data"));
+        std::fs::create_dir_all(data.join("chats")).unwrap();
+        std::fs::write(&file, "theme=dark\nrivet=ada\u{1f}Ada\u{1f}Invites\u{1f}\u{1f}\u{1f}fff270\u{1f}0\u{1f}0\u{1f}notes\n").unwrap();
+        std::fs::write(data.join("chats/ada"), "line=Ada\u{1f}Hi\n").unwrap();
+        let s = Settings::read(&file, &data);
+        assert_eq!((s.desk.rivets.len(), s.desk.chats.len(), s.migrated.as_deref()), (1, 1, None), "an earlier build's Rivets and chats load");
+        s.write(&file, &data).unwrap();
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("rivet="), "the settings no longer hold them");
+        assert!(std::fs::read_to_string(data.join("rivets")).unwrap().starts_with("rivet=ada"), "the data folder does");
+        assert_eq!(Settings::read(&file, &data), s, "and they load from there");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
