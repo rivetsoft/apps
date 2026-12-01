@@ -48,7 +48,7 @@ pub const MODULES: [(&str, &str); 25] = [
     ("locale", "the language setting"),
     ("rivet", "which Rivet apps are installed"),
     ("rivet-memory", "memory each running Rivet app uses"),
-    ("colors", "the terminal's 16 colours"),
+    ("colors", "the terminal's 16 colors"),
 ];
 
 /// What's shown when the settings don't choose: the essentials. The rest is a `modules=` away.
