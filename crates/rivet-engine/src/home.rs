@@ -1,14 +1,21 @@
-//! A Rivet's own home for its engine. Grok and Codex keep everything that is theirs in one
+//! A Rivet's own home for its engine. Each engine keeps everything that is its own in one
 //! folder: settings, MCP servers, plugins, hooks, skills, memory and sessions (`GROK_HOME`,
-//! `CODEX_HOME`). The crate points that at a folder of the Rivet's own, so none of the
-//! person's are loaded, and writes the settings there itself.
+//! `CODEX_HOME`, `CLAUDE_CONFIG_DIR`). The crate points that at a folder of the Rivet's own, so
+//! none of the person's are loaded and none of the Rivet's sessions land among theirs, and
+//! writes the settings there itself.
 //!
 //! Only the sign-in is shared, and it stays one file, the person's own: a copy would split a
 //! rotating sign-in in two and sign one side out. The crate never reads it.
 //! - Grok is pointed at it with `GROK_AUTH_PATH`, so grok reads, locks and renews the
 //!   person's file itself, with the same lock the person's own grok uses.
+//! - Claude is pointed at the person's folder with `CLAUDE_SECURESTORAGE_CONFIG_DIR`, which
+//!   moves only where it keeps `.credentials.json`. Claude refuses a sign-in file that is a
+//!   symbolic link, so a link would sign the Rivet out.
 //! - Codex has no such setting, so the Rivet's `auth.json` is a symbolic link to the
 //!   person's. At each start the link is put back if something replaced it.
+//!
+//! Claude also runs with its own memory, prompt history and updater off. Its sessions aren't
+//! saved at all (`--no-session-persistence`, in `claude.rs`).
 //!
 //! When the person has signed out, the Rivet is signed out too.
 //!
@@ -83,6 +90,9 @@ const GROK_ENV: &[(&str, &str)] = &[
     ("GROK_CURSOR_HOOKS_ENABLED", "0"),
 ];
 
+/// Environment for a claude Rivet, beside `CLAUDE_CONFIG_DIR`. Each is one of claude's own switches.
+const CLAUDE_ENV: &[(&str, &str)] = &[("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"), ("CLAUDE_CODE_SKIP_PROMPT_HISTORY", "1"), ("DISABLE_AUTOUPDATER", "1")];
+
 /// How long `grok inspect` may take before the start gives up.
 const INSPECT_LIMIT: Duration = Duration::from_secs(30);
 
@@ -94,15 +104,14 @@ pub(crate) struct Home {
 }
 
 impl Home {
-    /// None for Claude, which is kept apart by its flags instead.
-    pub(crate) fn new(protocol: Protocol, rivet: &Path, person: Option<&Path>) -> Option<Home> {
-        let (folder, var, default) = match protocol {
-            Protocol::Claude => return None,
-            Protocol::Codex => ("codex", "CODEX_HOME", ".codex"),
-            Protocol::Grok => ("grok", "GROK_HOME", ".grok"),
+    pub(crate) fn new(protocol: Protocol, rivet: &Path, person: Option<&Path>) -> Home {
+        let (folder, vars, default): (&str, &[&str], &str) = match protocol {
+            Protocol::Claude => ("claude", &["CLAUDE_SECURESTORAGE_CONFIG_DIR", "CLAUDE_CONFIG_DIR"], ".claude"),
+            Protocol::Codex => ("codex", &["CODEX_HOME"], ".codex"),
+            Protocol::Grok => ("grok", &["GROK_HOME"], ".grok"),
         };
-        let person = person.map(Path::to_path_buf).or_else(|| std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from)).unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(default));
-        Some(Home { dir: rivet.join(folder), person })
+        let person = person.map(Path::to_path_buf).or_else(|| vars.iter().find_map(|v| std::env::var_os(v).filter(|v| !v.is_empty())).map(PathBuf::from)).unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(default));
+        Home { dir: rivet.join(folder), person }
     }
 
     /// Makes the folder, writes the settings and points the engine at the person's sign-in.
@@ -112,6 +121,18 @@ impl Home {
         let name = protocol.name();
         let failed = |_| Error::Failed(format!("{name} couldn't get a folder of its own for this Rivet, so it didn't start."));
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.dir).map_err(failed)?;
+        // A folder an earlier build or another program made keeps its mode otherwise.
+        fs::set_permissions(&self.dir, std::os::unix::fs::PermissionsExt::from_mode(0o700)).map_err(failed)?;
+        if protocol == Protocol::Claude {
+            // An earlier Riveting, or claude itself, may have left a sign-in here; the Rivet uses the person's.
+            let ours = self.dir.join(".credentials.json");
+            if fs::symlink_metadata(&ours).is_ok() {
+                fs::remove_file(&ours).map_err(failed)?;
+            }
+            let mut env = vec![("CLAUDE_CONFIG_DIR", self.dir.clone().into_os_string()), ("CLAUDE_SECURESTORAGE_CONFIG_DIR", self.person.clone().into_os_string())];
+            env.extend(CLAUDE_ENV.iter().map(|(k, v)| (*k, OsString::from(v))));
+            return Ok(env);
+        }
         let theirs = self.person.join("auth.json");
         let signed_in = fs::metadata(&theirs).is_ok_and(|m| m.is_file());
         if protocol == Protocol::Codex {

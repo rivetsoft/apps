@@ -737,12 +737,14 @@ log. If the engine's command isn't installed, the form says which one to install
 
 A Rivet's engine doesn't load your own MCP servers, plugins, hooks, skills or memory, so a
 Rivet can't reach your mail or notes through them and your hooks never see what it's sent.
-Claude is kept apart by its flags. Codex and Grok each get a folder of the Rivet's own under
-`~/.local/share/riveting/engines/`, with Riveting's settings in it and grok's readers of
+Claude, Codex and Grok each get a folder of the Rivet's own under
+`~/.local/share/riveting/engines/`. Claude saves no conversations there and keeps no memory of
+its own, so a Rivet never appears in your `claude --resume`. Codex and Grok get Riveting's
+settings in theirs, with grok's readers of
 Claude and Cursor setups turned off. Plugins you installed for Claude have no switch of their
 own, so before each start Riveting asks grok which it would load and turns each one off by name.
-The only thing shared is your sign-in, which stays one file: grok is pointed at your
-`~/.grok/auth.json`, and codex's folder holds a link to your `~/.codex/auth.json`. A renewal
+The only thing shared is your sign-in, which stays one file: claude is pointed at your
+`~/.claude/.credentials.json` and grok at your `~/.grok/auth.json`, and codex's folder holds a link to your `~/.codex/auth.json`. A renewal
 lands in your file, and when you sign out the Rivet is signed out too. A Rivet's own
 conversations stay in its folder, not in yours.
 
