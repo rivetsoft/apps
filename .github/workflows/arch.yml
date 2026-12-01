@@ -191,10 +191,15 @@ jobs:
           rm "/tmp/unsigned/$(basename "$first").sig"
           rm -f /var/cache/pacman/pkg/"$(basename "$first")"*
           sed 's#^Server = file://.*/dist/arch$#Server = file:///tmp/unsigned#' /tmp/pacman.conf > /tmp/pacman-unsigned.conf
-          if pacman --config /tmp/pacman-unsigned.conf -Sy --noconfirm "rivet/$DIST_NAME"; then
+          if refused=$(pacman --config /tmp/pacman-unsigned.conf -Sy --noconfirm "rivet/$DIST_NAME" 2>&1); then
             echo "::error::pacman installed a package without a signature."
             exit 1
           fi
+          printf '%s\n' "$refused"
+          case "$refused" in
+            *signature*) ;;
+            *) echo "::error::pacman refused the unsigned package, but not for its signature: $(printf '%s' "$refused" | tail -n 4 | tr '\n' ' ')"; exit 1 ;;
+          esac
           echo "pacman installed $DIST_NAME from the signed repository, and refused it unsigned."
 
       - name: Publish on the arch release
