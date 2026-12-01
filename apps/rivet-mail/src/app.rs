@@ -318,6 +318,10 @@ impl MailApp {
         if checking && std::env::var("RIVET_MAIL_PICTURES").is_ok_and(|v| v == "off") {
             s.sender_pictures = false;
         }
+        // Checks: RIVET_MAIL_REPLIES=window opens replies and forwards in a window of their own.
+        if checking && std::env::var("RIVET_MAIL_REPLIES").is_ok_and(|v| v == "window") {
+            s.reply_window = true;
+        }
         // Checks: RIVET_MAIL_REMOTE=ask|known|always selects Pictures from the internet.
         if checking && let Ok(v) = std::env::var("RIVET_MAIL_REMOTE") {
             s.pictures = match v.as_str() {
@@ -439,7 +443,7 @@ impl MailApp {
                 self.reply_to(None, false);
                 if let Some(c) = self.composer.as_mut() {
                     c.draft.body = format!("Sounds good, see you there.\n\nRivet{}", c.draft.body);
-                    c.popped = scene == "compose-window";
+                    c.popped |= scene == "compose-window";
                     c.kept_at = Some("17:24".into());
                 }
                 if scene == "send-failed" {
@@ -2317,6 +2321,34 @@ mod tests {
         assert_eq!(app.conv(lunch.unwrap()).map(|c| c.items.len()), Some(4));
         assert_eq!(app.open.as_ref().map(|o| o.messages.len()), Some(4));
         assert!(app.caches[0].pending().iter().any(|a| matches!(a, Action::Flag { flag, .. } if flag == "\\Answered")));
+        let _ = std::fs::remove_dir_all(crate::sample::root());
+    }
+
+    #[test]
+    fn the_setting_decides_where_replies_and_forwards_open() {
+        let _one = crate::sample::ONE_AT_A_TIME.lock();
+        let mut app = sample_app();
+        app.refresh_convs();
+        let lunch = app.convs.iter().find(|c| c.subject == "Lunch on Friday?").map(|c| c.key);
+        app.select(lunch);
+        let opened = |app: &mut MailApp, how: &str| {
+            app.composer = None;
+            match how {
+                "reply" => app.reply_to(None, false),
+                "reply-all" => app.reply_to(None, true),
+                "forward" => app.forward_msg(None),
+                _ => app.compose(Draft::default(), Writing::New),
+            }
+            app.composer.as_ref().map(|c| (c.conv.is_some(), c.popped)).expect(how)
+        };
+        for window in [false, true] {
+            app.s.reply_window = window;
+            for how in ["reply", "reply-all", "forward"] {
+                assert_eq!(opened(&mut app, how), (true, window), "{how} with the window setting {window}");
+            }
+            // New messages open in place of the conversation either way.
+            assert_eq!(opened(&mut app, "new"), (false, false));
+        }
         let _ = std::fs::remove_dir_all(crate::sample::root());
     }
 }
