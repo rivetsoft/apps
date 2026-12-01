@@ -110,8 +110,7 @@ if [ ! -f "$OUT/$NAME.tar.gz" ] || [ ! -f "$OUT/$APPIMAGE" ] || [ ! -f "$NOTES" 
     {
         echo "The newest $TITLE from main: commit [$SHA](https://github.com/rivetsoft/apps/commit/$FULL), built $DAY_ISO."
         echo "Rivet Welcome installs it when Versions is set to Edge in its settings. This release is"
-        echo "replaced each night $TITLE changes, and an edge build can break: keep backups of what you"
-        echo "use it with."
+        echo "replaced each night $TITLE changes. Edge builds are early and can break."
         echo
         echo "### New since the last release"
         awk -v v="## $EDGE" '$0 ~ "^## " { p = (index($0, v) == 1); next } p' "$WT/$APP/CHANGELOG.md"
