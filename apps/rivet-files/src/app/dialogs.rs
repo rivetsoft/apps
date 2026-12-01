@@ -1744,7 +1744,7 @@ impl RivetApp {
                             ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(weak));
                             ui.add_space(14.0);
                             ui.set_max_width(380.0);
-                            ui.add(egui::Label::new("Opens, finds and organizes files.").halign(egui::Align::Center).wrap());
+                            ui.add(egui::Label::new("Organize and open your files.").halign(egui::Align::Center).wrap());
                             ui.add_space(14.0);
                             ui.hyperlink_to("github.com/rivetsoft/apps", "https://github.com/rivetsoft/apps");
                             ui.add_space(6.0);
