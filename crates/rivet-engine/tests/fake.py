@@ -213,6 +213,7 @@ if protocol == "grok":
         elif method == "authenticate":
             emit({"jsonrpc": "2.0", "id": mid, "result": {}})
         elif method == "session/new":
+            log("mcp=%s" % ",".join("%s:%s" % (s.get("name"), s.get("command")) for s in ((msg.get("params") or {}).get("mcpServers") or [])))
             emit({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "ses_test"}})
         elif method == "session/prompt":
             text_in = ((msg.get("params") or {}).get("prompt") or [{}])[0].get("text", "")

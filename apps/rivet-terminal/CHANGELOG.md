@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **Move a pane from the keyboard**: Ctrl+Alt+Shift+. and Ctrl+Alt+Shift+, swap the pane with the
   one after or before it, as dragging it by its grip does. Both are in the command list too.
 - In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
