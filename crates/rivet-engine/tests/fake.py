@@ -146,6 +146,10 @@ if protocol == "codex":
             model = (msg.get("params") or {}).get("model")
             if model:
                 log("model=%s" % model)
+            log("approval=%s sandbox=%s" % ((msg.get("params") or {}).get("approvalPolicy"), (msg.get("params") or {}).get("sandbox")))
+            instructions = (msg.get("params") or {}).get("developerInstructions")
+            if instructions:
+                log("instructions=%s" % instructions)
             emit({"id": mid, "result": {"thread": {"id": "thr_test"}}})
         elif method == "turn/start":
             turns += 1
@@ -180,13 +184,21 @@ if protocol == "grok":
         elif method == "session/new":
             emit({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "ses_test"}})
         elif method == "session/prompt":
+            text_in = ((msg.get("params") or {}).get("prompt") or [{}])[0].get("text", "")
+            if text_in == "/always-approve off":
+                log("always-approve-off")
+                emit({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+                continue
+            log("prompt=%s" % text_in.replace("\n", " | "))
             prompts += 1
             text = "signed-in" if scenario == "auth" else ("Hello" if prompts == 1 else "Again")
             if scenario == "permission" and prompts == 1:
-                emit({"jsonrpc": "2.0", "id": 90, "method": "session/request_permission", "params": {"toolCall": {"title": "rm notes.txt"}}})
+                # Grok numbers its own requests from 0, so this id can equal one of the client's.
+                emit({"jsonrpc": "2.0", "id": 1, "method": "session/request_permission", "params": {"toolCall": {"kind": "execute", "title": "Execute rm notes.txt", "rawInput": {"command": "rm notes.txt"}}, "options": [{"optionId": "allow-once", "kind": "allow_once"}, {"optionId": "reject-once", "kind": "reject_once"}]}})
                 answer = read() or {}
                 raw = json.dumps(answer)
-                text = "ran" if "allow" in raw else "not run"
+                log("answer=%s" % raw)
+                text = "ran" if "allow-once" in raw else "not run"
             grok_chunks(text, mid)
             if scenario != "talk":
                 break
