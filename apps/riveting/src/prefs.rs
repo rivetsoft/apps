@@ -1,6 +1,6 @@
 //! Preferences, laid out like Rivet Mail's and Rivet Notes': a list of pages on the left, the
-//! page on cards on the right, in the shared in-app window. The Rivet page edits the Rivet
-//! selected in the sidebar. Every change is saved at once.
+//! page on cards on the right, in the shared in-app window. The Rivet and Memory pages edit the
+//! Rivet selected in the sidebar. Every change is saved at once.
 
 use eframe::egui::{self, Pos2, Rect, RichText, Sense, Vec2};
 use rivet_look::a11y::{Access, Role};
@@ -13,17 +13,19 @@ use crate::gui::App;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
     Rivet,
+    Memory,
     Engines,
     Look,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 4] = [Page::Rivet, Page::Engines, Page::Look, Page::About];
+    const ALL: [Page; 5] = [Page::Rivet, Page::Memory, Page::Engines, Page::Look, Page::About];
 
     fn label(self) -> &'static str {
         match self {
             Page::Rivet => "Rivet",
+            Page::Memory => "Memory",
             Page::Engines => "Engines",
             Page::Look => "Look",
             Page::About => "About",
@@ -33,6 +35,7 @@ impl Page {
     fn icon(self) -> &'static str {
         match self {
             Page::Rivet => "avatar-default-symbolic",
+            Page::Memory => "document-edit-symbolic",
             Page::Engines => "utilities-terminal-symbolic",
             Page::Look => "preferences-desktop-appearance-symbolic",
             Page::About => "help-about-symbolic",
@@ -81,6 +84,7 @@ impl App {
         let mut typed = false;
         let mut lead: Option<bool> = None;
         let mut archive = false;
+        let mut delete_memory = false;
         let mut win = std::mem::replace(&mut pr.win, windows::WinState::new(0, Vec2::ZERO));
         let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(6.0), Vec2::new(600.0, 380.0), |ui| {
             let v = ui.visuals().clone();
@@ -196,6 +200,23 @@ impl App {
                                         }
                                     });
                                 }
+                                Page::Memory => {
+                                    ui.label(RichText::new("Memory").size(20.0).strong());
+                                    let Some(r) = &picked else {
+                                        ui.add_space(14.0);
+                                        hint(ui, "No Rivet selected. Pick one in the sidebar, or add one.");
+                                        return;
+                                    };
+                                    hint(ui, &format!("{} reads this before every answer, pinned and newest lines first.", r.name));
+                                    ui.add_space(14.0);
+                                    let whose = crate::memory::Whose::Rivet(r.id.clone());
+                                    section(ui, &format!("What {} remembers", r.name), &mut |ui| self.memory_editor(ui, &whose, &r.name));
+                                    if rivet_look::widgets::danger_button(ui, "Delete Memory…").clicked() {
+                                        delete_memory = true;
+                                    }
+                                    ui.add_space(2.0);
+                                    hint(ui, &format!("Archiving {} keeps its memory.", r.name));
+                                }
                                 Page::Engines => {
                                     ui.label(RichText::new("Engines").size(20.0).strong());
                                     ui.add_space(14.0);
@@ -274,7 +295,10 @@ impl App {
                 None => {}
             }
             if archive {
-                self.archive = Some((id, windows::WinState::new(82, Vec2::new(400.0, 160.0))));
+                self.archive = Some((id.clone(), windows::WinState::new(82, Vec2::new(400.0, 160.0))));
+            }
+            if delete_memory {
+                self.delete_memory = Some((id, windows::WinState::new(85, Vec2::new(380.0, 150.0))));
             }
         }
         if self.settings != before {

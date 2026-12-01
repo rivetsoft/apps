@@ -4,11 +4,14 @@
 //! The roster, the room and the board are [`desk`]. A Rivet answers through [`talk`], which
 //! runs that Rivet's engine (`crates/rivet-engine`) on a thread of its own. [`team`] runs the
 //! room: who answers, the hand-offs between Rivets, and the cards they move ([`board`]).
+//! What each Rivet and the room remember is [`memory`], plain Markdown files.
 
 mod board;
 mod desk;
 mod face;
 mod gui;
+mod memory;
+mod memory_view;
 mod prefs;
 mod settings;
 mod talk;
@@ -27,7 +30,8 @@ Usage:
                                     answer after the Rivet's name, then the board. Rivets
                                     named with @ in an answer answer too, up to N hand-offs
                                     (6 at most, and by default). --reasoning also prints what
-                                    each Rivet thought first. Nothing is saved.
+                                    each Rivet thought first. Only what the Rivets add to
+                                    their memory and the room's is saved.
   riveting --screenshot FILE        Draw the window to a PNG and quit
   riveting --install-desktop-entry  Add Riveting to the app launcher (for this user)
   riveting -h, --help               This help
@@ -54,7 +58,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
 /// `riveting say`: one message to the room, run as the window runs it: the Rivets it names or
 /// the lead answer, and any Rivet they name with @ answers after them, up to the hand-off
 /// limit. Each line is printed as it is finished, then the board. It reads the person's own
-/// Riveting settings, room and board, and saves nothing. With no Rivets yet, the sample room
+/// Riveting settings, room and board, and saves none of them: only the memory files change. With no Rivets yet, the sample room
 /// answers. Reasoning is left out unless `--reasoning` asks for it, and then it is a line of
 /// its own, `Name (thinking): …`, before the answer.
 fn say(args: &[String]) -> ExitCode {
