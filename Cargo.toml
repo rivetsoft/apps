@@ -16,6 +16,7 @@
 #   apps/rivet-bookmarks Rivet Bookmarks (bookmarks in groups, and a start page for the browser)
 #   apps/rivetctl      rivetctl (installs, updates and builds the apps from the terminal; MCP)
 #   apps/riveting      Riveting (the window on your Rivets; held back)
+#   apps/rivet-cloud   Rivet Cloud (the server you host yourself; held back)
 #   crates/*           pieces the apps share
 # Plain `cargo build` / `cargo run` builds Rivet Files; use `-p rivet-ftp` or
 # `-p rivet-notes` for the others, or `--workspace` for everything.
