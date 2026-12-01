@@ -18,10 +18,14 @@ pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// The poses a Rivet can wear, by name, in the order new Rivets get them. Each is a drawing in
+/// docs/mascot/scenes-retro/bare/; the window's face.rs holds the drawings in the same order.
+pub const POSES: [&str; 8] = ["hello", "notes", "docs", "files", "blog", "terminal", "welcome", "solo"];
+
 /// A face: a pose from the mascot set and a palette shift of it (see `face.rs`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Face {
-    /// A pose's name in `docs/mascot/scenes-retro/bare/` (`crate::face::POSES`).
+    /// A pose's name in `docs/mascot/scenes-retro/bare/` (`POSES`).
     pub pose: String,
     pub color: [u8; 3],
 }
@@ -475,8 +479,7 @@ impl Desk {
         let used_colors: Vec<[u8; 3]> = self.visible().map(|r| r.face.color).collect();
         let color = FACE_COLORS.into_iter().find(|c| !used_colors.contains(c)).unwrap_or(FACE_COLORS[self.rivets.len() % FACE_COLORS.len()]);
         let used_poses: Vec<&str> = self.visible().map(|r| r.face.pose.as_str()).collect();
-        let poses = crate::face::POSES;
-        let pose = poses.iter().map(|p| p.0).find(|p| !used_poses.contains(p)).unwrap_or(poses[self.rivets.len() % poses.len()].0).to_string();
+        let pose = POSES.iter().copied().find(|p| !used_poses.contains(p)).unwrap_or(POSES[self.rivets.len() % POSES.len()]).to_string();
         self.rivets.push(Rivet { id: id.clone(), name, title, soul: clean(&new.soul), model: clean(&new.model), face: Face { pose, color }, archived: false, replies: Replies::Default });
         Ok(id)
     }
@@ -862,7 +865,7 @@ mod tests {
         assert!(desk.lines(&Conv::Chat("nova".into())).iter().any(|l| l.aside.is_some()), "Nova's chat shows it messaged Kai");
         assert!(!desk.has_rivet_reply(&Conv::Chat("nova".into())), "and Kai never speaks in it");
         for r in &desk.rivets {
-            assert!(crate::face::POSES.iter().any(|p| p.0 == r.face.pose), "{} has a pose from the set", r.name);
+            assert!(POSES.contains(&r.face.pose.as_str()), "{} has a pose from the set", r.name);
         }
     }
 

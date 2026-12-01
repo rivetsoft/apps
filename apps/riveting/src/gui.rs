@@ -169,13 +169,16 @@ impl App {
         }
         // Screenshot runs show sample memories from a folder of their own. Test hook:
         // RIVET_RIVETING_NOTES=missing draws the editors as they are without Rivet Notes.
-        let memories = if checking { App::sample_memories() } else { Memories::person() };
+        let memories = if checking { App::sample_memories() } else { settings::memories() };
         if let Some(id) = settings.migrated.clone().filter(|_| !checking) {
             memories.migrate_room(&id);
         }
         let notes_app = if checking { (hook("RIVET_RIVETING_NOTES").as_deref() != Some("missing")).then(|| PathBuf::from("rivet-notes")) } else { memory_view::notes_app() };
-        let mut team = Team::new((!checking).then(|| cc.egui_ctx.clone()));
-        team.memory = memories.clone();
+        let wake = (!checking).then(|| {
+            let ctx = cc.egui_ctx.clone();
+            std::sync::Arc::new(move || ctx.request_repaint()) as rivet_team::Wake
+        });
+        let team = Team::new(memories.clone(), wake);
         let mut app = App {
             settings,
             look: LiveLook::new(),
@@ -418,7 +421,7 @@ impl App {
     /// How each Rivet's turn runs, from the settings as they are now.
     fn pick(&self) -> impl Fn(&Rivet) -> Result<Job, String> + 'static {
         let (model, stream) = (self.settings.default_model.clone(), self.settings.stream_replies);
-        move |r: &Rivet| team::job_for(r, &model, stream, None)
+        move |r: &Rivet| team::job_for(r, &model, stream, None, &settings::data_dir())
     }
 
     /// Sends what is in the open conversation's composer. Each Rivet answers on its own
