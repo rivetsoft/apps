@@ -707,15 +707,6 @@ From `prefs.rs`, Port, "Change it only if another program uses 7718."
 of the ports development servers use. A browser set to the start page keeps the old address after
 a change: turn Use as Home Page off and on again to give it the new one.
 
-### Stop HomeLink
-
-From `prefs.rs`, Stop HomeLink, after Import from HomeLink.
-
-Stopping turns HomeLink's service off and keeps it from starting with the session (systemctl
-disable --now). A service of the whole system asks for your password. HomeLink's folder is not
-touched, so it can be started again with its own command. An Apache or nginx site that sent
-homelink.local to HomeLink can send it to the start page's port instead.
-
 ## Riveting
 
 ### Empty roster
