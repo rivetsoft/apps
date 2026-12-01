@@ -52,6 +52,7 @@ app, or `--workspace` for everything.
 | `rivet-install` | Installing, updating and removing the apps from their GitHub releases, with no interface: the catalog, channels (Stable, Alpha, Edge, and an app's own), the releases list, downloads checked against their sums, the install and its rollback, and the lock that keeps two programs off one app. Rivet Welcome's engine; its files are Welcome's (`~/.config/rivet-welcome`, `~/.cache/rivet-welcome`). |
 | `rivet-engine` | Talking to the `claude`, `codex` and `grok` commands with no interface: one process per Rivet that stays up between turns, replies streamed or whole, the token form's hand-off, every request to run something refused, and each engine kept apart from the person's own MCP servers, plugins, hooks and memory. |
 | `rivet-doc` | Page-based documents with no interface: PDFs through PDFium (pdfium-render, bound at run time; `utilities/lib/pdfium.sh` fetches the pinned library), comic archives and pictures, with text, links, the outline, search and dark pages, all on one worker thread because PDFium can't be called from two at once. |
+| `rivet-usage` | AI plan usage with no interface: how much of each limit is used and when it resets, for Claude, Codex, Grok, OpenRouter and DeepSeek, and Hermes Agent's last week. Logins are only read, never refreshed or written, and keys go to curl on its standard input. |
 
 Each app has its own `README.md`, `CHANGELOG.md` and `data/` (its `.desktop` file and icon).
 Longer write-ups are in `docs/`. Rivet Shell's plugin API is in `apps/rivet-shell/PLUGINS.md`.
@@ -81,6 +82,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-doc` | Reader (and meant for Files' Peek and PDF thumbnails) |
 | `rivet-install` | Welcome, rivetctl |
 | `rivet-engine` | Riveting |
+| `rivet-usage` | Shell (its AI item; meant for Riveting next) |
 
 What "the same in every app" means in practice is a module of `rivet-look`:
 
