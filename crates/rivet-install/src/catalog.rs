@@ -241,6 +241,19 @@ pub fn known() -> Vec<Entry> {
                 include_str!("../../../apps/rivet-mail/data/rivet-mail.svg"),
             )
         },
+        Entry {
+            held: true,
+            ..entry(
+                "riveting",
+                "Riveting",
+                "riveting",
+                "riveting",
+                "riveting-v",
+                "Read the room your Rivets share, and the tasks they are doing.",
+                Kind::App,
+                include_str!("../../../apps/riveting/data/riveting.svg"),
+            )
+        },
         entry(
             "fetch",
             "Rivet Fetch",
@@ -715,6 +728,11 @@ mod tests {
                     "rivetctl-v".to_string(),
                     "rivetctl".to_string(),
                     "rivetctl".to_string(),
+                ),
+                "riveting" => (
+                    "riveting-v".to_string(),
+                    "riveting".to_string(),
+                    "riveting".to_string(),
                 ),
                 _ => (
                     format!("rivet-{id}-v"),
