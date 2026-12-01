@@ -222,7 +222,7 @@ pub fn judge(f: &Facts, answer: Answer, port: u16) -> State {
         return State::Off;
     }
     if let Some(p) = &f.missing {
-        return State::Failed(format!("It runs {}, which isn't there any more. Install Rivet Bookmarks again, or turn the start page off and on.", p.display()));
+        return State::Failed(format!("It runs {}, which isn't there any more. Restart it to run the installed program.", p.display()));
     }
     if up && !trying {
         return State::Starting;

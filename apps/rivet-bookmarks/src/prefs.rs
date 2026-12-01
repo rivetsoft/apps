@@ -27,10 +27,15 @@ pub struct State {
 
 impl State {
     /// For screenshots: the start page running, Firefox using it and Chromium open.
+    /// RIVET_BOOKMARKS_SERVICE=failed shows a start page left pointing at a build that's gone.
     pub fn sample() -> State {
         let home = std::path::PathBuf::from("/home/you");
+        let state = match std::env::var("RIVET_BOOKMARKS_SERVICE").as_deref() {
+            Ok("failed") => Run::Failed("It runs /home/you/src/apps/target/debug/rivet-bookmarks, which isn't there any more. Restart it to run the installed program.".into()),
+            _ => Run::Running,
+        };
         State {
-            status: Some(Status { on: true, state: Run::Running, port: crate::store::DEFAULT_PORT }),
+            status: Some(Status { on: true, state, port: crate::store::DEFAULT_PORT }),
             browsers: vec![Browser { name: "Firefox".into(), kind: Kind::Firefox, root: home.join(".mozilla/firefox"), profile: None }, Browser { name: "Chromium".into(), kind: Kind::Chromium, root: home.join(".config/chromium"), profile: None }],
             looked: Some(Instant::now()),
             asked: Some(Instant::now()),
