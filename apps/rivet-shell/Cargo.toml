@@ -20,6 +20,8 @@ rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 rivet-lockscreen = { path = "../../crates/rivet-lockscreen" }
 # Wallpaper thumbnails, from the desktop's shared cache.
 rivet-media = { path = "../../crates/rivet-media" }
+# AI plan usage, read for the AI item.
+rivet-usage = { path = "../../crates/rivet-usage" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 # The shell's surfaces: wlr layer shell over Wayland, drawn in software into shared memory.
 smithay-client-toolkit = "0.20"
