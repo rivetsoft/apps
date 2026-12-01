@@ -1,0 +1,14 @@
+<p>Hi Rivet,</p>
+<p>The nightly job died again. Here's the end of the log:</p>
+<pre style="background:#f6f8fa;color:#24292e;padding:12px;font-size:12px">[03:12:44] building rivet-mail (release)
+[03:14:02] error[E0599]: no method named `wrap_mode` found for struct `LayoutJob` in the current scope
+   --&gt; apps/rivet-mail/src/app.rs:2071:9
+    |
+2071|     job.wrap_mode(TextWrapping::default());
+    |         ^^^^^^^^^ method not found in `LayoutJob`
+[03:14:02] error: could not compile `rivet-mail` (bin "rivet-mail") due to 1 previous error</pre>
+<p>I think it's the egui bump. Setting <code>job.wrap.max_width</code> directly, as in <code>draw_spans</code>, should do it:</p>
+<pre><code>let mut job = egui::text::LayoutJob::default();
+job.wrap.max_width = width;</code></pre>
+<p>Run <kbd>cargo build -p rivet-mail</kbd> after you pull.</p>
+<p>Kim</p>
