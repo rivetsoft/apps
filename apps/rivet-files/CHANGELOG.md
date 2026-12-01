@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Buttons in Preferences, the filter bar and the network view use Title Case (Make Default, Turn Off, Search Subfolders), message dialogs close with Close instead of OK, and hints and messages read as plain sentences. About now says what Rivet Files does, and the gray accent is spelled Gray.
 - In the Retro style, the file area, the location bar and the tab strip have square 4 px corners, ink outlines and hard shadows, like the rest of the desktop.
 - In the Retro style, a tab being dragged has a hard shadow and no glow, and a window's close button is square, like the other buttons.
 

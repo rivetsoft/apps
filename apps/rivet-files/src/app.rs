@@ -1342,7 +1342,7 @@ impl RivetApp {
                         self.clipboard_text = text;
                         let n = sel.len();
                         self.flash(&format!(
-                            "{} {n} item{} — paste to {} {}",
+                            "{} {n} item{}. Paste to {} {}.",
                             if cut { "Cut" } else { "Copied" },
                             if n == 1 { "" } else { "s" },
                             if cut { "move" } else { "copy" },
@@ -2069,7 +2069,7 @@ impl RivetApp {
             self.s.show_menubar = !self.s.show_menubar;
             self.dirty_settings = true;
             if !self.s.show_menubar {
-                self.flash("Menu bar hidden — press Ctrl+M (or F10) to bring it back");
+                self.flash("Menu bar hidden. Press Ctrl+M or F10 to bring it back.");
             }
         }
         // Mouse side buttons (back / forward) work like the toolbar arrows (even while a text box has focus).
@@ -2407,7 +2407,7 @@ impl eframe::App for RivetApp {
             if self.color_watch.changed() {
                 self.reload_desktop_theme();
                 self.apply_visuals(ctx);
-                self.flash("Desktop theme changed — colors updated");
+                self.flash("Desktop colors changed. Rivet now uses them.");
             }
             // Every open folder, including the other pane in split view.
             for t in self.tabs.iter_mut().chain(self.split.as_mut()) {

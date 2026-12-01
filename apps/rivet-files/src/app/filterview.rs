@@ -104,7 +104,7 @@ impl RivetApp {
                 ui.add(egui::Label::new(egui::RichText::new(text).color(v.text_color())).truncate());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().button_padding = Vec2::new(8.0, 2.0);
-                    off = ui.add(egui::Button::new("Turn off").frame_when_inactive(false)).on_hover_text("Switch this filter off (its settings are kept)").clicked();
+                    off = ui.add(egui::Button::new("Turn Off").frame_when_inactive(false)).on_hover_text("Switch this filter off (its settings are kept)").clicked();
                     open |= ui.add(egui::Button::new("Edit").frame_when_inactive(false)).clicked();
                     if hidden > 0 {
                         ui.label(egui::RichText::new(format!("{hidden} hidden")).color(v.weak_text_color()));
@@ -216,9 +216,9 @@ impl RivetApp {
                 ui.painter().rect_filled(u, 1.5, accent);
             }
             let tip = match i {
-                0 => "Global — for every folder that has no filter of its own".to_string(),
-                1 => format!("This folder — only “{folder_name}”"),
-                _ => format!("This folder & below — “{folder_name}” and every folder inside it"),
+                0 => "Global: for every folder that has no filter of its own".to_string(),
+                1 => format!("This folder: only “{folder_name}”"),
+                _ => format!("This folder & below: “{folder_name}” and every folder inside it"),
             };
             let in_use = if active.as_ref() == Some(scope) { "\nIn use here" } else { "" };
             if resp.on_hover_text(format!("{tip}{in_use}")).clicked() {

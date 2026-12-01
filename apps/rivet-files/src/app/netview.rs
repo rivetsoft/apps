@@ -179,7 +179,7 @@ impl RivetApp {
                         self.open_connect_dialog();
                     }
                     if self.net.open_server.is_some() {
-                        if ui.button("All servers").clicked() {
+                        if ui.button("All Servers").clicked() {
                             self.net.open_server = None;
                         }
                     } else if ui.add_enabled(!self.net.scanning, egui::Button::new("Refresh")).clicked() {
