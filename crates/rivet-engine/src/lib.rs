@@ -72,7 +72,7 @@ impl Protocol {
         match self {
             Protocol::Claude => claude::Claude::args(model, system),
             Protocol::Codex => codex::Codex::args(),
-            Protocol::Grok => grok::Grok::args(model, system),
+            Protocol::Grok => grok::Grok::args(model),
         }
     }
 }
@@ -222,7 +222,7 @@ impl Wire {
         match self {
             Wire::Claude(_) => Ok(()),
             Wire::Codex(c) => c.handshake(pipes, model, system, engine),
-            Wire::Grok(g) => g.handshake(pipes, work_dir.and_then(|p| p.to_str()).or(Some(".")), token_in_env, engine),
+            Wire::Grok(g) => g.handshake(pipes, work_dir.and_then(|p| p.to_str()).or(Some(".")), system, token_in_env, engine),
         }
     }
 
@@ -299,7 +299,8 @@ impl Engine {
     }
 
     /// Standing instructions added to the engine's own system prompt: who this Rivet is.
-    /// Not a secret, so it may go on the command line.
+    /// Not a secret. Claude takes it on the command line, Codex as the thread's developer
+    /// instructions, and Grok, which has no place for it, in front of the first prompt.
     pub fn system(mut self, text: impl Into<String>) -> Self {
         let text = text.into();
         self.system = (!text.trim().is_empty()).then_some(text);
@@ -429,9 +430,30 @@ impl Session {
         self.text.clear();
         self.reasoning.clear();
         self.pending_done = false;
-        self.wire.send(&mut self.pipes, text)?;
+        if self.wire.send(&mut self.pipes, text).is_err() {
+            return Err(self.ended());
+        }
         self.turn_open = true;
         Ok(())
+    }
+
+    /// The process is gone, whether a read found the end or a write found nobody listening.
+    /// A sign-in problem on its error output is a token ask; anything else is one sentence.
+    fn ended(&mut self) -> Error {
+        self.turn_open = false;
+        self.alive = false;
+        let _ = self.child.wait();
+        if self.kill.stopping() {
+            return Error::Stopped;
+        }
+        let name = self.protocol.name();
+        let tail = self.pipes.stderr_tail();
+        if io::is_auth(&tail) {
+            let ask = claude::login_ask(name);
+            self.paused = Some(Pause::Token(ask.clone()));
+            return Error::NeedsToken(ask);
+        }
+        Error::Failed(format!("{name} stopped. Send the message again."))
     }
 
     fn finish(&mut self, mode: ReplyMode) -> Result<Reply<'_>> {
@@ -500,21 +522,7 @@ impl Session {
                     self.turn_open = false;
                     return Err(Error::Failed(s));
                 }
-                Item::Eof => {
-                    self.turn_open = false;
-                    self.alive = false;
-                    let _ = self.child.wait();
-                    if self.kill.stopping() {
-                        return Err(Error::Stopped);
-                    }
-                    let tail = self.pipes.stderr_tail();
-                    if io::is_auth(&tail) {
-                        let ask = claude::login_ask(name);
-                        self.paused = Some(Pause::Token(ask.clone()));
-                        return Err(Error::NeedsToken(ask));
-                    }
-                    return Err(Error::Failed(format!("{name} stopped. Send the message again.")));
-                }
+                Item::Eof => return Err(self.ended()),
             }
         }
     }

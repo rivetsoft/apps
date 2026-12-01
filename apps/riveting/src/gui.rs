@@ -214,15 +214,19 @@ impl App {
         if text.is_empty() || self.checking {
             return;
         }
-        let ids = self.settings.desk.addressed(&text, self.selected.as_deref());
-        if ids.is_empty() {
+        let to = self.settings.desk.addressed(&text, self.selected.as_deref());
+        if to.ids.is_empty() && to.unknown.is_empty() {
             self.note = Some("No Rivet to answer. Name one with @, or make one the lead.".into());
             return;
         }
         self.composer.clear();
         self.settings.desk.room.lines.push(Line::said(PERSON, text));
+        if let Some(sentence) = to.unknown_sentence() {
+            // A line from no one: the room saying so. Not saved, and no Rivet is sent it.
+            self.settings.desk.room.lines.push(Line { state: LineState::Failed, ..Line::said("", sentence) });
+        }
         let tx = self.inbox.get_or_insert_with(channel).0.clone();
-        for id in ids {
+        for id in to.ids {
             let Some(r) = self.settings.desk.rivets.iter().find(|r| r.id == id).cloned() else { continue };
             if self.working.contains_key(&id) {
                 self.note = Some(format!("{} is still answering. Send again once it's done.", r.name));
@@ -559,6 +563,14 @@ impl App {
         egui::ScrollArea::vertical().id_salt("room").auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
             ui.set_max_width(760.0);
             for (i, line) in lines.iter().enumerate() {
+                if line.speaker.is_empty() {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.add_space(48.0);
+                        ui.add(egui::Label::new(RichText::new(&line.text).size(13.0).color(theme::status(ui.ctx()).danger)).wrap());
+                    });
+                    continue;
+                }
                 let rivet = self.settings.desk.by_name(&line.speaker).cloned();
                 let follows = i > 0 && lines[i - 1].speaker == line.speaker;
                 ui.add_space(if follows { 2.0 } else { 14.0 });

@@ -19,8 +19,8 @@ const HELP: &str = "Riveting: read the room your Rivets share, and the tasks the
 Usage:
   riveting                          Open the window
   riveting say [--model MODEL] MESSAGE
-                                    Send MESSAGE to the room and print the answer, with no
-                                    window. The room isn't changed.
+                                    Send MESSAGE to your room and print the answer, with no
+                                    window. Nothing is saved.
   riveting --screenshot FILE        Draw the window to a PNG and quit
   riveting --install-desktop-entry  Add Riveting to the app launcher (for this user)
   riveting -h, --help               This help
@@ -45,7 +45,8 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
 }
 
 /// `riveting say`: one message, answered by the Rivets it names (or the lead) through the
-/// same engine threads the window uses. With no Rivets yet, the sample room answers.
+/// same engine threads the window uses. It reads the person's own Riveting settings (their
+/// Rivets, room and models) and saves nothing. With no Rivets yet, the sample room answers.
 fn say(args: &[String]) -> ExitCode {
     use std::io::Write;
     use talk::{Job, Talk, Update};
@@ -66,10 +67,16 @@ fn say(args: &[String]) -> ExitCode {
     let settings = settings::Settings::load();
     let mut desk = if settings.desk.visible().next().is_none() { desk::Desk::sample() } else { settings.desk.clone() };
     let first = desk.visible().next().map(|r| r.id.clone());
-    let ids = desk.addressed(&text, first.as_deref());
+    let to = desk.addressed(&text, first.as_deref());
+    if let Some(sentence) = to.unknown_sentence() {
+        eprintln!("{sentence}");
+    }
+    if to.ids.is_empty() {
+        return fail("no Rivet here to answer");
+    }
     desk.room.lines.push(desk::Line::said(desk::PERSON, text));
     let (tx, rx) = std::sync::mpsc::channel();
-    for id in ids {
+    for id in to.ids {
         let Some(r) = desk.rivets.iter().find(|r| r.id == id).cloned() else { continue };
         let model = model.clone().unwrap_or(if r.model.is_empty() { settings.default_model.clone() } else { r.model.clone() });
         let engine = match talk::engine_for(&model) {

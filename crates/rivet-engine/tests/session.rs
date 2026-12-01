@@ -19,15 +19,18 @@ fn fake(protocol: &str, scenario: &str) -> Fake {
     let program = dir.path().join("program");
     let py = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake.py");
     let script = format!("#!/bin/sh\nexport RIVET_ENGINE_FAKE_LOG='{}'\nexec python3 '{}' {} {} \"$@\"\n", log.display(), py.display(), protocol, scenario);
-    std::fs::write(&program, script).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(&program).unwrap().permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&program, perms).unwrap();
-    }
+    write_program(&program, &script);
     Fake { program, log, _dir: dir }
+}
+
+/// Writes an executable from another process. Tests run on threads, and a file this process
+/// had open for writing can be inherited by a child another thread is starting, so running it
+/// fails with "text file busy". A file this process never opens can't be.
+fn write_program(path: &Path, script: &str) {
+    use std::io::Write;
+    let mut sh = std::process::Command::new("sh").args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"]).arg(path).stdin(std::process::Stdio::piped()).spawn().unwrap();
+    sh.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
+    assert!(sh.wait().unwrap().success());
 }
 
 fn rig(protocol: Protocol, scenario: &str) -> (Engine, Fake) {
@@ -123,10 +126,11 @@ fn codex_and_grok_wait_for_the_reply() {
             assert!(log.contains("app-server"));
             assert!(log.contains("stdio://"));
             assert!(log.contains("model=sample-model"));
+            assert!(log.contains("approval=untrusted sandbox=read-only"), "{log}");
         } else {
-            assert!(log.contains("--permission-mode default"));
-            assert!(log.contains("--model sample-model"));
-            assert!(log.contains("stdio"));
+            assert!(log.contains("argv=--no-auto-update agent -m sample-model stdio"), "{log}");
+            let off = log.find("always-approve-off").expect("always-approve is turned off");
+            assert!(off < log.find("prompt=").unwrap(), "before the first prompt: {log}");
         }
     }
 }
@@ -183,6 +187,22 @@ fn a_decision_is_not_approved_until_the_caller_says() {
 }
 
 #[test]
+fn grok_is_refused_whatever_the_caller_decides() {
+    let (engine, fake) = rig(Protocol::Grok, "permission");
+    let mut session = engine.start(None).unwrap();
+    let err = must_err(session.send("Hello, Rivet", ReplyMode::Wait));
+    let Error::NeedsDecision(ask) = err else { panic!("decision: {err}") };
+    assert_eq!(ask.kind, DecisionKind::Command);
+    assert_eq!(ask.detail, "rm notes.txt");
+    session.decide(&ask.id, true).unwrap();
+    let Reply::Done(turn) = session.proceed(ReplyMode::Wait).unwrap() else { panic!("proceed") };
+    assert_eq!(turn.text, "not run");
+    let log = log_of(&fake);
+    let answer = log.lines().find(|l| l.starts_with("answer=")).expect("grok got an answer");
+    assert!(answer.contains(r#""id": 1"#) && answer.contains(r#""optionId": "reject-once""#) && answer.contains(r#""outcome": "selected""#), "{answer}");
+}
+
+#[test]
 fn an_in_turn_token_is_not_in_the_reply() {
     let (engine, fake) = rig(Protocol::Claude, "ask-token");
     let mut session = engine.start(None).unwrap();
@@ -219,12 +239,20 @@ fn stop_from_another_thread_ends_the_read() {
 
 #[test]
 fn a_raw_key_on_the_engine_output_is_not_the_error() {
-    let (engine, _fake) = rig(Protocol::Claude, "leak");
-    let mut session = engine.start(None).unwrap();
-    let err = must_err(session.send("Hello, Rivet", ReplyMode::Wait));
-    let shown = err.to_string();
-    assert!(!shown.contains("sk-ant-secretvalue"), "{shown}");
-    assert_eq!(shown, "Claude stopped. Send the message again.");
+    // The fake may exit before or after the message is written. Both orders end the same way,
+    // so wait for it to exit once, to cover the order a fast machine rarely sees.
+    for wait_for_exit in [false, true] {
+        let (engine, fake) = rig(Protocol::Claude, "leak");
+        let mut session = engine.start(None).unwrap();
+        if wait_for_exit {
+            wait_for(&fake, "pid=");
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        let err = must_err(session.send("Hello, Rivet", ReplyMode::Wait));
+        let shown = err.to_string();
+        assert!(!shown.contains("sk-ant-secretvalue"), "{shown}");
+        assert_eq!(shown, "Claude stopped. Send the message again.", "exited first: {wait_for_exit}");
+    }
 }
 
 #[test]
@@ -232,7 +260,11 @@ fn the_system_prompt_reaches_each_engine() {
     let (engine, fake) = rig(Protocol::Claude, "talk");
     let mut session = engine.system("You are Nova, the lead.").start(None).unwrap();
     assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
-    assert!(log_of(&fake).contains("--append-system-prompt You are Nova, the lead."), "{}", log_of(&fake));
+    let log = log_of(&fake);
+    assert!(log.contains("--append-system-prompt You are Nova, the lead."), "{log}");
+    for kept_apart in ["--permission-mode default", "--setting-sources  --strict-mcp-config", r#"--mcp-config {"mcpServers":{}}"#, "--tools "] {
+        assert!(log.contains(kept_apart), "claude is kept from the person's setup: {kept_apart} in {log}");
+    }
     let (engine, fake) = rig(Protocol::Codex, "talk");
     let mut session = engine.system("You are Nova, the lead.").start(None).unwrap();
     assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
@@ -240,7 +272,10 @@ fn the_system_prompt_reaches_each_engine() {
     let (engine, fake) = rig(Protocol::Grok, "talk");
     let mut session = engine.system("You are Nova, the lead.").start(None).unwrap();
     assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
-    assert!(log_of(&fake).contains("--rules You are Nova, the lead. stdio"), "{}", log_of(&fake));
+    assert!(matches!(session.send("Again?", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    let log = log_of(&fake);
+    assert!(log.contains("prompt=You are Nova, the lead. |  | Hi"), "grok takes it in front of the first prompt: {log}");
+    assert!(log.contains("prompt=Again?"), "and only the first: {log}");
     let (engine, fake) = rig(Protocol::Claude, "talk");
     drop(engine.system("  ").start(None).unwrap());
     assert!(!log_of(&fake).contains("--append-system-prompt"), "a blank soul adds nothing");

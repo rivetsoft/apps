@@ -1,7 +1,14 @@
-//! Grok, through `grok agent stdio`. One process, JSON-RPC on stdin and stdout.
-//! `--always-approve` and `--yolo` are never passed. Permission mode stays `default`.
-//! A token goes in the child environment as `XAI_API_KEY`. The authenticate call names
-//! the method and does not repeat the token on the wire when the environment already has it.
+//! Grok, through `grok agent stdio`. One process, JSON-RPC (ACP) on stdin and stdout.
+//!
+//! `grok agent` takes no permission mode, and a session starts with always-approve on, so
+//! the handshake turns it off (`/always-approve off`) before the first real prompt. Grok's own
+//! session list still says always-approve after that, so this crate does not trust it: every
+//! permission request grok sends is answered with its reject option, whatever the caller
+//! decides. A person's answer can't approve a grok command here.
+//!
+//! `grok agent` has no flag for extra instructions either, so a Rivet's system text goes in
+//! front of the first prompt. A token goes in the child environment as `XAI_API_KEY`; the
+//! authenticate call names the method and does not repeat the token on the wire.
 
 use serde_json::{Value, json};
 
@@ -15,31 +22,29 @@ pub(crate) struct Grok {
     next_id: i64,
     session_id: Option<String>,
     waiting: Option<i64>,
-    pending: Option<String>,
+    /// The open request from grok: its id as raw JSON, and the reject option it offered.
+    pending: Option<(String, Option<String>)>,
     streamed: bool,
+    /// Sent in front of the first prompt, then dropped.
+    system: Option<String>,
 }
 
 impl Grok {
     pub(crate) fn new() -> Self {
-        Self { next_id: 1, session_id: None, waiting: None, pending: None, streamed: false }
+        Self { next_id: 1, session_id: None, waiting: None, pending: None, streamed: false, system: None }
     }
 
-    pub(crate) fn args(model: Option<&str>, system: Option<&str>) -> Vec<String> {
-        let mut args = vec!["--no-auto-update".into(), "agent".into(), "--permission-mode".into(), "default".into()];
+    pub(crate) fn args(model: Option<&str>) -> Vec<String> {
+        let mut args = vec!["--no-auto-update".into(), "agent".into()];
         if let Some(model) = model {
-            args.push("--model".into());
+            args.push("-m".into());
             args.push(model.to_string());
-        }
-        // `--rules` reads a file when the text starts with @, so a leading @ is kept as text.
-        if let Some(system) = system {
-            args.push("--rules".into());
-            args.push(if system.starts_with('@') { format!(" {system}") } else { system.to_string() });
         }
         args.push("stdio".into());
         args
     }
 
-    pub(crate) fn handshake(&mut self, pipes: &mut Pipes, work: Option<&str>, token_in_env: bool, engine: &str) -> Result<()> {
+    pub(crate) fn handshake(&mut self, pipes: &mut Pipes, work: Option<&str>, system: Option<&str>, token_in_env: bool, engine: &str) -> Result<()> {
         self.request(pipes, "initialize", &json!({"protocolVersion": 1, "clientCapabilities": {}}).to_string())?;
         let init = self.wait_ok(pipes, engine)?;
         let methods = auth_methods(init.get("result"));
@@ -60,40 +65,43 @@ impl Grok {
             return Err(Error::Failed(format!("{engine} didn't start. Send the message again.")));
         }
         self.session_id = Some(id);
+        self.prompt(pipes, "/always-approve off")?;
+        self.wait_ok(pipes, engine)?;
+        self.system = system.map(str::to_string);
         Ok(())
     }
 
     pub(crate) fn send(&mut self, pipes: &mut Pipes, text: &str) -> Result<()> {
         self.streamed = false;
         self.pending = None;
-        let params = json!({
-            "sessionId": self.session_id.as_deref().unwrap_or(""),
-            "prompt": [{"type": "text", "text": text}],
-        });
-        self.request(pipes, "session/prompt", &params.to_string())
+        match self.system.take() {
+            Some(system) => self.prompt(pipes, &format!("{system}\n\n{text}")),
+            None => self.prompt(pipes, text),
+        }
     }
 
     pub(crate) fn read(&mut self, pipes: &mut Pipes, engine: &str) -> Result<Item> {
         let Some(v) = pipes.read_value()? else {
             return Ok(Item::Eof);
         };
-        if let Some(id) = v.get("id").and_then(Value::as_i64) {
-            if self.waiting == Some(id) {
-                self.waiting = None;
-                if let Some(message) = v.get("error").and_then(|e| e.as_str().or_else(|| io::as_str(e, "message"))) {
-                    return Ok(if io::is_auth(message) { Item::NeedsToken(claude::login_ask(engine)) } else { Item::Failed(format!("{engine} stopped. Send the message again.")) });
-                }
-                if !self.streamed
-                    && let Some(text) = v.get("result").and_then(|r| io::as_str(r, "text"))
-                    && !text.is_empty()
-                {
-                    return Ok(Item::TextEnd(text.to_string()));
-                }
-                return Ok(Item::Done);
+        // A request from grok has a method. Its ids are grok's own and can equal ours.
+        if v.get("method").is_some() && v.get("id").is_some() {
+            return Ok(self.server_request(&v, engine));
+        }
+        if let Some(id) = v.get("id").and_then(Value::as_i64)
+            && self.waiting == Some(id)
+        {
+            self.waiting = None;
+            if let Some(message) = v.get("error").and_then(|e| e.as_str().or_else(|| io::as_str(e, "message"))) {
+                return Ok(if io::is_auth(message) { Item::NeedsToken(claude::login_ask(engine)) } else { Item::Failed(format!("{engine} stopped. Send the message again.")) });
             }
-            if v.get("method").is_some() {
-                return Ok(self.server_request(&v, engine));
+            if !self.streamed
+                && let Some(text) = v.get("result").and_then(|r| io::as_str(r, "text"))
+                && !text.is_empty()
+            {
+                return Ok(Item::TextEnd(text.to_string()));
             }
+            return Ok(Item::Done);
         }
         if io::as_str(&v, "method") == Some("session/update") {
             return Ok(self.update(&v));
@@ -102,7 +110,7 @@ impl Grok {
     }
 
     pub(crate) fn give(&mut self, pipes: &mut Pipes, id: &str, token: &Token) -> Result<()> {
-        if self.pending.as_deref() != Some(id) {
+        if self.pending.as_ref().map(|p| p.0.as_str()) != Some(id) {
             return Err(Error::Failed("That ask has already been answered.".into()));
         }
         self.pending = None;
@@ -114,13 +122,21 @@ impl Grok {
         pipes.write_secret(line)
     }
 
-    pub(crate) fn decide(&mut self, pipes: &mut Pipes, id: &str, allow: bool) -> Result<()> {
-        if self.pending.as_deref() != Some(id) {
+    /// Always the reject option, or a cancel when grok offered none. `_allow` is not read: see
+    /// the module notes.
+    pub(crate) fn decide(&mut self, pipes: &mut Pipes, id: &str, _allow: bool) -> Result<()> {
+        let Some((pending, reject)) = self.pending.take().filter(|p| p.0 == id) else {
             return Err(Error::Failed("That ask has already been answered.".into()));
-        }
-        self.pending = None;
-        let outcome = if allow { "allow" } else { "deny" };
-        pipes.write_line(&format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{{"outcome":"{outcome}"}}}}"#))
+        };
+        pipes.write_line(&reject_line(&pending, reject.as_deref()))
+    }
+
+    fn prompt(&mut self, pipes: &mut Pipes, text: &str) -> Result<()> {
+        let params = json!({
+            "sessionId": self.session_id.as_deref().unwrap_or(""),
+            "prompt": [{"type": "text", "text": text}],
+        });
+        self.request(pipes, "session/prompt", &params.to_string())
     }
 
     fn request(&mut self, pipes: &mut Pipes, method: &str, params: &str) -> Result<()> {
@@ -130,12 +146,19 @@ impl Grok {
         pipes.write_line(&format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"{method}","params":{params}}}"#))
     }
 
+    /// Reads until the answer to the request in flight. A permission request grok sends in the
+    /// meantime is refused; other notifications are skipped.
     fn wait_ok(&mut self, pipes: &mut Pipes, engine: &str) -> Result<Value> {
         let want = self.waiting;
         loop {
             let Some(v) = pipes.read_value()? else {
                 return Err(codex::ended(engine, pipes));
             };
+            if v.get("method").is_some() && v.get("id").is_some() {
+                let id = v.get("id").map(Value::to_string).unwrap_or_default();
+                pipes.write_line(&reject_line(&id, reject_option(&v).as_deref()))?;
+                continue;
+            }
             if v.get("id").and_then(Value::as_i64) == want {
                 self.waiting = None;
                 if let Some(message) = v.get("error").and_then(|e| e.as_str().or_else(|| io::as_str(e, "message"))) {
@@ -164,17 +187,35 @@ impl Grok {
     }
 
     fn server_request(&mut self, v: &Value, engine: &str) -> Item {
-        let id = v.get("id").and_then(Value::as_i64).unwrap_or(0).to_string();
-        self.pending = Some(id.clone());
+        let id = v.get("id").map(Value::to_string).unwrap_or_default();
+        self.pending = Some((id.clone(), reject_option(v)));
         let method = io::as_str(v, "method").unwrap_or("");
         if method.contains("token") {
             return Item::NeedsToken(TokenAsk { id, engine: engine.to_string(), sentence: claude::sentence(engine) });
         }
-        let params = v.get("params");
-        let detail = params.and_then(|p| p.get("toolCall")).and_then(|t| io::as_str(t, "title").or_else(|| io::as_str(t, "rawInput"))).or_else(|| params.and_then(|p| io::as_str(p, "title"))).unwrap_or("").to_string();
-        let kind = if detail.starts_with('/') || detail.contains("save") { DecisionKind::Write } else { DecisionKind::Command };
+        let call = v.get("params").and_then(|p| p.get("toolCall"));
+        let detail = call.and_then(|t| t.get("rawInput")).and_then(|r| io::as_str(r, "command").or_else(|| io::as_str(r, "path")).or_else(|| io::as_str(r, "file_path"))).or_else(|| call.and_then(|t| io::as_str(t, "title"))).unwrap_or("").to_string();
+        let kind = match call.and_then(|t| io::as_str(t, "kind")) {
+            Some("execute") => DecisionKind::Command,
+            Some("edit" | "delete" | "move") => DecisionKind::Write,
+            _ => DecisionKind::Other,
+        };
         Item::NeedsDecision(DecisionAsk { id, kind, detail })
     }
+}
+
+/// The option grok offered for saying no, by its kind.
+fn reject_option(v: &Value) -> Option<String> {
+    let options = v.get("params").and_then(|p| p.get("options")).and_then(Value::as_array)?;
+    options.iter().find(|o| io::as_str(o, "kind").is_some_and(|k| k.starts_with("reject"))).and_then(|o| io::as_str(o, "optionId")).map(str::to_string)
+}
+
+fn reject_line(id: &str, reject: Option<&str>) -> String {
+    let outcome = match reject {
+        Some(option) => json!({"outcome": "selected", "optionId": option}),
+        None => json!({"outcome": "cancelled"}),
+    };
+    json!({"jsonrpc": "2.0", "id": serde_json::from_str::<Value>(id).unwrap_or(Value::Null), "result": {"outcome": outcome}}).to_string()
 }
 
 fn auth_methods(result: Option<&Value>) -> Vec<String> {
