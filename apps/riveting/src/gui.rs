@@ -23,6 +23,7 @@ use rivet_engine::{Protocol, Token, TokenAsk};
 
 use crate::desk::{Conv, Desk, Line, LineState, NewRivet, PERSON, Rivet, RoomEdit, Task, TaskState};
 use crate::face::Faces;
+use crate::markdown;
 use crate::memory::{Memories, Whose};
 use crate::memory_view::{self, Shown};
 use crate::prefs::{Page, Prefs};
@@ -132,6 +133,16 @@ pub struct App {
     pub(crate) delete_memory: Option<(String, windows::WinState)>,
     /// What time it is for the times shown: fixed in screenshot runs, 0 for the clock.
     clock: u64,
+    /// The line last copied, and when, so its button says Copied for a moment.
+    copied: Option<((String, usize), f64)>,
+    /// Try Again was pressed: the open conversation's last message goes again.
+    retry: bool,
+    /// A conversation was opened: its composer takes the keyboard.
+    focus_composer: bool,
+    /// Jump to the latest was pressed: the open conversation scrolls to its end.
+    jump: bool,
+    /// Riveting crashed last time: the report, shown once.
+    crash: Option<Box<rivet_look::crash::Notice>>,
 }
 
 impl App {
@@ -199,6 +210,12 @@ impl App {
             notes_app,
             delete_memory: None,
             clock: if checking { SAMPLE_NOW } else { 0 },
+            copied: None,
+            retry: false,
+            focus_composer: !checking,
+            jump: false,
+            // Test hook: RIVET_RIVETING_CRASH shows the newest crash report.
+            crash: if checking { hook("RIVET_RIVETING_CRASH").and_then(|_| rivet_look::crash::Notice::latest(crate::CRASH)).map(Box::new) } else { rivet_look::crash::Notice::unseen(crate::CRASH).map(Box::new) },
         };
         let first = app.settings.desk.visible().next().map(|r| Conv::Chat(r.id.clone()));
         let room = app.settings.desk.rooms.first().map(|r| Conv::Room(r.id.clone()));
@@ -286,6 +303,32 @@ impl App {
             self.view = View::Chat;
         }
         self.open = Some(conv);
+        self.focus_composer = !self.checking;
+    }
+
+    /// The conversations in the order the sidebar lists them: the chats, then the rooms.
+    fn order(&self) -> Vec<Conv> {
+        let desk = &self.settings.desk;
+        desk.visible().map(|r| Conv::Chat(r.id.clone())).chain(desk.rooms.iter().map(|r| Conv::Room(r.id.clone()))).collect()
+    }
+
+    /// Opens the conversation above or below the open one in the sidebar.
+    fn step(&mut self, by: isize) {
+        let order = self.order();
+        if order.is_empty() {
+            return;
+        }
+        let at = self.open.as_ref().and_then(|c| order.iter().position(|o| o == c));
+        let next = match at {
+            Some(at) => (at as isize + by).rem_euclid(order.len() as isize) as usize,
+            None => 0,
+        };
+        self.open_conv(order[next].clone());
+    }
+
+    /// Whether an in-app window is open over the conversation, so Esc is the window's.
+    fn window_open(&self) -> bool {
+        self.add.is_some() || self.archive.is_some() || self.delete.is_some() || self.room_win.is_some() || self.delete_room.is_some() || self.prefs.is_some() || self.form.is_some() || self.delete_memory.is_some()
     }
 
     fn open_room_window(&mut self, id: Option<String>) {
@@ -432,6 +475,16 @@ impl App {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::N)) {
             self.add = Some(Draft::new());
         }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::PageUp)) {
+            self.step(-1);
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::PageDown)) {
+            self.step(1);
+        }
+        let busy = self.open.as_ref().is_some_and(|c| self.team.busy_in(c));
+        if busy && !self.window_open() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            self.stop_open();
+        }
     }
 
     /// The open conversation is read: its lines are no longer unread.
@@ -483,6 +536,19 @@ impl eframe::App for App {
         self.prefs_window(&ctx);
         self.delete_memory_window(&ctx);
         self.form_window(&ctx);
+        if self.crash.as_mut().is_some_and(|n| n.show(&ctx)) {
+            self.crash = None;
+        }
+        if std::mem::take(&mut self.retry)
+            && let Some(conv) = self.open.clone()
+            && let Some(text) = self.settings.desk.last_ask(&conv).map(str::to_string)
+        {
+            let typed = self.composers.insert(conv.key(), text);
+            self.send();
+            if let Some(typed) = typed {
+                self.composers.insert(conv.key(), typed);
+            }
+        }
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
@@ -901,9 +967,19 @@ impl App {
         let person = self.icon(ui.ctx(), "avatar-default-symbolic");
         let asking = self.form.as_ref().filter(|f| matches!(f.kind, FormKind::Token(_))).map(|f| f.rivet.clone());
         let key = conv.key();
-        egui::ScrollArea::vertical().id_salt(("conversation", key.clone())).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
+        let now = self.now();
+        let jump = std::mem::take(&mut self.jump);
+        let out = egui::ScrollArea::vertical().id_salt(("conversation", key.clone())).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
             ui.set_max_width(760.0);
+            let mut shown_day = None;
             for (i, line) in lines.iter().enumerate() {
+                if line.at > 0 && line.state != LineState::Working {
+                    let d = day(line.at, now);
+                    if shown_day.as_ref() != Some(&d) {
+                        day_rule(ui, &d);
+                        shown_day = Some(d);
+                    }
+                }
                 if line.speaker.is_empty() {
                     ui.add_space(10.0);
                     if line.aside.is_some() {
@@ -917,11 +993,27 @@ impl App {
                     });
                     continue;
                 }
-                let follows = i > 0 && lines[i - 1].speaker == line.speaker;
+                let follows = i > 0 && lines[i - 1].speaker == line.speaker && line.at.saturating_sub(lines[i - 1].at) < 600 && (line.at == 0 || day(lines[i - 1].at, now) == day(line.at, now));
                 self.said(ui, &conv, i, line, follows, 36.0, person.as_ref(), asking.as_deref());
             }
             ui.add_space(12.0);
+            if jump {
+                ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
+            }
         });
+        let below = out.content_size.y - out.state.clamped_offset().y - out.inner_rect.height();
+        if below > 120.0 {
+            let r = Rect::from_center_size(Pos2::new(out.inner_rect.center().x.min(out.inner_rect.left() + 380.0), out.inner_rect.bottom() - 22.0), Vec2::new(150.0, 28.0));
+            let v = ui.visuals().clone();
+            let resp = ui.interact(r, egui::Id::unique(("riveting-jump", &key)), Sense::click()).on_hover_text("Scroll to the newest message").role(Role::Button, "Jump to the latest");
+            let fill = if resp.hovered() { v.widgets.hovered.bg_fill } else { v.window_fill };
+            ui.painter().rect(r, corner(14), fill, v.widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, "↓ Jump to the latest", egui::FontId::proportional(12.5), v.text_color());
+            if resp.clicked() {
+                self.jump = true;
+                ui.ctx().request_repaint();
+            }
+        }
     }
 
     /// One said line: the face, the name and title over the first of a run of lines, the
@@ -930,7 +1022,7 @@ impl App {
     fn said(&mut self, ui: &mut egui::Ui, conv: &Conv, i: usize, line: &Line, follows: bool, face: f32, person: Option<&TextureHandle>, asking: Option<&str>) {
         let rivet = self.settings.desk.by_name(&line.speaker).cloned();
         ui.add_space(if follows { 2.0 } else { 14.0 * face / 36.0 });
-        ui.horizontal_top(|ui| {
+        let shown = ui.horizontal_top(|ui| {
             let (fr, _) = ui.allocate_exact_size(Vec2::new(face + 4.0, if follows { 4.0 } else { face + 4.0 }), Sense::hover());
             if !follows {
                 let fr = Rect::from_min_size(fr.min, Vec2::splat(face));
@@ -955,21 +1047,42 @@ impl App {
                         };
                         ui.label(RichText::new(what).size(12.0).color(ui.visuals().weak_text_color()));
                         if line.at > 0 && line.state != LineState::Working {
-                            ui.label(RichText::new(when(line.at, self.now())).size(11.5).color(ui.visuals().weak_text_color()));
+                            ui.label(RichText::new(clock(line.at)).size(11.5).color(ui.visuals().weak_text_color()));
                         }
                     });
                 }
                 let working = (line.state == LineState::Working).then(|| self.team.elapsed(conv, i).unwrap_or(0));
                 self.reasoning_line(ui, conv, i, line, working, asking.is_some() && asking == rivet.as_ref().map(|r| r.id.as_str()));
                 if !line.text.is_empty() {
-                    let mut text = RichText::new(&line.text).font(ui_font(14.0));
-                    if line.state == LineState::Failed {
-                        text = text.color(theme::status(ui.ctx()).danger);
-                    }
-                    ui.add(egui::Label::new(text).wrap());
+                    let failed = (line.state == LineState::Failed).then(|| theme::status(ui.ctx()).danger);
+                    markdown::show(ui, &line.text, 14.0, failed);
+                }
+                let last = !matches!(conv, Conv::Side(_)) && self.settings.desk.lines(conv).len() == i + 1;
+                if line.state == LineState::Failed && last && !self.team.busy_in(conv) && self.settings.desk.last_ask(conv).is_some() && ui.button("Try Again").on_hover_text("Send your last message again").clicked() {
+                    self.retry = true;
                 }
             });
         });
+        if line.state == LineState::Working || line.text.is_empty() || !ui.rect_contains_pointer(shown.response.rect) {
+            return;
+        }
+        let v = ui.visuals().clone();
+        let key = (conv.key(), i);
+        let now = ui.input(|inp| inp.time);
+        let copied = self.copied.as_ref().is_some_and(|(k, t)| *k == key && now - t < 1.5);
+        if copied {
+            ui.ctx().request_repaint_after(Duration::from_millis(300));
+        }
+        let galley = ui.painter().layout_no_wrap(if copied { "Copied" } else { "Copy" }.into(), egui::FontId::proportional(12.0), v.text_color());
+        let r = Rect::from_min_size(Pos2::new(shown.response.rect.right() - galley.size().x - 16.0, shown.response.rect.top()), galley.size() + Vec2::new(16.0, 8.0));
+        let resp = ui.interact(r, egui::Id::unique(("riveting-copy", &key)), Sense::click()).on_hover_text("Copy this message").role(Role::Button, "Copy");
+        let fill = if resp.hovered() { v.widgets.hovered.bg_fill } else { v.widgets.inactive.bg_fill };
+        ui.painter().rect(r, corner(6), fill, v.widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
+        ui.painter().galley(r.min + Vec2::new(8.0, 4.0), galley, v.text_color());
+        if resp.clicked() {
+            ui.ctx().copy_text(line.text.clone());
+            self.copied = Some((key, now));
+        }
     }
 
     /// "Nova messaged Kai": a line that opens, in place, what the two said to each other from
@@ -1044,7 +1157,15 @@ impl App {
         } else {
             "▸ "
         };
-        let resp = ui.add(egui::Label::new(RichText::new(format!("{arrow}{label}")).size(12.5).color(weak)).sense(if has { Sense::click() } else { Sense::hover() }));
+        let resp = ui
+            .horizontal(|ui| {
+                let resp = ui.add(egui::Label::new(RichText::new(format!("{arrow}{label}")).size(12.5).color(weak)).sense(if has { Sense::click() } else { Sense::hover() }));
+                if working.is_some() && line.text.is_empty() {
+                    typing(ui, weak);
+                }
+                resp
+            })
+            .inner;
         if has {
             let resp = resp.on_hover_text(if open { "Hide the reasoning" } else { "Show the reasoning" }).role(Role::Button, label.clone()).selected(open);
             if resp.clicked() {
@@ -1079,13 +1200,31 @@ impl App {
             let field_w = ui.available_width() - button_w - 12.0;
             let fill = mix(v.window_fill, v.extreme_bg_color, 0.35);
             let frame = if theme::retro() { egui::Frame::NONE.fill(fill).stroke(Stroke::new(1.5, theme::retro_line(&v))).corner_radius(r_button()) } else { egui::Frame::NONE.fill(fill).stroke(v.widgets.noninteractive.bg_stroke).corner_radius(r_md()) };
+            let last = self.settings.desk.last_ask(conv).map(str::to_string);
+            let focus = std::mem::take(&mut self.focus_composer);
             let text = self.composers.entry(conv.key()).or_default();
             frame.inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
-                let edit = egui::TextEdit::multiline(text).id_salt(("composer", conv.key())).hint_text(hint).frame(egui::Frame::NONE).desired_rows(2).desired_width(field_w - 20.0).return_key(Some(egui::KeyboardShortcut::new(egui::Modifiers::SHIFT, egui::Key::Enter))).font(ui_font(14.0));
-                let resp = ui.add(edit).accessible_name("Message");
-                if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift) {
-                    send = true;
-                }
+                egui::ScrollArea::vertical().id_salt(("composer-scroll", conv.key())).max_height(ui_font(14.0).size * 9.0).stick_to_bottom(true).show(ui, |ui| {
+                    let edit = egui::TextEdit::multiline(text).id_salt(("composer", conv.key())).hint_text(hint).frame(egui::Frame::NONE).desired_rows(2).desired_width(field_w - 20.0).return_key(Some(egui::KeyboardShortcut::new(egui::Modifiers::SHIFT, egui::Key::Enter))).font(ui_font(14.0));
+                    let mut out = edit.show(ui);
+                    let resp = (*out.response).clone().accessible_name("Message");
+                    if focus {
+                        resp.request_focus();
+                    }
+                    if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift) {
+                        send = true;
+                    }
+                    if resp.has_focus()
+                        && text.is_empty()
+                        && ui.input(|i| i.key_pressed(egui::Key::ArrowUp) && i.modifiers.is_none())
+                        && let Some(last) = last
+                    {
+                        *text = last;
+                        let end = egui::text::CCursor::new(text.chars().count());
+                        out.state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+                        out.state.store(ui.ctx(), resp.id);
+                    }
+                });
             });
             let ready = !text.trim().is_empty();
             ui.allocate_ui_with_layout(Vec2::new(button_w, 34.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1565,6 +1704,53 @@ fn when(at: u64, now: u64) -> String {
     }
 }
 
+/// Three dots that rise in turn while a Rivet is writing and nothing has come yet. Screenshot
+/// runs draw them at their first frame.
+fn typing(ui: &mut egui::Ui, color: Color32) {
+    let (r, _) = ui.allocate_exact_size(Vec2::new(26.0, 12.0), Sense::hover());
+    let t = ui.input(|i| i.time) as f32;
+    for k in 0..3 {
+        let phase = (t * 5.0 - k as f32 * 0.9).sin().max(0.0);
+        let c = Pos2::new(r.left() + 5.0 + k as f32 * 8.0, r.center().y + 1.0 - phase * 3.0);
+        ui.painter().circle_filled(c, 2.4, color.gamma_multiply(0.55 + 0.45 * phase));
+    }
+    ui.ctx().request_repaint_after(Duration::from_millis(50));
+}
+
+/// The time of a line in the conversation; the day is on the rule above it.
+fn clock(at: u64) -> String {
+    use chrono::{Local, TimeZone};
+    Local.timestamp_opt(at as i64, 0).single().map(|d| d.format("%H:%M").to_string()).unwrap_or_default()
+}
+
+/// The day a line was said, for the rule between days: Today, Yesterday, the weekday this
+/// week, else the date.
+fn day(at: u64, now: u64) -> String {
+    use chrono::{Datelike, Local, TimeZone};
+    let (Some(d), Some(now)) = (Local.timestamp_opt(at as i64, 0).single(), Local.timestamp_opt(now as i64, 0).single()) else { return String::new() };
+    match (now.date_naive() - d.date_naive()).num_days() {
+        0 => "Today".into(),
+        1 => "Yesterday".into(),
+        2..7 => d.format("%A").to_string(),
+        _ if d.year() == now.year() => d.format("%A, %B %-d").to_string(),
+        _ => d.format("%B %-d, %Y").to_string(),
+    }
+}
+
+/// A thin rule across the conversation with the day in the middle.
+fn day_rule(ui: &mut egui::Ui, text: &str) {
+    ui.add_space(14.0);
+    let weak = ui.visuals().weak_text_color();
+    let w = ui.available_width();
+    let (r, _) = ui.allocate_exact_size(Vec2::new(w, 16.0), Sense::hover());
+    let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(11.5), weak);
+    let half = galley.size().x / 2.0 + 10.0;
+    let line = Stroke::new(1.0, mix(weak, ui.visuals().extreme_bg_color, 0.6));
+    ui.painter().line_segment([Pos2::new(r.left(), r.center().y), Pos2::new(r.center().x - half, r.center().y)], line);
+    ui.painter().line_segment([Pos2::new(r.center().x + half, r.center().y), Pos2::new(r.right(), r.center().y)], line);
+    ui.painter().galley(r.center() - galley.size() / 2.0, galley, weak);
+}
+
 /// "9 seconds", "2 minutes".
 fn duration(secs: u64) -> String {
     match secs {
@@ -1591,5 +1777,25 @@ fn person_face(ui: &egui::Ui, r: Rect, icon: Option<&TextureHandle>) {
         None => {
             p.text(r.center(), Align2::CENTER_CENTER, PERSON.chars().next().unwrap_or('R').to_string(), ui_font(r.height() * 0.45), on);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::{Local, TimeZone};
+
+    fn noon(y: i32, m: u32, d: u32) -> u64 {
+        Local.with_ymd_and_hms(y, m, d, 12, 0, 0).single().unwrap().timestamp() as u64
+    }
+
+    #[test]
+    fn the_rule_between_days_names_the_day_the_way_people_say_it() {
+        let now = noon(2026, 12, 1);
+        assert_eq!(day(now - 3600, now), "Today");
+        assert_eq!(day(noon(2026, 11, 30), now), "Yesterday");
+        assert_eq!(day(noon(2026, 11, 27), now), "Friday");
+        assert_eq!(day(noon(2026, 10, 2), now), "Friday, October 2");
+        assert_eq!(day(noon(2025, 12, 25), now), "December 25, 2025");
     }
 }
