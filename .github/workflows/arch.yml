@@ -185,22 +185,32 @@ jobs:
           check "/usr/bin/$BIN" --version
           check pacman --config /tmp/pacman.conf -Rns --noconfirm "$DIST_NAME"
           if pacman -Q "$DIST_NAME" 2>/dev/null; then echo "::error::$DIST_NAME is still installed."; exit 1; fi
-          # The same repository with that package's signature missing is refused.
+          # The same repository with the package unsigned, or signed by another key, is refused.
           mkdir /tmp/unsigned
           cp dist/arch/rivet.* dist/arch/*.pkg.tar.zst* /tmp/unsigned/
-          rm "/tmp/unsigned/$(basename "$first").sig"
-          rm -f /var/cache/pacman/pkg/"$(basename "$first")"*
           sed 's#^Server = file://.*/dist/arch$#Server = file:///tmp/unsigned#' /tmp/pacman.conf > /tmp/pacman-unsigned.conf
-          if refused=$(pacman --config /tmp/pacman-unsigned.conf -Sy --noconfirm "rivet/$DIST_NAME" 2>&1); then
-            echo "::error::pacman installed a package without a signature."
-            exit 1
-          fi
-          printf '%s\n' "$refused"
-          case "$refused" in
-            *signature*) ;;
-            *) echo "::error::pacman refused the unsigned package, but not for its signature: $(printf '%s' "$refused" | tail -n 4 | tr '\n' ' ')"; exit 1 ;;
-          esac
-          echo "pacman installed $DIST_NAME from the signed repository, and refused it unsigned."
+          pkg=$(basename "$first")
+          refuse() {
+            rm -f /var/cache/pacman/pkg/"$pkg"*
+            if refused=$(pacman --config /tmp/pacman-unsigned.conf -Sy --noconfirm "rivet/$DIST_NAME" 2>&1); then
+              echo "::error::pacman installed $pkg $1."
+              exit 1
+            fi
+            printf '%s\n' "$refused"
+            case "$refused" in
+              *$2*) echo "Refused $1, as it should be." ;;
+              *) echo "::error::pacman refused $pkg $1, but not for that: $(printf '%s' "$refused" | tail -n 4 | tr '\n' ' ')"; exit 1 ;;
+            esac
+          }
+          rm "/tmp/unsigned/$pkg.sig"
+          refuse "without its signature" "$pkg.sig"
+          other=$(mktemp -d)
+          chmod 700 "$other"
+          gpg --homedir "$other" --batch --pinentry-mode loopback --passphrase '' --quick-gen-key "Someone else <nobody@example.org>" ed25519 sign 1d
+          gpg --homedir "$other" --batch --detach-sign --no-armor -o "/tmp/unsigned/$pkg.sig" "/tmp/unsigned/$pkg"
+          refuse "signed by another key" "key"
+          rm -rf "$other"
+          echo "pacman installed $DIST_NAME from the signed repository, and refused it unsigned or signed by another key."
 
       - name: Publish on the arch release
         if: steps.plan.outputs.publish == 'true'
