@@ -50,7 +50,10 @@ drawing, clicks and the cursor's moves only look at the lines they touch. The cu
 are kept where egui's text box keeps them, so the rest of the editor moves them as before; input
 methods compose in place, and a screen reader is given the lines on screen. Words for suggestions
 are counted once (on another thread for a large file) and kept up to date edit by edit
-(`words.rs`). `utilities/rivet-dev edit-bench` times it on a 100,000-line file.
+(`words.rs`). `utilities/rivet-dev edit-bench` times it on a 100,000-line file, and
+`gui/scenarios.rs` runs the whole window headlessly for what only shows there (problems
+underlined in place, suggestions waiting for a large file's words). Not done yet: accesskit's
+`SetValue` (a screen reader replacing the whole text) and egui's macOS-only Emacs keys.
 
 ## Workspaces
 

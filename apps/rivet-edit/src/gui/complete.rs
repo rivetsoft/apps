@@ -517,7 +517,13 @@ impl EditApp {
             c.sel = 0;
             c.prefix = prefix;
         }
-        if c.shown.is_empty() && !c.pending() {
+        // A large file's words still being counted: the request stays open, and looks again
+        // shortly, until they're in.
+        if c.shown.is_empty() && t.words.counting() {
+            if let Some(ctx) = &self.lsp.ctx {
+                ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            }
+        } else if c.shown.is_empty() && !c.pending() {
             self.complete = None;
             return;
         }
@@ -762,7 +768,7 @@ pub(crate) fn draw_diags(ui: &egui::Ui, cache: &crate::lines::Cache, out: &super
     let st = status(ui.ctx());
     let clip = ui.clip_rect();
     let p = ui.painter().with_clip_rect(clip);
-    let n = cache.line_start(cache.line_count());
+    let n = cache.char_count();
     let to_screen = |ch: usize| cache.rect_of(ch.min(n)).translate(out.pos.to_vec2());
     let mut hover: Option<String> = None;
     let pointer = ui.ctx().pointer_hover_pos().filter(|pp| out.response.rect.contains(*pp));
@@ -775,7 +781,8 @@ pub(crate) fn draw_diags(ui: &egui::Ui, cache: &crate::lines::Cache, out: &super
             continue;
         }
         // The end of its line, to stop a problem that runs on at the end of its first line.
-        let line_end = cache.line_start(cache.line_of(a) + 1).saturating_sub(1).max(a).min(n);
+        let next = cache.line_of(a) + 1;
+        let line_end = if next < cache.line_count() { cache.line_start(next) - 1 } else { n };
         let b2 = if b <= a { (a + 1).min(line_end.max(a + 1)) } else { b.min(line_end.max(a + 1)) };
         let rb = to_screen(b2);
         let x0 = ra.left();
