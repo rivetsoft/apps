@@ -1,0 +1,15 @@
+[package]
+name = "rivet-usage"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "AI plan usage for Rivet apps, with no user interface: how much of each limit is used and when it resets, for Claude, Codex, Grok, OpenRouter, DeepSeek and Hermes"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# Where ~/.config is (the key file), the same way every Rivet app finds it.
+rivet-xdg = { path = "../rivet-xdg" }
+serde_json = "1.0.154"
+# Reset times some services give as RFC 3339 dates.
+chrono = "0.4.45"

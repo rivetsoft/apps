@@ -53,6 +53,7 @@ app, or `--workspace` for everything.
 | `rivet-team` | Riveting with no window: the Rivets, their chats, rooms and side conversations, the lead's routing and hand-offs, the board, each Rivet's and each room's memory, one engine thread per Rivet, and where all of it is kept. The Riveting window runs it, and Rivet Cloud's server will run the same code. |
 | `rivet-engine` | Talking to the `claude`, `codex` and `grok` commands with no interface: one process per Rivet that stays up between turns, replies streamed or whole, the token form's hand-off, every request to run something refused, and each engine kept apart from the person's own MCP servers, plugins, hooks and memory. |
 | `rivet-doc` | Page-based documents with no interface: PDFs through PDFium (pdfium-render, bound at run time; `utilities/lib/pdfium.sh` fetches the pinned library), comic archives and pictures, with text, links, the outline, search and dark pages, all on one worker thread because PDFium can't be called from two at once. |
+| `rivet-usage` | AI plan usage with no interface: how much of each limit is used and when it resets, for Claude, Codex, Grok, OpenRouter and DeepSeek, and Hermes Agent's last week. Logins are only read, never refreshed or written, and keys go to curl on its standard input. |
 
 Each app has its own `README.md`, `CHANGELOG.md` and `data/` (its `.desktop` file and icon).
 Longer write-ups are in `docs/`. Rivet Shell's plugin API is in `apps/rivet-shell/PLUGINS.md`.
@@ -83,6 +84,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-install` | Welcome, rivetctl |
 | `rivet-team` | Riveting (and meant for Rivet Cloud) |
 | `rivet-engine` | `rivet-team` |
+| `rivet-usage` | Shell (its AI item; meant for Riveting next) |
 
 What "the same in every app" means in practice is a module of `rivet-look`:
 
