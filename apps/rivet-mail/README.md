@@ -47,7 +47,11 @@ Checks: `rivet-mail --screenshot out.png` draws sample mail for an account calle
 your own. `RIVET_MAIL_SCENE` picks what it shows: `compose` (a reply under its conversation),
 `compose-window`, `reply-all`, `forward`, `draft-restored`, `send-failed`, `newsletter`, `attachment`,
 `search`, `setup`, `setup-password`, `setup-google` or `empty`. `RIVET_MAIL_THEME=light` draws
-it light, and `RIVET_STYLE=retro` in the Retro style.
+it light, and `RIVET_STYLE=retro` in the Retro style. `sample-NAME` opens one of the rendering
+samples in `crates/rivet-mailbox/tests/corpus` (`sample-newsletter`, `sample-receipt`,
+`sample-reply-chain`…), and `RIVET_MAIL_SHOW=pictures,quoted` shows their pictures (from the
+samples, nothing is fetched) and their quoted history. `RIVET_MAIL_REPLIES=window` opens replies
+and forwards in a window of their own, as the setting in Preferences, Writing does.
 
 `crates/rivet-mailbox` has a test that sends and reads mail on a real server, run when
 `RIVET_MAIL_LIVE=HOST:IMAP_PORT:SMTP_PORT` names one that takes any user and password (GreenMail):

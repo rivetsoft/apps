@@ -4,7 +4,7 @@ Shows this computer at a glance in the terminal, beside Rivet the mascot. **Alph
 releases are pre-releases ([every version](https://rivetsoft.github.io/releases/?app=fetch)).
 
 Rivet is drawn from his pixel art (`docs/mascot/pixel/rivet-pixel.png`), two pixels to a
-character cell, so he looks the same as on the website. It needs a terminal with colour; plain
+character cell, so he looks the same as on the website. It needs a terminal with color; plain
 output leaves him out.
 
 ![rivetfetch in Rivet Terminal, beside the mascot](../../docs/screenshots/rivet-fetch-wide.png)

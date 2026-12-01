@@ -2,7 +2,8 @@
 //! Rivet's own icons (`icons`, `builtin_icons`, `nerd`), theme-coloured code (`highlight`), and
 //! the egui theme built from them (`theme`) in the desktop's Modern or Retro style (`style`, drawn
 //! with `ink`), in-app windows (`windows`), the status bar Mail and Calendar share (`status`), and
-//! the toolbar Rivet Files and Rivet Vice share (`toolbar`).
+//! the toolbar Rivet Files and Rivet Vice share (`toolbar`), and the search box the apps and the
+//! shell share (`search`).
 
 use rivet_xdg::places;
 
@@ -22,6 +23,7 @@ pub mod palette;
 pub mod qt;
 pub mod quick;
 pub mod schemes;
+pub mod search;
 pub mod status;
 pub mod style;
 pub mod tabdrag;

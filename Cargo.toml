@@ -13,6 +13,7 @@
 #   apps/rivet-longshot    Rivet Long Shot (looks through the pictures in a folder)
 #   apps/rivet-reader    Rivet Reader (reads PDFs and comics; the documents are crates/rivet-doc)
 #   apps/rivet-cinema    Rivet Cinema (video and music player, through libmpv loaded at run time)
+#   apps/rivet-bookmarks Rivet Bookmarks (bookmarks in groups, and a start page for the browser)
 #   apps/rivetctl      rivetctl (installs, updates and builds the apps from the terminal; MCP)
 #   apps/riveting      Riveting (the window on your Rivets; held back)
 #   crates/*           pieces the apps share

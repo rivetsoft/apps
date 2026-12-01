@@ -683,6 +683,39 @@ address, in To or Cc. The account's own address does not count. Always show fetc
 every sender. Tracking pixels are removed either way. Showing a picture asks the sender's
 server for it, which can tell them the message was opened.
 
+## Rivet Bookmarks
+
+### Browser home page
+
+From `prefs.rs`, Browser home page, "Close a browser before turning this off."
+
+Firefox and its forks read user.js in a profile each time they start, so Use as Home Page adds a
+few marked lines there, and works while Firefox is open (it takes them up at its next start). A
+copy of user.js as it was is kept beside it. Stop Using takes the lines out and puts the two
+settings it changed in prefs.js back as they were, which needs Firefox closed: a running Firefox
+writes prefs.js over when it quits, and would write the start page back. Chromium, Chrome, Brave,
+Vivaldi and Edge keep the home page in their own settings file, which they write over while open,
+so both turning it on and off need the browser closed. Either way the browser's other settings are
+left alone. The new tab page is the browser's own: Firefox has no setting for it, and Chromium's
+needs an extension.
+
+### Port
+
+From `prefs.rs`, Port, "Change it only if another program uses 7718."
+
+7718 is below the range Linux hands out for outgoing connections, listed for no service, and clear
+of the ports development servers use. A browser set to the start page keeps the old address after
+a change: turn Use as Home Page off and on again to give it the new one.
+
+### Stop HomeLink
+
+From `prefs.rs`, Stop HomeLink, after Import from HomeLink.
+
+Stopping turns HomeLink's service off and keeps it from starting with the session (systemctl
+disable --now). A service of the whole system asks for your password. HomeLink's folder is not
+touched, so it can be started again with its own command. An Apache or nginx site that sent
+homelink.local to HomeLink can send it to the start page's port instead.
+
 ## Riveting
 
 ### Empty roster
