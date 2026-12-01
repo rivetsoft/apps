@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Group and section headings use sentence case (Get more apps, Coming soon, Where apps go), and the Edge channel's note says nightly builds are early and can break.
 - In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - In the Retro style, the app cards, the Settings cards and the Apps and Settings switch have
   square 4 px corners, ink outlines and hard shadows, and the group headings are tags, like the
