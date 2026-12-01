@@ -18,10 +18,10 @@ rivet-look = { path = "../../crates/rivet-look" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 # Icons that come inside a browser's bookmarks file, as data: addresses.
 base64 = "0.22"
-# Group icons are emoji (HomeLink's are), and egui draws only one-color ones: these are its own.
+# Group icons are emoji, and egui draws only one-color ones: these are its own.
 egui = { version = "0.37.0", default-features = false, features = ["monochrome_emoji_fonts"] }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 # Site icons come as .ico, PNG, JPEG, GIF or WebP; each is kept as a 64 px PNG.
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
-# HomeLink's links.json and config.json, and the shell plugin's lines.
+# The shell plugin's lines.
 serde_json = "1.0.154"

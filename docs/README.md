@@ -63,4 +63,4 @@ GitHub wiki; links into the code (`../…`) would then need to become full GitHu
 
 ## Rivet Bookmarks (not released yet)
 
-- [Rivet Bookmarks](../apps/rivet-bookmarks/README.md): the bookmarks file, the start page and its port, browsers' home pages, importing from HomeLink, and the shell plugin
+- [Rivet Bookmarks](../apps/rivet-bookmarks/README.md): the bookmarks file, the start page and its port, browsers' home pages, importing a browser's bookmarks, and the shell plugin
