@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The search field shows a ring in your accent color while you type in it, and Esc clears it.
 - **Replies in their own window.** In Preferences, Writing, replies and forwards can open in a
   window of their own instead of under the conversation. Under the conversation is still the
   default, and Pop Out and Pop In work either way.

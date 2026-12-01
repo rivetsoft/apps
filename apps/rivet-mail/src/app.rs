@@ -1193,28 +1193,11 @@ impl MailApp {
         });
     }
 
-    /// The search field, on the raised surface Rivet Files' location bar and search have.
+    /// The search field: the search box the apps share, raised as Rivet Files' location bar is.
     fn search_field(&mut self, ui: &mut egui::Ui) {
         let enabled = !self.accounts.is_empty();
         let tex = self.icon(ui.ctx(), "edit-find-symbolic");
-        let v = ui.visuals().clone();
-        rivet_look::toolbar::location_frame(&v, None).show(ui, |ui| {
-            ui.set_width(SEARCH_WIDTH);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let (r, _) = ui.allocate_exact_size(Vec2::new(20.0, 24.0), Sense::hover());
-                if let Some(t) = tex {
-                    paint_tex(ui.painter(), &t, Rect::from_center_size(r.center(), Vec2::splat(15.0)), v.weak_text_color());
-                }
-                let clear = !self.query.is_empty();
-                let w = ui.available_width() - if clear { 26.0 } else { 4.0 };
-                let edit = egui::TextEdit::singleline(&mut self.query).frame(egui::Frame::NONE).hint_text("Search mail").align(Align2::LEFT_CENTER).min_size(Vec2::new(0.0, 24.0)).desired_width(w);
-                ui.add_enabled(enabled, edit).accessible_name("Search mail");
-                if clear && ui.add(egui::Button::new("✕").frame_when_inactive(false).min_size(Vec2::splat(22.0))).on_hover_text("Clear the search").clicked() {
-                    self.query.clear();
-                }
-            });
-        });
+        rivet_look::search::SearchBox::new(&mut self.query, "mail-search", "Search mail").width(SEARCH_WIDTH + 8.0).icon(tex.as_ref()).enabled(enabled).show(ui);
     }
 
     /// One toolbar item. Buttons for a conversation show only while one is open, and a gap
