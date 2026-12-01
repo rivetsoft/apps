@@ -1,0 +1,259 @@
+//! The engine against a fake command. No real CLI, no network.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use rivet_engine::{DecisionKind, Engine, Error, Event, Protocol, Reply, ReplyMode, Token};
+
+const SECRET: &str = "sample-token-not-a-key";
+
+struct Fake {
+    program: PathBuf,
+    log: PathBuf,
+    _dir: tempfile_guard::Dir,
+}
+
+fn fake(protocol: &str, scenario: &str) -> Fake {
+    let dir = tempfile_guard::Dir::new();
+    let log = dir.path().join("log");
+    let program = dir.path().join("program");
+    let py = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake.py");
+    let script = format!("#!/bin/sh\nexport RIVET_ENGINE_FAKE_LOG='{}'\nexec python3 '{}' {} {} \"$@\"\n", log.display(), py.display(), protocol, scenario);
+    std::fs::write(&program, script).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(&program).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&program, perms).unwrap();
+    }
+    Fake { program, log, _dir: dir }
+}
+
+fn rig(protocol: Protocol, scenario: &str) -> (Engine, Fake) {
+    let name = match protocol {
+        Protocol::Claude => "claude",
+        Protocol::Codex => "codex",
+        Protocol::Grok => "grok",
+    };
+    let fake = fake(name, scenario);
+    let engine = Engine::new(protocol).program(&fake.program);
+    (engine, fake)
+}
+
+fn log_of(fake: &Fake) -> String {
+    std::fs::read_to_string(&fake.log).unwrap_or_default()
+}
+
+fn wait_for(fake: &Fake, needle: &str) {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) {
+        if log_of(fake).contains(needle) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("timed out waiting for {needle} in {}", log_of(fake));
+}
+
+fn must_err<T>(result: rivet_engine::Result<T>) -> Error {
+    match result {
+        Ok(_) => panic!("expected an error"),
+        Err(err) => err,
+    }
+}
+
+fn assert_clean(log: &str) {
+    assert!(!log.contains(SECRET), "token reached the log");
+    for banned in ["--always-approve", "--yolo", "bypassPermissions", "acceptEdits", "danger-full-access", "dangerously"] {
+        assert!(!log.contains(banned), "{banned} was passed");
+    }
+}
+
+#[test]
+fn missing_program_is_a_sentence() {
+    let err = must_err(Engine::claude().program("/no/such/rivet-engine-test").start(None));
+    assert_eq!(err.to_string(), "Claude isn't installed.");
+    assert!(!Engine::claude().program("/no/such/rivet-engine-test").installed());
+}
+
+#[test]
+fn wait_returns_the_whole_reply_and_keeps_reasoning_apart() {
+    let (engine, fake) = rig(Protocol::Claude, "talk");
+    let mut session = engine.work_dir(fake._dir.path()).start(None).unwrap();
+    let Reply::Done(turn) = session.send("Hello, Rivet", ReplyMode::Wait).unwrap() else { panic!("wait") };
+    assert_eq!(turn.text, "Hello");
+    assert_eq!(turn.reasoning, "Looking");
+    let Reply::Done(again) = session.send("And again", ReplyMode::Wait).unwrap() else { panic!("second") };
+    assert_eq!(again.text, "Again");
+    let log = log_of(&fake);
+    assert_eq!(log.matches("pid=").count(), 1, "one process per Rivet");
+    assert!(log.contains(&format!("cwd={}", fake._dir.path().display())));
+    assert!(log.contains("--permission-mode default"));
+    assert_clean(&log);
+}
+
+#[test]
+fn stream_yields_each_piece() {
+    let (engine, _kept) = rig(Protocol::Claude, "talk");
+    let mut session = engine.start(None).unwrap();
+    let Reply::Stream(mut stream) = session.send("Hello, Rivet", ReplyMode::Stream).unwrap() else { panic!("stream") };
+    let mut pieces = Vec::new();
+    while let Some(event) = stream.next().unwrap() {
+        pieces.push(event);
+        if matches!(pieces.last(), Some(Event::Done)) {
+            break;
+        }
+    }
+    assert_eq!(pieces, vec![Event::Reasoning("Looking".into()), Event::Text("Hel".into()), Event::Text("lo".into()), Event::Done]);
+}
+
+#[test]
+fn codex_and_grok_wait_for_the_reply() {
+    for protocol in [Protocol::Codex, Protocol::Grok] {
+        let (engine, fake) = rig(protocol, "talk");
+        let engine = engine.model("sample-model");
+        let mut session = engine.start(None).unwrap();
+        let Reply::Done(turn) = session.send("Hello, Rivet", ReplyMode::Wait).unwrap() else { panic!("wait") };
+        assert_eq!(turn.text, "Hello");
+        assert_eq!(turn.reasoning, "Looking");
+        let log = log_of(&fake);
+        assert_clean(&log);
+        if protocol == Protocol::Codex {
+            assert!(log.contains("app-server"));
+            assert!(log.contains("stdio://"));
+            assert!(log.contains("model=sample-model"));
+        } else {
+            assert!(log.contains("--permission-mode default"));
+            assert!(log.contains("--model sample-model"));
+            assert!(log.contains("stdio"));
+        }
+    }
+}
+
+#[test]
+fn a_missing_token_is_an_ask_and_is_not_stored() {
+    let (engine, fake) = rig(Protocol::Claude, "auth");
+    let mut session = engine.start(None).unwrap();
+    let err = must_err(session.send("Hello, Rivet", ReplyMode::Wait));
+    let Error::NeedsToken(ask) = err else { panic!("expected a token ask") };
+    assert_eq!(ask.id, "login");
+    assert_eq!(ask.sentence, "Claude needs a token, and it stays out of the chat.");
+    assert!(!ask.sentence.contains(SECRET));
+    session.give("login", Token::new(SECRET)).unwrap();
+    let Reply::Done(turn) = session.send("Hello, Rivet", ReplyMode::Wait).unwrap() else { panic!("after give") };
+    assert_eq!(turn.text, "signed-in");
+    assert!(!turn.text.contains(SECRET));
+    let log = log_of(&fake);
+    assert!(log.contains("env:ANTHROPIC_API_KEY=set"));
+    assert_clean(&log);
+    assert_eq!(format!("{:?}", Token::new(SECRET)), "Token([redacted])");
+}
+
+#[test]
+fn codex_and_grok_ask_when_the_token_is_missing() {
+    let (codex, _codex_fake) = rig(Protocol::Codex, "auth");
+    let err = must_err(codex.start(None));
+    let Error::NeedsToken(ask) = err else { panic!("codex ask") };
+    assert_eq!(ask.engine, "Codex");
+    assert!(!format!("{ask:?}").contains("api_key"));
+
+    let (grok, fake) = rig(Protocol::Grok, "auth");
+    let err = must_err(grok.start(None));
+    let Error::NeedsToken(ask) = err else { panic!("grok: {err}") };
+    assert_eq!(ask.sentence, "Grok needs a token, and it stays out of the chat.");
+    let log = log_of(&fake);
+    assert!(log.contains("env:XAI_API_KEY=unset"));
+    assert_clean(&log);
+}
+
+#[test]
+fn a_decision_is_not_approved_until_the_caller_says() {
+    let (engine, fake) = rig(Protocol::Claude, "permission");
+    let mut session = engine.start(None).unwrap();
+    let err = must_err(session.send("Hello, Rivet", ReplyMode::Wait));
+    let Error::NeedsDecision(ask) = err else { panic!("decision") };
+    assert_eq!(ask.kind, DecisionKind::Command);
+    assert_eq!(ask.detail, "rm notes.txt");
+    let log = log_of(&fake);
+    assert!(!log.contains("allow"));
+    session.decide(&ask.id, false).unwrap();
+    let Reply::Done(turn) = session.proceed(ReplyMode::Wait).unwrap() else { panic!("proceed") };
+    assert_eq!(turn.text, "not run");
+}
+
+#[test]
+fn an_in_turn_token_is_not_in_the_reply() {
+    let (engine, fake) = rig(Protocol::Claude, "ask-token");
+    let mut session = engine.start(None).unwrap();
+    let ask = {
+        let Reply::Stream(mut stream) = session.send("Hello, Rivet", ReplyMode::Stream).unwrap() else { panic!("stream") };
+        let event = stream.next().unwrap().unwrap();
+        let Event::NeedsToken(ask) = event else { panic!("ask") };
+        ask
+    };
+    session.give(&ask.id, Token::new(SECRET)).unwrap();
+    let Reply::Done(turn) = session.proceed(ReplyMode::Wait).unwrap() else { panic!("proceed") };
+    assert_eq!(turn.text, "accepted");
+    assert!(!turn.text.contains(SECRET));
+    assert!(!format!("{turn:?}").contains(SECRET));
+    assert_clean(&log_of(&fake));
+}
+
+#[test]
+fn stop_from_another_thread_ends_the_read() {
+    let (engine, fake) = rig(Protocol::Claude, "hold");
+    let mut session = engine.start(None).unwrap();
+    wait_for(&fake, "ready");
+    let stopper = session.stopper();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let Reply::Stream(mut stream) = session.send("Hello, Rivet", ReplyMode::Stream).unwrap() else { panic!("stream") };
+            let err = stream.next().unwrap_err();
+            assert!(matches!(err, Error::Stopped), "{err}");
+        });
+        wait_for(&fake, "got-line");
+        stopper.stop();
+    });
+}
+
+#[test]
+fn a_raw_key_on_the_engine_output_is_not_the_error() {
+    let (engine, _fake) = rig(Protocol::Claude, "leak");
+    let mut session = engine.start(None).unwrap();
+    let err = must_err(session.send("Hello, Rivet", ReplyMode::Wait));
+    let shown = err.to_string();
+    assert!(!shown.contains("sk-ant-secretvalue"), "{shown}");
+    assert_eq!(shown, "Claude stopped. Send the message again.");
+}
+
+/// A temp directory removed on drop. The tests don't need a crate for that.
+mod tempfile_guard {
+    use std::path::{Path, PathBuf};
+
+    pub struct Dir(PathBuf);
+
+    impl Dir {
+        pub fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("rivet-engine-{}-{}", std::process::id(), unique()));
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+
+        pub fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn unique() -> u64 {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static N: AtomicU64 = AtomicU64::new(0);
+        N.fetch_add(1, Ordering::Relaxed)
+    }
+}
