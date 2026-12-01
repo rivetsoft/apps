@@ -125,9 +125,19 @@ impl Text {
     pub fn replace_range(&mut self, bytes: Range<usize>, with: &str) {
         let at = self.s[..bytes.start].chars().count();
         let removed = self.s[bytes.clone()].chars().count();
-        self.note(at, removed, with.chars().count(), self.chars);
+        let inserted = with.chars().count();
+        self.note(at, removed, inserted, self.chars);
         self.s.replace_range(bytes, with);
-        (self.starts, self.chars) = line_starts(&self.s);
+        // The line starts in what was replaced go; those after it move along by the difference;
+        // the line breaks put in add theirs.
+        let end = at + removed;
+        self.starts.retain(|&s| s <= at || s > end);
+        let line = self.starts.partition_point(|&s| s <= at);
+        let mut tail = self.starts.split_off(line);
+        tail.iter_mut().for_each(|s| *s = *s - removed + inserted);
+        self.starts.extend(with.chars().enumerate().filter(|(_, ch)| *ch == '\n').map(|(i, _)| at + i + 1));
+        self.starts.append(&mut tail);
+        self.chars = self.chars - removed + inserted;
         self.bump();
     }
 
@@ -172,6 +182,44 @@ fn diff(old: &str, new: &str) -> (usize, usize, usize) {
         suf -= 1;
     }
     (old[..pre].chars().count(), old[pre..a.len() - suf].chars().count(), new[pre..b.len() - suf].chars().count())
+}
+
+/// How many bytes `a` and `b` have the same at the start. Compared a block at a time, which is
+/// many times quicker than a byte at a time on a large file.
+pub fn same_start(a: &[u8], b: &[u8]) -> usize {
+    let n = a.len().min(b.len());
+    let mut i = 0;
+    while i + 64 <= n && a[i..i + 64] == b[i..i + 64] {
+        i += 64;
+    }
+    i + a[i..n].iter().zip(&b[i..n]).take_while(|(x, y)| x == y).count()
+}
+
+/// How many bytes `a` and `b` have the same at the end, up to `room`.
+pub fn same_end(a: &[u8], b: &[u8], room: usize) -> usize {
+    let n = room.min(a.len()).min(b.len());
+    let (a, b) = (&a[a.len() - n..], &b[b.len() - n..]);
+    let mut i = 0;
+    while i + 64 <= n && a[n - i - 64..n - i] == b[n - i - 64..n - i] {
+        i += 64;
+    }
+    i + a[..n - i].iter().rev().zip(b[..n - i].iter().rev()).take_while(|(x, y)| x == y).count()
+}
+
+/// The byte character `c` of `s` starts at (the end when there are fewer), counting a block
+/// of bytes at a time.
+pub fn byte_at(s: &str, c: usize) -> usize {
+    let b = s.as_bytes();
+    let (mut i, mut seen) = (0, 0);
+    while i + 64 <= b.len() {
+        // Every byte but a continuation byte (0b10xxxxxx) starts a character.
+        let n = b[i..i + 64].iter().filter(|&&x| (x as i8) >= -0x40).count();
+        if seen + n > c {
+            break;
+        }
+        (i, seen) = (i + 64, seen + n);
+    }
+    s[i..].char_indices().nth(c - seen).map_or(s.len(), |(j, _)| i + j)
 }
 
 /// Where each line starts, and how many characters there are.
@@ -267,6 +315,26 @@ mod tests {
         t.delete_char_range(CharIndex(0)..CharIndex(len));
         check(&t);
         assert_eq!(t.line_count(), 1);
+    }
+
+    #[test]
+    fn replacing_keeps_the_line_starts() {
+        let mut t = Text::new("ab\ncd\né\nfg".into());
+        let check = |t: &Text| assert_eq!((t.starts.clone(), t.chars), line_starts(&t.s), "{:?}", t.s);
+        for (r, with) in [(1..4, "x\ny\n"), (0..0, "\n"), (3..3, "é\n"), (0..2, ""), (4..9, "z"), (0..1, "\n\n\n")] {
+            let snap = |mut b: usize| {
+                b = b.min(t.len());
+                while !t.is_char_boundary(b) {
+                    b -= 1;
+                }
+                b
+            };
+            t.replace_range(snap(r.start)..snap(r.end).max(snap(r.start)), with);
+            check(&t);
+        }
+        let all = 0..t.len();
+        t.replace_range(all, "");
+        check(&t);
     }
 
     #[test]
