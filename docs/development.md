@@ -114,6 +114,7 @@ Ubuntu 22.04 and Debian 12. Rivet Files' packaging (AppImage, Flatpak, AUR) is d
 | `apps/rivet-welcome` | Rivet Welcome: installs and updates the apps, with a tray icon |
 | `apps/rivet-snip` | Rivet Snip: clips and marks up screenshots |
 | `apps/rivet-color` | Rivet Color: picks colors from the screen, with shades, harmonies and palettes |
+| `apps/rivet-bookmarks` | Rivet Bookmarks: bookmarks in groups, and the start page server drawn from them |
 | `crates/rivet-look` | The shared look: the theme, desktop colors, fonts, icon themes, Rivet's own icons, code colors, color schemes, in-app windows |
 | `crates/rivet-kit` | A software renderer for egui: screenshots, and Rivet Shell's surfaces |
 | `crates/rivet-xdg` | XDG folders, bookmarks and drives, file types, default apps and Open With |
