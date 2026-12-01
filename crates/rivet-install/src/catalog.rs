@@ -254,6 +254,19 @@ pub fn known() -> Vec<Entry> {
                 include_str!("../../../apps/riveting/data/riveting.svg"),
             )
         },
+        Entry {
+            held: true,
+            ..entry(
+                "cloud",
+                "Rivet Cloud",
+                "rivet-cloud",
+                "rivet-cloud",
+                "rivet-cloud-v",
+                "The Rivet server you host yourself, for your Rivets, your phone and your data.",
+                Kind::Command,
+                include_str!("../../../apps/rivet-cloud/data/rivet-cloud.svg"),
+            )
+        },
         entry(
             "fetch",
             "Rivet Fetch",
