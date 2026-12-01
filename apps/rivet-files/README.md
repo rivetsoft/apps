@@ -11,9 +11,9 @@
 
 Part of [Rivet Apps](../../README.md).
 
-A Linux file manager in the same vein as Dolphin, Nemo, Thunar and Caja — written in Rust. Does not use GTK or Qt.
+A Linux file manager in the same vein as Dolphin, Nemo, Thunar and Caja, written in Rust and egui with no GTK or Qt. It can also be the Open and Save window for every app on the desktop.
 
-Rivet is powerful all the while being minimal. Make it your own — bloat the interface with every button and panel imaginable. Or strip it back and keep just a few controls visible.
+Keep it minimal with a few controls, or turn on every bar, button and panel it has.
 
 ![Rivet Files showing a home folder](../../docs/screenshots/icons-wide.png)
 

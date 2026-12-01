@@ -75,16 +75,99 @@ fn raw(m: &Mail) -> Vec<u8> {
 
 const NEWSLETTER: &str = r#"<html><head><style>.x{color:red}</style></head><body><div style="display:none">Ten new arrivals and a reading night</div><table><tr><td><img src="https://books.example/logo.png" alt="Harbor Books" width="160"></td></tr></table><h1>Ten new arrivals this week</h1><p>Winter is here, and so is a shelf of <b>new arrivals</b>: sea stories, a field guide to clouds and three new cookbooks. Winter hours start this week, the reading night is Thursday at 7, and you are welcome to bring a book you have finished with.</p><p><a href="https://books.example/shelf"><img src="https://books.example/shelf.jpg" alt="The new arrivals shelf"></a></p><ul><li>Reading night: Thursday at 7</li><li>Members get 10% off all week</li></ul><p><a href="https://books.example/new?utm_source=newsletter&amp;utm_medium=email">See the whole list</a></p><p><a href="https://books.example/arrivals/this-week/field-guide-to-clouds-and-the-harbor-cookbook">https://books.example/arrivals/this-week/field-guide-to-clouds-and-the-harbor-cookbook</a></p><img src="https://track.books.example/open.gif?u=81" width="1" height="1"></body></html>"#;
 
+/// The rendering samples: realistic mail of every kind, written for Rivet's checks
+/// (`crates/rivet-mailbox/tests/corpus`), in a Samples folder for `RIVET_MAIL_SCENE=sample-NAME`.
+/// Each is its name, sender, subject, HTML or plain text, the pictures attached to it by `cid:`,
+/// and a file attached to it.
+pub struct Sample {
+    pub name: &'static str,
+    from: &'static str,
+    pub subject: &'static str,
+    html: bool,
+    body: &'static str,
+    related: &'static [(&'static str, &'static [u8])],
+    attach: Option<(&'static str, &'static str, &'static [u8])>,
+}
+
+macro_rules! corpus {
+    ($f:literal) => {
+        include_str!(concat!("../../../crates/rivet-mailbox/tests/corpus/", $f))
+    };
+}
+macro_rules! picture {
+    ($f:literal) => {
+        include_bytes!(concat!("../../../crates/rivet-mailbox/tests/corpus/pictures/", $f))
+    };
+}
+
+const INVITE: &[u8] = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:dr1203@calendar.example\r\nSUMMARY:Design review\r\nDTSTART:20261203T150000Z\r\nDTEND:20261203T160000Z\r\nLOCATION:Harbor office, room 2B\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+pub const SAMPLES: &[Sample] = &[
+    Sample { name: "newsletter", from: "Tidewater Outfitters <news@tidewater.example>", subject: "The winter gear guide", html: true, body: corpus!("newsletter.html"), related: &[], attach: None },
+    Sample { name: "receipt", from: "Lantern Coffee Roasters <orders@lantern.example>", subject: "Your order #10482", html: true, body: corpus!("receipt.html"), related: &[("lantern-logo@coffee.example", picture!("lantern-logo.png"))], attach: None },
+    Sample { name: "github", from: "Maria Ostrow <notifications@github.com>", subject: "Re: [harbor/tide-tables] Low water after midnight is shown on the previous day (Issue #212)", html: true, body: corpus!("github.html"), related: &[], attach: None },
+    Sample { name: "invite", from: "Ada Moreno <ada@example.net>", subject: "Invitation: Design review @ Thu Dec 3, 2026 10am - 11am (EST)", html: true, body: corpus!("invite.html"), related: &[], attach: Some(("invite.ics", "text/calendar", INVITE)) },
+    Sample { name: "reply-chain", from: "Priya Nair <priya@example.org>", subject: "Re: Climbing this weekend", html: false, body: corpus!("reply-chain.txt"), related: &[], attach: None },
+    Sample { name: "forward", from: "Rivet <rivet@example.com>", subject: "Fwd: Room 2B for Thursday", html: true, body: corpus!("forward.html"), related: &[], attach: None },
+    Sample { name: "pictures", from: "Sam Lee <sam@example.org>", subject: "Pictures from the harbor walk", html: true, body: corpus!("pictures.html"), related: &[("lighthouse@example.org", picture!("lighthouse.png")), ("walk-chart@example.org", picture!("walk-chart.png"))], attach: None },
+    Sample { name: "long-urls", from: "Ada Moreno <ada@example.net>", subject: "Permit form for the harbor market", html: true, body: corpus!("long-urls.html"), related: &[], attach: None },
+    Sample { name: "code", from: "Kim Park <kim@example.org>", subject: "Nightly build failed", html: true, body: corpus!("code.html"), related: &[], attach: None },
+    Sample { name: "rtl", from: "Noa Levi <noa@example.co.il>", subject: "פגישה ביום חמישי", html: true, body: corpus!("rtl.html"), related: &[], attach: None },
+    Sample { name: "dark-hostile", from: "Port Ellis Book Club <club@club.example>", subject: "Annual meeting on December 9", html: true, body: corpus!("dark-hostile.html"), related: &[], attach: None },
+    Sample { name: "reply-html", from: "Ada Moreno <ada@example.net>", subject: "Re: Design review on Wednesday", html: true, body: corpus!("reply-html.html"), related: &[], attach: None },
+    Sample { name: "outlook-reply", from: "Marcus Bell <marcus@harborlabs.example>", subject: "RE: Invoice 2026-114", html: true, body: corpus!("outlook-reply.html"), related: &[], attach: None },
+];
+
+/// The pictures the samples show from the internet, by the last part of their address without
+/// its extension, so a scene can show them without fetching anything.
+pub const REMOTE_PICTURES: &[(&str, &[u8])] = &[
+    ("boats", picture!("boats.png")),
+    ("logo", picture!("logo.png")),
+    ("hero-winter", picture!("hero-winter.png")),
+    ("parka", picture!("parka.png")),
+    ("boots", picture!("boots.png")),
+    ("icon-photos", picture!("icon-photos.png")),
+    ("icon-video", picture!("icon-video.png")),
+    ("icon-news", picture!("icon-news.png")),
+];
+
+/// A sample as the server would send it.
+fn sample_raw(s: &Sample, n: i64) -> Vec<u8> {
+    let now = Local::now().date_naive().and_hms_opt(17, 20, 0).and_then(|t| t.and_local_timezone(Local).single()).unwrap_or_else(Local::now);
+    let date = (now - Duration::minutes(n * 37 + 5)).to_rfc2822();
+    let subject = rivet_mailbox::codec::encode_words(s.subject);
+    let mut out = format!("From: {}\r\nTo: Rivet <rivet@example.com>\r\nSubject: {subject}\r\nDate: {date}\r\nMessage-ID: <sample-{}@example.com>\r\nMIME-Version: 1.0\r\n", s.from, s.name);
+    let ty = if s.html { "text/html" } else { "text/plain" };
+    let mut body = format!("Content-Type: {ty}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{}", rivet_mailbox::codec::b64_lines(s.body.as_bytes()));
+    if !s.related.is_empty() {
+        let mut rel = format!("Content-Type: multipart/related; boundary=\"rel\"\r\n\r\n--rel\r\n{body}");
+        for (cid, data) in s.related {
+            rel.push_str(&format!("--rel\r\nContent-Type: image/png\r\nContent-ID: <{cid}>\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\n{}", rivet_mailbox::codec::b64_lines(data)));
+        }
+        rel.push_str("--rel--\r\n");
+        body = rel;
+    }
+    if let Some((name, mime, data)) = s.attach {
+        body = format!("Content-Type: multipart/mixed; boundary=\"mix\"\r\n\r\n--mix\r\n{body}--mix\r\nContent-Type: {mime}; method=REQUEST\r\nContent-Disposition: attachment; filename=\"{name}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{}--mix--\r\n", rivet_mailbox::codec::b64_lines(data));
+    }
+    out.push_str(&body);
+    out.into_bytes()
+}
+
 /// Tests that make the sample mail take turns, as they share its folder.
 #[cfg(test)]
 pub static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// The sample mail in a folder of its own (removed and made again each run).
-pub fn caches() -> Vec<Cache> {
+/// The sample mail in a folder of its own (removed and made again each run), with the rendering
+/// samples in a Samples folder when asked for.
+pub fn caches(samples: bool) -> Vec<Cache> {
     let root = std::env::temp_dir().join(format!("rivet-mail-sample-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let me = "Rivet <rivet@example.com>";
-    let folders = [("INBOX", Role::Inbox), ("Drafts", Role::Drafts), ("Sent", Role::Sent), ("Archive", Role::Archive), ("Junk", Role::Junk), ("Trash", Role::Trash), ("Projects", Role::Other), ("Receipts", Role::Other)];
+    let mut folders = vec![("INBOX", Role::Inbox), ("Drafts", Role::Drafts), ("Sent", Role::Sent), ("Archive", Role::Archive), ("Junk", Role::Junk), ("Trash", Role::Trash), ("Projects", Role::Other), ("Receipts", Role::Other)];
+    if samples {
+        folders.push(("Samples", Role::Other));
+    }
     let mut c = Cache { dir: root.join("rivet-example-com"), folders: folders.iter().map(|(n, r)| Kept { folder: Folder { name: n.to_string(), delim: Some('/'), attrs: Vec::new(), role: *r }, uidvalidity: 1, uidnext: 100, messages: Vec::new() }).collect() };
     let report = b"%PDF-1.4\n% Q4 report (sample)\n";
     let invite = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:review@example.com\r\nSUMMARY:Design review\r\nDTSTART:20261203T150000Z\r\nDTEND:20261203T160000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
@@ -163,6 +246,12 @@ pub fn caches() -> Vec<Cache> {
                 flags.push("\\Flagged".to_string());
             }
             let _ = c.put(folder, 10 + n as u32, flags, &raw(m));
+        }
+    }
+    if samples {
+        let i = c.folders.len() - 1;
+        for (n, s) in SAMPLES.iter().enumerate() {
+            let _ = c.put(i, 10 + n as u32, vec!["\\Seen".into()], &sample_raw(s, n as i64));
         }
     }
     for i in 0..c.folders.len() {

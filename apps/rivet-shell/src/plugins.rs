@@ -304,6 +304,29 @@ pub struct MenuRow {
     pub state: State,
     /// In weaker text (a note more than a thing).
     pub quiet: bool,
+    /// Rows of its own: clicking it shows them in the menu's place, with a way back.
+    pub rows: Vec<MenuRow>,
+}
+
+/// A menu's rows as a plugin gave them. A row's own `menu` is read one level down, no deeper.
+fn menu_rows(rows: &[serde_json::Value], depth: usize) -> Vec<MenuRow> {
+    let f = |r: &serde_json::Value, k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let b = |r: &serde_json::Value, k: &str| r.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
+    rows.iter()
+        .take(60)
+        .map(|r| MenuRow {
+            id: f(r, "id"),
+            label: f(r, "label"),
+            sub: f(r, "sub"),
+            heading: b(r, "heading"),
+            icon: f(r, "icon"),
+            mark: f(r, "mark").chars().next().map(|c| c.to_ascii_lowercase()).filter(|c| matches!(c, ' ' | '/' | 'x')),
+            state: state(&f(r, "state")),
+            quiet: b(r, "quiet"),
+            rows: if depth == 0 { r.get("menu").and_then(|x| x.as_array()).map(|x| menu_rows(x, 1)).unwrap_or_default() } else { Vec::new() },
+        })
+        .filter(|r| !r.label.is_empty() || r.heading)
+        .collect()
 }
 
 /// An entry a plugin puts in the launcher.
@@ -407,14 +430,7 @@ pub fn take(item: &mut Item, text: &str, fresh: bool) -> Asks {
         item.hidden = h;
     }
     if let Some(rows) = v.get("menu").and_then(|x| x.as_array()) {
-        let f = |r: &serde_json::Value, k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
-        let b = |r: &serde_json::Value, k: &str| r.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
-        item.menu = rows
-            .iter()
-            .take(60)
-            .map(|r| MenuRow { id: f(r, "id"), label: f(r, "label"), sub: f(r, "sub"), heading: b(r, "heading"), icon: f(r, "icon"), mark: f(r, "mark").chars().next().map(|c| c.to_ascii_lowercase()).filter(|c| matches!(c, ' ' | '/' | 'x')), state: state(&f(r, "state")), quiet: b(r, "quiet") })
-            .filter(|r| !r.label.is_empty() || r.heading)
-            .collect();
+        item.menu = menu_rows(rows, 0);
     }
     if let Some(h) = v.get("badge").and_then(|x| x.as_bool()) {
         item.badge = h;
@@ -751,6 +767,10 @@ mod tests {
         assert_eq!(it.menu.len(), 4);
         assert!(it.menu[0].heading && it.menu[1].heading && it.menu[1].label.is_empty());
         assert_eq!((it.menu[2].mark, it.menu[2].state, it.menu[3].quiet), (Some('/'), State::Accent, true));
+        take(&mut it, r#"{"menu":[{"label":"Work","sub":"2 links","menu":[{"id":"a","label":"Docs","menu":[{"id":"deeper","label":"No"}]},{"id":"b","label":"Mail"}]},{"id":"c","label":"Plain"}]}"#, false);
+        assert_eq!(it.menu[0].rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        assert!(it.menu[0].rows[0].rows.is_empty(), "one level down, no deeper");
+        assert!(it.menu[1].rows.is_empty());
         assert_eq!(it.launcher, [LaunchRow { id: "new".into(), label: "New Note".into(), query: true, ..Default::default() }]);
         // Left out later: kept.
         take(&mut it, r#"{"text":"2"}"#, false);

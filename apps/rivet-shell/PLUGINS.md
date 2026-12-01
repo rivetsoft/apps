@@ -66,6 +66,7 @@ only shown. Besides `id`, `label` and `sub`:
 | `mark` | A task's box before the label: `" "` to do, `"/"` started, `"x"` done |
 | `state` | The colour of `sub`: `normal`, `accent`, `warning`, `danger` |
 | `quiet` | `true`: in weaker text |
+| `menu` | Rows of its own, in the same form: clicking the row shows them in the menu's place, under a row that goes back (one level down; a row inside has no `menu` of its own) |
 
 ### Launcher entries
 
@@ -270,6 +271,11 @@ to it.
 `data/plugins/edit` (Edit) is Rivet Edit's (`exec=rivet-edit shell-plugin`,
 `apps/rivet-edit/src/shell.rs`): the five folders opened most recently in the item's menu and
 in the launcher (`@edit`), each opening in a new Rivet Edit window.
+
+`data/plugins/bookmarks` (Bookmarks) is Rivet Bookmarks' (`exec=rivet-bookmarks shell-plugin`,
+`apps/rivet-bookmarks/src/shell.rs`): a row for each group in the item's menu, each opening to its
+links with `menu`, and every link under `@bookmarks` with `scoped` entries, each opening in the
+default browser.
 
 `data/plugins/mail` (Mail) is Rivet Mail's (`exec=rivet-mail shell-plugin`,
 `apps/rivet-mail/src/shell.rs`): the inboxes' unread count as the item's text, the newest unread
