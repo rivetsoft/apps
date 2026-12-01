@@ -1,0 +1,227 @@
+//! The child process: one stdin, one stdout, stderr kept off to the side so a full pipe
+//! cannot stall the turn. Nothing here opens a socket.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+
+use serde_json::Value;
+
+use crate::{Error, Result};
+
+/// A kill handle another thread can use while a turn is blocked in a read.
+#[derive(Clone)]
+pub(crate) struct Kill {
+    pid: Arc<std::sync::atomic::AtomicU32>,
+    stopping: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Kill {
+    pub(crate) fn new() -> Self {
+        Self { pid: Arc::new(std::sync::atomic::AtomicU32::new(0)), stopping: Arc::new(std::sync::atomic::AtomicBool::new(false)) }
+    }
+
+    pub(crate) fn set_pid(&self, pid: u32) {
+        self.pid.store(pid, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub(crate) fn reset(&self) {
+        self.stopping.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub(crate) fn stopping(&self) -> bool {
+        self.stopping.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Signal the process group. Does not wait: the thread that owns the child reaps it.
+    pub(crate) fn signal(&self) {
+        self.stopping.store(true, std::sync::atomic::Ordering::SeqCst);
+        let pid = self.pid.load(std::sync::atomic::Ordering::SeqCst);
+        if pid == 0 {
+            return;
+        }
+        signal_group(pid);
+    }
+}
+
+pub(crate) struct Pipes {
+    pub stdin: ChildStdin,
+    pub stdout: BufReader<ChildStdout>,
+    stderr: Arc<Mutex<String>>,
+    stderr_thread: Option<JoinHandle<()>>,
+}
+
+impl Pipes {
+    pub(crate) fn write_line(&mut self, line: &str) -> Result<()> {
+        self.stdin.write_all(line.as_bytes()).map_err(|_| Error::Failed("The engine stopped taking input.".into()))?;
+        self.stdin.write_all(b"\n").map_err(|_| Error::Failed("The engine stopped taking input.".into()))?;
+        self.stdin.flush().map_err(|_| Error::Failed("The engine stopped taking input.".into()))?;
+        Ok(())
+    }
+
+    /// Write one line that holds a secret, then zero the buffer. The line is not logged.
+    pub(crate) fn write_secret(&mut self, mut bytes: Vec<u8>) -> Result<()> {
+        if !bytes.ends_with(b"\n") {
+            bytes.push(b'\n');
+        }
+        let wrote = self.stdin.write_all(&bytes).and_then(|_| self.stdin.flush());
+        bytes.fill(0);
+        wrote.map_err(|_| Error::Failed("The engine stopped taking input.".into()))
+    }
+
+    pub(crate) fn read_value(&mut self) -> Result<Option<Value>> {
+        let mut skipped = 0;
+        loop {
+            let mut line = String::new();
+            let n = self.stdout.read_line(&mut line).map_err(|_| Error::Failed("The engine stopped.".into()))?;
+            if n == 0 {
+                return Ok(None);
+            }
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            match serde_json::from_str::<Value>(trimmed) {
+                Ok(v) => return Ok(Some(v)),
+                Err(_) => {
+                    skipped += 1;
+                    if skipped > 20 {
+                        return Err(Error::Failed("The engine stopped. Send the message again.".into()));
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn stderr_tail(&self) -> String {
+        self.stderr.lock().map(|g| scrub(&g)).unwrap_or_default()
+    }
+
+    pub(crate) fn join_stderr(&mut self) {
+        if let Some(handle) = self.stderr_thread.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+pub(crate) struct Spawned {
+    pub child: Child,
+    pub pipes: Pipes,
+    pub kill: Kill,
+}
+
+pub(crate) fn spawn(program: &std::ffi::OsStr, args: &[String], env_key: Option<(&str, &str)>, work_dir: Option<&std::path::Path>, kill: Kill) -> Result<Spawned> {
+    let mut cmd = Command::new(program);
+    cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if let Some(dir) = work_dir {
+        cmd.current_dir(dir);
+    }
+    if let Some((key, value)) = env_key {
+        cmd.env(key, value);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = cmd.spawn().map_err(map_spawn)?;
+    kill.set_pid(child.id());
+    let stdin = child.stdin.take().ok_or_else(|| Error::Failed("The engine didn't start.".into()))?;
+    let stdout = child.stdout.take().ok_or_else(|| Error::Failed("The engine didn't start.".into()))?;
+    let stderr = child.stderr.take().ok_or_else(|| Error::Failed("The engine didn't start.".into()))?;
+    let stderr_buf = Arc::new(Mutex::new(String::new()));
+    let buf = stderr_buf.clone();
+    let stderr_thread = std::thread::spawn(move || {
+        let mut reader = BufReader::new(stderr);
+        let mut chunk = [0_u8; 512];
+        let mut pending = String::new();
+        loop {
+            let n = match reader.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => n,
+            };
+            pending.push_str(&String::from_utf8_lossy(&chunk[..n]));
+            while let Some(i) = pending.find('\n') {
+                let line: String = pending.drain(..=i).collect();
+                push_stderr(&buf, &line);
+            }
+            if pending.len() > 1024 {
+                push_stderr(&buf, &pending);
+                pending.clear();
+            }
+        }
+        if !pending.is_empty() {
+            push_stderr(&buf, &pending);
+        }
+    });
+    Ok(Spawned { child, pipes: Pipes { stdin, stdout: BufReader::new(stdout), stderr: stderr_buf, stderr_thread: Some(stderr_thread) }, kill })
+}
+
+fn push_stderr(buf: &Mutex<String>, line: &str) {
+    let Ok(mut guard) = buf.lock() else {
+        return;
+    };
+    if guard.len() >= 4096 {
+        return;
+    }
+    guard.push_str(&scrub(line));
+}
+
+pub(crate) fn reap(child: &mut Child, kill: &Kill) {
+    kill.signal();
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+fn signal_group(pid: u32) {
+    let _ = Command::new("kill").args(["-TERM", &format!("-{pid}")]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
+
+fn map_spawn(err: std::io::Error) -> Error {
+    if err.kind() == std::io::ErrorKind::NotFound { Error::Failed("missing".into()) } else { Error::Failed("didn't start".into()) }
+}
+
+/// Drop anything that looks like a key before a line can be shown or kept.
+pub(crate) fn scrub(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        if looks_secret(line) {
+            out.push_str("[redacted]\n");
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+fn looks_secret(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    if lower.contains("sk-ant-") || lower.contains("sk-") || lower.contains("xai-") || lower.contains("bearer ") {
+        return true;
+    }
+    line.split_whitespace().any(|w| w.len() >= 28 && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.'))
+}
+
+pub(crate) fn is_auth(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    ["not logged in", "not signed in", "sign in", "log in", "api key", "api_key", "unauthorized", "authentication", "missing token", "needs a token", "/login", "run `grok login`", "grok login"].iter().any(|p| t.contains(p))
+}
+
+pub(crate) fn as_str<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+    v.get(key).and_then(Value::as_str)
+}
+
+pub(crate) fn json_string(text: &str) -> String {
+    serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into())
+}
+
+#[cfg(test)]
+mod scrub_tests {
+    #[test]
+    fn a_key_does_not_survive() {
+        let scrubbed = super::scrub("failed sk-ant-secretvalue here\n");
+        assert!(!scrubbed.contains("sk-ant-secretvalue"));
+        assert!(scrubbed.contains("[redacted]"));
+    }
+}

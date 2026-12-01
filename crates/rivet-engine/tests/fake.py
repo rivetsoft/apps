@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""A stand-in for claude, codex, or grok. Speaks the line protocol the crate expects.
+Never writes a token value. The scenario and the protocol are the first two arguments
+after this file; the crate's own flags follow and are only logged."""
+
+import json
+import os
+import sys
+import time
+
+protocol = sys.argv[1]
+scenario = sys.argv[2]
+log_path = os.environ.get("RIVET_ENGINE_FAKE_LOG", "")
+
+
+def log(line):
+    if not log_path:
+        return
+    with open(log_path, "a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+        fh.flush()
+
+
+def env_flag(name):
+    return "set" if os.environ.get(name) else "unset"
+
+
+log("pid=%s" % os.getpid())
+log("cwd=%s" % os.getcwd())
+log("argv=%s" % " ".join(sys.argv[3:]))
+log("env:ANTHROPIC_API_KEY=%s" % env_flag("ANTHROPIC_API_KEY"))
+log("env:OPENAI_API_KEY=%s" % env_flag("OPENAI_API_KEY"))
+log("env:XAI_API_KEY=%s" % env_flag("XAI_API_KEY"))
+
+signed_in = any(os.environ.get(name) for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY"))
+
+
+def emit(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+
+def read():
+    line = sys.stdin.readline()
+    if not line:
+        return None
+    try:
+        return json.loads(line)
+    except json.JSONDecodeError:
+        return {"_raw": line}
+
+
+def claude_reply(text, thought="Looking"):
+    emit({"type": "stream_event", "event": {"delta": {"type": "thinking_delta", "thinking": thought}}})
+    emit({"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": text[:3]}}})
+    emit({"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": text[3:]}}})
+    emit({"type": "result", "subtype": "success", "is_error": False, "result": text})
+
+
+def claude_loop(reply):
+    n = 0
+    while True:
+        msg = read()
+        if msg is None:
+            return
+        if msg.get("type") != "user":
+            continue
+        n += 1
+        text = "Hello" if n == 1 else "Again"
+        if reply:
+            text = reply
+        claude_reply(text)
+        if scenario != "talk":
+            return
+
+
+def codex_deltas(text):
+    emit({"method": "item/reasoning/delta", "params": {"delta": "Looking"}})
+    emit({"method": "item/agentMessage/delta", "params": {"delta": text[:3]}})
+    emit({"method": "item/agentMessage/delta", "params": {"delta": text[3:]}})
+    emit({"method": "turn/completed", "params": {"turn": {"status": "completed"}}})
+
+
+def grok_chunks(text, prompt_id):
+    emit({"method": "session/update", "params": {"update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "Looking"}}}})
+    emit({"method": "session/update", "params": {"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text[:3]}}}})
+    emit({"method": "session/update", "params": {"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text[3:]}}}})
+    emit({"jsonrpc": "2.0", "id": prompt_id, "result": {"stopReason": "end_turn"}})
+
+
+if scenario == "hold":
+    log("ready")
+    sys.stdin.readline()
+    log("got-line")
+    time.sleep(30)
+    sys.exit(0)
+
+if scenario == "leak":
+    sys.stderr.write("sk-ant-secretvalue\n")
+    sys.stderr.flush()
+    emit({"type": "result", "subtype": "error", "is_error": True, "result": "sk-ant-secretvalue broke"})
+    sys.exit(1)
+
+if scenario == "auth" and not signed_in:
+    if protocol == "claude":
+        emit({"type": "result", "subtype": "error", "is_error": True, "result": "Not logged in. Run /login"})
+        sys.exit(1)
+    if protocol == "codex":
+        msg = read()
+        emit({"id": msg.get("id", 1), "error": {"message": "Not signed in"}})
+        sys.exit(1)
+    emit({"jsonrpc": "2.0", "id": 1, "result": {"authMethods": [{"id": "xai.api_key"}]}})
+    time.sleep(30)
+    sys.exit(0)
+
+if protocol == "claude":
+    if scenario == "permission":
+        msg = read()
+        emit({"type": "control_request", "request_id": "d1", "request": {"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "rm notes.txt"}}})
+        answer = read() or {}
+        raw = json.dumps(answer)
+        emit({"type": "result", "subtype": "success", "is_error": False, "result": "ran" if "allow" in raw else "not run"})
+        sys.exit(0)
+    if scenario == "ask-token":
+        read()
+        emit({"type": "control_request", "request_id": "t1", "request": {"subtype": "token"}})
+        answer = sys.stdin.readline()
+        ok = "sample-token-not-a-key" in answer
+        emit({"type": "result", "subtype": "success", "is_error": False, "result": "accepted" if ok else "rejected"})
+        sys.exit(0)
+    reply = "signed-in" if scenario == "auth" else None
+    claude_loop(reply)
+    sys.exit(0)
+
+if protocol == "codex":
+    turns = 0
+    while True:
+        msg = read()
+        if msg is None:
+            break
+        method = msg.get("method")
+        mid = msg.get("id")
+        if method == "initialize":
+            emit({"id": mid, "result": {}})
+        elif method == "thread/start":
+            model = (msg.get("params") or {}).get("model")
+            if model:
+                log("model=%s" % model)
+            emit({"id": mid, "result": {"thread": {"id": "thr_test"}}})
+        elif method == "turn/start":
+            turns += 1
+            text = "signed-in" if scenario == "auth" else ("Hello" if turns == 1 else "Again")
+            if scenario == "permission" and turns == 1:
+                emit({"method": "item/commandExecution/requestApproval", "id": 90, "params": {"command": "rm notes.txt"}})
+                answer = read() or {}
+                raw = json.dumps(answer)
+                text = "ran" if "allow" in raw else "not run"
+            codex_deltas(text)
+            if scenario != "talk":
+                break
+        elif method == "initialized":
+            pass
+    sys.exit(0)
+
+if protocol == "grok":
+    prompts = 0
+    while True:
+        msg = read()
+        if msg is None:
+            break
+        method = msg.get("method")
+        mid = msg.get("id")
+        if method == "initialize":
+            methods = [{"id": "xai.api_key"}] if scenario == "auth" and signed_in else [{"id": "cached_token"}]
+            if scenario == "auth" and signed_in:
+                methods = [{"id": "xai.api_key"}, {"id": "cached_token"}]
+            emit({"jsonrpc": "2.0", "id": mid, "result": {"authMethods": methods}})
+        elif method == "authenticate":
+            emit({"jsonrpc": "2.0", "id": mid, "result": {}})
+        elif method == "session/new":
+            emit({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "ses_test"}})
+        elif method == "session/prompt":
+            prompts += 1
+            text = "signed-in" if scenario == "auth" else ("Hello" if prompts == 1 else "Again")
+            if scenario == "permission" and prompts == 1:
+                emit({"jsonrpc": "2.0", "id": 90, "method": "session/request_permission", "params": {"toolCall": {"title": "rm notes.txt"}}})
+                answer = read() or {}
+                raw = json.dumps(answer)
+                text = "ran" if "allow" in raw else "not run"
+            grok_chunks(text, mid)
+            if scenario != "talk":
+                break
+    sys.exit(0)
+
+sys.exit(2)
