@@ -137,6 +137,9 @@ pub fn sync_folder(imap: &mut Imap, cache: &mut Cache, i: usize, first: usize) -
         cache.clear_folder(i);
         cache.folders[i].uidvalidity = sel.uidvalidity;
     }
+    // Copies shown before the server had them: the server's own come down below.
+    let local: Vec<u32> = cache.folders[i].messages.iter().map(|m| m.uid).filter(|u| *u >= crate::cache::LOCAL_UID).collect();
+    cache.drop_messages(i, &local);
     let known: Vec<u32> = cache.folders[i].messages.iter().map(|m| m.uid).collect();
     if sel.exists == 0 {
         cache.drop_messages(i, &known);

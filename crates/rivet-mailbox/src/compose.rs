@@ -1,5 +1,6 @@
-//! Writing a message: a draft's people, subject, text and attachments made into MIME, and drafts
-//! made for a reply, a reply to everyone, and a forward.
+//! Writing a message: a draft's people, subject, text and attachments made into MIME, drafts
+//! made for a reply, a reply to everyone, and a forward, and a draft kept as a file while it's
+//! written.
 
 use chrono::{DateTime, FixedOffset};
 
@@ -19,6 +20,9 @@ pub struct Draft {
     pub attachments: Vec<Attachment>,
     pub in_reply_to: String,
     pub references: Vec<String>,
+    /// The Message-ID of the message it forwards, so a kept draft comes back under its
+    /// conversation. Not sent.
+    pub forward_of: String,
 }
 
 impl Draft {
@@ -78,12 +82,50 @@ fn file_param(name: &str) -> String {
 
 /// The draft as a message ready to send, with its Message-ID. `now` is its Date.
 pub fn build(d: &Draft, now: DateTime<FixedOffset>) -> (Vec<u8>, String) {
+    write(d, now, false)
+}
+
+/// The draft as a file to keep while it's written: the message as it would be sent, with its
+/// Bcc and what it forwards. `read_draft` reads it back.
+pub fn draft_file(d: &Draft, now: DateTime<FixedOffset>) -> Vec<u8> {
+    write(d, now, true).0
+}
+
+/// A draft kept with `draft_file`.
+pub fn read_draft(raw: &[u8]) -> Draft {
+    let m = crate::mime::parse(raw);
+    let people = |name: &str| parse_addrs(m.header(name).unwrap_or("")).iter().map(Addr::display).collect::<Vec<_>>().join(", ");
+    let body = m.text.clone().unwrap_or_default().replace("\r\n", "\n");
+    Draft {
+        from: m.from.first().cloned().unwrap_or_default(),
+        to: people("To"),
+        cc: people("Cc"),
+        bcc: people("Bcc"),
+        subject: m.subject.clone(),
+        body: body.strip_suffix('\n').map(str::to_string).unwrap_or(body),
+        attachments: m.attachments.clone(),
+        in_reply_to: m.in_reply_to.first().cloned().unwrap_or_default(),
+        references: m.references.clone(),
+        forward_of: m.header(FORWARD_OF).map(|v| v.trim().trim_matches(['<', '>']).to_string()).unwrap_or_default(),
+    }
+}
+
+/// The header a kept draft names the message it forwards in.
+const FORWARD_OF: &str = "X-Rivet-Forward-Of";
+
+fn write(d: &Draft, now: DateTime<FixedOffset>, keep: bool) -> (Vec<u8>, String) {
     let id = message_id(&d.from.email);
     let mut out = String::new();
     out.push_str(&header("Date", &now.to_rfc2822()));
     out.push_str(&header("From", &d.from.header()));
     out.push_str(&addr_header("To", &d.to));
     out.push_str(&addr_header("Cc", &d.cc));
+    if keep {
+        out.push_str(&addr_header("Bcc", &d.bcc));
+        if !d.forward_of.is_empty() {
+            out.push_str(&header(FORWARD_OF, &format!("<{}>", d.forward_of)));
+        }
+    }
     out.push_str(&header("Subject", &codec::encode_words(d.subject.trim())));
     out.push_str(&header("Message-ID", &format!("<{id}>")));
     if !d.in_reply_to.is_empty() {
@@ -111,17 +153,32 @@ pub fn build(d: &Draft, now: DateTime<FixedOffset>) -> (Vec<u8>, String) {
     (out.into_bytes(), id)
 }
 
-/// A subject with its `Re:` or `Fwd:`, not doubled.
-fn prefixed(prefix: &str, subject: &str) -> String {
-    let s = subject.trim();
-    let lower = s.to_lowercase();
-    let p = prefix.to_lowercase();
-    if lower.starts_with(&format!("{p}:")) || (p == "re" && (lower.starts_with("aw:") || lower.starts_with("sv:"))) || (p == "fwd" && lower.starts_with("fw:")) { s.to_string() } else { format!("{prefix}: {s}") }
+/// A subject with its `Re:` or `Fwd:` once: the same prefix already there (in any case, or
+/// as another language's `AW:` or `SV:`, or numbered as `Re[2]:`) isn't added again, and a
+/// stack of them becomes one. Other prefixes stay, so a forwarded reply reads `Fwd: Re: …`.
+pub fn prefixed(prefix: &str, subject: &str) -> String {
+    let same: &[&str] = if prefix.eq_ignore_ascii_case("re") { &["re", "aw", "sv", "antw"] } else { &["fwd", "fw", "wg", "tr"] };
+    let mut s = subject.trim();
+    loop {
+        let word: String = s.chars().take_while(|c| c.is_alphabetic()).collect();
+        if !same.iter().any(|p| p.eq_ignore_ascii_case(&word)) {
+            break;
+        }
+        let mut rest = s[word.len()..].trim_start();
+        if let Some(r) = rest.strip_prefix('[').and_then(|r| r.split_once(']')).filter(|(n, _)| n.chars().all(|c| c.is_ascii_digit())) {
+            rest = r.1.trim_start();
+        }
+        match rest.strip_prefix(':') {
+            Some(r) => s = r.trim_start(),
+            None => break,
+        }
+    }
+    format!("{prefix}: {s}")
 }
 
-/// The date as a reply's first line says it.
+/// The date as a reply's first line says it, in this computer's time zone.
 fn when(m: &Message) -> String {
-    m.date.map(|d| d.format("%a, %b %-d, %Y at %-I:%M %p").to_string()).unwrap_or_default()
+    m.date.map(|d| d.with_timezone(&chrono::Local).format("%a, %b %-d, %Y at %-I:%M %p").to_string()).unwrap_or_default()
 }
 
 fn threaded(d: &mut Draft, m: &Message) {
@@ -130,47 +187,84 @@ fn threaded(d: &mut Draft, m: &Message) {
     if d.references.is_empty() {
         d.references.extend(m.in_reply_to.iter().cloned());
     }
-    if !m.message_id.is_empty() {
+    if !m.message_id.is_empty() && !d.references.contains(&m.message_id) {
         d.references.push(m.message_id.clone());
     }
 }
 
-/// A reply to `m` from `me`: to its sender (or its Reply-To), or with `all` to everyone on it
-/// but `me`, with its text quoted.
-pub fn reply(m: &Message, me: &Addr, all: bool) -> Draft {
-    let mine = |a: &Addr| a.email.eq_ignore_ascii_case(&me.email);
+/// `text` quoted: `> ` before each line (`>` before one quoted already), with runs of empty
+/// lines made one.
+fn quote(text: &str) -> String {
+    let mut out = String::new();
+    let mut blank = false;
+    for l in text.trim().lines().map(str::trim_end) {
+        if l.is_empty() {
+            if !blank {
+                out.push_str(">\n");
+            }
+            blank = true;
+            continue;
+        }
+        blank = false;
+        out.push_str(if l.starts_with('>') { ">" } else { "> " });
+        out.push_str(l);
+        out.push('\n');
+    }
+    out
+}
+
+fn list(l: &[Addr]) -> String {
+    l.iter().map(Addr::display).collect::<Vec<_>>().join(", ")
+}
+
+/// A reply to `m` from `me`: to its Reply-To, else its sender; to the people it went to when
+/// `me` sent it. With `all`, everyone else on it goes in Cc. `own` are all of the person's
+/// addresses (`me`'s is always one): they're left out, and so is anyone named twice. The text
+/// starts empty above the quote, which reads "On <date>, <name> wrote:".
+pub fn reply(m: &Message, me: &Addr, own: &[String], all: bool) -> Draft {
+    let mine = |a: &Addr| a.email.eq_ignore_ascii_case(&me.email) || own.iter().any(|o| o.eq_ignore_ascii_case(&a.email));
     let sent_by_me = m.from.iter().any(mine);
-    let mut to: Vec<Addr> = if sent_by_me {
-        m.to.clone()
+    let first: &[Addr] = if sent_by_me {
+        &m.to
     } else if !m.reply_to.is_empty() {
-        m.reply_to.clone()
+        &m.reply_to
     } else {
-        m.from.clone()
+        &m.from
     };
+    let mut to: Vec<Addr> = Vec::new();
     let mut cc: Vec<Addr> = Vec::new();
+    let named = |l: &[Addr], a: &Addr| l.iter().any(|b| b.email.eq_ignore_ascii_case(&a.email));
+    for a in first {
+        // A message to myself is answered to myself.
+        if (!mine(a) || (sent_by_me && m.to.iter().all(mine))) && !named(&to, a) && !a.email.is_empty() {
+            to.push(a.clone());
+        }
+    }
     if all {
         for a in m.to.iter().chain(&m.cc) {
-            if !mine(a) && !to.iter().chain(&cc).any(|b| b.email.eq_ignore_ascii_case(&a.email)) {
+            if !mine(a) && !named(&to, a) && !named(&cc, a) && !a.email.is_empty() {
                 cc.push(a.clone());
             }
         }
     }
-    to.retain(|a| !mine(a) || sent_by_me);
-    let who = m.from.first().map(|a| a.display()).unwrap_or_default();
-    let quoted: String = m.body_text().trim_end().lines().map(|l| if l.starts_with('>') { format!(">{l}\n") } else { format!("> {l}\n") }).collect();
-    let mut d = Draft { from: me.clone(), to: to.iter().map(Addr::display).collect::<Vec<_>>().join(", "), cc: cc.iter().map(Addr::display).collect::<Vec<_>>().join(", "), subject: prefixed("Re", &m.subject), body: format!("\n\nOn {}, {who} wrote:\n{quoted}", when(m)), ..Default::default() };
+    let who = m.from.first().map(|a| a.shown().to_string()).unwrap_or_default();
+    let text = m.quote_text();
+    let body = if text.trim().is_empty() { String::new() } else { format!("\n\nOn {}, {who} wrote:\n{}", when(m), quote(&text)) };
+    let mut d = Draft { from: me.clone(), to: list(&to), cc: list(&cc), subject: prefixed("Re", &m.subject), body, ..Default::default() };
     threaded(&mut d, m);
     d
 }
 
-/// `m` forwarded from `me`, its text and attachments included.
+/// `m` forwarded from `me`: a block saying who it was from and to, when, and its subject, then
+/// its text, with its attachments and the pictures in its text attached.
 pub fn forward(m: &Message, me: &Addr) -> Draft {
-    let people = |l: &[Addr]| l.iter().map(Addr::display).collect::<Vec<_>>().join(", ");
-    let mut head = format!("\n\n---------- Forwarded message ----------\nFrom: {}\nDate: {}\nSubject: {}\nTo: {}\n", people(&m.from), when(m), m.subject, people(&m.to));
+    let mut head = format!("\n\n---------- Forwarded message ----------\nFrom: {}\nDate: {}\nSubject: {}\nTo: {}\n", list(&m.from), when(m), m.subject, list(&m.to));
     if !m.cc.is_empty() {
-        head.push_str(&format!("Cc: {}\n", people(&m.cc)));
+        head.push_str(&format!("Cc: {}\n", list(&m.cc)));
     }
-    Draft { from: me.clone(), subject: prefixed("Fwd", &m.subject), body: format!("{head}\n{}", m.body_text().trim_end()), attachments: m.attachments.iter().filter(|a| !a.inline).cloned().collect(), ..Default::default() }
+    // The text goes as plain text, so pictures shown in it go as attachments.
+    let attachments = m.attachments.iter().map(|a| Attachment { inline: false, cid: String::new(), name: if a.name.is_empty() { format!("picture.{}", a.mime.rsplit('/').next().unwrap_or("bin")) } else { a.name.clone() }, ..a.clone() }).collect();
+    Draft { from: me.clone(), subject: prefixed("Fwd", &m.subject), body: format!("{head}\n{}", m.quote_text().trim_end()), attachments, forward_of: m.message_id.clone(), ..Default::default() }
 }
 
 #[cfg(test)]
@@ -193,6 +287,7 @@ mod tests {
             attachments: vec![Attachment { name: "menü.pdf".into(), mime: "application/pdf".into(), data: b"%PDF-1.4 data".to_vec(), ..Default::default() }],
             in_reply_to: "a@x".into(),
             references: vec!["r@x".into(), "a@x".into()],
+            forward_of: String::new(),
         };
         let now = DateTime::parse_from_rfc3339("2026-11-30T09:15:00-05:00").unwrap();
         let (bytes, id) = build(&d, now);
@@ -214,19 +309,86 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_draft_reads_back() {
+        let d = Draft {
+            from: me(),
+            to: "Sam <sam@example.org>".into(),
+            cc: String::new(),
+            bcc: "Hidden <hidden@example.org>".into(),
+            subject: "Fwd: Café plans".into(),
+            body: "\nTop line\n\n-- \nRivet".into(),
+            attachments: vec![Attachment { name: "a.txt".into(), mime: "text/plain".into(), data: b"hi".to_vec(), ..Default::default() }],
+            in_reply_to: "a@x".into(),
+            references: vec!["a@x".into()],
+            forward_of: "f@x".into(),
+        };
+        let back = read_draft(&draft_file(&d, DateTime::parse_from_rfc3339("2026-11-30T09:15:00-05:00").unwrap()));
+        assert_eq!(back, d);
+    }
+
+    #[test]
+    fn subjects_get_one_prefix() {
+        assert_eq!(prefixed("Re", "Lunch"), "Re: Lunch");
+        assert_eq!(prefixed("Re", "Re: Re: Lunch"), "Re: Lunch");
+        assert_eq!(prefixed("Re", "RE: AW: Re[2]: Lunch"), "Re: Lunch");
+        assert_eq!(prefixed("Re", "Fwd: Lunch"), "Re: Fwd: Lunch");
+        assert_eq!(prefixed("Re", "Rebooking"), "Re: Rebooking");
+        assert_eq!(prefixed("Fwd", "Fwd: FW: Lunch"), "Fwd: Lunch");
+        assert_eq!(prefixed("Fwd", "Re: Lunch"), "Fwd: Re: Lunch");
+        assert_eq!(prefixed("Re", "  "), "Re: ");
+    }
+
+    fn lunch() -> Message {
+        let raw = b"From: Sam <sam@example.org>\r\nTo: Rivet <rivet@example.org>, Kim <kim@example.org>, kim@example.org\r\nCc: Lee <lee@example.org>, Rivet at work <rivet@work.example>\r\nSubject: Re: Lunch\r\nDate: Mon, 30 Nov 2026 12:00:00 +0000\r\nMessage-ID: <m2@example.org>\r\nReferences: <m1@example.org>\r\n\r\nNoon works.\r\n> earlier\r\n";
+        crate::mime::parse(raw)
+    }
+
+    #[test]
     fn replies_and_forwards() {
-        let raw = b"From: Sam <sam@example.org>\r\nTo: Rivet <rivet@example.org>, Kim <kim@example.org>\r\nCc: Lee <lee@example.org>\r\nSubject: Re: Lunch\r\nDate: Mon, 30 Nov 2026 09:15:00 +0000\r\nMessage-ID: <m2@example.org>\r\nReferences: <m1@example.org>\r\n\r\nNoon works.\r\n> earlier\r\n";
-        let m = crate::mime::parse(raw);
-        let r = reply(&m, &me(), false);
+        let m = lunch();
+        let own = ["rivet@work.example".to_string()];
+        let r = reply(&m, &me(), &own, false);
         assert_eq!((r.to.as_str(), r.cc.as_str(), r.subject.as_str()), ("Sam <sam@example.org>", "", "Re: Lunch"));
         assert_eq!(r.references, ["m1@example.org", "m2@example.org"]);
         assert_eq!(r.in_reply_to, "m2@example.org");
-        assert!(r.body.contains("Sam <sam@example.org> wrote:\n> Noon works.\n>> earlier"));
-        let all = reply(&m, &me(), true);
+        assert!(r.body.starts_with("\n\nOn Mon, Nov 30, 2026 at ") || r.body.starts_with("\n\nOn Tue, Dec 1, 2026 at ") || r.body.starts_with("\n\nOn Sun, Nov 29, 2026 at "), "{}", r.body);
+        assert!(r.body.contains(" Sam wrote:\n> Noon works.\n>> earlier\n"), "{}", r.body);
+        // Everyone else once, without any of my addresses.
+        let all = reply(&m, &me(), &own, true);
+        assert_eq!(all.to, "Sam <sam@example.org>");
         assert_eq!(all.cc, "Kim <kim@example.org>, Lee <lee@example.org>");
         let f = forward(&m, &me());
         assert_eq!(f.subject, "Fwd: Re: Lunch");
         assert!(f.body.contains("---------- Forwarded message ----------\nFrom: Sam <sam@example.org>"));
         assert!(f.to.is_empty() && f.in_reply_to.is_empty());
+        assert_eq!(f.forward_of, "m2@example.org");
+    }
+
+    #[test]
+    fn reply_to_is_honored_and_my_own_messages_answered_to_their_people() {
+        let raw = b"From: Sam <sam@example.org>\r\nReply-To: Lunch club <club@lists.example>\r\nTo: club@lists.example, Rivet <rivet@example.org>\r\nSubject: Lunch\r\nMessage-ID: <c1@x>\r\n\r\nWho's in?\r\n";
+        let m = crate::mime::parse(raw);
+        let r = reply(&m, &me(), &[], false);
+        assert_eq!(r.to, "Lunch club <club@lists.example>");
+        let all = reply(&m, &me(), &[], true);
+        assert_eq!((all.to.as_str(), all.cc.as_str()), ("Lunch club <club@lists.example>", ""));
+        let mine = crate::mime::parse(b"From: Rivet <rivet@example.org>\r\nTo: Sam <sam@example.org>\r\nCc: Kim <kim@example.org>\r\nSubject: Re: Lunch\r\nMessage-ID: <s1@x>\r\n\r\nNoon?\r\n");
+        let r = reply(&mine, &me(), &[], true);
+        assert_eq!((r.to.as_str(), r.cc.as_str()), ("Sam <sam@example.org>", "Kim <kim@example.org>"));
+        let note = crate::mime::parse(b"From: Rivet <rivet@example.org>\r\nTo: rivet@example.org\r\nSubject: Note\r\n\r\nMilk\r\n");
+        assert_eq!(reply(&note, &me(), &[], false).to, "rivet@example.org");
+    }
+
+    #[test]
+    fn html_mail_is_quoted_as_text_and_forwards_carry_its_pictures() {
+        let raw = b"From: Kim <kim@example.org>\r\nTo: rivet@example.org\r\nSubject: Plans\r\nMessage-ID: <h1@x>\r\nContent-Type: multipart/related; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/html\r\n\r\n<p>See <a href=\"https://example.org/plan\">the plan</a>.</p><p><img src=\"cid:pic@x\" alt=\"Plan\"></p>\r\n--b\r\nContent-Type: image/png\r\nContent-ID: <pic@x>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0K\r\n--b--\r\n";
+        let m = crate::mime::parse(raw);
+        let r = reply(&m, &me(), &[], false);
+        assert!(r.body.contains("> See the plan <https://example.org/plan>.\n"), "{}", r.body);
+        let f = forward(&m, &me());
+        assert_eq!(f.attachments.len(), 1);
+        assert!(!f.attachments[0].inline && f.attachments[0].name.ends_with(".png"));
+        let (bytes, _) = build(&f, DateTime::parse_from_rfc3339("2026-11-30T09:15:00-05:00").unwrap());
+        assert_eq!(crate::mime::parse(&bytes).attachments.len(), 1);
     }
 }

@@ -44,7 +44,8 @@ rivet-mail --install-desktop-entry          # into the app launcher, and the app
 ```
 
 Checks: `rivet-mail --screenshot out.png` draws sample mail for an account called Rivet, never
-your own. `RIVET_MAIL_SCENE` picks what it shows: `compose`, `newsletter`, `attachment`,
+your own. `RIVET_MAIL_SCENE` picks what it shows: `compose` (a reply under its conversation),
+`compose-window`, `reply-all`, `forward`, `draft-restored`, `send-failed`, `newsletter`, `attachment`,
 `search`, `setup`, `setup-password`, `setup-google` or `empty`. `RIVET_MAIL_THEME=light` draws
 it light, and `RIVET_STYLE=retro` in the Retro style.
 
