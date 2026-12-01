@@ -3,11 +3,11 @@
 //! `CODEX_HOME`). The crate points that at a folder of the Rivet's own, so none of the
 //! person's are loaded, and writes the settings there itself.
 //!
-//! Only the sign-in is carried over: the engine's `auth.json`, copied mode 600 into the
-//! Rivet's folder and never read for anything but the copy. An engine renews its sign-in by
-//! rewriting that file, so whenever the two copies differ, the newer one is copied over the
-//! older, at start and at stop. That keeps the person signed in in both places. When the
-//! person has signed out, the Rivet's copy is removed too.
+//! Only the sign-in is shared: the Rivet's `auth.json` is a symbolic link to the person's
+//! own, so there is one sign-in and a renewal lands in the person's file. A copy would split a
+//! rotating sign-in in two and sign one side out. The crate never reads the file. At each
+//! start the link is put back if something replaced it, and removed when the person has
+//! signed out.
 //!
 //! Grok also reads Claude's and Cursor's MCP servers, hooks, skills and rules from the
 //! person's home folder. Its own switches turn those off, both in the settings written here
@@ -104,7 +104,7 @@ impl Home {
             _ => (CODEX_CONFIG, "CODEX_HOME"),
         };
         write_private(&self.dir.join("config.toml"), config.as_bytes()).map_err(failed)?;
-        self.sync().map_err(failed)?;
+        self.link().map_err(failed)?;
         let mut env = vec![(var, self.dir.clone().into_os_string())];
         if protocol == Protocol::Grok {
             env.extend(GROK_ENV.iter().map(|(k, v)| (*k, OsString::from(v))));
@@ -112,41 +112,20 @@ impl Home {
         Ok(env)
     }
 
-    /// Copies the newer sign-in over the older. Neither value leaves this function.
-    pub(crate) fn sync(&self) -> std::io::Result<()> {
+    /// Points the Rivet's `auth.json` at the person's. Only the link is touched, never the
+    /// person's file.
+    fn link(&self) -> std::io::Result<()> {
         let theirs = self.person.join("auth.json");
         let ours = self.dir.join("auth.json");
-        let mut a = read_if_there(&theirs)?;
-        let mut b = read_if_there(&ours)?;
-        let result = match (&a, &b) {
-            (None, Some(_)) => fs::remove_file(&ours),
-            (Some(a), None) => write_private(&ours, a),
-            (Some(a), Some(b)) if a != b => {
-                if modified(&ours) > modified(&theirs) {
-                    write_private(&theirs, b)
-                } else {
-                    write_private(&ours, a)
-                }
-            }
-            _ => Ok(()),
-        };
-        for buf in [&mut a, &mut b].into_iter().flatten() {
-            buf.fill(0);
+        let signed_in = fs::metadata(&theirs).is_ok_and(|m| m.is_file());
+        if signed_in && fs::read_link(&ours).is_ok_and(|to| to == theirs) {
+            return Ok(());
         }
-        result
+        if fs::symlink_metadata(&ours).is_ok() {
+            fs::remove_file(&ours)?;
+        }
+        if signed_in { std::os::unix::fs::symlink(&theirs, &ours) } else { Ok(()) }
     }
-}
-
-fn read_if_there(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
-}
-
-fn modified(path: &Path) -> Option<std::time::SystemTime> {
-    fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 /// Writes beside the file and renames it into place, so a reader never sees half of it, and

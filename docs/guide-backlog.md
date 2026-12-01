@@ -739,10 +739,10 @@ A Rivet's engine doesn't load your own MCP servers, plugins, hooks, skills or me
 Rivet can't reach your mail or notes through them and your hooks never see what it's sent.
 Claude is kept apart by its flags. Codex and Grok each get a folder of the Rivet's own under
 `~/.local/share/riveting/engines/`, with Riveting's settings in it and grok's readers of
-Claude and Cursor setups turned off. The only thing carried over is your sign-in, the
-command's `auth.json`, copied there readable only by you. When either copy is renewed, the
-newer one is copied over the older, so you stay signed in in both places; when you sign out,
-the Rivet's copy goes too. A Rivet's own conversations stay in its folder.
+Claude and Cursor setups turned off. The only thing shared is your sign-in: the Rivet's
+`auth.json` is a link to the command's own, so there's one sign-in, a renewal lands in your
+file, and when you sign out the Rivet is signed out too. A Rivet's own conversations stay in
+its folder.
 
 ### Riveting in a terminal
 
