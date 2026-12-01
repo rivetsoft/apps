@@ -1114,13 +1114,45 @@ fn plugin_row_height(row: &crate::plugins::MenuRow) -> f32 {
 
 const PLUGIN_W: f32 = 340.0;
 
-fn plugin_menu_height(m: &Model, id: &str) -> f32 {
-    let rows = crate::plugins::item(&m.extra.plugins, id).map(|i| i.menu.iter().map(|r| plugin_row_height(r) + 2.0).sum::<f32>()).unwrap_or(0.0);
-    28.0 + 34.0 + rows.max(PLUGIN_ROW)
+fn plugin_menu_height(ctx: &egui::Context, m: &Model, id: &str) -> f32 {
+    let rows = crate::plugins::item(&m.extra.plugins, id).map(|i| {
+        let (rows, back) = plugin_level(&i.menu, plugin_sub(ctx, id));
+        rows.iter().map(|r| plugin_row_height(r) + 2.0).sum::<f32>() + if back.is_some() { 36.0 } else { 0.0 }
+    });
+    28.0 + 34.0 + rows.unwrap_or(0.0).max(PLUGIN_ROW)
+}
+
+fn plugin_sub_id(id: &str) -> egui::Id {
+    egui::Id::unique(("plugin-sub", id.to_string()))
+}
+
+/// The row of a plugin's menu whose own rows are shown, if one is. It's forgotten once the menu
+/// has been closed for a frame, so the menu opens on its top again. RIVET_SHELL_PLUGIN_SUB=N opens
+/// the Nth row's for checks.
+fn plugin_sub(ctx: &egui::Context, id: &str) -> Option<usize> {
+    let now = ctx.cumulative_frame_nr();
+    match ctx.data(|d| d.get_temp::<(Option<usize>, u64)>(plugin_sub_id(id))) {
+        Some((sub, seen)) if seen + 1 >= now => sub,
+        _ => std::env::var("RIVET_SHELL_PLUGIN_SUB").ok().and_then(|v| v.parse().ok()),
+    }
+}
+
+fn set_plugin_sub(ctx: &egui::Context, id: &str, sub: Option<usize>) {
+    let now = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| d.insert_temp(plugin_sub_id(id), (sub, now)));
+}
+
+/// The rows to show: the menu's own, or those of the row opened, with that row to go back from.
+fn plugin_level(menu: &[crate::plugins::MenuRow], sub: Option<usize>) -> (&[crate::plugins::MenuRow], Option<&crate::plugins::MenuRow>) {
+    match sub.and_then(|i| menu.get(i)).filter(|r| !r.rows.is_empty()) {
+        Some(r) => (&r.rows, Some(r)),
+        None => (menu, None),
+    }
 }
 
 /// A plugin's menu: its name, then the rows it gave (headings, tasks' boxes, icons); a click
-/// tells the plugin which.
+/// tells the plugin which. A row with rows of its own shows them in the menu's place instead,
+/// under a row that goes back.
 fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
     let v = ui.visuals().clone();
     let Some(item) = crate::plugins::item(&m.extra.plugins, id).cloned() else {
@@ -1137,8 +1169,23 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
         let side = if !item.tooltip.is_empty() && item.tooltip.chars().count() <= 30 && !item.tooltip.starts_with(&item.name) { &item.tooltip } else { &item.text };
         ui.painter().text(Pos2::new(r.right() - 4.0, r.center().y - 2.0), Align2::RIGHT_CENTER, side, ui_font(12.5), v.weak_text_color());
     }
+    let sub = plugin_sub(ui.ctx(), id);
+    set_plugin_sub(ui.ctx(), id, sub);
+    let (rows, back) = plugin_level(&item.menu, sub);
     egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
-        for row in &item.menu {
+        if let Some(parent) = back {
+            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
+            let resp = resp.role(Role::MenuItem, "Back");
+            if resp.hovered() {
+                hover_fill(ui.painter(), r, &v);
+            }
+            let g = one_line(ui.painter(), &format!("‹  {}", parent.label), ui_font(13.5), v.strong_text_color(), r.width() - 20.0);
+            ui.painter().galley(Pos2::new(r.left() + 10.0, r.center().y - g.size().y / 2.0), g, v.strong_text_color());
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                set_plugin_sub(ui.ctx(), id, None);
+            }
+        }
+        for (ri, row) in rows.iter().enumerate() {
             let h = plugin_row_height(row);
             if row.heading {
                 let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::hover());
@@ -1149,7 +1196,8 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
                 }
                 continue;
             }
-            let acts = !row.id.is_empty();
+            let opens = back.is_none() && !row.rows.is_empty();
+            let acts = !row.id.is_empty() || opens;
             let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), if acts { Sense::click() } else { Sense::hover() });
             let resp = if acts { resp.role(Role::MenuItem, row.label.as_str()) } else { resp };
             if acts && resp.hovered() {
@@ -1183,7 +1231,10 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
                 }
                 x += 28.0;
             }
-            let room = r.right() - 10.0 - x;
+            let room = r.right() - if opens { 28.0 } else { 10.0 } - x;
+            if opens {
+                p.text(Pos2::new(r.right() - 12.0, r.center().y), Align2::RIGHT_CENTER, "›", ui_font(16.0), v.weak_text_color());
+            }
             let main = if row.quiet { v.weak_text_color() } else { v.text_color() };
             let size = if row.quiet { 12.5 } else { 13.5 };
             if row.sub.is_empty() {
@@ -1202,8 +1253,12 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
                 p.galley(Pos2::new(x, r.top() + 24.0), g, col);
             }
             if acts && resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                m.acts.push(Act::Plugin(id.to_string(), crate::plugins::Event::new("menu", &[("id", &row.id)])));
-                m.acts.push(Act::Close);
+                if opens {
+                    set_plugin_sub(ui.ctx(), id, Some(ri));
+                } else {
+                    m.acts.push(Act::Plugin(id.to_string(), crate::plugins::Event::new("menu", &[("id", &row.id)])));
+                    m.acts.push(Act::Close);
+                }
             }
         }
         if item.menu.is_empty() {
@@ -1265,7 +1320,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::Notifications => Vec2::new(crate::notes_pop::WIDTH, crate::notes_pop::height(m, ui.ctx()).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Clipboard { .. } => Vec2::new(crate::clip_pop::WIDTH, crate::clip_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Sound { .. } => Vec2::new(360.0, crate::sound_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
-        PopupKind::Plugin { id } => Vec2::new(PLUGIN_W, plugin_menu_height(m, id).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::Plugin { id } => Vec2::new(PLUGIN_W, plugin_menu_height(ui.ctx(), m, id).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::TrayMenu { path, .. } => Vec2::new(260.0, crate::tray_ui::menu_height(m, path).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Auth { .. } => Vec2::new(crate::auth_pop::WIDTH, crate::auth_pop::height(m, ui.ctx())),
         PopupKind::Media => Vec2::new(crate::media_pop::WIDTH, crate::media_pop::height(m)),
