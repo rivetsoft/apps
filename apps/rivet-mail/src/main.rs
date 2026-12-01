@@ -125,7 +125,8 @@ fn main() -> ExitCode {
             let (w, h) = v.split_once('x')?;
             Some([w.parse().ok()?, h.parse().ok()?])
         });
-        // RIVET_MAIL_SCENE=main (the default) | compose | newsletter | attachment | search | setup |
+        // RIVET_MAIL_SCENE=main (the default) | compose | compose-window | reply-all | forward |
+        // draft-restored | send-failed | newsletter | attachment | search | setup |
         // setup-password | setup-google | empty. RIVET_MAIL_PREFS=PAGE opens Preferences on a page.
         // RIVET_MAIL_REMOTE=ask|known|always selects Pictures from the internet.
         rivet_kit::headless::run(size.unwrap_or([1200.0, 760.0]), move |cc| Box::new(app::MailApp::new(cc, start, screenshot)));

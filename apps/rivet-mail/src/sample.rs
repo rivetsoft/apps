@@ -42,6 +42,7 @@ struct Mail<'a> {
     /// Hours ago.
     ago: i64,
     id: &'a str,
+    cc: &'a str,
     reply_to: &'a str,
     body: &'a str,
     html: Option<&'a str>,
@@ -55,6 +56,9 @@ fn raw(m: &Mail) -> Vec<u8> {
     let now = Local::now().date_naive().and_hms_opt(17, 20, 0).and_then(|t| t.and_local_timezone(Local).single()).unwrap_or_else(Local::now);
     let date = (now - Duration::minutes(m.ago * 60 + 7)).to_rfc2822();
     let mut h = format!("From: {}\r\nTo: {}\r\nSubject: {}\r\nDate: {date}\r\nMessage-ID: <{}@example.com>\r\nMIME-Version: 1.0\r\n", m.from, m.to, m.subject, m.id);
+    if !m.cc.is_empty() {
+        h.push_str(&format!("Cc: {}\r\n", m.cc));
+    }
     if !m.reply_to.is_empty() {
         h.push_str(&format!("In-Reply-To: <{0}@example.com>\r\nReferences: <{0}@example.com>\r\n", m.reply_to));
     }
@@ -85,14 +89,28 @@ pub fn caches() -> Vec<Cache> {
     let report = b"%PDF-1.4\n% Q4 report (sample)\n";
     let invite = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:review@example.com\r\nSUMMARY:Design review\r\nDTSTART:20261203T150000Z\r\nDTEND:20261203T160000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
     let inbox: Vec<Mail> = vec![
-        Mail { from: "Sam Lee <sam@example.org>", to: me, subject: "Lunch on Friday?", ago: 30, id: "lunch1", reply_to: "", body: "Hi Rivet,\n\nAre you free for lunch on Friday? The blue café by the harbor has a new winter menu.\n\nSam", html: None, attach: None, seen: true, flagged: false },
-        Mail { from: "Sam Lee <sam@example.org>", to: me, subject: "Re: Lunch on Friday?", ago: 1, id: "lunch3", reply_to: "lunch2", body: "Noon it is. I'll book a table by the window.\n\nSam\n\n> Friday works. Noon?\n", html: None, attach: None, seen: false, flagged: false },
+        Mail {
+            from: "Sam Lee <sam@example.org>",
+            to: me,
+            subject: "Lunch on Friday?",
+            ago: 30,
+            id: "lunch1",
+            cc: "",
+            reply_to: "",
+            body: "Hi Rivet,\n\nAre you free for lunch on Friday? The blue café by the harbor has a new winter menu.\n\nSam",
+            html: None,
+            attach: None,
+            seen: true,
+            flagged: false,
+        },
+        Mail { from: "Sam Lee <sam@example.org>", to: me, subject: "Re: Lunch on Friday?", ago: 1, id: "lunch3", cc: "", reply_to: "lunch2", body: "Noon it is. I'll book a table by the window.\n\nSam\n\n> Friday works. Noon?\n", html: None, attach: None, seen: false, flagged: false },
         Mail {
             from: "Kim Park <kim@example.org>",
             to: me,
             subject: "Q4 report draft",
             ago: 3,
             id: "q4",
+            cc: "",
             reply_to: "",
             body: "Here's the draft of the Q4 report. The numbers on page 3 still need a second look before Thursday.\n\nThanks,\nKim",
             html: None,
@@ -100,13 +118,14 @@ pub fn caches() -> Vec<Cache> {
             seen: false,
             flagged: true,
         },
-        Mail { from: "Harbor Books <news@books.example>", to: me, subject: "Ten new arrivals this week", ago: 5, id: "news", reply_to: "", body: "Ten new arrivals this week. See the whole list: https://books.example/new", html: Some(NEWSLETTER), attach: None, seen: false, flagged: false },
+        Mail { from: "Harbor Books <news@books.example>", to: me, subject: "Ten new arrivals this week", ago: 5, id: "news", cc: "", reply_to: "", body: "Ten new arrivals this week. See the whole list: https://books.example/new", html: Some(NEWSLETTER), attach: None, seen: false, flagged: false },
         Mail {
             from: "Ada Moreno <ada@example.net>",
             to: me,
             subject: "Design review on Thursday",
             ago: 8,
             id: "invite",
+            cc: "",
             reply_to: "",
             body: "I've put the design review in for Thursday at 3. The invitation is attached.\n\nAda",
             html: None,
@@ -114,12 +133,26 @@ pub fn caches() -> Vec<Cache> {
             seen: true,
             flagged: false,
         },
-        Mail { from: "Build Server <builds@ci.example>", to: me, subject: "Nightly build passed", ago: 14, id: "build", reply_to: "", body: "All 1,204 checks passed on main.\n\nhttps://ci.example/runs/4821", html: None, attach: None, seen: true, flagged: false },
-        Mail { from: "Lee Chen <lee@example.org>", to: me, subject: "Climbing on Saturday", ago: 26, id: "climb", reply_to: "", body: "The gym opens at 9. Bring your own chalk, theirs is always out.\n\nLee", html: None, attach: None, seen: true, flagged: false },
-        Mail { from: "City Library <holds@library.example>", to: me, subject: "Your hold is ready", ago: 50, id: "hold", reply_to: "", body: "\"A Field Guide to Clouds\" is ready for you at the Main Street branch until Saturday.", html: None, attach: None, seen: true, flagged: false },
-        Mail { from: "Priya Nair <priya@example.org>", to: me, subject: "Garden plans", ago: 75, id: "garden", reply_to: "", body: "I sketched the beds for spring. Tomatoes along the fence this time?\n\nPriya", html: None, attach: None, seen: true, flagged: false },
+        Mail { from: "Build Server <builds@ci.example>", to: me, subject: "Nightly build passed", ago: 14, id: "build", cc: "", reply_to: "", body: "All 1,204 checks passed on main.\n\nhttps://ci.example/runs/4821", html: None, attach: None, seen: true, flagged: false },
+        Mail { from: "Lee Chen <lee@example.org>", to: me, subject: "Climbing on Saturday", ago: 26, id: "climb", cc: "", reply_to: "", body: "The gym opens at 9. Bring your own chalk, theirs is always out.\n\nLee", html: None, attach: None, seen: true, flagged: false },
+        Mail { from: "City Library <holds@library.example>", to: me, subject: "Your hold is ready", ago: 50, id: "hold", cc: "", reply_to: "", body: "\"A Field Guide to Clouds\" is ready for you at the Main Street branch until Saturday.", html: None, attach: None, seen: true, flagged: false },
+        Mail { from: "Priya Nair <priya@example.org>", to: me, subject: "Garden plans", ago: 75, id: "garden", cc: "", reply_to: "", body: "I sketched the beds for spring. Tomatoes along the fence this time?\n\nPriya", html: None, attach: None, seen: true, flagged: false },
+        Mail {
+            from: "Ada Moreno <ada@example.net>",
+            to: "Rivet <rivet@example.com>, Kim Park <kim@example.org>, Sam Lee <sam@example.org>",
+            subject: "Team offsite on Thursday",
+            ago: 40,
+            id: "offsite",
+            cc: "Rivet <rivet@work.example>, kim@example.org, Lee Chen <lee@example.org>",
+            reply_to: "",
+            body: "The offsite is on Thursday from 10 at the harbor office. Lunch is on us. Tell me by Tuesday if you can't make it.\n\nAda",
+            html: None,
+            attach: None,
+            seen: true,
+            flagged: false,
+        },
     ];
-    let sent: Vec<Mail> = vec![Mail { from: me, to: "Sam Lee <sam@example.org>", subject: "Re: Lunch on Friday?", ago: 4, id: "lunch2", reply_to: "lunch1", body: "Friday works. Noon?\n\nRivet\n\n> Are you free for lunch on Friday?\n", html: None, attach: None, seen: true, flagged: false }];
+    let sent: Vec<Mail> = vec![Mail { from: me, to: "Sam Lee <sam@example.org>", subject: "Re: Lunch on Friday?", ago: 4, id: "lunch2", cc: "", reply_to: "lunch1", body: "Friday works. Noon?\n\nRivet\n\n> Are you free for lunch on Friday?\n", html: None, attach: None, seen: true, flagged: false }];
     for (folder, list) in [(0usize, inbox), (2, sent)] {
         for (n, m) in list.iter().enumerate() {
             let mut flags = Vec::new();
