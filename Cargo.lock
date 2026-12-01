@@ -3536,6 +3536,7 @@ name = "riveting"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "rivet-engine",
  "rivet-kit",
  "rivet-look",
  "rivet-xdg",
