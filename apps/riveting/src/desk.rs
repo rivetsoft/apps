@@ -1,8 +1,6 @@
-//! Stand-in for `crates/rivet-engine`.
-//!
-//! The window calls this module so it works before that crate lands. Do not add
-//! `rivet-engine` to the workspace from here. When the crate arrives, these calls
-//! move there. Nothing in this module starts a process.
+//! The roster, the room and the board, with no interface and no processes: what the window
+//! reads and changes, who a message is for, and what each Rivet is told. Answering is
+//! [`crate::talk`]'s.
 
 /// The person in the room. Sample data uses this name, and a teammate cannot take it.
 pub const PERSON: &str = "Rivet";
@@ -19,7 +17,51 @@ pub struct Face {
 /// all colors the mascot set already uses. Not a new palette.
 pub const FACE_COLORS: [[u8; 3]; 5] = [[0xe9, 0xde, 0xe5], [0xe0, 0x7a, 0xab], [0xff, 0xf2, 0x70], [0x3e, 0xcf, 0x9a], [0x40, 0xa3, 0xca]];
 
-/// One teammate. Soul and model are kept even though nothing runs them yet.
+/// How a Rivet's reply reaches the room: as it is written, or once it is finished.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Replies {
+    /// What Preferences → Engines says for every Rivet.
+    #[default]
+    Default,
+    Stream,
+    Wait,
+}
+
+impl Replies {
+    pub const ALL: [Replies; 3] = [Replies::Default, Replies::Stream, Replies::Wait];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Replies::Default => "",
+            Replies::Stream => "stream",
+            Replies::Wait => "wait",
+        }
+    }
+
+    pub fn parse(v: &str) -> Replies {
+        Replies::ALL.into_iter().find(|r| r.name() == v).unwrap_or_default()
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Replies::Default => "Like the other Rivets",
+            Replies::Stream => "As they're written",
+            Replies::Wait => "When finished",
+        }
+    }
+
+    /// Whether this Rivet streams, given the choice for every Rivet.
+    pub fn streams(self, default: bool) -> bool {
+        match self {
+            Replies::Default => default,
+            Replies::Stream => true,
+            Replies::Wait => false,
+        }
+    }
+}
+
+/// One teammate. The soul and the title go into what its engine is told; the model picks
+/// the engine.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rivet {
     pub id: String,
@@ -30,13 +72,34 @@ pub struct Rivet {
     pub face: Face,
     pub lead: bool,
     pub archived: bool,
+    pub replies: Replies,
 }
 
-/// A line in the room. The speaker is the person, or a Rivet's name.
+/// Where a line is. Only said lines are saved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineState {
+    Said,
+    /// The Rivet is answering: the text grows as it streams, or stays empty until it's done.
+    Working,
+    /// The Rivet couldn't answer. The text says why and what to do.
+    Failed,
+}
+
+/// A line in the room. The speaker is the person, or a Rivet's name. `reasoning` is what the
+/// engine thought on the way, when it says, and `secs` how long the answer took.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
     pub speaker: String,
     pub text: String,
+    pub reasoning: String,
+    pub secs: u32,
+    pub state: LineState,
+}
+
+impl Line {
+    pub fn said(speaker: impl Into<String>, text: impl Into<String>) -> Line {
+        Line { speaker: speaker.into(), text: text.into(), reasoning: String::new(), secs: 0, state: LineState::Said }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,7 +157,7 @@ pub struct Task {
     pub state: TaskState,
 }
 
-/// What Add a Rivet collects. The engine crate will take this later.
+/// What Add a Rivet collects.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewRivet {
     pub name: String,
@@ -110,6 +173,7 @@ pub struct Edit {
     pub title: String,
     pub soul: String,
     pub model: String,
+    pub replies: Replies,
 }
 
 /// The roster, the room, and the board. The window reads and changes this.
@@ -133,16 +197,16 @@ impl Desk {
             ("milo", "Milo", "Pages", "Make the page people answer on.", false, "docs", FACE_COLORS[4]),
             ("kai", "Kai", "Errands", "Run the errands the others name.", false, "files", FACE_COLORS[3]),
         ]
-        .map(|(id, name, title, soul, lead, pose, color)| Rivet { id: id.into(), name: name.into(), title: title.into(), soul: soul.into(), model: String::new(), face: Face { pose: pose.into(), color }, lead, archived: false });
+        .map(|(id, name, title, soul, lead, pose, color)| Rivet { id: id.into(), name: name.into(), title: title.into(), soul: soul.into(), model: String::new(), face: Face { pose: pose.into(), color }, lead, archived: false, replies: Replies::Default });
         Desk {
             rivets: rivets.into(),
             room: Room {
                 name: "Sam's birthday".into(),
                 lines: vec![
-                    Line { speaker: PERSON.into(), text: "@everyone Sam turns 30 Saturday. Dinner for 8 in Brooklyn.".into() },
-                    Line { speaker: "Nova".into(), text: "I'll lead. Ada writes the invite, Milo makes the page, I'll shortlist three places.".into() },
-                    Line { speaker: "Ada".into(), text: "Invite's ready. No gifts, no fuss.".into() },
-                    Line { speaker: "Milo".into(), text: "RSVP page is up. Five of eight are coming.".into() },
+                    Line::said(PERSON, "@everyone Sam turns 30 Saturday. Dinner for 8 in Brooklyn."),
+                    Line { reasoning: "Ada is quickest with words and Milo already has a page to start from, so the places are mine.".into(), secs: 6, ..Line::said("Nova", "I'll lead. Ada writes the invite, Milo makes the page, I'll shortlist three places.") },
+                    Line::said("Ada", "Invite's ready. No gifts, no fuss."),
+                    Line::said("Milo", "RSVP page is up. Five of eight are coming."),
                 ],
             },
             tasks: vec![
@@ -201,7 +265,7 @@ impl Desk {
         let poses = crate::face::POSES;
         let pose = poses.iter().map(|p| p.0).find(|p| !used_poses.contains(p)).unwrap_or(poses[self.rivets.len() % poses.len()].0).to_string();
         let lead = self.lead().is_none();
-        self.rivets.push(Rivet { id: id.clone(), name, title, soul: clean(&new.soul), model: clean(&new.model), face: Face { pose, color }, lead, archived: false });
+        self.rivets.push(Rivet { id: id.clone(), name, title, soul: clean(&new.soul), model: clean(&new.model), face: Face { pose, color }, lead, archived: false, replies: Replies::Default });
         Ok(id)
     }
 
@@ -221,6 +285,7 @@ impl Desk {
         r.title = title;
         r.soul = e.soul.trim().to_string();
         r.model = clean(&e.model);
+        r.replies = e.replies;
         if old != name {
             for l in self.room.lines.iter_mut().filter(|l| l.speaker == old) {
                 l.speaker = name.clone();
@@ -259,6 +324,68 @@ impl Desk {
             r.lead = false;
         }
     }
+
+    /// Who a message is for, by id: each Rivet named with @, and the lead for @everyone.
+    /// With no one named, the lead answers, or `fallback` when there is no lead.
+    pub fn addressed(&self, text: &str, fallback: Option<&str>) -> Vec<String> {
+        let lower = text.to_lowercase();
+        let mut ids: Vec<String> = self.visible().filter(|r| mentions(&lower, &r.name.to_lowercase())).map(|r| r.id.clone()).collect();
+        if mentions(&lower, "everyone")
+            && let Some(lead) = self.lead()
+            && !ids.contains(&lead.id)
+        {
+            ids.insert(0, lead.id.clone());
+        }
+        if ids.is_empty()
+            && let Some(r) = self.lead().or_else(|| fallback.and_then(|f| self.visible().find(|r| r.id == f)))
+        {
+            ids.push(r.id.clone());
+        }
+        ids
+    }
+
+    /// What a Rivet is sent for one turn: the room's lines since it last spoke, the newest 30
+    /// at most. The engine keeps what came before for as long as its process runs.
+    pub fn prompt_for(&self, id: &str) -> String {
+        let name = self.rivets.iter().find(|r| r.id == id).map(|r| r.name.as_str()).unwrap_or_default();
+        let said: Vec<&Line> = self.room.lines.iter().filter(|l| l.state == LineState::Said).collect();
+        let from = said.iter().rposition(|l| l.speaker == name).map_or(0, |i| i + 1);
+        let new = &said[from..];
+        let mut out = String::from("New in the room since you last spoke:\n");
+        for l in &new[new.len().saturating_sub(30)..] {
+            out.push_str(&format!("{}: {}\n", l.speaker, l.text));
+        }
+        out.push_str("\nAnswer the last line, to the room.");
+        out
+    }
+
+    /// What a Rivet's engine is told before every turn: who it is, from its name, title, soul,
+    /// face and place in the room.
+    pub fn system_for(&self, id: &str) -> String {
+        let Some(r) = self.rivets.iter().find(|r| r.id == id) else { return String::new() };
+        let room = if self.room.name.is_empty() { "the room".to_string() } else { format!("the room \"{}\"", self.room.name) };
+        let mut out = format!("You are {}, a Rivet: a teammate in Riveting, where the person, who goes by {PERSON} here, talks with a few Rivets in {room}.\nYour title: {}.\n", r.name, r.title);
+        if r.lead {
+            out.push_str("You lead the room. When someone writes @everyone, you answer: split the work and name a Rivet with @ for each part.\n");
+        }
+        let others: Vec<String> = self.visible().filter(|o| o.id != r.id).map(|o| format!("{} ({})", o.name, o.title)).collect();
+        if !others.is_empty() {
+            out.push_str(&format!("The other Rivets: {}.\n", others.join(", ")));
+        }
+        let color = ["paper", "pink", "yellow", "green", "blue"].get(FACE_COLORS.iter().position(|c| *c == r.face.color).unwrap_or(0)).copied().unwrap_or("paper");
+        out.push_str(&format!("You look like Rivet the mascot in the {} pose, in {color}.\n", r.face.pose));
+        if !r.soul.is_empty() {
+            out.push_str(&format!("Your soul, in the person's words: {}\n", r.soul));
+        }
+        out.push_str("Write plain text, short, in your own voice. You are a teammate, not a bot or an assistant. You can't run commands or change files here yet.");
+        out
+    }
+}
+
+/// True when `text` names `name` with @, as a whole word. Both are lowercase.
+fn mentions(text: &str, name: &str) -> bool {
+    let needle = format!("@{name}");
+    text.match_indices(&needle).any(|(i, _)| !text[i + needle.len()..].chars().next().is_some_and(|c| c.is_alphanumeric()))
 }
 
 fn clean(s: &str) -> String {
@@ -329,7 +456,7 @@ mod tests {
         assert!(desk.archive(&milo));
         assert!(desk.lead().is_none(), "archiving the lead takes the mark too");
         assert_eq!(desk.visible().count(), 1);
-        desk.room.lines.push(Line { speaker: "Ada".into(), text: "Invite's ready.".into() });
+        desk.room.lines.push(Line::said("Ada", "Invite's ready."));
         assert!(desk.archive(&ada));
         assert_eq!(desk.visible().count(), 0);
         assert_eq!(desk.room.lines.len(), 1, "archiving keeps the lines");
@@ -349,11 +476,42 @@ mod tests {
     #[test]
     fn renaming_carries_the_lines_and_cards() {
         let mut desk = Desk::sample();
-        desk.edit("ada", Edit { name: "Ada Lane".into(), title: "Invites".into(), soul: "Short.".into(), model: "m".into() }).unwrap();
+        desk.edit("ada", Edit { name: "Ada Lane".into(), title: "Invites".into(), soul: "Short.".into(), model: "m".into(), replies: Replies::Wait }).unwrap();
         assert!(desk.room.lines.iter().any(|l| l.speaker == "Ada Lane"));
         assert!(desk.tasks.iter().any(|t| t.rivet == "Ada Lane"));
-        assert!(desk.edit("ada", Edit { name: "Nova".into(), title: "x".into(), soul: String::new(), model: String::new() }).is_err());
-        assert!(desk.edit("ada", Edit { name: "Ada Lane".into(), title: " ".into(), soul: String::new(), model: String::new() }).is_err());
+        assert_eq!(desk.rivets.iter().find(|r| r.id == "ada").unwrap().replies, Replies::Wait);
+        assert!(desk.edit("ada", Edit { name: "Nova".into(), title: "x".into(), soul: String::new(), model: String::new(), replies: Replies::Default }).is_err());
+        assert!(desk.edit("ada", Edit { name: "Ada Lane".into(), title: " ".into(), soul: String::new(), model: String::new(), replies: Replies::Default }).is_err());
+    }
+
+    #[test]
+    fn a_message_goes_to_who_it_names_or_the_lead() {
+        let mut desk = Desk::sample();
+        assert_eq!(desk.addressed("@Ada and @milo, look at this", None), ["ada", "milo"]);
+        assert_eq!(desk.addressed("@everyone go", None), ["nova"]);
+        assert_eq!(desk.addressed("what now?", Some("kai")), ["nova"], "the lead answers when no one is named");
+        assert_eq!(desk.addressed("@Adam, hi", None), ["nova"], "a longer word is not a mention");
+        desk.clear_lead();
+        assert_eq!(desk.addressed("what now?", Some("kai")), ["kai"]);
+        assert!(desk.addressed("what now?", None).is_empty());
+        desk.archive("ada");
+        assert_eq!(desk.addressed("@Ada?", Some("kai")), ["kai"], "an archived Rivet isn't asked");
+    }
+
+    #[test]
+    fn a_rivet_is_told_its_soul_and_title_and_sent_what_it_missed() {
+        let mut desk = Desk::sample();
+        let system = desk.system_for("nova");
+        for part in ["You are Nova", "Your title: Travel.", "Shortlist places and keep the plan.", "You lead the room", "Ada (Invites)", "hello pose, in pink"] {
+            assert!(system.contains(part), "{part} in {system}");
+        }
+        assert!(!desk.system_for("ada").contains("You lead the room"));
+        let prompt = desk.prompt_for("nova");
+        assert!(!prompt.contains("Sam turns 30"), "Nova already answered that: {prompt}");
+        assert!(prompt.contains("Ada: Invite's ready.") && prompt.contains("Milo: RSVP page is up."));
+        desk.room.lines.push(Line { state: LineState::Failed, ..Line::said("Kai", "Claude isn't installed.") });
+        assert!(desk.prompt_for("kai").contains("Sam turns 30"), "Kai hasn't spoken, so it sees the whole room");
+        assert!(!desk.prompt_for("kai").contains("isn't installed"), "only said lines are sent");
     }
 
     #[test]

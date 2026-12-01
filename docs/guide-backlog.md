@@ -703,8 +703,30 @@ pose in that color; Preferences shows the pose itself. There is no upload and no
 
 ### Soul and model
 
-`apps/riveting/src/prefs.rs`, Soul, "Kept for when Rivets run. Nothing reads it yet."
+`apps/riveting/src/prefs.rs`, Soul, "This Rivet reads it, with its title, before every answer."
 
-The soul is a few sentences on how the Rivet thinks and talks; the model is the one its engine
-should use, empty for the engine's default. Both are saved in Riveting's settings now and sent
-to the engine once engines arrive.
+The soul is a few sentences on how the Rivet thinks and talks. It goes, with the Rivet's name,
+title, face and place in the room, into what its engine is told before every turn. The model
+picks the engine: claude, codex or grok runs that command with its own default model, and a
+model name runs the engine that offers it (a name starting with claude, opus, sonnet or haiku
+runs claude; gpt, o3, o4 or codex runs codex; grok runs grok). An empty model uses the default
+model on the Engines page, and an empty default uses the first of the three installed.
+
+### Who answers, and how replies arrive
+
+`apps/riveting/src/prefs.rs`, Engines, "Off, each reply appears once it's finished."
+
+A message goes to every Rivet it names with @. @everyone goes to the lead. With no one named,
+the lead answers, or the selected Rivet when there is no lead. Each Rivet is sent what was said
+in the room since it last spoke. Replies appear as they're written, or once finished; a Rivet
+can choose for itself on its own page. When the engine shares its reasoning, a line above the
+answer says how long it thought, and clicking it shows the reasoning. Rivets can't run
+commands or change files yet: when an engine asks to, it is told no, and the status bar says so.
+
+### Tokens and missing engines
+
+`apps/riveting/src/gui.rs`, the token form, "It goes to Claude for this session and isn't saved."
+
+When an engine isn't signed in, Riveting asks for a token in a form that hides what is typed.
+The token goes to that engine's process and nowhere else: not the room, the settings file or a
+log. If the engine's command isn't installed, the form says which one to install.

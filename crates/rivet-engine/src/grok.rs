@@ -24,11 +24,16 @@ impl Grok {
         Self { next_id: 1, session_id: None, waiting: None, pending: None, streamed: false }
     }
 
-    pub(crate) fn args(model: Option<&str>) -> Vec<String> {
+    pub(crate) fn args(model: Option<&str>, system: Option<&str>) -> Vec<String> {
         let mut args = vec!["--no-auto-update".into(), "agent".into(), "--permission-mode".into(), "default".into()];
         if let Some(model) = model {
             args.push("--model".into());
             args.push(model.to_string());
+        }
+        // `--rules` reads a file when the text starts with @, so a leading @ is kept as text.
+        if let Some(system) = system {
+            args.push("--rules".into());
+            args.push(if system.starts_with('@') { format!(" {system}") } else { system.to_string() });
         }
         args.push("stdio".into());
         args

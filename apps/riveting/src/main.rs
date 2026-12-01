@@ -1,14 +1,15 @@
 //! Riveting: the window on your Rivets. The room they share, and the tasks they are doing.
 //! Early alpha, held back from release.
 //!
-//! The roster comes from [`engine`], a stand-in for `crates/rivet-engine`. That crate is not
-//! in this workspace yet, and this program does not add it.
+//! The roster, the room and the board are [`desk`]. A Rivet answers through [`talk`], which
+//! runs that Rivet's engine (`crates/rivet-engine`) on a thread of its own.
 
-mod engine;
+mod desk;
 mod face;
 mod gui;
 mod prefs;
 mod settings;
+mod talk;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -17,6 +18,9 @@ const HELP: &str = "Riveting: read the room your Rivets share, and the tasks the
 
 Usage:
   riveting                          Open the window
+  riveting say [--model MODEL] MESSAGE
+                                    Send MESSAGE to the room and print the answer, with no
+                                    window. The room isn't changed.
   riveting --screenshot FILE        Draw the window to a PNG and quit
   riveting --install-desktop-entry  Add Riveting to the app launcher (for this user)
   riveting -h, --help               This help
@@ -38,6 +42,67 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
+}
+
+/// `riveting say`: one message, answered by the Rivets it names (or the lead) through the
+/// same engine threads the window uses. With no Rivets yet, the sample room answers.
+fn say(args: &[String]) -> ExitCode {
+    use std::io::Write;
+    use talk::{Job, Talk, Update};
+    let mut model = None;
+    let mut words = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if a == "--model" {
+            model = it.next().cloned();
+        } else {
+            words.push(a.as_str());
+        }
+    }
+    let text = words.join(" ");
+    if text.trim().is_empty() {
+        return fail("say needs a message");
+    }
+    let settings = settings::Settings::load();
+    let mut desk = if settings.desk.visible().next().is_none() { desk::Desk::sample() } else { settings.desk.clone() };
+    let first = desk.visible().next().map(|r| r.id.clone());
+    let ids = desk.addressed(&text, first.as_deref());
+    desk.room.lines.push(desk::Line::said(desk::PERSON, text));
+    let (tx, rx) = std::sync::mpsc::channel();
+    for id in ids {
+        let Some(r) = desk.rivets.iter().find(|r| r.id == id).cloned() else { continue };
+        let model = model.clone().unwrap_or(if r.model.is_empty() { settings.default_model.clone() } else { r.model.clone() });
+        let engine = match talk::engine_for(&model) {
+            Ok(e) => e,
+            Err(why) => return fail(why),
+        };
+        let mode = if r.replies.streams(settings.stream_replies) { rivet_engine::ReplyMode::Stream } else { rivet_engine::ReplyMode::Wait };
+        let job = Job { text: desk.prompt_for(&id), system: desk.system_for(&id), engine, mode, dir: rivet_xdg::places::data_home().join("riveting/rivets").join(&id) };
+        let talk = Talk::spawn(id.clone(), tx.clone(), None);
+        talk.say(job);
+        print!("{}: ", r.name);
+        let _ = std::io::stdout().flush();
+        loop {
+            let Ok(msg) = rx.recv() else { return fail("the engine thread ended") };
+            match msg.update {
+                Update::Text(s) => {
+                    print!("{s}");
+                    let _ = std::io::stdout().flush();
+                }
+                Update::Reasoning(s) => eprint!("{s}"),
+                Update::Done { text, .. } => {
+                    println!("{}", text.trim());
+                    break;
+                }
+                Update::NeedsToken(ask) => return fail(format!("{} Open Riveting to give it.", ask.sentence)),
+                Update::Missing(engine) => return fail(talk::install_sentence(engine)),
+                Update::Refused(detail) => eprintln!("[{} asked to run {detail}. It didn't run.]", r.name),
+                Update::Failed(why) => return fail(why),
+                Update::Stopped => return fail("Stopped."),
+            }
+        }
+    }
+    ExitCode::SUCCESS
 }
 
 fn fail(e: impl std::fmt::Display) -> ExitCode {
@@ -64,6 +129,7 @@ fn main() -> ExitCode {
             println!("riveting {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
+        Some("say") => return say(&args[1..]),
         Some("--install-desktop-entry") => {
             return match install_desktop_entry() {
                 Ok(p) => {

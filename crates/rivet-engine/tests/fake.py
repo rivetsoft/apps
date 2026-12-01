@@ -146,6 +146,9 @@ if protocol == "codex":
             model = (msg.get("params") or {}).get("model")
             if model:
                 log("model=%s" % model)
+            instructions = (msg.get("params") or {}).get("developerInstructions")
+            if instructions:
+                log("instructions=%s" % instructions)
             emit({"id": mid, "result": {"thread": {"id": "thr_test"}}})
         elif method == "turn/start":
             turns += 1
