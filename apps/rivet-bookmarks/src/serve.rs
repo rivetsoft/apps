@@ -244,7 +244,6 @@ pub fn route(method: &str, path: &str, host: &str, site: &Site) -> Resp {
             Some((p, b)) => Resp { status: 200, ctype: picture_type(p), body: b },
             None => Resp::text(404, "No wallpaper."),
         },
-        "/bookmarks.json" => Resp { status: 200, ctype: "application/json", body: crate::import::to_homelink(&site.book).into_bytes() },
         _ => {
             if let Some(rest) = path.strip_prefix("/icon/") {
                 let mut it = rest.split('/').map(|n| n.parse::<usize>().ok());
@@ -376,9 +375,7 @@ mod tests {
         assert_eq!(route("GET", "/../../etc/passwd", "localhost", &s).status, 404);
         assert_eq!(route("POST", "/", "localhost", &s).status, 405);
         assert_eq!(route("GET", "/", "evil.example.com", &s).status, 403);
-        assert_eq!(route("GET", "/", "homelink.local", &s).status, 200);
-        let json: serde_json::Value = serde_json::from_slice(&route("GET", "/bookmarks.json", "localhost", &s).body).unwrap();
-        assert_eq!(json["categories"].as_array().unwrap().len(), 4);
+        assert_eq!(route("GET", "/", "start.local", &s).status, 200);
     }
 
     #[test]

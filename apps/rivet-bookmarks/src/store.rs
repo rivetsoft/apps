@@ -78,7 +78,7 @@ pub fn normalize_url(typed: &str) -> String {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Group {
     pub name: String,
-    /// A character or two shown before the name (HomeLink's groups have an emoji).
+    /// A character or two shown before the name (such as an emoji).
     pub icon: String,
     pub links: Vec<Link>,
 }
@@ -423,7 +423,7 @@ mod tests {
         assert_eq!(host_of("https://www.Example.org:8443/a?b"), "example.org");
         assert_eq!(host_of("http://user@nas.lan/"), "nas.lan");
         assert_eq!(normalize_url("example.org"), "https://example.org");
-        assert_eq!(normalize_url("homelink.local/x"), "http://homelink.local/x");
+        assert_eq!(normalize_url("start.local/x"), "http://start.local/x");
         assert_eq!(normalize_url("localhost:3000"), "http://localhost:3000");
         assert_eq!(normalize_url("https://a.b"), "https://a.b");
     }

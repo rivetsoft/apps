@@ -26,10 +26,7 @@ computers and a browser extension.
   before is kept and put back when you turn it off. Chromium's family needs the browser closed
   to change it, and every browser needs closing to turn it off. Any other browser: set its home
   page to the address above.
-- **From HomeLink.** Import from HomeLink (the ☰ menu) reads HomeLink's links and title, copies
-  its own icons in, and offers to stop its service. HomeLink's files are only read.
-- **Other browsers' bookmarks.** Import a bookmarks file any browser exports, and export yours as
-  one, or as HomeLink's `links.json`.
+- **Browsers' bookmarks.** Import a bookmarks file any browser exports, and export yours as one.
 - **On Rivet Shell's panel.** Turn on the Bookmarks plugin in Rivet Shell's Settings, Plugins: a
   panel item whose menu has your groups, each opening to its links, and every link in the
   launcher under `@bookmarks`. Rivet Shell is optional; everything else works without it.
@@ -39,7 +36,6 @@ cargo run -p rivet-bookmarks                  # the window
 rivet-bookmarks serve                         # the start page, until stopped
 rivet-bookmarks service on                    # the start page whenever you're logged in
 rivet-bookmarks homepage on                   # every browser found opens the start page
-rivet-bookmarks import                        # from the HomeLink on this computer
 rivet-bookmarks import bookmarks.html         # from a browser's exported bookmarks
 rivet-bookmarks export bookmarks.html         # for a browser to import
 rivet-bookmarks open docs                     # open the first bookmark matching "docs"
@@ -65,15 +61,14 @@ in `~/.cache/rivet-bookmarks/icons`.
 
 **Why port 7718.** It's below the range Linux hands out for outgoing connections (32768 and up),
 so nothing takes it by chance; no service is listed for it; and it's clear of the ports development
-servers use (3000, Astro's 4321 and up, which HomeLink's 4322 sits beside, Vite's 5173, 8000 and
-8080). Change it in Preferences if something else uses it.
+servers use (3000, Astro's 4321 and up, Vite's 5173, 8000 and 8080). Change it in Preferences if something else uses it.
 
 **Safety.** The server listens on 127.0.0.1 only, answers only GET, and only to requests addressed to
 this computer (`127.0.0.1`, `localhost` or a `.local` name a local proxy forwards, such as an
-Apache site for `homelink.local`), so another web page can't read your bookmarks through it. The
+Apache site for `start.local`), so another web page can't read your bookmarks through it. The
 page's own policy blocks anything it might load from elsewhere.
 
 Checks: `rivet-bookmarks --screenshot out.png` draws sample bookmarks, never yours.
-`RIVET_BOOKMARKS_SCENE` picks what it shows: `empty`, `edit`, `quick`, `search`, `prefs`, `drag` or
-`homelink`. `RIVET_BOOKMARKS_THEME=light` or `dark` fixes the theme, and `RIVET_STYLE=retro` draws
+`RIVET_BOOKMARKS_SCENE` picks what it shows: `empty`, `edit`, `quick`, `search`, `prefs` or
+`drag`. `RIVET_BOOKMARKS_THEME=light` or `dark` fixes the theme, and `RIVET_STYLE=retro` draws
 it in the Retro style.
