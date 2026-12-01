@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clearer words in Settings: the panel note closes with Close, the lock screen hint points at the Appearance page, the light surface choice is Gray, and About no longer names protocols. A failed unlock says "Couldn't check the password. Try again.", and on a desktop it can't run on, Rivet Shell says which desktops it works on.
 - **The lock screen with a screen reader and the keyboard**: Orca reads the lock screen's password
   field and buttons, Tab goes through the power and player buttons with a ring round the one
   that has the keyboard, and Return or Space presses it. Typing always goes to the password.
