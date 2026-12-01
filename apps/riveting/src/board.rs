@@ -12,7 +12,8 @@
 //! ````
 //!
 //! `todo NAME: TITLE` puts a card in To do for a Rivet in the room. `working:`, `done:` and
-//! `needs you:` move the speaker's own card with that title, and make it when there is none.
+//! `needs you:` move the speaker's own card with that title (ignoring case and punctuation), or
+//! its only open card when no title matches, and make one when it has none.
 //! A Rivet never moves another Rivet's card.
 
 use crate::desk::{Desk, Task, TaskState};
@@ -112,9 +113,13 @@ impl Desk {
                     changed += 1;
                 }
                 Move::Own { state, title } => {
-                    // The open card with this title first, so a finished one isn't reopened by a repeat.
-                    let mine = |t: &&mut Task| t.rivet == speaker && t.title.eq_ignore_ascii_case(title);
-                    let found = self.tasks.iter_mut().filter(mine).min_by_key(|t| t.state == TaskState::Done);
+                    // The card with this title, ignoring case and punctuation, open ones first so a
+                    // finished one isn't reopened by a repeat. Failing that, the Rivet's only open
+                    // card, which keeps its title: a Rivet rewords the title it was given.
+                    let key = loose(title);
+                    let named = self.tasks.iter().enumerate().filter(|(_, t)| t.rivet == speaker && loose(&t.title) == key).min_by_key(|(_, t)| t.state == TaskState::Done).map(|(i, _)| i);
+                    let open: Vec<usize> = self.tasks.iter().enumerate().filter(|(_, t)| t.rivet == speaker && t.state != TaskState::Done).map(|(i, _)| i).collect();
+                    let found = named.or(if open.len() == 1 { Some(open[0]) } else { None }).map(|i| &mut self.tasks[i]);
                     match found {
                         Some(t) if t.state == *state => {}
                         Some(t) => {
@@ -131,6 +136,11 @@ impl Desk {
         }
         changed
     }
+}
+
+/// A title for matching: lowercase letters and digits, one space between words.
+fn loose(title: &str) -> String {
+    title.chars().map(|c| if c.is_alphanumeric() { c.to_lowercase().next().unwrap_or(c) } else { ' ' }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
@@ -176,5 +186,19 @@ mod tests {
         assert_eq!(desk.apply("Nova", &[Move::Give { rivet: "Davis".into(), title: "Who?".into() }]), 0, "no card for a Rivet who isn't here");
         assert_eq!(desk.apply("Nova", &[Move::Give { rivet: "kai".into(), title: "Pick up the cake".into() }, Move::Give { rivet: "Kai".into(), title: "Pick up the cake".into() }]), 1, "the same card once");
         assert!(desk.tasks.iter().any(|t| t.rivet == "Kai" && t.state == TaskState::ToDo));
+    }
+
+    #[test]
+    fn a_reworded_title_moves_the_rivets_only_open_card() {
+        let mut desk = Desk::sample();
+        desk.tasks.clear();
+        desk.apply("Nova", &[Move::Give { rivet: "Ada".into(), title: "Write one-line invite for Sam's dinner".into() }]);
+        assert_eq!(desk.apply("Ada", &[Move::Own { state: TaskState::Working, title: "write one line invite for sams dinner!".into() }]), 1, "case and punctuation don't matter");
+        assert_eq!(desk.apply("Ada", &[Move::Own { state: TaskState::Done, title: "Write the one-line invite".into() }]), 1);
+        let cards: Vec<(&str, TaskState)> = desk.tasks.iter().map(|t| (t.title.as_str(), t.state)).collect();
+        assert_eq!(cards, [("Write one-line invite for Sam's dinner", TaskState::Done)], "one card, moved, with the title it was given");
+        desk.apply("Nova", &[Move::Give { rivet: "Ada".into(), title: "Book the table".into() }, Move::Give { rivet: "Ada".into(), title: "Order the cake".into() }]);
+        desk.apply("Ada", &[Move::Own { state: TaskState::Done, title: "Cake ordered".into() }]);
+        assert_eq!(desk.tasks.len(), 4, "with two open cards a new title is a new card");
     }
 }

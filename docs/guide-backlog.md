@@ -758,7 +758,9 @@ count. A Rivet that is still answering when it's named answers once it's done.
 
 Rivets keep the board up to date themselves. A Rivet ends its reply with a short block the
 room hides: `todo Ada: Write the invite` gives a Rivet a card, and `working:`, `done:` and
-`needs you:` move the Rivet's own card with that title. Riveting reads the block as plain lines
+`needs you:` move the Rivet's own card with that title. Case and punctuation don't matter, and
+when no title matches but the Rivet has just one open card, that card moves and keeps its
+title. Riveting reads the block as plain lines
 against that fixed form, drops any line that doesn't fit, and never runs anything in it. A
 Rivet can't move another Rivet's card.
 
