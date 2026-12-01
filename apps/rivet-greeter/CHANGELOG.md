@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sign-in errors say what happened and what to do, such as "Couldn't reach the login service. Try again.", instead of naming greetd.
 - **A screen reader and the keyboard on the login screen**: Orca reads the password field and
   buttons, and Tab goes through the power buttons with a ring round the one that has the
   keyboard. Up or Down goes to the next account, so Tab is free for the buttons. Left and Right

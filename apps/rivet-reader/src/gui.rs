@@ -516,7 +516,7 @@ impl DocsApp {
                     match r {
                         Ok(true) => self.say("Sent to the printer.", false),
                         Ok(false) => {}
-                        Err(e) => self.say(format!("It didn't print: {e}."), true),
+                        Err(e) => self.say(format!("The document didn't print. {e}"), true),
                     }
                 }
                 Msg::CanPrint(yes) => self.can_print = yes,

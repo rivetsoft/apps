@@ -13,10 +13,10 @@ const HELP: &str = "rivetfetch: this computer at a glance, beside Rivet.
 Usage: rivetfetch [OPTIONS]
 
   -l, --logo NAME|FILE   The picture: mascot, none, or a logo file
-                         (fastfetch logo files work, with $1 to $9 for colours)
+                         (fastfetch logo files work, with $1 to $9 for colors)
   -m, --modules LIST     What to show and in what order, as a comma-separated list
-      --color WHEN       Colour the output: auto, always or never
-      --pipe             Plain text with no colour, for scripts
+      --color WHEN       Color the output: auto, always or never
+      --pipe             Plain text with no color, for scripts
       --list-modules     List the modules
       --list-logos       List the built-in logos
   -h, --help             Show this help

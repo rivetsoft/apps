@@ -96,9 +96,9 @@ Start it from your compositor (niri: spawn-at-startup \"rivet-shell\"; Hyprland 
 later, in hyprland.lua: hl.on(\"hyprland.start\", function() hl.exec_cmd(\"rivet-shell\") end);
 Hyprland before 0.57, in hyprland.conf: exec-once = rivet-shell; Sway: exec rivet-shell), or as a service with --install-service where the
 compositor starts systemd's graphical session (niri-session, uwsm). Bind a key to
-`rivet-shell msg launcher`, and one to `rivet-shell msg hud` for the HUD. It needs the
-layer-shell protocol (niri, Hyprland, Sway, river, labwc, Wayfire, COSMIC; not GNOME), and
-matugen for colors from the wallpaper.";
+`rivet-shell msg launcher`, and one to `rivet-shell msg hud` for the HUD. It works on niri,
+Hyprland, Sway, river, labwc, Wayfire and COSMIC, not GNOME, and needs matugen for colors
+from the wallpaper.";
 
 fn install_desktop_entry() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;

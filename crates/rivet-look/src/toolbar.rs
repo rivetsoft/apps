@@ -244,7 +244,7 @@ pub fn editor_buttons<T: Item>(ui: &mut egui::Ui, layout: &mut Vec<T>, all: &[T]
                 }
             }
         });
-        if ui.button("Reset to default").clicked() {
+        if ui.button("Reset to Default").clicked() {
             *layout = default.to_vec();
             changed = true;
         }

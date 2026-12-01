@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The connection menu's Copy SSH Command is spelled like the other menu items.
 - Retry on a failed transfer stays one word, instead of wrapping to "Retr / y".
 
 - In the Retro style, the panes, the transfer list, the saved connections, tabs, text fields and

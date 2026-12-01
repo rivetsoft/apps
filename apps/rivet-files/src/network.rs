@@ -258,7 +258,7 @@ pub fn mount(uri: &str, login: Option<&Login>) -> Result<(), MountError> {
             if answered > 6 {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(MountError::Failed("The server keeps asking for a login — check the user name and password.".into()));
+                return Err(MountError::Failed("The server keeps asking for a login. Check the user name and password.".into()));
             }
             if let Some(s) = stdin.as_mut() {
                 let _ = s.write_all(format!("{answer}\n").as_bytes());
