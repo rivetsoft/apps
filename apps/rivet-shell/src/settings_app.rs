@@ -1308,7 +1308,7 @@ impl SettingsApp {
             let w = ui.available_width().min(420.0);
             ui.allocate_ui_with_layout(Vec2::new(w, 0.0), egui::Layout::top_down(egui::Align::Center), |ui| {
                 ui.set_width(w);
-                ui.add(egui::Label::new("A panel, dock, desktop widgets and wallpaper for Wayland compositors that support layer-shell, styled to match the Rivet apps.").halign(egui::Align::Center).wrap());
+                ui.add(egui::Label::new("A panel, dock, desktop widgets and wallpaper for Wayland desktops that can show them, styled to match the Rivet apps.").halign(egui::Align::Center).wrap());
             });
             ui.add_space(10.0);
             let keys = egui::RichText::new("Bind a key to open the launcher:  rivet-shell msg launcher").font(fonts::ui_font(12.0)).color(weak);
