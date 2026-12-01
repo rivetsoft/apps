@@ -381,6 +381,18 @@ mod tests {
     }
 
     #[test]
+    fn a_rivet_that_rewords_its_card_moves_the_one_it_was_given() {
+        let split = "@Ada, the invite.\n```tasks\ntodo Ada: Write one-line invite for Sam's dinner\n```";
+        let ada = "Sent it round.\n```tasks\ndone: Write the one-line invite\n```";
+        let mut room = Room::new(&[("Nova", split), ("Ada", ada)], "talk");
+        room.desk.tasks.clear();
+        room.send("Get Sam's invite out.");
+        room.settle();
+        let cards: Vec<(&str, &str, TaskState)> = room.desk.tasks.iter().map(|t| (t.title.as_str(), t.rivet.as_str(), t.state)).collect();
+        assert_eq!(cards, [("Write one-line invite for Sam's dinner", "Ada", TaskState::Done)]);
+    }
+
+    #[test]
     fn a_rivet_named_with_at_answers_and_can_hand_on() {
         let mut room = Room::new(&[("Milo", "Page is up. @Kai, can you send it round?"), ("Kai", "Sent.")], "talk");
         let from = room.desk.room.lines.len();
