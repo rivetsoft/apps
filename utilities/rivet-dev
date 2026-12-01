@@ -48,6 +48,12 @@ Releasing
   push [--all]                     Send the branch you're on to GitHub (--all: every local
                                    branch) — no release (creates the GitHub repo the first time)
   aur-bump X.Y.Z                   Update the AUR PKGBUILDs for a published release
+  arch-pkgbuild [APP…|all]         Point packaging/arch/APP/PKGBUILD at the app's last release
+                                   tag, with the source archive's sha256 (all: every released
+                                   app that isn't held)
+  arch-repo [APP…|all]             Build those PKGBUILDs into an unsigned pacman repository,
+                                   rivet, in dist/arch/: the packages and the repo-add
+                                   database, ready to be release assets (docs/arch.md)
   edge APP [--publish]             An edge build of this commit in dist/edge/, versioned
                                    X.Y.Z-edge.DAY.gCOMMIT (--publish: into the app's rolling
                                    pre-release, DIST-edge, for Rivet Welcome's Edge channel)
@@ -112,6 +118,8 @@ case "$cmd" in
     live)          exec sh "$LIB/live.sh" "$@" ;;
     push|publish)  exec sh "$LIB/push.sh" "$@" ;;   # "publish" was its old name
     aur-bump)      exec sh "$HERE/../apps/rivet-files/packaging/aur/bump.sh" "$@" ;;
+    arch-pkgbuild) exec sh "$LIB/arch.sh" pkgbuild ${RIVET_APP:-} "$@" ;;
+    arch-repo)     exec sh "$LIB/arch.sh" repo ${RIVET_APP:-} "$@" ;;
     appimage)      exec sh "$LIB/appimage.sh" "$@" ;;
     portable)      exec sh "$LIB/portable-build.sh" "$@" ;;
     portable-bin)  exec sh "$LIB/portable-bin.sh" "$@" ;;
