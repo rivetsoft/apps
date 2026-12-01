@@ -21,7 +21,7 @@ use rivet_look::windows::{self, WinState};
 use rivet_mailbox::account::{self, Account, Auth, Security, Server};
 use rivet_mailbox::autoconfig::Found;
 use rivet_mailbox::cache::{Action, Cache, Summary};
-use rivet_mailbox::compose::{self, Draft};
+use rivet_mailbox::compose::Draft;
 use rivet_mailbox::html::{Doc, Kind};
 use rivet_mailbox::imap::Role;
 use rivet_mailbox::mime::{Addr, Attachment};
@@ -30,9 +30,11 @@ use rivet_mailbox::{sync, thread};
 use crate::settings::{MarkRead, Pictures, Settings, Tool};
 use crate::worker::{Opened, Reply, Worker};
 
+mod composer;
 mod prefs;
 mod status;
 
+use composer::{Composer, Outgoing, Place, Writing};
 use prefs::{Page, Prefs};
 use status::{Fix, Level, Notice};
 
@@ -71,15 +73,6 @@ struct OpenConv {
     messages: Vec<Opened>,
     expanded: Vec<bool>,
     show_images: Vec<bool>,
-}
-
-struct Composer {
-    acct: usize,
-    draft: Draft,
-    show_cc: bool,
-    sending: bool,
-    discard_ask: bool,
-    problem: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -169,6 +162,12 @@ pub struct MailApp {
     searched: Option<(String, Vec<(usize, u32)>)>,
     asked: String,
     composer: Option<Composer>,
+    /// Messages after Send, waiting out Undo or on their way.
+    outgoing: Vec<Outgoing>,
+    /// A draft was brought back at the start (it's done once).
+    restored: bool,
+    /// The new message last left with Draft saved: its account and draft.
+    left_draft: Option<(usize, String)>,
     setup: Option<Setup>,
     remove_ask: Option<usize>,
     /// The Preferences window, while it's open.
@@ -361,6 +360,9 @@ impl MailApp {
             searched: None,
             asked: String::new(),
             composer: None,
+            outgoing: Vec::new(),
+            restored: false,
+            left_draft: None,
             setup: None,
             remove_ask: None,
             prefs: None,
@@ -431,12 +433,50 @@ impl MailApp {
                 self.setup = Some(st);
                 self.select(pick(self, "Lunch"));
             }
-            "compose" => {
+            // A reply written under its conversation, in its own window, or after a failed send.
+            "compose" | "compose-window" | "send-failed" => {
                 self.select(pick(self, "Lunch"));
-                self.reply(false);
+                self.reply_to(None, false);
                 if let Some(c) = self.composer.as_mut() {
                     c.draft.body = format!("Sounds good, see you there.\n\nRivet{}", c.draft.body);
+                    c.popped = scene == "compose-window";
+                    c.kept_at = Some("17:24".into());
                 }
+                if scene == "send-failed" {
+                    let e = "The mail server won't send to sam@example.org: 550 5.1.1 <sam@example.org>: Recipient address rejected: mailbox unavailable";
+                    if let Some(c) = self.composer.as_mut() {
+                        c.problem = Some((composer::send_problem(e), e.into()));
+                        c.kept_at = None;
+                    }
+                    let who = self.accounts[0].email.clone();
+                    self.say(&who, Level::Problem, "The message to Sam Lee wasn't sent. It's open again to fix and send.", "", Fix::None);
+                }
+            }
+            "reply-all" => {
+                self.select(pick(self, "offsite"));
+                self.reply_to(None, true);
+                if let Some(c) = self.composer.as_mut() {
+                    c.draft.body = format!("Count me in. I can bring the projector.{}", c.draft.body);
+                }
+            }
+            "forward" => {
+                self.select(pick(self, "Q4"));
+                self.forward_msg(None);
+                if let Some(c) = self.composer.as_mut() {
+                    c.draft.to = "Lee Chen <lee@example.org>".into();
+                    c.draft.body = format!("Lee, here's Kim's draft for Thursday.{}", c.draft.body);
+                }
+            }
+            // A reply kept before Mail closed, brought back as at the start.
+            "draft-restored" => {
+                self.select(pick(self, "Climbing"));
+                self.reply_to(None, false);
+                if let Some(c) = self.composer.as_mut() {
+                    c.draft.body = format!("I'm in. Is 9:30 too late for you?{}", c.draft.body);
+                }
+                self.leave_composer(false);
+                self.select(pick(self, "Lunch"));
+                self.restore_draft(0);
             }
             "newsletter" => self.select(pick(self, "arrivals")),
             "search" => {
@@ -613,13 +653,36 @@ impl MailApp {
     }
 
     /// Open a conversation: read its messages on a thread, and mark them read.
+    /// A reply being written under the conversation left is kept as a draft and comes back
+    /// with it; a composer in a window of its own stays open.
     fn select(&mut self, key: Option<u64>) {
+        let panel = self.composer.as_ref().is_some_and(|c| c.conv.is_none());
+        if (self.selected != key || panel) && !self.composer.as_ref().is_some_and(|c| c.popped) {
+            self.leave_composer(true);
+        }
         self.selected = key;
-        self.composer = None;
         let Some(key) = key else {
             self.open = None;
             return;
         };
+        self.load_open(key, false);
+        if self.composer.is_none()
+            && let Some((id, d)) = self.draft_for(key)
+        {
+            let acct = self.acct;
+            self.open_draft(acct, id, d, None);
+        }
+    }
+
+    /// Read the open conversation's messages again (a message was just sent in it), keeping
+    /// what's shown until they're read.
+    fn reload_open(&mut self) {
+        if let Some(key) = self.selected {
+            self.load_open(key, true);
+        }
+    }
+
+    fn load_open(&mut self, key: u64, again: bool) {
         let Some(conv) = self.conv(key).cloned() else { return };
         let cache = &self.caches[self.acct];
         let items: Vec<PathBuf> = conv.items.iter().map(|&(i, j)| cache.folder_dir(&cache.folders[i].folder.name).join(format!("{}.eml", cache.folders[i].messages[j].uid))).collect();
@@ -630,6 +693,10 @@ impl MailApp {
         if self.checking {
             let messages = items.into_iter().filter_map(|p| std::fs::read(p).ok().map(|raw| crate::worker::read(&raw))).collect();
             self.open = Some(OpenConv { key, loading: false, messages, expanded, show_images: vec![false; n] });
+            return;
+        }
+        if again && self.open.as_ref().is_some_and(|o| o.key == key) {
+            self.worker.open(key, items);
             return;
         }
         self.open = Some(OpenConv { key, loading: true, messages: Vec::new(), expanded, show_images: vec![false; n] });
@@ -713,39 +780,6 @@ impl MailApp {
         self.accounts.get(i).map(|a| Addr::new(&a.name, &a.email)).unwrap_or_default()
     }
 
-    fn compose(&mut self, mut draft: Draft) {
-        let fresh = draft.in_reply_to.is_empty() && draft.body.is_empty();
-        let chosen = self.accounts.iter().position(|a| a.id == self.s.from).filter(|_| fresh && draft.to.is_empty());
-        let acct = chosen.unwrap_or(self.acct).min(self.accounts.len().saturating_sub(1));
-        if chosen.is_some() {
-            draft.from = self.me(acct);
-        }
-        if let Some(a) = self.accounts.get(acct)
-            && !a.signature.is_empty()
-            && (fresh || self.s.sign_replies)
-        {
-            draft.body = format!("\n\n-- \n{}{}", a.signature, draft.body);
-        }
-        self.composer = Some(Composer { acct, show_cc: !draft.cc.is_empty() || !draft.bcc.is_empty(), draft, sending: false, discard_ask: false, problem: None });
-    }
-
-    fn reply(&mut self, all: bool) {
-        let Some(open) = &self.open else { return };
-        let Some(last) = open.messages.last() else { return };
-        let mut d = compose::reply(&last.msg, &self.me(self.acct), all);
-        if !self.s.quote {
-            d.body.clear();
-        }
-        self.compose(d);
-    }
-
-    fn forward(&mut self) {
-        let Some(open) = &self.open else { return };
-        let Some(last) = open.messages.last() else { return };
-        let d = compose::forward(&last.msg, &self.me(self.acct));
-        self.compose(d);
-    }
-
     fn take_replies(&mut self, ctx: &egui::Context) {
         while let Ok(r) = self.rx.try_recv() {
             match r {
@@ -766,6 +800,8 @@ impl MailApp {
                             self.folder = "INBOX".into();
                         }
                         self.changed();
+                        self.refresh_convs();
+                        self.restore_draft(i);
                     }
                 }
                 Reply::Synced { id, cache, report } => {
@@ -842,30 +878,7 @@ impl MailApp {
                         }
                     }
                 }
-                Reply::Sent { id, result } => {
-                    let i = self.accounts.iter().position(|a| a.id == id);
-                    let who = i.map(|i| self.accounts[i].email.clone()).unwrap_or_default();
-                    match result {
-                        Ok(()) => {
-                            self.composer = None;
-                            self.say(&who, Level::Done, "Message sent.", "", Fix::None);
-                            if let Some(i) = i {
-                                self.sync(i);
-                            }
-                        }
-                        Err(e) if e.contains("Outbox") => {
-                            self.composer = None;
-                            self.say(&who, Level::Done, e, "", Fix::None);
-                        }
-                        Err(e) => {
-                            self.done_working(&who);
-                            if let Some(c) = self.composer.as_mut() {
-                                c.sending = false;
-                                c.problem = Some(e);
-                            }
-                        }
-                    }
-                }
+                Reply::Sent { draft, result } => self.sent(&draft, result),
                 Reply::Detected { email, found } => {
                     if let Some(st) = self.setup.as_mut().filter(|s| s.email.trim() == email) {
                         st.busy = false;
@@ -945,10 +958,11 @@ impl MailApp {
             }
         }
         ctx.request_repaint_after(std::time::Duration::from_secs(30));
+        self.tend_composer(ctx);
         match self.start.take() {
             Some(Start::Write(url)) if !self.accounts.is_empty() => {
                 let d = mailto_draft(&url, self.me(self.acct));
-                self.compose(d);
+                self.compose(d, Writing::New);
             }
             Some(Start::Open(id, folder, uid)) => self.open_message(id, folder, uid),
             Some(Start::Search(q)) => self.query = q,
@@ -978,14 +992,14 @@ impl MailApp {
             self.open_prefs(Page::Accounts);
         }
         if cmd && pressed(egui::Key::N) && !self.accounts.is_empty() {
-            self.compose(Draft { from: self.me(self.acct), ..Default::default() });
+            self.compose(Draft { from: self.me(self.acct), ..Default::default() }, Writing::New);
         }
         if self.open.is_some() && !typing {
             if cmd && pressed(egui::Key::R) {
-                self.reply(shift);
+                self.reply_to(None, shift);
             }
             if cmd && pressed(egui::Key::L) {
-                self.forward();
+                self.forward_msg(None);
             }
             if pressed(egui::Key::Delete) {
                 self.delete();
@@ -1024,6 +1038,8 @@ impl MailApp {
 impl eframe::App for MailApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // Screenshots draw the popped-out composer's window inside the main one.
+        ctx.set_embed_viewports(self.checking);
         let c = self.choice();
         self.look.set_fonts(&ctx, "", "", "");
         self.look.frame(&ctx, &c, self.shot.is_none());
@@ -1048,12 +1064,13 @@ impl eframe::App for MailApp {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 18, right: 18, top: 12, bottom: 12 })).show(ui, |ui| {
             if self.accounts.is_empty() {
                 self.no_accounts(ui, accent);
-            } else if self.composer.is_some() {
-                self.composer_ui(ui, accent);
+            } else if self.composer.as_ref().is_some_and(|c| c.conv.is_none() && !c.popped) {
+                self.composer_ui(ui, accent, Place::Panel);
             } else {
                 self.conversation(ui, accent);
             }
         });
+        self.composer_window(&ctx, accent);
         self.setup_window(&ctx, accent);
         self.prefs_window(&ctx);
         self.remove_window(&ctx);
@@ -1068,6 +1085,10 @@ impl eframe::App for MailApp {
         }
         if let Some(a) = self.accounts.get(self.acct) {
             self.s.last = format!("{}:{}", a.id, self.folder);
+        }
+        // What's being written, and messages still waiting out Undo, are kept as drafts.
+        if !self.checking {
+            self.leave_composer(false);
         }
         self.s.save();
         if self.checking {
@@ -1088,7 +1109,7 @@ impl MailApp {
                             let mime = rivet_xdg::mime::MimeDb::load().guess_by_name(&p).unwrap_or_else(|| "application/octet-stream".into());
                             c.draft.attachments.push(Attachment { name, mime, data, ..Default::default() });
                         }
-                        Err(e) => c.problem = Some(format!("Couldn't read {}: {e}", p.display())),
+                        Err(e) => c.problem = Some((format!("Couldn't attach {}. Check you can open it, then attach it again.", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), e.to_string())),
                     }
                 }
             }
@@ -1196,7 +1217,7 @@ impl MailApp {
     /// only after a button, so hidden buttons leave no space behind.
     fn tool_item(&mut self, ui: &mut egui::Ui, t: Tool, gap: &mut bool) {
         let some = !self.accounts.is_empty();
-        let reading = self.open.is_some() && self.composer.is_none();
+        let reading = self.reading();
         let here = if reading { self.here() } else { None };
         let icon = |t: Tool| t.icon().unwrap_or("");
         match t {
@@ -1212,7 +1233,7 @@ impl MailApp {
             Tool::Write => {
                 if self.tool(ui, icon(t), "✎", "Write a Message (Ctrl+N)", some) {
                     let d = Draft { from: self.me(self.acct), ..Default::default() };
-                    self.compose(d);
+                    self.compose(d, Writing::New);
                 }
             }
             Tool::Refresh => {
@@ -1245,17 +1266,17 @@ impl MailApp {
             }
             Tool::Forward => {
                 if self.tool(ui, icon(t), "→", "Forward (Ctrl+L)", true) {
-                    self.forward();
+                    self.forward_msg(None);
                 }
             }
             Tool::ReplyAll => {
                 if self.tool(ui, icon(t), "«", "Reply to All (Ctrl+Shift+R)", true) {
-                    self.reply(true);
+                    self.reply_to(None, true);
                 }
             }
             Tool::Reply => {
                 if self.tool(ui, icon(t), "←", "Reply (Ctrl+R)", true) {
-                    self.reply(false);
+                    self.reply_to(None, false);
                 }
             }
         }
@@ -1264,8 +1285,13 @@ impl MailApp {
 
     /// Whether a button is left off the toolbar for now: those for a conversation while none
     /// is open, and Archive in a folder it can't archive from.
+    /// Whether a conversation is shown: open, and not covered by a new message being written.
+    fn reading(&self) -> bool {
+        self.open.is_some() && !self.composer.as_ref().is_some_and(|c| c.conv.is_none() && !c.popped)
+    }
+
     fn hidden(&self, t: Tool) -> bool {
-        let reading = self.open.is_some() && self.composer.is_none();
+        let reading = self.reading();
         match t {
             Tool::Search | Tool::Flex | Tool::Gap | Tool::Menu | Tool::Write | Tool::Refresh => false,
             _ if !reading => true,
@@ -1486,11 +1512,21 @@ impl MailApp {
             return;
         };
         let subject = self.conv(key).map(|c| c.subject.clone()).unwrap_or_default();
-        let Some(open) = self.open.as_mut().filter(|o| o.key == key) else { return };
-        if open.loading {
-            ui.label(egui::RichText::new("Opening…").color(v.weak_text_color()));
+        // Taken out while it's drawn, so the composer under it can be drawn too.
+        let Some(mut open) = self.open.take() else { return };
+        if open.key != key || open.loading {
+            if open.loading {
+                ui.label(egui::RichText::new("Opening…").color(v.weak_text_color()));
+            }
+            self.open = Some(open);
             return;
         }
+        let ctx = ui.ctx().clone();
+        let tex_reply = self.icon(&ctx, "mail-reply-sender-symbolic");
+        let tex_all = self.icon(&ctx, "mail-reply-all-symbolic");
+        let mut act: Option<(usize, Act)> = None;
+        let inline_here = self.composer.as_ref().is_some_and(|c| c.conv == Some(key));
+        let popped_here = self.composer.as_ref().is_some_and(|c| c.conv == Some(key) && c.popped);
         let mut want_pictures: Vec<String> = Vec::new();
         let written = match self.s.pictures {
             Pictures::Known => self.caches.get(self.acct).map(|c| people_written_to(c, self.accounts.get(self.acct).map(|a| a.email.as_str()).unwrap_or(""))).unwrap_or_default(),
@@ -1512,6 +1548,7 @@ impl MailApp {
                 let card = frame.inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let from = m.msg.from.first().cloned().unwrap_or_default();
+                    let mut actions_left = f32::INFINITY;
                     let head = ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
                         avatar(ui.painter(), r.center(), 17.0, &from, retro, &v);
@@ -1531,11 +1568,31 @@ impl MailApp {
                             }
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                            // Each open message has Reply and Reply to All, and the rest in its menu.
+                            if expanded {
+                                ui.spacing_mut().item_spacing.x = 2.0;
+                                let small = Vec2::new(28.0, 26.0);
+                                let more = egui::Button::new("…").min_size(small).frame_when_inactive(false);
+                                egui::containers::menu::MenuButton::from_button(more).ui(ui, |ui| message_menu(ui, mi, &mut act)).0.on_hover_text("More");
+                                if rivet_look::toolbar::icon_button(ui, tex_all.as_ref(), "«", "Reply to All", true, false, true, small).clicked() {
+                                    act = Some((mi, Act::ReplyAll));
+                                }
+                                if rivet_look::toolbar::icon_button(ui, tex_reply.as_ref(), "←", "Reply", true, false, true, small).clicked() {
+                                    act = Some((mi, Act::Reply));
+                                }
+                                ui.add_space(6.0);
+                            }
                             let d = m.msg.date.map(|d| d.with_timezone(&Local).format("%a %b %-d, %H:%M").to_string()).unwrap_or_default();
                             ui.label(egui::RichText::new(d).size(12.5).color(v.weak_text_color()));
+                            actions_left = ui.min_rect().left();
                         });
                     });
-                    let toggled = ui.interact(head.response.rect, ui.scope_id().with(("head", mi)), Sense::click()).clicked();
+                    // The header folds and opens the message, except where its buttons are.
+                    let mut fold = head.response.rect;
+                    fold.max.x = fold.max.x.min(actions_left);
+                    let head_resp = ui.interact(fold, ui.scope_id().with(("head", mi)), Sense::click());
+                    head_resp.context_menu(|ui| message_menu(ui, mi, &mut act));
+                    let toggled = head_resp.clicked();
                     if !expanded {
                         return toggled;
                     }
@@ -1595,6 +1652,25 @@ impl MailApp {
                 }
                 ui.add_space(10.0);
             }
+            // A reply or forward is written here, under the messages.
+            if inline_here && !popped_here {
+                self.composer_ui(ui, accent, Place::Inline);
+            } else if popped_here {
+                ui.label(egui::RichText::new("The reply is open in its own window.").size(12.5).color(v.weak_text_color()));
+            } else if !open.messages.is_empty() {
+                ui.horizontal(|ui| {
+                    let last = open.messages.len() - 1;
+                    if symbol_button(ui, &mut self.icons, retro, "mail-reply-sender-symbolic", "← Reply", "Reply").clicked() {
+                        act = Some((last, Act::Reply));
+                    }
+                    if symbol_button(ui, &mut self.icons, retro, "mail-reply-all-symbolic", "« Reply to All", "Reply to All").clicked() {
+                        act = Some((last, Act::ReplyAll));
+                    }
+                    if symbol_button(ui, &mut self.icons, retro, "mail-forward-symbolic", "→ Forward", "Forward").clicked() {
+                        act = Some((last, Act::Forward));
+                    }
+                });
+            }
         });
         for w in want_pictures {
             let Ok(mi) = w.parse::<usize>() else { continue };
@@ -1606,6 +1682,16 @@ impl MailApp {
                 self.pictures.insert(u.clone(), None);
             }
             self.worker.pictures(urls);
+        }
+        // Something drawn above may have opened another conversation.
+        if self.open.is_none() {
+            self.open = Some(open);
+        }
+        match act {
+            Some((mi, Act::Reply)) => self.reply_to(Some(mi), false),
+            Some((mi, Act::ReplyAll)) => self.reply_to(Some(mi), true),
+            Some((mi, Act::Forward)) => self.forward_msg(Some(mi)),
+            None => {}
         }
         if let Some((mi, ai)) = save
             && let Some(a) = self.open.as_ref().and_then(|o| o.messages.get(mi)).and_then(|m| m.msg.attachments.get(ai))
@@ -1623,136 +1709,6 @@ impl MailApp {
                 let text = format!("Couldn't open {}. Save it and open it from Files instead.", a.name);
                 self.say("", Level::Problem, text, e, Fix::None);
             }
-        }
-    }
-
-    fn composer_ui(&mut self, ui: &mut egui::Ui, accent: Color32) {
-        let v = ui.visuals().clone();
-        let accounts: Vec<(String, Addr)> = self.accounts.iter().map(|a| (a.email.clone(), Addr::new(&a.name, &a.email))).collect();
-        let Some(c) = self.composer.as_mut() else { return };
-        let mut send = false;
-        let mut close = false;
-        let mut attach = false;
-        ui.set_max_width(ui.available_width().min(860.0));
-        let title = if c.draft.in_reply_to.is_empty() { if c.draft.subject.starts_with("Fwd:") { "Forward" } else { "New Message" } } else { "Reply" };
-        let retro = rivet_look::style::retro(ui.ctx());
-        if retro {
-            rivet_look::ink::tag_heading(ui, title, 17.0, rivet_look::style::drawn(ui.ctx()).bold(1), 1);
-        } else {
-            ui.label(egui::RichText::new(title).font(ui_font(21.0)).color(v.strong_text_color()));
-        }
-        ui.add_space(8.0);
-        let w = (ui.available_width() - 80.0).max(200.0);
-        ui.add_enabled_ui(!c.sending, |ui| {
-            egui::Grid::new("compose-fields").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                if accounts.len() > 1 {
-                    ui.label("From");
-                    egui::ComboBox::from_id_salt("compose-from").selected_text(c.draft.from.display()).width(w).show_ui(ui, |ui| {
-                        for (i, (_, a)) in accounts.iter().enumerate() {
-                            if ui.selectable_label(c.acct == i, a.display()).clicked() {
-                                c.acct = i;
-                                c.draft.from = a.clone();
-                            }
-                        }
-                    });
-                    ui.end_row();
-                }
-                ui.label("To");
-                ui.horizontal(|ui| {
-                    ui.add_sized([w - 76.0, 24.0], egui::TextEdit::singleline(&mut c.draft.to).hint_text("name@example.com")).accessible_name("To");
-                    if !c.show_cc && ui.small_button("Cc, Bcc").clicked() {
-                        c.show_cc = true;
-                    }
-                });
-                ui.end_row();
-                if c.show_cc {
-                    ui.label("Cc");
-                    ui.add_sized([w, 24.0], egui::TextEdit::singleline(&mut c.draft.cc)).accessible_name("Cc");
-                    ui.end_row();
-                    ui.label("Bcc");
-                    ui.add_sized([w, 24.0], egui::TextEdit::singleline(&mut c.draft.bcc)).accessible_name("Bcc");
-                    ui.end_row();
-                }
-                ui.label("Subject");
-                ui.add_sized([w, 24.0], egui::TextEdit::singleline(&mut c.draft.subject)).accessible_name("Subject");
-                ui.end_row();
-            });
-            ui.add_space(8.0);
-            let rows = ((ui.available_height() - 110.0) / 19.0).max(6.0) as usize;
-            // Retro: the message is a box, so it gets a hard shadow, with room left for it.
-            let behind = ui.painter().add(egui::Shape::Noop);
-            let body = ui.add(egui::TextEdit::multiline(&mut c.draft.body).desired_rows(rows).desired_width(if retro { ui.available_width() - 5.0 } else { f32::INFINITY }).font(egui::TextStyle::Body)).accessible_name("Message");
-            if retro {
-                ui.painter().set(behind, egui::Shape::rect_filled(body.rect.translate(Vec2::splat(4.0)), r_button(), retro_ink(&v)));
-            }
-            if !c.draft.attachments.is_empty() {
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    let mut remove = None;
-                    for (i, a) in c.draft.attachments.iter().enumerate() {
-                        if symbol_button(ui, &mut self.icons, retro, "mail-attachment-symbolic", &format!("📎 {}  {}  ✕", a.name, size_text(a.data.len())), &format!("{}  {}  ✕", a.name, size_text(a.data.len()))).on_hover_text("Take it off").clicked() {
-                            remove = Some(i);
-                        }
-                    }
-                    if let Some(i) = remove {
-                        c.draft.attachments.remove(i);
-                    }
-                });
-            }
-        });
-        if let Some(p) = &c.problem {
-            ui.add_space(4.0);
-            ui.label(egui::RichText::new(p).color(rivet_look::theme::status(ui.ctx()).danger).size(12.5));
-        }
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            let label = if c.sending { "Sending…" } else { "Send" };
-            let b = egui::Button::new(egui::RichText::new(label).color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
-            if ui.add_enabled(!c.sending, b).on_hover_text("Ctrl+Enter").clicked() || (ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) && !c.sending) {
-                send = true;
-            }
-            if ui.add_enabled(!c.sending, egui::Button::new("Attach Files…")).clicked() {
-                attach = true;
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if c.discard_ask {
-                    if ui.button("Keep Writing").clicked() {
-                        c.discard_ask = false;
-                    }
-                    if rivet_look::widgets::danger_button(ui, "Discard Message").clicked() {
-                        close = true;
-                    }
-                } else if ui.add_enabled(!c.sending, egui::Button::new("Discard")).clicked() {
-                    if c.draft.body.trim().is_empty() || c.draft.is_empty() { close = true } else { c.discard_ask = true }
-                }
-            });
-        });
-        if attach {
-            self.chooser.ask(Want::Attach, Ask::open_many("Attach Files"));
-        }
-        if close {
-            self.composer = None;
-            return;
-        }
-        if send {
-            let Some(c) = self.composer.as_mut() else { return };
-            let to = c.draft.recipients();
-            if to.is_empty() {
-                c.problem = Some("Add someone to send it to.".into());
-                return;
-            }
-            if c.draft.subject.trim().is_empty() && c.draft.body.trim().is_empty() && c.draft.attachments.is_empty() {
-                c.problem = Some("Write something to send.".into());
-                return;
-            }
-            let (bytes, _) = compose::build(&c.draft, Local::now().fixed_offset());
-            c.sending = true;
-            c.problem = None;
-            let i = c.acct;
-            if self.checking {
-                return;
-            }
-            self.worker.send(self.accounts[i].clone(), self.caches[i].clone(), to, bytes);
         }
     }
 
@@ -2171,6 +2127,24 @@ fn link_at(galley: &egui::Galley, rel: egui::Vec2, links: &[(std::ops::Range<usi
 }
 
 /// The corners of rows, cards and banners: Retro's, or `modern` in the Modern style.
+/// What a message's buttons and menu do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Act {
+    Reply,
+    ReplyAll,
+    Forward,
+}
+
+/// A message's menu: on its … button and on a right-click of its header.
+fn message_menu(ui: &mut egui::Ui, mi: usize, act: &mut Option<(usize, Act)>) {
+    for (label, keys, a) in [("Reply", "Ctrl+R", Act::Reply), ("Reply to All", "Ctrl+Shift+R", Act::ReplyAll), ("Forward", "Ctrl+L", Act::Forward)] {
+        if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() {
+            *act = Some((mi, a));
+            ui.close();
+        }
+    }
+}
+
 fn corner(retro: bool, modern: u8) -> u8 {
     if retro { r_button() } else { modern }
 }
@@ -2236,13 +2210,12 @@ mod tests {
         assert!(when(now.timestamp() - 400 * 86400).contains(','));
     }
 
-    #[test]
-    fn conversations_join_across_folders_and_keep_trash_apart() {
-        let _one = crate::sample::ONE_AT_A_TIME.lock();
+    /// The window on the sample mail, as a screenshot run has it.
+    fn sample_app() -> MailApp {
         let caches = crate::sample::caches();
         let (tx, rx) = channel();
         let ctx = egui::Context::default();
-        let mut app = MailApp {
+        MailApp {
             s: Settings::default(),
             look: LiveLook::new(),
             icons: IconTheme::new("hicolor"),
@@ -2265,6 +2238,9 @@ mod tests {
             searched: None,
             asked: String::new(),
             composer: None,
+            outgoing: Vec::new(),
+            restored: false,
+            left_draft: None,
             setup: None,
             remove_ask: None,
             prefs: None,
@@ -2276,7 +2252,13 @@ mod tests {
             rx,
             chooser: Chooser::default(),
             start: None,
-        };
+        }
+    }
+
+    #[test]
+    fn conversations_join_across_folders_and_keep_trash_apart() {
+        let _one = crate::sample::ONE_AT_A_TIME.lock();
+        let mut app = sample_app();
         app.refresh_convs();
         let lunch = app.convs.iter().find(|c| c.subject == "Lunch on Friday?").expect("lunch");
         // Two in the inbox and the reply in Sent.
@@ -2294,6 +2276,47 @@ mod tests {
         app.archive();
         assert!(app.convs.iter().all(|c| c.key != key));
         assert_eq!(app.caches[0].pending().len(), 1);
+        let _ = std::fs::remove_dir_all(crate::sample::root());
+    }
+
+    #[test]
+    fn a_reply_is_kept_undone_failed_and_sent() {
+        let _one = crate::sample::ONE_AT_A_TIME.lock();
+        let mut app = sample_app();
+        app.refresh_convs();
+        let find = |app: &MailApp, s: &str| app.convs.iter().find(|c| c.subject == s).map(|c| c.key);
+        let lunch = find(&app, "Lunch on Friday?");
+        app.select(lunch);
+        app.reply_to(None, false);
+        let c = app.composer.as_mut().expect("a reply under the conversation");
+        assert_eq!(c.conv, lunch);
+        c.draft.body = format!("Sounds good.{}", c.draft.body);
+        // Leaving the conversation keeps the draft, and coming back brings it back.
+        app.select(find(&app, "Q4 report draft"));
+        assert!(app.composer.is_none());
+        assert_eq!(app.caches[0].drafts().len(), 1);
+        app.select(lunch);
+        let id = app.composer.as_ref().map(|c| c.id.clone()).expect("the draft is back");
+        assert!(app.composer.as_ref().is_some_and(|c| c.draft.body.starts_with("Sounds good.\n\nOn ")));
+        // Undo brings it back to the composer.
+        app.send();
+        assert!(app.composer.is_none());
+        assert_eq!(app.outgoing.len(), 1);
+        assert!(app.notices.iter().any(|n| n.fix == Fix::Undo && n.text.starts_with("Sending to Sam Lee in 5 seconds")));
+        app.undo_send("rivet@example.com");
+        assert_eq!(app.composer.as_ref().map(|c| c.id.as_str()), Some(id.as_str()));
+        // A failed send comes back with the reason in plain words, and the draft stays.
+        app.send();
+        app.sent(&id, Err("The mail server won't send to sam@example.org: 550 5.1.1 User unknown".into()));
+        assert!(app.composer.as_ref().and_then(|c| c.problem.as_ref()).is_some_and(|p| p.0.contains("won't deliver to sam@example.org")));
+        assert_eq!(app.caches[0].drafts().len(), 1);
+        // Sent: in the conversation at once, the draft gone, the message marked as answered.
+        app.send();
+        app.sent(&id, Ok(()));
+        assert!(app.caches[0].drafts().is_empty());
+        assert_eq!(app.conv(lunch.unwrap()).map(|c| c.items.len()), Some(4));
+        assert_eq!(app.open.as_ref().map(|o| o.messages.len()), Some(4));
+        assert!(app.caches[0].pending().iter().any(|a| matches!(a, Action::Flag { flag, .. } if flag == "\\Answered")));
         let _ = std::fs::remove_dir_all(crate::sample::root());
     }
 }

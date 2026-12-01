@@ -143,6 +143,17 @@ impl Message {
         }
     }
 
+    /// Its text as a reply quotes it: the plain text, else its HTML made into text with each
+    /// link's address kept after its words.
+    pub fn quote_text(&self) -> String {
+        match (&self.text, &self.html) {
+            (Some(t), _) if !t.trim().is_empty() => t.clone(),
+            (_, Some(h)) => crate::html::plain_with_links(&crate::html::convert(h)),
+            (Some(t), None) => t.clone(),
+            (None, None) => String::new(),
+        }
+    }
+
     /// The first words of its text, on one line.
     pub fn preview(&self, max: usize) -> String {
         let text = self.body_text();

@@ -31,6 +31,10 @@ pub(super) enum Fix {
     Password,
     /// Check the account again now.
     Retry,
+    /// Take back the message waiting to be sent.
+    Undo,
+    /// Open the draft just saved.
+    OpenDraft,
 }
 
 #[derive(Clone, Debug)]
@@ -59,7 +63,8 @@ fn minutes(n: u32) -> String {
 impl MailApp {
     /// Put a line in the status bar, in place of the one about the same account.
     pub(super) fn say(&mut self, who: &str, level: Level, text: impl Into<String>, detail: impl Into<String>, fix: Fix) {
-        self.notices.retain(|n| n.who != who);
+        // A message waiting out Undo keeps its line until it goes.
+        self.notices.retain(|n| n.who != who || (n.fix == Fix::Undo && fix != Fix::Undo));
         self.notices.push(Notice { who: who.to_string(), level, text: text.into(), detail: detail.into(), fix, at: self.clock });
     }
 
@@ -107,7 +112,7 @@ impl MailApp {
         self.setup = Some(st);
     }
 
-    /// Checks: RIVET_MAIL_STATUS=signin,connection,working,sent fills the status bar with those
+    /// Checks: RIVET_MAIL_STATUS=signin,connection,working,sending,sent fills the status bar with those
     /// lines, made as a live session would make them.
     pub(super) fn sample_status(&mut self, which: &str) {
         for w in which.split(',') {
@@ -117,6 +122,10 @@ impl MailApp {
                 "working" => {
                     let who = self.accounts[0].email.clone();
                     self.say(&who, Level::Working, "Checking Inbox…", "", Fix::None);
+                }
+                "sending" => {
+                    let who = self.accounts[0].email.clone();
+                    self.say(&who, Level::Working, "Sending to Sam Lee in 4 seconds.", "", Fix::Undo);
                 }
                 "sent" => {
                     let who = self.accounts[0].email.clone();
@@ -153,6 +162,8 @@ impl MailApp {
                     Fix::SignIn => "Sign In Again".into(),
                     Fix::Password => "Enter Password".into(),
                     Fix::Retry => "Retry".into(),
+                    Fix::Undo => "Undo".into(),
+                    Fix::OpenDraft => "Open Draft".into(),
                 },
             })
             .collect();
@@ -173,6 +184,8 @@ impl MailApp {
                 }
             }
             (Some(Fix::Retry), Some(i)) => self.sync(i),
+            (Some(Fix::Undo), _) => self.undo_send(&n.who),
+            (Some(Fix::OpenDraft), _) => self.open_left_draft(),
             _ => {}
         }
     }

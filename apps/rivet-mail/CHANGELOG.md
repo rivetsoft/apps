@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Replying, reworked.** Reply, Reply to All and Forward are on each message, in its … menu
+  and when you right-click its header, as well as on the toolbar and with Ctrl+R, Ctrl+Shift+R and
+  Ctrl+L. A reply is written under its conversation, with the cursor above the quote and your
+  signature, and Pop Out moves it to a window of its own. Reply to All leaves out every address
+  of yours and anyone named twice, and goes to the address a message asks replies to go to.
+  Subjects get one Re: or Fwd:, never a stack. The quote starts "On <date>, <name> wrote:", and
+  mail written in HTML is quoted as text with its link addresses kept. A forward carries the
+  attachments and the pictures in the text, under a block saying who it was from and when.
+- **Drafts.** What you write is kept as you go and comes back after Mail closes; a reply comes
+  back under its conversation. Discard asks first once you've written something.
+- **Undo Send.** A message waits 5 seconds after Send, with Undo in the status bar. If the server
+  turns it down, it opens again with the reason in plain words. A sent reply shows in its
+  conversation at once, and the message it answers is marked as answered.
 - The bar along the bottom is the same one Calendar uses. It looks the same.
 - **Google accounts in builds from GitHub.** An account signed in to Google keeps working after an
   update installed from GitHub, including an edge build.
@@ -51,4 +64,4 @@
   from, and whether replies quote and get your signature. Turn notifications off for one
   account, and set the style, colors, text size and a compact conversation list. The toolbar is
   arranged on its own page.
-- Not there yet: saving drafts, rich text in the composer, accepting invitations and PGP.
+- Not there yet: drafts in the server's Drafts folder, rich text in the composer, accepting invitations and PGP.

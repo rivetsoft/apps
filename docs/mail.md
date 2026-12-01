@@ -23,11 +23,47 @@ Three columns, the layout most mail clients settled on and the one both Geary an
 
 The bar across the top has Write, the search field, and the actions on the open conversation:
 Reply, Reply All, Forward, Mark as Read or Unread, Star, Archive and Delete, then Check for Mail
-and the menu (adding and removing accounts, notifications, the style and theme). Writing opens in the third column in place of the
-conversation, with From, To (Cc and Bcc on request), Subject, the text, Attach Files and Send.
+and the menu (adding and removing accounts, notifications, the style and theme). Each open
+message has Reply and Reply All beside its date and the three in its … menu, which a right-click
+on its header opens too, and the conversation ends with the three as buttons.
 
-Keys: Ctrl+N write, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+L forward, A archive, S star,
-Delete, J and K or the arrows to move through the list, Ctrl+Enter send.
+A new message is written in the third column in place of the conversation. A reply or forward is
+written under its conversation, as one more card, so the messages stay in view. Either has From
+(with more than one account), To (Cc and Bcc on request), Subject, the text, Attach Files and
+Send, and **Pop Out** moves it to a window of its own (Pop In brings a reply back).
+
+### Replying
+
+- **Who it goes to.** Reply goes to the message's Reply-To, else its sender; a reply to a message
+  you sent goes to the people it went to. Reply All puts everyone else on it in Cc, leaving out
+  every address of every account and anyone named twice (`compose::reply`).
+- **The subject** gets one `Re:` or `Fwd:`: a stack (`Re: RE: AW: Re[2]:`) becomes one, and the
+  other kind stays (`Fwd: Re: …`).
+- **Threading:** In-Reply-To names the message, References carries its References (or its
+  In-Reply-To) and its id, so the reply joins the conversation in every client.
+- **The quote** is the message's plain text, else its HTML made into text with each link's
+  address after its words, under "On <date>, <name> wrote:" in this computer's time zone. Lines
+  already quoted get one more `>`. The cursor starts above it, after a blank line, and the
+  signature (when replies are signed) sits between the two, after its `-- ` line. Choosing
+  another account in From swaps the signature.
+- **A forward** has a block with From, Date, Subject, To and Cc, then the text, and carries the
+  attachments; pictures shown in an HTML message's text go as attachments, since the forward is
+  plain text.
+- **Drafts** are kept two seconds after the last change, and when the composer closes, as the
+  message they'd send (with Bcc) in the account's `.drafts` folder. At the start the newest comes
+  back, under its conversation when it's a reply or forward; opening a conversation with a draft
+  brings its draft back. A new message left for a conversation is kept, with **Open Draft** in the
+  status bar. Discard asks first once something was written.
+- **Sending** waits 5 seconds with **Undo** in the status bar, then goes on a thread. When it
+  went, the reply is put in Sent here at once (under a UID the index never saves; the next sync
+  brings the server's copy in its place), the draft is dropped and the message replied to gets
+  \Answered. A server out of reach keeps it in the Outbox, as before. Anything else opens the
+  composer again with the reason in a plain sentence and the server's words under it; the draft
+  stays.
+
+Keys: Ctrl+N write, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+L forward (each to the newest
+message), A archive, S star, Delete, J and K or the arrows to move through the list, Ctrl+Enter
+send.
 
 Everything is drawn with `rivet-look`: the desktop's colors and font, Modern and Retro, light
 and dark, Rivet's icons. There's no web engine.
@@ -128,6 +164,7 @@ INBOX/1234.eml          the message as the server sent it
 INBOX/1234.txt          its text, for search
 pending                 changes made here that the server hasn't had yet
 outbox                  mail that couldn't be sent yet
+.drafts/ID.eml          a draft being written, as the message it would send (with Bcc)
 ```
 
 A folder's name is percent-encoded as its folder name. Opening the window reads the indexes only;
@@ -156,8 +193,10 @@ Plain text goes through the same form, so every message is drawn one way.
 ## Checking it
 
 Unit tests cover the codecs, MIME, HTML, threading, the cache and the account files.
-`crates/rivet-mailbox/tests/live.rs` sends, reads, replies to, flags, archives and deletes mail
-on a real server when `RIVET_MAIL_LIVE=HOST:IMAP_PORT:SMTP_PORT` names one over plain
+`crates/rivet-mailbox/tests/live.rs` sends, reads, replies to, flags, archives and deletes mail,
+and makes a Reply All the way a person does (the draft kept, sent, shown in Sent at once and then
+replaced by the server's copy, threaded on both ends, and the Outbox used when the server can't
+be reached), on a real server when `RIVET_MAIL_LIVE=HOST:IMAP_PORT:SMTP_PORT` names one over plain
 connections. GreenMail in a container is one that takes any user and password:
 
 ```sh
@@ -196,13 +235,15 @@ sign-in). Screenshots of the window use sample mail (`apps/rivet-mail/README.md`
 
 Now: Google, Microsoft and password accounts with servers found from the address; folders;
 conversations; reading HTML and plain text with pictures held back and trackers dropped; writing,
-replying, replying to all and forwarding, with attachments; archive, delete, star, read and
+replying, replying to all and forwarding, with attachments, written under the conversation or
+in a window; drafts kept as you write; Undo Send; archive, delete, star, read and
 unread, offline included; search of the kept mail; notifications; IDLE; `mailto:` links; Rivet
 Shell's Mail plugin.
 
 Later, roughly in order:
 
-1. Drafts saved as you write, to the server's Drafts.
+1. Drafts kept in the server's Drafts folder too, so another computer sees them (they're kept on
+   this computer now).
 2. Moving to any folder by dragging, and folder management.
 3. Address completion from the addresses in the kept mail.
 4. A unified inbox.
