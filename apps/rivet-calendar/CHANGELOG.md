@@ -54,7 +54,7 @@
   account's; calendars shared with you to look at stay read-only. You can sign in with a client
   ID you registered yourself instead of Rivet's.
 - An event that's in more than one calendar (a meeting in several colleagues' calendars) shows
-  once, marked in each calendar's colour; point at it to see which calendars it's in. The
+  once, marked in each calendar's color; point at it to see which calendars it's in. The
   panel's calendar lists it once too.
 - Large calendars (tens of thousands of events) open without freezing the window: they're read
   in the background, and the views stay quick while a sync is bringing events down.

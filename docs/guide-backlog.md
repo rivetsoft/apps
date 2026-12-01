@@ -309,8 +309,8 @@ written by `discord()` in `apps/rivet-shell/src/themed.rs`.
   folder exists, under its own name.
 - Turned on, Rivet writes a theme named Rivet into that mod's themes folder and writes it again
   when the theme changes. The person turns it on once, in Discord's settings under Themes. The
-  mods watch that folder, so a new wallpaper recolours a running Discord.
-- It only sets colours: the chat is the window's colour, the lists beside it and what floats
+  mods watch that folder, so a new wallpaper recolors a running Discord.
+- It only sets colors: the chat is the window's color, the lists beside it and what floats
   over it step away from it, links, buttons and mentions take the accent, and online, idle and
   busy take the theme's green, yellow and red. Discord's layout is untouched, and the file
   loads nothing from the internet.
@@ -509,7 +509,7 @@ Location: `apps/rivet-files/src/app/views.rs`, the right-click menu, "Open in Ri
 
 `ui.rs` (`calendar`), `plugins.rs` (`DayEvent`), PLUGINS.md (Calendar events).
 
-- With a plugin that gives events turned on (Rivet Calendar's is Calendar, in Settings, Plugins), the panel's calendar puts a dot under each day that has events, one for each calendar's colour, up to three.
+- With a plugin that gives events turned on (Rivet Calendar's is Calendar, in Settings, Plugins), the panel's calendar puts a dot under each day that has events, one for each calendar's color, up to three.
 - Under the month, the chosen day's events are listed: today's when it opens. Click another day to list its; the month's name goes back to this month.
 - Each shows its time (or All day) and title, five at most and then how many more. Clicking one closes the calendar and opens the event in its app.
 - With no such plugin, the calendar is the month alone, as before.
@@ -520,7 +520,7 @@ Location: `apps/rivet-files/src/app/views.rs`, the right-click menu, "Open in Ri
 
 `rivet-cal/src/store.rs`.
 
-- Each calendar is a folder in `~/.local/share/rivet-calendar`: one `.ics` file per event, and the calendar's name and colour in the files `displayname` and `color`. A folder with a file called `.read-only` in it can't be changed from Rivet.
+- Each calendar is a folder in `~/.local/share/rivet-calendar`: one `.ics` file per event, and the calendar's name and color in the files `displayname` and `color`. A folder with a file called `.read-only` in it can't be changed from Rivet.
 - That's the layout vdirsyncer and khal use. Point vdirsyncer's local storage at a calendar's folder to keep it in step with a CalDAV server (Nextcloud, Fastmail, iCloud); khal reads and writes the same folders in a terminal.
 - Changes made to the folders by another program show within a few seconds, in the window and on the panel.
 
@@ -563,7 +563,7 @@ Location: `apps/rivet-files/src/app/views.rs`, the right-click menu, "Open in Ri
 
 `rivet-cal/src/store.rs` (`roll_up`), `app.rs` (`also_stripes`, `in_calendars`).
 
-- When the same event is in several calendars at the same time (an invitation in your calendar and colleagues' shared ones, which keep the same event ID), it shows once. Its other calendars' colours show as extra dots (month view), stripes down its right edge (day and week, whole-day events) or a split bar (agenda). Pointing at it names the calendars.
+- When the same event is in several calendars at the same time (an invitation in your calendar and colleagues' shared ones, which keep the same event ID), it shows once. Its other calendars' colors show as extra dots (month view), stripes down its right edge (day and week, whole-day events) or a split bar (agenda). Pointing at it names the calendars.
 - Opening it opens the copy in a calendar you can change, if one of them can be changed; otherwise the first in the sidebar.
 - The same event at a different time in one calendar (someone moved their copy) shows separately.
 - Hiding a calendar hides only its copy: the event still shows from the others.

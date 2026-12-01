@@ -4,8 +4,9 @@
 #
 #   utilities/rivet-dev shell-screenshots WALLPAPER
 #
-# The README's wallpaper is Rivet at dusk: `python3 docs/mascot/wallpaper.py` writes it to
-# docs/mascot/wallpaper/rivet-dusk.png (the PNG isn't kept in the repository; its SVG is).
+# The README's wallpaper is the dusk without Rivet, who stays out of pictures of the desktop:
+# `python3 docs/mascot/wallpaper.py --bare` writes it to docs/mascot/wallpaper/dusk.png (the PNG
+# isn't kept in the repository; its SVG is).
 # Nothing of yours is read or changed: the colors are made in a throwaway folder.
 set -e
 WALL=$(realpath "${1:?usage: rivet-dev shell-screenshots WALLPAPER}")

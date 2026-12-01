@@ -247,7 +247,7 @@
 
 - Settings → Panels → Groups shows one group at a time: the groups are tabs in their own
   colors, and the chosen one's settings sit under them, with colors as swatches.
-- The shell uses the theme's secondary and tertiary colours, as much as Appearance's "Colour
+- The shell uses the theme's secondary and tertiary colors, as much as Appearance's "Color
   use" says: Accent Only; Some (switches and quick settings that are on, notifications, the
   system widget's bars), the default; or A Lot (also sliders, the thing in use in a list,
   running apps' dots, what's playing).
@@ -288,18 +288,18 @@
 - A panel's Look sets how far a floating bar sits from the screen's edge, and how much room is
   kept between the bar and windows (0 to 64 points each; 6 and 6 as before by default).
 - Workspaces can show as squares: rounded squares all one size, the active one in the accent
-  colour (the Workspaces item's options).
+  color (the Workspaces item's options).
 - A panel's groups can fuse: two groups with backgrounds side by side join into one shape, each
-  keeping its own colour (Settings, Panels, Groups: "Groups that touch fuse into one shape").
-- A panel group's background and text can be Surface, the theme's own surface colour, beside
+  keeping its own color (Settings, Panels, Groups: "Groups that touch fuse into one shape").
+- A panel group's background and text can be Surface, the theme's own surface color, beside
   Primary, Secondary and Tertiary.
-- A panel group's background can be a gradient: it fades along the panel from its colour to a
+- A panel group's background can be a gradient: it fades along the panel from its color to a
   darker shade made from it (Settings, Panels, Groups: "Fade to a darker shade").
 - A Spacer panel item: empty room between items, 2 to 600 points, set on its row in Settings,
   Panels (drag the number, or click it to type). A panel takes as many as wanted.
 - Plugins and hooks. A plugin is a folder with a `plugin.conf` and a program in any language:
   the shell runs it (every so often, or kept running), shows what it prints as a panel item
-  (`plugin:NAME`: text, an icon, a tooltip, a state's colour, a menu), and tells it of clicks
+  (`plugin:NAME`: text, an icon, a tooltip, a state's color, a menu), and tells it of clicks
   and of the shell's events (lock, unlock, idle, wallpaper, colors, style, notification, Do Not
   Disturb, workspace, media). Official ones come with the shell, third-party ones go in
   `~/.local/share/rivet-shell/plugins`; each is turned on in Settings, Plugins. Hooks run your
@@ -317,11 +317,11 @@
   It opens in the middle of the screen or from a panel: the one it was opened on, or with
   a key the screen's first.
 - Settings' sidebar: the pages sit in groups (Look, Desktop, System) with their own symbols,
-  drawn in the accent colour, and in the text's colour on the chosen page. Each page has a line
+  drawn in the accent color, and in the text's color on the chosen page. Each page has a line
   under its title saying what it's for, and "Shell running" is a small pill.
 - Panel items can be grouped (Settings, Panels: point at an item and click its ring). A
   group's items that sit side by side share a background, and take the group's background
-  and text colours: soft, the theme's primary, secondary or tertiary, or your own. A group
+  and text colors: soft, the theme's primary, secondary or tertiary, or your own. A group
   can show only its first few items and fold the rest behind an arrow on the panel.
 - Panels go on the left and right edges too. Down a side panel the items stack: a symbol sits
   over its number, the clock breaks into lines, the window's title runs downward, and popups
@@ -367,7 +367,7 @@
 - The compositor is detected (niri, Hyprland, mango, Sway), and mango is supported like the
   others: its tags as workspaces, open apps, the window title, log out. Appearance has a Window
   Look card: gaps, border, rounded corners, unfocused opacity, shadows, and borders in the
-  accent colour, written to an overrides file in the compositor's own format
+  accent color, written to an overrides file in the compositor's own format
   (`rivet-shell.kdl`, `.conf` or `.lua`) that its config includes; one button adds the include
   line, keeping a copy of the config first.
 - An AI Usage panel item: the most used limit of your AI plans in the panel, and a popup with
