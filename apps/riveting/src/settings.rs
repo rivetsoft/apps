@@ -1,7 +1,9 @@
 //! Riveting's settings, in `~/.config/riveting/settings` as plain `key=value` lines.
 //! Lines this build doesn't know are kept as they are and written back, so a newer file loses
 //! nothing here. A Rivet's soul, model and title live here too. No token is ever written here.
-//! Checks (screenshot runs) never save.
+//! The room and the board are Riveting's data, in `~/.local/share/riveting/room` and `tasks`,
+//! in the same kind of lines. Builds before those files kept them in the settings, which still
+//! load. Checks (screenshot runs) never save.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,12 +43,26 @@ pub fn path() -> PathBuf {
     rivet_xdg::places::config_home().join("riveting/settings")
 }
 
+/// The folder the room and the board are kept in.
+pub fn data_dir() -> PathBuf {
+    rivet_xdg::places::data_home().join("riveting")
+}
+
 impl Settings {
     pub fn load() -> Settings {
-        match std::fs::read_to_string(path()) {
-            Ok(text) => Settings::parse(&text),
-            Err(_) => Settings::default(),
+        Settings::read(&path(), &data_dir())
+    }
+
+    /// The settings file, then the room and the board from the data folder when they are there.
+    pub fn read(path: &Path, data: &Path) -> Settings {
+        let mut s = std::fs::read_to_string(path).map(|t| Settings::parse(&t)).unwrap_or_default();
+        if let Ok(text) = std::fs::read_to_string(data.join("room")) {
+            s.desk.room = parse_room(&text);
         }
+        if let Ok(text) = std::fs::read_to_string(data.join("tasks")) {
+            s.desk.tasks = text.lines().filter_map(|l| l.strip_prefix("task=")).filter_map(parse_task).collect();
+        }
+        s
     }
 
     pub fn parse(text: &str) -> Settings {
@@ -123,23 +139,10 @@ impl Settings {
             Mode::Dark => "dark",
         };
         let [r, g, b] = self.accent;
-        let mut out = format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nstream_replies={}\ndefault_model={}\nroom={}\n",
-            self.follow_desktop_colors,
-            rivet_look::style::override_name(self.style),
-            self.text_size,
-            self.stream_replies,
-            field(&self.default_model),
-            field(&self.desk.room.name),
-        );
+        let mut out =
+            format!("theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nstream_replies={}\ndefault_model={}\n", self.follow_desktop_colors, rivet_look::style::override_name(self.style), self.text_size, self.stream_replies, field(&self.default_model),);
         for rivet in &self.desk.rivets {
             out.push_str(&format!("rivet={}\n", rivet_record(rivet)));
-        }
-        for line in self.desk.room.lines.iter().filter(|l| l.state == LineState::Said) {
-            out.push_str(&format!("line={}\n", join(&[&line.speaker, &line.text, &line.reasoning, &line.secs.to_string()])));
-        }
-        for task in &self.desk.tasks {
-            out.push_str(&format!("task={}\n", join(&[&task.title, &task.rivet, task.state.name()])));
         }
         for line in &self.other {
             out.push_str(line);
@@ -148,20 +151,53 @@ impl Settings {
         out
     }
 
+    /// The room's file: its name, then each line said, and the room's own notes.
+    pub fn room_text(&self) -> String {
+        let mut out = format!("name={}\n", field(&self.desk.room.name));
+        for line in self.desk.room.lines.iter().filter(|l| matches!(l.state, LineState::Said | LineState::Note)) {
+            out.push_str(&format!("line={}\n", join(&[&line.speaker, &line.text, &line.reasoning, &line.secs.to_string()])));
+        }
+        out
+    }
+
+    /// The board's file: one card a line.
+    pub fn tasks_text(&self) -> String {
+        self.desk.tasks.iter().map(|t| format!("task={}\n", join(&[&t.title, &t.rivet, t.state.name()]))).collect()
+    }
+
     pub fn save(&self) -> Result<(), String> {
         if NO_SAVE.load(Ordering::Relaxed) {
             return Ok(());
         }
-        self.write(&path())
+        self.write(&path(), &data_dir())
     }
 
-    pub fn write(&self, path: &Path) -> Result<(), String> {
-        let problem = |_| "Couldn't save the changes. Check that your settings folder can be written to.".to_string();
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(problem)?;
-        }
-        std::fs::write(path, self.text()).map_err(problem)
+    pub fn write(&self, path: &Path, data: &Path) -> Result<(), String> {
+        put(path, &self.text()).map_err(|_| "Couldn't save the changes. Check that your settings folder can be written to.".to_string())?;
+        put(&data.join("room"), &self.room_text()).and_then(|_| put(&data.join("tasks"), &self.tasks_text())).map_err(|_| "Couldn't save the room. Check that your Riveting data folder can be written to.".to_string())
     }
+}
+
+/// Writes a whole file through a temporary one beside it, so a crash leaves the old file.
+fn put(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("new");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)
+}
+
+fn parse_room(text: &str) -> crate::desk::Room {
+    let mut room = crate::desk::Room { name: String::new(), lines: Vec::new() };
+    for line in text.lines() {
+        if let Some(v) = line.strip_prefix("name=") {
+            room.name = v.trim().to_string();
+        } else if let Some(l) = line.strip_prefix("line=").and_then(parse_line) {
+            room.lines.push(l);
+        }
+    }
+    room
 }
 
 fn field(s: &str) -> String {
@@ -176,6 +212,9 @@ fn join(parts: &[&str]) -> String {
 fn parse_line(v: &str) -> Option<Line> {
     let mut p = v.split(SEP);
     let mut line = Line::said(p.next()?, p.next()?);
+    if line.speaker.is_empty() {
+        line.state = LineState::Note;
+    }
     line.reasoning = p.next().unwrap_or_default().to_string();
     line.secs = p.next().and_then(|s| s.parse().ok()).unwrap_or(0);
     Some(line)
@@ -231,10 +270,19 @@ mod tests {
         let id = s.desk.add(NewRivet { name: "Ada Lane".into(), title: "Invites".into(), soul: "Keep it short.".into(), model: "left unused".into() }).unwrap();
         s.desk.archive(&id);
         s.desk.edit(&id, crate::desk::Edit { name: "Ada Lane".into(), title: "Invites".into(), soul: "Keep it short.".into(), model: "left unused".into(), replies: Replies::Stream }).unwrap();
-        let back = Settings::parse(&s.text());
-        assert_eq!(back, s);
+        s.desk.tasks.push(Task { title: "Write the invite".into(), rivet: "Ada Lane".into(), state: TaskState::NeedsYou });
+        s.desk.room.lines.push(Line { state: LineState::Note, ..Line::said("", "Paused: the Rivets went back and forth 6 times. Write to the room to carry on.") });
+        let dir = std::env::temp_dir().join(format!("riveting-settings-{}", std::process::id()));
+        let (file, data) = (dir.join("config/settings"), dir.join("data"));
+        s.write(&file, &data).unwrap();
+        let back = Settings::read(&file, &data);
+        assert_eq!(back, s, "a restart keeps the room and the board");
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("line="), "the room is in the data folder, not the settings");
         s.desk.room.lines.push(Line { state: LineState::Working, ..Line::said("Ada Lane", "Half a rep") });
-        assert_eq!(Settings::parse(&s.text()).desk.room.lines.len(), 1, "a reply still being written isn't saved");
+        s.desk.room.lines.push(Line { state: LineState::Failed, ..Line::said("", "No Rivet named Davis here.") });
+        s.write(&file, &data).unwrap();
+        assert_eq!(Settings::read(&file, &data).desk.room.lines.len(), 2, "a reply still being written, and a failure, aren't saved");
+        let _ = std::fs::remove_dir_all(&dir);
         let ada = &back.desk.rivets[0];
         assert_eq!((ada.title.as_str(), ada.soul.as_str(), ada.model.as_str()), ("Invites", "Keep it short.", "left unused"));
         assert!(ada.archived && !ada.lead);
@@ -261,5 +309,11 @@ mod tests {
         assert!(s.stream_replies);
         assert_eq!(Settings::parse("line=Ada\u{1f}Hi\n").desk.room.lines[0], Line::said("Ada", "Hi"));
         assert!(s.other.is_empty());
+        let dir = std::env::temp_dir().join(format!("riveting-old-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings"), format!("room=Sam's birthday\n{old}line=Ada\u{1f}Hi\n")).unwrap();
+        let moved = Settings::read(&dir.join("settings"), &dir.join("no-data-yet"));
+        assert_eq!((moved.desk.room.name.as_str(), moved.desk.room.lines.len(), moved.desk.tasks.len()), ("Sam's birthday", 1, 1), "a room kept in the settings still loads");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
