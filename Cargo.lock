@@ -3643,6 +3643,7 @@ dependencies = [
  "rivet-lockscreen",
  "rivet-look",
  "rivet-media",
+ "rivet-usage",
  "rivet-xdg",
  "serde_json",
  "smithay-client-toolkit 0.20.0",
@@ -3685,6 +3686,15 @@ dependencies = [
  "rivet-look",
  "rivet-term",
  "rivet-xdg",
+]
+
+[[package]]
+name = "rivet-usage"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rivet-xdg",
+ "serde_json",
 ]
 
 [[package]]
