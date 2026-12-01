@@ -534,6 +534,39 @@ fn inline(text: &str) -> Vec<Span> {
     out
 }
 
+/// A message as plain text, for Copy: the marks taken off, links as their text and address.
+pub fn plain_text(text: &str) -> String {
+    let mut out = Vec::new();
+    let mut fenced = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced {
+            out.push(line.to_string());
+            continue;
+        }
+        let mut l = line.trim_start_matches('#').trim_start_matches('>').to_string();
+        if l.len() != line.len() {
+            l = l.trim_start().to_string();
+        }
+        for mark in ["**", "__", "~~", "`"] {
+            l = l.replace(mark, "");
+        }
+        while let Some(a) = l.find('[')
+            && let Some(b) = l[a..].find("](").map(|b| a + b)
+            && let Some(c) = l[b..].find(')').map(|c| b + c)
+        {
+            let shown = l[a + 1..b].to_string();
+            let url = l[b + 2..c].to_string();
+            l.replace_range(a..=c, &if shown == url { url.clone() } else { format!("{shown} ({url})") });
+        }
+        out.push(l);
+    }
+    out.join("\n")
+}
+
 /// The words of spans, without their looks.
 fn plain(spans: &[Span]) -> String {
     spans

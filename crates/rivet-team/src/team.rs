@@ -161,21 +161,33 @@ impl Team {
     /// chat it is, or for each Rivet in the room it names, or the room's lead. Starts a new
     /// count of hand-offs for that conversation.
     pub fn send(&mut self, desk: &mut Desk, conv: &Conv, text: &str, pick: Pick) -> Result<(), String> {
+        self.send_with(desk, conv, Line::said(PERSON, text), pick)
+    }
+
+    /// Sends a line of the person's that may reply to another or carry files. In a room, a reply
+    /// to a Rivet's line that names no one goes to that Rivet.
+    pub fn send_with(&mut self, desk: &mut Desk, conv: &Conv, line: Line, pick: Pick) -> Result<(), String> {
+        let text = line.text.clone();
+        let text = text.as_str();
+        let replied = line.reply.and_then(|r| desk.lines(conv).get(r)).and_then(|q| desk.by_name(&q.speaker)).map(|r| r.id.clone());
         let asks: Vec<String> = match conv {
             Conv::Chat(id) => {
                 let Some(r) = desk.rivet(id) else { return Err("That Rivet is gone.".into()) };
                 if r.archived {
                     return Err(format!("{} is archived. Restore {} to write to it.", r.name, r.name));
                 }
-                desk.push(conv, Line::said(PERSON, text).now());
+                desk.push(conv, line.now());
                 vec![id.clone()]
             }
             Conv::Room(room) => {
-                let to = desk.addressed(room, text);
+                let mut to = desk.addressed(room, text);
+                if let Some(r) = replied.filter(|r| !text.contains('@') && desk.members(room).iter().any(|m| &m.id == r)) {
+                    to.ids = vec![r];
+                }
                 if to.ids.is_empty() && to.unknown.is_empty() {
                     return Err("No Rivet in this room can answer. Add one in Room Settings.".into());
                 }
-                desk.push(conv, Line::said(PERSON, text).now());
+                desk.push(conv, line.now());
                 if let Some(sentence) = to.unknown_sentence() {
                     // A line from no one: the room saying so. Not saved, and no Rivet is sent it.
                     desk.push(conv, Line { state: LineState::Failed, ..Line::said("", sentence).now() });
@@ -345,7 +357,14 @@ impl Team {
         let mut notes = Vec::new();
         let room = room_of(desk, &turn.ask.conv).map(|(a, b)| (a.to_string(), b.to_string()));
         for block in split.memory.iter().skip(turn.remembered) {
-            let lost = memory.apply(id, speaker, room.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), block);
+            let (added, lost) = memory.apply(id, speaker, room.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), block);
+            for (whose, text) in added {
+                let where_ = if matches!(whose, crate::memory::Whose::Room(_)) { " for the room" } else { "" };
+                let note = Line { noted: Some(crate::desk::Noted { whose: whose.key(), text: text.clone(), undone: false }), ..Line::note(format!("{speaker} noted{where_}: {text}")).now() };
+                if let Some(i) = desk.push(&origin, note) {
+                    notes.push((origin.clone(), i));
+                }
+            }
             for scope in [Scope::Me, Scope::Room] {
                 if lost.iter().any(|(s, _)| *s == scope) {
                     let whose = if scope == Scope::Me { format!("{speaker}'s memory") } else { "The room's memory".into() };
@@ -665,6 +684,24 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_in_a_room_goes_to_the_rivet_replied_to_and_a_reaction_starts_no_one() {
+        let mut room = Room::new(&[("Ada", "Here's a draft."), ("Milo", "Page is up.")], "talk");
+        let conv = room_conv();
+        let milo = room.desk.lines(&conv).iter().rposition(|l| l.speaker == "Milo").unwrap();
+        room.desk.lines_mut(&conv).unwrap()[milo].reactions.push("👍".into());
+        room.settle();
+        assert!(room.fakes.values().all(|f| f.log().is_empty()), "a reaction is not a message");
+        let fakes = &room.fakes;
+        let line = Line { reply: Some(milo), ..Line::said(PERSON, "Can it take a plus-one?") };
+        room.team.send_with(&mut room.desk, &conv, line, &|r: &Rivet| job(fakes, r)).unwrap();
+        room.settle();
+        assert!(room.fakes["ada"].log().is_empty() && room.fakes["nova"].log().is_empty(), "only the Rivet replied to answers, not the lead");
+        let prompt = room.fakes["milo"].log();
+        assert!(prompt.contains("Jordan (replying to Milo: ") && prompt.contains("RSVP page is up. Five of eight are coming.") && prompt.contains("Can it take a plus-one?"), "the quote goes with it: {prompt}");
+        assert!(prompt.contains("Jordan reacted to what you said") && prompt.contains("it isn't a message to answer"), "the reaction is light feedback in the next turn: {prompt}");
+    }
+
+    #[test]
     fn a_message_in_a_chat_goes_to_that_rivet_alone() {
         let mut room = Room::new(&[("Kai", "On my way. @Ada, you too?")], "talk");
         room.send_to(&chat("kai"), "Pick up the cake.");
@@ -823,7 +860,9 @@ mod tests {
         let from = room.lines(&room_conv()).len();
         room.send("@Nova remember Sam is vegetarian");
         room.settle();
-        assert_eq!(room.after(&room_conv(), from + 1), [("Nova".into(), "Noted.".into())], "the room hides the block");
+        assert_eq!(room.after(&room_conv(), from + 1), [("Nova".into(), "Noted.".into()), ("".into(), "Nova noted: Sam is vegetarian.".into()), ("".into(), "Nova noted for the room: Dinner is at Lilia at 7.".into())], "the room hides the block, and says what was kept");
+        let noted = room.lines(&room_conv()).iter().filter_map(|l| l.noted.clone()).collect::<Vec<_>>();
+        assert_eq!(noted[0], crate::desk::Noted { whose: "rivet:nova".into(), text: "Sam is vegetarian.".into(), undone: false }, "a noted line can be undone");
         let mem = room.team.memory.clone();
         let own = std::fs::read_to_string(mem.path(&Whose::Rivet("nova".into()))).unwrap();
         assert_eq!(own, "# Nova's memory\n\n## Remembered\n\n- Sam is vegetarian.\n", "a plain Markdown file");
@@ -867,7 +906,7 @@ mod tests {
         room.settle();
         assert_eq!(mem.read(&own), full, "the file doesn't grow past the cap");
         assert!(std::fs::metadata(mem.path(&own)).unwrap().len() as usize <= crate::memory::FILE_MAX);
-        let note = room.lines(&room_conv()).iter().find(|l| l.state == LineState::Note).map(|l| l.text.clone()).unwrap_or_default();
+        let note = room.lines(&room_conv()).iter().find(|l| l.state == LineState::Note && l.noted.is_none()).map(|l| l.text.clone()).unwrap_or_default();
         assert_eq!(note, "Nova's memory is full, so a new line from Nova wasn't kept. Nova is asked to trim it on its next turn.");
         assert!(mem.read(&Whose::Room("sams-birthday".into())).items.len() == 1, "the room's memory had space");
         room.send("@Nova again");
