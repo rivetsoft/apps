@@ -13,10 +13,12 @@ use std::time::SystemTime;
 use eframe::egui::{self, Align2, Color32, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
+use rivet_look::icons::IconTheme;
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::palette::mix;
 use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score};
 use rivet_look::theme::{Mode, r_button, r_md, r_sm, retro_ink, retro_line};
+use rivet_look::toolbar;
 use rivet_look::windows::{self, WinState};
 use rivet_xdg::portal::{Ask, Filter};
 
@@ -106,6 +108,8 @@ pub struct BookmarksApp {
     /// An import reading on its thread.
     importing: Option<Receiver<Result<Book, String>>>,
     pub(crate) ps: crate::prefs::State,
+    /// Rivet's own toolbar icons, the same in every icon theme.
+    icons: IconTheme,
 }
 
 impl BookmarksApp {
@@ -148,6 +152,7 @@ impl BookmarksApp {
             removal: None,
             importing: None,
             ps: if live { Default::default() } else { crate::prefs::State::sample() },
+            icons: IconTheme::new("hicolor"),
         };
         if !live {
             app.scene();
@@ -415,41 +420,51 @@ impl BookmarksApp {
         self.sel = Some(shown[j]);
     }
 
+    /// The toolbar: the search box the apps share, Add Link and Add Group as icon buttons, and
+    /// the menu at the right.
     fn toolbar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let search = ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search bookmarks").desired_width(300.0)).accessible_name("Search bookmarks");
-            if self.focus_filter {
-                self.focus_filter = false;
-                search.request_focus();
-            }
-            if ui.button("Add Link").on_hover_text("Ctrl+N").clicked() {
-                self.new_link(self.sel.map(|s| s.0).unwrap_or(0));
-            }
-            if ui.button("Add Group").clicked() {
-                self.group_editor = Some(GroupEditor { at: None, name: String::new(), icon: String::new(), focus: true });
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("☰", |ui| {
-                    if ui.button("Import Bookmarks File…").clicked() {
-                        self.chooser.ask(Pick::Import, Ask::open("Import Bookmarks").filter(Filter::new("Bookmarks").exts(&["html", "htm"])));
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button("Export for a Browser…").clicked() {
-                        self.chooser.ask(Pick::ExportHtml, Ask::save("Export Bookmarks", "bookmarks.html"));
-                        ui.close();
-                    }
-                    ui.separator();
-                    self.menu_extra(ui);
-                    if ui.button("Preferences").clicked() {
-                        self.prefs_open = true;
-                        ui.close();
-                    }
-                })
-                .response
-                .on_hover_text("More");
+        let ctx = ui.ctx().clone();
+        let px = (32.0 * ctx.pixels_per_point()).round() as u32;
+        let (find, add_link, add_group) = (self.icons.symbolic(&ctx, "edit-find-symbolic", px), self.icons.symbolic(&ctx, "rivet-link-add-symbolic", px), self.icons.symbolic(&ctx, "folder-new-symbolic", px));
+        ui.scope_builder(rivet_look::a11y::area(Role::Toolbar, "Toolbar"), |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = toolbar::SPACING;
+                // Room for the two buttons, the gap before them and the menu, so the search box
+                // gives way on a narrow window.
+                let others = 3.0 * (toolbar::BUTTON.x + toolbar::SPACING) + toolbar::GROUP_GAP + 16.0;
+                let width = (ui.available_width() - others).clamp(120.0, 420.0);
+                rivet_look::search::SearchBox::new(&mut self.filter, "bookmarks-search", "Search bookmarks").width(width).icon(find.as_ref()).focus(std::mem::take(&mut self.focus_filter)).show(ui);
+                ui.add_space(toolbar::GROUP_GAP);
+                if toolbar::icon_button(ui, add_link.as_ref(), "Add Link", "Add Link (Ctrl+N)", true, false, true, toolbar::BUTTON).clicked() {
+                    self.new_link(self.sel.map(|s| s.0).unwrap_or(0));
+                }
+                if toolbar::icon_button(ui, add_group.as_ref(), "Add Group", "Add Group", true, false, true, toolbar::BUTTON).clicked() {
+                    self.group_editor = Some(GroupEditor { at: None, name: String::new(), icon: String::new(), focus: true });
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.menu(ui);
+                });
             });
+        });
+    }
+
+    fn menu(&mut self, ui: &mut egui::Ui) {
+        toolbar::menu_button(ui, "Menu", |ui| {
+            if ui.button("Import Bookmarks File…").clicked() {
+                self.chooser.ask(Pick::Import, Ask::open("Import Bookmarks").filter(Filter::new("Bookmarks").exts(&["html", "htm"])));
+                ui.close();
+            }
+            ui.separator();
+            if ui.button("Export for a Browser…").clicked() {
+                self.chooser.ask(Pick::ExportHtml, Ask::save("Export Bookmarks", "bookmarks.html"));
+                ui.close();
+            }
+            ui.separator();
+            self.menu_extra(ui);
+            if ui.button("Preferences").clicked() {
+                self.prefs_open = true;
+                ui.close();
+            }
         });
     }
 
@@ -1064,7 +1079,7 @@ impl eframe::App for BookmarksApp {
         }
         self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
-        egui::Panel::top("bookmarks-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 16, right: 16, top: 12, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
+        egui::Panel::top("bookmarks-toolbar").show_separator_line(false).frame(toolbar::frame(v.panel_fill)).show(ui, |ui| self.toolbar(ui));
         self.status(ui);
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 16, right: 12, top: 4, bottom: 8 })).show(ui, |ui| self.page(ui, &ctx));
         self.editor_window(&ctx);
