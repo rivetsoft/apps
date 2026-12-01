@@ -17,5 +17,7 @@ rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
 rivet-engine = { path = "../../crates/rivet-engine" }
+# Riveting's core, shared with Rivet Cloud: Rivets, conversations, the board, memory and engines.
+rivet-team = { path = "../../crates/rivet-team" }
 chrono = "0.4.45"
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
