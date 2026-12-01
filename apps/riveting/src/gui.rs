@@ -3,10 +3,9 @@
 //! Add a Rivet, Archive and Preferences. The room has a composer: a message goes to the Rivets
 //! it names, or the lead, and each answers through its engine on a thread of its own.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, RichText, Sense, Stroke, TextureHandle, Vec2};
 use rivet_look::a11y::{Access, Role};
@@ -17,13 +16,14 @@ use rivet_look::palette::mix;
 use rivet_look::theme::{self, Mode, paint_tex, r_button, r_md};
 use rivet_look::{ink, toolbar, windows};
 
-use rivet_engine::{Protocol, ReplyMode, Token, TokenAsk};
+use rivet_engine::{Protocol, Token, TokenAsk};
 
 use crate::desk::{Desk, Line, LineState, NewRivet, PERSON, Rivet, Task, TaskState};
 use crate::face::Faces;
 use crate::prefs::{Page, Prefs};
 use crate::settings::{self, Settings};
-use crate::talk::{self, Job, Msg, Talk, Update};
+use crate::talk::{self, Job};
+use crate::team::{self, Notice, Team};
 
 pub const ICON_SVG: &str = include_str!("../data/riveting.svg");
 
@@ -86,27 +86,26 @@ pub struct App {
     shot: Option<rivet_kit::Shot>,
     pub(crate) checking: bool,
     composer: String,
-    /// Each Rivet's engine thread, started with its first message. Never in screenshot runs.
-    talks: HashMap<String, Talk>,
-    inbox: Option<(Sender<Msg>, Receiver<Msg>)>,
-    /// Rivets answering now: the line their answer goes into, and when they started.
-    working: HashMap<String, (usize, Instant)>,
+    /// The room at work: each Rivet's engine thread, started with its first message, and the
+    /// hand-offs between them. Screenshot runs start none.
+    team: Team,
     form: Option<Form>,
     /// Lines whose reasoning is open.
     open_reasoning: HashSet<usize>,
 }
 
 impl App {
-    pub fn new(_cc: &eframe::CreationContext, screenshot: Option<PathBuf>) -> App {
+    pub fn new(cc: &eframe::CreationContext, screenshot: Option<PathBuf>) -> App {
         let checking = screenshot.is_some();
         if checking {
             settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         let hook = |name: &str| std::env::var(name).ok().filter(|_| checking);
         let mut settings = if checking { Settings::default() } else { Settings::load() };
-        // Test hook: RIVET_RIVETING_VIEW=room|tasks|empty|add|archive|prefs|streaming|token|install
+        // Test hook: RIVET_RIVETING_VIEW=room|tasks|empty|add|archive|prefs|streaming|token|install|handoff|paused
         // picks the scene. streaming, token and install draw a Rivet answering from sample
-        // pieces: no engine starts.
+        // pieces, handoff the lead's split with two Rivets answering, and paused the room after
+        // too many hand-offs: no engine starts.
         let scene = hook("RIVET_RIVETING_VIEW").unwrap_or_else(|| "room".into());
         if checking {
             // Test hook: RIVET_RIVETING_THEME=light|dark (dark by default), with the app's own
@@ -132,14 +131,15 @@ impl App {
             shot: screenshot.map(rivet_kit::Shot::new),
             checking,
             composer: String::new(),
-            talks: HashMap::new(),
-            inbox: None,
-            working: HashMap::new(),
+            team: Team::new((!checking).then(|| cc.egui_ctx.clone())),
             form: None,
             open_reasoning: HashSet::new(),
         };
         if checking && matches!(scene.as_str(), "streaming" | "token" | "install") {
             app.sample_answer(&scene);
+        }
+        if checking && matches!(scene.as_str(), "handoff" | "paused") {
+            app.sample_handoff(&scene);
         }
         // Test hook: RIVET_RIVETING_REASONING=open opens every line's reasoning.
         if hook("RIVET_RIVETING_REASONING").as_deref() == Some("open") {
@@ -197,7 +197,7 @@ impl App {
         let text = if scene == "install" { talk::install_sentence(Some(Protocol::Grok)) } else { text.to_string() };
         lines.push(Line { reasoning: reasoning.into(), state, ..Line::said("Nova", text) });
         if state == LineState::Working {
-            self.working.insert("nova".into(), (lines.len() - 1, Instant::now().checked_sub(Duration::from_secs(9)).unwrap_or_else(Instant::now)));
+            self.team.show_answering("nova", lines.len() - 1, 9);
         }
         self.selected = Some("nova".into());
         self.form = match scene {
@@ -207,114 +207,89 @@ impl App {
         };
     }
 
+    /// Screenshot scenes of the room handing work on, from sample lines. Starts nothing.
+    fn sample_handoff(&mut self, scene: &str) {
+        let desk = &mut self.settings.desk;
+        desk.room.lines.truncate(1);
+        desk.room.lines[0].text = "Book dinner for Sam's 30th on Saturday, and send the invite.".into();
+        desk.tasks.clear();
+        let split =
+            Line { reasoning: "Two parts: the table and the invite. Kai books, Ada writes, and the date is the one thing to ask about.".into(), secs: 7, ..Line::said("Nova", "Two parts. @Kai, book a table for 8 at 7 on Saturday. @Ada, write the invite once Kai has a place. I'll keep the plan.") };
+        desk.room.lines.push(split);
+        for (rivet, title, state) in [("Kai", "Book a table for 8", TaskState::Working), ("Ada", "Write the invite", TaskState::ToDo), ("Nova", "Keep the plan", TaskState::Working)] {
+            desk.tasks.push(Task { title: title.into(), rivet: rivet.into(), state });
+        }
+        if scene == "handoff" {
+            desk.room.lines.push(Line { state: LineState::Working, ..Line::said("Kai", "Lilia has a long table at 7. Holding it under Sam's name, and Misi") });
+            self.team.show_answering("kai", desk.room.lines.len() - 1, 12);
+            desk.room.lines.push(Line { state: LineState::Working, ..Line::said("Ada", "") });
+            self.team.show_answering("ada", desk.room.lines.len() - 1, 4);
+            return;
+        }
+        for (who, text) in [
+            ("Kai", "Lilia has a table for 8 at 7. @Ada, it's yours to put in the invite."),
+            ("Ada", "Draft's ready, but Lilia closes at 10. @Kai, can they do 6:30?"),
+            ("Kai", "They can do 6:30. @Ada, over to you."),
+            ("Ada", "Invite says 6:30. @Kai, does Lilia want a deposit?"),
+            ("Kai", "Yes, $50. @Nova, that needs Rivet."),
+            ("Nova", "Holding the deposit for Rivet. @Kai, anything else?"),
+        ] {
+            desk.room.lines.push(Line::said(who, text));
+        }
+        desk.room.lines.push(Line { state: LineState::Note, ..Line::said("", format!("Paused: the Rivets went back and forth {} times. Write to the room to carry on.", team::HOPS)) });
+        desk.tasks = vec![
+            Task { title: "Book a table for 8".into(), rivet: "Kai".into(), state: TaskState::Done },
+            Task { title: "Write the invite".into(), rivet: "Ada".into(), state: TaskState::Done },
+            Task { title: "Pay the $50 deposit".into(), rivet: "Nova".into(), state: TaskState::NeedsYou },
+            Task { title: "Keep the plan".into(), rivet: "Nova".into(), state: TaskState::Working },
+        ];
+    }
+
+    /// How each Rivet's turn runs, from the settings as they are now.
+    fn pick(&self) -> impl Fn(&Rivet) -> Result<Job, String> + 'static {
+        let (model, stream) = (self.settings.default_model.clone(), self.settings.stream_replies);
+        move |r: &Rivet| team::job_for(r, &model, stream, None)
+    }
+
     /// Sends what is in the composer to the Rivets it names, or the lead. Each answers on its
     /// own thread; this only queues the turn.
-    fn send(&mut self, ctx: &egui::Context) {
+    fn send(&mut self) {
         let text = self.composer.trim().to_string();
         if text.is_empty() || self.checking {
             return;
         }
-        let to = self.settings.desk.addressed(&text, self.selected.as_deref());
-        if to.ids.is_empty() && to.unknown.is_empty() {
-            self.note = Some("No Rivet to answer. Name one with @, or make one the lead.".into());
-            return;
-        }
-        self.composer.clear();
-        self.settings.desk.room.lines.push(Line::said(PERSON, text));
-        if let Some(sentence) = to.unknown_sentence() {
-            // A line from no one: the room saying so. Not saved, and no Rivet is sent it.
-            self.settings.desk.room.lines.push(Line { state: LineState::Failed, ..Line::said("", sentence) });
-        }
-        let tx = self.inbox.get_or_insert_with(channel).0.clone();
-        for id in to.ids {
-            let Some(r) = self.settings.desk.rivets.iter().find(|r| r.id == id).cloned() else { continue };
-            if self.working.contains_key(&id) {
-                self.note = Some(format!("{} is still answering. Send again once it's done.", r.name));
-                continue;
+        let pick = self.pick();
+        match self.team.send(&mut self.settings.desk, &text, self.selected.as_deref(), &pick) {
+            Ok(()) => {
+                self.composer.clear();
+                self.save();
             }
-            let model = if r.model.is_empty() { self.settings.default_model.clone() } else { r.model.clone() };
-            let desk = &mut self.settings.desk;
-            let engine = match talk::engine_for(&model) {
-                Ok(engine) => engine,
-                Err(why) => {
-                    desk.room.lines.push(Line { state: LineState::Failed, ..Line::said(&r.name, why) });
-                    continue;
-                }
-            };
-            let mode = if r.replies.streams(self.settings.stream_replies) { ReplyMode::Stream } else { ReplyMode::Wait };
-            let job = Job { text: desk.prompt_for(&id), system: desk.system_for(&id), engine, mode, dir: rivet_xdg::places::data_home().join("riveting/rivets").join(&id), home: rivet_xdg::places::data_home().join("riveting/engines").join(&id) };
-            desk.room.lines.push(Line { state: LineState::Working, ..Line::said(&r.name, "") });
-            self.working.insert(id.clone(), (desk.room.lines.len() - 1, Instant::now()));
-            self.talks.entry(id.clone()).or_insert_with(|| Talk::spawn(id.clone(), tx.clone(), Some(ctx.clone()))).say(job);
+            Err(why) => self.note = Some(why),
         }
-        self.save();
     }
 
     /// What the engine threads said since the last frame.
     fn poll(&mut self) {
-        let Some((_, rx)) = &self.inbox else { return };
-        let msgs: Vec<Msg> = rx.try_iter().collect();
+        let pick = self.pick();
+        let notices = self.team.poll(&mut self.settings.desk, &pick);
         let mut changed = false;
-        for Msg { rivet, update } in msgs {
-            let Some(&(i, started)) = self.working.get(&rivet) else { continue };
-            let Some(line) = self.settings.desk.room.lines.get_mut(i) else { continue };
-            let end = |line: &mut Line, state: LineState, text: Option<String>| {
-                line.state = state;
-                if let Some(t) = text {
-                    line.text = t;
-                }
-                line.secs = started.elapsed().as_secs() as u32;
-            };
-            match update {
-                Update::Text(s) => line.text.push_str(&s),
-                Update::Reasoning(s) => line.reasoning.push_str(&s),
-                Update::Done { text, reasoning } => {
-                    if !reasoning.is_empty() {
-                        line.reasoning = reasoning;
-                    }
-                    let text = if text.is_empty() { line.text.trim().to_string() } else { text.trim().to_string() };
-                    if text.is_empty() {
-                        end(line, LineState::Failed, Some("No answer came back. Send the message again.".into()));
-                    } else {
-                        end(line, LineState::Said, Some(text));
-                    }
-                }
-                Update::NeedsToken(ask) => {
-                    self.form = Some(Form::new(rivet, FormKind::Token(ask)));
-                    continue;
-                }
-                Update::Missing(engine) => {
-                    end(line, LineState::Failed, Some(talk::install_sentence(engine)));
-                    self.form = Some(Form::new(rivet.clone(), FormKind::Install(engine)));
-                }
-                Update::Refused(detail) => {
-                    self.note = Some(format!("{} asked to run {detail}. Rivets can't run commands yet, so it didn't run.", line.speaker));
-                    continue;
-                }
-                Update::Failed(why) => end(line, LineState::Failed, Some(why)),
-                Update::Stopped => {
-                    let partial = line.text.trim().to_string();
-                    if partial.is_empty() {
-                        end(line, LineState::Failed, Some("Stopped.".into()));
-                    } else {
-                        end(line, LineState::Said, Some(partial));
-                    }
-                }
+        for n in notices {
+            match n {
+                Notice::Ended(_) => changed = true,
+                Notice::Token(rivet, ask) => self.form = Some(Form::new(rivet, FormKind::Token(ask))),
+                Notice::Missing(rivet, engine) => self.form = Some(Form::new(rivet, FormKind::Install(engine))),
+                Notice::Refused(name, detail) => self.note = Some(format!("{name} asked to run {detail}. Rivets can't run commands yet, so it didn't run.")),
             }
-            self.working.remove(&rivet);
-            changed = true;
         }
         if changed {
             self.save();
         }
     }
 
+    /// Stop: every Rivet answering ends, and the ones waiting don't start.
     fn stop_all(&mut self) {
-        for id in self.working.keys() {
-            if let Some(t) = self.talks.get(id) {
-                t.stop();
-            }
-        }
+        self.team.stop(&mut self.settings.desk);
+        self.save();
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
@@ -335,7 +310,7 @@ impl eframe::App for App {
         self.look.set_style(self.settings.style);
         self.look.frame(&ctx, &c, !self.checking);
         self.poll();
-        if !self.working.is_empty() && !self.checking {
+        if self.team.busy() && !self.checking {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
         self.keys(&ctx);
@@ -354,15 +329,6 @@ impl eframe::App for App {
         self.form_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
-        }
-    }
-}
-
-impl Drop for App {
-    /// Quitting stops every engine, including one in the middle of an answer.
-    fn drop(&mut self) {
-        for t in self.talks.values() {
-            t.stop();
         }
     }
 }
@@ -564,10 +530,11 @@ impl App {
             ui.set_max_width(760.0);
             for (i, line) in lines.iter().enumerate() {
                 if line.speaker.is_empty() {
-                    ui.add_space(6.0);
+                    let color = if line.state == LineState::Note { ui.visuals().weak_text_color() } else { theme::status(ui.ctx()).danger };
+                    ui.add_space(10.0);
                     ui.horizontal(|ui| {
                         ui.add_space(48.0);
-                        ui.add(egui::Label::new(RichText::new(&line.text).size(13.0).color(theme::status(ui.ctx()).danger)).wrap());
+                        ui.add(egui::Label::new(RichText::new(&line.text).size(13.0).italics().color(color)).wrap());
                     });
                     continue;
                 }
@@ -599,7 +566,7 @@ impl App {
                                 ui.label(RichText::new(what).size(12.0).color(ui.visuals().weak_text_color()));
                             });
                         }
-                        let working = (line.state == LineState::Working).then(|| self.working.values().find(|w| w.0 == i).map(|w| w.1.elapsed().as_secs()).unwrap_or(0));
+                        let working = (line.state == LineState::Working).then(|| self.team.elapsed(i).unwrap_or(0));
                         self.reasoning_line(ui, i, line, working, asking.as_deref() == rivet.as_ref().map(|r| r.id.as_str()));
                         if !line.text.is_empty() {
                             let mut text = RichText::new(&line.text).font(ui_font(14.0));
@@ -657,7 +624,7 @@ impl App {
 
     /// One field: Enter sends, Shift+Enter adds a line. While a Rivet answers, the button is Stop.
     fn composer(&mut self, ui: &mut egui::Ui) {
-        let busy = !self.working.is_empty();
+        let busy = self.team.busy();
         let v = ui.visuals().clone();
         let mut send = false;
         ui.horizontal(|ui| {
@@ -667,7 +634,7 @@ impl App {
             let frame = if theme::retro() { egui::Frame::NONE.fill(fill).stroke(Stroke::new(1.5, theme::retro_line(&v))).corner_radius(r_button()) } else { egui::Frame::NONE.fill(fill).stroke(v.widgets.noninteractive.bg_stroke).corner_radius(r_md()) };
             frame.inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
                 let edit = egui::TextEdit::multiline(&mut self.composer)
-                    .hint_text("Message the room. Name a Rivet with @, or write @everyone.")
+                    .hint_text("Message the room. The lead answers, or name a Rivet with @.")
                     .frame(egui::Frame::NONE)
                     .desired_rows(2)
                     .desired_width(field_w - 20.0)
@@ -695,8 +662,7 @@ impl App {
             });
         });
         if send {
-            let ctx = ui.ctx().clone();
-            self.send(&ctx);
+            self.send();
         }
     }
 
@@ -762,23 +728,16 @@ impl App {
         if !matches!(f.kind, FormKind::Token(_)) || self.checking {
             return;
         }
-        let talk = self.talks.get(&f.rivet);
-        if give && let Some(t) = talk {
-            t.give(Token::new(value));
+        if give {
+            self.team.give(&f.rivet, Token::new(value));
             return;
         }
         // Overwrite the typed bytes before the string is freed.
         let mut bytes = std::mem::take(&mut value).into_bytes();
         bytes.fill(0);
-        if let Some(t) = talk {
-            t.forget();
-        }
-        if let Some((i, _)) = self.working.remove(&f.rivet)
-            && let Some(line) = self.settings.desk.room.lines.get_mut(i)
-        {
-            line.state = LineState::Failed;
-            line.text = format!("No token, so {name} didn't answer.");
-        }
+        let pick = self.pick();
+        self.team.forget(&mut self.settings.desk, &f.rivet, &pick);
+        self.save();
     }
 
     fn board(&mut self, ui: &mut egui::Ui) {
