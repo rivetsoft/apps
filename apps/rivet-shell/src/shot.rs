@@ -410,15 +410,16 @@ impl ShotApp {
             Ok("sound") => Some(Popup { kind: PopupKind::Sound { drag: None }, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("media") => Some(Popup { kind: PopupKind::Media, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("auth") => Some(Popup { kind: PopupKind::Auth { typed: "secret".into(), round: 1 }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("plugin") => Some(Popup { kind: PopupKind::Plugin { id: "disk".into() }, anchor_x: 640.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
+            Ok("plugin") => Some(Popup { kind: PopupKind::Plugin { id: if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") { "bookmarks".into() } else { "disk".into() } }, anchor_x: 640.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("tray") => Some(Popup { kind: PopupKind::TrayMenu { key: ":1.chat/StatusNotifierItem".into(), path: Vec::new() }, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("panel-dock-menu") => Some(Popup { kind: PopupKind::DockMenu { app: "rivet-files".into(), pinned: true }, anchor_x: 330.0, output: String::new(), focus: false, from: Some((Edge::Top, if attached { 40.0 } else { 44.0 })), attach: attached.then_some(0), panel: Some(0), join: None }),
             Ok("downloads") => Some(Popup { kind: PopupKind::Downloads, anchor_x: 200.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("trash") => Some(Popup { kind: PopupKind::TrashMenu { confirm: std::env::var("RIVET_SHELL_CONFIRM").is_ok() }, anchor_x: 240.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             // RIVET_SHELL_POPUP=hud: the HUD; hud-edit: being arranged; widgets-edit: the
-            // desktop's widgets being arranged (RIVET_SHELL_QUERY: typed on the HUD).
-            Ok("hud") => Some(Popup::at(PopupKind::Hud { edit: false, query: std::env::var("RIVET_SHELL_QUERY").unwrap_or_default() }, 0.0, "")),
-            Ok("hud-edit") => Some(Popup::at(PopupKind::Hud { edit: true, query: String::new() }, 0.0, "")),
+            // desktop's widgets being arranged (RIVET_SHELL_QUERY: typed on the HUD;
+            // RIVET_SHELL_HUD_PICK=N: the app chosen with the arrow keys, counting from 0).
+            Ok("hud") => Some(Popup::at(PopupKind::Hud { edit: false, query: std::env::var("RIVET_SHELL_QUERY").unwrap_or_default(), pick: std::env::var("RIVET_SHELL_HUD_PICK").ok().and_then(|n| n.parse().ok()) }, 0.0, "")),
+            Ok("hud-edit") => Some(Popup::at(PopupKind::Hud { edit: true, query: String::new(), pick: None }, 0.0, "")),
             Ok("widgets-edit") => Some(Popup::at(PopupKind::WidgetEdit, 0.0, "")),
             Ok("dock-menu") => Some(Popup { kind: PopupKind::DockMenu { app: "rivet-terminal".into(), pinned: true }, anchor_x: -50.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             _ => None,
@@ -496,6 +497,19 @@ impl ShotApp {
                 let (work, home, fam) = ([0x72, 0x87, 0xfd], [0xe0, 0x57, 0x3f], [0x40, 0xa0, 0x2b]);
                 let events = vec![ev(0, "Standup", "09:30", work), ev(0, "Lunch with Sam", "12:00", home), ev(0, "Design review", "13:00", work), ev(1, "Gym", "18:00", home), ev(2, "Release planning", "10:00", work), ev(3, "Bins out", "", fam), ev(5, "Dentist", "08:30", home), ev(8, "Trip to the coast", "", fam), ev(9, "Trip to the coast", "", fam), ev(-3, "Mum's birthday", "", fam), ev(-1, "Standup", "09:30", work)];
                 vec![("calendar".to_string(), crate::plugins::Item { name: "Calendar".into(), hidden: true, calendar: true, events, ..Default::default() })]
+            } else if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") {
+                // RIVET_SHELL_PLUGIN=bookmarks: a menu whose rows open rows of their own (with
+                // RIVET_SHELL_POPUP=plugin; RIVET_SHELL_PLUGIN_SUB=N opens the Nth row's).
+                let row = |id: &str, label: &str, sub: &str| crate::plugins::MenuRow { id: id.into(), label: label.into(), sub: sub.into(), icon: "web-browser-symbolic".into(), ..Default::default() };
+                let group = |label: &str, links: Vec<crate::plugins::MenuRow>| crate::plugins::MenuRow { label: label.into(), sub: format!("{} links", links.len()), rows: links, ..Default::default() };
+                let menu = vec![
+                    crate::plugins::MenuRow { id: "start".into(), label: "Open the Start Page".into(), icon: "go-home-symbolic".into(), ..Default::default() },
+                    crate::plugins::MenuRow { heading: true, label: "Groups".into(), ..Default::default() },
+                    group("Daily", vec![row("a", "Mail", "mail.example.org"), row("b", "Calendar", "calendar.example.org"), row("c", "News", "news.example.org")]),
+                    group("Work", vec![row("d", "Tickets", "tickets.example.com"), row("e", "Docs", "docs.example.com"), row("f", "Staging", "staging.example.com"), row("g", "Analytics", "analytics.example.com")]),
+                    group("Projects", vec![row("h", "Rivet Apps", "github.com"), row("i", "Crates", "crates.io")]),
+                ];
+                vec![("bookmarks".to_string(), crate::plugins::Item { name: "Bookmarks".into(), icon: "bookmark-new-symbolic".into(), tooltip: "Bookmarks: 9 links".into(), menu, ..Default::default() })]
             } else if on("RIVET_SHELL_PLUGIN") {
                 let row = |id: &str, label: &str, sub: &str| crate::plugins::MenuRow { id: id.into(), label: label.into(), sub: sub.into(), ..Default::default() };
                 vec![("disk".to_string(), crate::plugins::Item { name: "Disk Space".into(), text: "212 GB".into(), icon: "drive-harddisk".into(), tooltip: "212 GB free on /".into(), menu: vec![row("/", "/", "212 GB free of 476 GB"), row("/home", "/home", "640 GB free of 1.8 TB"), row("/boot", "/boot", "410 MB free of 1 GB")], ..Default::default() })]
