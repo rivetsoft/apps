@@ -39,7 +39,7 @@ const FILES: Group = ("Files", &[
 ]);
 
 const FIND: Group = ("Search and filter", &[
-    ("Ctrl+F", "Filter this folder (or just type)"),
+    ("Ctrl+F", "Filter this folder (or start typing)"),
     ("Enter", "Search subfolders too"),
     ("Ctrl+Shift+F", "Filters"),
     ("Ctrl+Shift+P", "Quick Actions: every command"),

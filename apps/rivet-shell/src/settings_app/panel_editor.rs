@@ -167,7 +167,7 @@ impl SettingsApp {
         if let Some(note) = self.note_panel.clone() {
             ui.horizontal(|ui| {
                 hint(ui, &note);
-                if ui.small_button("OK").clicked() {
+                if ui.small_button("Close").clicked() {
                     self.note_panel = None;
                 }
             });
@@ -406,10 +406,10 @@ impl SettingsApp {
                     hint(ui, "It stays open, keeping its room from windows, until its button or its key closes it.");
                 } else {
                     let side = match edge {
-                        Edge::Top => "just below",
-                        Edge::Bottom => "just above",
-                        Edge::Left => "just right of",
-                        Edge::Right => "just left of",
+                        Edge::Top => "below",
+                        Edge::Bottom => "above",
+                        Edge::Left => "right of",
+                        Edge::Right => "left of",
                     };
                     super::controls::switch(ui, &mut sub.reveal, format!("Open when the pointer pauses {side} the panel")).on_hover_text("Pause on the panel's edge on that side, or on the small handle past it. Moving straight through doesn't open it.");
                 }

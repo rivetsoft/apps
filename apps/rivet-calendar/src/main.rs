@@ -39,7 +39,7 @@ Usage:
   rivet-calendar -V, --version      The version
 
 Each calendar is a folder of .ics files in ~/.local/share/rivet-calendar (the layout
-vdirsyncer and khal use), with its name and colour in the files displayname and color.
+vdirsyncer and khal use), with its name and color in displayname and color.
 Subscriptions are read again every 6 hours while the window or the panel's plugin runs.";
 
 /// The launcher entry and icon, in the user's data folder, running this program.

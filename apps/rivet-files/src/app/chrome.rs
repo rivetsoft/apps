@@ -563,7 +563,7 @@ impl RivetApp {
     /// With the menu bar hidden, its menus live behind this hamburger button.
     fn hamburger_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         self.roomy_menus = true;
-        rivet_look::toolbar::menu_button(ui, "Menu — Ctrl+M shows the menu bar again", |ui| {
+        rivet_look::toolbar::menu_button(ui, "Menu (Ctrl+M shows the menu bar again)", |ui| {
             self.roomy_menu(ui);
             if self.s.zen {
                 if ui.add(egui::Button::new("Leave Zen Mode").shortcut_text("F12")).clicked() {
@@ -751,7 +751,7 @@ impl RivetApp {
                 egui::TextEdit::singleline(&mut t.filter)
                     .frame(egui::Frame::NONE).align(egui::Align2::LEFT_CENTER).min_size(Vec2::new(0.0, 26.0))
                     .desired_width((ui.available_width() - 150.0).max(80.0))
-                    .hint_text("Filter this folder — press Enter to search all subfolders"),
+                    .hint_text("Filter this folder. Press Enter to search all subfolders."),
             );
             if focus {
                 resp.request_focus();
@@ -771,7 +771,7 @@ impl RivetApp {
         }
         self.search_focus = false;
         // Flat like the rest of the raised location bar; a background only on hover.
-        if ui.add_enabled(in_dir, egui::Button::new("Search subfolders").frame_when_inactive(false)).clicked() {
+        if ui.add_enabled(in_dir, egui::Button::new("Search Subfolders").frame_when_inactive(false)).clicked() {
             run_deep = true;
         }
         if changed && !matches!(self.tab().loc, Location::Search { .. }) {

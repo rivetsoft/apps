@@ -964,7 +964,7 @@ impl NotesApp {
             c(ui, &mut self.s.live_mode, "Live Mode", "");
             c(ui, &mut self.s.show_breadcrumbs, "Breadcrumbs", "");
             c(ui, &mut self.s.centered, "Center Notes by Default", "");
-            c(ui, &mut self.s.show_menubar, "Menubar", "Ctrl+M");
+            c(ui, &mut self.s.show_menubar, "Menu Bar", "Ctrl+M");
             c(ui, &mut self.s.show_statusbar, "Status Bar", "");
             if self.s != before {
                 self.s.save();

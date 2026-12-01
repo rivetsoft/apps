@@ -285,7 +285,7 @@ impl RivetApp {
             ui.horizontal(|ui| {
                 if problems > 0 {
                     let first = plan.iter().find_map(|p| p.problem.clone()).unwrap_or_default();
-                    ui.label(egui::RichText::new(format!("{problems} can't be renamed — {first}")).color(danger));
+                    ui.label(egui::RichText::new(format!("{problems} can't be renamed. {first}")).color(danger));
                 } else {
                     ui.label(egui::RichText::new(format!("{changes} of {} will be renamed", plan.len())).color(weak));
                 }

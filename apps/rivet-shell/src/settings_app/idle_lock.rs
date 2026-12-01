@@ -95,7 +95,7 @@ impl SettingsApp {
                     super::panel_editor::segmented(ui, layout, &choices);
                     ui.end_row();
                 });
-                hint(ui, "These follow the style chosen on the Look page.");
+                hint(ui, "These follow the style chosen on the Appearance page.");
                 super::controls::rule(ui);
                 super::controls::switch(ui, &mut s.lock_date, "Show the date");
                 super::controls::switch(ui, &mut s.lock_user, "Show your picture and name");

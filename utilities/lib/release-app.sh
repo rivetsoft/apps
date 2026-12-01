@@ -76,7 +76,7 @@ sh ./utilities/lib/appimage.sh "$APP_ID"
 release_shot "$APP/README.md" "$TAG" > "$NOTES"
 awk -v v="## $VERSION" '$0 ~ "^## " { p = (index($0, v) == 1) } p' "$APP/CHANGELOG.md" | tail -n +2 >> "$NOTES"
 if [ -n "$STABLE" ]; then ALPHA=; else ALPHA="
-$TITLE is an early alpha: keep backups of what you use it with.
+$TITLE is an early alpha: some things are missing or rough, and it can break.
 "; fi
 cat >> "$NOTES" <<EOF
 

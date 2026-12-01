@@ -499,7 +499,7 @@ impl RivetApp {
                     ui.add_space(4.0);
                     egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| ui.label(body.as_str()));
                     ui.add_space(8.0);
-                    ui.button("OK").clicked()
+                    ui.button("Close").clicked()
                 });
                 if r.inner || enter || r.should_close() {
                     close = true;
@@ -1255,13 +1255,13 @@ impl RivetApp {
                         _ => {}
                     }
                     ui.horizontal(|ui| {
-                        if ui.button("Add Rivet template to matugen").on_hover_text("Writes a template into matugen's templates folder and adds it to matugen's config, so matugen writes Rivet's own color file.").clicked() {
+                        if ui.button("Add Template to matugen").on_hover_text("Rivet apps then change color with the wallpaper.").clicked() {
                             match palette::install_matugen_template() {
                                 Ok(msg) => matugen_msg = Some(msg),
                                 Err(e) => matugen_msg = Some(format!("Could not update matugen's config: {e}")),
                             }
                         }
-                        if ui.button("Copy template").on_hover_text("Copy the matugen template text").clicked() {
+                        if ui.button("Copy Template").on_hover_text("Copy the matugen template text").clicked() {
                             ui.ctx().copy_text(palette::MATUGEN_TEMPLATE.to_string());
                             matugen_msg = Some("Template copied.".into());
                         }
@@ -1380,7 +1380,7 @@ impl RivetApp {
                         changed |= font_picker(ui, "uifont", &mut self.s.ui_font, &self.font_families, &mut self.font_filter, &format!("System ({system_name})"));
                         ui.end_row();
                         // The monospace font: text previews, and everything in terminal mode.
-                        ui.label("Monospace Font");
+                        ui.label("Monospace font");
                         let mono_system = format!("System ({})", crate::fonts::system_mono_name());
                         changed |= font_picker(ui, "monofont", &mut self.s.mono_font, &self.mono_families, &mut self.mono_filter, &mono_system);
                         ui.end_row();
@@ -1393,7 +1393,7 @@ impl RivetApp {
                                 changed = true;
                             }
                             let following = self.s.ui_font_size == 0.0;
-                            if ui.add_enabled(!following, egui::Button::new("Use system size")).clicked() {
+                            if ui.add_enabled(!following, egui::Button::new("Use System Size")).clicked() {
                                 self.s.ui_font_size = 0.0;
                                 changed = true;
                             }
@@ -1488,7 +1488,7 @@ impl RivetApp {
                         });
                         section(ui, "Keyboard", &mut |ui| {
                             changed |= ui.checkbox(&mut self.s.vim_keys, "Vim keys").changed();
-                            if self.s.vim_keys && ui.button("Show the keys").clicked() {
+                            if self.s.vim_keys && ui.button("Show the Keys").clicked() {
                                 self.dialog = Dialog::Shortcuts;
                             }
                         });
@@ -1560,14 +1560,14 @@ impl RivetApp {
                             changed |= row(
                                 ui,
                                 "Bulk Rename",
-                                egui::RichText::new("Rename many items at once — F2 with several selected").color(weak),
+                                egui::RichText::new("Rename many items at once. Press F2 with several selected.").color(weak),
                                 &mut self.s.bulk_rename,
                                 true,
                             );
                             ui.separator();
                             let about = match ffmpeg {
-                                Some(_) => egui::RichText::new("Convert pictures, videos and audio, and resize pictures — uses ffmpeg").color(weak),
-                                None => egui::RichText::new("Needs ffmpeg, which isn't installed — add it from your distribution's packages").color(warn),
+                                Some(_) => egui::RichText::new("Convert pictures, videos and audio, and resize pictures. Uses ffmpeg.").color(weak),
+                                None => egui::RichText::new("Needs ffmpeg, which isn't installed. Add it from your distribution's packages.").color(warn),
                             };
                             if row(ui, "Convert & Resize", about, &mut self.s.media_tools, ffmpeg.is_some()) {
                                 changed = true;
@@ -1575,9 +1575,9 @@ impl RivetApp {
                             ui.separator();
                             let n = crate::actions::all().len();
                             let about = egui::RichText::new(match n {
-                                0 => "Your own commands in the right-click menu — one .action file each".to_string(),
-                                1 => "1 action — your own commands in the right-click menu".to_string(),
-                                n => format!("{n} actions — your own commands in the right-click menu"),
+                                0 => "Your own commands in the right-click menu. Each one is its own file.".to_string(),
+                                1 => "1 action: your own commands in the right-click menu.".to_string(),
+                                n => format!("{n} actions: your own commands in the right-click menu."),
                             })
                             .color(weak);
                             changed |= row(ui, "Custom Actions", about, &mut self.s.custom_actions, true);
@@ -1638,7 +1638,7 @@ impl RivetApp {
                             ui.separator();
                             let default = desktop::is_default_file_manager();
                             row(ui, "Default file manager", None, Some(default), if default { "Rivet" } else { "Another app" }, &mut |ui| {
-                                if !default && ui.button("Make default").clicked() {
+                                if !default && ui.button("Make Default").clicked() {
                                     system_msg = Some(
                                         desktop::set_default_file_manager()
                                             .map(|_| "Rivet is now your default file manager.".to_string())
@@ -1648,7 +1648,7 @@ impl RivetApp {
                             });
                         });
                         section(ui, "Terminal command", &mut |ui| {
-                            let spots = [(desktop::LinkSpot::User, "Just for you", "Link"), (desktop::LinkSpot::System, "Everyone", "Link")];
+                            let spots = [(desktop::LinkSpot::User, "This account", "Link"), (desktop::LinkSpot::System, "Everyone", "Link")];
                             for (n, (spot, name, button)) in spots.into_iter().enumerate() {
                                 if n > 0 {
                                     ui.separator();
@@ -1744,7 +1744,7 @@ impl RivetApp {
                             ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(weak));
                             ui.add_space(14.0);
                             ui.set_max_width(380.0);
-                            ui.add(egui::Label::new("Rivet is a powerful traditional file manager that can be as bloated or as minimal as you need.").halign(egui::Align::Center).wrap());
+                            ui.add(egui::Label::new("Organize and open your files.").halign(egui::Align::Center).wrap());
                             ui.add_space(14.0);
                             ui.hyperlink_to("github.com/rivetsoft/apps", "https://github.com/rivetsoft/apps");
                             ui.add_space(6.0);

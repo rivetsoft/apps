@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clearer words in Settings: the panel note closes with Close, the lock screen hint points at the Appearance page, the light surface choice is Gray, and About no longer names protocols. A failed unlock says "Couldn't check the password. Try again.", and on a desktop it can't run on, Rivet Shell says which desktops it works on.
 - **Open windows on Sway and mango**: on Sway the panel shows the focused window's title and the
   dock marks the apps with open windows. Close on a dock icon closes the app's windows on Sway
   and mango, as it already did on niri and Hyprland.

@@ -670,8 +670,8 @@ impl WelcomeApp {
             ("Desktop", vec![]),
             ("Updates", vec![]),
             ("Installed", vec![]),
-            ("Get More Apps", vec![]),
-            ("Coming Soon", vec![]),
+            ("Get more apps", vec![]),
+            ("Coming soon", vec![]),
         ];
         for (i, r) in self.rows.iter().enumerate() {
             // Rivet Shell and the compositor it runs on are a pair, kept together above the
@@ -1125,7 +1125,7 @@ impl WelcomeApp {
                             ui.label(weak(match self.s.channel {
                                 Channel::Stable => "Apps with no stable version yet get their alpha versions.",
                                 Channel::Pre => "Alpha versions of every app, as soon as they're out.",
-                                Channel::Edge => "A build of each app's newest code, made every night. It can break, so keep backups of what you use it with.",
+                                Channel::Edge => "A build of each app's newest code, made every night. It is early and can break.",
                             }))
                         });
                         ui.add_space(6.0);
@@ -1158,7 +1158,7 @@ impl WelcomeApp {
                         });
                         ui.checkbox(&mut self.s.follow_desktop_colors, "Use the desktop's colors");
                     });
-                    section(ui, "Where Apps Go", 3, |ui| {
+                    section(ui, "Where apps go", 3, |ui| {
                         let home = rivet_xdg::places::home();
                         let bin = local::bin_home();
                         let shown = bin.strip_prefix(&home).map(|p| format!("~/{}", p.display())).unwrap_or_else(|_| bin.display().to_string());

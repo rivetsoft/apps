@@ -9,25 +9,25 @@ use serde_json::json;
 
 fn send(sock: &mut UnixStream, msg: &serde_json::Value) -> Result<serde_json::Value, String> {
     let body = msg.to_string();
-    sock.write_all(&(body.len() as u32).to_ne_bytes()).and_then(|_| sock.write_all(body.as_bytes())).map_err(|e| format!("greetd stopped answering ({e})"))?;
+    sock.write_all(&(body.len() as u32).to_ne_bytes()).and_then(|_| sock.write_all(body.as_bytes())).map_err(|_| "Couldn't sign in. The login service stopped answering. Try again.")?;
     let mut len = [0u8; 4];
-    sock.read_exact(&mut len).map_err(|e| format!("greetd stopped answering ({e})"))?;
+    sock.read_exact(&mut len).map_err(|_| "Couldn't sign in. The login service stopped answering. Try again.")?;
     let mut buf = vec![0u8; u32::from_ne_bytes(len) as usize];
-    sock.read_exact(&mut buf).map_err(|e| format!("greetd stopped answering ({e})"))?;
-    serde_json::from_slice(&buf).map_err(|e| format!("greetd's answer didn't make sense ({e})"))
+    sock.read_exact(&mut buf).map_err(|_| "Couldn't sign in. The login service stopped answering. Try again.")?;
+    serde_json::from_slice(&buf).map_err(|_| "Couldn't sign in. The login service sent something unexpected. Try again.".to_string())
 }
 
 /// Sign in as `login` with `password`, then have greetd start `session`. On success greetd
 /// starts it when the greeter leaves; on failure the attempt is cancelled, ready for another.
 pub fn sign_in(login: &str, password: &str, session: &[String]) -> Result<(), String> {
-    let path = std::env::var("GREETD_SOCK").map_err(|_| "Not started by greetd, so there's no one to sign in with".to_string())?;
+    let path = std::env::var("GREETD_SOCK").map_err(|_| "This isn't running as the login screen, so it can't sign anyone in.".to_string())?;
     sign_in_at(Path::new(&path), login, password, session)?;
     rivet_lockscreen::handoff::remember(login, session);
     Ok(())
 }
 
 fn sign_in_at(path: &Path, login: &str, password: &str, session: &[String]) -> Result<(), String> {
-    let mut sock = UnixStream::connect(path).map_err(|e| format!("Can't reach greetd ({e})"))?;
+    let mut sock = UnixStream::connect(path).map_err(|_| "Couldn't reach the login service. Try again.")?;
     let mut reply = send(&mut sock, &json!({ "type": "create_session", "username": login }))?;
     let mut answered = false;
     loop {
@@ -50,7 +50,7 @@ fn sign_in_at(path: &Path, login: &str, password: &str, session: &[String]) -> R
             }
             _ => {
                 let _ = send(&mut sock, &json!({ "type": "cancel_session" }));
-                return Err(if reply["error_type"].as_str() == Some("auth_error") { "Wrong password".into() } else { reply["description"].as_str().unwrap_or("greetd refused").to_string() });
+                return Err(if reply["error_type"].as_str() == Some("auth_error") { "Wrong password".into() } else { reply["description"].as_str().unwrap_or("Sign-in was refused. Try again.").to_string() });
             }
         }
     }
@@ -60,7 +60,7 @@ fn sign_in_at(path: &Path, login: &str, password: &str, session: &[String]) -> R
     }
     let (cmd, env) = rivet_lockscreen::handoff::launch(session);
     let reply = send(&mut sock, &json!({ "type": "start_session", "cmd": cmd, "env": env }))?;
-    if reply["type"].as_str() == Some("success") { Ok(()) } else { Err(reply["description"].as_str().unwrap_or("greetd couldn't start the session").to_string()) }
+    if reply["type"].as_str() == Some("success") { Ok(()) } else { Err(reply["description"].as_str().unwrap_or("Couldn't start the session. Try again.").to_string()) }
 }
 
 #[cfg(test)]

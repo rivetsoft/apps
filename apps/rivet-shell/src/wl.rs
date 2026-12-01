@@ -309,7 +309,7 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     let (globals, queue) = registry_queue_init::<Shell>(&conn).map_err(|e| e.to_string())?;
     let qh = queue.handle();
     let compositor = CompositorState::bind(&globals, &qh).map_err(|_| "the compositor has no wl_compositor")?;
-    let layer_shell = LayerShell::bind(&globals, &qh).map_err(|_| "this compositor doesn't offer the layer-shell protocol (GNOME doesn't; niri, Hyprland, Sway, river, labwc, Wayfire and COSMIC do)".to_string())?;
+    let layer_shell = LayerShell::bind(&globals, &qh).map_err(|_| "Rivet Shell can't run on this desktop. It works on niri, Hyprland, Sway, river, labwc, Wayfire and COSMIC, not GNOME.".to_string())?;
     let shm = Shm::bind(&globals, &qh).map_err(|_| "the compositor has no shared memory (wl_shm)")?;
     let comp = Compositor::detect();
     let inhibit_mgr = globals.bind::<ZwpIdleInhibitManagerV1, _, _>(&qh, 1..=1, ()).ok();
