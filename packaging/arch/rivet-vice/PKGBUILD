@@ -1,0 +1,39 @@
+# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+# Written by utilities/rivet-dev arch-pkgbuild vice from utilities/lib/arch.sh: change it there.
+pkgname=rivet-vice
+pkgver=0.1.1
+pkgrel=1
+pkgdesc='Open, extract and make archives'
+arch=('x86_64' 'aarch64')
+url='https://github.com/rivetsoft/apps'
+license=('MIT OR Apache-2.0')
+depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig' 'libarchive' 'tar' 'unzip' 'zip')
+makedepends=('cargo')
+options=('!lto')
+_tag=rivet-vice-v0.1.1
+_dir=apps-rivet-vice-v0.1.1
+source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
+sha256sums=('5ebb08f2c791d862e83dc51c98699d2ef123f748168522124cd4afa71a6a9999')
+
+prepare() {
+  cd "$_dir"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$_dir"
+  export RUSTUP_TOOLCHAIN=stable
+  # arch-repo shares one target folder between the packages; on its own, each builds in its own.
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+  cargo build --frozen --release -p rivet-vice
+}
+
+package() {
+  cd "$_dir"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-vice" "$pkgdir/usr/bin/rivet-vice"
+  install -Dm644 apps/rivet-vice/data/rivet-vice.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 apps/rivet-vice/data/rivet-vice.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-vice.svg"
+  install -Dm644 apps/rivet-vice/README.md apps/rivet-vice/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
