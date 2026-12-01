@@ -163,14 +163,11 @@ jobs:
           # A failing command's last lines go in the run's summary, which anyone can read.
           check() {
             if ! out=$("$@" 2>&1); then
-              printf '%s
-' "$out"
-              echo "::error::$* failed: $(printf '%s' "$out" | tail -n 6 | tr '
-' ' ')"
+              printf '%s\n' "$out"
+              echo "::error::$* failed: $(printf '%s' "$out" | tail -n 6 | tr '\n' ' ')"
               return 1
             fi
-            printf '%s
-' "$out"
+            printf '%s\n' "$out"
           }
           . utilities/lib/apps.sh
           first=$(ls dist/arch/*.pkg.tar.zst | head -n 1)
