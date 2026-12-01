@@ -358,7 +358,7 @@ impl Engine {
             (_, None) => return Err(Error::Failed(format!("{name} needs a folder of its own for this Rivet, so it didn't start."))),
         };
         let env = match &home {
-            Some(home) => home.prepare(self.protocol)?,
+            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref())?,
             None => Vec::new(),
         };
         let mut secret = token.map(|t| t.as_str().to_string());
@@ -570,7 +570,7 @@ impl Session {
         self.pipes.join_stderr();
         self.kill.reset();
         let env = match &self.home {
-            Some(home) => home.prepare(self.protocol)?,
+            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref())?,
             None => Vec::new(),
         };
         let mut secret = Some(token.as_str().to_string());

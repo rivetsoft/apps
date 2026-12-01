@@ -312,22 +312,28 @@ fn codex_and_grok_start_with_nothing_of_the_persons_but_the_sign_in() {
         assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
         session.stop().unwrap();
         let own = fake._dir.path().join("home").join(folder);
+        let auth = person(&fake).join("auth.json");
         let log = log_of(&fake);
         assert!(log.contains(&format!("env:{var}={}", own.display())), "{log}");
-        assert!(log.contains(&format!("home-auth-link={}", person(&fake).join("auth.json").display())), "the sign-in is a link to the person's own: {log}");
-        assert!(log.contains("home-auth=0o600"), "{log}");
+        assert!(log.contains("home-auth=0o600"), "the engine reaches the person's sign-in: {log}");
         assert!(!log.contains("sample-sign-in"), "the fake never sees the value");
-        assert_eq!(std::fs::read_link(own.join("auth.json")).unwrap(), person(&fake).join("auth.json"));
+        assert_eq!(std::fs::read_to_string(&auth).unwrap(), "sample-sign-in", "the person's sign-in is untouched");
         assert_eq!(mode(&own), 0o700);
         let config = std::fs::read_to_string(own.join("config.toml")).unwrap();
-        assert!(!config.contains("mem0") && !own.join("hooks").exists(), "nothing else of the person's: {config}");
+        assert!(!config.contains("mem0 =") && !config.contains("[mcp_servers") && !own.join("hooks").exists(), "nothing else of the person's: {config}");
         assert_eq!(std::fs::read_to_string(person(&fake).join("config.toml")).unwrap(), theirs, "the person's own is untouched");
         if protocol == Protocol::Grok {
+            assert!(log.contains(&format!("env:GROK_AUTH_PATH={}", auth.display())), "grok is pointed at the person's file: {log}");
+            assert!(log.contains("home-auth-in-home=no"), "and has none of its own: {log}");
             assert!(config.contains("[compat.claude]") && config.contains("mcps = false") && config.contains("hooks = false"), "{config}");
+            assert!(config.contains("[plugins]\ndisabled = [\"mem0\", \"gitkraken \\\"hooks\\\"\"]"), "every plugin grok found is named off: {config}");
+            let inspect = log.find("argv=--no-auto-update inspect --json").expect("grok was asked what it would load");
+            assert!(inspect < log.find("argv=--no-auto-update --no-memory agent").unwrap(), "before the session: {log}");
             for off in ["GROK_MEMORY=0", "GROK_DISABLE_AUTOUPDATER=1", "GROK_CLAUDE_MCPS_ENABLED=0", "GROK_CLAUDE_HOOKS_ENABLED=0", "GROK_CURSOR_MCPS_ENABLED=0", "GROK_CURSOR_HOOKS_ENABLED=0"] {
                 assert!(log.contains(&format!("env:{off}")), "{off}: {log}");
             }
         } else {
+            assert_eq!(std::fs::read_link(own.join("auth.json")).unwrap(), auth, "codex's sign-in is a link to the person's own");
             for off in ["hooks = false", "plugins = false", "apps = false", "memories = false"] {
                 assert!(config.contains(off), "{off}: {config}");
             }
@@ -337,31 +343,48 @@ fn codex_and_grok_start_with_nothing_of_the_persons_but_the_sign_in() {
 }
 
 #[test]
-fn the_sign_in_is_one_file_the_rivet_links_to() {
-    let (engine, fake) = rig(Protocol::Grok, "renew");
-    sign_in(&fake, "sample-sign-in");
-    let theirs = person(&fake).join("auth.json");
-    let own = fake._dir.path().join("home/grok/auth.json");
-    let mut session = engine.start(None).unwrap();
-    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
-    wait_for(&fake, "renewed");
-    session.stop().unwrap();
-    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "sample-renewed-sign-in", "a renewal lands in the person's file");
-    assert_eq!(mode(&theirs), 0o600);
-    assert_eq!(std::fs::read_link(&own).unwrap(), theirs);
+fn the_sign_in_is_one_file_the_rivet_uses_in_place() {
+    for (protocol, folder) in [(Protocol::Codex, "codex"), (Protocol::Grok, "grok")] {
+        let (engine, fake) = rig(protocol, "renew");
+        sign_in(&fake, "sample-sign-in");
+        let theirs = person(&fake).join("auth.json");
+        let own = fake._dir.path().join("home").join(folder).join("auth.json");
+        let mut session = engine.start(None).unwrap();
+        assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+        wait_for(&fake, "renewed");
+        session.stop().unwrap();
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "sample-renewed-sign-in", "{folder}: a renewal lands in the person's file");
+        assert_eq!(mode(&theirs), 0o600);
 
-    // Something replaced the link with a file of its own: the next start puts the link back
-    // and leaves the person's file as it was.
-    std::fs::remove_file(&own).unwrap();
-    std::fs::write(&own, "sample-stray-copy").unwrap();
-    drop(engine.start(None).unwrap());
-    assert_eq!(std::fs::read_link(&own).unwrap(), theirs);
-    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "sample-renewed-sign-in");
+        // Something left a file of its own where the link goes: the next start replaces it
+        // (codex: with the link; grok: with nothing) and leaves the person's file as it was.
+        let _ = std::fs::remove_file(&own);
+        std::fs::write(&own, "sample-stray-copy").unwrap();
+        drop(engine.start(None).unwrap());
+        if protocol == Protocol::Codex {
+            assert_eq!(std::fs::read_link(&own).unwrap(), theirs);
+        } else {
+            assert!(std::fs::symlink_metadata(&own).is_err(), "grok has no sign-in file of its own");
+        }
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "sample-renewed-sign-in");
 
-    // Signed out: the link goes too, and nothing of the person's is touched.
-    std::fs::remove_file(&theirs).unwrap();
-    drop(engine.start(None));
-    assert!(std::fs::symlink_metadata(&own).is_err(), "signed out everywhere");
+        // Signed out: the Rivet is too, and nothing of the person's is touched.
+        std::fs::remove_file(&theirs).unwrap();
+        drop(engine.start(None));
+        assert!(std::fs::symlink_metadata(&own).is_err(), "{folder}: signed out everywhere");
+        if protocol == Protocol::Grok {
+            let last = log_of(&fake).lines().filter(|l| l.starts_with("argv=")).count();
+            assert!(last > 0 && !log_of(&fake).rsplit("pid=").next().unwrap().contains("env:GROK_AUTH_PATH"), "signed out, grok isn't pointed at a sign-in: {}", log_of(&fake));
+        }
+    }
+}
+
+#[test]
+fn grok_doesnt_start_when_it_cant_say_what_it_would_load() {
+    let (engine, fake) = rig(Protocol::Grok, "inspect-fails");
+    let err = must_err(engine.start(None));
+    assert_eq!(err.to_string(), "Grok couldn't check what it would load for this Rivet, so it didn't start.");
+    assert!(!log_of(&fake).contains("agent"), "no session started: {}", log_of(&fake));
 }
 
 #[test]
