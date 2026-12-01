@@ -1062,6 +1062,22 @@ impl BookmarksApp {
 }
 
 impl eframe::App for BookmarksApp {
+    /// Checks: RIVET_BOOKMARKS_CLICK, _RIGHTCLICK and _DRAG as in every app (a drag that ends where
+    /// it starts holds a button pressed), and RIVET_BOOKMARKS_HOVER=X,Y only moves the pointer
+    /// there, to show a button's hover and tooltip.
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        let Some(shot) = &self.shot else { return };
+        rivet_kit::scripted_click("RIVET_BOOKMARKS", shot.frames(), raw);
+        if shot.frames() == 30
+            && let Some((x, y)) = std::env::var("RIVET_BOOKMARKS_HOVER").ok().and_then(|v| {
+                let (a, b) = v.split_once(',')?;
+                Some((a.trim().parse::<f32>().ok()?, b.trim().parse::<f32>().ok()?))
+            })
+        {
+            raw.events.push(egui::Event::PointerMoved(Pos2::new(x, y)));
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.look.set_fonts(&ctx, "", "", "");
@@ -1079,9 +1095,16 @@ impl eframe::App for BookmarksApp {
         }
         self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
-        egui::Panel::top("bookmarks-toolbar").show_separator_line(false).frame(toolbar::frame(v.panel_fill)).show(ui, |ui| self.toolbar(ui));
+        // The toolbar is a band of its own, as in Mail and Files: the panel's fill over the page's
+        // deeper one, with a line under it (the ink line in Retro).
+        let line = ui.visuals().widgets.noninteractive.bg_stroke;
+        if rivet_look::style::retro(&ctx) {
+            ui.visuals_mut().widgets.noninteractive.bg_stroke = Stroke::new(1.5, retro_line(&v));
+        }
+        egui::Panel::top("bookmarks-toolbar").show_separator_line(true).frame(toolbar::frame(v.panel_fill)).show(ui, |ui| self.toolbar(ui));
+        ui.visuals_mut().widgets.noninteractive.bg_stroke = line;
         self.status(ui);
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 16, right: 12, top: 4, bottom: 8 })).show(ui, |ui| self.page(ui, &ctx));
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 16, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.page(ui, &ctx));
         self.editor_window(&ctx);
         self.group_window(&ctx);
         self.confirm_window(&ctx);
