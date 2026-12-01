@@ -1,6 +1,7 @@
 //! Rivet Calendar: events kept in plain `.ics` folders, by day, week, month or as a list.
 
 mod app;
+mod notices;
 mod settings;
 mod shell;
 

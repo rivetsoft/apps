@@ -4,6 +4,7 @@
 
 - **The month grid from the keyboard**: Tab lands on a day, the arrow keys move between days, and
   Enter opens that day's first event. Each event is a Tab stop too, and Enter opens it.
+- **Sync problems along the bottom.** When an account can't sync, its calendars share one line: what happened, the server's words beside it, and Sign In Again or Retry. Dismiss hides the line.
 - **Google accounts in builds from GitHub.** An account signed in to Google keeps working after an
   update installed from GitHub, including an edge build.
 - In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
@@ -13,7 +14,7 @@
   website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
 - **Retro, all the way through**: in the Retro style, events in the week and day views are
   solid, with square 4 px corners, ink outlines and hard shadows; today is a square sticker,
-  whole-day events and calendar colors get ink outlines, the problem bar is solid, the arrows
+  whole-day events and calendar colors get ink outlines, the arrows
   use Rivet's own symbols, and Calendars and the agenda's days are headed by tags, like the
   rest of the desktop.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's

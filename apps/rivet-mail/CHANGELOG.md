@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The bar along the bottom is the same one Calendar uses. It looks the same.
 - **Google accounts in builds from GitHub.** An account signed in to Google keeps working after an
   update installed from GitHub, including an edge build.
 - **Pictures from people you've written to.** In Preferences, Reading, pictures from the internet
