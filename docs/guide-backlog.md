@@ -682,3 +682,13 @@ them when the open account's Sent folder, as kept on this computer, has a messag
 address, in To or Cc. The account's own address does not count. Always show fetches them for
 every sender. Tracking pixels are removed either way. Showing a picture asks the sender's
 server for it, which can tell them the message was opened.
+
+## Riveting
+
+### Empty roster
+
+`apps/riveting/src/gui.rs`, the sidebar, "No Rivets yet."
+
+The window says "No Rivets yet. Add one." The engine choice is not in this slice, so the
+sentence does not mention it. When engines land, the empty roster should say what the design
+asks: "No Rivets yet. Add one and choose the engine it runs on." The action stays Add a Rivet.

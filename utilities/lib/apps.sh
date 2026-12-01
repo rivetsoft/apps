@@ -16,7 +16,7 @@
 # Welcome doesn't offer it, and `release` and `bump` refuse it even when it's named: releasing it
 # takes removing HOLD=1 from its line. A held app also gets no nightly edge build unless it has
 # EDGE_WHILE_HELD=1 too. See docs/releasing.md.
-ALL_APPS="files notes edit terminal ftp snip shell vice calendar color fetch longshot reader cinema greeter mail rivetctl welcome"
+ALL_APPS="files notes edit terminal ftp snip shell vice calendar color fetch longshot reader cinema greeter mail rivetctl riveting welcome"
 
 app_select() {
     # STABLE=1: published as a full release, not a pre-release (Rivet Welcome badges
@@ -67,6 +67,8 @@ app_select() {
             APP_ID=mail TITLE="Rivet Mail" HOLD=1 ;;
         rivetctl | ctl)
             APP_ID=rivetctl TITLE=rivetctl HOLD=1 EDGE_WHILE_HELD=1 ;;
+        riveting)
+            APP_ID=riveting TITLE="Riveting" HOLD=1 ;;
         *)
             echo "Unknown app: $1 (one of: $ALL_APPS)" >&2
             return 1 ;;
@@ -76,6 +78,9 @@ app_select() {
     # rivetctl is its own name everywhere: apps/rivetctl, tags rivetctl-vX.Y.Z.
     if [ "$APP_ID" = rivetctl ]; then
         PKG=rivetctl BIN=rivetctl DIST_NAME=rivetctl TAG_PREFIX=rivetctl-v
+    elif [ "$APP_ID" = riveting ]; then
+        # Files owns `rivet`, so this program is `riveting`, not `rivet-riveting`.
+        PKG=riveting BIN=riveting DIST_NAME=riveting TAG_PREFIX=riveting-v
     elif [ "$APP_ID" != files ]; then
         PKG=rivet-$APP_ID
         DIST_NAME=rivet-$APP_ID
@@ -84,6 +89,7 @@ app_select() {
     fi
     APP=apps/rivet-$APP_ID
     [ "$APP_ID" = rivetctl ] && APP=apps/rivetctl
+    [ "$APP_ID" = riveting ] && APP=apps/riveting
     # Rivet Shell is started by the compositor; what goes in the launcher is its Settings window.
     DESKTOP=$DIST_NAME.desktop
     [ "$APP_ID" = shell ] && DESKTOP=rivet-shell-settings.desktop
