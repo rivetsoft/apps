@@ -6,6 +6,11 @@
 //! keeps that link on its text, so it stays clickable while the picture is held back. Links
 //! lose their `utm_` tracking parameters.
 //!
+//! Tables of figures (a receipt, an invitation) are kept as rows and columns, and tables that
+//! only lay a page out are read cell by cell. Links drawn as buttons are marked, signatures and
+//! the quoted history at the end of a reply are found, so a window can dim one and fold the
+//! other. `original` makes the HTML safe to open in a browser under the same rules.
+//!
 //! Plain text goes through the same form (`from_text`), so a window draws every message one way.
 
 /// A run of text with one look.
@@ -16,6 +21,20 @@ pub struct Span {
     pub italic: bool,
     pub mono: bool,
     pub link: Option<String>,
+    /// A link the sender drew as a button (a colored box or a bordered pill around it).
+    pub button: bool,
+}
+
+/// A cell of a table of figures or labels, as a receipt or an invitation has.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cell {
+    pub spans: Vec<Span>,
+    /// A heading cell.
+    pub head: bool,
+    /// Lined up on the right, as prices are.
+    pub right: bool,
+    /// How many columns it covers.
+    pub cols: u8,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +47,9 @@ pub enum Kind {
     Rule,
     /// A picture, by its place in `Doc::images`.
     Image(usize),
+    /// A table of figures or labels, kept as rows and columns. Tables that only lay a page out
+    /// are read as the blocks in their cells instead.
+    Table(Vec<Vec<Cell>>),
 }
 
 /// A paragraph or the like, and how many quotes deep it is.
@@ -36,11 +58,29 @@ pub struct Block {
     pub kind: Kind,
     pub quote: u8,
     pub spans: Vec<Span>,
+    /// A line of a run of lines (a `div` or a table cell), drawn close to the one before when
+    /// that is one too; paragraphs, headings and lists get room around them.
+    pub tight: bool,
 }
 
 impl Block {
     pub fn text(&self) -> String {
-        self.spans.iter().map(|s| s.text.as_str()).collect()
+        match &self.kind {
+            Kind::Table(rows) => rows.iter().map(|r| r.iter().map(|c| c.spans.iter().map(|s| s.text.as_str()).collect::<String>()).collect::<Vec<_>>().join("  ")).collect::<Vec<_>>().join("\n"),
+            _ => self.spans.iter().map(|s| s.text.as_str()).collect(),
+        }
+    }
+
+    /// A gap the sender left (a blank line), drawn as space.
+    pub fn is_gap(&self) -> bool {
+        self.spans.is_empty() && !matches!(self.kind, Kind::Table(_) | Kind::Rule)
+    }
+
+    /// Whether it reads right to left: its first letter is Hebrew, Arabic or another script
+    /// written that way, as `dir="auto"` decides.
+    pub fn rtl(&self) -> bool {
+        let first = self.spans.iter().flat_map(|s| s.text.chars()).find(|c| c.is_alphabetic());
+        first.is_some_and(|c| matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF))
     }
 }
 
@@ -53,6 +93,8 @@ pub struct Image {
     /// Fetched from the internet (held back until asked for).
     pub remote: bool,
     pub link: Option<String>,
+    /// The width the sender gave it, in pixels: a picture is never drawn wider than this.
+    pub width: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -61,6 +103,10 @@ pub struct Doc {
     pub images: Vec<Image>,
     /// Tracking pixels left out.
     pub trackers: usize,
+    /// Blocks that are a signature, drawn dimmer.
+    pub signature: Vec<std::ops::Range<usize>>,
+    /// The earlier messages quoted at the end of a reply, folded away until asked for.
+    pub quoted: Option<std::ops::Range<usize>>,
 }
 
 impl Doc {
@@ -249,39 +295,107 @@ struct Builder {
     mono: u32,
     pre: u32,
     quote: u8,
-    links: Vec<Option<String>>,
+    /// Open links: the address, and whether it's drawn as a button.
+    links: Vec<(Option<String>, bool)>,
     lists: Vec<Option<u32>>,
+    /// Open table cells: whether each is colored like a button's box.
+    cells: Vec<bool>,
+    /// Open `div`s: where a signature began, for those that hold one.
+    divs: Vec<Option<usize>>,
 }
+
+/// Tags that start a line of their own, drawn close to the line before.
+const LINES: &[&str] = &["div", "section", "article", "header", "footer", "center", "table", "tr", "td", "th", "main", "nav", "tbody", "thead"];
+/// Tags that start a paragraph, with room around it.
+const PARAGRAPHS: &[&str] = &["p", "dl", "dt", "dd", "address", "figure", "figcaption"];
 
 impl Builder {
     fn link(&self) -> Option<String> {
-        self.links.iter().rev().flatten().next().cloned()
+        self.links.iter().rev().find_map(|(l, _)| l.clone())
+    }
+
+    fn button(&self) -> bool {
+        self.links.last().is_some_and(|(_, b)| *b)
     }
 
     /// End the block being written, keeping it when it has something in it.
     fn end(&mut self) {
         if let Some(mut b) = self.cur.take() {
-            if b.kind != Kind::Pre
-                && let Some(last) = b.spans.last_mut()
-            {
-                let t = last.text.trim_end().len();
-                last.text.truncate(t);
+            if b.kind != Kind::Pre {
+                while let Some(last) = b.spans.last_mut() {
+                    let t = last.text.trim_end().len();
+                    last.text.truncate(t);
+                    if !last.text.is_empty() {
+                        break;
+                    }
+                    b.spans.pop();
+                }
             }
             b.spans.retain(|s| !s.text.is_empty());
+            // Addresses written out as words, not links, become links as in plain text.
+            if b.kind != Kind::Pre && b.spans.iter().any(|s| s.link.is_none() && !s.mono && (s.text.contains("://") || s.text.contains("www."))) {
+                b.spans = b
+                    .spans
+                    .into_iter()
+                    .flat_map(|s| {
+                        if s.link.is_some() || s.mono {
+                            return vec![s];
+                        }
+                        s.text.split('\n').enumerate().flat_map(|(i, line)| (i > 0).then(|| Span { text: "\n".into(), ..s.clone() }).into_iter().chain(linkify(line).into_iter().map(|l| Span { text: l.text, link: l.link, ..s.clone() }))).collect()
+                    })
+                    .collect();
+            }
             if !b.spans.is_empty() && !b.text().trim().is_empty() {
                 self.doc.blocks.push(b);
             }
         }
     }
 
-    fn start(&mut self, kind: Kind) {
+    fn start(&mut self, kind: Kind, tight: bool) {
         self.end();
-        self.cur = Some(Block { kind, quote: self.quote, spans: Vec::new() });
+        self.cur = Some(Block { kind, quote: self.quote, spans: Vec::new(), tight });
+    }
+
+    /// Whether the block being written has no words yet.
+    fn empty(&self) -> bool {
+        self.cur.as_ref().is_none_or(|b| b.spans.iter().all(|s| s.text.trim().is_empty()))
+    }
+
+    /// A blank line the sender left, once, and never at the top.
+    fn gap(&mut self) {
+        self.end();
+        if self.doc.blocks.last().is_some_and(|b| !b.is_gap()) {
+            self.doc.blocks.push(Block { kind: Kind::Para, quote: self.quote, spans: Vec::new(), tight: true });
+        }
+    }
+
+    /// A line break: a new line in the block, and a new paragraph for two in a row.
+    fn line_break(&mut self) {
+        if self.pre > 0 {
+            self.push_text("\n");
+            return;
+        }
+        if self.empty() {
+            self.gap();
+            return;
+        }
+        let Some(b) = self.cur.as_mut() else { return };
+        let ends_in_break = b.spans.iter().rev().find(|s| !s.text.trim_matches(' ').is_empty()).is_some_and(|s| s.text.trim_end_matches(' ').ends_with('\n'));
+        if ends_in_break {
+            let kind = if matches!(b.kind, Kind::Item(..)) { Kind::Para } else { b.kind.clone() };
+            self.start(kind, false);
+            return;
+        }
+        if let Some(last) = b.spans.last_mut() {
+            let t = last.text.trim_end_matches(' ').len();
+            last.text.truncate(t);
+            last.text.push('\n');
+        }
     }
 
     fn push_text(&mut self, text: &str) {
         if self.cur.is_none() {
-            self.cur = Some(Block { kind: if self.pre > 0 { Kind::Pre } else { Kind::Para }, quote: self.quote, spans: Vec::new() });
+            self.cur = Some(Block { kind: if self.pre > 0 { Kind::Pre } else { Kind::Para }, quote: self.quote, spans: Vec::new(), tight: true });
         }
         let pre = self.pre > 0;
         let mut t = if pre {
@@ -305,7 +419,7 @@ impl Builder {
             }
             s
         };
-        let (bold, italic, mono, link) = (self.bold > 0, self.italic > 0, self.mono > 0 || pre, self.link());
+        let (bold, italic, mono, link, button) = (self.bold > 0, self.italic > 0, self.mono > 0 || pre, self.link(), self.button());
         let Some(b) = self.cur.as_mut() else { return };
         let at_start = b.spans.iter().all(|s| s.text.is_empty()) || b.spans.last().is_some_and(|s| s.text.ends_with(' ') || s.text.ends_with('\n'));
         if !pre && at_start {
@@ -315,8 +429,8 @@ impl Builder {
             return;
         }
         match b.spans.last_mut() {
-            Some(s) if s.bold == bold && s.italic == italic && s.mono == mono && s.link == link => s.text.push_str(&t),
-            _ => b.spans.push(Span { text: t, bold, italic, mono, link }),
+            Some(s) if s.bold == bold && s.italic == italic && s.mono == mono && s.link == link && s.button == button => s.text.push_str(&t),
+            _ => b.spans.push(Span { text: t, bold, italic, mono, link, button }),
         }
     }
 
@@ -325,23 +439,23 @@ impl Builder {
         let style = attr(a, "style").unwrap_or("");
         let w = px(attr(a, "width")).or_else(|| px(style_of(style, "width")));
         let h = px(attr(a, "height")).or_else(|| px(style_of(style, "height")));
-        let lower = src.to_ascii_lowercase();
-        let tiny = w.is_some_and(|w| w <= 2.0) && h.is_none_or(|h| h <= 2.0) || h.is_some_and(|h| h <= 2.0) && w.is_none_or(|w| w <= 2.0);
-        if tiny || hidden(a) || TRACKERS.iter().any(|t| lower.contains(t)) {
-            if lower.starts_with("http") {
+        if is_tracker(&src, w, h, a) {
+            if src.to_ascii_lowercase().starts_with("http") {
                 self.doc.trackers += 1;
             }
             return;
         }
+        let lower = src.to_ascii_lowercase();
         if src.is_empty() || lower.starts_with("data:") && src.len() > 200_000 {
             return;
         }
         let remote = lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("//");
         let alt = attr(a, "alt").or(attr(a, "title")).unwrap_or("").trim().to_string();
         let link = self.link();
-        self.doc.images.push(Image { src, alt, remote, link: link.clone() });
+        self.doc.images.push(Image { src, alt, remote, link: link.clone(), width: w });
         let n = self.doc.images.len() - 1;
-        self.start(Kind::Image(n));
+        let tight = self.cur.as_ref().is_none_or(|c| c.tight);
+        self.start(Kind::Image(n), tight);
         if let Some(b) = self.cur.as_mut() {
             let alt = &self.doc.images[n].alt;
             // The words stay a link, so a button made of a picture is still clickable while the
@@ -360,11 +474,155 @@ impl Builder {
             self.doc.blocks.push(b);
         }
     }
+
+    /// A table of figures or labels, as rows of cells; `None` for a table that lays a page out.
+    fn table(&mut self, inner: &str) -> bool {
+        let Some(rows) = data_table(inner) else { return false };
+        self.end();
+        self.doc.blocks.push(Block { kind: Kind::Table(rows), quote: self.quote, spans: Vec::new(), tight: false });
+        true
+    }
+}
+
+/// A picture that is only there to tell the sender the message was opened: too small or hidden
+/// to see, or from a known tracker's address.
+fn is_tracker(src: &str, w: Option<f32>, h: Option<f32>, a: &[(String, String)]) -> bool {
+    let lower = src.to_ascii_lowercase();
+    let tiny = w.is_some_and(|w| w <= 2.0) && h.is_none_or(|h| h <= 2.0) || h.is_some_and(|h| h <= 2.0) && w.is_none_or(|w| w <= 2.0);
+    tiny || hidden(a) || TRACKERS.iter().any(|t| lower.contains(t))
+}
+
+/// Whether a link is drawn as a button: a colored or bordered box with room around the words,
+/// on the link or on the table cell it sits alone in.
+fn buttonish(a: &[(String, String)]) -> bool {
+    let style = attr(a, "style").unwrap_or("").to_ascii_lowercase();
+    let class = attr(a, "class").unwrap_or("").to_ascii_lowercase();
+    let filled = attr(a, "bgcolor").is_some() || style_of(&style, "background").is_some_and(|v| v.starts_with('#') || v.starts_with("rgb")) || style_of(&style, "background-color").is_some();
+    let boxed = style_of(&style, "border-radius").is_some() || style_of(&style, "border").is_some_and(|v| !v.starts_with("none") && !v.starts_with('0'));
+    let padded = style_of(&style, "padding").is_some_and(|v| !v.starts_with('0'));
+    class.split_whitespace().any(|c| c.contains("button") || c == "btn" || c.starts_with("btn-")) || (filled || boxed) && padded || filled && boxed
+}
+
+/// A tag in HTML: where it starts and ends, its name in lower case, whether it closes, and
+/// the text of its attributes. Comments and declarations are skipped.
+struct Tag<'a> {
+    start: usize,
+    end: usize,
+    name: String,
+    closing: bool,
+    attrs: &'a str,
+}
+
+fn next_tag(html: &str, from: usize) -> Option<Tag<'_>> {
+    let mut at = from;
+    loop {
+        let lt = at + html.get(at..)?.find('<')?;
+        let rest = &html[lt..];
+        if let Some(r) = rest.strip_prefix("<!--") {
+            at = r.find("-->").map(|i| lt + 4 + i + 3)?;
+            continue;
+        }
+        let gt = find_tag_end(rest)?;
+        let inner = &rest[1..gt];
+        if inner.starts_with('!') || inner.starts_with('?') {
+            at = lt + gt + 1;
+            continue;
+        }
+        let closing = inner.starts_with('/');
+        let inner = inner.trim_start_matches('/');
+        let name_end = inner.find(|c: char| c.is_whitespace() || c == '/').unwrap_or(inner.len());
+        return Some(Tag { start: lt, end: lt + gt + 1, name: inner[..name_end].to_ascii_lowercase(), closing, attrs: &inner[name_end..] });
+    }
+}
+
+/// Where the `</table>` that closes a table opened just before `html` starts, and where it ends.
+fn table_end(html: &str) -> Option<(usize, usize)> {
+    let mut depth = 1;
+    let mut at = 0;
+    while let Some(t) = next_tag(html, at) {
+        at = t.end;
+        if t.name == "table" {
+            depth += if t.closing { -1 } else { 1 };
+            if depth == 0 {
+                return Some((t.start, t.end));
+            }
+        }
+    }
+    None
+}
+
+/// A table's rows and cells when it holds figures or labels: two rows or more, a row with two
+/// cells or more, and only short words in each cell, as receipts and invitations have. A table
+/// with tables, paragraphs, lists or pictures inside lays out a page, so it's `None`.
+fn data_table(inner: &str) -> Option<Vec<Vec<Cell>>> {
+    const BLOCKS: &[&str] = &["table", "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "blockquote", "pre", "img", "hr"];
+    let mut rows: Vec<Vec<(usize, usize, Cell)>> = Vec::new();
+    let mut open: Option<(usize, Cell)> = None;
+    let mut at = 0;
+    let close = |rows: &mut Vec<Vec<(usize, usize, Cell)>>, open: &mut Option<(usize, Cell)>, end: usize| {
+        if let (Some((start, cell)), Some(row)) = (open.take(), rows.last_mut()) {
+            row.push((start, end, cell));
+        }
+    };
+    while let Some(t) = next_tag(inner, at) {
+        at = t.end;
+        if BLOCKS.contains(&t.name.as_str()) {
+            return None;
+        }
+        match (t.name.as_str(), t.closing) {
+            ("tr", false) => {
+                close(&mut rows, &mut open, t.start);
+                rows.push(Vec::new());
+            }
+            ("td" | "th", false) => {
+                close(&mut rows, &mut open, t.start);
+                if rows.is_empty() {
+                    rows.push(Vec::new());
+                }
+                let a = attrs(t.attrs);
+                let style = attr(&a, "style").unwrap_or("");
+                let right = attr(&a, "align").is_some_and(|v| v.eq_ignore_ascii_case("right")) || style_of(style, "text-align").is_some_and(|v| v.starts_with("right"));
+                let cols = attr(&a, "colspan").and_then(|v| v.trim().parse().ok()).unwrap_or(1u8).clamp(1, 20);
+                open = Some((t.end, Cell { spans: Vec::new(), head: t.name == "th", right, cols }));
+            }
+            ("td" | "th" | "tr", true) => close(&mut rows, &mut open, t.start),
+            _ => {}
+        }
+    }
+    close(&mut rows, &mut open, inner.len());
+    rows.retain(|r| !r.is_empty());
+    let widest = rows.iter().map(|r| r.len()).max().unwrap_or(0);
+    if rows.len() < 2 || widest < 2 {
+        return None;
+    }
+    let mut out = Vec::new();
+    for row in rows {
+        let mut cells = Vec::new();
+        for (start, end, mut cell) in row {
+            let doc = convert(&inner[start..end]);
+            for (i, b) in doc.blocks.iter().filter(|b| !b.is_gap()).enumerate() {
+                if i > 0 {
+                    cell.spans.push(Span { text: "\n".into(), ..Default::default() });
+                }
+                cell.spans.extend(b.spans.iter().cloned());
+            }
+            if cell.spans.iter().map(|s| s.text.chars().count()).sum::<usize>() > 200 {
+                return None;
+            }
+            cells.push(cell);
+        }
+        out.push(cells);
+    }
+    // Every cell empty but one in each row: words in a frame, not a table.
+    if out.iter().all(|r| r.iter().filter(|c| !c.spans.is_empty()).count() < 2) {
+        return None;
+    }
+    Some(out)
 }
 
 /// Mail's HTML as formatted text.
 pub fn convert(html: &str) -> Doc {
-    let mut b = Builder { doc: Doc::default(), cur: None, bold: 0, italic: 0, mono: 0, pre: 0, quote: 0, links: Vec::new(), lists: Vec::new() };
+    let mut b = Builder { doc: Doc::default(), cur: None, bold: 0, italic: 0, mono: 0, pre: 0, quote: 0, links: Vec::new(), lists: Vec::new(), cells: Vec::new(), divs: Vec::new() };
     // Elements whose insides aren't shown, and those hidden by their style: how deep in we are.
     let mut skip: Vec<String> = Vec::new();
     let mut rest = html;
@@ -421,29 +679,70 @@ pub fn convert(html: &str) -> Doc {
             ("i" | "em" | "cite", true) => b.italic = b.italic.saturating_sub(1),
             ("code" | "tt" | "kbd" | "samp", false) => b.mono += 1,
             ("code" | "tt" | "kbd" | "samp", true) => b.mono = b.mono.saturating_sub(1),
-            ("a", false) => b.links.push(href_of(&a)),
+            ("a", false) => {
+                let href = href_of(&a);
+                let button = href.is_some() && (buttonish(&a) || b.cells.last() == Some(&true));
+                // A button stands on a line of its own.
+                if button {
+                    let tight = b.cur.as_ref().is_none_or(|c| c.tight);
+                    b.start(Kind::Para, tight);
+                }
+                b.links.push((href, button));
+            }
             ("a", true) => {
-                b.links.pop();
+                if b.links.pop().is_some_and(|(_, button)| button) {
+                    b.start(Kind::Para, true);
+                }
             }
             // An image map's areas are the links; the picture itself has none.
             ("area", false) => {
                 if let Some(href) = href_of(&a) {
                     let alt = attr(&a, "alt").unwrap_or("").trim();
                     let text = if alt.is_empty() { href.clone() } else { alt.to_string() };
-                    b.links.push(Some(href));
+                    b.links.push((Some(href), false));
                     b.push_text(&text);
                     b.links.pop();
                     b.push_text(" ");
                 }
             }
-            ("br", _) => {
-                let kind = b.cur.as_ref().map(|c| if matches!(c.kind, Kind::Item(..)) { Kind::Para } else { c.kind.clone() }).unwrap_or(Kind::Para);
-                b.start(kind);
+            ("br", _) => b.line_break(),
+            ("table", false) => {
+                if let Some((end, after)) = table_end(rest)
+                    && b.table(&rest[..end])
+                {
+                    rest = &rest[after..];
+                    continue;
+                }
+                b.start(Kind::Para, true);
             }
-            ("p" | "div" | "section" | "article" | "header" | "footer" | "center" | "table" | "tr" | "dl" | "dt" | "dd" | "address" | "figure" | "figcaption" | "main" | "nav", _) => b.start(Kind::Para),
-            ("td" | "th", false) => b.push_text(" "),
-            ("h1" | "h2" | "h3" | "h4" | "h5" | "h6", false) => b.start(Kind::Heading(name.as_bytes()[1] - b'0')),
-            ("h1" | "h2" | "h3" | "h4" | "h5" | "h6", true) => b.start(Kind::Para),
+            ("td" | "th", false) => {
+                b.cells.push(buttonish(&a));
+                b.start(Kind::Para, true);
+            }
+            ("td" | "th", true) => {
+                b.cells.pop();
+                b.start(Kind::Para, true);
+            }
+            ("div", false) => {
+                let class = attr(&a, "class").unwrap_or("");
+                let sig = class.split_whitespace().any(|c| matches!(c, "gmail_signature" | "moz-signature" | "signature")) || attr(&a, "id").is_some_and(|i| i.eq_ignore_ascii_case("signature")) || attr(&a, "data-smartmail") == Some("gmail_signature");
+                b.end();
+                b.divs.push(sig.then_some(b.doc.blocks.len()));
+                b.start(Kind::Para, true);
+            }
+            ("div", true) => {
+                b.end();
+                if let Some(Some(start)) = b.divs.pop()
+                    && start < b.doc.blocks.len()
+                {
+                    b.doc.signature.push(start..b.doc.blocks.len());
+                }
+                b.start(Kind::Para, true);
+            }
+            (n, _) if LINES.contains(&n) => b.start(Kind::Para, true),
+            (n, _) if PARAGRAPHS.contains(&n) => b.start(Kind::Para, false),
+            ("h1" | "h2" | "h3" | "h4" | "h5" | "h6", false) => b.start(Kind::Heading(name.as_bytes()[1] - b'0'), false),
+            ("h1" | "h2" | "h3" | "h4" | "h5" | "h6", true) => b.start(Kind::Para, false),
             ("ul" | "menu", false) => {
                 b.end();
                 b.lists.push(None);
@@ -455,6 +754,7 @@ pub fn convert(html: &str) -> Doc {
             ("ul" | "ol" | "menu", true) => {
                 b.end();
                 b.lists.pop();
+                b.start(Kind::Para, false);
             }
             ("li", false) => {
                 let depth = b.lists.len().max(1) as u8;
@@ -465,7 +765,7 @@ pub fn convert(html: &str) -> Doc {
                     }
                     _ => "•".to_string(),
                 };
-                b.start(Kind::Item(depth, mark));
+                b.start(Kind::Item(depth, mark), false);
             }
             ("li", true) => b.end(),
             ("blockquote", false) => {
@@ -478,22 +778,224 @@ pub fn convert(html: &str) -> Doc {
             }
             ("pre", false) => {
                 b.pre += 1;
-                b.start(Kind::Pre);
+                b.start(Kind::Pre, false);
             }
             ("pre", true) => {
                 b.pre = b.pre.saturating_sub(1);
-                b.start(Kind::Para);
+                b.start(Kind::Para, false);
             }
             ("hr", _) => {
                 b.end();
-                b.doc.blocks.push(Block { kind: Kind::Rule, quote: b.quote, spans: vec![Span { text: "—".into(), ..Default::default() }] });
+                b.doc.blocks.push(Block { kind: Kind::Rule, quote: b.quote, spans: vec![Span { text: "—".into(), ..Default::default() }], tight: false });
             }
             ("img", false) => b.image(&a),
             _ => {}
         }
     }
     b.end();
-    b.doc
+    while b.doc.blocks.last().is_some_and(Block::is_gap) {
+        b.doc.blocks.pop();
+    }
+    let mut doc = b.doc;
+    finish(&mut doc);
+    doc
+}
+
+/// A line that says who wrote the quote under it: "On Tue, Dec 1, 2026, Sam wrote:".
+fn is_attribution(b: &Block) -> bool {
+    let t = b.text();
+    let t = t.trim();
+    t.chars().count() < 300 && ["wrote:", "writes:", "a écrit :", "a écrit:", "schrieb:", "escribió:", "scritto:"].iter().any(|w| t.ends_with(w))
+}
+
+/// The header an Outlook reply puts over the message it answers, with no quote marks:
+/// From, then Sent or Date, then Subject.
+fn is_reply_header(b: &Block) -> bool {
+    let t = b.text();
+    if t.trim_start().starts_with("-----Original Message-----") {
+        return true;
+    }
+    let lines: Vec<&str> = t.lines().map(str::trim).collect();
+    lines.first().is_some_and(|l| l.starts_with("From:")) && lines.iter().any(|l| l.starts_with("Sent:") || l.starts_with("Date:")) && lines.iter().any(|l| l.starts_with("Subject:"))
+}
+
+fn is_forward(b: &Block) -> bool {
+    let t = b.text();
+    t.contains("Forwarded message") || t.contains("Begin forwarded message") || t.contains("Forwarded Message")
+}
+
+/// The signature's `-- ` line (or the dash a notification sets over its footer).
+fn is_signature_mark(b: &Block) -> bool {
+    let first = b.text();
+    let first = first.lines().next().unwrap_or("").trim();
+    matches!(first, "--" | "—" | "__")
+}
+
+/// Signatures after a `-- ` line, and the quoted history at the end of a reply.
+fn finish(doc: &mut Doc) {
+    let n = doc.blocks.len();
+    let mut i = 0;
+    while i < n {
+        if !is_signature_mark(&doc.blocks[i]) {
+            i += 1;
+            continue;
+        }
+        let q = doc.blocks[i].quote;
+        let mut j = i + 1;
+        while j < n && doc.blocks[j].quote == q && !is_attribution(&doc.blocks[j]) && !is_reply_header(&doc.blocks[j]) {
+            j += 1;
+        }
+        while j > i + 1 && doc.blocks[j - 1].is_gap() {
+            j -= 1;
+        }
+        if !doc.signature.iter().any(|r| r.contains(&i)) {
+            doc.signature.push(i..j);
+        }
+        i = j;
+    }
+    let blocks = &doc.blocks;
+    let in_sig = |k: usize| doc.signature.iter().any(|r| r.contains(&k));
+    let mut found = None;
+    for s in 0..n {
+        let b = &blocks[s];
+        if b.is_gap() {
+            continue;
+        }
+        if is_forward(b) {
+            break;
+        }
+        let prev = (0..s).rev().find(|&k| !blocks[k].is_gap()).map(|k| blocks[k].quote);
+        let (deeper_than, bump) = if is_attribution(b) && (s + 1..n).find(|&k| !blocks[k].is_gap()).is_some_and(|k| blocks[k].quote > b.quote) {
+            (b.quote, false)
+        } else if b.quote == 0 && is_reply_header(b) {
+            (0, true)
+        } else if b.quote > 0 && prev.is_some_and(|q| q < b.quote) {
+            (b.quote - 1, false)
+        } else {
+            continue;
+        };
+        // Something of this message has to come first, or the quote is all there is.
+        if !(0..s).any(|k| !blocks[k].is_gap() && blocks[k].quote <= deeper_than && !in_sig(k)) {
+            continue;
+        }
+        let end = if bump {
+            n
+        } else {
+            let mut e = s + 1;
+            for (k, b) in blocks.iter().enumerate().skip(s + 1) {
+                if b.is_gap() {
+                    continue;
+                }
+                if b.quote <= deeper_than {
+                    break;
+                }
+                e = k + 1;
+            }
+            e
+        };
+        // What follows has to be a signature at most; quotes answered in between aren't history.
+        if (end..n).any(|k| !blocks[k].is_gap() && !in_sig(k)) {
+            continue;
+        }
+        found = Some((s..end, bump));
+        break;
+    }
+    if let Some((range, bump)) = found {
+        if bump {
+            for b in &mut doc.blocks[range.clone()] {
+                b.quote += 1;
+            }
+        }
+        doc.quoted = Some(range);
+    }
+}
+
+/// A message's HTML to open in a web browser, kept to the rules the window keeps: scripts,
+/// frames, forms' targets and other pages' styles are taken out, tracking pixels are dropped,
+/// links lose their `utm_` parameters and pictures attached to the message are put inside it.
+/// Pictures from the internet stay blocked unless `pictures` (Show Images) says otherwise; a
+/// Content-Security-Policy at the top makes the browser keep to that too, for any address the
+/// rewriting missed (CSS backgrounds, `srcset`).
+pub fn original(html: &str, inline: &[(String, String, Vec<u8>)], pictures: bool) -> String {
+    const DROP: &[&str] = &["script", "iframe", "frame", "frameset", "object", "embed", "applet", "noscript", "template", "form"];
+    const VOID: &[&str] = &["link", "base", "meta", "input", "button", "source", "track", "img", "audio", "video"];
+    let img_src = if pictures { "data: https: http:" } else { "data:" };
+    let mut out = format!("<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src {img_src}; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'\">\n<meta name=\"referrer\" content=\"no-referrer\">\n");
+    let mut at = 0;
+    let mut skip: Option<String> = None;
+    while let Some(t) = next_tag(html, at) {
+        if skip.is_none() {
+            out.push_str(&html[at..t.start]);
+        }
+        at = t.end;
+        if let Some(s) = &skip {
+            if t.closing && &t.name == s {
+                skip = None;
+            }
+            continue;
+        }
+        if DROP.contains(&t.name.as_str()) {
+            if !t.closing && !t.attrs.trim_end().ends_with('/') {
+                skip = Some(t.name);
+            }
+            continue;
+        }
+        let tag = &html[t.start..t.end];
+        if t.closing {
+            out.push_str(tag);
+            continue;
+        }
+        let a = attrs(t.attrs);
+        match t.name.as_str() {
+            // A page's own stylesheet from elsewhere, a refresh to another address, a base for links.
+            "link" | "base" | "audio" | "video" | "source" | "track" => continue,
+            "meta" if attr(&a, "http-equiv").is_some_and(|v| v.eq_ignore_ascii_case("refresh") || v.eq_ignore_ascii_case("content-security-policy")) => continue,
+            "img" => {
+                let src = attr(&a, "src").unwrap_or("").trim();
+                let style = attr(&a, "style").unwrap_or("");
+                let w = px(attr(&a, "width")).or_else(|| px(style_of(style, "width")));
+                let h = px(attr(&a, "height")).or_else(|| px(style_of(style, "height")));
+                if is_tracker(src, w, h, &a) {
+                    continue;
+                }
+                let src = match src.get(..4).filter(|p| p.eq_ignore_ascii_case("cid:")) {
+                    Some(_) => match inline.iter().find(|(cid, _, _)| cid.eq_ignore_ascii_case(&src[4..])) {
+                        Some((_, mime, data)) => format!("data:{mime};base64,{}", crate::codec::b64(data)),
+                        None => String::new(),
+                    },
+                    None => src.to_string(),
+                };
+                out.push_str(&rebuild("img", &a, |k, v| match k {
+                    "src" => Some(src.clone()),
+                    "srcset" if !pictures => None,
+                    _ => Some(v.to_string()),
+                }));
+            }
+            "a" | "area" => out.push_str(&rebuild(&t.name, &a, |k, v| match k {
+                "href" => href_of(&a),
+                "target" | "ping" => None,
+                _ => Some(v.to_string()),
+            })),
+            n if !VOID.contains(&n) || a.iter().any(|(k, _)| k.starts_with("on")) => out.push_str(&rebuild(n, &a, |k, v| (!k.starts_with("on")).then(|| v.to_string()))),
+            _ => out.push_str(tag),
+        }
+    }
+    if skip.is_none() {
+        out.push_str(&html[at..]);
+    }
+    out
+}
+
+/// A tag written again from its attributes, each kept, changed or left out by `keep`.
+fn rebuild(name: &str, a: &[(String, String)], keep: impl Fn(&str, &str) -> Option<String>) -> String {
+    let mut out = format!("<{name}");
+    for (k, v) in a {
+        if let Some(v) = keep(k, v) {
+            out.push_str(&format!(" {k}=\"{}\"", v.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;")));
+        }
+    }
+    out.push('>');
+    out
 }
 
 /// Where a tag that starts `s` ends, past `>` inside quoted attribute values.
@@ -560,11 +1062,12 @@ pub fn from_text(text: &str) -> Doc {
             continue;
         }
         if blank && !doc.blocks.is_empty() {
-            doc.blocks.push(Block { kind: Kind::Para, quote, spans: Vec::new() });
+            doc.blocks.push(Block { kind: Kind::Para, quote, spans: Vec::new(), tight: true });
         }
         blank = false;
-        doc.blocks.push(Block { kind: Kind::Para, quote, spans: linkify(l.trim_end()) });
+        doc.blocks.push(Block { kind: Kind::Para, quote, spans: linkify(l.trim_end()), tight: true });
     }
+    finish(&mut doc);
     doc
 }
 
@@ -586,18 +1089,20 @@ pub fn plain_with_links(doc: &Doc) -> String {
 
 fn plain(doc: &Doc, links: bool) -> String {
     let mut out = String::new();
+    let words = |spans: &[Span]| -> String {
+        spans
+            .iter()
+            .map(|s| match &s.link {
+                Some(l) if links && !s.text.trim().is_empty() && s.text.trim() != l && !l.starts_with("mailto:") => format!("{} <{l}>", s.text),
+                _ => s.text.clone(),
+            })
+            .collect()
+    };
     for b in &doc.blocks {
         let q = "> ".repeat(b.quote as usize);
-        let text = if links {
-            b.spans
-                .iter()
-                .map(|s| match &s.link {
-                    Some(l) if !s.text.trim().is_empty() && s.text.trim() != l && !l.starts_with("mailto:") => format!("{} <{l}>", s.text),
-                    _ => s.text.clone(),
-                })
-                .collect()
-        } else {
-            b.text()
+        let text = match &b.kind {
+            Kind::Table(rows) => rows.iter().map(|r| r.iter().map(|c| words(&c.spans).replace('\n', ", ")).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("  ")).collect::<Vec<_>>().join("\n"),
+            _ => words(&b.spans),
         };
         let text = match &b.kind {
             Kind::Item(d, m) => format!("{}{m} {text}", "  ".repeat(d.saturating_sub(1) as usize)),
@@ -609,7 +1114,11 @@ fn plain(doc: &Doc, links: bool) -> String {
             out.push_str(l);
             out.push('\n');
         }
-        if matches!(b.kind, Kind::Para | Kind::Heading(_)) && !text.is_empty() {
+        if matches!(b.kind, Kind::Para | Kind::Heading(_) | Kind::Table(_)) && !text.is_empty() && !b.tight {
+            out.push('\n');
+        }
+        if b.is_gap() {
+            out.push_str(q.trim_end());
             out.push('\n');
         }
     }
@@ -626,13 +1135,13 @@ mod tests {
             "<html><head><style>p{color:red}</style><title>x</title></head><body><h1>Hello</h1><p>Read <b>this</b> &amp; <a href=\"https://example.org/a?utm_source=mail&id=4\">that</a>.</p><ul><li>one</li><li>two</li></ul><ol><li>first</li></ol><blockquote>quoted<br>more</blockquote><script>alert(1)</script></body></html>",
         );
         let texts: Vec<String> = d.blocks.iter().map(Block::text).collect();
-        assert_eq!(texts, ["Hello", "Read this & that.", "one", "two", "first", "quoted", "more"]);
+        assert_eq!(texts, ["Hello", "Read this & that.", "one", "two", "first", "quoted\nmore"]);
         assert_eq!(d.blocks[0].kind, Kind::Heading(1));
         assert!(d.blocks[1].spans.iter().any(|s| s.bold && s.text == "this"));
         assert_eq!(d.blocks[1].spans.iter().find(|s| s.text == "that").and_then(|s| s.link.clone()).as_deref(), Some("https://example.org/a?id=4"));
         assert_eq!(d.blocks[2].kind, Kind::Item(1, "•".into()));
         assert_eq!(d.blocks[4].kind, Kind::Item(1, "1.".into()));
-        assert_eq!((d.blocks[5].quote, d.blocks[6].quote), (1, 1));
+        assert_eq!(d.blocks[5].quote, 1);
     }
 
     #[test]
@@ -649,7 +1158,7 @@ mod tests {
     fn hidden_preheaders_and_whitespace() {
         let d = convert("<div style=\"display:none;max-height:0\">Preview text <b>hidden</b></div><table><tr><td>  Cell\n one </td><td>Cell two</td></tr></table><p>a&nbsp;&nbsp;b &#x263A; &#9731; &bogus;</p>");
         let texts: Vec<String> = d.blocks.iter().map(Block::text).collect();
-        assert_eq!(texts, ["Cell one Cell two", "a  b ☺ ☃ &bogus;"]);
+        assert_eq!(texts, ["Cell one", "Cell two", "a  b ☺ ☃ &bogus;"]);
     }
 
     #[test]
@@ -687,6 +1196,200 @@ this-week">https://news.example/arrivals/this-week</a></td></tr></table>
         assert_eq!(link.as_deref(), Some("https://example.org/x"));
         assert_eq!(d.blocks.iter().map(|b| b.quote).max(), Some(2));
         assert_eq!(to_plain("<p>One</p><p>Two</p>"), "One\n\nTwo\n");
+    }
+
+    fn corpus(name: &str) -> Doc {
+        let text = match name {
+            "newsletter" => include_str!("../tests/corpus/newsletter.html"),
+            "receipt" => include_str!("../tests/corpus/receipt.html"),
+            "github" => include_str!("../tests/corpus/github.html"),
+            "invite" => include_str!("../tests/corpus/invite.html"),
+            "forward" => include_str!("../tests/corpus/forward.html"),
+            "pictures" => include_str!("../tests/corpus/pictures.html"),
+            "long-urls" => include_str!("../tests/corpus/long-urls.html"),
+            "code" => include_str!("../tests/corpus/code.html"),
+            "rtl" => include_str!("../tests/corpus/rtl.html"),
+            "dark-hostile" => include_str!("../tests/corpus/dark-hostile.html"),
+            "reply-html" => include_str!("../tests/corpus/reply-html.html"),
+            "outlook-reply" => include_str!("../tests/corpus/outlook-reply.html"),
+            "reply-chain" => return from_text(include_str!("../tests/corpus/reply-chain.txt")),
+            _ => unreachable!(),
+        };
+        convert(text)
+    }
+
+    fn find<'a>(d: &'a Doc, words: &str) -> (usize, &'a Block) {
+        d.blocks.iter().enumerate().find(|(_, b)| b.text().contains(words)).unwrap_or_else(|| panic!("no block with {words:?}"))
+    }
+
+    #[test]
+    fn a_receipt_keeps_its_columns() {
+        let d = corpus("receipt");
+        let tables: Vec<&Vec<Vec<Cell>>> = d.blocks.iter().filter_map(|b| if let Kind::Table(r) = &b.kind { Some(r) } else { None }).collect();
+        assert_eq!(tables.len(), 1, "the items are a table, the addresses beside each other are not");
+        let rows = tables[0];
+        assert_eq!(rows.len(), 8);
+        assert!(rows[0].iter().all(|c| c.head));
+        let text = |c: &Cell| c.spans.iter().map(|s| s.text.as_str()).collect::<String>();
+        assert_eq!(rows[1].iter().map(text).collect::<Vec<_>>(), ["Harbor Blend, whole bean, 340 g", "2", "$32.00"]);
+        assert!(rows[1][2].right, "prices line up on the right");
+        assert_eq!((text(&rows[7][0]).as_str(), rows[7][0].cols, rows[7][0].spans[0].bold), ("Total", 2, true));
+        // The layout table beside it becomes one block per column, lines kept.
+        assert_eq!(find(&d, "Shipping to").1.text(), "Shipping to\nRivet\n12 Lighthouse Lane\nPort Ellis, ME 04011");
+        assert_eq!(find(&d, "Paid with").1.text(), "Paid with\nVisa ending in 4242\nDecember 1, 2026");
+        assert!(find(&d, "Track your order").1.spans.iter().all(|s| s.button));
+        assert!(to_plain(include_str!("../tests/corpus/receipt.html")).contains("Harbor Blend, whole bean, 340 g  2  $32.00"));
+    }
+
+    #[test]
+    fn a_newsletter_reads_as_a_column_with_its_buttons() {
+        let d = corpus("newsletter");
+        assert!(d.blocks.iter().all(|b| !matches!(b.kind, Kind::Table(_))), "a layout table is read as its cells");
+        assert_eq!(d.trackers, 1);
+        assert!(!d.blocks.iter().any(|b| b.text().contains("Warm layers")), "the hidden preheader stays hidden");
+        let buttons: Vec<(String, Option<String>)> = d.blocks.iter().filter(|b| b.spans.iter().any(|s| s.button)).map(|b| (b.text(), b.spans[0].link.clone())).collect();
+        assert_eq!(
+            buttons,
+            [("Shop the guide".to_string(), Some("https://tidewater.example/winter?ref=hero".to_string())), ("See the parka".to_string(), Some("https://tidewater.example/p/ridgeline-parka".to_string())), ("See the boots".to_string(), Some("https://tidewater.example/p/switchback-boot".to_string())),]
+        );
+        // The two columns come one after the other: picture, heading, words, price, button.
+        let (parka, p) = find(&d, "Ridgeline parka in rust");
+        let heading = d.blocks.iter().position(|b| b.kind == Kind::Heading(3) && b.text() == "Ridgeline parka").expect("heading");
+        let (boots, _) = find(&d, "Switchback boots on");
+        assert_eq!(p.kind, Kind::Image(2));
+        assert!(parka + 1 == heading && heading < boots, "the picture, then its heading, then the second column");
+        assert_eq!(d.images.iter().map(|i| i.width).collect::<Vec<_>>(), [Some(180.0), Some(600.0), Some(252.0), Some(252.0), Some(24.0), Some(24.0), Some(24.0)]);
+    }
+
+    #[test]
+    fn an_invitation_lists_when_and_where() {
+        let d = corpus("invite");
+        let Some(Kind::Table(rows)) = d.blocks.iter().map(|b| &b.kind).find(|k| matches!(k, Kind::Table(_))) else { panic!("no table") };
+        let labels: Vec<String> = rows.iter().map(|r| r[0].spans.iter().map(|s| s.text.as_str()).collect()).collect();
+        assert_eq!(labels, ["When", "Where", "Join", "Guests"]);
+        assert_eq!(rows[3][1].spans[0].text, "Ada Moreno – organizer\nKim Park\nRivet\nSam Lee");
+        let answers: Vec<String> = d.blocks.iter().filter(|b| b.spans.iter().all(|s| s.button) && !b.spans.is_empty()).map(Block::text).collect();
+        assert_eq!(answers, ["Yes", "Maybe", "No"]);
+        assert!(!find(&d, "More options").1.spans[0].button, "a plain link stays a link");
+    }
+
+    #[test]
+    fn a_notification_keeps_code_and_dims_its_footer() {
+        let d = corpus("github");
+        let (_, pre) = find(&d, "00:41  LW  0.3 m");
+        assert_eq!(pre.kind, Kind::Pre);
+        assert!(pre.text().contains("\n06:58  HW  3.9 m\n"), "spacing and lines are kept");
+        assert!(find(&d, "parse_row applies").1.spans.iter().any(|s| s.mono && s.text == "parse_row"));
+        let (footer, _) = find(&d, "Reply to this email directly");
+        assert!(d.signature.iter().any(|r| r.contains(&footer)));
+        assert_eq!(d.trackers, 1);
+        assert!(!d.blocks.iter().any(|b| b.text().contains("Message ID") || b.text().contains("schema.org")));
+        assert_eq!(d.quoted, None);
+    }
+
+    #[test]
+    fn quoted_history_folds_away() {
+        // Plain text, quoted four deep, with the sender's signature under the quote.
+        let d = corpus("reply-chain");
+        let q = d.quoted.clone().expect("history");
+        assert!(d.blocks[q.start].text().starts_with("On Mon, Nov 30, 2026 at 9:12 PM Lee Chen"));
+        assert_eq!(d.blocks[q.clone()].iter().map(|b| b.quote).max(), Some(4));
+        assert!(d.blocks[..q.start].iter().any(|b| b.text().starts_with("Works for me")));
+        let (sig, _) = find(&d, "gear officer");
+        assert!(q.end <= sig && d.signature.iter().any(|r| r.contains(&sig)), "the signature after the quote stays out");
+        // Gmail: the attribution line and its blockquote; the signature above stays shown.
+        let d = corpus("reply-html");
+        let q = d.quoted.clone().expect("history");
+        assert!(d.blocks[q.start].text().starts_with("On Tue, Dec 1, 2026 at 11:20 AM Rivet"));
+        assert_eq!(q.end, d.blocks.len());
+        let (name, _) = find(&d, "Design lead, Harbor Labs");
+        assert!(name < q.start && d.signature.iter().any(|r| r.contains(&name)));
+        // Outlook: no quote marks, a From, Sent and Subject header; it's drawn as quoted.
+        let d = corpus("outlook-reply");
+        let q = d.quoted.clone().expect("history");
+        assert!(d.blocks[q.start].text().starts_with("From: Rivet"));
+        assert!(d.blocks[q.clone()].iter().all(|b| b.quote == 1));
+        assert!(d.signature.iter().any(|r| r.contains(&find(&d, "Marcus Bell\nAccounts").0)));
+        // A forward's message is what was sent, so it isn't folded.
+        let d = corpus("forward");
+        assert_eq!(d.quoted, None);
+        assert_eq!(find(&d, "Room 2B is yours").1.quote, 0);
+        // Answers between quotes aren't history either.
+        let d = from_text("Hi,\n\n> first question\nfirst answer\n> second question\nsecond answer\n");
+        assert_eq!(d.quoted, None);
+        // A message that is only a quote shows it.
+        assert_eq!(from_text("> all of it\n> quoted\n").quoted, None);
+    }
+
+    #[test]
+    fn lines_paragraphs_and_gaps() {
+        let d = corpus("forward");
+        let texts: Vec<(String, bool)> = d.blocks.iter().take(5).map(|b| (b.text(), b.is_gap())).collect();
+        assert_eq!(texts, [("Kim, this is the venue note Ada mentioned. Can you check the room fits twelve?".into(), false), (String::new(), true), ("Thanks,".into(), false), ("Rivet".into(), false), (String::new(), true)]);
+        assert!(d.blocks[2].tight && d.blocks[3].tight, "lines in divs sit close together");
+        assert!(!find(&d, "Hello Rivet").1.tight, "paragraphs get room around them");
+        assert_eq!(find(&d, "Best,").1.text(), "Best,\nJonah at the front desk");
+        // Two line breaks start a paragraph.
+        let d = convert("<div>one<br><br>two</div>");
+        assert_eq!(d.blocks.iter().map(Block::text).collect::<Vec<_>>(), ["one", "two"]);
+    }
+
+    #[test]
+    fn pictures_stay_in_place_at_their_size() {
+        let d = corpus("pictures");
+        let order: Vec<String> = d.blocks.iter().filter(|b| !b.is_gap()).map(|b| if let Kind::Image(i) = b.kind { format!("[{}]", d.images[i].src) } else { b.text() }).collect();
+        assert_eq!(
+            order,
+            [
+                "Hi Rivet,",
+                "Here are the two pictures from the harbor walk. The first is the old lighthouse from the breakwater:",
+                "[cid:lighthouse@example.org]",
+                "And this one is the chart of how far we walked, about 6 km in total:",
+                "[cid:walk-chart@example.org]",
+                "The club posted a bigger one online too:",
+                "[https://photos.example.org/harbor-walk/boats.png]",
+                "Sam"
+            ]
+        );
+        assert_eq!(d.images.iter().map(|i| (i.remote, i.width)).collect::<Vec<_>>(), [(false, Some(420.0)), (false, Some(320.0)), (true, Some(480.0))]);
+        assert_eq!(d.images[2].link.as_deref(), Some("https://photos.example.org/harbor-walk"));
+    }
+
+    #[test]
+    fn long_addresses_right_to_left_and_colors() {
+        let d = corpus("long-urls");
+        let links: Vec<String> = d.blocks.iter().flat_map(|b| &b.spans).filter_map(|s| s.link.clone()).collect();
+        assert!(links[0].starts_with("https://permits.port-ellis.example/applications/new?type=temporary-event&district=harbor-front"));
+        assert!(links.iter().any(|l| l.starts_with("https://maps.example/place/Harbor+Front")), "an address in the words is a link: {links:?}");
+        assert!(links.iter().any(|l| l == "https://drive.example/document/d/1Q2w3E4r5T6y7U8i9O0pAaSsDdFfGgHhJjKkLlZzXxCcVvBbNnMm/edit?usp=sharing"));
+        let d = corpus("rtl");
+        assert_eq!(d.blocks.iter().map(Block::rtl).collect::<Vec<_>>(), [true, true, true, true, false]);
+        // The sender's colors are never kept: every word is there, in the reader's own colors.
+        let d = corpus("dark-hostile");
+        assert_eq!(d.blocks.len(), 6);
+        assert!(find(&d, "Light grey on white").1.spans.iter().all(|s| !s.bold && s.link.is_none()));
+        assert!(find(&d, "membership card").1.spans[0].bold);
+    }
+
+    #[test]
+    fn the_original_keeps_the_privacy_rules() {
+        let html = include_str!("../tests/corpus/newsletter.html");
+        let page = original(html, &[], false);
+        assert!(page.starts_with("<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:;"));
+        assert!(!page.contains("wf/open"), "the tracking pixel is taken out");
+        assert!(!page.contains("utm_"), "links lose their utm_ parameters");
+        assert!(page.contains("https://tidewater.example/winter?ref=hero"));
+        assert!(page.contains("Ridgeline parka") && page.contains("<table"), "the layout is kept");
+        assert!(original(html, &[], true).contains("img-src data: https: http:"), "pictures load once Show Images was chosen");
+        let page = original(
+            "<p onclick=\"go()\">Hi</p><script>steal()</script><iframe src=\"https://x.example\"></iframe><link rel=\"stylesheet\" href=\"https://x.example/a.css\"><meta http-equiv=\"refresh\" content=\"0;url=https://x.example\"><img src=\"cid:logo@x\" alt=\"Logo\"><form action=\"https://x.example\"><input name=\"q\"></form>",
+            &[("logo@x".into(), "image/png".into(), vec![1, 2, 3])],
+            false,
+        );
+        for gone in ["onclick", "steal", "iframe", "a.css", "refresh", "<form", "<input"] {
+            assert!(!page.contains(gone), "{gone} in {page}");
+        }
+        assert!(page.contains("<img src=\"data:image/png;base64,AQID\" alt=\"Logo\">"), "{page}");
     }
 
     #[test]
