@@ -679,7 +679,7 @@ impl EditApp {
     /// The gutter's change marks for the open file: a bar beside new and changed lines, a
     /// wedge where lines were deleted. Returns each change's place on screen (for the box).
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn paint_changes(ui: &egui::Ui, galley: &egui::Galley, pos: Pos2, clip: Rect, x: f32, hunks: &[rivet_git::Hunk], peek: Option<usize>) -> Vec<(usize, Rect)> {
+    pub(crate) fn paint_changes(ui: &egui::Ui, cache: &crate::lines::Cache, pos: Pos2, clip: Rect, x: f32, hunks: &[rivet_git::Hunk], peek: Option<usize>) -> Vec<(usize, Rect)> {
         let ctx = ui.ctx();
         let st = status(ctx);
         let p = ui.painter();
@@ -687,53 +687,42 @@ impl EditApp {
         if hunks.is_empty() {
             return out;
         }
-        // Each line's top and bottom, also when it wraps over several rows.
-        let mut line = 0usize;
-        let mut top: Option<f32> = None;
-        let mut h = 0usize;
         let place = |k: usize, r: Rect, out: &mut Vec<(usize, Rect)>| match out.last_mut() {
             Some((j, rr)) if *j == k => *rr = rr.union(r),
             _ => out.push((k, r)),
         };
-        let rows = &galley.rows;
-        for (i, row) in rows.iter().enumerate() {
-            let rt = pos.y + row.pos.y;
-            let line_top = *top.get_or_insert(rt);
-            let last = i + 1 == rows.len();
-            if !(row.ends_with_newline || last) {
-                continue;
-            }
-            let bottom = rt + row.rect().height();
-            top = None;
-            if line_top > clip.bottom() {
-                break;
-            }
+        // The lines on screen, and a little above it, each with its top and bottom (also when
+        // it wraps over several rows).
+        let n = cache.line_count();
+        let mut h = 0usize;
+        for line in cache.lines_in(clip.top() - pos.y - 40.0..clip.bottom() - pos.y) {
+            let Some((top, g)) = cache.line(line) else { continue };
+            let line_top = pos.y + top;
+            let bottom = line_top + g.rect.height();
             // Skip the changes wholly above this line.
             while h < hunks.len() && if hunks[h].new.is_empty() { hunks[h].new.start < line } else { hunks[h].new.end <= line } {
                 h += 1;
             }
-            let visible = bottom >= clip.top() - 40.0;
             let mut k = h;
             while k < hunks.len() && hunks[k].new.start <= line {
                 let hk = &hunks[k];
                 if hk.new.is_empty() {
-                    if hk.new.start == line && visible {
+                    if hk.new.start == line {
                         place(k, Rect::from_min_max(Pos2::new(x - 1.0, line_top - 4.0), Pos2::new(x + 6.0, line_top + 4.0)), &mut out);
                     }
-                } else if hk.new.contains(&line) && visible {
+                } else if hk.new.contains(&line) {
                     place(k, Rect::from_min_max(Pos2::new(x, line_top), Pos2::new(x + 3.0, bottom)), &mut out);
                 }
                 k += 1;
             }
             // A deletion at the very end: below the last line.
-            if last {
+            if line + 1 == n {
                 for (k, hk) in hunks.iter().enumerate() {
                     if hk.new.is_empty() && hk.new.start > line {
                         place(k, Rect::from_min_max(Pos2::new(x - 1.0, bottom - 4.0), Pos2::new(x + 6.0, bottom + 4.0)), &mut out);
                     }
                 }
             }
-            line += 1;
         }
         for (k, r) in &out {
             let hk = &hunks[*k];

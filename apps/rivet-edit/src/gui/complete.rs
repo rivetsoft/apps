@@ -145,13 +145,21 @@ impl Complete {
 
     /// Gather the file's words for what's typed, once it's two letters or more (and again only
     /// when what's typed no longer starts with what they were gathered for).
-    fn refresh_words(&mut self, text: &str, prefix: &str, cur: usize) {
+    fn refresh_words(&mut self, t: &mut Tab, prefix: &str, cur: usize) {
         let lower = prefix.to_lowercase();
         if prefix.chars().count() < 2 || self.words_for.as_ref().is_some_and(|w| lower.starts_with(w.as_str())) {
             return;
         }
+        // The words follow the edits undo sees, so they're read only once it has seen them all.
+        if t.hist_seen != t.text.generation() {
+            return;
+        }
+        let b = t.text.byte_of(cur);
+        let ws = t.text[..b].char_indices().rev().take_while(|(_, c)| is_word(*c)).last().map_or(b, |(i, _)| i);
+        let we = t.text[b..].char_indices().find(|(_, c)| !is_word(*c)).map_or(t.text.len(), |(i, _)| b + i);
+        let Some(words) = t.words.starting(&t.text, prefix, &t.text[ws..we], 200) else { return };
         self.items.truncate(self.server_n);
-        self.add_words(lsp::word_items(text, prefix, cur));
+        self.add_words(words.into_iter().map(lsp::word_item).collect());
         self.words_for = Some(lower);
         self.prefix = "\u{0}".into();
     }
@@ -426,7 +434,7 @@ impl EditApp {
         }
         let Some(t) = self.tabs.get(self.active) else { return };
         // The word before the cursor, read back from it.
-        let mut prefix: Vec<char> = t.text[..crate::text::byte_at(&t.text, cur)].chars().rev().take_while(|c| is_word(*c)).collect();
+        let mut prefix: Vec<char> = t.text[..t.text.byte_of(cur)].chars().rev().take_while(|c| is_word(*c)).collect();
         let ws = cur - prefix.len();
         prefix.reverse();
         let prefix: String = prefix.into_iter().collect();
@@ -448,7 +456,9 @@ impl EditApp {
                     _ => false,
                 };
                 let mut c = Complete { anchor: ws, items: Vec::new(), server_n: 0, words_for: None, shown: Vec::new(), sel: 0, ask: has_server.then(|| lsp::Asking::new(Instant::now())), first, prefix: "\u{0}".into(), at: pos, utf8, resolving: None };
-                c.refresh_words(&t.text, &prefix, cur);
+                if let Some(t) = self.tabs.get_mut(self.active) {
+                    c.refresh_words(t, &prefix, cur);
+                }
                 self.complete = Some(c);
             }
         } else if let Some(c) = &self.complete
@@ -489,10 +499,10 @@ impl EditApp {
                 }
             }
         }
-        let Some(t) = self.tabs.get(self.active) else { return };
+        let Some(t) = self.tabs.get_mut(self.active) else { return };
         let Some(c) = self.complete.as_mut() else { return };
         c.at = pos;
-        c.refresh_words(&t.text, &prefix, cur);
+        c.refresh_words(t, &prefix, cur);
         if c.prefix != prefix {
             // Names that start with what's typed first, the server's before the file's words.
             let server_n = c.server_n;
@@ -507,7 +517,13 @@ impl EditApp {
             c.sel = 0;
             c.prefix = prefix;
         }
-        if c.shown.is_empty() && !c.pending() {
+        // A large file's words still being counted: the request stays open, and looks again
+        // shortly, until they're in.
+        if c.shown.is_empty() && t.words.counting() {
+            if let Some(ctx) = &self.lsp.ctx {
+                ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            }
+        } else if c.shown.is_empty() && !c.pending() {
             self.complete = None;
             return;
         }
@@ -745,20 +761,18 @@ fn kind_badge(kind: u32, c: &rivet_look::highlight::Colors, weak: Color32) -> (&
 
 /// Wavy lines under the problems (red errors, amber warnings, quiet hints) and the message
 /// under the pointer.
-pub(crate) fn draw_diags(ui: &egui::Ui, out: &egui::text_edit::TextEditOutput, text: &str, diags: &[DiagRange]) {
+pub(crate) fn draw_diags(ui: &egui::Ui, cache: &crate::lines::Cache, out: &super::view::Output, diags: &[DiagRange]) {
     if diags.is_empty() {
         return;
     }
     let st = status(ui.ctx());
     let clip = ui.clip_rect();
     let p = ui.painter().with_clip_rect(clip);
-    let n = out.galley.text().chars().count();
-    let to_screen = |ch: usize| out.galley.pos_from_cursor(egui::text::CCursor::new(ch.min(n))).translate(out.galley_pos.to_vec2());
+    let n = cache.char_count();
+    let to_screen = |ch: usize| cache.rect_of(ch.min(n)).translate(out.pos.to_vec2());
     let mut hover: Option<String> = None;
-    let pointer = ui.ctx().pointer_hover_pos().filter(|pp| out.response.response.rect.contains(*pp));
-    let under = pointer.map(|pp| out.galley.cursor_from_pos(pp - out.galley_pos).index.0);
-    // Line ends, to stop a line that runs on at the end of its first line.
-    let ends: Vec<usize> = text.chars().enumerate().filter(|(_, c)| *c == '\n').map(|(i, _)| i).collect();
+    let pointer = ui.ctx().pointer_hover_pos().filter(|pp| out.response.rect.contains(*pp));
+    let under = pointer.map(|pp| cache.char_at(pp - out.pos));
     for (a, b, sev, msg) in diags {
         let (a, b) = ((*a).min(n), (*b).min(n));
         let ra = to_screen(a);
@@ -766,7 +780,9 @@ pub(crate) fn draw_diags(ui: &egui::Ui, out: &egui::text_edit::TextEditOutput, t
         if ra.bottom() < clip.top() || ra.top() > clip.bottom() || ra.height() < 0.5 {
             continue;
         }
-        let line_end = ends.iter().copied().find(|e| *e >= a).unwrap_or(n);
+        // The end of its line, to stop a problem that runs on at the end of its first line.
+        let next = cache.line_of(a) + 1;
+        let line_end = if next < cache.line_count() { cache.line_start(next) - 1 } else { n };
         let b2 = if b <= a { (a + 1).min(line_end.max(a + 1)) } else { b.min(line_end.max(a + 1)) };
         let rb = to_screen(b2);
         let x0 = ra.left();
@@ -799,7 +815,7 @@ pub(crate) fn draw_diags(ui: &egui::Ui, out: &egui::text_edit::TextEditOutput, t
         }
     }
     if let Some(msg) = hover {
-        out.response.response.clone().on_hover_text_at_pointer(msg);
+        out.response.clone().on_hover_text_at_pointer(msg);
     }
 }
 

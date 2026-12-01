@@ -56,16 +56,17 @@ pub struct History {
 
 impl History {
     /// Record what changed since the last look, and remember the cursors (`sels`, character
-    /// positions, the main one last).
-    pub fn observe(&mut self, text: &str, sels: &[Sel]) {
+    /// positions, the main one last). What changed: at a byte, what was taken away, and how many
+    /// bytes were put in its place.
+    pub fn observe(&mut self, text: &str, sels: &[Sel]) -> Option<(usize, String, usize)> {
         let Some(seen) = self.seen.as_mut() else {
             self.seen = Some(text.to_string());
             self.sels = sels.to_vec();
-            return;
+            return None;
         };
         if seen.as_str() == text {
             self.sels = sels.to_vec();
-            return;
+            return None;
         }
         // Where the change starts is at or before the first cursor: say so to the diff, so typing
         // "b" in "ab|b" is put after the "a" where it was typed, not after the "b".
@@ -74,7 +75,9 @@ impl History {
         seen.replace_range(edit.at..edit.at + edit.removed.len(), &edit.inserted);
         debug_assert_eq!(seen.as_str(), text);
         let before = std::mem::replace(&mut self.sels, sels.to_vec());
+        let change = (edit.at, edit.removed.clone(), edit.inserted.len());
         self.record(edit, before, sels.to_vec());
+        Some(change)
     }
 
     /// The cursors moved, but the text is as last seen.
