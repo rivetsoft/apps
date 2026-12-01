@@ -19,15 +19,18 @@ fn fake(protocol: &str, scenario: &str) -> Fake {
     let program = dir.path().join("program");
     let py = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake.py");
     let script = format!("#!/bin/sh\nexport RIVET_ENGINE_FAKE_LOG='{}'\nexec python3 '{}' {} {} \"$@\"\n", log.display(), py.display(), protocol, scenario);
-    std::fs::write(&program, script).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(&program).unwrap().permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&program, perms).unwrap();
-    }
+    write_program(&program, &script);
     Fake { program, log, _dir: dir }
+}
+
+/// Writes an executable from another process. Tests run on threads, and a file this process
+/// had open for writing can be inherited by a child another thread is starting, so running it
+/// fails with "text file busy". A file this process never opens can't be.
+fn write_program(path: &Path, script: &str) {
+    use std::io::Write;
+    let mut sh = std::process::Command::new("sh").args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"]).arg(path).stdin(std::process::Stdio::piped()).spawn().unwrap();
+    sh.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
+    assert!(sh.wait().unwrap().success());
 }
 
 fn rig(protocol: Protocol, scenario: &str) -> (Engine, Fake) {
@@ -37,8 +40,27 @@ fn rig(protocol: Protocol, scenario: &str) -> (Engine, Fake) {
         Protocol::Grok => "grok",
     };
     let fake = fake(name, scenario);
-    let engine = Engine::new(protocol).program(&fake.program);
+    let engine = Engine::new(protocol).program(&fake.program).home(fake._dir.path().join("home")).sign_in_from(person(&fake));
     (engine, fake)
+}
+
+/// The stand-in for the person's own `~/.grok` or `~/.codex`, so no test reads the real one.
+fn person(fake: &Fake) -> PathBuf {
+    fake._dir.path().join("person")
+}
+
+/// A sample sign-in where the person keeps theirs. Not a token.
+fn sign_in(fake: &Fake, text: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = person(fake);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("auth.json"), text).unwrap();
+    std::fs::set_permissions(dir.join("auth.json"), std::fs::Permissions::from_mode(0o600)).unwrap();
+}
+
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
 fn log_of(fake: &Fake) -> String {
@@ -123,10 +145,11 @@ fn codex_and_grok_wait_for_the_reply() {
             assert!(log.contains("app-server"));
             assert!(log.contains("stdio://"));
             assert!(log.contains("model=sample-model"));
+            assert!(log.contains("approval=untrusted sandbox=read-only"), "{log}");
         } else {
-            assert!(log.contains("--permission-mode default"));
-            assert!(log.contains("--model sample-model"));
-            assert!(log.contains("stdio"));
+            assert!(log.contains("argv=--no-auto-update --no-memory agent --no-leader -m sample-model stdio"), "{log}");
+            let off = log.find("always-approve-off").expect("always-approve is turned off");
+            assert!(off < log.find("prompt=").unwrap(), "before the first prompt: {log}");
         }
     }
 }
@@ -183,6 +206,22 @@ fn a_decision_is_not_approved_until_the_caller_says() {
 }
 
 #[test]
+fn grok_is_refused_whatever_the_caller_decides() {
+    let (engine, fake) = rig(Protocol::Grok, "permission");
+    let mut session = engine.start(None).unwrap();
+    let err = must_err(session.send("Hello, Rivet", ReplyMode::Wait));
+    let Error::NeedsDecision(ask) = err else { panic!("decision: {err}") };
+    assert_eq!(ask.kind, DecisionKind::Command);
+    assert_eq!(ask.detail, "rm notes.txt");
+    session.decide(&ask.id, true).unwrap();
+    let Reply::Done(turn) = session.proceed(ReplyMode::Wait).unwrap() else { panic!("proceed") };
+    assert_eq!(turn.text, "not run");
+    let log = log_of(&fake);
+    let answer = log.lines().find(|l| l.starts_with("answer=")).expect("grok got an answer");
+    assert!(answer.contains(r#""id": 1"#) && answer.contains(r#""optionId": "reject-once""#) && answer.contains(r#""outcome": "selected""#), "{answer}");
+}
+
+#[test]
 fn an_in_turn_token_is_not_in_the_reply() {
     let (engine, fake) = rig(Protocol::Claude, "ask-token");
     let mut session = engine.start(None).unwrap();
@@ -219,12 +258,143 @@ fn stop_from_another_thread_ends_the_read() {
 
 #[test]
 fn a_raw_key_on_the_engine_output_is_not_the_error() {
-    let (engine, _fake) = rig(Protocol::Claude, "leak");
-    let mut session = engine.start(None).unwrap();
-    let err = must_err(session.send("Hello, Rivet", ReplyMode::Wait));
-    let shown = err.to_string();
-    assert!(!shown.contains("sk-ant-secretvalue"), "{shown}");
-    assert_eq!(shown, "Claude stopped. Send the message again.");
+    // The fake may exit before or after the message is written. Both orders end the same way,
+    // so wait for it to exit once, to cover the order a fast machine rarely sees.
+    for wait_for_exit in [false, true] {
+        let (engine, fake) = rig(Protocol::Claude, "leak");
+        let mut session = engine.start(None).unwrap();
+        if wait_for_exit {
+            wait_for(&fake, "pid=");
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        let err = must_err(session.send("Hello, Rivet", ReplyMode::Wait));
+        let shown = err.to_string();
+        assert!(!shown.contains("sk-ant-secretvalue"), "{shown}");
+        assert_eq!(shown, "Claude stopped. Send the message again.", "exited first: {wait_for_exit}");
+    }
+}
+
+#[test]
+fn the_system_prompt_reaches_each_engine() {
+    let (engine, fake) = rig(Protocol::Claude, "talk");
+    let mut session = engine.system("You are Nova, the lead.").start(None).unwrap();
+    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    let log = log_of(&fake);
+    assert!(log.contains("--append-system-prompt You are Nova, the lead."), "{log}");
+    for kept_apart in ["--permission-mode default", "--setting-sources  --strict-mcp-config", r#"--mcp-config {"mcpServers":{}}"#, "--tools "] {
+        assert!(log.contains(kept_apart), "claude is kept from the person's setup: {kept_apart} in {log}");
+    }
+    let (engine, fake) = rig(Protocol::Codex, "talk");
+    let mut session = engine.system("You are Nova, the lead.").start(None).unwrap();
+    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    assert!(log_of(&fake).contains("instructions=You are Nova, the lead."), "{}", log_of(&fake));
+    let (engine, fake) = rig(Protocol::Grok, "talk");
+    let mut session = engine.system("You are Nova, the lead.").start(None).unwrap();
+    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    assert!(matches!(session.send("Again?", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    let log = log_of(&fake);
+    assert!(log.contains("prompt=You are Nova, the lead. |  | Hi"), "grok takes it in front of the first prompt: {log}");
+    assert!(log.contains("prompt=Again?"), "and only the first: {log}");
+    let (engine, fake) = rig(Protocol::Claude, "talk");
+    drop(engine.system("  ").start(None).unwrap());
+    assert!(!log_of(&fake).contains("--append-system-prompt"), "a blank soul adds nothing");
+}
+
+#[test]
+fn codex_and_grok_start_with_nothing_of_the_persons_but_the_sign_in() {
+    for (protocol, folder, var) in [(Protocol::Codex, "codex", "CODEX_HOME"), (Protocol::Grok, "grok", "GROK_HOME")] {
+        let (engine, fake) = rig(protocol, "talk");
+        sign_in(&fake, "sample-sign-in");
+        let theirs = "[mcp_servers.mem0]\ncommand = \"mem0\"\n";
+        std::fs::write(person(&fake).join("config.toml"), theirs).unwrap();
+        std::fs::create_dir_all(person(&fake).join("hooks")).unwrap();
+        let mut session = engine.start(None).unwrap();
+        assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+        session.stop().unwrap();
+        let own = fake._dir.path().join("home").join(folder);
+        let auth = person(&fake).join("auth.json");
+        let log = log_of(&fake);
+        assert!(log.contains(&format!("env:{var}={}", own.display())), "{log}");
+        assert!(log.contains("home-auth=0o600"), "the engine reaches the person's sign-in: {log}");
+        assert!(!log.contains("sample-sign-in"), "the fake never sees the value");
+        assert_eq!(std::fs::read_to_string(&auth).unwrap(), "sample-sign-in", "the person's sign-in is untouched");
+        assert_eq!(mode(&own), 0o700);
+        let config = std::fs::read_to_string(own.join("config.toml")).unwrap();
+        assert!(!config.contains("mem0 =") && !config.contains("[mcp_servers") && !own.join("hooks").exists(), "nothing else of the person's: {config}");
+        assert_eq!(std::fs::read_to_string(person(&fake).join("config.toml")).unwrap(), theirs, "the person's own is untouched");
+        if protocol == Protocol::Grok {
+            assert!(log.contains(&format!("env:GROK_AUTH_PATH={}", auth.display())), "grok is pointed at the person's file: {log}");
+            assert!(log.contains("home-auth-in-home=no"), "and has none of its own: {log}");
+            assert!(config.contains("[compat.claude]") && config.contains("mcps = false") && config.contains("hooks = false"), "{config}");
+            assert!(config.contains("[plugins]\ndisabled = [\"mem0\", \"gitkraken \\\"hooks\\\"\"]"), "every plugin grok found is named off: {config}");
+            let inspect = log.find("argv=--no-auto-update inspect --json").expect("grok was asked what it would load");
+            assert!(inspect < log.find("argv=--no-auto-update --no-memory agent").unwrap(), "before the session: {log}");
+            for off in ["GROK_MEMORY=0", "GROK_DISABLE_AUTOUPDATER=1", "GROK_CLAUDE_MCPS_ENABLED=0", "GROK_CLAUDE_HOOKS_ENABLED=0", "GROK_CURSOR_MCPS_ENABLED=0", "GROK_CURSOR_HOOKS_ENABLED=0"] {
+                assert!(log.contains(&format!("env:{off}")), "{off}: {log}");
+            }
+        } else {
+            assert_eq!(std::fs::read_link(own.join("auth.json")).unwrap(), auth, "codex's sign-in is a link to the person's own");
+            for off in ["hooks = false", "plugins = false", "apps = false", "memories = false"] {
+                assert!(config.contains(off), "{off}: {config}");
+            }
+        }
+        assert_clean(&log);
+    }
+}
+
+#[test]
+fn the_sign_in_is_one_file_the_rivet_uses_in_place() {
+    for (protocol, folder) in [(Protocol::Codex, "codex"), (Protocol::Grok, "grok")] {
+        let (engine, fake) = rig(protocol, "renew");
+        sign_in(&fake, "sample-sign-in");
+        let theirs = person(&fake).join("auth.json");
+        let own = fake._dir.path().join("home").join(folder).join("auth.json");
+        let mut session = engine.start(None).unwrap();
+        assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+        wait_for(&fake, "renewed");
+        session.stop().unwrap();
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "sample-renewed-sign-in", "{folder}: a renewal lands in the person's file");
+        assert_eq!(mode(&theirs), 0o600);
+
+        // Something left a file of its own where the link goes: the next start replaces it
+        // (codex: with the link; grok: with nothing) and leaves the person's file as it was.
+        let _ = std::fs::remove_file(&own);
+        std::fs::write(&own, "sample-stray-copy").unwrap();
+        drop(engine.start(None).unwrap());
+        if protocol == Protocol::Codex {
+            assert_eq!(std::fs::read_link(&own).unwrap(), theirs);
+        } else {
+            assert!(std::fs::symlink_metadata(&own).is_err(), "grok has no sign-in file of its own");
+        }
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "sample-renewed-sign-in");
+
+        // Signed out: the Rivet is too, and nothing of the person's is touched.
+        std::fs::remove_file(&theirs).unwrap();
+        drop(engine.start(None));
+        assert!(std::fs::symlink_metadata(&own).is_err(), "{folder}: signed out everywhere");
+        if protocol == Protocol::Grok {
+            let last = log_of(&fake).lines().filter(|l| l.starts_with("argv=")).count();
+            assert!(last > 0 && !log_of(&fake).rsplit("pid=").next().unwrap().contains("env:GROK_AUTH_PATH"), "signed out, grok isn't pointed at a sign-in: {}", log_of(&fake));
+        }
+    }
+}
+
+#[test]
+fn grok_doesnt_start_when_it_cant_say_what_it_would_load() {
+    let (engine, fake) = rig(Protocol::Grok, "inspect-fails");
+    let err = must_err(engine.start(None));
+    assert_eq!(err.to_string(), "Grok couldn't check what it would load for this Rivet, so it didn't start.");
+    assert!(!log_of(&fake).contains("agent"), "no session started: {}", log_of(&fake));
+}
+
+#[test]
+fn codex_and_grok_dont_start_without_a_home_of_their_own() {
+    for protocol in [Protocol::Codex, Protocol::Grok] {
+        let fake = fake(if protocol == Protocol::Grok { "grok" } else { "codex" }, "talk");
+        let err = must_err(Engine::new(protocol).program(&fake.program).start(None));
+        assert_eq!(err.to_string(), format!("{} needs a folder of its own for this Rivet, so it didn't start.", protocol.name()));
+        assert!(!log_of(&fake).contains("pid="), "nothing ran");
+    }
 }
 
 /// A temp directory removed on drop. The tests don't need a crate for that.
@@ -257,3 +427,44 @@ mod tempfile_guard {
         N.fetch_add(1, Ordering::Relaxed)
     }
 }
+
+/// Whether a process is still running: there, and not a zombie waiting to be reaped.
+fn running(pid: &str) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| s.rsplit(')').next().and_then(|r| r.split_whitespace().next()) != Some("Z"))
+}
+
+/// The parent for `an_engine_dies_with_the_app_that_started_it`: starts the fake named in
+/// RIVET_ENGINE_TEST_PARENT_OF and waits to be killed. Does nothing as an ordinary test.
+#[test]
+#[ignore]
+fn parent_for_the_death_test() {
+    let Some(program) = std::env::var_os("RIVET_ENGINE_TEST_PARENT_OF") else { return };
+    let mut session = Engine::new(Protocol::Claude).program(program).start(None).unwrap();
+    let _ = session.send("hello", ReplyMode::Stream);
+    std::thread::sleep(Duration::from_secs(60));
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn an_engine_dies_with_the_app_that_started_it() {
+    let fake = fake("claude", "hold");
+    let mut parent = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "parent_for_the_death_test", "--ignored", "--test-threads", "1"])
+        .env("RIVET_ENGINE_TEST_PARENT_OF", &fake.program)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_for(&fake, "got-line");
+    let log = log_of(&fake);
+    let pid = log.lines().find_map(|l| l.strip_prefix("pid=")).unwrap().to_string();
+    assert!(running(&pid), "the engine runs while its app does");
+    parent.kill().unwrap();
+    parent.wait().unwrap();
+    let start = Instant::now();
+    while running(&pid) {
+        assert!(start.elapsed() < Duration::from_secs(5), "the engine {pid} outlived the app that started it");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+

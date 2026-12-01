@@ -3223,6 +3223,7 @@ dependencies = [
  "rivet-look",
  "rivet-xdg",
  "serde_json",
+ "streaming-iterator",
  "tree-sitter",
  "tree-sitter-bash",
  "tree-sitter-c",
@@ -3245,6 +3246,7 @@ dependencies = [
 name = "rivet-engine"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "serde_json",
 ]
 
@@ -3529,6 +3531,17 @@ dependencies = [
  "rivet-install",
  "rivet-xdg",
  "serde_json",
+]
+
+[[package]]
+name = "riveting"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "rivet-engine",
+ "rivet-kit",
+ "rivet-look",
+ "rivet-xdg",
 ]
 
 [[package]]

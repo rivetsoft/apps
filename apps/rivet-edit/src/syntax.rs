@@ -4,12 +4,12 @@
 //! from the theme (`rivet_look::highlight::Colors`), so they follow the desktop's palette.
 
 use std::collections::HashMap;
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 use std::ops::Range;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock, mpsc};
+use std::sync::OnceLock;
+use std::sync::atomic::AtomicUsize;
 
-use eframe::egui::{Color32, FontId, Galley, Ui, text::LayoutJob};
+use eframe::egui::{Color32, FontId, text::LayoutJob};
 use rivet_look::highlight::{self, Colors};
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
@@ -225,6 +225,91 @@ fn configs() -> &'static HashMap<Lang, HighlightConfiguration> {
     C.get_or_init(|| Lang::ALL.iter().filter_map(|l| l.config().map(|c| (*l, c))).collect())
 }
 
+/// Each grammar's highlight query, with the name in `NAMES` each of its captures stands for:
+/// the one that shares the most parts with it, as tree-sitter's highlighter picks
+/// (`function.method.call` is `function.method`). None for captures it doesn't color.
+struct Highlights {
+    query: tree_sitter::Query,
+    names: Vec<Option<&'static str>>,
+}
+
+fn highlights(lang: Lang) -> Option<&'static Highlights> {
+    static H: OnceLock<HashMap<Lang, Highlights>> = OnceLock::new();
+    H.get_or_init(|| {
+        Lang::ALL
+            .iter()
+            .filter_map(|l| {
+                let query = tree_sitter::Query::new(&l.grammar(), &l.parts().2).ok()?;
+                let names = query
+                    .capture_names()
+                    .iter()
+                    .map(|capture| {
+                        let parts: Vec<&str> = capture.split('.').collect();
+                        NAMES.iter().filter(|n| n.split('.').all(|p| parts.contains(&p))).max_by_key(|n| n.split('.').count()).copied()
+                    })
+                    .collect();
+                Some((*l, Highlights { query, names }))
+            })
+            .collect()
+    })
+    .get(&lang)
+}
+
+/// The colored byte ranges of `text` within `bytes`, from its `tree`: in order, apart, and
+/// cut to `bytes`. Code that starts before `bytes` (a comment, a string over several lines)
+/// still colors the part inside them. The colors are the ones tree-sitter's own highlighter
+/// gives: where several patterns capture the same node, the last wins, and a capture that
+/// starts inside another paints over it.
+pub fn colored(tree: &tree_sitter::Tree, text: &str, bytes: Range<usize>, lang: Lang, colors: &Colors) -> Vec<(Range<usize>, Color32)> {
+    use streaming_iterator::StreamingIterator;
+    let Some(h) = highlights(lang) else { return Vec::new() };
+    let mut cursor = tree_sitter::QueryCursor::new();
+    cursor.set_byte_range(bytes.clone());
+    let mut found: Vec<(Range<usize>, Color32)> = Vec::new();
+    // The node of the last capture, and whether it put a range in `found`.
+    let mut last: Option<(usize, bool)> = None;
+    let mut captures = cursor.captures(&h.query, tree.root_node(), text.as_bytes());
+    while let Some((m, i)) = captures.next() {
+        let c = m.captures()[*i];
+        if let Some((node, pushed)) = last
+            && node == c.node.id()
+            && pushed
+        {
+            found.pop();
+        }
+        let r = c.node.byte_range();
+        let r = r.start.max(bytes.start)..r.end.min(bytes.end);
+        let color = h.names[c.index as usize].filter(|_| r.start < r.end).map(|name| color(name, colors));
+        if let Some(color) = color {
+            found.push((r, color));
+        }
+        last = Some((c.node.id(), color.is_some()));
+    }
+    // In the order they came, as the highlighter stacks them: by where they start, and where
+    // two start together, by the order of their patterns, the later on top.
+    let mut ink: Vec<Option<Color32>> = vec![None; bytes.len()];
+    for (r, c) in found {
+        ink[r.start - bytes.start..r.end - bytes.start].fill(Some(c));
+    }
+    let mut out: Vec<(Range<usize>, Color32)> = Vec::new();
+    for (i, c) in ink.into_iter().enumerate() {
+        let at = bytes.start + i;
+        match (out.last_mut(), c) {
+            (_, None) => {}
+            (Some((r, last)), Some(c)) if r.end == at && *last == c => r.end = at + 1,
+            (_, Some(c)) => out.push((at..at + 1, c)),
+        }
+    }
+    out
+}
+
+/// The whole of `text` parsed, for a small file shown before its tab's own tree is ready.
+pub fn parse(text: &str, lang: Lang) -> Option<tree_sitter::Tree> {
+    let mut p = tree_sitter::Parser::new();
+    p.set_language(&lang.grammar()).ok()?;
+    p.parse(text, None)
+}
+
 /// The color of a capture.
 fn color(name: &str, c: &Colors) -> Color32 {
     let head = name.split('.').next().unwrap_or(name);
@@ -265,197 +350,9 @@ fn spans_unless(text: &str, lang: Lang, colors: &Colors, cancel: Option<&AtomicU
     Some(out)
 }
 
-/// What the editor shows a file's text with: the laid-out text, kept until the text, the colors,
-/// the font, the wrap width or the font atlas change.
-///
-/// The text box asks for its layout every frame. Building the colored job again, or even handing
-/// egui the same job to look up in its own cache, costs time in proportion to the file (tens of
-/// milliseconds a frame for a large one), so the galley is kept here and handed back as it is.
-///
-/// Coloring a large file takes longer than a frame (tree-sitter manages about 1.5 MB a second),
-/// so after an edit it keeps the colors it had, moved along past the change, and colors the new
-/// text on another thread.
-#[derive(Default)]
-pub struct Cache {
-    /// The file name, language, colors and font it was built with.
-    style: u64,
-    /// The edit of the text it was laid out for (`crate::text::Text::generation`): comparing
-    /// the text itself would cost a pass over the whole file every frame.
-    generation: u64,
-    wrap: f32,
-    pixels_per_point: f32,
-    /// How full egui's glyph atlas was after laying it out. The atlas only fills up until egui
-    /// starts it over, which leaves this galley pointing at glyphs that are no longer there.
-    atlas_fill: f32,
-    galley: Option<Arc<Galley>>,
-    /// Folded lines (character ranges) the galley hides, and its colored text without them
-    /// hidden (kept only while something is folded; otherwise it's the galley's own).
-    hidden: Vec<Range<usize>>,
-    clean: Option<LayoutJob>,
-    /// The galley's colors are the old ones moved along, until the worker's arrive.
-    approx: bool,
-    worker: Option<Worker>,
-}
-
-/// Files bigger than this are colored on another thread (smaller ones take under ~20 ms).
-const SYNC_HIGHLIGHT: usize = 32 * 1024;
-
-/// A thread coloring the text in one style; dropping it stops the thread.
-struct Worker {
-    style: u64,
-    done: mpsc::Receiver<LayoutJob>,
-    cancel: Arc<AtomicUsize>,
-}
-
-impl Drop for Worker {
-    fn drop(&mut self) {
-        self.cancel.store(1, Ordering::Relaxed);
-    }
-}
-
-impl Cache {
-    /// The laid-out text of `name` in `font`, wrapped at `wrap_width`. `line_height` is the
-    /// space each line takes, as a multiple of the font's own. The `hidden` characters (folded
-    /// lines, in order) take no space.
-    #[allow(clippy::too_many_arguments)]
-    pub fn galley(&mut self, ui: &Ui, text: &str, generation: u64, name: &str, pick: Pick, colors: &Colors, font: &FontId, line_height: f32, wrap_width: f32, hidden: &[Range<usize>]) -> Arc<Galley> {
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        name.hash(&mut h);
-        pick.hash(&mut h);
-        font.hash(&mut h);
-        line_height.to_bits().hash(&mut h);
-        colors.hash(&mut h);
-        let style = h.finish();
-        // The worker's colors, when they're in (and still in this style).
-        let mut fresh = None;
-        if let Some(w) = &self.worker {
-            match w.done.try_recv() {
-                Ok(job) => {
-                    fresh = (w.style == style).then_some(job);
-                    self.worker = None;
-                }
-                Err(mpsc::TryRecvError::Disconnected) => self.worker = None,
-                Err(mpsc::TryRecvError::Empty) => {}
-            }
-        }
-        let pixels_per_point = ui.ctx().pixels_per_point();
-        let atlas_fill = ui.fonts_mut(|f| f.font_atlas_fill_ratio());
-        let same_job = self.style == style && self.galley.is_some() && self.generation == generation;
-        if fresh.is_none()
-            && same_job
-            && self.wrap == wrap_width
-            && self.pixels_per_point == pixels_per_point
-            && atlas_fill >= self.atlas_fill
-            && self.hidden == hidden
-            && let Some(g) = &self.galley
-        {
-            return g.clone();
-        }
-        let shown = self.clean.as_ref().or(self.galley.as_ref().map(|g| &*g.job));
-        let (mut job, approx) = match fresh {
-            Some(f) if f.text == text => (f, false),
-            fresh => match shown {
-                // Only rewrapped or laid out again: the same colors.
-                Some(j) if same_job && fresh.is_none() => (j.clone(), self.approx),
-                _ if text.len() > SYNC_HIGHLIGHT && text.len() <= MAX_HIGHLIGHT && pick != Pick::Plain => {
-                    // The newest real colors to move along: the worker's, else what's shown.
-                    let base = fresh.as_ref().or(shown);
-                    (base.map(|b| shifted(b, text, font, colors.text)).unwrap_or_else(|| plain(text, font, colors.text)), true)
-                }
-                _ => (build(text, name, pick, colors, font, None), false),
-            },
-        };
-        if !approx {
-            self.worker = None;
-        } else if self.worker.as_ref().is_none_or(|w| w.style != style) {
-            // One worker at a time: when it finishes on text that has changed since, its
-            // colors are moved along and another starts.
-            self.worker = spawn(ui.ctx(), style, text, name, pick, colors, font);
-        }
-        job.wrap.max_width = wrap_width;
-        // Taller lines: the extra space is shared above and below the text.
-        let row = (line_height > 1.0).then(|| (ui.fonts_mut(|f| f.row_height(font)) * line_height).round());
-        if job.sections.first().is_some_and(|s| s.format.line_height != row) {
-            for s in &mut job.sections {
-                s.format.line_height = row;
-            }
-        }
-        self.clean = None;
-        if !hidden.is_empty() {
-            self.clean = Some(job.clone());
-            hide(&mut job, hidden);
-        }
-        let galley = ui.fonts_mut(|f| f.layout_job(job));
-        self.style = style;
-        self.generation = generation;
-        self.wrap = wrap_width;
-        self.pixels_per_point = pixels_per_point;
-        self.atlas_fill = ui.fonts_mut(|f| f.font_atlas_fill_ratio());
-        self.galley = Some(galley.clone());
-        self.hidden = hidden.to_vec();
-        self.approx = approx;
-        galley
-    }
-}
-
-/// Hide the `hidden` characters (folded lines, in order): they're laid out invisible, as
-/// small as the text allows, on rows with no height, so the lines after them close up.
-fn hide(job: &mut LayoutJob, hidden: &[Range<usize>]) {
-    // The ranges in bytes.
-    let mut bytes = Vec::with_capacity(hidden.len());
-    let mut chars = job.text.char_indices().map(|(i, _)| i).chain(std::iter::once(job.text.len())).enumerate();
-    for r in hidden {
-        let Some(a) = chars.by_ref().find(|(c, _)| *c == r.start).map(|(_, b)| b) else { break };
-        let b = if r.end == r.start { a } else { chars.by_ref().find(|(c, _)| *c == r.end).map(|(_, b)| b).unwrap_or(job.text.len()) };
-        bytes.push(a..b);
-    }
-    let mut out = Vec::with_capacity(job.sections.len() + bytes.len() * 2);
-    let mut h = 0;
-    for s in job.sections.drain(..) {
-        let (mut a, b) = (s.byte_range.start.0, s.byte_range.end.0);
-        while a < b {
-            while h < bytes.len() && bytes[h].end <= a {
-                h += 1;
-            }
-            let (cut, gone) = match bytes.get(h) {
-                Some(r) if r.start <= a => (r.end.min(b), true),
-                Some(r) => (r.start.min(b), false),
-                None => (b, false),
-            };
-            let mut part = s.clone();
-            part.byte_range = eframe::egui::text::ByteIndex(a)..eframe::egui::text::ByteIndex(cut);
-            if gone {
-                part.format.color = Color32::TRANSPARENT;
-                part.format.font_id.size = 1.0;
-                part.format.line_height = Some(0.0);
-            }
-            out.push(part);
-            a = cut;
-        }
-    }
-    job.sections = out;
-}
-
-/// Color `text` on another thread, asking for a repaint when it's done.
-fn spawn(ctx: &eframe::egui::Context, style: u64, text: &str, name: &str, pick: Pick, colors: &Colors, font: &FontId) -> Option<Worker> {
-    let (tx, done) = mpsc::channel();
-    let cancel = Arc::new(AtomicUsize::new(0));
-    let (ctx, text, name, colors, font, stop) = (ctx.clone(), text.to_string(), name.to_string(), *colors, font.clone(), cancel.clone());
-    std::thread::Builder::new()
-        .name("rivet-edit-colors".into())
-        .spawn(move || {
-            let job = build(&text, &name, pick, &colors, &font, Some(&stop));
-            if stop.load(Ordering::Relaxed) == 0 && tx.send(job).is_ok() {
-                ctx.request_repaint();
-            }
-        })
-        .ok()?;
-    Some(Worker { style, done, cancel })
-}
-
 /// `base`'s colors on `text`, an edit of `base`'s text: runs before the change stay, runs after
 /// it move along with it, and what was typed takes the color of the run it carries on from.
-fn shifted(base: &LayoutJob, text: &str, font: &FontId, plain: Color32) -> LayoutJob {
+pub(crate) fn shifted(base: &LayoutJob, text: &str, font: &FontId, plain: Color32) -> LayoutJob {
     let (old, new) = (base.text.as_bytes(), text.as_bytes());
     // What's the same at the start and at the end, in whole characters (the same bytes end a
     // character in both texts).
@@ -516,10 +413,10 @@ fn plain(text: &str, font: &FontId, color: Color32) -> LayoutJob {
     j
 }
 
-/// Very large files are shown plain (highlighting them would slow typing down).
-const MAX_HIGHLIGHT: usize = 1_500_000;
+/// Larger files are shown plain: parsing one takes seconds, and its tree a lot of memory.
+pub const MAX_HIGHLIGHT: usize = 8_000_000;
 
-fn build(text: &str, name: &str, pick: Pick, colors: &Colors, font: &FontId, cancel: Option<&AtomicUsize>) -> LayoutJob {
+pub(crate) fn build(text: &str, name: &str, pick: Pick, colors: &Colors, font: &FontId, cancel: Option<&AtomicUsize>) -> LayoutJob {
     let plain = || plain(text, font, colors.text);
     if text.len() > MAX_HIGHLIGHT || pick == Pick::Plain {
         return plain();
@@ -642,6 +539,48 @@ mod tests {
         let r = spans("fn main() {} // note", Lang::Rust, &c).unwrap();
         assert!(r.iter().any(|(rg, col)| &"fn main() {} // note"[rg.clone()] == "fn" && *col == c.keyword));
         assert!(r.iter().any(|(rg, col)| "fn main() {} // note"[rg.clone()].contains("note") && *col == c.comment));
+    }
+
+    /// Coloring part of a file from its tree gives the colors tree-sitter's own highlighter gives
+    /// the whole file.
+    #[test]
+    fn colors_from_the_tree_match_the_highlighter() {
+        let c = colors();
+        let samples = [
+            (Lang::Rust, "//! Doc.\nuse std::collections::HashMap;\n#[derive(Debug)]\npub struct A<'a> { x: &'a str, n: u32 }\nimpl A<'_> {\n    pub fn f(&self) -> Option<u32> { let s = \"hi\\n\"; println!(\"{s}\"); Some(self.n + 1) } // end\n}\nconst B: f64 = 1.5e3;\nmacro_rules! m { () => {} }\n"),
+            (Lang::Cpp, "// The word counter.\n#include <iostream>\n#include <map>\nnamespace hello {\ntemplate <class T>\nclass Counter {\npublic:\n    void add(const std::string& word) {\n        if (word.empty()) { return; }\n        counts_[word] += 1;\n    }\nprivate:\n    std::map<std::string, int> counts_;\n};\n}  // namespace hello\nint main() { hello::Counter<int> c; return 0; }\n"),
+            (Lang::C, "#include <stdio.h>\n/* block */\nstruct node { int v; struct node *next; };\nstatic int f(int a) { return a ? 1 : 0x1f; }\n#define N 10\nint main(void) { printf(\"%d\\n\", f(N)); }\n"),
+            (Lang::Python, "import os\n@dec\nclass A(B):\n    def f(self, x=1):\n        '''doc'''\n        return f\"{x}\" if x else None  # hi\n"),
+            (Lang::JavaScript, "import x from 'y';\nexport function f(a) { const b = `t${a}`; return <div class=\"q\">{b}</div>; } // c\n"),
+            (Lang::TypeScript, "interface A { x: number }\ntype B = A | null;\nfunction f<T>(a: T): T { return a as T; }\n"),
+            (Lang::Bash, "#!/bin/bash\nset -e\nif [ -z \"$1\" ]; then\n  echo \"usage\" # hi\nfi\nfor f in *.rs; do cargo build --release; done\n"),
+            (Lang::Go, "package main\nimport \"fmt\"\nfunc main() { x := 1; fmt.Println(x) } // c\n"),
+            (Lang::Html, "<!DOCTYPE html>\n<html><head><link rel=\"stylesheet\" href=\"a.css\"></head><body><!-- c --><p>hi</p></body></html>\n"),
+            (Lang::Css, "body { font-family: sans-serif; margin: 2rem; }\n.a > b:hover { color: #fff; }\n"),
+            (Lang::Json, "{\"a\": [1, 2.5, true, null], \"b\": {\"c\": \"d\"}}\n"),
+            (Lang::Toml, "[package]\nname = \"a\"\nversion = \"0.1.0\" # c\n[dependencies]\nx = { version = \"1\" }\n"),
+            (Lang::Yaml, "a: 1 # c\nb:\n  - x\n  - \"y\"\n"),
+        ];
+        for (lang, src) in samples {
+            let mut want = vec![c.text; src.len()];
+            for (r, col) in spans(src, lang, &c).unwrap() {
+                want[r].fill(col);
+            }
+            let tree = parse(src, lang).unwrap();
+            // Colored a line at a time, as the editor does near the screen.
+            let mut got = vec![c.text; src.len()];
+            let mut at = 0;
+            for line in src.split_inclusive('\n') {
+                for (r, col) in colored(&tree, src, at..at + line.len(), lang, &c) {
+                    got[r].fill(col);
+                }
+                at += line.len();
+            }
+            for (i, (w, g)) in want.iter().zip(&got).enumerate() {
+                let blank = src.as_bytes()[i].is_ascii_whitespace();
+                assert!(w == g || blank, "{}: byte {i} ({:?}) is {g:?}, the highlighter says {w:?}", lang.name(), &src[src.floor_char_boundary(i.saturating_sub(10))..src.floor_char_boundary((i + 10).min(src.len()))]);
+            }
+        }
     }
 
     #[test]

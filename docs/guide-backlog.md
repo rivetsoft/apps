@@ -682,3 +682,94 @@ them when the open account's Sent folder, as kept on this computer, has a messag
 address, in To or Cc. The account's own address does not count. Always show fetches them for
 every sender. Tracking pixels are removed either way. Showing a picture asks the sender's
 server for it, which can tell them the message was opened.
+
+## Riveting
+
+### Empty roster
+
+`apps/riveting/src/gui.rs`, the sidebar, "No Rivets yet. Add one to fill the room."
+
+The engine choice is not in this slice, so the sentence does not mention it. When engines land, the empty roster should say what the design
+asks: "No Rivets yet. Add one and choose the engine it runs on." The action stays Add a Rivet.
+
+### Faces
+
+`apps/riveting/src/face.rs`, Add a Rivet, "The face is a pose from the mascot set, picked for this Rivet."
+
+Every Rivet is Rivet the mascot. A new Rivet gets the next pose no one else is wearing (from
+`docs/mascot/scenes-retro/`) and the next color: paper, pink, yellow, green or blue, the colors the
+mascot set already uses. The sidebar, the room and the board show the pixel snap of the solo
+pose in that color; Preferences shows the pose itself. There is no upload and no new character.
+
+### Soul and model
+
+`apps/riveting/src/prefs.rs`, Soul, "This Rivet reads it, with its title, before every answer."
+
+The soul is a few sentences on how the Rivet thinks and talks. It goes, with the Rivet's name,
+title, face and place in the room, into what its engine is told before every turn. The model
+picks the engine: claude, codex or grok runs that command with its own default model, and a
+model name runs the engine that offers it (a name starting with claude, opus, sonnet or haiku
+runs claude; gpt, o3, o4 or codex runs codex; grok runs grok). An empty model uses the default
+model on the Engines page, and an empty default uses the first of the three installed.
+
+### Who answers, and how replies arrive
+
+`apps/riveting/src/prefs.rs`, Engines, "Off, each reply appears once it's finished."
+
+A message goes to every Rivet it names with @. @everyone goes to the lead. With no one named,
+the lead answers, or the selected Rivet when there is no lead. Each Rivet is sent what was said
+in the room since it last spoke. Replies appear as they're written, or once finished; a Rivet
+can choose for itself on its own page. When the engine shares its reasoning, a line above the
+answer says how long it thought, and clicking it shows the reasoning. Rivets can't run
+commands or change files yet: when an engine asks to, it is told no, and the status bar says so.
+
+### Tokens and missing engines
+
+`apps/riveting/src/gui.rs`, the token form, "It goes to Claude for this session and isn't saved."
+
+When an engine isn't signed in, Riveting asks for a token in a form that hides what is typed.
+The token goes to that engine's process and nowhere else: not the room, the settings file or a
+log. If the engine's command isn't installed, the form says which one to install.
+
+### A Rivet starts with nothing of yours
+
+`crates/rivet-engine/src/home.rs`, no visible string.
+
+A Rivet's engine doesn't load your own MCP servers, plugins, hooks, skills or memory, so a
+Rivet can't reach your mail or notes through them and your hooks never see what it's sent.
+Claude is kept apart by its flags. Codex and Grok each get a folder of the Rivet's own under
+`~/.local/share/riveting/engines/`, with Riveting's settings in it and grok's readers of
+Claude and Cursor setups turned off. Plugins you installed for Claude have no switch of their
+own, so before each start Riveting asks grok which it would load and turns each one off by name.
+The only thing shared is your sign-in, which stays one file: grok is pointed at your
+`~/.grok/auth.json`, and codex's folder holds a link to your `~/.codex/auth.json`. A renewal
+lands in your file, and when you sign out the Rivet is signed out too. A Rivet's own
+conversations stay in its folder, not in yours.
+
+### The lead, hand-offs and the board
+
+`apps/riveting/src/team.rs`, the room, "Paused: the Rivets went back and forth 6 times. Write to the room to carry on."
+
+A message that names no one goes to the lead. The lead decides who handles it: it answers
+itself, hands parts to Rivets by writing @Name in its reply, or asks you. A Rivet named in a
+reply answers next, in the same room, and can hand on in turn. Each message you send allows
+six hand-offs; after that the room pauses and says so, and your next message starts a new
+count. A Rivet that is still answering when it's named answers once it's done.
+
+Rivets keep the board up to date themselves. A Rivet ends its reply with a short block the
+room hides: `todo Ada: Write the invite` gives a Rivet a card, and `working:`, `done:` and
+`needs you:` move the Rivet's own card with that title. Case and punctuation don't matter, and
+when no title matches but the Rivet has just one open card, that card moves and keeps its
+title. Riveting reads the block as plain lines
+against that fixed form, drops any line that doesn't fit, and never runs anything in it. A
+Rivet can't move another Rivet's card.
+
+Stop, beside the message field while any Rivet is answering, ends every answer at once, and
+the Rivets waiting to answer don't start. The room and the board are kept in
+`~/.local/share/riveting/room` and `tasks`, so they're there after a restart.
+
+### Riveting in a terminal
+
+`riveting say MESSAGE` runs the room the way the window does and prints each answer after the
+Rivet's name, then the board. `--reasoning` adds what each Rivet thought, on a line of its own
+before the answer. `--hops N` allows fewer hand-offs than six.

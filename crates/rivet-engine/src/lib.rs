@@ -17,11 +17,16 @@
 //! A custom program that speaks one of them is [`Engine::program`]. Tests point that at a
 //! fake command. This crate never turns on a mode that accepts edits or skips the ask.
 //!
+//! A Rivet's engine starts with nothing of the person's: no MCP servers, plugins, hooks or
+//! memory. Claude is kept apart by its flags. Codex and Grok run in a folder of the Rivet's
+//! own, set with [`Engine::home`], sharing only the person's sign-in.
+//!
 //! Apps call this from a thread of their own. A frame never waits on it.
 
 mod claude;
 mod codex;
 mod grok;
+mod home;
 mod io;
 mod token;
 
@@ -32,6 +37,7 @@ use std::process::Child;
 pub use token::Token;
 
 use claude::Item;
+use home::Home;
 use io::Pipes;
 
 /// Which command protocol to speak.
@@ -68,9 +74,9 @@ impl Protocol {
         }
     }
 
-    fn args(self, model: Option<&str>) -> Vec<String> {
+    fn args(self, model: Option<&str>, system: Option<&str>) -> Vec<String> {
         match self {
-            Protocol::Claude => claude::Claude::args(model),
+            Protocol::Claude => claude::Claude::args(model, system),
             Protocol::Codex => codex::Codex::args(),
             Protocol::Grok => grok::Grok::args(model),
         }
@@ -167,15 +173,23 @@ impl Stopper {
     pub fn stop(&self) {
         self.kill.signal();
     }
+
+    /// Kill the process and its group at once (SIGKILL), for an engine that didn't end after
+    /// [`Stopper::stop`]. The thread that owns the session still reaps it.
+    pub fn force(&self) {
+        self.kill.force();
+    }
 }
 
 /// One running engine process. Dropping it stops the process.
 pub struct Session {
     program: OsString,
     args: Vec<String>,
+    home: Option<Home>,
     work_dir: Option<PathBuf>,
     protocol: Protocol,
     model: Option<String>,
+    system: Option<String>,
     child: Child,
     pipes: Pipes,
     kill: io::Kill,
@@ -217,11 +231,11 @@ impl Wire {
         }
     }
 
-    fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, work_dir: Option<&Path>, token_in_env: bool, engine: &str) -> Result<()> {
+    fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, system: Option<&str>, work_dir: Option<&Path>, token_in_env: bool, engine: &str) -> Result<()> {
         match self {
             Wire::Claude(_) => Ok(()),
-            Wire::Codex(c) => c.handshake(pipes, model, engine),
-            Wire::Grok(g) => g.handshake(pipes, work_dir.and_then(|p| p.to_str()).or(Some(".")), token_in_env, engine),
+            Wire::Codex(c) => c.handshake(pipes, model, system, engine),
+            Wire::Grok(g) => g.handshake(pipes, work_dir.and_then(|p| p.to_str()).or(Some(".")), system, token_in_env, engine),
         }
     }
 
@@ -264,12 +278,15 @@ pub struct Engine {
     protocol: Protocol,
     program: OsString,
     model: Option<String>,
+    system: Option<String>,
     work_dir: Option<PathBuf>,
+    home: Option<PathBuf>,
+    sign_in: Option<PathBuf>,
 }
 
 impl Engine {
     pub fn new(protocol: Protocol) -> Self {
-        Self { protocol, program: protocol.program().into(), model: None, work_dir: None }
+        Self { protocol, program: protocol.program().into(), model: None, system: None, work_dir: None, home: None, sign_in: None }
     }
 
     pub fn claude() -> Self {
@@ -296,9 +313,33 @@ impl Engine {
         self
     }
 
+    /// Standing instructions added to the engine's own system prompt: who this Rivet is.
+    /// Not a secret. Claude takes it on the command line, Codex as the thread's developer
+    /// instructions, and Grok, which has no place for it, in front of the first prompt.
+    pub fn system(mut self, text: impl Into<String>) -> Self {
+        let text = text.into();
+        self.system = (!text.trim().is_empty()).then_some(text);
+        self
+    }
+
     /// Where the process starts. The app points this at that Rivet's computer.
     pub fn work_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.work_dir = Some(dir.into());
+        self
+    }
+
+    /// A folder of this Rivet's own where Codex and Grok keep their settings, sessions and
+    /// sign-in, each in a folder named for it. Required for those two: without it they don't
+    /// start, rather than load the person's MCP servers, plugins, hooks and memory.
+    pub fn home(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.home = Some(dir.into());
+        self
+    }
+
+    /// Where the person's own sign-in for this command is. By default `$CODEX_HOME` or
+    /// `~/.codex`, and `$GROK_HOME` or `~/.grok`.
+    pub fn sign_in_from(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.sign_in = Some(dir.into());
         self
     }
 
@@ -315,15 +356,24 @@ impl Engine {
     /// A missing sign-in is [`Error::NeedsToken`], not a stored prompt for a key.
     pub fn start(&self, token: Option<Token>) -> Result<Session> {
         let name = self.protocol.name();
-        let args = self.protocol.args(self.model.as_deref());
+        let args = self.protocol.args(self.model.as_deref(), self.system.as_deref());
         let token_in_env = token.is_some();
+        let home = match (self.protocol, &self.home) {
+            (Protocol::Claude, _) => None,
+            (protocol, Some(dir)) => Home::new(protocol, dir, self.sign_in.as_deref()),
+            (_, None) => return Err(Error::Failed(format!("{name} needs a folder of its own for this Rivet, so it didn't start."))),
+        };
+        let env = match &home {
+            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref())?,
+            None => Vec::new(),
+        };
         let mut secret = token.map(|t| t.as_str().to_string());
         let kill = io::Kill::new();
-        let spawned = io::spawn(&self.program, &args, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), kill.clone());
+        let spawned = io::spawn(&self.program, &args, &env, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), kill.clone());
         zero(&mut secret);
         let mut spawned = spawned.map_err(|e| map_start(e, name))?;
         let mut wire = Wire::fresh(self.protocol);
-        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.work_dir.as_deref(), token_in_env, name) {
+        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), token_in_env, name) {
             io::reap(&mut spawned.child, &spawned.kill);
             spawned.pipes.join_stderr();
             return Err(e);
@@ -331,9 +381,11 @@ impl Engine {
         Ok(Session {
             program: self.program.clone(),
             args,
+            home,
             work_dir: self.work_dir.clone(),
             protocol: self.protocol,
             model: self.model.clone(),
+            system: self.system.clone(),
             child: spawned.child,
             pipes: spawned.pipes,
             kill: spawned.kill,
@@ -418,9 +470,30 @@ impl Session {
         self.text.clear();
         self.reasoning.clear();
         self.pending_done = false;
-        self.wire.send(&mut self.pipes, text)?;
+        if self.wire.send(&mut self.pipes, text).is_err() {
+            return Err(self.ended());
+        }
         self.turn_open = true;
         Ok(())
+    }
+
+    /// The process is gone, whether a read found the end or a write found nobody listening.
+    /// A sign-in problem on its error output is a token ask; anything else is one sentence.
+    fn ended(&mut self) -> Error {
+        self.turn_open = false;
+        self.alive = false;
+        let _ = self.child.wait();
+        if self.kill.stopping() {
+            return Error::Stopped;
+        }
+        let name = self.protocol.name();
+        let tail = self.pipes.stderr_tail();
+        if io::is_auth(&tail) {
+            let ask = claude::login_ask(name);
+            self.paused = Some(Pause::Token(ask.clone()));
+            return Error::NeedsToken(ask);
+        }
+        Error::Failed(format!("{name} stopped. Send the message again."))
     }
 
     fn finish(&mut self, mode: ReplyMode) -> Result<Reply<'_>> {
@@ -489,21 +562,7 @@ impl Session {
                     self.turn_open = false;
                     return Err(Error::Failed(s));
                 }
-                Item::Eof => {
-                    self.turn_open = false;
-                    self.alive = false;
-                    let _ = self.child.wait();
-                    if self.kill.stopping() {
-                        return Err(Error::Stopped);
-                    }
-                    let tail = self.pipes.stderr_tail();
-                    if io::is_auth(&tail) {
-                        let ask = claude::login_ask(name);
-                        self.paused = Some(Pause::Token(ask.clone()));
-                        return Err(Error::NeedsToken(ask));
-                    }
-                    return Err(Error::Failed(format!("{name} stopped. Send the message again.")));
-                }
+                Item::Eof => return Err(self.ended()),
             }
         }
     }
@@ -516,13 +575,17 @@ impl Session {
         }
         self.pipes.join_stderr();
         self.kill.reset();
+        let env = match &self.home {
+            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref())?,
+            None => Vec::new(),
+        };
         let mut secret = Some(token.as_str().to_string());
-        let spawned = io::spawn(&self.program, &self.args, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), self.kill.clone());
+        let spawned = io::spawn(&self.program, &self.args, &env, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), self.kill.clone());
         zero(&mut secret);
         let mut spawned = spawned.map_err(|e| map_start(e, self.protocol.name()))?;
         let mut wire = Wire::fresh(self.protocol);
         let name = self.protocol.name();
-        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.work_dir.as_deref(), true, name) {
+        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), true, name) {
             io::reap(&mut spawned.child, &spawned.kill);
             spawned.pipes.join_stderr();
             return Err(e);

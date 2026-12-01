@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Clearer words in Settings: the panel note closes with Close, the lock screen hint points at the Appearance page, the light surface choice is Gray, and About no longer names protocols. A failed unlock says "Couldn't check the password. Try again.", and on a desktop it can't run on, Rivet Shell says which desktops it works on.
+- **Open windows on Sway and mango**: on Sway the panel shows the focused window's title and the
+  dock marks the apps with open windows. Close on a dock icon closes the app's windows on Sway
+  and mango, as it already did on niri and Hyprland.
 - **The lock screen with a screen reader and the keyboard**: Orca reads the lock screen's password
   field and buttons, Tab goes through the power and player buttons with a ring round the one
   that has the keyboard, and Return or Space presses it. Typing always goes to the password.

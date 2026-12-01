@@ -425,9 +425,11 @@ impl EditApp {
             return;
         }
         let Some(t) = self.tabs.get(self.active) else { return };
-        let before: Vec<char> = t.text.chars().take(cur).collect();
-        let ws = cur - before.iter().rev().take_while(|c| is_word(**c)).count();
-        let prefix: String = before[ws..].iter().collect();
+        // The word before the cursor, read back from it.
+        let mut prefix: Vec<char> = t.text[..crate::text::byte_at(&t.text, cur)].chars().rev().take_while(|c| is_word(*c)).collect();
+        let ws = cur - prefix.len();
+        prefix.reverse();
+        let prefix: String = prefix.into_iter().collect();
         let doc = |t: &'_ Tab| (t.text.clone(), t.text.generation());
         if open_now {
             let fresh = ctrl_space || self.complete.as_ref().is_none_or(|c| c.anchor != ws);

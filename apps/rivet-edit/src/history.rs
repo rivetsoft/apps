@@ -69,7 +69,7 @@ impl History {
         }
         // Where the change starts is at or before the first cursor: say so to the diff, so typing
         // "b" in "ab|b" is put after the "a" where it was typed, not after the "b".
-        let hint = self.sels.iter().map(Sel::lo).min().map(|c| seen.char_indices().nth(c).map_or(seen.len(), |(i, _)| i)).unwrap_or(usize::MAX);
+        let hint = self.sels.iter().map(Sel::lo).min().map(|c| crate::text::byte_at(seen, c)).unwrap_or(usize::MAX);
         let edit = diff(seen, text, hint);
         seen.replace_range(edit.at..edit.at + edit.removed.len(), &edit.inserted);
         debug_assert_eq!(seen.as_str(), text);
@@ -204,12 +204,11 @@ fn join(edits: &mut Vec<Edit>, e: Edit) {
 /// the end is left out.
 fn diff(old: &str, new: &str, hint: usize) -> Edit {
     let (a, b) = (old.as_bytes(), new.as_bytes());
-    let mut pre = a.iter().zip(b).take_while(|(x, y)| x == y).count().min(hint);
+    let mut pre = crate::text::same_start(a, b).min(hint);
     while !old.is_char_boundary(pre) || !new.is_char_boundary(pre) {
         pre -= 1;
     }
-    let room = a.len().min(b.len()) - pre;
-    let mut suf = a.iter().rev().zip(b.iter().rev()).take(room).take_while(|(x, y)| x == y).count();
+    let mut suf = crate::text::same_end(a, b, a.len().min(b.len()) - pre);
     while !old.is_char_boundary(a.len() - suf) || !new.is_char_boundary(b.len() - suf) {
         suf -= 1;
     }

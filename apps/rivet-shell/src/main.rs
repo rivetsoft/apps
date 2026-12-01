@@ -45,6 +45,7 @@ mod softcore;
 mod sound_pop;
 mod style;
 mod sys;
+mod toplevel;
 mod tray;
 mod tray_ui;
 mod ui;

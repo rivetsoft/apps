@@ -68,9 +68,8 @@ pub fn read_text(p: &Path) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| "it isn't UTF-8 text".into())
 }
 
-/// The largest file opened in a tab. The editor lays out the whole file at once, which takes
-/// about 280 bytes of memory per character, so a 19 MB file runs out of memory. Until it lays
-/// out only the lines on screen, larger files aren't opened. Find in Files still searches them.
+/// The largest file opened in a tab. Larger files aren't opened; Find in Files still searches
+/// them.
 const OPEN_MAX_BYTES: u64 = 8 << 20;
 const OPEN_MAX_LINES: usize = 200_000;
 
