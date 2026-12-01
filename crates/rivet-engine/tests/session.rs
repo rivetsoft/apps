@@ -427,3 +427,44 @@ mod tempfile_guard {
         N.fetch_add(1, Ordering::Relaxed)
     }
 }
+
+/// Whether a process is still running: there, and not a zombie waiting to be reaped.
+fn running(pid: &str) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| s.rsplit(')').next().and_then(|r| r.split_whitespace().next()) != Some("Z"))
+}
+
+/// The parent for `an_engine_dies_with_the_app_that_started_it`: starts the fake named in
+/// RIVET_ENGINE_TEST_PARENT_OF and waits to be killed. Does nothing as an ordinary test.
+#[test]
+#[ignore]
+fn parent_for_the_death_test() {
+    let Some(program) = std::env::var_os("RIVET_ENGINE_TEST_PARENT_OF") else { return };
+    let mut session = Engine::new(Protocol::Claude).program(program).start(None).unwrap();
+    let _ = session.send("hello", ReplyMode::Stream);
+    std::thread::sleep(Duration::from_secs(60));
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn an_engine_dies_with_the_app_that_started_it() {
+    let fake = fake("claude", "hold");
+    let mut parent = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "parent_for_the_death_test", "--ignored", "--test-threads", "1"])
+        .env("RIVET_ENGINE_TEST_PARENT_OF", &fake.program)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_for(&fake, "got-line");
+    let log = log_of(&fake);
+    let pid = log.lines().find_map(|l| l.strip_prefix("pid=")).unwrap().to_string();
+    assert!(running(&pid), "the engine runs while its app does");
+    parent.kill().unwrap();
+    parent.wait().unwrap();
+    let start = Instant::now();
+    while running(&pid) {
+        assert!(start.elapsed() < Duration::from_secs(5), "the engine {pid} outlived the app that started it");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
