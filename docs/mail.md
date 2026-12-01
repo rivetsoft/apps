@@ -57,7 +57,13 @@ Send, and **Pop Out** moves it to a window of its own (Pop In brings a reply bac
   message they'd send (with Bcc) in the account's `.drafts` folder. At the start the newest comes
   back, under its conversation when it's a reply or forward; opening a conversation with a draft
   brings its draft back. A new message left for a conversation is kept, with **Open Draft** in the
-  status bar. Discard asks first once something was written.
+  status bar. Discard asks first once something was written, and always for a draft brought back.
+- **Drafts on the server.** A kept draft goes up to the account's Drafts folder at most every 10
+  seconds while it changes, and at once when the composer closes (details under The protocols).
+  The Drafts folder lists drafts by who they're to and keeps them out of other folders'
+  conversations; choosing one opens it in the composer, under its conversation for a reply or
+  forward (or in a window, as Writing sets), else in place of one. A draft another program left
+  there is taken as one written here, keeping its In-Reply-To and References.
 - **Sending** waits 5 seconds with **Undo** in the status bar, then goes on a thread. When it
   went, the reply is put in Sent here at once (under a UID the index never saves; the next sync
   brings the server's copy in its place), the draft is dropped and the message replied to gets
@@ -153,6 +159,20 @@ server are dropped. A change of UIDVALIDITY starts the folder again. Mail is che
 minutes, and the inbox is watched with IDLE on servers that have it, so new mail comes in as it
 arrives.
 
+**Drafts** (`sync::put_drafts`) go to the folder the server marks \Drafts (SPECIAL-USE), else
+the one named Drafts, else a Drafts folder made for them. Each version is added with APPEND
+(flags \Draft and \Seen, and an `X-Rivet-Draft` header naming the draft here), then the one
+before it is deleted and expunged by UID, so the folder holds one copy. Its UID comes from
+UIDPLUS's APPENDUID, or else from searching the folder for its Message-ID. A file beside the
+draft, `.drafts/ID.server`, says where its copy is and which version went up; a draft whose
+Message-ID differs from that one has changed and goes up again. Only one upload runs at a time
+in a program. A draft sent or discarded queues the deletion of its copy in `pending`, like any
+other change, and a copy that goes up while its draft is being sent is deleted at once. Without a
+connection nothing is lost: the draft stays here, the window tries again a minute later, and
+every sync puts waiting drafts up before it brings the folders down. After a sync of the Drafts
+folder, a draft here whose copy is gone and that hasn't changed since it went up was sent or
+deleted elsewhere, so it's forgotten here; one changed here since goes up again instead.
+
 **Conversations** are found from Message-ID, In-Reply-To and References: two messages are in one
 conversation when a chain of those ids joins them, even through a message that isn't here.
 
@@ -169,6 +189,7 @@ INBOX/1234.txt          its text, for search
 pending                 changes made here that the server hasn't had yet
 outbox                  mail that couldn't be sent yet
 .drafts/ID.eml          a draft being written, as the message it would send (with Bcc)
+.drafts/ID.server       where its copy in the server's Drafts folder is, and which version
 ```
 
 A folder's name is percent-encoded as its folder name. Opening the window reads the indexes only;
@@ -229,6 +250,10 @@ tests read `crates/rivet-mailbox/tests/corpus`: sample mail of each kind written
 newsletter, a receipt, a notification, an invitation, a reply chain quoted four deep, a
 forward, pictures, long addresses, code, right-to-left text, colors made for a white page and
 Gmail and Outlook replies), which the screenshot scenes show too.
+`crates/rivet-mailbox/tests/drafts.rs` checks drafts in the server's Drafts folder against a
+scripted IMAP server on this computer, with and without UIDPLUS and SPECIAL-USE: each save
+replacing the last, sending or discarding deleting the copy, a draft written offline going up at
+the next sync, drafts sent elsewhere forgotten here, and a draft from another program taken in.
 `crates/rivet-mailbox/tests/live.rs` sends, reads, replies to, flags, archives and deletes mail,
 and makes a Reply All the way a person does (the draft kept, sent, shown in Sent at once and then
 replaced by the server's copy, threaded on both ends, and the Outbox used when the server can't
@@ -272,18 +297,16 @@ sign-in). Screenshots of the window use sample mail (`apps/rivet-mail/README.md`
 Now: Google, Microsoft and password accounts with servers found from the address; folders;
 conversations; reading HTML and plain text with pictures held back and trackers dropped; writing,
 replying, replying to all and forwarding, with attachments, written under the conversation or
-in a window; drafts kept as you write; Undo Send; archive, delete, star, read and
+in a window; drafts kept as you write, here and in the server's Drafts folder; Undo Send; archive, delete, star, read and
 unread, offline included; search of the kept mail; notifications; IDLE; `mailto:` links; Rivet
 Shell's Mail plugin.
 
 Later, roughly in order:
 
-1. Drafts kept in the server's Drafts folder too, so another computer sees them (they're kept on
-   this computer now).
-2. Moving to any folder by dragging, and folder management.
-3. Address completion from the addresses in the kept mail.
-4. A unified inbox.
-5. Showing calendar invitations as events with Accept and Decline, through Rivet Calendar.
-6. PGP, JMAP and Exchange (EWS) accounts.
-7. One window: `--open` and `--search` from the plugin open a new window even when one is
+1. Moving to any folder by dragging, and folder management.
+2. Address completion from the addresses in the kept mail.
+3. A unified inbox.
+4. Showing calendar invitations as events with Accept and Decline, through Rivet Calendar.
+5. PGP, JMAP and Exchange (EWS) accounts.
+6. One window: `--open` and `--search` from the plugin open a new window even when one is
    open, as Rivet FTP's plugin does.

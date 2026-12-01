@@ -152,6 +152,13 @@ pub fn uid_set(uids: &[u32]) -> String {
     out.join(",")
 }
 
+/// The UIDVALIDITY and UID in an APPEND's `[APPENDUID 38505 3955] APPEND completed`.
+pub fn appended(ok: &str) -> Option<(u32, u32)> {
+    let i = ok.to_ascii_uppercase().find("[APPENDUID ")?;
+    let mut w = ok[i + 11..].split([' ', ']']);
+    Some((w.next()?.parse().ok()?, w.next()?.parse().ok()?))
+}
+
 /// What a folder is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Role {
@@ -506,11 +513,13 @@ impl Imap {
         if self.has("UIDPLUS") { self.run(&format!("UID EXPUNGE {}", uid_set(uids))).map(|_| ()) } else { self.run("EXPUNGE").map(|_| ()) }
     }
 
-    /// Add a message to a folder (a copy of one sent).
-    pub fn append(&mut self, folder: &str, flags: &[&str], message: &[u8]) -> Result<(), String> {
+    /// Add a message to a folder (a copy of one sent, a draft). Gives the folder's UIDVALIDITY and
+    /// the message's UID when the server says them (UIDPLUS's APPENDUID).
+    pub fn append(&mut self, folder: &str, flags: &[&str], message: &[u8]) -> Result<Option<(u32, u32)>, String> {
         let mut lit = message.to_vec();
         lit.extend_from_slice(b"\r\n");
-        self.run_with(&format!("APPEND {} ({}) {{{}}}", quote(folder), flags.join(" "), message.len()), vec![lit]).map(|_| ())
+        let (_, text) = self.run_with(&format!("APPEND {} ({}) {{{}}}", quote(folder), flags.join(" "), message.len()), vec![lit])?;
+        Ok(appended(&text))
     }
 
     pub fn create(&mut self, folder: &str) -> Result<(), String> {
@@ -593,6 +602,8 @@ mod tests {
     fn sets_quotes_and_roles() {
         assert_eq!(uid_set(&[7, 1, 2, 3, 9, 10, 4]), "1:4,7,9:10");
         assert_eq!(quote("a \"b\" \\c"), "\"a \\\"b\\\" \\\\c\"");
+        assert_eq!(appended("[APPENDUID 38505 3955] APPEND completed"), Some((38505, 3955)));
+        assert_eq!(appended("APPEND completed"), None);
         assert_eq!(role_of("INBOX", &[]), Role::Inbox);
         assert_eq!(role_of("[Gmail]/Sent Mail", &["\\hasnochildren".into(), "\\sent".into()]), Role::Sent);
         assert_eq!(role_of("Deleted Items", &[]), Role::Trash);

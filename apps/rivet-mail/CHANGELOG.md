@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Drafts on the server.** What you write goes to your account's Drafts folder a few seconds
+  after you stop typing, and again when you close it, so your other computers and your
+  provider's web mail see it. Each save replaces the last, so the folder keeps one copy. Drafts
+  started in another program show in the Drafts folder, and choosing one opens it to finish: a
+  reply opens under its conversation, or in its own window if you chose that, and still answers
+  the message it was written for. Sending a draft takes it out of the Drafts folder, and Discard
+  asks first, then deletes it there too. Without a connection, drafts are kept on this computer
+  and go up at the next check for mail.
 - The search field shows a ring in your accent color while you type in it, and Esc clears it.
 - **Mail reads better.** Receipts and invitations keep their columns, and newsletters built as
   page layouts read top to bottom. Paragraphs have room between them, lines stay a comfortable
