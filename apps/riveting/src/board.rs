@@ -17,6 +17,9 @@
 //! A Rivet never moves another Rivet's card.
 //!
 //! A `memory` block is hidden and read the same way; its grammar is in [`crate::memory`].
+//!
+//! A `to NAME` block is a Rivet messaging another from its chat with the person: what is in
+//! it goes to that Rivet in a side conversation, and the chat shows only that it was sent.
 
 use crate::desk::{Desk, Task, TaskState};
 use crate::memory::{self, Note};
@@ -25,6 +28,10 @@ const FENCE: &str = "```tasks";
 const CLOSE: &str = "```";
 /// A card's title, in characters. A longer one is not a title.
 const TITLE_MAX: usize = 80;
+/// One message to another Rivet, in characters. The rest is cut.
+const ASK_MAX: usize = 2000;
+/// Messages to other Rivets read from one reply.
+const ASKS_MAX: usize = 3;
 /// Lines read from one block. The rest are dropped.
 const LINES_MAX: usize = 12;
 
@@ -37,24 +44,34 @@ pub enum Move {
     Own { state: TaskState, title: String },
 }
 
-/// A reply split into what the room shows and the blocks it hides: the tasks blocks and the
-/// memory blocks. A block still being written (no closing fence yet) is hidden too, and isn't
-/// read until it closes.
+/// A reply split into what the conversation shows and the blocks it hides: the tasks blocks,
+/// the memory blocks and the messages to other Rivets (by the name written, and what is in
+/// them). A block still being written (no closing fence yet) is hidden too, and isn't read
+/// until it closes.
 pub struct Split {
     pub text: String,
     pub blocks: Vec<Vec<Move>>,
     pub memory: Vec<Vec<Note>>,
+    pub asks: Vec<(String, String)>,
 }
 
 enum Open {
     Tasks(Vec<Move>),
     Memory(Vec<Note>),
+    Ask(String, String),
+}
+
+/// The name in a ```to NAME` fence, when the line is one.
+fn ask_fence(line: &str) -> Option<String> {
+    let name = line.strip_prefix("```to ")?.trim().trim_start_matches('@');
+    (!name.is_empty() && name.chars().count() <= 40 && name.chars().all(|c| c.is_alphanumeric() || " -_'.".contains(c))).then(|| name.to_string())
 }
 
 pub fn split(raw: &str) -> Split {
     let mut text = String::new();
     let mut blocks = Vec::new();
     let mut memory = Vec::new();
+    let mut asks = Vec::new();
     let mut open: Option<Open> = None;
     let mut read = 0;
     for line in raw.split_inclusive('\n') {
@@ -68,12 +85,20 @@ pub fn split(raw: &str) -> Split {
                 open = Some(Open::Memory(Vec::new()));
                 read = 0;
             }
+            None if ask_fence(bare).is_some() => open = Some(Open::Ask(ask_fence(bare).unwrap_or_default(), String::new())),
             None => text.push_str(line),
             Some(_) if bare == CLOSE => match open.take() {
                 Some(Open::Tasks(moves)) => blocks.push(moves),
                 Some(Open::Memory(notes)) => memory.push(notes),
+                Some(Open::Ask(name, body)) => {
+                    let body: String = body.trim().chars().take(ASK_MAX).collect();
+                    if !body.is_empty() && asks.len() < ASKS_MAX {
+                        asks.push((name, body));
+                    }
+                }
                 None => {}
             },
+            Some(Open::Ask(_, body)) => body.push_str(line),
             Some(_) if bare.is_empty() => {}
             Some(Open::Tasks(moves)) => {
                 read += 1;
@@ -93,7 +118,7 @@ pub fn split(raw: &str) -> Split {
             }
         }
     }
-    Split { text: text.trim().to_string(), blocks, memory }
+    Split { text: text.trim().to_string(), blocks, memory, asks }
 }
 
 /// One line, or None when it doesn't fit the grammar exactly.
@@ -121,9 +146,9 @@ fn parse(line: &str) -> Option<Move> {
 }
 
 impl Desk {
-    /// Carries out one block for the Rivet named `speaker`. A card for a Rivet who isn't in the
-    /// room is dropped. Returns how many cards changed.
-    pub fn apply(&mut self, speaker: &str, moves: &[Move]) -> usize {
+    /// Carries out one block for the Rivet named `speaker`, in the chat or room with the key
+    /// `conv`. A card for a Rivet who isn't here is dropped. Returns how many cards changed.
+    pub fn apply(&mut self, speaker: &str, conv: &str, moves: &[Move]) -> usize {
         let mut changed = 0;
         for m in moves {
             match m {
@@ -132,7 +157,7 @@ impl Desk {
                     if self.tasks.iter().any(|t| t.rivet == name && t.title.eq_ignore_ascii_case(title) && t.state != TaskState::Done) {
                         continue;
                     }
-                    self.tasks.push(Task { title: title.clone(), rivet: name, state: TaskState::ToDo });
+                    self.tasks.push(Task { title: title.clone(), rivet: name, state: TaskState::ToDo, conv: conv.to_string() });
                     changed += 1;
                 }
                 Move::Own { state, title } => {
@@ -150,7 +175,7 @@ impl Desk {
                             changed += 1;
                         }
                         None => {
-                            self.tasks.push(Task { title: title.clone(), rivet: speaker.to_string(), state: *state });
+                            self.tasks.push(Task { title: title.clone(), rivet: speaker.to_string(), state: *state, conv: conv.to_string() });
                             changed += 1;
                         }
                     }
@@ -211,13 +236,13 @@ mod tests {
     fn a_rivet_moves_only_its_own_cards() {
         let mut desk = Desk::sample();
         let before = desk.tasks.clone();
-        assert_eq!(desk.apply("Ada", &[Move::Own { state: TaskState::Done, title: "RSVP page".into() }]), 1, "Ada makes a card of her own");
+        assert_eq!(desk.apply("Ada", "", &[Move::Own { state: TaskState::Done, title: "RSVP page".into() }]), 1, "Ada makes a card of her own");
         assert_eq!(desk.tasks.iter().find(|t| t.title == "RSVP page" && t.rivet == "Milo").map(|t| t.state), Some(TaskState::Working), "Milo's card stays where it was");
         assert_eq!(desk.tasks.len(), before.len() + 1);
-        assert_eq!(desk.apply("Milo", &[Move::Own { state: TaskState::Done, title: "rsvp PAGE".into() }]), 1);
+        assert_eq!(desk.apply("Milo", "", &[Move::Own { state: TaskState::Done, title: "rsvp PAGE".into() }]), 1);
         assert_eq!(desk.tasks.iter().find(|t| t.rivet == "Milo").map(|t| t.state), Some(TaskState::Done));
-        assert_eq!(desk.apply("Nova", &[Move::Give { rivet: "Davis".into(), title: "Who?".into() }]), 0, "no card for a Rivet who isn't here");
-        assert_eq!(desk.apply("Nova", &[Move::Give { rivet: "kai".into(), title: "Pick up the cake".into() }, Move::Give { rivet: "Kai".into(), title: "Pick up the cake".into() }]), 1, "the same card once");
+        assert_eq!(desk.apply("Nova", "", &[Move::Give { rivet: "Davis".into(), title: "Who?".into() }]), 0, "no card for a Rivet who isn't here");
+        assert_eq!(desk.apply("Nova", "", &[Move::Give { rivet: "kai".into(), title: "Pick up the cake".into() }, Move::Give { rivet: "Kai".into(), title: "Pick up the cake".into() }]), 1, "the same card once");
         assert!(desk.tasks.iter().any(|t| t.rivet == "Kai" && t.state == TaskState::ToDo));
     }
 
@@ -225,13 +250,13 @@ mod tests {
     fn a_reworded_title_moves_the_rivets_only_open_card() {
         let mut desk = Desk::sample();
         desk.tasks.clear();
-        desk.apply("Nova", &[Move::Give { rivet: "Ada".into(), title: "Write one-line invite for Sam's dinner".into() }]);
-        assert_eq!(desk.apply("Ada", &[Move::Own { state: TaskState::Working, title: "write one line invite for sams dinner!".into() }]), 1, "case and punctuation don't matter");
-        assert_eq!(desk.apply("Ada", &[Move::Own { state: TaskState::Done, title: "Write the one-line invite".into() }]), 1);
+        desk.apply("Nova", "", &[Move::Give { rivet: "Ada".into(), title: "Write one-line invite for Sam's dinner".into() }]);
+        assert_eq!(desk.apply("Ada", "", &[Move::Own { state: TaskState::Working, title: "write one line invite for sams dinner!".into() }]), 1, "case and punctuation don't matter");
+        assert_eq!(desk.apply("Ada", "", &[Move::Own { state: TaskState::Done, title: "Write the one-line invite".into() }]), 1);
         let cards: Vec<(&str, TaskState)> = desk.tasks.iter().map(|t| (t.title.as_str(), t.state)).collect();
         assert_eq!(cards, [("Write one-line invite for Sam's dinner", TaskState::Done)], "one card, moved, with the title it was given");
-        desk.apply("Nova", &[Move::Give { rivet: "Ada".into(), title: "Book the table".into() }, Move::Give { rivet: "Ada".into(), title: "Order the cake".into() }]);
-        desk.apply("Ada", &[Move::Own { state: TaskState::Done, title: "Cake ordered".into() }]);
+        desk.apply("Nova", "", &[Move::Give { rivet: "Ada".into(), title: "Book the table".into() }, Move::Give { rivet: "Ada".into(), title: "Order the cake".into() }]);
+        desk.apply("Ada", "", &[Move::Own { state: TaskState::Done, title: "Cake ordered".into() }]);
         assert_eq!(desk.tasks.len(), 4, "with two open cards a new title is a new card");
     }
 }
