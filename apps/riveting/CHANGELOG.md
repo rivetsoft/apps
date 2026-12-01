@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Providers.** Preferences has a Providers page in place of Engines. It shows Claude, Codex and Grok, whether each is installed and signed in and what to do if it isn't, a switch to turn each one off, a default model for each, and the default every Rivet falls back on. A Rivet whose provider is off says so in its chat and offers to turn it back on or pick another.
+- **Each Rivet picks its provider and model.** A Rivet's page, and Add a Rivet, have a provider and a model to choose from, starting with "Use the default".
+- **Remember an API key.** When a provider asks for a key, you can tick Remember this key to keep it in your system keyring, and nowhere else. The Providers page says when a key is saved and can forget it.
+- **Your profile.** Rivets call you by your name, taken from your account until you write your own on the new Profile page, with what they should call you and a color for your letter. They no longer call you Rivet.
+- **A new Add a Rivet.** One window with a large face to choose, a name, a starting role, what the Rivet is for, its provider and model, and how it will look in the sidebar. Only a name is needed. The first run asks what to call you and opens it.
+- **Search.** Ctrl+F searches every chat, room and side conversation. Each match shows where it was said, by whom and when, and opens the conversation at that line.
+- **Icons for the views.** Chat, Tasks and Memory are icons in the toolbar, with their names on hover, and the toolbar fits at narrow widths.
+- **Rivets no longer talk about their faces.** A Rivet's face is only in the window, so its answers don't mention mascots or colors.
 - **Answers keep their formatting.** Bold, lists, quotes, links, tables and code blocks show as they are written, and a message keeps its paragraphs after a restart instead of running together on one line.
 - **Days are marked.** A rule with Today, Yesterday or the date separates each day, each line shows its time, and a Rivet's lines start again under its name after a pause.
 - **Copy and Try Again.** Point at a message to copy it. When an answer fails, Try Again sends your last message again.
