@@ -1,0 +1,209 @@
+//! A Rivet's own home for its engine. Grok and Codex keep everything that is theirs in one
+//! folder: settings, MCP servers, plugins, hooks, skills, memory and sessions (`GROK_HOME`,
+//! `CODEX_HOME`). The crate points that at a folder of the Rivet's own, so none of the
+//! person's are loaded, and writes the settings there itself.
+//!
+//! Only the sign-in is shared, and it stays one file, the person's own: a copy would split a
+//! rotating sign-in in two and sign one side out. The crate never reads it.
+//! - Grok is pointed at it with `GROK_AUTH_PATH`, so grok reads, locks and renews the
+//!   person's file itself, with the same lock the person's own grok uses.
+//! - Codex has no such setting, so the Rivet's `auth.json` is a symbolic link to the
+//!   person's. At each start the link is put back if something replaced it.
+//!
+//! When the person has signed out, the Rivet is signed out too.
+//!
+//! Grok also reads Claude's and Cursor's MCP servers, hooks, skills and rules from the
+//! person's home folder. Its own switches turn those off, in the settings written here and in
+//! the environment, along with cross-session memory and the updater. Plugins installed for
+//! Claude have no switch: grok turns one on when Claude's settings do, unless the plugin is
+//! named in `[plugins] disabled`. So before each start the crate asks grok what it would load
+//! (`grok inspect --json`, with the Rivet's settings) and names every plugin there.
+
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io::{Read, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+use crate::{Error, Protocol, Result};
+
+const GROK_CONFIG: &str = "# Written by Riveting for one Rivet. Rewritten each time the Rivet starts.
+[compat.claude]
+skills = false
+rules = false
+agents = false
+mcps = false
+hooks = false
+sessions = false
+
+[compat.cursor]
+skills = false
+rules = false
+agents = false
+mcps = false
+hooks = false
+sessions = false
+
+[compat.codex]
+sessions = false
+";
+
+const CODEX_CONFIG: &str = "# Written by Riveting for one Rivet. Rewritten each time the Rivet starts.
+check_for_update_on_startup = false
+
+[features]
+hooks = false
+plugins = false
+apps = false
+memories = false
+
+[history]
+persistence = \"none\"
+";
+
+/// Environment for a grok Rivet, beside `GROK_HOME`. Each is one of grok's documented switches.
+const GROK_ENV: &[(&str, &str)] = &[
+    ("GROK_MEMORY", "0"),
+    ("GROK_DISABLE_AUTOUPDATER", "1"),
+    ("GROK_SUBAGENTS", "0"),
+    ("GROK_WEB_FETCH", "0"),
+    ("GROK_CLAUDE_SKILLS_ENABLED", "0"),
+    ("GROK_CLAUDE_RULES_ENABLED", "0"),
+    ("GROK_CLAUDE_AGENTS_ENABLED", "0"),
+    ("GROK_CLAUDE_MCPS_ENABLED", "0"),
+    ("GROK_CLAUDE_HOOKS_ENABLED", "0"),
+    ("GROK_CURSOR_SKILLS_ENABLED", "0"),
+    ("GROK_CURSOR_RULES_ENABLED", "0"),
+    ("GROK_CURSOR_AGENTS_ENABLED", "0"),
+    ("GROK_CURSOR_MCPS_ENABLED", "0"),
+    ("GROK_CURSOR_HOOKS_ENABLED", "0"),
+];
+
+/// How long `grok inspect` may take before the start gives up.
+const INSPECT_LIMIT: Duration = Duration::from_secs(30);
+
+/// Where one Rivet's engine keeps its things, and where the person's own sign-in is.
+#[derive(Clone, Debug)]
+pub(crate) struct Home {
+    dir: PathBuf,
+    person: PathBuf,
+}
+
+impl Home {
+    /// None for Claude, which is kept apart by its flags instead.
+    pub(crate) fn new(protocol: Protocol, rivet: &Path, person: Option<&Path>) -> Option<Home> {
+        let (folder, var, default) = match protocol {
+            Protocol::Claude => return None,
+            Protocol::Codex => ("codex", "CODEX_HOME", ".codex"),
+            Protocol::Grok => ("grok", "GROK_HOME", ".grok"),
+        };
+        let person = person.map(Path::to_path_buf).or_else(|| std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from)).unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(default));
+        Some(Home { dir: rivet.join(folder), person })
+    }
+
+    /// Makes the folder, writes the settings and points the engine at the person's sign-in.
+    /// Returns the environment the engine runs with. Any failure stops the start: the engine
+    /// never falls back to the person's own folder.
+    pub(crate) fn prepare(&self, protocol: Protocol, program: &OsStr, work_dir: Option<&Path>) -> Result<Vec<(&'static str, OsString)>> {
+        let name = protocol.name();
+        let failed = |_| Error::Failed(format!("{name} couldn't get a folder of its own for this Rivet, so it didn't start."));
+        fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.dir).map_err(failed)?;
+        let theirs = self.person.join("auth.json");
+        let signed_in = fs::metadata(&theirs).is_ok_and(|m| m.is_file());
+        if protocol == Protocol::Codex {
+            write_private(&self.dir.join("config.toml"), CODEX_CONFIG.as_bytes()).map_err(failed)?;
+            self.link(&theirs, signed_in).map_err(failed)?;
+            return Ok(vec![("CODEX_HOME", self.dir.clone().into_os_string())]);
+        }
+        // An earlier Riveting left a link or a copy here; grok must not find one.
+        let ours = self.dir.join("auth.json");
+        if fs::symlink_metadata(&ours).is_ok() {
+            fs::remove_file(&ours).map_err(failed)?;
+        }
+        let mut env = vec![("GROK_HOME", self.dir.clone().into_os_string())];
+        env.extend(GROK_ENV.iter().map(|(k, v)| (*k, OsString::from(v))));
+        if signed_in {
+            env.push(("GROK_AUTH_PATH", theirs.into_os_string()));
+        }
+        write_private(&self.dir.join("config.toml"), GROK_CONFIG.as_bytes()).map_err(failed)?;
+        let plugins = grok_plugins(program, &env, work_dir).map_err(|missing| if missing { Error::Failed(format!("{name} isn't installed.")) } else { Error::Failed(format!("{name} couldn't check what it would load for this Rivet, so it didn't start.")) })?;
+        if !plugins.is_empty() {
+            let names: Vec<String> = plugins.iter().map(|p| Value::from(p.as_str()).to_string()).collect();
+            let config = format!("{GROK_CONFIG}\n[plugins]\ndisabled = [{}]\n", names.join(", "));
+            write_private(&self.dir.join("config.toml"), config.as_bytes()).map_err(failed)?;
+        }
+        Ok(env)
+    }
+
+    /// Points the Rivet's `auth.json` at the person's. Only the link is touched, never the
+    /// person's file.
+    fn link(&self, theirs: &Path, signed_in: bool) -> std::io::Result<()> {
+        let ours = self.dir.join("auth.json");
+        if signed_in && fs::read_link(&ours).is_ok_and(|to| to == theirs) {
+            return Ok(());
+        }
+        if fs::symlink_metadata(&ours).is_ok() {
+            fs::remove_file(&ours)?;
+        }
+        if signed_in { std::os::unix::fs::symlink(theirs, &ours) } else { Ok(()) }
+    }
+}
+
+/// The plugins grok would load with these settings, by name. `Err(true)` when the program
+/// isn't there, `Err(false)` when grok didn't answer in time or in a shape this reads.
+fn grok_plugins(program: &OsStr, env: &[(&str, OsString)], work_dir: Option<&Path>) -> std::result::Result<Vec<String>, bool> {
+    let mut cmd = Command::new(program);
+    cmd.args(["--no-auto-update", "inspect", "--json"]).envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    if let Some(dir) = work_dir {
+        cmd.current_dir(dir);
+    }
+    crate::io::die_with_parent(&mut cmd);
+    let mut child = cmd.spawn().map_err(|e| e.kind() == std::io::ErrorKind::NotFound)?;
+    let mut stdout = child.stdout.take().ok_or(false)?;
+    let reader = std::thread::spawn(move || {
+        let mut out = Vec::new();
+        let _ = stdout.read_to_end(&mut out);
+        out
+    });
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() < INSPECT_LIMIT => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(false);
+            }
+        }
+    };
+    let out = reader.join().map_err(|_| false)?;
+    if !status.success() {
+        return Err(false);
+    }
+    let v: Value = serde_json::from_slice(&out).map_err(|_| false)?;
+    let list = v.get("plugins").and_then(Value::as_array).ok_or(false)?;
+    Ok(list.iter().filter_map(|p| p.get("name").and_then(Value::as_str)).map(str::to_string).collect())
+}
+
+/// Writes beside the file and renames it into place, so a reader never sees half of it, and
+/// the file is mode 600 from the moment it exists.
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut temp = path.as_os_str().to_owned();
+    temp.push(format!(".riveting-{}", std::process::id()));
+    let temp = PathBuf::from(temp);
+    let written = (|| {
+        let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        fs::rename(&temp, path)
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    written
+}

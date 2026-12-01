@@ -1,0 +1,39 @@
+# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+# Written by utilities/rivet-dev arch-pkgbuild notes from utilities/lib/arch.sh: change it there.
+pkgname=rivet-notes
+pkgver=0.4.2
+pkgrel=1
+pkgdesc='Markdown notes kept in plain folders, with tags and tasks'
+arch=('x86_64' 'aarch64')
+url='https://github.com/rivetsoft/apps'
+license=('MIT OR Apache-2.0')
+depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig')
+makedepends=('cargo')
+options=('!lto')
+_tag=rivet-notes-v0.4.2
+_dir=apps-rivet-notes-v0.4.2
+source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
+sha256sums=('38a67d26b9dabe3f9830ee9e4aa6f597b8de908acf383d941d4d620abb3aa550')
+
+prepare() {
+  cd "$_dir"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$_dir"
+  export RUSTUP_TOOLCHAIN=stable
+  # arch-repo shares one target folder between the packages; on its own, each builds in its own.
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+  cargo build --frozen --release -p rivet-notes
+}
+
+package() {
+  cd "$_dir"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-notes" "$pkgdir/usr/bin/rivet-notes"
+  install -Dm644 apps/rivet-notes/data/rivet-notes.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 apps/rivet-notes/data/rivet-notes.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-notes.svg"
+  install -Dm644 apps/rivet-notes/README.md apps/rivet-notes/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

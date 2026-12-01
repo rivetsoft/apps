@@ -38,10 +38,11 @@ struct Job {
     text: String,
 }
 
+/// A tree, sent as soon as it's parsed (for the colors), and again with its folds.
 struct Parsed {
     generation: u64,
     tree: Tree,
-    folds: Vec<Fold>,
+    folds: Option<Vec<Fold>>,
 }
 
 /// The thread parsing one tab; dropping it stops the thread.
@@ -67,8 +68,9 @@ pub struct Structure {
     sent: u64,
     /// The newest tree, and the edit of the text it was parsed from.
     tree: Option<(u64, Tree)>,
-    /// Where the code folds, in the newest tree, in order.
+    /// Where the code folds, in the newest tree, in order, and the edit it was parsed from.
     pub folds: Vec<Fold>,
+    folds_of: Option<u64>,
     /// Folded code: for each fold, the characters of the lines it hides, from the start of the
     /// first to the start of the line after the last. Folds inside folds stay folded when the
     /// outer one opens.
@@ -105,6 +107,7 @@ impl Structure {
             self.worker = None;
             self.tree = None;
             self.folds.clear();
+            self.folds_of = None;
             self.lang = lang;
         }
         let Some(lang) = lang else {
@@ -122,6 +125,11 @@ impl Structure {
         self.receive(text);
     }
 
+    /// The newest tree and the edit of the text it was parsed from.
+    pub fn tree(&self) -> Option<(u64, &Tree)> {
+        self.tree.as_ref().map(|(g, t)| (*g, t))
+    }
+
     /// Whether the tab has a tree (folding and Expand Selection work).
     pub fn active(&self) -> bool {
         self.lang.is_some()
@@ -129,18 +137,16 @@ impl Structure {
 
     fn receive(&mut self, text: &Text) {
         let Some(w) = &self.worker else { return };
-        let mut newest = None;
-        while let Ok(p) = w.rx.try_recv() {
-            newest = Some(p);
-        }
-        if let Some(p) = newest {
+        let arrived: Vec<Parsed> = w.rx.try_iter().collect();
+        for p in arrived {
             self.take(p, text);
         }
     }
 
     fn take(&mut self, p: Parsed, text: &Text) {
         self.tree = Some((p.generation, p.tree));
-        self.folds = p.folds;
+        let Some(folds) = p.folds else { return };
+        (self.folds, self.folds_of) = (folds, Some(p.generation));
         if p.generation != text.generation() {
             return;
         }
@@ -160,17 +166,17 @@ impl Structure {
         self.folded = folded;
     }
 
-    /// The tree for the text as it is now, waiting up to `limit` for it to be parsed.
+    /// The tree for the text as it is now, and its folds, waiting up to `limit` for them.
     pub fn wait(&mut self, text: &Text, name: &str, pick: Pick, ctx: &eframe::egui::Context, limit: Duration) -> Option<&Tree> {
         self.sync(text, name, pick, ctx);
         let generation = text.generation();
         let until = Instant::now() + limit;
-        while self.tree.as_ref().is_none_or(|(g, _)| *g != generation) {
-            let left = until.checked_duration_since(Instant::now())?;
-            let p = self.worker.as_ref()?.rx.recv_timeout(left).ok()?;
+        while self.folds_of != Some(generation) {
+            let Some(left) = until.checked_duration_since(Instant::now()) else { break };
+            let Some(p) = self.worker.as_ref().and_then(|w| w.rx.recv_timeout(left).ok()) else { break };
             self.take(p, text);
         }
-        self.tree.as_ref().map(|(_, t)| t)
+        self.tree.as_ref().filter(|(g, _)| *g == generation).map(|(_, t)| t)
     }
 
     /// The folded lines, joined where they overlap (a fold inside a folded one), in order.
@@ -366,8 +372,13 @@ fn spawn(ctx: eframe::egui::Context) -> Option<Worker> {
                     parser.reset();
                     continue;
                 };
+                // The tree first, for the colors; the folds take a pass over the whole text.
+                if done.send(Parsed { generation: job.generation, tree: tree.clone(), folds: None }).is_err() {
+                    return;
+                }
+                ctx.request_repaint();
                 let folds = fold_points(&tree, &job.text);
-                if done.send(Parsed { generation: job.generation, tree: tree.clone(), folds }).is_err() {
+                if done.send(Parsed { generation: job.generation, tree: tree.clone(), folds: Some(folds) }).is_err() {
                     return;
                 }
                 ctx.request_repaint();
@@ -382,9 +393,8 @@ fn spawn(ctx: eframe::egui::Context) -> Option<Worker> {
 /// and what's the same at the end.
 fn edit_between(old: &str, new: &str) -> InputEdit {
     let (a, b) = (old.as_bytes(), new.as_bytes());
-    let pre = a.iter().zip(b).take_while(|(x, y)| x == y).count();
-    let room = a.len().min(b.len()) - pre;
-    let suf = a.iter().rev().zip(b.iter().rev()).take(room).take_while(|(x, y)| x == y).count();
+    let pre = crate::text::same_start(a, b);
+    let suf = crate::text::same_end(a, b, a.len().min(b.len()) - pre);
     let point = |s: &[u8], at: usize| {
         let row = s[..at].iter().filter(|c| **c == b'\n').count();
         let column = at - s[..at].iter().rposition(|c| *c == b'\n').map(|i| i + 1).unwrap_or(0);

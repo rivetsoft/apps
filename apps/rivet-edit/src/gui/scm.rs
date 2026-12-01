@@ -628,16 +628,24 @@ impl EditApp {
     }
 
     /// The open file's changes against its staged copy (for the gutter), brought up to date.
-    pub(crate) fn update_gutter(&mut self) {
+    pub(crate) fn update_gutter(&mut self, ctx: &egui::Context) {
         let Some(t) = self.tabs.get_mut(self.active) else { return };
         let base = t.path.as_ref().and_then(|p| self.git.rel(p)).and_then(|r| self.git.bases.get(&r).cloned().flatten());
-        t.gutter.update(&t.text, base.as_ref());
+        t.gutter.update(&t.text, base.as_ref(), ctx);
+    }
+
+    /// The open file's changes as the text is now (stepping through them can't use marks from
+    /// before the last edit).
+    fn settle_gutter(&mut self) {
+        let Some(t) = self.tabs.get_mut(self.active) else { return };
+        let base = t.path.as_ref().and_then(|p| self.git.rel(p)).and_then(|r| self.git.bases.get(&r).cloned().flatten());
+        t.gutter.settle(&t.text, base.as_ref());
     }
 
     /// Open the box on the change at the cursor, else the next one: the keyboard's way to what
     /// clicking a mark in the gutter does.
     pub(crate) fn show_change(&mut self) {
-        self.update_gutter();
+        self.settle_gutter();
         let Some(t) = self.tabs.get(self.active) else { return };
         let Some(path) = t.path.clone() else { return };
         let hunks = &t.gutter.hunks;
@@ -653,7 +661,7 @@ impl EditApp {
 
     /// Put the cursor on the next (or previous) change in the open file.
     pub(crate) fn step_change(&mut self, back: bool) {
-        self.update_gutter();
+        self.settle_gutter();
         let Some(t) = self.tabs.get(self.active) else { return };
         let hunks = &t.gutter.hunks;
         if hunks.is_empty() {

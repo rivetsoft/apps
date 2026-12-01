@@ -4,6 +4,8 @@
 //! fonts, in-app windows and the quick panel.
 
 mod actions;
+#[cfg(test)]
+mod bench;
 mod complete;
 mod context;
 mod draw;
@@ -28,7 +30,7 @@ use rivet_look::live::{Choice, LiveLook};
 use rivet_look::windows;
 
 use crate::settings::Settings;
-use crate::{syntax, workspace};
+use crate::workspace;
 
 /// The corners of rows, boxes and popups: Retro's 4 px, or `modern` in the Modern style.
 pub(crate) fn corner(retro: bool, modern: u8) -> u8 {
@@ -53,7 +55,7 @@ pub(crate) struct Tab {
     pub hist_seen: u64,
     /// The file's date when read or saved (to notice changes made elsewhere).
     pub disk: Option<SystemTime>,
-    pub cache: syntax::Cache,
+    pub cache: crate::lines::Cache,
     /// Line and column of the cursor (from 1), for the status bar.
     pub line_col: (usize, usize),
     /// Every cursor and selection when there's more than one (the last is the main one, the

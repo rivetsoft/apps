@@ -48,6 +48,12 @@ Releasing
   push [--all]                     Send the branch you're on to GitHub (--all: every local
                                    branch) — no release (creates the GitHub repo the first time)
   aur-bump X.Y.Z                   Update the AUR PKGBUILDs for a published release
+  arch-pkgbuild [APP…|all]         Point packaging/arch/APP/PKGBUILD at the app's last release
+                                   tag, with the source archive's sha256 (all: every released
+                                   app that isn't held)
+  arch-repo [APP…|all]             Build those PKGBUILDs into an unsigned pacman repository,
+                                   rivet, in dist/arch/: the packages and the repo-add
+                                   database, ready to be release assets (docs/arch.md)
   edge APP [--publish]             An edge build of this commit in dist/edge/, versioned
                                    X.Y.Z-edge.DAY.gCOMMIT (--publish: into the app's rolling
                                    pre-release, DIST-edge, for Rivet Welcome's Edge channel)
@@ -83,6 +89,7 @@ Docs and checks
   cinema-screenshots                 Regenerate Rivet Cinema's pictures (sample media it makes)
   flatpak-sources                  Add new crates from Cargo.lock to the Flatpak's offline list
   bench [--runs N] [--views …]     The 100,000-file benchmark (see the README)
+  edit-bench                       How long Rivet Edit's frames take on a 100,000-line file
   qa                               Open every dialog and mode looking for crashes, then run the
                                    common file workflows (all in a throwaway home folder)
   welcome-e2e [--old FILE.tar.gz]  Rivet Welcome end to end: the last release updates itself to
@@ -112,6 +119,8 @@ case "$cmd" in
     live)          exec sh "$LIB/live.sh" "$@" ;;
     push|publish)  exec sh "$LIB/push.sh" "$@" ;;   # "publish" was its old name
     aur-bump)      exec sh "$HERE/../apps/rivet-files/packaging/aur/bump.sh" "$@" ;;
+    arch-pkgbuild) exec sh "$LIB/arch.sh" pkgbuild ${RIVET_APP:-} "$@" ;;
+    arch-repo)     exec sh "$LIB/arch.sh" repo ${RIVET_APP:-} "$@" ;;
     appimage)      exec sh "$LIB/appimage.sh" "$@" ;;
     portable)      exec sh "$LIB/portable-build.sh" "$@" ;;
     portable-bin)  exec sh "$LIB/portable-bin.sh" "$@" ;;
@@ -132,6 +141,7 @@ case "$cmd" in
     cinema-screenshots) exec sh "$LIB/cinema-screenshots.sh" "$@" ;;
     flatpak-sources) exec python3 "$LIB/flatpak-sources-sync.py" "$@" ;;
     bench)         exec python3 "$LIB/bench-100k.py" "$@" ;;
+    edit-bench)    cd "$HERE/.." && exec cargo test --release -p rivet-edit edit_bench -- --ignored --nocapture ;;
     qa)            exec sh "$LIB/qa.sh" "$@" ;;
     welcome-e2e)   exec sh "$LIB/welcome-e2e.sh" "$@" ;;
     edge)          exec sh "$LIB/edge.sh" "$@" ;;

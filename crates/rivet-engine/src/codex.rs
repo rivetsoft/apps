@@ -1,5 +1,7 @@
 //! Codex, through `codex app-server` on stdio. No listen port, no auto-approve flag.
 //! A token goes in the child environment as `OPENAI_API_KEY`, not on the command line.
+//! The process runs in the Rivet's own `CODEX_HOME` (see `home.rs`), so the person's MCP
+//! servers, plugins, hooks and memories aren't loaded.
 //! The wire is the published JSON-RPC shape: `initialize`, `thread/start`, `turn/start`,
 //! `item/agentMessage/delta`, `turn/completed`. A server request is a decision, never an
 //! automatic yes.
@@ -28,14 +30,22 @@ impl Codex {
         vec!["app-server".into(), "--listen".into(), "stdio://".into()]
     }
 
-    pub(crate) fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, engine: &str) -> Result<()> {
+    pub(crate) fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, system: Option<&str>, engine: &str) -> Result<()> {
         self.request(pipes, "initialize", r#"{"clientInfo":{"name":"riveting","title":"Riveting","version":"0.1.0"}}"#)?;
         self.wait_ok(pipes, engine)?;
         pipes.write_line(r#"{"method":"initialized","params":{}}"#)?;
-        let params = match model {
-            Some(model) => format!(r#"{{"model":{}}}"#, io::json_string(model)),
-            None => "{}".into(),
-        };
+        // Ask before anything that isn't a trusted read, and keep the sandbox read-only, so no
+        // command runs or file changes without a request this crate's caller can refuse.
+        let mut params = serde_json::Map::new();
+        params.insert("approvalPolicy".into(), "untrusted".into());
+        params.insert("sandbox".into(), "read-only".into());
+        if let Some(model) = model {
+            params.insert("model".into(), model.into());
+        }
+        if let Some(system) = system {
+            params.insert("developerInstructions".into(), system.into());
+        }
+        let params = Value::Object(params).to_string();
         self.request(pipes, "thread/start", &params)?;
         let v = self.wait_ok(pipes, engine)?;
         let id = v.get("result").and_then(|r| r.get("thread")).and_then(|t| io::as_str(t, "id")).unwrap_or("").to_string();
