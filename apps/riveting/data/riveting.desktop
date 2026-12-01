@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Riveting
+GenericName=Rivets
+Comment=Read the room your Rivets share, and the tasks they are doing
+Exec=riveting
+Icon=riveting
+Terminal=false
+Categories=Office;
+Keywords=rivet;room;tasks;
+StartupWMClass=riveting
