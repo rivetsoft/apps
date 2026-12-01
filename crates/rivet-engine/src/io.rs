@@ -43,6 +43,15 @@ impl Kill {
         }
         signal_group(pid);
     }
+
+    /// Kill the process group outright, for when [`Kill::signal`] wasn't enough in time.
+    pub(crate) fn force(&self) {
+        self.stopping.store(true, std::sync::atomic::Ordering::SeqCst);
+        let pid = self.pid.load(std::sync::atomic::Ordering::SeqCst);
+        if pid != 0 {
+            kill_group(pid);
+        }
+    }
 }
 
 pub(crate) struct Pipes {
@@ -125,6 +134,7 @@ pub(crate) fn spawn(program: &std::ffi::OsStr, args: &[String], env: &[(&str, st
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
+    die_with_parent(&mut cmd);
     let mut child = cmd.spawn().map_err(map_spawn)?;
     kill.set_pid(child.id());
     let stdin = child.stdin.take().ok_or_else(|| Error::Failed("The engine didn't start.".into()))?;
@@ -168,6 +178,32 @@ fn push_stderr(buf: &Mutex<String>, line: &str) {
     guard.push_str(&scrub(line));
 }
 
+/// The child is killed if this program dies without stopping it (a crash, SIGKILL, SIGTERM),
+/// so an engine never outlives the app that started it. Linux sends the signal when the thread
+/// that started the child ends, and a Rivet's engine is started and kept by one thread.
+pub(crate) fn die_with_parent(cmd: &mut Command) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        let parent = std::process::id() as libc::pid_t;
+        // SAFETY: only async-signal-safe calls (prctl, getppid) run between fork and exec.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                // The parent may have died before the call above took effect.
+                if libc::getppid() != parent {
+                    return Err(std::io::Error::other("the app that started this engine has ended"));
+                }
+                Ok(())
+            });
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = cmd;
+}
+
 pub(crate) fn reap(child: &mut Child, kill: &Kill) {
     kill.signal();
     let _ = child.kill();
@@ -176,6 +212,11 @@ pub(crate) fn reap(child: &mut Child, kill: &Kill) {
 
 fn signal_group(pid: u32) {
     let _ = Command::new("kill").args(["-TERM", &format!("-{pid}")]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
+
+/// SIGKILL to the process group, for an engine that didn't end when asked.
+fn kill_group(pid: u32) {
+    let _ = Command::new("kill").args(["-KILL", &format!("-{pid}")]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
 fn map_spawn(err: std::io::Error) -> Error {

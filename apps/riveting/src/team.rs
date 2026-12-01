@@ -21,6 +21,9 @@ use crate::talk::{self, Job, Msg, Talk, Update};
 /// Hand-offs from one Rivet to another allowed for each message from the person.
 pub const HOPS: u32 = 6;
 
+/// How long quitting waits for the engines to exit before killing what is left.
+const QUIT_WAIT: Duration = Duration::from_secs(3);
+
 /// What the window or the terminal needs to act on.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Notice {
@@ -290,10 +293,16 @@ impl Team {
 }
 
 impl Drop for Team {
-    /// Quitting stops every engine, including one in the middle of an answer.
+    /// Quitting stops every engine, including one in the middle of an answer, and waits a
+    /// moment for each to exit, so none outlives the window or `riveting say`.
     fn drop(&mut self) {
-        for t in self.talks.values() {
+        let talks: Vec<Talk> = self.talks.drain().map(|(_, t)| t).collect();
+        for t in &talks {
             t.stop();
+        }
+        let deadline = Instant::now() + QUIT_WAIT;
+        for t in talks {
+            t.close(deadline);
         }
     }
 }
@@ -435,6 +444,41 @@ mod tests {
         let ada = room.desk.room.lines.iter().filter(|l| l.speaker == "Ada").count();
         assert_eq!(ada, 2 + 1, "the sample line, the first answer, then the hand-off after it");
         assert_eq!(room.fakes["ada"].log().matches("pid=").count(), 1, "one engine for Ada, turn after turn");
+    }
+
+    /// The fake's process id for each turn it was started for.
+    fn pids(fake: &Fake) -> Vec<String> {
+        fake.log().lines().filter_map(|l| l.strip_prefix("pid=")).map(str::to_string).collect()
+    }
+
+    fn running(pid: &str) -> bool {
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| s.rsplit(')').next().and_then(|r| r.split_whitespace().next()) != Some("Z"))
+    }
+
+    #[test]
+    fn no_engine_outlives_the_room() {
+        let mut room = Room::new(&[], "talk");
+        room.send("@Ada @Milo go");
+        room.settle();
+        let mut held = Room::new(&[], "hold");
+        held.send("@Kai go");
+        let start = std::time::Instant::now();
+        while !held.fakes["kai"].log().contains("got-line") {
+            assert!(start.elapsed() < Duration::from_secs(10), "Kai's engine got the message");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let idle: Vec<String> = ["ada", "milo"].iter().flat_map(|r| pids(&room.fakes[*r])).collect();
+        let busy = pids(&held.fakes["kai"]);
+        assert_eq!((idle.len(), busy.len()), (2, 1));
+        assert!(idle.iter().chain(&busy).all(|p| running(p)), "the engines run while the room is open");
+        let Room { team, fakes, .. } = room;
+        drop(team);
+        let Room { team: held_team, fakes: held_fakes, .. } = held;
+        drop(held_team);
+        for pid in idle.iter().chain(&busy) {
+            assert!(!running(pid), "engine {pid} is still running after the room closed");
+        }
+        drop((fakes, held_fakes));
     }
 
     #[test]

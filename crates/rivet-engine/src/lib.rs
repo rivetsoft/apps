@@ -173,6 +173,12 @@ impl Stopper {
     pub fn stop(&self) {
         self.kill.signal();
     }
+
+    /// Kill the process and its group at once (SIGKILL), for an engine that didn't end after
+    /// [`Stopper::stop`]. The thread that owns the session still reaps it.
+    pub fn force(&self) {
+        self.kill.force();
+    }
 }
 
 /// One running engine process. Dropping it stops the process.

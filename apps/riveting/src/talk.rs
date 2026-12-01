@@ -62,10 +62,11 @@ enum Input {
 }
 
 /// The handle the window keeps for one Rivet's thread. Dropping it ends the thread, and the
-/// engine process with it.
+/// engine process with it; [`Talk::close`] also waits for that.
 pub struct Talk {
-    tx: Sender<Input>,
+    tx: Option<Sender<Input>>,
     stopper: Arc<Mutex<Option<Stopper>>>,
+    thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Talk {
@@ -73,22 +74,50 @@ impl Talk {
         let (tx, rx) = channel();
         let stopper = Arc::new(Mutex::new(None));
         let worker = Worker { rivet, out, wake, stopper: stopper.clone(), session: None, waiting: None };
-        let _ = std::thread::Builder::new().name("riveting-talk".into()).spawn(move || worker.run(rx));
-        Talk { tx, stopper }
+        let thread = std::thread::Builder::new().name("riveting-talk".into()).spawn(move || worker.run(rx)).ok();
+        Talk { tx: Some(tx), stopper, thread }
+    }
+
+    fn send(&self, input: Input) {
+        if let Some(tx) = &self.tx {
+            let _ = tx.send(input);
+        }
     }
 
     pub fn say(&self, job: Job) {
-        let _ = self.tx.send(Input::Say(Box::new(job)));
+        self.send(Input::Say(Box::new(job)));
     }
 
     /// Hand the token typed into the form to the turn that asked for it.
     pub fn give(&self, token: Token) {
-        let _ = self.tx.send(Input::Token(token));
+        self.send(Input::Token(token));
     }
 
     /// The form was closed without a token: the turn that asked is dropped.
     pub fn forget(&self) {
-        let _ = self.tx.send(Input::Forget);
+        self.send(Input::Forget);
+    }
+
+    /// Ends the thread and waits until `deadline` for its engine process to exit. An engine
+    /// still there then is killed outright. Call [`Talk::stop`] first to end a turn in progress.
+    pub fn close(mut self, deadline: std::time::Instant) {
+        self.tx = None;
+        let Some(thread) = self.thread.take() else { return };
+        while !thread.is_finished() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if !thread.is_finished() {
+            if let Some(s) = self.stopper.lock().ok().and_then(|g| g.clone()) {
+                s.force();
+            }
+            let grace = std::time::Instant::now() + std::time::Duration::from_secs(1);
+            while !thread.is_finished() && std::time::Instant::now() < grace {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+        if thread.is_finished() {
+            let _ = thread.join();
+        }
     }
 
     /// Ends the engine process, even in the middle of a read. The next message starts a new one.

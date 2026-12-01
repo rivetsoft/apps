@@ -161,6 +161,7 @@ fn grok_plugins(program: &OsStr, env: &[(&str, OsString)], work_dir: Option<&Pat
     if let Some(dir) = work_dir {
         cmd.current_dir(dir);
     }
+    crate::io::die_with_parent(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| e.kind() == std::io::ErrorKind::NotFound)?;
     let mut stdout = child.stdout.take().ok_or(false)?;
     let reader = std::thread::spawn(move || {
