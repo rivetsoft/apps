@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Attach files.** Attach files with the paper clip, by dropping them on the window, or by pasting files copied in a file manager. They're copied into the conversation's own folder. A Rivet reads a text file whole and is told the name of anything else.
+- **The Files view.** Everything you attached and everything a Rivet made in its own folder, by conversation or by Rivet, with Open, Show in Folder and Save As.
+- **Reply and react.** Point at a message for React, Reply and More (Copy, Copy as Markdown). A reply quotes the message and jumps to it when clicked, and in a room it goes to the Rivet you replied to. A reaction is light feedback: the Rivet sees it next time, but it never starts an answer. Ctrl+Up from an empty message field brings the same buttons up from the keyboard.
+- **Rivets keep notes, and say so.** Rivets keep what matters about you and your work without being asked. Each note shows in the conversation as "Nova noted: ...", with Undo to take it back out.
 - **Providers.** Preferences has a Providers page in place of Engines. It shows Claude, Codex and Grok, whether each is installed and signed in and what to do if it isn't, a switch to turn each one off, a default model for each, and the default every Rivet falls back on. A Rivet whose provider is off says so in its chat and offers to turn it back on or pick another.
 - **Each Rivet picks its provider and model.** A Rivet's page, and Add a Rivet, have a provider and a model to choose from, starting with "Use the default".
 - **Remember an API key.** When a provider asks for a key, you can tick Remember this key to keep it in your system keyring, and nowhere else. The Providers page says when a key is saved and can forget it.

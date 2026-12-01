@@ -1,0 +1,246 @@
+//! Files in Riveting: attachments waiting in the composer, the chips under a message, and the
+//! Files view, a library of everything attached in a conversation and everything a Rivet made in
+//! its working folder. Files open in the desktop's apps and are saved through its file picker.
+
+use std::path::{Path, PathBuf};
+
+use eframe::egui::{self, Pos2, Rect, RichText, Sense, Vec2};
+use rivet_look::a11y::{Access, Role};
+use rivet_look::fonts::ui_font;
+use rivet_look::theme::{self, r_md, r_sm};
+use rivet_team::desk::{Conv, PERSON};
+use rivet_team::files::{self, Kind, Shared};
+
+use crate::gui::App;
+
+/// What a file picker or a save reports back to the window.
+pub enum Picked {
+    /// Files chosen to attach in the conversation with this key.
+    Attach(String, Vec<PathBuf>),
+    /// A save finished: None, or what went wrong.
+    Saved(Option<String>),
+}
+
+/// A picture's type by its name, for the thumbnailer.
+pub fn mime(name: &str) -> &'static str {
+    match name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Opens a file in the desktop's app for it.
+pub fn open(path: &Path) -> Result<(), String> {
+    rivet_xdg::launch::open_url(&format!("file://{}", path.display()))
+}
+
+/// Shows a file in the desktop's file manager, selected, or opens its folder when there is no
+/// file manager to ask.
+pub fn show_in_folder(path: &Path) -> Result<(), String> {
+    let uri = format!("file://{}", path.display());
+    let asked = std::process::Command::new("dbus-send").args(["--session", "--dest=org.freedesktop.FileManager1", "--type=method_call", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems", &format!("array:string:{uri}"), "string:"]).status().is_ok_and(|s| s.success());
+    if asked {
+        return Ok(());
+    }
+    open(path.parent().unwrap_or(path))
+}
+
+fn icon_for(name: &str) -> &'static str {
+    match files::kind(name) {
+        Kind::Picture => "preferences-desktop-wallpaper-symbolic",
+        Kind::Text => "document-edit-symbolic",
+        Kind::Other => "mail-attachment-symbolic",
+    }
+}
+
+impl App {
+    /// Starts the file picker for the conversation, on its own thread so the window keeps
+    /// drawing.
+    pub(crate) fn pick_attachments(&mut self, conv: &Conv) {
+        if self.checking {
+            return;
+        }
+        let tx = self.picked_tx.clone();
+        let key = conv.key();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            if let Ok(paths) = rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::open_many("Attach Files"), "")
+                && !paths.is_empty()
+            {
+                let _ = tx.send(Picked::Attach(key, paths));
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    /// Asks where to save a copy of a file, and copies it there.
+    pub(crate) fn save_as(&mut self, path: &Path) {
+        if self.checking {
+            return;
+        }
+        let tx = self.picked_tx.clone();
+        let from = path.to_path_buf();
+        let name = from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let result = match rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::save("Save a Copy", &name), "") {
+                Ok(to) if !to.is_empty() => std::fs::copy(&from, &to[0]).err().map(|e| format!("{name} couldn't be saved: {e}.")),
+                Ok(_) => None,
+                Err(e) => Some(format!("{name} couldn't be saved: {e}.")),
+            };
+            let _ = tx.send(Picked::Saved(result));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Adds files to what the open conversation's composer will send.
+    pub(crate) fn add_pending(&mut self, key: String, paths: Vec<PathBuf>) {
+        let list = self.pending.entry(key).or_default();
+        for p in paths.into_iter().filter(|p| p.is_file()) {
+            if !list.contains(&p) {
+                list.push(p);
+            }
+        }
+    }
+
+    /// Reads what the file pickers and drops brought in this frame.
+    pub(crate) fn take_files(&mut self, ctx: &egui::Context) {
+        while let Ok(p) = self.picked_rx.try_recv() {
+            match p {
+                Picked::Attach(key, paths) => self.add_pending(key, paths),
+                Picked::Saved(err) => self.note = err,
+            }
+        }
+        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
+        if !dropped.is_empty()
+            && let Some(conv) = self.open.clone()
+            && !matches!(conv, Conv::Side(_))
+        {
+            self.add_pending(conv.key(), dropped);
+        }
+        self.thumbs.poll(ctx);
+    }
+
+    /// A file as a chip: a thumbnail for a picture, else its kind's icon, the name and the size.
+    /// Click opens it.
+    pub(crate) fn file_chip(&mut self, ui: &mut egui::Ui, path: &Path, name: &str, salt: &str) -> egui::Response {
+        let v = ui.visuals().clone();
+        let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        let picture = files::kind(name) == Kind::Picture;
+        let thumb = if picture {
+            let px = (64.0 * ui.ctx().pixels_per_point()) as u32;
+            self.thumbs.get(path, size, mime(name), std::fs::metadata(path).and_then(|m| m.modified()).ok(), px)
+        } else {
+            None
+        };
+        let h = if thumb.is_some() { 72.0 } else { 34.0 };
+        let label = ui.painter().layout_no_wrap(name.to_string(), ui_font(13.0), v.text_color());
+        let w = (label.size().x + 80.0).clamp(140.0, 280.0);
+        let (r, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click());
+        let fill = if resp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.faint_bg_color };
+        ui.painter().rect(r, r_sm(), fill, v.widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
+        let side = h - 10.0;
+        let icon_r = Rect::from_min_size(r.min + Vec2::new(5.0, 5.0), Vec2::splat(side));
+        match &thumb {
+            Some(t) => {
+                ui.painter().image(t.id(), icon_r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), egui::Color32::WHITE);
+            }
+            None => {
+                if let Some(t) = self.icon(ui.ctx(), icon_for(name)) {
+                    theme::paint_tex(ui.painter(), &t, Rect::from_center_size(icon_r.center(), Vec2::splat(16.0)), v.text_color());
+                }
+            }
+        }
+        let x = icon_r.right() + 8.0;
+        let text_w = r.right() - x - 6.0;
+        let name_g = ui.painter().layout(name.to_string(), ui_font(13.0), v.text_color(), text_w);
+        let row = name_g.rows.first().map(|r| r.text()).unwrap_or_default();
+        ui.painter().text(Pos2::new(x, r.center().y - 7.0), egui::Align2::LEFT_CENTER, row, ui_font(13.0), v.text_color());
+        ui.painter().text(Pos2::new(x, r.center().y + 9.0), egui::Align2::LEFT_CENTER, files::size_text(size), ui_font(11.0), v.weak_text_color());
+        let _ = salt;
+        resp.on_hover_text(format!("Open {name}")).role(Role::Button, format!("Open {name}"))
+    }
+
+    /// The Files view: every file shared in a conversation or made by a Rivet, by conversation or
+    /// by Rivet, with what can be done with the one chosen.
+    pub(crate) fn files_view(&mut self, ui: &mut egui::Ui) {
+        let v = ui.visuals().clone();
+        let data = self.data();
+        let all = files::library(&self.settings.desk, &data);
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(24, 18)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Files").font(ui_font(18.0)).color(v.strong_text_color()));
+                ui.add_space(12.0);
+                ui.selectable_value(&mut self.files_by_rivet, false, "By Conversation");
+                ui.selectable_value(&mut self.files_by_rivet, true, "By Rivet");
+            });
+            ui.label(RichText::new("What you attached in a chat or room, and what Rivets made in their own folders.").size(12.5).color(v.weak_text_color()));
+            ui.add_space(12.0);
+            if all.is_empty() {
+                ui.add_space(30.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new("No files yet. Attach one in a chat with the paper clip, or drop it on the window.").color(v.weak_text_color()));
+                });
+                return;
+            }
+            let mut groups: Vec<(String, Vec<&Shared>)> = Vec::new();
+            for f in &all {
+                let group = if self.files_by_rivet {
+                    f.rivet.as_ref().and_then(|id| self.settings.desk.rivet(id)).map(|r| r.name.clone()).unwrap_or_else(|| "Rooms".into())
+                } else {
+                    match &f.conv {
+                        Some(c) => self.settings.desk.title(c),
+                        None => format!("Made by {}", f.by),
+                    }
+                };
+                match groups.iter_mut().find(|(g, _)| *g == group) {
+                    Some((_, list)) => list.push(f),
+                    None => groups.push((group, vec![f])),
+                }
+            }
+            let now = self.now();
+            let you = self.settings.profile.name();
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                for (group, list) in groups {
+                    ui.label(RichText::new(&group).strong().size(14.0));
+                    ui.add_space(4.0);
+                    egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        for f in list {
+                            ui.horizontal(|ui| {
+                                let chip = self.file_chip(ui, &f.path, &f.name, "library");
+                                if chip.clicked() {
+                                    let _ = open(&f.path);
+                                }
+                                ui.vertical(|ui| {
+                                    ui.add_space(4.0);
+                                    let who = if f.by == PERSON { you.clone() } else { f.by.clone() };
+                                    let how = if f.conv.is_some() { "Shared by" } else { "Made by" };
+                                    let place = if self.files_by_rivet { f.conv.as_ref().map(|c| format!(" in {}", self.settings.desk.title(c))).unwrap_or_default() } else { String::new() };
+                                    ui.label(RichText::new(format!("{how} {who}{place} · {}", crate::gui::when(f.at, now))).size(12.0).color(v.weak_text_color()));
+                                    ui.horizontal(|ui| {
+                                        if ui.small_button("Open").clicked() {
+                                            let _ = open(&f.path);
+                                        }
+                                        if ui.small_button("Show in Folder").clicked() {
+                                            let _ = show_in_folder(&f.path);
+                                        }
+                                        if ui.small_button("Save As…").clicked() {
+                                            self.save_as(&f.path);
+                                        }
+                                    });
+                                });
+                            });
+                            ui.add_space(4.0);
+                        }
+                    });
+                    ui.add_space(14.0);
+                }
+            });
+        });
+    }
+}

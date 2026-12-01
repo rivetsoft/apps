@@ -33,6 +33,26 @@ use crate::settings::{self, Settings};
 use crate::talk::{self, Job};
 use crate::team::{self, Notice, Team};
 
+/// The reactions the picker offers, with the names its search matches.
+const REACTIONS: [(&str, &str); 16] = [
+    ("👍", "thumbs up yes good"),
+    ("❤", "heart love"),
+    ("😂", "laugh funny"),
+    ("🎉", "party celebrate"),
+    ("😮", "wow surprised"),
+    ("😢", "sad cry"),
+    ("🙏", "thanks please"),
+    ("👀", "eyes looking"),
+    ("✅", "done check yes"),
+    ("❌", "no cross"),
+    ("🔥", "fire great"),
+    ("👏", "clap applause"),
+    ("🤔", "thinking hmm"),
+    ("💡", "idea"),
+    ("⭐", "star favorite"),
+    ("👎", "thumbs down no bad"),
+];
+
 pub const ICON_SVG: &str = include_str!("../data/riveting.svg");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -42,6 +62,8 @@ pub enum View {
     Tasks,
     /// The memory of the open chat's Rivet, or the open room's.
     Memory,
+    /// Every file attached in a conversation or made by a Rivet.
+    Files,
 }
 
 /// New Room, or Room Settings for the room `id`, while it's open.
@@ -150,6 +172,24 @@ pub struct App {
     scroll_found: bool,
     /// Whether Podman or Docker is here, and which Rivets' computers are awake.
     pub(crate) computers: rivet_computer::Watch,
+    pub(crate) ctx: egui::Context,
+    /// Thumbnails for pictures in chips and the Files view.
+    pub(crate) thumbs: rivet_media::thumbs::Thumbnailer,
+    /// Files waiting in each composer, by conversation key, copied in when the message is sent.
+    pub(crate) pending: HashMap<String, Vec<PathBuf>>,
+    /// The line each composer replies to, by conversation key.
+    replying: HashMap<String, usize>,
+    pub(crate) picked_tx: std::sync::mpsc::Sender<crate::files_view::Picked>,
+    pub(crate) picked_rx: std::sync::mpsc::Receiver<crate::files_view::Picked>,
+    pub(crate) files_by_rivet: bool,
+    /// The line whose reaction picker is open, and what is typed in its search.
+    react: Option<(String, usize)>,
+    react_search: String,
+    /// The line whose hover bar the keyboard brought up (Ctrl+Up from an empty composer).
+    bar: Option<(String, usize)>,
+    focus_bar: bool,
+    /// The line whose More menu is open.
+    more: Option<(String, usize)>,
 }
 
 impl App {
@@ -188,6 +228,7 @@ impl App {
             std::sync::Arc::new(move || ctx.request_repaint()) as rivet_team::Wake
         });
         let team = Team::new(memories.clone(), wake);
+        let picked = std::sync::mpsc::channel();
         let mut app = App {
             settings,
             look: LiveLook::new(),
@@ -199,6 +240,7 @@ impl App {
             view: match scene.as_str() {
                 "tasks" => View::Tasks,
                 "memory" => View::Memory,
+                "files" => View::Files,
                 _ => View::Chat,
             },
             add: None,
@@ -242,6 +284,18 @@ impl App {
                 rivet_usage::start(move || ctx.request_repaint())
             }),
             usage_open: hook("RIVET_RIVETING_USAGE").is_some(),
+            ctx: cc.egui_ctx.clone(),
+            thumbs: rivet_media::thumbs::Thumbnailer::new(cc.egui_ctx.clone()),
+            pending: HashMap::new(),
+            replying: HashMap::new(),
+            picked_tx: picked.0,
+            picked_rx: picked.1,
+            files_by_rivet: false,
+            react: None,
+            react_search: String::new(),
+            bar: None,
+            focus_bar: false,
+            more: None,
             status_at: None,
             tried_keys: HashSet::new(),
             // Test hook: RIVET_RIVETING_SEARCH=WORDS types them into the search.
@@ -259,6 +313,7 @@ impl App {
             // turned off.
             app.status = vec![(Protocol::Claude, SignIn::Account), (Protocol::Codex, SignIn::NotInstalled), (Protocol::Grok, SignIn::SavedKey)];
             app.status_at = Some(std::time::Instant::now());
+            app.sample_files();
             app.settings.providers.models.insert("claude".into(), "sonnet".into());
             app.settings.profile = crate::profile::Profile { name: "Jordan Lee".into(), call_me: "Jordan".into(), color: crate::desk::FACE_COLORS[4] };
             // Test hook: RIVET_RIVETING_OFF=grok turns that provider off, and Ada uses it.
@@ -404,7 +459,52 @@ impl App {
     }
 
     /// What time it is, for the times on lines.
-    fn now(&self) -> u64 {
+    /// Sample files, a reply, a reaction and a noted line in Nova's chat, for screenshot runs.
+    /// Test hooks: RIVET_RIVETING_REPLYING=1 starts a reply with a file waiting in the composer,
+    /// RIVET_RIVETING_REACT=1 opens the reaction picker and RIVET_RIVETING_BAR=1 the hover bar,
+    /// both on Nova's last answer.
+    fn sample_files(&mut self) {
+        let hook = |name: &str| std::env::var(name).ok();
+        let data = self.data();
+        let chat = Conv::Chat("nova".into());
+        let dir = rivet_team::files::folder(&data.join("files"), &chat);
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("guest list.txt"), "Sam\nJordan\nLee\nPriya\nAlex\nMina\nTom\nRuth\n");
+        let _ = std::fs::write(dir.join("Lilia menu.pdf"), vec![b'%'; 48 * 1024]);
+        let _ = std::fs::create_dir_all(data.join("rivets/nova"));
+        let _ = std::fs::write(data.join("rivets/nova/shortlist.md"), "# Saturday\n\n1. Lilia, 7:00, table for 8\n");
+        let desk = &mut self.settings.desk;
+        let Some(asked) = desk.lines(&chat).iter().rposition(|l| l.speaker == "Nova") else { return };
+        let at = desk.lines(&chat)[asked].at;
+        if let Some(l) = desk.lines_mut(&chat).and_then(|l| l.get_mut(asked)) {
+            l.reactions = vec!["👍".into()];
+        }
+        desk.push(&chat, Line { at: at + 60, reply: Some(asked), files: vec!["Lilia menu.pdf".into(), "guest list.txt".into()], ..Line::said(PERSON, "Yes, hold it. Here's the menu and who's coming.") });
+        let answer = desk.push(&chat, Line { at: at + 120, secs: 4, ..Line::said("Nova", "Held for 7. Two of the eight don't eat meat, so I asked Lilia for the set menu with a vegetarian main.") });
+        desk.push(&chat, Line { at: at + 120, noted: Some(rivet_team::desk::Noted { whose: "rivet:nova".into(), text: "Sam's dinner is at Lilia, Saturday at 7.".into(), undone: false }), ..Line::note("Nova noted: Sam's dinner is at Lilia, Saturday at 7.") });
+        let key = chat.key();
+        if hook("RIVET_RIVETING_REPLYING").is_some()
+            && let Some(i) = answer
+        {
+            self.replying.insert(key.clone(), i);
+            self.pending.insert(key.clone(), vec![dir.join("guest list.txt")]);
+        }
+        if let Some(i) = answer {
+            if hook("RIVET_RIVETING_REACT").is_some() {
+                self.react = Some((key.clone(), i));
+            }
+            if hook("RIVET_RIVETING_BAR").is_some() {
+                self.bar = Some((key, i));
+            }
+        }
+    }
+
+    /// The data folder: Riveting's own, or a sample one in screenshot runs.
+    pub(crate) fn data(&self) -> PathBuf {
+        if self.checking { std::env::temp_dir().join(format!("riveting-sample-{}", std::process::id())) } else { settings::data_dir() }
+    }
+
+    pub(crate) fn now(&self) -> u64 {
         if self.clock > 0 { self.clock } else { crate::desk::now() }
     }
 
@@ -531,14 +631,30 @@ impl App {
     /// thread; this only queues the turn.
     fn send(&mut self) {
         let Some(conv) = self.open.clone() else { return };
-        let text = self.composers.get(&conv.key()).map(|t| t.trim().to_string()).unwrap_or_default();
-        if text.is_empty() || self.checking {
+        let key = conv.key();
+        let text = self.composers.get(&key).map(|t| t.trim().to_string()).unwrap_or_default();
+        let waiting = self.pending.get(&key).cloned().unwrap_or_default();
+        if (text.is_empty() && waiting.is_empty()) || self.checking {
             return;
         }
+        let root = self.data().join("files");
+        let mut names = Vec::new();
+        for path in &waiting {
+            match rivet_team::files::attach(&root, &conv, path) {
+                Ok(name) => names.push(name),
+                Err(e) => {
+                    self.note = Some(format!("{} couldn't be attached: {e}.", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+                    return;
+                }
+            }
+        }
+        let line = Line { reply: self.replying.get(&key).copied(), files: names, ..Line::said(PERSON, text) };
         let pick = self.pick();
-        match self.team.send(&mut self.settings.desk, &conv, &text, &pick) {
+        match self.team.send_with(&mut self.settings.desk, &conv, line, &pick) {
             Ok(()) => {
-                self.composers.remove(&conv.key());
+                self.composers.remove(&key);
+                self.pending.remove(&key);
+                self.replying.remove(&key);
                 self.save();
             }
             Err(why) => self.note = Some(why),
@@ -578,6 +694,32 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if let Some((k, i)) = self.bar.clone()
+            && let Some(conv) = self.open.clone().filter(|c| c.key() == k)
+        {
+            let lines = self.settings.desk.lines(&conv);
+            let worth = |j: usize| lines.get(j).is_some_and(|l| !l.text.is_empty() && l.state != LineState::Working);
+            if ctx.input_mut(|inp| inp.consume_key(egui::Modifiers::COMMAND, egui::Key::ArrowUp)) {
+                if let Some(j) = (0..i).rev().find(|&j| worth(j)) {
+                    self.bar = Some((k.clone(), j));
+                    self.focus_bar = true;
+                }
+            } else if ctx.input_mut(|inp| inp.consume_key(egui::Modifiers::COMMAND, egui::Key::ArrowDown)) {
+                match (i + 1..lines.len()).find(|&j| worth(j)) {
+                    Some(j) => {
+                        self.bar = Some((k.clone(), j));
+                        self.focus_bar = true;
+                    }
+                    None => {
+                        self.bar = None;
+                        self.focus_composer = true;
+                    }
+                }
+            } else if ctx.input(|inp| inp.key_pressed(egui::Key::Escape)) && self.react.is_none() {
+                self.bar = None;
+                self.focus_composer = true;
+            }
+        }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma)) {
             self.open_prefs(Page::Rivet);
         }
@@ -596,8 +738,8 @@ impl App {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
             ctx.memory_mut(|m| m.request_focus(egui::Id::unique(SEARCH_FIELD)));
         }
-        for (key, view) in [(egui::Key::Num1, View::Chat), (egui::Key::Num2, View::Tasks), (egui::Key::Num3, View::Memory)] {
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) && (view == View::Tasks || self.open.is_some()) {
+        for (key, view) in [(egui::Key::Num1, View::Chat), (egui::Key::Num2, View::Tasks), (egui::Key::Num3, View::Memory), (egui::Key::Num4, View::Files)] {
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) && (matches!(view, View::Tasks | View::Files) || self.open.is_some()) {
                 self.view = view;
             }
         }
@@ -630,6 +772,11 @@ impl eframe::App for App {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
         self.keys(&ctx);
+        self.take_files(&ctx);
+        let files = self.data().join("files");
+        if self.settings.desk.files != files {
+            self.settings.desk.files = files;
+        }
         if self.settings.desk.person != self.settings.profile.address() {
             self.settings.desk.person = self.settings.profile.address();
         }
@@ -650,6 +797,7 @@ impl eframe::App for App {
         egui::Panel::left("riveting-roster").show_separator_line(false).resizable(false).exact_size(270.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 12, bottom: 10 })).show(ui, |ui| self.sidebar(ui, side_fill));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 16, bottom: 12 })).show(ui, |ui| match (self.view, self.open.clone()) {
             (View::Tasks, _) => self.board(ui),
+            (View::Files, _) => self.files_view(ui),
             (View::Memory, Some(conv)) => self.conv_memory(ui, &conv),
             _ => self.conversation(ui),
         });
@@ -686,8 +834,13 @@ fn corner(modern: u8) -> u8 {
 
 /// The text of a line as one row of a sidebar preview.
 fn preview(desk: &Desk, conv: &Conv) -> String {
-    let Some(l) = desk.lines(conv).iter().rev().find(|l| l.state != LineState::Working && !l.text.is_empty()) else { return String::new() };
-    let first = l.text.lines().find(|t| !t.trim().is_empty()).unwrap_or_default().trim();
+    let Some(l) = desk.lines(conv).iter().rev().find(|l| l.state != LineState::Working && l.noted.is_none() && (!l.text.is_empty() || !l.files.is_empty())) else { return String::new() };
+    let attached = match l.files.len() {
+        0 => String::new(),
+        1 => l.files[0].clone(),
+        n => format!("{n} files"),
+    };
+    let first = l.text.lines().find(|t| !t.trim().is_empty()).unwrap_or(&attached).trim();
     match conv {
         _ if l.speaker.is_empty() => first.to_string(),
         _ if l.speaker == PERSON => format!("You: {first}"),
@@ -753,8 +906,10 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 // The views, as icons, the way Rivet Files shows its views.
-                for (view, icon, fallback, tip) in [(View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"), (View::Tasks, "rivet-board-symbolic", "T", "Tasks (Ctrl+2)"), (View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)")] {
-                    let enabled = view == View::Tasks || open.is_some();
+                for (view, icon, fallback, tip) in
+                    [(View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)"), (View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"), (View::Tasks, "rivet-board-symbolic", "T", "Tasks (Ctrl+2)"), (View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)")]
+                {
+                    let enabled = matches!(view, View::Tasks | View::Files) || open.is_some();
                     let tex = self.icon(ui.ctx(), icon);
                     let resp = toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, self.view == view, true, toolbar::BUTTON);
                     let name = tip.split(" (").next().unwrap_or(tip);
@@ -1251,10 +1406,21 @@ impl App {
                         continue;
                     }
                     let color = if line.state == LineState::Note { ui.visuals().weak_text_color() } else { theme::status(ui.ctx()).danger };
+                    let mut undo = false;
                     ui.horizontal(|ui| {
                         ui.add_space(48.0);
-                        ui.add(egui::Label::new(RichText::new(&line.text).size(13.0).italics().color(color)).wrap());
+                        let text = match &line.noted {
+                            Some(n) if n.undone => format!("{} (undone)", line.text),
+                            _ => line.text.clone(),
+                        };
+                        ui.add(egui::Label::new(RichText::new(text).size(13.0).italics().color(color)).wrap());
+                        if line.noted.as_ref().is_some_and(|n| !n.undone) {
+                            undo = ui.small_button("Undo").on_hover_text("Take this back out of the memory").clicked();
+                        }
                     });
+                    if undo {
+                        self.undo_noted(&conv, i);
+                    }
                     continue;
                 }
                 let found = self.found.as_ref().is_some_and(|(k, l)| *k == key && *l == i);
@@ -1327,11 +1493,40 @@ impl App {
                         }
                     });
                 }
+                if let Some(r) = line.reply
+                    && let Some(q) = self.settings.desk.lines(conv).get(r).cloned()
+                {
+                    self.quote(ui, conv, r, &q);
+                }
                 let working = (line.state == LineState::Working).then(|| self.team.elapsed(conv, i).unwrap_or(0));
                 self.reasoning_line(ui, conv, i, line, working, asking.is_some() && asking == rivet.as_ref().map(|r| r.id.as_str()));
                 if !line.text.is_empty() {
                     let failed = (line.state == LineState::Failed).then(|| theme::status(ui.ctx()).danger);
                     markdown::show(ui, &line.text, 14.0, failed);
+                }
+                if !line.files.is_empty() {
+                    let dir = rivet_team::files::folder(&self.data().join("files"), conv);
+                    ui.horizontal_wrapped(|ui| {
+                        for name in &line.files {
+                            let path = dir.join(name);
+                            if self.file_chip(ui, &path, name, "line").clicked() {
+                                let _ = crate::files_view::open(&path);
+                            }
+                        }
+                    });
+                }
+                if !line.reactions.is_empty() {
+                    let mut drop = None;
+                    ui.horizontal(|ui| {
+                        for (k, e) in line.reactions.iter().enumerate() {
+                            if ui.add(egui::Button::new(RichText::new(e).size(14.0)).small().corner_radius(corner(10))).on_hover_text("Your reaction. Click to take it back.").clicked() {
+                                drop = Some(k);
+                            }
+                        }
+                    });
+                    if let Some(k) = drop {
+                        self.react_to(conv, i, &line.reactions[k].clone());
+                    }
                 }
                 let last = !matches!(conv, Conv::Side(_)) && self.settings.desk.lines(conv).len() == i + 1;
                 if line.state == LineState::Failed && last && !self.team.busy_in(conv) && self.settings.desk.last_ask(conv).is_some() && ui.button("Try Again").on_hover_text("Send your last message again").clicked() {
@@ -1339,26 +1534,185 @@ impl App {
                 }
             });
         });
-        if line.state == LineState::Working || line.text.is_empty() || !ui.rect_contains_pointer(shown.response.rect) {
+        if line.state == LineState::Working || line.text.is_empty() && line.files.is_empty() {
+            return;
+        }
+        let key = (conv.key(), i);
+        let by_keys = self.bar.as_ref() == Some(&key);
+        let picking = self.react.as_ref() == Some(&key) || self.more.as_ref() == Some(&key);
+        if !(ui.rect_contains_pointer(shown.response.rect.expand(4.0)) || by_keys || picking) {
             return;
         }
         let v = ui.visuals().clone();
-        let key = (conv.key(), i);
         let now = ui.input(|inp| inp.time);
         let copied = self.copied.as_ref().is_some_and(|(k, t)| *k == key && now - t < 1.5);
         if copied {
             ui.ctx().request_repaint_after(Duration::from_millis(300));
         }
-        let galley = ui.painter().layout_no_wrap(if copied { "Copied" } else { "Copy" }.into(), egui::FontId::proportional(12.0), v.text_color());
-        let r = Rect::from_min_size(Pos2::new(shown.response.rect.right() - galley.size().x - 16.0, shown.response.rect.top()), galley.size() + Vec2::new(16.0, 8.0));
-        let resp = ui.interact(r, egui::Id::unique(("riveting-copy", &key)), Sense::click()).on_hover_text("Copy this message").role(Role::Button, "Copy");
-        let fill = if resp.hovered() { v.widgets.hovered.bg_fill } else { v.widgets.inactive.bg_fill };
-        ui.painter().rect(r, corner(6), fill, v.widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
-        ui.painter().galley(r.min + Vec2::new(8.0, 4.0), galley, v.text_color());
-        if resp.clicked() {
-            ui.ctx().copy_text(line.text.clone());
-            self.copied = Some((key, now));
+        // The hover bar: React, Reply, and more. Side conversations are the Rivets', so only Copy.
+        let side = matches!(conv, Conv::Side(_));
+        let size = Vec2::new(30.0, 24.0);
+        let buttons: Vec<(&str, &str, &str)> = if side { vec![("more", "⋯", "More")] } else { vec![("react", "☺", "React"), ("reply", "↩", "Reply"), ("more", "⋯", "More")] };
+        let w = buttons.len() as f32 * size.x + 6.0;
+        let bar = Rect::from_min_size(Pos2::new(shown.response.rect.right() - w, shown.response.rect.top() - 6.0), Vec2::new(w, size.y + 6.0));
+        ui.painter().rect(bar, corner(8), v.window_fill, v.widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
+        let mut clicked = None;
+        let mut more_rect = bar;
+        for (n, (id, glyph, tip)) in buttons.iter().enumerate() {
+            let r = Rect::from_min_size(Pos2::new(bar.left() + 3.0 + n as f32 * size.x, bar.top() + 3.0), size);
+            let resp = ui.interact(r, egui::Id::unique(("riveting-bar", id, &key)), Sense::click()).on_hover_text(*tip).role(Role::Button, *tip);
+            if by_keys && n == 0 && std::mem::take(&mut self.focus_bar) {
+                resp.request_focus();
+            }
+            if resp.hovered() || resp.has_focus() {
+                ui.painter().rect_filled(r, corner(6), v.widgets.hovered.weak_bg_fill);
+            }
+            if *id == "more" {
+                for dx in [-5.0, 0.0, 5.0] {
+                    ui.painter().circle_filled(r.center() + Vec2::new(dx, 0.0), 1.6, v.text_color());
+                }
+            } else {
+                ui.painter().text(r.center(), Align2::CENTER_CENTER, *glyph, egui::FontId::proportional(15.0), v.text_color());
+            }
+            if *id == "more" {
+                more_rect = r;
+            }
+            if resp.clicked() {
+                clicked = Some(*id);
+            }
         }
+        let more_id = egui::Id::unique(("riveting-more", &key));
+        match clicked {
+            Some("react") => {
+                self.react = if picking { None } else { Some(key.clone()) };
+                self.react_search.clear();
+            }
+            Some("reply") => {
+                self.replying.insert(conv.key(), i);
+                self.focus_composer = true;
+                self.bar = None;
+            }
+            Some("more") => self.more = if self.more.as_ref() == Some(&key) { None } else { Some(key.clone()) },
+            _ => {}
+        }
+        if self.more.as_ref() == Some(&key) {
+            let mut close = false;
+            egui::Area::new(more_id).order(egui::Order::Foreground).fixed_pos(Pos2::new(more_rect.right() - 170.0, more_rect.bottom() + 4.0)).show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_width(160.0);
+                    if ui.button(if copied { "Copied" } else { "Copy" }).clicked() {
+                        ui.ctx().copy_text(markdown::plain_text(&line.text));
+                        self.copied = Some((key.clone(), now));
+                        close = true;
+                    }
+                    if ui.button("Copy as Markdown").clicked() {
+                        ui.ctx().copy_text(line.text.clone());
+                        self.copied = Some((key.clone(), now));
+                        close = true;
+                    }
+                    if !side && ui.button("Reply").clicked() {
+                        self.replying.insert(conv.key(), i);
+                        self.focus_composer = true;
+                        close = true;
+                    }
+                });
+            });
+            if close || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.more = None;
+            }
+        }
+        if self.react.as_ref() == Some(&key) {
+            self.react_picker(ui, conv, i, Pos2::new(bar.left() - 200.0, bar.bottom() + 4.0));
+        }
+    }
+
+    /// The common reactions, with a search by name. Choosing one adds it to the line, or takes
+    /// it off when it's already there.
+    fn react_picker(&mut self, ui: &mut egui::Ui, conv: &Conv, i: usize, at: Pos2) {
+        let mut chosen = None;
+        let mut close = false;
+        let area = egui::Area::new(egui::Id::unique("riveting-react")).order(egui::Order::Foreground).fixed_pos(Pos2::new(at.x.max(8.0), at.y)).show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_width(252.0);
+                let field = ui.add(egui::TextEdit::singleline(&mut self.react_search).hint_text("Search reactions").desired_width(f32::INFINITY)).accessible_name("Search reactions");
+                if !self.checking && field.ctx.memory(|m| m.focused().is_none()) {
+                    field.request_focus();
+                }
+                let q = self.react_search.trim().to_lowercase();
+                let shown: Vec<&(&str, &str)> = REACTIONS.iter().filter(|(_, name)| q.is_empty() || name.contains(q.as_str())).collect();
+                if shown.is_empty() {
+                    ui.label(RichText::new("No reaction has that name.").size(12.0).color(ui.visuals().weak_text_color()));
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(2.0, 2.0);
+                    for (e, name) in shown {
+                        if ui.add(egui::Button::new(RichText::new(*e).size(18.0)).frame(false).min_size(Vec2::splat(34.0))).on_hover_text(*name).role(Role::Button, *name).clicked() {
+                            chosen = Some(e.to_string());
+                        }
+                    }
+                });
+                if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    chosen = REACTIONS.iter().find(|(_, name)| q.is_empty() || name.contains(q.as_str())).map(|(e, _)| e.to_string());
+                }
+            });
+        });
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) || (ui.input(|i| i.pointer.any_click()) && !area.response.contains_pointer() && chosen.is_none() && !self.checking) {
+            close = true;
+        }
+        if let Some(e) = chosen {
+            self.react_to(conv, i, &e);
+            close = true;
+        }
+        if close {
+            self.react = None;
+        }
+    }
+
+    /// Adds a reaction to a line, or takes it off. No Rivet is sent anything.
+    fn react_to(&mut self, conv: &Conv, i: usize, emoji: &str) {
+        let Some(line) = self.settings.desk.lines_mut(conv).and_then(|l| l.get_mut(i)) else { return };
+        match line.reactions.iter().position(|e| e == emoji) {
+            Some(k) => {
+                line.reactions.remove(k);
+            }
+            None => line.reactions.push(emoji.to_string()),
+        }
+        self.save();
+    }
+
+    /// The strip above a reply: who said the line replied to and how it starts. Click jumps
+    /// to it.
+    fn quote(&mut self, ui: &mut egui::Ui, conv: &Conv, at: usize, q: &Line) {
+        let v = ui.visuals().clone();
+        let who = if q.speaker == PERSON { self.settings.profile.name() } else { q.speaker.clone() };
+        let text = format!("{who}: {}", rivet_team::desk::short(&q.text, 90));
+        let resp = egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 6, top: 2, bottom: 2 }).show(ui, |ui| ui.add(egui::Label::new(RichText::new(text).size(12.5).color(v.weak_text_color())).truncate().sense(Sense::click()))).inner;
+        let r = resp.rect;
+        ui.painter().line_segment([Pos2::new(r.left() - 8.0, r.top()), Pos2::new(r.left() - 8.0, r.bottom())], Stroke::new(2.0, v.selection.bg_fill));
+        if resp.on_hover_text("Go to this message").role(Role::Button, format!("Replying to {who}")).clicked() {
+            self.found = Some((conv.key(), at));
+            self.scroll_found = true;
+        }
+    }
+
+    /// Takes a noted line back out of the memory it went into, and marks the line.
+    fn undo_noted(&mut self, conv: &Conv, i: usize) {
+        let Some(n) = self.settings.desk.lines(conv).get(i).and_then(|l| l.noted.clone()) else { return };
+        if let Some(whose) = Whose::parse(&n.whose) {
+            let name = match &whose {
+                Whose::Rivet(id) => self.settings.desk.rivet(id).map(|r| r.name.clone()),
+                Whose::Room(id) => self.settings.desk.room(id).map(|r| r.name.clone()),
+            }
+            .unwrap_or_default();
+            let mut memory = self.memories.read(&whose);
+            if memory.forget(&n.text) && !self.checking {
+                let _ = self.memories.write(&whose, &rivet_team::memory::title(&whose, &name), &memory);
+            }
+        }
+        if let Some(noted) = self.settings.desk.lines_mut(conv).and_then(|l| l.get_mut(i)).and_then(|l| l.noted.as_mut()) {
+            noted.undone = true;
+        }
+        self.save();
     }
 
     /// "Nova messaged Kai": a line that opens, in place, what the two said to each other from
@@ -1471,7 +1825,55 @@ impl App {
             _ => "Message the room. The lead answers, or name a Rivet with @.".to_string(),
         };
         let mut send = false;
+        let key = conv.key();
+        if let Some(&r) = self.replying.get(&key) {
+            match self.settings.desk.lines(conv).get(r).cloned() {
+                Some(q) => {
+                    let who = if q.speaker == PERSON { self.settings.profile.name() } else { q.speaker.clone() };
+                    let mut cancel = false;
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("Replying to {who}: {}", rivet_team::desk::short(&q.text, 70))).size(12.5).color(v.weak_text_color()));
+                        cancel = ui.small_button("×").on_hover_text("Don't reply to this message").clicked();
+                    });
+                    if cancel {
+                        self.replying.remove(&key);
+                    }
+                }
+                None => {
+                    self.replying.remove(&key);
+                }
+            }
+        }
+        let waiting = self.pending.get(&key).cloned().unwrap_or_default();
+        if !waiting.is_empty() {
+            let mut drop = None;
+            ui.horizontal_wrapped(|ui| {
+                for (k, path) in waiting.iter().enumerate() {
+                    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                    self.file_chip(ui, path, &name, "pending");
+                    if ui.small_button("×").on_hover_text(format!("Don't attach {name}")).clicked() {
+                        drop = Some(k);
+                    }
+                    ui.add_space(6.0);
+                }
+            });
+            if let Some(k) = drop
+                && let Some(list) = self.pending.get_mut(&key)
+            {
+                list.remove(k);
+            }
+            ui.add_space(4.0);
+        }
+        if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
+            ui.label(RichText::new("Drop to attach to this message").size(12.5).color(v.selection.bg_fill));
+        }
+        let mut attach = false;
+        let mut go_bar = false;
+        let mut pasted_files: Vec<PathBuf> = Vec::new();
         ui.horizontal(|ui| {
+            if self.tool(ui, "mail-attachment-symbolic", "+", "Attach files", !busy, false) {
+                attach = true;
+            }
             let button_w = 84.0;
             let field_w = ui.available_width() - button_w - 12.0;
             let fill = mix(v.window_fill, v.extreme_bg_color, 0.35);
@@ -1490,6 +1892,21 @@ impl App {
                     if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift) {
                         send = true;
                     }
+                    // Files copied in a file manager paste as file: addresses; those are attached.
+                    if resp.has_focus() {
+                        for pasted in ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::Paste(t) = e { Some(t.clone()) } else { None }).collect::<Vec<_>>()) {
+                            let paths: Vec<PathBuf> = pasted.lines().filter_map(|l| l.trim().strip_prefix("file://")).map(|p| PathBuf::from(percent_decode(p))).collect();
+                            if !paths.is_empty() && paths.len() == pasted.lines().filter(|l| !l.trim().is_empty()).count() {
+                                if let Some(at) = text.find(pasted.trim_end()) {
+                                    text.replace_range(at..at + pasted.trim_end().len(), "");
+                                }
+                                pasted_files.extend(paths);
+                            }
+                        }
+                    }
+                    if resp.has_focus() && text.is_empty() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::ArrowUp)) {
+                        go_bar = true;
+                    }
                     if resp.has_focus()
                         && text.is_empty()
                         && ui.input(|i| i.key_pressed(egui::Key::ArrowUp) && i.modifiers.is_none())
@@ -1502,7 +1919,7 @@ impl App {
                     }
                 });
             });
-            let ready = !text.trim().is_empty();
+            let ready = !text.trim().is_empty() || !waiting.is_empty();
             ui.allocate_ui_with_layout(Vec2::new(button_w, 34.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if busy {
                     let tip = "Stop every Rivet answering here";
@@ -1518,6 +1935,16 @@ impl App {
                 }
             });
         });
+        if attach {
+            self.pick_attachments(conv);
+        }
+        if !pasted_files.is_empty() {
+            self.add_pending(key.clone(), pasted_files);
+        }
+        if go_bar && let Some(last) = self.settings.desk.lines(conv).iter().rposition(|l| !l.text.is_empty() && l.state != LineState::Working) {
+            self.bar = Some((key, last));
+            self.focus_bar = true;
+        }
         if send {
             self.send();
         }
@@ -1928,7 +2355,7 @@ fn and_list(names: &[String]) -> String {
 
 /// When a line was said, as the sidebar and the conversation show it, the way Rivet Mail's
 /// list does: the time today, the day this week, else the date.
-fn when(at: u64, now: u64) -> String {
+pub(crate) fn when(at: u64, now: u64) -> String {
     use chrono::{Datelike, Local, TimeZone};
     let (Some(d), Some(now)) = (Local.timestamp_opt(at as i64, 0).single(), Local.timestamp_opt(now as i64, 0).single()) else { return String::new() };
     if d.date_naive() == now.date_naive() {
@@ -2012,6 +2439,26 @@ fn person_face(ui: &egui::Ui, r: Rect, me: &(String, [u8; 3])) {
     p.text(r.center(), Align2::CENTER_CENTER, &me.0, ui_font(r.height() * 0.45), theme::StatusColors::on(fill));
 }
 
+/// A file: address's path with its %XX escapes undone.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16)
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2029,5 +2476,11 @@ mod tests {
         assert_eq!(day(noon(2026, 11, 27), now), "Friday");
         assert_eq!(day(noon(2026, 10, 2), now), "Friday, October 2");
         assert_eq!(day(noon(2025, 12, 25), now), "December 25, 2025");
+    }
+
+    #[test]
+    fn a_pasted_file_address_is_its_path_and_copy_drops_the_marks() {
+        assert_eq!(percent_decode("/home/jordan/Lilia%20menu.pdf"), "/home/jordan/Lilia menu.pdf");
+        assert_eq!(crate::markdown::plain_text("## Plan\n**Lilia** at 7, see [the menu](https://lilia.example/menu).\n> `Book` it"), "Plan\nLilia at 7, see the menu (https://lilia.example/menu).\nBook it");
     }
 }
