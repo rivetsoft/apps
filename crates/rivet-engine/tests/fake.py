@@ -32,12 +32,14 @@ log("env:ANTHROPIC_API_KEY=%s" % env_flag("ANTHROPIC_API_KEY"))
 log("env:OPENAI_API_KEY=%s" % env_flag("OPENAI_API_KEY"))
 log("env:XAI_API_KEY=%s" % env_flag("XAI_API_KEY"))
 for name in sorted(os.environ):
-    if name.startswith("GROK_") or name == "CODEX_HOME":
+    if name.startswith(("GROK_", "CLAUDE_")) or name in ("CODEX_HOME", "DISABLE_AUTOUPDATER"):
         log("env:%s=%s" % (name, os.environ[name]))
-home = os.environ.get("GROK_HOME") or os.environ.get("CODEX_HOME")
+home = os.environ.get("GROK_HOME") or os.environ.get("CODEX_HOME") or os.environ.get("CLAUDE_CONFIG_DIR")
 if home:
-    auth = os.environ.get("GROK_AUTH_PATH") or os.path.join(home, "auth.json")
-    log("home-auth-in-home=%s" % ("yes" if os.path.lexists(os.path.join(home, "auth.json")) else "no"))
+    own = ".credentials.json" if os.environ.get("CLAUDE_CONFIG_DIR") else "auth.json"
+    store = os.environ.get("CLAUDE_SECURESTORAGE_CONFIG_DIR")
+    auth = os.environ.get("GROK_AUTH_PATH") or (os.path.join(store, own) if store else os.path.join(home, own))
+    log("home-auth-in-home=%s" % ("yes" if os.path.lexists(os.path.join(home, own)) else "no"))
     # The mode only: the fake never reads a sign-in.
     log("home-auth=%s" % (oct(os.stat(auth).st_mode & 0o777) if os.path.exists(auth) else "none"))
     log("home-auth-link=%s" % (os.readlink(auth) if os.path.islink(auth) else "none"))

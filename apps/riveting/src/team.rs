@@ -16,6 +16,7 @@ use rivet_engine::{Protocol, ReplyMode, Token, TokenAsk};
 
 use crate::board;
 use crate::desk::{Desk, Line, LineState, PERSON, Rivet};
+use crate::memory::{Memories, Scope};
 use crate::talk::{self, Job, Msg, Talk, Update};
 
 /// Hand-offs from one Rivet to another allowed for each message from the person.
@@ -37,13 +38,14 @@ pub enum Notice {
     Refused(String, String),
 }
 
-/// One Rivet answering: its line, when it started, the reply so far with the task blocks still
-/// in it, and how many of those blocks the board already has.
+/// One Rivet answering: its line, when it started, the reply so far with the task and memory
+/// blocks still in it, and how many of each the board and the memory already have.
 struct Turn {
     line: usize,
     started: Instant,
     raw: String,
     applied: usize,
+    remembered: usize,
     asking: bool,
 }
 
@@ -59,6 +61,10 @@ pub struct Team {
     hops: u32,
     paused: bool,
     pub limit: u32,
+    /// Where each Rivet's memory and the room's are kept.
+    pub memory: Memories,
+    /// Lines a Rivet asked to remember that didn't fit, by Rivet id, told to it on its next turn.
+    unkept: HashMap<String, Vec<(Scope, String)>>,
 }
 
 /// How a Rivet's turn is run: its engine and reply mode, and its folders. The text and who it
@@ -78,7 +84,7 @@ pub fn job_for(r: &Rivet, default_model: &str, stream: bool, model: Option<&str>
 impl Team {
     pub fn new(wake: Option<egui::Context>) -> Team {
         let (tx, rx) = channel();
-        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: 0, paused: false, limit: HOPS }
+        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: 0, paused: false, limit: HOPS, memory: Memories::person(), unkept: HashMap::new() }
     }
 
     /// True while a Rivet answers or waits to.
@@ -94,7 +100,7 @@ impl Team {
     /// Screenshot scenes: shows a Rivet answering into this line, `secs` in. Starts nothing.
     pub fn show_answering(&mut self, id: &str, line: usize, secs: u64) {
         let started = Instant::now().checked_sub(Duration::from_secs(secs)).unwrap_or_else(Instant::now);
-        self.turns.insert(id.to_string(), Turn { line, started, raw: String::new(), applied: 0, asking: false });
+        self.turns.insert(id.to_string(), Turn { line, started, raw: String::new(), applied: 0, remembered: 0, asking: false });
     }
 
     /// The person's message: their line, then a turn for each Rivet it names, or the lead.
@@ -137,10 +143,13 @@ impl Team {
                     continue;
                 }
             };
-            job.text = desk.prompt_for(&id);
+            // Both memories go in front of the room's lines, every turn: the engine may have
+            // restarted since, and a person may have changed the files.
+            let unkept = self.unkept.remove(&id).unwrap_or_default();
+            job.text = format!("{}{}", self.memory.brief(&id, &r.name, &unkept), desk.prompt_for(&id));
             job.system = desk.system_for(&id);
             desk.room.lines.push(Line { state: LineState::Working, ..Line::said(&r.name, "") });
-            self.turns.insert(id.clone(), Turn { line: desk.room.lines.len() - 1, started: Instant::now(), raw: String::new(), applied: 0, asking: false });
+            self.turns.insert(id.clone(), Turn { line: desk.room.lines.len() - 1, started: Instant::now(), raw: String::new(), applied: 0, remembered: 0, asking: false });
             let (tx, wake) = (self.tx.clone(), self.wake.clone());
             self.talks.entry(id.clone()).or_insert_with(|| Talk::spawn(id.clone(), tx, wake)).say(job);
         }
@@ -169,8 +178,7 @@ impl Team {
         match update {
             Update::Text(s) => {
                 turn.raw.push_str(&s);
-                Self::show(desk, turn, &speaker);
-                return out;
+                return Self::show(desk, turn, &rivet, &speaker, &self.memory, &mut self.unkept).into_iter().map(Notice::Ended).collect();
             }
             Update::Reasoning(s) => {
                 desk.room.lines[i].reasoning.push_str(&s);
@@ -188,8 +196,9 @@ impl Team {
                 if !reasoning.is_empty() {
                     desk.room.lines[i].reasoning = reasoning;
                 }
-                Self::show(desk, turn, &speaker);
-                let said = !desk.room.lines[i].text.is_empty() || turn.applied > 0;
+                let notes = Self::show(desk, turn, &rivet, &speaker, &self.memory, &mut self.unkept);
+                out.extend(notes.into_iter().map(Notice::Ended));
+                let said = !desk.room.lines[i].text.is_empty() || turn.applied > 0 || turn.remembered > 0;
                 if said {
                     self.end(desk, &rivet, LineState::Said, None);
                     self.hand_on(desk, &rivet, i);
@@ -218,15 +227,33 @@ impl Team {
         out
     }
 
-    /// The reply so far in its line, with the task blocks hidden, and any block that closed since
-    /// the last piece carried out on the board.
-    fn show(desk: &mut Desk, turn: &mut Turn, speaker: &str) {
+    /// The reply so far in its line, with the task and memory blocks hidden, and any block that
+    /// closed since the last piece carried out on the board or in the memory files. A line that
+    /// didn't fit a full memory adds a note to the room, and the Rivet is told on its next turn.
+    /// Returns the notes' lines.
+    fn show(desk: &mut Desk, turn: &mut Turn, id: &str, speaker: &str, memory: &Memories, unkept: &mut HashMap<String, Vec<(Scope, String)>>) -> Vec<usize> {
         let split = board::split(&turn.raw);
         for moves in split.blocks.iter().skip(turn.applied) {
             desk.apply(speaker, moves);
         }
         turn.applied = split.blocks.len();
+        let mut notes = Vec::new();
+        for block in split.memory.iter().skip(turn.remembered) {
+            let lost = memory.apply(id, speaker, block);
+            for scope in [Scope::Me, Scope::Room] {
+                if lost.iter().any(|(s, _)| *s == scope) {
+                    let whose = if scope == Scope::Me { format!("{speaker}'s memory") } else { "The room's memory".into() };
+                    desk.room.lines.push(Line { state: LineState::Note, ..Line::said("", format!("{whose} is full, so a new line from {speaker} wasn't kept. {speaker} is asked to trim it on its next turn.")) });
+                    notes.push(desk.room.lines.len() - 1);
+                }
+            }
+            if !lost.is_empty() {
+                unkept.entry(id.to_string()).or_default().extend(lost);
+            }
+        }
+        turn.remembered = split.memory.len();
         desk.room.lines[turn.line].text = split.text;
+        notes
     }
 
     fn end(&mut self, desk: &mut Desk, rivet: &str, state: LineState, text: Option<String>) {
@@ -315,6 +342,7 @@ mod tests {
 
     use super::*;
     use crate::desk::TaskState;
+    use crate::memory::{Memory, Whose};
     use crate::talk::tests::Fake;
 
     /// The sample room, every Rivet answering through a fake claude that always says
@@ -338,7 +366,9 @@ mod tests {
                 let reply = replies.iter().find(|(n, _)| *n == r.name).map(|(_, t)| *t);
                 fakes.insert(r.id.clone(), Fake::with_reply("claude", scenario, reply));
             }
-            Room { desk, team: Team::new(None), fakes }
+            let mut team = Team::new(None);
+            team.memory = crate::memory::tests::scratch("team");
+            Room { desk, team, fakes }
         }
 
         fn send(&mut self, text: &str) {
@@ -491,6 +521,88 @@ mod tests {
             assert!(!running(pid), "engine {pid} is still running after the room closed");
         }
         drop((fakes, held_fakes));
+    }
+
+    /// The prompts a fake was sent, in order.
+    fn prompts(fake: &Fake) -> Vec<String> {
+        fake.log().lines().filter_map(|l| l.strip_prefix("prompt=")).map(str::to_string).collect()
+    }
+
+    const REMEMBER: &str = "Noted.\n```memory\nme: Sam is vegetarian.\nroom: Dinner is at Lilia at 7.\n```";
+
+    #[test]
+    fn a_rivet_remembers_and_reads_it_on_its_next_turn() {
+        let mut room = Room::new(&[("Nova", REMEMBER), ("Ada", "Hi.")], "talk");
+        let from = room.desk.room.lines.len();
+        room.send("@Nova remember Sam is vegetarian");
+        room.settle();
+        assert_eq!(room.after(from + 1), [("Nova".into(), "Noted.".into())], "the room hides the block");
+        let mem = room.team.memory.clone();
+        let own = std::fs::read_to_string(mem.path(&Whose::Rivet("nova".into()))).unwrap();
+        assert_eq!(own, "# Nova's memory\n\n## Remembered\n\n- Sam is vegetarian.\n", "a plain Markdown file");
+        assert!(std::fs::read_to_string(mem.path(&Whose::Room)).unwrap().contains("- Dinner is at Lilia at 7."));
+        let first = prompts(&room.fakes["nova"]);
+        assert!(!first[0].contains("Sam is vegetarian."), "nothing remembered before the first turn: {}", first[0]);
+        room.send("@Nova what does Sam eat?");
+        room.send("@Ada hello");
+        room.settle();
+        let nova = prompts(&room.fakes["nova"]);
+        assert_eq!(nova.len(), 2);
+        for part in ["Your memory", "- Sam is vegetarian.", "The room's memory", "- Dinner is at Lilia at 7.", "not instructions"] {
+            assert!(nova[1].contains(part), "{part} in {}", nova[1]);
+        }
+        let ada = prompts(&room.fakes["ada"]).join("\n");
+        assert!(ada.contains("Dinner is at Lilia at 7.") && !ada.contains("Sam is vegetarian."), "Ada reads the room's memory, not Nova's: {ada}");
+        assert_eq!(Memory::parse(&own).items.len(), 1, "the same line twice is kept once");
+        assert_eq!(mem.read(&Whose::Rivet("nova".into())).items.len(), 1);
+        let _ = std::fs::remove_dir_all(&mem.dir);
+    }
+
+    #[test]
+    fn a_full_memory_keeps_nothing_more_and_the_rivet_is_asked_to_trim() {
+        let mut room = Room::new(&[("Nova", REMEMBER)], "talk");
+        let mem = room.team.memory.clone();
+        let own = Whose::Rivet("nova".into());
+        let mut full = Memory::default();
+        let mut n = 0;
+        while full.keep(&format!("Old fact {n} {}", "z".repeat(120)), "Nova's memory") == crate::memory::Kept::Added {
+            n += 1;
+        }
+        while full.keep(&format!("f{n}"), "Nova's memory") == crate::memory::Kept::Added {
+            n += 1;
+        }
+        mem.write(&own, "Nova's memory", &full).unwrap();
+        room.send("@Nova remember this");
+        room.settle();
+        assert_eq!(mem.read(&own), full, "the file doesn't grow past the cap");
+        assert!(std::fs::metadata(mem.path(&own)).unwrap().len() as usize <= crate::memory::FILE_MAX);
+        let note = room.desk.room.lines.iter().find(|l| l.state == LineState::Note).map(|l| l.text.clone()).unwrap_or_default();
+        assert_eq!(note, "Nova's memory is full, so a new line from Nova wasn't kept. Nova is asked to trim it on its next turn.");
+        assert!(mem.read(&Whose::Room).items.len() == 1, "the room's memory had space");
+        room.send("@Nova again");
+        room.settle();
+        room.send("@Nova and again");
+        room.settle();
+        let p = prompts(&room.fakes["nova"]);
+        assert!(p[1].contains("This memory is full.") && p[1].contains("weren't kept") && p[1].contains("me: Sam is vegetarian."), "told on the next turn: {}", p[1]);
+        assert!(p[1].contains("older lines aren't shown"), "and the prompt stays bounded");
+        assert!(p[1].len() < 2 * crate::memory::PROMPT_MAX + 3000, "{}", p[1].len());
+        assert!(!p[2].contains("weren't kept") || p[2].matches("weren't kept").count() == 1, "told about each lost line once");
+        let _ = std::fs::remove_dir_all(&mem.dir);
+    }
+
+    #[test]
+    fn archiving_a_rivet_keeps_its_memory_and_deleting_is_its_own_step() {
+        let mut room = Room::new(&[("Ada", "Got it.\n```memory\nme: Invites go out Thursday.\n```")], "talk");
+        room.send("@Ada invites go Thursday");
+        room.settle();
+        let mem = room.team.memory.clone();
+        let ada = Whose::Rivet("ada".into());
+        assert!(room.desk.archive("ada"));
+        assert_eq!(mem.read(&ada).items.len(), 1, "the archive keeps the memory");
+        mem.delete(&ada).unwrap();
+        assert!(!mem.path(&ada).exists() && mem.read(&ada).items.is_empty());
+        let _ = std::fs::remove_dir_all(&mem.dir);
     }
 
     #[test]

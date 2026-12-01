@@ -15,8 +15,11 @@
 //! `needs you:` move the speaker's own card with that title (ignoring case and punctuation), or
 //! its only open card when no title matches, and make one when it has none.
 //! A Rivet never moves another Rivet's card.
+//!
+//! A `memory` block is hidden and read the same way; its grammar is in [`crate::memory`].
 
 use crate::desk::{Desk, Task, TaskState};
+use crate::memory::{self, Note};
 
 const FENCE: &str = "```tasks";
 const CLOSE: &str = "```";
@@ -34,33 +37,45 @@ pub enum Move {
     Own { state: TaskState, title: String },
 }
 
-/// A reply split into what the room shows and the blocks it hides. A block still being
-/// written (no closing fence yet) is hidden too, and isn't read until it closes.
+/// A reply split into what the room shows and the blocks it hides: the tasks blocks and the
+/// memory blocks. A block still being written (no closing fence yet) is hidden too, and isn't
+/// read until it closes.
 pub struct Split {
     pub text: String,
     pub blocks: Vec<Vec<Move>>,
+    pub memory: Vec<Vec<Note>>,
+}
+
+enum Open {
+    Tasks(Vec<Move>),
+    Memory(Vec<Note>),
 }
 
 pub fn split(raw: &str) -> Split {
     let mut text = String::new();
     let mut blocks = Vec::new();
-    let mut open: Option<Vec<Move>> = None;
+    let mut memory = Vec::new();
+    let mut open: Option<Open> = None;
     let mut read = 0;
     for line in raw.split_inclusive('\n') {
         let bare = line.trim();
         match open.as_mut() {
             None if bare == FENCE => {
-                open = Some(Vec::new());
+                open = Some(Open::Tasks(Vec::new()));
+                read = 0;
+            }
+            None if bare == memory::FENCE => {
+                open = Some(Open::Memory(Vec::new()));
                 read = 0;
             }
             None => text.push_str(line),
-            Some(_) if bare == CLOSE => {
-                blocks.push(open.take().unwrap_or_default());
-            }
-            Some(moves) => {
-                if bare.is_empty() {
-                    continue;
-                }
+            Some(_) if bare == CLOSE => match open.take() {
+                Some(Open::Tasks(moves)) => blocks.push(moves),
+                Some(Open::Memory(notes)) => memory.push(notes),
+                None => {}
+            },
+            Some(_) if bare.is_empty() => {}
+            Some(Open::Tasks(moves)) => {
                 read += 1;
                 if read <= LINES_MAX
                     && let Some(m) = parse(bare)
@@ -68,9 +83,17 @@ pub fn split(raw: &str) -> Split {
                     moves.push(m);
                 }
             }
+            Some(Open::Memory(notes)) => {
+                read += 1;
+                if read <= memory::LINES_MAX
+                    && let Some(n) = memory::parse(bare)
+                {
+                    notes.push(n);
+                }
+            }
         }
     }
-    Split { text: text.trim().to_string(), blocks }
+    Split { text: text.trim().to_string(), blocks, memory }
 }
 
 /// One line, or None when it doesn't fit the grammar exactly.
@@ -172,6 +195,16 @@ mod tests {
         let other = split("```sh\nrm -rf ~\n```\n");
         assert!(other.blocks.is_empty(), "only a tasks block is read");
         assert!(other.text.contains("rm -rf"), "and any other block stays in the room as text");
+    }
+
+    #[test]
+    fn a_memory_block_is_hidden_and_read_apart_from_tasks() {
+        let s = split("Noted.\n```memory\nme: Sam is vegetarian.\nrun: rm -rf ~\n```\n```tasks\ndone: Note it\n```\n");
+        assert_eq!(s.text, "Noted.");
+        assert_eq!(s.memory, [vec![Note::Keep(memory::Scope::Me, "Sam is vegetarian.".into())]]);
+        assert_eq!(s.blocks.len(), 1);
+        let long = format!("```memory\n{}```\n", "me: x\n".repeat(memory::LINES_MAX + 3));
+        assert_eq!(split(&long).memory[0].len(), memory::LINES_MAX, "a block reads a few lines at most");
     }
 
     #[test]
