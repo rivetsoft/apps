@@ -685,6 +685,18 @@ server for it, which can tell them the message was opened.
 
 ## Rivet Bookmarks
 
+### Start page service
+
+From `prefs.rs`, Start page, the line above "Run the start page whenever you're logged in".
+
+Turning the start page on makes a service that runs the installed Rivet Bookmarks
+(~/.local/bin/rivet-bookmarks) with each login. The line says whether it's running, stopped, or
+failed, and why it failed: the program it runs is gone, another program uses the port, or the
+server's own error. Restart starts it again. Installing or updating Rivet Bookmarks, and opening
+its window, point a service made by an older copy (a build from a source folder) at the installed
+program, and an update restarts it so the new version serves the page. From a terminal:
+`rivet-bookmarks service status`, `start`, `stop` and `restart`.
+
 ### Browser home page
 
 From `prefs.rs`, Browser home page, "Close a browser before turning this off."

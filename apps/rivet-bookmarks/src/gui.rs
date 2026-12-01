@@ -151,6 +151,10 @@ impl BookmarksApp {
         };
         if !live {
             app.scene();
+        } else {
+            // A start page turned on from a build that's gone, or another copy, runs this
+            // computer's installed program again.
+            std::thread::spawn(|| crate::service::repair(false));
         }
         app
     }
