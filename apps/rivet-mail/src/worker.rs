@@ -50,6 +50,11 @@ pub enum Reply {
         draft: String,
         result: Result<(), String>,
     },
+    /// An account's drafts put in its Drafts folder: how many went up, or why none could.
+    DraftsPut {
+        id: String,
+        result: Result<usize, String>,
+    },
     Detected {
         email: String,
         found: Result<Found, String>,
@@ -140,6 +145,14 @@ impl Worker {
     pub fn keep_draft(&self, cache: Cache, id: String, file: Vec<u8>) {
         self.spawn(move |_| {
             let _ = cache.keep_draft(&id, &file);
+        });
+    }
+
+    /// Put an account's drafts that changed in its Drafts folder on the server.
+    pub fn put_drafts(&self, acct: Account, cache: Cache) {
+        self.spawn(move |say| {
+            let result = sync::put_drafts(&acct, &cache);
+            say(Reply::DraftsPut { id: acct.id.clone(), result });
         });
     }
 
