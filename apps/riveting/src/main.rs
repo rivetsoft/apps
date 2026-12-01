@@ -18,9 +18,10 @@ const HELP: &str = "Riveting: read the room your Rivets share, and the tasks the
 
 Usage:
   riveting                          Open the window
-  riveting say [--model MODEL] MESSAGE
-                                    Send MESSAGE to your room and print the answer, with no
-                                    window. Nothing is saved.
+  riveting say [--model MODEL] [--reasoning] MESSAGE
+                                    Send MESSAGE to your room and print each answer after the
+                                    Rivet's name, with no window. --reasoning also prints what
+                                    each Rivet thought first. Nothing is saved.
   riveting --screenshot FILE        Draw the window to a PNG and quit
   riveting --install-desktop-entry  Add Riveting to the app launcher (for this user)
   riveting -h, --help               This help
@@ -47,15 +48,19 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
 /// `riveting say`: one message, answered by the Rivets it names (or the lead) through the
 /// same engine threads the window uses. It reads the person's own Riveting settings (their
 /// Rivets, room and models) and saves nothing. With no Rivets yet, the sample room answers.
+/// Each answer starts with the Rivet's name. Reasoning is left out unless `--reasoning` asks
+/// for it, and then it is a line of its own, `Name (thinking): …`, before the answer.
 fn say(args: &[String]) -> ExitCode {
-    use std::io::Write;
-    use talk::{Job, Talk, Update};
+    use talk::{Job, Talk};
     let mut model = None;
+    let mut show_reasoning = false;
     let mut words = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         if a == "--model" {
             model = it.next().cloned();
+        } else if a == "--reasoning" {
+            show_reasoning = true;
         } else {
             words.push(a.as_str());
         }
@@ -84,32 +89,77 @@ fn say(args: &[String]) -> ExitCode {
             Err(why) => return fail(why),
         };
         let mode = if r.replies.streams(settings.stream_replies) { rivet_engine::ReplyMode::Stream } else { rivet_engine::ReplyMode::Wait };
-        let job = Job { text: desk.prompt_for(&id), system: desk.system_for(&id), engine, mode, dir: rivet_xdg::places::data_home().join("riveting/rivets").join(&id) };
+        let job = Job { text: desk.prompt_for(&id), system: desk.system_for(&id), engine, mode, dir: rivet_xdg::places::data_home().join("riveting/rivets").join(&id), home: rivet_xdg::places::data_home().join("riveting/engines").join(&id) };
         let talk = Talk::spawn(id.clone(), tx.clone(), None);
         talk.say(job);
-        print!("{}: ", r.name);
-        let _ = std::io::stdout().flush();
-        loop {
-            let Ok(msg) = rx.recv() else { return fail("the engine thread ended") };
-            match msg.update {
-                Update::Text(s) => {
-                    print!("{s}");
-                    let _ = std::io::stdout().flush();
-                }
-                Update::Reasoning(s) => eprint!("{s}"),
-                Update::Done { text, .. } => {
-                    println!("{}", text.trim());
-                    break;
-                }
-                Update::NeedsToken(ask) => return fail(format!("{} Open Riveting to give it.", ask.sentence)),
-                Update::Missing(engine) => return fail(talk::install_sentence(engine)),
-                Update::Refused(detail) => eprintln!("[{} asked to run {detail}. It didn't run.]", r.name),
-                Update::Failed(why) => return fail(why),
-                Update::Stopped => return fail("Stopped."),
-            }
+        if let Err(why) = print_reply(&mut std::io::stdout(), &r.name, show_reasoning, std::iter::from_fn(|| rx.recv().ok().map(|m| m.update))) {
+            return fail(why);
         }
     }
     ExitCode::SUCCESS
+}
+
+/// Prints one Rivet's answer for `riveting say`: `Name: answer`, and with `show_reasoning`,
+/// `Name (thinking): …` on a line of its own before it. A refused command goes to the error
+/// output between them. Returns the sentence to show when the turn can't finish here.
+fn print_reply(out: &mut impl std::io::Write, name: &str, show_reasoning: bool, updates: impl Iterator<Item = talk::Update>) -> Result<(), String> {
+    use talk::Update;
+    #[derive(PartialEq)]
+    enum Open {
+        Nothing,
+        Thought,
+        Answer,
+    }
+    // Starts a line of the given kind with the name, ending the line before it.
+    let start = |out: &mut dyn std::io::Write, open: &mut Open, kind: Open| {
+        if *open == kind {
+            return;
+        }
+        if *open != Open::Nothing {
+            let _ = writeln!(out);
+        }
+        let _ = match kind {
+            Open::Thought => write!(out, "{name} (thinking): "),
+            Open::Answer => write!(out, "{name}: "),
+            Open::Nothing => Ok(()),
+        };
+        *open = kind;
+    };
+    let mut open = Open::Nothing;
+    for update in updates {
+        match update {
+            Update::Text(s) => {
+                start(out, &mut open, Open::Answer);
+                let _ = write!(out, "{s}");
+            }
+            Update::Reasoning(s) if show_reasoning => {
+                start(out, &mut open, Open::Thought);
+                let _ = write!(out, "{s}");
+            }
+            Update::Reasoning(_) => {}
+            Update::Done { text, reasoning } => {
+                if show_reasoning && !reasoning.trim().is_empty() {
+                    start(out, &mut open, Open::Thought);
+                    let _ = write!(out, "{}", reasoning.trim());
+                }
+                start(out, &mut open, Open::Answer);
+                let _ = writeln!(out, "{}", text.trim());
+                let _ = out.flush();
+                return Ok(());
+            }
+            Update::NeedsToken(ask) => return Err(format!("{} Open Riveting to give it.", ask.sentence)),
+            Update::Missing(engine) => return Err(talk::install_sentence(engine)),
+            Update::Refused(detail) => {
+                start(out, &mut open, Open::Nothing);
+                let _ = out.flush();
+                eprintln!("[{name} asked to run {detail}. It didn't run.]");
+            }
+            Update::Failed(why) => return Err(why),
+            Update::Stopped => return Err("Stopped.".into()),
+        }
+        let _ = out.flush();
+    }
+    Err("the engine thread ended".into())
 }
 
 fn fail(e: impl std::fmt::Display) -> ExitCode {
@@ -166,5 +216,46 @@ fn main() -> ExitCode {
     match eframe::run_native("Riveting", options, Box::new(|cc| Ok(Box::new(gui::App::new(cc, None))))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(format!("couldn't open the window: {e}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::print_reply;
+    use crate::talk::Update;
+
+    fn printed(show_reasoning: bool, updates: Vec<Update>) -> String {
+        let mut out = Vec::new();
+        print_reply(&mut out, "Nova", show_reasoning, updates.into_iter()).unwrap();
+        String::from_utf8(out).unwrap()
+    }
+
+    fn streamed() -> Vec<Update> {
+        vec![Update::Reasoning("Looking".into()), Update::Reasoning(" around".into()), Update::Text("Hel".into()), Update::Text("lo".into()), Update::Done { text: String::new(), reasoning: String::new() }]
+    }
+
+    #[test]
+    fn say_leaves_reasoning_out_and_names_the_rivet() {
+        assert_eq!(printed(false, streamed()), "Nova: Hello\n");
+        assert_eq!(printed(false, vec![Update::Done { text: "Hello".into(), reasoning: "Looking".into() }]), "Nova: Hello\n");
+    }
+
+    #[test]
+    fn say_reasoning_is_a_line_of_its_own() {
+        assert_eq!(printed(true, streamed()), "Nova (thinking): Looking around\nNova: Hello\n");
+        assert_eq!(printed(true, vec![Update::Done { text: "Hello".into(), reasoning: "Looking".into() }]), "Nova (thinking): Looking\nNova: Hello\n");
+    }
+
+    #[test]
+    fn say_ends_the_line_before_a_refusal() {
+        let updates = vec![Update::Text("Trying".into()), Update::Refused("rm notes.txt".into()), Update::Text("No luck".into()), Update::Done { text: String::new(), reasoning: String::new() }];
+        assert_eq!(printed(false, updates), "Nova: Trying\nNova: No luck\n");
+    }
+
+    #[test]
+    fn say_stops_with_a_sentence() {
+        let mut out = Vec::new();
+        assert_eq!(print_reply(&mut out, "Nova", false, vec![Update::Failed("Grok stopped. Send the message again.".into())].into_iter()), Err("Grok stopped. Send the message again.".into()));
+        assert_eq!(print_reply(&mut out, "Nova", false, std::iter::empty()), Err("the engine thread ended".into()));
     }
 }

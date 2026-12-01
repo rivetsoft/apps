@@ -1,5 +1,7 @@
 //! Codex, through `codex app-server` on stdio. No listen port, no auto-approve flag.
 //! A token goes in the child environment as `OPENAI_API_KEY`, not on the command line.
+//! The process runs in the Rivet's own `CODEX_HOME` (see `home.rs`), so the person's MCP
+//! servers, plugins, hooks and memories aren't loaded.
 //! The wire is the published JSON-RPC shape: `initialize`, `thread/start`, `turn/start`,
 //! `item/agentMessage/delta`, `turn/completed`. A server request is a decision, never an
 //! automatic yes.

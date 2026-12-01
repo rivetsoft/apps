@@ -242,7 +242,7 @@ impl App {
                 }
             };
             let mode = if r.replies.streams(self.settings.stream_replies) { ReplyMode::Stream } else { ReplyMode::Wait };
-            let job = Job { text: desk.prompt_for(&id), system: desk.system_for(&id), engine, mode, dir: rivet_xdg::places::data_home().join("riveting/rivets").join(&id) };
+            let job = Job { text: desk.prompt_for(&id), system: desk.system_for(&id), engine, mode, dir: rivet_xdg::places::data_home().join("riveting/rivets").join(&id), home: rivet_xdg::places::data_home().join("riveting/engines").join(&id) };
             desk.room.lines.push(Line { state: LineState::Working, ..Line::said(&r.name, "") });
             self.working.insert(id.clone(), (desk.room.lines.len() - 1, Instant::now()));
             self.talks.entry(id.clone()).or_insert_with(|| Talk::spawn(id.clone(), tx.clone(), Some(ctx.clone()))).say(job);
