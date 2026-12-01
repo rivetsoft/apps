@@ -82,7 +82,6 @@ impl App {
         let pal = self.look.palette().cloned();
         let mut pick: Option<Page> = None;
         let mut typed = false;
-        let mut lead: Option<bool> = None;
         let mut archive = false;
         let mut delete_memory = false;
         let mut win = std::mem::replace(&mut pr.win, windows::WinState::new(0, Vec2::ZERO));
@@ -160,7 +159,7 @@ impl App {
                                         ui.vertical(|ui| {
                                             ui.add_space(26.0);
                                             ui.label(RichText::new(&r.name).size(20.0).strong());
-                                            ui.label(RichText::new(if r.lead { format!("{}, lead", r.title) } else { r.title.clone() }).color(weak));
+                                            ui.label(RichText::new(&r.title).color(weak));
                                         });
                                     });
                                     ui.add_space(18.0);
@@ -189,11 +188,8 @@ impl App {
                                         ui.add_space(2.0);
                                         hint(ui, "This Rivet reads it, with its title, before every answer.");
                                     });
-                                    section(ui, "Room", &mut |ui| {
-                                        let mut on = r.lead;
-                                        if ui.checkbox(&mut on, "Lead of the room").changed() {
-                                            lead = Some(on);
-                                        }
+                                    section(ui, "Archive", &mut |ui| {
+                                        hint(ui, &format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name));
                                         ui.add_space(8.0);
                                         if rivet_look::widgets::danger_button(ui, "Archive Rivet…").clicked() {
                                             archive = true;
@@ -287,15 +283,8 @@ impl App {
                     Err(e) => pr.error = e,
                 }
             }
-            match lead {
-                Some(true) => {
-                    self.settings.desk.make_lead(&id);
-                }
-                Some(false) => self.settings.desk.clear_lead(),
-                None => {}
-            }
             if archive {
-                self.archive = Some((id.clone(), windows::WinState::new(82, Vec2::new(400.0, 160.0))));
+                self.ask_archive(id.clone());
             }
             if delete_memory {
                 self.delete_memory = Some((id, windows::WinState::new(85, Vec2::new(380.0, 150.0))));

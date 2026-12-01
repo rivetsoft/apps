@@ -96,6 +96,9 @@ def claude_loop(reply):
             text = reply
         # A reply set for this fake, for tests of what the caller does with the words.
         text = os.environ.get("RIVET_ENGINE_FAKE_REPLY", text)
+        # Several replies, one per turn, split by the record separator; the last one repeats.
+        turns = text.split("\x1e")
+        text = turns[min(n, len(turns)) - 1]
         log("prompt=%s" % json.dumps(msg).replace("\\n", " | "))
         claude_reply(text)
         if scenario != "talk":

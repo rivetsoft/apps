@@ -1,5 +1,5 @@
-//! The memory editor the window shows twice: a Rivet's own on its Memory page in Preferences,
-//! and the room's in the Memory view. Both edit the plain files in [`crate::memory`] directly,
+//! The memory editor the window shows: a Rivet's own on its Memory page in Preferences and in
+//! the Memory view of its chat, and a room's in the Memory view of that room. Both edit the plain files in [`crate::memory`] directly,
 //! and pick up an edit made outside the window within a second.
 
 use std::path::PathBuf;
@@ -39,7 +39,8 @@ impl App {
         let nova = Memory { items: vec![item("Rivet doesn't eat shellfish.", true), item("Lilia holds a table for 8 with a $50 deposit.", false), item("Rivet likes places a short walk from the G train.", false), item("Sam's dinner is Saturday at 7, for 8 people.", false)] };
         let room = Memory { items: vec![item("Sam turns 30 on Saturday.", true), item("No gifts, no fuss.", false), item("The guest list is on the RSVP page Milo made.", false), item("Kai books, Ada writes, Nova keeps the plan.", false)] };
         let _ = mems.write(&Whose::Rivet("nova".into()), "Nova's memory", &nova);
-        let _ = mems.write(&Whose::Room, &title(&Whose::Room, ""), &room);
+        let room_whose = Whose::Room("sams-birthday".into());
+        let _ = mems.write(&room_whose, &title(&room_whose, "Sam's birthday"), &room);
         mems
     }
 
@@ -91,8 +92,8 @@ impl App {
     }
 
     /// The editor: its size, each line with Pin and Forget, a field to add one, and Open in
-    /// Rivet Notes when Notes is installed. `name` is the Rivet's, for the file's title and the
-    /// empty state; empty for the room.
+    /// Rivet Notes when Notes is installed. `name` is the Rivet's or the room's, for the file's
+    /// title and the empty state.
     pub(crate) fn memory_editor(&mut self, ui: &mut egui::Ui, whose: &Whose, name: &str) {
         self.refresh(whose);
         let weak = ui.visuals().weak_text_color();
@@ -114,12 +115,12 @@ impl App {
         ui.add_space(6.0);
         let salt = match whose {
             Whose::Rivet(id) => format!("memory-{id}"),
-            Whose::Room => "memory-room".into(),
+            Whose::Room(id) => format!("memory-room-{id}"),
         };
         let mut change: Option<Memory> = None;
         let mut editing = false;
         if memory.items.is_empty() {
-            let who = if name.is_empty() { "a Rivet" } else { name };
+            let who = if matches!(whose, Whose::Room(_)) { "a Rivet in it" } else { name };
             ui.add(egui::Label::new(RichText::new(format!("Nothing remembered yet. Add a line here, or {who} adds one while it works.")).color(weak)).wrap());
         }
         let order = memory.order();
@@ -196,15 +197,27 @@ impl App {
         }
     }
 
-    /// The Memory view: the room's memory, which every Rivet reads.
-    pub(crate) fn room_memory(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::vertical().id_salt("room-memory").auto_shrink([false, false]).show(ui, |ui| {
+    /// The Memory view of a conversation: the Rivet's own memory in its chat, or the room's,
+    /// which every Rivet in the room reads.
+    pub(crate) fn conv_memory(&mut self, ui: &mut egui::Ui, conv: &crate::desk::Conv) {
+        let desk = &self.settings.desk;
+        let (whose, name, heading, hint) = match conv {
+            crate::desk::Conv::Room(id) => {
+                let name = desk.room(id).map(|r| r.name.clone()).unwrap_or_default();
+                (Whose::Room(id.clone()), name, "Room memory".to_string(), "Every Rivet in the room reads this before it answers there, pinned and newest lines first.".to_string())
+            }
+            crate::desk::Conv::Chat(id) | crate::desk::Conv::Side(id) => {
+                let name = desk.rivet(id).map(|r| r.name.clone()).unwrap_or_default();
+                (Whose::Rivet(id.clone()), name.clone(), format!("{name}'s memory"), format!("{name} reads this before every answer, pinned and newest lines first."))
+            }
+        };
+        egui::ScrollArea::vertical().id_salt(("memory", conv.key())).auto_shrink([false, false]).show(ui, |ui| {
             ui.set_max_width(760.0);
-            ui.label(RichText::new("Room memory").font(ui_font(18.0)).color(ui.visuals().strong_text_color()));
-            ui.add(egui::Label::new(RichText::new("Every Rivet in the room reads this before it answers, pinned and newest lines first.").size(13.0).color(ui.visuals().weak_text_color())).wrap());
+            ui.label(RichText::new(heading).font(ui_font(18.0)).color(ui.visuals().strong_text_color()));
+            ui.add(egui::Label::new(RichText::new(hint).size(13.0).color(ui.visuals().weak_text_color())).wrap());
             ui.add_space(14.0);
             ui.spacing_mut().item_spacing.y = 6.0;
-            self.memory_editor(ui, &Whose::Room, "");
+            self.memory_editor(ui, &whose, &name);
         });
     }
 
