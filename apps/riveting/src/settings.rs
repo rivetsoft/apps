@@ -232,8 +232,23 @@ mod tests {
         assert_eq!((s.desk.rivets.len(), s.desk.chats.len(), s.migrated.as_deref()), (1, 1, None), "an earlier build's Rivets and chats load");
         s.write(&file, &data).unwrap();
         assert!(!std::fs::read_to_string(&file).unwrap().contains("rivet="), "the settings no longer hold them");
-        assert!(std::fs::read_to_string(data.join("rivets")).unwrap().starts_with("rivet=ada"), "the data folder does");
+        assert!(std::fs::read_to_string(data.join("rivets.conf")).unwrap().starts_with("rivet=ada"), "the data folder does");
         assert_eq!(Settings::read(&file, &data), s, "and they load from there");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_rivets_file_sits_beside_the_folders_their_engines_start_in() {
+        let dir = scratch("beside");
+        let (file, data) = (dir.join("settings"), dir.join("data"));
+        std::fs::create_dir_all(data.join("rivets/nova")).unwrap();
+        let s = Settings { desk: Desk::sample(), ..Settings::default() };
+        s.write(&file, &data).unwrap();
+        assert!(data.join("rivets/nova").is_dir(), "an engine's folder stays as it was");
+        assert_eq!(Settings::read(&file, &data), s);
+        let job = rivet_team::team::job_for(&s.desk.rivets[0], "claude", true, None, &data).unwrap();
+        std::fs::create_dir_all(&job.dir).unwrap();
+        s.write(&file, &data).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

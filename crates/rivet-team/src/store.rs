@@ -1,7 +1,7 @@
 //! Where a desk lives on disk: one data folder, as plain key=value lines. The Rivets are in
-//! rivets, the conversations in chats/RIVET, rooms/ROOM and sides/SIDE (one file each), and the
+//! rivets.conf, the conversations in chats/RIVET, rooms/ROOM and sides/SIDE (one file each), and the
 //! board and what was seen in tasks and seen. Builds before this kept the Rivets as rivet= lines
-//! in the app's settings file: those are read until the rivets file is written. Builds before chats had one room,
+//! in the app's settings file: those are read until rivets.conf is written. Builds before chats had one room,
 //! in room (or in the settings before that), and a lead mark on a Rivet: that room becomes a
 //! room of its own with every Rivet in it, led by the Rivet that was marked, and its cards and
 //! memory go with it.
@@ -10,6 +10,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::desk::{Aside, Conv, Desk, Face, Line, LineState, Replies, Rivet, Room, Side, Task, TaskState};
+
+/// The Rivets' file in the data folder. Not `rivets`, which is the folder each Rivet's engine
+/// starts in (`rivets/ID`).
+pub const RIVETS: &str = "rivets.conf";
 
 pub const SEP: char = '\u{1f}';
 /// Stands for a line break inside a said line, so a message keeps its paragraphs, lists and code
@@ -29,7 +33,7 @@ pub struct Old {
 /// data folder from before chats is read as it was and becomes one room, whose id is returned.
 pub fn read_data(desk: &mut Desk, mut old: Old, data: &Path) -> Option<String> {
     let mut migrated = None;
-    if let Ok(text) = std::fs::read_to_string(data.join("rivets")) {
+    if let Ok(text) = std::fs::read_to_string(data.join(RIVETS)) {
         desk.rivets = text.lines().filter_map(|l| l.strip_prefix("rivet=")).filter_map(parse_rivet).map(|(r, _)| r).collect();
     }
     if data.join("rooms").is_dir() || data.join("chats").is_dir() {
@@ -62,7 +66,7 @@ pub fn read_data(desk: &mut Desk, mut old: Old, data: &Path) -> Option<String> {
 
 /// Writes the Rivets, the conversations, the board and what was seen, one file per conversation.
 pub fn write_data(desk: &Desk, data: &Path) -> std::io::Result<()> {
-    put(&data.join("rivets"), &desk.rivets.iter().map(|r| format!("rivet={}\n", rivet_record(r))).collect::<String>())?;
+    put(&data.join(RIVETS), &desk.rivets.iter().map(|r| format!("rivet={}\n", rivet_record(r))).collect::<String>())?;
     let chats: Vec<(String, String)> = desk.chats.iter().filter(|(_, l)| !l.is_empty()).map(|(id, l)| (id.clone(), lines_text(l))).collect();
     let rooms: Vec<(String, String)> = desk.rooms.iter().map(|r| (r.id.clone(), room_text(r))).collect();
     let sides: Vec<(String, String)> = desk.sides.iter().map(|s| (s.id.clone(), side_text(s))).collect();
