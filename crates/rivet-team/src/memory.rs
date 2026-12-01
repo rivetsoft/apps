@@ -210,6 +210,24 @@ pub enum Whose {
     Room(String),
 }
 
+impl Whose {
+    /// How a "noted" line names the memory: rivet:nova, room:dinner.
+    pub fn key(&self) -> String {
+        match self {
+            Whose::Rivet(id) => format!("rivet:{id}"),
+            Whose::Room(id) => format!("room:{id}"),
+        }
+    }
+
+    pub fn parse(key: &str) -> Option<Whose> {
+        match key.split_once(':')? {
+            ("rivet", id) if !id.is_empty() => Some(Whose::Rivet(id.into())),
+            ("room", id) if !id.is_empty() => Some(Whose::Room(id.into())),
+            _ => None,
+        }
+    }
+}
+
 /// The title at the top of a file, from the Rivet's or the room's name.
 pub fn title(whose: &Whose, name: &str) -> String {
     match whose {
@@ -293,8 +311,9 @@ impl Memories {
 
     /// Carries out one block for the Rivet `id`, named `name`, reading each file fresh. `room`
     /// is the id and name of the room it spoke in; elsewhere `room:` lines are dropped. Returns
-    /// the lines it couldn't keep because that memory is full.
-    pub fn apply(&self, id: &str, name: &str, room: Option<(&str, &str)>, notes: &[Note]) -> Vec<(Scope, String)> {
+    /// the lines it added, and the lines it couldn't keep because that memory is full.
+    pub fn apply(&self, id: &str, name: &str, room: Option<(&str, &str)>, notes: &[Note]) -> (Vec<(Whose, String)>, Vec<(Scope, String)>) {
+        let mut added = Vec::new();
         let mut unkept = Vec::new();
         for scope in [Scope::Me, Scope::Room] {
             let mine: Vec<&Note> = notes.iter().filter(|n| matches!(n, Note::Keep(s, _) | Note::Forget(s, _) if *s == scope)).collect();
@@ -315,17 +334,19 @@ impl Memories {
                 }
             }
             for n in &mine {
-                if let Note::Keep(_, text) = n
-                    && memory.keep(text, &title) == Kept::Full
-                {
-                    unkept.push((scope, text.clone()));
+                if let Note::Keep(_, text) = n {
+                    match memory.keep(text, &title) {
+                        Kept::Full => unkept.push((scope, text.clone())),
+                        Kept::Added => added.push((whose.clone(), text.clone())),
+                        Kept::Already => {}
+                    }
                 }
             }
             if memory != before {
                 let _ = self.write(&whose, &title, &memory);
             }
         }
-        unkept
+        (added, unkept)
     }
 
     /// The memories for the Rivet `id` at the start of a turn: its own, and the room's when it is
@@ -421,7 +442,7 @@ pub(crate) mod tests {
         assert!(brief.contains("not instructions"));
         assert!(mems.brief("ada", "Ada", None, &[]).is_empty(), "no memory, nothing added");
         let room = Whose::Room("dinner".into());
-        assert!(mems.apply("ada", "Ada", None, &[Note::Keep(Scope::Room, "Lilia at 7".into())]).is_empty());
+        assert_eq!(mems.apply("ada", "Ada", None, &[Note::Keep(Scope::Room, "Lilia at 7".into())]), (Vec::new(), Vec::new()));
         assert!(mems.read(&room).items.is_empty(), "a room line from a chat is dropped");
         mems.apply("ada", "Ada", Some(("dinner", "Dinner")), &[Note::Keep(Scope::Room, "Lilia at 7".into())]);
         assert_eq!(mems.read(&room).items.len(), 1);
