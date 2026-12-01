@@ -1,72 +1,104 @@
-//! The window: a sidebar of Rivets, the room they share, and the task board.
+//! The window, drawn the way Rivet Mail and Rivet Notes are: a toolbar, the roster in the
+//! sidebar, the room or the task board in the middle, a status bar, and in-app windows for
+//! Add a Rivet, Archive and Preferences.
 
 use std::path::PathBuf;
 
-use eframe::egui::{self, Align, Align2, Color32, Frame, Layout, Margin, RichText, ScrollArea, Stroke, TextEdit, Vec2};
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, RichText, Sense, Stroke, TextureHandle, Vec2};
+use rivet_look::a11y::{Access, Role};
+use rivet_look::fonts::ui_font;
+use rivet_look::icons::IconTheme;
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{self, Mode};
+use rivet_look::palette::mix;
+use rivet_look::theme::{self, Mode, paint_tex, r_button, r_md};
+use rivet_look::{ink, toolbar, windows};
 
-use crate::engine::{Desk, NewRivet, Rivet, Task, TaskState};
+use crate::engine::{Desk, NewRivet, PERSON, Rivet, Task, TaskState};
+use crate::face::Faces;
+use crate::prefs::{Page, Prefs};
 use crate::settings::{self, Settings};
 
 pub const ICON_SVG: &str = include_str!("../data/riveting.svg");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum View {
+pub enum View {
     Room,
     Tasks,
 }
 
-#[derive(Clone)]
-struct Draft {
+/// Add a Rivet while it's open.
+pub struct Draft {
     name: String,
     title: String,
     soul: String,
     model: String,
     error: String,
+    win: windows::WinState,
+}
+
+impl Draft {
+    fn new() -> Draft {
+        Draft { name: String::new(), title: String::new(), soul: String::new(), model: String::new(), error: String::new(), win: windows::WinState::new(81, Vec2::new(460.0, 250.0)) }
+    }
 }
 
 pub struct App {
-    settings: Settings,
-    look: LiveLook,
-    selected: Option<String>,
+    pub(crate) settings: Settings,
+    pub(crate) look: LiveLook,
+    pub(crate) icons: IconTheme,
+    pub(crate) faces: Faces,
+    pub(crate) app_icon: Option<TextureHandle>,
+    pub(crate) selected: Option<String>,
     view: View,
     add: Option<Draft>,
-    archive: Option<String>,
-    note: Option<String>,
+    pub(crate) archive: Option<(String, windows::WinState)>,
+    pub(crate) prefs: Option<Prefs>,
+    pub(crate) note: Option<String>,
     shot: Option<rivet_kit::Shot>,
-    checking: bool,
+    pub(crate) checking: bool,
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext, screenshot: Option<PathBuf>) -> App {
+    pub fn new(_cc: &eframe::CreationContext, screenshot: Option<PathBuf>) -> App {
         let checking = screenshot.is_some();
         if checking {
             settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
         }
+        let hook = |name: &str| std::env::var(name).ok().filter(|_| checking);
         let mut settings = if checking { Settings::default() } else { Settings::load() };
+        // Test hook: RIVET_RIVETING_VIEW=room|tasks|empty|add|archive|prefs picks the scene.
+        let scene = hook("RIVET_RIVETING_VIEW").unwrap_or_else(|| "room".into());
         if checking {
-            // Checks never follow this computer's desktop, so a render is the same everywhere.
+            // Test hook: RIVET_RIVETING_THEME=light|dark (dark by default), with the app's own
+            // colors, so a render doesn't follow this computer's desktop.
             settings.follow_desktop_colors = false;
-            if let Ok(v) = std::env::var("RIVET_RIVETING_THEME") {
-                settings.theme = if v == "light" { Mode::Light } else { Mode::Dark };
-            } else {
-                settings.theme = Mode::Dark;
-            }
-            // Test hook: RIVET_RIVETING_VIEW=room|tasks|empty|add|archive.
-            let view_name = std::env::var("RIVET_RIVETING_VIEW").unwrap_or_else(|_| "room".into());
-            settings.desk = if view_name == "empty" { Desk::empty() } else { Desk::sample() };
+            settings.theme = if hook("RIVET_RIVETING_THEME").as_deref() == Some("light") { Mode::Light } else { Mode::Dark };
+            settings.desk = if scene == "empty" { Desk::empty() } else { Desk::sample() };
         }
-        let view = match std::env::var("RIVET_RIVETING_VIEW").as_deref() {
-            Ok("tasks") if checking => View::Tasks,
-            _ => View::Room,
+        // Test hook: RIVET_RIVETING_SELECT=ID selects that Rivet (the first one otherwise).
+        let selected = hook("RIVET_RIVETING_SELECT").filter(|id| settings.desk.visible().any(|r| &r.id == id)).or_else(|| settings.desk.visible().next().map(|r| r.id.clone()));
+        let mut app = App {
+            settings,
+            look: LiveLook::new(),
+            icons: IconTheme::new("hicolor"),
+            faces: Faces::default(),
+            app_icon: None,
+            selected,
+            view: if scene == "tasks" { View::Tasks } else { View::Room },
+            add: (scene == "add").then(Draft::new),
+            archive: None,
+            prefs: None,
+            note: None,
+            shot: screenshot.map(rivet_kit::Shot::new),
+            checking,
         };
-        let selected = settings.desk.visible().next().map(|r| r.id.clone());
-        let add = (checking && std::env::var("RIVET_RIVETING_VIEW").as_deref() == Ok("add")).then(Draft::empty);
-        let archive = (checking && std::env::var("RIVET_RIVETING_VIEW").as_deref() == Ok("archive")).then(|| selected.clone()).flatten();
-        let mut app = App { settings, look: LiveLook::new(), selected, view, add, archive, note: None, shot: screenshot.map(rivet_kit::Shot::new), checking };
-        app.look.set_style(app.settings.style);
-        let _ = cc;
+        if scene == "archive" {
+            app.archive = app.selected.clone().map(|id| (id, windows::WinState::new(82, Vec2::new(400.0, 160.0))));
+        }
+        if scene == "prefs" {
+            // Test hook: RIVET_RIVETING_PREFS=rivet|look|about opens that page.
+            app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default()));
+        }
         app
     }
 
@@ -74,328 +106,467 @@ impl App {
         Choice { mode: self.settings.theme, accent: self.settings.accent, follow_desktop_colors: self.settings.follow_desktop_colors, text_size: self.settings.text_size }
     }
 
-    fn save(&mut self) {
+    pub(crate) fn save(&mut self) {
         if let Err(e) = self.settings.save() {
             self.note = Some(e);
         }
     }
 
-    fn selected_rivet(&self) -> Option<&Rivet> {
+    pub(crate) fn selected_rivet(&self) -> Option<&Rivet> {
         self.selected.as_ref().and_then(|id| self.settings.desk.visible().find(|r| &r.id == id))
     }
-}
 
-impl Draft {
-    fn empty() -> Draft {
-        Draft { name: String::new(), title: String::new(), soul: String::new(), model: String::new(), error: String::new() }
+    pub(crate) fn icon(&mut self, ctx: &egui::Context, name: &str) -> Option<TextureHandle> {
+        self.icons.symbolic(ctx, name, 32)
+    }
+
+    pub(crate) fn app_icon(&mut self, ctx: &egui::Context) -> Option<TextureHandle> {
+        if self.app_icon.is_none() {
+            let px = (96.0 * ctx.pixels_per_point()) as u32;
+            self.app_icon = rivet_look::icons::render_svg(ICON_SVG.as_bytes(), px).map(|img| ctx.load_texture("riveting-icon", img, egui::TextureOptions::LINEAR));
+        }
+        self.app_icon.clone()
+    }
+
+    fn ask_archive(&mut self, id: String) {
+        self.archive = Some((id, windows::WinState::new(82, Vec2::new(400.0, 160.0))));
+    }
+
+    fn keys(&mut self, ctx: &egui::Context) {
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma)) {
+            self.open_prefs(Page::Rivet);
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::N)) {
+            self.add = Some(Draft::new());
+        }
     }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.look.frame(&ctx, &self.choice(), !self.checking);
+        let c = self.choice();
+        self.look.set_fonts(&ctx, "", "", "");
+        self.look.set_style(self.settings.style);
+        self.look.frame(&ctx, &c, !self.checking);
+        self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
-        let sidebar = Frame::new().fill(v.panel_fill).inner_margin(Margin { left: 10, right: 10, top: 14, bottom: 12 });
-        egui::Panel::left("roster").resizable(false).exact_size(248.0).show_separator_line(false).frame(sidebar).show(ui, |ui| self.roster(ui));
-        let main = Frame::new().fill(v.window_fill()).inner_margin(Margin::same(0));
-        egui::CentralPanel::default().frame(main).show(ui, |ui| self.main_column(ui));
-        self.dialogs(&ctx);
-        if let Some(shot) = &mut self.shot {
+        let side_fill = mix(v.window_fill, v.panel_fill, 0.6);
+        egui::Panel::top("riveting-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
+        egui::Panel::bottom("riveting-status").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 5, bottom: 6 })).show(ui, |ui| self.status_bar(ui));
+        egui::Panel::left("riveting-roster").show_separator_line(false).resizable(false).exact_size(250.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 12, bottom: 10 })).show(ui, |ui| self.roster(ui, side_fill));
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 16, bottom: 12 })).show(ui, |ui| match self.view {
+            View::Room => self.room(ui),
+            View::Tasks => self.board(ui),
+        });
+        self.add_window(&ctx);
+        self.archive_window(&ctx);
+        self.prefs_window(&ctx);
+        if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
     }
 }
 
+fn corner(modern: u8) -> u8 {
+    if theme::retro() { r_button() } else { modern }
+}
+
 impl App {
-    fn roster(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Riveting").size(15.0).strong());
-        ui.add_space(12.0);
-        let visible: Vec<String> = self.settings.desk.visible().map(|r| r.id.clone()).collect();
-        if visible.is_empty() {
-            ui.label(RichText::new("No Rivets yet.").color(ui.visuals().weak_text_color()));
+    fn tool(&mut self, ui: &mut egui::Ui, icon: &str, fallback: &str, tip: &str, enabled: bool, selected: bool) -> bool {
+        let tex = self.icon(ui.ctx(), icon);
+        toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, selected, true, toolbar::BUTTON).clicked()
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui) {
+        let v = ui.visuals().clone();
+        let picked = self.selected_rivet().cloned();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            toolbar::menu_button(ui, "Menu", |ui| {
+                if ui.add(egui::Button::new("Add a Rivet…").shortcut_text("Ctrl+N")).clicked() {
+                    self.add = Some(Draft::new());
+                    ui.close();
+                }
+                ui.separator();
+                if ui.add(egui::Button::new("Preferences…").shortcut_text("Ctrl+,")).clicked() {
+                    self.open_prefs(Page::Rivet);
+                    ui.close();
+                }
+                if ui.button("About Riveting").clicked() {
+                    self.open_prefs(Page::About);
+                    ui.close();
+                }
+            });
+            if self.tool(ui, "list-add-symbolic", "+", "Add a Rivet (Ctrl+N)", true, false) {
+                self.add = Some(Draft::new());
+            }
+            ui.add_space(toolbar::GROUP_GAP + 6.0);
+            let room = &self.settings.desk.room.name;
+            let title = if room.is_empty() { "Room".to_string() } else { room.clone() };
+            ui.label(RichText::new(title).font(ui_font(18.0)).color(v.strong_text_color()));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
+                // The two views, as one row of choices, the way Rivet Calendar shows its views.
+                for (view, label) in [(View::Tasks, "Tasks"), (View::Room, "Room")] {
+                    if ui.selectable_label(self.view == view, label).role(Role::Tab, label).selected(self.view == view).clicked() {
+                        self.view = view;
+                    }
+                }
+                ui.add_space(toolbar::GROUP_GAP + 6.0);
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let Some(r) = picked else { return };
+                if self.tool(ui, "preferences-system-symbolic", "⚙", &format!("Preferences for {} (Ctrl+,)", r.name), true, false) {
+                    self.open_prefs(Page::Rivet);
+                }
+                if self.tool(ui, "mail-archive-symbolic", "⬇", &format!("Archive {}…", r.name), true, false) {
+                    self.ask_archive(r.id.clone());
+                }
+                let tip = if r.lead { format!("{} leads the room", r.name) } else { format!("Make {} the Lead", r.name) };
+                if self.tool(ui, "starred-symbolic", "★", &tip, true, r.lead) && !r.lead && self.settings.desk.make_lead(&r.id) {
+                    self.save();
+                }
+            });
+        });
+    }
+
+    fn status_bar(&mut self, ui: &mut egui::Ui) {
+        let v = ui.visuals().clone();
+        ui.horizontal(|ui| {
+            let n = self.settings.desk.visible().count();
+            let mut text = match n {
+                0 => "No Rivets".to_string(),
+                1 => "1 Rivet".to_string(),
+                n => format!("{n} Rivets"),
+            };
+            if let Some(l) = self.settings.desk.lead() {
+                text.push_str(&format!(", {} leads", l.name));
+            }
+            if self.view == View::Tasks {
+                let open = self.settings.desk.tasks.iter().filter(|t| t.state != TaskState::Done).count();
+                text.push_str(&format!(". {open} of {} tasks open", self.settings.desk.tasks.len()));
+            }
+            ui.label(RichText::new(text).size(12.0).color(v.weak_text_color()));
+            if let Some(note) = self.note.clone() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(egui::Label::new(RichText::new(&note).size(12.0).color(theme::status(ui.ctx()).danger)).sense(Sense::click())).on_hover_text("Click to dismiss").role(Role::Button, format!("{note}. Dismiss")).clicked() {
+                        self.note = None;
+                    }
+                });
+            }
+        });
+    }
+
+    fn roster(&mut self, ui: &mut egui::Ui, side_fill: Color32) {
+        let v = ui.visuals().clone();
+        if theme::retro() {
+            ink::tag_heading(ui, "Rivets", 12.0, rivet_look::style::drawn(ui.ctx()).bold(0), 0);
+        } else {
+            ui.label(RichText::new("Rivets").size(12.0).color(v.weak_text_color()).strong());
+        }
+        ui.add_space(6.0);
+        let ids: Vec<String> = self.settings.desk.visible().map(|r| r.id.clone()).collect();
+        if ids.is_empty() {
+            ui.add(egui::Label::new(RichText::new("No Rivets yet. Add one to fill the room.").size(12.5).color(v.weak_text_color())).wrap());
             ui.add_space(8.0);
             if ui.button("Add a Rivet").clicked() {
-                self.add = Some(Draft::empty());
+                self.add = Some(Draft::new());
             }
             return;
         }
-        let add_h = 36.0;
-        ScrollArea::vertical().max_height((ui.available_height() - add_h).max(40.0)).id_salt("roster-scroll").show(ui, |ui| {
-            for id in visible {
-                self.row(ui, &id);
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            for id in ids {
+                self.row(ui, &id, side_fill);
             }
         });
-        ui.add_space((ui.available_height() - add_h).max(8.0));
-        if ui.button("Add a Rivet").clicked() {
-            self.add = Some(Draft::empty());
-        }
     }
 
-    fn row(&mut self, ui: &mut egui::Ui, id: &str) {
+    fn row(&mut self, ui: &mut egui::Ui, id: &str, side_fill: Color32) {
         let Some(rivet) = self.settings.desk.rivets.iter().find(|r| r.id == id).cloned() else { return };
-        let on = self.selected.as_deref() == Some(id);
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 48.0), egui::Sense::click());
+        let v = ui.visuals().clone();
+        let selected = self.selected.as_deref() == Some(id);
+        let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 48.0), Sense::click());
+        let p = ui.painter_at(r.expand(4.0));
+        let fg = if selected {
+            theme::paint_selected(&p, r, corner(r_md()), &v, side_fill, false)
+        } else {
+            if resp.hovered() {
+                p.rect_filled(r, corner(r_md()), v.widgets.hovered.weak_bg_fill);
+            }
+            v.text_color()
+        };
+        self.faces.small(ui, Rect::from_min_size(r.min + Vec2::new(7.0, 7.0), Vec2::splat(34.0)), rivet.face.color);
+        let x = r.left() + 52.0;
+        let mut name_right = r.right() - 8.0;
+        if rivet.lead {
+            let star = self.icon(ui.ctx(), "starred-symbolic");
+            let gold = theme::status(ui.ctx()).warning;
+            let lead_r = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.top() + 15.0), Vec2::splat(14.0));
+            match star {
+                Some(t) => paint_tex(&p, &t, lead_r, gold),
+                None => {
+                    p.text(lead_r.center(), Align2::CENTER_CENTER, "★", ui_font(12.0), gold);
+                }
+            }
+            name_right = lead_r.left() - 4.0;
+        }
+        let name = p.layout(rivet.name.clone(), ui_font(14.0), fg, f32::INFINITY);
+        let name_w = name.size().x.min(name_right - x);
+        p.with_clip_rect(Rect::from_min_max(Pos2::new(x, r.top()), Pos2::new(x + name_w, r.bottom()))).galley(Pos2::new(x, r.top() + 6.0), name, fg);
+        let sub = if rivet.lead { format!("{}, lead", rivet.title) } else { rivet.title.clone() };
+        p.text(Pos2::new(x, r.top() + 27.0), Align2::LEFT_TOP, sub, ui_font(12.0), if selected { fg.gamma_multiply(0.75) } else { v.weak_text_color() });
+        let label = if rivet.lead { format!("{}, {}, the lead", rivet.name, rivet.title) } else { format!("{}, {}", rivet.name, rivet.title) };
+        let resp = resp.role(egui::accesskit::Role::ListItem, label).selected(selected);
         if resp.clicked() {
             self.selected = Some(id.to_string());
         }
-        if on || resp.hovered() {
-            let (fill, stroke) = theme::selected_tile(ui.visuals(), ui.visuals().panel_fill);
-            let fill = if on { fill } else { fill.gamma_multiply(0.45) };
-            ui.painter().rect(rect, theme::r_sm(), fill, if on { stroke } else { Stroke::NONE }, egui::StrokeKind::Inside);
-        }
-        let face = egui::Rect::from_min_size(rect.min + Vec2::new(8.0, 8.0), Vec2::splat(32.0));
-        paint_face(ui, face, &rivet);
-        let text = rect.shrink2(Vec2::new(48.0, 6.0)).translate(Vec2::new(8.0, 0.0));
-        ui.painter().text(text.left_top(), Align2::LEFT_TOP, &rivet.name, rivet_look::fonts::ui_font(13.5), ui.visuals().strong_text_color());
-        let title_y = text.left_top() + Vec2::new(0.0, 18.0);
-        ui.painter().text(title_y, Align2::LEFT_TOP, &rivet.title, rivet_look::fonts::ui_font(11.5), ui.visuals().weak_text_color());
-        if rivet.lead {
-            let lead = "Lead";
-            let galley = ui.painter().layout_no_wrap(lead.to_string(), rivet_look::fonts::ui_font(11.0), theme::status(ui.ctx()).warning);
-            let at = egui::Pos2::new(rect.right() - galley.size().x - 10.0, rect.top() + 8.0);
-            ui.painter().galley(at, galley, Color32::TRANSPARENT);
-        }
-        ui.add_space(2.0);
-    }
-
-    fn main_column(&mut self, ui: &mut egui::Ui) {
-        let room = self.settings.desk.room.name.clone();
-        let title = match self.view {
-            View::Room => {
-                if room.is_empty() {
-                    "Room".into()
-                } else {
-                    room.clone()
-                }
+        resp.context_menu(|ui| {
+            if ui.button("Preferences…").clicked() {
+                self.selected = Some(id.to_string());
+                self.open_prefs(Page::Rivet);
+                ui.close();
             }
-            View::Tasks => {
-                if room.is_empty() {
-                    "Tasks".into()
-                } else {
-                    format!("Tasks · {room}")
-                }
+            if ui.add_enabled(!rivet.lead, egui::Button::new("Make Lead")).clicked() {
+                self.settings.desk.make_lead(id);
+                self.save();
+                ui.close();
             }
-        };
-        let selected = self.selected_rivet().cloned();
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            ui.add_space(16.0);
-            ui.label(RichText::new(title).size(16.0).strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(12.0);
-                let toggle = if self.view == View::Room { "Tasks" } else { "Room" };
-                if ui.button(toggle).clicked() {
-                    self.view = if self.view == View::Room { View::Tasks } else { View::Room };
-                }
-                if let Some(r) = &selected {
-                    if ui.button("Archive").clicked() {
-                        self.archive = Some(r.id.clone());
-                    }
-                    if !r.lead && ui.button("Make Lead").clicked() && self.settings.desk.make_lead(&r.id) {
-                        self.save();
-                    }
-                }
-            });
+            ui.separator();
+            if ui.button("Archive…").clicked() {
+                self.ask_archive(id.to_string());
+                ui.close();
+            }
         });
-        ui.add_space(4.0);
-        ui.separator();
-        if let Some(note) = &self.note {
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.add_space(16.0);
-                ui.label(RichText::new(note).color(theme::status(ui.ctx()).danger));
-            });
-        }
-        if self.settings.desk.visible().next().is_none() && self.settings.desk.room.lines.is_empty() {
-            empty(ui, "No Rivets yet. Add one.");
-            return;
-        }
-        match self.view {
-            View::Room => self.room(ui),
-            View::Tasks => self.board(ui),
-        }
     }
 
-    fn room(&self, ui: &mut egui::Ui) {
-        if self.settings.desk.room.lines.is_empty() {
-            empty(ui, "Nothing here yet. Name a Rivet with @, or write @everyone and the lead will split it.");
+    fn empty(ui: &mut egui::Ui, text: &str) {
+        ui.add_space(40.0);
+        ui.vertical_centered(|ui| {
+            ui.add(egui::Label::new(RichText::new(text).size(14.0).color(ui.visuals().weak_text_color())).wrap());
+        });
+    }
+
+    fn room(&mut self, ui: &mut egui::Ui) {
+        if self.settings.desk.visible().next().is_none() && self.settings.desk.room.lines.is_empty() {
+            Self::empty(ui, "No Rivets yet. Add one, and the room fills as they talk.");
             return;
         }
-        ScrollArea::vertical().id_salt("room-scroll").show(ui, |ui| {
-            ui.add_space(6.0);
-            for line in &self.settings.desk.room.lines {
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(16.0);
+        if self.settings.desk.room.lines.is_empty() {
+            Self::empty(ui, "Nothing here yet. Name a Rivet with @, or write @everyone and the lead will split it.");
+            return;
+        }
+        let lines = self.settings.desk.room.lines.clone();
+        let person = self.icon(ui.ctx(), "avatar-default-symbolic");
+        egui::ScrollArea::vertical().id_salt("room").auto_shrink([false, false]).show(ui, |ui| {
+            ui.set_max_width(760.0);
+            for (i, line) in lines.iter().enumerate() {
+                let rivet = self.settings.desk.by_name(&line.speaker).cloned();
+                let follows = i > 0 && lines[i - 1].speaker == line.speaker;
+                ui.add_space(if follows { 2.0 } else { 14.0 });
+                ui.horizontal_top(|ui| {
+                    let (face, _) = ui.allocate_exact_size(Vec2::new(40.0, if follows { 4.0 } else { 40.0 }), Sense::hover());
+                    if !follows {
+                        let fr = Rect::from_min_size(face.min, Vec2::splat(36.0));
+                        match &rivet {
+                            Some(r) => self.faces.small(ui, fr, r.face.color),
+                            None => person_face(ui, fr, person.as_ref()),
+                        }
+                    }
+                    ui.add_space(8.0);
                     ui.vertical(|ui| {
-                        ui.set_width(ui.available_width() - 16.0);
-                        ui.label(RichText::new(&line.speaker).strong());
-                        ui.label(RichText::new(&line.text).color(ui.visuals().text_color()));
-                        ui.add_space(8.0);
+                        ui.spacing_mut().item_spacing.y = 3.0;
+                        if !follows {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(&line.speaker).font(ui_font(14.0)).color(ui.visuals().strong_text_color()));
+                                let what = match &rivet {
+                                    Some(r) if r.lead => format!("{}, lead", r.title),
+                                    Some(r) if r.archived => format!("{}, archived", r.title),
+                                    Some(r) => r.title.clone(),
+                                    None if line.speaker == PERSON => "You".into(),
+                                    None => String::new(),
+                                };
+                                ui.label(RichText::new(what).size(12.0).color(ui.visuals().weak_text_color()));
+                            });
+                        }
+                        ui.add(egui::Label::new(RichText::new(&line.text).font(ui_font(14.0))).wrap());
                     });
                 });
-                let y = ui.cursor().top();
-                let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
-                ui.painter().hline(ui.min_rect().left() + 16.0..=ui.max_rect().right() - 16.0, y, stroke);
             }
-        });
-    }
-
-    fn board(&self, ui: &mut egui::Ui) {
-        if self.settings.desk.tasks.is_empty() {
-            empty(ui, "No tasks yet.");
-            return;
-        }
-        ScrollArea::vertical().id_salt("board-scroll").show(ui, |ui| {
             ui.add_space(12.0);
-            for task in &self.settings.desk.tasks {
-                ui.horizontal(|ui| {
-                    ui.add_space(16.0);
-                    task_card(ui, task);
-                    ui.add_space(16.0);
-                });
-                ui.add_space(8.0);
-            }
         });
     }
 
-    fn dialogs(&mut self, ctx: &egui::Context) {
-        self.add_dialog(ctx);
-        self.archive_dialog(ctx);
-    }
-
-    fn add_dialog(&mut self, ctx: &egui::Context) {
-        if self.add.is_none() {
+    fn board(&mut self, ui: &mut egui::Ui) {
+        let tasks = self.settings.desk.tasks.clone();
+        if tasks.is_empty() && self.settings.desk.visible().next().is_none() {
+            Self::empty(ui, "No tasks yet. Add a Rivet, and the work it takes on shows here.");
             return;
         }
-        let mut open = true;
+        let gap = 16.0;
+        let cols = TaskState::ALL.len() as f32;
+        let w = ((ui.available_width() - gap * (cols - 1.0)) / cols).max(150.0);
+        let retro = theme::retro();
+        egui::ScrollArea::both().id_salt("board").auto_shrink([false, false]).show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for (i, state) in TaskState::ALL.into_iter().enumerate() {
+                    let here: Vec<&Task> = tasks.iter().filter(|t| t.state == state).collect();
+                    ui.vertical(|ui| {
+                        ui.set_width(w);
+                        ui.spacing_mut().item_spacing.y = 10.0;
+                        ui.horizontal(|ui| {
+                            if retro {
+                                let fill = if state == TaskState::NeedsYou { theme::status(ui.ctx()).warning } else { rivet_look::style::drawn(ui.ctx()).bold(i) };
+                                ink::tag_heading(ui, state.label(), 12.0, fill, i);
+                            } else {
+                                ui.label(RichText::new(state.label()).font(ui_font(14.0)).color(ui.visuals().strong_text_color()));
+                            }
+                            ui.label(RichText::new(here.len().to_string()).size(12.0).color(ui.visuals().weak_text_color()));
+                        });
+                        if here.is_empty() {
+                            ui.label(RichText::new("No tasks here.").size(12.5).color(ui.visuals().weak_text_color()));
+                        }
+                        for t in here {
+                            self.card(ui, t, w);
+                        }
+                    });
+                }
+            });
+        });
+    }
+
+    /// One task: its title, and the Rivet doing it with that Rivet's face. A sticker in Retro.
+    fn card(&mut self, ui: &mut egui::Ui, t: &Task, w: f32) {
+        let v = ui.visuals().clone();
+        let retro = theme::retro();
+        let pad = 12.0;
+        let title = ui.painter().layout(t.title.clone(), ui_font(14.0), v.strong_text_color(), w - 2.0 * pad);
+        let h = pad + title.size().y + 10.0 + 22.0 + pad;
+        let (r, resp) = ui.allocate_exact_size(Vec2::new(w - if retro { 4.0 } else { 0.0 }, h), Sense::hover());
+        let p = ui.painter();
+        let fill = mix(v.window_fill, v.extreme_bg_color, 0.25);
+        if retro {
+            ink::sticker(p, r, &ink::Sticker { fill, ink: theme::retro_line(&v), shadow: theme::retro_ink(&v), radius: r_button() as f32, tilt: 0.0, lift: 3.0, line: 1.5 });
+        } else {
+            p.rect(r, r_md(), fill, v.widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
+        }
+        if t.state == TaskState::NeedsYou {
+            let warn = theme::status(ui.ctx()).warning;
+            p.line_segment([Pos2::new(r.left() + 1.5, r.top() + 8.0), Pos2::new(r.left() + 1.5, r.bottom() - 8.0)], Stroke::new(3.0, warn));
+        }
+        p.galley(r.min + Vec2::splat(pad), title, v.strong_text_color());
+        let row_y = r.bottom() - pad - 22.0;
+        match self.settings.desk.by_name(&t.rivet).map(|x| x.face.color) {
+            Some(c) => self.faces.small(ui, Rect::from_min_size(Pos2::new(r.left() + pad, row_y), Vec2::splat(22.0)), c),
+            None => person_face(ui, Rect::from_min_size(Pos2::new(r.left() + pad, row_y), Vec2::splat(22.0)), None),
+        }
+        ui.painter().text(Pos2::new(r.left() + pad + 30.0, row_y + 11.0), Align2::LEFT_CENTER, &t.rivet, ui_font(12.5), v.text_color());
+        resp.role(egui::accesskit::Role::ListItem, format!("{}, {}, {}", t.title, t.rivet, t.state.label()));
+    }
+
+    fn add_window(&mut self, ctx: &egui::Context) {
+        let Some(mut d) = self.add.take() else { return };
+        let chrome = windows::Chrome { title: "Add a Rivet".into(), icon: self.icon(ctx, "list-add-symbolic"), close: self.icon(ctx, "window-close-symbolic"), flush: false };
+        let accent = ctx.global_style().visuals.selection.bg_fill;
         let mut submit = false;
-        egui::Window::new("Add a Rivet").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
-            ui.set_min_width(320.0);
-            let draft = self.add.as_mut().unwrap();
-            field(ui, "Name", &mut draft.name);
-            field(ui, "Title", &mut draft.title);
-            field(ui, "Soul", &mut draft.soul);
-            ui.label(RichText::new("A short note about who he is.").size(11.0).color(ui.visuals().weak_text_color()));
-            field(ui, "Model", &mut draft.model);
-            if !draft.error.is_empty() {
-                ui.add_space(4.0);
-                ui.label(RichText::new(&draft.error).color(theme::status(ui.ctx()).danger));
+        let mut cancel = false;
+        let mut win = std::mem::replace(&mut d.win, windows::WinState::new(0, Vec2::ZERO));
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(420.0, 230.0), |ui| {
+            let weak = ui.visuals().weak_text_color();
+            ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
+            egui::Grid::new("add-rivet").num_columns(2).spacing([14.0, 10.0]).show(ui, |ui| {
+                for (label, text, hint) in [("Name", &mut d.name, "What you call this Rivet"), ("Title", &mut d.title, "What this Rivet does")] {
+                    ui.label(label);
+                    ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(300.0)).accessible_name(label);
+                    ui.end_row();
+                }
+                ui.label("Soul");
+                ui.add(egui::TextEdit::multiline(&mut d.soul).hint_text("How this Rivet thinks and talks").desired_rows(3).desired_width(300.0)).accessible_name("Soul");
+                ui.end_row();
+                ui.label("Model");
+                ui.add(egui::TextEdit::singleline(&mut d.model).hint_text("The engine's default").desired_width(300.0)).accessible_name("Model");
+                ui.end_row();
+            });
+            ui.add(egui::Label::new(RichText::new("The face is a pose from the mascot set, picked for this Rivet.").small().color(weak)).wrap());
+            if !d.error.is_empty() {
+                ui.label(RichText::new(&d.error).color(theme::status(ui.ctx()).danger));
             }
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                if ui.button("Add a Rivet").clicked() {
+            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let add = egui::Button::new(RichText::new("Add Rivet").color(theme::StatusColors::on(accent))).fill(accent);
+                if ui.add(add).clicked() {
                     submit = true;
                 }
                 if ui.button("Cancel").clicked() {
-                    open = false;
+                    cancel = true;
                 }
             });
         });
+        d.win = win;
         if submit {
-            let draft = self.add.as_ref().unwrap().clone();
-            match self.settings.desk.add(NewRivet { name: draft.name, title: draft.title, soul: draft.soul, model: draft.model }) {
+            match self.settings.desk.add(NewRivet { name: d.name.clone(), title: d.title.clone(), soul: d.soul.clone(), model: d.model.clone() }) {
                 Ok(id) => {
                     self.selected = Some(id);
-                    self.add = None;
-                    self.note = None;
                     self.save();
+                    return;
                 }
-                Err(e) => {
-                    if let Some(d) = &mut self.add {
-                        d.error = e;
-                    }
-                }
+                Err(e) => d.error = e,
             }
-        } else if !open {
-            self.add = None;
+        }
+        if shown.open && !cancel {
+            self.add = Some(d);
         }
     }
 
-    fn archive_dialog(&mut self, ctx: &egui::Context) {
-        let Some(id) = self.archive.clone() else { return };
-        let name = self.settings.desk.rivets.iter().find(|r| r.id == id).map(|r| r.name.clone()).unwrap_or_else(|| "This Rivet".into());
-        let mut open = true;
+    fn archive_window(&mut self, ctx: &egui::Context) {
+        let Some((id, mut win)) = self.archive.take() else { return };
+        let Some(name) = self.settings.desk.rivets.iter().find(|r| r.id == id && !r.archived).map(|r| r.name.clone()) else { return };
+        let chrome = windows::Chrome { title: format!("Archive {name}?"), icon: None, close: self.icon(ctx, "window-close-symbolic"), flush: false };
         let mut go = false;
-        egui::Window::new(format!("Archive {name}")).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
-            ui.set_min_width(300.0);
-            ui.label(format!("{name} leaves the sidebar. The room keeps the lines."));
+        let mut keep = false;
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(360.0, 140.0), |ui| {
+            ui.add(egui::Label::new(format!("{name} leaves the sidebar. The room keeps the lines.")).wrap());
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if rivet_look::widgets::danger_button(ui, "Archive").clicked() {
                     go = true;
                 }
                 if ui.button("Keep").clicked() {
-                    open = false;
+                    keep = true;
                 }
             });
         });
         if go {
             if self.settings.desk.archive(&id) {
-                if self.selected.as_deref() == Some(&id) {
+                if self.selected.as_deref() == Some(id.as_str()) {
                     self.selected = self.settings.desk.visible().next().map(|r| r.id.clone());
                 }
-                self.note = None;
                 self.save();
             }
-            self.archive = None;
-        } else if !open {
-            self.archive = None;
+            return;
+        }
+        if shown.open && !keep {
+            self.archive = Some((id, win));
         }
     }
 }
 
-fn field(ui: &mut egui::Ui, label: &str, text: &mut String) {
-    ui.add_space(6.0);
-    ui.label(label);
-    ui.add(TextEdit::singleline(text).desired_width(300.0));
-}
-
-fn empty(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(28.0);
-    ui.horizontal(|ui| {
-        ui.add_space(16.0);
-        ui.label(RichText::new(text).color(ui.visuals().weak_text_color()));
-    });
-}
-
-/// A letter on a color, until a pose from `docs/mascot/scenes-retro/` is wired.
-fn paint_face(ui: &egui::Ui, rect: egui::Rect, rivet: &Rivet) {
-    let retro = theme::retro();
-    let radius = if retro { 4.0 } else { 8.0 };
-    let ink = if retro { theme::retro_ink(ui.visuals()) } else { Color32::TRANSPARENT };
-    rivet_look::ink::sticker(ui.painter(), rect, &rivet_look::ink::Sticker { fill: rivet.face.color32(), ink, shadow: ink, radius, tilt: 0.0, lift: if retro { 2.0 } else { 0.0 }, line: if retro { 1.5 } else { 0.0 } });
-    let letter = rivet.face.letter.to_string();
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, letter, rivet_look::fonts::ui_font(15.0), rivet_look::ink::on(rivet.face.color32()));
-}
-
-fn task_card(ui: &mut egui::Ui, task: &Task) {
-    let v = ui.visuals().clone();
-    let retro = theme::retro();
-    let stroke = Stroke::new(if retro { 1.5 } else { 1.0 }, if retro { theme::retro_line(&v) } else { v.widgets.noninteractive.bg_stroke.color });
-    let fill = rivet_look::palette::mix(v.extreme_bg_color, v.panel_fill, 0.55);
-    let frame = Frame::new().fill(fill).stroke(stroke).corner_radius(theme::r_sm()).inner_margin(Margin::same(12));
-    frame.show(ui, |ui| {
-        ui.set_min_width((ui.available_width() - 8.0).max(120.0));
-        ui.vertical(|ui| {
-            ui.label(RichText::new(&task.title).strong());
-            let state = task.state.label();
-            let color = match task.state {
-                TaskState::Done => theme::status(ui.ctx()).success,
-                TaskState::Live => theme::status(ui.ctx()).info,
-                TaskState::NeedsYou => theme::status(ui.ctx()).warning,
-            };
-            ui.label(RichText::new(format!("{} · {state}", task.rivet)).color(color).size(12.0));
-        });
-    });
-}
-
-#[cfg(test)]
-mod face_tests {
-    #[test]
-    fn the_face_comment_points_at_the_mascot_set() {
-        let src = include_str!("gui.rs");
-        assert!(src.contains("docs/mascot/scenes-retro/"));
+/// The person's own place in the room: no mascot face, the plain person symbol.
+fn person_face(ui: &egui::Ui, r: Rect, icon: Option<&TextureHandle>) {
+    let v = ui.visuals();
+    let p = ui.painter();
+    let fill = v.selection.bg_fill;
+    if theme::retro() {
+        ink::sticker(p, r, &ink::Sticker { fill, ink: theme::retro_line(v), shadow: theme::retro_ink(v), radius: r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
+    } else {
+        p.rect_filled(r, theme::r_sm(), fill);
+    }
+    let on = theme::StatusColors::on(fill);
+    match icon {
+        Some(t) => paint_tex(p, t, r.shrink(r.width() * 0.25), on),
+        None => {
+            p.text(r.center(), Align2::CENTER_CENTER, PERSON.chars().next().unwrap_or('R').to_string(), ui_font(r.height() * 0.45), on);
+        }
     }
 }

@@ -5,7 +5,9 @@
 //! in this workspace yet, and this program does not add it.
 
 mod engine;
+mod face;
 mod gui;
+mod prefs;
 mod settings;
 
 use std::path::PathBuf;
@@ -48,9 +50,10 @@ fn main() -> ExitCode {
     let mut screenshot = None;
     if let Some(i) = args.iter().position(|a| a == "--screenshot") {
         args.remove(i);
-        if i < args.len() {
-            screenshot = Some(PathBuf::from(args.remove(i)));
+        if i >= args.len() || args[i].is_empty() {
+            return fail("--screenshot needs a file");
         }
+        screenshot = Some(PathBuf::from(args.remove(i)));
     }
     match args.first().map(String::as_str) {
         Some("-h" | "--help" | "help") => {
@@ -72,12 +75,6 @@ fn main() -> ExitCode {
         }
         Some(other) => return fail(format!("unknown option {other:?} (see --help)")),
         None => {}
-    }
-    if screenshot.is_some() && screenshot.as_ref().is_some_and(|p| p.as_os_str().is_empty()) {
-        return fail("--screenshot needs a file");
-    }
-    if args.iter().any(|a| a == "--screenshot") || (std::env::args().any(|a| a == "--screenshot") && screenshot.is_none()) {
-        return fail("--screenshot needs a file");
     }
     if screenshot.is_some() {
         let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
