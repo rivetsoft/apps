@@ -64,6 +64,15 @@ enum Drag {
     Group(usize),
 }
 
+/// A link or group chosen for removal in a menu on the page. It's removed once the page is
+/// drawn: the page goes through the groups and links by place, and taking one out partway would
+/// leave the rest of it pointing past the end.
+#[derive(Clone, Copy)]
+enum Removal {
+    Link(usize, usize),
+    Group(usize),
+}
+
 pub struct BookmarksApp {
     look: LiveLook,
     choice: Choice,
@@ -94,6 +103,7 @@ pub struct BookmarksApp {
     drag: Option<Drag>,
     /// Where a drop would land now: a link's place (group, before link) or a group's.
     drop_at: Option<Drag>,
+    removal: Option<Removal>,
     /// An import reading on its thread.
     importing: Option<Receiver<Result<Imported, String>>>,
     /// HomeLink, when one is on this computer (looked for once).
@@ -140,6 +150,7 @@ impl BookmarksApp {
             undo: None,
             drag: None,
             drop_at: None,
+            removal: None,
             importing: None,
             homelink: if live { import::find() } else { None },
             offer_stop: None,
@@ -616,7 +627,7 @@ impl BookmarksApp {
             ui.separator();
             if ui.button("Remove Group…").clicked() {
                 if self.book.groups[gi].links.is_empty() {
-                    self.remove_group(gi);
+                    self.removal = Some(Removal::Group(gi));
                 } else {
                     self.confirm_group = Some(gi);
                 }
@@ -700,7 +711,7 @@ impl BookmarksApp {
                         }
                         ui.separator();
                         if ui.button("Remove").clicked() {
-                            self.remove_link((gi, *li));
+                            self.removal = Some(Removal::Link(gi, *li));
                             ui.close();
                         }
                     });
@@ -717,6 +728,11 @@ impl BookmarksApp {
             }
             self.drop_marker(ui, pointer, &link_slots, &group_slots);
         });
+        match self.removal.take() {
+            Some(Removal::Link(g, l)) => self.remove_link((g, l)),
+            Some(Removal::Group(g)) => self.remove_group(g),
+            None => {}
+        }
         if let Some(url) = open {
             self.open(&url);
         }
@@ -1102,5 +1118,109 @@ impl eframe::App for BookmarksApp {
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::accesskit::{Role as AkRole, TreeUpdate};
+
+    /// The sample bookmarks in a window drawn in memory, worked with the pointer.
+    struct Rig {
+        ctx: egui::Context,
+        app: BookmarksApp,
+        frame: eframe::Frame,
+        tree: Option<TreeUpdate>,
+    }
+
+    impl Rig {
+        fn new() -> Rig {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let app = BookmarksApp::new(&cc, Some(std::env::temp_dir().join("rivet-bookmarks-test.png")));
+            let mut rig = Rig { ctx, app, frame: eframe::Frame::_new_kittest(), tree: None };
+            rig.run(Vec::new());
+            rig.run(Vec::new());
+            rig
+        }
+
+        fn run(&mut self, events: Vec<egui::Event>) {
+            let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1100.0, 700.0))), events, ..Default::default() };
+            let (app, frame) = (&mut self.app, &mut self.frame);
+            let mut out = self.ctx.run_ui(raw, |ui| eframe::App::ui(app, ui, frame));
+            out.textures_delta.clear();
+            self.tree = out.platform_output.accesskit_update;
+        }
+
+        /// The middle of the control with this role and name.
+        fn find(&self, role: AkRole, name: &str) -> Pos2 {
+            let tree = self.tree.as_ref().expect("AccessKit is on");
+            let b = tree.nodes.iter().find(|(_, n)| n.role() == role && n.label() == Some(name)).and_then(|(_, n)| n.bounds()).unwrap_or_else(|| panic!("no {role:?} {name:?}"));
+            Pos2::new(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32)
+        }
+
+        fn click(&mut self, at: Pos2, button: egui::PointerButton) {
+            self.run(vec![egui::Event::PointerMoved(at)]);
+            self.run(vec![egui::Event::PointerButton { pos: at, button, pressed: true, modifiers: Default::default() }]);
+            self.run(vec![egui::Event::PointerButton { pos: at, button, pressed: false, modifiers: Default::default() }]);
+            self.run(Vec::new());
+            self.run(Vec::new());
+        }
+
+        fn remove_from_menu(&mut self, link: &str) {
+            let card = self.find(AkRole::Button, link);
+            self.click(card, egui::PointerButton::Secondary);
+            let remove = self.find(AkRole::Button, "Remove");
+            self.click(remove, egui::PointerButton::Primary);
+        }
+
+        fn names(&self, group: usize) -> Vec<String> {
+            self.app.book.groups[group].links.iter().map(Link::title).collect()
+        }
+    }
+
+    #[test]
+    fn removing_a_link_from_its_menu() {
+        for link in ["Tickets", "Staging", "Analytics"] {
+            let mut rig = Rig::new();
+            rig.remove_from_menu(link);
+            let names = rig.names(1);
+            assert_eq!(names.len(), 4, "{link} is removed");
+            assert!(!names.iter().any(|n| n == link));
+        }
+    }
+
+    #[test]
+    fn removing_a_link_from_its_menu_while_searching() {
+        let mut rig = Rig::new();
+        rig.app.filter = "example.com".into();
+        rig.run(Vec::new());
+        rig.remove_from_menu("Tickets");
+        assert_eq!(rig.names(1), ["Docs", "Staging", "Local site", "Analytics"]);
+    }
+
+    #[test]
+    fn removing_an_empty_group_from_its_menu() {
+        let mut rig = Rig::new();
+        rig.app.book.groups.insert(0, Group { name: "Later".into(), icon: String::new(), links: Vec::new() });
+        rig.run(Vec::new());
+        rig.run(Vec::new());
+        let heading = rig.find(AkRole::Heading, "Later");
+        rig.click(heading, egui::PointerButton::Secondary);
+        let remove = rig.find(AkRole::Button, "Remove Group…");
+        rig.click(remove, egui::PointerButton::Primary);
+        assert_eq!(rig.app.book.groups.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Daily", "Work", "Projects", "Watch and listen"]);
+    }
+
+    #[test]
+    fn removing_a_link_with_the_delete_key() {
+        let mut rig = Rig::new();
+        rig.app.sel = Some((1, 4));
+        rig.run(vec![egui::Event::Key { key: Key::Delete, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }]);
+        rig.run(Vec::new());
+        assert_eq!(rig.names(1).len(), 4);
+        assert_eq!(rig.app.sel, None);
     }
 }
