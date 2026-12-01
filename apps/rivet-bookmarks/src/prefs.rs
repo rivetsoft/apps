@@ -9,7 +9,7 @@ use rivet_look::fonts::ui_font;
 
 use crate::browsers::{self, Browser, Kind};
 use crate::gui::BookmarksApp;
-use crate::service::{self, Status};
+use crate::service::{self, State as Run, Status};
 
 /// What Preferences shows about the start page and the browsers, looked at now and then.
 #[derive(Default)]
@@ -21,6 +21,8 @@ pub struct State {
     looked: Option<Instant>,
     /// The port as typed.
     port: String,
+    /// Turning the start page on or off, or restarting it, on its own thread: what to say after.
+    doing: Option<Receiver<Result<String, String>>>,
 }
 
 impl State {
@@ -28,7 +30,7 @@ impl State {
     pub fn sample() -> State {
         let home = std::path::PathBuf::from("/home/you");
         State {
-            status: Some(Status { installed: true, active: true, listening: true, port: crate::store::DEFAULT_PORT }),
+            status: Some(Status { on: true, state: Run::Running, port: crate::store::DEFAULT_PORT }),
             browsers: vec![Browser { name: "Firefox".into(), kind: Kind::Firefox, root: home.join(".mozilla/firefox"), profile: None }, Browser { name: "Chromium".into(), kind: Kind::Chromium, root: home.join(".config/chromium"), profile: None }],
             looked: Some(Instant::now()),
             asked: Some(Instant::now()),
@@ -68,6 +70,17 @@ impl State {
         self.asked = None;
         self.looked = None;
     }
+
+    /// Run a change to the service off the window's thread; its outcome is said when it's done.
+    fn run(&mut self, ctx: &egui::Context, job: impl FnOnce() -> Result<String, String> + Send + 'static) {
+        let (tx, rx) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(job());
+            ctx.request_repaint();
+        });
+        self.doing = Some(rx);
+    }
 }
 
 impl BookmarksApp {
@@ -83,21 +96,44 @@ impl BookmarksApp {
         }
 
         Self::section(ui, "Start page");
-        let status = self.ps.status.clone();
-        let line = match &status {
-            Some(s) => s.describe(),
-            None => "Looking…".into(),
-        };
-        ui.label(egui::RichText::new(line).color(if status.as_ref().is_some_and(|s| s.listening) { ui.visuals().text_color() } else { weak }));
-        let mut on = status.as_ref().is_some_and(|s| s.installed);
-        if ui.checkbox(&mut on, "Run the start page whenever you're logged in").changed() && live {
-            let r = if on { service::install() } else { service::remove() };
+        if let Some(rx) = &self.ps.doing
+            && let Ok(r) = rx.try_recv()
+        {
+            self.ps.doing = None;
             match r {
-                Ok(()) => self.say(if on { format!("The start page is running at {addr}") } else { "The start page stopped.".into() }, false),
+                Ok(t) => self.say(t, false),
                 Err(e) => self.say(e, true),
             }
             self.ps.ask_now();
         }
+        let busy = self.ps.doing.is_some();
+        let status = self.ps.status.clone();
+        let (line, color) = match &status {
+            _ if busy => ("Working…".to_string(), weak),
+            None => ("Looking…".into(), weak),
+            Some(s) => (
+                s.describe(),
+                match s.state {
+                    Run::Failed(_) => ui.visuals().error_fg_color,
+                    Run::Running | Run::ByHand => ui.visuals().text_color(),
+                    _ => weak,
+                },
+            ),
+        };
+        ui.add(egui::Label::new(egui::RichText::new(line).color(color)).wrap());
+        let mut on = status.as_ref().is_some_and(|s| s.on);
+        ui.horizontal(|ui| {
+            ui.add_enabled_ui(!busy, |ui| {
+                if ui.checkbox(&mut on, "Run the start page whenever you're logged in").changed() && live {
+                    let addr = addr.clone();
+                    self.ps.run(ui.ctx(), move || if on { service::install().map(|_| format!("The start page is running at {addr}")) } else { service::remove().map(|_| "The start page stopped.".into()) });
+                }
+                if on && ui.button("Restart").on_hover_text("Stop the start page and start it again").clicked() && live {
+                    let addr = addr.clone();
+                    self.ps.run(ui.ctx(), move || service::start().map(|_| format!("The start page is running at {addr}")));
+                }
+            });
+        });
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(&addr).monospace());
             if ui.small_button("Copy").clicked() {
@@ -122,11 +158,8 @@ impl BookmarksApp {
                         if p != self.s.port {
                             self.s.port = p;
                             self.save_settings();
-                            if live
-                                && status.as_ref().is_some_and(|s| s.installed)
-                                && let Err(e) = service::install()
-                            {
-                                self.say(e, true);
+                            if live && status.as_ref().is_some_and(|s| s.on) {
+                                self.ps.run(ui.ctx(), || service::install().map(|_| "The start page moved to its new port.".into()));
                             }
                             // Browsers using the start page get the new address; an open
                             // Chromium can't be changed, and says so.

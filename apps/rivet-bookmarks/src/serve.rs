@@ -275,7 +275,7 @@ fn reason(status: u16) -> &'static str {
 /// box sends the person to their search engine.
 const POLICY: &str = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action *; frame-ancestors 'none'";
 
-fn answer(stream: TcpStream) {
+pub(crate) fn answer(stream: TcpStream) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut reader = BufReader::new(&stream);
     let mut first = String::new();
