@@ -1255,6 +1255,11 @@ pub fn word_items(text: &str, prefix: &str, skip_at: usize) -> Vec<Item> {
         return Vec::new();
     }
     let lower = prefix.to_lowercase();
+    // Compared a character at a time, without a lowercase copy of every word in the file.
+    let starts_with_prefix = |word: &str| {
+        let mut w = word.chars().flat_map(char::to_lowercase);
+        lower.chars().all(|c| w.next() == Some(c))
+    };
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     let mut start = None;
@@ -1269,7 +1274,7 @@ pub fn word_items(text: &str, prefix: &str, skip_at: usize) -> Vec<Item> {
                 if si <= skip_at && skip_at <= i {
                     continue;
                 }
-                if word.len() > prefix.len() && word.to_lowercase().starts_with(&lower) && !word.chars().next().is_some_and(|c| c.is_ascii_digit()) && seen.insert(word) {
+                if word.len() > prefix.len() && starts_with_prefix(word) && !word.chars().next().is_some_and(|c| c.is_ascii_digit()) && seen.insert(word) {
                     out.push(Item { label: word.into(), detail: String::new(), kind: 0, insert: word.into(), filter: word.into(), sort: word.into(), range: None, snippet: false, extra: Vec::new(), doc: String::new(), raw: Value::Null });
                     if out.len() >= 200 {
                         break;

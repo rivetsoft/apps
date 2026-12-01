@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use rivet_git::{Change, Hunk, Repo, Status};
 
@@ -95,25 +95,79 @@ pub(crate) struct Gutter {
     /// The edit the hunks were worked out for.
     seen: u64,
     pub hunks: Vec<Hunk>,
+    /// The newest edit and when it was first seen: the comparison waits for typing to pause.
+    pending: Option<(u64, Instant)>,
+    /// A comparison running on another thread, and the edit it's for.
+    working: Option<(u64, Receiver<Vec<Hunk>>)>,
 }
 
+/// How long the text stays as it is before the marks are worked out again after an edit.
+const DIFF_PAUSE: Duration = Duration::from_millis(300);
+
 impl Gutter {
-    /// The hunks for `text` against `base`, working them out again only when either changed.
-    pub fn update(&mut self, text: &crate::text::Text, base: Option<&Arc<String>>) {
-        let same_base = match (&self.base, base) {
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            (None, None) => true,
-            _ => false,
-        };
-        if same_base && self.seen == text.generation() {
+    /// Keep the hunks for `text` against `base` current. A new base is compared at once; an
+    /// edit is compared on another thread once typing pauses, keeping the marks it had until then.
+    pub fn update(&mut self, text: &crate::text::Text, base: Option<&Arc<String>>, ctx: &eframe::egui::Context) {
+        if !self.same_base(base) {
+            self.settle(text, base);
             return;
         }
-        self.base = base.cloned();
-        self.seen = text.generation();
+        let generation = text.generation();
+        if let Some((g, rx)) = &self.working
+            && let Ok(hunks) = rx.try_recv()
+        {
+            (self.hunks, self.seen) = (hunks, *g);
+            self.working = None;
+        }
+        if self.seen == generation || self.working.as_ref().is_some_and(|(g, _)| *g == generation) {
+            return;
+        }
+        let Some(b) = base.filter(|b| text.len() <= MAX_DIFF && b.len() <= MAX_DIFF) else {
+            (self.hunks, self.seen) = (Vec::new(), generation);
+            return;
+        };
+        let now = Instant::now();
+        let waited = match self.pending {
+            Some((g, at)) if g == generation => now - at,
+            _ => {
+                self.pending = Some((generation, now));
+                Duration::ZERO
+            }
+        };
+        if waited < DIFF_PAUSE {
+            ctx.request_repaint_after(DIFF_PAUSE - waited);
+            return;
+        }
+        let (tx, rx) = channel();
+        let (b, t, ctx) = (b.clone(), text.to_string(), ctx.clone());
+        let spawned = std::thread::Builder::new().name("rivet-edit-gutter".into()).spawn(move || {
+            if tx.send(rivet_git::diff::hunks(&b, &t)).is_ok() {
+                ctx.request_repaint();
+            }
+        });
+        if spawned.is_ok() {
+            self.working = Some((generation, rx));
+        }
+    }
+
+    /// The hunks for `text` as it is now, worked out right here when they aren't.
+    pub fn settle(&mut self, text: &crate::text::Text, base: Option<&Arc<String>>) {
+        if self.same_base(base) && self.seen == text.generation() {
+            return;
+        }
+        (self.base, self.seen, self.working, self.pending) = (base.cloned(), text.generation(), None, None);
         self.hunks = match base {
             Some(b) if text.len() <= MAX_DIFF && b.len() <= MAX_DIFF => rivet_git::diff::hunks(b, text),
             _ => Vec::new(),
         };
+    }
+
+    fn same_base(&self, base: Option<&Arc<String>>) -> bool {
+        match (&self.base, base) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        }
     }
 
     pub fn base(&self) -> Option<&Arc<String>> {

@@ -570,7 +570,7 @@ impl EditApp {
         let alt_click = std::mem::take(&mut self.alt_click);
         let mark_color = accent;
         // Git: the changes since staged, and the change whose box is open.
-        self.update_gutter();
+        self.update_gutter(&ctx);
         let open_path = self.tabs.get(self.active).and_then(|t| t.path.clone());
         let peek_k = self.peek.as_ref().filter(|p| open_path.as_ref() == Some(&p.path)).map(|p| p.hunk);
         let mut change_click: Option<usize> = None;
@@ -585,7 +585,7 @@ impl EditApp {
             let mut st = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
             if let Some(r) = st.cursor.char_range() {
                 let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
-                let byte = |c: usize| t.text.char_indices().nth(c).map(|(i, _)| i).unwrap_or(t.text.len());
+                let byte = |c: usize| crate::text::byte_at(&t.text, c);
                 let (ba, bb) = (byte(a), byte(b));
                 let line_start = t.text[..ba].rfind('\n').map(|i| i + 1).unwrap_or(0);
                 let col = t.text[line_start..ba].chars().count();
@@ -601,7 +601,7 @@ impl EditApp {
             let mut st = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
             if let Some(r) = st.cursor.char_range() {
                 let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
-                let byte = |c: usize| t.text.char_indices().nth(c).map(|(i, _)| i).unwrap_or(t.text.len());
+                let byte = |c: usize| crate::text::byte_at(&t.text, c);
                 let (ba, bb) = (byte(a), byte(b));
                 let line_start = t.text[..ba].rfind('\n').map(|i| i + 1).unwrap_or(0);
                 let indent: String = t.text[line_start..ba].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
@@ -651,9 +651,13 @@ impl EditApp {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 let left = ui.cursor().left();
                 ui.add_space(gutter);
+                // The part of the text on screen, from the text's top (below the text box's margin):
+                // only the lines there and near it are laid out.
+                let text_top = ui.cursor().top() + 6.0;
+                let view = ui.clip_rect().top() - text_top..ui.clip_rect().bottom() - text_top;
                 let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap_w: f32| {
                     let hidden = structure.hidden_now(change.lock().ok().and_then(|c| *c));
-                    cache.galley(ui, buf.as_str(), generation.load(std::sync::atomic::Ordering::Relaxed), &name, pick, &colors, &font, line_height, if wrap { wrap_w } else { f32::INFINITY }, &hidden)
+                    cache.galley(ui, buf.as_str(), generation.load(std::sync::atomic::Ordering::Relaxed), &name, pick, &colors, &font, line_height, if wrap { wrap_w } else { f32::INFINITY }, &hidden, view.clone(), structure.tree())
                 };
                 let out = egui::TextEdit::multiline(text)
                     .id(id)
@@ -669,6 +673,7 @@ impl EditApp {
                     .layouter(&mut layouter)
                     .show(ui);
                 (*out.response).clone().accessible_name("Editor");
+                cache.set_accessible(ctx.has_accesskit_node(id));
                 // The tree catches up with what the text box changed; the folds move with it.
                 structure.sync(text, &name, pick, &ctx);
                 // A cursor that moved into folded lines steps over them, unless it was sent there
@@ -783,7 +788,9 @@ impl EditApp {
             if let Some(ch) = at {
                 self.context_click(&ctx, id, ch, sel);
             }
-            let (word, has_sel) = match (self.tabs.get(self.active), egui::TextEdit::load_state(&ctx, id).and_then(|s| s.cursor.char_range())) {
+            // Worked out only while the menu is open: it goes through the whole text.
+            let open = at.is_some() || resp.context_menu_opened();
+            let (word, has_sel) = match (self.tabs.get(self.active).filter(|_| open), egui::TextEdit::load_state(&ctx, id).and_then(|s| s.cursor.char_range())) {
                 (Some(t), Some(r)) => {
                     let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
                     let chars: Vec<char> = t.text.chars().collect();
