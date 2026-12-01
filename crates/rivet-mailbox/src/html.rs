@@ -575,10 +575,30 @@ pub fn to_plain(html: &str) -> String {
 
 /// A converted document as plain text.
 pub fn plain_of(doc: &Doc) -> String {
+    plain(doc, false)
+}
+
+/// A converted document as plain text with each link's address after its words, as a reply
+/// quotes it: `the list <https://…>`.
+pub fn plain_with_links(doc: &Doc) -> String {
+    plain(doc, true)
+}
+
+fn plain(doc: &Doc, links: bool) -> String {
     let mut out = String::new();
     for b in &doc.blocks {
         let q = "> ".repeat(b.quote as usize);
-        let text = b.text();
+        let text = if links {
+            b.spans
+                .iter()
+                .map(|s| match &s.link {
+                    Some(l) if !s.text.trim().is_empty() && s.text.trim() != l && !l.starts_with("mailto:") => format!("{} <{l}>", s.text),
+                    _ => s.text.clone(),
+                })
+                .collect()
+        } else {
+            b.text()
+        };
         let text = match &b.kind {
             Kind::Item(d, m) => format!("{}{m} {text}", "  ".repeat(d.saturating_sub(1) as usize)),
             Kind::Image(i) => format!("[{}]", if text.is_empty() { doc.images.get(*i).map(|im| im.alt.clone()).unwrap_or_default() } else { text }),
@@ -667,5 +687,11 @@ this-week">https://news.example/arrivals/this-week</a></td></tr></table>
         assert_eq!(link.as_deref(), Some("https://example.org/x"));
         assert_eq!(d.blocks.iter().map(|b| b.quote).max(), Some(2));
         assert_eq!(to_plain("<p>One</p><p>Two</p>"), "One\n\nTwo\n");
+    }
+
+    #[test]
+    fn a_quote_keeps_link_addresses() {
+        let d = convert("<p>See <a href=\"https://example.org/list\">the list</a> or <a href=\"https://example.org/x\">https://example.org/x</a>.</p><ul><li>one</li></ul>");
+        assert_eq!(plain_with_links(&d), "See the list <https://example.org/list> or https://example.org/x.\n\n• one\n");
     }
 }

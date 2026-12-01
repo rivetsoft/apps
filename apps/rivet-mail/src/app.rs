@@ -732,7 +732,8 @@ impl MailApp {
     fn reply(&mut self, all: bool) {
         let Some(open) = &self.open else { return };
         let Some(last) = open.messages.last() else { return };
-        let mut d = compose::reply(&last.msg, &self.me(self.acct), all);
+        let own: Vec<String> = self.accounts.iter().map(|a| a.email.clone()).collect();
+        let mut d = compose::reply(&last.msg, &self.me(self.acct), &own, all);
         if !self.s.quote {
             d.body.clear();
         }

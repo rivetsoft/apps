@@ -21,7 +21,7 @@ fn server() -> Option<(String, u16, u16)> {
 
 fn send(acct: &Account, cred: &Credential, cache: &Cache, to: &str, subject: &str, body: &str, reply: Option<&rivet_mailbox::Message>) {
     let mut d = match reply {
-        Some(m) => compose::reply(m, &Addr::new(&acct.name, &acct.email), false),
+        Some(m) => compose::reply(m, &Addr::new(&acct.name, &acct.email), &[], false),
         None => Draft { from: Addr::new(&acct.name, &acct.email), to: to.into(), subject: subject.into(), ..Default::default() },
     };
     d.body = format!("{body}{}", d.body);
