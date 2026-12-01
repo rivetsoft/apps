@@ -156,7 +156,7 @@ pub fn page(site: &Site, stamp: &str) -> String {
         css(c.on_accent),
         css(c.line),
         if c.dark { "#000000".into() } else { css(rivet_look::ink::INK) },
-        if c.dark { css(mix(c.bg, c.fg, 0.32)) } else { css(rivet_look::ink::INK) },
+        css(rivet_look::theme::retro_outline(c.fg, c.accent, c.dark)),
         css(c.bold[0]),
         css(c.bold[1]),
         css(c.bold[2]),

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **Drafts on the server.** What you write goes to your account's Drafts folder a few seconds
   after you stop typing, and again when you close it, so your other computers and your
   provider's web mail see it. Each save replaces the last, so the folder keeps one copy. Drafts

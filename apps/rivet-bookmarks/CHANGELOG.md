@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **First version.** Bookmarks in groups, with names, notes, tags and icons, kept in a plain file.
   Drag to arrange them, search as you type, and press Ctrl+P to open any of them. Links open in
   your default browser.
