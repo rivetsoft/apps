@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Answers keep their formatting.** Bold, lists, quotes, links, tables and code blocks show as they are written, and a message keeps its paragraphs after a restart instead of running together on one line.
+- **Days are marked.** A rule with Today, Yesterday or the date separates each day, each line shows its time, and a Rivet's lines start again under its name after a pause.
+- **Copy and Try Again.** Point at a message to copy it. When an answer fails, Try Again sends your last message again.
+- **Faster to type in.** The chat you open is ready to type in, Up brings back your last message, the field grows with what you write, Alt+Up and Alt+Down (or Ctrl+Page Up and Page Down) move between chats and rooms, and Esc stops the answers in the open one.
+- **You can see a Rivet start.** Dots move beside "Working" until the first words arrive, and Jump to the Latest appears when you have scrolled up.
+- **Crash reports.** If Riveting stops on a bug, the next start shows the report and a way to share it, as the other apps do.
+
 - **A chat with each Rivet.** The sidebar lists every Rivet like a messaging app, with its face, title, last line, time and unread count, and "Writing…" while it answers. Open a Rivet to talk with it alone. When it needs another Rivet, that Rivet doesn't come into your chat: a line says "Nova messaged Kai" and opens to show what they said, Kai answers Nova, and Nova carries on with you. Each message you send allows six messages between Rivets.
 - **Rooms you make.** New Room (Ctrl+Shift+N) makes a group chat with the Rivets you pick and a lead, which answers a message that names no one and hands parts on by @name. Room Settings changes the name, who is in it and the lead, and Delete Room removes it. Your room from before is now a room of its own, with everyone in it and the same lead, and each Rivet starts with an empty chat. Each room keeps a memory of its own.
 - **Archive, restore and delete.** Archived Rivets are listed at the foot of the sidebar, where you can read their chat, restore them or delete them. Archiving a lead hands the room to the next Rivet in it, and the confirmation says who. Delete removes the Rivet's chat, cards, memory and engine folders after you confirm.
