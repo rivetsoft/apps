@@ -7,6 +7,7 @@ use rivet_look::a11y::{Access, Role};
 use chrono::Local;
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
+use rivet_look::search::SearchKey;
 use rivet_look::theme::{r_lg, r_md};
 
 use crate::config::{Board, Edge, Placed, Side, WidgetKind};
@@ -239,38 +240,100 @@ fn found<'a>(m: &'a Model, query: &str) -> Vec<&'a rivet_xdg::launch::DesktopApp
     favs.iter().copied().chain(rest).filter(|a| q.is_empty() || a.name.to_lowercase().contains(&q)).collect()
 }
 
-/// A grid of apps, as many across as fit, scrolling when there are more. `query`: what has
-/// been typed on the HUD, which narrows them.
-fn apps(ui: &mut egui::Ui, r: Rect, m: &mut Model, kit: &mut Kit, query: &str, idx: usize) {
+/// Where an arrow key takes the choice in a grid of `n` apps, `cols` across: Down from the
+/// search box chooses the first, Up from the top row goes back to the box (`None`), and Down on
+/// the row before a short last row lands on its last app.
+fn step_in_grid(chosen: Option<usize>, key: SearchKey, cols: usize, n: usize) -> Option<usize> {
+    let cols = cols.max(1);
+    let Some(i) = chosen else { return (key == SearchKey::Down && n > 0).then_some(0) };
+    match key {
+        SearchKey::Up => i.checked_sub(cols),
+        SearchKey::Down if i + cols < n => Some(i + cols),
+        SearchKey::Down if i / cols < (n - 1) / cols => Some(n - 1),
+        SearchKey::Left => Some(i.saturating_sub(1)),
+        SearchKey::Right => Some((i + 1).min(n - 1)),
+        _ => Some(i),
+    }
+}
+
+/// The HUD's search box over its apps, and the app chosen in them with the arrow keys.
+type Search<'a> = (&'a mut String, &'a mut Option<usize>);
+
+/// A grid of apps, as many across as fit, scrolling when there are more. `typed`: what has
+/// been typed on the HUD, which narrows them; `search`: the HUD's search box, drawn over the
+/// first of them.
+fn apps(ui: &mut egui::Ui, r: Rect, m: &mut Model, kit: &mut Kit, typed: &str, search: Option<Search>, idx: usize) {
     let v = ui.visuals().clone();
     let mut c = inside(ui, r, 12.0);
     let icon = 48.0;
     let (tile, gap) = (Vec2::new(icon + 52.0, icon + 50.0), 6.0);
-    if !query.trim().is_empty() {
-        let (qr, _) = c.allocate_exact_size(Vec2::new(c.available_width(), 26.0), Sense::hover());
-        c.painter().text(Pos2::new(qr.left() + 4.0, qr.center().y - 2.0), Align2::LEFT_CENTER, query, ui_font(15.0), v.strong_text_color());
+    let (mut key, mut pick) = (None, None);
+    let query = match search {
+        Some((query, chosen)) => {
+            // Raised a little off the card, as see-through as it is.
+            let fill = if v.dark_mode { mix(v.panel_fill, v.text_color(), 0.08) } else { mix(v.panel_fill, Color32::WHITE, 0.6) };
+            let out = rivet_look::search::SearchBox::new(query, "hud-search", "Search apps…").size(38.0, 15.0).fill(fill.gamma_multiply(CARD)).hold_focus(true).results(true, chosen.is_some()).show(&mut c);
+            if out.changed {
+                *chosen = None;
+            }
+            c.add_space(10.0);
+            if out.key == Some(SearchKey::Close) {
+                m.acts.push(Act::Close);
+            }
+            key = out.key;
+            pick = Some(chosen);
+            query.clone()
+        }
+        None => typed.to_string(),
+    };
+    let list = found(m, &query);
+    let w = c.available_width();
+    let cols = (((w + gap) / (tile.x + gap)).floor() as usize).max(1);
+    let mut launch = None;
+    let mut moved = false;
+    if let Some(chosen) = pick.as_deref_mut() {
+        *chosen = chosen.filter(|i| *i < list.len());
+        match key {
+            Some(SearchKey::Close) | None => {}
+            // Enter opens the app chosen, or the first one found.
+            Some(SearchKey::Enter) => launch = chosen.or((!query.trim().is_empty()).then_some(0)).and_then(|i| list.get(i)).map(|a| a.id.clone()),
+            Some(k) => {
+                let to = step_in_grid(*chosen, k, cols, list.len());
+                moved = to != *chosen;
+                *chosen = to;
+            }
+        }
     }
-    let list = found(m, query);
+    let chosen = pick.and_then(|p| *p);
     if list.is_empty() {
         let at = c.available_rect_before_wrap();
         c.painter().text(Pos2::new(at.left() + 4.0, at.top() + 14.0), Align2::LEFT_CENTER, "No app has that in its name.", ui_font(13.0), v.weak_text_color());
         return;
     }
-    let w = c.available_width();
-    let cols = (((w + gap) / (tile.x + gap)).floor() as usize).max(1);
     let rows = list.len().div_ceil(cols);
     // The grid in the middle of the card's width.
     let left = ((w - (cols as f32 * (tile.x + gap) - gap)) / 2.0).max(0.0);
-    let mut launch = None;
+    let accent = kit.accent(m.s);
     egui::ScrollArea::vertical().id_salt(("board-apps", idx)).auto_shrink([false, false]).show(&mut c, |ui| {
         let (grid, _) = ui.allocate_exact_size(Vec2::new(w, rows as f32 * (tile.y + gap) - gap), Sense::hover());
         for (k, a) in list.iter().enumerate() {
             let tr = Rect::from_min_size(grid.min + Vec2::new(left + (k % cols) as f32 * (tile.x + gap), (k / cols) as f32 * (tile.y + gap)), tile);
+            if chosen == Some(k) && moved {
+                ui.scroll_to_rect(tr, None);
+            }
             if !ui.is_rect_visible(tr) {
                 continue;
             }
             let resp = ui.interact(tr, egui::Id::unique(("board-app", idx, &a.id)), Sense::click()).role(Role::Button, a.name.as_str());
-            if resp.hovered() {
+            if chosen == Some(k) {
+                // The app the arrow keys chose, marked as the launcher marks its chosen row.
+                if rivet_look::style::retro(ui.ctx()) {
+                    rivet_look::theme::paint_selected(ui.painter(), tr, r_md(), &v, v.panel_fill, false);
+                } else {
+                    ui.painter().rect_filled(tr, r_md(), accent.gamma_multiply(0.22));
+                    ui.painter().rect_stroke(tr, r_md(), Stroke::new(1.0, accent.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+                }
+            } else if resp.hovered() {
                 ui.painter().rect_filled(tr, r_md(), mix(v.panel_fill, v.text_color(), 0.08));
             }
             let tex = kit.app_icon(ui.ctx(), a, icon);
@@ -287,7 +350,8 @@ fn apps(ui: &mut egui::Ui, r: Rect, m: &mut Model, kit: &mut Kit, query: &str, i
 }
 
 /// One widget, in its rectangle.
-fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut Kit, query: &str, idx: usize) {
+#[allow(clippy::too_many_arguments)]
+fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut Kit, typed: &str, search: Option<Search>, idx: usize) {
     let v = ui.visuals().clone();
     let accent = kit.accent(m.s);
     let p = ui.painter().clone();
@@ -318,7 +382,7 @@ fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut K
         }
         WidgetKind::Apps => {
             card(&p, r, &v, CARD, r_lg());
-            apps(ui, r, m, kit, query, idx);
+            apps(ui, r, m, kit, typed, search, idx);
         }
     }
 }
@@ -367,10 +431,11 @@ fn chip_width(ui: &egui::Ui, label: &str) -> f32 {
     ui.painter().layout_no_wrap(label.to_string(), ui_font(12.5), Color32::WHITE).size().x + 22.0
 }
 
-/// The widgets of a board on this screen, each in its place. `query`: what's typed on the HUD.
-/// In edit mode (`edit`) nothing in them answers the pointer: they are moved, resized, set to
-/// every display or this one, and taken away.
-fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, query: &str, m: &mut Model, kit: &mut Kit) {
+/// The widgets of a board on this screen, each in its place. `search`: the HUD's search box,
+/// over its first Apps widget. In edit mode (`edit`) nothing in them answers the pointer: they
+/// are moved, resized, set to every display or this one, and taken away.
+fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Search>, m: &mut Model, kit: &mut Kit) {
+    let typed = search.as_ref().map(|(q, _)| q.to_string()).unwrap_or_default();
     let full = ui.max_rect();
     let area = area(m, full);
     let p = ui.painter().clone();
@@ -414,7 +479,8 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, query: &str, m: &mut Mod
                 r = snapped(r, area, h.resize || w.size.is_some(), small);
             }
         }
-        draw(ui, w.kind, r, m, kit, query, idx);
+        let search = if w.kind == WidgetKind::Apps { search.take() } else { None };
+        draw(ui, w.kind, r, m, kit, &typed, search, idx);
         if !edit {
             continue;
         }
@@ -543,7 +609,7 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, query: &str, m: &mut Mod
 
 /// The desktop's widgets, on the wallpaper.
 pub fn desktop(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
-    widgets(ui, Board::Desktop, false, "", m, kit);
+    widgets(ui, Board::Desktop, false, None, m, kit);
 }
 
 /// The desktop's widgets being edited, over the windows: on the wallpaper again (the shell puts
@@ -558,12 +624,13 @@ pub fn desktop_edit(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         m.acts.push(Act::Close);
     }
-    widgets(ui, Board::Desktop, true, "", m, kit);
+    widgets(ui, Board::Desktop, true, None, m, kit);
 }
 
-/// The HUD: its widgets over everything, on a dark, blurred backdrop. Typing narrows its apps
-/// (Enter opens the first); Esc, or a click on nothing, closes it.
-pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, m: &mut Model, kit: &mut Kit) {
+/// The HUD: its widgets over everything, on a dark, blurred backdrop. Its search box, over its
+/// apps, has the keyboard: typing narrows them, the arrow keys choose one and Enter opens it (or
+/// the first). Esc clears the box, then closes the HUD, as a click on nothing does.
+pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, pick: &mut Option<usize>, m: &mut Model, kit: &mut Kit) {
     let full = ui.max_rect();
     let mut v = ui.visuals().clone();
     // The backdrop: what's under it blurred where the compositor can, and darkened.
@@ -578,45 +645,20 @@ pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, m: &mut Model
         if esc {
             m.acts.push(Act::BoardDone);
         }
-        widgets(ui, Board::Hud, true, "", m, kit);
+        widgets(ui, Board::Hud, true, None, m, kit);
         return;
     }
+    // With apps, Esc is the search box's: it clears it first, then closes.
     let has_apps = m.s.widgets.iter().any(|w| w.board == Board::Hud && w.kind == WidgetKind::Apps && w.on(m.output));
-    if has_apps {
-        // What's typed goes to the apps: there is no box to click first.
-        let (mut enter, mut erase) = (false, false);
-        ui.input(|i| {
-            for e in &i.events {
-                match e {
-                    egui::Event::Text(t) => query.push_str(t),
-                    egui::Event::Key { key: egui::Key::Backspace, pressed: true, .. } => erase = true,
-                    egui::Event::Key { key: egui::Key::Enter, pressed: true, .. } => enter = true,
-                    _ => {}
-                }
-            }
-        });
-        if erase {
-            query.pop();
-        }
-        let first = found(m, query).first().map(|a| a.id.clone());
-        if enter && !query.trim().is_empty()
-            && let Some(id) = first
-        {
-            m.acts.push(Act::Close);
-            m.acts.push(Act::Launch(id));
-        }
-    }
-    // Esc clears what was typed first, then closes.
-    if esc && !query.is_empty() {
-        query.clear();
-    } else if esc || back.clicked() || back.secondary_clicked() {
+    if (esc && !has_apps) || back.clicked() || back.secondary_clicked() {
         m.acts.push(Act::Close);
     }
-    widgets(ui, Board::Hud, false, query, m, kit);
+    widgets(ui, Board::Hud, false, Some((query, pick)), m, kit);
     let label = "Edit";
     let at = Pos2::new(full.right() - chip_width(ui, label) - 14.0, full.bottom() - 42.0);
     if chip(ui, at, label, egui::Id::unique("board-edit"), None).1 {
         query.clear();
+        *pick = None;
         *edit = true;
     }
 }
@@ -624,6 +666,23 @@ pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, m: &mut Model
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The arrow keys in the HUD's grid of apps: 10 apps, 4 across (rows of 4, 4 and 2).
+    #[test]
+    fn the_arrow_keys_move_through_the_apps_and_back_to_the_search_box() {
+        let go = |from, key| step_in_grid(from, key, 4, 10);
+        assert_eq!(go(None, SearchKey::Down), Some(0), "Down from the box chooses the first app");
+        assert_eq!(go(None, SearchKey::Up), None);
+        assert_eq!(go(Some(1), SearchKey::Down), Some(5));
+        assert_eq!(go(Some(6), SearchKey::Down), Some(9), "a short last row: its last app");
+        assert_eq!(go(Some(9), SearchKey::Down), Some(9));
+        assert_eq!(go(Some(5), SearchKey::Up), Some(1));
+        assert_eq!(go(Some(2), SearchKey::Up), None, "Up from the top row goes back to the box");
+        assert_eq!(go(Some(0), SearchKey::Left), Some(0));
+        assert_eq!(go(Some(9), SearchKey::Right), Some(9));
+        assert_eq!(go(Some(3), SearchKey::Right), Some(4));
+        assert_eq!(step_in_grid(None, SearchKey::Down, 4, 0), None, "nothing found, nothing to choose");
+    }
 
     /// A widget pressed, dragged and let go in edit mode is saved where it was let go (the
     /// frame the button comes up is the one that saves it).
