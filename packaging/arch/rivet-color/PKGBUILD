@@ -1,0 +1,40 @@
+# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+# Written by utilities/rivet-dev arch-pkgbuild color from utilities/lib/arch.sh: change it there.
+pkgname=rivet-color
+pkgver=0.1.1
+pkgrel=1
+pkgdesc='Pick colors from the screen and keep them in palettes'
+arch=('x86_64' 'aarch64')
+url='https://github.com/rivetsoft/apps'
+license=('MIT OR Apache-2.0')
+depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig')
+makedepends=('cargo')
+optdepends=('grim: pick on Sway, Hyprland and other wlroots compositors' 'slurp: choose the point to pick with grim' 'hyprpicker: pick on Hyprland' 'wl-clipboard: copy the color')
+options=('!lto')
+_tag=rivet-color-v0.1.1
+_dir=apps-rivet-color-v0.1.1
+source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
+sha256sums=('1f8fd1029a9234d6c54c251712e469bb19759db7937e193b1086b12610912a5c')
+
+prepare() {
+  cd "$_dir"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$_dir"
+  export RUSTUP_TOOLCHAIN=stable
+  # arch-repo shares one target folder between the packages; on its own, each builds in its own.
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+  cargo build --frozen --release -p rivet-color
+}
+
+package() {
+  cd "$_dir"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-color" "$pkgdir/usr/bin/rivet-color"
+  install -Dm644 apps/rivet-color/data/rivet-color.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 apps/rivet-color/data/rivet-color.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-color.svg"
+  install -Dm644 apps/rivet-color/README.md apps/rivet-color/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

@@ -68,6 +68,10 @@ finds apps it doesn't know from their tags, but only when the program is named l
 Rivet Welcome offers the update at its next check (at sign-in and every few hours, or Check for
 Updates).
 
+8. **Arch packages.** `utilities/rivet-dev arch-pkgbuild notes` points the app's PKGBUILD in
+   `packaging/arch` at the new tag; commit it in a pull request. [arch.md](arch.md) has the
+   rest, including building the pacman repository.
+
 ### A rehearsal
 
 Actions → Release → Run workflow, with an app's name, builds that app's downloads from the branch
