@@ -70,13 +70,34 @@ pub struct Prefs {
     error: String,
     /// API keys typed on the Providers page, by provider, until they're saved.
     keys: [String; 3],
+    computer: crate::computer_view::ComputerUi,
+    /// Scroll the Rivet page to its Computer section once (a screenshot hook).
+    to_computer: bool,
 }
 
 impl App {
     pub(crate) fn open_prefs(&mut self, page: Page) {
         match self.prefs.as_mut() {
             Some(p) => p.page = page,
-            None => self.prefs = Some(Prefs { page, win: windows::WinState::new(83, Vec2::new(760.0, 560.0)), id: None, edit: Edit { name: String::new(), title: String::new(), soul: String::new(), model: String::new(), replies: Replies::Default }, error: String::new(), keys: Default::default() }),
+            None => {
+                self.prefs = Some(Prefs {
+                    page,
+                    win: windows::WinState::new(83, Vec2::new(760.0, 560.0)),
+                    id: None,
+                    edit: Edit { name: String::new(), title: String::new(), soul: String::new(), model: String::new(), replies: Replies::Default },
+                    error: String::new(),
+                    computer: Default::default(),
+                    to_computer: false,
+                    keys: Default::default(),
+                })
+            }
+        }
+    }
+
+    /// Scrolls the Rivet page to its Computer section, for screenshots.
+    pub(crate) fn prefs_to_computer(&mut self) {
+        if let Some(p) = self.prefs.as_mut() {
+            p.to_computer = true;
         }
     }
 
@@ -105,6 +126,9 @@ impl App {
         let mut typed = false;
         let mut archive = false;
         let mut delete_memory = false;
+        let mut computer: Option<rivet_computer::Settings> = None;
+        let computer_ui = pr.computer.clone();
+        let to_computer = std::mem::take(&mut pr.to_computer);
         let mut win = std::mem::replace(&mut pr.win, windows::WinState::new(0, Vec2::ZERO));
         let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(6.0), Vec2::new(600.0, 380.0), |ui| {
             let v = ui.visuals().clone();
@@ -216,6 +240,10 @@ impl App {
                                         ui.add_space(2.0);
                                         hint(ui, "This Rivet reads it, with its title, before every answer.");
                                     });
+                                    if to_computer {
+                                        ui.scroll_to_cursor(Some(egui::Align::Min));
+                                    }
+                                    section(ui, "Computer", &mut |ui| computer = self.computer_section(ui, r, &computer_ui));
                                     section(ui, "Archive", &mut |ui| {
                                         hint(ui, &format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name));
                                         ui.add_space(8.0);
@@ -428,7 +456,7 @@ impl App {
                                         ui.label(RichText::new(format!("Version {}, early alpha", env!("CARGO_PKG_VERSION"))).color(weak));
                                         ui.add_space(14.0);
                                         ui.label("The room your Rivets share, and the tasks they are doing.");
-                                        ui.label(RichText::new("Not there yet: computers and the phone.").color(weak));
+                                        ui.label(RichText::new("Not there yet: the phone.").color(weak));
                                         ui.add_space(14.0);
                                         ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
                                     });
@@ -475,6 +503,11 @@ impl App {
                     Ok(()) => pr.error.clear(),
                     Err(e) => pr.error = e,
                 }
+            }
+            if let Some(c) = computer
+                && let Some(r) = self.settings.desk.rivets.iter_mut().find(|r| r.id == id)
+            {
+                r.computer = c;
             }
             if archive {
                 self.ask_archive(id.clone());

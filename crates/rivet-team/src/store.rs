@@ -14,6 +14,9 @@ use crate::desk::{Aside, Conv, Desk, Face, Line, LineState, Replies, Rivet, Room
 /// The Rivets' file in the data folder. Not `rivets`, which is the folder each Rivet's engine
 /// starts in (`rivets/ID`).
 pub const RIVETS: &str = "rivets.conf";
+/// Each Rivet's computer settings, for the Rivets that have one turned on or set up:
+/// `computer=ID`, then the settings (`rivet_computer::Settings::record`).
+pub const COMPUTERS: &str = "computers.conf";
 
 pub const SEP: char = '\u{1f}';
 /// Stands for a line break inside a said line, so a message keeps its paragraphs, lists and code
@@ -35,6 +38,13 @@ pub fn read_data(desk: &mut Desk, mut old: Old, data: &Path) -> Option<String> {
     let mut migrated = None;
     if let Ok(text) = std::fs::read_to_string(data.join(RIVETS)) {
         desk.rivets = text.lines().filter_map(|l| l.strip_prefix("rivet=")).filter_map(parse_rivet).map(|(r, _)| r).collect();
+    }
+    if let Ok(text) = std::fs::read_to_string(data.join(COMPUTERS)) {
+        for (id, record) in text.lines().filter_map(|l| l.strip_prefix("computer=")?.split_once(SEP)) {
+            if let Some(r) = desk.rivets.iter_mut().find(|r| r.id == id) {
+                r.computer = rivet_computer::Settings::parse(record);
+            }
+        }
     }
     if data.join("rooms").is_dir() || data.join("chats").is_dir() {
         desk.chats = read_dir(&data.join("chats")).into_iter().filter(|(id, _)| desk.rivets.iter().any(|r| &r.id == id)).map(|(id, text)| (id, lines_of(&text))).collect();
@@ -67,6 +77,15 @@ pub fn read_data(desk: &mut Desk, mut old: Old, data: &Path) -> Option<String> {
 /// Writes the Rivets, the conversations, the board and what was seen, one file per conversation.
 pub fn write_data(desk: &Desk, data: &Path) -> std::io::Result<()> {
     put(&data.join(RIVETS), &desk.rivets.iter().map(|r| format!("rivet={}\n", rivet_record(r))).collect::<String>())?;
+    let computers: String = desk.rivets.iter().filter(|r| r.computer != rivet_computer::Settings::default()).map(|r| format!("computer={}{SEP}{}\n", r.id, r.computer.record())).collect();
+    if computers.is_empty() {
+        match std::fs::remove_file(data.join(COMPUTERS)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    } else {
+        put(&data.join(COMPUTERS), &computers)?;
+    }
     let chats: Vec<(String, String)> = desk.chats.iter().filter(|(_, l)| !l.is_empty()).map(|(id, l)| (id.clone(), lines_text(l))).collect();
     let rooms: Vec<(String, String)> = desk.rooms.iter().map(|r| (r.id.clone(), room_text(r))).collect();
     let sides: Vec<(String, String)> = desk.sides.iter().map(|s| (s.id.clone(), side_text(s))).collect();
@@ -232,8 +251,17 @@ pub fn parse_rivet(v: &str) -> Option<(Rivet, bool)> {
     let color = u32::from_str_radix(p[5], 16).ok()?;
     // The first build wrote no pose: those Rivets get the solo pose.
     let pose = p.get(8).filter(|n| crate::desk::POSES.contains(n)).unwrap_or(&"solo").to_string();
-    let rivet =
-        Rivet { id: p[0].to_string(), name: p[1].to_string(), title: p[2].to_string(), soul: p[3].to_string(), model: p[4].to_string(), face: Face { pose, color: [(color >> 16) as u8, (color >> 8) as u8, color as u8] }, archived: p[7] == "1", replies: Replies::parse(p.get(9).unwrap_or(&"")) };
+    let rivet = Rivet {
+        id: p[0].to_string(),
+        name: p[1].to_string(),
+        title: p[2].to_string(),
+        soul: p[3].to_string(),
+        model: p[4].to_string(),
+        face: Face { pose, color: [(color >> 16) as u8, (color >> 8) as u8, color as u8] },
+        archived: p[7] == "1",
+        replies: Replies::parse(p.get(9).unwrap_or(&"")),
+        computer: rivet_computer::Settings::default(),
+    };
     Some((rivet, p[6] == "1"))
 }
 

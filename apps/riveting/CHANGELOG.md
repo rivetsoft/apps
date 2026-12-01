@@ -8,14 +8,17 @@
 - **Your profile.** Rivets call you by your name, taken from your account until you write your own on the new Profile page, with what they should call you and a color for your letter. They no longer call you Rivet.
 - **A new Add a Rivet.** One window with a large face to choose, a name, a starting role, what the Rivet is for, its provider and model, and how it will look in the sidebar. Only a name is needed. The first run asks what to call you and opens it.
 - **Search.** Ctrl+F searches every chat, room and side conversation. Each match shows where it was said, by whom and when, and opens the conversation at that line.
+- **Plan usage.** The toolbar shows how much of your most used plan limit is gone, and opens each provider's limits and when they reset. The Providers page shows the same numbers. They're read from your own sign-ins, never the Rivets'.
 - **Icons for the views.** Chat, Tasks and Memory are icons in the toolbar, with their names on hover, and the toolbar fits at narrow widths.
 - **Rivets no longer talk about their faces.** A Rivet's face is only in the window, so its answers don't mention mascots or colors.
+- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **Answers keep their formatting.** Bold, lists, quotes, links, tables and code blocks show as they are written, and a message keeps its paragraphs after a restart instead of running together on one line.
 - **Days are marked.** A rule with Today, Yesterday or the date separates each day, each line shows its time, and a Rivet's lines start again under its name after a pause.
 - **Copy and Try Again.** Point at a message to copy it. When an answer fails, Try Again sends your last message again.
 - **Faster to type in.** The chat you open is ready to type in, Up brings back your last message, the field grows with what you write, Alt+Up and Alt+Down (or Ctrl+Page Up and Page Down) move between chats and rooms, and Esc stops the answers in the open one.
 - **You can see a Rivet start.** Dots move beside "Working" until the first words arrive, and Jump to the Latest appears when you have scrolled up.
 - **Crash reports.** If Riveting stops on a bug, the next start shows the report and a way to share it, as the other apps do.
+- **A computer of its own.** Turn one on in a Rivet's preferences, and that Rivet can run commands, keep files, install programs and use the web in a Linux container on your computer, through Podman or Docker. It can't see your home folder, your sign-ins or other Rivets' computers, and it sees a folder of yours only if you share one, read only or not. Set its processors, memory, disk and internet, open a terminal in it, or show its files. A dot by its name says whether it's on. It sleeps after 10 minutes without use.
 - **Your Rivets are kept with your conversations.** The first time Riveting saves, they move from its settings into its data folder, so a copy of that folder holds everything.
 
 - **A chat with each Rivet.** The sidebar lists every Rivet like a messaging app, with its face, title, last line, time and unread count, and "Writing…" while it answers. Open a Rivet to talk with it alone. When it needs another Rivet, that Rivet doesn't come into your chat: a line says "Nova messaged Kai" and opens to show what they said, Kai answers Nova, and Nova carries on with you. Each message you send allows six messages between Rivets.

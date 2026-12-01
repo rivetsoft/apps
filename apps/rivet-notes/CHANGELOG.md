@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - The View menu and the hamburger menu say Menu Bar, and the todo panel's buttons are Edit Text and Make Plain Todo.
 - **Tick todos from the keyboard**: on the Todos page, Space ticks the task that has the keyboard,
   and on the board Left and Right move its card to the next column.

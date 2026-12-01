@@ -21,5 +21,7 @@ rivet-engine = { path = "../../crates/rivet-engine" }
 rivet-team = { path = "../../crates/rivet-team" }
 # Plan usage for the toolbar, the same numbers Rivet Shell's AI item shows.
 rivet-usage = { path = "../../crates/rivet-usage" }
+# A Rivet's own computer, and the tool server its engine starts for it (riveting computer-mcp).
+rivet-computer = { path = "../../crates/rivet-computer" }
 chrono = "0.4.45"
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
