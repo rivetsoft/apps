@@ -682,3 +682,29 @@ them when the open account's Sent folder, as kept on this computer, has a messag
 address, in To or Cc. The account's own address does not count. Always show fetches them for
 every sender. Tracking pixels are removed either way. Showing a picture asks the sender's
 server for it, which can tell them the message was opened.
+
+## Riveting
+
+### Empty roster
+
+`apps/riveting/src/gui.rs`, the sidebar, "No Rivets yet. Add one to fill the room."
+
+The engine choice is not in this slice, so the sentence does not mention it. When engines land, the empty roster should say what the design
+asks: "No Rivets yet. Add one and choose the engine it runs on." The action stays Add a Rivet.
+
+### Faces
+
+`apps/riveting/src/face.rs`, Add a Rivet, "The face is a pose from the mascot set, picked for this Rivet."
+
+Every Rivet is Rivet the mascot. A new Rivet gets the next pose no one else is wearing (from
+`docs/mascot/scenes-retro/`) and the next color: paper, pink, yellow, green or blue, the colors the
+mascot set already uses. The sidebar, the room and the board show the pixel snap of the solo
+pose in that color; Preferences shows the pose itself. There is no upload and no new character.
+
+### Soul and model
+
+`apps/riveting/src/prefs.rs`, Soul, "Kept for when Rivets run. Nothing reads it yet."
+
+The soul is a few sentences on how the Rivet thinks and talks; the model is the one its engine
+should use, empty for the engine's default. Both are saved in Riveting's settings now and sent
+to the engine once engines arrive.

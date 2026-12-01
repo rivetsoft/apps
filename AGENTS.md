@@ -28,6 +28,7 @@ app, or `--workspace` for everything.
 | `apps/rivet-reader` | `rivet-reader` | The document reader: PDFs (through PDFium, loaded at run time), comic books and pictures, continuous or a page at a time, with thumbnails, the outline, search, text selection, links, dark pages and the last page per file. Held back from release (`HOLD=1`); built from source. |
 | `apps/rivet-greeter` | `rivet-greeter` | The login screen for greetd: Rivet Shell's lock screen (`rivet-lockscreen`) over the wallpaper and look each person's session leaves in `/var/lib/rivet-greeter`, in cage, Sway or Softcore. `--setup` makes that folder; `sync` fills it from a desktop without Rivet Shell. Signs in through greetd, so no PAM of its own. Held back from release (`HOLD=1`); built from source. |
 | `apps/rivet-mail` | `rivet-mail` | The mail client: Google, Microsoft and IMAP/SMTP accounts, conversations, a plain-file cache that reads offline, mail's HTML drawn as formatted text with remote pictures held back and trackers dropped, `mailto:` links. Design in `docs/mail.md`. Held back from release (`HOLD=1`); built from source. |
+| `apps/riveting` | `riveting` | The window on your Rivets: a sidebar, the room they share, and a task board. Early alpha. A letter on a color stands in for a face until the mascot poses are wired. Held back from release (`HOLD=1`); built from source. No site page yet. |
 | `apps/rivetctl` | `rivetctl` | Rivet Welcome for the terminal: a full-screen list (ratatui) and commands to install, update, remove, switch channel and build apps from source, plus `rivetctl mcp`, an MCP server over stdio for AI assistants. Runs on `rivet-install`, so it shares Welcome's state and lock. No window, so no `rivet-look` or `rivet-kit`. Held back from release (`HOLD=1`); built from source. |
 | `apps/rivet-fetch` | `rivetfetch` | A fastfetch-style summary of the computer in the terminal, beside the mascot drawn from his pixel art. No window, so it uses `rivet-xdg` but not `rivet-look` or `rivet-kit`. Unreleased; built from source. |
 
@@ -111,7 +112,7 @@ the crate. A piece that is still written as part of one app's window needs lifti
   (`rivet-look::qt`; `docs/qt-apps.md` covers it and what Ladybird follows).
 - **Each app's own settings.** `key=value` lines, hand-editable, unknown keys skipped so a
   newer file still loads: `~/.config/rivet/settings` for Rivet Files (it is the `rivet`
-  program), `~/.config/rivet-NAME/settings` for the rest. An app may read another's file only
+  program), `~/.config/riveting/settings` for Riveting, `~/.config/rivet-NAME/settings` for the rest. An app may read another's file only
   through code that owns the format: the Notes plugin reads Notes' settings because it is
   Notes.
 - **Calendars.** `~/.local/share/rivet-calendar`, a folder per calendar with an `.ics` file per

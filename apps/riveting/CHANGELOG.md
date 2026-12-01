@@ -1,0 +1,9 @@
+# Changelog
+
+## Unreleased
+
+- **Rivets have faces.** Each Rivet is the mascot in a pose of its own, in its own color, in the sidebar, the room and on the board.
+- **Looks like the other Rivet apps.** A toolbar with Room and Tasks side by side, the menu, and buttons for the selected Rivet. Modern and Retro, light and dark, follow your desktop the way Mail and Notes do.
+- **The task board has columns:** To do, Working, Needs you and Done.
+- **Preferences for each Rivet.** Change the selected Rivet's name, title, soul and model, or make it the lead, in Preferences (Ctrl+,). About Riveting is there too.
+- **First window, early alpha.** A sidebar lists your Rivets, with a name, a title and a face. Open the room they share, including one Rivet answering another, or switch to the task board. Add a Rivet, archive one, and mark a lead.
