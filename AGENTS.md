@@ -35,7 +35,7 @@ app, or `--workspace` for everything.
 
 | Crate | What it holds |
 | --- | --- |
-| `rivet-look` | The shared look: live desktop colours, fonts, icon themes, Rivet's own icons, code colours, the egui theme, in-app windows. |
+| `rivet-look` | The shared look: live desktop colors, fonts, icon themes, Rivet's own icons, code colors, the egui theme, in-app windows. |
 | `rivet-kit` | Checks and screenshots: the software renderer that draws a window in memory. Built optimised even in debug builds, so put pixel-heavy code here. Re-exports `rivet-mem` as `rivet_kit::mem`. |
 | `rivet-mem` | Memory hygiene with no interface: the allocator's setup (call `alloc::setup()` first in `main`), handing freed memory back, caches kept to a size in bytes, file bytes read once per process, and how much memory a process uses. Numbers in `docs/memory.md`. |
 | `rivet-xdg` | Desktop plumbing with no interface: XDG folders, bookmarks, drives, file types, default apps, launching, the trash, secrets in the keyring. |
@@ -84,16 +84,16 @@ No app depends on another app; they only depend on crates. Who uses what:
 What "the same in every app" means in practice is a module of `rivet-look`:
 
 - `live`: what every app does to look like the others: the desktop's font, the theme from a
-  light or dark choice and an accent, and the desktop's colours followed live.
-- `theme`, `palette`, `fonts`, `icons`: the egui theme, corner radii, status colours, the icon
-  theme and Rivet's own icons. An app never picks a colour or radius of its own.
+  light or dark choice and an accent, and the desktop's colors followed live.
+- `theme`, `palette`, `fonts`, `icons`: the egui theme, corner radii, status colors, the icon
+  theme and Rivet's own icons. An app never picks a color or radius of its own.
 - `quick`: the quick panel (Ctrl+P: Quick Open, Quick Actions) and its fuzzy matching. Rivet
   Shell's launcher ranks with the same `fuzzy_score`.
 - `windows`: windows inside the app (Preferences, About): title bar, drag, resize.
 - `widgets`, `tabdrag`: small drawn controls, and dragging tabs to reorder them.
-- `schemes`: colour schemes for code and terminals. Edit, Terminal and the Shell's palette
+- `schemes`: color schemes for code and terminals. Edit, Terminal and the Shell's palette
   picker all read the one list, which is how Terminal has Edit's themes.
-- `highlight`: the light code colouring Files' Peek and other previews use.
+- `highlight`: the light code coloring Files' Peek and other previews use.
 - `ink`: the Retro look, as on the website: outlined stickers and tags with hard shadows,
   and tilted text. Every corner comes from one radius.
 
@@ -104,13 +104,13 @@ the crate. A piece that is still written as part of one app's window needs lifti
 
 ### 2. Files on disk
 
-- **The desktop's colours.** GTK colour files (`@define-color name value;`), the kind matugen
+- **The desktop's colors.** GTK color files (`@define-color name value;`), the kind matugen
   and other theme generators write. `rivet-look::palette` reads `~/.config/rivet/colors.css`
   first (a file just for Rivet, which matugen fills from the template
   `~/.config/matugen/templates/rivet-colors.css`), then the desktop's `gtk-4.0` and `gtk-3.0`
-  colour files. Every app checks them every two seconds, so a new wallpaper recolours running
+  color files. Every app checks them every two seconds, so a new wallpaper recolors running
   apps with no restart, under Rivet Shell or any other desktop. Rivet Shell is one producer:
-  it runs matugen on the wallpaper chosen. Changing a colour name means changing the reader
+  it runs matugen on the wallpaper chosen. Changing a color name means changing the reader
   and the template together. Qt apps get the same palette through qt6ct and qt5ct
   (`rivet-look::qt`; `docs/qt-apps.md` covers it and what Ladybird follows).
 - **Each app's own settings.** `key=value` lines, hand-editable, unknown keys skipped so a
@@ -119,7 +119,7 @@ the crate. A piece that is still written as part of one app's window needs lifti
   through code that owns the format: the Notes plugin reads Notes' settings because it is
   Notes.
 - **Calendars.** `~/.local/share/rivet-calendar`, a folder per calendar with an `.ics` file per
-  event and its name and colour in `displayname` and `color`, owned by `rivet-cal`. It's the
+  event and its name and color in `displayname` and `color`, owned by `rivet-cal`. It's the
   layout vdirsyncer and khal use, so either can share the folders. A subscription's folder has
   `.rivet-feed`, a server calendar's (CalDAV, Google, Microsoft) `.rivet-caldav` (where it is on
   the server, and each file's state at the last sync); accounts are in
