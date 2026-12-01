@@ -16,6 +16,8 @@ use rivet_team::store::{Old, field, parse_line, parse_rivet, parse_task, put};
 
 use crate::desk::Desk;
 use crate::memory::Memories;
+use crate::profile::Profile;
+use crate::providers::{self, Pick, Providers};
 
 pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
 
@@ -29,8 +31,10 @@ pub struct Settings {
     pub text_size: f32,
     /// Replies appear as they're written. Off, each appears once it's finished.
     pub stream_replies: bool,
-    /// The model a Rivet with none of its own uses. Empty: the first engine installed.
-    pub default_model: String,
+    /// The default provider and model, each provider's default model, and providers turned off.
+    pub providers: Providers,
+    /// You: your name, what the Rivets call you, and your color.
+    pub profile: Profile,
     pub desk: Desk,
     /// Lines this build doesn't know, kept in order.
     pub other: Vec<String>,
@@ -41,7 +45,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Mode::System, accent: [0xd5, 0x3f, 0x8c], follow_desktop_colors: true, style: None, text_size: 0.0, stream_replies: true, default_model: String::new(), desk: Desk::empty(), other: Vec::new(), migrated: None }
+        Settings { theme: Mode::System, accent: [0xd5, 0x3f, 0x8c], follow_desktop_colors: true, style: None, text_size: 0.0, stream_replies: true, providers: Providers::default(), profile: Profile::default(), desk: Desk::empty(), other: Vec::new(), migrated: None }
     }
 }
 
@@ -123,7 +127,33 @@ impl Settings {
                     true
                 }
                 "default_model" => {
-                    s.default_model = v.to_string();
+                    s.providers.default = Pick::parse(v).map(|p| p.setting()).unwrap_or_default();
+                    true
+                }
+                "providers_off" => {
+                    s.providers.off = v.split(',').map(str::trim).filter(|x| providers::ALL.iter().any(|p| providers::id(*p) == *x)).map(str::to_string).collect();
+                    true
+                }
+                k if k.starts_with("model_") && providers::ALL.iter().any(|p| providers::id(*p) == &k[6..]) => {
+                    if !v.is_empty() {
+                        s.providers.models.insert(k[6..].to_string(), v.to_string());
+                    }
+                    true
+                }
+                "name" => {
+                    s.profile.name = v.to_string();
+                    true
+                }
+                "call_me" => {
+                    s.profile.call_me = v.to_string();
+                    true
+                }
+                "color" => {
+                    if let Some(h) = v.strip_prefix('#').filter(|h| h.len() == 6)
+                        && let Ok(n) = u32::from_str_radix(h, 16)
+                    {
+                        s.profile.color = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+                    }
                     true
                 }
                 "room" => {
@@ -156,8 +186,20 @@ impl Settings {
             Mode::Dark => "dark",
         };
         let [r, g, b] = self.accent;
-        let mut out =
-            format!("theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nstream_replies={}\ndefault_model={}\n", self.follow_desktop_colors, rivet_look::style::override_name(self.style), self.text_size, self.stream_replies, field(&self.default_model),);
+        let mut out = format!(
+            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nstream_replies={}\ndefault_model={}\n",
+            self.follow_desktop_colors,
+            rivet_look::style::override_name(self.style),
+            self.text_size,
+            self.stream_replies,
+            field(&self.providers.default),
+        );
+        out.push_str(&format!("providers_off={}\n", self.providers.off.iter().cloned().collect::<Vec<_>>().join(",")));
+        for (id, model) in &self.providers.models {
+            out.push_str(&format!("model_{id}={}\n", field(model)));
+        }
+        let [r, g, b] = self.profile.color;
+        out.push_str(&format!("name={}\ncall_me={}\ncolor=#{r:02x}{g:02x}{b:02x}\n", field(&self.profile.name), field(&self.profile.call_me)));
         for line in &self.other {
             out.push_str(line);
             out.push('\n');
@@ -193,7 +235,11 @@ mod tests {
     #[test]
     fn rivets_and_every_conversation_round_trip() {
         let mut s = Settings { theme: Mode::Dark, style: Some(rivet_look::style::Style::Retro), ..Settings::default() };
-        s.default_model = "grok".into();
+        s.providers.default = "grok".into();
+        s.providers.off.insert("codex".into());
+        s.providers.models.insert("claude".into(), "haiku".into());
+        s.profile.name = "Jordan Lee".into();
+        s.profile.call_me = "Jordan".into();
         s.stream_replies = false;
         s.desk = Desk::sample();
         let id = s.desk.add(NewRivet { name: "Ada Lane".into(), title: "Invites".into(), soul: "Keep it short.".into(), model: "left unused".into() }).unwrap();
@@ -246,7 +292,7 @@ mod tests {
         s.write(&file, &data).unwrap();
         assert!(data.join("rivets/nova").is_dir(), "an engine's folder stays as it was");
         assert_eq!(Settings::read(&file, &data), s);
-        let job = rivet_team::team::job_for(&s.desk.rivets[0], "claude", true, None, &data).unwrap();
+        let job = rivet_team::team::job_for(&s.desk.rivets[0], &rivet_team::providers::Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap();
         std::fs::create_dir_all(&job.dir).unwrap();
         s.write(&file, &data).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
