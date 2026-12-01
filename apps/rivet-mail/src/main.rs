@@ -126,7 +126,7 @@ fn main() -> ExitCode {
             Some([w.parse().ok()?, h.parse().ok()?])
         });
         // RIVET_MAIL_SCENE=main (the default) | compose | compose-window | reply-all | forward |
-        // draft-restored | send-failed | newsletter | attachment | search | setup |
+        // draft-restored | drafts | draft-resumed | send-failed | newsletter | attachment | search | setup |
         // setup-password | setup-google | empty | sample-NAME (a rendering sample, see sample.rs).
         // RIVET_MAIL_SHOW=pictures,quoted shows a sample's pictures and quoted history.
         // RIVET_MAIL_PREFS=PAGE opens Preferences on a page.

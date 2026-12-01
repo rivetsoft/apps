@@ -165,20 +165,20 @@ Appearance → Typography) and any installed Nerd Font.
 
 ## 📦 Install
 
-Grab the latest Rivet Files release (tags `vX.Y.Z`; the Rivet FTP and Rivet Notes releases share the page) from the [Releases page](https://github.com/rivetsoft/apps/releases):
+Every Rivet Files release is on the [releases page](https://rivetsoft.github.io/releases/?app=files). From the easiest way to the most hands-on:
 
+- **Rivet Welcome** — install Rivet Files from its list, and it tells you when there are updates. Steps on the site: [Install](https://rivetsoft.github.io/docs/getting-started/install/).
+- **Arch Linux** — Rivet Files is the `rivet-files` package in Rivet's signed pacman repository. Add the repository as [Rivet on Arch Linux](../../docs/arch.md) shows, then run `sudo pacman -Syu rivet-files`. Updates come with the rest of your system.
 - **AppImage** — one file, nothing else to install: `chmod +x Rivet_Files-*.AppImage` and run it.
   It includes the keyboard libraries below and runs on Ubuntu 22.04, Debian 12, and newer.
   Preferences → System → *Add Rivet to the app launcher* puts it in your menus.
 - **Archive** — unpack `rivet-files-*-linux.tar.gz` and run `./install.sh`
   (add `--default` to make Rivet your default file manager). Same glibc baseline as the AppImage.
   Install the libraries below if the desktop does not already have them.
-- **From source** — `utilities/rivet-dev install` (builds a release and adds Rivet to your app launcher)
-- **Flatpak** — a `.flatpak` bundle is attached to GitHub releases once CI has built it.
-  It is not on Flathub until that submission is done; the manifest and the steps are in [packaging/README.md](packaging/README.md).
+- **Flatpak** — each release carries a `.flatpak` bundle. It is not on Flathub yet; the manifest and the steps are in [packaging/README.md](packaging/README.md).
   The app id is `io.github.rivetsoft.rivet-files`. Bundles up to 0.10.0 used `io.github.ulinaaron.rivet-files`; [moving from the old id](packaging/README.md#moving-from-the-old-id) takes two commands and no copying.
   Inside the sandbox, home, other disks, Trash and `~/.config` theme files are the real ones. Host `/usr` and `/etc` are under **Host system files** (`/run/host`).
-- **Arch Linux** — PKGBUILDs for `rivet-files-bin` (the release tarball) and `rivet-files` (built from the git tag) are in `packaging/aur`. They are not in the AUR until published; see [packaging/README.md](packaging/README.md).
+- **From source** — `utilities/rivet-dev install` (builds a release and adds Rivet to your app launcher)
 
 ### Libraries the window needs
 

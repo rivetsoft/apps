@@ -156,6 +156,21 @@ impl Summary {
     }
 }
 
+/// Where a draft written here is kept on the server: the Drafts folder, its UIDVALIDITY, the
+/// draft's UID there, and the Message-ID of the version that went up (a draft file with another
+/// one has changed since).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OnServer {
+    pub folder: String,
+    pub uidvalidity: u32,
+    pub uid: u32,
+    pub message_id: String,
+}
+
+/// The header a draft sent up to the server names its draft here in, so its copy in the Drafts
+/// folder opens the draft here rather than a second one.
+pub const DRAFT_ID: &str = "X-Rivet-Draft";
+
 /// A folder kept here.
 #[derive(Clone, Debug, Default)]
 pub struct Kept {
@@ -284,9 +299,54 @@ impl Cache {
         write_atomic(&self.drafts_dir().join(format!("{id}.eml")), file)
     }
 
-    /// Forget a draft: it was sent or discarded.
-    pub fn drop_draft(&self, id: &str) {
+    /// Forget a draft: it was sent or discarded. Its copy in the server's Drafts folder is
+    /// deleted at the next sync or push; the change is given so the caller can show it at once.
+    pub fn drop_draft(&self, id: &str) -> Option<Action> {
         let _ = std::fs::remove_file(self.drafts_dir().join(format!("{id}.eml")));
+        let on = self.draft_on_server(id)?;
+        let _ = std::fs::remove_file(self.drafts_dir().join(format!("{id}.server")));
+        let a = Action::Delete { folder: on.folder, uids: vec![on.uid] };
+        let mut list = self.pending();
+        list.push(a.clone());
+        self.set_pending(&list).ok()?;
+        Some(a)
+    }
+
+    /// A draft's file as kept here.
+    pub fn draft_raw(&self, id: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.drafts_dir().join(format!("{id}.eml"))).ok()
+    }
+
+    /// Where a draft's latest copy on the server is, once one went up.
+    pub fn draft_on_server(&self, id: &str) -> Option<OnServer> {
+        let text = std::fs::read_to_string(self.drafts_dir().join(format!("{id}.server"))).ok()?;
+        let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)).map(unesc);
+        Some(OnServer { folder: get("folder=")?, uidvalidity: get("uidvalidity=")?.parse().ok()?, uid: get("uid=")?.parse().ok()?, message_id: get("message_id=").unwrap_or_default() })
+    }
+
+    /// Say where a draft's copy on the server is now.
+    pub fn set_draft_on_server(&self, id: &str, on: &OnServer) -> std::io::Result<()> {
+        std::fs::create_dir_all(self.drafts_dir())?;
+        let tmp = self.drafts_dir().join(format!("{id}.server.new"));
+        std::fs::write(&tmp, format!("folder={}\nuidvalidity={}\nuid={}\nmessage_id={}\n", esc(&on.folder), on.uidvalidity, on.uid, esc(&on.message_id)))?;
+        std::fs::rename(&tmp, self.drafts_dir().join(format!("{id}.server")))
+    }
+
+    /// Forget a draft's copy on the server without deleting it there (it's gone already).
+    pub fn forget_on_server(&self, id: &str) {
+        let _ = std::fs::remove_file(self.drafts_dir().join(format!("{id}.server")));
+    }
+
+    /// The drafts whose latest version the server hasn't had: never sent up, or changed since.
+    pub fn drafts_to_put(&self) -> Vec<String> {
+        self.drafts().into_iter().map(|d| d.0).filter(|id| self.draft_raw(id).is_some_and(|raw| self.draft_on_server(id).is_none_or(|on| on.message_id != mime::parse(&raw).message_id))).collect()
+    }
+
+    /// Take a draft from the server's Drafts folder (written in another program, or on another
+    /// computer) as one written here, so it opens in the composer and changes replace it there.
+    pub fn adopt_draft(&self, id: &str, raw: &[u8], on: &OnServer) -> std::io::Result<()> {
+        self.keep_draft(id, raw)?;
+        self.set_draft_on_server(id, on)
     }
 
     /// Show a message just sent in Sent at once, until the next sync brings the server's copy.

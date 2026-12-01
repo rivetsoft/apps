@@ -9,13 +9,13 @@ output leaves him out.
 
 ![rivetfetch in Rivet Terminal, beside the mascot](../../docs/screenshots/rivet-fetch-wide.png)
 
-- **In your colours.** The keys take the desktop's accent, from the same colour files the other
-  Rivet apps follow, so a new wallpaper recolours them too.
+- **In your colors.** The keys take the desktop's accent, from the same color files the other
+  Rivet apps follow, so a new wallpaper recolors them too.
 - **Fast.** Every module runs at once; it takes about 30 ms.
 - **Short by default:** OS, host, kernel, uptime, packages, shell, window manager, CPU, GPU and
   memory. Screens, theme, disk, battery, the Rivet apps installed and more are in
   `rivetfetch --list-modules`.
-- **Takes fastfetch logos.** A text logo file with `$1` to `$9` for its colours works as it is.
+- **Takes fastfetch logos.** A text logo file with `$1` to `$9` for its colors works as it is.
 
 ## Using it
 
@@ -24,11 +24,11 @@ cargo build --release -p rivet-fetch
 target/release/rivetfetch
 rivetfetch --logo none                       # the facts alone
 rivetfetch --modules os,kernel,memory,rivet  # what to show, in that order
-rivetfetch --pipe                            # no colour, for scripts
+rivetfetch --pipe                            # no color, for scripts
 rivetfetch --list-modules
 ```
 
-`--structure os:kernel` works as well as `--modules`, as fastfetch takes it. Colour is left out
+`--structure os:kernel` works as well as `--modules`, as fastfetch takes it. Color is left out
 when the output isn't a terminal or `NO_COLOR` is set.
 
 ## Settings

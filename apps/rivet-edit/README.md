@@ -111,4 +111,4 @@ Screenshots come from a demo project: `utilities/rivet-dev edit-screenshots`. Ch
 
 File and folder icons are from [Material Design Icons](https://pictogrammers.com/library/mdi/) by
 Pictogrammers, used under the Apache License 2.0 (see `LICENSE-APACHE`). Their shapes live in
-`crates/rivet-look/src/mdi.rs`; the colours are Rivet's, a little closer to your accent.
+`crates/rivet-look/src/mdi.rs`; the colors are Rivet's, a little closer to your accent.

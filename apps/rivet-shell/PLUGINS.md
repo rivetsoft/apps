@@ -19,7 +19,7 @@ happens (Settings, Plugins, Hooks).
 
 The folder's name is the plugin's id. A plugin does nothing until it's turned on in Settings,
 Plugins; then its item (`plugin:NAME`) can go on any panel (Settings, Panels, Add Item), in a
-group with its own colours like any other item. A plugin is a program that runs as you: turn on
+group with its own colors like any other item. A plugin is a program that runs as you: turn on
 only ones you trust.
 
 ## plugin.conf
@@ -45,7 +45,7 @@ A JSON object; every key is optional.
 | `text` | The item's text |
 | `icon` | An icon's name in the icon theme (`drive-harddisk`), or a picture's path |
 | `tooltip` | Shown on hover |
-| `state` | `normal`, `accent`, `warning` or `danger`: the text's colour |
+| `state` | `normal`, `accent`, `warning` or `danger`: the text's color |
 | `hidden` | `true` takes the item off the panel for now |
 | `badge` | `true` puts a dot on the item: something wants attention |
 | `menu` | Rows shown when the item is clicked: `[{"id":"…","label":"…","sub":"…"}]` (more below) |
@@ -64,7 +64,7 @@ only shown. Besides `id`, `label` and `sub`:
 | `heading` | `true`: a small title over the rows after it, or a line when it has no `label` |
 | `icon` | An icon before the label |
 | `mark` | A task's box before the label: `" "` to do, `"/"` started, `"x"` done |
-| `state` | The colour of `sub`: `normal`, `accent`, `warning`, `danger` |
+| `state` | The color of `sub`: `normal`, `accent`, `warning`, `danger` |
 | `quiet` | `true`: in weaker text |
 | `menu` | Rows of its own, in the same form: clicking the row shows them in the menu's place, under a row that goes back (one level down; a row inside has no `menu` of its own) |
 
@@ -94,7 +94,7 @@ it opens or moves to another month: `{"event":"month","from":"2026-10-26","to":"
 
 An event over several days comes once for each day. `time` is empty for a whole day (and for the
 days after the first of one that runs over midnight). The calendar puts a dot under each day
-with events, one for each colour, and lists the chosen day's under the month; clicking one tells
+with events, one for each color, and lists the chosen day's under the month; clicking one tells
 the plugin `open` with its `id`. Each list replaces the one before. `hidden` keeps a plugin that
 only gives events off the panel. Rivet Calendar's plugin is one (`rivet-calendar shell-plugin`).
 

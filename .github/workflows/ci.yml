@@ -51,6 +51,27 @@ jobs:
       - name: Benchmark (folder timings, no window)
         run: ./target/release/rivet --bench "$GITHUB_WORKSPACE" /usr/share/icons
 
+  # Rivet Cloud's image builds from this checkout, starts, and answers its health check. It isn't
+  # published anywhere yet.
+  cloud-image:
+    name: Rivet Cloud image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -f apps/rivet-cloud/Dockerfile -t rivet-cloud:ci .
+
+      - name: The image starts and answers /health
+        run: |
+          set -eu
+          docker run -d --name rivet-cloud -p 127.0.0.1:8080:8080 rivet-cloud:ci
+          for _ in $(seq 30); do curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/health | grep -q '"status":"ok"'
+          docker exec rivet-cloud rivet-cloud health
+          docker logs rivet-cloud 2>&1 | grep -q 'ready to set up'
+          docker rm -f rivet-cloud
+
   # Release artifacts are linked with Zig against glibc 2.31 and smoked on
   # Ubuntu 22.04 (glibc 2.35). A binary that picked up GLIBC_2.43 from a newer
   # host libm, or a library that won't link for that glibc, fails here: every

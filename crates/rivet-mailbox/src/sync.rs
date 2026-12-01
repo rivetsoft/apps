@@ -177,6 +177,99 @@ pub fn sync_folder(imap: &mut Imap, cache: &mut Cache, i: usize, first: usize) -
     Ok(got)
 }
 
+/// Drafts go up one program thread at a time, and the drafts gone from the server are looked
+/// for only between uploads, so a draft is never taken for gone while its new copy goes up.
+static DRAFTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn drafts_held() -> std::sync::MutexGuard<'static, ()> {
+    DRAFTS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The account's Drafts folder: the one the server marks \Drafts (SPECIAL-USE), else the one
+/// named Drafts, else a Drafts folder made for it.
+pub fn drafts_folder(imap: &mut Imap, cache: &Cache) -> Result<String, String> {
+    if let Some(i) = cache.by_role(Role::Drafts) {
+        return Ok(cache.folders[i].folder.name.clone());
+    }
+    if let Some(f) = imap.list()?.into_iter().find(|f| f.role == Role::Drafts && f.selectable()) {
+        return Ok(f.name);
+    }
+    imap.create("Drafts")?;
+    Ok("Drafts".into())
+}
+
+/// Put the drafts written here that the server hasn't had into its Drafts folder: each new
+/// version is added, then the one before it deleted, so the folder has one copy of each.
+/// Gives how many went up.
+pub fn put_drafts(acct: &Account, cache: &Cache) -> Result<usize, String> {
+    if cache.drafts_to_put().is_empty() {
+        return Ok(0);
+    }
+    let (mut imap, _) = connect(acct)?;
+    let n = put_drafts_with(&mut imap, cache)?;
+    imap.logout();
+    Ok(n)
+}
+
+pub fn put_drafts_with(imap: &mut Imap, cache: &Cache) -> Result<usize, String> {
+    let _held = drafts_held();
+    let ids = cache.drafts_to_put();
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let folder = drafts_folder(imap, cache)?;
+    for id in &ids {
+        put_draft(imap, cache, &folder, id)?;
+    }
+    Ok(ids.len())
+}
+
+fn put_draft(imap: &mut Imap, cache: &Cache, folder: &str, id: &str) -> Result<(), String> {
+    let Some(raw) = cache.draft_raw(id) else { return Ok(()) };
+    let message_id = crate::mime::parse(&raw).message_id;
+    let before = cache.draft_on_server(id);
+    let mut bytes = format!("{}: {id}\r\n", crate::cache::DRAFT_ID).into_bytes();
+    bytes.extend_from_slice(&raw);
+    let appended = imap.append(folder, &["\\Draft", "\\Seen"], &bytes)?;
+    let sel = imap.select(folder, false)?;
+    let uid = match appended {
+        Some((_, uid)) => uid,
+        None => imap.search(&format!("HEADER Message-ID {}", crate::imap::quote(&message_id)))?.last().copied().ok_or("The server didn't keep the draft.")?,
+    };
+    let on = crate::cache::OnServer { folder: folder.to_string(), uidvalidity: sel.uidvalidity, uid, message_id };
+    if let Some(old) = before.filter(|o| o.folder == on.folder && o.uidvalidity == on.uidvalidity && o.uid != on.uid) {
+        imap.expunge(&[old.uid])?;
+    }
+    cache.set_draft_on_server(id, &on).map_err(|e| e.to_string())?;
+    // Sent or discarded while it went up: its new copy goes too.
+    if cache.draft_raw(id).is_none() {
+        cache.forget_on_server(id);
+        imap.expunge(&[on.uid])?;
+    }
+    Ok(())
+}
+
+/// After a sync of the Drafts folder: drafts here whose copy there is gone, and that haven't
+/// changed since it went up, were sent or deleted elsewhere (another computer, the provider's
+/// web mail), so they're forgotten here too. A draft changed here since goes up again instead.
+/// When the folder holds more than the `first` messages a sync keeps, only those kept count.
+fn forget_gone_drafts(cache: &Cache, first: usize) {
+    let _held = drafts_held();
+    let Some(k) = cache.by_role(Role::Drafts).map(|i| &cache.folders[i]) else { return };
+    let oldest = if k.messages.len() < first { 0 } else { k.messages.first().map_or(0, |m| m.uid) };
+    for (id, _, _) in cache.drafts() {
+        let Some(on) = cache.draft_on_server(&id) else { continue };
+        let Some(raw) = cache.draft_raw(&id) else { continue };
+        let gone = on.folder == k.folder.name && on.uidvalidity == k.uidvalidity && on.uid < k.uidnext && on.uid >= oldest && !k.messages.iter().any(|m| m.uid == on.uid);
+        if gone && crate::mime::parse(&raw).message_id == on.message_id {
+            cache.forget_on_server(&id);
+            let _ = cache.drop_draft(&id);
+        } else if gone {
+            cache.forget_on_server(&id);
+        }
+    }
+}
+
 /// Take the changes made here to the server now, without a whole sync. Gives what the server
 /// turned down.
 pub fn push(acct: &Account, cache: &Cache) -> Result<Vec<String>, String> {
@@ -231,6 +324,12 @@ pub fn sync_with(acct: &Account, mut imap: Imap, cred: &Credential, cache: &mut 
     }
     cache.folders = folders;
     cache.save_folders().map_err(|e| e.to_string())?;
+    // Drafts written while the server couldn't be reached go up first, so the Drafts folder
+    // comes down with them.
+    if let Err(e) = put_drafts_with(&mut imap, cache) {
+        report.problems.push(format!("Drafts: {e}"));
+    }
+    let mut drafts_synced = false;
     for i in 0..cache.folders.len() {
         let f = cache.folders[i].folder.clone();
         if !kept(f.role, f.selectable()) {
@@ -239,9 +338,12 @@ pub fn sync_with(acct: &Account, mut imap: Imap, cred: &Credential, cache: &mut 
         say(format!("Checking {}…", f.shown()));
         match sync_folder(&mut imap, cache, i, first) {
             Ok(got) if f.role == Role::Inbox => report.new_mail.extend(got.into_iter().filter(|m| !m.seen())),
-            Ok(_) => {}
+            Ok(_) => drafts_synced |= f.role == Role::Drafts,
             Err(e) => report.problems.push(format!("{}: {e}", f.shown())),
         }
+    }
+    if drafts_synced {
+        forget_gone_drafts(cache, first);
     }
     for (path, from, to, body) in cache.outbox() {
         say("Sending…".into());
