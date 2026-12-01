@@ -79,7 +79,9 @@ Using your build
                                    ~/.local/bin with --user
 
 Docs and checks
-  screenshots                      Regenerate the README screenshots (sample home folder)
+  screenshots                      Regenerate Rivet Files' screenshots (sample home folder)
+  readme-screenshots               Regenerate the pictures at the top of the main README: the
+                                   desktop and a few apps, Retro and Modern (needs matugen)
   notes-screenshots                Regenerate Rivet Notes' screenshots (demo vault)
   shell-screenshots WALLPAPER      Regenerate Rivet Shell's README picture over that wallpaper,
                                    in the colors matugen makes from it (needs matugen)
@@ -133,6 +135,7 @@ case "$cmd" in
         esac ;;
     link)          exec sh "$LIB/link.sh" "$@" ;;
     screenshots)   exec sh "$LIB/screenshots.sh" "$@" ;;
+    readme-screenshots) exec sh "$LIB/readme-screenshots.sh" "$@" ;;
     notes-screenshots) exec sh "$LIB/notes-screenshots.sh" "$@" ;;
     shell-screenshots) exec sh "$LIB/shell-screenshots.sh" "$@" ;;
     ftp-screenshots) exec sh "$LIB/ftp-screenshots.sh" "$@" ;;
