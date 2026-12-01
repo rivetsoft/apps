@@ -21,11 +21,15 @@ impl Claude {
         Self { pending: None, streamed: false }
     }
 
-    pub(crate) fn args(model: Option<&str>) -> Vec<String> {
+    pub(crate) fn args(model: Option<&str>, system: Option<&str>) -> Vec<String> {
         let mut args = vec!["--print".into(), "--input-format".into(), "stream-json".into(), "--output-format".into(), "stream-json".into(), "--verbose".into(), "--include-partial-messages".into(), "--permission-mode".into(), "default".into()];
         if let Some(model) = model {
             args.push("--model".into());
             args.push(model.to_string());
+        }
+        if let Some(system) = system {
+            args.push("--append-system-prompt".into());
+            args.push(system.to_string());
         }
         args
     }

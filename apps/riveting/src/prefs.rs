@@ -7,22 +7,24 @@ use rivet_look::a11y::{Access, Role};
 use rivet_look::theme::{Mode, paint_tex, r_lg, r_md, r_sm, selected_tile};
 use rivet_look::{fonts, palette, windows};
 
-use crate::engine::Edit;
+use crate::desk::{Edit, Replies};
 use crate::gui::App;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
     Rivet,
+    Engines,
     Look,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 3] = [Page::Rivet, Page::Look, Page::About];
+    const ALL: [Page; 4] = [Page::Rivet, Page::Engines, Page::Look, Page::About];
 
     fn label(self) -> &'static str {
         match self {
             Page::Rivet => "Rivet",
+            Page::Engines => "Engines",
             Page::Look => "Look",
             Page::About => "About",
         }
@@ -31,6 +33,7 @@ impl Page {
     fn icon(self) -> &'static str {
         match self {
             Page::Rivet => "avatar-default-symbolic",
+            Page::Engines => "utilities-terminal-symbolic",
             Page::Look => "preferences-desktop-appearance-symbolic",
             Page::About => "help-about-symbolic",
         }
@@ -55,7 +58,7 @@ impl App {
     pub(crate) fn open_prefs(&mut self, page: Page) {
         match self.prefs.as_mut() {
             Some(p) => p.page = page,
-            None => self.prefs = Some(Prefs { page, win: windows::WinState::new(83, Vec2::new(760.0, 560.0)), id: None, edit: Edit { name: String::new(), title: String::new(), soul: String::new(), model: String::new() }, error: String::new() }),
+            None => self.prefs = Some(Prefs { page, win: windows::WinState::new(83, Vec2::new(760.0, 560.0)), id: None, edit: Edit { name: String::new(), title: String::new(), soul: String::new(), model: String::new(), replies: Replies::Default }, error: String::new() }),
         }
     }
 
@@ -65,7 +68,7 @@ impl App {
         let picked = self.selected_rivet().cloned();
         if pr.id.as_deref() != picked.as_ref().map(|r| r.id.as_str()) {
             pr.id = picked.as_ref().map(|r| r.id.clone());
-            pr.edit = picked.as_ref().map(|r| Edit { name: r.name.clone(), title: r.title.clone(), soul: r.soul.clone(), model: r.model.clone() }).unwrap_or(pr.edit.clone());
+            pr.edit = picked.as_ref().map(|r| Edit { name: r.name.clone(), title: r.title.clone(), soul: r.soul.clone(), model: r.model.clone(), replies: r.replies }).unwrap_or(pr.edit.clone());
             pr.error.clear();
         }
         let chrome = windows::Chrome { title: "Preferences".into(), icon: self.icon(ctx, "preferences-system-symbolic"), close: self.icon(ctx, "window-close-symbolic"), flush: true };
@@ -159,11 +162,18 @@ impl App {
                                     ui.add_space(18.0);
                                     section(ui, "Rivet", &mut |ui| {
                                         egui::Grid::new("riveting-rivet").num_columns(2).spacing([24.0, 12.0]).min_col_width(90.0).show(ui, |ui| {
-                                            for (label, text, h) in [("Name", &mut pr.edit.name, "What you call this Rivet"), ("Title", &mut pr.edit.title, "What this Rivet does"), ("Model", &mut pr.edit.model, "The engine's default")] {
+                                            for (label, text, h) in [("Name", &mut pr.edit.name, "What you call this Rivet"), ("Title", &mut pr.edit.title, "What this Rivet does"), ("Model", &mut pr.edit.model, "As set in Engines")] {
                                                 ui.label(label);
                                                 typed |= ui.add(egui::TextEdit::singleline(text).hint_text(h).desired_width(300.0)).accessible_name(label).changed();
                                                 ui.end_row();
                                             }
+                                            ui.label("Replies");
+                                            egui::ComboBox::from_id_salt("riveting-replies").selected_text(pr.edit.replies.label()).width(300.0).show_ui(ui, |ui| {
+                                                for choice in Replies::ALL {
+                                                    typed |= ui.selectable_value(&mut pr.edit.replies, choice, choice.label()).changed();
+                                                }
+                                            });
+                                            ui.end_row();
                                         });
                                         if !pr.error.is_empty() {
                                             ui.add_space(6.0);
@@ -173,7 +183,7 @@ impl App {
                                     section(ui, "Soul", &mut |ui| {
                                         typed |= ui.add(egui::TextEdit::multiline(&mut pr.edit.soul).hint_text("How this Rivet thinks and talks").desired_rows(4).desired_width(f32::INFINITY)).accessible_name("Soul").changed();
                                         ui.add_space(2.0);
-                                        hint(ui, "Kept for when Rivets run. Nothing reads it yet.");
+                                        hint(ui, "This Rivet reads it, with its title, before every answer.");
                                     });
                                     section(ui, "Room", &mut |ui| {
                                         let mut on = r.lead;
@@ -184,6 +194,20 @@ impl App {
                                         if rivet_look::widgets::danger_button(ui, "Archive Rivet…").clicked() {
                                             archive = true;
                                         }
+                                    });
+                                }
+                                Page::Engines => {
+                                    ui.label(RichText::new("Engines").size(20.0).strong());
+                                    ui.add_space(14.0);
+                                    section(ui, "Default model", &mut |ui| {
+                                        ui.add(egui::TextEdit::singleline(&mut self.settings.default_model).hint_text("The first of claude, codex and grok installed").desired_width(f32::INFINITY)).accessible_name("Default model");
+                                        ui.add_space(2.0);
+                                        hint(ui, "Rivets with no model of their own use this. Write claude, codex or grok, or a model one of them offers.");
+                                    });
+                                    section(ui, "Replies", &mut |ui| {
+                                        ui.checkbox(&mut self.settings.stream_replies, "Show replies as they're written");
+                                        ui.add_space(2.0);
+                                        hint(ui, "Off, each reply appears once it's finished. A Rivet can choose for itself on its own page.");
                                     });
                                 }
                                 Page::Look => {
@@ -220,7 +244,7 @@ impl App {
                                         ui.label(RichText::new(format!("Version {}, early alpha", env!("CARGO_PKG_VERSION"))).color(weak));
                                         ui.add_space(14.0);
                                         ui.label("The room your Rivets share, and the tasks they are doing.");
-                                        ui.label(RichText::new("Not there yet: engines, computers and the phone.").color(weak));
+                                        ui.label(RichText::new("Not there yet: computers and the phone.").color(weak));
                                         ui.add_space(14.0);
                                         ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
                                     });

@@ -68,11 +68,11 @@ impl Protocol {
         }
     }
 
-    fn args(self, model: Option<&str>) -> Vec<String> {
+    fn args(self, model: Option<&str>, system: Option<&str>) -> Vec<String> {
         match self {
-            Protocol::Claude => claude::Claude::args(model),
+            Protocol::Claude => claude::Claude::args(model, system),
             Protocol::Codex => codex::Codex::args(),
-            Protocol::Grok => grok::Grok::args(model),
+            Protocol::Grok => grok::Grok::args(model, system),
         }
     }
 }
@@ -176,6 +176,7 @@ pub struct Session {
     work_dir: Option<PathBuf>,
     protocol: Protocol,
     model: Option<String>,
+    system: Option<String>,
     child: Child,
     pipes: Pipes,
     kill: io::Kill,
@@ -217,10 +218,10 @@ impl Wire {
         }
     }
 
-    fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, work_dir: Option<&Path>, token_in_env: bool, engine: &str) -> Result<()> {
+    fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, system: Option<&str>, work_dir: Option<&Path>, token_in_env: bool, engine: &str) -> Result<()> {
         match self {
             Wire::Claude(_) => Ok(()),
-            Wire::Codex(c) => c.handshake(pipes, model, engine),
+            Wire::Codex(c) => c.handshake(pipes, model, system, engine),
             Wire::Grok(g) => g.handshake(pipes, work_dir.and_then(|p| p.to_str()).or(Some(".")), token_in_env, engine),
         }
     }
@@ -264,12 +265,13 @@ pub struct Engine {
     protocol: Protocol,
     program: OsString,
     model: Option<String>,
+    system: Option<String>,
     work_dir: Option<PathBuf>,
 }
 
 impl Engine {
     pub fn new(protocol: Protocol) -> Self {
-        Self { protocol, program: protocol.program().into(), model: None, work_dir: None }
+        Self { protocol, program: protocol.program().into(), model: None, system: None, work_dir: None }
     }
 
     pub fn claude() -> Self {
@@ -296,6 +298,14 @@ impl Engine {
         self
     }
 
+    /// Standing instructions added to the engine's own system prompt: who this Rivet is.
+    /// Not a secret, so it may go on the command line.
+    pub fn system(mut self, text: impl Into<String>) -> Self {
+        let text = text.into();
+        self.system = (!text.trim().is_empty()).then_some(text);
+        self
+    }
+
     /// Where the process starts. The app points this at that Rivet's computer.
     pub fn work_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.work_dir = Some(dir.into());
@@ -315,7 +325,7 @@ impl Engine {
     /// A missing sign-in is [`Error::NeedsToken`], not a stored prompt for a key.
     pub fn start(&self, token: Option<Token>) -> Result<Session> {
         let name = self.protocol.name();
-        let args = self.protocol.args(self.model.as_deref());
+        let args = self.protocol.args(self.model.as_deref(), self.system.as_deref());
         let token_in_env = token.is_some();
         let mut secret = token.map(|t| t.as_str().to_string());
         let kill = io::Kill::new();
@@ -323,7 +333,7 @@ impl Engine {
         zero(&mut secret);
         let mut spawned = spawned.map_err(|e| map_start(e, name))?;
         let mut wire = Wire::fresh(self.protocol);
-        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.work_dir.as_deref(), token_in_env, name) {
+        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), token_in_env, name) {
             io::reap(&mut spawned.child, &spawned.kill);
             spawned.pipes.join_stderr();
             return Err(e);
@@ -334,6 +344,7 @@ impl Engine {
             work_dir: self.work_dir.clone(),
             protocol: self.protocol,
             model: self.model.clone(),
+            system: self.system.clone(),
             child: spawned.child,
             pipes: spawned.pipes,
             kill: spawned.kill,
@@ -522,7 +533,7 @@ impl Session {
         let mut spawned = spawned.map_err(|e| map_start(e, self.protocol.name()))?;
         let mut wire = Wire::fresh(self.protocol);
         let name = self.protocol.name();
-        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.work_dir.as_deref(), true, name) {
+        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), true, name) {
             io::reap(&mut spawned.child, &spawned.kill);
             spawned.pipes.join_stderr();
             return Err(e);

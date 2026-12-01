@@ -227,6 +227,25 @@ fn a_raw_key_on_the_engine_output_is_not_the_error() {
     assert_eq!(shown, "Claude stopped. Send the message again.");
 }
 
+#[test]
+fn the_system_prompt_reaches_each_engine() {
+    let (engine, fake) = rig(Protocol::Claude, "talk");
+    let mut session = engine.system("You are Nova, the lead.").start(None).unwrap();
+    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    assert!(log_of(&fake).contains("--append-system-prompt You are Nova, the lead."), "{}", log_of(&fake));
+    let (engine, fake) = rig(Protocol::Codex, "talk");
+    let mut session = engine.system("You are Nova, the lead.").start(None).unwrap();
+    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    assert!(log_of(&fake).contains("instructions=You are Nova, the lead."), "{}", log_of(&fake));
+    let (engine, fake) = rig(Protocol::Grok, "talk");
+    let mut session = engine.system("You are Nova, the lead.").start(None).unwrap();
+    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    assert!(log_of(&fake).contains("--rules You are Nova, the lead. stdio"), "{}", log_of(&fake));
+    let (engine, fake) = rig(Protocol::Claude, "talk");
+    drop(engine.system("  ").start(None).unwrap());
+    assert!(!log_of(&fake).contains("--append-system-prompt"), "a blank soul adds nothing");
+}
+
 /// A temp directory removed on drop. The tests don't need a crate for that.
 mod tempfile_guard {
     use std::path::{Path, PathBuf};
