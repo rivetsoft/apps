@@ -730,3 +730,21 @@ commands or change files yet: when an engine asks to, it is told no, and the sta
 When an engine isn't signed in, Riveting asks for a token in a form that hides what is typed.
 The token goes to that engine's process and nowhere else: not the room, the settings file or a
 log. If the engine's command isn't installed, the form says which one to install.
+
+### A Rivet starts with nothing of yours
+
+`crates/rivet-engine/src/home.rs`, no visible string.
+
+A Rivet's engine doesn't load your own MCP servers, plugins, hooks, skills or memory, so a
+Rivet can't reach your mail or notes through them and your hooks never see what it's sent.
+Claude is kept apart by its flags. Codex and Grok each get a folder of the Rivet's own under
+`~/.local/share/riveting/engines/`, with Riveting's settings in it and grok's readers of
+Claude and Cursor setups turned off. The only thing carried over is your sign-in, the
+command's `auth.json`, copied there readable only by you. When either copy is renewed, the
+newer one is copied over the older, so you stay signed in in both places; when you sign out,
+the Rivet's copy goes too. A Rivet's own conversations stay in its folder.
+
+### Riveting in a terminal
+
+`riveting say MESSAGE` prints each answer after the Rivet's name. `--reasoning` adds what it
+thought, on a line of its own before the answer.

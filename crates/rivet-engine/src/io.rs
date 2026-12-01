@@ -111,9 +111,9 @@ pub(crate) struct Spawned {
     pub kill: Kill,
 }
 
-pub(crate) fn spawn(program: &std::ffi::OsStr, args: &[String], env_key: Option<(&str, &str)>, work_dir: Option<&std::path::Path>, kill: Kill) -> Result<Spawned> {
+pub(crate) fn spawn(program: &std::ffi::OsStr, args: &[String], env: &[(&str, std::ffi::OsString)], env_key: Option<(&str, &str)>, work_dir: Option<&std::path::Path>, kill: Kill) -> Result<Spawned> {
     let mut cmd = Command::new(program);
-    cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.args(args).envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(dir) = work_dir {
         cmd.current_dir(dir);
     }
