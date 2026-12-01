@@ -2,10 +2,10 @@
 Type=Application
 Name=Riveting
 GenericName=Rivets
-Comment=Read the room your Rivets share, and the tasks they are doing
+Comment=Chat with your Rivets, alone or in rooms, and see the tasks they are doing
 Exec=riveting
 Icon=riveting
 Terminal=false
 Categories=Office;
-Keywords=rivet;room;tasks;
+Keywords=rivet;chat;room;tasks;assistant;
 StartupWMClass=riveting
