@@ -350,63 +350,6 @@ fn spans_unless(text: &str, lang: Lang, colors: &Colors, cancel: Option<&AtomicU
     Some(out)
 }
 
-/// `base`'s colors on `text`, an edit of `base`'s text: runs before the change stay, runs after
-/// it move along with it, and what was typed takes the color of the run it carries on from.
-pub(crate) fn shifted(base: &LayoutJob, text: &str, font: &FontId, plain: Color32) -> LayoutJob {
-    let (old, new) = (base.text.as_bytes(), text.as_bytes());
-    // What's the same at the start and at the end, in whole characters (the same bytes end a
-    // character in both texts).
-    let mut pre = old.iter().zip(new).take_while(|(a, b)| a == b).count();
-    while !text.is_char_boundary(pre) {
-        pre -= 1;
-    }
-    let room = old.len().min(new.len()) - pre;
-    let mut suf = old.iter().rev().zip(new.iter().rev()).take(room).take_while(|(a, b)| a == b).count();
-    while !text.is_char_boundary(new.len() - suf) {
-        suf -= 1;
-    }
-    let (old_end, new_end) = (old.len() - suf, new.len() - suf);
-    let mut j = LayoutJob { text: text.to_string(), sections: Vec::with_capacity(base.sections.len() + 2), ..Default::default() };
-    let mut covered = 0;
-    // The old runs are joined already: only same-colored neighbours (around the change) join.
-    let mut add = |j: &mut LayoutJob, r: Range<usize>, c: Color32| {
-        let r = r.start.max(covered)..r.end.min(text.len());
-        if r.start >= r.end {
-            return;
-        }
-        for (r, c) in [(covered..r.start, plain), (r.clone(), c)] {
-            if r.is_empty() {
-                continue;
-            }
-            match j.sections.last_mut() {
-                Some(last) if last.format.color == c => last.byte_range.end.0 = r.end,
-                _ => j.sections.push(section(r, c, font)),
-            }
-        }
-        covered = r.end;
-    };
-    let mut typed = plain;
-    for s in &base.sections {
-        let (a, b) = (s.byte_range.start.0, s.byte_range.end.0);
-        if a < pre {
-            add(&mut j, a..b.min(pre), s.format.color);
-            if b >= pre {
-                typed = s.format.color;
-            }
-        }
-    }
-    add(&mut j, pre..new_end, typed);
-    for s in &base.sections {
-        let (a, b) = (s.byte_range.start.0, s.byte_range.end.0);
-        if b > old_end {
-            add(&mut j, a.max(old_end) - old_end + new_end..b - old_end + new_end, s.format.color);
-        }
-    }
-    // Anything the old runs didn't reach.
-    add(&mut j, 0..text.len(), plain);
-    j
-}
-
 fn plain(text: &str, font: &FontId, color: Color32) -> LayoutJob {
     let mut j = LayoutJob::default();
     j.append(text, 0.0, eframe::egui::TextFormat { font_id: font.clone(), color, ..Default::default() });
@@ -604,55 +547,6 @@ mod tests {
         assert_eq!(color_of("// hi"), c.comment);
         // Spaces never start a run of their own.
         assert!(j.sections.iter().all(|s| !text[s.byte_range.start.0..s.byte_range.end.0].trim().is_empty()));
-    }
-
-    /// Every byte in exactly one run, in order.
-    fn covers(j: &LayoutJob) {
-        let mut at = 0;
-        for s in &j.sections {
-            assert_eq!(s.byte_range.start.0, at, "runs of {:?}", j.text);
-            assert!(s.byte_range.end.0 > at);
-            at = s.byte_range.end.0;
-        }
-        assert_eq!(at, j.text.len());
-    }
-
-    fn color_at(j: &LayoutJob, word: &str) -> Color32 {
-        let i = j.text.find(word).unwrap();
-        j.sections.iter().find(|s| s.byte_range.start.0 <= i && i < s.byte_range.end.0).unwrap().format.color
-    }
-
-    #[test]
-    fn colors_move_along_past_an_edit() {
-        let c = colors();
-        let font = FontId::monospace(14.0);
-        let before = "fn main() {\n    let x = \"héllo\"; // hi\n}\n";
-        let base = build(before, "a.rs", Pick::Auto, &c, &font, None);
-        let edits = [
-            // Typing in the middle, deleting, a multibyte character, at either end, all of it.
-            before.replace("let x", "let xyz"),
-            before.replace("let x = ", ""),
-            before.replace("héllo", "hé€llo"),
-            format!("// top\n{before}"),
-            format!("{before}fn more() {{}}\n"),
-            String::new(),
-            "something else entirely".to_string(),
-        ];
-        for after in &edits {
-            let j = shifted(&base, after, &font, c.text);
-            assert_eq!(&j.text, after);
-            if !after.is_empty() {
-                covers(&j);
-            }
-            for (word, col) in [("fn main", c.keyword), ("// hi", c.comment), ("}", c.punct)] {
-                if after.contains(word) {
-                    assert_eq!(color_at(&j, word), col, "{word:?} in {after:?}");
-                }
-            }
-        }
-        // What's typed carries on the run before it.
-        let j = shifted(&base, &before.replace("// hi", "// hi there"), &font, c.text);
-        assert_eq!(color_at(&j, "there"), c.comment);
     }
 
     #[test]

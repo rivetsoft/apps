@@ -17,6 +17,7 @@ mod prefs;
 mod quick;
 mod scm;
 mod treemenu;
+mod view;
 mod vimkeys;
 
 use std::collections::{HashMap, HashSet};
@@ -74,6 +75,8 @@ pub(crate) struct Tab {
     pub gutter: crate::vcs::Gutter,
     /// Its syntax tree: where it folds, what's folded, and Expand Selection's steps.
     pub structure: crate::structure::Structure,
+    /// Its words, for suggestions.
+    pub words: crate::words::Words,
 }
 
 impl Tab {
@@ -101,7 +104,9 @@ impl Tab {
             self.hist.look(sels);
             return;
         }
-        self.hist.observe(&self.text, sels);
+        if let Some((at, removed, inserted)) = self.hist.observe(&self.text, sels) {
+            self.words.edit(&self.text, at, &removed, inserted);
+        }
         self.hist_seen = self.text.generation();
     }
 
@@ -114,6 +119,7 @@ impl Tab {
         let hist = &mut self.hist;
         let sels = self.text.edit(|s| if redo { hist.redo(s) } else { hist.undo(s) });
         self.hist_seen = self.text.generation();
+        self.words.forget();
         sels
     }
 
@@ -673,7 +679,7 @@ impl EditApp {
         match workspace::open_text(&p) {
             Ok(text) => {
                 let indent = self.indent_for(&text);
-                let tab = Tab { path: Some(p.clone()), saved: text.clone(), text: crate::text::Text::new(text), dirty_seen: Default::default(), hist_seen: 0, disk: mtime(&p), cache: Default::default(), line_col: (1, 1), preview, sels: Vec::new(), lang: Default::default(), indent, hist: Default::default(), gutter: Default::default(), structure: Default::default() };
+                let tab = Tab { path: Some(p.clone()), saved: text.clone(), text: crate::text::Text::new(text), dirty_seen: Default::default(), hist_seen: 0, disk: mtime(&p), cache: Default::default(), line_col: (1, 1), preview, sels: Vec::new(), lang: Default::default(), indent, hist: Default::default(), gutter: Default::default(), structure: Default::default(), words: Default::default() };
                 // A new preview takes the old one's place (when it wasn't changed).
                 match self.tabs.iter().position(|t| t.preview && !t.dirty()).filter(|_| preview) {
                     Some(i) => {
@@ -707,7 +713,7 @@ impl EditApp {
 
     pub(crate) fn new_tab(&mut self) {
         let indent = self.default_indent();
-        self.tabs.push(Tab { path: None, text: Default::default(), saved: String::new(), dirty_seen: Default::default(), hist_seen: 0, disk: None, cache: Default::default(), line_col: (1, 1), preview: false, sels: Vec::new(), lang: Default::default(), indent, hist: Default::default(), gutter: Default::default(), structure: Default::default() });
+        self.tabs.push(Tab { path: None, text: Default::default(), saved: String::new(), dirty_seen: Default::default(), hist_seen: 0, disk: None, cache: Default::default(), line_col: (1, 1), preview: false, sels: Vec::new(), lang: Default::default(), indent, hist: Default::default(), gutter: Default::default(), structure: Default::default(), words: Default::default() });
         self.active = self.tabs.len() - 1;
     }
 

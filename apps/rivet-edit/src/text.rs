@@ -22,12 +22,14 @@ pub struct Text {
     s: String,
     /// Shared so the layout code can read it while the text box holds the text.
     generation: Arc<AtomicU64>,
-    /// The character index each line starts at; the first is always 0.
-    starts: Vec<usize>,
+    /// The character and byte index each line starts at; the first is always (0, 0).
+    starts: Vec<(usize, usize)>,
     chars: usize,
     /// What changed since [`Text::take_change`] last asked, shared so the layout code can move
     /// folded lines along before the change is taken.
     change: Arc<Mutex<Option<Change>>>,
+    /// The same, since the editor's layout last asked ([`Text::take_layout_change`]).
+    laid: Mutex<Option<Change>>,
 }
 
 /// The part of a text that changed, in characters: everything before `prefix` and the last
@@ -63,12 +65,17 @@ impl Deref for Text {
 impl Text {
     pub fn new(s: String) -> Text {
         let (starts, chars) = line_starts(&s);
-        Text { s, generation: Arc::new(AtomicU64::new(next())), starts, chars, change: Default::default() }
+        Text { s, generation: Arc::new(AtomicU64::new(next())), starts, chars, change: Default::default(), laid: Default::default() }
     }
 
     /// What changed since this was last asked (None when nothing did).
     pub fn take_change(&self) -> Option<Change> {
         self.change.lock().ok()?.take()
+    }
+
+    /// What changed since the editor's layout last asked (None when nothing did).
+    pub fn take_layout_change(&self) -> Option<Change> {
+        self.laid.lock().ok()?.take()
     }
 
     /// What has changed and not been taken yet, as it is when read.
@@ -78,12 +85,18 @@ impl Text {
 
     /// Note that `removed` characters at `at` became `inserted` ones (`len` is the count before).
     fn note(&self, at: usize, removed: usize, inserted: usize, len: usize) {
-        let Ok(mut c) = self.change.lock() else { return };
         let (prefix, suffix) = (at, len - at - removed);
-        *c = Some(match *c {
-            Some(old) => Change { prefix: old.prefix.min(prefix), suffix: old.suffix.min(suffix), old_len: old.old_len, new_len: len - removed + inserted },
-            None => Change { prefix, suffix, old_len: len, new_len: len - removed + inserted },
-        });
+        let merge = |c: &mut Option<Change>| {
+            *c = Some(match *c {
+                Some(old) => Change { prefix: old.prefix.min(prefix), suffix: old.suffix.min(suffix), old_len: old.old_len, new_len: len - removed + inserted },
+                None => Change { prefix, suffix, old_len: len, new_len: len - removed + inserted },
+            });
+        };
+        for slot in [&*self.change, &self.laid] {
+            if let Ok(mut c) = slot.lock() {
+                merge(&mut c);
+            }
+        }
     }
 
     /// Note the change from `old` to the text as it is now.
@@ -97,11 +110,6 @@ impl Text {
     /// The edit number: different after every change.
     pub fn generation(&self) -> u64 {
         self.generation.load(Ordering::Relaxed)
-    }
-
-    /// The edit number as it is when read, for code that can't borrow the text then.
-    pub fn generation_handle(&self) -> Arc<AtomicU64> {
-        self.generation.clone()
     }
 
     pub fn set(&mut self, s: String) {
@@ -123,22 +131,40 @@ impl Text {
     }
 
     pub fn replace_range(&mut self, bytes: Range<usize>, with: &str) {
-        let at = self.s[..bytes.start].chars().count();
+        let at = self.char_of(bytes.start);
         let removed = self.s[bytes.clone()].chars().count();
+        self.note(at, removed, with.chars().count(), self.chars);
+        self.splice(at, removed, bytes, with);
+        self.bump();
+    }
+
+    /// Put `with` in place of the `removed` characters at `at` (bytes `bytes`). The line starts
+    /// in what was replaced go, those after it move along by the difference, and the line breaks
+    /// put in add theirs.
+    fn splice(&mut self, at: usize, removed: usize, bytes: Range<usize>, with: &str) {
         let inserted = with.chars().count();
-        self.note(at, removed, inserted, self.chars);
+        let (b0, gone) = (bytes.start, bytes.len());
         self.s.replace_range(bytes, with);
-        // The line starts in what was replaced go; those after it move along by the difference;
-        // the line breaks put in add theirs.
         let end = at + removed;
-        self.starts.retain(|&s| s <= at || s > end);
-        let line = self.starts.partition_point(|&s| s <= at);
+        self.starts.retain(|&(s, _)| s <= at || s > end);
+        let line = self.starts.partition_point(|&(s, _)| s <= at);
         let mut tail = self.starts.split_off(line);
-        tail.iter_mut().for_each(|s| *s = *s - removed + inserted);
-        self.starts.extend(with.chars().enumerate().filter(|(_, ch)| *ch == '\n').map(|(i, _)| at + i + 1));
+        tail.iter_mut().for_each(|(s, b)| (*s, *b) = (*s - removed + inserted, *b - gone + with.len()));
+        self.starts.extend(with.char_indices().enumerate().filter(|(_, (_, ch))| *ch == '\n').map(|(i, (j, _))| (at + i + 1, b0 + j + 1)));
         self.starts.append(&mut tail);
         self.chars = self.chars - removed + inserted;
-        self.bump();
+    }
+
+    /// The byte character `c` starts at (the end when there are fewer), from its line's start.
+    pub fn byte_of(&self, c: usize) -> usize {
+        let (sc, sb) = self.starts[self.starts.partition_point(|&(s, _)| s <= c).max(1) - 1];
+        self.s[sb..].char_indices().nth(c - sc).map_or(self.s.len(), |(j, _)| sb + j)
+    }
+
+    /// The character byte `b` is in, counted from its line's start.
+    pub fn char_of(&self, b: usize) -> usize {
+        let (sc, sb) = self.starts[self.starts.partition_point(|&(_, s)| s <= b).max(1) - 1];
+        sc + self.s[sb..b.min(self.s.len())].chars().count()
     }
 
     fn bump(&mut self) {
@@ -156,15 +182,15 @@ impl Text {
     /// The character index line `n` (from 1) starts at; the end of the text past the last line.
     pub fn line_start(&self, n: usize) -> usize {
         match n.checked_sub(1).and_then(|i| self.starts.get(i)) {
-            Some(&c) => c,
+            Some(&(c, _)) => c,
             None => self.chars,
         }
     }
 
     /// The line and column (from 1) of character index `c`.
     pub fn line_col(&self, c: usize) -> (usize, usize) {
-        let line = self.starts.partition_point(|&s| s <= c).max(1);
-        (line, c - self.starts[line - 1] + 1)
+        let line = self.starts.partition_point(|&(s, _)| s <= c).max(1);
+        (line, c - self.starts[line - 1].0 + 1)
     }
 }
 
@@ -223,13 +249,13 @@ pub fn byte_at(s: &str, c: usize) -> usize {
 }
 
 /// Where each line starts, and how many characters there are.
-fn line_starts(s: &str) -> (Vec<usize>, usize) {
-    let mut v = vec![0];
+fn line_starts(s: &str) -> (Vec<(usize, usize)>, usize) {
+    let mut v = vec![(0, 0)];
     let mut n = 0;
-    for ch in s.chars() {
+    for (b, ch) in s.char_indices() {
         n += 1;
         if ch == '\n' {
-            v.push(n);
+            v.push((n, b + 1));
         }
     }
     (v, n)
@@ -248,28 +274,31 @@ impl TextBuffer for Text {
 
     fn insert_text(&mut self, text: &str, char_index: CharIndex) -> usize {
         let at = char_index.0.min(self.chars);
-        let len = self.chars;
-        let n = self.s.insert_text(text, CharIndex(at));
-        self.note(at, 0, n, len);
-        let line = self.starts.partition_point(|&s| s <= at);
-        let mut tail = self.starts.split_off(line);
-        tail.iter_mut().for_each(|s| *s += n);
-        self.starts.extend(text.chars().enumerate().filter(|(_, ch)| *ch == '\n').map(|(i, _)| at + i + 1));
-        self.starts.append(&mut tail);
-        self.chars += n;
+        let n = text.chars().count();
+        self.note(at, 0, n, self.chars);
+        let b = self.byte_of(at);
+        self.splice(at, 0, b..b, text);
         self.bump();
         n
     }
 
     fn delete_char_range(&mut self, char_range: Range<CharIndex>) {
         let (a, b) = (char_range.start.0.min(self.chars), char_range.end.0.min(self.chars));
-        self.note(a, b.saturating_sub(a), 0, self.chars);
-        self.s.delete_char_range(char_range);
-        let gone = b - a;
-        self.starts.retain(|&s| s <= a || s > b);
-        self.starts.iter_mut().filter(|s| **s > b).for_each(|s| *s -= gone);
-        self.chars -= gone;
+        if a >= b {
+            return;
+        }
+        self.note(a, b - a, 0, self.chars);
+        let bytes = self.byte_of(a)..self.byte_of(b);
+        self.splice(a, b - a, bytes, "");
         self.bump();
+    }
+
+    fn byte_index_from_char_index(&self, char_index: CharIndex) -> eframe::egui::text::ByteIndex {
+        eframe::egui::text::ByteIndex(self.byte_of(char_index.0))
+    }
+
+    fn char_index_from_byte_index(&self, byte_index: eframe::egui::text::ByteIndex) -> CharIndex {
+        CharIndex(self.char_of(byte_index.0))
     }
 
     fn clear(&mut self) {

@@ -6,6 +6,9 @@
   over half a second, uses a seventh of the memory, and typing, Enter and Backspace in it no
   longer stall. Only the lines on screen are laid out and colored, so files up to 8 MB now get
   colors too.
+- **Typing in a large file keeps up**: in a file of 100,000 lines a keystroke now takes about 3 ms
+  instead of 20, so typing, Enter and Backspace keep pace however fast you go. Word suggestions
+  no longer read through the whole file as you type.
 - **A change from the keyboard**: Show Change, in the Git menu and the command list, opens the
   box a gutter mark opens on the change at the cursor, with its Revert button ready for the
   keyboard.

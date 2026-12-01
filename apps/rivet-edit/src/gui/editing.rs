@@ -71,7 +71,6 @@ impl Search {
 
 /// Where the editor's text was laid out last frame (for Alt+click).
 pub(crate) struct LastLayout {
-    pub galley: Arc<egui::Galley>,
     pub pos: Pos2,
     pub rect: Rect,
 }
@@ -177,7 +176,7 @@ impl EditApp {
         {
             if alt {
                 // Alt+click: another cursor there (the text box moves its own to the click).
-                let c = l.galley.cursor_from_pos(p - l.pos).index.0;
+                let c = t.cache.char_at(p - l.pos);
                 let mut sels = if t.sels.len() >= 2 { t.sels.clone() } else { vec![primary(ctx, id)] };
                 if !sels.iter().any(|s| s.is_empty() && s.head == c) {
                     sels.push(Sel::caret(c));
@@ -619,14 +618,14 @@ impl EditApp {
 
     /// Outlines around the matches, and the extra cursors and selections, over the text.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn draw_marks(painter: &egui::Painter, galley: &egui::Galley, pos: Pos2, clip: Rect, sels: &[Sel], matches: &[(usize, usize)], current: Sel, v: &egui::Visuals, accent: Color32) {
-        let at = |c: usize| galley.pos_from_cursor(egui::text::CCursor::new(c)).translate(pos.to_vec2());
+    pub(crate) fn draw_marks(painter: &egui::Painter, cache: &crate::lines::Cache, pos: Pos2, clip: Rect, sels: &[Sel], matches: &[(usize, usize)], current: Sel, v: &egui::Visuals, accent: Color32) {
+        let at = |c: usize| cache.rect_of(c).translate(pos.to_vec2());
         let span = |a: usize, b: usize| -> Vec<Rect> {
             let (ra, rb) = (at(a), at(b));
             if (ra.center().y - rb.center().y).abs() < 1.0 {
                 vec![Rect::from_min_max(ra.left_top(), rb.left_bottom().max(ra.left_bottom() + Vec2::new(2.0, 0.0)))]
             } else {
-                let right = pos.x + galley.rect.width();
+                let right = pos.x + cache.size().x;
                 vec![Rect::from_min_max(ra.left_top(), Pos2::new(right, ra.bottom())), Rect::from_min_max(Pos2::new(pos.x, ra.bottom()), Pos2::new(right, rb.top())), Rect::from_min_max(Pos2::new(pos.x, rb.top()), rb.left_bottom())]
             }
         };
