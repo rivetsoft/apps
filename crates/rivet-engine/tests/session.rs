@@ -44,7 +44,7 @@ fn rig(protocol: Protocol, scenario: &str) -> (Engine, Fake) {
     (engine, fake)
 }
 
-/// The stand-in for the person's own `~/.grok` or `~/.codex`, so no test reads the real one.
+/// The stand-in for the person's own `~/.grok`, `~/.codex` or `~/.claude`, so no test reads the real one.
 fn person(fake: &Fake) -> PathBuf {
     fake._dir.path().join("person")
 }
@@ -94,7 +94,8 @@ fn assert_clean(log: &str) {
 
 #[test]
 fn missing_program_is_a_sentence() {
-    let err = must_err(Engine::claude().program("/no/such/rivet-engine-test").start(None));
+    let home = tempfile_guard::Dir::new();
+    let err = must_err(Engine::claude().program("/no/such/rivet-engine-test").home(home.path()).start(None));
     assert_eq!(err.to_string(), "Claude isn't installed.");
     assert!(!Engine::claude().program("/no/such/rivet-engine-test").installed());
 }
@@ -380,6 +381,35 @@ fn the_sign_in_is_one_file_the_rivet_uses_in_place() {
 }
 
 #[test]
+fn claude_keeps_its_sessions_and_memory_in_the_rivets_folder_and_reads_the_persons_sign_in_in_place() {
+    use std::os::unix::fs::PermissionsExt;
+    let (engine, fake) = rig(Protocol::Claude, "talk");
+    let theirs = person(&fake).join(".credentials.json");
+    std::fs::create_dir_all(person(&fake)).unwrap();
+    std::fs::write(&theirs, "sample-sign-in").unwrap();
+    std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let own = fake._dir.path().join("home").join("claude");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join(".credentials.json"), "sample-stray-copy").unwrap();
+    let mut session = engine.start(None).unwrap();
+    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    session.stop().unwrap();
+    let log = log_of(&fake);
+    for part in [format!("env:CLAUDE_CONFIG_DIR={}", own.display()), format!("env:CLAUDE_SECURESTORAGE_CONFIG_DIR={}", person(&fake).display()), "env:CLAUDE_CODE_DISABLE_AUTO_MEMORY=1".into(), "env:CLAUDE_CODE_SKIP_PROMPT_HISTORY=1".into(), "env:DISABLE_AUTOUPDATER=1".into(), "--no-session-persistence".into(), r#"--settings {"autoMemoryEnabled":false}"#.into()] {
+        assert!(log.contains(&part), "{part} in {log}");
+    }
+    assert!(log.contains("home-auth=0o600") && log.contains("home-auth-link=none"), "claude reads the person's own file, not a link: {log}");
+    assert!(log.contains("home-auth-in-home=no") && std::fs::symlink_metadata(own.join(".credentials.json")).is_err(), "and the Rivet's folder has no sign-in of its own: {log}");
+    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "sample-sign-in", "the person's sign-in is untouched");
+    assert_eq!(mode(&own), 0o700);
+    assert!(!log.contains("sample-sign-in"), "the fake never sees the value");
+    let fake = self::fake("claude", "talk");
+    let err = must_err(Engine::new(Protocol::Claude).program(&fake.program).start(None));
+    assert_eq!(err.to_string(), "Claude needs a folder of its own for this Rivet, so it didn't start.");
+    assert!(!log_of(&fake).contains("pid="), "nothing ran");
+}
+
+#[test]
 fn grok_doesnt_start_when_it_cant_say_what_it_would_load() {
     let (engine, fake) = rig(Protocol::Grok, "inspect-fails");
     let err = must_err(engine.start(None));
@@ -439,7 +469,8 @@ fn running(pid: &str) -> bool {
 #[ignore]
 fn parent_for_the_death_test() {
     let Some(program) = std::env::var_os("RIVET_ENGINE_TEST_PARENT_OF") else { return };
-    let mut session = Engine::new(Protocol::Claude).program(program).start(None).unwrap();
+    let home = Path::new(&program).parent().unwrap().join("home");
+    let mut session = Engine::new(Protocol::Claude).program(program).home(home).start(None).unwrap();
     let _ = session.send("hello", ReplyMode::Stream);
     std::thread::sleep(Duration::from_secs(60));
 }

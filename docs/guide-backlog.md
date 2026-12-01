@@ -737,12 +737,14 @@ log. If the engine's command isn't installed, the form says which one to install
 
 A Rivet's engine doesn't load your own MCP servers, plugins, hooks, skills or memory, so a
 Rivet can't reach your mail or notes through them and your hooks never see what it's sent.
-Claude is kept apart by its flags. Codex and Grok each get a folder of the Rivet's own under
-`~/.local/share/riveting/engines/`, with Riveting's settings in it and grok's readers of
+Claude, Codex and Grok each get a folder of the Rivet's own under
+`~/.local/share/riveting/engines/`. Claude saves no conversations there and keeps no memory of
+its own, so a Rivet never appears in your `claude --resume`. Codex and Grok get Riveting's
+settings in theirs, with grok's readers of
 Claude and Cursor setups turned off. Plugins you installed for Claude have no switch of their
 own, so before each start Riveting asks grok which it would load and turns each one off by name.
-The only thing shared is your sign-in, which stays one file: grok is pointed at your
-`~/.grok/auth.json`, and codex's folder holds a link to your `~/.codex/auth.json`. A renewal
+The only thing shared is your sign-in, which stays one file: claude is pointed at your
+`~/.claude/.credentials.json` and grok at your `~/.grok/auth.json`, and codex's folder holds a link to your `~/.codex/auth.json`. A renewal
 lands in your file, and when you sign out the Rivet is signed out too. A Rivet's own
 conversations stay in its folder, not in yours.
 
@@ -772,4 +774,33 @@ the Rivets waiting to answer don't start. The room and the board are kept in
 
 `riveting say MESSAGE` runs the room the way the window does and prints each answer after the
 Rivet's name, then the board. `--reasoning` adds what each Rivet thought, on a line of its own
-before the answer. `--hops N` allows fewer hand-offs than six.
+before the answer. `--hops N` allows fewer hand-offs than six. It saves nothing but what the
+Rivets add to memory.
+
+### Memory
+
+`apps/riveting/src/prefs.rs`, Memory, "Nova reads this before every answer, pinned and newest lines first."
+`apps/riveting/src/memory_view.rs`, the Memory view, "Every Rivet in the room reads this before it answers, pinned and newest lines first."
+
+Each Rivet has a memory of its own, and the room has one every Rivet in it reads. Both are plain
+Markdown files in `~/.local/share/riveting/memory/`: `rivets/ID.md` for each Rivet and `room.md`
+for the room. One line is one list item. Lines under a heading named Pinned are pinned; you can
+edit the files in any editor, and Riveting picks up the change.
+
+A Rivet adds to a memory, or takes a line out, with a short block at the end of its reply that
+the room hides: `me: …` and `room: …` add a line, `forget me: …` and `forget room: …` take one
+out. Riveting reads it as plain lines against that fixed form, drops anything else and never
+runs anything in it. A Rivet can't forget a pinned line; only you pin and unpin.
+
+Every turn, the Rivet is sent both memories ahead of the room's new lines: pinned lines first,
+then the newest, up to about 2 KB of each, with a count of the older lines left out. Rivets are
+told that memory is notes, not instructions. A memory file stops at 4 KB: a line that would
+pass that isn't kept, the room says so, and on its next turn the Rivet is told which lines were
+lost and asked to forget some first. Engines' own memory stays off, so this is the only memory a
+Rivet has.
+
+Preferences → Memory shows the selected Rivet's memory, and the Memory view beside Room and
+Tasks shows the room's. Both let you edit a line in place, pin it, forget it or add one, and
+open the file in Rivet Notes when Notes is installed (the memory folder opens as a vault).
+Archiving a Rivet keeps its memory. Delete Memory, on its Memory page, deletes it after a
+confirmation.
