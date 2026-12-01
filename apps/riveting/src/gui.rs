@@ -3,7 +3,7 @@
 //! Add a Rivet, Archive and Preferences. The room has a composer: a message goes to the Rivets
 //! it names, or the lead, and each answers through its engine on a thread of its own.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -20,6 +20,8 @@ use rivet_engine::{Protocol, Token, TokenAsk};
 
 use crate::desk::{Desk, Line, LineState, NewRivet, PERSON, Rivet, Task, TaskState};
 use crate::face::Faces;
+use crate::memory::{Memories, Whose};
+use crate::memory_view::{self, Shown};
 use crate::prefs::{Page, Prefs};
 use crate::settings::{self, Settings};
 use crate::talk::{self, Job};
@@ -31,6 +33,8 @@ pub const ICON_SVG: &str = include_str!("../data/riveting.svg");
 pub enum View {
     Room,
     Tasks,
+    /// The room's memory.
+    Memory,
 }
 
 /// Add a Rivet while it's open.
@@ -92,6 +96,13 @@ pub struct App {
     form: Option<Form>,
     /// Lines whose reasoning is open.
     open_reasoning: HashSet<usize>,
+    /// Where the memory files are, and each memory the window shows as last read.
+    pub(crate) memories: Memories,
+    pub(crate) shown: HashMap<Whose, Shown>,
+    /// Rivet Notes, when it is installed: the memory editors offer to open their file in it.
+    pub(crate) notes_app: Option<PathBuf>,
+    /// Delete a Rivet's memory, by id, while that confirmation is open.
+    pub(crate) delete_memory: Option<(String, windows::WinState)>,
 }
 
 impl App {
@@ -102,10 +113,11 @@ impl App {
         }
         let hook = |name: &str| std::env::var(name).ok().filter(|_| checking);
         let mut settings = if checking { Settings::default() } else { Settings::load() };
-        // Test hook: RIVET_RIVETING_VIEW=room|tasks|empty|add|archive|prefs|streaming|token|install|handoff|paused
+        // Test hook: RIVET_RIVETING_VIEW=room|tasks|memory|empty|add|archive|delete-memory|prefs|streaming|token|install|handoff|paused
         // picks the scene. streaming, token and install draw a Rivet answering from sample
         // pieces, handoff the lead's split with two Rivets answering, and paused the room after
-        // too many hand-offs: no engine starts.
+        // too many hand-offs: no engine starts. memory is the room's memory, and delete-memory
+        // the confirmation for the selected Rivet's.
         let scene = hook("RIVET_RIVETING_VIEW").unwrap_or_else(|| "room".into());
         if checking {
             // Test hook: RIVET_RIVETING_THEME=light|dark (dark by default), with the app's own
@@ -115,6 +127,12 @@ impl App {
             settings.desk = if scene == "empty" { Desk::empty() } else { Desk::sample() };
         }
         // Test hook: RIVET_RIVETING_SELECT=ID selects that Rivet (the first one otherwise).
+        // Screenshot runs show sample memories from a folder of their own. Test hook:
+        // RIVET_RIVETING_NOTES=missing draws the editors as they are without Rivet Notes.
+        let memories = if checking { App::sample_memories() } else { Memories::person() };
+        let notes_app = if checking { (hook("RIVET_RIVETING_NOTES").as_deref() != Some("missing")).then(|| PathBuf::from("rivet-notes")) } else { memory_view::notes_app() };
+        let mut team = Team::new((!checking).then(|| cc.egui_ctx.clone()));
+        team.memory = memories.clone();
         let selected = hook("RIVET_RIVETING_SELECT").filter(|id| settings.desk.visible().any(|r| &r.id == id)).or_else(|| settings.desk.visible().next().map(|r| r.id.clone()));
         let mut app = App {
             settings,
@@ -123,7 +141,11 @@ impl App {
             faces: Faces::default(),
             app_icon: None,
             selected,
-            view: if scene == "tasks" { View::Tasks } else { View::Room },
+            view: match scene.as_str() {
+                "tasks" => View::Tasks,
+                "memory" => View::Memory,
+                _ => View::Room,
+            },
             add: (scene == "add").then(Draft::new),
             archive: None,
             prefs: None,
@@ -131,9 +153,13 @@ impl App {
             shot: screenshot.map(rivet_kit::Shot::new),
             checking,
             composer: String::new(),
-            team: Team::new((!checking).then(|| cc.egui_ctx.clone())),
+            team,
             form: None,
             open_reasoning: HashSet::new(),
+            memories,
+            shown: HashMap::new(),
+            notes_app,
+            delete_memory: None,
         };
         if checking && matches!(scene.as_str(), "streaming" | "token" | "install") {
             app.sample_answer(&scene);
@@ -144,6 +170,9 @@ impl App {
         // Test hook: RIVET_RIVETING_REASONING=open opens every line's reasoning.
         if hook("RIVET_RIVETING_REASONING").as_deref() == Some("open") {
             app.open_reasoning = (0..app.settings.desk.room.lines.len()).collect();
+        }
+        if scene == "delete-memory" {
+            app.delete_memory = app.selected.clone().map(|id| (id, windows::WinState::new(85, Vec2::new(380.0, 150.0))));
         }
         if scene == "archive" {
             app.archive = app.selected.clone().map(|id| (id, windows::WinState::new(82, Vec2::new(400.0, 160.0))));
@@ -322,10 +351,12 @@ impl eframe::App for App {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 16, bottom: 12 })).show(ui, |ui| match self.view {
             View::Room => self.room(ui),
             View::Tasks => self.board(ui),
+            View::Memory => self.room_memory(ui),
         });
         self.add_window(&ctx);
         self.archive_window(&ctx);
         self.prefs_window(&ctx);
+        self.delete_memory_window(&ctx);
         self.form_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
@@ -374,7 +405,7 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
                 // The two views, as one row of choices, the way Rivet Calendar shows its views.
-                for (view, label) in [(View::Tasks, "Tasks"), (View::Room, "Room")] {
+                for (view, label) in [(View::Memory, "Memory"), (View::Tasks, "Tasks"), (View::Room, "Room")] {
                     if ui.selectable_label(self.view == view, label).role(Role::Tab, label).selected(self.view == view).clicked() {
                         self.view = view;
                     }
@@ -868,7 +899,7 @@ impl App {
         let mut go = false;
         let mut keep = false;
         let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(360.0, 140.0), |ui| {
-            ui.add(egui::Label::new(format!("{name} leaves the sidebar. The room keeps the lines.")).wrap());
+            ui.add(egui::Label::new(format!("{name} leaves the sidebar. The room keeps the lines, and {name}'s memory is kept.")).wrap());
             ui.add_space(12.0);
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if rivet_look::widgets::danger_button(ui, "Archive").clicked() {
