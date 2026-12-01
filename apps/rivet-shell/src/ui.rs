@@ -753,7 +753,7 @@ fn around(clip: Rect, r: Rect, side: Edge, lo: f32, hi: f32) -> [Rect; 3] {
 /// from where to where along it, and how far in from those the popup's flares end: the
 /// shadow stays beside the flares), where a popup joins it.
 pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, radius: impl Into<egui::CornerRadius>, border: bool, open: Option<(Edge, f32, f32, f32)>) {
-    let radius = retro_corners(p.ctx(), radius.into());
+    let radius: egui::CornerRadius = radius.into();
     // See-through: what's behind it is blurred, in its shape (and only as much of it as shows).
     if alpha < 0.97 {
         let shown = r.intersect(p.clip_rect());
@@ -764,7 +764,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
     let (shadow, stroke, border) = edge_of(p.ctx(), v, alpha, border);
     match open {
         None => {
-            cast(p, shadow, r, radius);
+            p.add(shadow.as_shape(r, radius));
             p.rect_filled(r, radius, v.panel_fill.gamma_multiply(alpha));
             if border {
                 p.rect_stroke(r, radius, stroke, egui::StrokeKind::Inside);
@@ -776,7 +776,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
             // the popup (a shadow thins toward its edge, which would show as a lighter band).
             let [a, b, mut mid] = around(p.clip_rect(), r, side, lo + flare, hi - flare);
             for c in [a, b] {
-                cast(&p.with_clip_rect(c), shadow, r, radius);
+                p.with_clip_rect(c).add(shadow.as_shape(r, radius));
             }
             let mut on = r;
             match side {
@@ -785,7 +785,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
                 Edge::Left => (mid.min.x, on.min.x) = (r.left(), r.left() - 60.0),
                 Edge::Right => (mid.max.x, on.max.x) = (r.right(), r.right() + 60.0),
             }
-            cast(&p.with_clip_rect(mid), shadow, on, egui::CornerRadius::ZERO);
+            p.with_clip_rect(mid).add(shadow.as_shape(on, egui::CornerRadius::ZERO));
             p.rect_filled(r, radius, v.panel_fill.gamma_multiply(alpha));
             if border {
                 for c in clips {
@@ -797,57 +797,21 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
 }
 
 /// A surface's shadow and outline, and whether it has the outline: soft and faint, or in Retro
-/// a hard ink shadow down and right and an ink outline always, in the palette's own ink.
+/// a hard ink shadow down and right and an ink outline always.
 fn edge_of(ctx: &egui::Context, v: &egui::Visuals, alpha: f32, border: bool) -> (egui::Shadow, Stroke, bool) {
     if rivet_look::style::retro(ctx) {
-        let (line, shade) = retro_ink(v);
-        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: shade.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, line), true);
+        let ink = rivet_look::ink::INK;
+        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, ink), true);
     }
     let shadow = egui::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
     (shadow, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08).gamma_multiply(alpha)), border)
-}
-
-/// Retro's ink in the live palette: the outline and the hard shadow, as the Retro apps draw
-/// them (dark ink on light surfaces; on dark ones a light line over a black shadow), each
-/// tinted by the surface's highlight, so a new wallpaper recolours them with everything else.
-pub fn retro_ink(v: &egui::Visuals) -> (Color32, Color32) {
-    let hue = v.selection.bg_fill;
-    if v.dark_mode { (mix(v.text_color(), hue, 0.3), mix(Color32::BLACK, hue, 0.12)) } else { (mix(rivet_look::ink::INK, hue, 0.18), mix(rivet_look::ink::INK, hue, 0.18)) }
-}
-
-/// A surface's corners in Retro: every rounded one at the 4 px of the Retro apps and the
-/// website (square ones stay square).
-pub fn retro_corners(ctx: &egui::Context, r: egui::CornerRadius) -> egui::CornerRadius {
-    if !rivet_look::style::retro(ctx) {
-        return r;
-    }
-    let c = |x: u8| x.min(RETRO_R);
-    egui::CornerRadius { nw: c(r.nw), ne: c(r.ne), sw: c(r.sw), se: c(r.se) }
-}
-
-/// Retro's corner on the shell's surfaces.
-const RETRO_R: u8 = 4;
-
-/// A surface's shadow. A hard one (Retro's) is drawn only where it shows past the surface,
-/// so a see-through surface doesn't show it through itself.
-pub fn cast(p: &egui::Painter, shadow: egui::Shadow, r: Rect, radius: egui::CornerRadius) {
-    if shadow.blur > 0 {
-        p.add(shadow.as_shape(r, radius));
-        return;
-    }
-    let clip = p.clip_rect();
-    let right = Rect::from_min_max(Pos2::new(r.right(), clip.top()), clip.max);
-    let below = Rect::from_min_max(Pos2::new(clip.left(), r.bottom()), Pos2::new(r.right(), clip.bottom()));
-    for c in [right, below] {
-        p.with_clip_rect(c.intersect(clip)).add(shadow.as_shape(r, radius));
-    }
 }
 
 /// A popup joined to its panel along `edge` (the panel's): no outline or shadow where they
 /// meet, flaring out into the panel with rounded corners of `flare` points (the look's
 /// radius), as see-through as the panel at the join and fading to solid.
 fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visuals, look: &crate::style::Resolved, flare: f32) {
-    let mut cr = retro_corners(p.ctx(), r_lg().into());
+    let mut cr: egui::CornerRadius = r_lg().into();
     let (mut clip, mut line) = (full, full);
     let depth = if edge.vertical() { rect.width() } else { rect.height() };
     // As see-through as the panel for `hold` points from the join, then solid over `fade` more.
@@ -877,7 +841,7 @@ fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visua
         Edge::Left => under.min.x -= 60.0,
         Edge::Right => under.max.x += 60.0,
     }
-    cast(&p.with_clip_rect(clip), shadow, under, cr);
+    p.with_clip_rect(clip).add(shadow.as_shape(under, cr));
     let (near, far) = (v.panel_fill.gamma_multiply(look.opacity), v.panel_fill.gamma_multiply(look.opacity.max(0.98)));
     p.rect_filled(band(0.0, hold), 0.0, near);
     let mut mesh = egui::Mesh::default();
@@ -1427,17 +1391,20 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     match pop.attach.filter(|_| anchored && pop.from.is_some()) {
         Some(idx) => {
             // Joined to its panel: in the panel's colours and as see-through, square where they meet, and no
-            // shadow cast back over the panel.
-            let look = m.s.panel_look(idx);
+            // shadow cast back over the panel. In Retro, solid.
+            let mut look = m.s.panel_look(idx);
+            if rivet_look::style::retro(ui.ctx()) {
+                look.opacity = 1.0;
+            }
             let (pv, _) = crate::style::visuals(&v, &look, &crate::style::Roles::new(&kit.look, m.s));
-            let flare = retro_corners(ui.ctx(), crate::style::radius(&look)).nw as f32;
+            let flare = crate::style::radius(&look).nw as f32;
             joined(ui.painter(), full, rect, edge, &pv, &look, flare);
             *ui.visuals_mut() = pv;
             pop.join = Some(if beside { (rect.top() - flare, rect.bottom() + flare) } else { (rect.left() - flare, rect.right() + flare) });
         }
         None => {
             pop.join = None;
-            card(ui.painter(), rect, &v, 0.98, r_lg());
+            card(ui.painter(), rect, &v, if rivet_look::style::retro(ui.ctx()) { 1.0 } else { 0.98 }, r_lg());
         }
     }
     let pad = match pop.kind {
