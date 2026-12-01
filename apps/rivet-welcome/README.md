@@ -7,8 +7,8 @@ pre-release while it earns a stable release ([the bar](../../docs/stability.md);
 
 ![Rivet Welcome with two updates and an install under way](../../docs/screenshots/welcome-wide.png)
 
-- **Every app in one place.** Rivet Files, Notes, Edit, Terminal, FTP, Shell and Welcome
-  itself, each with what's installed, what's out, and Install, Update, Open or Remove. An app
+- **Every app in one place.** Every released Rivet app, Rivet Welcome itself and Softcore, each
+  with what's installed, what's out, and Install, Update, Open or Remove. An app
   released after this version (a tag like `rivet-something-v0.1.0` with a Linux archive) shows
   up too, so nothing waits for Rivet Welcome to learn its name.
 - **Installs the way the archives do.** It downloads the release archive for this computer,
