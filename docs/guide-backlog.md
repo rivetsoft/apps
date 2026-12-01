@@ -746,7 +746,30 @@ The only thing shared is your sign-in, which stays one file: grok is pointed at 
 lands in your file, and when you sign out the Rivet is signed out too. A Rivet's own
 conversations stay in its folder, not in yours.
 
+### The lead, hand-offs and the board
+
+`apps/riveting/src/team.rs`, the room, "Paused: the Rivets went back and forth 6 times. Write to the room to carry on."
+
+A message that names no one goes to the lead. The lead decides who handles it: it answers
+itself, hands parts to Rivets by writing @Name in its reply, or asks you. A Rivet named in a
+reply answers next, in the same room, and can hand on in turn. Each message you send allows
+six hand-offs; after that the room pauses and says so, and your next message starts a new
+count. A Rivet that is still answering when it's named answers once it's done.
+
+Rivets keep the board up to date themselves. A Rivet ends its reply with a short block the
+room hides: `todo Ada: Write the invite` gives a Rivet a card, and `working:`, `done:` and
+`needs you:` move the Rivet's own card with that title. Case and punctuation don't matter, and
+when no title matches but the Rivet has just one open card, that card moves and keeps its
+title. Riveting reads the block as plain lines
+against that fixed form, drops any line that doesn't fit, and never runs anything in it. A
+Rivet can't move another Rivet's card.
+
+Stop, beside the message field while any Rivet is answering, ends every answer at once, and
+the Rivets waiting to answer don't start. The room and the board are kept in
+`~/.local/share/riveting/room` and `tasks`, so they're there after a restart.
+
 ### Riveting in a terminal
 
-`riveting say MESSAGE` prints each answer after the Rivet's name. `--reasoning` adds what it
-thought, on a line of its own before the answer.
+`riveting say MESSAGE` runs the room the way the window does and prints each answer after the
+Rivet's name, then the board. `--reasoning` adds what each Rivet thought, on a line of its own
+before the answer. `--hops N` allows fewer hand-offs than six.
