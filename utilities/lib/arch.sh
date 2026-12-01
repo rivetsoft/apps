@@ -44,6 +44,8 @@ app_meta() {
             OPTDEPS="'grim: take screenshots on Sway, Hyprland and other wlroots compositors' 'wl-clipboard: copy the picture'" ;;
         shell)
             DESC="A desktop shell for Wayland compositors with layer-shell, such as niri, Hyprland and Sway"
+            # It links libxkbcommon (found with pkg-config when building) and PAM (the lock screen).
+            DEPS="$DEPS 'pam'"
             OPTDEPS="'matugen: desktop colors from the wallpaper' 'wl-clipboard: copy from the launcher and notifications' 'playerctl: music controls' 'networkmanager: Wi-Fi in quick settings' 'bluez-utils: Bluetooth in quick settings' 'power-profiles-daemon: power modes in quick settings' 'polkit: password prompts for apps that need administrator rights'" ;;
         vice)
             DESC="Open, extract and make archives"
@@ -56,7 +58,7 @@ app_meta() {
             OPTDEPS="'grim: pick on Sway, Hyprland and other wlroots compositors' 'slurp: choose the point to pick with grim' 'hyprpicker: pick on Hyprland' 'wl-clipboard: copy the color'" ;;
         fetch)
             DESC="A summary of this computer in the terminal, beside Rivet the mascot"
-            DEPS="'gcc-libs' 'glibc'" ;;
+            DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme'" ;;
         welcome)
             DESC="Install and update the Rivet apps from their GitHub releases"
             DEPS="$DEPS 'curl' 'tar' 'coreutils'" ;;
@@ -178,8 +180,9 @@ build_repo() {
             continue
         fi
         echo "Building $DIST_NAME…"
-        # --nodeps: building needs cargo, not the app's own run-time dependencies.
-        (cd "$out/build/$DIST_NAME" && makepkg --config "$conf" --nodeps --noconfirm $sign)
+        # --syncdeps: pacman installs what the package needs to build and run (asking for sudo),
+        # so a library the build links, such as libxkbcommon, is never missing.
+        (cd "$out/build/$DIST_NAME" && makepkg --config "$conf" --syncdeps --noconfirm $sign)
     done
     rm -f "$out/$REPO_NAME".db* "$out/$REPO_NAME".files*
     repo-add -q $repo_sign "$out/$REPO_NAME.db.tar.gz" "$out"/*.pkg.tar.zst

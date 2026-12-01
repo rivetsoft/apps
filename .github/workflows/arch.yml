@@ -7,8 +7,8 @@ name: Arch repository
 # - A published app release rebuilds the repository: every app whose newest release isn't in it
 #   yet is built, so releases published together all get in.
 # - Run workflow rebuilds the apps named, or all of them (dry run: build and check only).
-# - A pull request that touches the packaging builds one package, signs it with a key made for
-#   the run, installs it with pacman and publishes nothing.
+# - A pull request that touches the packaging builds every package in a clean container, signs
+#   them with a key made for the run, installs one with pacman and publishes nothing.
 #
 # Publishing always signs, with RIVET_ARCH_SIGNING_KEY (the key packaging/arch/rivet.asc is the
 # public half of). Without that secret the run fails, so an unsigned repository never goes online.
@@ -79,7 +79,8 @@ jobs:
               apps=$APPS fresh=1
               if [ "$DRY_RUN" = true ]; then publish=false; else publish=true; fi ;;
             *)
-              apps=fetch publish=false fresh= ;;
+              # Every package, in a clean container, so a missing dependency shows before merging.
+              apps=all publish=false fresh= ;;
           esac
           echo "apps=$apps" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
@@ -90,6 +91,8 @@ jobs:
         if: steps.plan.outputs.apps != ''
         run: |
           useradd -m builder
+          # makepkg --syncdeps installs each package's depends and makedepends through sudo.
+          echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
           chown -R builder "$GITHUB_WORKSPACE"
           install -d -m700 -o builder /home/builder/.gnupg
 
