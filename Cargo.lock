@@ -3313,6 +3313,20 @@ name = "rivet-archive"
 version = "0.1.0"
 
 [[package]]
+name = "rivet-bookmarks"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "eframe",
+ "egui",
+ "image",
+ "rivet-kit",
+ "rivet-look",
+ "rivet-xdg",
+ "serde_json",
+]
+
+[[package]]
 name = "rivet-cal"
 version = "0.1.0"
 dependencies = [

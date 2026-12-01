@@ -92,8 +92,8 @@ pub enum PopupKind {
     /// Quick settings, sliders, what's playing and the notifications (`drag`: a slider held).
     Control { drag: Option<(u8, u32)> },
     /// The HUD: widgets over everything (`edit`: being arranged; `query`: what's been typed to
-    /// narrow its apps).
-    Hud { edit: bool, query: String },
+    /// narrow its apps; `pick`: the app chosen with the arrow keys).
+    Hud { edit: bool, query: String, pick: Option<usize> },
     /// The desktop's widgets being arranged, over the windows.
     WidgetEdit,
     /// Right-click on a dock icon.
@@ -753,7 +753,7 @@ fn around(clip: Rect, r: Rect, side: Edge, lo: f32, hi: f32) -> [Rect; 3] {
 /// from where to where along it, and how far in from those the popup's flares end: the
 /// shadow stays beside the flares), where a popup joins it.
 pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, radius: impl Into<egui::CornerRadius>, border: bool, open: Option<(Edge, f32, f32, f32)>) {
-    let radius: egui::CornerRadius = radius.into();
+    let radius = retro_corners(p.ctx(), radius.into());
     // See-through: what's behind it is blurred, in its shape (and only as much of it as shows).
     if alpha < 0.97 {
         let shown = r.intersect(p.clip_rect());
@@ -764,7 +764,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
     let (shadow, stroke, border) = edge_of(p.ctx(), v, alpha, border);
     match open {
         None => {
-            p.add(shadow.as_shape(r, radius));
+            cast(p, shadow, r, radius);
             p.rect_filled(r, radius, v.panel_fill.gamma_multiply(alpha));
             if border {
                 p.rect_stroke(r, radius, stroke, egui::StrokeKind::Inside);
@@ -776,7 +776,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
             // the popup (a shadow thins toward its edge, which would show as a lighter band).
             let [a, b, mut mid] = around(p.clip_rect(), r, side, lo + flare, hi - flare);
             for c in [a, b] {
-                p.with_clip_rect(c).add(shadow.as_shape(r, radius));
+                cast(&p.with_clip_rect(c), shadow, r, radius);
             }
             let mut on = r;
             match side {
@@ -785,7 +785,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
                 Edge::Left => (mid.min.x, on.min.x) = (r.left(), r.left() - 60.0),
                 Edge::Right => (mid.max.x, on.max.x) = (r.right(), r.right() + 60.0),
             }
-            p.with_clip_rect(mid).add(shadow.as_shape(on, egui::CornerRadius::ZERO));
+            cast(&p.with_clip_rect(mid), shadow, on, egui::CornerRadius::ZERO);
             p.rect_filled(r, radius, v.panel_fill.gamma_multiply(alpha));
             if border {
                 for c in clips {
@@ -797,21 +797,57 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
 }
 
 /// A surface's shadow and outline, and whether it has the outline: soft and faint, or in Retro
-/// a hard ink shadow down and right and an ink outline always.
+/// a hard ink shadow down and right and an ink outline always, in the palette's own ink.
 fn edge_of(ctx: &egui::Context, v: &egui::Visuals, alpha: f32, border: bool) -> (egui::Shadow, Stroke, bool) {
     if rivet_look::style::retro(ctx) {
-        let ink = rivet_look::ink::INK;
-        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, ink), true);
+        let (line, shade) = retro_ink(v);
+        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: shade.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, line), true);
     }
     let shadow = egui::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
     (shadow, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08).gamma_multiply(alpha)), border)
+}
+
+/// Retro's ink in the live palette: the outline and the hard shadow, as the Retro apps draw
+/// them (dark ink on light surfaces; on dark ones a light line over a black shadow), each
+/// tinted by the surface's highlight, so a new wallpaper recolours them with everything else.
+pub fn retro_ink(v: &egui::Visuals) -> (Color32, Color32) {
+    let hue = v.selection.bg_fill;
+    if v.dark_mode { (mix(v.text_color(), hue, 0.3), mix(Color32::BLACK, hue, 0.12)) } else { (mix(rivet_look::ink::INK, hue, 0.18), mix(rivet_look::ink::INK, hue, 0.18)) }
+}
+
+/// A surface's corners in Retro: every rounded one at the 4 px of the Retro apps and the
+/// website (square ones stay square).
+pub fn retro_corners(ctx: &egui::Context, r: egui::CornerRadius) -> egui::CornerRadius {
+    if !rivet_look::style::retro(ctx) {
+        return r;
+    }
+    let c = |x: u8| x.min(RETRO_R);
+    egui::CornerRadius { nw: c(r.nw), ne: c(r.ne), sw: c(r.sw), se: c(r.se) }
+}
+
+/// Retro's corner on the shell's surfaces.
+const RETRO_R: u8 = 4;
+
+/// A surface's shadow. A hard one (Retro's) is drawn only where it shows past the surface,
+/// so a see-through surface doesn't show it through itself.
+pub fn cast(p: &egui::Painter, shadow: egui::Shadow, r: Rect, radius: egui::CornerRadius) {
+    if shadow.blur > 0 {
+        p.add(shadow.as_shape(r, radius));
+        return;
+    }
+    let clip = p.clip_rect();
+    let right = Rect::from_min_max(Pos2::new(r.right(), clip.top()), clip.max);
+    let below = Rect::from_min_max(Pos2::new(clip.left(), r.bottom()), Pos2::new(r.right(), clip.bottom()));
+    for c in [right, below] {
+        p.with_clip_rect(c.intersect(clip)).add(shadow.as_shape(r, radius));
+    }
 }
 
 /// A popup joined to its panel along `edge` (the panel's): no outline or shadow where they
 /// meet, flaring out into the panel with rounded corners of `flare` points (the look's
 /// radius), as see-through as the panel at the join and fading to solid.
 fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visuals, look: &crate::style::Resolved, flare: f32) {
-    let mut cr: egui::CornerRadius = r_lg().into();
+    let mut cr = retro_corners(p.ctx(), r_lg().into());
     let (mut clip, mut line) = (full, full);
     let depth = if edge.vertical() { rect.width() } else { rect.height() };
     // As see-through as the panel for `hold` points from the join, then solid over `fade` more.
@@ -841,7 +877,7 @@ fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visua
         Edge::Left => under.min.x -= 60.0,
         Edge::Right => under.max.x += 60.0,
     }
-    p.with_clip_rect(clip).add(shadow.as_shape(under, cr));
+    cast(&p.with_clip_rect(clip), shadow, under, cr);
     let (near, far) = (v.panel_fill.gamma_multiply(look.opacity), v.panel_fill.gamma_multiply(look.opacity.max(0.98)));
     p.rect_filled(band(0.0, hold), 0.0, near);
     let mut mesh = egui::Mesh::default();
@@ -1114,13 +1150,45 @@ fn plugin_row_height(row: &crate::plugins::MenuRow) -> f32 {
 
 const PLUGIN_W: f32 = 340.0;
 
-fn plugin_menu_height(m: &Model, id: &str) -> f32 {
-    let rows = crate::plugins::item(&m.extra.plugins, id).map(|i| i.menu.iter().map(|r| plugin_row_height(r) + 2.0).sum::<f32>()).unwrap_or(0.0);
-    28.0 + 34.0 + rows.max(PLUGIN_ROW)
+fn plugin_menu_height(ctx: &egui::Context, m: &Model, id: &str) -> f32 {
+    let rows = crate::plugins::item(&m.extra.plugins, id).map(|i| {
+        let (rows, back) = plugin_level(&i.menu, plugin_sub(ctx, id));
+        rows.iter().map(|r| plugin_row_height(r) + 2.0).sum::<f32>() + if back.is_some() { 36.0 } else { 0.0 }
+    });
+    28.0 + 34.0 + rows.unwrap_or(0.0).max(PLUGIN_ROW)
+}
+
+fn plugin_sub_id(id: &str) -> egui::Id {
+    egui::Id::unique(("plugin-sub", id.to_string()))
+}
+
+/// The row of a plugin's menu whose own rows are shown, if one is. It's forgotten once the menu
+/// has been closed for a frame, so the menu opens on its top again. RIVET_SHELL_PLUGIN_SUB=N opens
+/// the Nth row's for checks.
+fn plugin_sub(ctx: &egui::Context, id: &str) -> Option<usize> {
+    let now = ctx.cumulative_frame_nr();
+    match ctx.data(|d| d.get_temp::<(Option<usize>, u64)>(plugin_sub_id(id))) {
+        Some((sub, seen)) if seen + 1 >= now => sub,
+        _ => std::env::var("RIVET_SHELL_PLUGIN_SUB").ok().and_then(|v| v.parse().ok()),
+    }
+}
+
+fn set_plugin_sub(ctx: &egui::Context, id: &str, sub: Option<usize>) {
+    let now = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| d.insert_temp(plugin_sub_id(id), (sub, now)));
+}
+
+/// The rows to show: the menu's own, or those of the row opened, with that row to go back from.
+fn plugin_level(menu: &[crate::plugins::MenuRow], sub: Option<usize>) -> (&[crate::plugins::MenuRow], Option<&crate::plugins::MenuRow>) {
+    match sub.and_then(|i| menu.get(i)).filter(|r| !r.rows.is_empty()) {
+        Some(r) => (&r.rows, Some(r)),
+        None => (menu, None),
+    }
 }
 
 /// A plugin's menu: its name, then the rows it gave (headings, tasks' boxes, icons); a click
-/// tells the plugin which.
+/// tells the plugin which. A row with rows of its own shows them in the menu's place instead,
+/// under a row that goes back.
 fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
     let v = ui.visuals().clone();
     let Some(item) = crate::plugins::item(&m.extra.plugins, id).cloned() else {
@@ -1137,8 +1205,23 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
         let side = if !item.tooltip.is_empty() && item.tooltip.chars().count() <= 30 && !item.tooltip.starts_with(&item.name) { &item.tooltip } else { &item.text };
         ui.painter().text(Pos2::new(r.right() - 4.0, r.center().y - 2.0), Align2::RIGHT_CENTER, side, ui_font(12.5), v.weak_text_color());
     }
+    let sub = plugin_sub(ui.ctx(), id);
+    set_plugin_sub(ui.ctx(), id, sub);
+    let (rows, back) = plugin_level(&item.menu, sub);
     egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
-        for row in &item.menu {
+        if let Some(parent) = back {
+            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
+            let resp = resp.role(Role::MenuItem, "Back");
+            if resp.hovered() {
+                hover_fill(ui.painter(), r, &v);
+            }
+            let g = one_line(ui.painter(), &format!("‹  {}", parent.label), ui_font(13.5), v.strong_text_color(), r.width() - 20.0);
+            ui.painter().galley(Pos2::new(r.left() + 10.0, r.center().y - g.size().y / 2.0), g, v.strong_text_color());
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                set_plugin_sub(ui.ctx(), id, None);
+            }
+        }
+        for (ri, row) in rows.iter().enumerate() {
             let h = plugin_row_height(row);
             if row.heading {
                 let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::hover());
@@ -1149,7 +1232,8 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
                 }
                 continue;
             }
-            let acts = !row.id.is_empty();
+            let opens = back.is_none() && !row.rows.is_empty();
+            let acts = !row.id.is_empty() || opens;
             let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), if acts { Sense::click() } else { Sense::hover() });
             let resp = if acts { resp.role(Role::MenuItem, row.label.as_str()) } else { resp };
             if acts && resp.hovered() {
@@ -1183,7 +1267,10 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
                 }
                 x += 28.0;
             }
-            let room = r.right() - 10.0 - x;
+            let room = r.right() - if opens { 28.0 } else { 10.0 } - x;
+            if opens {
+                p.text(Pos2::new(r.right() - 12.0, r.center().y), Align2::RIGHT_CENTER, "›", ui_font(16.0), v.weak_text_color());
+            }
             let main = if row.quiet { v.weak_text_color() } else { v.text_color() };
             let size = if row.quiet { 12.5 } else { 13.5 };
             if row.sub.is_empty() {
@@ -1202,8 +1289,12 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
                 p.galley(Pos2::new(x, r.top() + 24.0), g, col);
             }
             if acts && resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                m.acts.push(Act::Plugin(id.to_string(), crate::plugins::Event::new("menu", &[("id", &row.id)])));
-                m.acts.push(Act::Close);
+                if opens {
+                    set_plugin_sub(ui.ctx(), id, Some(ri));
+                } else {
+                    m.acts.push(Act::Plugin(id.to_string(), crate::plugins::Event::new("menu", &[("id", &row.id)])));
+                    m.acts.push(Act::Close);
+                }
             }
         }
         if item.menu.is_empty() {
@@ -1216,7 +1307,7 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
 pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     // The boards take the whole screen: no card, and their own way of closing.
     match &mut pop.kind {
-        PopupKind::Hud { edit, query } => return crate::board::hud(ui, edit, query, m, kit),
+        PopupKind::Hud { edit, query, pick } => return crate::board::hud(ui, edit, query, pick, m, kit),
         PopupKind::WidgetEdit => return crate::board::desktop_edit(ui, m, kit),
         _ => {}
     }
@@ -1265,7 +1356,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::Notifications => Vec2::new(crate::notes_pop::WIDTH, crate::notes_pop::height(m, ui.ctx()).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Clipboard { .. } => Vec2::new(crate::clip_pop::WIDTH, crate::clip_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Sound { .. } => Vec2::new(360.0, crate::sound_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
-        PopupKind::Plugin { id } => Vec2::new(PLUGIN_W, plugin_menu_height(m, id).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::Plugin { id } => Vec2::new(PLUGIN_W, plugin_menu_height(ui.ctx(), m, id).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::TrayMenu { path, .. } => Vec2::new(260.0, crate::tray_ui::menu_height(m, path).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Auth { .. } => Vec2::new(crate::auth_pop::WIDTH, crate::auth_pop::height(m, ui.ctx())),
         PopupKind::Media => Vec2::new(crate::media_pop::WIDTH, crate::media_pop::height(m)),
@@ -1336,20 +1427,17 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     match pop.attach.filter(|_| anchored && pop.from.is_some()) {
         Some(idx) => {
             // Joined to its panel: in the panel's colours and as see-through, square where they meet, and no
-            // shadow cast back over the panel. In Retro, solid.
-            let mut look = m.s.panel_look(idx);
-            if rivet_look::style::retro(ui.ctx()) {
-                look.opacity = 1.0;
-            }
+            // shadow cast back over the panel.
+            let look = m.s.panel_look(idx);
             let (pv, _) = crate::style::visuals(&v, &look, &crate::style::Roles::new(&kit.look, m.s));
-            let flare = crate::style::radius(&look).nw as f32;
+            let flare = retro_corners(ui.ctx(), crate::style::radius(&look)).nw as f32;
             joined(ui.painter(), full, rect, edge, &pv, &look, flare);
             *ui.visuals_mut() = pv;
             pop.join = Some(if beside { (rect.top() - flare, rect.bottom() + flare) } else { (rect.left() - flare, rect.right() + flare) });
         }
         None => {
             pop.join = None;
-            card(ui.painter(), rect, &v, if rivet_look::style::retro(ui.ctx()) { 1.0 } else { 0.98 }, r_lg());
+            card(ui.painter(), rect, &v, 0.98, r_lg());
         }
     }
     let pad = match pop.kind {

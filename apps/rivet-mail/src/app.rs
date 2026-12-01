@@ -22,7 +22,7 @@ use rivet_mailbox::account::{self, Account, Auth, Security, Server};
 use rivet_mailbox::autoconfig::Found;
 use rivet_mailbox::cache::{Action, Cache, Summary};
 use rivet_mailbox::compose::Draft;
-use rivet_mailbox::html::{Doc, Kind};
+use rivet_mailbox::html::{Block, Doc, Kind};
 use rivet_mailbox::imap::Role;
 use rivet_mailbox::mime::{Addr, Attachment};
 use rivet_mailbox::{sync, thread};
@@ -73,6 +73,8 @@ struct OpenConv {
     messages: Vec<Opened>,
     expanded: Vec<bool>,
     show_images: Vec<bool>,
+    /// Messages whose quoted history is shown.
+    quoted: Vec<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -179,6 +181,10 @@ pub struct MailApp {
     /// The window's clock at the start of this frame.
     clock: f64,
     pictures: HashMap<String, Option<egui::TextureHandle>>,
+    /// How far down the open conversation is read, and where it was when a reply opened under
+    /// it, to go back to when the reply closes.
+    conv_offset: f32,
+    scroll_back: Option<(u64, f32)>,
     worker: Worker,
     rx: Receiver<Reply>,
     chooser: Chooser<Want>,
@@ -338,7 +344,7 @@ impl MailApp {
         } else if scene == "empty" {
             (Vec::new(), Vec::new())
         } else {
-            (vec![crate::sample::account(), crate::sample::work_account()], crate::sample::caches())
+            (vec![crate::sample::account(), crate::sample::work_account()], crate::sample::caches(scene.starts_with("sample-")))
         };
         let n = accounts.len();
         let caches = if checking { caches } else { accounts.iter().map(|a| Cache { dir: rivet_mailbox::cache::account_dir(&a.id), folders: Vec::new() }).collect() };
@@ -374,6 +380,8 @@ impl MailApp {
             notices: Vec::new(),
             clock: 0.0,
             pictures: HashMap::new(),
+            conv_offset: 0.0,
+            scroll_back: None,
             worker,
             rx,
             chooser: Chooser::default(),
@@ -398,6 +406,7 @@ impl MailApp {
             }
         } else {
             app.scene(&scene);
+            app.scene_pictures(&cc.egui_ctx);
             if let Ok(which) = std::env::var("RIVET_MAIL_STATUS") {
                 app.sample_status(&which);
             }
@@ -490,7 +499,41 @@ impl MailApp {
                 self.select(pick(self, "Q4"));
             }
             "attachment" => self.select(pick(self, "Q4")),
+            // One of the rendering samples, in the Samples folder.
+            s if s.starts_with("sample-") => {
+                self.folder = "Samples".into();
+                self.refresh_convs();
+                let subject = crate::sample::SAMPLES.iter().find(|x| x.name == &s[7..]).map(|x| x.subject).unwrap_or_default();
+                // The list shows a subject without its Re: and Fwd:.
+                self.select(self.convs.iter().find(|c| !c.subject.is_empty() && subject.ends_with(c.subject.as_str())).map(|c| c.key));
+            }
             _ => self.select(pick(self, "Lunch")),
+        }
+    }
+
+    /// Checks: the pictures attached to the open messages. RIVET_MAIL_SHOW=pictures shows the
+    /// samples' pictures from the internet too, as if Show Images was chosen (nothing is
+    /// fetched), and RIVET_MAIL_SHOW=quoted the quoted history; both together with a comma.
+    fn scene_pictures(&mut self, ctx: &egui::Context) {
+        let Some(o) = self.open.as_mut() else { return };
+        let asked = std::env::var("RIVET_MAIL_SHOW").unwrap_or_default();
+        let show = asked.split(',').any(|v| v == "pictures");
+        if asked.split(',').any(|v| v == "quoted") {
+            o.quoted.fill(true);
+        }
+        for (mi, m) in o.messages.iter().enumerate() {
+            for (cid, img) in &m.inline {
+                self.pictures.insert(cid.clone(), Some(ctx.load_texture(format!("mail:{cid}"), img.clone(), egui::TextureOptions::LINEAR)));
+            }
+            if !show {
+                continue;
+            }
+            o.show_images[mi] = true;
+            for i in m.doc.images.iter().filter(|i| i.remote) {
+                let stem = i.src.rsplit('/').next().and_then(|f| f.split('.').next()).unwrap_or_default();
+                let img = crate::sample::REMOTE_PICTURES.iter().find(|(n, _)| *n == stem).and_then(|(_, b)| crate::worker::decode(b));
+                self.pictures.insert(i.src.clone(), img.map(|img| ctx.load_texture(format!("mail:{}", i.src), img, egui::TextureOptions::LINEAR)));
+            }
         }
     }
 
@@ -696,14 +739,14 @@ impl MailApp {
         let expanded: Vec<bool> = (0..n).map(|k| k + 1 == n || unread[k]).collect();
         if self.checking {
             let messages = items.into_iter().filter_map(|p| std::fs::read(p).ok().map(|raw| crate::worker::read(&raw))).collect();
-            self.open = Some(OpenConv { key, loading: false, messages, expanded, show_images: vec![false; n] });
+            self.open = Some(OpenConv { key, loading: false, messages, expanded, show_images: vec![false; n], quoted: vec![false; n] });
             return;
         }
         if again && self.open.as_ref().is_some_and(|o| o.key == key) {
             self.worker.open(key, items);
             return;
         }
-        self.open = Some(OpenConv { key, loading: true, messages: Vec::new(), expanded, show_images: vec![false; n] });
+        self.open = Some(OpenConv { key, loading: true, messages: Vec::new(), expanded, show_images: vec![false; n], quoted: vec![false; n] });
         self.worker.open(key, items);
         self.read_due = None;
         match self.s.mark_read {
@@ -873,6 +916,7 @@ impl MailApp {
                         o.loading = false;
                         o.expanded.resize(messages.len(), true);
                         o.show_images.resize(messages.len(), false);
+                        o.quoted.resize(messages.len(), false);
                         o.messages = messages;
                         for m in &o.messages {
                             for (cid, img) in &m.inline {
@@ -1062,8 +1106,22 @@ impl eframe::App for MailApp {
         egui::Panel::top("mail-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
         self.status_bar(ui);
         if !self.accounts.is_empty() {
-            egui::Panel::left("mail-folders").show_separator_line(false).resizable(true).default_size(self.s.sidebar_width).size_range(170.0..=360.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 10, bottom: 10 })).show(ui, |ui| self.sidebar(ui));
-            egui::Panel::left("mail-list").show_separator_line(true).resizable(true).default_size(self.s.list_width).size_range(260.0..=620.0).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 0, right: 6, top: 4, bottom: 6 })).show(ui, |ui| self.list(ui, accent));
+            let folders_most = folders_most(ui.available_width());
+            egui::Panel::left("mail-folders")
+                .show_separator_line(false)
+                .resizable(true)
+                .default_size(self.s.sidebar_width)
+                .size_range(170.0..=folders_most)
+                .frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 10, bottom: 10 }))
+                .show(ui, |ui| self.sidebar(ui));
+            let list_most = list_most(ui.available_width());
+            egui::Panel::left("mail-list")
+                .show_separator_line(true)
+                .resizable(true)
+                .default_size(self.s.list_width)
+                .size_range(220.0f32.min(list_most)..=list_most)
+                .frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 0, right: 6, top: 4, bottom: 6 }))
+                .show(ui, |ui| self.list(ui, accent));
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 18, right: 18, top: 12, bottom: 12 })).show(ui, |ui| {
             if self.accounts.is_empty() {
@@ -1193,28 +1251,11 @@ impl MailApp {
         });
     }
 
-    /// The search field, on the raised surface Rivet Files' location bar and search have.
+    /// The search field: the search box the apps share, raised as Rivet Files' location bar is.
     fn search_field(&mut self, ui: &mut egui::Ui) {
         let enabled = !self.accounts.is_empty();
         let tex = self.icon(ui.ctx(), "edit-find-symbolic");
-        let v = ui.visuals().clone();
-        rivet_look::toolbar::location_frame(&v, None).show(ui, |ui| {
-            ui.set_width(SEARCH_WIDTH);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let (r, _) = ui.allocate_exact_size(Vec2::new(20.0, 24.0), Sense::hover());
-                if let Some(t) = tex {
-                    paint_tex(ui.painter(), &t, Rect::from_center_size(r.center(), Vec2::splat(15.0)), v.weak_text_color());
-                }
-                let clear = !self.query.is_empty();
-                let w = ui.available_width() - if clear { 26.0 } else { 4.0 };
-                let edit = egui::TextEdit::singleline(&mut self.query).frame(egui::Frame::NONE).hint_text("Search mail").align(Align2::LEFT_CENTER).min_size(Vec2::new(0.0, 24.0)).desired_width(w);
-                ui.add_enabled(enabled, edit).accessible_name("Search mail");
-                if clear && ui.add(egui::Button::new("✕").frame_when_inactive(false).min_size(Vec2::splat(22.0))).on_hover_text("Clear the search").clicked() {
-                    self.query.clear();
-                }
-            });
-        });
+        rivet_look::search::SearchBox::new(&mut self.query, "mail-search", "Search mail").width(SEARCH_WIDTH + 8.0).icon(tex.as_ref()).enabled(enabled).show(ui);
     }
 
     /// One toolbar item. Buttons for a conversation show only while one is open, and a gap
@@ -1539,10 +1580,26 @@ impl MailApp {
         let mut save: Option<(usize, usize)> = None;
         let mut open_file: Option<(usize, usize)> = None;
         let retro = rivet_look::style::retro(ui.ctx());
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        let mut original: Option<usize> = None;
+        // A reply is written under the message it answers, the newest when it isn't found.
+        let writing_inline = inline_here && !popped_here;
+        let under = self.composer.as_ref().filter(|_| writing_inline).map(|c| reply_place(&open.messages, &c.draft));
+        // Where the conversation was read to when the reply opened, to go back to when it closes.
+        let mut scroll = egui::ScrollArea::vertical().id_salt(("conversation", key)).auto_shrink([false, false]);
+        if writing_inline {
+            if self.scroll_back.is_none_or(|(k, _)| k != key) {
+                self.scroll_back = Some((key, self.conv_offset));
+            }
+        } else if let Some((k, offset)) = self.scroll_back.take()
+            && k == key
+            && self.composer.is_none()
+        {
+            scroll = scroll.vertical_scroll_offset(offset);
+        }
+        let shown = scroll.show(ui, |ui| {
             // Retro's hard shadows fall right and down, so the cards leave room for them.
             ui.set_max_width(ui.available_width().min(860.0) - if retro { 5.0 } else { 0.0 });
-            ui.label(egui::RichText::new(if subject.is_empty() { "(No subject)" } else { &subject }).font(ui_font(21.0)).color(v.strong_text_color()));
+            ui.add(egui::Label::new(egui::RichText::new(if subject.is_empty() { "(No subject)" } else { &subject }).font(ui_font(21.0)).color(v.strong_text_color())).wrap());
             ui.add_space(10.0);
             for (mi, m) in open.messages.iter().enumerate() {
                 let expanded = open.expanded.get(mi).copied().unwrap_or(true);
@@ -1552,50 +1609,68 @@ impl MailApp {
                 let card = frame.inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let from = m.msg.from.first().cloned().unwrap_or_default();
+                    let html = m.msg.html.is_some();
                     let mut actions_left = f32::INFINITY;
-                    let head = ui.horizontal(|ui| {
+                    // A narrow column puts the date and the buttons on a line of their own, under
+                    // the names, so nothing is drawn over the sender.
+                    let narrow = ui.available_width() < 480.0;
+                    let date = m.msg.date.map(|d| d.with_timezone(&Local).format("%a %b %-d, %H:%M").to_string()).unwrap_or_default();
+                    let actions = |ui: &mut egui::Ui, act: &mut Option<(usize, Act)>| {
+                        // Each open message has Reply and Reply to All, and the rest in its menu.
+                        if expanded {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            let small = Vec2::new(28.0, 26.0);
+                            let more = egui::Button::new("…").min_size(small).frame_when_inactive(false);
+                            egui::containers::menu::MenuButton::from_button(more).ui(ui, |ui| message_menu(ui, mi, html, act)).0.on_hover_text("More");
+                            if rivet_look::toolbar::icon_button(ui, tex_all.as_ref(), "«", "Reply to All", true, false, true, small).clicked() {
+                                *act = Some((mi, Act::ReplyAll));
+                            }
+                            if rivet_look::toolbar::icon_button(ui, tex_reply.as_ref(), "←", "Reply", true, false, true, small).clicked() {
+                                *act = Some((mi, Act::Reply));
+                            }
+                            ui.add_space(6.0);
+                        }
+                        ui.label(egui::RichText::new(&date).size(12.5).color(v.weak_text_color()));
+                    };
+                    let head = ui.horizontal_top(|ui| {
                         let (r, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
                         avatar(ui.painter(), r.center(), 17.0, &from, retro, &v);
-                        ui.vertical(|ui| {
+                        let right = if narrow { 0.0 } else { (if expanded { 120.0 } else { 0.0 }) + ui.painter().layout_no_wrap(date.clone(), egui::FontId::proportional(12.5), v.weak_text_color()).size().x + 16.0 };
+                        let names = (ui.available_width() - right).max(60.0);
+                        ui.allocate_ui_with_layout(Vec2::new(names, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                            ui.set_max_width(names);
                             ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new(from.shown()).strong().color(v.strong_text_color()));
+                                ui.add(egui::Label::new(egui::RichText::new(from.shown()).strong().color(v.strong_text_color())).truncate());
                                 if !from.name.is_empty() {
-                                    ui.label(egui::RichText::new(&from.email).size(12.5).color(v.weak_text_color()));
+                                    ui.add(egui::Label::new(egui::RichText::new(&from.email).size(12.5).color(v.weak_text_color())).truncate());
                                 }
                             });
                             if expanded {
                                 let mut to: Vec<String> = m.msg.to.iter().map(|a| a.shown().to_string()).collect();
                                 to.extend(m.msg.cc.iter().map(|a| a.shown().to_string()));
-                                ui.label(egui::RichText::new(format!("To {}", to.join(", "))).size(12.5).color(v.weak_text_color()));
+                                ui.add(egui::Label::new(egui::RichText::new(format!("To {}", to.join(", "))).size(12.5).color(v.weak_text_color())).truncate());
                             } else {
                                 ui.add(egui::Label::new(egui::RichText::new(m.msg.preview(140)).size(12.5).color(v.weak_text_color())).truncate());
                             }
                         });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                            // Each open message has Reply and Reply to All, and the rest in its menu.
-                            if expanded {
-                                ui.spacing_mut().item_spacing.x = 2.0;
-                                let small = Vec2::new(28.0, 26.0);
-                                let more = egui::Button::new("…").min_size(small).frame_when_inactive(false);
-                                egui::containers::menu::MenuButton::from_button(more).ui(ui, |ui| message_menu(ui, mi, &mut act)).0.on_hover_text("More");
-                                if rivet_look::toolbar::icon_button(ui, tex_all.as_ref(), "«", "Reply to All", true, false, true, small).clicked() {
-                                    act = Some((mi, Act::ReplyAll));
-                                }
-                                if rivet_look::toolbar::icon_button(ui, tex_reply.as_ref(), "←", "Reply", true, false, true, small).clicked() {
-                                    act = Some((mi, Act::Reply));
-                                }
-                                ui.add_space(6.0);
-                            }
-                            let d = m.msg.date.map(|d| d.with_timezone(&Local).format("%a %b %-d, %H:%M").to_string()).unwrap_or_default();
-                            ui.label(egui::RichText::new(d).size(12.5).color(v.weak_text_color()));
-                            actions_left = ui.min_rect().left();
-                        });
+                        if !narrow {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                                actions(ui, &mut act);
+                                actions_left = ui.min_rect().left();
+                            });
+                        }
                     });
+                    if narrow {
+                        ui.horizontal(|ui| {
+                            ui.add_space(42.0);
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| actions(ui, &mut act));
+                        });
+                    }
                     // The header folds and opens the message, except where its buttons are.
                     let mut fold = head.response.rect;
                     fold.max.x = fold.max.x.min(actions_left);
                     let head_resp = ui.interact(fold, ui.scope_id().with(("head", mi)), Sense::click());
-                    head_resp.context_menu(|ui| message_menu(ui, mi, &mut act));
+                    head_resp.context_menu(|ui| message_menu(ui, mi, html, &mut act));
                     let toggled = head_resp.clicked();
                     if !expanded {
                         return toggled;
@@ -1624,7 +1699,11 @@ impl MailApp {
                     } else if m.doc.trackers > 0 {
                         ui.label(egui::RichText::new(format!("{} tracker{} removed.", m.doc.trackers, if m.doc.trackers == 1 { "" } else { "s" })).size(12.0).color(v.weak_text_color()));
                     }
-                    draw_doc(ui, &m.doc, &self.pictures, show, accent);
+                    let mut quoted = open.quoted.get(mi).copied().unwrap_or(false);
+                    draw_doc(ui, &m.doc, &self.pictures, show, accent, &mut quoted);
+                    if let Some(q) = open.quoted.get_mut(mi) {
+                        *q = quoted;
+                    }
                     let files: Vec<(usize, &Attachment)> = m.msg.attachments.iter().enumerate().filter(|(_, a)| !(a.inline && !a.cid.is_empty() && a.mime.starts_with("image/"))).collect();
                     if !files.is_empty() {
                         ui.add_space(10.0);
@@ -1655,14 +1734,16 @@ impl MailApp {
                     *e = !*e;
                 }
                 ui.add_space(10.0);
+                // A reply or forward is written here, under the message it answers.
+                if under == Some(mi) {
+                    self.composer_ui(ui, accent, Place::Inline);
+                    ui.add_space(10.0);
+                }
             }
-            // A reply or forward is written here, under the messages.
-            if inline_here && !popped_here {
-                self.composer_ui(ui, accent, Place::Inline);
-            } else if popped_here {
+            if popped_here {
                 ui.label(egui::RichText::new("The reply is open in its own window.").size(12.5).color(v.weak_text_color()));
-            } else if !open.messages.is_empty() {
-                ui.horizontal(|ui| {
+            } else if !writing_inline && !open.messages.is_empty() {
+                ui.horizontal_wrapped(|ui| {
                     let last = open.messages.len() - 1;
                     if symbol_button(ui, &mut self.icons, retro, "mail-reply-sender-symbolic", "← Reply", "Reply").clicked() {
                         act = Some((last, Act::Reply));
@@ -1676,6 +1757,9 @@ impl MailApp {
                 });
             }
         });
+        if !writing_inline {
+            self.conv_offset = shown.state.clamped_offset().y;
+        }
         for w in want_pictures {
             let Ok(mi) = w.parse::<usize>() else { continue };
             if let Some(s) = open.show_images.get_mut(mi) {
@@ -1695,7 +1779,11 @@ impl MailApp {
             Some((mi, Act::Reply)) => self.reply_to(Some(mi), false),
             Some((mi, Act::ReplyAll)) => self.reply_to(Some(mi), true),
             Some((mi, Act::Forward)) => self.forward_msg(Some(mi)),
+            Some((mi, Act::Original)) => original = Some(mi),
             None => {}
+        }
+        if let Some(mi) = original {
+            self.open_original(mi);
         }
         if let Some((mi, ai)) = save
             && let Some(a) = self.open.as_ref().and_then(|o| o.messages.get(mi)).and_then(|m| m.msg.attachments.get(ai))
@@ -1713,6 +1801,37 @@ impl MailApp {
                 let text = format!("Couldn't open {}. Save it and open it from Files instead.", a.name);
                 self.say("", Level::Problem, text, e, Fix::None);
             }
+        }
+    }
+
+    /// Open a message's HTML in the web browser, from a file of its own that only this person
+    /// can read. It keeps the window's rules: pictures from the internet only after Show Images,
+    /// no scripts, no trackers (`html::original`). Files from earlier days are cleared out.
+    fn open_original(&mut self, mi: usize) {
+        let Some(o) = self.open.as_ref() else { return };
+        let Some(m) = o.messages.get(mi) else { return };
+        let Some(html) = &m.msg.html else { return };
+        let inline: Vec<(String, String, Vec<u8>)> = m.msg.attachments.iter().filter(|a| !a.cid.is_empty() && a.mime.starts_with("image/")).map(|a| (a.cid.clone(), a.mime.clone(), a.data.clone())).collect();
+        let page = rivet_mailbox::html::original(html, &inline, o.show_images.get(mi).copied().unwrap_or(false));
+        let dir = rivet_xdg::places::cache_home().join("rivet-mail/original");
+        let path = dir.join(format!("{}-{mi}.html", o.key));
+        let done = (|| -> std::io::Result<()> {
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            std::fs::create_dir_all(&dir)?;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+            let day = std::time::Duration::from_secs(24 * 3600);
+            for e in std::fs::read_dir(&dir)?.flatten() {
+                if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age > day)) {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+            let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&path)?;
+            std::io::Write::write_all(&mut f, page.as_bytes())
+        })()
+        .map_err(|e| e.to_string())
+        .and_then(|()| rivet_xdg::launch::open_url(&format!("file://{}", path.display())));
+        if let Err(e) = done {
+            self.say("", Level::Problem, "Couldn't open the message in the browser. Set a default web browser, then try again.", e, Fix::None);
         }
     }
 
@@ -1984,95 +2103,318 @@ fn open_link(url: &str) {
     let _ = rivet_xdg::launch::open_url(&url);
 }
 
-/// A message's text, formatted. Each block is one wrapping run, so a long line or a long link
-/// stays inside the card and the link stays clickable where the words landed.
-fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui::TextureHandle>>, show: bool, accent: Color32) {
+/// The conversation keeps at least this much of a narrow window; the folders and the list give
+/// up their width first, so nothing is drawn under them.
+const READING: f32 = 360.0;
+
+/// The widest the folders may be in a window this wide.
+fn folders_most(window: f32) -> f32 {
+    (window - READING - 260.0).clamp(170.0, 360.0)
+}
+
+/// The widest the conversation list may be in the room the folders leave.
+fn list_most(room: f32) -> f32 {
+    (room - READING).clamp(220.0, 620.0)
+}
+
+/// Which open message a reply or forward is written under: the one it answers, else the newest.
+fn reply_place(messages: &[Opened], draft: &Draft) -> usize {
+    let id = if draft.in_reply_to.is_empty() { &draft.forward_of } else { &draft.in_reply_to };
+    let id = id.trim().trim_matches(['<', '>']);
+    messages.iter().rposition(|m| !id.is_empty() && m.msg.message_id == id).unwrap_or(messages.len().saturating_sub(1))
+}
+
+/// How wide a message's lines run at most, so a wide window still reads at a comfortable
+/// length (about 80 characters).
+const TEXT_WIDTH: f32 = 680.0;
+/// Pictures this narrow or less sit side by side, as a row of icons does.
+const ICON_WIDTH: f32 = 64.0;
+
+/// A message's text, formatted: spacing between paragraphs and lines as the sender wrote them,
+/// tables of figures as columns, buttons as buttons, signatures dimmer and the quoted history
+/// folded behind Show Quoted Text. The sender's colors and backgrounds are never used, so mail
+/// written for a white page reads in a dark theme too.
+fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui::TextureHandle>>, show: bool, accent: Color32, quoted_open: &mut bool) {
     let v = ui.visuals().clone();
+    let retro = rivet_look::style::retro(ui.ctx());
+    ui.set_max_width(ui.available_width().min(TEXT_WIDTH));
+    let dim = |i: usize| doc.signature.iter().any(|r| r.contains(&i));
+    let shown = |img: &rivet_mailbox::html::Image| if show || !img.remote { pictures.get(&img.src).cloned().flatten() } else { None };
+    // A picture's width on screen: the sender's width, never wider than the picture or the room.
+    let picture_width = |ui: &egui::Ui, img: &rivet_mailbox::html::Image, t: &egui::TextureHandle| {
+        let natural = t.size()[0] as f32;
+        img.width.map_or(natural, |w| w.min(natural.max(w))).min(ui.available_width())
+    };
+    let mut prev: Option<&Block> = None;
     let mut gap = false;
-    for b in &doc.blocks {
-        if b.spans.is_empty() {
+    let mut i = 0;
+    while i < doc.blocks.len() {
+        if let Some(q) = doc.quoted.as_ref().filter(|q| q.start == i) {
+            ui.add_space(if prev.is_some() { 10.0 } else { 0.0 });
+            let label = if *quoted_open { "Hide Quoted Text" } else { "Show Quoted Text" };
+            let b = egui::Button::new(egui::RichText::new(label).size(12.5)).corner_radius(corner(retro, r_sm()));
+            if ui.add(b).on_hover_text("Earlier messages quoted in this one").clicked() {
+                *quoted_open = !*quoted_open;
+            }
+            if !*quoted_open {
+                i = q.end;
+                gap = false;
+                continue;
+            }
             gap = true;
+        }
+        let b = &doc.blocks[i];
+        if b.is_gap() {
+            gap = true;
+            i += 1;
             continue;
         }
-        if gap {
-            ui.add_space(6.0);
-            gap = false;
-        }
+        let space = match prev {
+            None => 0.0,
+            Some(_) if matches!(b.kind, Kind::Heading(_)) => 16.0,
+            Some(_) if gap => 12.0,
+            Some(p) if matches!((&p.kind, &b.kind), (Kind::Item(..), Kind::Item(..))) => 4.0,
+            Some(p) if p.tight && b.tight => 2.0,
+            Some(_) => 10.0,
+        };
+        gap = false;
+        let top = ui.cursor().top();
+        ui.add_space(space);
         let indent = b.quote as f32 * 14.0;
+        // A run of blocks drawn as one row: buttons side by side, small pictures side by side.
+        let buttons = |k: usize| doc.blocks.get(k).is_some_and(is_button) && doc.blocks[k].quote == b.quote;
+        let icon = |k: usize| {
+            doc.blocks.get(k).is_some_and(|x| match x.kind {
+                Kind::Image(n) => doc.images[n].width.is_some_and(|w| w <= ICON_WIDTH) && x.quote == b.quote,
+                _ => false,
+            })
+        };
+        let run_of = |f: &dyn Fn(usize) -> bool| (i..doc.blocks.len()).take_while(|&k| f(k)).count();
+        let (buttons_n, icons_n) = (run_of(&buttons), run_of(&icon));
         let r = ui.horizontal(|ui| {
             ui.add_space(indent);
-            ui.vertical(|ui| match &b.kind {
-                Kind::Rule => {
-                    ui.separator();
+            ui.vertical(|ui| {
+                if buttons_n > 0 {
+                    ui.horizontal_wrapped(|ui| {
+                        for blk in &doc.blocks[i..i + buttons_n] {
+                            let s = &blk.spans;
+                            let text: String = s.iter().map(|s| s.text.as_str()).collect();
+                            let url = s.iter().find_map(|s| s.link.clone()).unwrap_or_default();
+                            let stroke = egui::Stroke::new(if retro { 1.5 } else { 1.0 }, if retro { retro_line(&v) } else { accent });
+                            let btn = egui::Button::new(egui::RichText::new(text.trim()).color(accent).strong()).fill(mix(v.panel_fill, accent, 0.10)).stroke(stroke).corner_radius(corner(retro, r_sm())).min_size(Vec2::new(0.0, 28.0));
+                            let resp = ui.add(btn).on_hover_text(&url);
+                            if resp.clicked() {
+                                open_link(&url);
+                            }
+                        }
+                    });
+                    return buttons_n;
                 }
-                Kind::Image(i) => {
-                    let img = &doc.images[*i];
-                    let tex = (show || !img.remote).then(|| pictures.get(&img.src).cloned().flatten()).flatten();
-                    match tex {
-                        Some(t) => {
-                            let w = (t.size()[0] as f32).min(ui.available_width());
-                            let resp = ui.add(egui::Image::new(&t).max_width(w).sense(Sense::click()));
-                            if let Some(link) = &img.link
-                                && resp.on_hover_text(link.as_str()).clicked()
-                            {
-                                open_link(link);
+                if icons_n > 1 {
+                    ui.horizontal_wrapped(|ui| {
+                        for k in i..i + icons_n {
+                            let Kind::Image(n) = doc.blocks[k].kind else { continue };
+                            let img = &doc.images[n];
+                            match shown(img) {
+                                Some(t) => {
+                                    let w = picture_width(ui, img, &t);
+                                    let resp = ui.add(egui::Image::new(&t).fit_to_exact_size(Vec2::new(w, w * t.size()[1] as f32 / t.size()[0].max(1) as f32)).sense(Sense::click()));
+                                    if let Some(link) = &img.link
+                                        && resp.on_hover_text(link.as_str()).clicked()
+                                    {
+                                        open_link(link);
+                                    }
+                                }
+                                None if img.link.is_some() => {
+                                    draw_spans(ui, &doc.blocks[k].spans, "", 0.0, SpanLook { size: None, mono: false, quote: false, dim: false, accent, visuals: &v });
+                                }
+                                None => {}
                             }
                         }
-                        // A picture that is the link (a button made of an image) stays clickable
-                        // while the picture is held back.
-                        None if img.remote && !show => {
-                            if img.link.is_some() {
-                                draw_spans(ui, &b.spans, "", 0.0, SpanLook { size: None, mono: false, quote: b.quote > 0, accent, visuals: &v });
+                    });
+                    return icons_n;
+                }
+                match &b.kind {
+                    Kind::Rule => {
+                        ui.separator();
+                    }
+                    Kind::Image(n) => {
+                        let img = &doc.images[*n];
+                        match shown(img) {
+                            Some(t) => {
+                                let w = picture_width(ui, img, &t);
+                                let h = w * t.size()[1] as f32 / t.size()[0].max(1) as f32;
+                                let resp = ui.add(egui::Image::new(&t).fit_to_exact_size(Vec2::new(w, h)).corner_radius(r_sm()).sense(Sense::click()));
+                                let resp = if img.alt.is_empty() { resp } else { resp.on_hover_text(&img.alt) };
+                                if let Some(link) = &img.link
+                                    && resp.on_hover_text(link.as_str()).clicked()
+                                {
+                                    open_link(link);
+                                }
                             }
-                        }
-                        None => {
-                            ui.label(egui::RichText::new(format!("[{}]", b.text())).size(12.5).color(v.weak_text_color()));
+                            // A picture that is the link (a button made of an image) stays clickable
+                            // while the picture is held back.
+                            None if img.remote && !show => {
+                                if img.link.is_some() {
+                                    draw_spans(ui, &b.spans, "", 0.0, SpanLook { size: None, mono: false, quote: b.quote > 0, dim: dim(i), accent, visuals: &v });
+                                }
+                            }
+                            None => {
+                                ui.label(egui::RichText::new(format!("[{}]", b.text())).size(12.5).color(v.weak_text_color()));
+                            }
                         }
                     }
+                    Kind::Table(rows) => draw_table(ui, rows, SpanLook { size: None, mono: false, quote: b.quote > 0, dim: dim(i), accent, visuals: &v }),
+                    Kind::Pre => {
+                        let fill = mix(v.panel_fill, v.text_color(), 0.06);
+                        egui::Frame::NONE.fill(fill).corner_radius(corner(retro, r_sm())).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            draw_spans(ui, &b.spans, "", 0.0, SpanLook { size: Some(13.0), mono: true, quote: b.quote > 0, dim: dim(i), accent, visuals: &v });
+                        });
+                    }
+                    kind => {
+                        let (size, prefix, nest) = match kind {
+                            Kind::Heading(1) => (Some(20.0), String::new(), 0.0),
+                            Kind::Heading(2) => (Some(17.5), String::new(), 0.0),
+                            Kind::Heading(_) => (Some(15.5), String::new(), 0.0),
+                            Kind::Item(d, m) => (None, format!("{m}  "), (*d as f32 - 1.0).max(0.0) * 16.0),
+                            _ => (None, String::new(), 0.0),
+                        };
+                        draw_spans(ui, &b.spans, &prefix, nest, SpanLook { size, mono: false, quote: b.quote > 0, dim: dim(i), accent, visuals: &v });
+                    }
                 }
-                kind => {
-                    let (size, prefix, nest) = match kind {
-                        Kind::Heading(1) => (Some(20.0), String::new(), 0.0),
-                        Kind::Heading(2) => (Some(17.5), String::new(), 0.0),
-                        Kind::Heading(_) => (Some(15.5), String::new(), 0.0),
-                        Kind::Item(d, m) => (None, format!("{m}  "), (*d as f32 - 1.0).max(0.0) * 16.0),
-                        _ => (None, String::new(), 0.0),
-                    };
-                    draw_spans(ui, &b.spans, &prefix, nest, SpanLook { size, mono: matches!(kind, Kind::Pre), quote: b.quote > 0, accent, visuals: &v });
-                }
-            });
+                1
+            })
+            .inner
         });
         if b.quote > 0 {
+            // The bar runs on through the space above when the block above is quoted too.
+            let from = if prev.is_some_and(|p| p.quote >= b.quote) { top } else { top + space };
             for q in 0..b.quote {
                 let x = r.response.rect.left() + q as f32 * 14.0 + 3.0;
-                ui.painter().vline(x, r.response.rect.y_range(), egui::Stroke::new(2.0, mix(v.panel_fill, accent, 0.45)));
+                ui.painter().vline(x, from..=r.response.rect.bottom(), egui::Stroke::new(2.0, mix(v.panel_fill, accent, 0.45)));
             }
         }
+        let n = r.inner.max(1);
+        prev = Some(&doc.blocks[i + n - 1]);
+        i += n;
+    }
+}
+
+/// A link the sender drew as a button, short enough to draw as one.
+fn is_button(b: &Block) -> bool {
+    matches!(b.kind, Kind::Para) && !b.spans.is_empty() && b.spans.iter().all(|s| s.button && s.link.is_some()) && b.text().trim().chars().count() <= 40
+}
+
+/// A table of figures or labels: columns as wide as their words, the first given what's left
+/// when the table is wider than the room, prices lined up on the right, a line under the
+/// headings.
+fn draw_table(ui: &mut egui::Ui, rows: &[Vec<rivet_mailbox::html::Cell>], look: SpanLook<'_>) {
+    const GAP: f32 = 18.0;
+    let room = ui.available_width();
+    let ncols = rows.iter().map(|r| r.iter().map(|c| c.cols as usize).sum::<usize>()).max().unwrap_or(1).max(1);
+    // Each column as wide as its widest single-column cell, unwrapped.
+    let mut widths = vec![0.0f32; ncols];
+    for r in rows {
+        let mut col = 0;
+        for c in r {
+            if c.cols == 1 && col < ncols {
+                let (g, _) = layout_spans(ui, &c.spans, f32::INFINITY, c.head, look);
+                widths[col] = widths[col].max(g.size().x.ceil());
+            }
+            col += c.cols as usize;
+        }
+    }
+    let total = |w: &[f32]| w.iter().sum::<f32>() + GAP * (w.len() as f32 - 1.0);
+    // Too wide: the widest column wraps to fit.
+    if total(&widths) > room
+        && let Some(widest) = widths.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(i, _)| i)
+    {
+        let others: f32 = total(&widths) - widths[widest];
+        widths[widest] = (room - others).max(60.0);
+    }
+    let width = total(&widths).min(room);
+    let mut y = ui.cursor().top();
+    let left = ui.cursor().left();
+    // Each cell's words as drawn: where, the laid-out text, its links, and where it starts.
+    type Hit = (Rect, Arc<egui::Galley>, Vec<(std::ops::Range<usize>, String)>, egui::Pos2);
+    let mut hits: Vec<Hit> = Vec::new();
+    for (ri, r) in rows.iter().enumerate() {
+        let mut col = 0;
+        let mut x = left;
+        let mut row_h = 0.0f32;
+        let mut placed = Vec::new();
+        for c in r {
+            let span = c.cols as usize;
+            let w = widths[col.min(ncols - 1)..(col + span).min(ncols)].iter().sum::<f32>() + GAP * (span as f32 - 1.0);
+            let (g, links) = layout_spans(ui, &c.spans, w.max(1.0), c.head, look);
+            let at = egui::pos2(if c.right { x + w - g.size().x } else { x }, y);
+            row_h = row_h.max(g.size().y);
+            placed.push((at, g, links));
+            x += w + GAP;
+            col += span;
+        }
+        let row_rect = Rect::from_min_size(egui::pos2(left, y), Vec2::new(width, row_h));
+        for (at, g, links) in placed {
+            ui.painter().galley(at, g.clone(), look.visuals.text_color());
+            hits.push((Rect::from_min_size(at, g.size()), g, links, at));
+        }
+        y += row_h + 6.0;
+        if r.iter().all(|c| c.head) && ri + 1 < rows.len() {
+            ui.painter().hline(row_rect.x_range(), y - 3.0, egui::Stroke::new(1.0, look.visuals.widgets.noninteractive.bg_stroke.color));
+            y += 3.0;
+        }
+    }
+    let (_, resp) = ui.allocate_exact_size(Vec2::new(width, (y - ui.cursor().top() - 6.0).max(0.0)), Sense::click());
+    let at = |pos: egui::Pos2| hits.iter().filter(|h| h.0.expand(2.0).contains(pos)).find_map(|(_, g, links, origin)| link_at(g, pos - *origin, links));
+    if let Some(pos) = resp.hover_pos()
+        && let Some(url) = at(pos)
+    {
+        resp.clone().on_hover_text(&url);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if resp.clicked()
+        && let Some(pos) = resp.interact_pointer_pos()
+        && let Some(url) = at(pos)
+    {
+        open_link(&url);
     }
 }
 
 /// How one block of a message is drawn.
+#[derive(Clone, Copy)]
 struct SpanLook<'a> {
     /// A heading's size; body text when none.
     size: Option<f32>,
     mono: bool,
     quote: bool,
+    /// A signature: dimmer than the text.
+    dim: bool,
     accent: Color32,
     visuals: &'a egui::Visuals,
 }
 
-/// One block of formatted text, wrapped to the width it is given.
-fn draw_spans(ui: &mut egui::Ui, spans: &[rivet_mailbox::html::Span], prefix: &str, nest: f32, look: SpanLook<'_>) {
-    let SpanLook { size, mono: mono_block, quote, accent, visuals: v } = look;
-    let width = ui.available_width();
-    let width = if width.is_finite() { (width - nest).max(1.0) } else { 640.0 };
+/// Spans laid out to a width, with where each link's words are. A block that reads right to
+/// left is lined up on the right.
+fn layout_spans(ui: &egui::Ui, spans: &[rivet_mailbox::html::Span], width: f32, strong: bool, look: SpanLook<'_>) -> (Arc<egui::Galley>, Vec<(std::ops::Range<usize>, String)>) {
+    layout_job(ui, spans, "", 0.0, width, strong, &look)
+}
+
+fn layout_job(ui: &egui::Ui, spans: &[rivet_mailbox::html::Span], prefix: &str, nest: f32, width: f32, strong: bool, look: &SpanLook<'_>) -> (Arc<egui::Galley>, Vec<(std::ops::Range<usize>, String)>) {
+    let SpanLook { size, mono: mono_block, quote, dim, accent, visuals: v } = *look;
     let body = ui.style().text_styles.get(&egui::TextStyle::Body).cloned().unwrap_or_else(|| ui_font(14.0));
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = width;
+    let rtl = spans.iter().flat_map(|s| s.text.chars()).find(|c| c.is_alphabetic()).is_some_and(|c| matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF));
+    if rtl && width.is_finite() {
+        job.halign = egui::Align::RIGHT;
+    }
     let mut links: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     let format_of = |text_size: f32, bold: bool, italic: bool, mono: bool, link: bool| {
         let color = if link {
             accent
+        } else if dim {
+            v.weak_text_color()
         } else if quote {
             v.text_color().gamma_multiply(0.8)
         } else if bold || size.is_some() {
@@ -2080,31 +2422,45 @@ fn draw_spans(ui: &mut egui::Ui, spans: &[rivet_mailbox::html::Span], prefix: &s
         } else {
             v.text_color()
         };
-        egui::TextFormat { font_id: if mono || mono_block { egui::FontId::monospace(text_size) } else { egui::FontId::new(text_size, body.family.clone()) }, color, italics: italic, underline: if link { egui::Stroke::new(1.0, accent) } else { egui::Stroke::NONE }, ..Default::default() }
+        let font_id = if mono || mono_block { egui::FontId::monospace(if mono_block { text_size } else { text_size - 1.0 }) } else { egui::FontId::new(text_size, body.family.clone()) };
+        let background = if mono && !mono_block { mix(v.panel_fill, v.text_color(), 0.08) } else { Color32::TRANSPARENT };
+        egui::TextFormat { font_id, color, background, italics: italic, underline: if link { egui::Stroke::new(1.0, accent) } else { egui::Stroke::NONE }, ..Default::default() }
     };
+    let base = size.unwrap_or(body.size);
+    let base = if dim { base - 0.5 } else { base };
     if !prefix.is_empty() {
-        job.append(prefix, nest, format_of(body.size, false, false, false, false));
+        job.append(prefix, nest, format_of(base, false, false, false, false));
     } else if nest > 0.0 {
-        job.append(" ", nest, format_of(body.size, false, false, false, false));
+        job.append(" ", nest, format_of(base, false, false, false, false));
     }
     for s in spans {
         if s.text.is_empty() {
             continue;
         }
         let start = job.text.chars().count();
-        let text_size = size.unwrap_or(body.size);
-        job.append(&s.text, 0.0, format_of(text_size, s.bold || size.is_some(), s.italic, s.mono, s.link.is_some()));
+        job.append(&s.text, 0.0, format_of(base, s.bold || strong || size.is_some(), s.italic, s.mono, s.link.is_some()));
         if let Some(url) = &s.link {
             links.push((start..job.text.chars().count(), url.clone()));
         }
     }
-    if job.text.is_empty() {
+    (ui.painter().layout_job(job), links)
+}
+
+/// One block of formatted text, wrapped to the width it is given.
+fn draw_spans(ui: &mut egui::Ui, spans: &[rivet_mailbox::html::Span], prefix: &str, nest: f32, look: SpanLook<'_>) {
+    let width = ui.available_width();
+    let width = if width.is_finite() { (width - nest).max(1.0) } else { 640.0 };
+    if spans.iter().all(|s| s.text.is_empty()) && prefix.is_empty() {
         return;
     }
-    let galley = ui.painter().layout_job(job);
-    let (rect, resp) = ui.allocate_exact_size(galley.size(), Sense::click());
-    ui.painter().galley(rect.min, galley.clone(), v.text_color());
-    let at = |pos: egui::Pos2| link_at(&galley, pos - rect.min, &links);
+    let (galley, links) = layout_job(ui, spans, prefix, nest, width, false, &look);
+    // Right-to-left text is lined up on the right of the room, so it takes all of it.
+    let right = galley.job.halign == egui::Align::RIGHT;
+    let size = if right { Vec2::new(width, galley.size().y) } else { galley.size() };
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let origin = if right { rect.right_top() } else { rect.min };
+    ui.painter().galley(origin, galley.clone(), look.visuals.text_color());
+    let at = |pos: egui::Pos2| link_at(&galley, pos - origin, &links);
     if let Some(pos) = resp.hover_pos()
         && let Some(url) = at(pos)
     {
@@ -2137,13 +2493,23 @@ enum Act {
     Reply,
     ReplyAll,
     Forward,
+    /// Open the message as the sender wrote it, in the web browser.
+    Original,
 }
 
-/// A message's menu: on its … button and on a right-click of its header.
-fn message_menu(ui: &mut egui::Ui, mi: usize, act: &mut Option<(usize, Act)>) {
+/// A message's menu: on its … button and on a right-click of its header. An HTML message can
+/// also open in the browser, for a layout the window can't draw.
+fn message_menu(ui: &mut egui::Ui, mi: usize, html: bool, act: &mut Option<(usize, Act)>) {
     for (label, keys, a) in [("Reply", "Ctrl+R", Act::Reply), ("Reply to All", "Ctrl+Shift+R", Act::ReplyAll), ("Forward", "Ctrl+L", Act::Forward)] {
         if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() {
             *act = Some((mi, a));
+            ui.close();
+        }
+    }
+    if html {
+        ui.separator();
+        if ui.button("Open in Browser").on_hover_text("Shows the message as the sender laid it out, with the same pictures held back").clicked() {
+            *act = Some((mi, Act::Original));
             ui.close();
         }
     }
@@ -2216,7 +2582,7 @@ mod tests {
 
     /// The window on the sample mail, as a screenshot run has it.
     fn sample_app() -> MailApp {
-        let caches = crate::sample::caches();
+        let caches = crate::sample::caches(false);
         let (tx, rx) = channel();
         let ctx = egui::Context::default();
         MailApp {
@@ -2252,11 +2618,62 @@ mod tests {
             notices: Vec::new(),
             clock: 0.0,
             pictures: HashMap::new(),
+            conv_offset: 0.0,
+            scroll_back: None,
             worker: Worker::new(tx, ctx),
             rx,
             chooser: Chooser::default(),
             start: None,
         }
+    }
+
+    #[test]
+    fn narrow_windows_leave_the_conversation_room() {
+        for w in (760..=2560).step_by(10) {
+            let w = w as f32;
+            let folders = folders_most(w);
+            let list = list_most(w - folders);
+            assert!(folders + list + READING <= w + 0.5, "{w}: {folders} + {list}");
+        }
+        assert_eq!((folders_most(1600.0), list_most(1600.0 - 360.0)), (360.0, 620.0), "wide windows keep the usual limits");
+        // The reply's text grows to about half the view, then scrolls; the message above it
+        // keeps at least a line or two, and never more than a third of the view.
+        assert_eq!((composer::body_most(300.0), composer::body_most(700.0), composer::body_most(1400.0)), (150.0, 315.0, 460.0));
+        assert_eq!(composer::context_above(1000.0, 400.0), 300.0);
+        assert_eq!(composer::context_above(700.0, 600.0), 88.0);
+        assert_eq!(composer::context_above(500.0, 900.0), 40.0);
+    }
+
+    #[test]
+    fn a_reply_sits_under_its_message_and_closing_it_goes_back() {
+        let _one = crate::sample::ONE_AT_A_TIME.lock();
+        let mut app = sample_app();
+        app.refresh_convs();
+        let key = app.convs.iter().find(|c| c.subject.contains("Lunch")).map(|c| c.key).expect("lunch");
+        app.select(Some(key));
+        let ctx = egui::Context::default();
+        let frame = |app: &mut MailApp, n: usize| {
+            for _ in 0..n {
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(420.0, 300.0))), ..Default::default() };
+                ctx.run_ui(input, |ui| app.conversation(ui, Color32::LIGHT_BLUE)).textures_delta.clear();
+            }
+        };
+        // Read part of the way down.
+        app.scroll_back = Some((key, 60.0));
+        frame(&mut app, 3);
+        assert_eq!(app.conv_offset, 60.0);
+        // A reply to the first message is written under it, not at the end.
+        let first = app.open.as_ref().map(|o| o.messages[0].msg.message_id.clone()).expect("open");
+        app.reply_to(Some(0), false);
+        let o = app.open.as_ref().expect("open");
+        assert_eq!(reply_place(&o.messages, &app.composer.as_ref().expect("composer").draft), 0, "{first}");
+        frame(&mut app, 4);
+        assert_eq!(app.scroll_back, Some((key, 60.0)), "where it was is kept while the reply is open");
+        // Closing it goes back there.
+        app.composer = None;
+        frame(&mut app, 3);
+        assert_eq!(app.scroll_back, None);
+        assert_eq!(app.conv_offset, 60.0);
     }
 
     #[test]

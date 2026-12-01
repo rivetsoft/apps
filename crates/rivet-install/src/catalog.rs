@@ -244,6 +244,19 @@ pub fn known() -> Vec<Entry> {
         Entry {
             held: true,
             ..entry(
+                "bookmarks",
+                "Rivet Bookmarks",
+                "rivet-bookmarks",
+                "rivet-bookmarks",
+                "rivet-bookmarks-v",
+                "Bookmarks in groups, and a start page drawn from them for your browser's home page.",
+                Kind::App,
+                include_str!("../../../apps/rivet-bookmarks/data/rivet-bookmarks.svg"),
+            )
+        },
+        Entry {
+            held: true,
+            ..entry(
                 "riveting",
                 "Riveting",
                 "riveting",

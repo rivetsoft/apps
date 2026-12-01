@@ -154,7 +154,7 @@ fn check(busy: Arc<AtomicBool>) {
 pub fn run(sample: bool) -> ExitCode {
     if sample {
         // Checks: what the plugin says for the sample mail, once.
-        let caches = crate::sample::caches();
+        let caches = crate::sample::caches(false);
         let accounts: Vec<(Account, Cache)> = [crate::sample::account(), crate::sample::work_account()].into_iter().zip(caches).collect();
         println!("{}", status(&accounts));
         let _ = std::fs::remove_dir_all(crate::sample::root());
@@ -210,7 +210,7 @@ mod tests {
     #[test]
     fn counts_unread_mail_and_lists_it() {
         let _one = crate::sample::ONE_AT_A_TIME.lock();
-        let accounts: Vec<(Account, Cache)> = [crate::sample::account(), crate::sample::work_account()].into_iter().zip(crate::sample::caches()).collect();
+        let accounts: Vec<(Account, Cache)> = [crate::sample::account(), crate::sample::work_account()].into_iter().zip(crate::sample::caches(false)).collect();
         let s = status(&accounts);
         assert_eq!(s["text"], "3");
         assert_eq!(s["tooltip"], "3 unread messages");

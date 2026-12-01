@@ -897,7 +897,7 @@ impl Shell {
                 *was = edit;
                 self.redraw_kinds(&[Kind::Popup]);
             }
-            _ => self.open_popup(Popup::at(PopupKind::Hud { edit, query: String::new() }, f32::NAN, output)),
+            _ => self.open_popup(Popup::at(PopupKind::Hud { edit, query: String::new(), pick: None }, f32::NAN, output)),
         }
     }
 
