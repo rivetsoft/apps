@@ -10,8 +10,13 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::compose::{self, Draft};
 use crate::imap::{Folder, Role};
 use crate::mime::{self, Addr};
+
+/// Messages shown here before the server has them (one just sent, in Sent) have UIDs from this
+/// up. A sync drops them, as it brings the server's copies.
+pub const LOCAL_UID: u32 = 0xFFF0_0000;
 
 /// Where the mail is kept: `RIVET_MAIL_DATA` when set (checks), else the data folder.
 pub fn root() -> PathBuf {
@@ -248,13 +253,57 @@ impl Cache {
         write_atomic(&self.dir.join("folders"), text.as_bytes())
     }
 
+    /// The draft files kept while messages are written. A dot keeps the name apart from a
+    /// folder's, whose dots are encoded.
+    pub fn drafts_dir(&self) -> PathBuf {
+        self.dir.join(".drafts")
+    }
+
+    /// The drafts kept here: each one's id, the draft, and when it was last saved (seconds since
+    /// 1970), newest first.
+    pub fn drafts(&self) -> Vec<(String, Draft, i64)> {
+        let mut out: Vec<(String, Draft, i64)> = std::fs::read_dir(self.drafts_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                let id = p.file_stem()?.to_str()?.to_string();
+                (p.extension()? == "eml").then_some(())?;
+                let at = e.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+                Some((id, compose::read_draft(&std::fs::read(&p).ok()?), at))
+            })
+            .collect();
+        out.sort_by_key(|d| std::cmp::Reverse(d.2));
+        out
+    }
+
+    /// Keep a draft (`compose::draft_file`) under its id, in place of the last one.
+    pub fn keep_draft(&self, id: &str, file: &[u8]) -> std::io::Result<()> {
+        std::fs::create_dir_all(self.drafts_dir())?;
+        write_atomic(&self.drafts_dir().join(format!("{id}.eml")), file)
+    }
+
+    /// Forget a draft: it was sent or discarded.
+    pub fn drop_draft(&self, id: &str) {
+        let _ = std::fs::remove_file(self.drafts_dir().join(format!("{id}.eml")));
+    }
+
+    /// Show a message just sent in Sent at once, until the next sync brings the server's copy.
+    /// It gets a UID from `LOCAL_UID` up and is never saved in the index.
+    pub fn put_sent(&mut self, raw: &[u8]) -> Option<Summary> {
+        let i = self.by_role(Role::Sent)?;
+        let uid = self.folders[i].messages.iter().map(|m| m.uid).filter(|u| *u >= LOCAL_UID).max().map_or(LOCAL_UID, |u| u + 1);
+        self.put(i, uid, vec!["\\Seen".into()], raw).ok()
+    }
+
     pub fn save_folder(&self, i: usize) -> std::io::Result<()> {
         let k = &self.folders[i];
         let fd = self.folder_dir(&k.folder.name);
         std::fs::create_dir_all(&fd)?;
         write_atomic(&fd.join("state"), format!("uidvalidity={}\nuidnext={}\n", k.uidvalidity, k.uidnext).as_bytes())?;
         let mut index = String::with_capacity(k.messages.len() * 200);
-        for m in &k.messages {
+        for m in k.messages.iter().filter(|m| m.uid < LOCAL_UID) {
             index.push_str(&m.line());
             index.push('\n');
         }
@@ -421,6 +470,27 @@ mod tests {
         let d = std::env::temp_dir().join(format!("rivet-mailbox-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
+    }
+
+    #[test]
+    fn drafts_and_sent_copies_are_kept_apart_from_the_index() {
+        let dir = temp("drafts");
+        let mut c = Cache { dir: dir.clone(), folders: vec![Kept { folder: Folder { name: "Sent".into(), delim: Some('/'), attrs: Vec::new(), role: Role::Sent }, ..Default::default() }] };
+        let d = Draft { from: Addr::new("Rivet", "rivet@example.org"), to: "sam@example.org".into(), subject: "Lunch".into(), body: "Noon?".into(), ..Default::default() };
+        let now = chrono::DateTime::parse_from_rfc3339("2026-11-30T09:15:00-05:00").unwrap();
+        c.keep_draft("d1", &compose::draft_file(&d, now)).unwrap();
+        let kept = c.drafts();
+        assert_eq!(kept.len(), 1);
+        assert_eq!((kept[0].0.as_str(), &kept[0].1), ("d1", &d));
+        c.drop_draft("d1");
+        assert!(c.drafts().is_empty());
+        let (raw, _) = compose::build(&d, now);
+        let s = c.put_sent(&raw).expect("a Sent folder");
+        assert_eq!(s.uid, LOCAL_UID);
+        assert_eq!(c.put_sent(&raw).map(|s| s.uid), Some(LOCAL_UID + 1));
+        c.save_folder(0).unwrap();
+        assert!(Cache::open_at(&dir).folders.is_empty() || std::fs::read_to_string(c.folder_dir("Sent").join("index")).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
