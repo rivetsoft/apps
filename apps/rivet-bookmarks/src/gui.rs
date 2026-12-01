@@ -1,0 +1,1106 @@
+//! Rivet Bookmarks' window: the groups down the page, each a heading and its links as cards.
+//! Click a card to choose it, double-click it (or Enter) to open it in the default browser, and
+//! drag cards and headings to put them in order or move a link to another group. Typing in the
+//! search field narrows the page to the links that match; Ctrl+P is the quick panel over every
+//! link. Changes are saved as they're made, and a change to the file from elsewhere (the start
+//! page's server, an edit by hand) shows within two seconds.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::SystemTime;
+
+use eframe::egui::{self, Align2, Color32, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use rivet_look::a11y::{Access, Role};
+use rivet_look::fonts::ui_font;
+use rivet_look::live::{Choice, LiveLook};
+use rivet_look::palette::mix;
+use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score};
+use rivet_look::theme::{Mode, r_button, r_md, r_sm, retro_ink, retro_line};
+use rivet_look::windows::{self, WinState};
+use rivet_xdg::portal::{Ask, Filter};
+
+use crate::icons::{self, Fetcher};
+use crate::import::{self, HomeLink, Imported};
+use crate::store::{self, Book, Group, Link, Settings};
+
+pub const ICON_SVG: &str = include_str!("../data/rivet-bookmarks.svg");
+
+const CARD_W: f32 = 232.0;
+const CARD_H: f32 = 58.0;
+const GAP: f32 = 10.0;
+
+/// What a file picker was opened for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pick {
+    Import,
+    Icon,
+    ExportHtml,
+    ExportHomeLink,
+}
+
+/// A link being written: a new one (`at` None) or one already kept.
+struct Editor {
+    at: Option<(usize, usize)>,
+    group: usize,
+    link: Link,
+    tags: String,
+    focus: bool,
+    problem: String,
+}
+
+/// A group being named: a new one (`at` None) or one already kept.
+struct GroupEditor {
+    at: Option<usize>,
+    name: String,
+    icon: String,
+    focus: bool,
+}
+
+/// What's being dragged.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Drag {
+    Link(usize, usize),
+    Group(usize),
+}
+
+pub struct BookmarksApp {
+    look: LiveLook,
+    choice: Choice,
+    shot: Option<rivet_kit::Shot>,
+    pub(crate) book: Book,
+    book_seen: Option<SystemTime>,
+    pub(crate) s: Settings,
+    /// Each picture shown, by path, with the time of the file it was read from.
+    textures: HashMap<PathBuf, (Option<SystemTime>, Option<egui::TextureHandle>)>,
+    fetcher: Option<Fetcher>,
+    filter: String,
+    focus_filter: bool,
+    sel: Option<(usize, usize)>,
+    quick: Option<QuickPanel>,
+    editor: Option<Editor>,
+    editor_win: WinState,
+    group_editor: Option<GroupEditor>,
+    group_win: WinState,
+    /// A group asked about before it's removed.
+    confirm_group: Option<usize>,
+    pub(crate) prefs_open: bool,
+    prefs_win: WinState,
+    chooser: rivet_look::chooser::Chooser<Pick>,
+    /// The line along the bottom, whether it's trouble, and whether Undo goes with it.
+    note: Option<(String, bool, bool)>,
+    /// The bookmarks before the last removal, for Undo.
+    undo: Option<Book>,
+    drag: Option<Drag>,
+    /// Where a drop would land now: a link's place (group, before link) or a group's.
+    drop_at: Option<Drag>,
+    /// An import reading on its thread.
+    importing: Option<Receiver<Result<Imported, String>>>,
+    /// HomeLink, when one is on this computer (looked for once).
+    pub(crate) homelink: Option<HomeLink>,
+    /// Asked after an import from HomeLink: stop its service?
+    pub(crate) offer_stop: Option<import::Service>,
+    pub(crate) ps: crate::prefs::State,
+}
+
+impl BookmarksApp {
+    pub fn new(cc: &eframe::CreationContext, screenshot: Option<PathBuf>) -> BookmarksApp {
+        let shot = screenshot.map(rivet_kit::Shot::new);
+        let live = shot.is_none();
+        let book_seen = store::changed(&store::book_path());
+        let (book, s) = if live { (Book::load(), Settings::load()) } else { (store::sample(), Settings::default()) };
+        let choice = match std::env::var("RIVET_BOOKMARKS_THEME").as_deref() {
+            Ok("light") => Choice { mode: Mode::Light, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: false, text_size: 0.0 },
+            Ok("dark") => Choice { mode: Mode::Dark, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: false, text_size: 0.0 },
+            _ => Choice { mode: Mode::System, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: true, text_size: 0.0 },
+        };
+        let ctx = cc.egui_ctx.clone();
+        let mut app = BookmarksApp {
+            look: LiveLook::new(),
+            choice,
+            shot,
+            book,
+            book_seen,
+            s,
+            textures: HashMap::new(),
+            fetcher: live.then(|| Fetcher::start(move || ctx.request_repaint())),
+            filter: String::new(),
+            focus_filter: false,
+            sel: None,
+            quick: None,
+            editor: None,
+            editor_win: WinState::new(71, Vec2::new(460.0, 470.0)),
+            group_editor: None,
+            group_win: WinState::new(72, Vec2::new(380.0, 230.0)),
+            confirm_group: None,
+            prefs_open: false,
+            prefs_win: WinState::new(73, Vec2::new(560.0, 600.0)),
+            chooser: Default::default(),
+            note: None,
+            undo: None,
+            drag: None,
+            drop_at: None,
+            importing: None,
+            homelink: if live { import::find() } else { None },
+            offer_stop: None,
+            ps: if live { Default::default() } else { crate::prefs::State::sample() },
+        };
+        if !live {
+            app.scene();
+        }
+        app
+    }
+
+    /// Checks show made-up bookmarks. RIVET_BOOKMARKS_SCENE picks a state: `empty`, `edit` (a
+    /// link's editor), `quick` (the quick panel), `search` (the page narrowed), `prefs`
+    /// (Preferences), `drag` (a card on its way to another place) or `homelink` (the offer to
+    /// stop HomeLink after importing from it).
+    fn scene(&mut self) {
+        let one = Link { icon: String::new(), ..self.book.groups[1].links[0].clone() };
+        match std::env::var("RIVET_BOOKMARKS_SCENE").unwrap_or_default().as_str() {
+            "empty" => self.book = Book::default(),
+            "edit" => self.editor = Some(Editor { at: Some((1, 0)), group: 1, tags: one.tags.join(", "), link: one, focus: false, problem: String::new() }),
+            "quick" => self.quick = Some(QuickPanel { query: "do".into(), sel: 0, focus: false }),
+            "search" => self.filter = "staging".into(),
+            "prefs" => self.prefs_open = true,
+            "drag" => {
+                self.drag = Some(Drag::Link(1, 0));
+                self.drop_at = Some(Drag::Link(2, 1));
+            }
+            "homelink" => {
+                self.note = Some(("Added 58 links in 9 groups from HomeLink.".into(), false, false));
+                self.offer_stop = Some(import::Service { unit: "homelink.service".into(), user: true });
+            }
+            _ => self.sel = Some((1, 1)),
+        }
+    }
+
+    pub(crate) fn live(&self) -> bool {
+        self.shot.is_none()
+    }
+
+    pub(crate) fn say(&mut self, text: impl Into<String>, trouble: bool) {
+        self.note = Some((text.into(), trouble, false));
+    }
+
+    /// Keep the bookmarks, and note the file's time so it isn't read back as a change.
+    pub(crate) fn save(&mut self) {
+        if !self.live() {
+            return;
+        }
+        match self.book.save() {
+            Ok(()) => self.book_seen = store::changed(&store::book_path()),
+            Err(e) => self.say(format!("Couldn't save the bookmarks: {e}"), true),
+        }
+    }
+
+    pub(crate) fn save_settings(&mut self) {
+        if self.live() {
+            self.s.save();
+        }
+    }
+
+    fn open(&mut self, url: &str) {
+        if let Err(e) = crate::open_link(url) {
+            self.say(e, true);
+        }
+    }
+
+    /// The links shown: all of them, or those matching the search.
+    fn shown(&self, l: &Link, g: &Group) -> bool {
+        let q = self.filter.trim().to_lowercase();
+        if q.is_empty() {
+            return true;
+        }
+        q.split_whitespace().all(|w| l.name.to_lowercase().contains(w) || l.url.to_lowercase().contains(w) || l.note.to_lowercase().contains(w) || g.name.to_lowercase().contains(w) || l.tags.iter().any(|t| t.to_lowercase().contains(w)))
+    }
+
+    fn texture(&mut self, ctx: &egui::Context, p: &Path) -> Option<egui::TextureHandle> {
+        let t = store::changed(p);
+        if let Some((seen, tex)) = self.textures.get(p)
+            && *seen == t
+        {
+            return tex.clone();
+        }
+        let tex = rivet_look::icons::load_image_file(p, icons::PX).map(|img| ctx.load_texture(format!("bm:{}", p.display()), img, egui::TextureOptions::LINEAR));
+        self.textures.insert(p.to_path_buf(), (t, tex.clone()));
+        tex
+    }
+
+    fn icon_for(&mut self, ctx: &egui::Context, link: &Link) -> Option<egui::TextureHandle> {
+        match icons::ready(link) {
+            Some(p) => self.texture(ctx, &p),
+            None => {
+                if let Some(f) = self.fetcher.as_mut()
+                    && icons::wanted(link)
+                {
+                    f.want(link, false);
+                }
+                None
+            }
+        }
+    }
+
+    fn remove_link(&mut self, at: (usize, usize)) {
+        let Some(name) = self.book.groups.get(at.0).and_then(|g| g.links.get(at.1)).map(Link::title) else { return };
+        self.undo = Some(self.book.clone());
+        self.book.groups[at.0].links.remove(at.1);
+        self.sel = None;
+        self.save();
+        self.note = Some((format!("Removed “{name}”"), false, true));
+    }
+
+    fn remove_group(&mut self, gi: usize) {
+        let Some(name) = self.book.groups.get(gi).map(|g| g.name.clone()) else { return };
+        self.undo = Some(self.book.clone());
+        self.book.groups.remove(gi);
+        self.sel = None;
+        self.save();
+        self.note = Some((format!("Removed the group “{name}”"), false, true));
+    }
+
+    fn new_link(&mut self, group: usize) {
+        if self.book.groups.is_empty() {
+            self.book.groups.push(Group { name: "Bookmarks".into(), ..Default::default() });
+        }
+        let group = group.min(self.book.groups.len() - 1);
+        self.editor = Some(Editor { at: None, group, link: Link::default(), tags: String::new(), focus: true, problem: String::new() });
+    }
+
+    fn edit_link(&mut self, at: (usize, usize)) {
+        let Some(l) = self.book.groups.get(at.0).and_then(|g| g.links.get(at.1)).cloned() else { return };
+        self.editor = Some(Editor { at: Some(at), group: at.0, tags: l.tags.join(", "), link: l, focus: true, problem: String::new() });
+    }
+
+    /// Read an import on a thread; it's taken in once it's read.
+    pub(crate) fn start_import(&mut self, path: PathBuf, ctx: &egui::Context) {
+        let (tx, rx) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(import::read(&path));
+            ctx.request_repaint();
+        });
+        self.importing = Some(rx);
+        self.say("Importing…", false);
+    }
+
+    fn import_homelink(&mut self, ctx: &egui::Context) {
+        match self.homelink.clone() {
+            Some(h) => self.start_import(h.dir, ctx),
+            None => self.chooser.ask(Pick::Import, Ask::folder("Choose HomeLink's Folder")),
+        }
+    }
+
+    fn take_import(&mut self) {
+        let Some(rx) = &self.importing else { return };
+        let Ok(r) = rx.try_recv() else { return };
+        self.importing = None;
+        match r {
+            Ok(imported) => {
+                let groups = imported.book.groups.len();
+                let from_homelink = imported.title.is_some() || self.homelink.is_some();
+                let added = import::apply(&mut self.book, &mut self.s, imported);
+                self.save();
+                self.save_settings();
+                let what = if added == 1 { "1 link".to_string() } else { format!("{added} links") };
+                self.say(if added == 0 { "Nothing new to add: every link is here already.".to_string() } else { format!("Added {what} in {groups} groups.") }, false);
+                if from_homelink
+                    && let Some(svc) = self.homelink.as_ref().and_then(|h| h.service.clone())
+                    && crate::service::unit_active(&svc)
+                {
+                    self.offer_stop = Some(svc);
+                }
+            }
+            Err(e) => self.say(e, true),
+        }
+    }
+
+    fn export(&mut self, pick: Pick, path: &Path) {
+        let text = match pick {
+            Pick::ExportHomeLink => import::to_homelink(&self.book),
+            _ => import::to_browser_html(&self.book),
+        };
+        match std::fs::write(path, text) {
+            Ok(()) => self.say(format!("Exported {} links to {}", self.book.link_count(), path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()), false),
+            Err(e) => self.say(format!("Couldn't export: {e}"), true),
+        }
+    }
+
+    /// The file changed elsewhere: read it again.
+    fn reload_if_changed(&mut self) {
+        if !self.live() {
+            return;
+        }
+        let now = store::changed(&store::book_path());
+        if now != self.book_seen {
+            self.book_seen = now;
+            self.book = Book::load();
+            self.sel = self.sel.filter(|(g, l)| self.book.groups.get(*g).is_some_and(|gr| *l < gr.links.len()));
+        }
+    }
+
+    fn keys(&mut self, ctx: &egui::Context) {
+        if self.editor.is_some() || self.group_editor.is_some() || self.quick.is_some() || self.confirm_group.is_some() {
+            return;
+        }
+        let typing = ctx.memory(|m| m.focused().is_some());
+        let (p, f, n, comma, enter, del, f2, esc) = ctx.input_mut(|i| {
+            (
+                i.consume_key(Modifiers::COMMAND, Key::P),
+                i.consume_key(Modifiers::COMMAND, Key::F),
+                i.consume_key(Modifiers::COMMAND, Key::N),
+                i.consume_key(Modifiers::COMMAND, Key::Comma),
+                i.key_pressed(Key::Enter),
+                !typing && i.consume_key(Modifiers::NONE, Key::Delete),
+                i.consume_key(Modifiers::NONE, Key::F2),
+                i.key_pressed(Key::Escape),
+            )
+        });
+        if p {
+            self.quick = Some(QuickPanel::new());
+        }
+        if f {
+            self.focus_filter = true;
+        }
+        if n {
+            self.new_link(self.sel.map(|s| s.0).unwrap_or(0));
+        }
+        if comma {
+            self.prefs_open = true;
+        }
+        if esc && !self.filter.is_empty() {
+            self.filter.clear();
+        }
+        let shown: Vec<(usize, usize)> = self.book.links().filter(|(g, _, l)| self.shown(l, &self.book.groups[*g])).map(|(g, l, _)| (g, l)).collect();
+        if enter && (!typing || !self.filter.is_empty()) {
+            let at = self.sel.filter(|s| shown.contains(s)).or_else(|| (!self.filter.is_empty()).then(|| shown.first().copied()).flatten());
+            if let Some((g, l)) = at {
+                let url = self.book.groups[g].links[l].url.clone();
+                self.open(&url);
+            }
+        }
+        if typing {
+            return;
+        }
+        if let Some(at) = self.sel {
+            if del {
+                self.remove_link(at);
+            }
+            if f2 {
+                self.edit_link(at);
+            }
+        }
+        let (left, right, up, down) = ctx.input(|i| (i.key_pressed(Key::ArrowLeft), i.key_pressed(Key::ArrowRight), i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowDown)));
+        if shown.is_empty() || !(left || right || up || down) {
+            return;
+        }
+        let cols = ((ctx.content_rect().width() - 40.0 + GAP) / (CARD_W + GAP)).floor().max(1.0) as usize;
+        let Some(i) = self.sel.and_then(|s| shown.iter().position(|x| *x == s)) else {
+            self.sel = Some(shown[0]);
+            return;
+        };
+        let (g, l) = shown[i];
+        let j = if left {
+            i.saturating_sub(1)
+        } else if right {
+            (i + 1).min(shown.len() - 1)
+        } else {
+            // Up and down: the same column in the row above or below, in this group or the next.
+            let in_group: Vec<usize> = shown.iter().filter(|x| x.0 == g).map(|x| x.1).collect();
+            let pos = in_group.iter().position(|x| *x == l).unwrap_or(0);
+            let col = pos % cols;
+            let target = if down { pos + cols } else { pos.wrapping_sub(cols) };
+            if target < in_group.len() {
+                shown.iter().position(|x| *x == (g, in_group[target])).unwrap_or(i)
+            } else if down {
+                let next = shown.iter().position(|x| x.0 > g);
+                next.map(|n| {
+                    let ng = shown[n].0;
+                    let count = shown.iter().filter(|x| x.0 == ng).count();
+                    n + col.min(count - 1)
+                })
+                .unwrap_or(i)
+            } else {
+                let prev_g = shown[..i].iter().rev().find(|x| x.0 < g).map(|x| x.0);
+                prev_g
+                    .map(|pg| {
+                        let first = shown.iter().position(|x| x.0 == pg).unwrap_or(0);
+                        let count = shown.iter().filter(|x| x.0 == pg).count();
+                        let last_row = (count - 1) / cols * cols;
+                        first + (last_row + col).min(count - 1)
+                    })
+                    .unwrap_or(i)
+            }
+        };
+        self.sel = Some(shown[j]);
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let search = ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search bookmarks").desired_width(300.0)).accessible_name("Search bookmarks");
+            if self.focus_filter {
+                self.focus_filter = false;
+                search.request_focus();
+            }
+            if ui.button("Add Link").on_hover_text("Ctrl+N").clicked() {
+                self.new_link(self.sel.map(|s| s.0).unwrap_or(0));
+            }
+            if ui.button("Add Group").clicked() {
+                self.group_editor = Some(GroupEditor { at: None, name: String::new(), icon: String::new(), focus: true });
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.menu_button("☰", |ui| {
+                    if ui.button("Import from HomeLink").clicked() {
+                        self.import_homelink(ctx);
+                        ui.close();
+                    }
+                    if ui.button("Import Bookmarks File…").clicked() {
+                        self.chooser.ask(Pick::Import, Ask::open("Import Bookmarks").filter(Filter::new("Bookmarks").exts(&["html", "htm", "json"])));
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("Export for a Browser…").clicked() {
+                        self.chooser.ask(Pick::ExportHtml, Ask::save("Export Bookmarks", "bookmarks.html"));
+                        ui.close();
+                    }
+                    if ui.button("Export for HomeLink…").clicked() {
+                        self.chooser.ask(Pick::ExportHomeLink, Ask::save("Export Bookmarks", "links.json"));
+                        ui.close();
+                    }
+                    ui.separator();
+                    self.menu_extra(ui);
+                    if ui.button("Preferences").clicked() {
+                        self.prefs_open = true;
+                        ui.close();
+                    }
+                })
+                .response
+                .on_hover_text("More");
+            });
+        });
+    }
+
+    fn empty(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.add_space(ui.available_height() * 0.25);
+        ui.vertical_centered(|ui| {
+            let v = ui.visuals().clone();
+            ui.label(egui::RichText::new("No bookmarks yet").font(ui_font(18.0)).color(v.strong_text_color()));
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new("Add a link, or bring yours in from HomeLink or a browser.").color(v.weak_text_color()));
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                let w = 3.0 * 150.0 + 16.0;
+                ui.add_space((ui.available_width() - w).max(0.0) / 2.0);
+                if ui.add_sized([150.0, 30.0], egui::Button::new("Add Link")).clicked() {
+                    self.new_link(0);
+                }
+                if ui.add_sized([150.0, 30.0], egui::Button::new("Import from HomeLink")).clicked() {
+                    self.import_homelink(ctx);
+                }
+                if ui.add_sized([150.0, 30.0], egui::Button::new("Import a File…")).clicked() {
+                    self.chooser.ask(Pick::Import, Ask::open("Import Bookmarks").filter(Filter::new("Bookmarks").exts(&["html", "htm", "json"])));
+                }
+            });
+        });
+    }
+
+    /// One card: its icon, name and the line under it.
+    fn card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, at: (usize, usize), r: Rect, i: usize) -> egui::Response {
+        let link = self.book.groups[at.0].links[at.1].clone();
+        let resp = ui.interact(r, ui.scope_id().with(("card", at)), Sense::click_and_drag()).role(Role::Button, link.title().as_str());
+        let v = ui.visuals().clone();
+        let retro = rivet_look::style::retro(ctx);
+        let accent = v.selection.bg_fill;
+        let selected = self.sel == Some(at);
+        let lifted = self.drag == Some(Drag::Link(at.0, at.1));
+        let p = ui.painter();
+        let base = mix(v.panel_fill, v.text_color(), if v.dark_mode { 0.06 } else { 0.035 });
+        let fill = if selected {
+            mix(base, accent, 0.18)
+        } else if resp.hovered() {
+            mix(base, v.text_color(), 0.04)
+        } else {
+            base
+        };
+        let fill = if lifted { fill.gamma_multiply(0.4) } else { fill };
+        if retro {
+            p.rect_filled(r.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v));
+            p.rect(r, r_button(), fill, Stroke::new(1.5, if selected { accent } else { retro_line(&v) }), StrokeKind::Inside);
+        } else {
+            p.rect(
+                r,
+                r_md(),
+                fill,
+                Stroke::new(
+                    1.0,
+                    if selected {
+                        accent
+                    } else if resp.hovered() {
+                        mix(base, accent, 0.6)
+                    } else {
+                        mix(base, v.text_color(), 0.06)
+                    },
+                ),
+                StrokeKind::Inside,
+            );
+        }
+        let ir = Rect::from_center_size(Pos2::new(r.left() + 28.0, r.center().y), Vec2::splat(28.0));
+        match self.icon_for(ctx, &link) {
+            Some(t) => {
+                let p = ui.painter();
+                p.image(t.id(), ir, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            }
+            None => {
+                let c = if retro { rivet_look::style::drawn(ctx).bold(i) } else { accent };
+                let p = ui.painter();
+                p.rect_filled(ir, r_sm(), c);
+                let letter: String = link.title().chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+                p.text(ir.center(), Align2::CENTER_CENTER, letter, ui_font(15.0), rivet_look::theme::StatusColors::on(c));
+            }
+        }
+        let p = ui.painter();
+        let x = ir.right() + 12.0;
+        let room = r.right() - 10.0 - x;
+        let title = link.title();
+        let under = if link.note.is_empty() { link.host() } else { link.note.clone() };
+        let g1 = p.layout(title, ui_font(14.0), v.strong_text_color(), f32::INFINITY);
+        let g2 = p.layout(under, ui_font(12.0), v.weak_text_color(), f32::INFINITY);
+        let clip = p.with_clip_rect(Rect::from_min_max(Pos2::new(x, r.top()), Pos2::new(x + room, r.bottom())));
+        clip.galley(Pos2::new(x, r.center().y - g1.size().y + 1.0), g1, v.strong_text_color());
+        clip.galley(Pos2::new(x, r.center().y + 2.0), g2, v.weak_text_color());
+        resp
+    }
+
+    fn group_heading(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, gi: usize) -> egui::Response {
+        let g = &self.book.groups[gi];
+        let label = if g.icon.is_empty() { g.name.clone() } else { format!("{}  {}", g.icon, g.name) };
+        let count = g.links.len();
+        let v = ui.visuals().clone();
+        let retro = rivet_look::style::retro(ctx);
+        let resp = ui
+            .horizontal(|ui| {
+                if retro {
+                    let fill = rivet_look::style::drawn(ctx).bold(gi);
+                    rivet_look::ink::tag_heading(ui, &label, 13.0, fill, gi);
+                } else {
+                    ui.label(egui::RichText::new(label.to_uppercase()).font(ui_font(12.5)).color(v.weak_text_color()).strong());
+                }
+                ui.label(egui::RichText::new(count.to_string()).font(ui_font(12.0)).color(mix(v.weak_text_color(), v.panel_fill, 0.3)));
+                if ui.small_button("+").on_hover_text("Add a link to this group").clicked() {
+                    self.new_link(gi);
+                }
+            })
+            .response;
+        let resp = ui.interact(resp.rect, ui.scope_id().with(("group", gi)), Sense::click_and_drag()).role(Role::Heading, self.book.groups[gi].name.as_str());
+        resp.context_menu(|ui| {
+            if ui.button("Add Link").clicked() {
+                self.new_link(gi);
+                ui.close();
+            }
+            if ui.button("Rename…").clicked() {
+                let g = &self.book.groups[gi];
+                self.group_editor = Some(GroupEditor { at: Some(gi), name: g.name.clone(), icon: g.icon.clone(), focus: true });
+                ui.close();
+            }
+            if ui.add_enabled(gi > 0, egui::Button::new("Move Up")).clicked() {
+                self.book.move_group(gi, gi - 1);
+                self.save();
+                ui.close();
+            }
+            if ui.add_enabled(gi + 1 < self.book.groups.len(), egui::Button::new("Move Down")).clicked() {
+                self.book.move_group(gi, gi + 2);
+                self.save();
+                ui.close();
+            }
+            ui.separator();
+            if ui.button("Remove Group…").clicked() {
+                if self.book.groups[gi].links.is_empty() {
+                    self.remove_group(gi);
+                } else {
+                    self.confirm_group = Some(gi);
+                }
+                ui.close();
+            }
+        });
+        resp
+    }
+
+    fn page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if self.book.groups.is_empty() {
+            self.empty(ui, ctx);
+            return;
+        }
+        let pointer = ctx.pointer_latest_pos();
+        let released = ctx.input(|i| i.pointer.any_released());
+        let mut link_slots: Vec<((usize, usize), Rect)> = Vec::new();
+        let mut group_slots: Vec<(usize, Rect)> = Vec::new();
+        let mut open: Option<String> = None;
+        let mut any_shown = false;
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            let width = ui.available_width();
+            let cols = ((width + GAP) / (CARD_W + GAP)).floor().max(1.0) as usize;
+            let card_w = ((width - GAP * (cols as f32 - 1.0)) / cols as f32).min(CARD_W * 1.5);
+            for gi in 0..self.book.groups.len() {
+                let shown: Vec<usize> = (0..self.book.groups[gi].links.len()).filter(|li| self.shown(&self.book.groups[gi].links[*li], &self.book.groups[gi])).collect();
+                if shown.is_empty() && !self.filter.trim().is_empty() {
+                    continue;
+                }
+                any_shown = true;
+                let top = ui.cursor().top();
+                ui.add_space(6.0);
+                let head = self.group_heading(ui, ctx, gi);
+                if head.drag_started() {
+                    self.drag = Some(Drag::Group(gi));
+                }
+                ui.add_space(6.0);
+                let rows = shown.len().div_ceil(cols).max(1);
+                let (area, _) = ui.allocate_exact_size(Vec2::new(width, rows as f32 * (CARD_H + GAP) - GAP), Sense::hover());
+                if shown.is_empty() {
+                    let v = ui.visuals().clone();
+                    ui.painter().rect_stroke(area.shrink(1.0), r_md(), Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.15)), StrokeKind::Inside);
+                    ui.painter().text(area.center(), Align2::CENTER_CENTER, "Drag links here, or add one with +", ui_font(12.5), v.weak_text_color());
+                    link_slots.push(((gi, 0), area));
+                }
+                for (k, li) in shown.iter().enumerate() {
+                    let (row, col) = (k / cols, k % cols);
+                    let r = Rect::from_min_size(Pos2::new(area.left() + col as f32 * (card_w + GAP), area.top() + row as f32 * (CARD_H + GAP)), Vec2::new(card_w, CARD_H));
+                    let resp = self.card(ui, ctx, (gi, *li), r, gi);
+                    if resp.clicked() {
+                        self.sel = Some((gi, *li));
+                    }
+                    if resp.double_clicked() {
+                        open = Some(self.book.groups[gi].links[*li].url.clone());
+                    }
+                    if resp.drag_started() {
+                        self.drag = Some(Drag::Link(gi, *li));
+                        self.sel = Some((gi, *li));
+                    }
+                    let link = self.book.groups[gi].links[*li].clone();
+                    resp.on_hover_text(&link.url).context_menu(|ui| {
+                        self.sel = Some((gi, *li));
+                        if ui.button("Open").clicked() {
+                            open = Some(link.url.clone());
+                            ui.close();
+                        }
+                        if ui.button("Edit…").clicked() {
+                            self.edit_link((gi, *li));
+                            ui.close();
+                        }
+                        if ui.button("Copy Address").clicked() {
+                            ui.ctx().copy_text(link.url.clone());
+                            ui.close();
+                        }
+                        if matches!(icons::source(&link), icons::Source::Site(_) | icons::Source::Address(_)) && ui.button("Fetch the Icon Again").clicked() {
+                            icons::forget(&link);
+                            if let Some(f) = self.fetcher.as_mut() {
+                                f.want(&link, true);
+                            }
+                            ui.close();
+                        }
+                        ui.separator();
+                        if ui.button("Remove").clicked() {
+                            self.remove_link((gi, *li));
+                            ui.close();
+                        }
+                    });
+                    link_slots.push(((gi, *li), r));
+                }
+                ui.add_space(14.0);
+                group_slots.push((gi, Rect::from_min_max(Pos2::new(area.left(), top), Pos2::new(area.right(), ui.cursor().top()))));
+            }
+            if !any_shown {
+                ui.add_space(40.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(egui::RichText::new(format!("No links match “{}”", self.filter.trim())).color(ui.visuals().weak_text_color()));
+                });
+            }
+            self.drop_marker(ui, pointer, &link_slots, &group_slots);
+        });
+        if let Some(url) = open {
+            self.open(&url);
+        }
+        if released && self.live() {
+            if let (Some(d), Some(to)) = (self.drag, self.drop_at) {
+                match (d, to) {
+                    (Drag::Link(g, l), Drag::Link(tg, tl)) => self.book.move_link((g, l), (tg, tl)),
+                    (Drag::Group(g), Drag::Group(t)) => self.book.move_group(g, t),
+                    _ => {}
+                }
+                self.sel = None;
+                self.save();
+            }
+            self.drag = None;
+            self.drop_at = None;
+        }
+    }
+
+    /// Where a drag would land, worked out from the pointer, with a line drawn there.
+    fn drop_marker(&mut self, ui: &mut egui::Ui, pointer: Option<Pos2>, links: &[((usize, usize), Rect)], groups: &[(usize, Rect)]) {
+        let Some(d) = self.drag else { return };
+        if self.live() {
+            self.drop_at = None;
+        }
+        let accent = ui.visuals().selection.bg_fill;
+        match d {
+            Drag::Link(..) => {
+                if self.live()
+                    && let Some(p) = pointer
+                {
+                    // The nearest card, before or after it by which half the pointer is over.
+                    let near = links.iter().min_by(|a, b| a.1.distance_sq_to_pos(p).total_cmp(&b.1.distance_sq_to_pos(p)));
+                    if let Some(((g, l), r)) = near {
+                        let empty = self.book.groups[*g].links.is_empty();
+                        let after = !empty && p.x > r.center().x;
+                        self.drop_at = Some(Drag::Link(*g, if after { l + 1 } else { *l }));
+                    }
+                }
+                let Some(Drag::Link(g, l)) = self.drop_at else { return };
+                let before = links.iter().find(|(at, _)| *at == (g, l)).map(|(_, r)| (r.left() - GAP / 2.0, *r));
+                let after = links.iter().rfind(|(at, _)| at.0 == g && at.1 + 1 == l).map(|(_, r)| (r.right() + GAP / 2.0, *r));
+                if let Some((x, r)) = before.or(after) {
+                    ui.painter().line_segment([Pos2::new(x, r.top()), Pos2::new(x, r.bottom())], Stroke::new(3.0, accent));
+                }
+                if let (Some(p), Drag::Link(fg, fl)) = (pointer, d)
+                    && let Some(link) = self.book.groups.get(fg).and_then(|gr| gr.links.get(fl))
+                {
+                    let r = Rect::from_min_size(p + Vec2::new(8.0, 8.0), Vec2::new(180.0, 30.0));
+                    let fg_layer = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("bm-drag")));
+                    let v = ui.visuals();
+                    fg_layer.rect(r, r_sm(), v.window_fill, Stroke::new(1.0, accent), StrokeKind::Inside);
+                    fg_layer.text(r.left_center() + Vec2::new(10.0, 0.0), Align2::LEFT_CENTER, link.title(), ui_font(13.0), v.strong_text_color());
+                }
+            }
+            Drag::Group(_) => {
+                if self.live()
+                    && let Some(p) = pointer
+                {
+                    let near = groups.iter().min_by(|a, b| a.1.distance_sq_to_pos(p).total_cmp(&b.1.distance_sq_to_pos(p)));
+                    if let Some((g, r)) = near {
+                        self.drop_at = Some(Drag::Group(if p.y > r.center().y { g + 1 } else { *g }));
+                    }
+                }
+                let Some(Drag::Group(t)) = self.drop_at else { return };
+                let y = groups.iter().find(|(g, _)| *g == t).map(|(_, r)| r.top()).or_else(|| groups.last().map(|(_, r)| r.bottom()));
+                if let (Some(y), Some((_, r))) = (y, groups.first()) {
+                    ui.painter().line_segment([Pos2::new(r.left(), y), Pos2::new(r.right(), y)], Stroke::new(3.0, accent));
+                }
+            }
+        }
+    }
+
+    fn editor_window(&mut self, ctx: &egui::Context) {
+        let Some(mut ed) = self.editor.take() else { return };
+        let chrome = windows::Chrome { title: if ed.at.is_some() { "Edit Link".into() } else { "Add Link".into() }, icon: None, close: None, flush: false };
+        let mut act: Option<&'static str> = None;
+        let mut win = std::mem::replace(&mut self.editor_win, WinState::new(71, Vec2::ZERO));
+        let groups: Vec<String> = self.book.groups.iter().map(|g| g.name.clone()).collect();
+        let preview = self.icon_for(ctx, &ed.link);
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(380.0, 420.0), |ui| {
+            let v = ui.visuals().clone();
+            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+            let field = |ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str| {
+                ui.label(egui::RichText::new(label).color(v.weak_text_color()));
+                ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY)).accessible_name(label)
+            };
+            let addr = field(ui, "Address", &mut ed.link.url, "example.org");
+            if ed.focus {
+                ed.focus = false;
+                addr.request_focus();
+            }
+            field(ui, "Name", &mut ed.link.name, "The site's name when left empty");
+            field(ui, "Note", &mut ed.link.note, "A line under the name");
+            field(ui, "Tags", &mut ed.tags, "work, daily");
+            ui.label(egui::RichText::new("Group").color(v.weak_text_color()));
+            egui::ComboBox::from_id_salt("link-group").width(ui.available_width()).selected_text(groups.get(ed.group).cloned().unwrap_or_default()).show_ui(ui, |ui| {
+                for (i, g) in groups.iter().enumerate() {
+                    ui.selectable_value(&mut ed.group, i, g);
+                }
+            });
+            ui.checkbox(&mut ed.link.favorite, "Favorite").on_hover_text("Favorites stay on the start page when it shows favorites only");
+            ui.label(egui::RichText::new("Icon").color(v.weak_text_color()));
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
+                match &preview {
+                    Some(t) => {
+                        ui.painter().image(t.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                    }
+                    None => {
+                        ui.painter().rect_stroke(r, r_sm(), Stroke::new(1.0, v.weak_text_color()), StrokeKind::Inside);
+                    }
+                }
+                if ui.add_enabled(!ed.link.icon.is_empty(), egui::Button::new("Use the Site's Icon")).clicked() {
+                    ed.link.icon.clear();
+                }
+                if ui.button("Choose a Picture…").clicked() {
+                    act = Some("icon");
+                }
+            });
+            if !ed.problem.is_empty() {
+                ui.label(egui::RichText::new(&ed.problem).color(rivet_look::theme::status(ui.ctx()).danger));
+            }
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui.button("Save").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                    act = Some("save");
+                }
+                if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    act = Some("cancel");
+                }
+                if let Some(at) = ed.at {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if rivet_look::widgets::danger_button(ui, "Remove").clicked() {
+                            act = Some("remove");
+                            ed.at = Some(at);
+                        }
+                    });
+                }
+            });
+        });
+        self.editor_win = win;
+        match act {
+            _ if !shown.open => {}
+            Some("cancel") => {}
+            Some("remove") => {
+                if let Some(at) = ed.at {
+                    self.remove_link(at);
+                }
+            }
+            Some("icon") => {
+                self.chooser.ask(Pick::Icon, Ask::open("Choose an Icon").filter(Filter::pictures()));
+                self.editor = Some(ed);
+            }
+            Some("save") => {
+                ed.link.url = store::normalize_url(&ed.link.url);
+                if ed.link.url.is_empty() {
+                    ed.problem = "Type the link's address.".into();
+                    self.editor = Some(ed);
+                    return;
+                }
+                ed.link.name = ed.link.name.trim().to_string();
+                ed.link.tags = ed.tags.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+                let group = ed.group.min(self.book.groups.len().saturating_sub(1));
+                match ed.at {
+                    Some((g, l)) if g == group => self.book.groups[g].links[l] = ed.link,
+                    Some((g, l)) => {
+                        self.book.groups[g].links.remove(l);
+                        self.book.groups[group].links.push(ed.link);
+                    }
+                    None => self.book.groups[group].links.push(ed.link),
+                }
+                self.save();
+            }
+            _ => self.editor = Some(ed),
+        }
+    }
+
+    fn group_window(&mut self, ctx: &egui::Context) {
+        let Some(mut ge) = self.group_editor.take() else { return };
+        let chrome = windows::Chrome { title: if ge.at.is_some() { "Rename Group".into() } else { "Add Group".into() }, icon: None, close: None, flush: false };
+        let mut act = None;
+        let mut win = std::mem::replace(&mut self.group_win, WinState::new(72, Vec2::ZERO));
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(320.0, 200.0), |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut ge.icon).hint_text("🔖").desired_width(44.0)).accessible_name("Icon").on_hover_text("A character or emoji before the name");
+                let name = ui.add(egui::TextEdit::singleline(&mut ge.name).hint_text("Name").desired_width(f32::INFINITY)).accessible_name("Name");
+                if ge.focus {
+                    ge.focus = false;
+                    name.request_focus();
+                }
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui.add_enabled(!ge.name.trim().is_empty(), egui::Button::new("Save")).clicked() || (ui.input(|i| i.key_pressed(Key::Enter)) && !ge.name.trim().is_empty()) {
+                    act = Some(true);
+                }
+                if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    act = Some(false);
+                }
+            });
+        });
+        self.group_win = win;
+        match act {
+            _ if !shown.open => {}
+            Some(true) => {
+                let (name, icon) = (ge.name.trim().to_string(), ge.icon.trim().to_string());
+                match ge.at {
+                    Some(i) => {
+                        self.book.groups[i].name = name;
+                        self.book.groups[i].icon = icon;
+                    }
+                    None => self.book.groups.push(Group { name, icon, links: Vec::new() }),
+                }
+                self.save();
+            }
+            Some(false) => {}
+            None => self.group_editor = Some(ge),
+        }
+    }
+
+    fn confirm_window(&mut self, ctx: &egui::Context) {
+        let Some(gi) = self.confirm_group else { return };
+        let Some(g) = self.book.groups.get(gi) else {
+            self.confirm_group = None;
+            return;
+        };
+        let (name, n) = (g.name.clone(), g.links.len());
+        let chrome = windows::Chrome { title: "Remove Group".into(), icon: None, close: None, flush: false };
+        let mut win = WinState::new(74, Vec2::new(380.0, 160.0));
+        let mut act = None;
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(340.0, 150.0), |ui| {
+            let v = ui.visuals().clone();
+            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+            ui.label(egui::RichText::new(format!("Remove “{name}”?")).font(ui_font(14.5)).color(v.strong_text_color()));
+            ui.label(egui::RichText::new(if n == 1 { "Its link goes with it. Undo brings it back.".to_string() } else { format!("Its {n} links go with it. Undo brings them back.") }).color(v.weak_text_color()));
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if rivet_look::widgets::danger_button(ui, "Remove Group").clicked() {
+                    act = Some(true);
+                }
+                if ui.button("Keep It").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    act = Some(false);
+                }
+            });
+        });
+        if !shown.open || act.is_some() {
+            self.confirm_group = None;
+        }
+        if act == Some(true) {
+            self.remove_group(gi);
+        }
+    }
+
+    fn quick_panel(&mut self, ctx: &egui::Context) {
+        let Some(mut q) = self.quick.take() else { return };
+        let mut ranked: Vec<(i32, usize, usize)> = self
+            .book
+            .links()
+            .filter_map(|(g, l, link)| {
+                let text = format!("{} {} {}", link.title(), link.host(), self.book.groups[g].name);
+                (q.query.trim().is_empty()).then_some(0).or_else(|| fuzzy_score(&text, q.query.trim())).map(|s| (s, g, l))
+            })
+            .collect();
+        ranked.sort_by_key(|a| std::cmp::Reverse(a.0));
+        ranked.truncate(60);
+        let rows: Vec<QuickRow> = ranked
+            .iter()
+            .map(|(_, g, l)| {
+                let link = self.book.groups[*g].links[*l].clone();
+                QuickRow::Item { icon: self.icon_for(ctx, &link), name: link.title(), sub: format!("{} · {}", self.book.groups[*g].name, link.host()) }
+            })
+            .collect();
+        match q.show(ctx, "bookmarks-quick", &rows, &QuickText { hint: "Open a bookmark", empty: "No bookmarks match", legend: "Enter opens it in your browser" }, None) {
+            Some(QuickEvent::Pick(i)) => {
+                if let Some((_, g, l)) = ranked.get(i) {
+                    let url = self.book.groups[*g].links[*l].url.clone();
+                    self.open(&url);
+                }
+            }
+            Some(QuickEvent::Close) => {}
+            None => self.quick = Some(q),
+        }
+    }
+
+    fn prefs_window(&mut self, ctx: &egui::Context) {
+        if !self.prefs_open {
+            return;
+        }
+        let chrome = windows::Chrome { title: "Preferences".into(), icon: None, close: None, flush: false };
+        let mut win = std::mem::replace(&mut self.prefs_win, WinState::new(73, Vec2::ZERO));
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(420.0, 360.0), |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                self.prefs(ui, ctx);
+            });
+        });
+        self.prefs_win = win;
+        if !shown.open || (ctx.input(|i| i.key_pressed(Key::Escape)) && ctx.memory(|m| m.focused().is_none())) {
+            self.prefs_open = false;
+        }
+    }
+
+    pub(crate) fn section(ui: &mut egui::Ui, title: &str) {
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new(title).font(ui_font(14.5)).color(ui.visuals().strong_text_color()));
+    }
+
+    pub(crate) fn hint(ui: &mut egui::Ui, text: &str) {
+        let weak = ui.visuals().weak_text_color();
+        ui.add(egui::Label::new(egui::RichText::new(text).small().color(weak)).wrap());
+    }
+
+    fn status(&mut self, ui: &mut egui::Ui) {
+        let Some((text, trouble, undo)) = &self.note else {
+            let v = ui.ctx().global_style().visuals.clone();
+            let count = format!("{} links in {} groups", self.book.link_count(), self.book.groups.len());
+            egui::Panel::bottom("bookmarks-count").show_separator_line(true).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 16, right: 12, top: 5, bottom: 6 })).show(ui, |ui| {
+                ui.label(egui::RichText::new(count).font(ui_font(12.5)).color(v.weak_text_color()));
+            });
+            return;
+        };
+        let lines = vec![rivet_look::status::Line { who: String::new(), mark: if *trouble { rivet_look::status::Mark::Problem } else { rivet_look::status::Mark::Done }, text: text.clone(), detail: String::new(), fix: if *undo && self.undo.is_some() { "Undo".into() } else { String::new() } }];
+        match rivet_look::status::panel(ui, "bookmarks-status", &lines) {
+            Some(rivet_look::status::Click::Fix(_)) => {
+                if let Some(b) = self.undo.take() {
+                    self.book = b;
+                    self.save();
+                }
+                self.note = None;
+            }
+            Some(rivet_look::status::Click::Dismiss(_)) => self.note = None,
+            None => {}
+        }
+    }
+
+    fn picked(&mut self, ctx: &egui::Context) {
+        self.chooser.show(ctx).into_iter().for_each(|(pick, paths)| {
+            let Some(p) = paths.into_iter().next() else { return };
+            match pick {
+                Pick::Import => self.start_import(p, ctx),
+                Pick::Icon => {
+                    if let Some(ed) = self.editor.as_mut() {
+                        match icons::keep_file(&p, &ed.link.title()) {
+                            Ok(v) => ed.link.icon = v,
+                            Err(e) => ed.problem = e,
+                        }
+                    }
+                }
+                Pick::ExportHtml | Pick::ExportHomeLink => self.export(pick, &p),
+            }
+        });
+    }
+}
+
+impl eframe::App for BookmarksApp {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.look.set_fonts(&ctx, "", "", "");
+        self.look.set_style(self.s.style);
+        self.look.frame(&ctx, &self.choice, self.live());
+        self.chooser.watch(frame);
+        self.picked(&ctx);
+        self.reload_if_changed();
+        self.take_import();
+        if let Some(f) = &self.fetcher {
+            while f.done.try_recv().is_ok() {}
+        }
+        if self.live() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(2));
+        }
+        self.keys(&ctx);
+        let v = ctx.global_style().visuals.clone();
+        egui::Panel::top("bookmarks-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 16, right: 16, top: 12, bottom: 8 })).show(ui, |ui| self.toolbar(ui, &ctx));
+        self.status(ui);
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 16, right: 12, top: 4, bottom: 8 })).show(ui, |ui| self.page(ui, &ctx));
+        self.editor_window(&ctx);
+        self.group_window(&ctx);
+        self.confirm_window(&ctx);
+        self.prefs_window(&ctx);
+        self.extra_windows(&ctx);
+        self.quick_panel(&ctx);
+        if let Some(shot) = self.shot.as_mut() {
+            shot.step(&ctx);
+        }
+    }
+}

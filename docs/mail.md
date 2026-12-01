@@ -28,7 +28,11 @@ message has Reply and Reply All beside its date and the three in its … menu, w
 on its header opens too, and the conversation ends with the three as buttons.
 
 A new message is written in the third column in place of the conversation. A reply or forward is
-written under its conversation, as one more card, so the messages stay in view. Either has From
+written under the message it answers, as one more card, and opens scrolled so the end of that
+message stays in view above it. Its text starts at six lines and grows with what's written to
+about half the view, then scrolls; closing it goes back to where the conversation was read to.
+In a narrow window a message's date and buttons move under its sender, and the folders and the
+list give up width so the conversation keeps at least 360 pixels. Either has From
 (with more than one account), To (Cc and Bcc on request), Subject, the text, Attach Files and
 Send, and **Pop Out** moves it to a window of its own (Pop In brings a reply back).
 
@@ -179,7 +183,35 @@ applied here when a sync brings older flags down.
 
 `crates/rivet-mailbox/src/html.rs` makes mail's HTML into formatted text the window draws with
 egui: paragraphs, headings, lists, quotes and preformatted text, with bold, italic and links.
-Scripts, styles and hidden parts are left out. Tables are read as rows of text.
+Scripts, styles and hidden parts are left out.
+
+- **Tables.** A table of figures or labels (two rows or more, a row of two cells or more, short
+  words in each cell and nothing but words) is kept as rows and columns: a receipt's items, an
+  invitation's When and Where. Its columns are as wide as their words, the widest wraps when the
+  table is too wide, and right-aligned cells stay on the right. Any other table only lays a page
+  out, so each cell is read as its own lines, one column after the other.
+- **Lines and paragraphs.** A `<br>` is a line in the same block and two are a new paragraph.
+  Lines in `div`s and cells sit close together; paragraphs, headings and lists get room around
+  them, and a blank line the sender left is kept. Lines run at most 680 pixels, about 80
+  characters.
+- **Buttons.** A link with a filled or bordered box around it, or alone in a cell colored like
+  one, is drawn as a button, side by side with the buttons next to it.
+- **Colors.** The sender's colors and backgrounds are never used. Everything is drawn in the
+  reader's theme, so mail written for a white page reads in a dark one.
+- **Signatures and quoted history.** A signature (after a `-- ` line, or Gmail's, Outlook's and
+  Thunderbird's own marks) is drawn dimmer. The earlier messages quoted at the end of a reply
+  ("On …, … wrote:" and its quote, or Outlook's From, Sent and Subject header and what follows)
+  fold behind **Show Quoted Text**. A forward's message is never folded, nor are quotes answered
+  in between.
+- **Right to left.** A block whose first letter is Hebrew, Arabic or another right-to-left
+  script is lined up on the right; egui shapes the words.
+
+**Open in Browser** in a message's … menu writes its HTML to a file only this person can read,
+in `~/.cache/rivet-mail/original` (cleared after a day), and opens it in the default browser.
+The file keeps the window's rules: scripts, frames, forms, other pages' styles and tracking
+pixels are taken out, links lose their `utm_` parameters, pictures attached to the message are
+put inside it, and a Content-Security-Policy at its top lets the browser load pictures from the
+internet only when Show Images was chosen for that message.
 
 Pictures are kept as a list beside the text. Pictures attached to the message are shown. Remote
 ones are fetched only after **Show Images**, or for people the account has sent mail to when
@@ -192,7 +224,11 @@ Plain text goes through the same form, so every message is drawn one way.
 
 ## Checking it
 
-Unit tests cover the codecs, MIME, HTML, threading, the cache and the account files.
+Unit tests cover the codecs, MIME, HTML, threading, the cache and the account files. The HTML
+tests read `crates/rivet-mailbox/tests/corpus`: sample mail of each kind written for Rivet (a
+newsletter, a receipt, a notification, an invitation, a reply chain quoted four deep, a
+forward, pictures, long addresses, code, right-to-left text, colors made for a white page and
+Gmail and Outlook replies), which the screenshot scenes show too.
 `crates/rivet-mailbox/tests/live.rs` sends, reads, replies to, flags, archives and deletes mail,
 and makes a Reply All the way a person does (the draft kept, sent, shown in Sent at once and then
 replaced by the server's copy, threaded on both ends, and the Outbox used when the server can't

@@ -28,6 +28,7 @@ app, or `--workspace` for everything.
 | `apps/rivet-reader` | `rivet-reader` | The document reader: PDFs (through PDFium, loaded at run time), comic books and pictures, continuous or a page at a time, with thumbnails, the outline, search, text selection, links, dark pages and the last page per file. Held back from release (`HOLD=1`); built from source. |
 | `apps/rivet-greeter` | `rivet-greeter` | The login screen for greetd: Rivet Shell's lock screen (`rivet-lockscreen`) over the wallpaper and look each person's session leaves in `/var/lib/rivet-greeter`, in cage, Sway or Softcore. `--setup` makes that folder; `sync` fills it from a desktop without Rivet Shell. Signs in through greetd, so no PAM of its own. Held back from release (`HOLD=1`); built from source. |
 | `apps/rivet-mail` | `rivet-mail` | The mail client: Google, Microsoft and IMAP/SMTP accounts, conversations, a plain-file cache that reads offline, mail's HTML drawn as formatted text with remote pictures held back and trackers dropped, `mailto:` links. Design in `docs/mail.md`. Held back from release (`HOLD=1`); built from source. |
+| `apps/rivet-bookmarks` | `rivet-bookmarks` | Bookmarks in groups in a plain file, and the start page drawn from them: `rivet-bookmarks serve` is a web server on 127.0.0.1 (port 7718) in the desktop's colors, style and wallpaper, run as a systemd user service from Preferences, which also makes it Firefox's (user.js) or Chromium's (Preferences) home page. Imports HomeLink and browsers' bookmark files. Its shell plugin puts the groups on the panel and the links under `@bookmarks`. Held back from release (`HOLD=1`); built from source. |
 | `apps/riveting` | `riveting` | The window on your Rivets, like a messaging app: a chat with each Rivet, side conversations when one Rivet messages another (shown in your chat as one line that opens), rooms you make with a lead, a task board and their memories. Each Rivet's face is a mascot pose in its own color. Rivets answer through the person's `claude`, `codex` or `grok` command (`crates/rivet-engine`), each kept apart from the person's own MCP servers, plugins, hooks and memory. Each Rivet and each room keep a memory in plain Markdown files. Early alpha. Held back from release (`HOLD=1`); built from source. No site page yet. |
 | `apps/rivetctl` | `rivetctl` | Rivet Welcome for the terminal: a full-screen list (ratatui) and commands to install, update, remove, switch channel and build apps from source, plus `rivetctl mcp`, an MCP server over stdio for AI assistants. Runs on `rivet-install`, so it shares Welcome's state and lock. No window, so no `rivet-look` or `rivet-kit`. Held back from release (`HOLD=1`); built from source. |
 | `apps/rivet-fetch` | `rivetfetch` | A fastfetch-style summary of the computer in the terminal, beside the mascot drawn from his pixel art. No window, so it uses `rivet-xdg` but not `rivet-look` or `rivet-kit`. Unreleased; built from source. |
@@ -127,6 +128,9 @@ the crate. A piece that is still written as part of one app's window needs lifti
   `RIVET_GOOGLE_CLIENT_SECRET` and `RIVET_MICROSOFT_CLIENT_ID`, or from `keys.env` at the top
   of the workspace, which must never be committed (`docs/calendar-accounts.md`). The shell never reads any of it: Rivet Calendar's plugin sends the panel
   calendar its events.
+- **Bookmarks.** `~/.local/share/rivet-bookmarks/bookmarks`, `[Group]` lines and a `link=` block per link,
+  owned by Rivet Bookmarks. Its start page server and shell plugin read the same file, so a change
+  in the window shows on the page and the panel within two seconds.
 - **Saved connections.** `~/.config/rivet-ftp/connections.conf`, owned by `rivet-connections`,
   read by Rivet FTP's window and command line, and written out as an ssh config so plain
   `ssh`, `scp`, `rsync` and `git` reach them by name. Passwords are never in it.
@@ -141,7 +145,7 @@ the crate. A piece that is still written as part of one app's window needs lifti
   Other Rivet apps ask the portal, not Rivet Files; Rivet Shell's folder and picture choosers
   do the same (`src/portal.rs`).
 - **Shell plugins.** An app joins the shell through a plugin: a folder with a `plugin.conf`
-  whose program is the app itself (`rivet-notes shell-plugin`, `rivet-ftp shell-plugin`, `rivet-edit shell-plugin`, `rivet-calendar shell-plugin`, `rivet-color shell-plugin`, `rivet-mail shell-plugin`), kept
+  whose program is the app itself (`rivet-notes shell-plugin`, `rivet-ftp shell-plugin`, `rivet-edit shell-plugin`, `rivet-calendar shell-plugin`, `rivet-color shell-plugin`, `rivet-mail shell-plugin`, `rivet-bookmarks shell-plugin`), kept
   running and speaking JSON lines. The shell shows what it says (a panel item, a menu, launcher
   entries under `@notes`, `@ftp` or `@edit`) and tells it what was chosen; the app then opens its own
   window (`rivet-notes FOLDER --note PATH`, `rivet-ftp open NAME`). Read PLUGINS.md before
