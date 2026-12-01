@@ -101,9 +101,16 @@ fn edit_bench() {
         step(&mut app, Vec::new());
     }
     let key = |key: Key| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+    // The edits must reach the text, or there's nothing measured.
+    let size = |app: &EditApp| app.tabs.first().map(|t| (t.text.char_count(), t.text.line_count())).unwrap_or_default();
+    let (chars, lines_before) = size(&app);
     report.push(Stats((0..120).map(|i| step(&mut app, vec![Event::Text(["a", "b", "c", " "][i % 4].into())])).collect()).line("typing, a character a frame"));
+    assert_eq!(size(&app).0, chars + 120, "typing reached the text");
     report.push(Stats((0..30).map(|_| step(&mut app, vec![key(Key::Enter)])).collect()).line("Enter, one a frame"));
+    assert_eq!(size(&app).1, lines_before + 30, "Enter reached the text");
+    let typed = size(&app).0;
     report.push(Stats((0..60).map(|_| step(&mut app, vec![key(Key::Backspace)])).collect()).line("Backspace, one a frame"));
+    assert_eq!(size(&app).0, typed - 60, "Backspace reached the text");
     report.push(Stats((0..60).map(|_| step(&mut app, vec![Event::PointerMoved(center)])).collect()).line("60 frames after, still"));
     report.push(format!("{:<32} {}", "heap in use, at the end", heap()));
     let (lines, bytes) = app.tabs.first().map(|t| (t.text.line_count(), t.text.len())).unwrap_or_default();

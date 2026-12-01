@@ -585,7 +585,7 @@ impl EditApp {
             let mut st = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
             if let Some(r) = st.cursor.char_range() {
                 let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
-                let byte = |c: usize| crate::text::byte_at(&t.text, c);
+                let byte = |c: usize| t.text.byte_of(c);
                 let (ba, bb) = (byte(a), byte(b));
                 let line_start = t.text[..ba].rfind('\n').map(|i| i + 1).unwrap_or(0);
                 let col = t.text[line_start..ba].chars().count();
@@ -601,7 +601,7 @@ impl EditApp {
             let mut st = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
             if let Some(r) = st.cursor.char_range() {
                 let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
-                let byte = |c: usize| crate::text::byte_at(&t.text, c);
+                let byte = |c: usize| t.text.byte_of(c);
                 let (ba, bb) = (byte(a), byte(b));
                 let line_start = t.text[..ba].rfind('\n').map(|i| i + 1).unwrap_or(0);
                 let indent: String = t.text[line_start..ba].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
@@ -631,18 +631,8 @@ impl EditApp {
         let folding = t.structure.active();
         let gutter = if numbers { digits * char_w + 28.0 } else { 14.0 } + if folding { folds::MARKER_W } else { 0.0 };
         let Tab { text, cache, line_col, gutter: changes, structure, .. } = t;
-        let generation = text.generation_handle();
-        // Folded lines, moved along with whatever the text box changes before laying it out.
+        // Folded lines, moved along with whatever the view changes before laying it out.
         let change = text.change_handle();
-        // egui's own undo would keep up to a hundred copies of the whole text, taken every
-        // pause; Edit has its own (`History`), so the text box keeps the least it can.
-        let undoer_set = id.with("rivet-undoer");
-        if ctx.data(|d| d.get_temp::<bool>(undoer_set).is_none()) || egui::TextEdit::load_state(&ctx, id).is_none() {
-            let mut st = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
-            st.set_undoer(egui::util::undoer::Undoer::with_settings(egui::util::undoer::Settings { max_undos: 1, ..Default::default() }));
-            st.store(&ctx, id);
-            ctx.data_mut(|d| d.insert_temp(undoer_set, true));
-        }
         let area = ui.available_rect_before_wrap();
         let mut body = ui.new_child(egui::UiBuilder::new().max_rect(area.shrink2(Vec2::new(0.0, 4.0))).layout(egui::Layout::top_down(egui::Align::Min)));
         let scroll = if wrap { egui::ScrollArea::vertical() } else { egui::ScrollArea::both() };
@@ -651,29 +641,16 @@ impl EditApp {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 let left = ui.cursor().left();
                 ui.add_space(gutter);
-                // The part of the text on screen, from the text's top (below the text box's margin):
-                // only the lines there and near it are laid out.
-                let text_top = ui.cursor().top() + 6.0;
-                let view = ui.clip_rect().top() - text_top..ui.clip_rect().bottom() - text_top;
-                let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap_w: f32| {
+                let wrap_w = if wrap { ui.available_width() } else { f32::INFINITY };
+                let min_size = Vec2::new(ui.available_width(), 40.0 * cache.row_height());
+                // Tab indents, and Esc stays in the text (Vim's Normal mode, closing
+                // suggestions) rather than taking the keyboard away.
+                let filter = egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true };
+                let out = view::show(ui, id, text, cache, min_size, filter, |cache, ui, text, view| {
                     let hidden = structure.hidden_now(change.lock().ok().and_then(|c| *c));
-                    cache.galley(ui, buf.as_str(), generation.load(std::sync::atomic::Ordering::Relaxed), &name, pick, &colors, &font, line_height, if wrap { wrap_w } else { f32::INFINITY }, &hidden, view.clone(), structure.tree())
-                };
-                let out = egui::TextEdit::multiline(text)
-                    .id(id)
-                    .code_editor()
-                    .font(font.clone())
-                    .frame(egui::Frame::NONE)
-                    .margin(egui::Margin { left: 4, right: 16, top: 6, bottom: 6 })
-                    .desired_width(if wrap { ui.available_width() } else { f32::INFINITY })
-                    .desired_rows(40)
-                    // Tab indents, and Esc stays in the text (Vim's Normal mode, closing
-                    // suggestions) rather than taking the keyboard away.
-                    .event_filter(egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
-                    .layouter(&mut layouter)
-                    .show(ui);
-                (*out.response).clone().accessible_name("Editor");
-                cache.set_accessible(ctx.has_accesskit_node(id));
+                    cache.update(ui, text, &name, pick, &colors, &font, line_height, wrap_w, &hidden, view, structure.tree());
+                });
+                out.response.clone().accessible_name("Editor");
                 // The tree catches up with what the text box changed; the folds move with it.
                 structure.sync(text, &name, pick, &ctx);
                 // A cursor that moved into folded lines steps over them, unless it was sent there
@@ -685,9 +662,9 @@ impl EditApp {
                     } else {
                         let from = structure.caret;
                         let column = |to: usize| {
-                            let x = out.galley.pos_from_cursor(egui::text::CCursor::new(from)).center().x;
-                            let y = out.galley.pos_from_cursor(egui::text::CCursor::new(to)).center().y;
-                            out.galley.cursor_from_pos(Vec2::new(x, y)).index.0
+                            let x = cache.rect_of(from).center().x;
+                            let y = cache.rect_of(to).center().y;
+                            cache.char_at(Vec2::new(x, y))
                         };
                         if let Some(to) = structure.step_over(from, c, text.char_count(), column) {
                             let mut st = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
@@ -708,59 +685,59 @@ impl EditApp {
                 // the fold markers. Only those on screen are drawn: each is text to lay out, every
                 // frame.
                 let g = folds::Gutter { left, width: gutter, numbers, folding, cursor_line: cur.map(|_| line_col.0 - 1), font: &font };
-                if let Some(header) = folds::paint_gutter(ui, &out, text, structure, &g, id) {
+                if let Some(header) = folds::paint_gutter(ui, cache, out.pos, text, structure, &g, id) {
                     structure.toggle(text, header);
                 }
                 // Git's marks between the numbers and the text; a click opens a change's box.
-                let marks = EditApp::paint_changes(ui, &out.galley, out.galley_pos, ui.clip_rect(), left + gutter - 9.0, &changes.hunks, peek_k);
+                let marks = EditApp::paint_changes(ui, cache, out.pos, ui.clip_rect(), left + gutter - 9.0, &changes.hunks, peek_k);
                 for (k, r) in &marks {
                     let hit = ui.interact(r.expand2(Vec2::new(4.0, 0.0)), id.with(("git-change", *k)), Sense::CLICK).on_hover_cursor(egui::CursorIcon::PointingHand).role(Role::Button, "Changed lines");
                     if hit.clicked() {
                         change_click = Some(*k);
                     }
                     if peek_k == Some(*k) {
-                        peek_at = Some((*r, out.galley_pos.x, ui.clip_rect().right() - out.galley_pos.x - 24.0));
+                        peek_at = Some((*r, out.pos.x, ui.clip_rect().right() - out.pos.x - 24.0));
                     }
                 }
                 // Vim's Normal and Visual modes: a block cursor on the character.
                 if vim_block && let Some(r) = out.cursor_range {
-                    let at = if vim_visual { egui::text::CCursor::new(vim_head) } else { r.primary };
-                    let cr = out.galley.pos_from_cursor(at).translate(out.galley_pos.to_vec2());
+                    let at = if vim_visual { vim_head } else { r.primary.index.0 };
+                    let cr = cache.rect_of(at).translate(out.pos.to_vec2());
                     let w = ui.fonts_mut(|f| f.glyph_width(&font, 'M'));
                     let block = Rect::from_min_size(cr.min, Vec2::new(w, cr.height()));
                     ui.painter().rect_filled(block, 1.0, mark_color.gamma_multiply(0.55));
                 }
                 // The server's problems, with wavy lines.
-                complete::draw_diags(ui, &out, text, &diags);
+                complete::draw_diags(ui, cache, &out, &diags);
                 if let Some(r) = out.cursor_range {
-                    let cr = out.galley.pos_from_cursor(r.primary).translate(out.galley_pos.to_vec2());
+                    let cr = cache.rect_of(r.primary.index.0).translate(out.pos.to_vec2());
                     caret = Some((r.primary.index.0, cr));
                 }
-                let resp = &out.response.response;
+                let resp = &out.response;
                 if let Some(pp) = ui.ctx().pointer_hover_pos().filter(|pp| resp.rect.contains(*pp) && ui.clip_rect().contains(*pp))
                     && !ui.input(|i| i.pointer.any_down())
                 {
-                    let c = out.galley.cursor_from_pos(pp - out.galley_pos);
-                    let r = out.galley.pos_from_cursor(c).translate(out.galley_pos.to_vec2());
+                    let c = cache.char_at(pp - out.pos);
+                    let r = cache.rect_of(c).translate(out.pos.to_vec2());
                     // Only over the text itself, not the empty space after a line.
                     if (pp.x - r.left()).abs() < 400.0 && pp.y >= r.top() - 2.0 && pp.y <= r.bottom() + 2.0 {
-                        probe = Some((c.index.0, r.left_top()));
+                        probe = Some((c, r.left_top()));
                     }
                 }
                 ctrl_click = resp.clicked() && ui.input(|i| i.modifiers.command);
                 {
                     let sel = out.cursor_range.map(|r| (r.secondary.index.0, r.primary.index.0)).unwrap_or_default();
-                    let at = if resp.secondary_clicked() { resp.interact_pointer_pos().map(|pp| out.galley.cursor_from_pos(pp - out.galley_pos).index.0) } else { None };
+                    let at = if resp.secondary_clicked() { resp.interact_pointer_pos().map(|pp| cache.char_at(pp - out.pos)) } else { None };
                     right = Some((resp.clone(), at, sel));
                 }
                 // Matches and the other cursors, over the text.
                 let main = out.cursor_range.map(|r| crate::ops::Sel::new(r.secondary.index.0, r.primary.index.0)).unwrap_or_default();
-                EditApp::draw_marks(ui.painter(), &out.galley, out.galley_pos, ui.clip_rect(), &multi_sels, &find_matches, main, &v, mark_color);
+                EditApp::draw_marks(ui.painter(), cache, out.pos, ui.clip_rect(), &multi_sels, &find_matches, main, &v, mark_color);
                 let _ = alt_click;
-                layout_out = Some(editing::LastLayout { galley: out.galley.clone(), pos: out.galley_pos, rect: out.response.response.rect });
+                layout_out = Some(editing::LastLayout { pos: out.pos, rect: out.response.rect });
                 if goto.is_some() || reveal {
-                    let cc = out.cursor_range.map(|r| r.primary).unwrap_or_default();
-                    let r = out.galley.pos_from_cursor(cc).translate(out.galley_pos.to_vec2());
+                    let cc = out.cursor_range.map(|r| r.primary.index.0).unwrap_or_default();
+                    let r = cache.rect_of(cc).translate(out.pos.to_vec2());
                     ui.scroll_to_rect(r.expand2(Vec2::new(0.0, 120.0)), Some(egui::Align::Center));
                 }
             });

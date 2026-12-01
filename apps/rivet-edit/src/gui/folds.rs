@@ -96,8 +96,9 @@ pub(crate) struct Gutter<'a> {
 }
 
 /// Draw the line numbers, the cursor's line, the fold markers and the marker after each
-/// folded line, for the lines on screen. Returns the line (from 0) whose fold was clicked.
-pub(crate) fn paint_gutter(ui: &egui::Ui, out: &egui::text_edit::TextEditOutput, text: &crate::text::Text, s: &crate::structure::Structure, g: &Gutter, id: egui::Id) -> Option<usize> {
+/// folded line, for the lines on screen (`pos` is the text's top left). Returns the line (from
+/// 0) whose fold was clicked.
+pub(crate) fn paint_gutter(ui: &egui::Ui, cache: &crate::lines::Cache, pos: Pos2, text: &crate::text::Text, s: &crate::structure::Structure, g: &Gutter, id: egui::Id) -> Option<usize> {
     let v = ui.visuals().clone();
     let p = ui.painter();
     let clip = ui.clip_rect();
@@ -109,66 +110,54 @@ pub(crate) fn paint_gutter(ui: &egui::Ui, out: &egui::text_edit::TextEditOutput,
     let marker_x = g.left + g.width - 9.0 - MARKER_W / 2.0 - 3.0;
     let number_x = g.left + g.width - 14.0 - if g.folding { MARKER_W } else { 0.0 };
     let mut clicked = None;
-    let (mut n, mut first, mut ch, mut fi, mut hi) = (0usize, true, 0usize, 0usize, 0usize);
-    for row in &out.galley.rows {
-        let top = out.galley_pos.y + row.pos.y;
-        if top > clip.bottom() {
-            break;
-        }
-        let h = row.rect().height();
+    for n in cache.lines_in(clip.top() - pos.y..clip.bottom() - pos.y) {
+        let Some((top, lg)) = cache.line(n) else { continue };
+        let (Some(first), Some(last)) = (lg.rows.first(), lg.rows.last()) else { continue };
         // Folded lines have no height: nothing to draw beside them.
-        let shown = h > 0.5 && top + h >= clip.top();
-        if first && shown {
-            let y = top + h / 2.0;
-            let on = g.cursor_line == Some(n);
-            if g.numbers {
-                let col = if on { v.text_color() } else { v.weak_text_color().gamma_multiply(0.7) };
-                p.text(Pos2::new(number_x, y), egui::Align2::RIGHT_CENTER, (n + 1).to_string(), g.font.clone(), col);
-                if on {
-                    p.rect_filled(Rect::from_min_max(Pos2::new(g.left, top), Pos2::new(clip.right(), top + h)), 0.0, v.text_color().gamma_multiply(0.035));
-                }
-            }
-            while fi < s.folds.len() && s.folds[fi].header < n {
-                fi += 1;
-            }
-            if g.folding && s.folds.get(fi).is_some_and(|f| f.header == n) {
-                let folded = closed.contains(&n);
-                let r = Rect::from_center_size(Pos2::new(marker_x, y), Vec2::new(MARKER_W, h.min(18.0)));
-                let resp = ui.interact(r, id.with(("fold", n)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).role(Role::Button, if folded { "Unfold" } else { "Fold" });
-                if folded || hover {
-                    let col = if resp.hovered() || folded { v.text_color() } else { v.weak_text_color() };
-                    let c = r.center();
-                    let pts = if folded { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] } else { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] };
-                    p.add(Shape::convex_polygon(pts, col, Stroke::NONE));
-                }
-                if resp.clicked() {
-                    clicked = Some(n);
-                }
+        if first.size.y < 0.5 {
+            continue;
+        }
+        let top = pos.y + top;
+        let h = first.size.y;
+        let y = top + h / 2.0;
+        let on = g.cursor_line == Some(n);
+        if g.numbers {
+            let col = if on { v.text_color() } else { v.weak_text_color().gamma_multiply(0.7) };
+            p.text(Pos2::new(number_x, y), egui::Align2::RIGHT_CENTER, (n + 1).to_string(), g.font.clone(), col);
+            if on {
+                p.rect_filled(Rect::from_min_max(Pos2::new(g.left, top), Pos2::new(clip.right(), top + h)), 0.0, v.text_color().gamma_multiply(0.035));
             }
         }
-        ch += row.char_count_including_newline().0;
-        if row.ends_with_newline && h > 0.5 {
-            while hi < hidden.len() && hidden[hi].start < ch {
-                hi += 1;
+        let fi = s.folds.partition_point(|f| f.header < n);
+        if g.folding && s.folds.get(fi).is_some_and(|f| f.header == n) {
+            let folded = closed.contains(&n);
+            let r = Rect::from_center_size(Pos2::new(marker_x, y), Vec2::new(MARKER_W, h.min(18.0)));
+            let resp = ui.interact(r, id.with(("fold", n)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).role(Role::Button, if folded { "Unfold" } else { "Fold" });
+            if folded || hover {
+                let col = if resp.hovered() || folded { v.text_color() } else { v.weak_text_color() };
+                let c = r.center();
+                let pts = if folded { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] } else { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] };
+                p.add(Shape::convex_polygon(pts, col, Stroke::NONE));
             }
-            // The marker after a folded line: a click opens it.
-            if shown && hidden.get(hi).is_some_and(|r| r.start == ch) {
-                let x = out.galley_pos.x + row.rect().right() + 8.0;
-                let r = Rect::from_min_size(Pos2::new(x, top + h / 2.0 - 7.0), Vec2::new(24.0, 14.0));
-                let resp = ui.interact(r, id.with(("folded", n)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).role(Role::Button, "Unfold");
-                let fill = palette::mix(v.extreme_bg_color, v.text_color(), if resp.hovered() { 0.2 } else { 0.1 });
-                p.rect_filled(r, r_sm(), fill);
-                for k in [-6.0, 0.0, 6.0] {
-                    p.circle_filled(r.center() + Vec2::new(k, 0.0), 1.4, v.weak_text_color());
-                }
-                if resp.clicked() {
-                    clicked = Some(n);
-                }
+            if resp.clicked() {
+                clicked = Some(n);
             }
         }
-        first = row.ends_with_newline;
-        if row.ends_with_newline {
-            n += 1;
+        // The marker after a folded line: a click opens it.
+        let next = cache.line_start(n + 1);
+        if n + 1 < cache.line_count() && hidden.get(hidden.partition_point(|r| r.start < next)).is_some_and(|r| r.start == next) {
+            let row_top = top + last.pos.y;
+            let x = pos.x + last.rect().right() + 8.0;
+            let r = Rect::from_min_size(Pos2::new(x, row_top + last.size.y / 2.0 - 7.0), Vec2::new(24.0, 14.0));
+            let resp = ui.interact(r, id.with(("folded", n)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).role(Role::Button, "Unfold");
+            let fill = palette::mix(v.extreme_bg_color, v.text_color(), if resp.hovered() { 0.2 } else { 0.1 });
+            p.rect_filled(r, r_sm(), fill);
+            for k in [-6.0, 0.0, 6.0] {
+                p.circle_filled(r.center() + Vec2::new(k, 0.0), 1.4, v.weak_text_color());
+            }
+            if resp.clicked() {
+                clicked = Some(n);
+            }
         }
     }
     clicked

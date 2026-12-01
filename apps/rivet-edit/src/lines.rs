@@ -1,11 +1,11 @@
 //! How the editor lays out a file: a line at a time, and only the lines near the screen.
 //!
-//! The text box wants one laid-out galley for the whole text. Laying out every line of a large
-//! file takes most of a second, so each line here is laid out on its own: the lines on screen
-//! and a screen above and below them properly, in their colors, and every other line as a
-//! stand-in with the line's characters in their places and nothing to draw. Scrolling lays out
-//! the lines coming into view, an edit lays out again only the lines it changed, and the galley
-//! the text box gets is the lines put one under the other.
+//! Laying out every line of a large file takes most of a second, so each line here is laid out
+//! on its own: the lines on screen and a screen above and below them properly, in their colors,
+//! and every other line as a stand-in of the same size with nothing to draw. Scrolling lays out
+//! the lines coming into view, and an edit lays out again only the lines it changed. The text
+//! view (`gui/view.rs`) draws the lines on screen and finds characters by where each line's top
+//! is, so nothing it does goes through the whole file.
 //!
 //! Colors follow the same rule. A language tree-sitter knows is colored from the tab's syntax
 //! tree (`structure.rs`, kept up to date on another thread), only for the lines near the
@@ -21,12 +21,13 @@ use std::sync::{Arc, mpsc};
 
 use eframe::egui::emath::GuiRounding;
 use eframe::egui::epaint::text::{Glyph, PlacedRow, Row};
-use eframe::egui::text::{ByteIndex, LayoutJob, LayoutSection};
+use eframe::egui::text::{ByteIndex, CCursor, LayoutJob, LayoutSection};
 use eframe::egui::{Color32, FontId, Galley, Pos2, Rect, TextFormat, Ui, Vec2};
 use rivet_look::highlight::Colors;
 use tree_sitter::Tree;
 
 use crate::syntax::{self, Lang, Pick};
+use crate::text::{Change, Text};
 
 /// Files up to this size are colored as they're edited, on the window's thread (they take a few
 /// milliseconds); larger ones on another thread.
@@ -113,10 +114,13 @@ pub struct Cache {
     /// leaves the laid-out lines pointing at glyphs that are no longer there.
     atlas_fill: f32,
     lines: Vec<Line>,
-    /// The byte each line starts at.
+    /// The byte and the character each line starts at.
     starts: Vec<usize>,
-    /// The top of each line in the galley, and the bottom of the last.
+    cstarts: Vec<usize>,
+    /// The top of each line, and the bottom of the last; empty until every line has a galley.
     tops: Vec<f32>,
+    /// The widest line.
+    width: f32,
     /// Folded lines (character ranges, in order), and whether any line is in one.
     hidden: Vec<Range<usize>>,
     any_hidden: bool,
@@ -129,43 +133,20 @@ pub struct Cache {
     worker: Option<Worker>,
     /// The lines laid out properly and colored from the newest colors.
     ready: Range<usize>,
+    /// Every line laid out properly is in here; those far from the screen go back to stand-ins.
+    span: Range<usize>,
     metrics: Option<Metrics>,
     /// Stand-ins for lines of each length (and folded or not), shared by every such line.
     shared: HashMap<(usize, bool), Arc<Galley>>,
-    /// A screen reader is reading the text, so stand-ins have the lines' own characters.
-    accessible: bool,
-    galley: Option<Arc<Galley>>,
-    /// Lines laid out again (or anew) since the galley was put together.
-    touched: Vec<usize>,
-    /// The next galley must be put together from all the lines: more changed than a few lines
-    /// in place.
-    whole: bool,
-    /// Every line was one row in the galley.
-    one_row: bool,
-    /// The lines kept laid out when the galley was last put together from all of them.
-    kept: Range<usize>,
 }
 
 impl Cache {
-    /// Whether a screen reader is reading the text box. It reads every line, so the lines off
-    /// screen then get stand-ins of their own with their characters in them; otherwise lines of
-    /// the same length share one.
-    pub fn set_accessible(&mut self, on: bool) {
-        if on != self.accessible {
-            self.accessible = on;
-            for l in self.lines.iter_mut().filter(|l| !l.real) {
-                l.galley = None;
-            }
-            self.whole = true;
-        }
-    }
-
-    /// The laid-out text of `name` in `font`, wrapped at `wrap_width`. `line_height` is the space
-    /// each line takes, as a multiple of the font's own. The `hidden` characters (folded lines,
-    /// in order) take no space. `view` is the part of the galley on screen, from its top, and
-    /// `tree` the tab's newest syntax tree with the edit it was parsed from.
+    /// Lay out `text` (of a file called `name`) in `font` for the part of it on screen, `view`
+    /// (from the text's top), wrapped at `wrap_width`. `line_height` is the space each line
+    /// takes, as a multiple of the font's own. The `hidden` characters (folded lines, in order)
+    /// take no space. `tree` is the tab's newest syntax tree with the edit it was parsed from.
     #[allow(clippy::too_many_arguments)]
-    pub fn galley(&mut self, ui: &Ui, text: &str, generation: u64, name: &str, pick: Pick, colors: &Colors, font: &FontId, line_height: f32, wrap_width: f32, hidden: &[Range<usize>], view: Range<f32>, tree: Option<(u64, &Tree)>) -> Arc<Galley> {
+    pub fn update(&mut self, ui: &Ui, text: &Text, name: &str, pick: Pick, colors: &Colors, font: &FontId, line_height: f32, wrap_width: f32, hidden: &[Range<usize>], view: Range<f32>, tree: Option<(u64, &Tree)>) {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         name.hash(&mut h);
         pick.hash(&mut h);
@@ -175,19 +156,18 @@ impl Cache {
         let style = h.finish();
         let pixels_per_point = ui.ctx().pixels_per_point();
         let atlas_fill = ui.fonts_mut(|f| f.font_atlas_fill_ratio());
+        let generation = text.generation();
+        let change = text.take_layout_change();
         let mut changed = false;
-        match self.galley.take() {
-            Some(old) if self.style == style && self.generation != generation => {
-                self.edit(&old.job.text, text, font, colors.text);
-                self.galley = Some(old);
-                changed = true;
-            }
-            Some(old) if self.style == style => self.galley = Some(old),
-            _ => {
-                *self = Cache { style, accessible: self.accessible, ..Default::default() };
-                self.split(text);
-                changed = true;
-            }
+        if self.style != style || self.lines.is_empty() || (self.generation != generation && change.is_none()) {
+            *self = Cache { style, ..Default::default() };
+            self.split(text);
+            changed = true;
+        } else if self.generation != generation
+            && let Some(c) = change
+        {
+            self.edit(text, c, colors.text);
+            changed = true;
         }
         self.generation = generation;
         if changed {
@@ -197,28 +177,17 @@ impl Cache {
                 self.worker = None;
                 self.colors_from = 0;
                 for l in &mut self.lines {
-                    (l.runs, l.from) = (None, 0);
-                    if l.real {
-                        (l.galley, l.real) = (None, false);
-                    }
+                    (l.runs, l.from, l.real) = (None, 0, false);
                 }
-                self.whole = true;
             }
         }
         if self.wrap != wrap_width || self.pixels_per_point != pixels_per_point {
             (self.wrap, self.pixels_per_point, self.metrics) = (wrap_width, pixels_per_point, None);
             self.shared.clear();
-            self.tops.clear();
-            for l in &mut self.lines {
-                (l.galley, l.real) = (None, false);
-            }
-            (changed, self.whole) = (true, true);
+            self.forget_layout();
         }
         if atlas_fill < self.atlas_fill {
-            for l in self.lines.iter_mut().filter(|l| l.real) {
-                (l.galley, l.real) = (None, false);
-            }
-            (changed, self.whole) = (true, true);
+            self.forget_layout();
         }
         if self.hidden != hidden {
             self.hidden = hidden.to_vec();
@@ -231,18 +200,16 @@ impl Cache {
             self.ready = 0..0;
         }
         let height = self.metrics.get_or_insert_with(|| metrics(ui, font, line_height)).height;
+        if self.tops.len() != self.lines.len() + 1 {
+            self.place_all();
+        }
         // The lines on screen, and those half a screen either side, must be ready; when they
         // aren't, the lines a screen either side are made so.
         let (a, b) = self.visible(&view, height);
         let half = (b - a) / 2 + 1;
         let near = a.saturating_sub(half)..(b + half).min(self.lines.len());
-        if !changed
-            && !self.whole
-            && self.ready.start <= near.start
-            && near.end <= self.ready.end
-            && let Some(g) = &self.galley
-        {
-            return g.clone();
+        if self.ready.start <= near.start && near.end <= self.ready.end {
+            return;
         }
         let want = a.saturating_sub(b - a + 1)..(b + (b - a) + 1).min(self.lines.len());
         self.color(text, want.clone(), tree, colors);
@@ -254,193 +221,313 @@ impl Cache {
             }
             let s = self.starts[k];
             let galley = laid_out(ui, &text[s..s + l.bytes], l.runs.as_deref(), font, colors.text, row, wrap_width);
-            let l = &mut self.lines[k];
-            (l.galley, l.real) = (Some(galley), true);
-            self.touched.push(k);
+            self.put(k, galley, true);
+        }
+        // Lines far from the screen go back to stand-ins, so the memory a laid-out line takes is
+        // only spent on a few screens of them.
+        let span = self.span.start.min(want.start)..self.span.end.max(want.end).min(self.lines.len());
+        let keep = a.saturating_sub(4 * (b - a + 1))..b + 4 * (b - a + 1);
+        if span.len() > keep.len() {
+            for k in span.clone().filter(|k| !keep.contains(k)) {
+                if self.lines[k].real {
+                    let g = self.stand_in(k);
+                    self.put(k, g, false);
+                }
+            }
+            self.span = want.clone();
+        } else {
+            self.span = span;
         }
         self.ready = want;
-        if !changed
-            && !self.whole
-            && self.touched.is_empty()
-            && let Some(g) = &self.galley
-        {
-            return g.clone();
-        }
-        let mut job = LayoutJob { text: text.to_string(), sections: vec![LayoutSection { leading_space: 0.0, byte_range: ByteIndex(0)..ByteIndex(text.len()), format: TextFormat { font_id: font.clone(), color: colors.text, line_height: row, ..Default::default() } }], ..Default::default() };
-        job.wrap.max_width = wrap_width;
-        // A few lines changed in place (typing in a line, its colors coming in): only they are
-        // put in the galley the text box had. Otherwise all the lines are put together again,
-        // and lines far from the screen go back to stand-ins, so the memory a laid-out line
-        // takes is only spent on a few screens of them.
-        let galley = match self.patch(ui, text, font, &job) {
-            Some(g) => g,
-            None => {
-                let keep = a.saturating_sub(4 * (b - a + 1))..b + 4 * (b - a + 1);
-                self.assemble(ui, text, font, job, keep)
-            }
-        };
-        self.touched.clear();
-        let galley = Arc::new(galley);
         self.atlas_fill = ui.fonts_mut(|f| f.font_atlas_fill_ratio());
-        self.galley = Some(galley.clone());
-        galley
     }
 
-    /// The galley the text box had with the touched lines put in it, when that's all that
-    /// changed: the same lines, each one row of the height it was.
-    fn patch(&mut self, ui: &Ui, text: &str, font: &FontId, job: &LayoutJob) -> Option<Galley> {
-        if self.whole || !self.one_row || self.touched.len() > 64 || self.ready.start < self.kept.start || self.ready.end > self.kept.end {
-            return None;
+    /// Every line to be laid out again, from stand-ins.
+    fn forget_layout(&mut self) {
+        for l in &mut self.lines {
+            (l.galley, l.real) = (None, false);
         }
-        let old = self.galley.as_ref()?;
-        if old.rows.len() != self.lines.len() || self.tops.len() != self.lines.len() + 1 {
-            return None;
-        }
-        let mut g = (**old).clone();
-        let Cache { lines, starts, tops, shared, metrics, accessible, wrap, touched, .. } = self;
-        let m = metrics.as_ref()?;
-        for &k in touched.iter() {
-            let line = &mut lines[k];
-            let lg = line.galley.get_or_insert_with(|| stand_in_for(ui, m, shared, *accessible, *wrap, line_text(text, starts[k], line.bytes), line.chars, line.hidden, font)).clone();
-            let ([r], top) = (lg.rows.as_slice(), tops[k]) else { return None };
-            if lg.rect.height() != tops[k + 1] - top {
-                return None;
-            }
-            let was = &g.rows[k];
-            g.num_vertices = g.num_vertices + r.visuals.mesh.vertices.len() - was.visuals.mesh.vertices.len();
-            g.num_indices = g.num_indices + r.visuals.mesh.indices.len() - was.visuals.mesh.indices.len();
-            g.rows[k] = PlacedRow { pos: r.pos + Vec2::new(0.0, top), row: r.row.clone(), ends_with_newline: was.ends_with_newline };
-            g.mesh_bounds |= lg.mesh_bounds.translate(Vec2::new(0.0, top));
-            g.rect.max.x = g.rect.max.x.max(lg.rect.right());
-        }
-        g.job = Arc::new(job.clone());
-        Some(g)
+        self.tops.clear();
+        self.ready = 0..0;
     }
 
-    /// The lines one under the other, as `Galley::concat` puts them (without rounding each
-    /// row): stand-ins for the lines with nothing laid out, and for laid-out lines outside
-    /// `keep`.
-    fn assemble(&mut self, ui: &Ui, text: &str, font: &FontId, job: LayoutJob, keep: Range<usize>) -> Galley {
-        let Cache { lines, starts, tops, shared, metrics, accessible, wrap, .. } = self;
-        let Some(m) = metrics.as_ref() else { unreachable!("the metrics are made before the lines are laid out") };
-        let mut rows = Vec::with_capacity(lines.len());
-        let (mut y, mut width, mut bounds, mut vertices, mut indices) = (0.0, 0.0_f32, Rect::NOTHING, 0, 0);
-        tops.clear();
-        let last = lines.len().saturating_sub(1);
-        let mut one_row = true;
-        for (k, l) in lines.iter_mut().enumerate() {
-            if l.real && !keep.contains(&k) {
-                (l.galley, l.real) = (None, false);
+    /// A stand-in for line `k`.
+    fn stand_in(&mut self, k: usize) -> Arc<Galley> {
+        let Some(m) = self.metrics.as_ref() else { unreachable!("the metrics are made before the lines are laid out") };
+        let l = &self.lines[k];
+        stand_in_for(m, &mut self.shared, self.wrap, l.chars, l.hidden)
+    }
+
+    /// Give line `k` its galley, moving the lines under it when its height changed.
+    fn put(&mut self, k: usize, g: Arc<Galley>, real: bool) {
+        self.width = self.width.max(g.rect.right());
+        if self.tops.len() == self.lines.len() + 1 {
+            let shift = g.rect.height() - (self.tops[k + 1] - self.tops[k]);
+            if shift != 0.0 {
+                self.tops[k + 1..].iter_mut().for_each(|t| *t += shift);
             }
-            let g = l.galley.get_or_insert_with(|| stand_in_for(ui, m, shared, *accessible, *wrap, line_text(text, starts[k], l.bytes), l.chars, l.hidden, font));
-            tops.push(y);
-            one_row &= g.rows.len() == 1;
-            for (i, r) in g.rows.iter().enumerate() {
-                let ends_with_newline = r.ends_with_newline || (i + 1 == g.rows.len() && k < last);
-                rows.push(PlacedRow { pos: r.pos + Vec2::new(0.0, y), row: r.row.clone(), ends_with_newline });
-            }
-            if g.num_vertices > 0 {
-                bounds |= g.mesh_bounds.translate(Vec2::new(0.0, y));
-                (vertices, indices) = (vertices + g.num_vertices, indices + g.num_indices);
-            }
-            width = width.max(g.rect.right());
-            y += g.rect.height();
         }
-        tops.push(y);
-        (self.one_row, self.whole, self.kept) = (one_row, false, keep);
-        let mut galley = m.galley.clone();
-        (galley.job, galley.rows, galley.rect, galley.mesh_bounds) = (Arc::new(job), rows, Rect::from_min_size(Pos2::ZERO, Vec2::new(width, y)), bounds);
-        (galley.num_vertices, galley.num_indices, galley.pixels_per_point) = (vertices, indices, self.pixels_per_point);
-        galley
+        let l = &mut self.lines[k];
+        (l.galley, l.real) = (Some(g), real);
+    }
+
+    /// Every line without a galley gets a stand-in, and the lines are put one under the other.
+    fn place_all(&mut self) {
+        self.tops.clear();
+        self.tops.reserve(self.lines.len() + 1);
+        let (mut y, mut width) = (0.0, 0.0_f32);
+        for k in 0..self.lines.len() {
+            if self.lines[k].galley.is_none() {
+                let g = self.stand_in(k);
+                self.lines[k].galley = Some(g);
+            }
+            let g = self.lines[k].galley.as_ref().map_or(Rect::ZERO, |g| g.rect);
+            self.tops.push(y);
+            width = width.max(g.right());
+            y += g.height();
+        }
+        self.tops.push(y);
+        self.width = width;
     }
 
     /// Start over on `text`: every line uncolored and not laid out.
     fn split(&mut self, text: &str) {
         self.starts = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
+        let mut chars = 0;
+        self.cstarts.clear();
         self.lines = self
             .starts
             .iter()
             .enumerate()
             .map(|(k, &s)| {
                 let end = self.starts.get(k + 1).map_or(text.len(), |e| e - 1);
-                Line { bytes: end - s, chars: text[s..end].chars().count(), ..Default::default() }
+                let n = text[s..end].chars().count();
+                self.cstarts.push(chars);
+                chars += n + 1;
+                Line { bytes: end - s, chars: n, ..Default::default() }
             })
             .collect();
     }
 
-    /// Take in an edit from `old` to `new`: the lines it touched are replaced, colored with the
-    /// colors they had, moved along; the lines before and after it stay as they were.
-    fn edit(&mut self, old: &str, new: &str, font: &FontId, plain: Color32) {
-        let (ob, nb) = (old.as_bytes(), new.as_bytes());
-        let mut pre = crate::text::same_start(ob, nb);
-        while !old.is_char_boundary(pre) {
-            pre -= 1;
-        }
-        let suf = crate::text::same_end(ob, nb, ob.len().min(nb.len()) - pre);
-        let old_end = ob.len() - suf;
+    /// Take in an edit (`c`, in characters) that made the text `text`: the lines it touched are
+    /// replaced, colored with the colors they had, moved along; the lines before and after it
+    /// stay as they were.
+    fn edit(&mut self, text: &Text, c: Change, plain: Color32) {
+        let old_bytes = self.starts.last().copied().unwrap_or(0) + self.lines.last().map_or(0, |l| l.bytes);
+        let new: &str = text;
+        // Before `prefix` and after the last `suffix` characters the text is as it was.
+        let pre = text.byte_of(c.prefix);
+        let new_end = text.byte_of(c.new_len - c.suffix);
+        let old_end = old_bytes - (new.len() - new_end);
+        let delta = new.len() as isize - old_bytes as isize;
+        let cdelta = c.new_len as isize - c.old_len as isize;
         // The first line the edit touches, and the first after it whose line break before it
         // is untouched too.
         let first = self.starts.partition_point(|&s| s <= pre) - 1;
         let after = self.starts.partition_point(|&s| s <= old_end);
-        let delta = nb.len() as isize - ob.len() as isize;
         let from = self.starts[first];
-        let (old_to, new_to) = match self.starts.get(after) {
-            Some(&s) => (s - 1, (s as isize + delta) as usize - 1),
-            None => (ob.len(), nb.len()),
+        let new_to = match self.starts.get(after) {
+            Some(&s) => (s as isize + delta) as usize - 1,
+            None => new.len(),
         };
-        // The colors the touched lines had, moved along with the edit.
-        let mut base = LayoutJob { text: old[from..old_to].to_string(), ..Default::default() };
-        let mut at = 0;
+        // The colors the touched lines had, moved along: what's before the edit stays, what's
+        // after it moves by the change in length, and what was put in takes the color of the
+        // character before it.
+        let mut spans: Vec<(Range<usize>, Color32, bool)> = Vec::new();
+        let mut typed = (plain, false);
         for (k, l) in self.lines[first..after].iter().enumerate() {
+            let at = self.starts[first + k];
             let mut end = 0;
             for r in l.runs.iter().flatten() {
                 let e = (r.end as usize).min(l.bytes);
                 if e > end {
-                    base.sections.push(section(at + end..at + e, r.color, r.italic, font));
+                    let (s, e2) = (at + end, at + e);
+                    if s < pre {
+                        spans.push((s..e2.min(pre), r.color, r.italic));
+                        typed = (r.color, r.italic);
+                    }
+                    if e2 > old_end {
+                        let s = s.max(old_end);
+                        spans.push(((s as isize + delta) as usize..(e2 as isize + delta) as usize, r.color, r.italic));
+                    }
                     end = e;
                 }
             }
-            let line_end = at + l.bytes + usize::from(k + first + 1 < after);
-            if at + end < line_end {
-                base.sections.push(section(at + end..line_end, plain, false, font));
-            }
-            at = line_end;
         }
-        let moved = syntax::shifted(&base, &new[from..new_to], font, plain);
-        let spans: Vec<(Range<usize>, Color32, bool)> = moved.sections.iter().map(|s| (s.byte_range.start.0..s.byte_range.end.0, s.format.color, s.format.italics)).collect();
+        spans.push((pre..new_end, typed.0, typed.1));
+        spans.sort_by_key(|s| s.0.start);
         let mut starts = Vec::new();
+        let mut cstarts = Vec::new();
         let mut lines = Vec::new();
-        let mut s = 0;
+        let (mut s, mut cs) = (from, self.cstarts[first]);
         for piece in new[from..new_to].split('\n') {
-            starts.push(from + s);
-            lines.push(Line { bytes: piece.len(), chars: piece.chars().count(), ..Default::default() });
+            let n = piece.chars().count();
+            starts.push(s);
+            cstarts.push(cs);
+            lines.push(Line { bytes: piece.len(), chars: n, ..Default::default() });
             s += piece.len() + 1;
+            cs += n + 1;
         }
-        let ranges: Vec<Range<usize>> = starts.iter().zip(&lines).map(|(&s, l)| s - from..s - from + l.bytes).collect();
+        let ranges: Vec<Range<usize>> = starts.iter().zip(&lines).map(|(&s, l)| s..s + l.bytes).collect();
         for (l, runs) in lines.iter_mut().zip(runs_of(&spans, &ranges, plain)) {
             l.runs = Some(runs);
         }
-        // The new lines are taken to be a row each until they're put together.
-        if self.tops.len() == self.lines.len() + 1 {
-            let height = self.metrics.as_ref().map_or(0.0, |m| m.height);
-            let top = self.tops[first];
-            let shift = lines.len() as f32 * height - (self.tops[after] - top);
-            let tail: Vec<f32> = self.tops[after..].iter().map(|t| t + shift).collect();
-            self.tops.truncate(first);
-            self.tops.extend((0..lines.len()).map(|i| top + i as f32 * height));
-            self.tops.extend(tail);
-        }
-        if lines.len() == after - first {
-            self.touched.extend(first..after);
-        } else {
-            self.whole = true;
-        }
+        let added = lines.len();
         self.lines.splice(first..after, lines);
         let tail: Vec<usize> = self.starts[after..].iter().map(|&s| (s as isize + delta) as usize).collect();
         self.starts.truncate(first);
         self.starts.extend(starts);
         self.starts.extend(tail);
+        let tail: Vec<usize> = self.cstarts[after..].iter().map(|&s| (s as isize + cdelta) as usize).collect();
+        self.cstarts.truncate(first);
+        self.cstarts.extend(cstarts);
+        self.cstarts.extend(tail);
+        // The new lines get stand-ins, and the lines under them move by the change in height.
+        if self.tops.len() == self.lines.len() - added + (after - first) + 1 && self.metrics.is_some() {
+            let top = self.tops[first];
+            let mut tops = Vec::with_capacity(added);
+            let mut y = top;
+            for k in first..first + added {
+                let g = self.stand_in(k);
+                tops.push(y);
+                y += g.rect.height();
+                self.width = self.width.max(g.rect.right());
+                self.lines[k].galley = Some(g);
+            }
+            let shift = (y - top) - (self.tops[after] - top);
+            let tail: Vec<f32> = self.tops[after..].iter().map(|t| t + shift).collect();
+            self.tops.truncate(first);
+            self.tops.extend(tops);
+            self.tops.extend(tail);
+        } else {
+            self.tops.clear();
+        }
+        // Lines laid out properly after the edit moved with it.
+        let end = if self.span.end > after { self.span.end + added - (after - first) } else { self.span.end.max(first + added) };
+        self.span = self.span.start.min(first)..end.min(self.lines.len());
         self.ready = 0..0;
+    }
+
+    /// The lines (from 0) with some part between `y.start` and `y.end` from the text's top.
+    pub fn lines_in(&self, y: Range<f32>) -> Range<usize> {
+        let n = self.lines.len();
+        if self.tops.len() != n + 1 {
+            return 0..0;
+        }
+        let a = self.tops.partition_point(|&t| t <= y.start).saturating_sub(1).min(n);
+        let b = self.tops.partition_point(|&t| t < y.end).min(n);
+        a..b.max(a)
+    }
+
+    pub fn line_count(&self) -> usize {
+        self.lines.len()
+    }
+
+    /// The top of line `k` (from 0) from the text's top, and its galley.
+    pub fn line(&self, k: usize) -> Option<(f32, &Arc<Galley>)> {
+        Some((*self.tops.get(k)?, self.lines.get(k)?.galley.as_ref()?))
+    }
+
+    /// The character line `k` starts at.
+    pub fn line_start(&self, k: usize) -> usize {
+        self.cstarts.get(k).copied().unwrap_or(0)
+    }
+
+    /// The line character `c` is in.
+    pub fn line_of(&self, c: usize) -> usize {
+        self.cstarts.partition_point(|&s| s <= c).max(1) - 1
+    }
+
+    /// How much room the text takes.
+    pub fn size(&self) -> Vec2 {
+        Vec2::new(self.width, self.tops.last().copied().unwrap_or(0.0))
+    }
+
+    /// The height of a row.
+    pub fn row_height(&self) -> f32 {
+        self.metrics.as_ref().map_or(16.0, |m| m.height)
+    }
+
+    /// Where the cursor before character `c` goes, from the text's top left (no height in
+    /// folded lines).
+    pub fn rect_of(&self, c: usize) -> Rect {
+        let k = self.line_of(c);
+        let Some((top, g)) = self.line(k) else { return Rect::from_min_size(Pos2::ZERO, Vec2::new(0.0, self.row_height())) };
+        let col = c - self.cstarts[k];
+        g.pos_from_cursor(CCursor::new(col.min(self.lines[k].chars))).translate(Vec2::new(0.0, top))
+    }
+
+    /// The character nearest to `p` (from the text's top left).
+    pub fn char_at(&self, p: Vec2) -> usize {
+        let n = self.lines.len();
+        if self.tops.len() != n + 1 || n == 0 {
+            return 0;
+        }
+        // The last line that starts at or above it: under a folded line's first line, that's
+        // the line after the folded ones, which start where it does.
+        let k = self.tops[..n].partition_point(|&t| t <= p.y).max(1) - 1;
+        let Some((top, g)) = self.line(k) else { return self.cstarts[k] };
+        let col = g.cursor_from_pos(Vec2::new(p.x, (p.y - top).max(0.0))).index.0;
+        self.cstarts[k] + col.min(self.lines[k].chars)
+    }
+
+    /// The first and last character of the row character `c` is on (a line, or the part of a
+    /// wrapped line on one row).
+    pub fn row_of(&self, c: usize) -> Range<usize> {
+        let k = self.line_of(c);
+        let start = self.line_start(k);
+        let Some(l) = self.lines.get(k) else { return c..c };
+        let Some(g) = l.galley.as_ref() else { return start..start + l.chars };
+        let col = c - start;
+        let mut at = 0;
+        for (i, r) in g.rows.iter().enumerate() {
+            let len = r.char_count_excluding_newline().0;
+            if col < at + len || i + 1 == g.rows.len() {
+                return start + at..start + (at + len).min(l.chars);
+            }
+            at += len;
+        }
+        start..start + l.chars
+    }
+
+    /// The character a row up or down from `c`, as near as it can be to `x`: the start of the
+    /// text above the first row and its end below the last.
+    pub fn up_down(&self, c: usize, x: f32, down: bool) -> usize {
+        let r = self.rect_of(c);
+        let h = self.row_height();
+        let y = if down { r.bottom() + h / 2.0 } else { r.top() - h / 2.0 };
+        if y < 0.0 {
+            return 0;
+        }
+        if y >= self.size().y {
+            return self.cstarts.last().copied().unwrap_or(0) + self.lines.last().map_or(0, |l| l.chars);
+        }
+        self.char_at(Vec2::new(x, y))
+    }
+
+    /// Draw the lines between `clip`'s top and bottom, with the text's top left at `origin`; the
+    /// `selected` characters in `selected_color`.
+    pub fn paint(&self, painter: &eframe::egui::Painter, origin: Pos2, clip: Rect, color: Color32, selected: Range<usize>, selected_color: Color32) {
+        for k in self.lines_in(clip.top() - origin.y..clip.bottom() - origin.y) {
+            let l = &self.lines[k];
+            let Some(g) = l.galley.as_ref().filter(|g| !l.hidden && g.num_vertices > 0) else { continue };
+            let start = self.cstarts[k];
+            let (a, b) = (selected.start.max(start), selected.end.min(start + l.chars));
+            let g = if a < b { recolored(g, a - start..b - start, selected_color) } else { g.clone() };
+            painter.galley(origin + Vec2::new(0.0, self.tops[k]), g, color);
+        }
+    }
+
+    /// The lines between `y.start` and `y.end` (from the text's top) put together, with the
+    /// character the first starts at; for a screen reader.
+    pub fn joined(&self, y: Range<f32>) -> Option<(usize, Arc<Galley>)> {
+        let lines = self.lines_in(y);
+        let parts: Vec<Arc<Galley>> = lines.clone().filter_map(|k| self.lines[k].galley.clone()).collect();
+        if parts.is_empty() {
+            return None;
+        }
+        let job = LayoutJob::default();
+        Some((self.cstarts[lines.start], Arc::new(Galley::concat(Arc::new(job), &parts, self.pixels_per_point))))
     }
 
     /// Take in the newest colors there are for the text as it is: a tree parsed from it, or the
@@ -490,9 +577,8 @@ impl Cache {
                 let spans: Vec<(Range<usize>, Color32, bool)> = job.sections.iter().map(|s| (s.byte_range.start.0..s.byte_range.end.0, s.format.color, s.format.italics)).collect();
                 let ranges: Vec<Range<usize>> = self.starts.iter().zip(&self.lines).map(|(&s, l)| s..s + l.bytes).collect();
                 for (l, runs) in self.lines.iter_mut().zip(runs_of(&spans, &ranges, colors.text)) {
-                    if l.runs.as_ref() != Some(&runs) && l.real {
-                        (l.galley, l.real) = (None, false);
-                        self.whole = true;
+                    if l.runs.as_ref() != Some(&runs) {
+                        l.real = false;
                     }
                     (l.runs, l.from) = (Some(runs), generation);
                 }
@@ -520,8 +606,8 @@ impl Cache {
         let ranges: Vec<Range<usize>> = (a..=b).map(|k| self.starts[k]..self.starts[k] + self.lines[k].bytes).collect();
         for (k, runs) in (a..=b).zip(runs_of(&spans, &ranges, colors.text)) {
             let l = &mut self.lines[k];
-            if l.runs.as_ref() != Some(&runs) && l.real {
-                (l.galley, l.real) = (None, false);
+            if l.runs.as_ref() != Some(&runs) {
+                l.real = false;
             }
             (l.runs, l.from) = (Some(runs), generation);
         }
@@ -539,7 +625,7 @@ impl Cache {
             let hidden = self.hidden.get(h).is_some_and(|r| r.start <= chars);
             if hidden != l.hidden {
                 (l.hidden, l.galley, l.real) = (hidden, None, false);
-                self.whole = true;
+                self.tops.clear();
             }
             self.any_hidden |= hidden;
             chars += l.chars + 1;
@@ -547,18 +633,35 @@ impl Cache {
     }
 
     /// The lines on screen: the first and one past the last.
-    /// Before the lines are first put together, each is taken to be one row of `height`.
-    fn visible(&self, view: &Range<f32>, height: f32) -> (usize, usize) {
+    fn visible(&self, view: &Range<f32>, _height: f32) -> (usize, usize) {
         let n = self.lines.len();
-        if self.tops.len() != n + 1 {
-            let row = |y: f32| ((y.max(0.0) / height.max(1.0)) as usize).min(n);
-            let a = row(view.start).min(n.saturating_sub(1));
-            return (a, (row(view.end) + 1).clamp(a + 1, n.max(a + 1)).min(n));
-        }
-        let a = self.tops.partition_point(|&t| t <= view.start).saturating_sub(1).min(n.saturating_sub(1));
-        let b = self.tops.partition_point(|&t| t < view.end).clamp(a + 1, n.max(a + 1));
-        (a, b.min(n))
+        let r = self.lines_in(view.clone());
+        let a = r.start.min(n.saturating_sub(1));
+        (a, r.end.clamp(a + 1, n.max(a + 1)).min(n))
     }
+}
+
+/// A line's galley with the characters `cols` in `color`.
+fn recolored(g: &Arc<Galley>, cols: Range<usize>, color: Color32) -> Arc<Galley> {
+    let mut g = g.clone();
+    let galley = Arc::make_mut(&mut g);
+    let mut at = 0;
+    for placed in &mut galley.rows {
+        let n = placed.row.glyphs.len();
+        let (a, b) = (cols.start.max(at).min(at + n) - at, cols.end.max(at).min(at + n) - at);
+        at += n;
+        if a >= b {
+            continue;
+        }
+        let row = Arc::make_mut(&mut placed.row);
+        let end = row.visuals.glyph_vertex_range.end;
+        let vertex = |i: usize| row.glyphs.get(i).map_or(end, |gl| gl.first_vertex as usize);
+        let (first, last) = (vertex(a), vertex(b));
+        for v in &mut row.visuals.mesh.vertices[first..last] {
+            v.color = color;
+        }
+    }
+    g
 }
 
 /// Colored byte ranges (in order, apart) as each line's runs: `ranges` are the lines, in order,
@@ -643,19 +746,8 @@ fn metrics(ui: &Ui, font: &FontId, line_height: f32) -> Metrics {
     Metrics { galley, row, glyph: glyph.unwrap_or_else(|| unreachable!("a laid-out character has a glyph")), height, ascii }
 }
 
-/// The text of the line starting at byte `start`.
-fn line_text(text: &str, start: usize, bytes: usize) -> &str {
-    &text[start..start + bytes]
-}
-
-/// A stand-in for a line: one of its own with its characters when a screen reader reads them,
-/// else the one every line of its length shares.
-#[allow(clippy::too_many_arguments)]
-fn stand_in_for(ui: &Ui, m: &Metrics, shared: &mut HashMap<(usize, bool), Arc<Galley>>, accessible: bool, wrap: f32, line: &str, chars: usize, hidden: bool, font: &FontId) -> Arc<Galley> {
-    if accessible {
-        let width = |c: char| if c.is_ascii() { m.ascii[c as usize] } else { ui.fonts_mut(|f| f.glyph_width(font, c)) };
-        return stand_in(m, line.chars().map(|c| (c, width(c))), wrap, hidden);
-    }
+/// The stand-in every line of its length shares.
+fn stand_in_for(m: &Metrics, shared: &mut HashMap<(usize, bool), Arc<Galley>>, wrap: f32, chars: usize, hidden: bool) -> Arc<Galley> {
     let digit = m.ascii[b'0' as usize];
     shared.entry((chars, hidden)).or_insert_with(|| stand_in(m, std::iter::repeat_n((' ', digit), chars), wrap, hidden)).clone()
 }
@@ -718,31 +810,34 @@ fn spawn(ctx: &eframe::egui::Context, generation: u64, text: &str, name: &str, p
 mod tests {
     use super::*;
     use eframe::egui;
+    use eframe::egui::{TextBuffer, text::CharIndex};
 
     fn colors() -> Colors {
         rivet_look::highlight::colors(Color32::WHITE, Color32::BLACK, Color32::from_rgb(200, 100, 255), Color32::from_rgb(100, 200, 255), Color32::from_rgb(255, 200, 100))
     }
 
-    /// `text` laid out in a frame of its own, as the text box asks for it.
-    fn lay(cache: &mut Cache, ctx: &egui::Context, text: &str, generation: u64, view: Range<f32>, hidden: &[Range<usize>], wrap: f32) -> Arc<Galley> {
-        let mut out = None;
+    /// `text` laid out in a frame of its own, as the view asks for it.
+    fn lay(cache: &mut Cache, ctx: &egui::Context, text: &Text, view: Range<f32>, hidden: &[Range<usize>], wrap: f32) {
         let mut full = ctx.run_ui(Default::default(), |ui| {
-            out = Some(cache.galley(ui, text, generation, "a.rs", Pick::Auto, &colors(), &FontId::monospace(14.0), 1.0, wrap, hidden, view.clone(), None));
+            cache.update(ui, text, "a.rs", Pick::Auto, &colors(), &FontId::monospace(14.0), 1.0, wrap, hidden, view.clone(), None);
         });
         // epaint wants every texture update read.
         full.textures_delta.clear();
-        out.unwrap()
     }
 
-    /// Every character in its row, the rows in order down the page, and the text the galley has
-    /// is the text.
-    fn check(g: &Galley, text: &str) {
-        assert_eq!(g.job.text, text);
-        let total: usize = g.rows.iter().map(|r| r.char_count_including_newline().0).sum();
-        assert_eq!(total, text.chars().count(), "{text:?}");
-        assert_eq!(g.rows.iter().filter(|r| r.ends_with_newline).count(), text.matches('\n').count());
-        for w in g.rows.windows(2) {
-            assert!(w[1].pos.y >= w[0].pos.y);
+    /// The lines are the text's lines, one under the other, each found where it is.
+    fn check(c: &Cache, text: &str) {
+        assert_eq!(c.lines.len(), text.split('\n').count());
+        assert_eq!(c.starts, std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect::<Vec<_>>());
+        let mut chars = 0;
+        for (k, l) in text.split('\n').enumerate() {
+            assert_eq!((c.cstarts[k], c.lines[k].chars), (chars, l.chars().count()), "line {k} of {text:?}");
+            chars += l.chars().count() + 1;
+        }
+        assert_eq!(c.tops.len(), c.lines.len() + 1);
+        for (k, w) in c.tops.windows(2).enumerate() {
+            let g = c.lines[k].galley.as_ref().unwrap();
+            assert_eq!(w[1] - w[0], g.rect.height(), "line {k}");
         }
     }
 
@@ -750,80 +845,94 @@ mod tests {
         (0..lines).map(|i| format!("fn f{i}() {{ let x = {i}; }} // note\n")).collect()
     }
 
+    fn drawn(c: &Cache, k: usize) -> bool {
+        c.lines[k].real && c.lines[k].galley.as_ref().is_some_and(|g| g.num_vertices > 0)
+    }
+
     #[test]
     fn only_lines_near_the_screen_are_laid_out() {
         let ctx = egui::Context::default();
         let mut c = Cache::default();
-        let text = sample(3000);
-        let g = lay(&mut c, &ctx, &text, 1, 0.0..300.0, &[], f32::INFINITY);
-        check(&g, &text);
-        let drawn = |g: &Galley, k: usize| !g.rows[k].visuals.mesh.is_empty();
-        assert!(drawn(&g, 0) && drawn(&g, 10));
-        assert!(!drawn(&g, 2000));
+        let text = Text::new(sample(3000));
+        lay(&mut c, &ctx, &text, 0.0..300.0, &[], f32::INFINITY);
+        check(&c, &text);
+        assert!(drawn(&c, 0) && drawn(&c, 10));
+        assert!(!drawn(&c, 2000));
         // Scrolled down to line 2000: it's laid out, and the top of the file goes back to
-        // stand-ins.
-        let y = g.rows[2000].pos.y;
-        let g = lay(&mut c, &ctx, &text, 1, y..y + 300.0, &[], f32::INFINITY);
-        check(&g, &text);
-        assert!(drawn(&g, 2000) && drawn(&g, 2010));
-        assert!(!drawn(&g, 0));
-        // The rows sit where the stand-ins were.
-        assert_eq!(g.rows[2000].pos.y, y);
+        // stand-ins, which take the same room.
+        let (y, _) = c.line(2000).unwrap();
+        lay(&mut c, &ctx, &text, y..y + 300.0, &[], f32::INFINITY);
+        check(&c, &text);
+        assert!(drawn(&c, 2000) && drawn(&c, 2010));
+        assert!(!drawn(&c, 0));
+        assert_eq!(c.line(2000).unwrap().0, y);
     }
 
     #[test]
     fn edits_keep_the_lines_in_step_with_the_text() {
         let ctx = egui::Context::default();
         let mut c = Cache::default();
-        let mut text = sample(200);
-        let mut generation = 1;
-        lay(&mut c, &ctx, &text, generation, 0.0..400.0, &[], f32::INFINITY);
+        let mut text = Text::new(sample(200));
+        lay(&mut c, &ctx, &text, 0.0..400.0, &[], f32::INFINITY);
         let edits: [(&str, &str); 8] =
             [("let x = 5", "let xyz = 5"), ("fn f7()", "fn f7()\n// new line\n"), ("}} // note\nfn f9", "}} // é\u{20ac}\nfn f9"), ("fn f10() { let x = 10; } // note\n", ""), ("fn f0", "\n\nfn f0"), ("// note\nfn f199() { let x = 199; } // note\n", "// end"), ("fn f3", "fn f3"), ("", "")];
         for (from, to) in edits {
-            if !from.is_empty() {
-                text = text.replacen(from, to, 1);
-            } else {
-                text.clear();
+            match text.find(from).filter(|_| !from.is_empty()) {
+                Some(at) => text.replace_range(at..at + from.len(), to),
+                None => text.replace_range(0..text.len(), ""),
             }
-            generation += 1;
-            let g = lay(&mut c, &ctx, &text, generation, 0.0..400.0, &[], f32::INFINITY);
-            check(&g, &text);
-            assert_eq!(c.lines.len(), text.split('\n').count());
-            assert_eq!(c.starts, std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect::<Vec<_>>());
+            lay(&mut c, &ctx, &text, 0.0..400.0, &[], f32::INFINITY);
+            check(&c, &text);
         }
+        // Two edits before the layout looks again are taken as one.
+        text.set(sample(50));
+        text.insert_text("// a\n", CharIndex(0));
+        let end = text.char_count();
+        text.insert_text("x", CharIndex(end));
+        lay(&mut c, &ctx, &text, 0.0..400.0, &[], f32::INFINITY);
+        check(&c, &text);
     }
 
     #[test]
     fn code_on_screen_is_colored() {
         let ctx = egui::Context::default();
         let mut c = Cache::default();
-        let text = sample(50);
-        let g = lay(&mut c, &ctx, &text, 1, 0.0..400.0, &[], f32::INFINITY);
-        let used: Vec<Color32> = g.rows[3].visuals.mesh.vertices.iter().map(|v| v.color).collect();
         let k = colors();
-        assert!(used.contains(&k.keyword) && used.contains(&k.comment) && used.contains(&k.number));
-        // Typing keeps the line's colors (moved along) while it's colored again.
-        let typed = text.replacen("let x = 3;", "let x = 33;", 1);
-        let g = lay(&mut c, &ctx, &typed, 2, 0.0..400.0, &[], f32::INFINITY);
-        let used: Vec<Color32> = g.rows[3].visuals.mesh.vertices.iter().map(|v| v.color).collect();
-        assert!(used.contains(&k.keyword) && used.contains(&k.comment) && used.contains(&k.number));
+        let mut text = Text::new(sample(50));
+        lay(&mut c, &ctx, &text, 0.0..400.0, &[], f32::INFINITY);
+        let used = |c: &Cache, n: usize| -> Vec<Color32> { c.lines[n].galley.as_ref().unwrap().rows.iter().flat_map(|r| r.visuals.mesh.vertices.iter().map(|v| v.color)).collect() };
+        let u = used(&c, 3);
+        assert!(u.contains(&k.keyword) && u.contains(&k.comment) && u.contains(&k.number));
+        // Typing keeps the line's colors (moved along) while it's colored again, and what's
+        // typed takes the color of what it carries on from.
+        let at = text.find("let x = 3;").unwrap() + "let x = 3".len();
+        text.replace_range(at..at, "3");
+        let at = text.find("// note").unwrap() + "// note".len();
+        text.replace_range(at..at, " more");
+        lay(&mut c, &ctx, &text, 0.0..400.0, &[], f32::INFINITY);
+        let u = used(&c, 3);
+        assert!(u.contains(&k.keyword) && u.contains(&k.comment) && u.contains(&k.number));
+        let runs = c.lines[0].runs.as_ref().unwrap();
+        assert_eq!(runs.last().map(|r| (r.color, r.end as usize)), Some((k.comment, c.lines[0].bytes)));
     }
 
     #[test]
     fn folded_lines_take_no_space() {
         let ctx = egui::Context::default();
         let mut c = Cache::default();
-        let text = sample(40);
+        let text = Text::new(sample(40));
         let line = |n: usize| text.split_inclusive('\n').take(n).map(|l| l.chars().count()).sum::<usize>();
-        let g = lay(&mut c, &ctx, &text, 1, 0.0..400.0, std::slice::from_ref(&(line(2)..line(6))), f32::INFINITY);
-        check(&g, &text);
-        assert!((2..6).all(|k| g.rows[k].size.y == 0.0));
-        assert_eq!(g.rows[6].pos.y, g.rows[2].pos.y);
-        assert!(g.rows[1].size.y > 0.0 && g.rows[6].size.y > 0.0);
+        lay(&mut c, &ctx, &text, 0.0..400.0, std::slice::from_ref(&(line(2)..line(6))), f32::INFINITY);
+        check(&c, &text);
+        assert!((2..6).all(|k| c.lines[k].hidden));
+        assert_eq!(c.line(6).unwrap().0, c.line(2).unwrap().0);
+        // A click under the folded line's first line is on the line after the folded ones.
+        let h = c.row_height();
+        assert_eq!(c.char_at(Vec2::new(0.0, 2.0 * h + 1.0)), line(6));
         // Unfolded, they're back.
-        let g = lay(&mut c, &ctx, &text, 1, 0.0..400.0, &[], f32::INFINITY);
-        assert!(g.rows[6].pos.y > g.rows[2].pos.y);
+        lay(&mut c, &ctx, &text, 0.0..400.0, &[], f32::INFINITY);
+        check(&c, &text);
+        assert!(c.line(6).unwrap().0 > c.line(2).unwrap().0);
     }
 
     #[test]
@@ -831,22 +940,35 @@ mod tests {
         let ctx = egui::Context::default();
         let mut c = Cache::default();
         let long = "word ".repeat(80);
-        let text = format!("{long}\n{}{long}\n", sample(500));
-        let g = lay(&mut c, &ctx, &text, 1, 0.0..300.0, &[], 300.0);
-        check(&g, &text);
-        assert!(g.rows.len() > text.lines().count());
-        assert!(g.rows.iter().all(|r| r.size.x <= 300.0 + 1.0));
+        let text = Text::new(format!("{long}\n{}{long}\n", sample(500)));
+        lay(&mut c, &ctx, &text, 0.0..300.0, &[], 300.0);
+        check(&c, &text);
+        for k in [0, 501] {
+            let g = c.lines[k].galley.as_ref().unwrap();
+            assert!(g.rows.len() > 1 && g.rows.iter().all(|r| r.size.x <= 300.0 + 1.0));
+        }
+        // Home and End go to the start and end of a row, not the line.
+        let row = c.row_of(3);
+        assert_eq!(row.start, 0);
+        assert!(row.end < long.len());
     }
 
     #[test]
-    fn stand_ins_have_the_lines_characters_for_a_screen_reader() {
+    fn characters_are_found_where_they_are_drawn() {
         let ctx = egui::Context::default();
         let mut c = Cache::default();
-        c.set_accessible(true);
-        let text = sample(500);
-        let g = lay(&mut c, &ctx, &text, 1, 0.0..300.0, &[], f32::INFINITY);
-        let row: String = g.rows[400].glyphs.iter().map(|gl| gl.chr).collect();
-        assert_eq!(row, text.lines().nth(400).unwrap());
-        assert!(g.rows[400].visuals.mesh.is_empty());
+        let text = Text::new(sample(3000));
+        let (y, _) = (c.row_height() * 1500.0, ());
+        lay(&mut c, &ctx, &text, y..y + 300.0, &[], f32::INFINITY);
+        for ch in [0, 5, text.line_start(1501) + 7, text.line_start(2999) + 3, text.char_count()] {
+            let r = c.rect_of(ch);
+            assert_eq!(c.char_at(r.center().to_vec2() + Vec2::new(0.5, 0.0)), ch, "character {ch}");
+        }
+        // Down from a line keeps to the column, and goes to the end from the last line.
+        let at = text.line_start(1501) + 7;
+        assert_eq!(c.up_down(at, c.rect_of(at).left(), true), text.line_start(1502) + 7);
+        assert_eq!(c.up_down(at, c.rect_of(at).left(), false), text.line_start(1500) + 7);
+        assert_eq!(c.up_down(text.line_start(3001), 0.0, true), text.char_count());
+        assert_eq!(c.up_down(3, 0.0, false), 0);
     }
 }
