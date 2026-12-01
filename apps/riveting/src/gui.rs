@@ -136,6 +136,9 @@ pub struct App {
     pub(crate) keys: Box<dyn Keys>,
     /// Where each provider stands, and when that was last looked at.
     status: Vec<(Protocol, SignIn)>,
+    /// Plan usage, read on its own thread. None in screenshot runs, which show sample numbers.
+    usage: Option<rivet_usage::AiLive>,
+    pub(crate) usage_open: bool,
     status_at: Option<std::time::Instant>,
     /// Rivets given a saved key this session: when one asks again, the key didn't work.
     tried_keys: HashSet<String>,
@@ -222,6 +225,11 @@ impl App {
             // Test hook: RIVET_RIVETING_CRASH shows the newest crash report.
             keys: if checking { Box::new(provider_view::Held::default()) } else { Box::new(provider_view::Keyring) },
             status: Vec::new(),
+            usage: (!checking).then(|| {
+                let ctx = cc.egui_ctx.clone();
+                rivet_usage::start(move || ctx.request_repaint())
+            }),
+            usage_open: hook("RIVET_RIVETING_USAGE").is_some(),
             status_at: None,
             tried_keys: HashSet::new(),
             // Test hook: RIVET_RIVETING_SEARCH=WORDS types them into the search.
@@ -468,6 +476,17 @@ impl App {
             self.status_at = Some(std::time::Instant::now());
         }
         self.status.clone()
+    }
+
+    /// Plan usage for the providers that are on: sample numbers in screenshot runs.
+    pub(crate) fn quotas(&self) -> rivet_usage::Quotas {
+        match &self.usage {
+            Some(live) => {
+                live.set(true, &crate::usage::enabled(&self.settings.providers));
+                live.get()
+            }
+            None => crate::usage::sample(chrono::Local::now().timestamp()),
+        }
     }
 
     /// Reads where the providers stand again at the next frame.
@@ -721,6 +740,8 @@ impl App {
                 }
                 ui.add_space(toolbar::GROUP_GAP);
                 self.search_field(ui);
+                ui.add_space(toolbar::GROUP_GAP);
+                self.usage_button(ui);
                 ui.add_space(toolbar::GROUP_GAP);
                 match &open {
                     Some(Conv::Chat(id)) => {

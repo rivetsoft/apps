@@ -94,6 +94,7 @@ impl App {
         let about_icon = if pr.page == Page::About { self.app_icon(ctx) } else { None };
         let page_now = pr.page;
         let status = self.provider_status();
+        let quotas = self.quotas();
         let mut flip: Option<Protocol> = None;
         let mut model_for: Option<(Protocol, String)> = None;
         let mut forget: Option<Protocol> = None;
@@ -283,6 +284,9 @@ impl App {
                                                 let text = if on { s.label(p) } else { format!("Off. {}", s.label(p)) };
                                                 ui.label(text);
                                             });
+                                            if on && let Some(line) = quotas.get(providers::id(p)).and_then(crate::usage::summary) {
+                                                hint(ui, &format!("Your plan: {line}"));
+                                            }
                                             if on && let Some(next) = s.next(p) {
                                                 hint(ui, &next);
                                             }
