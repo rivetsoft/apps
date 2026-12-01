@@ -1,7 +1,8 @@
 //! The composer. A new message is written in place of the conversation; a reply or a forward is
 //! written under its conversation, as one more card. Either can pop out to a window of its own.
 //! What's written is kept as a draft a moment after each change, so it comes back after Mail
-//! closes. Send waits a few seconds, with Undo in the status bar, before the message goes; a
+//! closes, and goes up to the account's Drafts folder on the server every few seconds while it
+//! changes, so other computers and programs see it. Send waits a few seconds, with Undo in the status bar, before the message goes; a
 //! message that couldn't go comes back with the reason.
 
 use chrono::{Local, TimeZone};
@@ -9,10 +10,10 @@ use eframe::egui::{self, Color32, Rect, Vec2};
 use rivet_look::chooser::Ask;
 use rivet_look::fonts::ui_font;
 use rivet_look::theme::{r_button, r_md, retro_ink, retro_line};
-use rivet_mailbox::cache::{Action, Cache};
+use rivet_mailbox::cache::{Action, Cache, DRAFT_ID, OnServer};
 use rivet_mailbox::compose::{self, Draft};
 use rivet_mailbox::imap::Role;
-use rivet_mailbox::mime::{Addr, parse_addrs};
+use rivet_mailbox::mime::{self, Addr, parse_addrs};
 
 use super::status::{Fix, Level, sign_in_problem};
 use super::{MailApp, Want, size_text, symbol_button};
@@ -21,6 +22,10 @@ use super::{MailApp, Want, size_text, symbol_button};
 pub(super) const UNDO_FOR: f64 = 5.0;
 /// How long after the last change a draft is kept, in seconds.
 const KEEP_AFTER: f64 = 2.0;
+/// The least time between a draft's copies going up to the server while it's written, in seconds.
+const PUT_EVERY: f64 = 10.0;
+/// How long to wait before trying again when the server couldn't be reached, in seconds.
+pub(super) const PUT_AGAIN: f64 = 60.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Writing {
@@ -207,8 +212,8 @@ impl MailApp {
         let Some(c) = self.composer.as_ref() else { return };
         let (acct, id, draft, before) = (c.acct, c.id.clone(), c.draft.clone(), c.kept_in);
         let Some(cache) = self.drafts_of(acct) else { return };
-        if let Some(old) = before.filter(|o| *o != acct).and_then(|o| self.drafts_of(o)) {
-            old.drop_draft(&id);
+        if let Some(old) = before.filter(|o| *o != acct) {
+            self.forget_draft(old, &id);
         }
         let file = compose::draft_file(&draft, Local::now().fixed_offset());
         if on_thread && !self.checking {
@@ -222,23 +227,78 @@ impl MailApp {
             c.kept_at = Some(Local::now().format("%H:%M").to_string());
             c.changed_at = None;
         }
+        self.drafts_soon(acct, !on_thread);
+    }
+
+    /// Have account `acct`'s drafts go up to its Drafts folder: at once, or once `PUT_EVERY` has
+    /// passed since they last did.
+    pub(super) fn drafts_soon(&mut self, acct: usize, at_once: bool) {
+        let Some(id) = self.accounts.get(acct).map(|a| a.id.clone()) else { return };
+        let last = self.drafts_put_at.get(&id).copied().unwrap_or(f64::NEG_INFINITY);
+        let at = if at_once { self.clock } else { (last + PUT_EVERY).max(self.clock) };
+        let due = self.drafts_due.entry(id).or_insert(at);
+        *due = due.min(at);
+    }
+
+    /// Forget a draft that was sent or discarded, here at once and in the server's Drafts folder
+    /// soon.
+    pub(super) fn forget_draft(&mut self, acct: usize, id: &str) {
+        let Some(cache) = self.caches.get_mut(acct) else { return };
+        if let Some(a) = cache.drop_draft(id) {
+            let _ = cache.apply_here(&a);
+            self.changed();
+            self.push(acct);
+        }
+    }
+
+    /// In the Drafts folder, choosing a draft opens it in the composer: under its conversation
+    /// when it's a reply or forward, else in place of one. A draft another program or computer
+    /// left there is taken as one written here, so changes replace it on the server.
+    pub(super) fn resume_draft(&mut self, key: u64) -> bool {
+        let acct = self.acct;
+        let Some(cache) = self.caches.get(acct) else { return false };
+        let Some(fi) = cache.find(&self.folder).filter(|&fi| cache.folders[fi].folder.role == Role::Drafts) else { return false };
+        let Some(&(_, j)) = self.conv(key).and_then(|c| c.items.iter().rev().find(|p| p.0 == fi)) else { return false };
+        let (k, m) = (&cache.folders[fi], &cache.folders[fi].messages[j]);
+        let Some(raw) = cache.raw(&k.folder.name, m.uid) else { return false };
+        let named = mime::parse(&raw).header(DRAFT_ID).map(|v| v.trim().to_string()).filter(|id| cache.draft_raw(id).is_some());
+        let taken = || cache.drafts().into_iter().map(|d| d.0).find(|id| cache.draft_on_server(id).is_some_and(|o| o.folder == k.folder.name && o.uid == m.uid));
+        let id = match named.or_else(taken) {
+            Some(id) => id,
+            None => {
+                let id = new_id();
+                let on = OnServer { folder: k.folder.name.clone(), uidvalidity: k.uidvalidity, uid: m.uid, message_id: m.message_id.clone() };
+                if let Err(e) = cache.adopt_draft(&id, &raw, &on) {
+                    self.say("", Level::Problem, "Mail couldn't open the draft. Check there's room on the disk.", e.to_string(), Fix::None);
+                    return true;
+                }
+                id
+            }
+        };
+        let Some(draft) = cache.draft_raw(&id).map(|r| compose::read_draft(&r)) else { return false };
+        self.selected = Some(key);
+        self.open = None;
+        self.open_draft(acct, id, draft, None);
+        true
     }
 
     /// Close the composer, keeping its draft when something was written in it. A new message
     /// kept this way is offered back in the status bar when `say` is set.
     pub(super) fn leave_composer(&mut self, say: bool) {
         let Some(c) = self.composer.as_ref() else { return };
-        let worth = !c.draft.is_empty() && c.draft != c.opened;
-        if worth {
+        // A draft brought back is kept as it is, even unchanged; one never kept only when written in.
+        let worth = !c.draft.is_empty() && (c.draft != c.opened || c.kept_in.is_some());
+        if worth && (c.draft != c.kept || c.kept_in != Some(c.acct)) {
             self.keep_now(false);
         }
         let Some(c) = self.composer.take() else { return };
         if !worth {
-            if let Some(cache) = c.kept_in.and_then(|i| self.drafts_of(i)) {
-                cache.drop_draft(&c.id);
+            if let Some(i) = c.kept_in {
+                self.forget_draft(i, &c.id);
             }
             return;
         }
+        self.drafts_soon(c.acct, true);
         if say && c.conv.is_none() {
             let who = self.accounts.get(c.acct).map(|a| a.email.clone()).unwrap_or_default();
             self.left_draft = Some((c.acct, c.id.clone()));
@@ -300,8 +360,9 @@ impl MailApp {
             self.leave_composer(true);
         }
         let sig = self.accounts.get(acct).map(|a| sig_block(&a.signature)).filter(|s| !s.is_empty() && draft.body.contains(s.as_str())).unwrap_or_default();
+        let popped = kind != Writing::New && self.s.reply_window;
         self.composer =
-            Some(Composer { acct, show_cc: !draft.cc.is_empty() || !draft.bcc.is_empty(), kind, conv, popped: false, id, opened: draft.clone(), kept: draft.clone(), kept_in: Some(acct), kept_at: None, changed_at: None, discard_ask: false, problem: None, focus: Focus::Body, sig, restored, draft });
+            Some(Composer { acct, show_cc: !draft.cc.is_empty() || !draft.bcc.is_empty(), kind, conv, popped, id, opened: draft.clone(), kept: draft.clone(), kept_in: Some(acct), kept_at: None, changed_at: None, discard_ask: false, problem: None, focus: Focus::Body, sig, restored, draft });
     }
 
     /// At the start, bring back the newest draft of an account just read, once.
@@ -372,6 +433,21 @@ impl MailApp {
                 }
             }
         }
+        let due: Vec<String> = self.drafts_due.iter().filter(|(_, at)| **at <= now).map(|(id, _)| id.clone()).collect();
+        for id in due {
+            self.drafts_due.remove(&id);
+            self.drafts_put_at.insert(id.clone(), now);
+            if let Some(i) = self.accounts.iter().position(|a| a.id == id).filter(|_| !self.checking) {
+                let drafts = self.caches[i].by_role(Role::Drafts).map(|f| self.caches[i].folders[f].clone()).map(|mut k| {
+                    k.messages.clear();
+                    k
+                });
+                self.worker.put_drafts(self.accounts[i].clone(), Cache { dir: self.caches[i].dir.clone(), folders: drafts.into_iter().collect() });
+            }
+        }
+        if let Some(next) = self.drafts_due.values().copied().reduce(f64::min) {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64((next - now).max(0.05)));
+        }
         for k in 0..self.outgoing.len() {
             let o = &self.outgoing[k];
             if o.handed {
@@ -421,7 +497,7 @@ impl MailApp {
                 }
             }
             other => {
-                self.caches[i].drop_draft(&o.id);
+                self.forget_draft(i, &o.id);
                 self.caches[i].put_sent(&o.bytes);
                 // The message replied to is marked as answered, here and on the server.
                 if !o.draft.in_reply_to.is_empty() {
@@ -694,9 +770,9 @@ impl MailApp {
         }
         if close {
             if let Some(c) = self.composer.take()
-                && let Some(cache) = c.kept_in.and_then(|i| self.drafts_of(i))
+                && let Some(i) = c.kept_in
             {
-                cache.drop_draft(&c.id);
+                self.forget_draft(i, &c.id);
             }
             return;
         }
@@ -720,13 +796,19 @@ fn discard_row(ui: &mut egui::Ui, c: &mut Composer, inline: bool, v: &egui::Visu
             ui.add(egui::Label::new(egui::RichText::new("Discard what you wrote?").size(12.5)).wrap());
         } else {
             if ui.button("Discard").clicked() {
-                if c.draft == c.opened || c.draft.is_empty() { *close = true } else { c.discard_ask = true }
+                if asks_first(c) { c.discard_ask = true } else { *close = true }
             }
             if let Some(at) = c.kept_at.as_ref().filter(|_| !inline) {
                 ui.label(egui::RichText::new(format!("Draft saved at {at}")).size(12.0).color(v.weak_text_color()));
             }
         }
     });
+}
+
+/// Whether Discard asks first: once something was written, and for a draft brought back, since
+/// discarding it deletes it from the Drafts folder too.
+pub(super) fn asks_first(c: &Composer) -> bool {
+    !c.draft.is_empty() && (c.draft != c.opened || c.kept_in.is_some())
 }
 
 /// The tallest the text of a reply under its conversation grows before it scrolls, in a view

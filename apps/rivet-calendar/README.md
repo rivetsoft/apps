@@ -7,7 +7,7 @@ calendar in Rivet Shell.
 ![Rivet Calendar's month view, with four calendars](../../docs/screenshots/rivet-calendar-wide.png)
 
 - **Plain files.** Each calendar is a folder in `~/.local/share/rivet-calendar` with one `.ics`
-  file per event, and its name and colour in the files `displayname` and `color`. It's the
+  file per event, and its name and color in the files `displayname` and `color`. It's the
   layout vdirsyncer and khal use, so they share the same calendars: vdirsyncer can keep them in
   step with a CalDAV server (Nextcloud, Fastmail, iCloud) until Rivet does it itself.
 - **Nothing lost.** An event made elsewhere keeps its alarms, attendees and anything else Rivet

@@ -170,6 +170,10 @@ pub struct MailApp {
     restored: bool,
     /// The new message last left with Draft saved: its account and draft.
     left_draft: Option<(usize, String)>,
+    /// When each account's drafts go up to its Drafts folder next, and when they last did, on
+    /// the window's clock, by account id.
+    drafts_due: HashMap<String, f64>,
+    drafts_put_at: HashMap<String, f64>,
     setup: Option<Setup>,
     remove_ask: Option<usize>,
     /// The Preferences window, while it's open.
@@ -373,6 +377,8 @@ impl MailApp {
             outgoing: Vec::new(),
             restored: false,
             left_draft: None,
+            drafts_due: HashMap::new(),
+            drafts_put_at: HashMap::new(),
             setup: None,
             remove_ask: None,
             prefs: None,
@@ -491,6 +497,16 @@ impl MailApp {
                 self.select(pick(self, "Lunch"));
                 self.restore_draft(0);
             }
+            // The Drafts folder, with a new message left there by another program open again, and
+            // a reply left there opened under its conversation.
+            "drafts" | "draft-resumed" => {
+                self.folder = "Drafts".into();
+                self.refresh_convs();
+                self.select(pick(self, if scene == "drafts" { "gift" } else { "Garden" }));
+                if let Some(c) = self.composer.as_mut() {
+                    c.kept_at = Some("17:24".into());
+                }
+            }
             "newsletter" => self.select(pick(self, "arrivals")),
             "search" => {
                 self.query = "report".into();
@@ -608,9 +624,10 @@ impl MailApp {
         let Some(fi) = cache.find(&self.folder) else { return };
         let role = cache.folders[fi].folder.role;
         let hits: Option<HashSet<(usize, u32)>> = self.searched.as_ref().map(|(_, h)| h.iter().copied().collect());
-        // Trash and Junk keep to themselves; other folders' conversations take in each other's
-        // messages (a reply in Sent beside the message in the inbox).
-        let separate = |r: Role| matches!(r, Role::Trash | Role::Junk);
+        // Trash, Junk and Drafts keep to themselves; other folders' conversations take in each
+        // other's messages (a reply in Sent beside the message in the inbox). A draft opens in the
+        // composer, so it isn't shown as a message too.
+        let separate = |r: Role| matches!(r, Role::Trash | Role::Junk | Role::Drafts);
         let together = self.s.conversations;
         let mut all: Vec<(usize, usize)> = Vec::new();
         for (i, k) in cache.folders.iter().enumerate() {
@@ -659,6 +676,12 @@ impl MailApp {
             if people.len() == 1 && people[0] != "Me" {
                 people[0] = last.from.first().filter(|_| cache.folders[items.last().map(|p| p.0).unwrap_or(0)].folder.role != Role::Sent).or(first.from.first()).map(|a| a.shown().to_string()).unwrap_or_default();
             }
+            // A draft is listed by who it's to.
+            let (people, sender) = match (role, last.to.first()) {
+                (Role::Drafts, Some(to)) => (vec![format!("To {}", to.shown())], to.clone()),
+                (Role::Drafts, None) => (vec!["No one yet".to_string()], sender),
+                _ => (people, sender),
+            };
             self.convs.push(Conv {
                 key: key_of(first, &cache.folders[items[0].0].folder.name),
                 latest: last.date,
@@ -703,6 +726,9 @@ impl MailApp {
     /// A reply being written under the conversation left is kept as a draft and comes back
     /// with it; a composer in a window of its own stays open.
     fn select(&mut self, key: Option<u64>) {
+        if key.is_some_and(|k| self.resume_draft(k)) {
+            return;
+        }
         let panel = self.composer.as_ref().is_some_and(|c| c.conv.is_none());
         if (self.selected != key || panel) && !self.composer.as_ref().is_some_and(|c| c.popped) {
             self.leave_composer(true);
@@ -927,6 +953,19 @@ impl MailApp {
                     }
                 }
                 Reply::Sent { draft, result } => self.sent(&draft, result),
+                Reply::DraftsPut { id, result } => {
+                    if let Some(i) = self.accounts.iter().position(|a| a.id == id) {
+                        match result {
+                            // Kept here, and tried again in a minute and at every check for mail.
+                            Err(_) => {
+                                self.drafts_due.insert(id, self.clock + composer::PUT_AGAIN);
+                            }
+                            // Left the composer: the Drafts folder is brought down with it.
+                            Ok(n) if n > 0 && self.composer.as_ref().is_none_or(|c| c.acct != i) => self.sync(i),
+                            Ok(_) => {}
+                        }
+                    }
+                }
                 Reply::Detected { email, found } => {
                     if let Some(st) = self.setup.as_mut().filter(|s| s.email.trim() == email) {
                         st.busy = false;
@@ -2611,6 +2650,8 @@ mod tests {
             outgoing: Vec::new(),
             restored: false,
             left_draft: None,
+            drafts_due: HashMap::new(),
+            drafts_put_at: HashMap::new(),
             setup: None,
             remove_ask: None,
             prefs: None,
@@ -2738,6 +2779,58 @@ mod tests {
         assert_eq!(app.conv(lunch.unwrap()).map(|c| c.items.len()), Some(4));
         assert_eq!(app.open.as_ref().map(|o| o.messages.len()), Some(4));
         assert!(app.caches[0].pending().iter().any(|a| matches!(a, Action::Flag { flag, .. } if flag == "\\Answered")));
+        let _ = std::fs::remove_dir_all(crate::sample::root());
+    }
+
+    #[test]
+    fn drafts_in_the_drafts_folder_open_in_the_composer() {
+        let _one = crate::sample::ONE_AT_A_TIME.lock();
+        let mut app = sample_app();
+        app.folder = "Drafts".into();
+        app.refresh_convs();
+        let garden = app.convs.iter().find(|c| c.subject == "Garden plans").expect("a reply left in Drafts");
+        assert_eq!(garden.people, "To Priya Nair");
+        assert_eq!(garden.items.len(), 1, "drafts keep to themselves");
+        // A reply opens under its conversation, keeping who it answers.
+        app.select(Some(garden.key));
+        assert_eq!(app.folder, "INBOX");
+        let c = app.composer.as_ref().expect("the draft in the composer");
+        assert_eq!(c.kind, Writing::Reply);
+        assert!(c.conv.is_some());
+        assert_eq!(c.draft.in_reply_to, "garden@example.com");
+        assert_eq!(c.draft.references, ["garden@example.com"]);
+        assert!(c.draft.body.starts_with("Tomatoes along the fence works."));
+        let id = c.id.clone();
+        let on = app.caches[0].draft_on_server(&id).expect("taken with its copy on the server");
+        assert_eq!((on.folder.as_str(), on.uid), ("Drafts", 10));
+        assert!(app.caches[0].drafts_to_put().is_empty(), "unchanged, so nothing goes up");
+        // Leaving it unchanged keeps it as it is; opening it again from Drafts finds the same one.
+        app.select(app.convs.iter().find(|c| c.subject == "Q4 report draft").map(|c| c.key));
+        assert!(app.composer.is_none());
+        assert_eq!(app.caches[0].drafts().len(), 1);
+        assert!(app.caches[0].drafts_to_put().is_empty());
+        app.folder = "Drafts".into();
+        app.refresh_convs();
+        let garden = app.convs.iter().find(|c| c.subject == "Garden plans").map(|c| c.key);
+        app.select(garden);
+        assert_eq!(app.composer.as_ref().map(|c| c.id.as_str()), Some(id.as_str()));
+        assert_eq!(app.caches[0].drafts().len(), 1);
+        // Discard asks first, then deletes it here and from the Drafts folder.
+        assert!(app.composer.as_ref().is_some_and(composer::asks_first), "asked first");
+        let c = app.composer.take().unwrap();
+        app.forget_draft(c.acct, &c.id);
+        assert!(app.caches[0].drafts().is_empty());
+        assert_eq!(app.caches[0].pending(), [Action::Delete { folder: "Drafts".into(), uids: vec![10] }]);
+        app.folder = "Drafts".into();
+        app.refresh_convs();
+        assert!(app.convs.iter().all(|c| c.subject != "Garden plans"), "gone from the list at once");
+        // A new message left there opens in place of the conversation.
+        let gift = app.convs.iter().find(|c| c.subject == "A gift for Lee").map(|c| c.key);
+        app.select(gift);
+        let c = app.composer.as_ref().expect("the new message");
+        assert_eq!((c.kind, c.conv), (Writing::New, None));
+        assert_eq!(c.draft.to, "Sam Lee <sam@example.org>");
+        assert_eq!(app.folder, "Drafts");
         let _ = std::fs::remove_dir_all(crate::sample::root());
     }
 
