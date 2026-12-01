@@ -16,7 +16,7 @@
 # Welcome doesn't offer it, and `release` and `bump` refuse it even when it's named: releasing it
 # takes removing HOLD=1 from its line. A held app also gets no nightly edge build unless it has
 # EDGE_WHILE_HELD=1 too. See docs/releasing.md.
-ALL_APPS="files notes edit terminal ftp snip shell vice calendar color fetch longshot reader cinema greeter mail bookmarks rivetctl riveting welcome"
+ALL_APPS="files notes edit terminal ftp snip shell vice calendar color fetch longshot reader cinema greeter mail bookmarks rivetctl riveting cloud welcome"
 
 app_select() {
     # STABLE=1: published as a full release, not a pre-release (Rivet Welcome badges
@@ -71,6 +71,8 @@ app_select() {
             APP_ID=rivetctl TITLE=rivetctl HOLD=1 EDGE_WHILE_HELD=1 ;;
         riveting)
             APP_ID=riveting TITLE="Riveting" HOLD=1 ;;
+        cloud | rivet-cloud)
+            APP_ID=cloud TITLE="Rivet Cloud" HOLD=1 ;;
         *)
             echo "Unknown app: $1 (one of: $ALL_APPS)" >&2
             return 1 ;;
@@ -96,9 +98,9 @@ app_select() {
     DESKTOP=$DIST_NAME.desktop
     [ "$APP_ID" = shell ] && DESKTOP=rivet-shell-settings.desktop
     # A program for the terminal (rivetfetch, rivetctl) gets no launcher entry when installed,
-    # and neither does the login screen (greetd starts Rivet Greeter).
+    # and neither does the login screen (greetd starts Rivet Greeter) or the server (Rivet Cloud).
     LAUNCHER=1
-    case "$APP_ID" in fetch | greeter | rivetctl) LAUNCHER= ;; esac
+    case "$APP_ID" in fetch | greeter | rivetctl | cloud) LAUNCHER= ;; esac
     # The glibc the release program is linked for. Rivet Shell and Rivet Greeter link
     # libxkbcommon themselves (their keyboard handling, rivet-lockscreen's for the greeter), and Ubuntu 22.04's libxkbcommon needs glibc 2.33; the others load it
     # at run time and keep 2.31 (ensure-zigbuild.sh). Both run on Ubuntu 22.04 and Debian 12.
