@@ -1,15 +1,18 @@
-//! Riveting: the window on your Rivets. The room they share, and the tasks they are doing.
+//! Riveting: the window on your Rivets. A chat with each, the rooms they share, and the tasks
+//! they are doing.
 //! Early alpha, held back from release.
 //!
-//! The roster, the room and the board are [`desk`]. A Rivet answers through [`talk`], which
-//! runs that Rivet's engine (`crates/rivet-engine`) on a thread of its own. [`team`] runs the
-//! room: who answers, the hand-offs between Rivets, and the cards they move ([`board`]).
-//! What each Rivet and the room remember is [`memory`], plain Markdown files.
+//! The Rivets, their chats, the rooms and the board are [`desk`]. A Rivet answers through
+//! [`talk`], which runs that Rivet's engine (`crates/rivet-engine`) on a thread of its own.
+//! [`team`] runs the conversations: who answers, the messages and hand-offs between Rivets,
+//! and the cards they move ([`board`]).
+//! What each Rivet and each room remember is [`memory`], plain Markdown files.
 
 mod board;
 mod desk;
 mod face;
 mod gui;
+mod markdown;
 mod memory;
 mod memory_view;
 mod prefs;
@@ -21,17 +24,19 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "Riveting: read the room your Rivets share, and the tasks they are doing
+const HELP: &str = "Riveting: talk with your Rivets, in a chat with each and in rooms
 
 Usage:
   riveting                          Open the window
-  riveting say [--model MODEL] [--reasoning] [--hops N] MESSAGE
-                                    Send MESSAGE to your room with no window, print each
-                                    answer after the Rivet's name, then the board. Rivets
-                                    named with @ in an answer answer too, up to N hand-offs
-                                    (6 at most, and by default). --reasoning also prints what
-                                    each Rivet thought first. Only what the Rivets add to
-                                    their memory and the room's is saved.
+  riveting say [--to RIVET | --room ROOM] [--model MODEL] [--reasoning] [--hops N] MESSAGE
+                                    Send MESSAGE with no window and print each answer after
+                                    the Rivet's name, then the board. --to writes in that
+                                    Rivet's chat, --room in that room; with neither, the
+                                    first room, or the first Rivet's chat when there is no
+                                    room. Messages between Rivets are printed too, up to N
+                                    hand-offs (6 at most, and by default). --reasoning also
+                                    prints what each Rivet thought first. Only what the
+                                    Rivets add to their memory is saved.
   riveting --screenshot FILE        Draw the window to a PNG and quit
   riveting --install-desktop-entry  Add Riveting to the app launcher (for this user)
   riveting -h, --help               This help
@@ -55,30 +60,30 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     Ok(entry)
 }
 
-/// `riveting say`: one message to the room, run as the window runs it: the Rivets it names or
-/// the lead answer, and any Rivet they name with @ answers after them, up to the hand-off
-/// limit. Each line is printed as it is finished, then the board. It reads the person's own
-/// Riveting settings, room and board, and saves none of them: only the memory files change. With no Rivets yet, the sample room
-/// answers. Reasoning is left out unless `--reasoning` asks for it, and then it is a line of
-/// its own, `Name (thinking): …`, before the answer.
+/// `riveting say`: one message, run as the window runs it, in a Rivet's chat or a room. Each
+/// line is printed as it is finished, messages between Rivets included, then the board. It
+/// reads the person's own Riveting settings and conversations, and saves none of them: only
+/// the memory files change. Reasoning is left out unless `--reasoning` asks for it, and then
+/// it is a line of its own, `Name (thinking): …`, before the answer.
 fn say(args: &[String]) -> ExitCode {
     let mut model = None;
+    let mut to = None;
+    let mut room_name = None;
     let mut show_reasoning = false;
     let mut hops = team::HOPS;
     let mut words = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        if a == "--model" {
-            model = it.next().cloned();
-        } else if a == "--reasoning" {
-            show_reasoning = true;
-        } else if a == "--hops" {
-            match it.next().and_then(|n| n.parse().ok()).filter(|n| *n <= team::HOPS) {
+        match a.as_str() {
+            "--model" => model = it.next().cloned(),
+            "--to" => to = it.next().cloned(),
+            "--room" => room_name = it.next().cloned(),
+            "--reasoning" => show_reasoning = true,
+            "--hops" => match it.next().and_then(|n| n.parse().ok()).filter(|n| *n <= team::HOPS) {
                 Some(n) => hops = n,
                 None => return fail(format!("--hops needs a number from 0 to {}", team::HOPS)),
-            }
-        } else {
-            words.push(a.as_str());
+            },
+            _ => words.push(a.as_str()),
         }
     }
     let text = words.join(" ");
@@ -86,32 +91,51 @@ fn say(args: &[String]) -> ExitCode {
         return fail("say needs a message");
     }
     let settings = settings::Settings::load();
-    let mut desk = if settings.desk.visible().next().is_none() { desk::Desk::sample() } else { settings.desk.clone() };
-    let first = desk.visible().next().map(|r| r.id.clone());
+    let memories = memory::Memories::person();
+    if let Some(id) = &settings.migrated {
+        memories.migrate_room(id);
+    }
+    let mut desk = settings.desk.clone();
+    let conv = match (to, room_name) {
+        (Some(name), _) => match desk.rivets.iter().find(|r| r.name.eq_ignore_ascii_case(name.trim_start_matches('@'))) {
+            Some(r) => desk::Conv::Chat(r.id.clone()),
+            None => return fail(format!("no Rivet is named {name}")),
+        },
+        (None, Some(name)) => match desk.rooms.iter().find(|r| r.name.eq_ignore_ascii_case(&name)) {
+            Some(r) => desk::Conv::Room(r.id.clone()),
+            None => return fail(format!("no room is named {name}")),
+        },
+        (None, None) => match (desk.rooms.first(), desk.visible().next()) {
+            (Some(r), _) => desk::Conv::Room(r.id.clone()),
+            (None, Some(r)) => desk::Conv::Chat(r.id.clone()),
+            (None, None) => return fail("no Rivets yet. Open Riveting and add one"),
+        },
+    };
     let pick = |r: &desk::Rivet| team::job_for(r, &settings.default_model, settings.stream_replies, model.as_deref());
     let mut room = team::Team::new(None);
+    room.memory = memories;
     room.limit = hops;
-    let from = desk.room.lines.len();
-    if let Err(why) = room.send(&mut desk, &text, first.as_deref(), &pick) {
+    let from = desk.lines(&conv).len();
+    if let Err(why) = room.send(&mut desk, &conv, &text, &pick) {
         return fail(why);
     }
     let mut out = std::io::stdout();
-    for line in &desk.room.lines[from..] {
-        if line.state != desk::LineState::Working {
-            print_line(&mut out, line, show_reasoning);
+    for i in from..desk.lines(&conv).len() {
+        if desk.lines(&conv)[i].state != desk::LineState::Working {
+            print_line(&mut out, &desk, &conv, i, show_reasoning);
         }
     }
     while room.busy() {
         let Some(notices) = room.wait(&mut desk, &pick, std::time::Duration::from_secs(600)) else {
-            room.stop(&mut desk);
-            return fail("no Rivet said anything for 10 minutes, so the room stopped");
+            room.stop(&mut desk, None);
+            return fail("no Rivet said anything for 10 minutes, so it stopped");
         };
         for n in notices {
             match n {
-                team::Notice::Ended(i) => print_line(&mut out, &desk.room.lines[i], show_reasoning),
+                team::Notice::Ended(c, i) => print_line(&mut out, &desk, &c, i, show_reasoning),
                 team::Notice::Refused(name, detail) => eprintln!("[{name} asked to run {detail}. It didn't run.]"),
                 team::Notice::Token(_, ask) => {
-                    room.stop(&mut desk);
+                    room.stop(&mut desk, None);
                     return fail(format!("{} Open Riveting to give it.", ask.sentence));
                 }
                 team::Notice::Missing(..) => {}
@@ -122,18 +146,28 @@ fn say(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// One finished line for `riveting say`: `Name: text`, with `Name (thinking): …` first when
-/// asked for. A line from the room itself is in brackets.
-fn print_line(out: &mut impl Write, line: &desk::Line, show_reasoning: bool) {
+/// One finished line for `riveting say`: `Name: text`, with `Name (thinking): …` first when asked
+/// for. A conversation's own line is in brackets; a Rivet messaging another shows the message,
+/// and a line in a side conversation says who it is to.
+fn print_line(out: &mut impl Write, desk: &desk::Desk, conv: &desk::Conv, i: usize, show_reasoning: bool) {
+    let Some(line) = desk.lines(conv).get(i) else { return };
     let name = &line.speaker;
+    let mut to = String::new();
+    if let desk::Conv::Side(id) = conv
+        && let Some(s) = desk.side(id)
+    {
+        let other = if desk.rivet(&s.from).is_some_and(|r| &r.name == name) { &s.to } else { &s.from };
+        to = format!(" (to {})", desk.rivet(other).map(|r| r.name.as_str()).unwrap_or_default());
+    }
     if name.is_empty() {
-        let _ = writeln!(out, "[{}]", line.text);
+        let said = line.aside.as_ref().and_then(|a| desk.side(&a.side)?.lines.get(a.from)).map(|l| format!(": {}", l.text)).unwrap_or_default();
+        let _ = writeln!(out, "[{}{said}]", line.text);
     } else {
         if show_reasoning && !line.reasoning.trim().is_empty() {
-            let _ = writeln!(out, "{name} (thinking): {}", line.reasoning.trim());
+            let _ = writeln!(out, "{name}{to} (thinking): {}", line.reasoning.trim());
         }
         if !line.text.is_empty() {
-            let _ = writeln!(out, "{name}: {}", line.text.trim());
+            let _ = writeln!(out, "{name}{to}: {}", line.text.trim());
         }
     }
     let _ = out.flush();
@@ -158,7 +192,12 @@ fn fail(e: impl std::fmt::Display) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// Where crash reports go, and the issue form they're shared on.
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Riveting", id: "riveting", state: "riveting", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
+
 fn main() -> ExitCode {
+    // A bug that stops Riveting leaves a report on this computer (shown on the next start).
+    rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
     if let Some(i) = args.iter().position(|a| a == "--screenshot") {
@@ -191,6 +230,7 @@ fn main() -> ExitCode {
         None => {}
     }
     if screenshot.is_some() {
+        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
             let (w, h) = v.split_once('x')?;
             Some([w.parse().ok()?, h.parse().ok()?])
@@ -213,11 +253,14 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::{board_text, print_line};
-    use crate::desk::{Desk, Line, LineState};
+    use crate::desk::{Conv, Desk, Line, LineState};
 
     fn printed(line: Line, show_reasoning: bool) -> String {
+        let mut desk = Desk::sample();
+        let conv = Conv::Chat("kai".into());
+        let i = desk.push(&conv, line).unwrap();
         let mut out = Vec::new();
-        print_line(&mut out, &line, show_reasoning);
+        print_line(&mut out, &desk, &conv, i, show_reasoning);
         String::from_utf8(out).unwrap()
     }
 
@@ -236,9 +279,18 @@ mod tests {
     }
 
     #[test]
-    fn say_prints_the_rooms_own_lines_and_failures() {
-        assert_eq!(printed(Line { state: LineState::Note, ..Line::said("", "Paused: the Rivets went back and forth 6 times.") }, false), "[Paused: the Rivets went back and forth 6 times.]\n");
+    fn say_prints_the_conversations_own_lines_and_failures() {
+        assert_eq!(printed(Line::note("Paused: the Rivets went back and forth 6 times."), false), "[Paused: the Rivets went back and forth 6 times.]\n");
         assert_eq!(printed(Line { state: LineState::Failed, ..Line::said("Nova", "Grok stopped. Send the message again.") }, false), "Nova: Grok stopped. Send the message again.\n");
+    }
+
+    #[test]
+    fn say_prints_messages_between_rivets() {
+        let desk = Desk::sample();
+        let mut out = Vec::new();
+        print_line(&mut out, &desk, &Conv::Chat("nova".into()), 2, false);
+        print_line(&mut out, &desk, &Conv::Side(desk.sides[0].id.clone()), 1, false);
+        assert_eq!(String::from_utf8(out).unwrap(), "[Nova messaged Kai: Which of Lilia, Misi and Olmsted has a table for 8 at 7 on Saturday?]\nKai (to Nova): Lilia has a long table at 7. Misi is full, and Olmsted only does 6.\n");
     }
 
     #[test]

@@ -1,13 +1,19 @@
-//! The room at work: who answers a message, the hand-offs between Rivets, and the board they
-//! move. The window and `riveting say` both run through this. It has no interface. Each Rivet
-//! answers on its own [`Talk`] thread, and this only reads what comes back.
+//! Conversations at work: who answers a message, the hand-offs between Rivets, and the board
+//! they move. The window and `riveting say` both run through this. It has no interface. Each
+//! Rivet answers on its own [`Talk`] thread, and this only reads what comes back.
 //!
-//! A message that names no one goes to the lead, which may answer, hand parts on by @name, or
-//! ask the person. A Rivet that names another with @ starts that Rivet, in the same room. Each
-//! message from the person allows [`HOPS`] such hand-offs, and then the room pauses, so two
-//! Rivets can't keep each other going. Stop ends every turn and drops the ones waiting.
+//! In a Rivet's chat, that Rivet answers. When it needs another Rivet it ends its reply with a
+//! `to NAME` block: the asked Rivet answers it in a side conversation, the chat shows only a
+//! line saying it messaged that Rivet, and the answer goes back to the Rivet who asked, which
+//! carries on in the chat. In a room, a message that names no one goes to the lead, which may
+//! answer, hand parts on by @name, or ask the person, and a Rivet that names another with @
+//! starts that Rivet in the same room.
+//!
+//! Each message from the person allows [`HOPS`] hand-offs or messages between Rivets, and then
+//! the conversation pauses, so two Rivets can't keep each other going. Stop ends every turn a
+//! conversation started and drops the ones waiting.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -15,11 +21,11 @@ use eframe::egui;
 use rivet_engine::{Protocol, ReplyMode, Token, TokenAsk};
 
 use crate::board;
-use crate::desk::{Desk, Line, LineState, PERSON, Rivet};
+use crate::desk::{Aside, Conv, Desk, Line, LineState, PERSON, Rivet, Side};
 use crate::memory::{Memories, Scope};
 use crate::talk::{self, Job, Msg, Talk, Update};
 
-/// Hand-offs from one Rivet to another allowed for each message from the person.
+/// Hand-offs or messages from one Rivet to another allowed for each message from the person.
 pub const HOPS: u32 = 6;
 
 /// How long quitting waits for the engines to exit before killing what is left.
@@ -28,8 +34,8 @@ const QUIT_WAIT: Duration = Duration::from_secs(3);
 /// What the window or the terminal needs to act on.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Notice {
-    /// This line is finished: said, failed or a note from the room.
-    Ended(usize),
+    /// This line in this conversation is finished: said, failed, or the conversation's own.
+    Ended(Conv, usize),
     /// A Rivet's engine needs a token, by Rivet id.
     Token(String, TokenAsk),
     /// A Rivet's engine command isn't installed, by Rivet id.
@@ -38,9 +44,31 @@ pub enum Notice {
     Refused(String, String),
 }
 
-/// One Rivet answering: its line, when it started, the reply so far with the task and memory
-/// blocks still in it, and how many of each the board and the memory already have.
+/// Why a Rivet answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Why {
+    /// The person, or another Rivet in a room, wrote to it.
+    Answer,
+    /// Another Rivet messaged it in this side conversation.
+    Asked,
+    /// The Rivet it messaged answered, in this side conversation from this line on.
+    Answered(String, usize),
+}
+
+/// One turn to run: which Rivet, where its answer goes, the chat or room the person wrote in,
+/// and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Ask {
+    rivet: String,
+    conv: Conv,
+    origin: Conv,
+    why: Why,
+}
+
+/// One Rivet answering: its line, when it started, the reply so far with the hidden blocks
+/// still in it, and how many of each block are already carried out.
 struct Turn {
+    ask: Ask,
     line: usize,
     started: Instant,
     raw: String,
@@ -55,13 +83,14 @@ pub struct Team {
     rx: Receiver<Msg>,
     wake: Option<egui::Context>,
     turns: HashMap<String, Turn>,
-    /// Rivets asked to answer, in order, who haven't started. One still answering waits here
+    /// Turns asked for, in order, that haven't started. A Rivet still answering waits here
     /// until it is done.
-    queue: Vec<String>,
-    hops: u32,
-    paused: bool,
+    queue: Vec<Ask>,
+    /// Hand-offs so far, and whether the pause was said, by the chat or room the person wrote in.
+    hops: HashMap<Conv, u32>,
+    paused: HashSet<Conv>,
     pub limit: u32,
-    /// Where each Rivet's memory and the room's are kept.
+    /// Where each Rivet's memory and each room's are kept.
     pub memory: Memories,
     /// Lines a Rivet asked to remember that didn't fit, by Rivet id, told to it on its next turn.
     unkept: HashMap<String, Vec<(Scope, String)>>,
@@ -81,10 +110,18 @@ pub fn job_for(r: &Rivet, default_model: &str, stream: bool, model: Option<&str>
     Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id) })
 }
 
+/// The room a conversation is, for its memory: id and name.
+fn room_of<'a>(desk: &'a Desk, conv: &Conv) -> Option<(&'a str, &'a str)> {
+    match conv {
+        Conv::Room(id) => desk.room(id).map(|r| (r.id.as_str(), r.name.as_str())),
+        _ => None,
+    }
+}
+
 impl Team {
     pub fn new(wake: Option<egui::Context>) -> Team {
         let (tx, rx) = channel();
-        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: 0, paused: false, limit: HOPS, memory: Memories::person(), unkept: HashMap::new() }
+        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: HashMap::new(), paused: HashSet::new(), limit: HOPS, memory: Memories::person(), unkept: HashMap::new() }
     }
 
     /// True while a Rivet answers or waits to.
@@ -92,66 +129,100 @@ impl Team {
         !self.turns.is_empty() || !self.queue.is_empty()
     }
 
+    /// True while a turn the person started in this chat or room runs or waits, side
+    /// conversations included.
+    pub fn busy_in(&self, origin: &Conv) -> bool {
+        self.turns.values().any(|t| &t.ask.origin == origin) || self.queue.iter().any(|a| &a.origin == origin)
+    }
+
     /// How long the turn writing this line has run, in seconds.
-    pub fn elapsed(&self, line: usize) -> Option<u64> {
-        self.turns.values().find(|t| t.line == line).map(|t| t.started.elapsed().as_secs())
+    pub fn elapsed(&self, conv: &Conv, line: usize) -> Option<u64> {
+        self.turns.values().find(|t| &t.ask.conv == conv && t.line == line).map(|t| t.started.elapsed().as_secs())
     }
 
     /// Screenshot scenes: shows a Rivet answering into this line, `secs` in. Starts nothing.
-    pub fn show_answering(&mut self, id: &str, line: usize, secs: u64) {
+    pub fn show_answering(&mut self, id: &str, conv: Conv, line: usize, secs: u64) {
         let started = Instant::now().checked_sub(Duration::from_secs(secs)).unwrap_or_else(Instant::now);
-        self.turns.insert(id.to_string(), Turn { line, started, raw: String::new(), applied: 0, remembered: 0, asking: false });
+        let ask = Ask { rivet: id.to_string(), origin: conv.clone(), conv, why: Why::Answer };
+        self.turns.insert(id.to_string(), Turn { ask, line, started, raw: String::new(), applied: 0, remembered: 0, asking: false });
     }
 
-    /// The person's message: their line, then a turn for each Rivet it names, or the lead.
-    /// Starts a new count of hand-offs.
-    pub fn send(&mut self, desk: &mut Desk, text: &str, fallback: Option<&str>, pick: Pick) -> Result<(), String> {
-        let to = desk.addressed(text, fallback);
-        if to.ids.is_empty() && to.unknown.is_empty() {
-            return Err("No Rivet to answer. Name one with @, or make one the lead.".into());
-        }
-        desk.room.lines.push(Line::said(PERSON, text));
-        if let Some(sentence) = to.unknown_sentence() {
-            // A line from no one: the room saying so. Not saved, and no Rivet is sent it.
-            desk.room.lines.push(Line { state: LineState::Failed, ..Line::said("", sentence) });
-        }
-        self.hops = 0;
-        self.paused = false;
-        for id in to.ids {
-            self.ask(id);
+    /// The person's message in a chat or a room: their line, then a turn for the Rivet whose
+    /// chat it is, or for each Rivet in the room it names, or the room's lead. Starts a new
+    /// count of hand-offs for that conversation.
+    pub fn send(&mut self, desk: &mut Desk, conv: &Conv, text: &str, pick: Pick) -> Result<(), String> {
+        let asks: Vec<String> = match conv {
+            Conv::Chat(id) => {
+                let Some(r) = desk.rivet(id) else { return Err("That Rivet is gone.".into()) };
+                if r.archived {
+                    return Err(format!("{} is archived. Restore {} to write to it.", r.name, r.name));
+                }
+                desk.push(conv, Line::said(PERSON, text).now());
+                vec![id.clone()]
+            }
+            Conv::Room(room) => {
+                let to = desk.addressed(room, text);
+                if to.ids.is_empty() && to.unknown.is_empty() {
+                    return Err("No Rivet in this room can answer. Add one in Room Settings.".into());
+                }
+                desk.push(conv, Line::said(PERSON, text).now());
+                if let Some(sentence) = to.unknown_sentence() {
+                    // A line from no one: the room saying so. Not saved, and no Rivet is sent it.
+                    desk.push(conv, Line { state: LineState::Failed, ..Line::said("", sentence).now() });
+                }
+                to.ids
+            }
+            Conv::Side(_) => return Err("Side conversations are between Rivets.".into()),
+        };
+        self.hops.remove(conv);
+        self.paused.remove(conv);
+        for id in asks {
+            self.ask(Ask { rivet: id, conv: conv.clone(), origin: conv.clone(), why: Why::Answer });
         }
         self.start(desk, pick);
         Ok(())
     }
 
-    fn ask(&mut self, id: String) {
-        if !self.queue.contains(&id) {
-            self.queue.push(id);
+    fn ask(&mut self, ask: Ask) {
+        if !self.queue.contains(&ask) {
+            self.queue.push(ask);
         }
     }
 
-    /// Starts every Rivet in the queue who isn't answering already.
+    /// Starts every turn in the queue whose Rivet isn't answering already, one per Rivet.
     fn start(&mut self, desk: &mut Desk, pick: Pick) {
-        let ready: Vec<String> = self.queue.iter().filter(|id| !self.turns.contains_key(*id)).cloned().collect();
-        self.queue.retain(|id| self.turns.contains_key(id));
-        for id in ready {
-            let Some(r) = desk.visible().find(|r| r.id == id).cloned() else { continue };
+        let mut taken: HashSet<String> = self.turns.keys().cloned().collect();
+        let mut ready = Vec::new();
+        self.queue.retain(|a| {
+            if taken.contains(&a.rivet) {
+                return true;
+            }
+            taken.insert(a.rivet.clone());
+            ready.push(a.clone());
+            false
+        });
+        for ask in ready {
+            let Some(r) = desk.visible().find(|r| r.id == ask.rivet).cloned() else { continue };
             let mut job = match pick(&r) {
                 Ok(job) => job,
                 Err(why) => {
-                    desk.room.lines.push(Line { state: LineState::Failed, ..Line::said(&r.name, why) });
+                    desk.push(&ask.conv, Line { state: LineState::Failed, ..Line::said(&r.name, why).now() });
                     continue;
                 }
             };
-            // Both memories go in front of the room's lines, every turn: the engine may have
-            // restarted since, and a person may have changed the files.
-            let unkept = self.unkept.remove(&id).unwrap_or_default();
-            job.text = format!("{}{}", self.memory.brief(&id, &r.name, &unkept), desk.prompt_for(&id));
-            job.system = desk.system_for(&id);
-            desk.room.lines.push(Line { state: LineState::Working, ..Line::said(&r.name, "") });
-            self.turns.insert(id.clone(), Turn { line: desk.room.lines.len() - 1, started: Instant::now(), raw: String::new(), applied: 0, remembered: 0, asking: false });
+            // The memories go in front of the conversation's lines, every turn: the engine may
+            // have restarted since, and a person may have changed the files.
+            let unkept = self.unkept.remove(&r.id).unwrap_or_default();
+            let said = match &ask.why {
+                Why::Answered(side, from) => desk.answer_prompt(side, *from),
+                _ => desk.prompt_for(&r.id, &ask.conv),
+            };
+            job.text = format!("{}{}", self.memory.brief(&r.id, &r.name, room_of(desk, &ask.conv), &unkept), said);
+            job.system = desk.system_for(&r.id);
+            let Some(line) = desk.push(&ask.conv, Line { state: LineState::Working, ..Line::said(&r.name, "").now() }) else { continue };
             let (tx, wake) = (self.tx.clone(), self.wake.clone());
-            self.talks.entry(id.clone()).or_insert_with(|| Talk::spawn(id.clone(), tx, wake)).say(job);
+            self.talks.entry(r.id.clone()).or_insert_with(|| Talk::spawn(r.id.clone(), tx, wake)).say(job);
+            self.turns.insert(r.id.clone(), Turn { ask, line, started: Instant::now(), raw: String::new(), applied: 0, remembered: 0, asking: false });
         }
     }
 
@@ -172,16 +243,18 @@ impl Team {
 
     fn handle(&mut self, desk: &mut Desk, Msg { rivet, update }: Msg, pick: Pick) -> Vec<Notice> {
         let Some(turn) = self.turns.get_mut(&rivet) else { return Vec::new() };
-        let i = turn.line;
-        let Some(speaker) = desk.room.lines.get(i).map(|l| l.speaker.clone()) else { return Vec::new() };
+        let (conv, i) = (turn.ask.conv.clone(), turn.line);
+        let Some(speaker) = desk.lines(&conv).get(i).map(|l| l.speaker.clone()) else { return Vec::new() };
         let mut out = Vec::new();
         match update {
             Update::Text(s) => {
                 turn.raw.push_str(&s);
-                return Self::show(desk, turn, &rivet, &speaker, &self.memory, &mut self.unkept).into_iter().map(Notice::Ended).collect();
+                return Self::show(desk, turn, &rivet, &speaker, &self.memory, &mut self.unkept).into_iter().map(|(c, i)| Notice::Ended(c, i)).collect();
             }
             Update::Reasoning(s) => {
-                desk.room.lines[i].reasoning.push_str(&s);
+                if let Some(l) = desk.lines_mut(&conv).and_then(|l| l.get_mut(i)) {
+                    l.reasoning.push_str(&s);
+                }
                 return out;
             }
             Update::NeedsToken(ask) => {
@@ -193,18 +266,29 @@ impl Team {
                 if !text.is_empty() {
                     turn.raw = text;
                 }
-                if !reasoning.is_empty() {
-                    desk.room.lines[i].reasoning = reasoning;
+                if !reasoning.is_empty()
+                    && let Some(l) = desk.lines_mut(&conv).and_then(|l| l.get_mut(i))
+                {
+                    l.reasoning = reasoning;
                 }
                 let notes = Self::show(desk, turn, &rivet, &speaker, &self.memory, &mut self.unkept);
-                out.extend(notes.into_iter().map(Notice::Ended));
-                let said = !desk.room.lines[i].text.is_empty() || turn.applied > 0 || turn.remembered > 0;
+                out.extend(notes.into_iter().map(|(c, i)| Notice::Ended(c, i)));
+                let asks = board::split(&turn.raw).asks;
+                let said = desk.lines(&conv).get(i).is_some_and(|l| !l.text.is_empty()) || turn.applied > 0 || turn.remembered > 0 || !asks.is_empty();
                 if said {
+                    let ask = turn.ask.clone();
                     self.end(desk, &rivet, LineState::Said, None);
-                    self.hand_on(desk, &rivet, i);
-                } else {
-                    self.end(desk, &rivet, LineState::Failed, Some("No answer came back. Send the message again.".into()));
+                    out.insert(0, Notice::Ended(conv.clone(), i));
+                    let convs = if ask.conv == ask.origin { vec![&ask.conv] } else { vec![&ask.conv, &ask.origin] };
+                    let before: Vec<(Conv, usize)> = convs.into_iter().map(|c| (c.clone(), desk.lines(c).len())).collect();
+                    self.hand_on(desk, &ask, i, &asks);
+                    for (c, n) in before {
+                        out.extend((n..desk.lines(&c).len()).filter(|&j| desk.lines(&c)[j].state != LineState::Working).map(|j| Notice::Ended(c.clone(), j)));
+                    }
+                    out.extend(self.start_and_report(desk, pick));
+                    return out;
                 }
+                self.end(desk, &rivet, LineState::Failed, Some("No answer came back. Send the message again.".into()));
             }
             Update::Missing(engine) => {
                 self.end(desk, &rivet, LineState::Failed, Some(talk::install_sentence(engine)));
@@ -212,39 +296,53 @@ impl Team {
             }
             Update::Failed(why) => self.end(desk, &rivet, LineState::Failed, Some(why)),
             Update::Stopped => {
-                if desk.room.lines[i].text.is_empty() {
+                if desk.lines(&conv).get(i).is_some_and(|l| l.text.is_empty()) {
                     self.end(desk, &rivet, LineState::Failed, Some("Stopped.".into()));
                 } else {
                     self.end(desk, &rivet, LineState::Said, None);
                 }
             }
         }
-        out.insert(0, Notice::Ended(i));
-        let before = desk.room.lines.len();
-        self.start(desk, pick);
-        // Lines the queue made without starting anyone (a model no engine offers) are finished too.
-        out.extend((before..desk.room.lines.len()).filter(|&j| desk.room.lines[j].state != LineState::Working).map(Notice::Ended));
+        out.insert(0, Notice::Ended(conv, i));
+        out.extend(self.start_and_report(desk, pick));
         out
     }
 
-    /// The reply so far in its line, with the task and memory blocks hidden, and any block that
-    /// closed since the last piece carried out on the board or in the memory files. A line that
-    /// didn't fit a full memory adds a note to the room, and the Rivet is told on its next turn.
-    /// Returns the notes' lines.
-    fn show(desk: &mut Desk, turn: &mut Turn, id: &str, speaker: &str, memory: &Memories, unkept: &mut HashMap<String, Vec<(Scope, String)>>) -> Vec<usize> {
+    /// Starts what is waiting, and reports the lines that ended at once (a model no engine
+    /// offers).
+    fn start_and_report(&mut self, desk: &mut Desk, pick: Pick) -> Vec<Notice> {
+        let convs: HashSet<Conv> = self.queue.iter().map(|a| a.conv.clone()).collect();
+        let before: Vec<(Conv, usize)> = convs.into_iter().map(|c| (c.clone(), desk.lines(&c).len())).collect();
+        self.start(desk, pick);
+        let mut out = Vec::new();
+        for (c, n) in before {
+            out.extend((n..desk.lines(&c).len()).filter(|&j| desk.lines(&c)[j].state != LineState::Working).map(|j| Notice::Ended(c.clone(), j)));
+        }
+        out
+    }
+
+    /// The reply so far in its line, with the hidden blocks hidden, and any tasks or memory
+    /// block that closed since the last piece carried out on the board or in the memory files.
+    /// A line that didn't fit a full memory adds a note to the chat or room the person wrote
+    /// in, and the Rivet is told on its next turn. Returns the notes' lines.
+    fn show(desk: &mut Desk, turn: &mut Turn, id: &str, speaker: &str, memory: &Memories, unkept: &mut HashMap<String, Vec<(Scope, String)>>) -> Vec<(Conv, usize)> {
         let split = board::split(&turn.raw);
+        let origin = turn.ask.origin.clone();
         for moves in split.blocks.iter().skip(turn.applied) {
-            desk.apply(speaker, moves);
+            desk.apply(speaker, &origin.key(), moves);
         }
         turn.applied = split.blocks.len();
         let mut notes = Vec::new();
+        let room = room_of(desk, &turn.ask.conv).map(|(a, b)| (a.to_string(), b.to_string()));
         for block in split.memory.iter().skip(turn.remembered) {
-            let lost = memory.apply(id, speaker, block);
+            let lost = memory.apply(id, speaker, room.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), block);
             for scope in [Scope::Me, Scope::Room] {
                 if lost.iter().any(|(s, _)| *s == scope) {
                     let whose = if scope == Scope::Me { format!("{speaker}'s memory") } else { "The room's memory".into() };
-                    desk.room.lines.push(Line { state: LineState::Note, ..Line::said("", format!("{whose} is full, so a new line from {speaker} wasn't kept. {speaker} is asked to trim it on its next turn.")) });
-                    notes.push(desk.room.lines.len() - 1);
+                    let note = Line::note(format!("{whose} is full, so a new line from {speaker} wasn't kept. {speaker} is asked to trim it on its next turn.")).now();
+                    if let Some(i) = desk.push(&origin, note) {
+                        notes.push((origin.clone(), i));
+                    }
                 }
             }
             if !lost.is_empty() {
@@ -252,48 +350,94 @@ impl Team {
             }
         }
         turn.remembered = split.memory.len();
-        desk.room.lines[turn.line].text = split.text;
+        if let Some(l) = desk.lines_mut(&turn.ask.conv).and_then(|l| l.get_mut(turn.line)) {
+            l.text = split.text;
+        }
         notes
     }
 
     fn end(&mut self, desk: &mut Desk, rivet: &str, state: LineState, text: Option<String>) {
         let Some(turn) = self.turns.remove(rivet) else { return };
-        let Some(line) = desk.room.lines.get_mut(turn.line) else { return };
+        let Some(line) = desk.lines_mut(&turn.ask.conv).and_then(|l| l.get_mut(turn.line)) else { return };
         line.state = state;
         if let Some(t) = text {
             line.text = t;
         }
         line.secs = turn.started.elapsed().as_secs() as u32;
+        line.at = crate::desk::now();
     }
 
-    /// Queues each Rivet this finished line names. Past the limit, the room pauses once and
-    /// says so.
-    fn hand_on(&mut self, desk: &mut Desk, rivet: &str, line: usize) {
-        for id in desk.mentions(&desk.room.lines[line].text, rivet) {
-            if self.hops >= self.limit {
-                if !self.paused {
-                    self.paused = true;
-                    let n = self.hops;
-                    desk.room.lines.push(Line { state: LineState::Note, ..Line::said("", format!("Paused: the Rivets went back and forth {n} times. Write to the room to carry on.")) });
+    /// One more hand-off for the conversation the person wrote in, or the pause, said once,
+    /// when it has had its share.
+    fn hop(&mut self, desk: &mut Desk, origin: &Conv) -> bool {
+        let n = self.hops.entry(origin.clone()).or_insert(0);
+        if *n < self.limit {
+            *n += 1;
+            return true;
+        }
+        let n = *n;
+        if self.paused.insert(origin.clone()) {
+            let what = if matches!(origin, Conv::Room(_)) { "Write to the room to carry on." } else { "Write again to carry on." };
+            desk.push(origin, Line::note(format!("Paused: the Rivets went back and forth {n} times. {what}")).now());
+        }
+        false
+    }
+
+    /// What a finished line starts. In a room, each Rivet in it the line names with @. In a
+    /// chat, each Rivet a `to NAME` block messages, in a side conversation, with a line in the
+    /// chat saying so. In a side conversation, the Rivet who asked, back in its chat.
+    fn hand_on(&mut self, desk: &mut Desk, ask: &Ask, line: usize, asks: &[(String, String)]) {
+        match &ask.conv {
+            Conv::Room(room) => {
+                let text = desk.lines(&ask.conv)[line].text.clone();
+                for id in desk.mentions(room, &text, &ask.rivet) {
+                    if self.hop(desk, &ask.origin) {
+                        self.ask(Ask { rivet: id, conv: ask.conv.clone(), origin: ask.origin.clone(), why: Why::Answer });
+                    }
                 }
-                continue;
             }
-            self.hops += 1;
-            self.ask(id);
+            Conv::Chat(chat) => {
+                let from_name = desk.rivet(&ask.rivet).map(|r| r.name.clone()).unwrap_or_default();
+                for (name, body) in asks {
+                    let Some(to) = desk.other_named(name, &ask.rivet).map(|r| (r.id.clone(), r.name.clone())) else {
+                        desk.push(&ask.conv, Line { state: LineState::Failed, ..Line::said("", format!("{from_name} messaged {name}, but no Rivet is named {name}.")).now() });
+                        continue;
+                    };
+                    if !self.hop(desk, &ask.origin) {
+                        break;
+                    }
+                    let id = Side::id_for(chat, &ask.rivet, &to.0);
+                    if desk.side(&id).is_none() {
+                        desk.sides.push(Side { id: id.clone(), chat: chat.clone(), from: ask.rivet.clone(), to: to.0.clone(), lines: Vec::new() });
+                    }
+                    let side = Conv::Side(id.clone());
+                    let from = desk.lines(&side).len();
+                    desk.push(&side, Line::said(&from_name, body.clone()).now());
+                    desk.push(&ask.conv, Line { aside: Some(Aside { side: id, from }), ..Line::note(format!("{from_name} messaged {}", to.1)).now() });
+                    self.ask(Ask { rivet: to.0, conv: side, origin: ask.origin.clone(), why: Why::Asked });
+                }
+            }
+            Conv::Side(id) => {
+                let Some(s) = desk.side(id) else { return };
+                let back = Ask { rivet: s.from.clone(), conv: Conv::Chat(s.chat.clone()), origin: ask.origin.clone(), why: Why::Answered(id.clone(), line) };
+                self.ask(back);
+            }
         }
     }
 
-    /// Ends every turn, including one waiting for a token, and drops the Rivets waiting to start.
-    pub fn stop(&mut self, desk: &mut Desk) {
-        self.queue.clear();
-        let asking: Vec<String> = self.turns.iter().filter(|(_, t)| t.asking).map(|(id, _)| id.clone()).collect();
+    /// Ends every turn started from this chat or room (every turn, with None), including one
+    /// waiting for a token, and drops the turns waiting to start.
+    pub fn stop(&mut self, desk: &mut Desk, origin: Option<&Conv>) {
+        let mine = |a: &Ask| origin.is_none_or(|o| &a.origin == o);
+        self.queue.retain(|a| !mine(a));
+        let asking: Vec<String> = self.turns.iter().filter(|(_, t)| t.asking && mine(&t.ask)).map(|(id, _)| id.clone()).collect();
         for id in asking {
             if let Some(t) = self.talks.get(&id) {
                 t.forget();
             }
             self.end(desk, &id, LineState::Failed, Some("Stopped.".into()));
         }
-        for id in self.turns.keys() {
+        for (id, _) in self.turns.iter().filter(|(_, t)| mine(&t.ask)) {
             if let Some(t) = self.talks.get(id) {
                 t.stop();
             }
@@ -308,14 +452,24 @@ impl Team {
         }
     }
 
-    /// The form closed with no token: that turn ends, and the Rivets waiting go on.
+    /// The form closed with no token: that turn ends, and the turns waiting go on.
     pub fn forget(&mut self, desk: &mut Desk, rivet: &str, pick: Pick) {
         if let Some(t) = self.talks.get(rivet) {
             t.forget();
         }
-        let name = desk.rivets.iter().find(|r| r.id == rivet).map(|r| r.name.clone()).unwrap_or_default();
+        let name = desk.rivet(rivet).map(|r| r.name.clone()).unwrap_or_default();
         self.end(desk, rivet, LineState::Failed, Some(format!("No token, so {name} didn't answer.")));
         self.start(desk, pick);
+    }
+
+    /// Ends this Rivet's engine, for a Rivet deleted or archived. A turn it was in ends first.
+    pub fn close(&mut self, desk: &mut Desk, rivet: &str) {
+        self.queue.retain(|a| a.rivet != rivet);
+        if let Some(t) = self.talks.remove(rivet) {
+            t.stop();
+            self.end(desk, rivet, LineState::Failed, Some("Stopped.".into()));
+            t.close(Instant::now() + QUIT_WAIT);
+        }
     }
 }
 
@@ -345,8 +499,8 @@ mod tests {
     use crate::memory::{Memory, Whose};
     use crate::talk::tests::Fake;
 
-    /// The sample room, every Rivet answering through a fake claude that always says
-    /// `replies[name]` (or Hello).
+    /// The sample Rivets, with Kai in the room too, every Rivet answering through a fake claude
+    /// that says `replies[name]` (several, one a turn, split by \x1e), or Hello.
     struct Room {
         desk: Desk,
         team: Team,
@@ -358,9 +512,18 @@ mod tests {
         Ok(Job { text: String::new(), system: String::new(), engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))), mode: ReplyMode::Stream, dir: fake.dir.join("work"), home: fake.dir.join("home") })
     }
 
+    fn room_conv() -> Conv {
+        Conv::Room("sams-birthday".into())
+    }
+
+    fn chat(id: &str) -> Conv {
+        Conv::Chat(id.into())
+    }
+
     impl Room {
         fn new(replies: &[(&str, &str)], scenario: &str) -> Room {
-            let desk = Desk::sample();
+            let mut desk = Desk::sample();
+            desk.rooms[0].members.push("kai".into());
             let mut fakes = HashMap::new();
             for r in desk.visible() {
                 let reply = replies.iter().find(|(n, _)| *n == r.name).map(|(_, t)| *t);
@@ -372,11 +535,15 @@ mod tests {
         }
 
         fn send(&mut self, text: &str) {
-            let fakes = &self.fakes;
-            self.team.send(&mut self.desk, text, None, &|r: &Rivet| job(fakes, r)).unwrap();
+            self.send_to(&room_conv(), text);
         }
 
-        /// Runs the room until no Rivet is answering or waiting.
+        fn send_to(&mut self, conv: &Conv, text: &str) {
+            let fakes = &self.fakes;
+            self.team.send(&mut self.desk, conv, text, &|r: &Rivet| job(fakes, r)).unwrap();
+        }
+
+        /// Runs every conversation until no Rivet is answering or waiting.
         fn settle(&mut self) -> Vec<Notice> {
             let mut seen = Vec::new();
             let fakes = &self.fakes;
@@ -386,8 +553,12 @@ mod tests {
             seen
         }
 
-        fn after(&self, from: usize) -> Vec<(String, String)> {
-            self.desk.room.lines[from..].iter().map(|l| (l.speaker.clone(), l.text.clone())).collect()
+        fn lines(&self, conv: &Conv) -> Vec<Line> {
+            self.desk.lines(conv).to_vec()
+        }
+
+        fn after(&self, conv: &Conv, from: usize) -> Vec<(String, String)> {
+            self.desk.lines(conv)[from..].iter().map(|l| (l.speaker.clone(), l.text.clone())).collect()
         }
     }
 
@@ -397,12 +568,12 @@ mod tests {
         let ada = "```tasks\nworking: Write the invite\n```\nInvite's ready.\n```tasks\ndone: Write the invite\n```";
         let mut room = Room::new(&[("Nova", split), ("Ada", ada)], "talk");
         room.desk.tasks.clear();
-        let from = room.desk.room.lines.len();
+        let from = room.lines(&room_conv()).len();
         room.send("Sam turns 30. Plan dinner.");
         room.settle();
-        assert_eq!(room.after(from), [(PERSON.into(), "Sam turns 30. Plan dinner.".into()), ("Nova".into(), "I'll find the places. @Ada, write the invite.".into()), ("Ada".into(), "Invite's ready.".into())], "the lead answers, then the Rivet it named, and the room hides the blocks");
-        let cards: Vec<(&str, &str, TaskState)> = room.desk.tasks.iter().map(|t| (t.title.as_str(), t.rivet.as_str(), t.state)).collect();
-        assert_eq!(cards, [("Write the invite", "Ada", TaskState::Done), ("Shortlist three places", "Nova", TaskState::Working)]);
+        assert_eq!(room.after(&room_conv(), from), [(PERSON.into(), "Sam turns 30. Plan dinner.".into()), ("Nova".into(), "I'll find the places. @Ada, write the invite.".into()), ("Ada".into(), "Invite's ready.".into())], "the lead answers, then the Rivet it named, and the room hides the blocks");
+        let cards: Vec<(&str, &str, TaskState, &str)> = room.desk.tasks.iter().map(|t| (t.title.as_str(), t.rivet.as_str(), t.state, t.conv.as_str())).collect();
+        assert_eq!(cards, [("Write the invite", "Ada", TaskState::Done, "room:sams-birthday"), ("Shortlist three places", "Nova", TaskState::Working, "room:sams-birthday")]);
         let log = room.fakes["ada"].log();
         assert!(log.contains("Nova: I'll find the places. @Ada, write the invite."), "Ada is sent the lead's line: {log}");
         let prompts: Vec<&str> = log.lines().filter(|l| l.starts_with("prompt=")).collect();
@@ -425,29 +596,29 @@ mod tests {
     #[test]
     fn a_rivet_named_with_at_answers_and_can_hand_on() {
         let mut room = Room::new(&[("Milo", "Page is up. @Kai, can you send it round?"), ("Kai", "Sent.")], "talk");
-        let from = room.desk.room.lines.len();
+        let from = room.lines(&room_conv()).len();
         room.send("@Milo make the page");
         let notices = room.settle();
-        assert_eq!(room.after(from + 1), [("Milo".into(), "Page is up. @Kai, can you send it round?".into()), ("Kai".into(), "Sent.".into())]);
+        assert_eq!(room.after(&room_conv(), from + 1), [("Milo".into(), "Page is up. @Kai, can you send it round?".into()), ("Kai".into(), "Sent.".into())]);
         assert!(room.fakes["nova"].log().is_empty(), "the lead stays out of it when someone is named");
-        assert!(notices.contains(&Notice::Ended(from + 1)) && notices.contains(&Notice::Ended(from + 2)));
+        assert!(notices.contains(&Notice::Ended(room_conv(), from + 1)) && notices.contains(&Notice::Ended(room_conv(), from + 2)));
     }
 
     #[test]
     fn two_rivets_naming_each_other_pause_at_the_limit() {
         let mut room = Room::new(&[("Ada", "Over to you, @Milo."), ("Milo", "No, you, @Ada.")], "talk");
-        let from = room.desk.room.lines.len();
+        let from = room.lines(&room_conv()).len();
         room.send("@Ada start");
         room.settle();
-        let lines = room.after(from + 1);
+        let lines = room.after(&room_conv(), from + 1);
         let replies = lines.iter().filter(|(s, _)| s == "Ada" || s == "Milo").count();
         assert_eq!(replies as u32, 1 + HOPS, "the first answer, then six hand-offs");
         assert_eq!(lines.last().unwrap(), &(String::new(), format!("Paused: the Rivets went back and forth {HOPS} times. Write to the room to carry on.")));
-        assert_eq!(room.desk.room.lines.last().unwrap().state, LineState::Note);
+        assert_eq!(room.lines(&room_conv()).last().unwrap().state, LineState::Note);
         assert!(!room.team.busy());
         room.send("@Ada once more");
         room.settle();
-        assert_eq!(room.desk.room.lines.iter().filter(|l| l.state == LineState::Note).count(), 2, "a new message starts a new count");
+        assert_eq!(room.lines(&room_conv()).iter().filter(|l| l.state == LineState::Note).count(), 2, "a new message starts a new count");
     }
 
     #[test]
@@ -461,21 +632,93 @@ mod tests {
     }
 
     #[test]
-    fn stop_ends_every_turn_and_drops_the_queue() {
+    fn a_message_in_a_chat_goes_to_that_rivet_alone() {
+        let mut room = Room::new(&[("Kai", "On my way. @Ada, you too?")], "talk");
+        room.send_to(&chat("kai"), "Pick up the cake.");
+        room.settle();
+        assert_eq!(room.after(&chat("kai"), 0), [(PERSON.into(), "Pick up the cake.".into()), ("Kai".into(), "On my way. @Ada, you too?".into())]);
+        assert!(room.fakes["ada"].log().is_empty() && room.fakes["nova"].log().is_empty(), "an @name in a chat starts no one, and no lead is asked");
+        let prompt = room.fakes["kai"].log();
+        assert!(prompt.contains("In your chat with Rivet") && !prompt.contains("Sam turns 30"), "Kai is sent its chat, not the room: {prompt}");
+        assert!(room.lines(&chat("kai")).iter().all(|l| l.at > 0), "each line says when");
+    }
+
+    #[test]
+    fn a_rivet_that_needs_another_messages_it_on_the_side_and_carries_on() {
+        let nova = "On it. I'll ask Kai.\n```to Kai\nWho has a table for 8 at 7?\n```\u{1e}Lilia has a table at 7. Shall I hold it?";
+        let mut room = Room::new(&[("Nova", nova), ("Kai", "Lilia does. Misi is full.")], "talk");
+        let c = chat("nova");
+        let from = room.lines(&c).len();
+        room.send_to(&c, "Find a place for Sam's dinner.");
+        let notices = room.settle();
+        let shown: Vec<(String, String, bool)> = room.lines(&c)[from..].iter().map(|l| (l.speaker.clone(), l.text.clone(), l.aside.is_some())).collect();
+        assert_eq!(
+            shown,
+            [(PERSON.into(), "Find a place for Sam's dinner.".into(), false), ("Nova".into(), "On it. I'll ask Kai.".into(), false), (String::new(), "Nova messaged Kai".into(), true), ("Nova".into(), "Lilia has a table at 7. Shall I hold it?".into(), false)],
+            "Kai never writes in the person's chat; a line says Nova messaged it, and Nova carries on"
+        );
+        let aside = room.lines(&c)[from + 2].aside.clone().unwrap();
+        let side: Vec<(String, String)> = room.desk.lines(&Conv::Side(aside.side.clone()))[aside.from..].iter().map(|l| (l.speaker.clone(), l.text.clone())).collect();
+        assert_eq!(side, [("Nova".into(), "Who has a table for 8 at 7?".into()), ("Kai".into(), "Lilia does. Misi is full.".into())], "the exchange is kept, to read");
+        let kai = prompts(&room.fakes["kai"]);
+        assert!(kai[0].contains("Nova messaged you") && kai[0].contains("Who has a table for 8 at 7?") && !kai[0].contains("Find a place"), "Kai gets Nova's message, not the person's chat: {}", kai[0]);
+        let nova = prompts(&room.fakes["nova"]);
+        assert!(nova[1].contains("Kai answered you") && nova[1].contains("Lilia does. Misi is full."), "Kai's answer goes back to Nova: {}", nova[1]);
+        assert_eq!(notices.iter().filter(|n| **n == Notice::Ended(c.clone(), from + 2)).count(), 1, "the window hears of the line once");
+        room.send_to(&c, "Yes, hold it.");
+        room.settle();
+        assert_eq!(room.desk.sides.iter().filter(|s| s.chat == "nova").count(), 1, "the same pair keeps one side conversation");
+    }
+
+    #[test]
+    fn rivets_messaging_each_other_on_the_side_pause_at_the_limit() {
+        let mut room = Room::new(&[("Nova", "Asking.\n```to Kai\nAnd now?\n```"), ("Kai", "Ask me again.")], "talk");
+        let c = chat("nova");
+        let from = room.lines(&c).len();
+        room.send_to(&c, "Go.");
+        room.settle();
+        let asides = room.lines(&c)[from..].iter().filter(|l| l.aside.is_some()).count();
+        assert_eq!(asides as u32, HOPS);
+        assert_eq!(room.lines(&c).last().map(|l| l.text.clone()), Some(format!("Paused: the Rivets went back and forth {HOPS} times. Write again to carry on.")));
+    }
+
+    #[test]
+    fn a_message_to_no_rivet_is_said_in_the_chat() {
+        let mut room = Room::new(&[("Nova", "Asking.\n```to Davis\nHello?\n```")], "talk");
+        room.send_to(&chat("nova"), "Go.");
+        room.settle();
+        assert_eq!(room.lines(&chat("nova")).last().map(|l| (l.text.clone(), l.state)), Some(("Nova messaged Davis, but no Rivet is named Davis.".into(), LineState::Failed)));
+        assert!(room.desk.sides.len() == 1, "no side conversation with no one");
+    }
+
+    #[test]
+    fn writing_to_an_archived_rivet_says_to_restore_it() {
+        let mut desk = Desk::sample();
+        desk.archive("kai");
+        let mut team = Team::new(None);
+        let pick = |_: &Rivet| Err::<Job, String>("unused".into());
+        assert_eq!(team.send(&mut desk, &chat("kai"), "hi", &pick), Err("Kai is archived. Restore Kai to write to it.".into()));
+    }
+
+    #[test]
+    fn stop_ends_the_turns_of_one_conversation_and_drops_its_queue() {
         let mut room = Room::new(&[], "hold");
         room.send("@Ada @Milo go");
+        room.send_to(&chat("kai"), "and you");
         assert!(room.team.busy());
         let start = std::time::Instant::now();
-        while !(room.fakes["ada"].log().contains("got-line") && room.fakes["milo"].log().contains("got-line")) {
-            assert!(start.elapsed() < Duration::from_secs(10), "both engines got the message");
+        while !["ada", "milo", "kai"].iter().all(|r| room.fakes[*r].log().contains("got-line")) {
+            assert!(start.elapsed() < Duration::from_secs(10), "the engines got the messages");
             std::thread::sleep(Duration::from_millis(20));
         }
-        room.team.queue.push("kai".into());
-        room.team.stop(&mut room.desk);
+        room.team.queue.push(Ask { rivet: "nova".into(), conv: room_conv(), origin: room_conv(), why: Why::Answer });
+        room.team.stop(&mut room.desk, Some(&room_conv()));
+        assert!(room.team.busy_in(&chat("kai")), "Kai's chat goes on");
+        room.team.stop(&mut room.desk, None);
         room.settle();
-        let stopped = room.desk.room.lines.iter().filter(|l| l.text == "Stopped." && l.state == LineState::Failed).count();
+        let stopped = room.lines(&room_conv()).iter().filter(|l| l.text == "Stopped." && l.state == LineState::Failed).count();
         assert_eq!(stopped, 2);
-        assert!(room.fakes["kai"].log().is_empty(), "a Rivet waiting to start never starts");
+        assert!(room.fakes["nova"].log().is_empty(), "a Rivet waiting to start never starts");
     }
 
     #[test]
@@ -483,7 +726,7 @@ mod tests {
         let mut room = Room::new(&[("Nova", "@Ada, and the menu too."), ("Ada", "On it.")], "talk");
         room.send("@Ada @Nova go");
         room.settle();
-        let ada = room.desk.room.lines.iter().filter(|l| l.speaker == "Ada").count();
+        let ada = room.lines(&room_conv()).iter().filter(|l| l.speaker == "Ada").count();
         assert_eq!(ada, 2 + 1, "the sample line, the first answer, then the hand-off after it");
         assert_eq!(room.fakes["ada"].log().matches("pid=").count(), 1, "one engine for Ada, turn after turn");
     }
@@ -523,6 +766,17 @@ mod tests {
         drop((fakes, held_fakes));
     }
 
+    #[test]
+    fn closing_a_rivet_ends_its_engine() {
+        let mut room = Room::new(&[], "talk");
+        room.send_to(&chat("ada"), "hi");
+        room.settle();
+        let pid = pids(&room.fakes["ada"]).pop().unwrap();
+        assert!(running(&pid));
+        room.team.close(&mut room.desk, "ada");
+        assert!(!running(&pid), "deleting or archiving a Rivet leaves no engine of it running");
+    }
+
     /// The prompts a fake was sent, in order.
     fn prompts(fake: &Fake) -> Vec<String> {
         fake.log().lines().filter_map(|l| l.strip_prefix("prompt=")).map(str::to_string).collect()
@@ -533,14 +787,15 @@ mod tests {
     #[test]
     fn a_rivet_remembers_and_reads_it_on_its_next_turn() {
         let mut room = Room::new(&[("Nova", REMEMBER), ("Ada", "Hi.")], "talk");
-        let from = room.desk.room.lines.len();
+        let from = room.lines(&room_conv()).len();
         room.send("@Nova remember Sam is vegetarian");
         room.settle();
-        assert_eq!(room.after(from + 1), [("Nova".into(), "Noted.".into())], "the room hides the block");
+        assert_eq!(room.after(&room_conv(), from + 1), [("Nova".into(), "Noted.".into())], "the room hides the block");
         let mem = room.team.memory.clone();
         let own = std::fs::read_to_string(mem.path(&Whose::Rivet("nova".into()))).unwrap();
         assert_eq!(own, "# Nova's memory\n\n## Remembered\n\n- Sam is vegetarian.\n", "a plain Markdown file");
-        assert!(std::fs::read_to_string(mem.path(&Whose::Room)).unwrap().contains("- Dinner is at Lilia at 7."));
+        let room_memory = Whose::Room("sams-birthday".into());
+        assert!(std::fs::read_to_string(mem.path(&room_memory)).unwrap().contains("- Dinner is at Lilia at 7."));
         let first = prompts(&room.fakes["nova"]);
         assert!(!first[0].contains("Sam is vegetarian."), "nothing remembered before the first turn: {}", first[0]);
         room.send("@Nova what does Sam eat?");
@@ -553,8 +808,11 @@ mod tests {
         }
         let ada = prompts(&room.fakes["ada"]).join("\n");
         assert!(ada.contains("Dinner is at Lilia at 7.") && !ada.contains("Sam is vegetarian."), "Ada reads the room's memory, not Nova's: {ada}");
-        assert_eq!(Memory::parse(&own).items.len(), 1, "the same line twice is kept once");
-        assert_eq!(mem.read(&Whose::Rivet("nova".into())).items.len(), 1);
+        room.send_to(&chat("nova"), "and in here?");
+        room.settle();
+        let in_chat = prompts(&room.fakes["nova"]).pop().unwrap();
+        assert!(in_chat.contains("Sam is vegetarian.") && !in_chat.contains("Dinner is at Lilia"), "in its chat a Rivet reads its own memory, not the room's: {in_chat}");
+        assert_eq!(mem.read(&Whose::Rivet("nova".into())).items.len(), 1, "the same line twice is kept once");
         let _ = std::fs::remove_dir_all(&mem.dir);
     }
 
@@ -576,9 +834,9 @@ mod tests {
         room.settle();
         assert_eq!(mem.read(&own), full, "the file doesn't grow past the cap");
         assert!(std::fs::metadata(mem.path(&own)).unwrap().len() as usize <= crate::memory::FILE_MAX);
-        let note = room.desk.room.lines.iter().find(|l| l.state == LineState::Note).map(|l| l.text.clone()).unwrap_or_default();
+        let note = room.lines(&room_conv()).iter().find(|l| l.state == LineState::Note).map(|l| l.text.clone()).unwrap_or_default();
         assert_eq!(note, "Nova's memory is full, so a new line from Nova wasn't kept. Nova is asked to trim it on its next turn.");
-        assert!(mem.read(&Whose::Room).items.len() == 1, "the room's memory had space");
+        assert!(mem.read(&Whose::Room("sams-birthday".into())).items.len() == 1, "the room's memory had space");
         room.send("@Nova again");
         room.settle();
         room.send("@Nova and again");
@@ -598,7 +856,7 @@ mod tests {
         room.settle();
         let mem = room.team.memory.clone();
         let ada = Whose::Rivet("ada".into());
-        assert!(room.desk.archive("ada"));
+        assert!(room.desk.archive("ada").is_some());
         assert_eq!(mem.read(&ada).items.len(), 1, "the archive keeps the memory");
         mem.delete(&ada).unwrap();
         assert!(!mem.path(&ada).exists() && mem.read(&ada).items.is_empty());
@@ -606,12 +864,26 @@ mod tests {
     }
 
     #[test]
-    fn a_model_no_engine_offers_says_so_in_the_room() {
+    fn try_again_asks_the_last_message_again_after_a_failed_answer() {
+        let mut room = Room::new(&[("Ada", "Booked for 7.")], "talk");
+        let broken = |_: &Rivet| Err::<Job, String>("No engine offers llama.".into());
+        room.team.send(&mut room.desk, &chat("ada"), "Book the table.", &broken).unwrap();
+        assert_eq!(room.lines(&chat("ada")).last().map(|l| l.state), Some(LineState::Failed));
+        let again = room.desk.last_ask(&chat("ada")).expect("the person's message").to_string();
+        assert_eq!(again, "Book the table.");
+        room.send_to(&chat("ada"), &again);
+        room.settle();
+        assert_eq!(room.lines(&chat("ada")).last().map(|l| (l.speaker.clone(), l.text.clone(), l.state)), Some(("Ada".into(), "Booked for 7.".into(), LineState::Said)));
+        assert!(room.fakes["ada"].log().contains("Book the table."), "the engine is asked again");
+    }
+
+    #[test]
+    fn a_model_no_engine_offers_says_so_in_the_conversation() {
         let mut desk = Desk::sample();
         let mut team = Team::new(None);
         let pick = |_: &Rivet| Err::<Job, String>("No engine offers llama.".into());
-        team.send(&mut desk, "@Ada hi", None, &pick).unwrap();
+        team.send(&mut desk, &chat("ada"), "hi", &pick).unwrap();
         assert!(!team.busy());
-        assert_eq!(desk.room.lines.last().map(|l| (l.speaker.as_str(), l.state)), Some(("Ada", LineState::Failed)));
+        assert_eq!(desk.lines(&chat("ada")).last().map(|l| (l.speaker.as_str(), l.state)), Some(("Ada", LineState::Failed)));
     }
 }
