@@ -45,8 +45,9 @@ pub enum Reply {
         key: u64,
         messages: Vec<Opened>,
     },
+    /// A message sent from an account (its id): its draft's name, and how it went.
     Sent {
-        id: String,
+        draft: String,
         result: Result<(), String>,
     },
     Detected {
@@ -126,11 +127,19 @@ impl Worker {
         });
     }
 
-    pub fn send(&self, acct: Account, cache: Cache, to: Vec<String>, bytes: Vec<u8>) {
+    /// Send a message; `draft` names the draft it was written as.
+    pub fn send(&self, acct: Account, cache: Cache, to: Vec<String>, bytes: Vec<u8>, draft: String) {
         self.spawn(move |say| {
             say(Reply::Note { who: acct.email.clone(), text: "Sending…".into() });
             let result = sync::send(&acct, &cache, &to, &bytes);
-            say(Reply::Sent { id: acct.id.clone(), result });
+            say(Reply::Sent { draft, result });
+        });
+    }
+
+    /// Keep a draft's file, off the window's thread.
+    pub fn keep_draft(&self, cache: Cache, id: String, file: Vec<u8>) {
+        self.spawn(move |_| {
+            let _ = cache.keep_draft(&id, &file);
         });
     }
 
