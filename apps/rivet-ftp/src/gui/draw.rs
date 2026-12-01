@@ -155,7 +155,7 @@ impl FtpApp {
                             self.form = Some(Form::from(c));
                             ui.close();
                         }
-                        if c.protocol == Protocol::Sftp && ui.button("Copy ssh command").clicked() {
+                        if c.protocol == Protocol::Sftp && ui.button("Copy SSH Command").clicked() {
                             let cmd = format!("rivet-ftp ssh {}", c.alias());
                             ui.ctx().copy_text(cmd.clone());
                             self.note = Some((format!("Copied: {cmd}"), false));
