@@ -41,6 +41,11 @@ impl Claude {
             r#"{"mcpServers":{}}"#.into(),
             "--tools".into(),
             String::new(),
+            // No transcript among the person's sessions, and no memory of claude's own: the
+            // Rivet's memory is Riveting's.
+            "--no-session-persistence".into(),
+            "--settings".into(),
+            r#"{"autoMemoryEnabled":false}"#.into(),
         ];
         if let Some(model) = model {
             args.push("--model".into());

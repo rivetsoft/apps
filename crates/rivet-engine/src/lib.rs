@@ -18,8 +18,8 @@
 //! fake command. This crate never turns on a mode that accepts edits or skips the ask.
 //!
 //! A Rivet's engine starts with nothing of the person's: no MCP servers, plugins, hooks or
-//! memory. Claude is kept apart by its flags. Codex and Grok run in a folder of the Rivet's
-//! own, set with [`Engine::home`], sharing only the person's sign-in.
+//! memory. Each runs in a folder of the Rivet's own, set with [`Engine::home`], sharing only
+//! the person's sign-in. Claude is also kept apart by its flags.
 //!
 //! Apps call this from a thread of their own. A frame never waits on it.
 
@@ -328,16 +328,17 @@ impl Engine {
         self
     }
 
-    /// A folder of this Rivet's own where Codex and Grok keep their settings, sessions and
-    /// sign-in, each in a folder named for it. Required for those two: without it they don't
-    /// start, rather than load the person's MCP servers, plugins, hooks and memory.
+    /// A folder of this Rivet's own where each engine keeps its settings and sessions, in a
+    /// folder named for it. Required: without it no engine starts, rather than load the
+    /// person's MCP servers, plugins, hooks and memory or leave sessions among theirs.
     pub fn home(mut self, dir: impl Into<PathBuf>) -> Self {
         self.home = Some(dir.into());
         self
     }
 
     /// Where the person's own sign-in for this command is. By default `$CODEX_HOME` or
-    /// `~/.codex`, and `$GROK_HOME` or `~/.grok`.
+    /// `~/.codex`, `$GROK_HOME` or `~/.grok`, and `$CLAUDE_SECURESTORAGE_CONFIG_DIR`,
+    /// `$CLAUDE_CONFIG_DIR` or `~/.claude`.
     pub fn sign_in_from(mut self, dir: impl Into<PathBuf>) -> Self {
         self.sign_in = Some(dir.into());
         self
@@ -359,8 +360,7 @@ impl Engine {
         let args = self.protocol.args(self.model.as_deref(), self.system.as_deref());
         let token_in_env = token.is_some();
         let home = match (self.protocol, &self.home) {
-            (Protocol::Claude, _) => None,
-            (protocol, Some(dir)) => Home::new(protocol, dir, self.sign_in.as_deref()),
+            (protocol, Some(dir)) => Some(Home::new(protocol, dir, self.sign_in.as_deref())),
             (_, None) => return Err(Error::Failed(format!("{name} needs a folder of its own for this Rivet, so it didn't start."))),
         };
         let env = match &home {
