@@ -1,0 +1,15 @@
+<p></p>
+<p><b>maria-ostrow</b> left a comment (harbor/tide-tables#212)</p>
+<p>I can reproduce this on 0.9.3. The parser reads <code>HW</code> rows fine, but a <code>LW</code> row right after midnight lands on the previous day:</p>
+<pre><code>$ tide-tables show --station port-ellis --date 2026-12-02
+00:41  LW  0.3 m   (Dec 1)   &lt;- should be Dec 2
+06:58  HW  3.9 m
+13:12  LW  0.4 m
+</code></pre>
+<p>Looks like <code>parse_row</code> applies the offset before it picks the date. Swapping the two lines in <code>src/parse.rs</code> fixes it for me:</p>
+<pre><code>let date = day.with_time(t)?;
+let at = date + station.offset;
+</code></pre>
+<p>Happy to open a pull request with a test if that helps.</p>
+<p style="font-size:small;-webkit-text-size-adjust:none;color:#666;">&mdash;<br>Reply to this email directly, <a href="https://github.com/harbor/tide-tables/issues/212#issuecomment-2519008831">view it on GitHub</a>, or <a href="https://github.com/notifications/unsubscribe-auth/AB3K2QXKJ6XZPWF7V5L2N3D2KQXV7ANCNFSM6AAAAABT">unsubscribe</a>.<br>You are receiving this because you are subscribed to this thread.<img src="https://github.com/notifications/beacon/AB3K2QXKJ6XZPWF7V5L2N3D2KQXV7A5CNFSM6AAAAABTWS.gif" height="1" width="1" alt="" /><span style="color: transparent; font-size: 0; display: none; visibility: hidden; overflow: hidden; opacity: 0; width: 0; height: 0; max-width: 0; max-height: 0; mso-hide: all">Message ID: <span>&lt;harbor/tide-tables/issues/212/2519008831@github.com&gt;</span></span></p>
+<script type="application/ld+json">[{"@context":"http://schema.org","@type":"EmailMessage","potentialAction":{"@type":"ViewAction","target":"https://github.com/harbor/tide-tables/issues/212#issuecomment-2519008831","name":"View Issue"}}]</script>

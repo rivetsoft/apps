@@ -5,12 +5,16 @@ Writes wallpaper/rivet-dusk.svg and, with ImageMagick, wallpaper/rivet-dusk.png 
 a pink dusk with a halftone sky and a striped sun, hills cut like the site's wave bands, a grid
 floor, and Rivet standing in his folder at the lower left, where a window in the middle of the
 screen leaves him in view.
+
+With --bare it writes wallpaper/dusk.svg and dusk.png instead: the same dusk without Rivet, for
+pictures of the desktop, where the mascot stays out.
 """
 import math
 import pathlib
 import random
 import shutil
 import subprocess
+import sys
 
 import retro
 from retro import BLUE, BLUE_LINE, INK, PAPER, PINK, PINK_SOFT, WHITE, YELLOW
@@ -105,13 +109,16 @@ def main():
         x = rng.uniform(900, 2800)
         y = rng.uniform(1330, 1580)
         picture += mushroom(x, y, 0.5 + (y - 1290) / 300, rng.choice((PINK_SOFT, YELLOW, "#3ecf9a")))
-    picture += rivet_in_folder(430, 1240, 1.9)
+    bare = "--bare" in sys.argv[1:]
+    if not bare:
+        picture += rivet_in_folder(430, 1240, 1.9)
+    name, title = ("dusk", "Dusk: a wallpaper") if bare else ("rivet-dusk", "Rivet at dusk: a wallpaper")
     OUT.mkdir(exist_ok=True)
-    path = OUT / "rivet-dusk.svg"
+    path = OUT / f"{name}.svg"
     path.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">\n'
-                    f'<title>Rivet at dusk: a wallpaper</title>\n<defs>{retro.DEFS}{defs}</defs>\n{picture}\n</svg>\n')
+                    f'<title>{title}</title>\n<defs>{retro.DEFS}{defs}</defs>\n{picture}\n</svg>\n')
     if magick := shutil.which("magick"):
-        subprocess.run([magick, "-background", "none", str(path), str(OUT / "rivet-dusk.png")], check=True)
+        subprocess.run([magick, "-background", "none", str(path), str(OUT / f"{name}.png")], check=True)
 
 
 if __name__ == "__main__":

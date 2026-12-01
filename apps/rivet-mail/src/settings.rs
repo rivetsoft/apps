@@ -46,6 +46,8 @@ pub struct Settings {
     pub quote: bool,
     /// Replies and forwards get the signature too.
     pub sign_replies: bool,
+    /// Replies and forwards open in a window of their own instead of under the conversation.
+    pub reply_window: bool,
     /// Accounts whose new mail shows no notification (their ids).
     pub quiet: Vec<String>,
 }
@@ -121,6 +123,7 @@ impl Default for Settings {
             from: String::new(),
             quote: true,
             sign_replies: false,
+            reply_window: false,
             quiet: Vec::new(),
         }
     }
@@ -182,6 +185,7 @@ impl Settings {
                 "from" => s.from = v.to_string(),
                 "quote" => s.quote = v != "false",
                 "sign_replies" => s.sign_replies = v == "true",
+                "replies" => s.reply_window = v == "window",
                 "quiet" => s.quiet = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
                 _ => {}
             }
@@ -192,7 +196,7 @@ impl Settings {
     pub fn text(&self) -> String {
         let [r, g, b] = self.accent;
         format!(
-            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nstyle={}\nnotify={}\ncheck_minutes={}\nfirst_sync={}\nlast={}\nsidebar_width={}\nlist_width={}\ntoolbar_layout={}\nremote_pictures={}\nmark_read={}\nconversations={}\nlist={}\nsender_pictures={}\nfrom={}\nquote={}\nsign_replies={}\nquiet={}\n",
+            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nstyle={}\nnotify={}\ncheck_minutes={}\nfirst_sync={}\nlast={}\nsidebar_width={}\nlist_width={}\ntoolbar_layout={}\nremote_pictures={}\nmark_read={}\nconversations={}\nlist={}\nsender_pictures={}\nfrom={}\nquote={}\nsign_replies={}\nreplies={}\nquiet={}\n",
             match self.theme {
                 Mode::Light => "light",
                 Mode::System => "system",
@@ -216,6 +220,7 @@ impl Settings {
             self.from,
             self.quote,
             self.sign_replies,
+            if self.reply_window { "window" } else { "inline" },
             self.quiet.join(",")
         )
     }
@@ -388,6 +393,7 @@ mod tests {
             from: "work".into(),
             quote: false,
             sign_replies: true,
+            reply_window: true,
             quiet: vec!["rivet".into(), "work".into()],
         };
         assert_eq!(Settings::parse(&s.text()), s);
@@ -395,6 +401,8 @@ mod tests {
         assert_eq!(Settings::parse("remote_pictures=known\n").pictures, Pictures::Known);
         assert_eq!(Settings::parse("remote_pictures=ask\n").pictures, Pictures::Ask);
         assert_eq!(Settings::parse("remote_pictures=nope\n").pictures, Pictures::Ask);
+        assert!(!Settings::parse("replies=inline\n").reply_window);
+        assert!(!Settings::parse("replies=nope\n").reply_window);
     }
 
     #[test]
