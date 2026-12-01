@@ -804,3 +804,42 @@ Tasks shows the room's. Both let you edit a line in place, pin it, forget it or 
 open the file in Rivet Notes when Notes is installed (the memory folder opens as a vault).
 Archiving a Rivet keeps its memory. Delete Memory, on its Memory page, deletes it after a
 confirmation.
+
+## Rivet Cloud
+
+### Setting up the server
+
+`apps/rivet-cloud/src/page.html`, Set up this server, "Enter the setup code from this server's log. You become its owner, and this browser becomes your first device."
+
+Rivet Cloud has no sign-up and no password. The first time it starts, it prints a setup code to
+its log, a line that starts "Rivet Cloud is ready to set up". In Coolify the log is the service's
+Logs tab; with Docker Compose it's `docker compose logs rivet-cloud`; run by hand, it's the
+terminal. Whoever enters that code becomes the owner, so set the server up as soon as it's
+running. The code works for 30 minutes. After that, or after a restart, the server prints a new
+one. Five wrong codes in a row stop setup for 15 minutes.
+
+### Pairing a computer or a phone
+
+`apps/rivet-cloud/src/page.html`, Devices, "On the new device, open this server and enter the code, or open the link. It works once, for 2 minutes."
+
+Pairing happens on a device that's already paired. Pair a Computer gives the new device the
+same rights as yours. Pair a Phone gives it less: a phone can't pair other devices, and it can
+forget only itself. Each pairing makes a six-digit code and a link. Either one works once, within
+2 minutes. The link carries a longer secret than the code, after a # so it never reaches the
+server's or a proxy's logs. Five wrong codes in a row stop pairing for 15 minutes.
+
+### Forgetting a device
+
+`apps/rivet-cloud/src/page.html`, Devices, "This device will need a new code to connect again."
+
+Forgetting a device ends its token at once: anything it was doing stops, and it has to be paired
+again with a new code. Forget a lost phone from any of your computers. Forgetting the browser
+you're using signs it out.
+
+### Where Rivet Cloud keeps things
+
+Everything is in one folder (`/data` in the container). The server's own records (people,
+devices, pairings and a log of who set up, paired and forgot what) are in one SQLite database.
+People's data will go in a folder for each instance, as plain files. A device's token is never
+kept, only a digest of it, so a copy of the folder can't be used to sign in. Back up by stopping
+the server and copying the folder. An upgrade saves a copy of the database in `backups` first.
