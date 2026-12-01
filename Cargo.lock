@@ -3390,6 +3390,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-computer"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "rivet-connections"
 version = "0.1.0"
 dependencies = [
@@ -3668,6 +3675,7 @@ dependencies = [
 name = "rivet-team"
 version = "0.1.0"
 dependencies = [
+ "rivet-computer",
  "rivet-engine",
 ]
 
@@ -3742,6 +3750,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "eframe",
+ "rivet-computer",
  "rivet-engine",
  "rivet-kit",
  "rivet-look",

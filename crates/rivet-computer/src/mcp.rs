@@ -1,0 +1,194 @@
+//! The tool server an engine gets for a Rivet's computer: the Model Context Protocol, one JSON
+//! message a line on standard input and output. Its three tools, `run`, `read_file` and
+//! `write_file`, all run inside the Rivet's container. The engine is told to allow these and
+//! nothing else, so the Rivet's tools never run on the desktop.
+//!
+//! The computer wakes on a tool call and sleeps after [IDLE] without one, and when the engine
+//! closes the server.
+
+use std::io::{BufRead, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::{Computer, HOME, SHARED};
+
+/// The server's name, which the engines put in front of its tools (`mcp__computer__run`).
+pub const NAME: &str = "computer";
+/// How long a computer stays awake with no tool call.
+pub const IDLE: Duration = Duration::from_secs(10 * 60);
+const LIMIT: u64 = 120;
+const MAX_LIMIT: u64 = 1800;
+
+/// Answers the engine until it closes standard input, then puts the computer to sleep.
+pub fn serve(computer: Computer, input: impl BufRead, mut output: impl Write) {
+    let used = Arc::new(Mutex::new(Instant::now()));
+    let closed = Arc::new(AtomicBool::new(false));
+    let idle = {
+        let (computer, used, closed) = (computer.clone(), used.clone(), closed.clone());
+        std::thread::spawn(move || {
+            while !closed.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_secs(2));
+                let quiet = used.lock().map(|u| u.elapsed() > IDLE).unwrap_or(false);
+                if quiet && computer.state() == crate::State::Awake {
+                    let _ = computer.sleep();
+                }
+            }
+        })
+    };
+    for line in input.lines() {
+        let Ok(line) = line else { break };
+        let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
+        if let Some(reply) = handle(&computer, &message, &used)
+            && writeln!(output, "{reply}").and_then(|_| output.flush()).is_err()
+        {
+            break;
+        }
+    }
+    closed.store(true, Ordering::Relaxed);
+    let _ = idle.join();
+    let _ = computer.sleep();
+}
+
+/// The reply to one message. None for a notification.
+pub fn handle(computer: &Computer, message: &Value, used: &Mutex<Instant>) -> Option<Value> {
+    let id = message.get("id")?.clone();
+    let method = message.get("method").and_then(Value::as_str).unwrap_or("");
+    let params = message.get("params").cloned().unwrap_or(Value::Null);
+    let result = match method {
+        "initialize" => {
+            let version = params.get("protocolVersion").and_then(Value::as_str).unwrap_or("2025-06-18");
+            json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": {"name": NAME, "version": env!("CARGO_PKG_VERSION")}, "instructions": about(computer)})
+        }
+        "ping" => json!({}),
+        "tools/list" => json!({"tools": tools()}),
+        "tools/call" => {
+            if let Ok(mut u) = used.lock() {
+                *u = Instant::now();
+            }
+            let result = call(computer, &params);
+            if let Ok(mut u) = used.lock() {
+                *u = Instant::now();
+            }
+            result
+        }
+        _ => return Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": format!("There's no {method} here.")}})),
+    };
+    Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
+}
+
+/// What the Rivet is told about its computer.
+fn about(computer: &Computer) -> String {
+    let s = &computer.settings;
+    let mut text = format!("Your own computer: a Debian Linux container, where you are root, with your home folder at {HOME}. It keeps your files and what you install. ");
+    text.push_str(match (s.network, s.host) {
+        (false, _) => "It has no network. ",
+        (true, false) => "It has the internet. ",
+        (true, true) => "It has the internet, and programs running on the person's computer answer at host.containers.internal (host.docker.internal under Docker). ",
+    });
+    if let Some(shared) = &s.shared {
+        text.push_str(&format!("The person shared a folder with you at {SHARED}, {}. ", if shared.writable { "which you can change" } else { "to read only" }));
+    }
+    text.push_str("Nothing else of the person's computer is here.");
+    text
+}
+
+fn tools() -> Value {
+    json!([
+        {"name": "run", "description": "Run a bash command in your computer, in your home folder, and get what it printed and its exit status.", "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "timeout_secs": {"type": "integer", "description": format!("Seconds before it's stopped: {LIMIT} unless set, at most {MAX_LIMIT}.")}}, "required": ["command"]}},
+        {"name": "read_file", "description": "Read a text file in your computer. A relative path is from your home folder.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
+        {"name": "write_file", "description": "Write a text file in your computer, making its folders. A relative path is from your home folder. Replaces the file if it's there.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}}
+    ])
+}
+
+fn call(computer: &Computer, params: &Value) -> Value {
+    let args = params.get("arguments").cloned().unwrap_or(Value::Null);
+    let text = |k: &str| args.get(k).and_then(Value::as_str);
+    let ran = match params.get("name").and_then(Value::as_str).unwrap_or("") {
+        "run" => match text("command") {
+            Some(c) => computer.run(c, Duration::from_secs(args.get("timeout_secs").and_then(Value::as_u64).unwrap_or(LIMIT).clamp(1, MAX_LIMIT))),
+            None => return reply("run needs a command.", true),
+        },
+        "read_file" => match text("path") {
+            Some(p) => computer.exec(&["cat", "--", p], None, Duration::from_secs(LIMIT)),
+            None => return reply("read_file needs a path.", true),
+        },
+        "write_file" => match (text("path"), text("content")) {
+            (Some(p), Some(c)) => {
+                if over(computer).is_some() {
+                    return reply(&full(computer), true);
+                }
+                computer.exec(&["sh", "-c", r#"mkdir -p -- "$(dirname -- "$1")" && cat > "$1""#, "sh", p], Some(c.as_bytes()), Duration::from_secs(LIMIT))
+            }
+            _ => return reply("write_file needs a path and its content.", true),
+        },
+        other => return reply(&format!("There's no tool called {other} here."), true),
+    };
+    let ran = match ran {
+        Ok(r) => r,
+        Err(e) => return reply(&e, true),
+    };
+    let mut out = ran.output;
+    match ran.code {
+        Some(0) => {}
+        Some(n) => out.push_str(&format!("\n[exit status {n}]")),
+        None => out.push_str("\n[stopped: it took too long]"),
+    }
+    if over(computer).is_some() {
+        out.push_str(&format!("\n[{}]", full(computer)));
+    }
+    reply(out.trim_start_matches('\n'), ran.code != Some(0))
+}
+
+/// How far over its disk limit the home folder is, in megabytes.
+fn over(computer: &Computer) -> Option<u64> {
+    let limit = u64::from(computer.settings.disk_gb) * 1024;
+    computer.home_mb().filter(|mb| *mb > limit).map(|mb| mb - limit)
+}
+
+fn full(computer: &Computer) -> String {
+    format!("Your home folder is over its {} GB limit. Delete files before writing more.", computer.settings.disk_gb)
+}
+
+fn reply(text: &str, error: bool) -> Value {
+    json!({"content": [{"type": "text", "text": text}], "isError": error})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Kind, Runtime, Settings};
+
+    fn nowhere() -> Computer {
+        Computer::new(Runtime { kind: Kind::Podman, program: "/no/such/podman".into() }, "ada", Settings { on: true, ..Settings::default() })
+    }
+
+    fn ask(c: &Computer, m: Value) -> Option<Value> {
+        handle(c, &m, &Mutex::new(Instant::now()))
+    }
+
+    #[test]
+    fn it_introduces_itself_and_lists_three_tools() {
+        let c = nowhere();
+        let init = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}})).unwrap();
+        assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
+        assert_eq!(init["result"]["serverInfo"]["name"], NAME);
+        assert!(ask(&c, json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none(), "a notification gets no reply");
+        let list = ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap();
+        let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["run", "read_file", "write_file"]);
+        assert_eq!(ask(&c, json!({"jsonrpc": "2.0", "id": 3, "method": "resources/list"})).unwrap()["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn a_call_without_a_runtime_fails_in_words() {
+        let c = nowhere();
+        let r = ask(&c, json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "run", "arguments": {"command": "ls"}}})).unwrap();
+        assert_eq!(r["result"]["isError"], true);
+        assert_eq!(r["result"]["content"][0]["text"], crate::MISSING);
+        let r = ask(&c, json!({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "rm_rf", "arguments": {}}})).unwrap();
+        assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("no tool called rm_rf"));
+    }
+}

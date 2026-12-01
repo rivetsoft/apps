@@ -51,6 +51,7 @@ app, or `--workspace` for everything.
 | `rivet-lockscreen` | What Rivet Shell's lock screen and Rivet Greeter share: the screen's face and look, the Wayland program that shows it (session lock, layer or one full-screen window), and the `/var/lib/rivet-greeter` folder each session leaves its wallpaper and look in, with its trust rules. Checking the password is left to the program (PAM, greetd). |
 | `rivet-install` | Installing, updating and removing the apps from their GitHub releases, with no interface: the catalog, channels (Stable, Alpha, Edge, and an app's own), the releases list, downloads checked against their sums, the install and its rollback, and the lock that keeps two programs off one app. Rivet Welcome's engine; its files are Welcome's (`~/.config/rivet-welcome`, `~/.cache/rivet-welcome`). |
 | `rivet-team` | Riveting with no window: the Rivets, their chats, rooms and side conversations, the lead's routing and hand-offs, the board, each Rivet's and each room's memory, one engine thread per Rivet, and where all of it is kept. The Riveting window runs it, and Rivet Cloud's server will run the same code. |
+| `rivet-computer` | A Rivet's own computer with no interface: a container through Podman (rootless) or Docker, with its own home volume, limits, network and an optional shared folder, made from the Containerfile beside it, asleep when idle; and `computer-mcp`, the tool server whose `run`, `read_file` and `write_file` tools run inside it. The engine stays on the desktop, so its sign-in never enters the container. |
 | `rivet-engine` | Talking to the `claude`, `codex` and `grok` commands with no interface: one process per Rivet that stays up between turns, replies streamed or whole, the token form's hand-off, every request to run something refused, and each engine kept apart from the person's own MCP servers, plugins, hooks and memory. |
 | `rivet-doc` | Page-based documents with no interface: PDFs through PDFium (pdfium-render, bound at run time; `utilities/lib/pdfium.sh` fetches the pinned library), comic archives and pictures, with text, links, the outline, search and dark pages, all on one worker thread because PDFium can't be called from two at once. |
 
@@ -82,6 +83,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-doc` | Reader (and meant for Files' Peek and PDF thumbnails) |
 | `rivet-install` | Welcome, rivetctl |
 | `rivet-team` | Riveting (and meant for Rivet Cloud) |
+| `rivet-computer` | `rivet-team`, Riveting (its Computer section and `riveting computer-mcp`) |
 | `rivet-engine` | `rivet-team` |
 
 What "the same in every app" means in practice is a module of `rivet-look`:
