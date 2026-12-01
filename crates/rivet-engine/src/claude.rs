@@ -2,7 +2,9 @@
 //!
 //! Print mode, stream-json in and out, so one process can take more than one message.
 //! Permission mode stays `default`. This crate never passes a flag that accepts edits or
-//! skips the ask. A token, when the caller supplied one, goes in the child environment as
+//! skips the ask. The session is also kept apart from the person's own Claude Code setup: no
+//! settings files (so none of their allow rules or hooks), no MCP servers or connectors, and no
+//! tools, since a Rivet has no computer to use them on yet. A token, when the caller supplied one, goes in the child environment as
 //! `ANTHROPIC_API_KEY` and is not put on the command line.
 
 use serde_json::Value;
@@ -22,7 +24,24 @@ impl Claude {
     }
 
     pub(crate) fn args(model: Option<&str>, system: Option<&str>) -> Vec<String> {
-        let mut args = vec!["--print".into(), "--input-format".into(), "stream-json".into(), "--output-format".into(), "stream-json".into(), "--verbose".into(), "--include-partial-messages".into(), "--permission-mode".into(), "default".into()];
+        let mut args = vec![
+            "--print".into(),
+            "--input-format".into(),
+            "stream-json".into(),
+            "--output-format".into(),
+            "stream-json".into(),
+            "--verbose".into(),
+            "--include-partial-messages".into(),
+            "--permission-mode".into(),
+            "default".into(),
+            "--setting-sources".into(),
+            String::new(),
+            "--strict-mcp-config".into(),
+            "--mcp-config".into(),
+            r#"{"mcpServers":{}}"#.into(),
+            "--tools".into(),
+            String::new(),
+        ];
         if let Some(model) = model {
             args.push("--model".into());
             args.push(model.to_string());

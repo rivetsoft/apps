@@ -325,23 +325,52 @@ impl Desk {
         }
     }
 
-    /// Who a message is for, by id: each Rivet named with @, and the lead for @everyone.
-    /// With no one named, the lead answers, or `fallback` when there is no lead.
-    pub fn addressed(&self, text: &str, fallback: Option<&str>) -> Vec<String> {
-        let lower = text.to_lowercase();
-        let mut ids: Vec<String> = self.visible().filter(|r| mentions(&lower, &r.name.to_lowercase())).map(|r| r.id.clone()).collect();
-        if mentions(&lower, "everyone")
+    /// Who a message is for: each Rivet named with @, and the lead for @everyone. With no one
+    /// named, the lead answers, or `fallback` when there is no lead. An @name that is no Rivet
+    /// here is in `unknown`, and isn't passed to anyone else.
+    pub fn addressed(&self, text: &str, fallback: Option<&str>) -> Addressed {
+        let mut out = Addressed::default();
+        let mut everyone = false;
+        let mut named = false;
+        let mut prev: Option<char> = None;
+        for (i, c) in text.char_indices() {
+            let starts = c == '@' && !prev.is_some_and(|p| p.is_alphanumeric());
+            prev = Some(c);
+            if !starts {
+                continue;
+            }
+            let rest = &text[i + 1..];
+            if names_at(rest, "everyone") {
+                everyone = true;
+                named = true;
+                continue;
+            }
+            match self.visible().filter(|r| names_at(rest, &r.name)).max_by_key(|r| r.name.len()) {
+                Some(r) => {
+                    named = true;
+                    if !out.ids.contains(&r.id) {
+                        out.ids.push(r.id.clone());
+                    }
+                }
+                None => {
+                    let word: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '-' || *c == '_').collect();
+                    if !word.is_empty() && !out.unknown.contains(&word) {
+                        named = true;
+                        out.unknown.push(word);
+                    }
+                }
+            }
+        }
+        if everyone
             && let Some(lead) = self.lead()
-            && !ids.contains(&lead.id)
+            && !out.ids.contains(&lead.id)
         {
-            ids.insert(0, lead.id.clone());
+            out.ids.insert(0, lead.id.clone());
         }
-        if ids.is_empty()
-            && let Some(r) = self.lead().or_else(|| fallback.and_then(|f| self.visible().find(|r| r.id == f)))
-        {
-            ids.push(r.id.clone());
+        if !named && let Some(r) = self.lead().or_else(|| fallback.and_then(|f| self.visible().find(|r| r.id == f))) {
+            out.ids.push(r.id.clone());
         }
-        ids
+        out
     }
 
     /// What a Rivet is sent for one turn: the room's lines since it last spoke, the newest 30
@@ -377,15 +406,36 @@ impl Desk {
         if !r.soul.is_empty() {
             out.push_str(&format!("Your soul, in the person's words: {}\n", r.soul));
         }
-        out.push_str("Write plain text, short, in your own voice. You are a teammate, not a bot or an assistant. You can't run commands or change files here yet.");
+        out.push_str("Write plain text, short, in your own voice. You are a teammate, not a bot or an assistant.\nYou have no tools here yet: no shell, no files, no web. Answer in words only, and never write out a tool call. If something needs a tool, say what you would do.");
         out
     }
 }
 
-/// True when `text` names `name` with @, as a whole word. Both are lowercase.
-fn mentions(text: &str, name: &str) -> bool {
-    let needle = format!("@{name}");
-    text.match_indices(&needle).any(|(i, _)| !text[i + needle.len()..].chars().next().is_some_and(|c| c.is_alphanumeric()))
+/// True when `rest`, the text after an @, starts with `name` as a whole word, in any case.
+fn names_at(rest: &str, name: &str) -> bool {
+    let n = name.chars().count();
+    let head: String = rest.chars().take(n).collect();
+    head.to_lowercase() == name.to_lowercase() && !rest.chars().nth(n).is_some_and(|c| c.is_alphanumeric())
+}
+
+/// Who a message reaches, from [`Desk::addressed`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Addressed {
+    /// The Rivets who answer, by id.
+    pub ids: Vec<String>,
+    /// Names written after @ that are no Rivet here, as written.
+    pub unknown: Vec<String>,
+}
+
+impl Addressed {
+    /// "No Rivet named Nova here.", or None when every @name is a Rivet.
+    pub fn unknown_sentence(&self) -> Option<String> {
+        match self.unknown.as_slice() {
+            [] => None,
+            [one] => Some(format!("No Rivet named {one} here.")),
+            [rest @ .., last] => Some(format!("No Rivets named {} or {last} here.", rest.join(", "))),
+        }
+    }
 }
 
 fn clean(s: &str) -> String {
@@ -487,15 +537,31 @@ mod tests {
     #[test]
     fn a_message_goes_to_who_it_names_or_the_lead() {
         let mut desk = Desk::sample();
-        assert_eq!(desk.addressed("@Ada and @milo, look at this", None), ["ada", "milo"]);
-        assert_eq!(desk.addressed("@everyone go", None), ["nova"]);
-        assert_eq!(desk.addressed("what now?", Some("kai")), ["nova"], "the lead answers when no one is named");
-        assert_eq!(desk.addressed("@Adam, hi", None), ["nova"], "a longer word is not a mention");
+        let ids = |desk: &Desk, text: &str, fallback: Option<&str>| desk.addressed(text, fallback).ids;
+        assert_eq!(ids(&desk, "@Ada and @milo, look at this", None), ["ada", "milo"]);
+        assert_eq!(ids(&desk, "@everyone go", None), ["nova"]);
+        assert_eq!(ids(&desk, "what now?", Some("kai")), ["nova"], "the lead answers when no one is named");
+        assert_eq!(ids(&desk, "write to sam@ada.example", None), ["nova"], "an address is not a mention");
         desk.clear_lead();
-        assert_eq!(desk.addressed("what now?", Some("kai")), ["kai"]);
-        assert!(desk.addressed("what now?", None).is_empty());
+        assert_eq!(ids(&desk, "what now?", Some("kai")), ["kai"]);
+        assert!(ids(&desk, "what now?", None).is_empty());
+    }
+
+    #[test]
+    fn a_name_that_is_no_rivet_is_said_not_passed_on() {
+        let mut desk = Desk::sample();
+        let to = desk.addressed("@Davis reply with exactly: rivets online", Some("kai"));
+        assert!(to.ids.is_empty(), "nobody else answers for Davis: {to:?}");
+        assert_eq!(to.unknown_sentence().as_deref(), Some("No Rivet named Davis here."));
+        let to = desk.addressed("@Adam, hi", None);
+        assert_eq!((to.ids.len(), to.unknown.as_slice()), (0, ["Adam".to_string()].as_slice()), "a longer word is not Ada");
+        let to = desk.addressed("@Ada and @Zed and @Quinn", None);
+        assert_eq!(to.ids, ["ada"]);
+        assert_eq!(to.unknown_sentence().as_deref(), Some("No Rivets named Zed or Quinn here."));
         desk.archive("ada");
-        assert_eq!(desk.addressed("@Ada?", Some("kai")), ["kai"], "an archived Rivet isn't asked");
+        let to = desk.addressed("@Ada?", Some("kai"));
+        assert!(to.ids.is_empty(), "an archived Rivet isn't asked, and no one answers for it");
+        assert_eq!(to.unknown, ["Ada"]);
     }
 
     #[test]

@@ -291,9 +291,12 @@ mod tests {
             std::fs::create_dir_all(&dir).unwrap();
             let py = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/rivet-engine/tests/fake.py");
             let program = dir.join("program");
-            std::fs::write(&program, format!("#!/bin/sh\nexport RIVET_ENGINE_FAKE_LOG='{}/log'\nexec python3 '{}' {protocol} {scenario} \"$@\"\n", dir.display(), py.display())).unwrap();
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // Written by another process: a file this one had open for writing could be inherited
+            // by a child another test thread is starting, and then fail to run ("text file busy").
+            let script = format!("#!/bin/sh\nexport RIVET_ENGINE_FAKE_LOG='{}/log'\nexec python3 '{}' {protocol} {scenario} \"$@\"\n", dir.display(), py.display());
+            let mut sh = std::process::Command::new("sh").args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"]).arg(&program).stdin(std::process::Stdio::piped()).spawn().unwrap();
+            std::io::Write::write_all(&mut sh.stdin.take().unwrap(), script.as_bytes()).unwrap();
+            assert!(sh.wait().unwrap().success());
             Fake { dir, program }
         }
 

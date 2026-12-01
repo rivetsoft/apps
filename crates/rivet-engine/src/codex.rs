@@ -32,7 +32,11 @@ impl Codex {
         self.request(pipes, "initialize", r#"{"clientInfo":{"name":"riveting","title":"Riveting","version":"0.1.0"}}"#)?;
         self.wait_ok(pipes, engine)?;
         pipes.write_line(r#"{"method":"initialized","params":{}}"#)?;
+        // Ask before anything that isn't a trusted read, and keep the sandbox read-only, so no
+        // command runs or file changes without a request this crate's caller can refuse.
         let mut params = serde_json::Map::new();
+        params.insert("approvalPolicy".into(), "untrusted".into());
+        params.insert("sandbox".into(), "read-only".into());
         if let Some(model) = model {
             params.insert("model".into(), model.into());
         }
