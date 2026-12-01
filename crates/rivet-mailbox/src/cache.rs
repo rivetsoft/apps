@@ -194,8 +194,10 @@ pub enum Action {
     Flag { folder: String, uids: Vec<u32>, flag: String, on: bool },
     /// Move to another folder (made when it isn't there).
     Move { folder: String, uids: Vec<u32>, dest: String },
-    /// Delete for good.
-    Delete { folder: String, uids: Vec<u32> },
+    /// Delete for good. `uidvalidity` is the folder's when the UIDs were taken (0: unknown): if
+    /// the server has numbered the folder afresh since, the UIDs are other messages' and nothing
+    /// is deleted.
+    Delete { folder: String, uids: Vec<u32>, uidvalidity: u32 },
 }
 
 impl Action {
@@ -204,7 +206,7 @@ impl Action {
         match self {
             Action::Flag { folder, uids, flag, on } => format!("flag\t{}\t{}\t{flag}\t{}", esc(folder), set(uids), if *on { "+" } else { "-" }),
             Action::Move { folder, uids, dest } => format!("move\t{}\t{}\t{}", esc(folder), set(uids), esc(dest)),
-            Action::Delete { folder, uids } => format!("delete\t{}\t{}", esc(folder), set(uids)),
+            Action::Delete { folder, uids, uidvalidity } => format!("delete\t{}\t{}\t{uidvalidity}", esc(folder), set(uids)),
         }
     }
 
@@ -215,7 +217,7 @@ impl Action {
         Some(match *f.first()? {
             "flag" => Action::Flag { folder, uids, flag: f.get(3)?.to_string(), on: *f.get(4)? == "+" },
             "move" => Action::Move { folder, uids, dest: unesc(f.get(3)?) },
-            "delete" => Action::Delete { folder, uids },
+            "delete" => Action::Delete { folder, uids, uidvalidity: f.get(3).and_then(|v| v.parse().ok()).unwrap_or(0) },
             _ => return None,
         })
     }
@@ -305,7 +307,7 @@ impl Cache {
         let _ = std::fs::remove_file(self.drafts_dir().join(format!("{id}.eml")));
         let on = self.draft_on_server(id)?;
         let _ = std::fs::remove_file(self.drafts_dir().join(format!("{id}.server")));
-        let a = Action::Delete { folder: on.folder, uids: vec![on.uid] };
+        let a = Action::Delete { folder: on.folder, uids: vec![on.uid], uidvalidity: on.uidvalidity };
         let mut list = self.pending();
         list.push(a.clone());
         self.set_pending(&list).ok()?;
@@ -437,7 +439,7 @@ impl Cache {
                     self.save_folder(i)?;
                 }
             }
-            Action::Move { folder, uids, .. } | Action::Delete { folder, uids } => {
+            Action::Move { folder, uids, .. } | Action::Delete { folder, uids, .. } => {
                 if let Some(i) = self.find(folder) {
                     self.drop_messages(i, uids);
                     self.save_folder(i)?;
@@ -570,9 +572,15 @@ mod tests {
             attachments: true,
         };
         assert_eq!(Summary::from_line(&s.line()), Some(s.clone()));
-        for a in [Action::Flag { folder: "INBOX".into(), uids: vec![1, 2], flag: "\\Seen".into(), on: true }, Action::Move { folder: "Work\tX".into(), uids: vec![3], dest: "Archive".into() }, Action::Delete { folder: "Trash".into(), uids: vec![4] }] {
+        for a in [
+            Action::Flag { folder: "INBOX".into(), uids: vec![1, 2], flag: "\\Seen".into(), on: true },
+            Action::Move { folder: "Work\tX".into(), uids: vec![3], dest: "Archive".into() },
+            Action::Delete { folder: "Trash".into(), uids: vec![4], uidvalidity: 9 },
+            Action::Delete { folder: "Trash".into(), uids: vec![5], uidvalidity: 0 },
+        ] {
             assert_eq!(Action::from_line(&a.line()), Some(a));
         }
+        assert_eq!(Action::from_line("delete\tTrash\t4"), Some(Action::Delete { folder: "Trash".into(), uids: vec![4], uidvalidity: 0 }), "a deletion kept before UIDVALIDITY was");
     }
 
     #[test]

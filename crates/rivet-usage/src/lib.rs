@@ -1,5 +1,6 @@
-//! AI plan usage for the panel's AI item: how much of each limit is used and when it resets,
-//! for the AI tools signed in on this computer, and whether Claude Code is running.
+//! AI plan usage, with no interface: how much of each limit is used and when it resets, for the
+//! AI tools signed in on this computer, and whether Claude Code is running. Rivet Shell's AI item
+//! draws it; `start` keeps it fresh on a thread of its own, `report` reads it once as text.
 //!
 //! - Claude: the usage Claude Code keeps in `~/.claude.json` (every Claude Code session writes
 //!   it), so reading it costs nothing. Only when that's over 15 minutes old (use from another
@@ -12,8 +13,12 @@
 //!   `hermes insights --source acp --days 7`. Only when the `hermes` program is installed, and
 //!   at most every 10 minutes (it takes a couple of seconds).
 //!
-//! Logins are only read, never refreshed or written. Keys go to curl on its standard input,
-//! never as arguments other programs could see.
+//! The rules every reader here keeps:
+//!
+//! - The person's logins are only read, never refreshed or written, so signing in stays the
+//!   business of each tool's own app.
+//! - Keys and tokens go to curl on its standard input, never as arguments other programs could
+//!   see in the process list.
 //!
 //! Env: CLAUDE_CONFIG_DIR, CODEX_HOME, GROK_HOME, OPENROUTER_API_KEY, DEEPSEEK_API_KEY.
 

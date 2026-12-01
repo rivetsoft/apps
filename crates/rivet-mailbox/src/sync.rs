@@ -87,7 +87,7 @@ pub fn archive_dest(acct: &Account, cache: &Cache) -> String {
 pub fn delete_action(cache: &Cache, folder: &str, uids: Vec<u32>) -> Action {
     match cache.by_role(Role::Trash).map(|i| cache.folders[i].folder.name.clone()) {
         Some(t) if t != folder => Action::Move { folder: folder.to_string(), uids, dest: t },
-        _ => Action::Delete { folder: folder.to_string(), uids },
+        _ => Action::Delete { folder: folder.to_string(), uids, uidvalidity: cache.find(folder).map(|i| cache.folders[i].uidvalidity).unwrap_or(0) },
     }
 }
 
@@ -95,16 +95,19 @@ pub fn delete_action(cache: &Cache, folder: &str, uids: Vec<u32>) -> Action {
 /// are dropped; the rest stay for next time when the connection fails.
 fn replay(imap: &mut Imap, cache: &Cache, problems: &mut Vec<String>) -> Result<(), String> {
     let list = cache.pending();
-    let mut open = String::new();
+    let (mut open, mut validity) = (String::new(), 0);
     for a in &list {
         let folder = match a {
             Action::Flag { folder, .. } | Action::Move { folder, .. } | Action::Delete { folder, .. } => folder,
         };
         if *folder != open {
-            if let Err(e) = imap.select(folder, false) {
-                problems.push(format!("{folder}: {e}"));
-                cache.done_pending(a).map_err(|e| e.to_string())?;
-                continue;
+            match imap.select(folder, false) {
+                Ok(sel) => validity = sel.uidvalidity,
+                Err(e) => {
+                    problems.push(format!("{folder}: {e}"));
+                    cache.done_pending(a).map_err(|e| e.to_string())?;
+                    continue;
+                }
             }
             open = folder.clone();
         }
@@ -118,7 +121,8 @@ fn replay(imap: &mut Imap, cache: &Cache, problems: &mut Vec<String>) -> Result<
                     Err(e)
                 }
             }),
-            Action::Delete { uids, .. } => imap.expunge(uids),
+            Action::Delete { uids, uidvalidity, .. } if *uidvalidity == 0 || *uidvalidity == validity => imap.expunge(uids),
+            Action::Delete { .. } => Ok(()),
         };
         if let Err(e) = done {
             problems.push(e);
