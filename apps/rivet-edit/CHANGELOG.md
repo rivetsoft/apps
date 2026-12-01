@@ -8,7 +8,9 @@
   colors too.
 - **Typing in a large file keeps up**: in a file of 100,000 lines a keystroke now takes about 3 ms
   instead of 20, so typing, Enter and Backspace keep pace however fast you go. Word suggestions
-  no longer read through the whole file as you type.
+  no longer read through the whole file as you type. Two things the old text box did are not
+  back yet: a screen reader can't replace the whole text at once, and the Emacs-style keys that
+  only worked on macOS are gone.
 - **A change from the keyboard**: Show Change, in the Git menu and the command list, opens the
   box a gutter mark opens on the change at the cursor, with its Revert button ready for the
   keyboard.

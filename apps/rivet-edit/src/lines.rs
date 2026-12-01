@@ -433,6 +433,11 @@ impl Cache {
         self.cstarts.get(k).copied().unwrap_or(0)
     }
 
+    /// The characters in the text, line breaks included.
+    pub fn char_count(&self) -> usize {
+        self.cstarts.last().copied().unwrap_or(0) + self.lines.last().map_or(0, |l| l.chars)
+    }
+
     /// The line character `c` is in.
     pub fn line_of(&self, c: usize) -> usize {
         self.cstarts.partition_point(|&s| s <= c).max(1) - 1
@@ -521,13 +526,16 @@ impl Cache {
     /// The lines between `y.start` and `y.end` (from the text's top) put together, with the
     /// character the first starts at; for a screen reader.
     pub fn joined(&self, y: Range<f32>) -> Option<(usize, Arc<Galley>)> {
-        let lines = self.lines_in(y);
-        let parts: Vec<Arc<Galley>> = lines.clone().filter_map(|k| self.lines[k].galley.clone()).collect();
+        // The laid-out lines from the first shown on screen up to a fold, so that each character
+        // read out is where it is in the text.
+        let on = self.lines_in(y);
+        let first = on.clone().find(|&k| !self.lines[k].hidden)?;
+        let parts: Vec<Arc<Galley>> = (first..on.end).map_while(|k| self.lines[k].galley.clone().filter(|_| self.lines[k].real && !self.lines[k].hidden)).collect();
         if parts.is_empty() {
             return None;
         }
-        let job = LayoutJob::default();
-        Some((self.cstarts[lines.start], Arc::new(Galley::concat(Arc::new(job), &parts, self.pixels_per_point))))
+        let job = LayoutJob { text: parts.iter().map(|g| g.text()).collect::<Vec<_>>().join("\n"), ..Default::default() };
+        Some((self.cstarts[first], Arc::new(Galley::concat(Arc::new(job), &parts, self.pixels_per_point))))
     }
 
     /// Take in the newest colors there are for the text as it is: a tree parsed from it, or the
@@ -626,6 +634,7 @@ impl Cache {
             if hidden != l.hidden {
                 (l.hidden, l.galley, l.real) = (hidden, None, false);
                 self.tops.clear();
+                self.ready = 0..0;
             }
             self.any_hidden |= hidden;
             chars += l.chars + 1;
@@ -970,5 +979,41 @@ mod tests {
         assert_eq!(c.up_down(at, c.rect_of(at).left(), false), text.line_start(1500) + 7);
         assert_eq!(c.up_down(text.line_start(3001), 0.0, true), text.char_count());
         assert_eq!(c.up_down(3, 0.0, false), 0);
+    }
+
+    #[test]
+    fn unfolded_lines_are_drawn() {
+        let ctx = egui::Context::default();
+        let mut c = Cache::default();
+        let text = Text::new(sample(40));
+        lay(&mut c, &ctx, &text, 0.0..400.0, &[], f32::INFINITY);
+        let fold = c.line_start(2)..c.line_start(6);
+        lay(&mut c, &ctx, &text, 0.0..400.0, std::slice::from_ref(&fold), f32::INFINITY);
+        assert!((2..6).all(|k| !drawn(&c, k)));
+        lay(&mut c, &ctx, &text, 0.0..400.0, &[], f32::INFINITY);
+        assert!((0..20).all(|k| drawn(&c, k)), "the lines that were folded are laid out again");
+    }
+
+    #[test]
+    fn a_screen_reader_reads_the_lines_on_screen() {
+        let ctx = egui::Context::default();
+        let mut c = Cache::default();
+        let s = sample(200);
+        let text = Text::new(s.clone());
+        let h = {
+            lay(&mut c, &ctx, &text, 0.0..400.0, &[], f32::INFINITY);
+            c.row_height()
+        };
+        let from = 50.0 * h + 1.0;
+        lay(&mut c, &ctx, &text, from..from + 300.0, &[], f32::INFINITY);
+        let (start, galley) = c.joined(from..from + 300.0).unwrap();
+        assert_eq!(start, c.line_start(50));
+        let shown: Vec<&str> = s.split('\n').skip(50).take(galley.rows.len()).collect();
+        assert_eq!(galley.text(), shown.join("\n"));
+        // Folded lines on screen end what's read, so each character stays where it is.
+        let fold = c.line_start(55)..c.line_start(60);
+        lay(&mut c, &ctx, &text, from..from + 300.0, std::slice::from_ref(&fold), f32::INFINITY);
+        let (start, galley) = c.joined(from..from + 300.0).unwrap();
+        assert_eq!((start, galley.text().to_string()), (c.line_start(50), s.split('\n').skip(50).take(5).collect::<Vec<_>>().join("\n")));
     }
 }

@@ -16,6 +16,8 @@ mod navigate;
 mod prefs;
 mod quick;
 mod scm;
+#[cfg(test)]
+mod scenarios;
 mod treemenu;
 mod view;
 mod vimkeys;

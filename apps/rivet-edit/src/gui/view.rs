@@ -33,6 +33,11 @@ struct Kept {
     moved_at: f64,
     /// The last selection given to the desktop as the primary selection.
     reported: Option<(usize, usize)>,
+    /// When and where the pointer was last pressed, and how many presses in a row that was.
+    last_press: (f64, Pos2, u32),
+    /// After a double or triple press: words (2) or lines (3), and the characters first
+    /// selected, which a drag keeps while it takes in more of the same.
+    drag_by: Option<(u32, usize, usize)>,
 }
 
 /// The characters of `text` from `a` to `b`.
@@ -142,15 +147,43 @@ pub(crate) fn show(ui: &mut Ui, id: Id, text: &mut Text, cache: &mut Cache, min_
     if let Some(p) = response.interact_pointer_pos() {
         let c = cache.char_at(p - origin);
         let shift = ui.input(|i| i.modifiers.shift);
-        if response.double_clicked() && !shift {
-            range = word_at(text, c);
-        } else if response.triple_clicked() && !shift {
-            let line = line_around(text, c);
-            range = CCursorRange::two(CCursor::new(line.start), CCursor::new((line.end + 1).min(len)));
-        } else if response.hovered() && ui.input(|i| i.pointer.any_pressed()) {
-            range = if shift { CCursorRange::two(range.secondary, CCursor::new(c)) } else { CCursorRange::one(CCursor::new(c)) };
+        let unit = |presses: u32, c: usize| {
+            if presses == 2 {
+                word_at(text, c)
+            } else {
+                let line = line_around(text, c);
+                CCursorRange::two(CCursor::new(line.start), CCursor::new((line.end + 1).min(len)))
+            }
+        };
+        if response.hovered() && ui.input(|i| i.pointer.any_pressed()) {
+            // A press soon after another, close by, counts on from it.
+            let (delay, dist) = ctx.options(|o| (o.input_options.max_double_click_delay, o.input_options.max_click_dist));
+            let (at, was, n) = kept.last_press;
+            let presses = if now - at <= delay && was.distance(p) <= dist { (n % 3) + 1 } else { 1 };
+            kept.last_press = (now, p, presses);
+            kept.drag_by = None;
+            if presses > 1 && !shift {
+                range = unit(presses, c);
+                let [a, b] = range.sorted_cursors();
+                kept.drag_by = Some((presses, a.index.0, b.index.0));
+            } else {
+                range = if shift { CCursorRange::two(range.secondary, CCursor::new(c)) } else { CCursorRange::one(CCursor::new(c)) };
+            }
         } else if response.dragged() {
-            range.primary = CCursor::new(c);
+            range = match kept.drag_by {
+                // Whole words or lines, from those first selected to the one under the pointer.
+                Some((presses, a, b)) => {
+                    let [ua, ub] = unit(presses, c).sorted_cursors();
+                    if c < a {
+                        CCursorRange::two(CCursor::new(b), ua)
+                    } else if c > b {
+                        CCursorRange::two(CCursor::new(a), ub)
+                    } else {
+                        CCursorRange::two(CCursor::new(a), CCursor::new(b))
+                    }
+                }
+                None => CCursorRange::two(range.secondary, CCursor::new(c)),
+            };
         }
         if range != before || response.clicked() {
             ui.memory_mut(|m| m.request_focus(id));
@@ -523,5 +556,36 @@ mod tests {
         r.frame(vec![press(true)]);
         r.frame(vec![press(false)]);
         assert_eq!(r.sel(), (6, 10));
+    }
+
+    #[test]
+    fn a_drag_after_a_double_click_selects_whole_words() {
+        let mut r = Rig::new("first word\nsecond line");
+        let at = r.cache.rect_of(2).center();
+        let press = |pos: Pos2, pressed: bool| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: NONE };
+        r.frame(vec![Event::PointerMoved(at)]);
+        r.frame(vec![press(at, true)]);
+        r.frame(vec![press(at, false)]);
+        r.frame(vec![press(at, true)]);
+        assert_eq!(r.sel(), (0, 5));
+        let to = r.cache.rect_of(14).center();
+        r.frame(vec![Event::PointerMoved(at + Vec2::new(20.0, 0.0))]);
+        r.frame(vec![Event::PointerMoved(to)]);
+        assert_eq!(r.sel(), (0, 17), "on to the end of the word under the pointer");
+        r.frame(vec![Event::PointerMoved(r.cache.rect_of(3).center())]);
+        assert_eq!(r.sel(), (0, 5), "back inside the first word: just that word");
+        r.frame(vec![press(at, false)]);
+        // A third press selects the line, and a drag goes on by lines.
+        let mut r = Rig::new("one\ntwo\nthree");
+        let at = r.cache.rect_of(1).center();
+        r.frame(vec![Event::PointerMoved(at)]);
+        for _ in 0..2 {
+            r.frame(vec![press(at, true)]);
+            r.frame(vec![press(at, false)]);
+        }
+        r.frame(vec![press(at, true)]);
+        assert_eq!(r.sel(), (0, 4));
+        r.frame(vec![Event::PointerMoved(r.cache.rect_of(5).center())]);
+        assert_eq!(r.sel(), (0, 8));
     }
 }

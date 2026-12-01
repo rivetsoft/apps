@@ -114,6 +114,12 @@ impl Words {
         matches!(self.state, State::Ready)
     }
 
+    /// Whether the words are being counted on another thread, so suggestions from them are
+    /// still to come.
+    pub fn counting(&self) -> bool {
+        matches!(self.state, State::Counting(..))
+    }
+
     /// The words that start with `prefix` (in any case) and are longer than it, not counting
     /// `typing` (the word at the cursor) once; at most `max`. None while a large file's words
     /// are still being counted (`text` is the file as it is now).
