@@ -1249,42 +1249,9 @@ impl Lsp {
 
 // ---------------------------------------------------------------- words of the file
 
-/// Suggestions from the words already in the file (when there's no server, or it has none).
-pub fn word_items(text: &str, prefix: &str, skip_at: usize) -> Vec<Item> {
-    if prefix.chars().count() < 2 {
-        return Vec::new();
-    }
-    let lower = prefix.to_lowercase();
-    // Compared a character at a time, without a lowercase copy of every word in the file.
-    let starts_with_prefix = |word: &str| {
-        let mut w = word.chars().flat_map(char::to_lowercase);
-        lower.chars().all(|c| w.next() == Some(c))
-    };
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    let mut start = None;
-    for (i, (b, c)) in text.char_indices().chain(std::iter::once((text.len(), ' '))).enumerate() {
-        let w = c.is_alphanumeric() || c == '_';
-        match (w, start) {
-            (true, None) => start = Some((i, b)),
-            (false, Some((si, sb))) => {
-                start = None;
-                let word = &text[sb..b];
-                // Not the word being typed.
-                if si <= skip_at && skip_at <= i {
-                    continue;
-                }
-                if word.len() > prefix.len() && starts_with_prefix(word) && !word.chars().next().is_some_and(|c| c.is_ascii_digit()) && seen.insert(word) {
-                    out.push(Item { label: word.into(), detail: String::new(), kind: 0, insert: word.into(), filter: word.into(), sort: word.into(), range: None, snippet: false, extra: Vec::new(), doc: String::new(), raw: Value::Null });
-                    if out.len() >= 200 {
-                        break;
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    out
+/// A suggestion of a word already in the file (when there's no server, or it has none).
+pub fn word_item(word: String) -> Item {
+    Item { label: word.clone(), detail: String::new(), kind: 0, insert: word.clone(), filter: word.clone(), sort: word, range: None, snippet: false, extra: Vec::new(), doc: String::new(), raw: Value::Null }
 }
 
 /// How well `filter` matches what's typed: None when it doesn't (letters in order, any case).
@@ -1423,8 +1390,6 @@ mod tests {
     fn snippets_words_and_scores() {
         assert_eq!(snippet("push(${1:value})$0").0, "push(value)");
         assert_eq!(snippet("fn ${1:name}(${2})").0, "fn name()");
-        let w = word_items("counts count_words cou counts", "cou", 21);
-        assert_eq!(w.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), vec!["counts", "count_words"]);
         assert!(score("count_words", "cw").is_some());
         assert!(score("counts", "xo").is_none());
         assert!(score("counts", "cou").unwrap() > score("count_words", "cou").unwrap());
