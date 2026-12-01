@@ -1040,7 +1040,7 @@ impl eframe::App for MailApp {
         let accent = v.selection.bg_fill;
         let side_fill = mix(v.window_fill, v.panel_fill, 0.6);
         egui::Panel::top("mail-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
-        egui::Panel::bottom("mail-status").show_separator_line(true).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 3, bottom: 4 })).show(ui, |ui| self.status_bar(ui));
+        self.status_bar(ui);
         if !self.accounts.is_empty() {
             egui::Panel::left("mail-folders").show_separator_line(false).resizable(true).default_size(self.s.sidebar_width).size_range(170.0..=360.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 10, bottom: 10 })).show(ui, |ui| self.sidebar(ui));
             egui::Panel::left("mail-list").show_separator_line(true).resizable(true).default_size(self.s.list_width).size_range(260.0..=620.0).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 0, right: 6, top: 4, bottom: 6 })).show(ui, |ui| self.list(ui, accent));
