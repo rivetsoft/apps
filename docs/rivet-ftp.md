@@ -1,7 +1,7 @@
 # Rivet FTP
 
 > **Early alpha.** Rivet FTP is not ready for daily use: things are missing, change without
-> notice, or break. Try it on servers and files you don't mind losing, and keep backups.
+> notice, or break.
 
 A dual-pane file-transfer app for Linux (SFTP, FTP and FTPS), built on Rivet's core and
 written in Rust and egui, with no GTK or Qt. It's in the same family as Transmit and FileZilla
