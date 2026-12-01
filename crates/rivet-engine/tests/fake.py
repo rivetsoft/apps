@@ -92,6 +92,9 @@ def claude_loop(reply):
         text = "Hello" if n == 1 else "Again"
         if reply:
             text = reply
+        # A reply set for this fake, for tests of what the caller does with the words.
+        text = os.environ.get("RIVET_ENGINE_FAKE_REPLY", text)
+        log("prompt=%s" % json.dumps(msg).replace("\\n", " | "))
         claude_reply(text)
         if scenario != "talk":
             return

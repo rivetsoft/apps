@@ -83,6 +83,8 @@ pub enum LineState {
     Working,
     /// The Rivet couldn't answer. The text says why and what to do.
     Failed,
+    /// The room's own line, from no one, such as the pause after too many hand-offs. Saved.
+    Note,
 }
 
 /// A line in the room. The speaker is the person, or a Rivet's name. `reasoning` is what the
@@ -203,9 +205,9 @@ impl Desk {
             room: Room {
                 name: "Sam's birthday".into(),
                 lines: vec![
-                    Line::said(PERSON, "@everyone Sam turns 30 Saturday. Dinner for 8 in Brooklyn."),
-                    Line { reasoning: "Ada is quickest with words and Milo already has a page to start from, so the places are mine.".into(), secs: 6, ..Line::said("Nova", "I'll lead. Ada writes the invite, Milo makes the page, I'll shortlist three places.") },
-                    Line::said("Ada", "Invite's ready. No gifts, no fuss."),
+                    Line::said(PERSON, "Sam turns 30 Saturday. Dinner for 8 in Brooklyn."),
+                    Line { reasoning: "Ada is quickest with words and Milo already has a page to start from, so the places are mine.".into(), secs: 6, ..Line::said("Nova", "I'll shortlist three places. @Ada, write the invite. @Milo, make a page people can answer on.") },
+                    Line::said("Ada", "Invite's ready. No gifts, no fuss. @Milo, it links to your page."),
                     Line::said("Milo", "RSVP page is up. Five of eight are coming."),
                 ],
             },
@@ -329,6 +331,28 @@ impl Desk {
     /// named, the lead answers, or `fallback` when there is no lead. An @name that is no Rivet
     /// here is in `unknown`, and isn't passed to anyone else.
     pub fn addressed(&self, text: &str, fallback: Option<&str>) -> Addressed {
+        let (mut out, everyone, named) = self.at_names(text);
+        if everyone
+            && let Some(lead) = self.lead()
+            && !out.ids.contains(&lead.id)
+        {
+            out.ids.insert(0, lead.id.clone());
+        }
+        if !named && let Some(r) = self.lead().or_else(|| fallback.and_then(|f| self.visible().find(|r| r.id == f))) {
+            out.ids.push(r.id.clone());
+        }
+        out
+    }
+
+    /// The Rivets a Rivet's reply hands on to: each other Rivet here named with @. @everyone,
+    /// the person and names that are no Rivet here start no one.
+    pub fn mentions(&self, text: &str, speaker: &str) -> Vec<String> {
+        self.at_names(text).0.ids.into_iter().filter(|id| id != speaker).collect()
+    }
+
+    /// The @names in a text: the Rivets named, the names that are no Rivet, whether @everyone
+    /// is there, and whether anyone was named at all.
+    fn at_names(&self, text: &str) -> (Addressed, bool, bool) {
         let mut out = Addressed::default();
         let mut everyone = false;
         let mut named = false;
@@ -361,30 +385,21 @@ impl Desk {
                 }
             }
         }
-        if everyone
-            && let Some(lead) = self.lead()
-            && !out.ids.contains(&lead.id)
-        {
-            out.ids.insert(0, lead.id.clone());
-        }
-        if !named && let Some(r) = self.lead().or_else(|| fallback.and_then(|f| self.visible().find(|r| r.id == f))) {
-            out.ids.push(r.id.clone());
-        }
-        out
+        (out, everyone, named)
     }
 
     /// What a Rivet is sent for one turn: the room's lines since it last spoke, the newest 30
     /// at most. The engine keeps what came before for as long as its process runs.
     pub fn prompt_for(&self, id: &str) -> String {
         let name = self.rivets.iter().find(|r| r.id == id).map(|r| r.name.as_str()).unwrap_or_default();
-        let said: Vec<&Line> = self.room.lines.iter().filter(|l| l.state == LineState::Said).collect();
+        let said: Vec<&Line> = self.room.lines.iter().filter(|l| l.state == LineState::Said && !l.text.is_empty()).collect();
         let from = said.iter().rposition(|l| l.speaker == name).map_or(0, |i| i + 1);
         let new = &said[from..];
         let mut out = String::from("New in the room since you last spoke:\n");
         for l in &new[new.len().saturating_sub(30)..] {
             out.push_str(&format!("{}: {}\n", l.speaker, l.text));
         }
-        out.push_str("\nAnswer the last line, to the room.");
+        out.push_str("\nAnswer what is meant for you, to the room.");
         out
     }
 
@@ -395,7 +410,9 @@ impl Desk {
         let room = if self.room.name.is_empty() { "the room".to_string() } else { format!("the room \"{}\"", self.room.name) };
         let mut out = format!("You are {}, a Rivet: a teammate in Riveting, where the person, who goes by {PERSON} here, talks with a few Rivets in {room}.\nYour title: {}.\n", r.name, r.title);
         if r.lead {
-            out.push_str("You lead the room. When someone writes @everyone, you answer: split the work and name a Rivet with @ for each part.\n");
+            out.push_str(&format!(
+                "You lead the room. A message from {PERSON} that names no one comes to you, and so does @everyone. Decide who should handle it: answer it yourself, hand parts to Rivets by writing @Name and what you want from each, or ask {PERSON}. Give each part you hand on a card.\n"
+            ));
         }
         let others: Vec<String> = self.visible().filter(|o| o.id != r.id).map(|o| format!("{} ({})", o.name, o.title)).collect();
         if !others.is_empty() {
@@ -406,7 +423,9 @@ impl Desk {
         if !r.soul.is_empty() {
             out.push_str(&format!("Your soul, in the person's words: {}\n", r.soul));
         }
-        out.push_str("Write plain text, short, in your own voice. You are a teammate, not a bot or an assistant.\nYou have no tools here yet: no shell, no files, no web. Answer in words only, and never write out a tool call. If something needs a tool, say what you would do.");
+        out.push_str("Write plain text, short, in your own voice. You are a teammate, not a bot or an assistant.\nYou have no tools here yet: no shell, no files, no web. Answer in words only, and never write out a tool call. If something needs a tool, say what you would do.\n");
+        out.push_str("Write @Name only when you want that Rivet to answer next. It answers in the room. Don't @ a Rivet to thank it or to say it's done.\n");
+        out.push_str(&format!("The room has a task board. To change it, end your reply with a block like this, which the room hides:\n```tasks\ntodo Ada: Write the invite\nworking: Shortlist three places\ndone: Shortlist three places\nneeds you: Book the table\n```\n\"todo NAME: TITLE\" gives a Rivet a card. \"working:\", \"done:\" and \"needs you:\" move your own card with that title, and make it if it isn't there. Move your card to working when you start it, to done when you finish, and to needs you when only {PERSON} can decide. One line each, titles under 80 characters, nothing else in the block."));
         out
     }
 }

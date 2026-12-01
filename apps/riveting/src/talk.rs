@@ -272,7 +272,7 @@ pub fn install_sentence(protocol: Option<Protocol>) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::mpsc::{Receiver, channel};
     use std::time::Duration;
@@ -282,13 +282,18 @@ mod tests {
     const SECRET: &str = "sample-token-not-a-key";
 
     /// The engine crate's fake command, as a program speaking `protocol` in `scenario`.
-    struct Fake {
-        dir: PathBuf,
-        program: PathBuf,
+    pub(crate) struct Fake {
+        pub dir: PathBuf,
+        pub program: PathBuf,
     }
 
     impl Fake {
         fn new(protocol: &str, scenario: &str) -> Fake {
+            Fake::with_reply(protocol, scenario, None)
+        }
+
+        /// A fake that answers every turn with `reply`, when there is one.
+        pub fn with_reply(protocol: &str, scenario: &str, reply: Option<&str>) -> Fake {
             static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
             let dir = std::env::temp_dir().join(format!("riveting-talk-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
             std::fs::create_dir_all(&dir).unwrap();
@@ -296,14 +301,15 @@ mod tests {
             let program = dir.join("program");
             // Written by another process: a file this one had open for writing could be inherited
             // by a child another test thread is starting, and then fail to run ("text file busy").
-            let script = format!("#!/bin/sh\nexport RIVET_ENGINE_FAKE_LOG='{}/log'\nexec python3 '{}' {protocol} {scenario} \"$@\"\n", dir.display(), py.display());
+            let reply = reply.map(|r| format!("export RIVET_ENGINE_FAKE_REPLY='{}'\n", r.replace('\'', "'\\''"))).unwrap_or_default();
+            let script = format!("#!/bin/sh\nexport RIVET_ENGINE_FAKE_LOG='{}/log'\n{reply}exec python3 '{}' {protocol} {scenario} \"$@\"\n", dir.display(), py.display());
             let mut sh = std::process::Command::new("sh").args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"]).arg(&program).stdin(std::process::Stdio::piped()).spawn().unwrap();
             std::io::Write::write_all(&mut sh.stdin.take().unwrap(), script.as_bytes()).unwrap();
             assert!(sh.wait().unwrap().success());
             Fake { dir, program }
         }
 
-        fn log(&self) -> String {
+        pub fn log(&self) -> String {
             std::fs::read_to_string(self.dir.join("log")).unwrap_or_default()
         }
 
