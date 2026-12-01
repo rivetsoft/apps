@@ -70,20 +70,20 @@ listed in each app's README.
 
 Released, each with its own version and changelog:
 
-| App | What it is | Status | |
-| --- | --- | --- | --- |
-| <img src="apps/rivet-shell/data/rivet-shell.svg" width="24" alt=""> Rivet Shell | A Wayland desktop shell: panel, dock, launcher, quick settings, notifications, widgets and wallpaper. Needs a layer-shell compositor such as niri, Hyprland or Sway. | Alpha | [README](apps/rivet-shell/README.md) · [site](https://rivetsoft.github.io/shell/) |
-| <img src="apps/rivet-files/data/rivet-files.svg" width="24" alt=""> Rivet Files | A file manager, minimal or full of panels, that can also be every app's Open and Save window. | Stable | [README](apps/rivet-files/README.md) · [site](https://rivetsoft.github.io/files/) |
-| <img src="apps/rivet-notes/data/rivet-notes.svg" width="24" alt=""> Rivet Notes | Markdown notes in plain folders, with links, properties, daily notes and todos. | Stable | [README](apps/rivet-notes/README.md) · [site](https://rivetsoft.github.io/notes/) |
-| <img src="apps/rivet-edit/data/rivet-edit.svg" width="24" alt=""> Rivet Edit | A lightweight code editor for folders and files. | Stable | [README](apps/rivet-edit/README.md) · [site](https://rivetsoft.github.io/edit/) |
-| <img src="apps/rivet-terminal/data/rivet-terminal.svg" width="24" alt=""> Rivet Terminal | A terminal with tabs and split panes. | Stable | [README](apps/rivet-terminal/README.md) · [site](https://rivetsoft.github.io/terminal/) |
-| <img src="apps/rivet-ftp/data/rivet-ftp.svg" width="24" alt=""> Rivet FTP | Dual-pane SFTP with a transfer queue. FTP and FTPS aren't built yet. | Alpha | [README](apps/rivet-ftp/README.md) · [site](https://rivetsoft.github.io/ftp/) |
-| <img src="apps/rivet-snip/data/rivet-snip.svg" width="24" alt=""> Rivet Snip | Clips and marks up screenshots. | Alpha | [README](apps/rivet-snip/README.md) · [site](https://rivetsoft.github.io/snip/) |
-| <img src="apps/rivet-vice/data/rivet-vice.svg" width="24" alt=""> Rivet Vice | An archive manager: look inside, take out all or some, make new ones. | Alpha | [README](apps/rivet-vice/README.md) · [site](https://rivetsoft.github.io/vice/) |
-| <img src="apps/rivet-calendar/data/rivet-calendar.svg" width="24" alt=""> Rivet Calendar | A calendar in plain `.ics` folders, with CalDAV, Google and Microsoft accounts. | Alpha | [README](apps/rivet-calendar/README.md) · [site](https://rivetsoft.github.io/calendar/) |
-| <img src="apps/rivet-color/data/rivet-color.svg" width="24" alt=""> Rivet Color | A color picker, with shades, harmonies and palettes. | Alpha | [README](apps/rivet-color/README.md) · [site](https://rivetsoft.github.io/color/) |
-| <img src="apps/rivet-fetch/data/rivet-fetch.svg" width="24" alt=""> Rivet Fetch | `rivetfetch`: this computer at a glance in the terminal. | Alpha | [README](apps/rivet-fetch/README.md) · [site](https://rivetsoft.github.io/fetch/) |
-| <img src="apps/rivet-welcome/data/rivet-welcome.svg" width="24" alt=""> Rivet Welcome | Installs and updates the shell and the apps, with a tray icon. | Alpha | [README](apps/rivet-welcome/README.md) · [site](https://rivetsoft.github.io/welcome/) |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | App | What it is | Status | |
+| --- | --- | --- | --- | --- |
+| <img src="apps/rivet-shell/data/rivet-shell.svg" width="64" alt=""> | Rivet&nbsp;Shell | A Wayland desktop shell: panel, dock, launcher, quick settings, notifications, widgets and wallpaper. Needs a layer-shell compositor such as niri, Hyprland or Sway. | Alpha | [README](apps/rivet-shell/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/shell/) |
+| <img src="apps/rivet-files/data/rivet-files.svg" width="64" alt=""> | Rivet&nbsp;Files | A file manager, minimal or full of panels, that can also be every app's Open and Save window. | Stable | [README](apps/rivet-files/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/files/) |
+| <img src="apps/rivet-notes/data/rivet-notes.svg" width="64" alt=""> | Rivet&nbsp;Notes | Markdown notes in plain folders, with links, properties, daily notes and todos. | Stable | [README](apps/rivet-notes/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/notes/) |
+| <img src="apps/rivet-edit/data/rivet-edit.svg" width="64" alt=""> | Rivet&nbsp;Edit | A lightweight code editor for folders and files. | Stable | [README](apps/rivet-edit/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/edit/) |
+| <img src="apps/rivet-terminal/data/rivet-terminal.svg" width="64" alt=""> | Rivet&nbsp;Terminal | A terminal with tabs and split panes. | Stable | [README](apps/rivet-terminal/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/terminal/) |
+| <img src="apps/rivet-ftp/data/rivet-ftp.svg" width="64" alt=""> | Rivet&nbsp;FTP | Dual-pane SFTP with a transfer queue. FTP and FTPS aren't built yet. | Alpha | [README](apps/rivet-ftp/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/ftp/) |
+| <img src="apps/rivet-snip/data/rivet-snip.svg" width="64" alt=""> | Rivet&nbsp;Snip | Clips and marks up screenshots. | Alpha | [README](apps/rivet-snip/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/snip/) |
+| <img src="apps/rivet-vice/data/rivet-vice.svg" width="64" alt=""> | Rivet&nbsp;Vice | An archive manager: look inside, take out all or some, make new ones. | Alpha | [README](apps/rivet-vice/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/vice/) |
+| <img src="apps/rivet-calendar/data/rivet-calendar.svg" width="64" alt=""> | Rivet&nbsp;Calendar | A calendar in plain `.ics` folders, with CalDAV, Google and Microsoft accounts. | Alpha | [README](apps/rivet-calendar/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/calendar/) |
+| <img src="apps/rivet-color/data/rivet-color.svg" width="64" alt=""> | Rivet&nbsp;Color | A color picker, with shades, harmonies and palettes. | Alpha | [README](apps/rivet-color/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/color/) |
+| <img src="apps/rivet-fetch/data/rivet-fetch.svg" width="64" alt=""> | Rivet&nbsp;Fetch | `rivetfetch`: this computer at a glance in the terminal. | Alpha | [README](apps/rivet-fetch/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/fetch/) |
+| <img src="apps/rivet-welcome/data/rivet-welcome.svg" width="64" alt=""> | Rivet&nbsp;Welcome | Installs and updates the shell and the apps, with a tray icon. | Alpha | [README](apps/rivet-welcome/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/welcome/) |
 
 Softcore, the scrolling Wayland compositor made for the Rivet desktop, lives in its own
 repository, [rivetsoft/softcore](https://github.com/rivetsoft/softcore), and is released as a
@@ -95,16 +95,16 @@ These are on the main branch but have no release and no download. Build one from
 it. Rivet Long Shot, Rivet Reader, Rivet Cinema and rivetctl also have nightly builds on Rivet
 Welcome's Edge channel.
 
-| App | What it is | |
-| --- | --- | --- |
-| <img src="apps/rivet-longshot/data/rivet-longshot.svg" width="24" alt=""> Rivet Long Shot | A picture viewer that steps through a folder in Rivet Files' order. | [README](apps/rivet-longshot/README.md) |
-| <img src="apps/rivet-reader/data/rivet-reader.svg" width="24" alt=""> Rivet Reader | A reader for PDFs, comic books and pictures. | [README](apps/rivet-reader/README.md) |
-| <img src="apps/rivet-cinema/data/rivet-cinema.svg" width="24" alt=""> Rivet Cinema | A video and music player. | [README](apps/rivet-cinema/README.md) |
-| <img src="apps/rivet-greeter/data/rivet-greeter.svg" width="24" alt=""> Rivet Greeter | The login screen: Rivet Shell's lock screen, for greetd. | [README](apps/rivet-greeter/README.md) |
-| <img src="apps/rivet-mail/data/rivet-mail.svg" width="24" alt=""> Rivet Mail | A mail client for Google, Microsoft and IMAP accounts. Early alpha. | [README](apps/rivet-mail/README.md) |
-| <img src="apps/rivet-bookmarks/data/rivet-bookmarks.svg" width="24" alt=""> Rivet Bookmarks | Bookmarks in groups, and a start page drawn from them for your browser. Early alpha. | [README](apps/rivet-bookmarks/README.md) |
-| <img src="apps/rivetctl/data/rivetctl.svg" width="24" alt=""> rivetctl | Installs and updates the apps from the terminal. | [README](apps/rivetctl/README.md) |
-| <img src="apps/riveting/data/riveting.svg" width="24" alt=""> Riveting | A room and a task board for Rivets, assistants that answer through your own `claude`, `codex` or `grok` command. Early alpha. | [README](apps/riveting/README.md) |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | App | What it is | |
+| --- | --- | --- | --- |
+| <img src="apps/rivet-longshot/data/rivet-longshot.svg" width="64" alt=""> | Rivet&nbsp;Long&nbsp;Shot | A picture viewer that steps through a folder in Rivet Files' order. | [README](apps/rivet-longshot/README.md) |
+| <img src="apps/rivet-reader/data/rivet-reader.svg" width="64" alt=""> | Rivet&nbsp;Reader | A reader for PDFs, comic books and pictures. | [README](apps/rivet-reader/README.md) |
+| <img src="apps/rivet-cinema/data/rivet-cinema.svg" width="64" alt=""> | Rivet&nbsp;Cinema | A video and music player. | [README](apps/rivet-cinema/README.md) |
+| <img src="apps/rivet-greeter/data/rivet-greeter.svg" width="64" alt=""> | Rivet&nbsp;Greeter | The login screen: Rivet Shell's lock screen, for greetd. | [README](apps/rivet-greeter/README.md) |
+| <img src="apps/rivet-mail/data/rivet-mail.svg" width="64" alt=""> | Rivet&nbsp;Mail | A mail client for Google, Microsoft and IMAP accounts. Early alpha. | [README](apps/rivet-mail/README.md) |
+| <img src="apps/rivet-bookmarks/data/rivet-bookmarks.svg" width="64" alt=""> | Rivet&nbsp;Bookmarks | Bookmarks in groups, and a start page drawn from them for your browser. Early alpha. | [README](apps/rivet-bookmarks/README.md) |
+| <img src="apps/rivetctl/data/rivetctl.svg" width="64" alt=""> | rivetctl | Installs and updates the apps from the terminal. | [README](apps/rivetctl/README.md) |
+| <img src="apps/riveting/data/riveting.svg" width="64" alt=""> | Riveting | A room and a task board for Rivets, assistants that answer through your own `claude`, `codex` or `grok` command. Early alpha. | [README](apps/riveting/README.md) |
 
 ## How they fit together
 

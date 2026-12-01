@@ -2,7 +2,7 @@
 //! settings, in the Rivet apps' look.
 
 mod access;
-mod ai;
+use rivet_usage as ai;
 mod ai_pop;
 mod audio;
 mod auth_pop;

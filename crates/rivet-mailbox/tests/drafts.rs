@@ -251,12 +251,49 @@ fn a_draft_goes_to_the_drafts_folder_and_each_save_replaces_it() {
 
     // Sent or discarded: the server's copy is deleted at the next sync, and gone here at once.
     let a = cache.drop_draft("d1").expect("a copy to delete");
-    assert_eq!(a, Action::Delete { folder: "[Gmail]/Drafts".into(), uids: vec![second[0].0] });
+    assert_eq!(a, Action::Delete { folder: "[Gmail]/Drafts".into(), uids: vec![second[0].0], uidvalidity: 101 });
     assert_eq!(cache.pending(), [a]);
     imap.logout();
     sync_now(&acct, &cred, &mut cache);
     assert!(on_server(&s, "[Gmail]/Drafts").is_empty());
     assert!(cache.pending().is_empty());
+    let _ = std::fs::remove_dir_all(&cache.dir);
+}
+
+#[test]
+fn discarding_a_draft_after_the_folder_is_numbered_afresh_deletes_nothing() {
+    let (s, port) = stand_in("UIDPLUS SPECIAL-USE MOVE", &[("INBOX", ""), ("Drafts", "\\Drafts")]);
+    let (acct, cred) = account(port);
+    let mut cache = Cache::open_at(&temp("renumbered"));
+    sync_now(&acct, &cred, &mut cache);
+    keep(&cache, "d1", &reply_draft("Noon works."));
+    let mut imap = Imap::connect(&acct.imap, &cred).unwrap();
+    assert_eq!(sync::put_drafts_with(&mut imap, &cache).unwrap(), 1);
+    imap.logout();
+    let uid = on_server(&s, "Drafts")[0].0;
+    let a = cache.drop_draft("d1").expect("a copy to delete");
+    assert_eq!(a, Action::Delete { folder: "Drafts".into(), uids: vec![uid], uidvalidity: 101 });
+
+    // The server numbers the folder afresh, and another draft now has the old copy's UID.
+    {
+        let mut st = s.lock().unwrap();
+        let b = st.find("Drafts").unwrap();
+        b.uidvalidity = 500;
+        b.messages = vec![(
+            uid,
+            vec!["\\Draft".into()],
+            b"Subject: Someone else's draft
+
+Keep me.
+"
+            .to_vec(),
+        )];
+    }
+    sync_now(&acct, &cred, &mut cache);
+    let left = on_server(&s, "Drafts");
+    assert_eq!(left.len(), 1, "the other draft is still there");
+    assert!(left[0].2.contains("Keep me."));
+    assert!(cache.pending().is_empty(), "the stale deletion is dropped");
     let _ = std::fs::remove_dir_all(&cache.dir);
 }
 
