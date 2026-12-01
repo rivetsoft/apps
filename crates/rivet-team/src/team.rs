@@ -105,7 +105,17 @@ pub fn job_for(r: &Rivet, default_model: &str, stream: bool, model: Option<&str>
     let model = model.map(str::to_string).unwrap_or(if r.model.is_empty() { default_model.to_string() } else { r.model.clone() });
     let engine = talk::engine_for(&model)?;
     let mode = if r.replies.streams(stream) { ReplyMode::Stream } else { ReplyMode::Wait };
-    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id) })
+    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r) })
+}
+
+/// A Rivet's computer as its engine's tool server. The program running the team serves it:
+/// `PROGRAM computer-mcp RIVET SETTINGS` (Riveting, and later Rivet Cloud).
+pub fn computer_tools(r: &Rivet) -> Option<rivet_engine::Tools> {
+    if !r.computer.on {
+        return None;
+    }
+    let program = std::env::current_exe().ok()?;
+    Some(rivet_engine::Tools { name: rivet_computer::mcp::NAME.into(), program, args: vec!["computer-mcp".into(), r.id.clone(), r.computer.record()] })
 }
 
 /// The room a conversation is, for its memory: id and name.
@@ -498,6 +508,29 @@ mod tests {
     use crate::memory::{Memory, Whose};
     use crate::talk::tests::Fake;
 
+    #[test]
+    fn a_rivet_with_a_computer_gets_it_as_its_only_tools_and_keeps_it_across_a_restart() {
+        let data = std::env::temp_dir().join(format!("rivet-team-computer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let mut desk = Desk::sample();
+        let id = desk.rivets[0].id.clone();
+        assert!(job_for(&desk.rivets[0], "claude", true, None, &data).unwrap().tools.is_none(), "no computer, no tools");
+        assert!(desk.system_for(&id).contains("You have no tools here yet"));
+        desk.rivets[0].computer = rivet_computer::Settings { on: true, network: false, memory_mb: 4096, ..Default::default() };
+        let tools = job_for(&desk.rivets[0], "claude", true, None, &data).unwrap().tools.unwrap();
+        assert_eq!((tools.name.as_str(), tools.args[0].as_str(), tools.args[1].as_str()), ("computer", "computer-mcp", id.as_str()));
+        assert_eq!(rivet_computer::Settings::parse(&tools.args[2]), desk.rivets[0].computer);
+        assert!(desk.system_for(&id).contains("computer of your own") && !desk.system_for(&id).contains("no tools here yet"));
+        crate::store::write_data(&desk, &data).unwrap();
+        let mut back = Desk::empty();
+        crate::store::read_data(&mut back, crate::store::Old::default(), &data);
+        assert_eq!(back.rivets, desk.rivets, "the computer's settings are kept");
+        desk.rivets[0].computer = rivet_computer::Settings::default();
+        crate::store::write_data(&desk, &data).unwrap();
+        assert!(!data.join(crate::store::COMPUTERS).exists(), "with no computers set up, there's no file");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
     /// The sample Rivets, with Kai in the room too, every Rivet answering through a fake claude
     /// that says `replies[name]` (several, one a turn, split by \x1e), or Hello.
     struct Room {
@@ -508,7 +541,7 @@ mod tests {
 
     fn job(fakes: &HashMap<String, Fake>, r: &Rivet) -> Result<Job, String> {
         let fake = &fakes[&r.id];
-        Ok(Job { text: String::new(), system: String::new(), engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))), mode: ReplyMode::Stream, dir: fake.dir.join("work"), home: fake.dir.join("home") })
+        Ok(Job { text: String::new(), system: String::new(), engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))), mode: ReplyMode::Stream, dir: fake.dir.join("work"), home: fake.dir.join("home"), tools: None })
     }
 
     fn room_conv() -> Conv {

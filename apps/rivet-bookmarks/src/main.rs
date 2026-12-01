@@ -26,8 +26,9 @@ Usage:
   rivet-bookmarks import FILE      Add bookmarks from a browser's exported bookmarks file
   rivet-bookmarks export FILE      Write the bookmarks as a file browsers import
   rivet-bookmarks serve [--port N] The start page, on 127.0.0.1 (port 7718 unless set)
-  rivet-bookmarks service on|off|status
-                                   Start the start page with your session, or stop doing so
+  rivet-bookmarks service on|off  Start the start page with your session, or stop doing so
+  rivet-bookmarks service status|start|stop|restart
+                                   How the start page is doing; start, stop or restart it now
   rivet-bookmarks homepage on|off|status [BROWSER]
                                    Make the start page each browser's home page (or one's,
                                    by name), or stop doing so
@@ -94,6 +95,13 @@ fn main() -> ExitCode {
             return match install_desktop_entry() {
                 Ok(p) => {
                     println!("Added {}", p.display());
+                    // An install or update: a start page already turned on runs the program just
+                    // installed, from wherever it was turned on.
+                    match service::repair(true) {
+                        Ok(Some(t)) => println!("{t}"),
+                        Ok(None) => {}
+                        Err(e) => eprintln!("rivet-bookmarks: {e}"),
+                    }
                     ExitCode::SUCCESS
                 }
                 Err(e) => fail(e),
@@ -114,8 +122,14 @@ fn main() -> ExitCode {
             let r = match args.get(1).map(String::as_str) {
                 Some("on") => service::install().map(|_| format!("The start page starts with your session: {}", store::Settings::load().address())),
                 Some("off") => service::remove().map(|_| "The start page no longer starts with your session.".into()),
-                Some("status") | None => Ok(service::status().describe()),
-                Some(o) => Err(format!("service takes on, off or status, not {o:?}")),
+                Some("start" | "restart") => service::start().map(|_| service::status().describe()),
+                Some("stop") => service::stop().map(|_| "The start page stopped. It starts again when you log in, or with: rivet-bookmarks service start".into()),
+                Some("status") | None => {
+                    let s = service::status();
+                    println!("{}", s.describe());
+                    return if s.failed() { ExitCode::FAILURE } else { ExitCode::SUCCESS };
+                }
+                Some(o) => Err(format!("service takes on, off, status, start, stop or restart, not {o:?}")),
             };
             return match r {
                 Ok(t) => {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **The toolbar fits a narrow window**: when the tools and Undo, Redo, Copy, Save and More
   don't fit on one row, the buttons move to a second row instead of being drawn over the
