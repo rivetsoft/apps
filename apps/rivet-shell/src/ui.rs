@@ -92,8 +92,8 @@ pub enum PopupKind {
     /// Quick settings, sliders, what's playing and the notifications (`drag`: a slider held).
     Control { drag: Option<(u8, u32)> },
     /// The HUD: widgets over everything (`edit`: being arranged; `query`: what's been typed to
-    /// narrow its apps).
-    Hud { edit: bool, query: String },
+    /// narrow its apps; `pick`: the app chosen with the arrow keys).
+    Hud { edit: bool, query: String, pick: Option<usize> },
     /// The desktop's widgets being arranged, over the windows.
     WidgetEdit,
     /// Right-click on a dock icon.
@@ -1216,7 +1216,7 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
 pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     // The boards take the whole screen: no card, and their own way of closing.
     match &mut pop.kind {
-        PopupKind::Hud { edit, query } => return crate::board::hud(ui, edit, query, m, kit),
+        PopupKind::Hud { edit, query, pick } => return crate::board::hud(ui, edit, query, pick, m, kit),
         PopupKind::WidgetEdit => return crate::board::desktop_edit(ui, m, kit),
         _ => {}
     }

@@ -416,9 +416,10 @@ impl ShotApp {
             Ok("downloads") => Some(Popup { kind: PopupKind::Downloads, anchor_x: 200.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("trash") => Some(Popup { kind: PopupKind::TrashMenu { confirm: std::env::var("RIVET_SHELL_CONFIRM").is_ok() }, anchor_x: 240.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             // RIVET_SHELL_POPUP=hud: the HUD; hud-edit: being arranged; widgets-edit: the
-            // desktop's widgets being arranged (RIVET_SHELL_QUERY: typed on the HUD).
-            Ok("hud") => Some(Popup::at(PopupKind::Hud { edit: false, query: std::env::var("RIVET_SHELL_QUERY").unwrap_or_default() }, 0.0, "")),
-            Ok("hud-edit") => Some(Popup::at(PopupKind::Hud { edit: true, query: String::new() }, 0.0, "")),
+            // desktop's widgets being arranged (RIVET_SHELL_QUERY: typed on the HUD;
+            // RIVET_SHELL_HUD_PICK=N: the app chosen with the arrow keys, counting from 0).
+            Ok("hud") => Some(Popup::at(PopupKind::Hud { edit: false, query: std::env::var("RIVET_SHELL_QUERY").unwrap_or_default(), pick: std::env::var("RIVET_SHELL_HUD_PICK").ok().and_then(|n| n.parse().ok()) }, 0.0, "")),
+            Ok("hud-edit") => Some(Popup::at(PopupKind::Hud { edit: true, query: String::new(), pick: None }, 0.0, "")),
             Ok("widgets-edit") => Some(Popup::at(PopupKind::WidgetEdit, 0.0, "")),
             Ok("dock-menu") => Some(Popup { kind: PopupKind::DockMenu { app: "rivet-terminal".into(), pinned: true }, anchor_x: -50.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             _ => None,
