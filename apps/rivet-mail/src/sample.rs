@@ -236,9 +236,47 @@ pub fn caches(samples: bool) -> Vec<Cache> {
         },
     ];
     let sent: Vec<Mail> = vec![Mail { from: me, to: "Sam Lee <sam@example.org>", subject: "Re: Lunch on Friday?", ago: 4, id: "lunch2", cc: "", reply_to: "lunch1", body: "Friday works. Noon?\n\nRivet\n\n> Are you free for lunch on Friday?\n", html: None, attach: None, seen: true, flagged: false }];
-    for (folder, list) in [(0usize, inbox), (2, sent)] {
+    // Drafts left in the Drafts folder by another program: a reply and a new message.
+    let drafts: Vec<Mail> = vec![
+        Mail {
+            from: me,
+            to: "Priya Nair <priya@example.org>",
+            subject: "Re: Garden plans",
+            ago: 2,
+            id: "draft-garden",
+            cc: "",
+            reply_to: "garden",
+            body: "Tomatoes along the fence works. I'll start the seeds this weekend and
+
+Rivet
+
+> I sketched the beds for spring. Tomatoes along the fence this time?
+",
+            html: None,
+            attach: None,
+            seen: true,
+            flagged: false,
+        },
+        Mail {
+            from: me,
+            to: "Sam Lee <sam@example.org>",
+            subject: "A gift for Lee",
+            ago: 20,
+            id: "draft-gift",
+            cc: "",
+            reply_to: "",
+            body: "Lee's birthday is on the 12th. Should we go in together on the climbing shoes she wanted?
+
+Rivet",
+            html: None,
+            attach: None,
+            seen: true,
+            flagged: false,
+        },
+    ];
+    for (folder, list) in [(0usize, inbox), (1, drafts), (2, sent)] {
         for (n, m) in list.iter().enumerate() {
-            let mut flags = Vec::new();
+            let mut flags = if folder == 1 { vec!["\\Draft".to_string()] } else { Vec::new() };
             if m.seen {
                 flags.push("\\Seen".to_string());
             }

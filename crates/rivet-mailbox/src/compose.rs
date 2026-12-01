@@ -91,11 +91,12 @@ pub fn draft_file(d: &Draft, now: DateTime<FixedOffset>) -> Vec<u8> {
     write(d, now, true).0
 }
 
-/// A draft kept with `draft_file`.
+/// A draft kept with `draft_file`, or one another program left in the server's Drafts folder
+/// (its HTML made into text when it has no plain text).
 pub fn read_draft(raw: &[u8]) -> Draft {
     let m = crate::mime::parse(raw);
     let people = |name: &str| parse_addrs(m.header(name).unwrap_or("")).iter().map(Addr::display).collect::<Vec<_>>().join(", ");
-    let body = m.text.clone().unwrap_or_default().replace("\r\n", "\n");
+    let body = m.quote_text().replace("\r\n", "\n");
     Draft {
         from: m.from.first().cloned().unwrap_or_default(),
         to: people("To"),
@@ -324,6 +325,17 @@ mod tests {
         };
         let back = read_draft(&draft_file(&d, DateTime::parse_from_rfc3339("2026-11-30T09:15:00-05:00").unwrap()));
         assert_eq!(back, d);
+    }
+
+    #[test]
+    fn a_draft_from_another_program_reads_as_a_reply() {
+        let raw = b"From: Rivet <rivet@example.org>\r\nTo: Sam Lee <sam@example.org>\r\nSubject: Re: Lunch\r\nMessage-ID: <d1@mail.example>\r\nIn-Reply-To: <lunch@example.org>\r\nReferences: <plan@example.org> <lunch@example.org>\r\nX-Mozilla-Draft-Info: internal/draft; vcard=0\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Noon <b>works</b>.</p>\r\n";
+        let d = read_draft(raw);
+        assert_eq!(d.to, "Sam Lee <sam@example.org>");
+        assert_eq!(d.subject, "Re: Lunch");
+        assert_eq!(d.in_reply_to, "lunch@example.org");
+        assert_eq!(d.references, ["plan@example.org", "lunch@example.org"]);
+        assert_eq!(d.body.trim(), "Noon works.");
     }
 
     #[test]
