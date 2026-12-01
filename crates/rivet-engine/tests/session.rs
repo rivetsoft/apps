@@ -40,8 +40,27 @@ fn rig(protocol: Protocol, scenario: &str) -> (Engine, Fake) {
         Protocol::Grok => "grok",
     };
     let fake = fake(name, scenario);
-    let engine = Engine::new(protocol).program(&fake.program);
+    let engine = Engine::new(protocol).program(&fake.program).home(fake._dir.path().join("home")).sign_in_from(person(&fake));
     (engine, fake)
+}
+
+/// The stand-in for the person's own `~/.grok` or `~/.codex`, so no test reads the real one.
+fn person(fake: &Fake) -> PathBuf {
+    fake._dir.path().join("person")
+}
+
+/// A sample sign-in where the person keeps theirs. Not a token.
+fn sign_in(fake: &Fake, text: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = person(fake);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("auth.json"), text).unwrap();
+    std::fs::set_permissions(dir.join("auth.json"), std::fs::Permissions::from_mode(0o600)).unwrap();
+}
+
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
 fn log_of(fake: &Fake) -> String {
@@ -128,7 +147,7 @@ fn codex_and_grok_wait_for_the_reply() {
             assert!(log.contains("model=sample-model"));
             assert!(log.contains("approval=untrusted sandbox=read-only"), "{log}");
         } else {
-            assert!(log.contains("argv=--no-auto-update agent -m sample-model stdio"), "{log}");
+            assert!(log.contains("argv=--no-auto-update --no-memory agent --no-leader -m sample-model stdio"), "{log}");
             let off = log.find("always-approve-off").expect("always-approve is turned off");
             assert!(off < log.find("prompt=").unwrap(), "before the first prompt: {log}");
         }
@@ -279,6 +298,79 @@ fn the_system_prompt_reaches_each_engine() {
     let (engine, fake) = rig(Protocol::Claude, "talk");
     drop(engine.system("  ").start(None).unwrap());
     assert!(!log_of(&fake).contains("--append-system-prompt"), "a blank soul adds nothing");
+}
+
+#[test]
+fn codex_and_grok_start_with_nothing_of_the_persons_but_the_sign_in() {
+    for (protocol, folder, var) in [(Protocol::Codex, "codex", "CODEX_HOME"), (Protocol::Grok, "grok", "GROK_HOME")] {
+        let (engine, fake) = rig(protocol, "talk");
+        sign_in(&fake, "sample-sign-in");
+        let theirs = "[mcp_servers.mem0]\ncommand = \"mem0\"\n";
+        std::fs::write(person(&fake).join("config.toml"), theirs).unwrap();
+        std::fs::create_dir_all(person(&fake).join("hooks")).unwrap();
+        let mut session = engine.start(None).unwrap();
+        assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+        session.stop().unwrap();
+        let own = fake._dir.path().join("home").join(folder);
+        let log = log_of(&fake);
+        assert!(log.contains(&format!("env:{var}={}", own.display())), "{log}");
+        assert!(log.contains("home-auth=0o600"), "the sign-in is there, mode 600: {log}");
+        assert!(!log.contains("sample-sign-in"), "the fake never sees the value");
+        assert_eq!(std::fs::read_to_string(own.join("auth.json")).unwrap(), "sample-sign-in");
+        assert_eq!(mode(&own.join("auth.json")), 0o600);
+        assert_eq!(mode(&own), 0o700);
+        let config = std::fs::read_to_string(own.join("config.toml")).unwrap();
+        assert!(!config.contains("mem0") && !own.join("hooks").exists(), "nothing else of the person's: {config}");
+        assert_eq!(std::fs::read_to_string(person(&fake).join("config.toml")).unwrap(), theirs, "the person's own is untouched");
+        if protocol == Protocol::Grok {
+            assert!(config.contains("[compat.claude]") && config.contains("mcps = false") && config.contains("hooks = false"), "{config}");
+            for off in ["GROK_MEMORY=0", "GROK_DISABLE_AUTOUPDATER=1", "GROK_CLAUDE_MCPS_ENABLED=0", "GROK_CLAUDE_HOOKS_ENABLED=0", "GROK_CURSOR_MCPS_ENABLED=0", "GROK_CURSOR_HOOKS_ENABLED=0"] {
+                assert!(log.contains(&format!("env:{off}")), "{off}: {log}");
+            }
+        } else {
+            for off in ["hooks = false", "plugins = false", "apps = false", "memories = false"] {
+                assert!(config.contains(off), "{off}: {config}");
+            }
+        }
+        assert_clean(&log);
+    }
+}
+
+#[test]
+fn a_renewed_sign_in_goes_back_to_the_person() {
+    let (engine, fake) = rig(Protocol::Grok, "renew");
+    sign_in(&fake, "sample-sign-in");
+    let mut session = engine.start(None).unwrap();
+    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    wait_for(&fake, "renewed");
+    session.stop().unwrap();
+    let theirs = person(&fake).join("auth.json");
+    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "sample-renewed-sign-in");
+    assert_eq!(mode(&theirs), 0o600);
+
+    // The person signs in again in their own grok: the Rivet's copy follows at the next start.
+    std::thread::sleep(Duration::from_millis(20));
+    let later = std::time::SystemTime::now() + Duration::from_secs(60);
+    sign_in(&fake, "sample-second-sign-in");
+    std::fs::File::options().write(true).open(&theirs).unwrap().set_modified(later).unwrap();
+    drop(engine.start(None).unwrap());
+    let own = fake._dir.path().join("home/grok/auth.json");
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), "sample-second-sign-in");
+
+    // Signed out: the Rivet's copy goes too.
+    std::fs::remove_file(&theirs).unwrap();
+    drop(engine.start(None));
+    assert!(!own.exists(), "signed out everywhere");
+}
+
+#[test]
+fn codex_and_grok_dont_start_without_a_home_of_their_own() {
+    for protocol in [Protocol::Codex, Protocol::Grok] {
+        let fake = fake(if protocol == Protocol::Grok { "grok" } else { "codex" }, "talk");
+        let err = must_err(Engine::new(protocol).program(&fake.program).start(None));
+        assert_eq!(err.to_string(), format!("{} needs a folder of its own for this Rivet, so it didn't start.", protocol.name()));
+        assert!(!log_of(&fake).contains("pid="), "nothing ran");
+    }
 }
 
 /// A temp directory removed on drop. The tests don't need a crate for that.

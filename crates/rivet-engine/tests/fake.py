@@ -31,6 +31,23 @@ log("argv=%s" % " ".join(sys.argv[3:]))
 log("env:ANTHROPIC_API_KEY=%s" % env_flag("ANTHROPIC_API_KEY"))
 log("env:OPENAI_API_KEY=%s" % env_flag("OPENAI_API_KEY"))
 log("env:XAI_API_KEY=%s" % env_flag("XAI_API_KEY"))
+for name in sorted(os.environ):
+    if name.startswith("GROK_") or name == "CODEX_HOME":
+        log("env:%s=%s" % (name, os.environ[name]))
+home = os.environ.get("GROK_HOME") or os.environ.get("CODEX_HOME")
+if home:
+    auth = os.path.join(home, "auth.json")
+    # The mode only: the fake never reads a sign-in.
+    log("home-auth=%s" % (oct(os.stat(auth).st_mode & 0o777) if os.path.exists(auth) else "none"))
+    if scenario == "renew":
+        # What an engine does when it renews its sign-in: a new file in its own home.
+        with open(auth + ".new", "w", encoding="utf-8") as fh:
+            fh.write("sample-renewed-sign-in")
+        os.chmod(auth + ".new", 0o600)
+        os.replace(auth + ".new", auth)
+        future = time.time() + 5
+        os.utime(auth, (future, future))
+        log("renewed")
 
 signed_in = any(os.environ.get(name) for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY"))
 
