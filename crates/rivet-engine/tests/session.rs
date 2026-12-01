@@ -314,10 +314,10 @@ fn codex_and_grok_start_with_nothing_of_the_persons_but_the_sign_in() {
         let own = fake._dir.path().join("home").join(folder);
         let log = log_of(&fake);
         assert!(log.contains(&format!("env:{var}={}", own.display())), "{log}");
-        assert!(log.contains("home-auth=0o600"), "the sign-in is there, mode 600: {log}");
+        assert!(log.contains(&format!("home-auth-link={}", person(&fake).join("auth.json").display())), "the sign-in is a link to the person's own: {log}");
+        assert!(log.contains("home-auth=0o600"), "{log}");
         assert!(!log.contains("sample-sign-in"), "the fake never sees the value");
-        assert_eq!(std::fs::read_to_string(own.join("auth.json")).unwrap(), "sample-sign-in");
-        assert_eq!(mode(&own.join("auth.json")), 0o600);
+        assert_eq!(std::fs::read_link(own.join("auth.json")).unwrap(), person(&fake).join("auth.json"));
         assert_eq!(mode(&own), 0o700);
         let config = std::fs::read_to_string(own.join("config.toml")).unwrap();
         assert!(!config.contains("mem0") && !own.join("hooks").exists(), "nothing else of the person's: {config}");
@@ -337,30 +337,31 @@ fn codex_and_grok_start_with_nothing_of_the_persons_but_the_sign_in() {
 }
 
 #[test]
-fn a_renewed_sign_in_goes_back_to_the_person() {
+fn the_sign_in_is_one_file_the_rivet_links_to() {
     let (engine, fake) = rig(Protocol::Grok, "renew");
     sign_in(&fake, "sample-sign-in");
+    let theirs = person(&fake).join("auth.json");
+    let own = fake._dir.path().join("home/grok/auth.json");
     let mut session = engine.start(None).unwrap();
     assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
     wait_for(&fake, "renewed");
     session.stop().unwrap();
-    let theirs = person(&fake).join("auth.json");
-    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "sample-renewed-sign-in");
+    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "sample-renewed-sign-in", "a renewal lands in the person's file");
     assert_eq!(mode(&theirs), 0o600);
+    assert_eq!(std::fs::read_link(&own).unwrap(), theirs);
 
-    // The person signs in again in their own grok: the Rivet's copy follows at the next start.
-    std::thread::sleep(Duration::from_millis(20));
-    let later = std::time::SystemTime::now() + Duration::from_secs(60);
-    sign_in(&fake, "sample-second-sign-in");
-    std::fs::File::options().write(true).open(&theirs).unwrap().set_modified(later).unwrap();
+    // Something replaced the link with a file of its own: the next start puts the link back
+    // and leaves the person's file as it was.
+    std::fs::remove_file(&own).unwrap();
+    std::fs::write(&own, "sample-stray-copy").unwrap();
     drop(engine.start(None).unwrap());
-    let own = fake._dir.path().join("home/grok/auth.json");
-    assert_eq!(std::fs::read_to_string(&own).unwrap(), "sample-second-sign-in");
+    assert_eq!(std::fs::read_link(&own).unwrap(), theirs);
+    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "sample-renewed-sign-in");
 
-    // Signed out: the Rivet's copy goes too.
+    // Signed out: the link goes too, and nothing of the person's is touched.
     std::fs::remove_file(&theirs).unwrap();
     drop(engine.start(None));
-    assert!(!own.exists(), "signed out everywhere");
+    assert!(std::fs::symlink_metadata(&own).is_err(), "signed out everywhere");
 }
 
 #[test]

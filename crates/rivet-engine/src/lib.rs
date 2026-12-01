@@ -19,7 +19,7 @@
 //!
 //! A Rivet's engine starts with nothing of the person's: no MCP servers, plugins, hooks or
 //! memory. Claude is kept apart by its flags. Codex and Grok run in a folder of the Rivet's
-//! own, set with [`Engine::home`], with only the person's sign-in carried over.
+//! own, set with [`Engine::home`], sharing only the person's sign-in.
 //!
 //! Apps call this from a thread of their own. A frame never waits on it.
 
@@ -451,9 +451,6 @@ impl Session {
             self.pending_done = false;
         }
         self.pipes.join_stderr();
-        if let Some(home) = &self.home {
-            let _ = home.sync();
-        }
         Ok(())
     }
 
