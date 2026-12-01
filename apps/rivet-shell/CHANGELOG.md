@@ -10,10 +10,6 @@
   for its groups.
 - **The Bookmarks plugin** (Settings, Plugins), with Rivet Bookmarks installed: your groups of
   bookmarks on the panel and every link in the launcher under `@bookmarks`.
-- **Retro borders in your colors**: in Retro, every surface of the shell has the ink outline and
-  hard shadow of the Retro apps, with 4 px corners. The ink takes its tint from your palette, so a
-  new wallpaper recolors the borders too. Panels, popups and cards keep the opacity you set, and
-  panel groups, gradients included, are outlined stickers.
 - Clearer words in Settings: the panel note closes with Close, the lock screen hint points at the Appearance page, the light surface choice is Gray, and About no longer names protocols. A failed unlock says "Couldn't check the password. Try again.", and on a desktop it can't run on, Rivet Shell says which desktops it works on.
 - **Open windows on Sway and mango**: on Sway the panel shows the focused window's title and the
   dock marks the apps with open windows. Close on a dock icon closes the app's windows on Sway

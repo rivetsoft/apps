@@ -726,20 +726,10 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) {
                 let r = b.group_r.min(if vert { back.width() } else { back.height() } / 2.0).round() as u8;
                 let (s, e) = (if round[0] { r } else { 0 }, if round[1] { r } else { 0 });
                 let radius = if vert { egui::CornerRadius { nw: s, ne: s, sw: e, se: e } } else { egui::CornerRadius { nw: s, sw: s, ne: e, se: e } };
-                // In Retro, a sticker: the palette's ink round it and a hard shadow under it.
-                let retro = rivet_look::style::retro(ui.ctx());
-                let radius = crate::ui::retro_corners(ui.ctx(), radius);
-                let (line, shade) = crate::ui::retro_ink(&b.v);
-                if retro {
-                    crate::ui::cast(&b.p, egui::Shadow { offset: [3, 3], blur: 0, spread: 0, color: shade }, back, radius);
-                }
                 if group.gradient {
                     fade(&b.p, back, radius, bg, vert);
                 } else {
                     b.p.rect_filled(back, radius, bg);
-                }
-                if retro {
-                    b.p.rect_stroke(back, radius, egui::Stroke::new(1.5, line), egui::StrokeKind::Inside);
                 }
             }
             let panel_v = std::mem::replace(&mut b.v, gv.clone());
