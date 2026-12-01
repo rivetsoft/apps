@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Open windows on Sway and mango**: on Sway the panel shows the focused window's title and the
+  dock marks the apps with open windows. Close on a dock icon closes the app's windows on Sway
+  and mango, as it already did on niri and Hyprland.
 - **The lock screen with a screen reader and the keyboard**: Orca reads the lock screen's password
   field and buttons, Tab goes through the power and player buttons with a ring round the one
   that has the keyboard, and Return or Space presses it. Typing always goes to the password.

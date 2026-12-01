@@ -299,6 +299,16 @@ fn follow_all(compositor: Compositor, told: &Arc<Told>, poke: &Sender<bool>) {
     if let Some((source, wants)) = comp {
         follow("compositor events", told.clone(), |t| &t.comp, poke.clone(), source, wants);
     }
+    // Where the shell can't ask the compositor for its windows (Sway and others) or can't close
+    // them (mango), the window list every client can follow says. It only tells of news, so
+    // mango's tags are still read every second.
+    if matches!(compositor, Compositor::Sway | Compositor::Mango | Compositor::Other) {
+        let (told, poke) = (told.clone(), poke.clone());
+        crate::toplevel::start(move || {
+            told.comp.news.store(true, Ordering::Relaxed);
+            let _ = poke.send(false);
+        });
+    }
     follow("sound events", told.clone(), |t| &t.audio, poke.clone(), Source::Program("pactl", vec!["subscribe"]), pactl_wants);
     follow("player events", told.clone(), |t| &t.media, poke.clone(), Source::Program("playerctl", vec!["metadata", "--follow", "--format", "{{status}}\t{{playerName}}\t{{artist}}\t{{title}}\t{{album}}\t{{mpris:artUrl}}\t{{mpris:length}}"]), any);
 }
@@ -471,10 +481,11 @@ pub fn screens(c: Compositor) -> Vec<String> {
 
 /// Open apps, keeping the order they were first seen in (so the dock doesn't shuffle).
 fn running(c: Compositor, before: &[String]) -> Vec<String> {
-    let list: Vec<String> = match c {
-        Compositor::Niri | Compositor::Softcore => json(c.msg(), &["msg", "-j", "windows"]).and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().filter_map(|w| w.get("app_id").and_then(Value::as_str).map(String::from)).collect(),
-        Compositor::Hyprland => json("hyprctl", &["-j", "clients"]).and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().filter_map(|w| w.get("class").and_then(Value::as_str).map(String::from)).collect(),
-        Compositor::Mango => json("mmsg", &["get", "all-clients"]).and_then(|v| v.get("clients").and_then(Value::as_array).cloned()).unwrap_or_default().iter().filter_map(|w| w.get("appid").and_then(Value::as_str).map(String::from)).collect(),
+    let list: Vec<String> = match (c, crate::toplevel::windows()) {
+        (Compositor::Niri | Compositor::Softcore, _) => json(c.msg(), &["msg", "-j", "windows"]).and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().filter_map(|w| w.get("app_id").and_then(Value::as_str).map(String::from)).collect(),
+        (Compositor::Hyprland, _) => json("hyprctl", &["-j", "clients"]).and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().filter_map(|w| w.get("class").and_then(Value::as_str).map(String::from)).collect(),
+        (Compositor::Mango, _) => json("mmsg", &["get", "all-clients"]).and_then(|v| v.get("clients").and_then(Value::as_array).cloned()).unwrap_or_default().iter().filter_map(|w| w.get("appid").and_then(Value::as_str).map(String::from)).collect(),
+        (_, Some(windows)) => windows.into_iter().map(|w| w.app_id).collect(),
         _ => Vec::new(),
     };
     let now: Vec<String> = list.into_iter().map(|s| s.to_lowercase()).filter(|s| !s.is_empty()).collect();
@@ -488,10 +499,13 @@ fn running(c: Compositor, before: &[String]) -> Vec<String> {
 }
 
 fn focused_title(c: Compositor) -> String {
-    let v = match c {
-        Compositor::Niri | Compositor::Softcore => json(c.msg(), &["msg", "-j", "focused-window"]),
-        Compositor::Hyprland => json("hyprctl", &["-j", "activewindow"]),
-        Compositor::Mango => json("mmsg", &["get", "focusing-client"]),
+    let v = match (c, crate::toplevel::windows()) {
+        (Compositor::Niri | Compositor::Softcore, _) => json(c.msg(), &["msg", "-j", "focused-window"]),
+        (Compositor::Hyprland, _) => json("hyprctl", &["-j", "activewindow"]),
+        // mango's own answer: the window list says none has the focus while one of the shell's
+        // menus has the keyboard.
+        (Compositor::Mango, _) => json("mmsg", &["get", "focusing-client"]),
+        (_, Some(windows)) => return windows.into_iter().find(|w| w.active).map(|w| w.title.trim().to_string()).unwrap_or_default(),
         _ => None,
     };
     v.and_then(|w| w.get("title").and_then(Value::as_str).map(|t| t.trim().to_string())).unwrap_or_default()
@@ -802,7 +816,7 @@ pub fn toggle_floating(c: Compositor) {
 
 /// Whether the shell can close an app's windows on this compositor.
 pub fn can_close(c: Compositor) -> bool {
-    matches!(c, Compositor::Niri | Compositor::Softcore | Compositor::Hyprland)
+    matches!(c, Compositor::Niri | Compositor::Softcore | Compositor::Hyprland) || crate::toplevel::can_close()
 }
 
 /// Closes every window whose app id (lowercase) is one of `ids`, on a thread.
@@ -830,7 +844,7 @@ pub fn close_windows(c: Compositor, ids: Vec<String>) {
                     }
                 }
             }
-            _ => {}
+            _ => crate::toplevel::close(&ids),
         }
     });
 }
