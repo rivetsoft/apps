@@ -129,6 +129,7 @@ fn main() -> ExitCode {
         // draft-restored | send-failed | newsletter | attachment | search | setup |
         // setup-password | setup-google | empty. RIVET_MAIL_PREFS=PAGE opens Preferences on a page.
         // RIVET_MAIL_REMOTE=ask|known|always selects Pictures from the internet.
+        // RIVET_MAIL_REPLIES=window opens replies and forwards in a window of their own.
         rivet_kit::headless::run(size.unwrap_or([1200.0, 760.0]), move |cc| Box::new(app::MailApp::new(cc, start, screenshot)));
         return ExitCode::SUCCESS;
     }

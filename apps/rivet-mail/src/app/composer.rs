@@ -155,7 +155,8 @@ pub(super) fn send_problem(e: &str) -> String {
 }
 
 impl MailApp {
-    /// Open the composer on `draft`. A reply or forward is written under the open conversation.
+    /// Open the composer on `draft`. A reply or forward is written under the open conversation,
+    /// or in a window of its own when the settings ask for that.
     /// A composer already open is left first, its draft kept.
     pub(super) fn compose(&mut self, mut draft: Draft, kind: Writing) {
         self.leave_composer(true);
@@ -174,8 +175,8 @@ impl MailApp {
         }
         let focus = if kind == Writing::Reply || !draft.to.trim().is_empty() { Focus::Body } else { Focus::To };
         let conv = if kind == Writing::New { None } else { self.selected };
-        self.composer =
-            Some(Composer { acct, show_cc: !draft.cc.is_empty() || !draft.bcc.is_empty(), kind, conv, popped: false, id: new_id(), opened: draft.clone(), kept: draft.clone(), kept_in: None, kept_at: None, changed_at: None, discard_ask: false, problem: None, focus, sig, restored: None, draft });
+        let popped = kind != Writing::New && self.s.reply_window;
+        self.composer = Some(Composer { acct, show_cc: !draft.cc.is_empty() || !draft.bcc.is_empty(), kind, conv, popped, id: new_id(), opened: draft.clone(), kept: draft.clone(), kept_in: None, kept_at: None, changed_at: None, discard_ask: false, problem: None, focus, sig, restored: None, draft });
     }
 
     /// Reply to a message of the open conversation (the newest when `mi` is none).
