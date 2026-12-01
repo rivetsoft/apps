@@ -864,6 +864,20 @@ mod tests {
     }
 
     #[test]
+    fn try_again_asks_the_last_message_again_after_a_failed_answer() {
+        let mut room = Room::new(&[("Ada", "Booked for 7.")], "talk");
+        let broken = |_: &Rivet| Err::<Job, String>("No engine offers llama.".into());
+        room.team.send(&mut room.desk, &chat("ada"), "Book the table.", &broken).unwrap();
+        assert_eq!(room.lines(&chat("ada")).last().map(|l| l.state), Some(LineState::Failed));
+        let again = room.desk.last_ask(&chat("ada")).expect("the person's message").to_string();
+        assert_eq!(again, "Book the table.");
+        room.send_to(&chat("ada"), &again);
+        room.settle();
+        assert_eq!(room.lines(&chat("ada")).last().map(|l| (l.speaker.clone(), l.text.clone(), l.state)), Some(("Ada".into(), "Booked for 7.".into(), LineState::Said)));
+        assert!(room.fakes["ada"].log().contains("Book the table."), "the engine is asked again");
+    }
+
+    #[test]
     fn a_model_no_engine_offers_says_so_in_the_conversation() {
         let mut desk = Desk::sample();
         let mut team = Team::new(None);
