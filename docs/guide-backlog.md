@@ -687,10 +687,27 @@ server for it, which can tell them the message was opened.
 
 ### Empty roster
 
-`apps/riveting/src/gui.rs`, the sidebar, "No Rivets yet. Add one to fill the room."
+`apps/riveting/src/gui.rs`, the sidebar, "No Rivets yet. Add one to start a chat." The middle says "No Rivets yet. Add one, and your chat with it opens here." with Add a Rivet.
 
-The engine choice is not in this slice, so the sentence does not mention it. When engines land, the empty roster should say what the design
-asks: "No Rivets yet. Add one and choose the engine it runs on." The action stays Add a Rivet.
+The engine is picked by the model, so the sentence doesn't mention it. A Rivet's model is set in Add a Rivet or later in Preferences; empty uses the default on the Engines page.
+
+### Chats, side conversations and rooms
+
+`apps/riveting/src/gui.rs`, the sidebar, "No rooms yet. A room is a chat with several Rivets at once."
+
+Riveting works like a messaging app. The sidebar lists every Rivet as a chat: its face, name and title, the time and text of the last line, a count of lines you haven't read, and "Writing…" while it answers. Opening a Rivet opens your chat with it, and a message there goes to that Rivet only.
+
+When the Rivet you're talking to needs another Rivet, it messages that Rivet on the side. The other Rivet doesn't come into your chat: your chat shows a line, "Nova messaged Kai", which opens in place to show what the two said. Kai answers Nova, and Nova then carries on with you. The exchanges are kept, so you can read them later. A Rivet asks with a short block at the end of its reply that the chat hides (a fence named `to Kai`). Each message you send allows six messages between Rivets, as in rooms.
+
+Rooms are group chats you make, with New Room (Ctrl+Shift+N): a name, two Rivets or more, and a lead. In a room, a message goes to the Rivets it names with @, @everyone goes to the lead, and a message that names no one goes to the lead, which answers or hands parts on by @name. Room Settings changes the name, the Rivets in it and the lead, and Delete Room removes the room, its lines and its memory; its cards stay on the board.
+
+The room from before chats became a room of its own, named as it was, with every Rivet in it and the Rivet marked lead leading it. Each Rivet started with an empty chat.
+
+### Archive, restore and delete
+
+`apps/riveting/src/gui.rs`, the archive confirmation, "Nova leaves the sidebar. Its chat and memory are kept, and you can restore it."
+
+Archiving takes a Rivet off the sidebar and stops its engine. Its chat, memory and lines in rooms stay; a room it led is led by the next Rivet in it, and the confirmation says who. Archived Rivets are listed under Archived at the foot of the sidebar: open one to read its chat, then Restore it to write to it again, or Delete it. Deleting removes its chat, its side conversations, its cards, its memory and its engine's folders after a confirmation; rooms keep what it said. A deleted Rivet's name is free again.
 
 ### Faces
 
@@ -716,9 +733,10 @@ model on the Engines page, and an empty default uses the first of the three inst
 
 `apps/riveting/src/prefs.rs`, Engines, "Off, each reply appears once it's finished."
 
-A message goes to every Rivet it names with @. @everyone goes to the lead. With no one named,
-the lead answers, or the selected Rivet when there is no lead. Each Rivet is sent what was said
-in the room since it last spoke. Replies appear as they're written, or once finished; a Rivet
+In a chat, the Rivet whose chat it is answers. In a room, a message goes to every Rivet in it
+named with @. @everyone goes to the lead. With no one named, the lead answers, or the first
+Rivet in the room when it has no lead. Each Rivet is sent what was said in that conversation
+since it last spoke there. Replies appear as they're written, or once finished; a Rivet
 can choose for itself on its own page. When the engine shares its reasoning, a line above the
 answer says how long it thought, and clicking it shows the reasoning. Rivets can't run
 commands or change files yet: when an engine asks to, it is told no, and the status bar says so.
@@ -766,14 +784,18 @@ title. Riveting reads the block as plain lines
 against that fixed form, drops any line that doesn't fit, and never runs anything in it. A
 Rivet can't move another Rivet's card.
 
-Stop, beside the message field while any Rivet is answering, ends every answer at once, and
-the Rivets waiting to answer don't start. The room and the board are kept in
-`~/.local/share/riveting/room` and `tasks`, so they're there after a restart.
+Stop, beside the message field while a Rivet is answering there, ends every answer in that
+chat or room at once, side conversations included, and the Rivets waiting to answer don't
+start. Other chats carry on. Chats, rooms, side conversations and the board are kept in
+`~/.local/share/riveting/` (`chats/`, `rooms/`, `sides/` and `tasks`), so they're there after a
+restart. The board shows every card, and a menu above it shows the cards from one chat or room.
 
 ### Riveting in a terminal
 
-`riveting say MESSAGE` runs the room the way the window does and prints each answer after the
-Rivet's name, then the board. `--reasoning` adds what each Rivet thought, on a line of its own
+`riveting say MESSAGE` runs a conversation the way the window does and prints each answer after the
+Rivet's name, then the board. `--to NAME` writes in that Rivet's chat and `--room NAME` in that room;
+with neither, the first room, or the first Rivet's chat. A Rivet messaging another is printed
+in brackets with the message, and the answer with who it is to. `--reasoning` adds what each Rivet thought, on a line of its own
 before the answer. `--hops N` allows fewer hand-offs than six. It saves nothing but what the
 Rivets add to memory.
 
@@ -782,9 +804,11 @@ Rivets add to memory.
 `apps/riveting/src/prefs.rs`, Memory, "Nova reads this before every answer, pinned and newest lines first."
 `apps/riveting/src/memory_view.rs`, the Memory view, "Every Rivet in the room reads this before it answers, pinned and newest lines first."
 
-Each Rivet has a memory of its own, and the room has one every Rivet in it reads. Both are plain
-Markdown files in `~/.local/share/riveting/memory/`: `rivets/ID.md` for each Rivet and `room.md`
-for the room. One line is one list item. Lines under a heading named Pinned are pinned; you can
+Each Rivet has a memory of its own, and each room has one every Rivet in it reads. Both are plain
+Markdown files in `~/.local/share/riveting/memory/`: `rivets/ID.md` for each Rivet and
+`rooms/ID.md` for each room. A `room:` line only counts in a room; in a chat a Rivet reads and
+writes its own memory alone. The Memory view shows the open chat's Rivet's memory, or the open
+room's. One line is one list item. Lines under a heading named Pinned are pinned; you can
 edit the files in any editor, and Riveting picks up the change.
 
 A Rivet adds to a memory, or takes a line out, with a short block at the end of its reply that
