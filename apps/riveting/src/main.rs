@@ -18,6 +18,7 @@ mod profile;
 mod provider_view;
 mod search;
 mod settings;
+mod usage;
 
 // Riveting's core is the rivet-team crate, which Rivet Cloud's server runs too. Its modules are
 // used here under their own names.
