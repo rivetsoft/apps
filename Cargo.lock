@@ -3223,6 +3223,7 @@ dependencies = [
  "rivet-look",
  "rivet-xdg",
  "serde_json",
+ "streaming-iterator",
  "tree-sitter",
  "tree-sitter-bash",
  "tree-sitter-c",
