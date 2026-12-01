@@ -190,7 +190,7 @@ jobs:
           cp dist/arch/rivet.* dist/arch/*.pkg.tar.zst* /tmp/unsigned/
           rm "/tmp/unsigned/$(basename "$first").sig"
           rm -f /var/cache/pacman/pkg/"$(basename "$first")"*
-          sed "s#^Server = file://.*/dist/arch$#Server = file:///tmp/unsigned#" /tmp/pacman.conf > /tmp/pacman-unsigned.conf
+          sed 's#^Server = file://.*/dist/arch$#Server = file:///tmp/unsigned#' /tmp/pacman.conf > /tmp/pacman-unsigned.conf
           if pacman --config /tmp/pacman-unsigned.conf -Sy --noconfirm "rivet/$DIST_NAME"; then
             echo "::error::pacman installed a package without a signature."
             exit 1
