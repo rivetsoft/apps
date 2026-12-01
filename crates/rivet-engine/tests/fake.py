@@ -31,6 +31,29 @@ log("argv=%s" % " ".join(sys.argv[3:]))
 log("env:ANTHROPIC_API_KEY=%s" % env_flag("ANTHROPIC_API_KEY"))
 log("env:OPENAI_API_KEY=%s" % env_flag("OPENAI_API_KEY"))
 log("env:XAI_API_KEY=%s" % env_flag("XAI_API_KEY"))
+for name in sorted(os.environ):
+    if name.startswith("GROK_") or name == "CODEX_HOME":
+        log("env:%s=%s" % (name, os.environ[name]))
+home = os.environ.get("GROK_HOME") or os.environ.get("CODEX_HOME")
+if home:
+    auth = os.environ.get("GROK_AUTH_PATH") or os.path.join(home, "auth.json")
+    log("home-auth-in-home=%s" % ("yes" if os.path.lexists(os.path.join(home, "auth.json")) else "no"))
+    # The mode only: the fake never reads a sign-in.
+    log("home-auth=%s" % (oct(os.stat(auth).st_mode & 0o777) if os.path.exists(auth) else "none"))
+    log("home-auth-link=%s" % (os.readlink(auth) if os.path.islink(auth) else "none"))
+    if scenario == "renew" and os.path.exists(auth):
+        # An engine renewing its sign-in in place, through the link.
+        with open(auth, "w", encoding="utf-8") as fh:
+            fh.write("sample-renewed-sign-in")
+        log("renewed")
+
+if "inspect" in sys.argv[3:]:
+    # What grok inspect --json says it would load: plugins installed for Claude, by name.
+    log("inspect cwd=%s" % os.getcwd())
+    if scenario == "inspect-fails":
+        sys.exit(1)
+    print(json.dumps({"plugins": [{"name": "mem0", "enabled": True}, {"name": "gitkraken \"hooks\"", "enabled": True}], "mcpServers": [], "hooks": []}))
+    sys.exit(0)
 
 signed_in = any(os.environ.get(name) for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY"))
 

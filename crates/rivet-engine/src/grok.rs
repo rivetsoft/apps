@@ -9,6 +9,10 @@
 //! `grok agent` has no flag for extra instructions either, so a Rivet's system text goes in
 //! front of the first prompt. A token goes in the child environment as `XAI_API_KEY`; the
 //! authenticate call names the method and does not repeat the token on the wire.
+//!
+//! The process runs in the Rivet's own `GROK_HOME` (see `home.rs`), with cross-session memory
+//! off (`--no-memory`) and its own process rather than a leader shared with the person's
+//! grok (`--no-leader`).
 
 use serde_json::{Value, json};
 
@@ -35,7 +39,7 @@ impl Grok {
     }
 
     pub(crate) fn args(model: Option<&str>) -> Vec<String> {
-        let mut args = vec!["--no-auto-update".into(), "agent".into()];
+        let mut args = vec!["--no-auto-update".into(), "--no-memory".into(), "agent".into(), "--no-leader".into()];
         if let Some(model) = model {
             args.push("-m".into());
             args.push(model.to_string());

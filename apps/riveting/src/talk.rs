@@ -23,6 +23,9 @@ pub struct Job {
     pub mode: ReplyMode,
     /// Where the engine starts.
     pub dir: PathBuf,
+    /// The Rivet's own folder for its engine's settings and sign-in (`Engine::home`), so it
+    /// starts with none of the person's MCP servers, plugins, hooks or memory.
+    pub home: PathBuf,
 }
 
 /// What a Rivet's thread reports.
@@ -53,7 +56,7 @@ pub struct Msg {
 }
 
 enum Input {
-    Say(Job),
+    Say(Box<Job>),
     Token(Token),
     Forget,
 }
@@ -75,7 +78,7 @@ impl Talk {
     }
 
     pub fn say(&self, job: Job) {
-        let _ = self.tx.send(Input::Say(job));
+        let _ = self.tx.send(Input::Say(Box::new(job)));
     }
 
     /// Hand the token typed into the form to the turn that asked for it.
@@ -119,7 +122,7 @@ impl Worker {
             match input {
                 Input::Say(job) => {
                     self.waiting = None;
-                    self.turn(job, None);
+                    self.turn(*job, None);
                 }
                 Input::Token(token) => {
                     if let Some((job, ask)) = self.waiting.take() {
@@ -143,7 +146,7 @@ impl Worker {
                 None => return self.tell(Update::Missing(None)),
             },
         };
-        let engine = engine.system(job.system.clone()).work_dir(job.dir.clone());
+        let engine = engine.system(job.system.clone()).work_dir(job.dir.clone()).home(job.home.clone());
         let protocol = engine.protocol();
         let key = format!("{engine:?}");
         if self.session.as_ref().is_some_and(|(k, _)| *k != key) {
@@ -305,7 +308,7 @@ mod tests {
         }
 
         fn job(&self, protocol: Protocol, mode: ReplyMode) -> Job {
-            Job { text: "Rivet: @Nova where to?".into(), system: "You are Nova, a Rivet. Your title: Travel.".into(), engine: Some(Engine::new(protocol).program(&self.program)), mode, dir: self.dir.join("work") }
+            Job { text: "Rivet: @Nova where to?".into(), system: "You are Nova, a Rivet. Your title: Travel.".into(), engine: Some(Engine::new(protocol).program(&self.program).sign_in_from(self.dir.join("person"))), mode, dir: self.dir.join("work"), home: self.dir.join("home") }
         }
     }
 
@@ -385,10 +388,11 @@ mod tests {
     fn a_missing_command_says_what_to_install() {
         let (tx, rx) = channel();
         let talk = Talk::spawn("nova".into(), tx, None);
-        let dir = std::env::temp_dir();
-        talk.say(Job { text: "hi".into(), system: String::new(), engine: Some(Engine::grok().program("/no/such/riveting-grok")), mode: ReplyMode::Wait, dir });
+        let dir = std::env::temp_dir().join(format!("riveting-missing-{}", std::process::id()));
+        talk.say(Job { text: "hi".into(), system: String::new(), engine: Some(Engine::grok().program("/no/such/riveting-grok").sign_in_from(dir.join("person"))), mode: ReplyMode::Wait, home: dir.join("home"), dir: dir.clone() });
         assert_eq!(until_done(&rx), [Update::Missing(Some(Protocol::Grok))]);
         assert!(install_sentence(Some(Protocol::Grok)).contains("grok command"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -17,11 +17,16 @@
 //! A custom program that speaks one of them is [`Engine::program`]. Tests point that at a
 //! fake command. This crate never turns on a mode that accepts edits or skips the ask.
 //!
+//! A Rivet's engine starts with nothing of the person's: no MCP servers, plugins, hooks or
+//! memory. Claude is kept apart by its flags. Codex and Grok run in a folder of the Rivet's
+//! own, set with [`Engine::home`], sharing only the person's sign-in.
+//!
 //! Apps call this from a thread of their own. A frame never waits on it.
 
 mod claude;
 mod codex;
 mod grok;
+mod home;
 mod io;
 mod token;
 
@@ -32,6 +37,7 @@ use std::process::Child;
 pub use token::Token;
 
 use claude::Item;
+use home::Home;
 use io::Pipes;
 
 /// Which command protocol to speak.
@@ -173,6 +179,7 @@ impl Stopper {
 pub struct Session {
     program: OsString,
     args: Vec<String>,
+    home: Option<Home>,
     work_dir: Option<PathBuf>,
     protocol: Protocol,
     model: Option<String>,
@@ -267,11 +274,13 @@ pub struct Engine {
     model: Option<String>,
     system: Option<String>,
     work_dir: Option<PathBuf>,
+    home: Option<PathBuf>,
+    sign_in: Option<PathBuf>,
 }
 
 impl Engine {
     pub fn new(protocol: Protocol) -> Self {
-        Self { protocol, program: protocol.program().into(), model: None, system: None, work_dir: None }
+        Self { protocol, program: protocol.program().into(), model: None, system: None, work_dir: None, home: None, sign_in: None }
     }
 
     pub fn claude() -> Self {
@@ -313,6 +322,21 @@ impl Engine {
         self
     }
 
+    /// A folder of this Rivet's own where Codex and Grok keep their settings, sessions and
+    /// sign-in, each in a folder named for it. Required for those two: without it they don't
+    /// start, rather than load the person's MCP servers, plugins, hooks and memory.
+    pub fn home(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.home = Some(dir.into());
+        self
+    }
+
+    /// Where the person's own sign-in for this command is. By default `$CODEX_HOME` or
+    /// `~/.codex`, and `$GROK_HOME` or `~/.grok`.
+    pub fn sign_in_from(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.sign_in = Some(dir.into());
+        self
+    }
+
     pub fn protocol(&self) -> Protocol {
         self.protocol
     }
@@ -328,9 +352,18 @@ impl Engine {
         let name = self.protocol.name();
         let args = self.protocol.args(self.model.as_deref(), self.system.as_deref());
         let token_in_env = token.is_some();
+        let home = match (self.protocol, &self.home) {
+            (Protocol::Claude, _) => None,
+            (protocol, Some(dir)) => Home::new(protocol, dir, self.sign_in.as_deref()),
+            (_, None) => return Err(Error::Failed(format!("{name} needs a folder of its own for this Rivet, so it didn't start."))),
+        };
+        let env = match &home {
+            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref())?,
+            None => Vec::new(),
+        };
         let mut secret = token.map(|t| t.as_str().to_string());
         let kill = io::Kill::new();
-        let spawned = io::spawn(&self.program, &args, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), kill.clone());
+        let spawned = io::spawn(&self.program, &args, &env, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), kill.clone());
         zero(&mut secret);
         let mut spawned = spawned.map_err(|e| map_start(e, name))?;
         let mut wire = Wire::fresh(self.protocol);
@@ -342,6 +375,7 @@ impl Engine {
         Ok(Session {
             program: self.program.clone(),
             args,
+            home,
             work_dir: self.work_dir.clone(),
             protocol: self.protocol,
             model: self.model.clone(),
@@ -535,8 +569,12 @@ impl Session {
         }
         self.pipes.join_stderr();
         self.kill.reset();
+        let env = match &self.home {
+            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref())?,
+            None => Vec::new(),
+        };
         let mut secret = Some(token.as_str().to_string());
-        let spawned = io::spawn(&self.program, &self.args, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), self.kill.clone());
+        let spawned = io::spawn(&self.program, &self.args, &env, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), self.kill.clone());
         zero(&mut secret);
         let mut spawned = spawned.map_err(|e| map_start(e, self.protocol.name()))?;
         let mut wire = Wire::fresh(self.protocol);
