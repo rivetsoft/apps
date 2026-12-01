@@ -116,6 +116,91 @@ fn a_whole_round_trip() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A reply as a person makes one: Reply All to a message that named them twice, kept as a draft,
+/// sent, shown in Sent at once, then the server's copy in its place, threaded on both ends. A
+/// server that can't be reached keeps the message in the Outbox for the next sync.
+#[test]
+fn a_reply_round_trip() {
+    let Some((host, imap_port, smtp_port)) = server() else {
+        eprintln!("RIVET_MAIL_LIVE isn't set: skipped");
+        return;
+    };
+    let stamp = chrono::Utc::now().timestamp_millis();
+    let account = |who: &str, name: &str, smtp: u16| {
+        let email = format!("{who}{stamp}@example.org");
+        let a = Account { id: who.into(), email: email.clone(), name: name.into(), auth: Auth::Password(email.clone()), imap: Server::new(&host, imap_port, Security::Plain), smtp: Server::new(&host, smtp, Security::Plain), ..Default::default() };
+        (a, Credential::Password { user: email, pass: "secret".into() })
+    };
+    let (me, me_cred) = account("replier", "Rivet", smtp_port);
+    let (sam, sam_cred) = account("sam", "Sam Lee", smtp_port);
+    let kim = format!("kim{stamp}@example.org");
+    let alias = format!("rivet.work{stamp}@example.org");
+    let root = std::env::temp_dir().join(format!("rivet-mail-live-reply-{stamp}"));
+    let mut mine = Cache::open_at(&root.join("replier"));
+    let mut sams = Cache::open_at(&root.join("sam"));
+    let sync_with = |a: &Account, cred: &Credential, c: &mut Cache| sync::sync_with(a, Imap::connect(&a.imap, cred).expect("connect"), cred, c, 300, &|_| {}).expect("sync");
+    let mut imap = Imap::connect(&me.imap, &me_cred).expect("connect");
+    let _ = imap.create("Sent");
+    imap.logout();
+
+    // Sam writes to me (and my other address, and Kim twice).
+    let d = Draft { from: Addr::new(&sam.name, &sam.email), to: format!("Rivet <{}>, {kim}", me.email), cc: format!("Kim <{kim}>, {alias}"), subject: "Re: Re: Lunch".into(), body: "Noon works.".into(), ..Default::default() };
+    let (bytes, sams_id) = compose::build(&d, chrono::Local::now().fixed_offset());
+    sync::send_with(&sam, &sam_cred, &sams, &d.recipients(), &bytes).expect("send");
+    std::thread::sleep(Duration::from_millis(500));
+    sync_with(&me, &me_cred, &mut mine);
+    let inbox = mine.by_role(Role::Inbox).unwrap();
+    let got = mine.folders[inbox].messages[0].clone();
+    let m = rivet_mailbox::mime::parse(&mine.raw("INBOX", got.uid).unwrap());
+
+    // Reply All: Sam in To, Kim once in Cc, none of my addresses; one Re:.
+    let mut r = compose::reply(&m, &Addr::new(&me.name, &me.email), std::slice::from_ref(&alias), true);
+    assert_eq!(r.to, format!("Sam Lee <{}>", sam.email));
+    assert_eq!(r.cc, kim);
+    assert_eq!(r.subject, "Re: Lunch");
+    assert!(r.body.contains("Sam Lee wrote:\n> Noon works."), "{}", r.body);
+    r.body = format!("See you there.{}", r.body);
+    // Kept as a draft while it's written, and read back the same.
+    mine.keep_draft("d1", &compose::draft_file(&r, chrono::Local::now().fixed_offset())).unwrap();
+    assert_eq!(mine.drafts()[0].1, r);
+
+    let (reply, reply_id) = compose::build(&r, chrono::Local::now().fixed_offset());
+    sync::send_with(&me, &me_cred, &mine, &r.recipients(), &reply).expect("send the reply");
+    mine.drop_draft("d1");
+    let shown = mine.put_sent(&reply).expect("a Sent folder");
+    assert!(shown.uid >= rivet_mailbox::cache::LOCAL_UID);
+    let sent = mine.by_role(Role::Sent).unwrap();
+    assert_eq!(mine.folders[sent].messages.len(), 1);
+    std::thread::sleep(Duration::from_millis(500));
+    sync_with(&me, &me_cred, &mut mine);
+    let sent = mine.by_role(Role::Sent).unwrap();
+    let copies = &mine.folders[sent].messages;
+    assert_eq!(copies.len(), 1, "the server's copy replaces the one shown at once");
+    assert!(copies[0].uid < rivet_mailbox::cache::LOCAL_UID);
+    assert_eq!(copies[0].message_id, reply_id);
+
+    // Sam gets it threaded with what Sam sent.
+    sync_with(&sam, &sam_cred, &mut sams);
+    let theirs = sams.by_role(Role::Inbox).unwrap();
+    let back = sams.folders[theirs].messages.iter().find(|s| s.message_id == reply_id).expect("the reply came");
+    let raw = rivet_mailbox::mime::parse(&sams.raw("INBOX", back.uid).unwrap());
+    assert_eq!(raw.in_reply_to, std::slice::from_ref(&sams_id));
+    assert_eq!(raw.references.last(), Some(&sams_id));
+    assert_eq!(raw.subject, "Re: Lunch");
+
+    // With the server out of reach, the message waits in the Outbox and goes at the next sync.
+    let (away, _) = account("replier", "Rivet", 9);
+    let later = Draft { subject: "Later".into(), body: "Sent from the Outbox.".into(), to: sam.email.clone(), from: Addr::new(&me.name, &me.email), ..Default::default() };
+    let (bytes, _) = compose::build(&later, chrono::Local::now().fixed_offset());
+    let e = sync::send_with(&away, &me_cred, &mine, &later.recipients(), &bytes).expect_err("unreachable");
+    assert!(e.contains("Outbox"), "{e}");
+    assert_eq!(mine.outbox().len(), 1);
+    let report = sync_with(&me, &me_cred, &mut mine);
+    assert_eq!(report.sent, 1);
+    assert!(mine.outbox().is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// The account as is (its password isn't in a keyring in a test, so sync() fails over to
 /// sync_with()).
 fn acct_with(a: &Account) -> Account {
