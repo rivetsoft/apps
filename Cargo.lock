@@ -3765,6 +3765,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-team",
+ "rivet-usage",
  "rivet-xdg",
 ]
 

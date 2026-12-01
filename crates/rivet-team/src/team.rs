@@ -22,6 +22,7 @@ use rivet_engine::{Protocol, ReplyMode, Token, TokenAsk};
 use crate::board;
 use crate::desk::{Aside, Conv, Desk, Line, LineState, PERSON, Rivet, Side};
 use crate::memory::{Memories, Scope};
+use crate::providers::Providers;
 use crate::talk::{self, Job, Msg, Talk, Update};
 
 /// Hand-offs or messages from one Rivet to another allowed for each message from the person.
@@ -99,11 +100,11 @@ pub struct Team {
 /// is are filled in when the turn starts.
 pub type Pick<'a> = &'a dyn Fn(&Rivet) -> Result<Job, String>;
 
-/// The job for a Rivet from the person's settings: its model or the default (or `model`, for
-/// every Rivet), and its folders under the data folder (Riveting's, or an instance's on Rivet Cloud).
-pub fn job_for(r: &Rivet, default_model: &str, stream: bool, model: Option<&str>, data: &std::path::Path) -> Result<Job, String> {
-    let model = model.map(str::to_string).unwrap_or(if r.model.is_empty() { default_model.to_string() } else { r.model.clone() });
-    let engine = talk::engine_for(&model)?;
+/// The job for a Rivet from the person's settings: its own provider and model, or the defaults
+/// in `providers` (or `model`, for every Rivet), and its folders under the data folder
+/// (Riveting's, or an instance's on Rivet Cloud).
+pub fn job_for(r: &Rivet, providers: &Providers, stream: bool, model: Option<&str>, data: &std::path::Path) -> Result<Job, String> {
+    let engine = providers.engine(model.unwrap_or(&r.model), &r.name)?;
     let mode = if r.replies.streams(stream) { ReplyMode::Stream } else { ReplyMode::Wait };
     Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r) })
 }
@@ -514,10 +515,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&data);
         let mut desk = Desk::sample();
         let id = desk.rivets[0].id.clone();
-        assert!(job_for(&desk.rivets[0], "claude", true, None, &data).unwrap().tools.is_none(), "no computer, no tools");
+        assert!(job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools.is_none(), "no computer, no tools");
         assert!(desk.system_for(&id).contains("You have no tools here yet"));
         desk.rivets[0].computer = rivet_computer::Settings { on: true, network: false, memory_mb: 4096, ..Default::default() };
-        let tools = job_for(&desk.rivets[0], "claude", true, None, &data).unwrap().tools.unwrap();
+        let tools = job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools.unwrap();
         assert_eq!((tools.name.as_str(), tools.args[0].as_str(), tools.args[1].as_str()), ("computer", "computer-mcp", id.as_str()));
         assert_eq!(rivet_computer::Settings::parse(&tools.args[2]), desk.rivets[0].computer);
         assert!(desk.system_for(&id).contains("computer of your own") && !desk.system_for(&id).contains("no tools here yet"));
@@ -554,7 +555,7 @@ mod tests {
 
     impl Room {
         fn new(replies: &[(&str, &str)], scenario: &str) -> Room {
-            let mut desk = Desk::sample();
+            let mut desk = Desk { person: "Jordan".into(), ..Desk::sample() };
             desk.rooms[0].members.push("kai".into());
             let mut fakes = HashMap::new();
             for r in desk.visible() {
@@ -671,7 +672,7 @@ mod tests {
         assert_eq!(room.after(&chat("kai"), 0), [(PERSON.into(), "Pick up the cake.".into()), ("Kai".into(), "On my way. @Ada, you too?".into())]);
         assert!(room.fakes["ada"].log().is_empty() && room.fakes["nova"].log().is_empty(), "an @name in a chat starts no one, and no lead is asked");
         let prompt = room.fakes["kai"].log();
-        assert!(prompt.contains("In your chat with Rivet") && !prompt.contains("Sam turns 30"), "Kai is sent its chat, not the room: {prompt}");
+        assert!(prompt.contains("In your chat with Jordan") && !prompt.contains("Sam turns 30"), "Kai is sent its chat, not the room: {prompt}");
         assert!(room.lines(&chat("kai")).iter().all(|l| l.at > 0), "each line says when");
     }
 

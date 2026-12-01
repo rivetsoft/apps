@@ -274,27 +274,6 @@ fn answer(session: &mut Session, job: &Job, mut step: Step, tell: &dyn Fn(Update
     }
 }
 
-/// The engine a model names: claude, codex or grok itself, or a model one of them offers.
-/// Empty is the engine's own default, picked when the turn starts.
-pub fn engine_for(model: &str) -> Result<Option<Engine>, String> {
-    let model = model.trim();
-    if model.is_empty() {
-        return Ok(None);
-    }
-    let lower = model.to_ascii_lowercase();
-    let protocol = if ["claude", "opus", "sonnet", "haiku", "fable"].iter().any(|p| lower.starts_with(p)) {
-        Protocol::Claude
-    } else if ["codex", "gpt", "o1", "o3", "o4"].iter().any(|p| lower.starts_with(p)) {
-        Protocol::Codex
-    } else if lower.starts_with("grok") {
-        Protocol::Grok
-    } else {
-        return Err(format!("No engine offers {model}. Use claude, codex or grok, or a model one of them offers."));
-    };
-    let engine = Engine::new(protocol);
-    Ok(Some(if ["claude", "codex", "grok"].contains(&lower.as_str()) { engine } else { engine.model(model) }))
-}
-
 /// What to install for an engine, as a sentence.
 pub fn install_sentence(protocol: Option<Protocol>) -> String {
     match protocol {
@@ -448,17 +427,5 @@ pub(crate) mod tests {
         }
         talk.stop();
         assert_eq!(until_done(&rx), [Update::Stopped]);
-    }
-
-    #[test]
-    fn a_model_picks_its_engine() {
-        let p = |m: &str| engine_for(m).map(|e| e.map(|e| e.protocol()));
-        assert_eq!(p(""), Ok(None));
-        assert_eq!(p("claude"), Ok(Some(Protocol::Claude)));
-        assert_eq!(p("sonnet"), Ok(Some(Protocol::Claude)));
-        assert_eq!(p("gpt-5.5"), Ok(Some(Protocol::Codex)));
-        assert_eq!(p("Grok-4.7"), Ok(Some(Protocol::Grok)));
-        assert!(p("llama").unwrap_err().starts_with("No engine offers llama."));
-        assert!(!format!("{:?}", engine_for("claude").unwrap().unwrap()).contains("Some(\"claude\")"), "an engine's own name isn't passed as a model");
     }
 }
