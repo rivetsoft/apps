@@ -3,6 +3,21 @@
 ## Unreleased
 
 - The search field shows a ring in your accent color while you type in it, and Esc clears it.
+- **Mail reads better.** Receipts and invitations keep their columns, and newsletters built as
+  page layouts read top to bottom. Paragraphs have room between them, lines stay a comfortable
+  length, and code keeps its spacing on a tinted background. Buttons in a message are drawn as
+  buttons, and pictures keep the size the sender gave them once shown. Signatures are dimmer, and
+  the earlier messages quoted at the end of a reply fold behind Show Quoted Text. Mail written
+  right to left lines up on the right. The sender's colors and backgrounds are never used, so
+  mail made for a white page reads in a dark theme.
+- **Open in Browser.** A message's … menu opens it as the sender laid it out, in your web
+  browser, with pictures from the internet still held back until Show Images and trackers and
+  scripts removed.
+- **Replies sit right.** A reply opens under the message it answers, with the end of that message
+  still in view. Its text grows as you write, up to about half the window, then scrolls. Closing
+  it takes the conversation back to where you were reading. In a narrow window nothing is drawn
+  over anything else: the date and buttons of a message move under its sender, and the folders
+  and list give up room so the conversation keeps its width.
 - **Replies in their own window.** In Preferences, Writing, replies and forwards can open in a
   window of their own instead of under the conversation. Under the conversation is still the
   default, and Pop Out and Pop In work either way.

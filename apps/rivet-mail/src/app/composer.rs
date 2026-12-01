@@ -5,7 +5,7 @@
 //! message that couldn't go comes back with the reason.
 
 use chrono::{Local, TimeZone};
-use eframe::egui::{self, Color32, Vec2};
+use eframe::egui::{self, Color32, Rect, Vec2};
 use rivet_look::chooser::Ask;
 use rivet_look::fonts::ui_font;
 use rivet_look::theme::{r_button, r_md, retro_ink, retro_line};
@@ -492,7 +492,10 @@ impl MailApp {
         } else {
             egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).stroke(v.widgets.noninteractive.bg_stroke).inner_margin(egui::Margin::symmetric(16, 12))
         };
-        frame.show(ui, |ui| {
+        // The visible height of the conversation the reply is written in, or of its window.
+        let view = ui.clip_rect().height();
+        let mut place_view = false;
+        let card = frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
             if inline {
                 ui.horizontal(|ui| {
@@ -500,6 +503,9 @@ impl MailApp {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.small_button("Pop Out").on_hover_text("Write it in a window of its own").clicked() {
                             pop = Some(true);
+                        }
+                        if let Some(at) = &c.kept_at {
+                            ui.add(egui::Label::new(egui::RichText::new(format!("Draft saved at {at}")).size(12.0).color(v.weak_text_color())).truncate());
                         }
                     });
                 });
@@ -509,12 +515,16 @@ impl MailApp {
                 ui.label(egui::RichText::new(note).size(12.5).color(v.weak_text_color()));
                 ui.add_space(6.0);
             }
-            let w = (ui.available_width() - 80.0).max(200.0);
+            // The fields take the room the labels leave, so none runs past the card.
+            let label_w = ["From", "To", "Cc", "Bcc", "Subject"].iter().map(|l| ui.painter().layout_no_wrap(l.to_string(), egui::TextStyle::Body.resolve(ui.style()), v.text_color()).size().x).fold(0.0, f32::max);
+            let w = (ui.available_width() - label_w - 12.0 - if retro { 5.0 } else { 0.0 }).max(80.0);
+            let cc_w = if c.show_cc { 0.0 } else { text_button_width(ui, "Cc, Bcc") + ui.spacing().item_spacing.x };
             let mut to_resp = None;
             egui::Grid::new(("compose-fields", place as u8)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                 if accounts.len() > 1 {
                     ui.label("From");
-                    egui::ComboBox::from_id_salt(("compose-from", place as u8)).selected_text(c.draft.from.display()).width(w).show_ui(ui, |ui| {
+                    let combo_w = w - ui.spacing().icon_width - ui.spacing().button_padding.x * 2.0 - ui.spacing().item_spacing.x;
+                    egui::ComboBox::from_id_salt(("compose-from", place as u8)).selected_text(c.draft.from.display()).width(combo_w.max(40.0)).truncate().show_ui(ui, |ui| {
                         for (i, (a, sig)) in accounts.iter().enumerate() {
                             if ui.selectable_label(c.acct == i, a.display()).clicked() && c.acct != i {
                                 // The new account's signature takes the old one's place.
@@ -532,7 +542,7 @@ impl MailApp {
                 }
                 ui.label("To");
                 ui.horizontal(|ui| {
-                    to_resp = Some(ui.add_sized([w - 76.0, 24.0], egui::TextEdit::singleline(&mut c.draft.to).hint_text("name@example.com")).accessible_name("To"));
+                    to_resp = Some(ui.add_sized([(w - cc_w).max(60.0), 24.0], egui::TextEdit::singleline(&mut c.draft.to).hint_text("name@example.com")).accessible_name("To"));
                     if !c.show_cc && ui.small_button("Cc, Bcc").clicked() {
                         c.show_cc = true;
                     }
@@ -551,13 +561,26 @@ impl MailApp {
                 ui.end_row();
             });
             ui.add_space(8.0);
-            let rows = if inline { 12 } else { ((ui.available_height() - 120.0) / 19.0).max(6.0) as usize };
+            // Under a conversation the text starts at six lines and grows with what's written, up
+            // to about half the view, then scrolls; in a window or in place of the conversation it
+            // fills the room.
+            let (rows, most) = if inline { (6, body_most(view)) } else { (((ui.available_height() - 120.0) / 19.0).max(6.0) as usize, f32::INFINITY) };
             // Retro: the message is a box, so it gets a hard shadow, with room left for it.
             let behind = ui.painter().add(egui::Shape::Noop);
-            let body = egui::TextEdit::multiline(&mut c.draft.body).id_salt(("compose-body", place as u8)).desired_rows(rows).desired_width(if retro { ui.available_width() - 5.0 } else { f32::INFINITY }).font(egui::TextStyle::Body).show(ui);
+            let width = if retro { ui.available_width() - 5.0 } else { ui.available_width() };
+            // A scroll area inside the conversation is only as tall as the view leaves it, so it's
+            // given the height its text had last time, up to the most.
+            let tall_id = egui::Id::unique(("compose-body-height", place as u8));
+            let tall: f32 = ui.data(|d| d.get_temp(tall_id)).unwrap_or(0.0);
+            let scroller = egui::ScrollArea::vertical().id_salt(("compose-body-scroll", place as u8)).max_height(most).min_scrolled_height(tall.min(most)).auto_shrink([false, true]).show(ui, |ui| {
+                ui.set_width(width);
+                egui::TextEdit::multiline(&mut c.draft.body).id_salt(("compose-body", place as u8)).desired_rows(rows).desired_width(f32::INFINITY).font(egui::TextStyle::Body).show(ui)
+            });
+            ui.data_mut(|d| d.insert_temp(tall_id, scroller.content_size.y));
+            let body = scroller.inner;
             let body_resp = (*body.response).clone().accessible_name("Message");
             if retro {
-                ui.painter().set(behind, egui::Shape::rect_filled(body_resp.rect.translate(Vec2::splat(4.0)), r_button(), retro_ink(&v)));
+                ui.painter().set(behind, egui::Shape::rect_filled(scroller.inner_rect.translate(Vec2::splat(4.0)), r_button(), retro_ink(&v)));
             }
             // The cursor starts above the quote and the signature, or in To when it's empty.
             match std::mem::replace(&mut c.focus, Focus::None) {
@@ -566,16 +589,12 @@ impl MailApp {
                     let mut st = body.state;
                     st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(0))));
                     st.store(ui.ctx(), body_resp.id);
-                    if inline {
-                        body_resp.scroll_to_me(Some(egui::Align::Center));
-                    }
+                    place_view = inline;
                 }
                 Focus::To => {
                     if let Some(r) = &to_resp {
                         r.request_focus();
-                        if inline {
-                            r.scroll_to_me(Some(egui::Align::Center));
-                        }
+                        place_view = inline;
                     }
                 }
                 Focus::None => {}
@@ -602,6 +621,19 @@ impl MailApp {
                 }
             }
             ui.add_space(8.0);
+            // Send and the rest on the left, Discard on the right; on a narrow card Discard (and
+            // its question) goes to a line of its own rather than over the buttons.
+            let gap = ui.spacing().item_spacing.x;
+            let mut left = text_button_width(ui, "Send") + text_button_width(ui, "Attach Files…") + gap * 2.0;
+            if place == Place::Panel || place == Place::Window && c.conv.is_some() {
+                left += text_button_width(ui, if place == Place::Panel { "Pop Out" } else { "Pop In" }) + gap;
+            }
+            let right = if c.discard_ask {
+                text_button_width(ui, "Keep Writing") + text_button_width(ui, "Discard") + ui.painter().layout_no_wrap("Discard what you wrote?".into(), egui::FontId::proportional(12.5), v.text_color()).size().x + gap * 3.0
+            } else {
+                text_button_width(ui, "Discard") + if inline { 0.0 } else { c.kept_at.as_ref().map_or(0.0, |_| 140.0) }
+            };
+            let wrap = left + right > ui.available_width();
             ui.horizontal(|ui| {
                 let b = egui::Button::new(egui::RichText::new("Send").color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
                 if ui.add(b).on_hover_text("Ctrl+Enter").clicked() || ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) {
@@ -616,26 +648,31 @@ impl MailApp {
                 if place == Place::Window && c.conv.is_some() && ui.button("Pop In").on_hover_text("Write it under the conversation again").clicked() {
                     pop = Some(false);
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if c.discard_ask {
-                        if ui.button("Keep Writing").clicked() {
-                            c.discard_ask = false;
-                        }
-                        if rivet_look::widgets::danger_button(ui, "Discard").clicked() {
-                            close = true;
-                        }
-                        ui.label(egui::RichText::new("Discard what you wrote?").size(12.5));
-                    } else {
-                        if ui.button("Discard").clicked() {
-                            if c.draft == c.opened || c.draft.is_empty() { close = true } else { c.discard_ask = true }
-                        }
-                        if let Some(at) = &c.kept_at {
-                            ui.label(egui::RichText::new(format!("Draft saved at {at}")).size(12.0).color(v.weak_text_color()));
-                        }
-                    }
-                });
+                if wrap {
+                    return;
+                }
+                discard_row(ui, c, inline, &v, &mut close);
             });
+            if wrap {
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| discard_row(ui, c, inline, &v, &mut close));
+            }
         });
+        // A reply that just opened is scrolled so all of it shows with the end of the message it
+        // answers above it (up to a third of the view). It's done for a few frames, as the text
+        // box takes its height only once its text is laid out.
+        let place_id = egui::Id::unique(("compose-place", place as u8));
+        if place_view {
+            ui.data_mut(|d| d.insert_temp(place_id, 3u8));
+        }
+        let frames: u8 = ui.data(|d| d.get_temp(place_id)).unwrap_or(0);
+        if frames > 0 {
+            ui.data_mut(|d| d.insert_temp(place_id, frames - 1));
+            let r = card.response.rect;
+            let above = context_above(view, r.height());
+            // At once, not animated, so the cards never slide while the reply finds its height.
+            ui.scroll_to_rect_animation(Rect::from_min_max(egui::pos2(r.left(), r.top() - above), egui::pos2(r.right(), r.top() + 1.0)), Some(egui::Align::TOP), egui::style::ScrollAnimation::none());
+        }
         if attach {
             self.chooser.ask(Want::Attach, Ask::open_many("Attach Files"));
         }
@@ -667,6 +704,46 @@ impl MailApp {
             self.send();
         }
     }
+}
+
+/// Discard on the right of the composer's last line, the question it asks once something was
+/// written, and when the draft was saved (in the title line instead, under a conversation).
+fn discard_row(ui: &mut egui::Ui, c: &mut Composer, inline: bool, v: &egui::Visuals, close: &mut bool) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if c.discard_ask {
+            if ui.button("Keep Writing").clicked() {
+                c.discard_ask = false;
+            }
+            if rivet_look::widgets::danger_button(ui, "Discard").clicked() {
+                *close = true;
+            }
+            ui.add(egui::Label::new(egui::RichText::new("Discard what you wrote?").size(12.5)).wrap());
+        } else {
+            if ui.button("Discard").clicked() {
+                if c.draft == c.opened || c.draft.is_empty() { *close = true } else { c.discard_ask = true }
+            }
+            if let Some(at) = c.kept_at.as_ref().filter(|_| !inline) {
+                ui.label(egui::RichText::new(format!("Draft saved at {at}")).size(12.0).color(v.weak_text_color()));
+            }
+        }
+    });
+}
+
+/// The tallest the text of a reply under its conversation grows before it scrolls, in a view
+/// this tall: about half of it.
+pub(super) fn body_most(view: f32) -> f32 {
+    (view * 0.45).clamp(150.0, 460.0)
+}
+
+/// How much of the message above a reply that just opened stays in view: what the reply leaves,
+/// up to a third of the view, and never less than a line or two.
+pub(super) fn context_above(view: f32, reply: f32) -> f32 {
+    (view - reply - 12.0).clamp(40.0, (view * 0.3).max(40.0))
+}
+
+/// How wide a button with these words is drawn.
+pub(super) fn text_button_width(ui: &egui::Ui, text: &str) -> f32 {
+    ui.painter().layout_no_wrap(text.to_string(), egui::TextStyle::Button.resolve(ui.style()), Color32::WHITE).size().x + ui.spacing().button_padding.x * 2.0
 }
 
 #[cfg(test)]
