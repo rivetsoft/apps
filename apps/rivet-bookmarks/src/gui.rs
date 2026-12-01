@@ -21,7 +21,7 @@ use rivet_look::windows::{self, WinState};
 use rivet_xdg::portal::{Ask, Filter};
 
 use crate::icons::{self, Fetcher};
-use crate::import::{self, HomeLink, Imported};
+use crate::import;
 use crate::store::{self, Book, Group, Link, Settings};
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-bookmarks.svg");
@@ -36,7 +36,6 @@ enum Pick {
     Import,
     Icon,
     ExportHtml,
-    ExportHomeLink,
 }
 
 /// A link being written: a new one (`at` None) or one already kept.
@@ -105,11 +104,7 @@ pub struct BookmarksApp {
     drop_at: Option<Drag>,
     removal: Option<Removal>,
     /// An import reading on its thread.
-    importing: Option<Receiver<Result<Imported, String>>>,
-    /// HomeLink, when one is on this computer (looked for once).
-    pub(crate) homelink: Option<HomeLink>,
-    /// Asked after an import from HomeLink: stop its service?
-    pub(crate) offer_stop: Option<import::Service>,
+    importing: Option<Receiver<Result<Book, String>>>,
     pub(crate) ps: crate::prefs::State,
 }
 
@@ -152,8 +147,6 @@ impl BookmarksApp {
             drop_at: None,
             removal: None,
             importing: None,
-            homelink: if live { import::find() } else { None },
-            offer_stop: None,
             ps: if live { Default::default() } else { crate::prefs::State::sample() },
         };
         if !live {
@@ -164,8 +157,7 @@ impl BookmarksApp {
 
     /// Checks show made-up bookmarks. RIVET_BOOKMARKS_SCENE picks a state: `empty`, `edit` (a
     /// link's editor), `quick` (the quick panel), `search` (the page narrowed), `prefs`
-    /// (Preferences), `drag` (a card on its way to another place) or `homelink` (the offer to
-    /// stop HomeLink after importing from it).
+    /// (Preferences) or `drag` (a card on its way to another place).
     fn scene(&mut self) {
         let one = Link { icon: String::new(), ..self.book.groups[1].links[0].clone() };
         match std::env::var("RIVET_BOOKMARKS_SCENE").unwrap_or_default().as_str() {
@@ -177,10 +169,6 @@ impl BookmarksApp {
             "drag" => {
                 self.drag = Some(Drag::Link(1, 0));
                 self.drop_at = Some(Drag::Link(2, 1));
-            }
-            "homelink" => {
-                self.note = Some(("Added 58 links in 9 groups from HomeLink.".into(), false, false));
-                self.offer_stop = Some(import::Service { unit: "homelink.service".into(), user: true });
             }
             _ => self.sel = Some((1, 1)),
         }
@@ -295,43 +283,24 @@ impl BookmarksApp {
         self.say("Importing…", false);
     }
 
-    fn import_homelink(&mut self, ctx: &egui::Context) {
-        match self.homelink.clone() {
-            Some(h) => self.start_import(h.dir, ctx),
-            None => self.chooser.ask(Pick::Import, Ask::folder("Choose HomeLink's Folder")),
-        }
-    }
-
     fn take_import(&mut self) {
         let Some(rx) = &self.importing else { return };
         let Ok(r) = rx.try_recv() else { return };
         self.importing = None;
         match r {
             Ok(imported) => {
-                let groups = imported.book.groups.len();
-                let from_homelink = imported.title.is_some() || self.homelink.is_some();
-                let added = import::apply(&mut self.book, &mut self.s, imported);
+                let groups = imported.groups.len();
+                let added = self.book.merge(imported);
                 self.save();
-                self.save_settings();
                 let what = if added == 1 { "1 link".to_string() } else { format!("{added} links") };
                 self.say(if added == 0 { "Nothing new to add: every link is here already.".to_string() } else { format!("Added {what} in {groups} groups.") }, false);
-                if from_homelink
-                    && let Some(svc) = self.homelink.as_ref().and_then(|h| h.service.clone())
-                    && crate::service::unit_active(&svc)
-                {
-                    self.offer_stop = Some(svc);
-                }
             }
             Err(e) => self.say(e, true),
         }
     }
 
-    fn export(&mut self, pick: Pick, path: &Path) {
-        let text = match pick {
-            Pick::ExportHomeLink => import::to_homelink(&self.book),
-            _ => import::to_browser_html(&self.book),
-        };
-        match std::fs::write(path, text) {
+    fn export(&mut self, path: &Path) {
+        match std::fs::write(path, import::to_browser_html(&self.book)) {
             Ok(()) => self.say(format!("Exported {} links to {}", self.book.link_count(), path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()), false),
             Err(e) => self.say(format!("Couldn't export: {e}"), true),
         }
@@ -446,7 +415,7 @@ impl BookmarksApp {
         self.sel = Some(shown[j]);
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let search = ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search bookmarks").desired_width(300.0)).accessible_name("Search bookmarks");
@@ -462,21 +431,13 @@ impl BookmarksApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("☰", |ui| {
-                    if ui.button("Import from HomeLink").clicked() {
-                        self.import_homelink(ctx);
-                        ui.close();
-                    }
                     if ui.button("Import Bookmarks File…").clicked() {
-                        self.chooser.ask(Pick::Import, Ask::open("Import Bookmarks").filter(Filter::new("Bookmarks").exts(&["html", "htm", "json"])));
+                        self.chooser.ask(Pick::Import, Ask::open("Import Bookmarks").filter(Filter::new("Bookmarks").exts(&["html", "htm"])));
                         ui.close();
                     }
                     ui.separator();
                     if ui.button("Export for a Browser…").clicked() {
                         self.chooser.ask(Pick::ExportHtml, Ask::save("Export Bookmarks", "bookmarks.html"));
-                        ui.close();
-                    }
-                    if ui.button("Export for HomeLink…").clicked() {
-                        self.chooser.ask(Pick::ExportHomeLink, Ask::save("Export Bookmarks", "links.json"));
                         ui.close();
                     }
                     ui.separator();
@@ -492,25 +453,22 @@ impl BookmarksApp {
         });
     }
 
-    fn empty(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    fn empty(&mut self, ui: &mut egui::Ui) {
         ui.add_space(ui.available_height() * 0.25);
         ui.vertical_centered(|ui| {
             let v = ui.visuals().clone();
             ui.label(egui::RichText::new("No bookmarks yet").font(ui_font(18.0)).color(v.strong_text_color()));
             ui.add_space(6.0);
-            ui.label(egui::RichText::new("Add a link, or bring yours in from HomeLink or a browser.").color(v.weak_text_color()));
+            ui.label(egui::RichText::new("Add a link, or import the bookmarks a browser exports.").color(v.weak_text_color()));
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                let w = 3.0 * 150.0 + 16.0;
+                let w = 2.0 * 150.0 + 8.0;
                 ui.add_space((ui.available_width() - w).max(0.0) / 2.0);
                 if ui.add_sized([150.0, 30.0], egui::Button::new("Add Link")).clicked() {
                     self.new_link(0);
                 }
-                if ui.add_sized([150.0, 30.0], egui::Button::new("Import from HomeLink")).clicked() {
-                    self.import_homelink(ctx);
-                }
                 if ui.add_sized([150.0, 30.0], egui::Button::new("Import a File…")).clicked() {
-                    self.chooser.ask(Pick::Import, Ask::open("Import Bookmarks").filter(Filter::new("Bookmarks").exts(&["html", "htm", "json"])));
+                    self.chooser.ask(Pick::Import, Ask::open("Import Bookmarks").filter(Filter::new("Bookmarks").exts(&["html", "htm"])));
                 }
             });
         });
@@ -639,7 +597,7 @@ impl BookmarksApp {
 
     fn page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if self.book.groups.is_empty() {
-            self.empty(ui, ctx);
+            self.empty(ui);
             return;
         }
         let pointer = ctx.pointer_latest_pos();
@@ -1082,7 +1040,7 @@ impl BookmarksApp {
                         }
                     }
                 }
-                Pick::ExportHtml | Pick::ExportHomeLink => self.export(pick, &p),
+                Pick::ExportHtml => self.export(&p),
             }
         });
     }
@@ -1106,14 +1064,13 @@ impl eframe::App for BookmarksApp {
         }
         self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
-        egui::Panel::top("bookmarks-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 16, right: 16, top: 12, bottom: 8 })).show(ui, |ui| self.toolbar(ui, &ctx));
+        egui::Panel::top("bookmarks-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 16, right: 16, top: 12, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
         self.status(ui);
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 16, right: 12, top: 4, bottom: 8 })).show(ui, |ui| self.page(ui, &ctx));
         self.editor_window(&ctx);
         self.group_window(&ctx);
         self.confirm_window(&ctx);
         self.prefs_window(&ctx);
-        self.extra_windows(&ctx);
         self.quick_panel(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);

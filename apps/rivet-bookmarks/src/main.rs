@@ -23,13 +23,8 @@ Usage:
   rivet-bookmarks                  Open the window
   rivet-bookmarks open TEXT        Open the first bookmark whose name or address has TEXT
   rivet-bookmarks list             Print every bookmark, a line each
-  rivet-bookmarks import FILE|DIR  Add bookmarks from a browser's exported file, or from
-                                   HomeLink's folder or its links.json
-  rivet-bookmarks import [--stop-homelink]
-                                   Add bookmarks from the HomeLink on this computer, then
-                                   offer to stop its service (or stop it without asking)
-  rivet-bookmarks export FILE      Write the bookmarks as a file browsers import (.html), or as
-                                   HomeLink's links.json (.json)
+  rivet-bookmarks import FILE      Add bookmarks from a browser's exported bookmarks file
+  rivet-bookmarks export FILE      Write the bookmarks as a file browsers import
   rivet-bookmarks serve [--port N] The start page, on 127.0.0.1 (port 7718 unless set)
   rivet-bookmarks service on|off|status
                                    Start the start page with your session, or stop doing so
@@ -177,44 +172,18 @@ fn main() -> ExitCode {
             };
         }
         Some("import") => {
-            let stop = args.iter().any(|a| a == "--stop-homelink");
-            let named: Vec<&String> = args[1..].iter().filter(|a| *a != "--stop-homelink").collect();
-            let found = if named.is_empty() { import::find() } else { None };
-            let p = match (&found, named.is_empty()) {
-                (Some(h), _) => h.dir.clone(),
-                (None, true) => return fail("no HomeLink found here: name its folder, or a bookmarks file"),
-                (None, false) => PathBuf::from(named.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" ")),
-            };
+            let p = PathBuf::from(rest());
+            if p.as_os_str().is_empty() {
+                return fail("name a bookmarks file a browser exported");
+            }
             return match import::read(&p) {
                 Ok(imported) => {
-                    let (mut book, mut s) = (store::Book::load(), store::Settings::load());
-                    let added = import::apply(&mut book, &mut s, imported);
+                    let mut book = store::Book::load();
+                    let added = book.merge(imported);
                     if let Err(e) = book.save() {
                         return fail(e);
                     }
-                    s.save();
                     println!("Added {added} links from {}.", p.display());
-                    if let Some(svc) = found.and_then(|h| h.service).filter(service::unit_active) {
-                        use std::io::IsTerminal;
-                        let yes = stop || {
-                            if std::io::stdin().is_terminal() {
-                                eprint!("Stop HomeLink's service ({})? Its files stay as they are. [y/N] ", svc.unit);
-                                let mut a = String::new();
-                                let _ = std::io::stdin().read_line(&mut a);
-                                a.trim().eq_ignore_ascii_case("y")
-                            } else {
-                                false
-                            }
-                        };
-                        if yes {
-                            if let Err(e) = service::stop_homelink(&svc) {
-                                return fail(e);
-                            }
-                            println!("Stopped HomeLink ({}).", svc.unit);
-                        } else {
-                            println!("HomeLink is still running ({}). Stop it with: rivet-bookmarks import --stop-homelink", svc.unit);
-                        }
-                    }
                     ExitCode::SUCCESS
                 }
                 Err(e) => fail(e),
@@ -223,8 +192,7 @@ fn main() -> ExitCode {
         Some("export") => {
             let p = PathBuf::from(rest());
             let book = store::Book::load();
-            let text = if p.extension().is_some_and(|e| e == "json") { import::to_homelink(&book) } else { import::to_browser_html(&book) };
-            return match std::fs::write(&p, text) {
+            return match std::fs::write(&p, import::to_browser_html(&book)) {
                 Ok(()) => {
                     println!("Exported {} links to {}", book.link_count(), p.display());
                     ExitCode::SUCCESS

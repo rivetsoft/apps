@@ -1,13 +1,11 @@
 //! Preferences, and the pieces of the window that belong to the start page: running it with
-//! the session, the address and how the page behaves, making it a browser's home page, and
-//! the offer to stop HomeLink after importing from it.
+//! the session, the address and how the page behaves, and making it a browser's home page.
 
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
-use eframe::egui::{self, Key, Vec2};
+use eframe::egui;
 use rivet_look::fonts::ui_font;
-use rivet_look::windows::{self, WinState};
 
 use crate::browsers::{self, Browser, Kind};
 use crate::gui::BookmarksApp;
@@ -223,17 +221,6 @@ impl BookmarksApp {
             self.ps.ask_now();
         }
         Self::hint(ui, &format!("Another browser: in its settings, set the home page to {addr}"));
-
-        Self::section(ui, "HomeLink");
-        match self.homelink.clone() {
-            Some(h) => {
-                Self::hint(ui, &format!("Found in {}. Its files are only read.", h.dir.display()));
-                if ui.button("Import from HomeLink").clicked() {
-                    self.start_import(h.dir, ctx);
-                }
-            }
-            None => Self::hint(ui, "No HomeLink found. Import from HomeLink in the ☰ menu lets you choose its folder."),
-        }
     }
 
     /// The ☰ menu's start page item.
@@ -243,39 +230,6 @@ impl BookmarksApp {
                 self.say(e, true);
             }
             ui.close();
-        }
-    }
-
-    /// After an import from HomeLink: stop its service?
-    pub(crate) fn extra_windows(&mut self, ctx: &egui::Context) {
-        let Some(svc) = self.offer_stop.clone() else { return };
-        let chrome = windows::Chrome { title: "Stop HomeLink".into(), icon: None, close: None, flush: false };
-        let mut win = WinState::new(75, Vec2::new(420.0, 190.0));
-        let mut act = None;
-        let addr = self.s.address();
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(360.0, 170.0), |ui| {
-            let v = ui.visuals().clone();
-            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-            ui.label(egui::RichText::new("Stop HomeLink now that your links are here?").font(ui_font(14.5)).color(v.strong_text_color()));
-            ui.add(egui::Label::new(egui::RichText::new(format!("HomeLink's page stops answering and its files stay as they are. The start page is at {addr}.")).color(v.weak_text_color())).wrap());
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                if ui.button("Stop HomeLink").clicked() {
-                    act = Some(true);
-                }
-                if ui.button("Keep It Running").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    act = Some(false);
-                }
-            });
-        });
-        if !shown.open || act.is_some() {
-            self.offer_stop = None;
-        }
-        if act == Some(true) && self.live() {
-            match service::stop_homelink(&svc) {
-                Ok(()) => self.say("HomeLink stopped. Its files are as they were.", false),
-                Err(e) => self.say(e, true),
-            }
         }
     }
 }

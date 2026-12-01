@@ -1,13 +1,11 @@
 //! The start page as a systemd user service, so it's there whenever the person is logged in:
-//! `~/.config/systemd/user/rivet-bookmarks.service`, running `rivet-bookmarks serve`. Also
-//! HomeLink's service, which an import from HomeLink offers to stop.
+//! `~/.config/systemd/user/rivet-bookmarks.service`, running `rivet-bookmarks serve`.
 
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use crate::import;
 use crate::store::{self, Settings};
 
 pub const UNIT: &str = "rivet-bookmarks.service";
@@ -91,23 +89,6 @@ pub fn status() -> Status {
     let installed = unit_path().is_file() && systemctl(true, &["is-enabled", UNIT]).is_ok_and(|s| s == "enabled");
     let active = systemctl(true, &["is-active", UNIT]).is_ok_and(|s| s == "active");
     Status { installed, active, listening: listening(port), port }
-}
-
-/// HomeLink's service is running.
-pub fn unit_active(svc: &import::Service) -> bool {
-    systemctl(svc.user, &["is-active", &svc.unit]).is_ok_and(|s| s == "active")
-}
-
-/// Stop HomeLink's service and keep it from starting again. Its files are left as they are; a
-/// service of the system's asks for the password (pkexec).
-pub fn stop_homelink(svc: &import::Service) -> Result<(), String> {
-    let r = if svc.user {
-        systemctl(true, &["disable", "--now", &svc.unit]).map(|_| ())
-    } else {
-        let out = Command::new("pkexec").args(["systemctl", "disable", "--now", &svc.unit]).stdin(Stdio::null()).output().map_err(|_| "Stopping a service of the system's needs pkexec, which isn't installed.".to_string())?;
-        if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
-    };
-    r.map_err(|e| if e.is_empty() { "HomeLink kept running.".into() } else { format!("HomeLink kept running: {e}") })
 }
 
 #[cfg(test)]
