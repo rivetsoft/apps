@@ -35,6 +35,8 @@ computers and a browser extension.
 cargo run -p rivet-bookmarks                  # the window
 rivet-bookmarks serve                         # the start page, until stopped
 rivet-bookmarks service on                    # the start page whenever you're logged in
+rivet-bookmarks service status                # running, stopped or failed, and why
+rivet-bookmarks service restart               # start it again (also start, stop, off)
 rivet-bookmarks homepage on                   # every browser found opens the start page
 rivet-bookmarks import bookmarks.html         # from a browser's exported bookmarks
 rivet-bookmarks export bookmarks.html         # for a browser to import
