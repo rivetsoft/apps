@@ -57,3 +57,7 @@ GitHub wiki; links into the code (`../…`) would then need to become full GitHu
 - [Rivet Mail](mail.md): the design, the accounts, the protocols, the cache, and the plan
 - [README](../apps/rivet-mail/README.md): features, keys, build and run
 - [Calendar and mail accounts](calendar-accounts.md): Rivet's Google and Microsoft client IDs, and what each provider asks before publishing
+
+## Rivet Bookmarks (early alpha)
+
+- [Rivet Bookmarks](../apps/rivet-bookmarks/README.md): the bookmarks file, the start page and its port, browsers' home pages, importing from HomeLink, and the shell plugin

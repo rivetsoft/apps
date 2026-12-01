@@ -220,6 +220,14 @@ computer to read offline, with pictures from the internet held back until you as
 
 ![Rivet Mail with a conversation open](docs/screenshots/rivet-mail-wide.png)
 
+### <img src="apps/rivet-bookmarks/data/rivet-bookmarks.svg" width="32" alt=""> Rivet Bookmarks
+
+Bookmarks in groups, and a start page drawn from them for your browser's home page, in your
+desktop's colors and over your wallpaper.
+[More about Rivet Bookmarks](apps/rivet-bookmarks/README.md)
+
+![Rivet Bookmarks with its groups of links](docs/screenshots/rivet-bookmarks-wide.png)
+
 ### <img src="apps/rivetctl/data/rivetctl.svg" width="32" alt=""> rivetctl
 
 Installs, updates and removes the Rivet apps from the terminal, on the same engine as Rivet
@@ -250,7 +258,7 @@ repository: see [Rivet on Arch Linux](docs/arch.md).
 
 [Rivet Welcome](apps/rivet-welcome/README.md) can install and update all of them for you. The
 apps that aren't released yet are built from source: you need Rust 1.88 or newer, then
-`cargo build --release -p rivet-longshot` (or `rivet-reader`, `rivet-cinema`, `rivet-greeter`, `rivet-mail`, `rivetctl`).
+`cargo build --release -p rivet-longshot` (or `rivet-reader`, `rivet-cinema`, `rivet-greeter`, `rivet-mail`, `rivet-bookmarks`, `rivetctl`).
 
 ## Learn more
 

@@ -5,6 +5,11 @@
 - **A search box in the HUD**: the Apps widget has a real search box with the keyboard as soon
   as the HUD opens. It has a clear button, and the arrow keys choose an app for Enter to open. Esc
   clears what you typed, then closes the HUD. In Retro it's an outlined sticker like the rest.
+- **Menus inside a plugin's menu.** A row of a plugin's menu can hold rows of its own: clicking it
+  shows them in the menu's place, with a row at the top to go back. The Bookmarks plugin uses it
+  for its groups.
+- **The Bookmarks plugin** (Settings, Plugins), with Rivet Bookmarks installed: your groups of
+  bookmarks on the panel and every link in the launcher under `@bookmarks`.
 - Clearer words in Settings: the panel note closes with Close, the lock screen hint points at the Appearance page, the light surface choice is Gray, and About no longer names protocols. A failed unlock says "Couldn't check the password. Try again.", and on a desktop it can't run on, Rivet Shell says which desktops it works on.
 - **Open windows on Sway and mango**: on Sway the panel shows the focused window's title and the
   dock marks the apps with open windows. Close on a dock icon closes the app's windows on Sway
