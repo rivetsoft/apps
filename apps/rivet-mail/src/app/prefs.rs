@@ -340,6 +340,14 @@ impl MailApp {
                                     section(ui, "Replies", &mut |ui| {
                                         ui.checkbox(&mut self.s.quote, "Quote the message you reply to");
                                         ui.checkbox(&mut self.s.sign_replies, "Add your signature to replies and forwards");
+                                        ui.add_space(6.0);
+                                        ui.label("Write replies and forwards");
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.selectable_value(&mut self.s.reply_window, false, "Under the conversation");
+                                            ui.selectable_value(&mut self.s.reply_window, true, "In a window of their own");
+                                        });
+                                        ui.add_space(4.0);
+                                        hint(ui, "Pop Out and Pop In on a reply move it between the two while you write.");
                                     });
                                 }
                                 Page::Notifications => {

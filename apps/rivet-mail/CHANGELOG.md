@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Replies in their own window.** In Preferences, Writing, replies and forwards can open in a
+  window of their own instead of under the conversation. Under the conversation is still the
+  default, and Pop Out and Pop In work either way.
 - **Replying, reworked.** Reply, Reply to All and Forward are on each message, in its … menu
   and when you right-click its header, as well as on the toolbar and with Ctrl+R, Ctrl+Shift+R and
   Ctrl+L. A reply is written under its conversation, with the cursor above the quote and your
