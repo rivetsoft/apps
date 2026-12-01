@@ -320,13 +320,13 @@ impl App {
         let mut go = false;
         egui::Window::new(format!("Archive {name}")).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
             ui.set_min_width(300.0);
-            ui.label(format!("{name} leaves the sidebar. The room keeps his lines."));
+            ui.label(format!("{name} leaves the sidebar. The room keeps the lines."));
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 if rivet_look::widgets::danger_button(ui, "Archive").clicked() {
                     go = true;
                 }
-                if ui.button("Keep Him").clicked() {
+                if ui.button("Keep").clicked() {
                     open = false;
                 }
             });
