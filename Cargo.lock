@@ -3764,6 +3764,7 @@ dependencies = [
  "rivet-engine",
  "rivet-kit",
  "rivet-look",
+ "rivet-media",
  "rivet-team",
  "rivet-usage",
  "rivet-xdg",

@@ -201,6 +201,9 @@ fn loose(text: &str) -> String {
     text.chars().map(|c| if c.is_alphanumeric() { c.to_lowercase().next().unwrap_or(c) } else { ' ' }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// What a block did: the lines added, by memory, and the lines a full memory couldn't keep.
+pub type Applied = (Vec<(Whose, String)>, Vec<(Scope, String)>);
+
 /// Which file.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Whose {
@@ -312,7 +315,7 @@ impl Memories {
     /// Carries out one block for the Rivet `id`, named `name`, reading each file fresh. `room`
     /// is the id and name of the room it spoke in; elsewhere `room:` lines are dropped. Returns
     /// the lines it added, and the lines it couldn't keep because that memory is full.
-    pub fn apply(&self, id: &str, name: &str, room: Option<(&str, &str)>, notes: &[Note]) -> (Vec<(Whose, String)>, Vec<(Scope, String)>) {
+    pub fn apply(&self, id: &str, name: &str, room: Option<(&str, &str)>, notes: &[Note]) -> Applied {
         let mut added = Vec::new();
         let mut unkept = Vec::new();
         for scope in [Scope::Me, Scope::Room] {

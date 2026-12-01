@@ -11,6 +11,7 @@
 mod add;
 mod computer_view;
 mod face;
+mod files_view;
 mod gui;
 mod markdown;
 mod memory_view;
