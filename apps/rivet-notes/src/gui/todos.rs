@@ -714,7 +714,7 @@ impl NotesApp {
                 ui.add_space(2.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    let down = ui.add(egui::Button::new("     Plain todo").frame_when_inactive(false).corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0)));
+                    let down = ui.add(egui::Button::new("     Make Plain Todo").frame_when_inactive(false).corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0)));
                     // A down arrow.
                     let c = Pos2::new(down.rect.left() + 13.0, down.rect.center().y);
                     let st = Stroke::new(1.4, weak);
@@ -727,7 +727,7 @@ impl NotesApp {
                         close = true;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(egui::Button::new("Edit text").corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0))).on_hover_text("Put the cursor at the end of the task's line").clicked() {
+                        if ui.add(egui::Button::new("Edit Text").corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0))).on_hover_text("Put the cursor at the end of the task's line").clicked() {
                             edit_text = true;
                             close = true;
                         }

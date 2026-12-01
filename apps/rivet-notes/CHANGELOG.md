@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The View menu and the hamburger menu say Menu Bar, and the todo panel's buttons are Edit Text and Make Plain Todo.
 - **Tick todos from the keyboard**: on the Todos page, Space ticks the task that has the keyboard,
   and on the board Left and Right move its card to the next column.
 - In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.

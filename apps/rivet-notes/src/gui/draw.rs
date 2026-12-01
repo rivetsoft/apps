@@ -229,7 +229,7 @@ impl NotesApp {
                     let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_sm());
                     let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
                         ui.set_min_width(220.0);
-                        if ui.add(egui::Button::new("Show Menubar").shortcut_text("Ctrl+M")).clicked() {
+                        if ui.add(egui::Button::new("Show Menu Bar").shortcut_text("Ctrl+M")).clicked() {
                             self.s.show_menubar = true;
                             self.s.save();
                             ui.close();
