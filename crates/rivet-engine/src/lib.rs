@@ -1,0 +1,586 @@
+//! The engine for Riveting, with no user interface. It runs a command the person already
+//! has, one process per Rivet. It does not open a socket, and it does not store a token.
+//!
+//! - [`Engine::start`] starts that process. A missing token comes back as
+//!   [`Error::NeedsToken`], a structured ask the caller shows in a secure form. Pass the
+//!   token into a later `start`, or into [`Session::give`] when the ask id is `login`.
+//!   The value is placed in the child environment and then dropped. It is not kept on the
+//!   engine, not written to a file, and not put on the command line.
+//! - [`Session::send`] is one turn. [`ReplyMode::Stream`] yields each piece as it arrives.
+//!   [`ReplyMode::Wait`] blocks until the turn ends and returns the whole reply.
+//! - [`Session::stop`] ends the process. [`Session::stopper`] is the same stop from another
+//!   thread, so a turn blocked in a read can be cut off.
+//! - A token ask is [`TokenAsk`]. The sentence is what the form shows. The value never
+//!   appears in an [`Event`], an error, or [`Token`]'s debug output.
+//!
+//! The three protocols are [`Protocol::Claude`], [`Protocol::Codex`], and [`Protocol::Grok`].
+//! A custom program that speaks one of them is [`Engine::program`]. Tests point that at a
+//! fake command. This crate never turns on a mode that accepts edits or skips the ask.
+//!
+//! Apps call this from a thread of their own. A frame never waits on it.
+
+mod claude;
+mod codex;
+mod grok;
+mod io;
+mod token;
+
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+use std::process::Child;
+
+pub use token::Token;
+
+use claude::Item;
+use io::Pipes;
+
+/// Which command protocol to speak.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Protocol {
+    Claude,
+    Codex,
+    Grok,
+}
+
+impl Protocol {
+    /// The name in a sentence: "Claude", "Codex", "Grok".
+    pub fn name(self) -> &'static str {
+        match self {
+            Protocol::Claude => "Claude",
+            Protocol::Codex => "Codex",
+            Protocol::Grok => "Grok",
+        }
+    }
+
+    fn program(self) -> &'static str {
+        match self {
+            Protocol::Claude => "claude",
+            Protocol::Codex => "codex",
+            Protocol::Grok => "grok",
+        }
+    }
+
+    fn env_key(self) -> &'static str {
+        match self {
+            Protocol::Claude => "ANTHROPIC_API_KEY",
+            Protocol::Codex => "OPENAI_API_KEY",
+            Protocol::Grok => "XAI_API_KEY",
+        }
+    }
+
+    fn args(self, model: Option<&str>) -> Vec<String> {
+        match self {
+            Protocol::Claude => claude::Claude::args(model),
+            Protocol::Codex => codex::Codex::args(),
+            Protocol::Grok => grok::Grok::args(model),
+        }
+    }
+}
+
+/// How [`Session::send`] delivers the reply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReplyMode {
+    /// Each piece is an [`Event`]. The caller reads them with [`Stream::next`].
+    Stream,
+    /// Block until the turn ends. The whole reply is in [`Turn`].
+    Wait,
+}
+
+/// What a turn produced. Reasoning is separate so the app can leave it off.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Turn {
+    pub text: String,
+    pub reasoning: String,
+}
+
+/// One piece of a streamed turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    Text(String),
+    Reasoning(String),
+    NeedsToken(TokenAsk),
+    NeedsDecision(DecisionAsk),
+    Done,
+}
+
+/// A missing token. The caller shows `sentence` in a secure form. There is no value here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TokenAsk {
+    /// `login` when the engine itself is not signed in. Any other id is an ask during a turn.
+    pub id: String,
+    /// "Claude", "Codex", or "Grok".
+    pub engine: String,
+    /// One sentence for the form.
+    pub sentence: String,
+}
+
+/// Something the engine wants to do, and will not do until [`Session::decide`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionAsk {
+    pub id: String,
+    pub kind: DecisionKind,
+    /// The command or path, as the engine gave it.
+    pub detail: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecisionKind {
+    Command,
+    Write,
+    Other,
+}
+
+/// A reply that is still arriving.
+pub struct Stream<'a> {
+    session: &'a mut Session,
+}
+
+impl Stream<'_> {
+    /// The next piece, or `None` when the turn has already ended.
+    #[allow(clippy::should_implement_trait)]
+    pub fn next(&mut self) -> Result<Option<Event>> {
+        if !self.session.turn_open && !self.session.pending_done {
+            return Ok(None);
+        }
+        Ok(Some(self.session.pull()?))
+    }
+
+    /// Read the rest of the turn, including pieces not yet yielded.
+    pub fn wait(self) -> Result<Turn> {
+        self.session.collect()
+    }
+}
+
+/// The whole reply, or a stream of pieces.
+pub enum Reply<'a> {
+    Stream(Stream<'a>),
+    Done(Turn),
+}
+
+/// Ends the process from another thread while a turn is blocked in a read.
+#[derive(Clone)]
+pub struct Stopper {
+    kill: io::Kill,
+}
+
+impl Stopper {
+    pub fn stop(&self) {
+        self.kill.signal();
+    }
+}
+
+/// One running engine process. Dropping it stops the process.
+pub struct Session {
+    program: OsString,
+    args: Vec<String>,
+    work_dir: Option<PathBuf>,
+    protocol: Protocol,
+    model: Option<String>,
+    child: Child,
+    pipes: Pipes,
+    kill: io::Kill,
+    wire: Wire,
+    turn_open: bool,
+    pending_done: bool,
+    paused: Option<Pause>,
+    text: String,
+    reasoning: String,
+    alive: bool,
+}
+
+enum Wire {
+    Claude(claude::Claude),
+    Codex(codex::Codex),
+    Grok(grok::Grok),
+}
+
+enum Pause {
+    Token(TokenAsk),
+    Decision(DecisionAsk),
+}
+
+impl Pause {
+    fn error(&self) -> Error {
+        match self {
+            Pause::Token(ask) => Error::NeedsToken(ask.clone()),
+            Pause::Decision(ask) => Error::NeedsDecision(ask.clone()),
+        }
+    }
+}
+
+impl Wire {
+    fn fresh(protocol: Protocol) -> Self {
+        match protocol {
+            Protocol::Claude => Wire::Claude(claude::Claude::new()),
+            Protocol::Codex => Wire::Codex(codex::Codex::new()),
+            Protocol::Grok => Wire::Grok(grok::Grok::new()),
+        }
+    }
+
+    fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, work_dir: Option<&Path>, token_in_env: bool, engine: &str) -> Result<()> {
+        match self {
+            Wire::Claude(_) => Ok(()),
+            Wire::Codex(c) => c.handshake(pipes, model, engine),
+            Wire::Grok(g) => g.handshake(pipes, work_dir.and_then(|p| p.to_str()).or(Some(".")), token_in_env, engine),
+        }
+    }
+
+    fn send(&mut self, pipes: &mut Pipes, text: &str) -> Result<()> {
+        match self {
+            Wire::Claude(c) => c.send(pipes, text),
+            Wire::Codex(c) => c.send(pipes, text),
+            Wire::Grok(g) => g.send(pipes, text),
+        }
+    }
+
+    fn read(&mut self, pipes: &mut Pipes, engine: &str) -> Result<Item> {
+        match self {
+            Wire::Claude(c) => c.read(pipes, engine),
+            Wire::Codex(c) => c.read(pipes, engine),
+            Wire::Grok(g) => g.read(pipes, engine),
+        }
+    }
+
+    fn give(&mut self, pipes: &mut Pipes, id: &str, token: &Token) -> Result<()> {
+        match self {
+            Wire::Claude(c) => c.give(pipes, id, token),
+            Wire::Codex(c) => c.give(pipes, id, token),
+            Wire::Grok(g) => g.give(pipes, id, token),
+        }
+    }
+
+    fn decide(&mut self, pipes: &mut Pipes, id: &str, allow: bool) -> Result<()> {
+        match self {
+            Wire::Claude(c) => c.decide(pipes, id, allow),
+            Wire::Codex(c) => c.decide(pipes, id, allow),
+            Wire::Grok(g) => g.decide(pipes, id, allow),
+        }
+    }
+}
+
+/// The command to run, and which protocol it speaks. Holds no token.
+#[derive(Clone, Debug)]
+pub struct Engine {
+    protocol: Protocol,
+    program: OsString,
+    model: Option<String>,
+    work_dir: Option<PathBuf>,
+}
+
+impl Engine {
+    pub fn new(protocol: Protocol) -> Self {
+        Self { protocol, program: protocol.program().into(), model: None, work_dir: None }
+    }
+
+    pub fn claude() -> Self {
+        Self::new(Protocol::Claude)
+    }
+
+    pub fn codex() -> Self {
+        Self::new(Protocol::Codex)
+    }
+
+    pub fn grok() -> Self {
+        Self::new(Protocol::Grok)
+    }
+
+    /// A program that speaks this protocol, instead of the command on `PATH`.
+    pub fn program(mut self, program: impl AsRef<OsStr>) -> Self {
+        self.program = program.as_ref().into();
+        self
+    }
+
+    /// The model that engine offers. Omitted, the command uses its own default.
+    pub fn model(mut self, model: impl Into<String>) -> Self {
+        self.model = Some(model.into());
+        self
+    }
+
+    /// Where the process starts. The app points this at that Rivet's computer.
+    pub fn work_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.work_dir = Some(dir.into());
+        self
+    }
+
+    pub fn protocol(&self) -> Protocol {
+        self.protocol
+    }
+
+    /// Whether the program can be started. Does not open a session and does not use the network.
+    pub fn installed(&self) -> bool {
+        std::process::Command::new(&self.program).arg("--version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
+    }
+
+    /// Start the process. `token` is the child's environment for this process only, then dropped.
+    /// A missing sign-in is [`Error::NeedsToken`], not a stored prompt for a key.
+    pub fn start(&self, token: Option<Token>) -> Result<Session> {
+        let name = self.protocol.name();
+        let args = self.protocol.args(self.model.as_deref());
+        let token_in_env = token.is_some();
+        let mut secret = token.map(|t| t.as_str().to_string());
+        let kill = io::Kill::new();
+        let spawned = io::spawn(&self.program, &args, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), kill.clone());
+        zero(&mut secret);
+        let mut spawned = spawned.map_err(|e| map_start(e, name))?;
+        let mut wire = Wire::fresh(self.protocol);
+        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.work_dir.as_deref(), token_in_env, name) {
+            io::reap(&mut spawned.child, &spawned.kill);
+            spawned.pipes.join_stderr();
+            return Err(e);
+        }
+        Ok(Session {
+            program: self.program.clone(),
+            args,
+            work_dir: self.work_dir.clone(),
+            protocol: self.protocol,
+            model: self.model.clone(),
+            child: spawned.child,
+            pipes: spawned.pipes,
+            kill: spawned.kill,
+            wire,
+            turn_open: false,
+            pending_done: false,
+            paused: None,
+            text: String::new(),
+            reasoning: String::new(),
+            alive: true,
+        })
+    }
+}
+
+impl Session {
+    /// A handle that can stop this process from another thread.
+    pub fn stopper(&self) -> Stopper {
+        Stopper { kill: self.kill.clone() }
+    }
+
+    /// One turn. Fails if this Rivet is already in a turn. [`ReplyMode`] chooses stream or wait.
+    pub fn send(&mut self, text: &str, mode: ReplyMode) -> Result<Reply<'_>> {
+        self.begin(text)?;
+        self.finish(mode)
+    }
+
+    /// Continue a turn that stopped for a token or a decision.
+    pub fn proceed(&mut self, mode: ReplyMode) -> Result<Reply<'_>> {
+        if self.paused.is_some() {
+            return Err(Error::Failed("Answer the ask first.".into()));
+        }
+        if !self.turn_open && !self.pending_done {
+            return Err(Error::Failed("Nothing is waiting.".into()));
+        }
+        self.finish(mode)
+    }
+
+    /// Hand a token to an open ask, then drop it. A `login` ask starts the process again
+    /// with the token in its environment. The value is not kept.
+    pub fn give(&mut self, id: &str, token: Token) -> Result<()> {
+        if id == "login" {
+            return self.restart(token);
+        }
+        if !self.alive {
+            return Err(Error::Stopped);
+        }
+        self.wire.give(&mut self.pipes, id, &token)?;
+        self.paused = None;
+        Ok(())
+    }
+
+    /// Answer a decision. This crate never answers one on its own.
+    pub fn decide(&mut self, id: &str, allow: bool) -> Result<()> {
+        if !self.alive {
+            return Err(Error::Stopped);
+        }
+        self.wire.decide(&mut self.pipes, id, allow)?;
+        self.paused = None;
+        Ok(())
+    }
+
+    /// End the process. A second call does nothing.
+    pub fn stop(&mut self) -> Result<()> {
+        if self.alive {
+            self.kill.signal();
+            io::reap(&mut self.child, &self.kill);
+            self.alive = false;
+            self.turn_open = false;
+            self.pending_done = false;
+        }
+        self.pipes.join_stderr();
+        Ok(())
+    }
+
+    fn begin(&mut self, text: &str) -> Result<()> {
+        if !self.alive {
+            return Err(Error::Stopped);
+        }
+        if self.turn_open || self.paused.is_some() {
+            return Err(Error::Failed("This Rivet is still working.".into()));
+        }
+        self.text.clear();
+        self.reasoning.clear();
+        self.pending_done = false;
+        self.wire.send(&mut self.pipes, text)?;
+        self.turn_open = true;
+        Ok(())
+    }
+
+    fn finish(&mut self, mode: ReplyMode) -> Result<Reply<'_>> {
+        match mode {
+            ReplyMode::Wait => Ok(Reply::Done(self.collect()?)),
+            ReplyMode::Stream => Ok(Reply::Stream(Stream { session: self })),
+        }
+    }
+
+    fn collect(&mut self) -> Result<Turn> {
+        loop {
+            match self.pull()? {
+                Event::Text(_) | Event::Reasoning(_) => {}
+                Event::NeedsToken(ask) => return Err(Error::NeedsToken(ask)),
+                Event::NeedsDecision(ask) => return Err(Error::NeedsDecision(ask)),
+                Event::Done => {
+                    return Ok(Turn { text: std::mem::take(&mut self.text), reasoning: std::mem::take(&mut self.reasoning) });
+                }
+            }
+        }
+    }
+
+    fn pull(&mut self) -> Result<Event> {
+        if self.pending_done {
+            self.pending_done = false;
+            self.turn_open = false;
+            return Ok(Event::Done);
+        }
+        if let Some(pause) = &self.paused {
+            return Err(pause.error());
+        }
+        let name = self.protocol.name();
+        loop {
+            if !self.alive {
+                return Err(Error::Stopped);
+            }
+            let item = self.wire.read(&mut self.pipes, name)?;
+            match item {
+                Item::Ignore => continue,
+                Item::Text(s) => {
+                    self.text.push_str(&s);
+                    return Ok(Event::Text(s));
+                }
+                Item::TextEnd(s) => {
+                    self.text.push_str(&s);
+                    self.pending_done = true;
+                    return Ok(Event::Text(s));
+                }
+                Item::Reasoning(s) => {
+                    self.reasoning.push_str(&s);
+                    return Ok(Event::Reasoning(s));
+                }
+                Item::NeedsToken(ask) => {
+                    self.paused = Some(Pause::Token(ask.clone()));
+                    return Ok(Event::NeedsToken(ask));
+                }
+                Item::NeedsDecision(ask) => {
+                    self.paused = Some(Pause::Decision(ask.clone()));
+                    return Ok(Event::NeedsDecision(ask));
+                }
+                Item::Done => {
+                    self.turn_open = false;
+                    return Ok(Event::Done);
+                }
+                Item::Failed(s) => {
+                    self.turn_open = false;
+                    return Err(Error::Failed(s));
+                }
+                Item::Eof => {
+                    self.turn_open = false;
+                    self.alive = false;
+                    let _ = self.child.wait();
+                    if self.kill.stopping() {
+                        return Err(Error::Stopped);
+                    }
+                    let tail = self.pipes.stderr_tail();
+                    if io::is_auth(&tail) {
+                        let ask = claude::login_ask(name);
+                        self.paused = Some(Pause::Token(ask.clone()));
+                        return Err(Error::NeedsToken(ask));
+                    }
+                    return Err(Error::Failed(format!("{name} stopped. Send the message again.")));
+                }
+            }
+        }
+    }
+
+    fn restart(&mut self, token: Token) -> Result<()> {
+        if self.alive {
+            self.kill.signal();
+            io::reap(&mut self.child, &self.kill);
+            self.alive = false;
+        }
+        self.pipes.join_stderr();
+        self.kill.reset();
+        let mut secret = Some(token.as_str().to_string());
+        let spawned = io::spawn(&self.program, &self.args, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), self.kill.clone());
+        zero(&mut secret);
+        let mut spawned = spawned.map_err(|e| map_start(e, self.protocol.name()))?;
+        let mut wire = Wire::fresh(self.protocol);
+        let name = self.protocol.name();
+        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.work_dir.as_deref(), true, name) {
+            io::reap(&mut spawned.child, &spawned.kill);
+            spawned.pipes.join_stderr();
+            return Err(e);
+        }
+        self.child = spawned.child;
+        self.pipes = spawned.pipes;
+        self.wire = wire;
+        self.alive = true;
+        self.turn_open = false;
+        self.pending_done = false;
+        self.paused = None;
+        self.text.clear();
+        self.reasoning.clear();
+        Ok(())
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.stop();
+    }
+}
+
+fn zero(secret: &mut Option<String>) {
+    if let Some(s) = secret.take() {
+        let mut bytes = s.into_bytes();
+        bytes.fill(0);
+    }
+}
+
+fn map_start(err: Error, name: &str) -> Error {
+    match err {
+        Error::Failed(s) if s == "missing" => Error::Failed(format!("{name} isn't installed.")),
+        Error::Failed(s) if s == "didn't start" => Error::Failed(format!("{name} didn't start. Send the message again.")),
+        other => other,
+    }
+}
+
+/// What went wrong. A token ask and a decision are structured so the caller can show them.
+#[derive(Debug)]
+pub enum Error {
+    NeedsToken(TokenAsk),
+    NeedsDecision(DecisionAsk),
+    Stopped,
+    Failed(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::NeedsToken(ask) => f.write_str(&ask.sentence),
+            Error::NeedsDecision(_) => f.write_str("This engine is waiting for an answer."),
+            Error::Stopped => f.write_str("Stopped."),
+            Error::Failed(s) => f.write_str(s),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+pub type Result<T> = std::result::Result<T, Error>;
