@@ -160,6 +160,7 @@ jobs:
         shell: bash
         run: |
           as_builder() { runuser -u builder -- env HOME=/home/builder GNUPGHOME=/home/builder/.gnupg "$@"; }
+          trap 'echo "::error::Line $LINENO failed: $BASH_COMMAND"' ERR
           # A failing command's last lines go in the run's summary, which anyone can read.
           check() {
             if ! out=$("$@" 2>&1); then
