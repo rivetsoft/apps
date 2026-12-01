@@ -89,6 +89,8 @@ pub struct Rivet {
     pub face: Face,
     pub archived: bool,
     pub replies: Replies,
+    /// Its own computer, off unless the person turns it on.
+    pub computer: rivet_computer::Settings,
 }
 
 /// Where a line is. Only said lines and notes are saved.
@@ -317,7 +319,7 @@ impl Desk {
             ("milo", "Milo", "Pages", "Make the page people answer on.", "docs", FACE_COLORS[4]),
             ("kai", "Kai", "Errands", "Run the errands the others name.", "files", FACE_COLORS[3]),
         ]
-        .map(|(id, name, title, soul, pose, color)| Rivet { id: id.into(), name: name.into(), title: title.into(), soul: soul.into(), model: String::new(), face: Face { pose: pose.into(), color }, archived: false, replies: Replies::Default });
+        .map(|(id, name, title, soul, pose, color)| Rivet { id: id.into(), name: name.into(), title: title.into(), soul: soul.into(), model: String::new(), face: Face { pose: pose.into(), color }, archived: false, replies: Replies::Default, computer: rivet_computer::Settings::default() });
         let at = |line: Line, min: u64| Line { at: T + min * 60, ..line };
         let side = Side {
             id: Side::id_for("nova", "nova", "kai"),
@@ -485,7 +487,7 @@ impl Desk {
         let color = FACE_COLORS.into_iter().find(|c| !used_colors.contains(c)).unwrap_or(FACE_COLORS[self.rivets.len() % FACE_COLORS.len()]);
         let used_poses: Vec<&str> = self.visible().map(|r| r.face.pose.as_str()).collect();
         let pose = POSES.iter().copied().find(|p| !used_poses.contains(p)).unwrap_or(POSES[self.rivets.len() % POSES.len()]).to_string();
-        self.rivets.push(Rivet { id: id.clone(), name, title, soul: clean(&new.soul), model: clean(&new.model), face: Face { pose, color }, archived: false, replies: Replies::Default });
+        self.rivets.push(Rivet { id: id.clone(), name, title, soul: clean(&new.soul), model: clean(&new.model), face: Face { pose, color }, archived: false, replies: Replies::Default, computer: rivet_computer::Settings::default() });
         Ok(id)
     }
 
@@ -783,7 +785,12 @@ impl Desk {
         if !r.soul.is_empty() {
             out.push_str(&format!("Your soul, in the person's words: {}\n", r.soul));
         }
-        out.push_str("Write plain text or Markdown, short, in your own voice. You are a teammate, not a bot or an assistant.\nYou have no tools here yet: no shell, no files, no web. Answer in words only, and never write out a tool call. If something needs a tool, say what you would do.\n");
+        out.push_str("Write plain text or Markdown, short, in your own voice. You are a teammate, not a bot or an assistant.\n");
+        out.push_str(if r.computer.on {
+            "You have a computer of your own: a Linux container with a shell, files and, unless the person turned it off, the internet. Use its tools (run, read_file, write_file) when a task needs them. They work only inside that computer, never on the person's own. Say what you did in words.\n"
+        } else {
+            "You have no tools here yet: no shell, no files, no web. Answer in words only, and never write out a tool call. If something needs a tool, say what you would do.\n"
+        });
         out.push_str(&format!("You talk with {you} in a chat of your own, and with other Rivets in rooms {you} makes. Each message starts by saying where it is from: your chat, a room, or a side conversation.\n"));
         out.push_str(&format!("In your chat with {you}, when you need another Rivet, end your reply with a block like this, which {you} sees only as a line saying you messaged it:\n```to Kai\nWhich places have a table for 8 at 7 on Saturday?\n```\nThat Rivet answers you, not {you}, and you then carry on in your chat. Don't ask {you} to pass messages on.\n"));
         out.push_str("In a room, write @Name only when you want that Rivet in the room to answer next. It answers in the room. Don't @ a Rivet to thank it or to say it's done.\n");

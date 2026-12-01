@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **A search box in the HUD**: the Apps widget has a real search box with the keyboard as soon
   as the HUD opens. It has a clear button, and the arrow keys choose an app for Enter to open. Esc
   clears what you typed, then closes the HUD. In Retro it's an outlined sticker like the rest.

@@ -801,7 +801,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
 fn edge_of(ctx: &egui::Context, v: &egui::Visuals, alpha: f32, border: bool) -> (egui::Shadow, Stroke, bool) {
     if rivet_look::style::retro(ctx) {
         let ink = rivet_look::ink::INK;
-        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, ink), true);
+        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, rivet_look::theme::retro_line(v)), true);
     }
     let shadow = egui::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
     (shadow, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08).gamma_multiply(alpha)), border)

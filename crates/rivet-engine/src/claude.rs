@@ -23,7 +23,12 @@ impl Claude {
         Self { pending: None, streamed: false }
     }
 
-    pub(crate) fn args(model: Option<&str>, system: Option<&str>) -> Vec<String> {
+    pub(crate) fn args(model: Option<&str>, system: Option<&str>, tools: Option<&crate::Tools>) -> Vec<String> {
+        // Only the Rivet's own tool server, and none of the person's.
+        let servers = match tools {
+            Some(t) => serde_json::json!({"mcpServers": {&t.name: {"type": "stdio", "command": t.program, "args": t.args}}}).to_string(),
+            None => r#"{"mcpServers":{}}"#.to_string(),
+        };
         let mut args = vec![
             "--print".into(),
             "--input-format".into(),
@@ -38,7 +43,7 @@ impl Claude {
             String::new(),
             "--strict-mcp-config".into(),
             "--mcp-config".into(),
-            r#"{"mcpServers":{}}"#.into(),
+            servers,
             "--tools".into(),
             String::new(),
             // No transcript among the person's sessions, and no memory of claude's own: the
@@ -47,6 +52,10 @@ impl Claude {
             "--settings".into(),
             r#"{"autoMemoryEnabled":false}"#.into(),
         ];
+        if let Some(t) = tools {
+            args.push("--allowedTools".into());
+            args.push(t.rule());
+        }
         if let Some(model) = model {
             args.push("--model".into());
             args.push(model.to_string());

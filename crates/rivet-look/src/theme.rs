@@ -202,9 +202,11 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                 // hard shadows that fall down and right with no blur, roomier controls, and
                 // hovers and presses in the accent.
                 let bg = v.panel_fill;
-                // Dark surfaces would swallow ink, so there the outline is a light line and the
-                // shadow pure black.
-                let (line, ink) = if dark { (mix(bg, v.text_color(), 0.5), Color32::BLACK) } else { (crate::ink::INK, crate::ink::INK) };
+                // The outline is the text color made more intense in the palette's hue: bright on
+                // dark surfaces, deep on light ones. Dark surfaces would swallow the shadow's ink,
+                // so there it is pure black.
+                let line = retro_outline(v.text_color(), accent, dark);
+                let ink = if dark { Color32::BLACK } else { crate::ink::INK };
                 v.window_stroke = Stroke::new(2.0, line);
                 v.window_corner_radius = CornerRadius::same(r_button());
                 v.menu_corner_radius = CornerRadius::same(r_button());
@@ -289,10 +291,21 @@ pub fn retro_ink(v: &egui::Visuals) -> Color32 {
     if v.dark_mode { Color32::BLACK } else { crate::ink::INK }
 }
 
-/// Retro's outlines: the website's ink, or on dark surfaces the light line windows have, since
-/// ink would vanish there.
+/// Retro's outlines: the line windows have, from `retro_outline`.
 pub fn retro_line(v: &egui::Visuals) -> Color32 {
-    if v.dark_mode { v.window_stroke.color } else { crate::ink::INK }
+    v.window_stroke.color
+}
+
+/// Retro's outline color for text `fg` and `accent`: the text color made more intense, in the
+/// accent's hue. On dark surfaces a bright tinted line, on light ones a deep tinted one, so it
+/// reads as ink and never as a muted gray. A gray accent gives a gray line.
+pub fn retro_outline(fg: Color32, accent: Color32, dark: bool) -> Color32 {
+    use egui::ecolor::HsvaGamma;
+    let a = HsvaGamma::from(accent);
+    let f = HsvaGamma::from(fg);
+    let tint = (a.s / 0.4).min(1.0);
+    let (s, v) = if dark { (0.45 * tint, f.v.max(0.97)) } else { (0.7 * tint, f.v.min(0.3)) };
+    Color32::from(HsvaGamma { h: a.h, s: s.max(f.s), v, a: 1.0 })
 }
 
 /// A selected item's tile, painted: `selected_tile`, and in Retro a hard shadow under it. With

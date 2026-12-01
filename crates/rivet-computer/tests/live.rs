@@ -1,0 +1,133 @@
+//! Checks against a real Podman or Docker on this computer. They build the Rivet computer image
+//! the first time, so they're left out of a plain `cargo test`:
+//! `cargo test -p rivet-computer --test live -- --ignored --test-threads 1`
+
+use std::net::TcpListener;
+use std::time::Duration;
+
+use rivet_computer::{Computer, Runtime, Settings, Shared};
+
+const T: Duration = Duration::from_secs(120);
+
+fn computer(rivet: &str, settings: Settings) -> Computer {
+    let runtime = Runtime::detect().expect("Podman or Docker");
+    let c = Computer::new(runtime, rivet, Settings { on: true, ..settings });
+    c.remove().unwrap();
+    c
+}
+
+fn run(c: &Computer, command: &str) -> (Option<i32>, String) {
+    let r = c.run(command, T).unwrap();
+    (r.code, r.output)
+}
+
+#[test]
+#[ignore = "needs Podman or Docker"]
+fn a_rivet_cant_reach_the_persons_home_or_sign_ins() {
+    let home = std::env::home_dir().unwrap();
+    let probe = home.join(".claude/rivet-computer-probe");
+    let made = !probe.parent().unwrap().exists();
+    std::fs::create_dir_all(probe.parent().unwrap()).unwrap();
+    std::fs::write(&probe, "the person's").unwrap();
+    let c = computer("live-home", Settings::default());
+    let (code, out) = run(&c, &format!("cat {} ; ls {} ; find / -xdev -name rivet-computer-probe 2>/dev/null", probe.display(), home.display()));
+    assert!(!out.contains("the person's") && out.contains("No such file"), "{code:?} {out}");
+    let (_, mounts) = run(&c, "awk '{print $2}' /proc/mounts");
+    assert!(mounts.lines().all(|m| !m.starts_with(&*home.to_string_lossy()) && !m.starts_with("/home/rivet/Shared")), "nothing of the desktop is mounted: {mounts}");
+    let _ = std::fs::remove_file(&probe);
+    if made {
+        let _ = std::fs::remove_dir(probe.parent().unwrap());
+    }
+    c.remove().unwrap();
+}
+
+#[test]
+#[ignore = "needs Podman or Docker"]
+fn a_rivet_cant_read_another_rivets_computer() {
+    let a = computer("live-ada", Settings::default());
+    let b = computer("live-kai", Settings::default());
+    assert_eq!(run(&a, "echo ada-only > note.txt && cat note.txt"), (Some(0), "ada-only\n".to_string()));
+    let (_, out) = run(&b, "cat note.txt; grep -rs ada-only / --exclude-dir=proc --exclude-dir=sys 2>/dev/null | head -3; ls /home/rivet");
+    assert!(!out.contains("ada-only"), "{out}");
+    a.sleep().unwrap();
+    assert_eq!(run(&a, "cat note.txt"), (Some(0), "ada-only\n".to_string()), "its files survive a sleep");
+    a.remove().unwrap();
+    b.remove().unwrap();
+}
+
+#[test]
+#[ignore = "needs Podman or Docker, and the internet"]
+fn the_network_is_on_by_default_and_the_desktops_own_services_are_not() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in listener.incoming().flatten() {
+            use std::io::Write;
+            let mut s = s;
+            let _ = s.write_all(b"HTTP/1.0 200 OK\r\n\r\ndesktop-service");
+        }
+    });
+    let c = computer("live-net", Settings::default());
+    let (code, _) = run(&c, "curl -fsS -m 20 -o /dev/null https://example.com");
+    assert_eq!(code, Some(0), "the internet");
+    let gateway = r#"$(awk 'NR==2 {h=$3; printf "%d.%d.%d.%d", "0x" substr(h,7,2), "0x" substr(h,5,2), "0x" substr(h,3,2), "0x" substr(h,1,2)}' /proc/net/route)"#;
+    let local = format!("for h in host.containers.internal host.docker.internal 10.0.2.2 {gateway}; do curl -s -m 3 http://$h:{port}/; done; true");
+    let (_, out) = run(&c, &local);
+    assert!(!out.contains("desktop-service"), "{out}");
+    c.remove().unwrap();
+    let off = computer("live-off", Settings { network: false, ..Settings::default() });
+    assert_ne!(run(&off, "curl -fsS -m 10 -o /dev/null https://example.com").0, Some(0), "no network");
+    off.remove().unwrap();
+    let host = computer("live-host", Settings { host: true, ..Settings::default() });
+    let (_, out) = run(&host, &local);
+    assert!(out.contains("desktop-service"), "allowed, the desktop's services answer: {out}");
+    host.remove().unwrap();
+}
+
+#[test]
+#[ignore = "needs Podman or Docker"]
+fn a_shared_folder_is_read_only_unless_allowed() {
+    let dir = std::env::temp_dir().join(format!("rivet-computer-shared-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("readme.txt"), "shared").unwrap();
+    let ro = computer("live-ro", Settings { shared: Some(Shared { path: dir.clone(), writable: false }), ..Settings::default() });
+    assert_eq!(run(&ro, "cat Shared/readme.txt"), (Some(0), "shared".to_string()));
+    assert_ne!(run(&ro, "echo x > Shared/new.txt").0, Some(0));
+    ro.remove().unwrap();
+    let rw = computer("live-rw", Settings { shared: Some(Shared { path: dir.clone(), writable: true }), ..Settings::default() });
+    assert_eq!(run(&rw, "echo made-inside > Shared/new.txt").0, Some(0));
+    assert_eq!(std::fs::read_to_string(dir.join("new.txt")).unwrap(), "made-inside\n");
+    rw.remove().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+#[ignore = "needs Podman or Docker"]
+fn limits_hold_and_commands_that_run_too_long_stop() {
+    let c = computer("live-limits", Settings { memory_mb: 256, cpus: 1, ..Settings::default() });
+    let (code, _) = run(&c, "python3 -c 'b = bytearray(600 * 1024 * 1024)'");
+    assert_ne!(code, Some(0), "more memory than its limit");
+    let r = c.run("sleep 30", Duration::from_secs(2)).unwrap();
+    assert_eq!(r.code, None);
+    c.remove().unwrap();
+}
+
+#[test]
+#[ignore = "needs Podman or Docker"]
+fn new_settings_make_the_computer_again_and_keep_its_home() {
+    let c = computer("live-remake", Settings::default());
+    assert_eq!(run(&c, "echo kept > notes.txt && nproc").0, Some(0));
+    let bigger = Computer::new(c.runtime.clone(), "live-remake", Settings { on: true, network: false, ..Settings::default() });
+    assert_eq!(
+        run(&bigger, "cat notes.txt"),
+        (
+            Some(0),
+            "kept
+"
+            .to_string()
+        ),
+        "the home folder stays"
+    );
+    assert_ne!(run(&bigger, "curl -fsS -m 5 -o /dev/null https://example.com").0, Some(0), "and the new settings apply");
+    bigger.remove().unwrap();
+}

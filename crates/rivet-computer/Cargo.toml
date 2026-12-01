@@ -1,0 +1,11 @@
+[package]
+name = "rivet-computer"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A Rivet's own computer: a container on this desktop, through Podman or Docker, and the tool server that gives its engine a shell and files inside it, with no user interface"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+serde_json = "1.0.154"

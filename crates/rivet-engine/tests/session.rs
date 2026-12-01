@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rivet_engine::{DecisionKind, Engine, Error, Event, Protocol, Reply, ReplyMode, Token};
+use rivet_engine::{DecisionKind, Engine, Error, Event, Protocol, Reply, ReplyMode, Token, Tools};
 
 const SECRET: &str = "sample-token-not-a-key";
 
@@ -302,6 +302,49 @@ fn the_system_prompt_reaches_each_engine() {
 }
 
 #[test]
+fn a_rivets_computer_is_its_only_tool_server_and_its_tools_are_allowed() {
+    let tools = || Tools { name: "computer".into(), program: "/opt/riveting".into(), args: vec!["computer-mcp".into(), "ada".into()] };
+    let (claude, fake) = rig(Protocol::Claude, "talk");
+    let session = claude.tools(tools()).start(None).unwrap();
+    wait_for(&fake, "env:XAI_API_KEY");
+    drop(session);
+    let log = log_of(&fake);
+    assert!(log.contains(r#"--mcp-config {"mcpServers":{"computer":{"args":["computer-mcp","ada"],"command":"/opt/riveting","type":"stdio"}}}"#) && log.contains("--strict-mcp-config"), "{log}");
+    assert!(log.contains("--allowedTools mcp__computer") && log.contains("--tools  "), "its tools are allowed, and claude's own stay off: {log}");
+    assert_clean(&log);
+
+    let (codex, fake) = rig(Protocol::Codex, "talk");
+    drop(codex.tools(tools()).start(None).unwrap());
+    let config = std::fs::read_to_string(fake._dir.path().join("home/codex/config.toml")).unwrap();
+    assert!(config.contains("[mcp_servers.computer]\ncommand = \"/opt/riveting\"\nargs = [\"computer-mcp\", \"ada\"]\ndefault_tools_approval_mode = \"approve\""), "{config}");
+    assert!(config.contains("shell_tool = false") && config.contains("view_image = false") && config.contains("web_search = \"disabled\""), "{config}");
+
+    let (grok, fake) = rig(Protocol::Grok, "talk");
+    drop(grok.tools(tools()).start(None).unwrap());
+    wait_for(&fake, "mcp=");
+    let log = log_of(&fake);
+    assert!(log.contains("--allow mcp__computer agent") && log.contains("mcp=computer:/opt/riveting"), "{log}");
+    assert_clean(&log);
+
+    let (grok, fake) = rig(Protocol::Grok, "talk");
+    drop(grok.start(None).unwrap());
+    wait_for(&fake, "mcp=");
+    let log = log_of(&fake);
+    assert!(!log.contains("--allow") && log.contains("mcp=\n"), "no computer, no tool server: {log}");
+}
+
+#[test]
+fn codex_keeps_its_own_tools_off_without_a_computer() {
+    let (codex, fake) = rig(Protocol::Codex, "talk");
+    drop(codex.start(None).unwrap());
+    let config = std::fs::read_to_string(fake._dir.path().join("home/codex/config.toml")).unwrap();
+    for off in ["shell_tool = false", "view_image = false", "browser_use = false", "in_app_browser = false", "computer_use = false", "web_search = \"disabled\""] {
+        assert!(config.contains(off), "{off}: {config}");
+    }
+    assert!(!config.contains("[mcp_servers"), "{config}");
+}
+
+#[test]
 fn codex_and_grok_start_with_nothing_of_the_persons_but_the_sign_in() {
     for (protocol, folder, var) in [(Protocol::Codex, "codex", "CODEX_HOME"), (Protocol::Grok, "grok", "GROK_HOME")] {
         let (engine, fake) = rig(protocol, "talk");
@@ -395,7 +438,15 @@ fn claude_keeps_its_sessions_and_memory_in_the_rivets_folder_and_reads_the_perso
     assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
     session.stop().unwrap();
     let log = log_of(&fake);
-    for part in [format!("env:CLAUDE_CONFIG_DIR={}", own.display()), format!("env:CLAUDE_SECURESTORAGE_CONFIG_DIR={}", person(&fake).display()), "env:CLAUDE_CODE_DISABLE_AUTO_MEMORY=1".into(), "env:CLAUDE_CODE_SKIP_PROMPT_HISTORY=1".into(), "env:DISABLE_AUTOUPDATER=1".into(), "--no-session-persistence".into(), r#"--settings {"autoMemoryEnabled":false}"#.into()] {
+    for part in [
+        format!("env:CLAUDE_CONFIG_DIR={}", own.display()),
+        format!("env:CLAUDE_SECURESTORAGE_CONFIG_DIR={}", person(&fake).display()),
+        "env:CLAUDE_CODE_DISABLE_AUTO_MEMORY=1".into(),
+        "env:CLAUDE_CODE_SKIP_PROMPT_HISTORY=1".into(),
+        "env:DISABLE_AUTOUPDATER=1".into(),
+        "--no-session-persistence".into(),
+        r#"--settings {"autoMemoryEnabled":false}"#.into(),
+    ] {
         assert!(log.contains(&part), "{part} in {log}");
     }
     assert!(log.contains("home-auth=0o600") && log.contains("home-auth-link=none"), "claude reads the person's own file, not a link: {log}");
@@ -479,13 +530,8 @@ fn parent_for_the_death_test() {
 #[cfg(target_os = "linux")]
 fn an_engine_dies_with_the_app_that_started_it() {
     let fake = fake("claude", "hold");
-    let mut parent = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "parent_for_the_death_test", "--ignored", "--test-threads", "1"])
-        .env("RIVET_ENGINE_TEST_PARENT_OF", &fake.program)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
+    let mut parent =
+        std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", "parent_for_the_death_test", "--ignored", "--test-threads", "1"]).env("RIVET_ENGINE_TEST_PARENT_OF", &fake.program).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
     wait_for(&fake, "got-line");
     let log = log_of(&fake);
     let pid = log.lines().find_map(|l| l.strip_prefix("pid=")).unwrap().to_string();
@@ -498,4 +544,3 @@ fn an_engine_dies_with_the_app_that_started_it() {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
-

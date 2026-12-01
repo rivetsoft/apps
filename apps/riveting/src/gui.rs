@@ -148,6 +148,8 @@ pub struct App {
     search_hover: bool,
     found: Option<(String, usize)>,
     scroll_found: bool,
+    /// Whether Podman or Docker is here, and which Rivets' computers are awake.
+    pub(crate) computers: rivet_computer::Watch,
 }
 
 impl App {
@@ -168,7 +170,9 @@ impl App {
         if checking {
             // Test hook: RIVET_RIVETING_THEME=light|dark (dark by default), with the app's own
             // colors, so a render doesn't follow this computer's desktop.
-            settings.follow_desktop_colors = false;
+            // RIVET_RIVETING_COLORS=desktop follows the desktop's colors instead, for renders
+            // in a palette.
+            settings.follow_desktop_colors = hook("RIVET_RIVETING_COLORS").as_deref() == Some("desktop");
             settings.theme = if hook("RIVET_RIVETING_THEME").as_deref() == Some("light") { Mode::Light } else { Mode::Dark };
             settings.desk = if scene == "empty" { Desk::empty() } else { Desk::sample() };
         }
@@ -222,6 +226,14 @@ impl App {
             retry: false,
             focus_composer: !checking,
             jump: false,
+            // Test hook: RIVET_RIVETING_RUNTIME=missing draws the window with no Podman or Docker.
+            computers: if checking {
+                let runtime = (hook("RIVET_RIVETING_RUNTIME").as_deref() != Some("missing")).then(|| rivet_computer::Runtime { kind: rivet_computer::Kind::Podman, program: "podman".into() });
+                rivet_computer::Watch::fixed(runtime, &[("nova", rivet_computer::State::Awake)])
+            } else {
+                let ctx = cc.egui_ctx.clone();
+                rivet_computer::Watch::start(move || ctx.request_repaint())
+            },
             // Test hook: RIVET_RIVETING_CRASH shows the newest crash report.
             keys: if checking { Box::new(provider_view::Held::default()) } else { Box::new(provider_view::Keyring) },
             status: Vec::new(),
@@ -298,6 +310,17 @@ impl App {
             "new-room" => app.open_room_window(None),
             "room-settings" => app.open_room_window(room_id),
             "delete-room" => app.delete_room = room_id.map(|id| (id, windows::WinState::new(87, Vec2::new(400.0, 160.0)))),
+            // Test hook: computer is the Rivet page with Nova's computer on and a folder shared,
+            // scrolled to it.
+            "computer" => {
+                if let Some(r) = app.settings.desk.rivets.iter_mut().find(|r| r.id == "nova") {
+                    r.computer = rivet_computer::Settings { on: true, shared: Some(rivet_computer::Shared { path: "/home/you/Projects/trip".into(), writable: true }), ..Default::default() };
+                }
+                app.open = Some(Conv::Chat("nova".into()));
+                app.selected = Some("nova".into());
+                app.open_prefs(Page::Rivet);
+                app.prefs_to_computer();
+            }
             // Test hook: RIVET_RIVETING_PREFS=rivet|memory|engines|look|about opens that page.
             "prefs" => app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default())),
             _ => {}
@@ -602,6 +625,7 @@ impl eframe::App for App {
         self.look.set_style(self.settings.style);
         self.look.frame(&ctx, &c, !self.checking);
         self.poll();
+        self.computers.want(self.settings.desk.rivets.iter().filter(|r| r.computer.on).map(|r| r.id.clone()).collect());
         if self.team.busy() && !self.checking {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
@@ -779,6 +803,18 @@ impl App {
                 };
                 ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.add(egui::Label::new(RichText::new(title).font(ui_font(18.0)).color(v.strong_text_color())).truncate());
+                    if let Some(Conv::Chat(id)) = &open
+                        && let Some(r) = self.settings.desk.rivet(id).filter(|r| r.computer.on)
+                    {
+                        let (color, tip) = match self.computers.state(id) {
+                            Some(rivet_computer::State::Awake) => (theme::status(ui.ctx()).success, format!("{}'s computer is on", r.name)),
+                            _ => (v.weak_text_color(), format!("{}'s computer is asleep, and starts when {} uses it", r.name, r.name)),
+                        };
+                        ui.add_space(6.0);
+                        let (dot, resp) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
+                        ui.painter().circle_filled(dot.center(), 4.0, color);
+                        resp.on_hover_text(tip);
+                    }
                     if !sub.is_empty() {
                         ui.add_space(6.0);
                         ui.add(egui::Label::new(RichText::new(sub).size(12.5).color(v.weak_text_color())).truncate());
