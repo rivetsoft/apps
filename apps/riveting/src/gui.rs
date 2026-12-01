@@ -163,7 +163,9 @@ impl App {
         if checking {
             // Test hook: RIVET_RIVETING_THEME=light|dark (dark by default), with the app's own
             // colors, so a render doesn't follow this computer's desktop.
-            settings.follow_desktop_colors = false;
+            // RIVET_RIVETING_COLORS=desktop follows the desktop's colors instead, for renders
+            // in a palette.
+            settings.follow_desktop_colors = hook("RIVET_RIVETING_COLORS").as_deref() == Some("desktop");
             settings.theme = if hook("RIVET_RIVETING_THEME").as_deref() == Some("light") { Mode::Light } else { Mode::Dark };
             settings.desk = if scene == "empty" { Desk::empty() } else { Desk::sample() };
         }

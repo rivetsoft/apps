@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **Answers keep their formatting.** Bold, lists, quotes, links, tables and code blocks show as they are written, and a message keeps its paragraphs after a restart instead of running together on one line.
 - **Days are marked.** A rule with Today, Yesterday or the date separates each day, each line shows its time, and a Rivet's lines start again under its name after a pause.
 - **Copy and Try Again.** Point at a message to copy it. When an answer fails, Try Again sends your last message again.

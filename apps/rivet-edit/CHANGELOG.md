@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **Large files are quicker**: a file of 100,000 lines opens in a tenth of a second instead of
   over half a second, uses a seventh of the memory, and typing, Enter and Backspace in it no
   longer stall. Only the lines on screen are laid out and colored, so files up to 8 MB now get
