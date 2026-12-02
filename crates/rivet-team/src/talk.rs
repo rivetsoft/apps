@@ -25,8 +25,8 @@ pub struct Job {
     /// The Rivet's own folder for its engine's settings and sign-in (`Engine::home`), so it
     /// starts with none of the person's MCP servers, plugins, hooks or memory.
     pub home: PathBuf,
-    /// The Rivet's computer, when it has one: the only tools its engine gets.
-    pub tools: Option<rivet_engine::Tools>,
+    /// The Rivet's tool servers, such as its computer: the only tools its engine gets.
+    pub tools: Vec<rivet_engine::Tools>,
     /// Pictures attached in the lines `text` carries, for an engine that can see them.
     pub pictures: Vec<rivet_engine::Picture>,
 }
@@ -179,10 +179,7 @@ impl Worker {
             },
         };
         let engine = engine.system(job.system.clone()).work_dir(job.dir.clone()).home(job.home.clone());
-        let engine = match job.tools.clone() {
-            Some(t) => engine.tools(t),
-            None => engine,
-        };
+        let engine = job.tools.iter().cloned().fold(engine, Engine::tools);
         let protocol = engine.protocol();
         let key = format!("{engine:?}");
         if self.session.as_ref().is_some_and(|(k, _)| *k != key) {
@@ -336,7 +333,7 @@ pub(crate) mod tests {
                 mode,
                 dir: self.dir.join("work"),
                 home: self.dir.join("home"),
-                tools: None,
+                tools: Vec::new(),
                 pictures: Vec::new(),
             }
         }
@@ -419,7 +416,7 @@ pub(crate) mod tests {
         let (tx, rx) = channel();
         let talk = Talk::spawn("nova".into(), tx, None);
         let dir = std::env::temp_dir().join(format!("riveting-missing-{}", std::process::id()));
-        talk.say(Job { text: "hi".into(), system: String::new(), engine: Some(Engine::grok().program("/no/such/riveting-grok").sign_in_from(dir.join("person"))), mode: ReplyMode::Wait, home: dir.join("home"), dir: dir.clone(), tools: None, pictures: Vec::new() });
+        talk.say(Job { text: "hi".into(), system: String::new(), engine: Some(Engine::grok().program("/no/such/riveting-grok").sign_in_from(dir.join("person"))), mode: ReplyMode::Wait, home: dir.join("home"), dir: dir.clone(), tools: Vec::new(), pictures: Vec::new() });
         assert_eq!(until_done(&rx), [Update::Missing(Some(Protocol::Grok))]);
         assert!(install_sentence(Some(Protocol::Grok)).contains("grok command"));
         let _ = std::fs::remove_dir_all(&dir);

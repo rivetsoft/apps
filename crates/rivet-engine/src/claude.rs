@@ -3,8 +3,8 @@
 //! Print mode, stream-json in and out, so one process can take more than one message.
 //! Permission mode stays `default`. This crate never passes a flag that accepts edits or
 //! skips the ask. The session is also kept apart from the person's own Claude Code setup: no
-//! settings files (so none of their allow rules or hooks), no MCP servers or connectors, and no
-//! tools, since a Rivet has no computer to use them on yet. A token, when the caller supplied one, goes in the child environment as
+//! settings files (so none of their allow rules or hooks), no MCP servers or connectors but the
+//! Rivet's own, and none of claude's built-in tools. A token, when the caller supplied one, goes in the child environment as
 //! `ANTHROPIC_API_KEY` and is not put on the command line.
 
 use serde_json::{Value, json};
@@ -23,12 +23,10 @@ impl Claude {
         Self { pending: None, streamed: false }
     }
 
-    pub(crate) fn args(model: Option<&str>, effort: Option<&str>, system: Option<&str>, tools: Option<&crate::Tools>) -> Vec<String> {
-        // Only the Rivet's own tool server, and none of the person's.
-        let servers = match tools {
-            Some(t) => serde_json::json!({"mcpServers": {&t.name: {"type": "stdio", "command": t.program, "args": t.args}}}).to_string(),
-            None => r#"{"mcpServers":{}}"#.to_string(),
-        };
+    pub(crate) fn args(model: Option<&str>, effort: Option<&str>, system: Option<&str>, tools: &[crate::Tools]) -> Vec<String> {
+        // Only the Rivet's own tool servers, and none of the person's.
+        let servers: serde_json::Map<String, Value> = tools.iter().map(|t| (t.name.clone(), json!({"type": "stdio", "command": t.program, "args": t.args}))).collect();
+        let servers = json!({"mcpServers": servers}).to_string();
         let mut args = vec![
             "--print".into(),
             "--input-format".into(),
@@ -55,7 +53,9 @@ impl Claude {
                 None => r#"{"autoMemoryEnabled":false}"#.into(),
             },
         ];
-        if let Some(t) = tools {
+        // One flag for each rule: the flag takes several values, so a lone flag with a list could
+        // swallow whatever follows it.
+        for t in tools {
             args.push("--allowedTools".into());
             args.push(t.rule());
         }
