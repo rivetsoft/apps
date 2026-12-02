@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Paste a picture.** Ctrl+V in the message field attaches a picture you copied, such as a screenshot, as Pasted picture.png.
+- **Requests on a Rivet Cloud server reach you late too.** A Rivet that asked for a key while the window was closed asks again when it connects, and the form closes when the request is answered on another device.
 - **Rivets see pictures.** A picture you attach goes to a Rivet that answers with Claude or Grok, so it can say what's in it. Codex can't see pictures yet: its Rivets are told only the file names, and the message field says so when a picture is waiting.
 - **Copy, paste and links work.** Paste into any field, including the pairing code and a sign-in code, copy a message, and open a link in your browser. The Rivet Cloud sign-in has a Copy Link button.
 - **Run your Rivets on your Rivet Cloud server.** Preferences has a Rivet Cloud page: pair this computer with a code from the server's page, then Move My Rivets sends every Rivet, chat, room, task and memory there and this computer keeps its copy aside. The window shows the server's Rivets as they answer, and what you change about them, their rooms, their memories and your reactions is saved there. While the server can't be reached it shows them as you last saw them, read only. Bring Them Back returns them. The same page installs Claude, Codex and Grok on the server and signs you in to them.
