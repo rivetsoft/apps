@@ -806,6 +806,8 @@ impl EditApp {
         let ws_icon = self.icon(&ctx, &["folder-symbolic"], 14.0);
         let bar = ui.max_rect();
         let cmdline_open = self.vim_center_busy();
+        let cloud = self.sync_sample.clone().or_else(|| self.sync.as_ref().and_then(|s| s.status()));
+        let mut cloud_pressed = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             if let Some(w) = self.workspace_name() {
@@ -846,6 +848,10 @@ impl EditApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
+                // Settings sync with Rivet Cloud, while it's on.
+                if let Some(s) = &cloud {
+                    cloud_pressed = rivet_cloud_client::ui::sync_status::show(ui, s);
+                }
                 let diags = self.diag_ranges();
                 // Vim: the mode, and keys typed so far.
                 self.vim_mode_tag(ui);
@@ -882,6 +888,18 @@ impl EditApp {
         }
         if open_branches {
             self.open_branches();
+        }
+        match cloud_pressed {
+            Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => {
+                if let Some(s) = &self.sync {
+                    s.kick();
+                }
+            }
+            Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => {
+                self.prefs_open = true;
+                self.prefs_page = super::prefs::Page::Window;
+            }
+            _ => {}
         }
     }
 

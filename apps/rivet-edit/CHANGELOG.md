@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **See how settings sync is going.** While Sync settings with Rivet Cloud is on, a cloud icon at the
+  right of the status bar shows whether your settings are synced, waiting to be sent, can't reach the
+  server or have a problem. Click it for when they last synced, Sync Now and Rivet Cloud Preferences.
 - **Sync settings with Rivet Cloud**: on Preferences → Window, pair this computer with your own Rivet
   Cloud server and turn on Sync settings with Rivet Cloud, and the look, code font, color scheme, indenting, Vim keys and the rest follow you to every paired
   computer. Recent folders and files stay on each computer. Turning it on takes the settings already on the server.
