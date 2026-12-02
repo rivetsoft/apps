@@ -109,6 +109,10 @@ pub fn lookup(name: &str) -> Option<(&'static str, bool)> {
             "user-trash" => "s:trash",
             "document-properties" | "dialog-information" | "help-about" => "s:info",
             "bookmark-new" | "starred" | "user-bookmarks" => "s:star",
+            "rivet-provider-claude" => "s:provider-claude",
+            "rivet-provider-codex" => "s:provider-codex",
+            "rivet-provider-grok" => "s:provider-grok",
+            "object-select" | "rivet-check" => "s:check",
             "sidebar-show" | "view-sidebar" | "view-dual" | "view-left-pane" => "s:sidebar",
             "view-list-tree" => "s:tree",
             "media-eject" => "s:eject",
@@ -356,6 +360,12 @@ fn symbolic(key: &str) -> String {
         "s:trash" => r##"<path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 13h10l1-13M10 11v5M14 11v5"/>"##,
         "s:info" => r##"<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.2"/>"##,
         "s:star" => r##"<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>"##,
+        // Rivet's own marks for the AI providers, drawn here rather than taken from their logos:
+        // a spark for Claude, a prompt in a window for Codex, a broken ring for Grok.
+        "s:provider-claude" => r##"<path d="M12 3.5v5.5M12 15v5.5M3.5 12H9M15 12h5.5M6 6l3.9 3.9M14.1 14.1L18 18M18 6l-3.9 3.9M9.9 14.1L6 18"/>"##,
+        "s:provider-codex" => r##"<rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><path d="M8 9.5l3 2.5-3 2.5M13.5 15h3"/>"##,
+        "s:provider-grok" => r##"<path d="M17.8 7.2A7.5 7.5 0 1 0 19.4 13"/><path d="M5.5 18.5l13-13"/>"##,
+        "s:check" => r##"<path d="M5 12.5l4.5 4.5L19 7.5"/>"##,
         "s:mail" => r##"<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/>"##,
         "s:inbox" => r##"<path d="M3 13l2.5-8h13L21 13v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>"##,
         "s:send" => r##"<path d="M21 3L10 14M21 3l-6.5 18-4.5-7-7-4.5z"/>"##,

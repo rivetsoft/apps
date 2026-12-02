@@ -263,6 +263,8 @@ pub struct EditApp {
     /// The Rivet Cloud card in Preferences, and settings sync (not in checks).
     pub(crate) cloud: rivet_cloud_client::ui::Card,
     pub(crate) sync: Option<rivet_cloud_client::settings::Syncer>,
+    /// Checks: the sync status RIVET_CLOUD_STATUS names, for the status bar's cloud icon.
+    pub(crate) sync_sample: Option<rivet_cloud_client::status::Status>,
 }
 
 /// Start the window on these: folders (the first is the workspace) and files.
@@ -377,6 +379,7 @@ impl EditApp {
                 let ctx = _cc.egui_ctx.clone();
                 rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), move || ctx.request_repaint())
             }),
+            sync_sample: screenshot.is_some().then(|| rivet_cloud_client::status::Status::sample("This app's settings")).flatten(),
         };
         // Checks run git on the window's thread, so the picture has its answers.
         app.git.sync = app.shot.is_some();

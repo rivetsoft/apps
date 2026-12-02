@@ -3820,6 +3820,7 @@ dependencies = [
  "chrono",
  "eframe",
  "rivet-cal",
+ "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
  "rivet-xdg",
@@ -3861,6 +3862,7 @@ name = "rivet-cloud-client"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "rivet-look",
  "rivet-marks",
  "rivet-xdg",
  "serde_json",

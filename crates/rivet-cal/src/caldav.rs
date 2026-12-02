@@ -657,6 +657,23 @@ pub fn remove_account(root: &Path, id: &str) -> Result<(), String> {
     save_accounts(&list).map_err(|e| e.to_string())
 }
 
+/// How many changes made here in a calendar folder the next sync sends: events added, changed
+/// or deleted since the last one.
+pub fn unsent(dir: &Path) -> usize {
+    let Some(l) = link(dir) else { return 0 };
+    let mut here = std::collections::HashSet::new();
+    let mut n = 0;
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "ics")) {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Ok(text) = std::fs::read_to_string(e.path()) else { continue };
+        if l.items.get(&name).is_none_or(|(_, _, h)| *h != hash(&text)) {
+            n += 1;
+        }
+        here.insert(name);
+    }
+    n + l.items.keys().filter(|f| !here.contains(*f)).count()
+}
+
 /// One calendar that couldn't be synced, with the account it belongs to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SyncFailure {
