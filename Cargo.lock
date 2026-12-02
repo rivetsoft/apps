@@ -3564,6 +3564,7 @@ dependencies = [
  "accesskit",
  "accesskit_unix",
  "eframe",
+ "egui",
  "image",
  "raw-window-handle",
  "resvg",

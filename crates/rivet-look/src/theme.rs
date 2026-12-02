@@ -113,6 +113,7 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
     let retro = look.style == crate::style::Style::Retro && !look.terminal;
     RETRO.store(retro, Ordering::Relaxed);
     crate::style::set_drawn(ctx, crate::style::Drawn::new(if retro { crate::style::Style::Retro } else { crate::style::Style::Modern }, accent, pal.and_then(|p| p.secondary), pal.and_then(|p| p.tertiary)));
+    ctx.add_widget_theme::<egui::widget_style::TextEditStyle>(Fields);
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let dark = theme == egui::Theme::Dark;
         // Start from a clean style each time so colours from an old palette never linger.
@@ -141,8 +142,6 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                 v.faint_bg_color = Color32::from_rgb(0xf3, 0xf3, 0xf5);
                 v.weak_text_color = Some(Color32::from_gray(104));
                 v.widgets.inactive.weak_bg_fill = Color32::from_rgb(0xe2, 0xe2, 0xe5);
-                // Checkboxes, slider rails and other controls need a visible well on white.
-                v.widgets.inactive.bg_fill = Color32::from_rgb(0xd3, 0xd3, 0xd8);
                 v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0xdc, 0xdc, 0xe0);
             }
             for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
@@ -184,6 +183,11 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                     v.error_fg_color = d;
                 }
             }
+            // Checkbox and radio wells and slider rails are drawn in bg_fill. Keep them a clear
+            // step from the pop-up surface they mostly sit on, or an unticked box disappears.
+            let fg = v.text_color();
+            v.widgets.inactive.bg_fill = mix(v.window_fill, fg, 0.16);
+            v.widgets.hovered.bg_fill = mix(v.window_fill, fg, 0.24);
             if look.terminal {
                 // Terminal mode: one flat background, thin box lines, nothing floating.
                 let fg = v.text_color();
@@ -333,4 +337,25 @@ static RETRO: AtomicBool = AtomicBool::new(false);
 /// Whether the window is drawn Retro. Set by `apply`, so drawing code with no context can ask.
 pub fn retro() -> bool {
     RETRO.load(Ordering::Relaxed)
+}
+
+/// Text fields as egui draws them, plus an outline when the look gives them none (Modern).
+/// Without it a field is a fill a few shades off the surface under it, which disappears on
+/// white pop-ups in light schemes and on the content surface in dark ones.
+struct Fields;
+
+impl egui::theme::StyleProvider<egui::widget_style::TextEditStyle> for Fields {
+    fn style(&mut self, args: &egui::widget_style::StyleArgs<'_>) -> egui::widget_style::TextEditStyle {
+        let mut s = egui::theme::StyleProvider::<egui::widget_style::TextEditStyle>::style(&mut egui::theme::DefaultStyle, args);
+        let frame = &mut s.atom_layout.frame;
+        if frame.stroke.width > 0.0 || frame.fill == Color32::TRANSPARENT {
+            return s;
+        }
+        let v = &args.style.visuals;
+        let t = if args.state == egui::widget_style::WidgetState::Hovered { 0.32 } else { 0.2 };
+        frame.stroke = Stroke::new(1.0, mix(v.window_fill, v.text_color(), t));
+        // The focus outline is drawn inside the margin, so this one is too: no shift on focus.
+        frame.inner_margin = frame.inner_margin - egui::Margin::same(1);
+        s
+    }
 }

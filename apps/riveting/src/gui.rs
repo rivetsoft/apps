@@ -311,6 +311,10 @@ impl App {
         if scene == "add" {
             app.add = Some(Draft::new(&app.settings.desk));
         }
+        // Test hook: RIVET_RIVETING_NOTE=TEXT shows TEXT as a problem in the status bar.
+        if let Some(n) = hook("RIVET_RIVETING_NOTE") {
+            app.note = Some(n);
+        }
         if checking {
             // Sample providers: Claude signed in, Codex not installed, Grok with a saved key and
             // turned off.
@@ -985,10 +989,13 @@ impl App {
                 }
                 ui.add_space(toolbar::GROUP_GAP);
                 let desk = &self.settings.desk;
+                let mut faces: Vec<[u8; 3]> = Vec::new();
                 let (title, sub) = match &open {
                     Some(Conv::Chat(id)) => (desk.title(&Conv::Chat(id.clone())), desk.rivet(id).map(|r| r.title.clone()).unwrap_or_default()),
                     Some(Conv::Room(id)) => {
-                        let names: Vec<String> = desk.members(id).iter().map(|r| r.name.clone()).collect();
+                        let members = desk.members(id);
+                        faces = members.iter().take(4).map(|r| r.face.color).collect();
+                        let names: Vec<String> = members.iter().map(|r| r.name.clone()).collect();
                         let sub = if names.len() <= 3 { and_list(&names) } else { format!("{} Rivets", names.len()) };
                         (desk.title(&Conv::Room(id.clone())), sub)
                     }
@@ -1007,6 +1014,16 @@ impl App {
                         let (dot, resp) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
                         ui.painter().circle_filled(dot.center(), 4.0, color);
                         resp.on_hover_text(tip);
+                    }
+                    if !faces.is_empty() {
+                        // The room's members as a row of small overlapping faces, as in the sidebar.
+                        ui.add_space(10.0);
+                        let size = 20.0;
+                        let step = 14.0;
+                        let (row, _) = ui.allocate_exact_size(Vec2::new(size + step * (faces.len() - 1) as f32, size), Sense::hover());
+                        for (k, c) in faces.iter().enumerate() {
+                            self.faces.small(ui, Rect::from_min_size(Pos2::new(row.left() + step * k as f32, row.top()), Vec2::splat(size)), *c);
+                        }
                     }
                     if !sub.is_empty() {
                         ui.add_space(6.0);
@@ -1118,7 +1135,16 @@ impl App {
             ui.label(RichText::new(text).size(12.0).color(v.weak_text_color()));
             if let Some(note) = self.note.clone() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Label::new(RichText::new(&note).size(12.0).color(theme::status(ui.ctx()).danger)).truncate().sense(Sense::click())).on_hover_text(format!("{note} Click to dismiss.")).role(Role::Button, format!("{note}. Dismiss")).clicked() {
+                    // A problem shows as a tinted chip with a close mark, so it reads as a message
+                    // to dismiss rather than as stray red text.
+                    let danger = theme::status(ui.ctx()).danger;
+                    let chip = egui::Frame::NONE.fill(mix(ui.visuals().panel_fill, danger, 0.14)).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 1)).show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let x = ui.add(egui::Label::new(RichText::new("×").size(14.0).color(danger)).sense(Sense::click()));
+                        let text = ui.add(egui::Label::new(RichText::new(&note).size(12.0).color(danger)).truncate().sense(Sense::click()));
+                        x.clicked() || text.clicked()
+                    });
+                    if chip.inner || chip.response.on_hover_text(format!("{note} Click to dismiss.")).role(Role::Button, format!("{note}. Dismiss")).clicked() {
                         self.note = None;
                     }
                 });
@@ -1195,9 +1221,8 @@ impl App {
                 return;
             }
             ui.add_space(14.0);
-            let label = format!("{} Archived ({})", if self.show_archived { "▾" } else { "▸" }, archived.len());
-            let resp = ui.add(egui::Label::new(RichText::new(label).size(12.0).strong().color(v.weak_text_color())).sense(Sense::click()));
-            let resp = resp.role(Role::Button, "Archived Rivets").selected(self.show_archived).on_hover_text(if self.show_archived { "Hide archived Rivets" } else { "Show archived Rivets" });
+            let resp = disclosure(ui, self.show_archived, RichText::new(format!("Archived ({})", archived.len())).size(12.0).strong(), v.weak_text_color());
+            let resp = resp.role(Role::Button, "Archived Rivets").expanded(self.show_archived).on_hover_text(if self.show_archived { "Hide archived Rivets" } else { "Show archived Rivets" });
             if resp.clicked() {
                 self.show_archived = !self.show_archived;
             }
@@ -1342,7 +1367,7 @@ impl App {
             ui.label(RichText::new("What should your Rivets call you?").strong());
             ui.add_space(4.0);
             let hint = self.settings.profile.address();
-            ui.add(egui::TextEdit::singleline(&mut self.settings.profile.call_me).hint_text(hint).desired_width(260.0)).accessible_name("What Rivets call you");
+            ui.add(egui::TextEdit::singleline(&mut self.settings.profile.call_me).hint_text(hint).desired_width(260.0).background_color(v.widgets.inactive.weak_bg_fill)).accessible_name("What Rivets call you");
             if self.settings.profile.name.trim().is_empty() && !fallback.is_empty() {
                 ui.label(RichText::new(format!("Your lines show as {fallback}. Change it in Preferences, Profile.")).small().color(v.weak_text_color()));
             }
@@ -1783,7 +1808,7 @@ impl App {
         let open = self.open_asides.contains(&key);
         let answering = side.lines[aside.from.min(side.lines.len())..end.min(side.lines.len())].iter().any(|l| l.state == LineState::Working);
         let weak = ui.visuals().weak_text_color();
-        let mut label = format!("{} {} messaged {}", if open { "▾" } else { "▸" }, names.0, names.1);
+        let mut label = format!("{} messaged {}", names.0, names.1);
         if answering {
             label.push_str(&format!(". {} is answering", names.1));
         } else if line.at > 0 {
@@ -1791,10 +1816,10 @@ impl App {
         }
         let resp = ui.horizontal(|ui| {
             ui.add_space(48.0);
-            ui.add(egui::Label::new(RichText::new(label).size(13.0).color(weak)).sense(Sense::click()))
+            disclosure(ui, open, RichText::new(label).size(13.0), weak)
         });
         let tip = if open { format!("Hide what {} and {} said", names.0, names.1) } else { format!("Show what {} and {} said", names.0, names.1) };
-        let resp = resp.inner.on_hover_text(tip).role(Role::Button, format!("{} messaged {}", names.0, names.1)).selected(open);
+        let resp = resp.inner.on_hover_text(tip).role(Role::Button, format!("{} messaged {}", names.0, names.1)).expanded(open);
         if resp.clicked() {
             if open {
                 self.open_asides.remove(&key);
@@ -1836,16 +1861,9 @@ impl App {
             None => return,
         };
         let weak = ui.visuals().weak_text_color();
-        let arrow = if !has {
-            ""
-        } else if open {
-            "▾ "
-        } else {
-            "▸ "
-        };
         let resp = ui
             .horizontal(|ui| {
-                let resp = ui.add(egui::Label::new(RichText::new(format!("{arrow}{label}")).size(12.5).color(weak)).sense(if has { Sense::click() } else { Sense::hover() }));
+                let resp = if has { disclosure(ui, open, RichText::new(&label).size(12.5), weak) } else { ui.label(RichText::new(&label).size(12.5).color(weak)) };
                 if working.is_some() && line.text.is_empty() {
                     typing(ui, weak);
                 }
@@ -1853,7 +1871,7 @@ impl App {
             })
             .inner;
         if has {
-            let resp = resp.on_hover_text(if open { "Hide the reasoning" } else { "Show the reasoning" }).role(Role::Button, label.clone()).selected(open);
+            let resp = resp.on_hover_text(if open { "Hide the reasoning" } else { "Show the reasoning" }).role(Role::Button, label.clone()).expanded(open);
             if resp.clicked() {
                 if open {
                     self.open_reasoning.remove(&key);
@@ -2159,7 +2177,13 @@ impl App {
                             ui.label(RichText::new(here.len().to_string()).size(12.0).color(ui.visuals().weak_text_color()));
                         });
                         if here.is_empty() {
-                            ui.label(RichText::new("No tasks here.").size(12.5).color(ui.visuals().weak_text_color()));
+                            // An empty column keeps a card's place, so the columns line up.
+                            let (r, _) = ui.allocate_exact_size(Vec2::new(w, 56.0), Sense::hover());
+                            let weak = ui.visuals().weak_text_color();
+                            let edge = mix(ui.visuals().extreme_bg_color, weak, 0.35);
+                            let rad = if retro { r_button() } else { r_md() };
+                            ui.painter().rect_stroke(r.shrink(0.5), rad, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+                            ui.painter().text(r.center(), Align2::CENTER_CENTER, "No tasks here", ui_font(12.5), weak);
                         }
                         for t in here {
                             self.card(ui, t, w);
@@ -2406,6 +2430,19 @@ impl App {
             self.delete_room = Some((id, win));
         }
     }
+}
+
+/// A label behind a drawn triangle that folds something open or shut, as in Notes and Files.
+/// Drawn rather than typed, because the font's arrow glyphs vary and some fonts lack them.
+fn disclosure(ui: &mut egui::Ui, open: bool, text: RichText, color: Color32) -> egui::Response {
+    let galley = egui::WidgetText::from(text).into_galley(ui, Some(egui::TextWrapMode::Truncate), (ui.available_width() - 14.0).max(20.0), egui::TextStyle::Body);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(14.0 + galley.size().x, galley.size().y.max(16.0)), Sense::click());
+    let col = if resp.hovered() { ui.visuals().strong_text_color() } else { color };
+    let c = Pos2::new(rect.left() + 5.0, rect.center().y);
+    let pts = if open { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
+    ui.painter().add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
+    ui.painter().galley_with_override_text_color(Pos2::new(rect.left() + 14.0, rect.center().y - galley.size().y / 2.0), galley, col);
+    resp
 }
 
 /// "Nova", "Nova and Ada", "Nova, Ada and Milo".
