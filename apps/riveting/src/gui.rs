@@ -461,7 +461,7 @@ impl App {
             }
             // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|integrations|about
             // opens that page. The integration scenes open Preferences at Integrations.
-            "integrations" | "integration-key" | "integration-added" | "integration-signin" | "integration-signed-in" => app.open_prefs(Page::Integrations),
+            "integrations" | "integration-key" | "integration-added" | "integration-signin" | "integration-signed-in" | "integration-1password" | "integration-1password-cli" | "integration-1password-added" | "integration-from-1password" => app.open_prefs(Page::Integrations),
             "prefs" => app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default())),
             _ => {}
         }
@@ -685,7 +685,7 @@ impl App {
         let (integrations, socket) = (self.integrations.list.clone(), self.integrations.socket.clone());
         move |r: &Rivet| {
             let mut job = team::job_for(r, &providers, stream, None, &settings::data_dir())?;
-            if let Some(tools) = crate::integrations_view::tools_for(&integrations, &r.id, socket.as_deref()) {
+            if let Some(tools) = crate::integrations_view::tools_for(&integrations, &r.id, socket.as_deref(), r.computer.on.then(|| r.computer.record())) {
                 job.tools.push(tools);
             }
             job.system = crate::integrations_view::system_line(&integrations, &r.id);

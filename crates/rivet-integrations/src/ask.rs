@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 pub const WAIT: Duration = Duration::from_secs(10 * 60);
 
 /// A change a Rivet wants to make through an integration.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ask {
     /// The Rivet, by id.
     pub rivet: String,
@@ -25,6 +25,8 @@ pub struct Ask {
     pub tool: String,
     /// What it was given, shortened.
     pub detail: String,
+    /// Asked every time: the window offers no Allow for This Chat.
+    pub once: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,7 +58,7 @@ pub fn socket_path() -> PathBuf {
 pub fn ask(socket: &Path, ask: &Ask) -> Result<Answer, String> {
     let mut stream = UnixStream::connect(socket).map_err(|_| "Riveting's window isn't open".to_string())?;
     stream.set_read_timeout(Some(WAIT + Duration::from_secs(5))).map_err(|e| e.to_string())?;
-    let line = json!({"rivet": ask.rivet, "integration": ask.integration, "tool": ask.tool, "detail": ask.detail});
+    let line = json!({"rivet": ask.rivet, "integration": ask.integration, "tool": ask.tool, "detail": ask.detail, "once": ask.once});
     writeln!(stream, "{line}").map_err(|e| e.to_string())?;
     let mut answer = String::new();
     BufReader::new(stream).read_line(&mut answer).map_err(|_| "no one answered".to_string())?;
@@ -124,7 +126,7 @@ fn serve_one(stream: UnixStream, tx: &Sender<Pending>, wake: &dyn Fn()) {
     }
     let Ok(v) = serde_json::from_str::<Value>(&line) else { return };
     let field = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").chars().take(400).collect::<String>();
-    let (pending, rx) = Pending::new(Ask { rivet: field("rivet"), integration: field("integration"), tool: field("tool"), detail: field("detail") });
+    let (pending, rx) = Pending::new(Ask { rivet: field("rivet"), integration: field("integration"), tool: field("tool"), detail: field("detail"), once: v.get("once").and_then(Value::as_bool).unwrap_or(false) });
     if tx.send(pending).is_err() {
         return;
     }
@@ -142,7 +144,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("riveting-asks-test-{}.sock", std::process::id()));
         let listener = Listener::bind(&path, || {}).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
-        let asked = Ask { rivet: "nova".into(), integration: "GitHub".into(), tool: "create_issue".into(), detail: "{\"title\":\"Bug\"}".into() };
+        let asked = Ask { rivet: "nova".into(), integration: "GitHub".into(), tool: "create_issue".into(), detail: "{\"title\":\"Bug\"}".into(), once: true };
         let window = std::thread::spawn(move || {
             let p = listener.asks.recv_timeout(Duration::from_secs(5)).unwrap();
             let got = p.ask.clone();
