@@ -444,7 +444,7 @@ impl App {
             }
             // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|integrations|about
             // opens that page. The integration scenes open Preferences at Integrations.
-            "integrations" | "integration-key" | "integration-added" => app.open_prefs(Page::Integrations),
+            "integrations" | "integration-key" | "integration-added" | "integration-signin" | "integration-signed-in" => app.open_prefs(Page::Integrations),
             "prefs" => app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default())),
             _ => {}
         }
