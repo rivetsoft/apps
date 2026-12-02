@@ -748,7 +748,7 @@ impl Desk {
     pub fn prompt_with(&self, id: &str, conv: &Conv, mut pictures: Option<&mut Vec<rivet_engine::Picture>>) -> String {
         let you = self.you();
         let name = self.rivet(id).map(|r| r.name.as_str()).unwrap_or_default();
-        let said: Vec<&Line> = self.lines(conv).iter().filter(|l| l.state == LineState::Said && !l.text.is_empty()).collect();
+        let said: Vec<&Line> = self.lines(conv).iter().filter(|l| l.state == LineState::Said && (!l.text.is_empty() || !l.files.is_empty())).collect();
         let from = said.iter().rposition(|l| l.speaker == name).map_or(0, |i| i + 1);
         let new = &said[from..];
         let mut out = match conv {
