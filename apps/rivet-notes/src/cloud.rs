@@ -437,10 +437,33 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
 /// What each vault's last pass said, and when.
 pub type Last = Arc<Mutex<HashMap<PathBuf, (SystemTime, Result<String, String>)>>>;
 
+/// How many files changed here since the last pass, to be sent on the next. A vault shared to
+/// read sends nothing, so nothing waits.
+pub fn waiting(root: &Path) -> usize {
+    let Some(j) = journal(root).filter(|j| j.on && !j.read_only && !j.ended) else { return 0 };
+    let here = files(root);
+    let changed = here.iter().filter(|(rel, p)| match j.files.get(*rel) {
+        None => true,
+        Some(e) if (e.mtime, e.size) == stamp(p) => false,
+        Some(e) => std::fs::read(p).map_or(true, |b| fingerprint(&b) != e.fp),
+    });
+    changed.count() + j.files.keys().filter(|k| !here.contains_key(*k)).count()
+}
+
+/// For the status icon, per vault: when the pass under way started, when one last worked,
+/// and how many changes wait.
+#[derive(Clone, Default)]
+pub struct Progress {
+    pub since: Option<SystemTime>,
+    pub synced: Option<SystemTime>,
+    pub waiting: usize,
+}
+
 /// Syncs every vault whose switch is on, every few seconds and soon after `kick`, while the
 /// window is open.
 pub struct Syncer {
     pub last: Last,
+    pub progress: Arc<Mutex<HashMap<PathBuf, Progress>>>,
     kick: Sender<()>,
 }
 
@@ -449,6 +472,8 @@ impl Syncer {
         let (kick, rx): (Sender<()>, Receiver<()>) = channel();
         let last: Last = Arc::default();
         let shared = last.clone();
+        let progress: Arc<Mutex<HashMap<PathBuf, Progress>>> = Arc::default();
+        let pr = progress.clone();
         std::thread::Builder::new()
             .name("notes-sync".into())
             .spawn(move || {
@@ -458,11 +483,22 @@ impl Syncer {
                         let server = Server::saved();
                         let device = server.as_ref().map(|s| s.device_name.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| "this computer".into());
                         for v in vaults {
+                            pr.lock().unwrap_or_else(|e| e.into_inner()).entry(v.clone()).or_default().since = Some(SystemTime::now());
                             let r = match &server {
                                 Some(s) => sync_vault(&v, s, &device).map(|p| p.sentence()),
                                 None => Err("This computer isn't paired with a Rivet Cloud server any more. Pair it in Preferences.".into()),
                             };
                             let changed = r.as_ref().is_ok_and(|t| t != "Up to date.");
+                            let left = waiting(&v);
+                            {
+                                let mut g = pr.lock().unwrap_or_else(|e| e.into_inner());
+                                let p = g.entry(v.clone()).or_default();
+                                p.since = None;
+                                p.waiting = left;
+                                if r.is_ok() {
+                                    p.synced = Some(SystemTime::now());
+                                }
+                            }
                             shared.lock().unwrap_or_else(|e| e.into_inner()).insert(v, (SystemTime::now(), r));
                             if changed {
                                 on_change();
@@ -480,7 +516,7 @@ impl Syncer {
                 }
             })
             .ok();
-        Syncer { last, kick }
+        Syncer { last, progress, kick }
     }
 
     pub fn kick(&self) {
@@ -515,6 +551,12 @@ pub struct Ui {
     told: BTreeSet<(PathBuf, u128)>,
     /// For screenshots: vaults shown syncing, and what their last pass said.
     sample: Option<(bool, String)>,
+    /// For screenshots: the status bar's cloud icon as RIVET_CLOUD_STATUS names it.
+    status_sample: Option<rivet_cloud_client::status::Status>,
+    /// The pairing as the saved connection says, looked at with `on`.
+    paired: Option<(String, String)>,
+    /// When `on` and `paired` were last looked at for the status bar.
+    glanced: Option<std::time::Instant>,
 }
 
 impl Ui {
@@ -527,6 +569,7 @@ impl Ui {
         Ui {
             server: Some((mode != "none").then(|| "https://cloud.example.org".to_string())),
             pair_name: "Latitude".into(),
+            status_sample: rivet_cloud_client::status::Status::sample("This vault"),
             shared: Some(if mode == "shared" { vec![SharedVault { share: "1".into(), name: "Recipes".into(), by: "Sam".into(), read_only: true }, SharedVault { share: "2".into(), name: "Trip planning".into(), by: "Kim".into(), read_only: false }] } else { Vec::new() }),
             sample: match mode.as_str() {
                 "synced" | "shared" => Some((true, "Up to date.".into())),
@@ -686,16 +729,37 @@ impl Ui {
             s.kick();
         }
     }
+
+    /// How the open vault syncs, for the status bar's cloud icon. None, so nothing shows, while
+    /// this computer isn't paired or no vault syncs.
+    pub fn sync_status(&mut self, vault: &Path, vaults: &[PathBuf], conflicts: Vec<rivet_cloud_client::status::Conflict>) -> Option<rivet_cloud_client::status::Status> {
+        if self.sample.is_some() {
+            return self.status_sample.clone();
+        }
+        if self.glanced.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
+            self.glanced = Some(std::time::Instant::now());
+            self.on = vaults.iter().map(|v| (v.clone(), is_on(v))).collect();
+            self.paired = rivet_cloud_client::status::Status::paired();
+        }
+        if !self.on.values().any(|on| *on) {
+            return None;
+        }
+        let (server, device) = self.paired.clone()?;
+        let on = self.syncs(vault);
+        let s = rivet_cloud_client::status::Status { server, device, on, what: "This vault".into(), conflicts, ..Default::default() };
+        if !on {
+            return Some(s);
+        }
+        let syncer = self.syncer.as_ref()?;
+        let p = syncer.progress.lock().unwrap_or_else(|e| e.into_inner()).get(vault).cloned().unwrap_or_default();
+        let last = syncer.last.lock().unwrap_or_else(|e| e.into_inner()).get(vault).cloned();
+        Some(rivet_cloud_client::status::Status { syncing: p.since, waiting: p.waiting, ..s }.with_pass(last.as_ref(), p.synced))
+    }
 }
 
 /// When a pass was, in words.
 fn ago(at: SystemTime) -> String {
-    match at.elapsed().map_or(0, |d| d.as_secs()) {
-        0..60 => "Synced just now.".into(),
-        60..120 => "Synced a minute ago.".into(),
-        s if s < 3600 => format!("Synced {} minutes ago.", s / 60),
-        _ => "Synced over an hour ago.".into(),
-    }
+    format!("Synced {}.", rivet_cloud_client::status::ago(at, SystemTime::now()))
 }
 
 #[cfg(test)]

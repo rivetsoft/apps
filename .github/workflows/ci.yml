@@ -24,6 +24,10 @@ jobs:
       - name: Flatpak crate list matches Cargo.lock
         run: python3 utilities/lib/flatpak-sources-sync.py --check
 
+      # Release notes are made from each app's changes/ fragments (utilities/lib/changes.sh).
+      - name: Changelog fragments
+        run: sh utilities/lib/changes-test.sh
+
       # The tests read the desktop's file-type database (shared-mime-info); Rivet Shell's keyboard
       # handling links libxkbcommon, and its lock screen links PAM.
       - name: Install file-type database, keyboard and password libraries

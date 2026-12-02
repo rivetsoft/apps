@@ -284,10 +284,8 @@ mod tests {
         for word in ["Behaviour", "organise", "Customise", "Maximise", "colour", "cancelled", "maximise"] {
             assert!(!readme.contains(word), "README contains {word}");
         }
-        for (label, text) in [
-            ("CHANGELOG", include_str!("../CHANGELOG.md")),
-            ("desktop entry", include_str!("../data/rivet-files.desktop")),
-        ] {
+        let changes = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/changes")).into_iter().flatten().flatten().map(|e| std::fs::read_to_string(e.path()).unwrap_or_default());
+        for (label, text) in [("CHANGELOG", include_str!("../CHANGELOG.md").to_string()), ("desktop entry", include_str!("../data/rivet-files.desktop").to_string())].into_iter().chain(changes.map(|t| ("changes/ fragment", t))) {
             for word in ["Behaviour", "organise", "Customise", "Maximise", "colour", "cancelled", "maximise", "recoloured", "Customisable"] {
                 assert!(!text.contains(word), "{label} contains {word}");
             }

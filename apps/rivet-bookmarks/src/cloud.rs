@@ -139,12 +139,31 @@ fn sync_with(server: &Server) -> Result<String, String> {
     })
 }
 
+/// How many changes made here the next sync sends.
+fn waiting(server: &Server) -> usize {
+    let st = load_state(server);
+    let mut book = Book::parse(&std::fs::read_to_string(store::book_path()).unwrap_or_default());
+    sync::ensure_ids(&mut book, random_id);
+    let mut clock = st.clock.clone();
+    sync::diff(&st.records, &book, &mut clock, now_ms()).len()
+}
+
+/// For the status icon: when the sync under way started, when one last worked, and how many
+/// changes wait.
+#[derive(Clone, Default)]
+pub struct Progress {
+    pub since: Option<SystemTime>,
+    pub synced: Option<SystemTime>,
+    pub waiting: usize,
+}
+
 /// What the last sync did, and when.
 pub type Last = Arc<Mutex<Option<(SystemTime, Result<String, String>)>>>;
 
 /// Syncs every minute, and soon after `kick`, while Preferences has sync on.
 pub struct Syncer {
     pub last: Last,
+    progress: Arc<Mutex<Progress>>,
     kick: Sender<()>,
 }
 
@@ -153,12 +172,24 @@ impl Syncer {
         let (kick, rx): (Sender<()>, Receiver<()>) = channel();
         let last: Last = Arc::default();
         let shared = last.clone();
+        let progress: Arc<Mutex<Progress>> = Arc::default();
+        let pr = progress.clone();
         std::thread::Builder::new()
             .name("bookmarks-sync".into())
             .spawn(move || {
                 loop {
                     if Settings::load().sync {
+                        pr.lock().unwrap_or_else(|e| e.into_inner()).since = Some(SystemTime::now());
                         let r = sync_once();
+                        let left = Server::saved().map_or(0, |s| waiting(&s));
+                        {
+                            let mut p = pr.lock().unwrap_or_else(|e| e.into_inner());
+                            p.since = None;
+                            p.waiting = left;
+                            if r.is_ok() {
+                                p.synced = Some(SystemTime::now());
+                            }
+                        }
                         *shared.lock().unwrap_or_else(|e| e.into_inner()) = Some((SystemTime::now(), r));
                         on_done();
                     }
@@ -173,7 +204,16 @@ impl Syncer {
                 }
             })
             .ok();
-        Syncer { last, kick }
+        Syncer { last, progress, kick }
+    }
+
+    /// How sync is going, for the status bar's cloud icon; None while it's off or this computer
+    /// isn't paired, so nothing shows.
+    pub fn status(&self, on: bool) -> Option<rivet_cloud_client::status::Status> {
+        let s = rivet_cloud_client::status::Status::for_pairing(true).filter(|_| on)?;
+        let p = self.progress.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let last = self.last.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        Some(rivet_cloud_client::status::Status { what: "Bookmarks".into(), syncing: p.since, waiting: p.waiting, ..s }.with_pass(last.as_ref(), p.synced))
     }
 
     pub fn kick(&self) {
