@@ -3997,6 +3997,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-integrations"
+version = "0.1.0"
+dependencies = [
+ "rivet-xdg",
+ "serde_json",
+]
+
+[[package]]
 name = "rivet-kit"
 version = "0.1.0"
 dependencies = [
@@ -4268,6 +4276,7 @@ dependencies = [
  "rivet-cloud-client",
  "rivet-computer",
  "rivet-engine",
+ "rivet-integrations",
  "rivet-kit",
  "rivet-look",
  "rivet-media",
