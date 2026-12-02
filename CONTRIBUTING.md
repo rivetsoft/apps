@@ -21,6 +21,10 @@ target/debug/rivet-notes --screenshot out.png            # see the change, with 
 
 CI builds, tests and lints the whole workspace with `--locked`, so commit `Cargo.lock` with any dependency change, and run `utilities/rivet-dev flatpak-sources` when it gains a crate.
 
+## Softcore
+
+Softcore, the compositor, is in `apps/softcore` and builds like the apps (`cargo build -p softcore`), with more system libraries and their headers: libseat, libinput, libudev, libgbm, libdrm, libxkbcommon, EGL, libwayland, PipeWire, libdisplay-info, and clang for the PipeWire bindings. It is a workspace member but not part of `--workspace` checks in CI: its own job builds, tests and lints it when it or a crate it uses changes. `target/debug/softcore` opens in a window from a desktop, and `--headless` runs a display in memory for checks and screenshots. [apps/softcore/docs/manual.md](apps/softcore/docs/manual.md) explains every setting. Softcore works the way niri does, and no niri code is in it.
+
 ## Changelog
 
 Add a bullet under `## Unreleased` in the app's `CHANGELOG.md` for anything a person would notice, written for that person. Never make a second Unreleased section, and don't bump versions or tag by hand. Use American spelling: color, behavior, canceled.
@@ -35,7 +39,7 @@ Rivet is original work. Don't paste code from other projects; read their docs an
 
 ## Bugs
 
-Open an issue in [rivetsoft/apps](https://github.com/rivetsoft/apps/issues) with the app, its version (`--version`), your distribution and your desktop or compositor, and the steps that make it happen. Say so if you run the Edge channel. After a crash, the app's Report on GitHub button fills in an issue for you to check and send.
+Open an issue in [rivetsoft/apps](https://github.com/rivetsoft/apps/issues) with the app, its version (`--version`), your distribution and your desktop or compositor, and the steps that make it happen. For Softcore, add your GPU and how you started it (TTY, login screen or a window). Say so if you run the Edge channel. After a crash, the app's Report on GitHub button fills in an issue for you to check and send.
 
 ## License
 

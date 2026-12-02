@@ -47,9 +47,8 @@ Options:
   --held     Include the apps held back from release
 
 Apps go in ~/.local/bin and your app launcher, for you alone, from
-https://github.com/rivetsoft/apps/releases. Softcore, the compositor, comes from
-https://github.com/rivetsoft/softcore/releases, and installing it also adds it to the login
-screen, which sudo asks your password for. Rivet Welcome sees everything rivetctl does.";
+https://github.com/rivetsoft/apps/releases. Installing Softcore, the compositor, also adds it
+to the login screen, which sudo asks your password for. Rivet Welcome sees everything rivetctl does.";
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("rivetctl: {msg}");

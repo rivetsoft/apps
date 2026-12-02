@@ -17,12 +17,13 @@
 #   apps/rivetctl      rivetctl (installs, updates and builds the apps from the terminal; MCP)
 #   apps/riveting      Riveting (the window on your Rivets; held back)
 #   apps/rivet-cloud   Rivet Cloud (the server you host yourself; held back)
+#   apps/softcore      Softcore (the scrolling-tiling Wayland compositor; settings in its crates/)
 #   crates/*           pieces the apps share
 # Plain `cargo build` / `cargo run` builds Rivet Files; use `-p rivet-ftp` or
 # `-p rivet-notes` for the others, or `--workspace` for everything.
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*"]
+members = ["crates/*", "apps/*", "apps/softcore/crates/*"]
 default-members = ["apps/rivet-files"]
 
 # Debug builds run close to release speed and still rebuild as fast: our own crates at

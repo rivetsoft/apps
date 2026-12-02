@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use rivet_install::catalog::Entry;
+use rivet_install::catalog::{Entry, Kind};
 use rivet_install::{install, local, releases};
 
 /// Where the source is kept between builds.
@@ -136,12 +136,6 @@ pub fn build(
     reference: &str,
     log: Option<&mut dyn FnMut(&str)>,
 ) -> Result<(String, String), String> {
-    if let Some(repo) = e.repo {
-        return Err(format!(
-            "{} isn't built here: its source is in {repo}, which has its own build steps. rivetctl install {} installs its release",
-            e.title, e.id
-        ));
-    }
     for p in ["git", "cargo"] {
         if !have(p) {
             return Err(match p {
@@ -244,6 +238,18 @@ pub fn build(
             (Some(v), _) => Ok(v),
         }
     };
+    // A compositor puts its session's files under the home folder, as its release does, then
+    // the login screen lists it.
+    let checked = checked.and_then(|v| {
+        if e.kind != Kind::Compositor {
+            return Ok(v);
+        }
+        let done = Command::new(&bin).arg("install").stdin(Stdio::null()).status();
+        match done {
+            Ok(s) if s.success() => install::list_on_login(e, &|_| {}).map(|()| v),
+            _ => Err(format!("it built, but {} couldn't put the session's files in place", e.title)),
+        }
+    });
     let result = match checked {
         Ok(v) => Ok((v.to_string(), commit)),
         Err(err) => {

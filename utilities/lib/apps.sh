@@ -16,7 +16,7 @@
 # Welcome doesn't offer it, and `release` and `bump` refuse it even when it's named: releasing it
 # takes removing HOLD=1 from its line. A held app also gets no nightly edge build unless it has
 # EDGE_WHILE_HELD=1 too. See docs/releasing.md.
-ALL_APPS="files notes edit terminal ftp snip shell vice calendar color fetch longshot reader cinema greeter mail bookmarks rivetctl riveting cloud welcome"
+ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch longshot reader cinema greeter mail bookmarks rivetctl riveting cloud welcome"
 
 app_select() {
     # STABLE=1: published as a full release, not a pre-release (Rivet Welcome badges
@@ -28,6 +28,10 @@ app_select() {
     STABLE=
     HOLD=
     EDGE_WHILE_HELD=
+    # COMPOSITOR=1: Softcore. Its release is the archive alone, built on Ubuntu 24.04 by
+    # release-softcore.sh (no AppImage: the login screen starts it), with no edge build and no
+    # Arch package yet.
+    COMPOSITOR=
     # Libraries the release carries beside the program (pdfium: utilities/lib/pdfium.sh).
     BUNDLE=
     case "${1:-files}" in
@@ -47,6 +51,8 @@ app_select() {
             APP_ID=snip TITLE="Rivet Snip" ;;
         shell | rivet-shell)
             APP_ID=shell TITLE="Rivet Shell" ;;
+        softcore)
+            APP_ID=softcore TITLE=Softcore COMPOSITOR=1 ;;
         vice | rivet-vice)
             APP_ID=vice TITLE="Rivet Vice" ;;
         calendar | rivet-calendar)
@@ -85,6 +91,10 @@ app_select() {
     elif [ "$APP_ID" = riveting ]; then
         # Files owns `rivet`, so this program is `riveting`, not `rivet-riveting`.
         PKG=riveting BIN=riveting DIST_NAME=riveting TAG_PREFIX=riveting-v
+    elif [ "$APP_ID" = softcore ]; then
+        # Softcore keeps the names it had in its own repository: the program, the login screen's
+        # session and the softcore-vX.Y.Z tags installed systems and its 0.1.0 release use.
+        PKG=softcore BIN=softcore DIST_NAME=softcore TAG_PREFIX=softcore-v
     elif [ "$APP_ID" != files ]; then
         PKG=rivet-$APP_ID
         DIST_NAME=rivet-$APP_ID
@@ -94,13 +104,14 @@ app_select() {
     APP=apps/rivet-$APP_ID
     [ "$APP_ID" = rivetctl ] && APP=apps/rivetctl
     [ "$APP_ID" = riveting ] && APP=apps/riveting
+    [ "$APP_ID" = softcore ] && APP=apps/softcore
     # Rivet Shell is started by the compositor; what goes in the launcher is its Settings window.
     DESKTOP=$DIST_NAME.desktop
     [ "$APP_ID" = shell ] && DESKTOP=rivet-shell-settings.desktop
     # A program for the terminal (rivetfetch, rivetctl) gets no launcher entry when installed,
     # and neither does the login screen (greetd starts Rivet Greeter) or the server (Rivet Cloud).
     LAUNCHER=1
-    case "$APP_ID" in fetch | greeter | rivetctl | cloud) LAUNCHER= ;; esac
+    case "$APP_ID" in fetch | greeter | rivetctl | cloud | softcore) LAUNCHER= ;; esac
     # The glibc the release program is linked for. Rivet Shell and Rivet Greeter link
     # libxkbcommon themselves (their keyboard handling, rivet-lockscreen's for the greeter), and Ubuntu 22.04's libxkbcommon needs glibc 2.33; the others load it
     # at run time and keep 2.31 (ensure-zigbuild.sh). Both run on Ubuntu 22.04 and Debian 12.
@@ -151,7 +162,24 @@ refuse_held() {
 
 # Does the selected app get nightly edge builds? Not when it's held, unless EDGE_WHILE_HELD=1.
 edge_ok() {
-    [ -z "$HOLD" ] || [ -n "$EDGE_WHILE_HELD" ]
+    [ -z "$COMPOSITOR" ] && { [ -z "$HOLD" ] || [ -n "$EDGE_WHILE_HELD" ]; }
+}
+
+# The folders an app is built from: its own, every crate it uses all the way down, and the
+# workspace's Cargo.toml and Cargo.lock. Run from the repository root.
+app_paths() {
+    root=$(pwd -P) todo=$APP seen=
+    while [ -n "$todo" ]; do
+        d=${todo%% *}
+        if [ "$d" = "$todo" ]; then todo=; else todo=${todo#* }; fi
+        case " $seen " in *" $d "*) continue ;; esac
+        seen="$seen $d"
+        for c in $(sed -n 's/.*path *= *"\(\.\.\/[^"]*\)".*/\1/p' "$d/Cargo.toml"); do
+            todo="$todo $(cd "$d/$c" && pwd -P | sed "s|^$root/||")"
+        done
+        todo=${todo# }
+    done
+    echo $seen Cargo.toml Cargo.lock
 }
 
 # Is this word an app name? (For commands that take one first.)
