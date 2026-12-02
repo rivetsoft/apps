@@ -740,7 +740,16 @@ impl App {
                     self.team.give(&rivet, Token::new(key));
                 }
             }
+            // The server sends a waiting request again when the window reconnects: keep what's typed.
+            _ if self.form.as_ref().is_some_and(|f| f.rivet == rivet) => {}
             _ => self.form = Some(Form::new(rivet, FormKind::Token(ask))),
+        }
+    }
+
+    /// A Rivet's request was answered on another device: its form here closes.
+    pub(crate) fn answered(&mut self, rivet: &str) {
+        if self.form.as_ref().is_some_and(|f| f.rivet == rivet) {
+            self.form = None;
         }
     }
 
