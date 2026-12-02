@@ -8,7 +8,7 @@ use rivet_look::theme::r_md;
 
 use crate::glyph;
 use crate::notes::Note;
-use crate::ui::{Act, Kit, Model, OsdKind, ago, card, one_line, ui_font, wrapped};
+use crate::ui::{Act, Kit, Model, OsdKind, ago, one_line, ui_font, wrapped};
 
 /// The cards' surface width (with room around the cards for shadows), by the width setting.
 pub fn cards_width(s: &crate::config::Settings) -> f32 {
@@ -55,7 +55,7 @@ pub fn cards(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         let r = Rect::from_min_size(Pos2::new(full.left() + CARD_PAD, y), Vec2::new(full.width() - CARD_PAD * 2.0, card_height(n)));
         y = r.bottom() + CARD_GAP;
         let resp = ui.interact(r, egui::Id::unique(("card", n.id)), Sense::click()).role(Role::Button, format!("{}: {}", n.app, n.summary)).described(n.body.as_str());
-        crate::ui::surface(&p, r, &v, look.opacity, radius, look.border);
+        crate::ui::surface(&p, r, &v, look.opacity, radius, crate::ui::outline(ui.ctx(), m.s.border_popups, look.border));
         if n.urgency >= 2 {
             p.rect_filled(Rect::from_min_size(r.min + Vec2::new(0.0, 14.0), Vec2::new(3.0, r.height() - 28.0)), 2.0, danger);
         }
@@ -159,7 +159,7 @@ pub fn osd(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let font = |size: f32| ui_font(size * k);
     let r = ui.max_rect().shrink(8.0 * k);
     let p = ui.painter().clone();
-    card(&p, r, &v, 0.97, (r.height() / 2.0) as u8);
+    crate::ui::surface(&p, r, &v, 0.97, (r.height() / 2.0) as u8, m.s.border_popups);
     let fg = v.text_color();
     // The symbols are drawn at their usual size on a layer scaled by `k`, so they stay sharp.
     let glyphs = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("rivet-osd-glyphs"));
