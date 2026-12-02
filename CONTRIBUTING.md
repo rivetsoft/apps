@@ -27,7 +27,7 @@ Softcore, the compositor, is in `apps/softcore` and builds like the apps (`cargo
 
 ## Changelog
 
-Add a bullet under `## Unreleased` in the app's `CHANGELOG.md` for anything a person would notice, written for that person. Never make a second Unreleased section, and don't bump versions or tag by hand. Use American spelling: color, behavior, canceled.
+For anything a person would notice, add a bullet, written for that person, in a new file `apps/<app>/changes/<short-name>.md` rather than in `CHANGELOG.md`; `utilities/rivet-dev changes APP` shows what the next release will say. Don't bump versions or tag by hand. Use American spelling: color, behavior, canceled.
 
 ## Commits
 

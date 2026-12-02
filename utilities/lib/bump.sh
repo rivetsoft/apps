@@ -8,13 +8,15 @@
 #
 # APP is files (the default) or any app in ALL_APPS (utilities/lib/apps.sh); rivet-dev passes it as RIVET_APP.
 # Updates the app's Cargo.toml and Cargo.lock, adds the release to the app metadata (Rivet
-# Files), starts a CHANGELOG.md section from the commit messages since the app's last release
-# tag, and commits it all as "Release <App> X.Y.Z".
+# Files), makes the CHANGELOG.md section from "## Unreleased" and the app's changes/ fragments
+# (else from the commit messages since the app's last release tag), and commits it all as
+# "Release <App> X.Y.Z".
 # Edit the changelog afterwards if you like (then `git commit --amend -a --no-edit`),
 # and publish with utilities/rivet-dev release --publish
 set -e
 cd "$(dirname "$0")/../.."
 . ./utilities/lib/apps.sh
+. ./utilities/lib/changes.sh
 app_select "${RIVET_APP:-files}"
 refuse_held
 
@@ -45,10 +47,11 @@ sed -i "0,/^version = \"$OLD\"/s//version = \"$NEW\"/" "$APP/Cargo.toml"
 # Cargo.lock: record the new version without touching any dependency.
 cargo update --workspace --offline >/dev/null 2>&1 || cargo update --workspace >/dev/null
 
-# CHANGELOG: a hand-written "## Unreleased" section becomes this version's section;
-# without one, a new section is made from the commit subjects since the last tag.
-if grep -q '^## Unreleased' "$APP/CHANGELOG.md"; then
-    sed -i "0,/^## Unreleased.*/s//## $NEW/" "$APP/CHANGELOG.md"
+# CHANGELOG: "## Unreleased" and the fragments in $APP/changes/ become this version's section,
+# and the fragments are deleted (utilities/lib/changes.sh); without either, a new section is made
+# from the commit subjects since the last tag.
+if changes_any "$APP"; then
+    changes_apply "$APP" "$NEW"
 else
     # The app's own last release (other apps' tags don't count).
     LAST=$(git describe --tags --abbrev=0 --match "$TAG_PREFIX[0-9]*" 2>/dev/null || true)
