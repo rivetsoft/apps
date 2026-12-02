@@ -188,6 +188,8 @@ pub struct App {
     pub(crate) picked_tx: std::sync::mpsc::Sender<crate::files_view::Picked>,
     pub(crate) picked_rx: std::sync::mpsc::Receiver<crate::files_view::Picked>,
     pub(crate) files_by_rivet: bool,
+    /// Each Rivet's computer files for the Files view.
+    pub(crate) computer_files: crate::files_view::ComputerFiles,
     /// The line whose reaction picker is open, and what is typed in its search.
     react: Option<(String, usize)>,
     react_search: String,
@@ -279,7 +281,7 @@ impl App {
             // Test hook: RIVET_RIVETING_RUNTIME=missing draws the window with no Podman or Docker.
             computers: if checking {
                 let runtime = (hook("RIVET_RIVETING_RUNTIME").as_deref() != Some("missing")).then(|| rivet_computer::Runtime { kind: rivet_computer::Kind::Podman, program: "podman".into() });
-                rivet_computer::Watch::fixed(runtime, &[("nova", rivet_computer::State::Awake)])
+                rivet_computer::Watch::fixed(runtime, &[("nova", rivet_computer::State::Awake), ("ada", rivet_computer::State::Asleep)])
             } else {
                 let ctx = cc.egui_ctx.clone();
                 rivet_computer::Watch::start(move || ctx.request_repaint())
@@ -300,6 +302,7 @@ impl App {
             picked_tx: picked.0,
             picked_rx: picked.1,
             files_by_rivet: false,
+            computer_files: Default::default(),
             react: None,
             react_search: String::new(),
             bar: None,
@@ -395,6 +398,18 @@ impl App {
             "delete-room" => app.delete_room = room_id.map(|id| (id, windows::WinState::new(87, Vec2::new(400.0, 160.0)))),
             // Test hook: computer is the Rivet page with Nova's computer on and a folder shared,
             // scrolled to it.
+            // Test hook: the Files view shows Nova's computer awake, with a few files, and Ada's asleep.
+            "files" if checking => {
+                for r in app.settings.desk.rivets.iter_mut().filter(|r| r.id == "nova" || r.id == "ada") {
+                    r.computer.on = true;
+                }
+                let at = app.now();
+                let made = |path: &str, size: u64, ago: u64| rivet_computer::HomeFile { path: path.into(), size, at: at - ago };
+                let list = vec![made("site/index.html", 4_812, 600), made("site/rsvp.js", 1_930, 660), made("places.csv", 412, 5_400), made("notes/menu-ideas.md", 2_204, 90_000)];
+                if let Ok(mut all) = app.computer_files.lock() {
+                    all.insert("nova".into(), (std::time::Instant::now(), Some(Ok(list))));
+                }
+            }
             "computer" => {
                 if let Some(r) = app.settings.desk.rivets.iter_mut().find(|r| r.id == "nova") {
                     r.computer = rivet_computer::Settings { on: true, shared: Some(rivet_computer::Shared { path: "/home/you/Projects/trip".into(), writable: true }), ..Default::default() };

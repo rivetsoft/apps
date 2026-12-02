@@ -13,6 +13,13 @@ use rivet_team::files::{self, Kind, Shared};
 
 use crate::gui::App;
 
+/// A computer's files for the Files view: None until the first listing came back, then the
+/// files or why there are none.
+pub(crate) type Listing = Option<Result<Vec<rivet_computer::HomeFile>, String>>;
+
+/// Each Rivet's [Listing] by Rivet id, with when it was last asked for. Filled on a thread.
+pub(crate) type ComputerFiles = std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, Listing)>>>;
+
 /// What a file picker or a save reports back to the window.
 pub enum Picked {
     /// Files chosen to attach in the conversation with this key.
@@ -42,6 +49,16 @@ pub fn mime(name: &str) -> &'static str {
         "webp" => "image/webp",
         "bmp" => "image/bmp",
         _ => "application/octet-stream",
+    }
+}
+
+/// Asks where to save a copy of a file and copies it there. None, or what went wrong.
+fn save_copy(from: &Path) -> Option<String> {
+    let name = from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    match rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::save("Save a Copy", &name), "") {
+        Ok(to) if !to.is_empty() => std::fs::copy(from, &to[0]).err().map(|e| format!("{name} couldn't be saved: {e}.")),
+        Ok(_) => None,
+        Err(e) => Some(format!("{name} couldn't be saved: {e}.")),
     }
 }
 
@@ -111,17 +128,57 @@ impl App {
         }
         let tx = self.picked_tx.clone();
         let from = path.to_path_buf();
-        let name = from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
-            let result = match rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::save("Save a Copy", &name), "") {
-                Ok(to) if !to.is_empty() => std::fs::copy(&from, &to[0]).err().map(|e| format!("{name} couldn't be saved: {e}.")),
-                Ok(_) => None,
-                Err(e) => Some(format!("{name} couldn't be saved: {e}.")),
+            let _ = tx.send(Picked::Saved(save_copy(&from)));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Opens a file in a Rivet's computer, or asks where to save a copy of it: it's copied out
+    /// to a folder under the temporary folder first, on its own thread.
+    fn computer_file(&mut self, computer: rivet_computer::Computer, file: &str, save: bool) {
+        if self.checking {
+            return;
+        }
+        let tx = self.picked_tx.clone();
+        let ctx = self.ctx.clone();
+        let file = file.to_string();
+        let to = std::env::temp_dir().join(format!("riveting-computer-{}", std::process::id())).join(computer.name()).join(Path::new(&file).parent().unwrap_or(Path::new("")));
+        std::thread::spawn(move || {
+            let result = match computer.copy_out(&file, &to) {
+                Ok(copy) if save => save_copy(&copy),
+                Ok(copy) => open(&copy).err(),
+                Err(e) => Some(format!("{file} couldn't be copied out of the computer: {e}")),
             };
             let _ = tx.send(Picked::Saved(result));
             ctx.request_repaint();
         });
+    }
+
+    /// Lists each awake computer's files for the Files view, on a thread, at most every 10
+    /// seconds while the view is open.
+    fn ask_computer_files(&mut self) {
+        let Some(Some(runtime)) = self.computers.runtime() else { return };
+        for r in self.settings.desk.visible().filter(|r| r.computer.on) {
+            if self.checking || self.computers.state(&r.id) != Some(rivet_computer::State::Awake) {
+                continue;
+            }
+            let Ok(mut all) = self.computer_files.lock() else { return };
+            if all.get(&r.id).is_some_and(|(asked, _)| asked.elapsed() < std::time::Duration::from_secs(10)) {
+                continue;
+            }
+            let previous = all.get(&r.id).and_then(|(_, list)| list.clone());
+            all.insert(r.id.clone(), (std::time::Instant::now(), previous));
+            let (computer, store, ctx, id) = (rivet_computer::Computer::new(runtime.clone(), &r.id, r.computer.clone()), self.computer_files.clone(), self.ctx.clone(), r.id.clone());
+            std::thread::spawn(move || {
+                let listed = computer.files();
+                if let Ok(mut all) = store.lock() {
+                    all.insert(id, (std::time::Instant::now(), Some(listed)));
+                }
+                ctx.request_repaint();
+            });
+        }
     }
 
     /// Adds files to what the open conversation's composer will send.
@@ -155,9 +212,15 @@ impl App {
     /// A file as a chip: a thumbnail for a picture, else its kind's icon, the name and the size.
     /// Click opens it.
     pub(crate) fn file_chip(&mut self, ui: &mut egui::Ui, path: &Path, name: &str, salt: &str) -> egui::Response {
-        let v = ui.visuals().clone();
         let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        let picture = files::kind(name) == Kind::Picture;
+        self.sized_chip(ui, path, name, size, salt)
+    }
+
+    /// The same chip with its size given, for a file that may not be on this desktop (one in a
+    /// Rivet's computer), which shows its kind's icon instead of a thumbnail.
+    fn sized_chip(&mut self, ui: &mut egui::Ui, path: &Path, name: &str, size: u64, salt: &str) -> egui::Response {
+        let v = ui.visuals().clone();
+        let picture = files::kind(name) == Kind::Picture && path.is_file();
         let thumb = if picture {
             let px = (64.0 * ui.ctx().pixels_per_point()) as u32;
             self.thumbs.get(path, size, mime(name), std::fs::metadata(path).and_then(|m| m.modified()).ok(), px)
@@ -199,6 +262,14 @@ impl App {
         let v = ui.visuals().clone();
         let data = self.data();
         let all = files::library(&self.settings.desk, &data);
+        self.ask_computer_files();
+        let computers: Vec<(String, String, Option<rivet_computer::State>, Listing)> = self
+            .settings
+            .desk
+            .visible()
+            .filter(|r| r.computer.on && matches!(self.computers.state(&r.id), Some(rivet_computer::State::Awake | rivet_computer::State::Asleep)))
+            .map(|r| (r.id.clone(), r.name.clone(), self.computers.state(&r.id), self.computer_files.lock().ok().and_then(|all| all.get(&r.id).and_then(|(_, l)| l.clone()))))
+            .collect();
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(24, 18)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Files").font(ui_font(18.0)).color(v.strong_text_color()));
@@ -206,9 +277,9 @@ impl App {
                 ui.selectable_value(&mut self.files_by_rivet, false, "By Conversation");
                 ui.selectable_value(&mut self.files_by_rivet, true, "By Rivet");
             });
-            ui.label(RichText::new("What you attached in a chat or room, and what Rivets made in their own folders.").size(12.5).color(v.weak_text_color()));
+            ui.label(RichText::new("What you attached in a chat or room, and what Rivets made in their own folders and computers.").size(12.5).color(v.weak_text_color()));
             ui.add_space(12.0);
-            if all.is_empty() {
+            if all.is_empty() && computers.is_empty() {
                 ui.add_space(30.0);
                 ui.vertical_centered(|ui| {
                     ui.label(RichText::new("No files yet. Attach one in a chat with the paper clip, or drop it on the window.").color(v.weak_text_color()));
@@ -259,6 +330,49 @@ impl App {
                                         }
                                         if ui.small_button("Save As…").clicked() {
                                             self.save_as(&f.path);
+                                        }
+                                    });
+                                });
+                            });
+                            ui.add_space(4.0);
+                        }
+                    });
+                    ui.add_space(14.0);
+                }
+                let runtime = self.computers.runtime().flatten();
+                for (id, name, state, listed) in computers {
+                    ui.label(RichText::new(format!("{name}'s computer")).strong().size(14.0));
+                    ui.add_space(4.0);
+                    egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let quiet = match (state, &listed) {
+                            (Some(rivet_computer::State::Asleep), _) => Some(format!("{name}'s computer is asleep. Its files show here the next time {name} uses it.")),
+                            (_, None) => Some("Looking at its files…".into()),
+                            (_, Some(Err(e))) => Some(format!("Its files couldn't be listed: {e}")),
+                            (_, Some(Ok(list))) if list.is_empty() => Some(format!("No files in {name}'s computer yet.")),
+                            _ => None,
+                        };
+                        if let Some(s) = quiet {
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(s).size(12.5).color(v.weak_text_color()));
+                            ui.add_space(4.0);
+                            return;
+                        }
+                        let Some(Ok(list)) = listed else { return };
+                        for f in &list {
+                            let file_name = f.path.rsplit('/').next().unwrap_or(&f.path).to_string();
+                            let computer = runtime.clone().zip(self.settings.desk.rivet(&id)).map(|(rt, r)| rivet_computer::Computer::new(rt, &id, r.computer.clone()));
+                            ui.horizontal(|ui| {
+                                let chip = self.sized_chip(ui, Path::new(&f.path), &file_name, f.size, "computer");
+                                ui.vertical(|ui| {
+                                    ui.add_space(4.0);
+                                    let folder = f.path.rsplit_once('/').map(|(d, _)| format!(" in {d}")).unwrap_or_default();
+                                    ui.label(RichText::new(format!("Made by {name}{folder} · {}", crate::gui::when(f.at, now))).size(12.0).color(v.weak_text_color()));
+                                    ui.horizontal(|ui| {
+                                        let open = ui.small_button("Open").clicked() || chip.clicked();
+                                        let save = ui.small_button("Save As…").clicked();
+                                        if let Some(c) = computer.filter(|_| open || save) {
+                                            self.computer_file(c, &f.path, save);
                                         }
                                     });
                                 });
