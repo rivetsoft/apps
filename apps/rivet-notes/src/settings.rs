@@ -72,6 +72,8 @@ pub struct Settings {
     pub vaults: Vec<PathBuf>,
     /// Folders (vault-relative) and tags folded up in the sidebar.
     pub collapsed: Vec<String>,
+    /// Notes asked once whether to add Riveting's memory folder as a vault.
+    pub memories_asked: bool,
 }
 
 impl Default for Settings {
@@ -107,6 +109,7 @@ impl Default for Settings {
             show_breadcrumbs: true,
             vaults: Vec::new(),
             collapsed: Vec::new(),
+            memories_asked: false,
         }
     }
 }
@@ -220,6 +223,7 @@ impl Settings {
                 }
                 "vaults" => s.vaults = v.split(SEP).filter(|x| !x.is_empty()).map(PathBuf::from).collect(),
                 "collapsed" => s.collapsed = v.split(SEP).filter(|x| !x.is_empty()).map(str::to_string).collect(),
+                "memories_offer" => s.memories_asked = v == "asked",
                 _ => {}
             }
         }
@@ -238,7 +242,7 @@ impl Settings {
         let [r, g, b] = self.accent;
         let join = |v: Vec<String>| v.into_iter().map(|x| x.replace(['\n', SEP], " ")).collect::<Vec<_>>().join(&SEP.to_string());
         let text = format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nshow_menubar={}\nshow_statusbar={}\nshow_sidebar={}\npanels={}\nsplit={}\nshow_properties={}\nbuiltin_icons={}\nui_font={}\neditor_font={}\nmono_font={}\neditor_size={}\nline_spacing={}\nnote_width={}\nshow_peek={}\nedit_mode={}\nshow_breadcrumbs={}\ndaily_notes={}\nsuper_todos={}\ntodo_view={}\ntodo_width={}\ntodo_tags={}\ndaily_folder={}\nattachments_folder={}\nnote_widths={}\nvaults={}\ncollapsed={}\n",
+            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nshow_menubar={}\nshow_statusbar={}\nshow_sidebar={}\npanels={}\nsplit={}\nshow_properties={}\nbuiltin_icons={}\nui_font={}\neditor_font={}\nmono_font={}\neditor_size={}\nline_spacing={}\nnote_width={}\nshow_peek={}\nedit_mode={}\nshow_breadcrumbs={}\ndaily_notes={}\nsuper_todos={}\ntodo_view={}\ntodo_width={}\ntodo_tags={}\ndaily_folder={}\nattachments_folder={}\nnote_widths={}\nvaults={}\ncollapsed={}\nmemories_offer={}\n",
             self.follow_desktop_colors, rivet_look::style::override_name(self.style),
             self.text_size,
             self.show_menubar,
@@ -267,6 +271,7 @@ impl Settings {
             join(self.note_widths.iter().map(|(p, c)| format!("{}{}", if *c { 'c' } else { 'f' }, p.to_string_lossy())).collect()),
             join(self.vaults.iter().map(|p| p.to_string_lossy().into_owned()).collect()),
             join(self.collapsed.clone()),
+            if self.memories_asked { "asked" } else { "" },
         );
         let p = path();
         if let Some(d) = p.parent() {
