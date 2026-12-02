@@ -12,11 +12,15 @@
 //!   the tools of every integration the Rivet has, fetches each token itself when a call needs
 //!   it, asks the person before a change, and takes the tokens out of what comes back. The
 //!   provider never holds a token, so neither does the Rivet.
+//! - [`onepassword`]: 1Password through its `op` command: a key read from a reference
+//!   (`op://Rivets/Stripe/credential`) when a call needs it, and the 1Password integration's own
+//!   tools, which work with references so no Rivet sees a value.
 //! - [`ask`]: how that server asks the window, over a socket only the person's own programs can
 //!   open.
 
 pub mod ask;
 pub mod catalog;
+pub mod onepassword;
 pub mod record;
 pub mod remote;
 pub mod secrets;

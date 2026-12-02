@@ -4,11 +4,22 @@
 # auth    how the person gets in: api_key (a key in the secure form), oauth (sign in through an
 #         OAuth app; app= says whose), mcp_oauth (the MCP server's own sign-in), or none
 # engine  what runs its tools: mcp (an MCP server at address=), account (rivet-accounts), api
-#         (Riveting's request tool), activepieces (Activepieces on Rivet Cloud)
+#         (Riveting's request tool), activepieces (Activepieces on Rivet Cloud), onepassword
+#         (1Password through its op command, with a service account token as the key)
 # needs   cloud: shown, but only works with a Rivet Cloud server paired
 # address empty means the person types one in. An mcp_oauth server must let Riveting register
 #         itself (RFC 7591): the ignored test in src/signin.rs checks each one online
 # color   the tile's color, behind its first letters
+
+[1password]
+name=1Password
+category=Passwords
+about=Items in a vault you share with your Rivets, used by reference so no Rivet sees a value.
+auth=api_key
+engine=onepassword
+key=Service account token
+key_help=Make a service account on 1Password.com with read access to your Rivets vault only.
+color=#0572ec
 
 [github]
 name=GitHub
