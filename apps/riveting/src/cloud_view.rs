@@ -1,6 +1,6 @@
 //! Preferences, Rivet Cloud: the server this computer is paired with, where the Rivets run,
-//! Move My Rivets and Bring Them Back, and the engines on the server, which are installed and
-//! signed in to from here.
+//! Move My Rivets and Bring Them Back, and the providers on the server, which are installed and
+//! signed in to from here once the computer is paired, before the Rivets move.
 
 use crate::gui::App;
 use crate::pair_view::PairDraft;
@@ -79,17 +79,14 @@ impl App {
                 hint(ui, "Sends every Rivet, chat and memory to the server, and this computer keeps its copy aside.");
             }
         });
-        if server.is_some() && on_cloud {
-            self.engines_section(ui, &section, &hint);
+        if server.is_some() {
+            self.providers_section(ui, &section, &hint);
         }
         if pair {
             self.cloud.pair = Some(PairDraft::new(""));
         }
-        if forget
-            && let Some(s) = self.cloud.server.take()
-            && let Err(e) = s.forget()
-        {
-            self.note = Some(e);
+        if forget {
+            self.forget_server();
         }
         if move_up {
             self.move_to_cloud();
@@ -102,17 +99,22 @@ impl App {
         }
     }
 
-    /// The engines on the server: Install, Sign In (with the code an engine asks for) and
+    /// The providers on the server: Install, Sign In (with the code a provider asks for) and
     /// Sign Out.
-    fn engines_section(&mut self, ui: &mut egui::Ui, section: &Section, hint: &dyn Fn(&mut egui::Ui, &str)) {
+    fn providers_section(&mut self, ui: &mut egui::Ui, section: &Section, hint: &dyn Fn(&mut egui::Ui, &str)) {
         let engines = self.cloud.engines.clone();
         let signing = self.cloud.signing.clone();
         let mut codes = std::mem::take(&mut self.cloud.codes);
         let online = self.cloud.online == Some(true);
+        let down = if self.cloud.online == Some(false) { self.cloud.down.clone() } else { None };
         let mut calls: Vec<(&'static str, String, Option<serde_json::Value>)> = Vec::new();
-        section(ui, "Engines on the server", &mut |ui| {
+        section(ui, "Providers on the server", &mut |ui| {
+            if let Some(why) = &down {
+                hint(ui, why);
+                ui.add_space(6.0);
+            }
             if engines.is_empty() {
-                hint(ui, "The server hasn't said which engines it has yet.");
+                hint(ui, "The server hasn't said which providers it has yet.");
                 return;
             }
             for (n, e) in engines.iter().enumerate() {
