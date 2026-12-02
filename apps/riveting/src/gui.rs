@@ -687,8 +687,8 @@ impl App {
             let mut job = team::job_for(r, &providers, stream, None, &settings::data_dir())?;
             if let Some(tools) = crate::integrations_view::tools_for(&integrations, &r.id, socket.as_deref()) {
                 job.tools.push(tools);
-                job.system = crate::integrations_view::system_line(&integrations, &r.id);
             }
+            job.system = crate::integrations_view::system_line(&integrations, &r.id);
             Ok(job)
         }
     }
@@ -737,7 +737,7 @@ impl App {
 
     /// Sends what is in the open conversation's composer. Each Rivet answers on its own
     /// thread; this only queues the turn.
-    fn send(&mut self) {
+    pub(crate) fn send(&mut self) {
         let Some(conv) = self.open.clone() else { return };
         let key = conv.key();
         let text = self.composers.get(&key).map(|t| t.trim().to_string()).unwrap_or_default();
@@ -745,6 +745,12 @@ impl App {
         if (text.is_empty() && waiting.is_empty()) || self.checking {
             return;
         }
+        // A key pasted into a message would be in the chat for good: offer the secure field first.
+        if rivet_team::keys::looks_like_key(&text) && !std::mem::take(&mut self.integrations.key_ok) {
+            self.integrations.key_warn = Some(key);
+            return;
+        }
+        self.integrations.key_warn = None;
         if self.settings.on_cloud {
             if self.cloud_send(&conv, text, !waiting.is_empty()) {
                 self.composers.remove(&key);
@@ -792,6 +798,7 @@ impl App {
                 Notice::Token(rivet, ask) => self.ask_token(rivet, ask),
                 Notice::Missing(rivet, engine) => self.form = Some(Form::new(rivet, FormKind::Install(engine))),
                 Notice::Refused(name, detail) => self.note = Some(format!("{name} asked to run {detail}. Rivets can't run commands yet, so it didn't run.")),
+                Notice::Integration(rivet, conv, proposal) => self.integrations.propose(rivet, conv, proposal),
             }
         }
         if changed {

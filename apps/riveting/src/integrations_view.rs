@@ -20,7 +20,8 @@ use rivet_integrations::secrets::{Keyring, Memory};
 use rivet_integrations::signin::Grant;
 use rivet_integrations::{Changes, Integration, Secrets, Who, record};
 use rivet_look::theme::{self, r_md, r_sm};
-use rivet_team::desk::Conv;
+use rivet_team::board::Proposal;
+use rivet_team::desk::{Conv, Line};
 
 use crate::gui::App;
 
@@ -50,6 +51,15 @@ struct Signing {
     done: Arc<Mutex<Option<Result<Grant, String>>>>,
 }
 
+/// A Rivet asking to add an integration, waiting as a card in the conversation it asked in.
+pub(crate) struct Proposed {
+    rivet: String,
+    conv: Conv,
+    p: Proposal,
+    /// What's typed in the card's key field.
+    key: String,
+}
+
 pub struct Integrations {
     pub(crate) list: Vec<Integration>,
     secrets: Box<dyn Secrets>,
@@ -72,6 +82,11 @@ pub struct Integrations {
     /// Set when the page's Open Rivet Cloud is clicked: Preferences turns to Rivet Cloud.
     pub(crate) to_cloud: bool,
     signing: Option<Signing>,
+    pub(crate) proposals: Vec<Proposed>,
+    /// The conversation whose message looked like a key, by key, and whether the person chose
+    /// Send Anyway for the next send.
+    pub(crate) key_warn: Option<String>,
+    pub(crate) key_ok: bool,
 }
 
 impl Integrations {
@@ -106,13 +121,18 @@ impl Integrations {
             removing: false,
             to_cloud: false,
             signing: None,
+            proposals: Vec::new(),
+            key_warn: None,
+            key_ok: false,
         }
     }
 
     /// Sample integrations for screenshot runs. `scene` picks the page: integrations (the
     /// library), integration-key (Hugging Face's page with a key typed), integration-added
     /// (GitHub's page), integration-signin (Linear's page, waiting for the browser),
-    /// integration-signed-in (Linear's page once signed in) or ask (a card in Nova's chat).
+    /// integration-signed-in (Linear's page once signed in), ask (a card in Nova's chat),
+    /// integration-card (Nova asking to add Linear and Stripe) or key-warning (a key typed in
+    /// Nova's chat).
     pub fn sample(scene: &str) -> Integrations {
         let secrets = Memory::default();
         let _ = secrets.set("github", "sample-token-not-a-key");
@@ -140,6 +160,13 @@ impl Integrations {
             }
             "integration-signed-in" => me.page = Page::Added("linear".into()),
             "integration-added" => me.page = Page::Added("github".into()),
+            "integration-card" => {
+                me.list.retain(|i| i.id != "linear");
+                let nova = Conv::Chat("nova".into());
+                me.propose("nova".into(), nova.clone(), Proposal { name: "Linear".into(), kind: "sign-in".into(), why: "To read the launch issues and keep the board in step with them.".into(), ..Default::default() });
+                me.propose("nova".into(), nova, Proposal { name: "Stripe".into(), why: "To see which invoices from last month are still unpaid.".into(), ..Default::default() });
+            }
+            "key-warning" => me.key_warn = Some(Conv::Chat("nova".into()).key()),
             "ask" => me.asks.push(Pending::new(Ask { rivet: "nova".into(), integration: "GitHub".into(), tool: "create_issue".into(), detail: r#"{"repo":"rivetsoft/apps","title":"Board cards lose their order after a restart"}"#.into() }).0),
             _ => {}
         }
@@ -221,6 +248,22 @@ impl Integrations {
         Some(id)
     }
 
+    /// Keeps a Rivet's request to add an integration as a card. One it already has is dropped;
+    /// a repeat replaces the earlier card.
+    pub(crate) fn propose(&mut self, rivet: String, conv: Conv, p: Proposal) {
+        if self.existing(&p).is_some_and(|i| i.for_rivet(&rivet)) {
+            return;
+        }
+        self.proposals.retain(|x| !(x.rivet == rivet && x.p.name.eq_ignore_ascii_case(&p.name)));
+        self.proposals.push(Proposed { rivet, conv, p, key: String::new() });
+    }
+
+    /// The integration already added that a request names.
+    fn existing(&self, p: &Proposal) -> Option<&Integration> {
+        let entry = entry_for(p);
+        self.list.iter().find(|i| i.name.eq_ignore_ascii_case(&p.name) || (entry.id != "mcp" && i.entry == entry.id))
+    }
+
     /// Asks that arrived since the last frame.
     pub fn take_asks(&mut self) -> usize {
         let Some(l) = &self.listener else { return 0 };
@@ -246,10 +289,18 @@ pub fn tools_for(list: &[Integration], rivet: &str, socket: Option<&std::path::P
 /// What a Rivet is told about its integrations, after who it is.
 pub fn system_line(list: &[Integration], rivet: &str) -> String {
     let names: Vec<&str> = list.iter().filter(|i| i.for_rivet(rivet) && i.served()).map(|i| i.name.as_str()).collect();
-    if names.is_empty() {
-        return String::new();
+    let mut out = String::new();
+    if !names.is_empty() {
+        out.push_str(&format!("\nYou can use these integrations through their tools: {}. Use them when a task needs them. A tool that changes something can wait for the person to allow it, so say what you are about to change before you do.", names.join(", ")));
     }
-    format!("\nYou can use these integrations through their tools: {}. Use them when a task needs them. A tool that changes something can wait for the person to allow it, so say what you are about to change before you do.", names.join(", "))
+    out.push_str("\nWhen a task needs a service you can't reach, ask the person to add it as an integration: end your reply with a block like this, which they see as a card with Add Integration and Not Now.\n```integration\nname: Linear\naddress: https://mcp.linear.app/mcp\nkind: sign-in\nwhy: To read the issues on the launch board.\n```\n\"address\" is the service's MCP server and can be left out for a well-known service. \"kind\" is key, sign-in or none. Only the person adds it, by clicking Add Integration. Never ask for a key, token or password in the chat or put one in the block: the card has the only field for it.");
+    out
+}
+
+/// The library entry a request is for: the one with its name, whose address wins over the
+/// Rivet's so a familiar name can't point somewhere else, or the bring-your-own entry.
+fn entry_for(p: &Proposal) -> Entry {
+    catalog::all().into_iter().find(|e| e.id != "mcp" && e.name.eq_ignore_ascii_case(p.name.trim())).or_else(|| catalog::get("mcp")).unwrap_or_default()
 }
 
 /// An entry's tile: its color with its letters on it.
@@ -272,6 +323,7 @@ impl App {
     /// Answers asks whose Rivet is gone, and says where a new one waits.
     pub(crate) fn integrations_poll(&mut self) {
         if let Some(id) = self.integrations.finish_sign_in() {
+            self.signed_in_from_card(&id);
             self.open_added(&id);
         }
         if self.integrations.take_asks() == 0 {
@@ -344,12 +396,177 @@ impl App {
         if let Some((i, answer)) = answered {
             self.integrations.asks.remove(i).answer(answer);
         }
+        self.proposal_cards(ui, conv);
+        self.key_warning(ui, conv);
         if let Some(name) = settings_for {
             if let Some(id) = self.integrations.list.iter().find(|x| x.name == name).map(|x| x.id.clone()) {
                 self.open_added(&id);
             }
             self.open_integrations();
         }
+    }
+
+    /// The cards of Rivets asking to add an integration in this conversation. Adding happens only
+    /// on the person's click, and the Rivet reads in the conversation what they chose.
+    fn proposal_cards(&mut self, ui: &mut egui::Ui, conv: &Conv) {
+        let v = ui.visuals().clone();
+        let accent = v.selection.bg_fill;
+        let weak = v.weak_text_color();
+        let mut done: Option<(usize, String)> = None;
+        for idx in 0..self.integrations.proposals.len() {
+            if self.integrations.proposals[idx].conv != *conv {
+                continue;
+            }
+            let (rivet, p) = (self.integrations.proposals[idx].rivet.clone(), self.integrations.proposals[idx].p.clone());
+            let who = self.settings.desk.rivet(&rivet).map(|r| (r.name.clone(), r.face.color));
+            let name = who.as_ref().map_or("A Rivet".to_string(), |w| w.0.clone());
+            let e = entry_for(&p);
+            let known = e.id != "mcp";
+            let shown = if known { e.name.clone() } else { p.name.clone() };
+            let address = if known { e.address.clone() } else { p.address.clone() };
+            let off = self.integrations.existing(&p).cloned();
+            ui.add_space(12.0);
+            let frame = egui::Frame::NONE.fill(rivet_look::palette::mix(v.extreme_bg_color, accent, if v.dark_mode { 0.1 } else { 0.07 })).corner_radius(r_md()).stroke(Stroke::new(1.0, accent.gamma_multiply(0.6))).inner_margin(egui::Margin::symmetric(14, 10));
+            frame.show(ui, |ui| {
+                ui.set_width(ui.available_width().min(580.0));
+                ui.horizontal_top(|ui| {
+                    if let Some((_, color)) = &who {
+                        let (r, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
+                        self.faces.small(ui, r, *color);
+                    }
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 4.0;
+                        let on = theme::StatusColors::on(accent);
+                        if let Some(i) = &off {
+                            ui.label(RichText::new(format!("{name} asks to use {}", i.name)).strong().color(v.strong_text_color()));
+                            if !p.why.is_empty() {
+                                ui.add(egui::Label::new(RichText::new(format!("\u{201c}{}\u{201d}", p.why)).italics()).wrap());
+                            }
+                            ui.horizontal(|ui| {
+                                if ui.add(egui::Button::new(RichText::new("Allow").color(on)).fill(accent)).clicked() {
+                                    done = Some((idx, format!("You let {name} use {}.", i.name)));
+                                    let others: Vec<String> = self.settings.desk.visible().map(|r| r.id.clone()).collect();
+                                    if let Some(x) = self.integrations.list.iter_mut().find(|x| x.id == i.id) {
+                                        x.set_for(&rivet, true, &others);
+                                    }
+                                    self.integrations.save();
+                                }
+                                if ui.button("Not Now").clicked() {
+                                    done = Some((idx, format!("You chose Not Now for {name} using {}.", i.name)));
+                                }
+                            });
+                            return;
+                        }
+                        ui.label(RichText::new("Add an integration?").size(12.0).strong().color(accent));
+                        ui.horizontal(|ui| {
+                            tile(ui, &Entry { name: shown.clone(), ..e.clone() }, 30.0);
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 1.0;
+                                ui.label(RichText::new(format!("{name} asks to add {shown}")).strong().color(v.strong_text_color()));
+                                ui.label(RichText::new(if address.is_empty() { "No address given".to_string() } else { address.clone() }).small().monospace().color(weak));
+                            });
+                        });
+                        if !p.why.is_empty() {
+                            ui.add(egui::Label::new(RichText::new(format!("\u{201c}{}\u{201d}", p.why)).italics()).wrap());
+                        }
+                        if address.is_empty() && e.needs != "cloud" {
+                            ui.add(egui::Label::new(RichText::new(format!("{name} didn't say where {shown} is, so it can't be added from here.")).small().color(weak)).wrap());
+                            if ui.button("Not Now").clicked() {
+                                done = Some((idx, format!("You chose Not Now for {shown}.")));
+                            }
+                            return;
+                        }
+                        let sign_in = e.auth == Auth::McpOAuth || (!known && p.kind == "sign-in");
+                        let wants_key = !sign_in && (e.auth == Auth::ApiKey && (known || p.kind == "key"));
+                        if wants_key {
+                            let label = if known { e.key.clone() } else { "Token".to_string() };
+                            let key = &mut self.integrations.proposals[idx].key;
+                            ui.add(egui::TextEdit::singleline(key).id(egui::Id::unique(("riveting-proposal-key", idx))).password(true).hint_text(format!("Paste the {}", label.to_lowercase())).desired_width(320.0)).accessible_name(label);
+                            if known && !e.key_help.is_empty() {
+                                ui.add(egui::Label::new(RichText::new(&e.key_help).small().color(weak)).wrap());
+                            }
+                        }
+                        ui.add(egui::Label::new(RichText::new(format!("Every Rivet can use it. The {} goes into your keyring, and {name} never sees it.", if sign_in { "sign-in" } else { "key" })).small().color(weak)).wrap());
+                        ui.horizontal(|ui| {
+                            let busy = self.integrations.signing.is_some();
+                            if sign_in {
+                                if ui.add_enabled(!busy, egui::Button::new(RichText::new(format!("Sign In with {shown}")).color(on)).fill(accent)).clicked() {
+                                    self.integrations.sign_in(ui.ctx(), &e.id, None, shown.clone(), address.clone());
+                                }
+                            } else {
+                                let ready = !wants_key || !self.integrations.proposals[idx].key.trim().is_empty() || !known;
+                                if ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(on)).fill(accent)).clicked() {
+                                    self.integrations.key = std::mem::take(&mut self.integrations.proposals[idx].key);
+                                    self.integrations.error.clear();
+                                    let page = self.integrations.page.clone();
+                                    self.add_integration(&e, shown.clone(), address.clone());
+                                    self.integrations.page = page;
+                                    if self.integrations.error.is_empty() {
+                                        done = Some((idx, format!("You added {shown}. {name} and every other Rivet can use it.")));
+                                    }
+                                }
+                            }
+                            if ui.button("Not Now").clicked() {
+                                if let Some(s) = self.integrations.signing.as_ref().filter(|s| s.name == shown) {
+                                    s.cancel.store(true, Ordering::Relaxed);
+                                }
+                                done = Some((idx, format!("You chose Not Now for {shown}.")));
+                            }
+                        });
+                        if self.integrations.signing.as_ref().is_some_and(|s| s.name == shown) {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.label(RichText::new(format!("Sign in to {shown} in the browser window that opened.")).small());
+                            });
+                        }
+                        if !self.integrations.error.is_empty() {
+                            ui.label(RichText::new(&self.integrations.error).small().color(theme::status(ui.ctx()).danger));
+                        }
+                    });
+                });
+            });
+        }
+        if let Some((idx, said)) = done {
+            let p = self.integrations.proposals.remove(idx);
+            if self.settings.desk.push(&p.conv, Line::note(said).now()).is_some() {
+                self.save();
+            }
+        }
+    }
+
+    /// Offered in place of sending a message that looks like a key.
+    fn key_warning(&mut self, ui: &mut egui::Ui, conv: &Conv) {
+        if self.integrations.key_warn.as_deref() != Some(conv.key().as_str()) {
+            return;
+        }
+        let v = ui.visuals().clone();
+        let warn = theme::status(ui.ctx()).warning;
+        ui.add_space(12.0);
+        egui::Frame::NONE.fill(rivet_look::palette::mix(v.extreme_bg_color, warn, 0.08)).corner_radius(r_md()).stroke(Stroke::new(1.0, warn.gamma_multiply(0.6))).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+            ui.set_width(ui.available_width().min(580.0));
+            ui.label(RichText::new("This looks like a key. Add it as an integration instead?").strong());
+            ui.add(egui::Label::new(RichText::new("Sent in a message, it stays in the chat and the Rivet sees it.").small().color(v.weak_text_color())).wrap());
+            ui.horizontal(|ui| {
+                if ui.button("Add Integration").clicked() {
+                    self.integrations.key_warn = None;
+                    self.open_integrations();
+                }
+                if ui.button("Send Anyway").clicked() {
+                    self.integrations.key_ok = true;
+                    self.send();
+                }
+            });
+        });
+    }
+
+    /// Removes the cards a finished sign-in answered, and says so in their conversations.
+    fn signed_in_from_card(&mut self, id: &str) {
+        let Some(name) = self.integrations.list.iter().find(|i| i.id == id).map(|i| i.name.clone()) else { return };
+        let answered: Vec<Proposed> = self.integrations.proposals.extract_if(.., |p| entry_for(&p.p).name.eq_ignore_ascii_case(&name) || p.p.name.eq_ignore_ascii_case(&name)).collect();
+        for p in answered {
+            self.settings.desk.push(&p.conv, Line::note(format!("You signed in to {name}. Every Rivet can use it.")).now());
+        }
+        self.save();
     }
 
     /// Preferences, Integrations: the library, an entry's page, or an added integration's page.
@@ -807,6 +1024,7 @@ mod tests {
         assert!(system_line(std::slice::from_ref(&gh), "nova").contains("integrations through their tools: GitHub."));
         gh.who = Who::Rivets;
         assert!(tools_for(std::slice::from_ref(&gh), "nova", None).is_none());
-        assert_eq!(system_line(&[gh], "nova"), "");
+        let line = system_line(&[gh], "nova");
+        assert!(!line.contains("through their tools") && line.contains("```integration\nname: Linear"), "with none of its own, a Rivet is still told how to ask for one");
     }
 }
