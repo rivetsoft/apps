@@ -94,7 +94,7 @@ fn tools() -> Value {
         {
             "name": "doctor",
             "title": "Check this computer",
-            "description": "What is missing for the Rivet apps to install and run here (programs, libraries such as libmpv for Rivet Cinema, PATH, launcher entries), each with what to do.",
+            "description": "For each installed Rivet app, the programs and libraries it does without here (such as libmpv for Rivet Cinema) and what each adds, plus PATH, the login screen, the file picker and the tray, each with the install command for this system or what to do.",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
         },
@@ -444,10 +444,10 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
         }
         "doctor" => {
             let w = World::cached(true);
-            let checks = crate::doctor::run(&w.rows);
+            let report = crate::doctor::run(&w.rows);
             answer(
-                crate::doctor::text(&checks),
-                json!({ "checks": crate::doctor::json(&checks) }),
+                crate::doctor::text(&report),
+                crate::doctor::json(&report),
                 false,
             )
         }

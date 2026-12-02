@@ -12,3 +12,5 @@ rivet-xdg = { path = "../rivet-xdg" }
 # The releases list (GitHub's API answers in JSON).
 serde_json = "1"
 libc = "0.2.191"
+# The doctor asks the session bus whether a keyring and a tray are there.
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
