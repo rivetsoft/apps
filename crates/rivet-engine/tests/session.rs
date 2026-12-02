@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rivet_engine::{DecisionKind, Engine, Error, Event, Protocol, Reply, ReplyMode, Token, Tools};
+use rivet_engine::{DecisionKind, Engine, Error, Event, Picture, Protocol, Reply, ReplyMode, Token, Tools};
 
 const SECRET: &str = "sample-token-not-a-key";
 
@@ -204,6 +204,32 @@ fn a_decision_is_not_approved_until_the_caller_says() {
     session.decide(&ask.id, false).unwrap();
     let Reply::Done(turn) = session.proceed(ReplyMode::Wait).unwrap() else { panic!("proceed") };
     assert_eq!(turn.text, "not run");
+}
+
+#[test]
+fn a_picture_goes_to_claude_and_grok_with_the_turn() {
+    let temp = tempfile_guard::Dir::new();
+    let dir = temp.path();
+    let png = dir.join("red.png");
+    std::fs::write(&png, b"\x89PNG\r\n\x1a\nrest").unwrap();
+    let picture = Picture::read(&png).expect("a PNG is a picture");
+    assert_eq!((picture.media_type, picture.data.as_str()), ("image/png", "iVBORw0KGgpyZXN0"));
+    std::fs::write(dir.join("notes.txt"), "not a picture").unwrap();
+    assert_eq!(Picture::read(&dir.join("notes.txt")), None, "a picture is told by its bytes, not its name");
+    assert!(Protocol::Claude.sees_pictures() && Protocol::Grok.sees_pictures() && !Protocol::Codex.sees_pictures());
+
+    let (claude, fake) = rig(Protocol::Claude, "talk");
+    let mut session = claude.start(None).unwrap();
+    let Reply::Done(turn) = session.send_with("What color is it?", std::slice::from_ref(&picture), ReplyMode::Wait).unwrap() else { panic!("done") };
+    assert_eq!(turn.text, "Hello");
+    let log = log_of(&fake);
+    assert!(log.contains(r#""content": [{"source": {"data": "iVBORw0KGgpyZXN0", "media_type": "image/png", "type": "base64"}, "type": "image"}, {"text": "What color is it?", "type": "text"}]"#), "{log}");
+
+    let (grok, fake) = rig(Protocol::Grok, "talk");
+    let mut session = grok.start(None).unwrap();
+    let Reply::Done(_) = session.send_with("What color is it?", &[picture], ReplyMode::Wait).unwrap() else { panic!("done") };
+    let log = log_of(&fake);
+    assert!(log.contains("What color is it?") && log.contains("images=image/png:iVBORw0KGgpyZXN0"), "{log}");
 }
 
 #[test]

@@ -81,13 +81,14 @@ impl Grok {
         Ok(())
     }
 
-    pub(crate) fn send(&mut self, pipes: &mut Pipes, text: &str) -> Result<()> {
+    pub(crate) fn send(&mut self, pipes: &mut Pipes, text: &str, pictures: &[crate::Picture]) -> Result<()> {
         self.streamed = false;
         self.pending = None;
-        match self.system.take() {
-            Some(system) => self.prompt(pipes, &format!("{system}\n\n{text}")),
-            None => self.prompt(pipes, text),
-        }
+        let text = match self.system.take() {
+            Some(system) => format!("{system}\n\n{text}"),
+            None => text.to_string(),
+        };
+        self.prompt_with(pipes, &text, pictures)
     }
 
     pub(crate) fn read(&mut self, pipes: &mut Pipes, engine: &str) -> Result<Item> {
@@ -142,9 +143,16 @@ impl Grok {
     }
 
     fn prompt(&mut self, pipes: &mut Pipes, text: &str) -> Result<()> {
+        self.prompt_with(pipes, text, &[])
+    }
+
+    /// A prompt in ACP's content blocks: the text, then each picture as an image block.
+    fn prompt_with(&mut self, pipes: &mut Pipes, text: &str, pictures: &[crate::Picture]) -> Result<()> {
+        let mut prompt = vec![json!({"type": "text", "text": text})];
+        prompt.extend(pictures.iter().map(|p| json!({"type": "image", "mimeType": p.media_type, "data": p.data})));
         let params = json!({
             "sessionId": self.session_id.as_deref().unwrap_or(""),
-            "prompt": [{"type": "text", "text": text}],
+            "prompt": prompt,
         });
         self.request(pipes, "session/prompt", &params.to_string())
     }

@@ -222,6 +222,9 @@ if protocol == "grok":
                 emit({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
                 continue
             log("prompt=%s" % text_in.replace("\n", " | "))
+            images = [b for b in (msg.get("params") or {}).get("prompt") or [] if b.get("type") == "image"]
+            if images:
+                log("images=%s" % ",".join("%s:%s" % (b.get("mimeType"), b.get("data")) for b in images))
             prompts += 1
             text = "signed-in" if scenario == "auth" else ("Hello" if prompts == 1 else "Again")
             if scenario == "permission" and prompts == 1:
