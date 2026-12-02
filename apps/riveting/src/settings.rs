@@ -43,11 +43,27 @@ pub struct Settings {
     pub migrated: Option<String>,
     /// The Rivets run on the paired Rivet Cloud server, and the window shows them from there.
     pub on_cloud: bool,
+    /// The models at the top of the model picker, as `provider:model`, in the order they were added.
+    pub favorite_models: Vec<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Mode::System, accent: [0xd5, 0x3f, 0x8c], follow_desktop_colors: true, style: None, text_size: 0.0, stream_replies: true, providers: Providers::default(), profile: Profile::default(), desk: Desk::empty(), other: Vec::new(), migrated: None, on_cloud: false }
+        Settings {
+            theme: Mode::System,
+            accent: [0xd5, 0x3f, 0x8c],
+            follow_desktop_colors: true,
+            style: None,
+            text_size: 0.0,
+            stream_replies: true,
+            providers: Providers::default(),
+            profile: Profile::default(),
+            desk: Desk::empty(),
+            other: Vec::new(),
+            migrated: None,
+            on_cloud: false,
+            favorite_models: Vec::new(),
+        }
     }
 }
 
@@ -154,6 +170,10 @@ impl Settings {
                     s.providers.default = Pick::parse(v).map(|p| p.setting()).unwrap_or_default();
                     true
                 }
+                "favorite_models" => {
+                    s.favorite_models = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(str::to_string).collect();
+                    true
+                }
                 "providers_off" => {
                     s.providers.off = v.split(',').map(str::trim).filter(|x| providers::ALL.iter().any(|p| providers::id(*p) == *x)).map(str::to_string).collect();
                     true
@@ -223,6 +243,9 @@ impl Settings {
         for (id, model) in &self.providers.models {
             out.push_str(&format!("model_{id}={}\n", field(model)));
         }
+        if !self.favorite_models.is_empty() {
+            out.push_str(&format!("favorite_models={}\n", self.favorite_models.join(",")));
+        }
         let [r, g, b] = self.profile.color;
         out.push_str(&format!("name={}\ncall_me={}\ncolor=#{r:02x}{g:02x}{b:02x}\n", field(&self.profile.name), field(&self.profile.call_me)));
         for line in &self.other {
@@ -263,6 +286,7 @@ mod tests {
         s.providers.default = "grok".into();
         s.providers.off.insert("codex".into());
         s.providers.models.insert("claude".into(), "haiku".into());
+        s.favorite_models = vec!["claude:claude-opus-5-5".into(), "grok:grok-4.7".into()];
         s.profile.name = "Jordan Lee".into();
         s.profile.call_me = "Jordan".into();
         s.stream_replies = false;
