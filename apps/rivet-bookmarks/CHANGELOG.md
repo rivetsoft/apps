@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-- **When your Rivet Cloud server moves.** Rivet Cloud in Preferences has Change Address…: type the server's new
-  address and this computer checks it's the same server, then uses it, staying paired and
-  sending nothing again. Your bookmarks carry on syncing at the new address. When the server sends requests on to a new address, you're
-  offered the switch instead of it being followed quietly, and a plain http address is flagged.
 - **Full Preferences.** Preferences now has pages down a sidebar, as in the other Rivet apps:
   Appearance, Start page, Browsers, Rivet Cloud, Keyboard and About. On Appearance you can stop
   following the desktop's colors and choose light or dark, an accent and a text size. On Start

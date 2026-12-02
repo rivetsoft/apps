@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-- **When your Rivet Cloud server moves.** Rivet Cloud in Preferences has Change Address…: type the server's new
-  address and this computer checks it's the same server, then uses it, staying paired and
-  sending nothing again. Your Rivets on the server carry on at the new address. When the server sends requests on to a new address, you're
-  offered the switch instead of it being followed quietly, and a plain http address is flagged.
 - **Integrations.** A library of services your Rivets can reach, such as GitHub, Stripe and Hugging Face, plus any MCP server at an address. It's a page in Preferences, and its own icon at the foot of the sidebar opens it. Pick one, paste its key, and every Rivet can use it, or only the ones you choose in its page or in a Rivet's details. The key goes into your keyring and no Rivet sees it. Reading runs at once; a change waits in the Rivet's chat until you Allow it, Allow for This Chat or Don't Allow.
 - **Sign in to an integration.** Linear, Notion, Sentry, Stripe, Figma, Vercel, Supabase, Cloudflare, Neon, Canva, Webflow, Wix, PayPal, Intercom and monday.com have Sign In instead of a key: you sign in in your browser, and the sign-in goes into your keyring. An MCP server you add by its address can do the same with Sign In Instead. When a sign-in runs out, Riveting renews it without asking.
 - **A simpler toolbar, and the name above the chat.** The toolbar keeps the menu and search. The open Rivet's or room's name now sits at the top of the conversation, and clicking a Rivet's name shows or hides its details.

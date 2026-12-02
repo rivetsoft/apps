@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-- **When your Rivet Cloud server moves.** Rivet Cloud in Preferences has Change Address…: type the server's new
-  address and this computer checks it's the same server, then uses it, staying paired and
-  sending nothing again. Synced vaults carry on at the new address. When the server sends requests on to a new address, you're
-  offered the switch instead of it being followed quietly, and a plain http address is flagged.
 - **Rivet memories as a vault.** When Riveting is on this computer, Notes asks once whether to add
   your Rivets' memories as a vault called Rivet memories; Don't Add is remembered, and Add Rivet
   Memories on the Vaults page of Preferences adds it later. Each Rivet's and each room's memory is
