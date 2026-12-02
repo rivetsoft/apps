@@ -86,7 +86,7 @@ impl NotesApp {
         add("Vault", "Open Folder as Vault…", "", None, Cmd::OpenVault, true);
         for p in &self.s.vaults {
             if Some(p) != self.vault.as_ref() {
-                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = crate::vault::vault_name(p);
                 out.push(Action { group: "Vault", label: format!("Switch to {name}"), keys: "", state: None, cmd: Cmd::SwitchVault(p.clone()) });
             }
         }
