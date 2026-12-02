@@ -78,6 +78,9 @@ impl NotesApp {
         let mut open_vault: Option<PathBuf> = None;
         let mut forget: Option<PathBuf> = None;
         let mut ask_vault = false;
+        // Riveting's memory folder, when it's there and not a vault yet (RIVET_NOTES_MEMORIES in checks).
+        let can_add_memories = !self.s.vaults.iter().any(|v| crate::vault::is_rivet_memories(v)) && (crate::vault::rivet_memories().is_dir() || (self.shot.is_some() && std::env::var_os("RIVET_NOTES_MEMORIES").is_some()));
+        let mut add_memories = false;
         // Rivet Cloud's part of the Vaults page: what it shows, and what was chosen there.
         let mut cloud = std::mem::take(&mut self.cloud);
         cloud.refresh(&self.s.vaults, ctx);
@@ -408,7 +411,7 @@ impl NotesApp {
                                                 ui.separator();
                                             }
                                             ui.horizontal(|ui| {
-                                                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                                                let name = crate::vault::vault_name(p);
                                                 ui.vertical(|ui| {
                                                     ui.spacing_mut().item_spacing.y = 1.0;
                                                     ui.label(egui::RichText::new(name).strong());
@@ -440,9 +443,14 @@ impl NotesApp {
                                             }
                                         }
                                         ui.add_space(12.0);
-                                        if ui.button("Open Folder as Vault…").clicked() {
-                                            ask_vault = true;
-                                        }
+                                        ui.horizontal(|ui| {
+                                            if ui.button("Open Folder as Vault…").clicked() {
+                                                ask_vault = true;
+                                            }
+                                            if can_add_memories && ui.button("Add Rivet Memories").on_hover_text("Where Riveting keeps what each Rivet and room remembers").clicked() {
+                                                add_memories = true;
+                                            }
+                                        });
                                     });
                                     let list = if cloud.server.as_ref().is_some_and(Option::is_some) { cloud.shared.clone().unwrap_or_default() } else { Vec::new() };
                                     if !list.is_empty() {
@@ -626,6 +634,9 @@ impl NotesApp {
         }
         if ask_vault {
             self.ask_vault();
+        }
+        if add_memories && live {
+            self.add_memories(crate::vault::rivet_memories());
         }
         if self.s != before {
             self.s.save();

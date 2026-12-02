@@ -152,6 +152,22 @@ impl Kit {
     }
 }
 
+/// `text` as it fits in `room` points in `font`: whole, else cut short with an ellipsis. Names,
+/// tracks and notes come from outside, so any of them can be longer than the place they go.
+pub(crate) fn fit(p: &egui::Painter, text: &str, font: &egui::FontId, room: f32) -> String {
+    if ink::measure(p, text, font.clone()).x <= room {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let cut = |n: usize| format!("{}…", chars[..n].iter().collect::<String>().trim_end());
+    let (mut lo, mut hi) = (0, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if ink::measure(p, &cut(mid), font.clone()).x <= room { lo = mid } else { hi = mid - 1 }
+    }
+    cut(lo)
+}
+
 /// Draw the face over whatever is already there; what was clicked comes back.
 pub fn draw(ui: &mut egui::Ui, v: &View) -> Vec<LockAct> {
     let full = ui.max_rect();
@@ -216,16 +232,19 @@ fn sticker_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>)
     if v.user {
         let ar = Rect::from_min_size(card.min + Vec2::splat(pad), Vec2::splat(av));
         who(kit, v, ar, kit.r_ctl);
-        p.text(Pos2::new(ar.right() + 18.0 * k, ar.center().y - 2.0 * k), egui::Align2::LEFT_BOTTOM, v.name, ink::heavy(30.0 * k), kit.text);
+        let name = fit(p, v.name, &ink::heavy(30.0 * k), card.right() - pad - ar.right() - 18.0 * k);
+        p.text(Pos2::new(ar.right() + 18.0 * k, ar.center().y - 2.0 * k), egui::Align2::LEFT_BOTTOM, name, ink::heavy(30.0 * k), kit.text);
         if v.locked {
             p.text(Pos2::new(ar.right() + 18.0 * k, ar.center().y + 4.0 * k), egui::Align2::LEFT_TOP, "Locked", ink::mono(15.0 * k), kit.weak);
         }
     }
     let field = Rect::from_min_size(Pos2::new(card.left() + pad, card.top() + pad + top), Vec2::new(w - 2.0 * pad, fh));
     password(ui, kit, v, field, acts);
-    under_field(kit, v, Pos2::new(cx, field.bottom() + 20.0 * k));
+    under_field(kit, v, Pos2::new(cx, field.bottom() + 20.0 * k), w - pad);
     if let Some(n) = v.note {
-        kit.tag(Pos2::new(card.left() + 70.0 * k, card.top() - 4.0 * k), n, v.second, -4.0, 17.0);
+        let n = fit(p, n, &ink::mono(17.0 * k), w - 2.0 * pad);
+        let nw = ink::measure(p, &n, ink::mono(17.0 * k)).x;
+        kit.tag(Pos2::new(card.left() + (nw / 2.0 + 13.0 * k).max(70.0 * k), card.top() - 4.0 * k), &n, v.second, -4.0, 17.0);
     }
     status(kit, v, Pos2::new(full.right() - 36.0 * k, full.top() + 36.0 * k));
     if let Some(t) = &v.track {
@@ -266,7 +285,7 @@ fn poster_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) 
         power(ui, kit, v, Pos2::new(slab.right() - pad, bottom), acts, false);
         bottom -= 48.0 * k + 34.0 * k;
     }
-    under_field(kit, v, Pos2::new(slab.center().x, bottom - 6.0 * k));
+    under_field(kit, v, Pos2::new(slab.center().x, bottom - 6.0 * k), slab.width() - 2.0 * pad);
     bottom -= 26.0 * k;
     let field = Rect::from_min_max(Pos2::new(left, bottom - fh), Pos2::new(slab.right() - pad, bottom));
     password(ui, kit, v, field, acts);
@@ -274,7 +293,8 @@ fn poster_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) 
         let av = 60.0 * k;
         let ar = Rect::from_min_size(Pos2::new(left, field.top() - 18.0 * k - av), Vec2::splat(av));
         who(kit, v, ar, kit.r_ctl);
-        p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y), egui::Align2::LEFT_CENTER, v.name, ink::heavy(28.0 * k), kit.text);
+        let name = fit(p, v.name, &ink::heavy(28.0 * k), slab.right() - pad - ar.right() - 16.0 * k);
+        p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y), egui::Align2::LEFT_CENTER, name, ink::heavy(28.0 * k), kit.text);
     }
 
     // The right: what's going on, and the note.
@@ -283,8 +303,9 @@ fn poster_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) 
         track(ui, kit, v, t, Rect::from_min_size(Pos2::new(full.right() - 40.0 * k - 380.0 * k, full.top() + 110.0 * k), Vec2::new(380.0 * k, 96.0 * k)), -1.5, acts);
     }
     if let Some(n) = v.note {
-        let tw = ink::measure(p, n, ink::mono(22.0 * k)).x;
-        kit.tag(Pos2::new(full.right() - 60.0 * k - tw / 2.0, full.bottom() - 70.0 * k), n, v.second, -3.0, 22.0);
+        let n = fit(p, n, &ink::mono(22.0 * k), full.right() - slab.right() - 2.0 * m - 60.0 * k);
+        let tw = ink::measure(p, &n, ink::mono(22.0 * k)).x;
+        kit.tag(Pos2::new(full.right() - 60.0 * k - tw / 2.0, full.bottom() - 70.0 * k), &n, v.second, -3.0, 22.0);
     }
 }
 
@@ -320,8 +341,10 @@ fn desk_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) {
         let ar = Rect::from_min_size(bar.min + Vec2::splat(pad), Vec2::splat(av));
         who(kit, v, ar, (kit.r_card - pad).max(0.0));
         let nx = ar.right() + 14.0 * k;
-        let name_w = ink::measure(p, v.name, ink::heavy(24.0 * k)).x;
-        p.text(Pos2::new(nx, bar.center().y), egui::Align2::LEFT_CENTER, v.name, ink::heavy(24.0 * k), kit.text);
+        // A long name gives way to the field, which keeps most of the bar.
+        let name = fit(p, v.name, &ink::heavy(24.0 * k), bw * 0.3);
+        let name_w = ink::measure(p, &name, ink::heavy(24.0 * k)).x;
+        p.text(Pos2::new(nx, bar.center().y), egui::Align2::LEFT_CENTER, name, ink::heavy(24.0 * k), kit.text);
         fx = nx + name_w + 20.0 * k;
     }
     let pw = if v.power { 3.0 * 48.0 * k + 2.0 * 10.0 * k + pad } else { 0.0 };
@@ -330,10 +353,11 @@ fn desk_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) {
     if v.power {
         power(ui, kit, v, Pos2::new(bar.right() - pad, bar.bottom() - pad - (av - 48.0 * k) / 2.0), acts, false);
     }
-    under_field(kit, v, Pos2::new(field.center().x, bar.top() - 28.0 * k));
+    under_field(kit, v, Pos2::new(field.center().x, bar.top() - 28.0 * k), bw);
     if let Some(n) = v.note {
-        let tw = ink::measure(p, n, ink::mono(18.0 * k)).x;
-        kit.tag(Pos2::new(bar.right() - tw / 2.0 - 20.0 * k, bar.top() - 6.0 * k), n, v.second, 3.0, 18.0);
+        let n = fit(p, n, &ink::mono(18.0 * k), bw * 0.4);
+        let tw = ink::measure(p, &n, ink::mono(18.0 * k)).x;
+        kit.tag(Pos2::new(bar.right() - tw / 2.0 - 20.0 * k, bar.top() - 6.0 * k), &n, v.second, 3.0, 18.0);
     }
 }
 
@@ -414,6 +438,7 @@ pub(crate) fn session_pill(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, 
     let (p, k) = (&kit.p, kit.k);
     let font = if modern { rivet_look::fonts::ui_font(15.0 * k) } else { ink::mono(15.0 * k) };
     let inset = if modern { 7.0 } else { 9.0 } * k;
+    let name = &fit(p, name, &font, field.width() * 0.4);
     let w = ink::measure(p, name, font.clone()).x + 44.0 * k;
     let r = Rect::from_min_max(Pos2::new(field.right() - inset - w, field.top() + inset), Pos2::new(field.right() - inset, field.bottom() - inset));
     let resp = ui.interact(r, egui::Id::unique("lock-session"), Sense::click()).role(Role::Button, format!("Desktop: {name}"));
@@ -440,10 +465,11 @@ pub(crate) fn session_pill(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, 
     w + inset
 }
 
-/// Under the field: what the check said, and Caps Lock, as tags.
-fn under_field(kit: &Kit, v: &View, at: Pos2) {
+/// Under the field: what the check said, and Caps Lock, as tags, no wider than `room`.
+fn under_field(kit: &Kit, v: &View, at: Pos2, room: f32) {
     let mut y = at.y;
     if let Some((m, bad)) = v.message {
+        let m = &fit(&kit.p, m, &ink::mono(15.0 * kit.k), room - 26.0 * kit.k);
         if bad {
             kit.tag(Pos2::new(at.x, y), m, kit.bad, -1.0, 15.0);
         } else {
@@ -475,11 +501,28 @@ pub(crate) fn media_button(ui: &mut egui::Ui, c: Pos2, size: f32, a: LockAct, ac
     }
 }
 
+/// The media card's id: the whole card, under its buttons.
+pub fn track_id() -> egui::Id {
+    egui::Id::unique("lock-track")
+}
+
+/// The media card as one place: a screen reader hears the whole title and artist, and so does
+/// the pointer, in a tooltip, when they were cut short. Made before the card's buttons, which
+/// sit over it.
+pub(crate) fn track_node(ui: &mut egui::Ui, t: &Track, r: Rect, cut: bool) {
+    let full = if t.artist.is_empty() { t.title.to_string() } else { format!("{}, {}", t.title, t.artist) };
+    let resp = ui.interact(r, track_id(), Sense::hover()).role(Role::Label, full.clone());
+    if cut {
+        resp.on_hover_text(full);
+    }
+}
+
 /// What's playing, on a card with back, play or pause, and next.
 #[allow(clippy::too_many_arguments)]
 fn track(ui: &mut egui::Ui, kit: &Kit, v: &View, t: &Track, r: Rect, tilt: f32, acts: &mut Vec<LockAct>) {
     let (p, k) = (&kit.p, kit.k);
     ink::sticker(p, r, &kit.card(kit.surface, tilt, 7.0, kit.r_card));
+    let right = r.width() / 2.0 - 30.0 * k;
     let rot = egui::emath::Rot2::from_angle(tilt.to_radians());
     let at = |d: Vec2| r.center() + rot * d;
     let art = r.height() - 28.0 * k;
@@ -487,12 +530,16 @@ fn track(ui: &mut egui::Ui, kit: &Kit, v: &View, t: &Track, r: Rect, tilt: f32, 
     ink::sticker(p, Rect::from_center_size(ac, Vec2::splat(art)), &kit.card(v.third, tilt, 0.0, kit.r_ctl));
     glyph::note(p, ac, ink::on(v.third), k);
     let tx = -r.width() / 2.0 + 28.0 * k + art;
-    let title_w = ink::measure(p, t.title, ink::heavy(18.0 * k)).x;
-    let artist_w = ink::measure(p, t.artist, ink::mono(14.0 * k)).x;
-    ink::text(p, at(Vec2::new(tx + title_w / 2.0, -12.0 * k)), t.title, ink::heavy(18.0 * k), kit.text, tilt, 0.4 * k);
-    ink::text(p, at(Vec2::new(tx + artist_w / 2.0, 14.0 * k)), t.artist, ink::mono(14.0 * k), kit.weak, tilt, 0.0);
+    // The text stops short of the back button.
+    let room = right - 64.0 * k - 15.0 * k - 10.0 * k - tx;
+    let title = fit(p, t.title, &ink::heavy(18.0 * k), room - 0.8 * k);
+    let artist = fit(p, t.artist, &ink::mono(14.0 * k), room);
+    track_node(ui, t, r, title != t.title || artist != t.artist);
+    let title_w = ink::measure(p, &title, ink::heavy(18.0 * k)).x;
+    let artist_w = ink::measure(p, &artist, ink::mono(14.0 * k)).x;
+    ink::text(p, at(Vec2::new(tx + title_w / 2.0, -12.0 * k)), &title, ink::heavy(18.0 * k), kit.text, tilt, 0.4 * k);
+    ink::text(p, at(Vec2::new(tx + artist_w / 2.0, 14.0 * k)), &artist, ink::mono(14.0 * k), kit.weak, tilt, 0.0);
     let col = kit.text;
-    let right = r.width() / 2.0 - 30.0 * k;
     glyph::skip(p, at(Vec2::new(right - 64.0 * k, 0.0)), col, k, true);
     if t.playing {
         glyph::pause(p, at(Vec2::new(right - 32.0 * k, 0.0)), col, k)
@@ -682,6 +729,101 @@ mod tests {
         });
         out.textures_delta.clear();
         (acts, ctx.memory(|m| m.focused()), out.platform_output.accesskit_update.expect("a tree"))
+    }
+
+    /// Every line of text drawn, with the box it covers on the screen, turned or not.
+    fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, Rect)> {
+        fn walk(s: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+            match s {
+                egui::Shape::Text(t) => out.push((t.galley.text().to_string(), s.visual_bounding_rect())),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+        out
+    }
+
+    #[test]
+    fn long_tracks_names_and_notes_stay_inside_their_cards() {
+        let title = "Everything You Ever Wanted to Know About the Sea but Were Afraid to Ask (Extended Harbor Mix)";
+        let artist = "The Harbor Lights Orchestra and the Low Tide Choir featuring Marina Vale";
+        let name = "Alexandra Montgomery-Vanderbilt of the Northern Harbor Lights";
+        let note = "If found, please call the front desk on the third floor and ask for the harbor master";
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0));
+        for layout in [Layout::Widgets, Layout::Sidebar, Layout::Sticker, Layout::Poster, Layout::Desk] {
+            let ctx = egui::Context::default();
+            let raw = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+            let mut out = ctx.run_ui(raw, |ui| {
+                let view = View {
+                    name,
+                    avatar: None,
+                    typed: 0,
+                    caps_lock: false,
+                    busy: false,
+                    message: None,
+                    since_error: None,
+                    power: true,
+                    confirm: None,
+                    accent: Color32::from_rgb(0x35, 0x84, 0xe4),
+                    second: Color32::from_rgb(0x3e, 0xcf, 0x9a),
+                    third: Color32::from_rgb(0xff, 0xf2, 0x70),
+                    clock_format: "%-I:%M %p",
+                    now: Local::now(),
+                    layout,
+                    radius: 12.0,
+                    date: true,
+                    user: true,
+                    locked: true,
+                    dim: 0.3,
+                    note: Some(note),
+                    battery: Some(82),
+                    track: Some(Track { title, artist, playing: true }),
+                    session: None,
+                };
+                draw(ui, &view);
+            });
+            out.textures_delta.clear();
+            let rect = |id| ctx.read_response(id).map(|r| r.rect).expect("drawn");
+            let (card, field, back) = (rect(track_id()), rect(password_id()), rect(egui::Id::unique(("lock-media", LockAct::Previous as u8))));
+            let texts = texts(&out.shapes);
+            let find = |start: &str| texts.iter().filter(|(t, _)| t.starts_with(start)).cloned().collect::<Vec<_>>();
+            for (start, full) in [("Everything", title), ("The Harbor", artist)] {
+                let found = find(start);
+                assert!(!found.is_empty(), "{layout:?}: {start}");
+                for (t, r) in found {
+                    assert!(t.ends_with('…') && t.len() < full.len(), "{layout:?}: {t}");
+                    assert!(card.expand(2.0).contains_rect(r), "{layout:?}: {t} at {r:?} is outside the card {card:?}");
+                    assert!(r.right() <= back.left(), "{layout:?}: {t} at {r:?} runs under the back button {back:?}");
+                }
+            }
+            let names = find("Alexandra");
+            assert!(!names.is_empty(), "{layout:?}");
+            for (t, r) in names {
+                assert!(screen.contains_rect(r) && r.right() <= field.right() + 1.0, "{layout:?}: {t} at {r:?}, the field {field:?}");
+                if layout == Layout::Desk {
+                    assert!(r.right() <= field.left(), "{layout:?}: {t} runs into the field");
+                }
+            }
+            for (t, r) in find("If found") {
+                assert!(screen.contains_rect(r), "{layout:?}: {t} at {r:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn fits_text_to_its_room() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let p = ui.painter();
+            let font = egui::FontId::proportional(16.0);
+            assert_eq!(fit(p, "Low Tide", &font, 500.0), "Low Tide");
+            let cut = fit(p, "Low Tide and the Long Way Home", &font, 80.0);
+            assert!(cut.ends_with('…') && ink::measure(p, &cut, font.clone()).x <= 80.0, "{cut}");
+            assert_eq!(fit(p, "Low Tide", &font, 0.0), "…");
+        });
+        out.textures_delta.clear();
     }
 
     #[test]

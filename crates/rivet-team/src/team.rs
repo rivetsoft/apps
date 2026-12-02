@@ -106,7 +106,7 @@ pub type Pick<'a> = &'a dyn Fn(&Rivet) -> Result<Job, String>;
 pub fn job_for(r: &Rivet, providers: &Providers, stream: bool, model: Option<&str>, data: &std::path::Path) -> Result<Job, String> {
     let engine = providers.engine(model.unwrap_or(&r.model), &r.name)?;
     let mode = if r.replies.streams(stream) { ReplyMode::Stream } else { ReplyMode::Wait };
-    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r), pictures: Vec::new() })
+    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r).into_iter().collect(), pictures: Vec::new() })
 }
 
 /// A Rivet's computer as its engine's tool server. The program running the team serves it:
@@ -241,7 +241,9 @@ impl Team {
                 _ => desk.prompt_with(&r.id, &ask.conv, sees.then_some(&mut job.pictures)),
             };
             job.text = format!("{}{}", self.memory.brief(&r.id, &r.name, room_of(desk, &ask.conv), &unkept), said);
-            job.system = desk.system_for(&r.id);
+            // What the pick added (an app's line about the Rivet's integrations) follows who
+            // the Rivet is.
+            job.system = desk.system_for(&r.id) + &job.system;
             let Some(line) = desk.push(&ask.conv, Line { state: LineState::Working, ..Line::said(&r.name, "").now() }) else { continue };
             let (tx, wake) = (self.tx.clone(), self.wake.clone());
             self.talks.entry(r.id.clone()).or_insert_with(|| Talk::spawn(r.id.clone(), tx, wake)).say(job);
@@ -535,13 +537,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&data);
         let mut desk = Desk::sample();
         let id = desk.rivets[0].id.clone();
-        assert!(job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools.is_none(), "no computer, no tools");
-        assert!(desk.system_for(&id).contains("You have no tools here yet"));
+        assert!(job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools.is_empty(), "no computer, no tools");
+        assert!(desk.system_for(&id).contains("You have no computer of your own here"));
         desk.rivets[0].computer = rivet_computer::Settings { on: true, network: false, memory_mb: 4096, ..Default::default() };
-        let tools = job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools.unwrap();
+        let servers = job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools;
+        let [tools] = servers.as_slice() else { panic!("the computer is its one tool server: {servers:?}") };
         assert_eq!((tools.name.as_str(), tools.args[0].as_str(), tools.args[1].as_str()), ("computer", "computer-mcp", id.as_str()));
         assert_eq!(rivet_computer::Settings::parse(&tools.args[2]), desk.rivets[0].computer);
-        assert!(desk.system_for(&id).contains("computer of your own") && !desk.system_for(&id).contains("no tools here yet"));
+        assert!(desk.system_for(&id).contains("computer of your own") && !desk.system_for(&id).contains("no computer of your own here"));
         crate::store::write_data(&desk, &data).unwrap();
         let mut back = Desk::empty();
         crate::store::read_data(&mut back, crate::store::Old::default(), &data);
@@ -562,7 +565,7 @@ mod tests {
 
     fn job(fakes: &HashMap<String, Fake>, r: &Rivet) -> Result<Job, String> {
         let fake = &fakes[&r.id];
-        Ok(Job { text: String::new(), system: String::new(), engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))), mode: ReplyMode::Stream, dir: fake.dir.join("work"), home: fake.dir.join("home"), tools: None, pictures: Vec::new() })
+        Ok(Job { text: String::new(), system: String::new(), engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))), mode: ReplyMode::Stream, dir: fake.dir.join("work"), home: fake.dir.join("home"), tools: Vec::new(), pictures: Vec::new() })
     }
 
     fn room_conv() -> Conv {
