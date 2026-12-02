@@ -102,6 +102,14 @@ kept, attached to nothing and not shown, until it's given another. A sub panel u
 that hides brings that panel out with it. With several screens, a key opens the sub panel on
 each screen it's on; its button, only on that screen.
 
+### Panels: groups
+
+From `settings_app/panel_editor.rs`, the Groups card (help lines cut from the app):
+
+- Grouped items share one background, and a group can fold extra items behind an arrow.
+- Choose a group's chip to change it. The number beside each item in the list above shows its group; click it to move the item to another group, start a new one or take it out.
+- Background and Text each have a swatch: it shows the color chosen and opens the theme's colors, with a picker for any other.
+
 ### Weather: where it comes from, and what leaves the computer
 
 (`weather.rs`, `settings_app/weather_opts.rs`: "Open-Meteo is asked for the weather at this place…")

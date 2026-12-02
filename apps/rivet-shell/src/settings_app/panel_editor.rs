@@ -788,9 +788,9 @@ fn swatch(g: &Group, colors: &Roles, v: &egui::Visuals) -> (Color32, Color32) {
     (bg, paint(g.fg).unwrap_or(if solid { crate::ui::on(bg) } else { v.text_color() }))
 }
 
-/// A row of colour choices for a group, as dots (their names on hover) after the worded
-/// ones: "None" for a background, then `auto` (what leaving it to the shell is called here).
-/// The last is any colour, from a picker.
+/// A group's colour: the worded choices ("None" for a background, then `auto`, what leaving it to
+/// the shell is called here), and one swatch for a colour of its own. The swatch shows the colour
+/// chosen and opens the colours to pick from, with a picker for any other.
 fn paints(ui: &mut egui::Ui, id: (usize, usize, &str), value: &mut Option<Paint>, with_none: bool, auto: &str, colors: &Roles) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
@@ -802,32 +802,152 @@ fn paints(ui: &mut egui::Ui, id: (usize, usize, &str), value: &mut Option<Paint>
         }
         ui.add_space(4.0);
         let v = ui.visuals().clone();
-        for (p, name, col) in [(Paint::Surface, "Surface", v.panel_fill), (Paint::Primary, "Primary", colors.primary), (Paint::Secondary, "Secondary", colors.secondary), (Paint::Tertiary, "Tertiary", colors.tertiary)] {
-            let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-            let resp = resp.role(Role::RadioButton, name).selected(*value == Some(p));
-            ui.painter().circle_filled(r.center(), 8.5, col);
-            ui.painter().circle_stroke(r.center(), 8.5, Stroke::new(1.0, mix(col, v.text_color(), 0.35)));
-            if *value == Some(p) {
-                ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, v.strong_text_color()));
-            }
-            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(name).clicked() {
-                *value = Some(p);
-            }
-        }
-        // Any colour: the picker shows the one chosen, or starts from the primary.
-        let custom = matches!(value, Some(Paint::Custom(_)));
-        let mut rgb = match value {
-            Some(Paint::Custom(c)) => *c,
-            _ => [colors.primary.r(), colors.primary.g(), colors.primary.b()],
+        let presets = [(Paint::Surface, "Surface", v.panel_fill), (Paint::Primary, "Primary", colors.primary), (Paint::Secondary, "Secondary", colors.secondary), (Paint::Tertiary, "Tertiary", colors.tertiary)];
+        let own = match *value {
+            Some(Paint::Custom([r, g, b])) => Some(("Custom color", Color32::from_rgb(r, g, b))),
+            Some(p) => presets.iter().find(|x| x.0 == p).map(|x| (x.1, x.2)),
+            None => None,
         };
-        let resp = ui.push_id(id, |ui| ui.color_edit_button_srgb(&mut rgb)).inner.tip("Any color");
-        if custom {
-            ui.painter().rect_stroke(resp.rect.expand(2.0), r_sm(), Stroke::new(2.0, v.strong_text_color()), egui::StrokeKind::Outside);
+        let (r, resp) = ui.allocate_exact_size(Vec2::new(36.0, 24.0), Sense::click());
+        let resp = resp.role(Role::Button, "Color").selected(own.is_some());
+        let dot = Pos2::new(r.left() + 12.0, r.center().y);
+        let w = if resp.hovered() { &v.widgets.hovered } else { &v.widgets.inactive };
+        ui.painter().rect_filled(r, r_sm(), w.weak_bg_fill);
+        match own {
+            Some((_, c)) => {
+                ui.painter().circle_filled(dot, 7.0, c);
+                ui.painter().circle_stroke(dot, 7.0, Stroke::new(1.0, mix(c, v.text_color(), 0.35)));
+                ui.painter().rect_stroke(r, r_sm(), Stroke::new(2.0, v.selection.bg_fill), egui::StrokeKind::Inside);
+            }
+            None => {
+                ui.painter().rect_stroke(r, r_sm(), w.bg_stroke, egui::StrokeKind::Inside);
+                ui.painter().circle_stroke(dot, 6.5, Stroke::new(1.0, v.weak_text_color()));
+            }
         }
-        if resp.changed() {
-            *value = Some(Paint::Custom(rgb));
-        }
+        let tip = r.right() - 10.0;
+        let chev = vec![Pos2::new(tip - 3.5, r.center().y - 1.5), Pos2::new(tip, r.center().y + 2.0), Pos2::new(tip + 3.5, r.center().y - 1.5)];
+        ui.painter().add(egui::Shape::line(chev, Stroke::new(1.3, v.weak_text_color())));
+        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(own.map_or("Choose a color", |o| o.0));
+        let popup = egui::Popup::from_toggle_button_response(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).gap(6.0);
+        // Checks: RIVET_SHELL_GROUP_PICK=bg (or fg) shows that row's colours open.
+        let popup = if crate::config::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) && std::env::var("RIVET_SHELL_GROUP_PICK").as_deref() == Ok(id.2) { popup.open_memory(Some(egui::SetOpenCommand::Bool(true))) } else { popup };
+        popup.show(|ui| {
+            ui.push_id(id, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    for (p, name, col) in presets {
+                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
+                        let resp = resp.role(Role::RadioButton, name).selected(*value == Some(p));
+                        ui.painter().circle_filled(r.center(), 9.0, col);
+                        ui.painter().circle_stroke(r.center(), 9.0, Stroke::new(1.0, mix(col, v.text_color(), 0.35)));
+                        if *value == Some(p) {
+                            ui.painter().circle_stroke(r.center(), 11.5, Stroke::new(2.0, v.strong_text_color()));
+                        }
+                        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(name).clicked() {
+                            *value = Some(p);
+                            ui.close();
+                        }
+                    }
+                });
+                ui.add_space(6.0);
+                // Any colour: starting from the one chosen, or the primary.
+                let mut c = own.map_or(colors.primary, |o| o.1);
+                if any_color(ui, &mut c) {
+                    *value = Some(Paint::Custom([c.r(), c.g(), c.b()]));
+                }
+            });
+        });
     });
+}
+
+/// Any colour: a square of shades and a strip of hues, and its hex code to type. The hue is kept
+/// apart, so it stays where it was while the colour is grey, white or black.
+fn any_color(ui: &mut egui::Ui, c: &mut Color32) -> bool {
+    use egui::ecolor::HsvaGamma;
+    const W: f32 = 196.0;
+    let id = ui.scope_id().with("any-color");
+    let mut hsv = HsvaGamma::from(*c);
+    let hue: f32 = ui.data(|d| d.get_temp(id)).filter(|_| hsv.s == 0.0 || hsv.v == 0.0).unwrap_or(hsv.h);
+    hsv.h = hue;
+    let mut changed = false;
+    let v = ui.visuals().clone();
+    let at = |h: f32, s: f32, val: f32| Color32::from(HsvaGamma { h, s, v: val, a: 1.0 });
+    // Shades: across from grey to full colour, up from black to bright.
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(W, 120.0), Sense::click_and_drag());
+    let resp = resp.role(Role::Slider, "Shade");
+    const N: usize = 16;
+    let mut mesh = egui::Mesh::default();
+    for j in 0..=N {
+        for i in 0..=N {
+            let (s, val) = (i as f32 / N as f32, 1.0 - j as f32 / N as f32);
+            mesh.colored_vertex(Pos2::new(r.left() + s * r.width(), r.top() + (1.0 - val) * r.height()), at(hsv.h, s, val));
+        }
+    }
+    for j in 0..N as u32 {
+        for i in 0..N as u32 {
+            let k = j * (N as u32 + 1) + i;
+            mesh.add_triangle(k, k + 1, k + N as u32 + 2);
+            mesh.add_triangle(k, k + N as u32 + 2, k + N as u32 + 1);
+        }
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+    ui.painter().rect_stroke(r, 0.0, Stroke::new(1.0, v.widgets.inactive.bg_stroke.color), egui::StrokeKind::Outside);
+    if let Some(p) = resp.interact_pointer_pos() {
+        hsv.s = ((p.x - r.left()) / r.width()).clamp(0.0, 1.0);
+        hsv.v = (1.0 - (p.y - r.top()) / r.height()).clamp(0.0, 1.0);
+        changed = true;
+    }
+    let mark = Pos2::new(r.left() + hsv.s * r.width(), r.top() + (1.0 - hsv.v) * r.height());
+    ui.painter().circle_stroke(mark, 5.0, Stroke::new(2.0, crate::ui::on(at(hsv.h, hsv.s, hsv.v))));
+    ui.add_space(4.0);
+    // Hues.
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(W, 14.0), Sense::click_and_drag());
+    let resp = resp.role(Role::Slider, "Hue");
+    let mut mesh = egui::Mesh::default();
+    for i in 0..=36u32 {
+        let h = i as f32 / 36.0;
+        let x = r.left() + h * r.width();
+        mesh.colored_vertex(Pos2::new(x, r.top()), at(h, 1.0, 1.0));
+        mesh.colored_vertex(Pos2::new(x, r.bottom()), at(h, 1.0, 1.0));
+        if i > 0 {
+            let k = i * 2;
+            mesh.add_triangle(k - 2, k - 1, k);
+            mesh.add_triangle(k - 1, k + 1, k);
+        }
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+    if let Some(p) = resp.interact_pointer_pos() {
+        hsv.h = ((p.x - r.left()) / r.width()).clamp(0.0, 1.0);
+        changed = true;
+    }
+    let x = r.left() + hsv.h * r.width();
+    ui.painter().rect_stroke(Rect::from_center_size(Pos2::new(x, r.center().y), Vec2::new(6.0, r.height() + 4.0)), 2.0, Stroke::new(2.0, v.strong_text_color()), egui::StrokeKind::Middle);
+    ui.add_space(6.0);
+    if changed {
+        *c = Color32::from(hsv);
+    }
+    // Its hex code, typed: taken once it is a whole one.
+    let hex = |c: Color32| format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b());
+    let tid = id.with("hex");
+    let mut text = ui.data(|d| d.get_temp::<String>(tid)).filter(|_| !changed).unwrap_or_else(|| hex(*c));
+    let edit = ui.add(egui::TextEdit::singleline(&mut text).desired_width(W).font(egui::FontId::monospace(13.0))).accessible_name("Hex code");
+    let digits = text.trim().trim_start_matches('#');
+    if edit.changed()
+        && digits.len() == 6
+        && let Ok(n) = u32::from_str_radix(digits, 16)
+    {
+        *c = Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8);
+        hsv = HsvaGamma::from(*c);
+        changed = true;
+    }
+    if !edit.has_focus() {
+        text = hex(*c);
+    }
+    ui.data_mut(|d| {
+        d.insert_temp(tid, text);
+        d.insert_temp(id, hsv.h);
+    });
+    changed
 }
 
 impl SettingsApp {
@@ -840,14 +960,14 @@ impl SettingsApp {
         let (bar, side) = (p.bar().round() as u32, p.vertical());
         super::section(ui, "Groups", &mut |ui| {
             if p.groups.is_empty() {
-                hint(ui, "Grouped items share one background, and a group can fold extra items behind an arrow. To make a group, point at an item above and click its ring.");
+                hint(ui, "To make a group, point at an item above and click its ring.");
                 return;
             }
-            hint(ui, "Choose a group to change it. To move an item between groups, click its numbered chip in the list above.");
+            hint(ui, "To move an item to another group, click its number in the list above.");
             ui.add_space(6.0);
             super::controls::switch(ui, &mut p.fuse, "Groups that touch fuse into one shape");
             ui.add_space(12.0);
-            // The groups as tabs, each with a dot in its own colours; one's settings show at a time.
+            // The groups as tabs; one's settings show at a time.
             let sel_id = egui::Id::unique(("shell-group-sel", sel));
             let mut g = ui.data(|d| d.get_temp::<usize>(sel_id)).unwrap_or(0).min(p.groups.len() - 1);
             // Checks: RIVET_SHELL_GROUP=2 shows the second group's settings.
@@ -858,7 +978,6 @@ impl SettingsApp {
                 ui.spacing_mut().item_spacing = Vec2::new(12.0, 12.0);
                 ui.add_space(3.0);
                 for (i, group) in p.groups.iter().enumerate() {
-                    let (bg, _) = swatch(group, &colors, &v);
                     let v = ui.visuals().clone();
                     let on = i == g;
                     // As the page's buttons, and the chosen one in the accent as a segmented
@@ -867,7 +986,7 @@ impl SettingsApp {
                     let names = group.items.iter().map(|i| label(i)).collect::<Vec<_>>().join(", ");
                     let text = crate::ui::one_line(ui.painter(), &format!("{}   {names}", i + 1), ui_font(12.5), col, 230.0);
                     let cut = text.elided;
-                    let (r, resp) = ui.allocate_exact_size(Vec2::new(text.size().x + 44.0, 30.0), Sense::click());
+                    let (r, resp) = ui.allocate_exact_size(Vec2::new(text.size().x + 24.0, 30.0), Sense::click());
                     let resp = resp.role(Role::RadioButton, format!("Group {}: {names}", i + 1)).selected(on);
                     let p = ui.painter();
                     if on {
@@ -877,10 +996,7 @@ impl SettingsApp {
                         p.rect_filled(r, r_md(), w.weak_bg_fill);
                         p.rect_stroke(r, r_md(), w.bg_stroke, egui::StrokeKind::Inside);
                     }
-                    let dot = Pos2::new(r.left() + 17.0, r.center().y);
-                    p.circle_filled(dot, 6.0, bg);
-                    p.circle_stroke(dot, 6.0, Stroke::new(1.5, mix(bg, col, 0.6)));
-                    p.galley(Pos2::new(r.left() + 32.0, r.center().y - text.size().y / 2.0), text, col);
+                    p.galley(Pos2::new(r.left() + 12.0, r.center().y - text.size().y / 2.0), text, col);
                     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                     let resp = if cut { resp.on_hover_text(names) } else { resp };
                     if resp.clicked() {
@@ -898,8 +1014,8 @@ impl SettingsApp {
                     ui.horizontal(|ui| {
                         paints(ui, (sel, g, "bg"), &mut group.bg, true, "Soft", &colors);
                         if group.bg.is_some() {
-                            ui.add_space(8.0);
-                            super::controls::switch(ui, &mut group.gradient, "Fade").on_hover_text("Fades the background to a darker shade along the panel");
+                            ui.add_space(10.0);
+                            ui.checkbox(&mut group.gradient, egui::RichText::new("Fade").color(v.weak_text_color()).size(12.5)).on_hover_text("Fades the background to a darker shade along the panel");
                         }
                     });
                     ui.end_row();
