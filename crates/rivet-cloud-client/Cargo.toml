@@ -16,5 +16,5 @@ rivet-look = { path = "../rivet-look", optional = true }
 
 [features]
 # The Rivet Cloud card an app's Preferences shows (pairing and the switch for settings sync),
-# with Change Address… for a server that moved.
+# the sync status icon for its status bar, and Change Address… for a server that moved.
 ui = ["dep:egui", "dep:rivet-look"]
