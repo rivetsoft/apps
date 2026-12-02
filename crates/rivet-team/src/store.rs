@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::desk::{Aside, Conv, Desk, Face, Line, LineState, Replies, Rivet, Room, Side, Task, TaskState};
+use crate::desk::{Aside, Conv, Desk, Face, Line, LineState, Noted, Replies, Rivet, Room, Side, Task, TaskState};
 
 /// The Rivets' file in the data folder. Not `rivets`, which is the folder each Rivet's engine
 /// starts in (`rivets/ID`).
@@ -159,7 +159,10 @@ pub fn lines_text(lines: &[Line]) -> String {
     for line in lines.iter().filter(|l| matches!(l.state, LineState::Said | LineState::Note)) {
         let (side, from) = line.aside.as_ref().map(|a| (a.side.clone(), a.from.to_string())).unwrap_or_default();
         let (text, reasoning) = (keep_breaks(&line.text), keep_breaks(&line.reasoning));
-        out.push_str(&format!("line={}\n", join(&[&line.speaker, &text, &reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from])));
+        let reply = line.reply.map(|r| r.to_string()).unwrap_or_default();
+        let (whose, kept, undone) = line.noted.as_ref().map(|n| (n.whose.clone(), n.text.clone(), if n.undone { "1" } else { "0" })).unwrap_or_default();
+        let (reactions, files) = (line.reactions.join(" "), line.files.join("/"));
+        out.push_str(&format!("line={}\n", join(&[&line.speaker, &text, &reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from, &reply, &reactions, &files, &whose, &kept, undone])));
     }
     out
 }
@@ -216,8 +219,9 @@ pub fn join(parts: &[&str]) -> String {
     parts.iter().map(|p| field(p)).collect::<Vec<_>>().join(&SEP.to_string())
 }
 
-/// speaker, text, reasoning, seconds, when, and the side conversation a note points at. The
-/// first build wrote only the first two.
+/// speaker, text, reasoning, seconds, when, the side conversation a note points at and where
+/// in it, the line replied to, the reactions (by spaces), the files (by slashes), and a noted
+/// line's memory, text and whether it was undone. The first build wrote only the first two.
 pub fn parse_line(v: &str) -> Option<Line> {
     let mut p = v.split(SEP);
     let mut line = Line::said(p.next()?, p.next()?.replace(NL, "\n"));
@@ -228,8 +232,16 @@ pub fn parse_line(v: &str) -> Option<Line> {
     line.secs = p.next().and_then(|s| s.parse().ok()).unwrap_or(0);
     line.at = p.next().and_then(|s| s.parse().ok()).unwrap_or(0);
     let side = p.next().unwrap_or_default();
+    let from = p.next().and_then(|s| s.parse().ok()).unwrap_or(0);
     if !side.is_empty() {
-        line.aside = Some(Aside { side: side.to_string(), from: p.next().and_then(|s| s.parse().ok()).unwrap_or(0) });
+        line.aside = Some(Aside { side: side.to_string(), from });
+    }
+    line.reply = p.next().and_then(|s| s.parse().ok());
+    line.reactions = p.next().unwrap_or_default().split_whitespace().map(String::from).collect();
+    line.files = p.next().unwrap_or_default().split('/').filter(|f| !f.is_empty() && *f != "." && *f != "..").map(String::from).collect();
+    let (whose, kept, undone) = (p.next().unwrap_or_default(), p.next().unwrap_or_default(), p.next().unwrap_or_default());
+    if !whose.is_empty() {
+        line.noted = Some(Noted { whose: whose.to_string(), text: kept.to_string(), undone: undone == "1" });
     }
     Some(line)
 }
@@ -272,4 +284,21 @@ pub fn parse_task(v: &str) -> Option<Task> {
         return None;
     }
     Some(Task { title: p[0].to_string(), rivet: p[1].to_string(), state: TaskState::parse(p[2])?, conv: p.get(3).unwrap_or(&"").to_string() })
+}
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+
+    #[test]
+    fn replies_reactions_files_and_noted_lines_are_kept() {
+        let lines = vec![
+            Line { at: 5, ..Line::said("Nova", "Two places.") },
+            Line { reply: Some(0), reactions: vec!["👍".into(), "🎉".into()], files: vec!["menu 2.pdf".into(), "photo.png".into()], ..Line::said("You", "This one?\nOr that?") },
+            Line { noted: Some(Noted { whose: "rivet:nova".into(), text: "Sam is vegetarian.".into(), undone: true }), ..Line::note("Nova noted: Sam is vegetarian.") },
+        ];
+        assert_eq!(lines_of(&lines_text(&lines)), lines);
+        let old = lines_of("line=Nova\u{1f}Hi\n");
+        assert_eq!(old[0], Line::said("Nova", "Hi"), "a line from an older build still reads");
+    }
 }
