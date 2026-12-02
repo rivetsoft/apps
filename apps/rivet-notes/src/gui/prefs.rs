@@ -445,7 +445,7 @@ impl NotesApp {
                                         }
                                         Some(Some(url)) => {
                                             ui.label(format!("Paired with {url}"));
-                                            ui.add(egui::Label::new(egui::RichText::new("Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both copies.").small().color(weak)).wrap());
+                                            ui.add(egui::Label::new(egui::RichText::new("Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both changes.").small().color(weak)).wrap());
                                         }
                                         Some(None) => {
                                             let pairing = cloud.pairing.is_some();
