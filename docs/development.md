@@ -35,7 +35,7 @@ in `~/.local/bin` and your app launcher.
 Debug builds (plain `cargo build`) are optimized enough to use every day: the workspace's own
 crates at opt-level 1, dependencies at 2 (rivet-kit and rivet-cal at 3), with debug assertions
 and debuginfo kept. Dependencies are compiled once and cached, so rebuilding after an edit
-takes as long as it did unoptimized. Softcore's repository sets the same.
+takes as long as it did unoptimized. Softcore, in `apps/softcore`, builds with the same profiles.
 
 The first debug build after this change (November 2026) recompiles the workspace's crates once,
 about a minute; dependencies aren't rebuilt. Measured on a 22-core machine, `-j 12`:

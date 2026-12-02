@@ -72,7 +72,8 @@ Released, each with its own version and changelog:
 
 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | App | What it is | Status | |
 | --- | --- | --- | --- | --- |
-| <img src="apps/rivet-shell/data/rivet-shell.svg" width="64" alt=""> | Rivet&nbsp;Shell | A Wayland desktop shell: panel, dock, launcher, quick settings, notifications, widgets and wallpaper. Needs a layer-shell compositor such as niri, Hyprland or Sway. | Alpha | [README](apps/rivet-shell/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/shell/) |
+| <img src="apps/rivet-shell/data/rivet-shell.svg" width="64" alt=""> | Rivet&nbsp;Shell | A Wayland desktop shell: panel, dock, launcher, quick settings, notifications, widgets and wallpaper. Runs on Softcore, or on another layer-shell compositor such as niri, Hyprland or Sway. | Alpha | [README](apps/rivet-shell/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/shell/) |
+| <img src="apps/softcore/data/softcore.svg" width="64" alt=""> | Softcore | The Rivet desktop's compositor: windows in columns on a strip you scroll through, workspaces, tabs, an overview and floating windows. | Alpha | [README](apps/softcore/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/softcore/) |
 | <img src="apps/rivet-files/data/rivet-files.svg" width="64" alt=""> | Rivet&nbsp;Files | A file manager, minimal or full of panels, that can also be every app's Open and Save window. | Stable | [README](apps/rivet-files/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/files/) |
 | <img src="apps/rivet-notes/data/rivet-notes.svg" width="64" alt=""> | Rivet&nbsp;Notes | Markdown notes in plain folders, with links, properties, daily notes and todos. | Stable | [README](apps/rivet-notes/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/notes/) |
 | <img src="apps/rivet-edit/data/rivet-edit.svg" width="64" alt=""> | Rivet&nbsp;Edit | A lightweight code editor for folders and files. | Stable | [README](apps/rivet-edit/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/edit/) |
@@ -84,10 +85,6 @@ Released, each with its own version and changelog:
 | <img src="apps/rivet-color/data/rivet-color.svg" width="64" alt=""> | Rivet&nbsp;Color | A color picker, with shades, harmonies and palettes. | Alpha | [README](apps/rivet-color/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/color/) |
 | <img src="apps/rivet-fetch/data/rivet-fetch.svg" width="64" alt=""> | Rivet&nbsp;Fetch | `rivetfetch`: this computer at a glance in the terminal. | Alpha | [README](apps/rivet-fetch/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/fetch/) |
 | <img src="apps/rivet-welcome/data/rivet-welcome.svg" width="64" alt=""> | Rivet&nbsp;Welcome | Installs and updates the shell and the apps, with a tray icon. | Alpha | [README](apps/rivet-welcome/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/welcome/) |
-
-Softcore, the scrolling Wayland compositor made for the Rivet desktop, lives in its own
-repository, [rivetsoft/softcore](https://github.com/rivetsoft/softcore), and is released as a
-pre-release. Rivet Shell runs on it or on another compositor.
 
 ### Not released yet
 
@@ -108,6 +105,11 @@ Welcome's Edge channel.
 
 ## How they fit together
 
+- **Softcore underneath.** Softcore is the compositor: it puts windows on the screen, runs the
+  session and starts Rivet Shell. The shell's panel, dock and launcher know its workspaces and
+  windows, and its Settings has a page for Softcore's own settings. In the Retro style Softcore's
+  window borders take the apps' ink outline and hard shadow, and it runs the login screen too:
+  `softcore --greeter rivet-greeter` shows Rivet Greeter for greetd, with the lock screen's face.
 - **One look.** Every app takes your desktop's colors, fonts and icon theme, light or dark, in
   the Modern or Retro style, and shares the same menus, Preferences and quick panel (Ctrl+P).
 - **Colors from your wallpaper.** Rivet Shell has matugen make colors from the wallpaper you
@@ -117,7 +119,8 @@ Welcome's Edge channel.
 - **Apps on the panel.** Notes, FTP, Edit, Calendar, Color and Mail add items to Rivet Shell's
   panel and commands to its launcher through plugins.
 
-Every piece still works alone: an app needs no shell, and the shell needs none of the apps.
+Every piece still works alone: an app needs no shell, the shell needs none of the apps and runs
+on other compositors, and Softcore runs other panels and shells.
 The apps collect nothing about you; the [privacy page](https://rivetsoft.github.io/docs/privacy/) lists what goes
 online.
 

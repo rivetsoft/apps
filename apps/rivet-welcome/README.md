@@ -16,7 +16,7 @@ pre-release while it earns a stable release ([the bar](../../docs/stability.md);
   program goes in `~/.local/bin` and the app in your launcher. No password. Removing takes the
   program and its launcher entry and icon; settings and documents stay.
 - **Softcore too.** Softcore, the compositor, is listed beside Rivet Shell under Desktop and
-  comes from rivetsoft/softcore's releases, checked against its `.sha256` the same way. Its
+  comes from its releases here, checked against its `.sha256` the same way. Its
   program goes in `~/.local/bin`, and then it goes on the login screen, the one step that asks
   for your password (pkexec): Rivet Welcome writes `/usr/share/wayland-sessions/softcore.desktop`
   and a small `/usr/local/bin/softcore-session` that starts the Softcore of whoever signs in, so
@@ -93,7 +93,7 @@ releases into `~/.local/bin` like the others, and the tray's sign-in entry follo
 | --- | --- |
 | Settings | `~/.config/rivet-welcome/settings` |
 | The tray's sign-in entry | `~/.config/autostart/rivet-welcome-tray.desktop` |
-| The last releases list | `~/.cache/rivet-welcome/releases.json` (Softcore's: `releases-rivetsoft-softcore.json`) |
+| The last releases list | `~/.cache/rivet-welcome/releases.json` |
 | Softcore's login screen entry | `/usr/share/wayland-sessions/softcore.desktop`, `/usr/local/bin/softcore-session` |
 | Downloads in progress | `~/.cache/rivet-welcome/downloads` |
 | Programs it installs | `~/.local/bin` (or `$XDG_BIN_HOME`) |
