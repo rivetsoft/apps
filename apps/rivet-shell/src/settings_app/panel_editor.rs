@@ -852,12 +852,102 @@ fn paints(ui: &mut egui::Ui, id: (usize, usize, &str), value: &mut Option<Paint>
                 ui.add_space(6.0);
                 // Any colour: starting from the one chosen, or the primary.
                 let mut c = own.map_or(colors.primary, |o| o.1);
-                if egui::widgets::color_picker::color_picker_color32(ui, &mut c, egui::widgets::color_picker::Alpha::Opaque) {
+                if any_color(ui, &mut c) {
                     *value = Some(Paint::Custom([c.r(), c.g(), c.b()]));
                 }
             });
         });
     });
+}
+
+/// Any colour: a square of shades and a strip of hues, and its hex code to type. The hue is kept
+/// apart, so it stays where it was while the colour is grey, white or black.
+fn any_color(ui: &mut egui::Ui, c: &mut Color32) -> bool {
+    use egui::ecolor::HsvaGamma;
+    const W: f32 = 196.0;
+    let id = ui.scope_id().with("any-color");
+    let mut hsv = HsvaGamma::from(*c);
+    let hue: f32 = ui.data(|d| d.get_temp(id)).filter(|_| hsv.s == 0.0 || hsv.v == 0.0).unwrap_or(hsv.h);
+    hsv.h = hue;
+    let mut changed = false;
+    let v = ui.visuals().clone();
+    let at = |h: f32, s: f32, val: f32| Color32::from(HsvaGamma { h, s, v: val, a: 1.0 });
+    // Shades: across from grey to full colour, up from black to bright.
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(W, 120.0), Sense::click_and_drag());
+    let resp = resp.role(Role::Slider, "Shade");
+    const N: usize = 16;
+    let mut mesh = egui::Mesh::default();
+    for j in 0..=N {
+        for i in 0..=N {
+            let (s, val) = (i as f32 / N as f32, 1.0 - j as f32 / N as f32);
+            mesh.colored_vertex(Pos2::new(r.left() + s * r.width(), r.top() + (1.0 - val) * r.height()), at(hsv.h, s, val));
+        }
+    }
+    for j in 0..N as u32 {
+        for i in 0..N as u32 {
+            let k = j * (N as u32 + 1) + i;
+            mesh.add_triangle(k, k + 1, k + N as u32 + 2);
+            mesh.add_triangle(k, k + N as u32 + 2, k + N as u32 + 1);
+        }
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+    ui.painter().rect_stroke(r, 0.0, Stroke::new(1.0, v.widgets.inactive.bg_stroke.color), egui::StrokeKind::Outside);
+    if let Some(p) = resp.interact_pointer_pos() {
+        hsv.s = ((p.x - r.left()) / r.width()).clamp(0.0, 1.0);
+        hsv.v = (1.0 - (p.y - r.top()) / r.height()).clamp(0.0, 1.0);
+        changed = true;
+    }
+    let mark = Pos2::new(r.left() + hsv.s * r.width(), r.top() + (1.0 - hsv.v) * r.height());
+    ui.painter().circle_stroke(mark, 5.0, Stroke::new(2.0, crate::ui::on(at(hsv.h, hsv.s, hsv.v))));
+    ui.add_space(4.0);
+    // Hues.
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(W, 14.0), Sense::click_and_drag());
+    let resp = resp.role(Role::Slider, "Hue");
+    let mut mesh = egui::Mesh::default();
+    for i in 0..=36u32 {
+        let h = i as f32 / 36.0;
+        let x = r.left() + h * r.width();
+        mesh.colored_vertex(Pos2::new(x, r.top()), at(h, 1.0, 1.0));
+        mesh.colored_vertex(Pos2::new(x, r.bottom()), at(h, 1.0, 1.0));
+        if i > 0 {
+            let k = i * 2;
+            mesh.add_triangle(k - 2, k - 1, k);
+            mesh.add_triangle(k - 1, k + 1, k);
+        }
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+    if let Some(p) = resp.interact_pointer_pos() {
+        hsv.h = ((p.x - r.left()) / r.width()).clamp(0.0, 1.0);
+        changed = true;
+    }
+    let x = r.left() + hsv.h * r.width();
+    ui.painter().rect_stroke(Rect::from_center_size(Pos2::new(x, r.center().y), Vec2::new(6.0, r.height() + 4.0)), 2.0, Stroke::new(2.0, v.strong_text_color()), egui::StrokeKind::Middle);
+    ui.add_space(6.0);
+    if changed {
+        *c = Color32::from(hsv);
+    }
+    // Its hex code, typed: taken once it is a whole one.
+    let hex = |c: Color32| format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b());
+    let tid = id.with("hex");
+    let mut text = ui.data(|d| d.get_temp::<String>(tid)).filter(|_| !changed).unwrap_or_else(|| hex(*c));
+    let edit = ui.add(egui::TextEdit::singleline(&mut text).desired_width(W).font(egui::FontId::monospace(13.0))).accessible_name("Hex code");
+    let digits = text.trim().trim_start_matches('#');
+    if edit.changed()
+        && digits.len() == 6
+        && let Ok(n) = u32::from_str_radix(digits, 16)
+    {
+        *c = Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8);
+        hsv = HsvaGamma::from(*c);
+        changed = true;
+    }
+    if !edit.has_focus() {
+        text = hex(*c);
+    }
+    ui.data_mut(|d| {
+        d.insert_temp(tid, text);
+        d.insert_temp(id, hsv.h);
+    });
+    changed
 }
 
 impl SettingsApp {
