@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-- **When your Rivet Cloud server moves.** Rivet Cloud in Preferences has Change Address…: type the server's new
-  address and this computer checks it's the same server, then uses it, staying paired and
-  sending nothing again. When the server sends requests on to a new address, you're
-  offered the switch instead of it being followed quietly, and a plain http address is flagged.
 - **Sync settings with Rivet Cloud**: on Preferences → Behavior, pair this computer with your own Rivet
   Cloud server and turn on Sync settings with Rivet Cloud, and the look, font, color scheme, cursor and the rest follow you to every paired
   computer. The shell to run and window sizes stay on each computer. Turning it on takes the settings already on the server.
