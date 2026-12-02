@@ -177,7 +177,8 @@ pub fn encode(s: &str) -> String {
     out
 }
 
-fn form(pairs: &[(&str, &str)]) -> String {
+/// A form or query string, leaving out empty values.
+pub fn form(pairs: &[(&str, &str)]) -> String {
     pairs.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("{}={}", encode(k), encode(v))).collect::<Vec<_>>().join("&")
 }
 
@@ -333,66 +334,95 @@ fn auth_address(p: Provider, client: &Client, service: Service, redirect: &str, 
     format!("{}?{}", p.auth_url(), form(&pairs))
 }
 
+/// The browser half of a sign-in from the desktop (RFC 8252): a port on this computer's loopback
+/// address for the browser to come back to, and the PKCE pair and state that go with it. Any
+/// OAuth server can use it: Google's and Microsoft's here, and an MCP server's in
+/// `rivet-integrations`.
+pub struct Loopback {
+    listener: TcpListener,
+    v6: Option<TcpListener>,
+    pub port: u16,
+    /// Sent with the request and checked when the browser comes back.
+    pub state: String,
+    /// Kept until the code is swapped for tokens.
+    pub verifier: String,
+    /// Sent with the request (S256).
+    pub challenge: String,
+}
+
+impl Loopback {
+    pub fn open() -> Result<Loopback, String> {
+        let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Couldn't wait for the browser: {e}"))?;
+        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        // `localhost` may be looked up as ::1 first; hear that too when the port is free there.
+        let v6 = TcpListener::bind(("::1", port)).ok();
+        for l in std::iter::once(&listener).chain(v6.as_ref()) {
+            l.set_nonblocking(true).map_err(|e| e.to_string())?;
+        }
+        let verifier = b64url(&random(32));
+        let challenge = b64url(&sha256(verifier.as_bytes()));
+        Ok(Loopback { listener, v6, port, state: b64url(&random(16)), verifier, challenge })
+    }
+
+    /// Opens `url` in the browser and waits (up to 5 minutes, or until `cancel`) for the code it
+    /// comes back with. `who` is the server signed in to and `app` what signs in, as the sentences
+    /// and the browser's page name them.
+    pub fn code(&self, url: &str, who: &str, app: &str, cancel: &AtomicBool) -> Result<String, String> {
+        rivet_xdg::launch::open_url(url).map_err(|e| format!("Couldn't open the browser: {e}"))?;
+        let until = Instant::now() + Duration::from_secs(300);
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err("Signing in was stopped.".into());
+            }
+            if Instant::now() > until {
+                return Err("Signing in took too long: try again.".into());
+            }
+            let got = std::iter::once(&self.listener).chain(self.v6.as_ref()).find_map(|l| l.accept().ok());
+            let Some((mut stream, _)) = got else {
+                std::thread::sleep(Duration::from_millis(150));
+                continue;
+            };
+            let _ = stream.set_nonblocking(false);
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut line = String::new();
+            let _ = BufReader::new(&stream).read_line(&mut line);
+            // `GET /?code=…&state=… HTTP/1.1`; anything else (a favicon) is turned away.
+            let target = line.split_whitespace().nth(1).unwrap_or("");
+            let Some((_, q)) = target.split_once('?') else {
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                continue;
+            };
+            let q = query(q);
+            if q.get("state") != Some(&self.state) {
+                answer(&mut stream, app, false);
+                continue;
+            }
+            match (q.get("code"), q.get("error")) {
+                (Some(c), _) => {
+                    answer(&mut stream, app, true);
+                    return Ok(c.clone());
+                }
+                (None, Some(e)) => {
+                    answer(&mut stream, app, false);
+                    return Err(if e == "access_denied" { "Signing in was turned down.".into() } else { format!("{who} didn't sign in: {e}") });
+                }
+                (None, None) => answer(&mut stream, app, false),
+            }
+        }
+    }
+}
+
 /// Sign in in the browser for `service`: open the provider's page and wait (up to 5 minutes, or
 /// until `cancel`) for it to send the browser back here.
 pub fn sign_in(p: Provider, client: &Client, service: Service, cancel: &AtomicBool) -> Result<Tokens, String> {
     if client.id.trim().is_empty() {
         return Err(format!("This build has no {} client ID: use your own.", p.name()));
     }
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Couldn't wait for the browser: {e}"))?;
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    // `localhost` may be looked up as ::1 first; hear that too when the port is free there.
-    let v6 = TcpListener::bind(("::1", port)).ok();
-    for l in std::iter::once(&listener).chain(v6.as_ref()) {
-        l.set_nonblocking(true).map_err(|e| e.to_string())?;
-    }
-    let verifier = b64url(&random(32));
-    let challenge = b64url(&sha256(verifier.as_bytes()));
-    let state = b64url(&random(16));
-    let redirect = p.redirect(port);
-    let url = auth_address(p, client, service, &redirect, &state, &challenge);
-    rivet_xdg::launch::open_url(&url).map_err(|e| format!("Couldn't open the browser: {e}"))?;
-    let until = Instant::now() + Duration::from_secs(300);
-    let code = loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err("Signing in was stopped.".into());
-        }
-        if Instant::now() > until {
-            return Err("Signing in took too long: try again.".into());
-        }
-        let got = std::iter::once(&listener).chain(v6.as_ref()).find_map(|l| l.accept().ok());
-        let Some((mut stream, _)) = got else {
-            std::thread::sleep(Duration::from_millis(150));
-            continue;
-        };
-        let _ = stream.set_nonblocking(false);
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-        let mut line = String::new();
-        let _ = BufReader::new(&stream).read_line(&mut line);
-        // `GET /?code=…&state=… HTTP/1.1`; anything else (a favicon) is turned away.
-        let target = line.split_whitespace().nth(1).unwrap_or("");
-        let Some((_, q)) = target.split_once('?') else {
-            let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            continue;
-        };
-        let q = query(q);
-        if q.get("state") != Some(&state) {
-            answer(&mut stream, service.app(), false);
-            continue;
-        }
-        match (q.get("code"), q.get("error")) {
-            (Some(c), _) => {
-                answer(&mut stream, service.app(), true);
-                break c.clone();
-            }
-            (None, Some(e)) => {
-                answer(&mut stream, service.app(), false);
-                return Err(if e == "access_denied" { "Signing in was turned down.".into() } else { format!("{} didn't sign in: {e}", p.name()) });
-            }
-            (None, None) => answer(&mut stream, service.app(), false),
-        }
-    };
-    let v = token_call(p, &[("client_id", &client.id), ("client_secret", &client.secret), ("code", &code), ("code_verifier", &verifier), ("grant_type", "authorization_code"), ("redirect_uri", &redirect)])?;
+    let lb = Loopback::open()?;
+    let redirect = p.redirect(lb.port);
+    let url = auth_address(p, client, service, &redirect, &lb.state, &lb.challenge);
+    let code = lb.code(&url, p.name(), service.app(), cancel)?;
+    let v = token_call(p, &[("client_id", &client.id), ("client_secret", &client.secret), ("code", &code), ("code_verifier", &lb.verifier), ("grant_type", "authorization_code"), ("redirect_uri", &redirect)])?;
     let t = tokens_of(&v);
     if t.refresh.is_empty() {
         return Err(format!("{} didn't give Rivet a way to stay signed in.", p.name()));
