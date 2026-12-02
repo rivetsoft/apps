@@ -89,7 +89,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-team` | Riveting, Rivet Cloud |
 | `rivet-computer` | `rivet-team`, Riveting (its Computer section and `riveting computer-mcp`) |
 | `rivet-engine` | `rivet-team`, Rivet Cloud |
-| `rivet-cloud-client` | Riveting, Calendar (through `rivet-cal`), Bookmarks |
+| `rivet-cloud-client` | Riveting, Calendar (through `rivet-cal`), Bookmarks, Notes |
 | `rivet-marks` | Bookmarks, Rivet Cloud |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
 

@@ -192,6 +192,53 @@ impl Server {
         }
     }
 
+    /// Sends a file's bytes (or none, for a DELETE) and gives the status with the answer, for
+    /// requests whose refusals the app handles itself (a 409 from Notes sync). The bytes go
+    /// through a private file, as a note can be bigger than a command line.
+    pub fn send(&self, method: &str, path: &str, bytes: Option<&[u8]>) -> Result<(u16, Value), String> {
+        let url = format!("{}{path}", self.url);
+        let mut args: Vec<String> = vec!["-X".into(), method.into()];
+        let mut file = None;
+        if let Some(b) = bytes {
+            let dir = rivet_xdg::places::cache_home().join("rivet-cloud");
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let f = dir.join(format!("upload-{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
+            std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode_private().open(&f).and_then(|mut o| o.write_all(b)).map_err(|e| e.to_string())?;
+            args.extend(["-H".into(), "Content-Type: application/octet-stream".into(), "--data-binary".into(), format!("@{}", f.display())]);
+            file = Some(Body { args: Vec::new(), file: Some(f) });
+        }
+        args.push(url);
+        let r = curl(Some(&self.token), &args.iter().map(String::as_str).collect::<Vec<_>>());
+        drop(file);
+        match r? {
+            (401, _) => Err("This computer isn't paired with the server any more. Pair it again.".into()),
+            other => Ok(other),
+        }
+    }
+
+    /// Downloads a file to `to`, through a file beside it that's renamed into place, so a half
+    /// download never stands in for the file.
+    pub fn download(&self, path: &str, to: &std::path::Path) -> Result<(), String> {
+        let tmp = to.with_file_name(format!(".{}.rivet-download", to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+        if let Some(dir) = to.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let url = format!("{}{path}", self.url);
+        let out = tmp.display().to_string();
+        let r = curl(Some(&self.token), &["-o", &out, &url]);
+        match r {
+            Ok((200, _)) => std::fs::rename(&tmp, to).map_err(|e| e.to_string()),
+            other => {
+                let _ = std::fs::remove_file(&tmp);
+                match other {
+                    Ok((401, _)) => Err("This computer isn't paired with the server any more. Pair it again.".into()),
+                    Ok((s, _)) => Err(format!("The server answered {s}.")),
+                    Err(e) => Err(e),
+                }
+            }
+        }
+    }
+
     /// Follows the event stream from after `last` on a thread of its own, reconnecting with
     /// the last id heard when it drops.
     pub fn follow(&self, last: u64, wake: Option<Wake>) -> Follow {
