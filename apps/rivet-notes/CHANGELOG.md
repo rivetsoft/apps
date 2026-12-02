@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Sync settings with Rivet Cloud**: on Preferences → Vaults, turn on Sync settings with Rivet Cloud
+  once the computer is paired, and Notes' look, fonts and editor choices follow you to every paired
+  computer. Vaults and the sidebar's panels stay on each computer. Turning it on takes the settings
+  already on the server.
 - **Sync vaults with Rivet Cloud.** Pair this computer with your own Rivet Cloud server on the
   Vaults page of Preferences, then turn on Sync with Rivet Cloud for a vault, and it stays the same
   on every paired computer and in the server's phone app. Notes sync a few seconds after you save

@@ -129,7 +129,12 @@ impl TermApp {
                     });
                 });
                 ui.vertical(|ui| {
-                    egui::ScrollArea::vertical().id_salt(("term-prefs", page_now as u8)).auto_shrink([false, false]).show(ui, |ui| {
+                    let mut area = egui::ScrollArea::vertical().id_salt(("term-prefs", page_now as u8)).auto_shrink([false, false]);
+                    // Checks: RIVET_TERM_PREFS_SCROLL=points scrolls the page down, to show its end.
+                    if let Some(y) = std::env::var("RIVET_TERM_PREFS_SCROLL").ok().and_then(|y| y.parse::<f32>().ok()).filter(|_| self.shot.is_some()) {
+                        area = area.vertical_scroll_offset(y);
+                    }
+                    area.show(ui, |ui| {
                         egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 22, top: 18, bottom: 22 }).show(ui, |ui| {
                             ui.set_width(ui.available_width().max(360.0));
                             ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
@@ -320,6 +325,7 @@ impl TermApp {
                                         ui.checkbox(&mut self.s.confirm_close, "Ask before closing while a program is running");
                                         hint(ui, "Only when something other than the shell is running (an editor, a build, ssh…).");
                                     });
+                                    section(ui, "Rivet Cloud", &mut |ui| self.cloud.show(ui, "rivet-terminal", self.sync.as_ref()));
                                 }
                                 Page::Keyboard => {
                                     for (title, rows) in KEYS {

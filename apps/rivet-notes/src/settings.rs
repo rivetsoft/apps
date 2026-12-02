@@ -115,6 +115,46 @@ fn path() -> PathBuf {
     rivet_xdg::places::config_home().join("rivet-notes/settings")
 }
 
+/// The settings that follow the person to other computers when settings sync is on. Vaults,
+/// the sidebar's panels, folded folders and notes' own widths stay on each computer.
+pub fn portable() -> rivet_cloud_client::settings::Portable {
+    rivet_cloud_client::settings::Portable {
+        app: "rivet-notes",
+        file: path(),
+        keys: &[
+            "theme",
+            "accent",
+            "follow_desktop_colors",
+            "style",
+            "text_size",
+            "show_menubar",
+            "show_statusbar",
+            "show_sidebar",
+            "tags",
+            "browse",
+            "show_properties",
+            "builtin_icons",
+            "ui_font",
+            "editor_font",
+            "mono_font",
+            "line_spacing",
+            "editor_size",
+            "tags_below",
+            "note_width",
+            "show_peek",
+            "edit_mode",
+            "show_breadcrumbs",
+            "daily_notes",
+            "super_todos",
+            "todo_view",
+            "todo_width",
+            "todo_tags",
+            "daily_folder",
+            "attachments_folder",
+        ],
+    }
+}
+
 const SEP: char = '\u{1f}';
 
 impl Settings {

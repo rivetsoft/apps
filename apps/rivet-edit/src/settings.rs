@@ -85,6 +85,39 @@ fn path() -> PathBuf {
     rivet_xdg::places::config_home().join("rivet-edit/settings")
 }
 
+/// The settings that follow the person to other computers when settings sync is on. Recent
+/// folders and files stay on each computer.
+pub fn portable() -> rivet_cloud_client::settings::Portable {
+    rivet_cloud_client::settings::Portable {
+        app: "rivet-edit",
+        file: path(),
+        keys: &[
+            "theme",
+            "accent",
+            "follow_desktop_colors",
+            "style",
+            "text_size",
+            "builtin_icons",
+            "typed_icons",
+            "show_menubar",
+            "show_sidebar",
+            "show_statusbar",
+            "code_font",
+            "code_size",
+            "line_height",
+            "tab_width",
+            "use_tabs",
+            "detect_indent",
+            "autocomplete",
+            "lsp",
+            "vim_keys",
+            "word_wrap",
+            "line_numbers",
+            "code_scheme",
+        ],
+    }
+}
+
 const SEP: char = '\u{1f}';
 
 impl Settings {

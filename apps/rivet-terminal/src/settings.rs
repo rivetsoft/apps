@@ -68,6 +68,16 @@ fn path() -> PathBuf {
     rivet_xdg::places::config_home().join("rivet-terminal/settings")
 }
 
+/// The settings that follow the person to other computers when settings sync is on. The shell
+/// to run stays on each computer.
+pub fn portable() -> rivet_cloud_client::settings::Portable {
+    rivet_cloud_client::settings::Portable {
+        app: "rivet-terminal",
+        file: path(),
+        keys: &["theme", "accent", "follow_desktop_colors", "style", "text_size", "builtin_icons", "show_menubar", "font", "font_size", "scheme", "cursor", "bold_is_bright", "padding", "scrollback", "copy_on_select", "visual_bell", "confirm_close"],
+    }
+}
+
 impl Settings {
     pub fn load() -> Settings {
         let mut s = Settings::default();

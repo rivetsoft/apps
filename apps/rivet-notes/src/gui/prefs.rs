@@ -83,6 +83,7 @@ impl NotesApp {
         cloud.refresh(&self.s.vaults, ctx);
         let mut toggle: Option<(PathBuf, bool)> = None;
         let mut pair_now = false;
+        let mut settings_error: Option<String> = None;
         let vault_folders = self.folders.clone();
         let fonts_lists = if page_now == Page::Editor { Some(self.families.get_or_insert_with(|| (fonts::families(), fonts::mono_families())).clone()) } else { None };
         let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(600.0, 380.0), |ui| {
@@ -446,6 +447,17 @@ impl NotesApp {
                                         Some(Some(url)) => {
                                             ui.label(format!("Paired with {url}"));
                                             ui.add(egui::Label::new(egui::RichText::new("Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both changes.").small().color(weak)).wrap());
+                                            ui.add_space(8.0);
+                                            let mut on = cloud.settings_on();
+                                            if ui.checkbox(&mut on, "Sync settings with Rivet Cloud").changed()
+                                                && let Err(e) = cloud.turn_settings(on, &url)
+                                            {
+                                                settings_error = Some(e);
+                                            }
+                                            ui.add(egui::Label::new(egui::RichText::new("Keeps Notes' look, fonts and editor choices the same on every paired computer, while vaults and panels stay on each one. Turning it on takes the settings already on the server.").small().color(weak)).wrap());
+                                            if on && let Some((line, bad)) = cloud.settings_status() {
+                                                ui.add(egui::Label::new(egui::RichText::new(line).small().color(if bad { v.error_fg_color } else { weak })).wrap());
+                                            }
                                         }
                                         Some(None) => {
                                             let pairing = cloud.pairing.is_some();
@@ -524,6 +536,9 @@ impl NotesApp {
             self.prefs_open = false;
         }
         self.cloud = cloud;
+        if let Some(e) = settings_error {
+            self.note_msg = Some((e, true));
+        }
         let live = self.shot.is_none();
         if pair_now && live {
             let (u, c, n) = (self.cloud.pair_url.clone(), self.cloud.pair_code.clone(), self.cloud.pair_name.clone());
