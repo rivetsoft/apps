@@ -112,7 +112,7 @@ pub struct App {
     pub(crate) open: Option<Conv>,
     /// The Rivet Preferences edits: the open chat's, or the last one opened.
     pub(crate) selected: Option<String>,
-    view: View,
+    pub(crate) view: View,
     pub(crate) add: Option<Draft>,
     pub(crate) archive: Option<(String, windows::WinState)>,
     delete: Option<(String, windows::WinState)>,
@@ -181,6 +181,8 @@ pub struct App {
     pub(crate) computers: rivet_computer::Watch,
     /// Rivet Cloud: the paired server, and the Rivets on it when they run there.
     pub(crate) cloud: crate::remote::Cloud,
+    /// What the Rivets can reach outside Riveting, and the changes waiting to be allowed.
+    pub(crate) integrations: crate::integrations_view::Integrations,
     pub(crate) ctx: egui::Context,
     /// Thumbnails for pictures in chips and the Files view.
     pub(crate) thumbs: rivet_media::thumbs::Thumbnailer,
@@ -308,6 +310,13 @@ impl App {
             picked_rx: picked.1,
             files_by_rivet: false,
             computer_files: Default::default(),
+            // Screenshot runs show sample integrations, and the scene picks the page.
+            integrations: if checking {
+                crate::integrations_view::Integrations::sample(&scene)
+            } else {
+                let ctx = cc.egui_ctx.clone();
+                crate::integrations_view::Integrations::load(move || ctx.request_repaint())
+            },
             react: None,
             react_search: String::new(),
             bar: None,
@@ -422,8 +431,9 @@ impl App {
                 app.show_details("nova");
                 app.details.to_computer = true;
             }
-            // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|about opens that
-            // page.
+            // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|integrations|about
+            // opens that page. The integration scenes open Preferences at Integrations.
+            "integrations" | "integration-key" | "integration-added" => app.open_prefs(Page::Integrations),
             "prefs" => app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default())),
             _ => {}
         }
@@ -644,7 +654,15 @@ impl App {
     /// How each Rivet's turn runs, from the settings as they are now.
     fn pick(&self) -> impl Fn(&Rivet) -> Result<Job, String> + 'static {
         let (providers, stream) = (self.settings.providers.clone(), self.settings.stream_replies);
-        move |r: &Rivet| team::job_for(r, &providers, stream, None, &settings::data_dir())
+        let (integrations, socket) = (self.integrations.list.clone(), self.integrations.socket.clone());
+        move |r: &Rivet| {
+            let mut job = team::job_for(r, &providers, stream, None, &settings::data_dir())?;
+            if let Some(tools) = crate::integrations_view::tools_for(&integrations, &r.id, socket.as_deref()) {
+                job.tools.push(tools);
+                job.system = crate::integrations_view::system_line(&integrations, &r.id);
+            }
+            Ok(job)
+        }
     }
 
     /// Your letter and color, for your face.
@@ -732,6 +750,7 @@ impl App {
 
     /// What the engine threads said since the last frame.
     fn poll(&mut self) {
+        self.integrations_poll();
         self.cloud_poll();
         if self.settings.on_cloud {
             return;
@@ -1007,6 +1026,10 @@ impl App {
                 ui.separator();
                 if ui.add(egui::Button::new("Preferences…").shortcut_text("Ctrl+,")).clicked() {
                     self.open_prefs(Page::Providers);
+                    ui.close();
+                }
+                if ui.button("Integrations…").clicked() {
+                    self.open_integrations();
                     ui.close();
                 }
                 if ui.button("About Riveting").clicked() {
@@ -1332,8 +1355,8 @@ impl App {
         });
     }
 
-    /// The foot of the sidebar: the usage meter, archiving or restoring the open Rivet, and
-    /// Preferences.
+    /// The foot of the sidebar: the usage meter, archiving or restoring the open Rivet,
+    /// Integrations (Preferences, open at that page) and Preferences.
     fn sidebar_foot(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
@@ -1342,6 +1365,10 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 if self.tool(ui, "rivet-sliders-symbolic", "⚙", "Preferences (Ctrl+,)", true, self.prefs.is_some()) {
                     self.open_prefs(Page::Providers);
+                }
+                let on_integrations = self.prefs.as_ref().is_some_and(|p| p.page() == Page::Integrations);
+                if self.tool(ui, "application-x-addon-symbolic", "I", "Integrations", true, on_integrations) {
+                    self.open_integrations();
                 }
                 let Some(Conv::Chat(id)) = self.open.clone() else { return };
                 let Some(r) = self.settings.desk.rivet(&id).cloned() else { return };
@@ -1654,6 +1681,7 @@ impl App {
                 }
             }
             self.needs_you(ui, &conv);
+            self.integration_asks(ui, &conv);
             ui.add_space(12.0);
             if jump {
                 ui.scroll_to_cursor(Some(egui::Align::BOTTOM));

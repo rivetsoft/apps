@@ -19,6 +19,7 @@ rivet-xdg = { path = "../../crates/rivet-xdg" }
 rivet-engine = { path = "../../crates/rivet-engine" }
 # Riveting's core, shared with Rivet Cloud: Rivets, conversations, the board, memory and engines.
 rivet-team = { path = "../../crates/rivet-team" }
+rivet-integrations = { path = "../../crates/rivet-integrations" }
 # Plan usage for the toolbar, the same numbers Rivet Shell's AI item shows.
 rivet-usage = { path = "../../crates/rivet-usage" }
 # Thumbnails of attached pictures, the same ones Rivet Files makes.
