@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **See how your Rivet Cloud calendars sync at a glance.** With a Rivet Cloud account, a cloud icon at
+  the right of the toolbar shows whether its calendars are synced, syncing, have changes waiting to be
+  sent, can't reach the server or have a problem. Click it for when they last synced, the last error
+  and Sync Now.
 - **Rivet Cloud accounts.** Add a Rivet Cloud Account, in the calendars' + menu, keeps your
   calendars on your own Rivet Cloud server, synced both ways. It signs in as this computer's
   pairing with the server, so there's no password; a computer that isn't paired yet is paired there

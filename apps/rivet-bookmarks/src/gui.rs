@@ -114,6 +114,8 @@ pub struct BookmarksApp {
     pub(crate) ps: crate::prefs::State,
     /// Syncs with Rivet Cloud while Preferences has it on; idle otherwise.
     pub(crate) syncer: Option<crate::cloud::Syncer>,
+    /// Checks: the sync status RIVET_CLOUD_STATUS names, for the status bar's cloud icon.
+    sync_sample: Option<rivet_cloud_client::status::Status>,
     /// Rivet's own toolbar icons, the same in every icon theme.
     pub(crate) icons: IconTheme,
 }
@@ -165,6 +167,7 @@ impl BookmarksApp {
             ps: if live { Default::default() } else { crate::prefs::State::sample() },
             icons: IconTheme::new("hicolor"),
             syncer: live.then(|| crate::cloud::Syncer::start(move || synced.request_repaint())),
+            sync_sample: if live { None } else { rivet_cloud_client::status::Status::sample("Bookmarks") },
         };
         if !live {
             app.scene();
@@ -189,7 +192,7 @@ impl BookmarksApp {
             "prefs" => self.prefs_open = true,
             "sync" => {
                 self.prefs_open = true;
-                self.prefs_page = crate::prefs::Page::from_name("cloud");
+                self.prefs_page = crate::prefs::Page::Cloud;
                 self.s.sync = true;
             }
             "drag" => {
@@ -1034,9 +1037,28 @@ impl BookmarksApp {
         let Some((text, trouble, undo)) = &self.note else {
             let v = ui.ctx().global_style().visuals.clone();
             let count = format!("{} links in {} groups", self.book.link_count(), self.book.groups.len());
+            let cloud = self.sync_sample.clone().or_else(|| self.syncer.as_ref().and_then(|s| s.status(self.s.sync)));
+            let mut pressed = None;
             egui::Panel::bottom("bookmarks-count").show_separator_line(true).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 16, right: 12, top: 5, bottom: 6 })).show(ui, |ui| {
-                ui.label(egui::RichText::new(count).font(ui_font(12.5)).color(v.weak_text_color()));
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(count).font(ui_font(12.5)).color(v.weak_text_color()));
+                    if let Some(s) = &cloud {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| pressed = rivet_cloud_client::ui::sync_status::show(ui, s));
+                    }
+                });
             });
+            match pressed {
+                Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => {
+                    if let Some(s) = &self.syncer {
+                        s.kick();
+                    }
+                }
+                Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => {
+                    self.prefs_open = true;
+                    self.prefs_page = crate::prefs::Page::Cloud;
+                }
+                _ => {}
+            }
             return;
         };
         let lines = vec![rivet_look::status::Line { who: String::new(), mark: if *trouble { rivet_look::status::Mark::Problem } else { rivet_look::status::Mark::Done }, text: text.clone(), detail: String::new(), fix: if *undo && self.undo.is_some() { "Undo".into() } else { String::new() } }];
