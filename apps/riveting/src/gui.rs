@@ -150,6 +150,10 @@ pub struct App {
     retry: bool,
     /// A conversation was opened: its composer takes the keyboard.
     focus_composer: bool,
+    /// The list of Rivets offered for the @name being typed in a room's message field.
+    mention: Option<Mention>,
+    /// The @ whose list Escape closed, by conversation key and the @'s byte index.
+    mention_closed: Option<(String, usize)>,
     /// Jump to the latest was pressed: the open conversation scrolls to its end.
     jump: bool,
     /// Riveting crashed last time: the report, shown once.
@@ -269,6 +273,8 @@ impl App {
             copied: None,
             retry: false,
             focus_composer: !checking,
+            mention: None,
+            mention_closed: None,
             jump: false,
             // Test hook: RIVET_RIVETING_RUNTIME=missing draws the window with no Podman or Docker.
             computers: if checking {
@@ -371,6 +377,13 @@ impl App {
             if hook("RIVET_RIVETING_ASIDE").as_deref() == Some("open") {
                 app.open_asides = (0..n).map(|i| (c.key(), i)).collect();
             }
+        }
+        // Test hook: RIVET_RIVETING_DRAFT=TEXT is typed in the open conversation's message field,
+        // so in a room an @name at its end shows its list.
+        if let Some(draft) = hook("RIVET_RIVETING_DRAFT")
+            && let Some(c) = &app.open
+        {
+            app.composers.insert(c.key(), draft);
         }
         let room_id = room.and_then(|c| if let Conv::Room(id) = c { Some(id) } else { None });
         match scene.as_str() {
@@ -2123,8 +2136,33 @@ impl App {
             Conv::Side(_) => String::new(),
         };
         let last = self.settings.desk.last_ask(conv).map(str::to_string);
-        let focus = std::mem::take(&mut self.focus_composer);
+        let mut focus = std::mem::take(&mut self.focus_composer);
         let mut text = std::mem::take(self.composers.entry(conv.key()).or_default());
+        // The @name list takes the arrow keys, Tab, Enter and Escape before the field sees them.
+        let mut completed = None;
+        if let Some(mut m) = self.mention.take().filter(|m| m.key == key) {
+            let n = m.names.len();
+            ui.input_mut(|i| {
+                if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
+                    m.pick = (m.pick + 1) % n;
+                }
+                if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
+                    m.pick = (m.pick + n - 1) % n;
+                }
+                if i.consume_key(egui::Modifiers::NONE, egui::Key::Tab) || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) {
+                    m.chosen = true;
+                }
+                if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+                    self.mention_closed = Some((key.clone(), m.at));
+                }
+            });
+            if m.chosen {
+                completed = complete_mention(&mut text, m.at, m.end, &m.names[m.pick].0);
+                focus = true;
+            } else if self.mention_closed.as_ref() != Some(&(key.clone(), m.at)) {
+                self.mention = Some(m);
+            }
+        }
         ui.set_max_width(ui.available_width().min(760.0));
         let shadow = ui.painter().add(egui::Shape::Noop);
         let shown = frame.inner_margin(egui::Margin { left: 14, right: 10, top: 10, bottom: 8 }).show(ui, |ui| {
@@ -2144,6 +2182,26 @@ impl App {
                 if focus {
                     resp.request_focus();
                 }
+                if let Some(at) = completed {
+                    out.state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(at))));
+                    out.state.clone().store(ui.ctx(), resp.id);
+                }
+                let cursor = completed.or_else(|| out.cursor_range.map(|r| r.primary.index.0)).unwrap_or(text.chars().count());
+                let typing = match conv {
+                    Conv::Room(room) if resp.has_focus() || self.checking => text.char_indices().nth(cursor).map_or(Some(text.len()), |(b, _)| Some(b)).and_then(|end| mention_at(&text, end).map(|(at, typed)| (room, at, end, typed))),
+                    _ => None,
+                };
+                let offered = typing.and_then(|(room, at, end, typed)| {
+                    let names = mention_names(&self.settings.desk.members(room).iter().map(|r| (r.name.clone(), r.title.clone())).collect::<Vec<_>>(), typed);
+                    (!names.is_empty() && self.mention_closed.as_ref() != Some(&(key.clone(), at))).then(|| {
+                        let pick = self.mention.as_ref().filter(|m| m.at == at).map_or(0, |m| m.pick.min(names.len() - 1));
+                        Mention { key: key.clone(), names, pick, at, end, chosen: false }
+                    })
+                });
+                if offered.is_none() && resp.has_focus() {
+                    self.mention_closed = self.mention_closed.take().filter(|(k, at)| *k == key && typing.is_some_and(|t| t.1 == *at));
+                }
+                self.mention = offered;
                 if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift) {
                     send = true;
                 }
@@ -2228,6 +2286,29 @@ impl App {
             });
         });
         *self.composers.entry(conv.key()).or_default() = text;
+        if let Some(m) = self.mention.as_mut() {
+            let field = shown.response.rect;
+            egui::Area::new(egui::Id::unique("riveting-mention")).order(egui::Order::Foreground).pivot(egui::Align2::LEFT_BOTTOM).fixed_pos(field.left_top() - Vec2::new(0.0, 6.0)).show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_width(260.0);
+                    for (k, (name, title)) in m.names.iter().enumerate() {
+                        let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
+                        if k == m.pick || resp.hovered() {
+                            ui.painter().rect_filled(r, theme::r_sm(), if k == m.pick { v.selection.bg_fill.gamma_multiply(0.35) } else { v.widgets.hovered.weak_bg_fill });
+                        }
+                        let name_g = ui.painter().layout_no_wrap(format!("@{name}"), ui_font(14.0), v.text_color());
+                        let name_w = name_g.size().x;
+                        ui.painter().galley(Pos2::new(r.left() + 10.0, r.center().y - name_g.size().y / 2.0), name_g, v.text_color());
+                        ui.painter().text(Pos2::new(r.left() + 20.0 + name_w, r.center().y), egui::Align2::LEFT_CENTER, title, ui_font(12.5), v.weak_text_color());
+                        if resp.role(Role::Button, format!("Name {name}")).clicked() {
+                            m.pick = k;
+                            m.chosen = true;
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                });
+            });
+        }
         if retro {
             let ink = if v.dark_mode { Color32::BLACK } else { ink::INK };
             ui.painter().set(shadow, egui::Shape::rect_filled(shown.response.rect.translate(Vec2::splat(4.0)), r_button(), ink));
@@ -2714,6 +2795,47 @@ fn bubble(ui: &mut egui::Ui, mine: bool, first: bool, max_w: f32, add: impl FnOn
 }
 
 /// A small tag beside a name, such as a room's Lead.
+/// The Rivets offered for an @name being typed in a room's message field: names and titles,
+/// which one is chosen, and where the @ and the cursor are (byte indexes into the text).
+struct Mention {
+    key: String,
+    names: Vec<(String, String)>,
+    pick: usize,
+    at: usize,
+    end: usize,
+    /// Clicked, or taken with Tab or Enter: it goes in the field next frame.
+    chosen: bool,
+}
+
+/// The @name being typed just before byte `end`: where its @ is and what follows it. An @ inside
+/// a word (an email address) or a space after the name ends it.
+fn mention_at(text: &str, end: usize) -> Option<(usize, &str)> {
+    let before = text.get(..end)?;
+    let at = before.rfind('@')?;
+    let typed = &before[at + 1..];
+    let starts = before[..at].chars().next_back().is_none_or(|p| !p.is_alphanumeric());
+    (starts && typed.chars().count() <= 40 && typed.chars().all(|c| c.is_alphanumeric() || "-_'.".contains(c))).then_some((at, typed))
+}
+
+/// The Rivets whose name fits what was typed, best first, six at most.
+fn mention_names(rivets: &[(String, String)], typed: &str) -> Vec<(String, String)> {
+    let mut scored: Vec<(i32, &(String, String))> = rivets.iter().filter_map(|r| Some((rivet_look::quick::fuzzy_score(&r.0, typed)?, r))).collect();
+    scored.sort_by_key(|(s, _)| std::cmp::Reverse(*s));
+    scored.into_iter().take(6).map(|(_, r)| r.clone()).collect()
+}
+
+/// Puts `@NAME` and a space in place of the @name being typed, from byte `at` to `end`, keeping
+/// a space already after it. Returns where the cursor goes, past the space, in characters, or
+/// None when the text has changed under it.
+fn complete_mention(text: &mut String, at: usize, end: usize, name: &str) -> Option<usize> {
+    if end > text.len() || !text.is_char_boundary(at) || !text.is_char_boundary(end) || !text[at..].starts_with('@') {
+        return None;
+    }
+    let with = if text[end..].starts_with(char::is_whitespace) { format!("@{name}") } else { format!("@{name} ") };
+    text.replace_range(at..end, &with);
+    Some(text[..at].chars().count() + name.chars().count() + 2)
+}
+
 /// A drawn picture of a birthday cake, for the sample picture in screenshot runs.
 fn sample_cake() -> egui::ColorImage {
     let (w, h) = (480usize, 360usize);
@@ -2891,6 +3013,27 @@ mod tests {
         assert_eq!(day(noon(2026, 11, 27), now), "Friday");
         assert_eq!(day(noon(2026, 10, 2), now), "Friday, October 2");
         assert_eq!(day(noon(2025, 12, 25), now), "December 25, 2025");
+    }
+
+    #[test]
+    fn an_at_name_being_typed_offers_the_rivets_it_fits_and_completes() {
+        assert_eq!(mention_at("Can @Ad", 7), Some((4, "Ad")));
+        assert_eq!(mention_at("@", 1), Some((0, "")));
+        assert_eq!(mention_at("mail jo@example", 15), None, "an @ in a word isn't a name");
+        assert_eq!(mention_at("@Ada thanks", 11), None, "a space ends the name");
+        assert_eq!(mention_at("@Ada thanks", 4), Some((0, "Ada")), "the cursor decides");
+        let room = [("Nova".to_string(), "Travel".to_string()), ("Ada".to_string(), "Invites".to_string()), ("Milo".to_string(), "Pages".to_string())];
+        assert_eq!(mention_names(&room, "").len(), 3, "a bare @ offers everyone in the room");
+        assert_eq!(mention_names(&room, "a")[0].0, "Ada", "a name that starts with it comes first");
+        assert!(mention_names(&room, "zz").is_empty());
+        let mut text = "Can @Ad book it?".to_string();
+        assert_eq!(complete_mention(&mut text, 4, 7, "Ada"), Some(9));
+        assert_eq!(text, "Can @Ada book it?", "a space already there is kept, not doubled");
+        let mut end = "Hi @N".to_string();
+        assert_eq!(complete_mention(&mut end, 3, 5, "Nova"), Some(9));
+        assert_eq!(end, "Hi @Nova ");
+        let mut short = "@".to_string();
+        assert_eq!(complete_mention(&mut short, 0, 5, "Ada"), None, "a text that changed is left alone");
     }
 
     #[test]
