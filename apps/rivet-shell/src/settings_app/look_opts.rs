@@ -48,7 +48,9 @@ pub(super) fn roles(ui: &mut egui::Ui, value: Role, choices: &[Role], colors: &R
 }
 
 /// Edits `own`, a look over `parent` (named `parent_name`).
-fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent_name: &str, colors: &Roles, popups: bool) {
+/// `borders`: the Borders switch over this surface's outline; off, the Outline row can't be turned.
+#[allow(clippy::too_many_arguments)]
+fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent_name: &str, colors: &Roles, popups: bool, borders: bool) {
     let surface = ui.visuals().panel_fill;
     let now = own.on(parent);
     super::controls::subhead(ui, "Shape");
@@ -77,6 +79,11 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
         ui.end_row();
         ui.label("Outline");
         ui.horizontal(|ui| {
+            if !borders {
+                ui.add_enabled_ui(false, |ui| super::controls::switch(ui, &mut false, "").accessible_name("Outline"));
+                ui.label(egui::RichText::new("Turned off under Borders.").small().color(ui.visuals().weak_text_color()));
+                return;
+            }
             // Retro always draws its ink outline, so the switch shows it on and can't be turned.
             if rivet_look::style::retro(ui.ctx()) {
                 ui.add_enabled_ui(false, |ui| super::controls::switch(ui, &mut true, "").accessible_name("Outline"));
@@ -162,11 +169,39 @@ impl SettingsApp {
         section(ui, "Panels and dock", &mut |ui| {
             hint(ui, "Every panel and the dock use this look unless you give one its own on its page.");
             ui.add_space(10.0);
-            editor(ui, "shell-look-base", &mut self.s.look, BASE, "Default", &colors, true);
+            editor(ui, "shell-look-base", &mut self.s.look, BASE, "Default", &colors, true, self.s.border_panels);
             super::controls::rule(ui);
             super::controls::switch(ui, &mut self.s.blur, "Blur what's behind them");
             hint(ui, "When they're see-through, on compositors that can blur, such as Softcore.");
         });
+    }
+
+    /// Borders: which surfaces get an outline. Windows is Softcore's Retro outline, kept in
+    /// Softcore's own settings, so it shows only under Softcore and is written there on change.
+    pub(super) fn borders_section(&mut self, ui: &mut egui::Ui) {
+        // Checks: RIVET_SHELL_SOFTCORE=1 shows the Windows switch as under Softcore.
+        let softcore = crate::sys::Compositor::detect() == crate::sys::Compositor::Softcore || std::env::var("RIVET_SHELL_SOFTCORE").is_ok();
+        let was = self.s.border_windows;
+        section(ui, "Borders", &mut |ui| {
+            super::controls::switch(ui, &mut self.s.border_panels, "Panels");
+            hint(ui, "Panels and the dock.");
+            ui.add_space(6.0);
+            super::controls::switch(ui, &mut self.s.border_popups, "Popups and menus");
+            hint(ui, "Quick settings, the launcher, notifications and the volume and brightness display too.");
+            if softcore {
+                ui.add_space(6.0);
+                super::controls::switch(ui, &mut self.s.border_windows, "Windows");
+                hint(ui, "In Retro, the ink line round each window. Modern windows keep their border.");
+            }
+        });
+        if softcore && self.s.border_windows != was && !crate::config::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) {
+            let on = self.s.border_windows.to_string();
+            std::thread::spawn(move || {
+                if let Err(e) = crate::softcore::set("retro_outline", &on) {
+                    eprintln!("rivet-shell: Softcore's Retro outline: {e}");
+                }
+            });
+        }
     }
 
     pub(super) fn dock_look_section(&mut self, ui: &mut egui::Ui) {
@@ -175,7 +210,7 @@ impl SettingsApp {
         section(ui, "Look", &mut |ui| {
             hint(ui, "Starts from Appearance. What you change here applies to the dock only.");
             ui.add_space(10.0);
-            editor(ui, "shell-look-dock", &mut self.s.dock_look, parent, "Appearance", &colors, false);
+            editor(ui, "shell-look-dock", &mut self.s.dock_look, parent, "Appearance", &colors, false, self.s.border_panels);
         });
     }
 
@@ -185,7 +220,7 @@ impl SettingsApp {
         section(ui, "Notification look", &mut |ui| {
             hint(ui, "Starts from Appearance. What you change here applies to notifications only.");
             ui.add_space(10.0);
-            editor(ui, "shell-look-notes", &mut self.s.note_look, parent, "Appearance", &colors, false);
+            editor(ui, "shell-look-notes", &mut self.s.note_look, parent, "Appearance", &colors, false, self.s.border_popups);
         });
     }
 
@@ -260,7 +295,7 @@ impl SettingsApp {
             super::controls::rule(ui);
             hint(ui, "Starts from Appearance. What you change here applies to this panel only.");
             ui.add_space(10.0);
-            editor(ui, &format!("shell-look-panel-{sel}"), &mut self.s.panels[sel].look, parent, "Appearance", &colors, true);
+            editor(ui, &format!("shell-look-panel-{sel}"), &mut self.s.panels[sel].look, parent, "Appearance", &colors, true, self.s.border_panels);
         });
     }
 }

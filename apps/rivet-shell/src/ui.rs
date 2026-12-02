@@ -608,9 +608,15 @@ pub fn on(fill: Color32) -> Color32 {
     if rivet_look::palette::luminance(fill) > 0.6 { Color32::BLACK } else { Color32::WHITE }
 }
 
-/// A see-through card in the panel's colour, with a soft shadow.
+/// A see-through card in the panel's colour, with a soft shadow and an outline.
 pub fn card(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, radius: impl Into<egui::CornerRadius>) {
     surface(p, r, v, alpha, radius, true);
+}
+
+/// Whether a surface whose look asks for an outline (`look`) gets one: Retro always outlines
+/// in ink, so there only the Borders switch for the surface (`on`) can turn it off.
+pub fn outline(ctx: &egui::Context, on: bool, look: bool) -> bool {
+    on && (look || rivet_look::style::retro(ctx))
 }
 
 /// A rolled-up sub panel's handle, in its surface: a small tab past its host, to pause the
@@ -761,7 +767,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
             p.ctx().data_mut(|d| d.get_temp_mut_or_default::<Vec<Glass>>(glass_id()).push((r, radius, shown)));
         }
     }
-    let (shadow, stroke, border) = edge_of(p.ctx(), v, alpha, border);
+    let (shadow, stroke) = edge_of(p.ctx(), v, alpha);
     match open {
         None => {
             p.add(shadow.as_shape(r, radius));
@@ -796,21 +802,23 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
     }
 }
 
-/// A surface's shadow and outline, and whether it has the outline: soft and faint, or in Retro
-/// a hard ink shadow down and right and an ink outline always.
-fn edge_of(ctx: &egui::Context, v: &egui::Visuals, alpha: f32, border: bool) -> (egui::Shadow, Stroke, bool) {
+/// A surface's shadow and outline: soft and faint, or in Retro a hard ink shadow down and right
+/// and an ink outline.
+fn edge_of(ctx: &egui::Context, v: &egui::Visuals, alpha: f32) -> (egui::Shadow, Stroke) {
     if rivet_look::style::retro(ctx) {
         let ink = rivet_look::ink::INK;
-        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, rivet_look::theme::retro_line(v)), true);
+        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, rivet_look::theme::retro_line(v)));
     }
     let shadow = egui::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
-    (shadow, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08).gamma_multiply(alpha)), border)
+    (shadow, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08).gamma_multiply(alpha)))
 }
 
 /// A popup joined to its panel along `edge` (the panel's): no outline or shadow where they
 /// meet, flaring out into the panel with rounded corners of `flare` points (the look's
-/// radius), as see-through as the panel at the join and fading to solid.
-fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visuals, look: &crate::style::Resolved, flare: f32) {
+/// radius), as see-through as the panel at the join and fading to solid. `on`: the Borders
+/// switch for popups.
+#[allow(clippy::too_many_arguments)]
+fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visuals, look: &crate::style::Resolved, flare: f32, on: bool) {
     let mut cr: egui::CornerRadius = r_lg().into();
     let (mut clip, mut line) = (full, full);
     let depth = if edge.vertical() { rect.width() } else { rect.height() };
@@ -832,7 +840,7 @@ fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visua
         Edge::Left => ((cr.nw, cr.sw), clip.min.x, line.min.x) = ((0, 0), rect.left(), rect.left() + 1.5),
         Edge::Right => ((cr.ne, cr.se), clip.max.x, line.max.x) = ((0, 0), rect.right(), rect.right() - 1.5),
     }
-    let (shadow, stroke, _) = edge_of(p.ctx(), v, look.opacity, true);
+    let (shadow, stroke) = edge_of(p.ctx(), v, look.opacity);
     // Its shadow as if it went on under the panel, so it doesn't thin toward the join.
     let mut under = rect;
     match edge {
@@ -882,7 +890,7 @@ fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visua
                 fan.add_triangle(0, i, i + 1);
             }
             p.add(egui::Shape::mesh(fan));
-            if look.border {
+            if on && look.border {
                 // The outline, half a point inside the shape (as the panel's and the popup's).
                 p.add(egui::Shape::line(arc(flare + 0.5).map(|(a, d)| at(a, d)).collect(), stroke));
                 match edge {
@@ -894,7 +902,7 @@ fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visua
             }
         }
     }
-    if look.border || rivet_look::style::retro(p.ctx()) {
+    if outline(p.ctx(), on, look.border) {
         p.with_clip_rect(line).rect_stroke(rect, cr, stroke, egui::StrokeKind::Inside);
     }
 }
@@ -940,7 +948,7 @@ pub fn dock(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let full = ui.max_rect();
     let size = m.s.dock_icon;
     let (body, slots, lines) = dock_layout(m.s, m.apps, &m.status.running, full);
-    surface(ui.painter(), body, &v, look.opacity, crate::style::radius(&look), look.border);
+    surface(ui.painter(), body, &v, look.opacity, crate::style::radius(&look), outline(ui.ctx(), m.s.border_panels, look.border));
     let p = ui.painter().clone();
     for sx in lines {
         p.line_segment([Pos2::new(sx, body.top() + 12.0), Pos2::new(sx, body.bottom() - 12.0)], Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.2)));
@@ -1398,13 +1406,13 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
             }
             let (pv, _) = crate::style::visuals(&v, &look, &crate::style::Roles::new(&kit.look, m.s));
             let flare = crate::style::radius(&look).nw as f32;
-            joined(ui.painter(), full, rect, edge, &pv, &look, flare);
+            joined(ui.painter(), full, rect, edge, &pv, &look, flare, m.s.border_popups);
             *ui.visuals_mut() = pv;
             pop.join = Some(if beside { (rect.top() - flare, rect.bottom() + flare) } else { (rect.left() - flare, rect.right() + flare) });
         }
         None => {
             pop.join = None;
-            card(ui.painter(), rect, &v, if rivet_look::style::retro(ui.ctx()) { 1.0 } else { 0.98 }, r_lg());
+            surface(ui.painter(), rect, &v, if rivet_look::style::retro(ui.ctx()) { 1.0 } else { 0.98 }, r_lg(), m.s.border_popups);
         }
     }
     let pad = match pop.kind {

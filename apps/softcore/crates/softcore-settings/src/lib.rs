@@ -654,6 +654,12 @@ mod tests {
     use std::path::Path;
 
     #[test]
+    fn the_retro_outline_can_be_turned_off() {
+        assert!(Config::default().retro_outline);
+        assert!(!Config::from_text("retro_outline=false\n").retro_outline);
+    }
+
+    #[test]
     fn the_schema_is_the_defaults() {
         let c = Config::default();
         for s in SETTINGS {
