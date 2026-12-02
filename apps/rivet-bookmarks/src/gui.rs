@@ -108,6 +108,8 @@ pub struct BookmarksApp {
     /// An import reading on its thread.
     importing: Option<Receiver<Result<Book, String>>>,
     pub(crate) ps: crate::prefs::State,
+    /// Syncs with Rivet Cloud while Preferences has it on; idle otherwise.
+    pub(crate) syncer: Option<crate::cloud::Syncer>,
     /// Rivet's own toolbar icons, the same in every icon theme.
     icons: IconTheme,
 }
@@ -124,6 +126,7 @@ impl BookmarksApp {
             _ => Choice { mode: Mode::System, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: true, text_size: 0.0 },
         };
         let ctx = cc.egui_ctx.clone();
+        let synced = cc.egui_ctx.clone();
         let mut app = BookmarksApp {
             look: LiveLook::new(),
             choice,
@@ -153,6 +156,7 @@ impl BookmarksApp {
             importing: None,
             ps: if live { Default::default() } else { crate::prefs::State::sample() },
             icons: IconTheme::new("hicolor"),
+            syncer: live.then(|| crate::cloud::Syncer::start(move || synced.request_repaint())),
         };
         if !live {
             app.scene();
@@ -166,7 +170,7 @@ impl BookmarksApp {
 
     /// Checks show made-up bookmarks. RIVET_BOOKMARKS_SCENE picks a state: `empty`, `edit` (a
     /// link's editor), `quick` (the quick panel), `search` (the page narrowed), `prefs`
-    /// (Preferences) or `drag` (a card on its way to another place).
+    /// (Preferences), `sync` (Preferences with Rivet Cloud sync on) or `drag` (a card on its way to another place).
     fn scene(&mut self) {
         let one = Link { icon: String::new(), ..self.book.groups[1].links[0].clone() };
         match std::env::var("RIVET_BOOKMARKS_SCENE").unwrap_or_default().as_str() {
@@ -175,6 +179,10 @@ impl BookmarksApp {
             "quick" => self.quick = Some(QuickPanel { query: "do".into(), sel: 0, focus: false }),
             "search" => self.filter = "staging".into(),
             "prefs" => self.prefs_open = true,
+            "sync" => {
+                self.prefs_open = true;
+                self.s.sync = true;
+            }
             "drag" => {
                 self.drag = Some(Drag::Link(1, 0));
                 self.drop_at = Some(Drag::Link(2, 1));
@@ -197,7 +205,14 @@ impl BookmarksApp {
             return;
         }
         match self.book.save() {
-            Ok(()) => self.book_seen = store::changed(&store::book_path()),
+            Ok(()) => {
+                self.book_seen = store::changed(&store::book_path());
+                if self.s.sync
+                    && let Some(s) = &self.syncer
+                {
+                    s.kick();
+                }
+            }
             Err(e) => self.say(format!("Couldn't save the bookmarks: {e}"), true),
         }
     }
@@ -922,7 +937,7 @@ impl BookmarksApp {
                         self.book.groups[i].name = name;
                         self.book.groups[i].icon = icon;
                     }
-                    None => self.book.groups.push(Group { name, icon, links: Vec::new() }),
+                    None => self.book.groups.push(Group { name, icon, ..Default::default() }),
                 }
                 self.save();
             }
@@ -1203,7 +1218,7 @@ mod tests {
     #[test]
     fn removing_an_empty_group_from_its_menu() {
         let mut rig = Rig::new();
-        rig.app.book.groups.insert(0, Group { name: "Later".into(), icon: String::new(), links: Vec::new() });
+        rig.app.book.groups.insert(0, Group { name: "Later".into(), ..Default::default() });
         rig.run(Vec::new());
         rig.run(Vec::new());
         let heading = rig.find(AkRole::Heading, "Later");

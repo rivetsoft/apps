@@ -23,6 +23,7 @@ use rivet_look::style::{self, Drawn, Style};
 
 use crate::icons;
 use crate::store::{self, Book, Link, Settings};
+use rivet_marks::page::{Look, Options};
 
 /// What the page is drawn from, read fresh for each request.
 pub struct Site {
@@ -109,40 +110,6 @@ pub fn stamp(site: &Site) -> String {
     format!("{h:016x}")
 }
 
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
-}
-
-/// Only addresses a browser should follow from the page.
-fn safe_href(url: &str) -> String {
-    let lower = url.trim().to_ascii_lowercase();
-    if lower.starts_with("javascript:") || lower.starts_with("data:") || lower.starts_with("vbscript:") { "#".into() } else { esc(url.trim()) }
-}
-
-const PAGE_CSS: &str = include_str!("page.css");
-const PAGE_JS: &str = include_str!("page.js");
-
-fn card(gi: usize, li: usize, l: &Link, new_tab: bool) -> String {
-    let icon = match icons::ready(l) {
-        Some(_) => format!("<img src=\"/icon/{gi}/{li}\" alt=\"\" width=\"28\" height=\"28\">"),
-        None => format!("<span class=\"letter\">{}</span>", esc(&l.title().chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default())),
-    };
-    let under = if l.note.is_empty() { l.host() } else { l.note.clone() };
-    let tags: String = l.tags.iter().map(|t| format!("<span class=\"chip\">{}</span>", esc(t))).collect();
-    let text = format!("{} {} {} {}", l.title(), l.url, l.note, l.tags.join(" ")).to_lowercase();
-    format!(
-        "<a class=\"card\" href=\"{}\" data-text=\"{}\" data-fav=\"{}\"{} title=\"{}\"><span class=\"icon\">{icon}</span><span class=\"body\"><span class=\"name\">{}</span><span class=\"under\">{}</span>{}</span></a>",
-        safe_href(&l.url),
-        esc(&text),
-        if l.favorite { 1 } else { 0 },
-        if new_tab { " target=\"_blank\" rel=\"noopener noreferrer\"" } else { " rel=\"noreferrer\"" },
-        esc(&l.url),
-        esc(&l.title()),
-        esc(&under),
-        if tags.is_empty() { String::new() } else { format!("<span class=\"chips\">{tags}</span>") }
-    )
-}
-
 /// The whole page.
 pub fn page(site: &Site, stamp: &str) -> String {
     let c = &site.colors;
@@ -165,31 +132,10 @@ pub fn page(site: &Site, stamp: &str) -> String {
         css(rivet_look::ink::on(c.bold[2])),
         if c.dark { "dark" } else { "light" }
     );
-    let mut groups = String::new();
-    for (gi, g) in site.book.groups.iter().enumerate().filter(|(_, g)| !g.links.is_empty()) {
-        let label = if g.icon.is_empty() { esc(&g.name) } else { format!("<span class=\"gicon\">{}</span>{}", esc(&g.icon), esc(&g.name)) };
-        let cards: String = g.links.iter().enumerate().map(|(li, l)| card(gi, li, l, site.s.new_tab)).collect();
-        groups.push_str(&format!("<section class=\"group\"><h2><span class=\"tag t{}\">{label}</span></h2><div class=\"grid\">{cards}</div></section>", gi % 3));
-    }
-    let has_unfav = site.book.links().any(|(_, _, l)| !l.favorite);
-    let fav = if has_unfav {
-        format!(
-            "<button type=\"button\" class=\"fav\" id=\"fav\" title=\"Favorites only\" aria-pressed=\"false\" data-default=\"{}\"><svg viewBox=\"0 0 24 24\"><path d=\"M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z\"/></svg></button>",
-            site.s.favorites_first
-        )
-    } else {
-        String::new()
-    };
-    let empty = if site.book.link_count() == 0 { "<p class=\"empty\">No bookmarks yet. Add some in Rivet Bookmarks.</p>" } else { "<p class=\"empty\" id=\"none\" hidden>No bookmarks match. Press Enter to search the web.</p>" };
-    let wall = if site.wallpaper.is_some() { format!(" class=\"wall\" style=\"background-image:url('/wallpaper?v={stamp}')\"") } else { String::new() };
-    let engine = site.s.search.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("the web").trim_start_matches("www.").to_string();
-    format!(
-        "<!doctype html>\n<html lang=\"en\" data-style=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{}</title><link rel=\"icon\" href=\"/favicon.svg\"><style>{vars}{PAGE_CSS}</style></head><body{wall}><main class=\"page\"><form class=\"search\" id=\"search\" data-search=\"{}\" role=\"search\"><svg class=\"glass\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-4-4\"/></svg><input id=\"q\" name=\"q\" placeholder=\"Search {} or your bookmarks\" autocomplete=\"off\" autofocus aria-label=\"Search\"><button type=\"submit\" aria-label=\"Search the web\"><svg viewBox=\"0 0 24 24\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></button></form><div class=\"bar\">{fav}</div><div id=\"groups\">{groups}</div>{empty}</main><script>const STAMP=\"{stamp}\";{PAGE_JS}</script></body></html>\n",
-        if site.retro { "retro" } else { "modern" },
-        esc(&site.s.title),
-        esc(&site.s.search),
-        esc(&engine),
-    )
+    let look = Look { vars, retro: site.retro, wallpaper: site.wallpaper.as_ref().map(|_| format!("/wallpaper?v={stamp}")) };
+    let icon = |gi: usize, li: usize, l: &Link| icons::ready(l).map(|_| format!("/icon/{gi}/{li}"));
+    let o = Options { title: &site.s.title, search: &site.s.search, new_tab: site.s.new_tab, favorites_first: site.s.favorites_first, stamp, stamp_url: "/stamp", favicon: "/favicon.svg", icon: &icon };
+    rivet_marks::page::page(&site.book, &look, &o)
 }
 
 /// An answer.
@@ -331,6 +277,8 @@ fn fetch_icons() {
 pub fn run(port: u16) -> Result<(), String> {
     let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("couldn't use port {port}: {e} (is the start page running already?)"))?;
     eprintln!("rivet-bookmarks: the start page is at http://127.0.0.1:{port}/");
+    // With sync on, the page shows what changed on other devices even with the window closed.
+    let _sync = crate::cloud::Syncer::start(|| {});
     serve(listener);
     Ok(())
 }

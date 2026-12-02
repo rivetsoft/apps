@@ -3792,8 +3792,10 @@ dependencies = [
  "eframe",
  "egui",
  "image",
+ "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
+ "rivet-marks",
  "rivet-xdg",
  "serde_json",
 ]
@@ -3847,6 +3849,7 @@ dependencies = [
  "ring",
  "rivet-cal",
  "rivet-engine",
+ "rivet-marks",
  "rivet-team",
  "rusqlite",
  "serde_json",
@@ -4077,6 +4080,13 @@ dependencies = [
  "rivet-xdg",
  "rustls",
  "rustls-native-certs",
+]
+
+[[package]]
+name = "rivet-marks"
+version = "0.1.0"
+dependencies = [
+ "rivet-xdg",
 ]
 
 [[package]]

@@ -69,7 +69,7 @@ pub fn browser_html(html: &str, keep_icons: bool) -> Book {
             }
             match book.groups.iter_mut().find(|g| g.name == group) {
                 Some(g) => g.links.push(link),
-                None => book.groups.push(Group { name: group, icon: String::new(), links: vec![link] }),
+                None => book.groups.push(Group { name: group, links: vec![link], ..Default::default() }),
             }
             i = close;
         }
