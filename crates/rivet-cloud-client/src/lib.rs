@@ -122,6 +122,13 @@ impl Server {
         Some(Server { device: get("device").unwrap_or_default(), device_name: get("name").unwrap_or_default(), url, token })
     }
 
+    /// This device's token, for an app that makes its own requests through curl (Rivet
+    /// Calendar's CalDAV sync). It goes in a header on curl's input, never on a command line or
+    /// in a file.
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
     /// A server and token given directly, as `riveting say --server` takes them.
     pub fn with_token(url: &str, token: &str) -> Result<Server, String> {
         Ok(Server { url: address(url)?, device: String::new(), device_name: String::new(), token: token.trim().to_string() })
