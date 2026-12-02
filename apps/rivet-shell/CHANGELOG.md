@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **Borders** in Settings, Look: switches for outlines round panels and the dock, round popups and menus, and round windows in Softcore's Retro style. Panels and the dock have no outline again, in Retro too.
+- In the Retro style, a see-through panel no longer looks lower than its items: its shadow shows only below and beside it, not through it. The same goes for the dock.
+- The group buttons in Settings, Panels look like the page's other buttons, with the chosen one in your accent color and readable text.
 - In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **A search box in the HUD**: the Apps widget has a real search box with the keyboard as soon
   as the HUD opens. It has a clear button, and the arrow keys choose an app for Enter to open. Esc
