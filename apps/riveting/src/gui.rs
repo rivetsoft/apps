@@ -1222,7 +1222,7 @@ impl App {
 
     fn sidebar(&mut self, ui: &mut egui::Ui, side_fill: Color32) {
         let v = ui.visuals().clone();
-        self.views_nav(ui, side_fill);
+        self.views_nav(ui);
         ui.add_space(12.0);
         egui::ScrollArea::vertical().id_salt("sidebar").max_height((ui.available_height() - 40.0).max(40.0)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
@@ -1286,40 +1286,26 @@ impl App {
         self.sidebar_foot(ui);
     }
 
-    /// The views, listed at the top of the sidebar: Chat, Board, Memory and Files.
-    fn views_nav(&mut self, ui: &mut egui::Ui, side_fill: Color32) {
-        let v = ui.visuals().clone();
+    /// The views, a row of icon buttons across the top of the sidebar: Chat, Board, Memory and
+    /// Files, each named with its shortcut in its tooltip. The open one is drawn selected.
+    fn views_nav(&mut self, ui: &mut egui::Ui) {
         let open = self.open.is_some();
-        ui.spacing_mut().item_spacing.y = 2.0;
-        for (view, icon, name, keys) in [(View::Chat, "rivet-chat-symbolic", "Chat", "Ctrl+1"), (View::Tasks, "rivet-board-symbolic", "Board", "Ctrl+2"), (View::Memory, "rivet-memory-symbolic", "Memory", "Ctrl+3"), (View::Files, "document-open-symbolic", "Files", "Ctrl+4")] {
-            let enabled = matches!(view, View::Tasks | View::Files) || open;
-            let sel = self.view == view;
-            let tex = self.icon(ui.ctx(), icon);
-            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), if enabled { Sense::click() } else { Sense::hover() });
-            let resp = resp.role(Role::Tab, name).selected(sel);
-            if sel {
-                let (fill, stroke) = theme::selected_tile(&v, side_fill);
-                ui.painter().rect_filled(r, theme::r_sm(), fill);
-                ui.painter().rect_stroke(r, theme::r_sm(), stroke, egui::StrokeKind::Inside);
-            } else if enabled && resp.hovered() {
-                ui.painter().rect_filled(r, theme::r_sm(), v.widgets.hovered.weak_bg_fill);
+        let views = [(View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)"), (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"), (View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"), (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)")];
+        let gap = 4.0;
+        let w = ((ui.available_width() - gap * (views.len() - 1) as f32) / views.len() as f32).max(28.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for (view, icon, fallback, tip) in views {
+                let enabled = matches!(view, View::Tasks | View::Files) || open;
+                let sel = self.view == view;
+                let tex = self.icon(ui.ctx(), icon);
+                let resp = toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, sel, !sel, Vec2::new(w, 30.0));
+                let resp = resp.on_disabled_hover_text(format!("{tip}: open a chat or room first"));
+                if resp.clicked() {
+                    self.view = view;
+                }
             }
-            let fg = if !enabled {
-                v.weak_text_color()
-            } else if sel {
-                v.strong_text_color()
-            } else {
-                v.text_color()
-            };
-            if let Some(t) = &tex {
-                theme::paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(r.left() + 18.0, r.center().y), Vec2::splat(16.0)), fg);
-            }
-            ui.painter().text(Pos2::new(r.left() + 36.0, r.center().y), Align2::LEFT_CENTER, name, ui_font(13.5), fg);
-            ui.painter().text(Pos2::new(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, keys, ui_font(11.5), v.weak_text_color());
-            if resp.clicked() {
-                self.view = view;
-            }
-        }
+        });
     }
 
     /// The foot of the sidebar: the usage meter, archiving or restoring the open Rivet, and
