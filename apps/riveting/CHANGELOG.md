@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **Pin Rivets and sort them into sections.** Right-click a Rivet to pin it to the top of the sidebar, or to move it to a section such as General, Dev or Clients. Drag Rivets to reorder the pinned ones or to move them between sections. A section folds to its heading and stays folded, and deleting a section keeps its Rivets. Paired with Rivet Cloud, the sidebar looks the same on every computer and in the browser.
+- **A simpler toolbar, and the name above the chat.** The toolbar keeps the menu and search. The open Rivet's or room's name now sits at the top of the conversation, and clicking a Rivet's name shows or hides its details.
+- **Clearer Rivet details.** The fields are grouped into Who, How it answers and Soul, the face's colors sit under it to pick from, Soul has more room, and Archive is a quiet line at the foot.
 - In a narrow window, a card that's waiting on you wraps its text beside Open the Board instead of running under it.
 - **A Rivet's details sit beside its chat.** Its name, title, provider, replies, soul, computer and Archive are in a sidebar on the right, which the button at the top right shows and hides. Preferences keeps what isn't one Rivet's: memory, providers, your profile, the look, Rivet Cloud and About.
 - **A tidier window.** Chat, Board, Memory and Files are a row of icons at the top of the sidebar, with their names and shortcuts on hover, search sits beside the conversation's name, and the usage meter, Archive and Preferences, with a new icon, are at the foot of the sidebar.

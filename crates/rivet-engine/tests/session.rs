@@ -360,6 +360,46 @@ fn a_rivets_computer_is_its_only_tool_server_and_its_tools_are_allowed() {
 }
 
 #[test]
+fn a_computer_and_a_second_tool_server_start_together_and_both_are_allowed() {
+    let computer = || Tools { name: "computer".into(), program: "/opt/riveting".into(), args: vec!["computer-mcp".into(), "ada".into()] };
+    let other = || Tools { name: "connections".into(), program: "/opt/riveting".into(), args: vec!["connection-mcp".into(), "ada".into()] };
+
+    let (claude, fake) = rig(Protocol::Claude, "talk");
+    let session = claude.tools(computer()).tools(other()).start(None).unwrap();
+    wait_for(&fake, "env:XAI_API_KEY");
+    drop(session);
+    let log = log_of(&fake);
+    assert!(log.contains(r#"--mcp-config {"mcpServers":{"computer":{"args":["computer-mcp","ada"],"command":"/opt/riveting","type":"stdio"},"connections":{"args":["connection-mcp","ada"],"command":"/opt/riveting","type":"stdio"}}}"#), "{log}");
+    assert!(log.contains("--allowedTools mcp__computer --allowedTools mcp__connections"), "a flag for each server's rule: {log}");
+    assert_clean(&log);
+
+    let (codex, fake) = rig(Protocol::Codex, "talk");
+    drop(codex.tools(computer()).tools(other()).start(None).unwrap());
+    let config = std::fs::read_to_string(fake._dir.path().join("home/codex/config.toml")).unwrap();
+    assert!(config.contains("[mcp_servers.computer]\ncommand = \"/opt/riveting\"\nargs = [\"computer-mcp\", \"ada\"]\ndefault_tools_approval_mode = \"approve\""), "{config}");
+    assert!(config.contains("[mcp_servers.connections]\ncommand = \"/opt/riveting\"\nargs = [\"connection-mcp\", \"ada\"]\ndefault_tools_approval_mode = \"approve\""), "{config}");
+
+    let (grok, fake) = rig(Protocol::Grok, "talk");
+    drop(grok.tools(computer()).tools(other()).start(None).unwrap());
+    wait_for(&fake, "mcp=");
+    let log = log_of(&fake);
+    assert!(log.contains("--allow MCPTool(computer__*) --allow MCPTool(connections__*) agent"), "{log}");
+    assert!(log.contains("mcp=computer:/opt/riveting,connections:/opt/riveting"), "{log}");
+    assert_clean(&log);
+}
+
+#[test]
+fn a_tool_server_given_twice_by_name_is_started_once() {
+    let (grok, fake) = rig(Protocol::Grok, "talk");
+    let old = Tools { name: "computer".into(), program: "/opt/old".into(), args: Vec::new() };
+    let new = Tools { name: "computer".into(), program: "/opt/riveting".into(), args: Vec::new() };
+    drop(grok.tools(old).tools(new).start(None).unwrap());
+    wait_for(&fake, "mcp=");
+    let log = log_of(&fake);
+    assert!(log.contains("mcp=computer:/opt/riveting\n") && log.matches("--allow").count() == 1, "the later one replaces it: {log}");
+}
+
+#[test]
 fn codex_keeps_its_own_tools_off_without_a_computer() {
     let (codex, fake) = rig(Protocol::Codex, "talk");
     drop(codex.start(None).unwrap());
