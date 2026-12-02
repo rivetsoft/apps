@@ -22,6 +22,10 @@
 - **Plan usage.** The toolbar shows how much of your most used plan limit is gone, and opens each provider's limits and when they reset. The Providers page shows the same numbers. They're read from your own sign-ins, never the Rivets'.
 - **Icons for the views.** Chat, Tasks and Memory are icons in the toolbar, with their names on hover, and the toolbar fits at narrow widths.
 - **Rivets no longer talk about their faces.** A Rivet's face is only in the window, so its answers don't mention mascots or colors.
+- A Grok Rivet can use its computer. Before, every run, read and write it tried was refused.
+- A Rivet's computer can read its own home folder again after it's remade, on systems with SELinux such as Fedora.
+- Grok Rivets' answers no longer start with a stray "Your chat:" heading.
+- `riveting say` shows a Rivet that couldn't answer, such as one set to a model its provider doesn't offer, as an error rather than its reply, and exits with an error.
 - In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **Answers keep their formatting.** Bold, lists, quotes, links, tables and code blocks show as they are written, and a message keeps its paragraphs after a restart instead of running together on one line.
 - **Days are marked.** A rule with Today, Yesterday or the date separates each day, each line shows its time, and a Rivet's lines start again under its name after a pause.

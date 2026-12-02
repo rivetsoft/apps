@@ -289,9 +289,14 @@ pub struct Tools {
 }
 
 impl Tools {
-    /// The allow rule claude and grok take for every tool of this server.
+    /// The allow rule claude takes for every tool of this server.
     pub(crate) fn rule(&self) -> String {
         format!("mcp__{}", self.name)
+    }
+
+    /// The same for grok, which names a server's tools `NAME__TOOL`, with no `mcp__` in front.
+    pub(crate) fn grok_rule(&self) -> String {
+        format!("MCPTool({}__*)", self.name)
     }
 }
 

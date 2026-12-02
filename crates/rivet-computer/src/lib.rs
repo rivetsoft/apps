@@ -210,7 +210,8 @@ impl Computer {
             a.extend(["--cap-drop".into(), cap.into()]);
         }
         a.extend(["--security-opt".into(), "no-new-privileges".into()]);
-        a.extend(["-v".into(), format!("{}:{HOME}", self.volume())]);
+        let home = if self.runtime.kind == Kind::Podman { ":Z" } else { "" };
+        a.extend(["-v".into(), format!("{}:{HOME}{home}", self.volume())]);
         a.extend(["--network".into(), self.network()]);
         if s.network && s.host && self.runtime.kind == Kind::Docker {
             a.extend(["--add-host".into(), "host.docker.internal:host-gateway".into()]);
@@ -460,7 +461,7 @@ mod tests {
     fn a_computer_gets_limits_its_own_volume_and_no_folder_of_the_desktop() {
         let c = Computer::new(podman(), "ada", Settings { on: true, ..Settings::default() });
         let a = c.create_args().join(" ");
-        for want in ["--name rivet-computer-ada", "--memory 2048m", "--memory-swap 2048m", "--cpus 2", "--pids-limit 1024", "--security-opt no-new-privileges", "-v rivet-computer-ada-home:/home/rivet", "--network pasta:--no-map-gw"] {
+        for want in ["--name rivet-computer-ada", "--memory 2048m", "--memory-swap 2048m", "--cpus 2", "--pids-limit 1024", "--security-opt no-new-privileges", "-v rivet-computer-ada-home:/home/rivet:Z", "--network pasta:--no-map-gw"] {
             assert!(a.contains(want), "{want} in {a}");
         }
         assert_eq!(a.matches(" -v ").count(), 1, "only its own volume is mounted");
@@ -475,7 +476,7 @@ mod tests {
         assert!(args(Settings { shared: Some(Shared { path: "/home/a/site".into(), writable: false }), ..Settings::default() }).contains("-v /home/a/site:/home/rivet/Shared:ro,z"));
         let docker = Computer::new(Runtime { kind: Kind::Docker, program: "docker".into() }, "kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() });
         let a = docker.create_args().join(" ");
-        assert!(a.contains("-v /home/a/site:/home/rivet/Shared:rw") && a.contains("--network bridge") && a.contains("--add-host host.docker.internal:host-gateway"), "{a}");
+        assert!(a.contains("-v /home/a/site:/home/rivet/Shared:rw") && a.contains("-v rivet-computer-kai-home:/home/rivet ") && a.contains("--network bridge") && a.contains("--add-host host.docker.internal:host-gateway"), "{a}");
     }
 
     #[test]
