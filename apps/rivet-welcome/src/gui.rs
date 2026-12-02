@@ -1,6 +1,7 @@
 //! The Rivet Welcome window: every Rivet app as a card, with what's installed, what's out, and a
-//! button to install, update or open it; and a Settings page for the tray. It looks for new
-//! releases as soon as it opens (showing the last answer until then), in the shared Rivet look.
+//! button to install, update or open it; a Doctor page with what the installed apps do without
+//! here and how to install it; and a Settings page for the tray. It looks for new releases as soon
+//! as it opens (showing the last answer until then), in the shared Rivet look.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -20,6 +21,7 @@ use rivet_look::theme::{Mode, r_button, r_md, retro_ink, retro_line, status};
 use rivet_look::{fonts, palette};
 
 use crate::catalog::Kind;
+use crate::doctor::{self, Action, Fix, Item, Level, Report};
 use crate::install::{self, Progress, Stage};
 use crate::local::{self, Running};
 use crate::releases::{self, Release};
@@ -32,6 +34,7 @@ pub const ICON_SVG: &str = include_str!("../data/rivet-welcome.svg");
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum View {
     Apps,
+    Doctor,
     Settings,
 }
 
@@ -78,6 +81,11 @@ pub struct WelcomeApp {
     textures: HashMap<String, egui::TextureHandle>,
     /// Another `rivet-welcome` asked this window to come forward.
     raise: Arc<AtomicBool>,
+    /// What the installed apps do without here, once looked at.
+    doctor: Option<Report>,
+    doctor_rx: Option<Receiver<Report>>,
+    /// The command last copied, which its button says.
+    copied: Option<String>,
 }
 
 impl WelcomeApp {
@@ -102,10 +110,10 @@ impl WelcomeApp {
             Ok("dark") => (s.theme, s.follow_desktop_colors) = (Mode::Dark, false),
             _ => {}
         }
-        let view = if std::env::var("RIVET_WELCOME_VIEW").as_deref() == Ok("settings") {
-            View::Settings
-        } else {
-            View::Apps
+        let view = match std::env::var("RIVET_WELCOME_VIEW").as_deref() {
+            Ok("settings") => View::Settings,
+            Ok("doctor") => View::Doctor,
+            _ => View::Apps,
         };
         let mut app = WelcomeApp {
             s,
@@ -128,6 +136,9 @@ impl WelcomeApp {
             view,
             textures: HashMap::new(),
             raise,
+            doctor: None,
+            doctor_rx: None,
+            copied: None,
         };
         if demo {
             // Checks: the releases in data/, a few apps "installed", and one installing.
@@ -141,6 +152,14 @@ impl WelcomeApp {
                         "files=0.6.0,notes=0.1.0,terminal=0.1.0,welcome=0.1.0",
                     )
                 };
+            }
+            // The Doctor page: Fedora, with everything there unless RIVET_DOCTOR_MISSING names
+            // what's missing, and nothing on this computer looked at.
+            for (k, v) in [("RIVET_DOCTOR_MISSING", ""), ("RIVET_DOCTOR_OS", "fedora")] {
+                if std::env::var_os(k).is_none() {
+                    // SAFETY: set before any other thread reads the environment.
+                    unsafe { std::env::set_var(k, v) };
+                }
             }
             app.rows = state::rows(&list, Channel::Stable);
             app.releases = list;
@@ -238,6 +257,15 @@ impl WelcomeApp {
             self.rows_rx = None;
             self.rows = rows;
             self.loaded = true;
+            if self.doctor.is_some() || self.view == View::Doctor {
+                self.run_doctor();
+            }
+        }
+        if let Some(rx) = &self.doctor_rx
+            && let Ok(r) = rx.try_recv()
+        {
+            self.doctor_rx = None;
+            self.doctor = Some(r);
         }
         // Finished jobs: say how it went, and look again at what's installed.
         let done: Vec<(String, Stage)> = self
@@ -598,6 +626,21 @@ impl WelcomeApp {
                         ui.add(egui::Spinner::new().size(16.0));
                     }
                 }
+                if self.view == View::Doctor {
+                    let busy = self.doctor_rx.is_some();
+                    if ui
+                        .add_enabled(
+                            !busy && self.loaded,
+                            egui::Button::new("Check Again").corner_radius(r_button()),
+                        )
+                        .clicked()
+                    {
+                        self.run_doctor();
+                    }
+                    if busy {
+                        ui.add(egui::Spinner::new().size(16.0));
+                    }
+                }
             });
         });
         if !wide {
@@ -606,7 +649,7 @@ impl WelcomeApp {
         }
     }
 
-    /// Apps | Settings.
+    /// Apps | Doctor | Settings.
     fn switch(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let retro = rivet_look::style::retro(ui.ctx());
@@ -625,7 +668,11 @@ impl WelcomeApp {
                 ui.scope_builder(rivet_look::a11y::area(Role::TabList, "View"), |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
-                        for (view, label) in [(View::Apps, "Apps"), (View::Settings, "Settings")] {
+                        for (view, label) in [
+                            (View::Apps, "Apps"),
+                            (View::Doctor, "Doctor"),
+                            (View::Settings, "Settings"),
+                        ] {
                             let on = self.view == view;
                             let text = RichText::new(label).color(if on {
                                 v.selection.stroke.color
@@ -1094,6 +1141,126 @@ impl WelcomeApp {
 
     // ---------------------------------------------------------------- settings
 
+    // ---------------------------------------------------------------- the doctor
+
+    /// Look at what the installed apps do without, off this thread (a screenshot run waits).
+    fn run_doctor(&mut self) {
+        let apps: Vec<_> = self
+            .rows
+            .iter()
+            .filter_map(|r| Some((r.entry.clone(), r.installed.clone()?)))
+            .collect();
+        if self.shot.is_some() {
+            self.doctor = Some(doctor::run(&apps));
+            return;
+        }
+        let (tx, rx) = channel();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(doctor::run(&apps));
+            ctx.request_repaint();
+        });
+        self.doctor_rx = Some(rx);
+    }
+
+    fn doctor_view(&mut self, ui: &mut egui::Ui) {
+        let v = ui.visuals().clone();
+        let Some(report) = self.doctor.clone() else {
+            ui.add_space(40.0);
+            ui.vertical_centered(|ui| {
+                ui.add(egui::Spinner::new().size(22.0));
+                ui.add_space(8.0);
+                ui.label(RichText::new("Looking at what the apps use…").color(v.weak_text_color()));
+            });
+            return;
+        };
+        let mut todo: Option<Action> = None;
+        let mut copy: Option<String> = None;
+        let busy = |id: &str| self.jobs.contains_key(id) || self.tasks.contains_key(id);
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let w = ui.available_width().min(680.0);
+                let pad = ((ui.available_width() - w) / 2.0).max(0.0);
+                ui.horizontal_top(|ui| {
+                    ui.add_space(pad);
+                    ui.vertical(|ui| {
+                        ui.set_width(w);
+                        doctor_summary(ui, &report, self.copied.as_deref(), &mut copy);
+                        for (n, g) in report
+                            .groups
+                            .iter()
+                            .filter(|g| !g.items.is_empty())
+                            .enumerate()
+                        {
+                            let mut items: Vec<&Item> = g.items.iter().collect();
+                            items.sort_by_key(|i| std::cmp::Reverse(i.level));
+                            section(ui, &g.title, n, |ui| {
+                                for (k, item) in items.into_iter().enumerate() {
+                                    if k > 0 {
+                                        ui.add_space(if item.level == Level::Here {
+                                            4.0
+                                        } else {
+                                            10.0
+                                        });
+                                    }
+                                    let owner = match &item.fix {
+                                        Fix::Action(
+                                            Action::Reinstall(id) | Action::LoginScreen(id),
+                                        ) => id.as_str(),
+                                        Fix::Action(Action::FilePicker(_)) => "files",
+                                        _ => g.app.as_str(),
+                                    };
+                                    let note = matches!(item.fix, Fix::Action(_))
+                                        .then(|| self.notes.get(owner))
+                                        .flatten();
+                                    if let Some(a) = doctor_item(
+                                        ui,
+                                        item,
+                                        self.copied.as_deref(),
+                                        busy(owner),
+                                        note,
+                                        &mut copy,
+                                    ) {
+                                        todo = Some(a);
+                                    }
+                                }
+                            });
+                        }
+                    });
+                });
+            });
+        if let Some(c) = copy {
+            ui.ctx().copy_text(c.clone());
+            self.copied = Some(c);
+        }
+        let row = |id: &str| self.rows.iter().position(|r| r.entry.id == id);
+        match todo {
+            Some(Action::Reinstall(id)) => {
+                if let Some(r) = row(&id).map(|i| self.rows[i].clone())
+                    && let Some((rel, _)) = r.latest.as_ref()
+                    && self.shot.is_none()
+                    && !self.jobs.contains_key(&id)
+                {
+                    let ctx = self.ctx.clone();
+                    let p = install::start(&r.entry, rel, move || ctx.request_repaint());
+                    self.notes.remove(&id);
+                    self.jobs.insert(id, p);
+                }
+            }
+            Some(Action::LoginScreen(id)) => {
+                if let Some(i) = row(&id) {
+                    self.act(Act::AddToLogin(i));
+                }
+            }
+            Some(Action::FilePicker(program)) => self.task("files".into(), move || {
+                let ok = std::process::Command::new(&program).args(["--file-picker", "on"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+                if ok { ("Other apps open and save files with Rivet Files again".into(), false) } else { ("Rivet Files couldn't set up the file picker. Try it in Rivet Files' Preferences, under System.".into(), true) }
+            }),
+            None => {}
+        }
+    }
+
     fn settings_view(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let before = self.s.clone();
@@ -1203,6 +1370,201 @@ impl WelcomeApp {
             }
         }
     }
+}
+
+/// The Doctor page's top card: how many pieces are missing, and one command for all of them.
+fn doctor_summary(ui: &mut egui::Ui, r: &Report, copied: Option<&str>, copy: &mut Option<String>) {
+    let v = ui.visuals().clone();
+    let (missing, problems) = (r.count(Level::Missing), r.count(Level::Problem));
+    let plural = |n: usize, one: &str, many: &str| {
+        if n == 1 {
+            format!("1 {one}")
+        } else {
+            format!("{n} {many}")
+        }
+    };
+    let headline = match (missing, problems) {
+        (0, 0) => "Everything the installed apps use is here".to_string(),
+        (m, 0) => format!("{} missing", plural(m, "piece", "pieces")),
+        (0, p) => format!("{} to fix", plural(p, "thing", "things")),
+        (m, p) => format!(
+            "{} missing, {} to fix",
+            plural(m, "piece", "pieces"),
+            plural(p, "thing", "things")
+        ),
+    };
+    let line = if missing > 0 {
+        "The apps work without them. Installing one adds what it lists below."
+    } else if problems > 0 {
+        "Each one below says what to do."
+    } else {
+        "Installing more apps adds what they use to this page."
+    };
+    let retro = rivet_look::style::retro(ui.ctx());
+    let fill = palette::mix(
+        v.panel_fill,
+        v.text_color(),
+        if v.dark_mode { 0.05 } else { 0.035 },
+    );
+    ui.add_space(6.0);
+    card_frame(&v, fill, retro).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+        ui.set_width(ui.available_width() - if retro { 5.0 } else { 0.0 });
+        ui.label(RichText::new(headline).font(fonts::ui_font(16.0)).strong().color(v.strong_text_color())).announce();
+        ui.label(RichText::new(line).font(fonts::ui_font(12.5)).color(v.weak_text_color()));
+        if let Some(all) = r.install_all() {
+            ui.add_space(8.0);
+            ui.label(RichText::new("All of them in one command").font(fonts::ui_font(12.5)));
+            ui.add_space(2.0);
+            command_line(ui, &all, copied, copy);
+        }
+        if missing + problems > 0 {
+            match r.manager {
+                Some(m) => {
+                    if let Some(after) = m.after() {
+                        ui.add_space(4.0);
+                        ui.label(RichText::new(after).font(fonts::ui_font(12.0)).color(v.weak_text_color()));
+                    }
+                }
+                None => {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Rivet doesn't know this system's package manager, so each piece is named for you to install.").font(fonts::ui_font(12.0)).color(v.weak_text_color()));
+                }
+            }
+        }
+    });
+    ui.add_space(10.0);
+}
+
+/// One piece: a dot for how it is, what it is and what it adds, and what to do when it's missing.
+/// Returns the action asked for.
+fn doctor_item(
+    ui: &mut egui::Ui,
+    item: &Item,
+    copied: Option<&str>,
+    busy: bool,
+    note: Option<&(String, bool)>,
+    copy: &mut Option<String>,
+) -> Option<Action> {
+    let v = ui.visuals().clone();
+    let s = status(ui.ctx());
+    let dot = match item.level {
+        Level::Here => s.success,
+        Level::Missing => s.info,
+        Level::Problem => s.warning,
+    };
+    let mut asked = None;
+    ui.horizontal_top(|ui| {
+        let (r, _) = ui.allocate_exact_size(Vec2::new(10.0, 18.0), Sense::hover());
+        ui.painter()
+            .circle_filled(egui::pos2(r.center().x, r.top() + 9.0), 4.0, dot);
+        if rivet_look::style::retro(ui.ctx()) {
+            ui.painter().circle_stroke(
+                egui::pos2(r.center().x, r.top() + 9.0),
+                4.0,
+                Stroke::new(1.2, retro_line(&v)),
+            );
+        }
+        ui.add_space(4.0);
+        ui.vertical(|ui| {
+            if item.level == Level::Here {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(&item.what).font(fonts::ui_font(13.0)));
+                    ui.label(
+                        RichText::new(&item.about)
+                            .font(fonts::ui_font(12.5))
+                            .color(v.weak_text_color()),
+                    );
+                });
+                return;
+            }
+            ui.label(
+                RichText::new(&item.what)
+                    .font(fonts::ui_font(13.5))
+                    .strong()
+                    .color(v.strong_text_color()),
+            );
+            ui.label(RichText::new(&item.about).font(fonts::ui_font(12.5)));
+            ui.add_space(4.0);
+            match &item.fix {
+                Fix::None => {}
+                Fix::Command { command, .. } => command_line(ui, command, copied, copy),
+                Fix::Say(s) => {
+                    ui.label(
+                        RichText::new(s)
+                            .font(fonts::ui_font(12.5))
+                            .color(v.weak_text_color()),
+                    );
+                }
+                Fix::Action(a) => {
+                    let label = match a {
+                        Action::Reinstall(_) => "Install Again",
+                        Action::LoginScreen(_) => "Add to Login Screen",
+                        Action::FilePicker(_) => "Set Up Again",
+                    };
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(!busy, egui::Button::new(label).corner_radius(r_button()))
+                            .clicked()
+                        {
+                            asked = Some(a.clone());
+                        }
+                        if busy {
+                            ui.add(egui::Spinner::new().size(14.0));
+                        }
+                    });
+                    if let Some((text, bad)) = note {
+                        let color = if *bad { s.danger } else { v.weak_text_color() };
+                        ui.label(RichText::new(text).font(fonts::ui_font(12.0)).color(color));
+                    }
+                }
+            }
+        });
+    });
+    asked
+}
+
+/// A command to paste into a terminal, with a Copy button. It's never run from here.
+fn command_line(ui: &mut egui::Ui, command: &str, copied: Option<&str>, copy: &mut Option<String>) {
+    let v = ui.visuals().clone();
+    let retro = rivet_look::style::retro(ui.ctx());
+    ui.horizontal(|ui| {
+        let button_w = 76.0;
+        egui::Frame::NONE
+            .fill(palette::mix(
+                v.panel_fill,
+                v.text_color(),
+                if v.dark_mode { 0.10 } else { 0.07 },
+            ))
+            .corner_radius(r_button())
+            .stroke(if retro {
+                Stroke::new(1.2, retro_line(&v))
+            } else {
+                Stroke::NONE
+            })
+            .inner_margin(egui::Margin::symmetric(8, 5))
+            .show(ui, |ui| {
+                ui.set_max_width((ui.available_width() - button_w - 24.0).max(120.0));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(command)
+                            .font(egui::FontId::monospace(12.5))
+                            .color(v.strong_text_color()),
+                    )
+                    .wrap(),
+                );
+            });
+        let done = copied == Some(command);
+        let b = egui::Button::new(if done { "Copied" } else { "Copy" })
+            .corner_radius(r_button())
+            .min_size(Vec2::new(button_w, 26.0));
+        if ui
+            .add(b)
+            .on_hover_text("Paste it into a terminal: it asks for your password there")
+            .clicked()
+        {
+            *copy = Some(command.to_string());
+        }
+    });
 }
 
 /// A filled accent button (the main thing to do).
@@ -1349,6 +1711,13 @@ impl eframe::App for WelcomeApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
         self.poll();
+        if self.view == View::Doctor
+            && self.loaded
+            && self.doctor.is_none()
+            && self.doctor_rx.is_none()
+        {
+            self.run_doctor();
+        }
         self.shortcuts(&ctx);
         if self.checked.is_some() && self.shot.is_none() {
             // "checked 3 minutes ago" keeps up.
@@ -1379,6 +1748,7 @@ impl eframe::App for WelcomeApp {
             .frame(main)
             .show(ui, |ui| match self.view {
                 View::Apps => self.apps_view(ui),
+                View::Doctor => self.doctor_view(ui),
                 View::Settings => self.settings_view(ui),
             });
         if let Some(shot) = self.shot.as_mut() {

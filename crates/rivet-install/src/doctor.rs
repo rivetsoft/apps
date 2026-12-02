@@ -1,0 +1,1356 @@
+//! The doctor: what the installed apps do without on this computer, what each missing piece
+//! would add, and the one command that installs it here. Rivet Welcome's Doctor page and
+//! `rivetctl doctor` both show this report. It changes nothing: the commands it gives are for the
+//! person to run, and the fixes that are Rivet's own (PDFium, Softcore's place on the login
+//! screen, the file picker) are actions the programs already have.
+//!
+//! [`NEEDS`] is the list, one row per app and piece: a new app adds its own rows there. The
+//! checks of the desktop as a whole (PATH, the login screen, the file picker, the tray) are in
+//! [`run`]. It runs programs, reads files and asks the session bus: keep it off the UI thread.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use crate::catalog::{Entry, Kind};
+use crate::local::{self, Installed};
+use crate::session;
+
+/// A system's package manager, which names the install command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Manager {
+    Dnf,
+    /// Fedora's image-based editions (Silverblue, Kinoite): Fedora's packages, layered.
+    RpmOstree,
+    Apt,
+    Pacman,
+    Zypper,
+}
+
+impl Manager {
+    /// From the text of /etc/os-release, and whether the system boots from an OSTree image.
+    pub fn from_os_release(text: &str, ostree: bool) -> Option<Manager> {
+        let field = |key: &str| {
+            text.lines()
+                .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+                .map(|v| {
+                    v.trim()
+                        .trim_matches(|c| c == '"' || c == '\'')
+                        .to_lowercase()
+                })
+                .unwrap_or_default()
+        };
+        let (id, like) = (field("ID"), field("ID_LIKE"));
+        let ids: Vec<&str> = std::iter::once(id.as_str())
+            .chain(like.split_whitespace())
+            .collect();
+        ids.iter().find_map(|id| match *id {
+            "fedora" | "rhel" | "centos" | "rocky" | "almalinux" if ostree => {
+                Some(Manager::RpmOstree)
+            }
+            "fedora" | "rhel" | "centos" | "rocky" | "almalinux" => Some(Manager::Dnf),
+            "debian" | "ubuntu" => Some(Manager::Apt),
+            "arch" => Some(Manager::Pacman),
+            "suse" | "opensuse" => Some(Manager::Zypper),
+            id if id.starts_with("opensuse") => Some(Manager::Zypper),
+            _ => None,
+        })
+    }
+
+    /// This computer's. Checks: `RIVET_DOCTOR_OS=fedora` (an os-release ID) pretends.
+    pub fn here() -> Option<Manager> {
+        if let Ok(id) = std::env::var("RIVET_DOCTOR_OS") {
+            return Manager::from_os_release(&format!("ID={id}"), false);
+        }
+        let text = std::fs::read_to_string("/etc/os-release")
+            .or_else(|_| std::fs::read_to_string("/usr/lib/os-release"))
+            .ok()?;
+        Manager::from_os_release(&text, Path::new("/run/ostree-booted").exists())
+    }
+
+    /// How people know the system, for "Rivet doesn't know a Fedora package…".
+    pub fn system(self) -> &'static str {
+        match self {
+            Manager::Dnf | Manager::RpmOstree => "Fedora",
+            Manager::Apt => "Debian or Ubuntu",
+            Manager::Pacman => "Arch",
+            Manager::Zypper => "openSUSE",
+        }
+    }
+
+    /// The command that installs these packages. Never run here: it asks for a password.
+    pub fn command(self, packages: &[&str]) -> String {
+        let list = packages.join(" ");
+        match self {
+            Manager::Dnf => format!("sudo dnf install {list}"),
+            Manager::RpmOstree => format!("rpm-ostree install {list}"),
+            Manager::Apt => format!("sudo apt install {list}"),
+            Manager::Pacman => format!("sudo pacman -S --needed {list}"),
+            Manager::Zypper => format!("sudo zypper install {list}"),
+        }
+    }
+
+    /// What to do after the command, when it isn't the obvious.
+    pub fn after(self) -> Option<&'static str> {
+        (self == Manager::RpmOstree)
+            .then_some("Restart the computer afterward, for the new packages to be there.")
+    }
+}
+
+/// The package that has a piece, on each system. `None` where no package is known: then the
+/// report says so instead of guessing a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Packages {
+    /// Fedora's, which its image-based editions layer too.
+    pub fedora: Option<&'static str>,
+    /// The same name in Debian and in Ubuntu.
+    pub debian: Option<&'static str>,
+    pub arch: Option<&'static str>,
+    pub opensuse: Option<&'static str>,
+}
+
+impl Packages {
+    pub fn on(&self, m: Manager) -> Option<&'static str> {
+        match m {
+            Manager::Dnf | Manager::RpmOstree => self.fedora,
+            Manager::Apt => self.debian,
+            Manager::Pacman => self.arch,
+            Manager::Zypper => self.opensuse,
+        }
+    }
+}
+
+const fn pkg(
+    fedora: Option<&'static str>,
+    debian: Option<&'static str>,
+    arch: Option<&'static str>,
+    opensuse: Option<&'static str>,
+) -> Packages {
+    Packages {
+        fedora,
+        debian,
+        arch,
+        opensuse,
+    }
+}
+
+/// The same name everywhere.
+const fn same(name: &'static str) -> Packages {
+    pkg(Some(name), Some(name), Some(name), Some(name))
+}
+
+// The package names, checked against each system's own lists of which package has which file
+// (dnf repoquery --whatprovides, apt-file, pacman -F, zypper search --provides) on Fedora 45,
+// Debian 13, Ubuntu 24.04, Arch and openSUSE Tumbleweed. None: not packaged there.
+const FFMPEG: Packages = pkg(
+    Some("ffmpeg-free"),
+    Some("ffmpeg"),
+    Some("ffmpeg"),
+    Some("ffmpeg"),
+);
+const GIT: Packages = same("git");
+const CURL: Packages = same("curl");
+const GRIM: Packages = same("grim");
+const WL_CLIPBOARD: Packages = same("wl-clipboard");
+const MATUGEN: Packages = pkg(Some("matugen"), None, Some("matugen"), None);
+const PLAYERCTL: Packages = same("playerctl");
+const WIREPLUMBER: Packages = same("wireplumber");
+const PACTL: Packages = pkg(
+    Some("pulseaudio-utils"),
+    Some("pulseaudio-utils"),
+    Some("libpulse"),
+    Some("pulseaudio-utils"),
+);
+const PW_RECORD: Packages = pkg(
+    Some("pipewire-utils"),
+    Some("pipewire-bin"),
+    Some("pipewire-audio"),
+    Some("pipewire-tools"),
+);
+const BRIGHTNESSCTL: Packages = same("brightnessctl");
+const NMCLI: Packages = pkg(
+    Some("NetworkManager"),
+    Some("network-manager"),
+    Some("networkmanager"),
+    Some("NetworkManager"),
+);
+const BLUETOOTHCTL: Packages = pkg(
+    Some("bluez"),
+    Some("bluez"),
+    Some("bluez-utils"),
+    Some("bluez"),
+);
+const POWER_PROFILES: Packages = same("power-profiles-daemon");
+const GAMMASTEP: Packages = same("gammastep");
+const ZIP: Packages = same("zip");
+const SEVEN_ZIP: Packages = same("7zip");
+const XZ: Packages = pkg(Some("xz"), Some("xz-utils"), Some("xz"), Some("xz"));
+const ZSTD: Packages = same("zstd");
+const OPENSSH: Packages = pkg(
+    Some("openssh-clients"),
+    Some("openssh-client"),
+    Some("openssh"),
+    Some("openssh-clients"),
+);
+const SECRET_TOOL: Packages = pkg(
+    Some("libsecret"),
+    Some("libsecret-tools"),
+    Some("libsecret"),
+    Some("secret-tool"),
+);
+const GNOME_KEYRING: Packages = same("gnome-keyring");
+const HEIF: Packages = pkg(
+    Some("libheif-tools"),
+    Some("libheif-examples"),
+    Some("libheif"),
+    None,
+);
+const JXL: Packages = pkg(
+    Some("libjxl-utils"),
+    Some("libjxl-tools"),
+    Some("libjxl"),
+    Some("libjxl-tools"),
+);
+const PODMAN: Packages = same("podman");
+const GREETD: Packages = pkg(Some("greetd"), None, Some("greetd"), Some("greetd"));
+const CAGE: Packages = same("cage");
+const LIBMPV: Packages = pkg(
+    Some("mpv-libs"),
+    Some("libmpv2"),
+    Some("mpv"),
+    Some("libmpv2"),
+);
+const XKBCOMMON: Packages = pkg(
+    Some("libxkbcommon"),
+    Some("libxkbcommon0"),
+    Some("libxkbcommon"),
+    Some("libxkbcommon0"),
+);
+const EGL: Packages = pkg(
+    Some("libglvnd-egl"),
+    Some("libegl1"),
+    Some("libglvnd"),
+    Some("libglvnd"),
+);
+const NONE: Packages = pkg(None, None, None, None);
+
+/// How a piece is looked for: the way the app itself finds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Find {
+    /// Any of these programs on PATH.
+    Program(&'static [&'static str]),
+    /// Any of these libraries, by the names the app loads them by.
+    Library(&'static [&'static str]),
+    /// Rivet Reader's PDFium, beside the program or in the system's library folders.
+    Pdfium,
+    /// A keyring on the session bus (the Secret Service), which secret-tool talks to.
+    Keyring,
+}
+
+/// One row: an app, a piece it does without, and what that piece adds.
+#[derive(Clone, Copy, Debug)]
+pub struct Need {
+    /// The app's id in the catalog.
+    pub app: &'static str,
+    /// What the piece is called, as the person would install it.
+    pub what: &'static str,
+    pub find: Find,
+    /// What the app does with it, as a short phrase.
+    pub gives: &'static str,
+    pub packages: Packages,
+}
+
+const fn need(
+    app: &'static str,
+    what: &'static str,
+    find: Find,
+    gives: &'static str,
+    packages: Packages,
+) -> Need {
+    Need {
+        app,
+        what,
+        find,
+        gives,
+        packages,
+    }
+}
+
+const fn prog(names: &'static [&'static str]) -> Find {
+    Find::Program(names)
+}
+
+/// What each app does without, in the catalog's order. Each row comes from the app's code: the
+/// program it runs or the library it loads, and what it leaves out when that isn't there.
+pub const NEEDS: &[Need] = &[
+    need(
+        "files",
+        "ffmpeg",
+        prog(&["ffmpeg"]),
+        "Video thumbnails and previews, and Convert for pictures, video and audio",
+        FFMPEG,
+    ),
+    need(
+        "files",
+        "7-Zip",
+        prog(&["7z", "7zz", "7za"]),
+        "Making 7z archives, and opening rar, iso and other archives",
+        SEVEN_ZIP,
+    ),
+    need("files", "zip", prog(&["zip"]), "Making zip archives", ZIP),
+    need("files", "xz", prog(&["xz"]), "Making tar.xz archives", XZ),
+    need(
+        "files",
+        "zstd",
+        prog(&["zstd"]),
+        "Making tar.zst archives",
+        ZSTD,
+    ),
+    need(
+        "edit",
+        "git",
+        prog(&["git"]),
+        "The Git panel: changes, commits and branches",
+        GIT,
+    ),
+    need("ftp", "sftp", prog(&["sftp"]), "SFTP connections", OPENSSH),
+    need(
+        "ftp",
+        "secret-tool",
+        prog(&["secret-tool"]),
+        "Remembering connection passwords",
+        SECRET_TOOL,
+    ),
+    need(
+        "ftp",
+        "A keyring",
+        Find::Keyring,
+        "Remembering connection passwords",
+        GNOME_KEYRING,
+    ),
+    need(
+        "snip",
+        "grim",
+        prog(&["grim"]),
+        "Taking the screenshot itself on Sway, Hyprland, niri and Softcore",
+        GRIM,
+    ),
+    need(
+        "snip",
+        "wl-clipboard",
+        prog(&["wl-copy"]),
+        "A copied picture stays on the clipboard after the window closes",
+        WL_CLIPBOARD,
+    ),
+    need(
+        "color",
+        "grim",
+        prog(&["grim"]),
+        "Its own picker with a loupe, on Sway, Hyprland, niri and Softcore",
+        GRIM,
+    ),
+    need(
+        "color",
+        "wl-clipboard",
+        prog(&["wl-copy"]),
+        "Copying colors",
+        WL_CLIPBOARD,
+    ),
+    need(
+        "vice",
+        "7-Zip",
+        prog(&["7z", "7zz", "7za"]),
+        "Opening and making 7z archives, and opening rar, iso and other archives",
+        SEVEN_ZIP,
+    ),
+    need(
+        "vice",
+        "zip",
+        prog(&["zip"]),
+        "Making zip archives and adding to them",
+        ZIP,
+    ),
+    need("vice", "xz", prog(&["xz"]), "Making tar.xz archives", XZ),
+    need(
+        "vice",
+        "zstd",
+        prog(&["zstd"]),
+        "Making tar.zst archives",
+        ZSTD,
+    ),
+    need(
+        "cinema",
+        "libmpv",
+        Find::Library(&["libmpv.so.2", "libmpv.so.1", "libmpv.so"]),
+        "Playing anything: Rivet Cinema plays through it",
+        LIBMPV,
+    ),
+    need(
+        "cinema",
+        "ffmpeg",
+        prog(&["ffmpeg"]),
+        "Frames on the seek bar",
+        FFMPEG,
+    ),
+    need(
+        "calendar",
+        "curl",
+        prog(&["curl"]),
+        "Subscribed calendars and online accounts",
+        CURL,
+    ),
+    need(
+        "calendar",
+        "secret-tool",
+        prog(&["secret-tool"]),
+        "Staying signed in to online calendars",
+        SECRET_TOOL,
+    ),
+    need(
+        "calendar",
+        "A keyring",
+        Find::Keyring,
+        "Staying signed in to online calendars",
+        GNOME_KEYRING,
+    ),
+    need(
+        "longshot",
+        "libheif",
+        prog(&["heif-dec", "heif-convert"]),
+        "Opening HEIC and AVIF pictures",
+        HEIF,
+    ),
+    need(
+        "longshot",
+        "libjxl",
+        prog(&["djxl"]),
+        "Opening JPEG XL pictures",
+        JXL,
+    ),
+    need(
+        "longshot",
+        "wl-clipboard",
+        prog(&["wl-copy", "xclip"]),
+        "Copying pictures",
+        WL_CLIPBOARD,
+    ),
+    need("reader", "PDFium", Find::Pdfium, "Opening PDFs", NONE),
+    need(
+        "greeter",
+        "greetd",
+        prog(&["greetd"]),
+        "Showing the login screen at all",
+        GREETD,
+    ),
+    need(
+        "greeter",
+        "cage",
+        prog(&["cage", "sway", "softcore"]),
+        "Something to show the login screen in: cage, Sway or Softcore",
+        CAGE,
+    ),
+    need(
+        "mail",
+        "curl",
+        prog(&["curl"]),
+        "Signing in to Google and Microsoft accounts",
+        CURL,
+    ),
+    need(
+        "mail",
+        "secret-tool",
+        prog(&["secret-tool"]),
+        "Staying signed in to your accounts",
+        SECRET_TOOL,
+    ),
+    need(
+        "mail",
+        "A keyring",
+        Find::Keyring,
+        "Staying signed in to your accounts",
+        GNOME_KEYRING,
+    ),
+    need(
+        "riveting",
+        "podman",
+        prog(&["podman", "docker"]),
+        "A computer of its own for each Rivet",
+        PODMAN,
+    ),
+    need(
+        "riveting",
+        "secret-tool",
+        prog(&["secret-tool"]),
+        "Remembering API keys",
+        SECRET_TOOL,
+    ),
+    need(
+        "riveting",
+        "A keyring",
+        Find::Keyring,
+        "Remembering API keys",
+        GNOME_KEYRING,
+    ),
+    need(
+        "rivetctl",
+        "git",
+        prog(&["git"]),
+        "Building apps from source with rivetctl build",
+        GIT,
+    ),
+    need(
+        "shell",
+        "matugen",
+        prog(&["matugen"]),
+        "Desktop colors from your wallpaper",
+        MATUGEN,
+    ),
+    need(
+        "shell",
+        "playerctl",
+        prog(&["playerctl"]),
+        "Music controls on the panel and the lock screen",
+        PLAYERCTL,
+    ),
+    need(
+        "shell",
+        "WirePlumber",
+        prog(&["wpctl"]),
+        "Volume",
+        WIREPLUMBER,
+    ),
+    need(
+        "shell",
+        "pactl",
+        prog(&["pactl"]),
+        "Choosing sound devices in Settings",
+        PACTL,
+    ),
+    need(
+        "shell",
+        "pw-record",
+        prog(&["pw-record"]),
+        "The music visualizer",
+        PW_RECORD,
+    ),
+    need(
+        "shell",
+        "brightnessctl",
+        prog(&["brightnessctl"]),
+        "Screen brightness",
+        BRIGHTNESSCTL,
+    ),
+    need(
+        "shell",
+        "NetworkManager",
+        prog(&["nmcli"]),
+        "Wi-Fi and network settings",
+        NMCLI,
+    ),
+    need(
+        "shell",
+        "BlueZ",
+        prog(&["bluetoothctl"]),
+        "Bluetooth",
+        BLUETOOTHCTL,
+    ),
+    need(
+        "shell",
+        "power-profiles-daemon",
+        prog(&["powerprofilesctl"]),
+        "Power modes",
+        POWER_PROFILES,
+    ),
+    need(
+        "shell",
+        "gammastep",
+        prog(&["gammastep", "hyprsunset", "wlsunset"]),
+        "Night Light",
+        GAMMASTEP,
+    ),
+];
+
+/// How much a finding matters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    Here,
+    /// An app does without it: normal, and nothing breaks.
+    Missing,
+    /// Something set up isn't working: an app won't start, or something it was made to do
+    /// isn't happening.
+    Problem,
+}
+
+/// One of Rivet's own fixes, which the programs already have.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Install this app again (Rivet Reader's archive brings its PDFium).
+    Reinstall(String),
+    /// Put this compositor (Softcore) back on the login screen.
+    LoginScreen(String),
+    /// Make Rivet Files the file picker again, with this program.
+    FilePicker(PathBuf),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fix {
+    None,
+    /// The command that installs it on this system.
+    Command {
+        packages: Vec<&'static str>,
+        command: String,
+    },
+    Action(Action),
+    /// Something to do by hand, in one sentence.
+    Say(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    pub what: String,
+    /// What it adds, or what's wrong.
+    pub about: String,
+    pub level: Level,
+    pub fix: Fix,
+}
+
+/// The findings for one app, or for the computer as a whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Group {
+    /// The app's id; empty for the computer.
+    pub app: String,
+    pub title: String,
+    pub items: Vec<Item>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    pub manager: Option<Manager>,
+    pub groups: Vec<Group>,
+}
+
+impl Report {
+    pub fn items(&self) -> impl Iterator<Item = &Item> {
+        self.groups.iter().flat_map(|g| &g.items)
+    }
+
+    /// How many pieces are at this level, each counted once however many apps use it.
+    pub fn count(&self, level: Level) -> usize {
+        self.items()
+            .filter(|i| i.level == level)
+            .map(|i| &i.what)
+            .collect::<BTreeSet<_>>()
+            .len()
+    }
+
+    /// One command for every missing package, when there's more than one.
+    pub fn install_all(&self) -> Option<String> {
+        let m = self.manager?;
+        let mut all: Vec<&str> = Vec::new();
+        for i in self.items().filter(|i| i.level != Level::Here) {
+            if let Fix::Command { packages, .. } = &i.fix {
+                for p in packages {
+                    if !all.contains(p) {
+                        all.push(p);
+                    }
+                }
+            }
+        }
+        (all.len() > 1).then(|| m.command(&all))
+    }
+}
+
+/// What the checks see. A check run (`RIVET_DOCTOR_MISSING=grim,ffmpeg,path`) pretends: nothing
+/// on the computer is looked at, and only the pieces named are missing. The names are a piece's
+/// `what` in lower case, or curl, tar, sha256sum, path, keyboard, opengl, portal and tray.
+struct Probe {
+    pretend: Option<BTreeSet<String>>,
+    /// The session bus's names: those running, and those it can start.
+    bus: Option<(Vec<String>, Vec<String>)>,
+    ldconfig: Option<String>,
+}
+
+impl Probe {
+    fn new() -> Probe {
+        let pretend = std::env::var("RIVET_DOCTOR_MISSING").ok().map(|s| {
+            s.split(',')
+                .map(|p| p.trim().to_lowercase())
+                .filter(|p| !p.is_empty())
+                .collect()
+        });
+        Probe {
+            pretend,
+            bus: None,
+            ldconfig: None,
+        }
+    }
+
+    /// In a check run, whether this piece is here; `None` in a real one.
+    fn pretended(&self, key: &str) -> Option<bool> {
+        self.pretend
+            .as_ref()
+            .map(|p| !p.contains(&key.to_lowercase()))
+    }
+
+    fn here(&mut self, need: &Need, bin: &Path) -> bool {
+        if let Some(here) = self.pretended(need.what) {
+            return here;
+        }
+        match need.find {
+            Find::Program(names) => names.iter().any(|n| on_path(n)),
+            Find::Library(names) => loads(names),
+            Find::Pdfium => pdfium(bin).is_some(),
+            Find::Keyring => self.bus_name("org.freedesktop.secrets", true),
+        }
+    }
+
+    /// Whether a name is on the session bus, or (with `startable`) one the bus starts when asked.
+    fn bus_name(&mut self, name: &str, startable: bool) -> bool {
+        let (running, can_start) = self
+            .bus
+            .get_or_insert_with(|| bus_names().unwrap_or_default());
+        running.iter().any(|n| n == name) || (startable && can_start.iter().any(|n| n == name))
+    }
+
+    /// A library the apps' windows are linked to, by the system's list of them.
+    fn system_library(&mut self, key: &str, names: &[&str]) -> bool {
+        if let Some(here) = self.pretended(key) {
+            return here;
+        }
+        let cache = self.ldconfig.get_or_insert_with(ldconfig);
+        names.iter().any(|n| {
+            cache
+                .lines()
+                .any(|l| l.trim_start().starts_with(&format!("{n} ")))
+                || LIB_DIRS.iter().any(|d| Path::new(d).join(n).exists())
+        })
+    }
+}
+
+fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file()))
+}
+
+/// Whether one of these loads as the app loads it (dlopen), closed again at once.
+fn loads(names: &[&str]) -> bool {
+    names.iter().any(|n| {
+        let Ok(c) = std::ffi::CString::new(*n) else {
+            return false;
+        };
+        // SAFETY: a library the app itself loads the same way, by name; closed again at once.
+        let h = unsafe { libc::dlopen(c.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) };
+        if h.is_null() {
+            return false;
+        }
+        unsafe { libc::dlclose(h) };
+        true
+    })
+}
+
+/// The folders Rivet Reader looks in for PDFium, after its own copy.
+const LIB_DIRS: [&str; 6] = [
+    "/usr/lib64",
+    "/usr/lib",
+    "/usr/local/lib",
+    "/usr/lib/x86_64-linux-gnu",
+    "/usr/lib/aarch64-linux-gnu",
+    "/usr/lib/pdfium",
+];
+
+/// Rivet Reader's PDFium where Reader looks for it (rivet-doc's `pdfium_status`): beside the
+/// program, then the folders in LD_LIBRARY_PATH, then the system's.
+fn pdfium(bin: &Path) -> Option<PathBuf> {
+    const LIB: &str = "libpdfium.so";
+    let mut tries: Vec<PathBuf> = std::env::var_os("RIVET_PDFIUM")
+        .map(PathBuf::from)
+        .into_iter()
+        .collect();
+    if let Some(dir) = bin
+        .canonicalize()
+        .ok()
+        .and_then(|b| b.parent().map(Path::to_path_buf))
+    {
+        tries.push(dir.join("../lib/rivet-reader").join(LIB));
+        tries.push(dir.join("lib/rivet-reader").join(LIB));
+    }
+    let env = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
+    tries.extend(
+        env.split(':')
+            .filter(|d| !d.is_empty())
+            .map(|d| Path::new(d).join(LIB)),
+    );
+    tries.extend(LIB_DIRS.iter().map(|d| Path::new(d).join(LIB)));
+    tries.into_iter().find(|p| p.is_file())
+}
+
+fn ldconfig() -> String {
+    ["ldconfig", "/sbin/ldconfig", "/usr/sbin/ldconfig"]
+        .iter()
+        .find_map(|l| {
+            let out = Command::new(l)
+                .arg("-p")
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .ok()?;
+            out.status
+                .success()
+                .then(|| String::from_utf8_lossy(&out.stdout).to_string())
+        })
+        .unwrap_or_default()
+}
+
+fn bus_names() -> Option<(Vec<String>, Vec<String>)> {
+    let conn = zbus::blocking::Connection::session().ok()?;
+    let dbus = zbus::blocking::fdo::DBusProxy::new(&conn).ok()?;
+    let running = dbus
+        .list_names()
+        .ok()?
+        .into_iter()
+        .map(|n| n.to_string())
+        .collect();
+    let startable = dbus
+        .list_activatable_names()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|n| n.to_string())
+        .collect();
+    Some((running, startable))
+}
+
+/// The libraries a program is linked to that aren't here.
+fn missing_linked(bin: &Path) -> Vec<String> {
+    let Ok(out) = Command::new("ldd")
+        .arg(bin)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter(|l| l.contains("not found"))
+        .filter_map(|l| l.split_whitespace().next().map(String::from))
+        .collect()
+}
+
+fn package_fix(m: Option<Manager>, what: &str, packages: &[Packages]) -> Fix {
+    let Some(m) = m else {
+        return Fix::Say(format!(
+            "Install {what} with your system's package manager."
+        ));
+    };
+    match packages
+        .iter()
+        .map(|p| p.on(m))
+        .collect::<Option<Vec<&'static str>>>()
+    {
+        Some(packages) => Fix::Command {
+            command: m.command(&packages),
+            packages,
+        },
+        None => Fix::Say(format!(
+            "Rivet doesn't know a {} package for {what}: look for it in your system's software.",
+            m.system()
+        )),
+    }
+}
+
+fn item(what: impl Into<String>, about: impl Into<String>, level: Level, fix: Fix) -> Item {
+    Item {
+        what: what.into(),
+        about: about.into(),
+        level,
+        fix,
+    }
+}
+
+/// When Rivet Files was made the file picker: whether that's broken now. `None` when it was never
+/// made the picker. Rivet Files' portal_setup writes these files; this only reads them.
+fn file_picker_broken(probe: &Probe) -> Option<bool> {
+    if let Some(here) = probe.pretended("portal") {
+        return Some(!here);
+    }
+    if !rivet_xdg::places::state_home()
+        .join("rivet/portal-install")
+        .is_file()
+    {
+        return None;
+    }
+    let data = rivet_xdg::places::data_home();
+    let dir = rivet_xdg::places::config_home().join("xdg-desktop-portal");
+    let desktops: Vec<String> = std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .split(':')
+        .map(|d| d.trim().to_lowercase())
+        .filter(|d| !d.is_empty())
+        .collect();
+    let config = desktops
+        .iter()
+        .map(|d| format!("{d}-portals.conf"))
+        .chain(["portals.conf".to_string()])
+        .map(|n| dir.join(n))
+        .find(|p| p.is_file());
+    let first = config
+        .and_then(|c| std::fs::read_to_string(c).ok())
+        .and_then(|t| {
+            let mut group = false;
+            t.lines().find_map(|l| {
+                let l = l.trim();
+                if l.starts_with('[') {
+                    group = l == "[preferred]";
+                    return None;
+                }
+                let (k, v) = l.split_once('=')?;
+                (group && k.trim() == "org.freedesktop.impl.portal.FileChooser").then(|| {
+                    v.split(';')
+                        .map(str::trim)
+                        .find(|s| !s.is_empty())
+                        .unwrap_or_default()
+                        .to_string()
+                })
+            })
+        });
+    let service = std::fs::read_to_string(
+        data.join("dbus-1/services/org.freedesktop.impl.portal.desktop.rivet.service"),
+    )
+    .unwrap_or_default();
+    let program = service
+        .lines()
+        .find_map(|l| l.strip_prefix("Exec="))
+        .and_then(|e| e.split_whitespace().next())
+        .is_some_and(|p| Path::new(p).is_file());
+    Some(
+        !(first.as_deref() == Some("rivet")
+            && data
+                .join("xdg-desktop-portal/portals/rivet.portal")
+                .is_file()
+            && program),
+    )
+}
+
+/// Check the installed apps (from the rows both programs already have) and this computer.
+pub fn run(apps: &[(Entry, Installed)]) -> Report {
+    let manager = Manager::here();
+    let mut probe = Probe::new();
+    let mut computer = Vec::new();
+
+    let base: Vec<(&str, &'static str)> =
+        [("curl", "curl"), ("tar", "tar"), ("sha256sum", "coreutils")]
+            .into_iter()
+            .filter(|(p, _)| !probe.pretended(p).unwrap_or_else(|| on_path(p)))
+            .collect();
+    if !base.is_empty() {
+        let names: Vec<&str> = base.iter().map(|(p, _)| *p).collect();
+        let fix = match manager {
+            Some(m) => {
+                let packages: Vec<&'static str> = base.iter().map(|(_, k)| *k).collect();
+                Fix::Command {
+                    command: m.command(&packages),
+                    packages,
+                }
+            }
+            None => Fix::Say(format!(
+                "Install {} with your system's package manager.",
+                names.join(" and ")
+            )),
+        };
+        computer.push(item(
+            names.join(", "),
+            "Nothing can be downloaded and installed without it",
+            Level::Problem,
+            fix,
+        ));
+    }
+    let bin = shown(&local::bin_home());
+    let what = format!("{bin} on PATH");
+    if probe
+        .pretended("path")
+        .unwrap_or_else(local::bin_home_on_path)
+    {
+        computer.push(item(
+            what,
+            "The apps start by name in a terminal",
+            Level::Here,
+            Fix::None,
+        ));
+    } else {
+        computer.push(item(
+            what,
+            "The apps open from the launcher, but not by name in a terminal",
+            Level::Problem,
+            Fix::Say(format!(
+                "Add {bin} to PATH in your shell's startup file, then open a new terminal."
+            )),
+        ));
+    }
+    if apps
+        .iter()
+        .any(|(e, i)| i.ours && !matches!(e.kind, Kind::Command | Kind::Compositor))
+    {
+        for (key, what, names, packages) in [
+            (
+                "keyboard",
+                "libxkbcommon",
+                &["libxkbcommon.so.0"][..],
+                XKBCOMMON,
+            ),
+            ("opengl", "OpenGL", &["libEGL.so.1", "libGL.so.1"][..], EGL),
+        ] {
+            if !probe.system_library(key, names) {
+                computer.push(item(
+                    what,
+                    "The apps' windows won't open without it",
+                    Level::Problem,
+                    package_fix(manager, what, &[packages]),
+                ));
+            }
+        }
+    }
+    if let Some((e, _)) = apps.iter().find(|(e, _)| e.kind == Kind::Compositor) {
+        // A check run shows Softcore listed unless RIVET_WELCOME_SESSION says otherwise.
+        let status =
+            if probe.pretend.is_some() && std::env::var_os("RIVET_WELCOME_SESSION").is_none() {
+                session::Status::Listed
+            } else {
+                session::status()
+            };
+        let what = format!("{} on the login screen", e.title);
+        computer.push(match status {
+            session::Status::Listed | session::Status::Other => item(
+                what,
+                format!("You can choose {} when you sign in", e.title),
+                Level::Here,
+                Fix::None,
+            ),
+            session::Status::Missing => item(
+                what,
+                format!(
+                    "The login screen doesn't list {}, so you can't sign in to it",
+                    e.title
+                ),
+                Level::Problem,
+                Fix::Action(Action::LoginScreen(e.id.clone())),
+            ),
+            session::Status::Changed => item(
+                what,
+                format!(
+                    "The login screen lists {}, but can't start it as it is",
+                    e.title
+                ),
+                Level::Problem,
+                Fix::Action(Action::LoginScreen(e.id.clone())),
+            ),
+        });
+    }
+    if let Some(broken) = file_picker_broken(&probe) {
+        let what = "Rivet Files as the file picker";
+        computer.push(if broken {
+            let fix = match apps.iter().find(|(e, _)| e.id == "files") {
+                Some((_, i)) => Fix::Action(Action::FilePicker(i.path.clone())),
+                None => Fix::Say("Install Rivet Files again, or turn its file picker off.".into()),
+            };
+            item(
+                what,
+                "Rivet Files is set as the Open and Save window, but other apps can't reach it",
+                Level::Problem,
+                fix,
+            )
+        } else {
+            item(
+                what,
+                "Other apps open and save files with Rivet Files",
+                Level::Here,
+                Fix::None,
+            )
+        });
+    }
+    let tray_on = probe.pretend.is_some()
+        || rivet_xdg::places::config_home()
+            .join("autostart/rivet-welcome-tray.desktop")
+            .is_file();
+    if tray_on && apps.iter().any(|(e, _)| e.kind == Kind::Welcome) {
+        computer.push(if probe.pretended("tray").unwrap_or_else(|| probe.bus_name("org.kde.StatusNotifierWatcher", false)) {
+            item("A tray", "Rivet Welcome's icon shows there", Level::Here, Fix::None)
+        } else {
+            item("A tray", "Nothing on this desktop shows tray icons, so Rivet Welcome's icon is hidden", Level::Missing, Fix::Say("Rivet Shell and KDE show tray icons; on GNOME, the AppIndicator extension does.".into()))
+        });
+    }
+
+    let mut groups = vec![Group {
+        app: String::new(),
+        title: "This computer".into(),
+        items: computer,
+    }];
+    for (e, i) in apps {
+        let mut items = Vec::new();
+        if i.ours && probe.pretend.is_none() {
+            let gone = missing_linked(&i.path);
+            if !gone.is_empty() {
+                items.push(item(
+                    gone.join(", "),
+                    format!("{} won't start without it", e.title),
+                    Level::Problem,
+                    Fix::Say(format!(
+                        "Install the package that has {} with your system's package manager.",
+                        gone.join(" and ")
+                    )),
+                ));
+            }
+            if matches!(e.kind, Kind::App | Kind::Shell | Kind::Welcome)
+                && !local::app_files(e)
+                    .iter()
+                    .any(|f| f.extension().is_some_and(|x| x == "desktop"))
+            {
+                items.push(item(
+                    "In the app launcher",
+                    format!("{} isn't in your app launcher", e.title),
+                    Level::Problem,
+                    Fix::Say(format!(
+                        "Run {} --install-desktop-entry, or install it again.",
+                        i.path.display()
+                    )),
+                ));
+            }
+        }
+        for n in NEEDS.iter().filter(|n| n.app == e.id) {
+            let here = probe.here(n, &i.path);
+            let fix = match (here, n.find) {
+                (true, _) => Fix::None,
+                (false, Find::Pdfium) => Fix::Action(Action::Reinstall(e.id.clone())),
+                (false, _) => package_fix(manager, n.what, &[n.packages]),
+            };
+            items.push(item(
+                n.what,
+                n.gives,
+                if here { Level::Here } else { Level::Missing },
+                fix,
+            ));
+        }
+        if !items.is_empty() {
+            groups.push(Group {
+                app: e.id.clone(),
+                title: e.title.clone(),
+                items,
+            });
+        }
+    }
+    Report { manager, groups }
+}
+
+/// A path under the home folder as ~/….
+fn shown(p: &Path) -> String {
+    p.strip_prefix(rivet_xdg::places::home())
+        .map(|r| format!("~/{}", r.display()))
+        .unwrap_or_else(|_| p.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn systems_are_told_apart_by_os_release() {
+        let m = |t: &str| Manager::from_os_release(t, false);
+        assert_eq!(
+            m("NAME=\"Fedora Linux\"\nID=fedora\nVERSION_ID=45\n"),
+            Some(Manager::Dnf)
+        );
+        assert_eq!(
+            Manager::from_os_release("ID=fedora\nVARIANT_ID=silverblue\n", true),
+            Some(Manager::RpmOstree)
+        );
+        assert_eq!(
+            m("ID=nobara\nID_LIKE=\"rhel centos fedora\"\n"),
+            Some(Manager::Dnf)
+        );
+        assert_eq!(m("ID=debian\n"), Some(Manager::Apt));
+        assert_eq!(m("ID=ubuntu\nID_LIKE=debian\n"), Some(Manager::Apt));
+        assert_eq!(
+            m("ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n"),
+            Some(Manager::Apt)
+        );
+        assert_eq!(m("ID=arch\n"), Some(Manager::Pacman));
+        assert_eq!(m("ID=cachyos\nID_LIKE=arch\n"), Some(Manager::Pacman));
+        assert_eq!(
+            m("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n"),
+            Some(Manager::Zypper)
+        );
+        assert_eq!(m("ID='opensuse-leap'\n"), Some(Manager::Zypper));
+        assert_eq!(
+            m("ID_LIKE=arch\nID=debian\n"),
+            Some(Manager::Apt),
+            "ID wins over ID_LIKE"
+        );
+        assert_eq!(m("ID=nixos\n"), None);
+        assert_eq!(m("ID=gentoo\n"), None);
+        assert_eq!(m(""), None);
+    }
+
+    #[test]
+    fn each_manager_gets_its_own_command() {
+        let p = &["grim", "wl-clipboard"];
+        assert_eq!(
+            Manager::Dnf.command(p),
+            "sudo dnf install grim wl-clipboard"
+        );
+        assert_eq!(
+            Manager::RpmOstree.command(p),
+            "rpm-ostree install grim wl-clipboard"
+        );
+        assert_eq!(
+            Manager::Apt.command(p),
+            "sudo apt install grim wl-clipboard"
+        );
+        assert_eq!(
+            Manager::Pacman.command(p),
+            "sudo pacman -S --needed grim wl-clipboard"
+        );
+        assert_eq!(
+            Manager::Zypper.command(p),
+            "sudo zypper install grim wl-clipboard"
+        );
+        assert!(Manager::RpmOstree.after().is_some() && Manager::Dnf.after().is_none());
+    }
+
+    #[test]
+    fn each_system_installs_its_own_package_name() {
+        let fix = |m| package_fix(Some(m), "libmpv", &[LIBMPV]);
+        assert_eq!(
+            fix(Manager::Dnf),
+            Fix::Command {
+                packages: vec!["mpv-libs"],
+                command: "sudo dnf install mpv-libs".into()
+            }
+        );
+        assert_eq!(
+            fix(Manager::RpmOstree),
+            Fix::Command {
+                packages: vec!["mpv-libs"],
+                command: "rpm-ostree install mpv-libs".into()
+            }
+        );
+        assert_eq!(
+            fix(Manager::Apt),
+            Fix::Command {
+                packages: vec!["libmpv2"],
+                command: "sudo apt install libmpv2".into()
+            }
+        );
+        assert_eq!(
+            fix(Manager::Pacman),
+            Fix::Command {
+                packages: vec!["mpv"],
+                command: "sudo pacman -S --needed mpv".into()
+            }
+        );
+        assert!(
+            matches!(package_fix(Some(Manager::Apt), "matugen", &[MATUGEN]), Fix::Say(s) if s.contains("Debian or Ubuntu") && s.contains("matugen"))
+        );
+        assert!(matches!(package_fix(None, "grim", &[GRIM]), Fix::Say(s) if s.contains("grim")));
+    }
+
+    #[test]
+    fn the_table_names_real_apps_and_each_piece_once_per_app() {
+        let ids: Vec<String> = crate::catalog::known().into_iter().map(|e| e.id).collect();
+        let mut seen = BTreeSet::new();
+        for n in NEEDS {
+            assert!(ids.iter().any(|i| i == n.app), "{} isn't an app", n.app);
+            assert!(seen.insert((n.app, n.what)), "{} {} twice", n.app, n.what);
+            assert!(
+                !n.gives.is_empty() && !n.gives.ends_with('.'),
+                "{} {}: a short phrase",
+                n.app,
+                n.what
+            );
+            if let Find::Program(p) | Find::Library(p) = n.find {
+                assert!(!p.is_empty());
+            }
+            // A piece from the system has a package somewhere; Rivet's own PDFium has none.
+            let known = [Manager::Dnf, Manager::Apt, Manager::Pacman, Manager::Zypper]
+                .iter()
+                .filter(|m| n.packages.on(**m).is_some())
+                .count();
+            assert_eq!(known == 0, n.find == Find::Pdfium, "{} {}", n.app, n.what);
+            for m in [Manager::Dnf, Manager::Apt, Manager::Pacman, Manager::Zypper] {
+                assert!(
+                    n.packages
+                        .on(m)
+                        .is_none_or(|p| !p.is_empty() && !p.contains(' ')),
+                    "{} {}",
+                    n.app,
+                    n.what
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_check_run_finds_only_whats_named_missing() {
+        // SAFETY: the only test that sets these, and no other test reads them.
+        unsafe {
+            std::env::set_var("RIVET_DOCTOR_MISSING", "grim,matugen,wl-clipboard,7-zip");
+            std::env::set_var("RIVET_DOCTOR_OS", "ubuntu");
+        }
+        let entry = |id: &str| {
+            crate::catalog::known()
+                .into_iter()
+                .find(|e| e.id == id)
+                .unwrap()
+        };
+        let apps: Vec<(Entry, Installed)> = ["snip", "shell", "edit", "files", "vice"]
+            .into_iter()
+            .map(entry)
+            .map(|e| {
+                let i = Installed {
+                    path: local::bin_home().join(&e.bin),
+                    version: None,
+                    ours: true,
+                    running: local::Running::No,
+                };
+                (e, i)
+            })
+            .collect();
+        let r = run(&apps);
+        unsafe {
+            std::env::remove_var("RIVET_DOCTOR_MISSING");
+            std::env::remove_var("RIVET_DOCTOR_OS");
+        }
+        assert_eq!(r.manager, Some(Manager::Apt));
+        assert_eq!(r.count(Level::Problem), 0);
+        assert_eq!(
+            r.count(Level::Missing),
+            4,
+            "7-Zip counts once for both Files and Vice"
+        );
+        let snip = r.groups.iter().find(|g| g.app == "snip").unwrap();
+        let grim = snip.items.iter().find(|i| i.what == "grim").unwrap();
+        assert_eq!(
+            grim.fix,
+            Fix::Command {
+                packages: vec!["grim"],
+                command: "sudo apt install grim".into()
+            }
+        );
+        assert!(
+            r.groups.iter().all(|g| g.app != "color"),
+            "apps that aren't installed are left out"
+        );
+        let shell = r.groups.iter().find(|g| g.app == "shell").unwrap();
+        assert!(matches!(
+            &shell
+                .items
+                .iter()
+                .find(|i| i.what == "matugen")
+                .unwrap()
+                .fix,
+            Fix::Say(_)
+        ));
+        assert_eq!(
+            r.install_all().as_deref(),
+            Some("sudo apt install grim wl-clipboard 7zip")
+        );
+    }
+}
