@@ -687,7 +687,7 @@ server for it, which can tell them the message was opened.
 
 ### Sync with Rivet Cloud
 
-From `gui/prefs.rs`, Vaults, Rivet Cloud, "Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both copies."
+From `gui/prefs.rs`, Vaults, Rivet Cloud, "Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both changes."
 
 Each vault has its own switch, so a vault you don't turn on never leaves the computer. On the
 server a vault is known by its folder's name: turning it on for a folder called Notes on a second
@@ -696,7 +696,9 @@ as conflict copies the first time. Sync runs while the window is open: a couple 
 each save, and every five seconds. What was last synced is kept in the vault's `.rivet/sync.json`;
 other Markdown apps on the same folder ignore it, and nothing starting with a dot is sent.
 
-When a note changed on this computer and on another before they synced, both are kept. The one
+When a note changed on this computer and on another before they synced, the server merges the two
+if they changed different lines, such as different paragraphs or tasks, and the note has both
+changes. When they changed the same lines, or lines next to each other, both are kept. The one
 that reached the server first stays as the note; this computer's text is saved beside it as
 "Note (conflict, Laptop, 2026-12-01).md", and syncs too, so every device shows it. Compare them,
 keep what you want in the note, and delete the copy. A note removed on another device goes to this
