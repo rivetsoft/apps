@@ -1,0 +1,625 @@
+//! Syncing vaults with Rivet Cloud, for each vault whose switch is on in Preferences. While the
+//! window is open, every few seconds and soon after a save, each such vault sends what changed
+//! in its folder since the last pass and takes what changed on other devices.
+//!
+//! What was last synced is the vault's journal, in .rivet/sync.json (a folder Notes and the
+//! server leave out): for each file, the server's version and the bytes' fingerprint. A file
+//! changed both here and elsewhere keeps both copies: the server's stays as the note and this
+//! one's is saved beside it as "Note (conflict, Laptop, 2026-12-01).md". A file removed on another
+//! device goes to this computer's Trash. Nothing is ever merged or lost silently. A vault whose
+//! switch has never been on has no journal and nothing here touches it.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
+
+use rivet_cloud_client::Server;
+use serde_json::{Value, json};
+
+/// How often an open window looks for changes.
+const EVERY: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Entry {
+    version: i64,
+    fp: String,
+    mtime: u128,
+    size: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Journal {
+    pub on: bool,
+    pub server: String,
+    pub vault: String,
+    version: i64,
+    files: BTreeMap<String, Entry>,
+}
+
+fn journal_path(root: &Path) -> PathBuf {
+    root.join(".rivet/sync.json")
+}
+
+pub fn journal(root: &Path) -> Option<Journal> {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(journal_path(root)).ok()?).ok()?;
+    let files = v["files"].as_object().into_iter().flatten().filter_map(|(p, e)| Some((p.clone(), Entry { version: e[0].as_i64()?, fp: e[1].as_str()?.into(), mtime: e[2].as_str()?.parse().ok()?, size: e[3].as_u64()? }))).collect();
+    Some(Journal { on: v["on"].as_bool().unwrap_or(false), server: v["server"].as_str()?.into(), vault: v["vault"].as_str()?.into(), version: v["version"].as_i64().unwrap_or(0), files })
+}
+
+fn save_journal(root: &Path, j: &Journal) -> Result<(), String> {
+    let files: serde_json::Map<String, Value> = j.files.iter().map(|(p, e)| (p.clone(), json!([e.version, e.fp, e.mtime.to_string(), e.size]))).collect();
+    let text = json!({ "on": j.on, "server": j.server, "vault": j.vault, "version": j.version, "files": files }).to_string();
+    let p = journal_path(root);
+    std::fs::create_dir_all(p.parent().expect("a folder")).map_err(|e| e.to_string())?;
+    let tmp = p.with_extension("tmp");
+    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &p)).map_err(|e| format!("Couldn't keep what was synced: {e}"))
+}
+
+/// Whether this vault syncs.
+pub fn is_on(root: &Path) -> bool {
+    journal(root).is_some_and(|j| j.on)
+}
+
+/// Turns sync on for a vault: the server gets a vault of the same name (or this one joins the
+/// one already there), and the next pass sends and takes everything.
+pub fn turn_on(root: &Path, server: &Server) -> Result<String, String> {
+    let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).ok_or("This folder can't be a vault on the server.")?;
+    server.call("POST", "/api/v1/notes", Some(json!({ "name": name })))?;
+    let mut j = journal(root).filter(|j| j.server == server.url && j.vault == name).unwrap_or_default();
+    (j.on, j.server, j.vault) = (true, server.url.clone(), name.clone());
+    save_journal(root, &j)?;
+    Ok(format!("{name} syncs with Rivet Cloud now."))
+}
+
+/// Turns sync off. Every file stays here and on the server.
+pub fn turn_off(root: &Path) -> Result<(), String> {
+    let Some(mut j) = journal(root) else { return Ok(()) };
+    j.on = false;
+    save_journal(root, &j)
+}
+
+/// A fingerprint of a file's bytes, to tell whether it changed since the last sync.
+fn fingerprint(bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in bytes {
+        h = (h ^ *b as u64).wrapping_mul(0x100000001b3);
+    }
+    format!("{}:{h:016x}", bytes.len())
+}
+
+fn stamp(p: &Path) -> (u128, u64) {
+    let m = std::fs::metadata(p).ok();
+    let mtime = m.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    (mtime, m.map_or(0, |m| m.len()))
+}
+
+/// The vault's files that sync, by their place in it: everything but what starts with a dot
+/// (.rivet, .git, .obsidian) and Notes' own files on their way to being saved.
+fn files(root: &Path) -> BTreeMap<String, PathBuf> {
+    let mut out = BTreeMap::new();
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(d) = dirs.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || name.ends_with(".rivet-tmp") {
+                continue;
+            }
+            let Ok(kind) = e.file_type() else { continue };
+            if kind.is_dir() {
+                dirs.push(e.path());
+            } else if kind.is_file()
+                && let Some(rel) = e.path().strip_prefix(root).ok().and_then(|r| r.to_str()).map(|r| r.replace('\\', "/"))
+                && rel.len() <= 1024
+            {
+                out.insert(rel, e.path());
+            }
+        }
+    }
+    out
+}
+
+fn enc(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// Where this device's copy goes when both changed: beside the note, named for the device and
+/// the day.
+fn conflict_path(rel: &str, device: &str, taken: &dyn Fn(&str) -> bool) -> String {
+    let (dir, name) = rel.rsplit_once('/').map_or(("", rel), |(d, n)| (d, n));
+    let (stem, ext) = name.rsplit_once('.').filter(|(s, _)| !s.is_empty()).map_or((name, String::new()), |(s, e)| (s, format!(".{e}")));
+    let day = chrono::Local::now().format("%Y-%m-%d");
+    let device = device.replace(['/', '\\'], "-");
+    (1..)
+        .map(|n| {
+            let more = if n == 1 { String::new() } else { format!(" {n}") };
+            let file = format!("{stem} (conflict, {device}, {day}{more}){ext}");
+            if dir.is_empty() { file } else { format!("{dir}/{file}") }
+        })
+        .find(|p| !taken(p))
+        .expect("a free name")
+}
+
+/// What one pass did.
+#[derive(Debug, Default, PartialEq)]
+pub struct Pass {
+    pub sent: usize,
+    pub got: usize,
+    /// The conflict copies made, by their place in the vault.
+    pub conflicts: Vec<String>,
+}
+
+impl Pass {
+    pub fn sentence(&self) -> String {
+        let n = |k: usize, one: &str, many: &str| if k == 1 { format!("1 {one}") } else { format!("{k} {many}") };
+        let mut s = match (self.sent, self.got) {
+            (0, 0) => "Up to date.".to_string(),
+            (s, 0) => format!("Sent {}.", n(s, "change", "changes")),
+            (0, g) => format!("Got {}.", n(g, "change", "changes")),
+            (s, g) => format!("Sent {s} and got {g} changes."),
+        };
+        if !self.conflicts.is_empty() {
+            s.push_str(&format!(" Kept both copies of {}: yours is saved beside it as a conflict copy.", n(self.conflicts.len(), "note changed on another device too", "notes changed on other devices too")));
+        }
+        s
+    }
+}
+
+/// Keeps a second window off a vault that's syncing; one left by a pass that didn't finish
+/// is cleared after five minutes.
+struct Busy(PathBuf);
+
+impl Busy {
+    fn take(root: &Path) -> Option<Busy> {
+        let p = root.join(".rivet/sync.busy");
+        if std::fs::metadata(&p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() > 300) {
+            let _ = std::fs::remove_file(&p);
+        }
+        let _ = std::fs::create_dir_all(root.join(".rivet"));
+        std::fs::OpenOptions::new().write(true).create_new(true).open(&p).ok().map(|_| Busy(p))
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// One pass over a vault whose switch is on.
+pub fn sync_vault(root: &Path, server: &Server, device: &str) -> Result<Pass, String> {
+    let mut j = journal(root).filter(|j| j.on).ok_or("Sync is off for this vault.")?;
+    if j.server != server.url {
+        return Err("This vault syncs with another server. Turn its sync off and on again to use this one.".into());
+    }
+    let Some(_busy) = Busy::take(root) else { return Ok(Pass::default()) };
+    let mut pass = Pass::default();
+    let r = sync_files(root, server, device, &mut j, &mut pass);
+    save_journal(root, &j)?;
+    r.map(|_| pass)
+}
+
+fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass: &mut Pass) -> Result<(), String> {
+    let base = format!("/api/v1/notes/{}", enc(&j.vault));
+    let here = files(root);
+    // Each file's fingerprint now, read again only when its time or size moved.
+    let mut now: HashMap<String, String> = HashMap::new();
+    for (rel, p) in &here {
+        let (mtime, size) = stamp(p);
+        let fp = match j.files.get(rel) {
+            Some(e) if e.mtime == mtime && e.size == size => e.fp.clone(),
+            _ => fingerprint(&std::fs::read(p).map_err(|e| e.to_string())?),
+        };
+        now.insert(rel.clone(), fp);
+    }
+    let back = server.call("GET", &format!("{base}/changes?since={}", j.version), None)?;
+    let remote: HashMap<String, (i64, bool)> = back["files"].as_array().into_iter().flatten().filter_map(|f| Some((f["path"].as_str()?.to_string(), (f["version"].as_i64()?, f["deleted"].as_bool().unwrap_or(false))))).collect();
+    let paths: BTreeSet<String> = here.keys().chain(j.files.keys()).chain(remote.keys()).cloned().collect();
+    let file_url = |rel: &str, base_v: i64| format!("{base}/file?path={}&base={base_v}", enc(rel));
+    let mut extra: Vec<String> = Vec::new();
+
+    // Keeps the server's copy at rel and this one's as a conflict copy beside it.
+    let keep_both = |rel: &str, v: i64, j: &mut Journal, pass: &mut Pass, extra: &mut Vec<String>| -> Result<(), String> {
+        let path = root.join(rel);
+        let tmp = root.join(".rivet/incoming");
+        server.download(&format!("{base}/file?path={}", enc(rel)), &tmp)?;
+        let theirs = std::fs::read(&tmp).map_err(|e| e.to_string())?;
+        let mine = std::fs::read(&path).unwrap_or_default();
+        if fingerprint(&theirs) != fingerprint(&mine) {
+            let copy = conflict_path(rel, device, &|p| root.join(p).exists());
+            std::fs::write(root.join(&copy), &mine).map_err(|e| e.to_string())?;
+            pass.conflicts.push(copy.clone());
+            extra.push(copy);
+            pass.got += 1;
+        }
+        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+        let (mtime, size) = stamp(&path);
+        j.files.insert(rel.to_string(), Entry { version: v, fp: fingerprint(&theirs), mtime, size });
+        Ok(())
+    };
+    let take = |rel: &str, v: i64, j: &mut Journal, pass: &mut Pass| -> Result<(), String> {
+        let path = root.join(rel);
+        server.download(&format!("{base}/file?path={}", enc(rel)), &path)?;
+        let (mtime, size) = stamp(&path);
+        j.files.insert(rel.to_string(), Entry { version: v, fp: fingerprint(&std::fs::read(&path).map_err(|e| e.to_string())?), mtime, size });
+        pass.got += 1;
+        Ok(())
+    };
+    let send = |rel: &str, base_v: i64, j: &mut Journal, pass: &mut Pass, extra: &mut Vec<String>| -> Result<(), String> {
+        let path = root.join(rel);
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let (status, answer) = server.send("PUT", &file_url(rel, base_v), Some(&bytes))?;
+        match status {
+            200 => {
+                let (mtime, size) = stamp(&path);
+                j.files.insert(rel.to_string(), Entry { version: answer["version"].as_i64().unwrap_or(0), fp: fingerprint(&bytes), mtime, size });
+                pass.sent += 1;
+                Ok(())
+            }
+            409 => keep_both(rel, answer["version"].as_i64().unwrap_or(0), j, pass, extra),
+            _ => Err(answer["error"].as_str().map(String::from).unwrap_or_else(|| format!("The server answered {status}."))),
+        }
+    };
+
+    for rel in &paths {
+        let was = j.files.get(rel).cloned();
+        let fp = now.get(rel);
+        let mine = match (&was, fp) {
+            (Some(e), Some(f)) => e.fp != *f,
+            (None, Some(_)) | (Some(_), None) => true,
+            (None, None) => false,
+        };
+        let theirs = remote.get(rel).copied().filter(|(v, _)| was.as_ref().is_none_or(|e| e.version != *v));
+        match (mine, theirs, fp.is_some()) {
+            (false, None, _) => {}
+            (false, Some((_, true)), here) => {
+                if here {
+                    rivet_xdg::trash::trash(&root.join(rel)).map_err(|e| format!("Couldn't move {rel} to the Trash: {e}"))?;
+                    pass.got += 1;
+                }
+                j.files.remove(rel);
+            }
+            (false, Some((v, false)), _) => take(rel, v, j, pass)?,
+            (true, None, true) => send(rel, was.as_ref().map_or(0, |e| e.version), j, pass, &mut extra)?,
+            (true, None, false) => {
+                let Some(e) = was else { continue };
+                let (status, answer) = server.send("DELETE", &file_url(rel, e.version), None)?;
+                match status {
+                    200 | 404 => {
+                        j.files.remove(rel);
+                        pass.sent += 1;
+                    }
+                    // Changed on another device since: the edit wins, and comes back.
+                    409 => take(rel, answer["version"].as_i64().unwrap_or(0), j, pass)?,
+                    s => return Err(answer["error"].as_str().map(String::from).unwrap_or_else(|| format!("The server answered {s}."))),
+                }
+            }
+            // Removed elsewhere and changed here: the edit wins.
+            (true, Some((_, true)), true) => send(rel, 0, j, pass, &mut extra)?,
+            (true, Some((_, true)), false) => {
+                j.files.remove(rel);
+            }
+            // Removed here and changed elsewhere: the edit wins.
+            (true, Some((v, false)), false) => take(rel, v, j, pass)?,
+            (true, Some((v, false)), true) => keep_both(rel, v, j, pass, &mut extra)?,
+        }
+    }
+    // Conflict copies go to the server too, so every device sees them.
+    for rel in extra {
+        send(&rel, 0, j, pass, &mut Vec::new())?;
+        pass.sent -= 1;
+    }
+    j.version = back["version"].as_i64().unwrap_or(j.version);
+    Ok(())
+}
+
+/// What each vault's last pass said, and when.
+pub type Last = Arc<Mutex<HashMap<PathBuf, (SystemTime, Result<String, String>)>>>;
+
+/// Syncs every vault whose switch is on, every few seconds and soon after `kick`, while the
+/// window is open.
+pub struct Syncer {
+    pub last: Last,
+    kick: Sender<()>,
+}
+
+impl Syncer {
+    pub fn start(on_change: impl Fn() + Send + 'static) -> Syncer {
+        let (kick, rx): (Sender<()>, Receiver<()>) = channel();
+        let last: Last = Arc::default();
+        let shared = last.clone();
+        std::thread::Builder::new()
+            .name("notes-sync".into())
+            .spawn(move || {
+                loop {
+                    let vaults: Vec<PathBuf> = crate::settings::Settings::load().vaults.into_iter().filter(|v| is_on(v)).collect();
+                    if !vaults.is_empty() {
+                        let server = Server::saved();
+                        let device = server.as_ref().map(|s| s.device_name.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| "this computer".into());
+                        for v in vaults {
+                            let r = match &server {
+                                Some(s) => sync_vault(&v, s, &device).map(|p| p.sentence()),
+                                None => Err("This computer isn't paired with a Rivet Cloud server any more. Pair it in Preferences.".into()),
+                            };
+                            let changed = r.as_ref().is_ok_and(|t| t != "Up to date.");
+                            shared.lock().unwrap_or_else(|e| e.into_inner()).insert(v, (SystemTime::now(), r));
+                            if changed {
+                                on_change();
+                            }
+                        }
+                    }
+                    match rx.recv_timeout(EVERY) {
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                        _ => {
+                            // A burst of saves is one pass.
+                            std::thread::sleep(Duration::from_millis(800));
+                            while rx.try_recv().is_ok() {}
+                        }
+                    }
+                }
+            })
+            .ok();
+        Syncer { last, kick }
+    }
+
+    pub fn kick(&self) {
+        let _ = self.kick.send(());
+    }
+}
+
+/// What the window keeps about Rivet Cloud: the syncer, the paired server, and pairing as typed.
+#[derive(Default)]
+pub struct Ui {
+    pub syncer: Option<Syncer>,
+    /// The server this computer is paired with: None until looked at.
+    pub server: Option<Option<String>>,
+    server_rx: Option<Receiver<Option<String>>>,
+    pub pair_url: String,
+    pub pair_code: String,
+    pub pair_name: String,
+    pub pairing: Option<Receiver<Result<String, String>>>,
+    /// Turning a vault's sync on, on its own thread.
+    pub turning: Option<Receiver<Result<String, String>>>,
+    /// Which vaults sync, looked at now and then (the journal is a file).
+    on: HashMap<PathBuf, bool>,
+    looked: Option<std::time::Instant>,
+    /// Passes already told about in the window.
+    told: BTreeSet<(PathBuf, u128)>,
+    /// For screenshots: vaults shown syncing, and what their last pass said.
+    sample: Option<(bool, String)>,
+}
+
+impl Ui {
+    /// For screenshots. RIVET_NOTES_CLOUD=none shows a computer not paired yet, =synced the
+    /// vaults syncing, and =conflict a pass that kept both copies of a note.
+    pub fn sample() -> Ui {
+        let mode = std::env::var("RIVET_NOTES_CLOUD").unwrap_or_default();
+        let day = chrono::Local::now().format("%Y-%m-%d");
+        Ui {
+            server: Some((mode != "none").then(|| "https://cloud.example.org".to_string())),
+            pair_name: "Latitude".into(),
+            sample: match mode.as_str() {
+                "synced" => Some((true, "Up to date.".into())),
+                "conflict" => Some((true, Pass { sent: 1, got: 1, conflicts: vec![format!("Plans/Q1 goals (conflict, Latitude, {day}).md")] }.sentence())),
+                _ => Some((false, String::new())),
+            },
+            ..Default::default()
+        }
+    }
+
+    pub fn live(on_change: impl Fn() + Send + 'static) -> Ui {
+        Ui { syncer: Some(Syncer::start(on_change)), ..Default::default() }
+    }
+
+    /// Look for the paired server (it's in the keyring, so on a thread) and which vaults sync.
+    pub fn refresh(&mut self, vaults: &[PathBuf], ctx: &eframe::egui::Context) {
+        if let Some(rx) = &self.server_rx
+            && let Ok(s) = rx.try_recv()
+        {
+            self.server = Some(s);
+            self.server_rx = None;
+        }
+        if self.sample.is_some() {
+            return;
+        }
+        if self.server.is_none() && self.server_rx.is_none() {
+            let (tx, rx) = channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(Server::saved().map(|s| s.url));
+                ctx.request_repaint();
+            });
+            self.server_rx = Some(rx);
+        }
+        if self.looked.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
+            self.looked = Some(std::time::Instant::now());
+            self.on = vaults.iter().map(|v| (v.clone(), is_on(v))).collect();
+        }
+    }
+
+    pub fn look_again(&mut self) {
+        self.looked = None;
+    }
+
+    pub fn syncs(&self, vault: &Path) -> bool {
+        match &self.sample {
+            Some((on, _)) => *on,
+            None => self.on.get(vault).copied().unwrap_or(false),
+        }
+    }
+
+    /// The vault's last pass, in words, and whether it went wrong.
+    pub fn status(&self, vault: &Path) -> Option<(String, bool)> {
+        if let Some((_, said)) = &self.sample {
+            return Some((format!("Synced just now. {said}"), false));
+        }
+        let last = self.syncer.as_ref()?.last.lock().unwrap_or_else(|e| e.into_inner());
+        let (at, r) = last.get(vault)?;
+        Some(match r {
+            Ok(t) => (format!("{} {t}", ago(*at)), false),
+            Err(e) => (e.clone(), true),
+        })
+    }
+
+    /// A pass that kept both copies of a note, not yet told about in the window.
+    pub fn news(&mut self) -> Option<String> {
+        let syncer = self.syncer.as_ref()?;
+        let last = syncer.last.lock().unwrap_or_else(|e| e.into_inner());
+        let (vault, at, text) = last.iter().find_map(|(v, (at, r))| {
+            let key = (v.clone(), at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+            match r {
+                Ok(t) if t.contains("conflict copy") && !self.told.contains(&key) => Some((key.0, key.1, t.clone())),
+                _ => None,
+            }
+        })?;
+        drop(last);
+        self.told.insert((vault, at));
+        Some(text)
+    }
+
+    pub fn kick(&self) {
+        if let Some(s) = &self.syncer {
+            s.kick();
+        }
+    }
+}
+
+/// When a pass was, in words.
+fn ago(at: SystemTime) -> String {
+    match at.elapsed().map_or(0, |d| d.as_secs()) {
+        0..60 => "Synced just now.".into(),
+        60..120 => "Synced a minute ago.".into(),
+        s if s < 3600 => format!("Synced {} minutes ago.", s / 60),
+        _ => "Synced over an hour ago.".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conflict_copies_are_named_for_the_device_and_day() {
+        let day = chrono::Local::now().format("%Y-%m-%d").to_string();
+        assert_eq!(conflict_path("Plans/Q1 goals.md", "Laptop", &|_| false), format!("Plans/Q1 goals (conflict, Laptop, {day}).md"));
+        let first = format!("Ideas (conflict, Work/PC, {day}).md").replace("Work/PC", "Work-PC");
+        assert_eq!(conflict_path("Ideas.md", "Work/PC", &|p| p == first), format!("Ideas (conflict, Work-PC, {day} 2).md"));
+        assert_eq!(conflict_path("README", "Laptop", &|_| false), format!("README (conflict, Laptop, {day})"));
+    }
+
+    #[test]
+    fn only_a_vaults_own_files_sync() {
+        let root = std::env::temp_dir().join(format!("rivet-notes-files-{}", std::process::id()));
+        for f in ["a.md", "Folder/b.md", "Attachments/p.png", ".rivet/sync.json", ".git/HEAD", "Folder/.hidden.md", "c.md.rivet-tmp"] {
+            std::fs::create_dir_all(root.join(f).parent().unwrap()).unwrap();
+            std::fs::write(root.join(f), "x").unwrap();
+        }
+        assert_eq!(files(&root).into_keys().collect::<Vec<_>>(), vec!["Attachments/p.png", "Folder/b.md", "a.md"]);
+        assert!(journal(&root).is_none_or(|j| !j.on));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_vault_never_turned_on_has_no_journal() {
+        let root = std::env::temp_dir().join(format!("rivet-notes-off-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(!is_on(&root));
+        turn_off(&root).unwrap();
+        assert!(!root.join(".rivet").exists(), "turning off a vault that never synced writes nothing");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Against a running server: RIVET_CLOUD_E2E_URL, and RIVET_CLOUD_E2E_TOKEN for a computer
+    /// already paired (the owner's). It pairs a second computer, as Preferences does, and syncs
+    /// one vault on both through the server.
+    #[test]
+    #[ignore]
+    fn two_computers_sync_a_vault_through_a_live_server() {
+        let (Ok(url), Ok(token)) = (std::env::var("RIVET_CLOUD_E2E_URL"), std::env::var("RIVET_CLOUD_E2E_TOKEN")) else { return };
+        let tmp = std::env::temp_dir().join(format!("rivet-notes-e2e-{}", std::process::id()));
+        // The Trash and the connection in a folder of the test's own.
+        unsafe {
+            std::env::set_var("XDG_DATA_HOME", tmp.join("data"));
+            std::env::set_var("XDG_CONFIG_HOME", tmp.join("config"));
+        }
+        let desk = Server::with_token(&url, &token).unwrap();
+        let code = desk.call("POST", "/api/v1/pairings", Some(json!({ "kind": "computer" }))).unwrap()["code"].as_str().unwrap().to_string();
+        let laptop = Server::pair(&url, &code, "Laptop").unwrap();
+        let (a, b) = (tmp.join("laptop/Work"), tmp.join("desk/Work"));
+        let put = |root: &Path, rel: &str, text: &[u8]| {
+            std::fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(root.join(rel), text).unwrap();
+            // Two writes within the same tick still count as a change.
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let read = |root: &Path, rel: &str| std::fs::read_to_string(root.join(rel)).unwrap_or_default();
+        put(&a, "Inbox.md", b"# Inbox\n- [ ] Call the bank\n");
+        put(&a, "Plans/Q1 goals.md", b"# Q1\nShip notes sync\n");
+        put(&a, "Attachments/chart.png", &[0x89, b'P', b'N', b'G', 0, 1, 2, 3]);
+        put(&a, ".obsidian/app.json", b"{}");
+        std::fs::create_dir_all(&b).unwrap();
+
+        // The laptop's vault goes up; the desk joins it and gets every file but the hidden one.
+        turn_on(&a, &laptop).unwrap();
+        assert_eq!(sync_vault(&a, &laptop, "Laptop").unwrap().sentence(), "Sent 3 changes.");
+        turn_on(&b, &desk).unwrap();
+        assert_eq!(sync_vault(&b, &desk, "Desk").unwrap().sentence(), "Got 3 changes.");
+        assert_eq!(read(&b, "Plans/Q1 goals.md"), "# Q1\nShip notes sync\n");
+        assert_eq!(std::fs::read(b.join("Attachments/chart.png")).unwrap(), std::fs::read(a.join("Attachments/chart.png")).unwrap());
+        assert!(!b.join(".obsidian").exists());
+
+        // An edit on one reaches the other.
+        put(&a, "Inbox.md", b"# Inbox\n- [x] Call the bank\n");
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert_eq!(sync_vault(&b, &desk, "Desk").unwrap().got, 1);
+        assert_eq!(read(&b, "Inbox.md"), "# Inbox\n- [x] Call the bank\n");
+
+        // Both change one note: the first to sync keeps the note, the other's goes beside it.
+        put(&a, "Plans/Q1 goals.md", b"# Q1\nShip notes sync\nThen the merge\n");
+        put(&b, "Plans/Q1 goals.md", b"# Q1\nShip notes sync by Friday\n");
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        let pass = sync_vault(&b, &desk, "Desk").unwrap();
+        assert_eq!(pass.conflicts.len(), 1, "{pass:?}");
+        assert!(pass.sentence().contains("Kept both copies of 1 note"), "{}", pass.sentence());
+        let copy = &pass.conflicts[0];
+        assert!(copy.starts_with("Plans/Q1 goals (conflict, Desk, ") && copy.ends_with(").md"), "{copy}");
+        assert_eq!(read(&b, "Plans/Q1 goals.md"), "# Q1\nShip notes sync\nThen the merge\n");
+        assert_eq!(read(&b, copy), "# Q1\nShip notes sync by Friday\n");
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert_eq!(read(&a, copy), "# Q1\nShip notes sync by Friday\n", "the copy reaches every device");
+
+        // The same change on both is no conflict at all.
+        put(&a, "Inbox.md", b"same\n");
+        put(&b, "Inbox.md", b"same\n");
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert!(sync_vault(&b, &desk, "Desk").unwrap().conflicts.is_empty());
+
+        // A note removed on the desk goes to the laptop's Trash.
+        std::fs::remove_file(b.join("Inbox.md")).unwrap();
+        sync_vault(&b, &desk, "Desk").unwrap();
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert!(!a.join("Inbox.md").exists());
+        assert!(tmp.join("data/Trash/files/Inbox.md").exists(), "removed, not lost");
+
+        // Removed on one while changed on the other: the change wins and comes back.
+        put(&a, "Attachments/chart.png", b"a new chart");
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        std::fs::remove_file(b.join("Attachments/chart.png")).unwrap();
+        sync_vault(&b, &desk, "Desk").unwrap();
+        assert_eq!(read(&b, "Attachments/chart.png"), "a new chart");
+
+        assert_eq!(sync_vault(&a, &laptop, "Laptop").unwrap().sentence(), "Up to date.");
+        assert_eq!(sync_vault(&b, &desk, "Desk").unwrap().sentence(), "Up to date.");
+        let mut left: Vec<String> = files(&a).into_keys().collect();
+        left.sort();
+        assert_eq!(left, files(&b).into_keys().collect::<Vec<_>>());
+
+        // Turning sync off leaves every file where it is.
+        turn_off(&a).unwrap();
+        assert!(sync_vault(&a, &laptop, "Laptop").is_err());
+        assert_eq!(files(&a).len(), 3);
+        laptop.forget().unwrap();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}

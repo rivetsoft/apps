@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Sync vaults with Rivet Cloud.** Pair this computer with your own Rivet Cloud server on the
+  Vaults page of Preferences, then turn on Sync with Rivet Cloud for a vault, and it stays the same
+  on every paired computer and in the server's phone app. Notes sync a few seconds after you save
+  and every few seconds while the window is open. When a note changed on two devices before they
+  synced, both copies are kept: the other device's stays as the note, and yours is saved beside it
+  as "Note (conflict, Laptop, date).md". A note removed on another device goes to this computer's
+  Trash. A vault you don't turn on never leaves the computer, and its folder doesn't change.
 - In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - The View menu and the hamburger menu say Menu Bar, and the todo panel's buttons are Edit Text and Make Plain Todo.
 - **Tick todos from the keyboard**: on the Todos page, Space ticks the task that has the keyboard,

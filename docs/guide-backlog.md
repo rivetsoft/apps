@@ -683,6 +683,26 @@ address, in To or Cc. The account's own address does not count. Always show fetc
 every sender. Tracking pixels are removed either way. Showing a picture asks the sender's
 server for it, which can tell them the message was opened.
 
+## Rivet Notes
+
+### Sync with Rivet Cloud
+
+From `gui/prefs.rs`, Vaults, Rivet Cloud, "Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both copies."
+
+Each vault has its own switch, so a vault you don't turn on never leaves the computer. On the
+server a vault is known by its folder's name: turning it on for a folder called Notes on a second
+computer joins the vault the first one made, and files on both with different contents are kept
+as conflict copies the first time. Sync runs while the window is open: a couple of seconds after
+each save, and every five seconds. What was last synced is kept in the vault's `.rivet/sync.json`;
+other Markdown apps on the same folder ignore it, and nothing starting with a dot is sent.
+
+When a note changed on this computer and on another before they synced, both are kept. The one
+that reached the server first stays as the note; this computer's text is saved beside it as
+"Note (conflict, Laptop, 2026-12-01).md", and syncs too, so every device shows it. Compare them,
+keep what you want in the note, and delete the copy. A note removed on another device goes to this
+computer's Trash, and a note removed on one device while it was changed on another comes back with
+the change. Turning sync off stops it; nothing is deleted here or on the server.
+
 ## Rivet Bookmarks
 
 ### Start page service
