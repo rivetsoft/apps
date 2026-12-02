@@ -3,11 +3,12 @@
 //! in its folder since the last pass and takes what changed on other devices.
 //!
 //! What was last synced is the vault's journal, in .rivet/sync.json (a folder Notes and the
-//! server leave out): for each file, the server's version and the bytes' fingerprint. A file
-//! changed both here and elsewhere keeps both copies: the server's stays as the note and this
-//! one's is saved beside it as "Note (conflict, Laptop, 2026-12-01).md". A file removed on another
-//! device goes to this computer's Trash. Nothing is ever merged or lost silently. A vault whose
-//! switch has never been on has no journal and nothing here touches it.
+//! server leave out): for each file, the server's version and the bytes' fingerprint. A note
+//! changed both here and elsewhere is merged by the server when the two changed different lines;
+//! otherwise both copies are kept: the server's stays as the note and this one's is saved beside
+//! it as "Note (conflict, Laptop, 2026-12-01).md". A file removed on another device goes to this
+//! computer's Trash. Nothing is ever lost silently. A vault whose switch has never been on has no
+//! journal and nothing here touches it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -146,6 +147,8 @@ fn conflict_path(rel: &str, device: &str, taken: &dyn Fn(&str) -> bool) -> Strin
 pub struct Pass {
     pub sent: usize,
     pub got: usize,
+    /// Notes changed here and on another device that the server merged.
+    pub merged: usize,
     /// The conflict copies made, by their place in the vault.
     pub conflicts: Vec<String>,
 }
@@ -159,6 +162,9 @@ impl Pass {
             (0, g) => format!("Got {}.", n(g, "change", "changes")),
             (s, g) => format!("Sent {s} and got {g} changes."),
         };
+        if self.merged > 0 {
+            s.push_str(&format!(" Merged changes from another device into {}.", n(self.merged, "note", "notes")));
+        }
         if !self.conflicts.is_empty() {
             s.push_str(&format!(" Kept both copies of {}: yours is saved beside it as a conflict copy.", n(self.conflicts.len(), "note changed on another device too", "notes changed on other devices too")));
         }
@@ -251,6 +257,21 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         let (status, answer) = server.send("PUT", &file_url(rel, base_v), Some(&bytes))?;
         match status {
+            // The note changed on another device too, on other lines: the server merged both.
+            200 if answer["merged"].as_bool() == Some(true) => {
+                let v = answer["version"].as_i64().unwrap_or(0);
+                pass.sent += 1;
+                pass.merged += 1;
+                if std::fs::read(&path).is_ok_and(|now| now == bytes) {
+                    server.download(&format!("{base}/file?path={}", enc(rel)), &path)?;
+                    let (mtime, size) = stamp(&path);
+                    j.files.insert(rel.to_string(), Entry { version: v, fp: fingerprint(&std::fs::read(&path).map_err(|e| e.to_string())?), mtime, size });
+                } else {
+                    // Changed again during the pass: the next one merges that from the same base.
+                    j.files.insert(rel.to_string(), Entry { version: base_v, fp: fingerprint(&bytes), mtime: 0, size: 0 });
+                }
+                Ok(())
+            }
             200 => {
                 let (mtime, size) = stamp(&path);
                 j.files.insert(rel.to_string(), Entry { version: answer["version"].as_i64().unwrap_or(0), fp: fingerprint(&bytes), mtime, size });
@@ -302,7 +323,8 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
             }
             // Removed here and changed elsewhere: the edit wins.
             (true, Some((v, false)), false) => take(rel, v, j, pass)?,
-            (true, Some((v, false)), true) => keep_both(rel, v, j, pass, &mut extra)?,
+            // Changed on both: the server merges them, or both copies are kept.
+            (true, Some((_, false)), true) => send(rel, was.as_ref().map_or(0, |e| e.version), j, pass, &mut extra)?,
         }
     }
     // Conflict copies go to the server too, so every device sees them.
@@ -401,7 +423,7 @@ impl Ui {
             pair_name: "Latitude".into(),
             sample: match mode.as_str() {
                 "synced" => Some((true, "Up to date.".into())),
-                "conflict" => Some((true, Pass { sent: 1, got: 1, conflicts: vec![format!("Plans/Q1 goals (conflict, Latitude, {day}).md")] }.sentence())),
+                "conflict" => Some((true, Pass { sent: 1, got: 1, conflicts: vec![format!("Plans/Q1 goals (conflict, Latitude, {day}).md")], ..Pass::default() }.sentence())),
                 _ => Some((false, String::new())),
             },
             ..Default::default()
@@ -588,6 +610,19 @@ mod tests {
         assert_eq!(read(&b, copy), "# Q1\nShip notes sync by Friday\n");
         sync_vault(&a, &laptop, "Laptop").unwrap();
         assert_eq!(read(&a, copy), "# Q1\nShip notes sync by Friday\n", "the copy reaches every device");
+
+        // Both change one note on different lines: the server merges them, with no copy.
+        put(&a, "Plans/Q1 goals.md", b"# Q1 goals\nShip notes sync\nThen the merge\n");
+        put(&b, "Plans/Q1 goals.md", b"# Q1\nShip notes sync\nThen the merge\nThen settings\n");
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        let pass = sync_vault(&b, &desk, "Desk").unwrap();
+        assert_eq!((pass.merged, pass.conflicts.len()), (1, 0), "{pass:?}");
+        assert_eq!(pass.sentence(), "Sent 1 change. Merged changes from another device into 1 note.");
+        let both = "# Q1 goals\nShip notes sync\nThen the merge\nThen settings\n";
+        assert_eq!(read(&b, "Plans/Q1 goals.md"), both);
+        assert_eq!(sync_vault(&a, &laptop, "Laptop").unwrap().got, 1);
+        assert_eq!(read(&a, "Plans/Q1 goals.md"), both);
+        assert_eq!(sync_vault(&b, &desk, "Desk").unwrap().sentence(), "Up to date.");
 
         // The same change on both is no conflict at all.
         put(&a, "Inbox.md", b"same\n");
