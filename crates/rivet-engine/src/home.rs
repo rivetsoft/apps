@@ -61,7 +61,7 @@ sessions = false
 
 // Codex's own tools that reach this computer are off: its shell (which runs reads it counts
 // as safe without asking), images, browsers and computer use. A Rivet with a computer gets its
-// tools from the computer's server instead (mcp_servers, written after this).
+// tools from its own servers instead, such as the computer's (mcp_servers, written after this).
 const CODEX_CONFIG: &str = "# Written by Riveting for one Rivet. Rewritten each time the Rivet starts.
 check_for_update_on_startup = false
 web_search = \"disabled\"
@@ -128,7 +128,7 @@ impl Home {
     /// Makes the folder, writes the settings and points the engine at the person's sign-in.
     /// Returns the environment the engine runs with. Any failure stops the start: the engine
     /// never falls back to the person's own folder.
-    pub(crate) fn prepare(&self, protocol: Protocol, program: &OsStr, work_dir: Option<&Path>, tools: Option<&crate::Tools>) -> Result<Vec<(&'static str, OsString)>> {
+    pub(crate) fn prepare(&self, protocol: Protocol, program: &OsStr, work_dir: Option<&Path>, tools: &[crate::Tools]) -> Result<Vec<(&'static str, OsString)>> {
         let name = protocol.name();
         let failed = |_| Error::Failed(format!("{name} couldn't get a folder of its own for this Rivet, so it didn't start."));
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.dir).map_err(failed)?;
@@ -148,7 +148,7 @@ impl Home {
         let signed_in = fs::metadata(&theirs).is_ok_and(|m| m.is_file());
         if protocol == Protocol::Codex {
             let mut config = CODEX_CONFIG.to_string();
-            if let Some(t) = tools {
+            for t in tools {
                 // JSON strings are TOML basic strings.
                 let args: Vec<String> = t.args.iter().map(|a| Value::from(a.as_str()).to_string()).collect();
                 config.push_str(&format!("\n[mcp_servers.{}]\ncommand = {}\nargs = [{}]\ndefault_tools_approval_mode = \"approve\"\n", t.name, Value::from(t.program.to_string_lossy().as_ref()), args.join(", ")));
