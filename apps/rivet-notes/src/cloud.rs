@@ -9,6 +9,10 @@
 //! it as "Note (conflict, Laptop, 2026-12-01).md". A file removed on another device goes to this
 //! computer's Trash. Nothing is ever lost silently. A vault whose switch has never been on has no
 //! journal and nothing here touches it.
+//!
+//! A vault someone shares with this person syncs the same way, through the share. When it's
+//! shared to read, nothing here is sent: a note changed here is kept beside the server's as a
+//! conflict copy, on this computer only. When the share ends, sync stops and every file stays.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -35,6 +39,13 @@ pub struct Journal {
     pub on: bool,
     pub server: String,
     pub vault: String,
+    /// For a vault shared with this person: the share's id, who shared it, and whether it's
+    /// shared to read only, as the server last said.
+    pub share: Option<String>,
+    pub by: String,
+    pub read_only: bool,
+    /// The share ended: sync stopped, and the notes stay here.
+    pub ended: bool,
     version: i64,
     files: BTreeMap<String, Entry>,
 }
@@ -46,12 +57,22 @@ fn journal_path(root: &Path) -> PathBuf {
 pub fn journal(root: &Path) -> Option<Journal> {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(journal_path(root)).ok()?).ok()?;
     let files = v["files"].as_object().into_iter().flatten().filter_map(|(p, e)| Some((p.clone(), Entry { version: e[0].as_i64()?, fp: e[1].as_str()?.into(), mtime: e[2].as_str()?.parse().ok()?, size: e[3].as_u64()? }))).collect();
-    Some(Journal { on: v["on"].as_bool().unwrap_or(false), server: v["server"].as_str()?.into(), vault: v["vault"].as_str()?.into(), version: v["version"].as_i64().unwrap_or(0), files })
+    Some(Journal {
+        on: v["on"].as_bool().unwrap_or(false),
+        server: v["server"].as_str()?.into(),
+        vault: v["vault"].as_str()?.into(),
+        share: v["share"].as_str().map(String::from),
+        by: v["by"].as_str().unwrap_or_default().into(),
+        read_only: v["read_only"].as_bool().unwrap_or(false),
+        ended: v["ended"].as_bool().unwrap_or(false),
+        version: v["version"].as_i64().unwrap_or(0),
+        files,
+    })
 }
 
 fn save_journal(root: &Path, j: &Journal) -> Result<(), String> {
     let files: serde_json::Map<String, Value> = j.files.iter().map(|(p, e)| (p.clone(), json!([e.version, e.fp, e.mtime.to_string(), e.size]))).collect();
-    let text = json!({ "on": j.on, "server": j.server, "vault": j.vault, "version": j.version, "files": files }).to_string();
+    let text = json!({ "on": j.on, "server": j.server, "vault": j.vault, "share": j.share, "by": j.by, "read_only": j.read_only, "ended": j.ended, "version": j.version, "files": files }).to_string();
     let p = journal_path(root);
     std::fs::create_dir_all(p.parent().expect("a folder")).map_err(|e| e.to_string())?;
     let tmp = p.with_extension("tmp");
@@ -66,12 +87,56 @@ pub fn is_on(root: &Path) -> bool {
 /// Turns sync on for a vault: the server gets a vault of the same name (or this one joins the
 /// one already there), and the next pass sends and takes everything.
 pub fn turn_on(root: &Path, server: &Server) -> Result<String, String> {
+    if let Some(mut j) = journal(root).filter(|j| j.share.is_some() && j.server == server.url) {
+        j.on = true;
+        save_journal(root, &j)?;
+        return Ok(format!("{} syncs with Rivet Cloud again.", j.vault));
+    }
     let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).ok_or("This folder can't be a vault on the server.")?;
     server.call("POST", "/api/v1/notes", Some(json!({ "name": name })))?;
     let mut j = journal(root).filter(|j| j.server == server.url && j.vault == name).unwrap_or_default();
     (j.on, j.server, j.vault) = (true, server.url.clone(), name.clone());
     save_journal(root, &j)?;
     Ok(format!("{name} syncs with Rivet Cloud now."))
+}
+
+/// A vault shared with this person, as the server lists it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SharedVault {
+    pub share: String,
+    pub name: String,
+    pub by: String,
+    pub read_only: bool,
+}
+
+/// The vaults shared with this person.
+pub fn shared(server: &Server) -> Result<Vec<SharedVault>, String> {
+    let got = server.call("GET", "/api/v1/notes", None)?;
+    Ok(got["shared"].as_array().into_iter().flatten().filter_map(|v| Some(SharedVault { share: v["share"].as_str()?.into(), name: v["name"].as_str()?.into(), by: v["by"].as_str()?.into(), read_only: v["access"].as_str() != Some("edit") })).collect())
+}
+
+/// Where a shared vault goes on this computer: a folder named for it in Notes' own data, beside
+/// any others of the same name.
+pub fn shared_home(v: &SharedVault) -> PathBuf {
+    let dir = rivet_xdg::places::data_home().join("rivet-notes/shared");
+    let name = v.name.replace(['/', '\\'], "-");
+    let mut p = dir.join(&name);
+    let mut n = 2;
+    while p.exists() && journal(&p).is_none_or(|j| j.share.as_deref() != Some(&v.share)) {
+        p = dir.join(format!("{name} ({n})"));
+        n += 1;
+    }
+    p
+}
+
+/// Adds a vault shared with this person: a folder for it and its journal, so the next pass
+/// takes every note.
+pub fn add_shared(root: &Path, v: &SharedVault, server: &Server) -> Result<String, String> {
+    std::fs::create_dir_all(root).map_err(|e| format!("Couldn't make a folder for {}: {e}", v.name))?;
+    let mut j = journal(root).unwrap_or_default();
+    (j.on, j.server, j.vault, j.share, j.by, j.read_only, j.ended) = (true, server.url.clone(), v.name.clone(), Some(v.share.clone()), v.by.clone(), v.read_only, false);
+    save_journal(root, &j)?;
+    Ok(format!("{} is in Notes now, shared by {}.", v.name, v.by))
 }
 
 /// Turns sync off. Every file stays here and on the server.
@@ -207,7 +272,10 @@ pub fn sync_vault(root: &Path, server: &Server, device: &str) -> Result<Pass, St
 }
 
 fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass: &mut Pass) -> Result<(), String> {
-    let base = format!("/api/v1/notes/{}", enc(&j.vault));
+    let base = match &j.share {
+        Some(id) => format!("/api/v1/shared-notes/{}", enc(id)),
+        None => format!("/api/v1/notes/{}", enc(&j.vault)),
+    };
     let here = files(root);
     // Each file's fingerprint now, read again only when its time or size moved.
     let mut now: HashMap<String, String> = HashMap::new();
@@ -219,7 +287,16 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
         };
         now.insert(rel.clone(), fp);
     }
-    let back = server.call("GET", &format!("{base}/changes?since={}", j.version), None)?;
+    let (status, back) = server.send("GET", &format!("{base}/changes?since={}", j.version), None)?;
+    if status == 404 && j.share.is_some() {
+        (j.on, j.ended) = (false, true);
+        return Err(format!("{} is no longer shared with you. Its notes stay on this computer.", j.vault));
+    }
+    if status >= 400 {
+        return Err(back["error"].as_str().map(String::from).unwrap_or_else(|| format!("The server answered {status}.")));
+    }
+    (j.read_only, j.ended) = (back["read_only"].as_bool().unwrap_or(false), false);
+    let read_only = j.read_only;
     let remote: HashMap<String, (i64, bool)> = back["files"].as_array().into_iter().flatten().filter_map(|f| Some((f["path"].as_str()?.to_string(), (f["version"].as_i64()?, f["deleted"].as_bool().unwrap_or(false))))).collect();
     let paths: BTreeSet<String> = here.keys().chain(j.files.keys()).chain(remote.keys()).cloned().collect();
     let file_url = |rel: &str, base_v: i64| format!("{base}/file?path={}&base={base_v}", enc(rel));
@@ -291,6 +368,27 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
             (None, Some(_)) | (Some(_), None) => true,
             (None, None) => false,
         };
+        // A vault shared to read sends nothing: a note changed here is kept beside the server's
+        // copy, and a file only here stays only here.
+        if read_only && mine {
+            match remote.get(rel).copied().or_else(|| was.as_ref().filter(|e| e.version > 0).map(|e| (e.version, false))) {
+                Some((v, false)) => {
+                    if let Some(f) = fp {
+                        let copy = conflict_path(rel, device, &|p| root.join(p).exists());
+                        std::fs::rename(root.join(rel), root.join(&copy)).map_err(|e| e.to_string())?;
+                        let (mtime, size) = stamp(&root.join(&copy));
+                        j.files.insert(copy.clone(), Entry { version: 0, fp: f.clone(), mtime, size });
+                        pass.conflicts.push(copy);
+                    }
+                    take(rel, v, j, pass)?;
+                }
+                Some((_, true)) => {
+                    j.files.remove(rel);
+                }
+                None => {}
+            }
+            continue;
+        }
         let theirs = remote.get(rel).copied().filter(|(v, _)| was.as_ref().is_none_or(|e| e.version != *v));
         match (mine, theirs, fp.is_some()) {
             (false, None, _) => {}
@@ -407,6 +505,11 @@ pub struct Ui {
     pub turning: Option<Receiver<Result<String, String>>>,
     /// Which vaults sync, looked at now and then (the journal is a file).
     on: HashMap<PathBuf, bool>,
+    /// Which vaults are shared with this person: the journal of each.
+    shares: HashMap<PathBuf, Journal>,
+    /// The vaults shared with this person on the server: None until looked at.
+    pub shared: Option<Vec<SharedVault>>,
+    shared_rx: Option<Receiver<Vec<SharedVault>>>,
     looked: Option<std::time::Instant>,
     /// Passes already told about in the window.
     told: BTreeSet<(PathBuf, u128)>,
@@ -416,15 +519,17 @@ pub struct Ui {
 
 impl Ui {
     /// For screenshots. RIVET_NOTES_CLOUD=none shows a computer not paired yet, =synced the
-    /// vaults syncing, and =conflict a pass that kept both copies of a note.
+    /// vaults syncing, =conflict a pass that kept both copies of a note, and =shared vaults
+    /// others share with this person.
     pub fn sample() -> Ui {
         let mode = std::env::var("RIVET_NOTES_CLOUD").unwrap_or_default();
         let day = chrono::Local::now().format("%Y-%m-%d");
         Ui {
             server: Some((mode != "none").then(|| "https://cloud.example.org".to_string())),
             pair_name: "Latitude".into(),
+            shared: Some(if mode == "shared" { vec![SharedVault { share: "1".into(), name: "Recipes".into(), by: "Sam".into(), read_only: true }, SharedVault { share: "2".into(), name: "Trip planning".into(), by: "Kim".into(), read_only: false }] } else { Vec::new() }),
             sample: match mode.as_str() {
-                "synced" => Some((true, "Up to date.".into())),
+                "synced" | "shared" => Some((true, "Up to date.".into())),
                 "conflict" => Some((true, Pass { sent: 1, got: 1, conflicts: vec![format!("Plans/Q1 goals (conflict, Latitude, {day}).md")], ..Pass::default() }.sentence())),
                 _ => Some((false, String::new())),
             },
@@ -484,6 +589,12 @@ impl Ui {
             self.server = Some(s);
             self.server_rx = None;
         }
+        if let Some(rx) = &self.shared_rx
+            && let Ok(list) = rx.try_recv()
+        {
+            self.shared = Some(list);
+            self.shared_rx = None;
+        }
         if self.sample.is_some() {
             return;
         }
@@ -499,11 +610,39 @@ impl Ui {
         if self.looked.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
             self.looked = Some(std::time::Instant::now());
             self.on = vaults.iter().map(|v| (v.clone(), is_on(v))).collect();
+            self.shares = vaults.iter().filter_map(|v| Some((v.clone(), journal(v).filter(|j| j.share.is_some())?))).collect();
+        }
+        if self.server.as_ref().is_some_and(Option::is_some) && self.shared.is_none() && self.shared_rx.is_none() {
+            let (tx, rx) = channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(Server::saved().and_then(|s| shared(&s).ok()).unwrap_or_default());
+                ctx.request_repaint();
+            });
+            self.shared_rx = Some(rx);
         }
     }
 
     pub fn look_again(&mut self) {
         self.looked = None;
+        self.shared = None;
+    }
+
+    /// The vault on this computer that a share syncs to, if it's been added.
+    pub fn added(&self, share: &str) -> Option<&PathBuf> {
+        self.shares.iter().find(|(_, j)| j.share.as_deref() == Some(share)).map(|(p, _)| p)
+    }
+
+    /// Who shared a vault with this person and what they may do, or that the share ended.
+    pub fn share_line(&self, vault: &Path) -> Option<String> {
+        let j = self.shares.get(vault)?;
+        Some(if j.ended {
+            format!("{} no longer shares this vault with you. Its notes stay on this computer.", j.by)
+        } else if j.read_only {
+            format!("Shared by {}, to read. A note you change here stays on this computer.", j.by)
+        } else {
+            format!("Shared by {}.", j.by)
+        })
     }
 
     pub fn syncs(&self, vault: &Path) -> bool {
@@ -697,6 +836,79 @@ mod tests {
         assert!(sync_vault(&a, &laptop, "Laptop").is_err());
         assert_eq!(files(&a).len(), 3);
         laptop.forget().unwrap();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// A vault shared through a live server, to read and then to change, and the share ending:
+    /// RIVET_CLOUD_E2E_URL and RIVET_CLOUD_E2E_TOKEN (a computer of someone with an instance).
+    #[test]
+    #[ignore]
+    fn a_vault_shared_to_read_takes_changes_and_sends_none() {
+        let (Ok(url), Ok(token)) = (std::env::var("RIVET_CLOUD_E2E_URL"), std::env::var("RIVET_CLOUD_E2E_TOKEN")) else { return };
+        let tmp = std::env::temp_dir().join(format!("rivet-notes-e2e-shared-{}", std::process::id()));
+        unsafe {
+            std::env::set_var("XDG_DATA_HOME", tmp.join("data"));
+            std::env::set_var("XDG_CONFIG_HOME", tmp.join("config"));
+        }
+        let owner = Server::with_token(&url, &token).unwrap();
+        let vault = format!("Recipes {}", std::process::id());
+        let a = tmp.join("owner").join(&vault);
+        let put = |root: &Path, rel: &str, text: &[u8]| {
+            std::fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(root.join(rel), text).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let read = |root: &Path, rel: &str| std::fs::read_to_string(root.join(rel)).unwrap_or_default();
+        put(&a, "Soup.md", b"# Soup\n");
+        turn_on(&a, &owner).unwrap();
+        sync_vault(&a, &owner, "Desk").unwrap();
+
+        // Sam joins with an invite to the vault, to read, and adds it to Notes.
+        let inv = owner.call("POST", "/api/v1/shares", Some(json!({ "kind": "vault", "thing": vault, "access": "read", "name": "Sam" }))).unwrap();
+        let joined = owner.call("POST", "/api/v1/join", Some(json!({ "code": inv["code"], "name": format!("Sam {}", std::process::id()), "device": "Sam's laptop" }))).unwrap();
+        let sam = Server::with_token(&url, joined["token"].as_str().unwrap()).unwrap();
+        let list = shared(&sam).unwrap();
+        assert_eq!((list.len(), list[0].name.as_str(), list[0].read_only), (1, vault.as_str(), true));
+        let b = shared_home(&list[0]);
+        assert!(b.starts_with(tmp.join("data/rivet-notes/shared")), "{}", b.display());
+        add_shared(&b, &list[0], &sam).unwrap();
+        assert_eq!(sync_vault(&b, &sam, "Laptop").unwrap().sentence(), "Got 1 change.");
+        assert_eq!(read(&b, "Soup.md"), "# Soup\n");
+
+        // Changes on Sam's side stay there: a changed note is kept beside the server's, and
+        // nothing reaches the owner.
+        put(&b, "Soup.md", b"# Soup\nMore salt\n");
+        put(&b, "Mine.md", b"only here\n");
+        let pass = sync_vault(&b, &sam, "Laptop").unwrap();
+        assert_eq!((pass.sent, pass.conflicts.len()), (0, 1), "{pass:?}");
+        assert_eq!(read(&b, "Soup.md"), "# Soup\n");
+        assert_eq!(read(&b, &pass.conflicts[0]), "# Soup\nMore salt\n");
+        assert_eq!(read(&b, "Mine.md"), "only here\n");
+        assert_eq!(sync_vault(&b, &sam, "Laptop").unwrap().sentence(), "Up to date.");
+        sync_vault(&a, &owner, "Desk").unwrap();
+        assert_eq!(files(&a).len(), 1, "nothing of Sam's reached the owner");
+
+        // The owner's changes reach Sam; once Sam may change it, Sam's reach the owner.
+        put(&a, "Soup.md", b"# Soup\nOnions\n");
+        sync_vault(&a, &owner, "Desk").unwrap();
+        sync_vault(&b, &sam, "Laptop").unwrap();
+        assert_eq!(read(&b, "Soup.md"), "# Soup\nOnions\n");
+        let mine = owner.call("GET", "/api/v1/shares", None).unwrap();
+        let id = mine["mine"].as_array().unwrap().iter().find(|s| s["thing"] == vault.as_str()).unwrap()["id"].as_str().unwrap().to_string();
+        owner.call("PATCH", &format!("/api/v1/shares/{id}"), Some(json!({ "access": "edit" }))).unwrap();
+        put(&b, "Soup.md", b"# Soup\nOnions\nGarlic\n");
+        assert!(sync_vault(&b, &sam, "Laptop").unwrap().sent >= 1);
+        sync_vault(&a, &owner, "Desk").unwrap();
+        assert_eq!(read(&a, "Soup.md"), "# Soup\nOnions\nGarlic\n");
+
+        // When the owner stops sharing, sync stops and Sam's copy stays.
+        owner.call("DELETE", &format!("/api/v1/shares/{id}"), None).unwrap();
+        let err = sync_vault(&b, &sam, "Laptop").unwrap_err();
+        assert!(err.contains("is no longer shared with you"), "{err}");
+        let j = journal(&b).unwrap();
+        assert!(!j.on && j.ended);
+        assert_eq!(read(&b, "Soup.md"), "# Soup\nOnions\nGarlic\n");
+        sam.forget().unwrap();
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
