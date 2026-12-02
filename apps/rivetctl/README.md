@@ -26,11 +26,32 @@ rivetctl remove notes                        # its settings and notes stay
 rivetctl channel                             # the channel every app follows, and the apps with their own
 rivetctl channel notes alpha                 # stable, alpha, edge, or default to follow Rivet Welcome
 rivetctl build fetch@main                    # from source at a branch, tag or commit
-rivetctl doctor                              # what's missing here, and what to install
+rivetctl doctor                              # what the installed apps do without, and how to install it
 ```
 
 `--json` prints JSON instead, for `list`, `install`, `update`, `remove`, `channel` and
 `doctor`. `--held` includes the apps held back from release; without it they're never shown.
+
+## Doctor
+
+`rivetctl doctor` is Rivet Welcome's Doctor page for the terminal. For each installed app it
+lists the optional programs and libraries the app uses and what each adds, marked `here`,
+`missing` or `problem`. Under each missing one is the command that installs it on this system,
+read from `/etc/os-release` (dnf, rpm-ostree, apt, pacman or zypper), and at the end one
+command for all of them. Where a piece isn't packaged for the system, it says so instead of a
+command. It checks PATH, Softcore's place on the login screen, Rivet Files as the file picker
+and the tray too. It runs nothing that needs a password. The exit status is 1 only for a problem
+(something set up that isn't working); missing pieces are normal.
+
+```text
+Rivet Snip
+  missing  grim: Taking the screenshot itself on Sway, Hyprland, niri and Softcore
+           sudo dnf install grim
+  here     wl-clipboard: A copied picture stays on the clipboard after the window closes
+```
+
+`rivetctl doctor --json` gives the same report as JSON (each item's `level`, `packages` and
+`command`), and the MCP server's `doctor` tool returns it to AI assistants.
 
 In the list: Up and Down pick an app, Enter installs it or its update, U installs every update,
 c chooses its channel, r removes it, R looks for new releases, h shows the held apps, ? lists the
