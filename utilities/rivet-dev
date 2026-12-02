@@ -23,10 +23,12 @@ How a release goes, step by step: docs/releasing.md.
 
 Releasing
   apps                             Each app's version, last release tag and unreleased changes
+  changes [APP]                    What the next release's notes will say: "## Unreleased"
+                                   in its CHANGELOG.md, then the fragments in its changes/
   bump [APP] [patch|minor|major|X.Y.Z]
-                                   Set the app's next version; "## Unreleased" in its
-                                   CHANGELOG.md becomes its section; commits the release
-                                   (in a branch, for a pull request)
+                                   Set the app's next version; those notes become its
+                                   CHANGELOG.md section and the fragments are deleted;
+                                   commits the release (in a branch, for a pull request)
   ship APP… | all [--dry-run]      After the bump is merged: tag main and push the tag. GitHub
                                    builds the downloads and makes a draft release (all: every
                                    app whose version isn't tagged yet)
@@ -115,6 +117,7 @@ if [ $# -gt 0 ] && is_app "$1"; then
 fi
 case "$cmd" in
     apps)          exec sh "$LIB/apps-status.sh" "$@" ;;
+    changes)       exec sh "$LIB/changes.sh" "$@" ;;
     bump)          exec sh "$LIB/bump.sh" "$@" ;;
     release)       exec sh "$LIB/release.sh" "$@" ;;
     release-all)   exec sh "$LIB/release-all.sh" "$@" ;;

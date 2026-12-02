@@ -267,11 +267,14 @@ of the two you checked.
   `docs/guide-backlog.md`, which the user docs will be written from.
 
 **Changelogs**
-- Each app's `CHANGELOG.md` has a `## Unreleased` section at the top. Add a bullet there for
-  anything a person would notice, written for that person: what they can now do, not what the
-  code does. Check that the section exists before adding one; never make a second.
-- Releasing (`utilities/rivet-dev bump` and `release`) turns that section into a version. Do
-  not bump versions or tag by hand.
+- For anything a person would notice, add a fragment: a new file
+  `apps/<app>/changes/<short-name>.md` holding one or more bullets, written for that person: what
+  they can now do, not what the code does. Never edit `CHANGELOG.md` directly, so two pull
+  requests never touch the same file. Pick a name no other change uses, such as the branch's.
+- `utilities/rivet-dev changes APP` prints what the next release will say: the bullets already
+  under `## Unreleased` in `CHANGELOG.md`, then the fragments, oldest commit first.
+- Releasing (`utilities/rivet-dev bump`) writes those into the version's section and deletes the
+  fragments in the same commit. Do not bump versions or tag by hand.
 
 **Commits**
 - One subject line: `App Name: what changed`, in plain words (`Rivet Shell: notifications get
