@@ -7,7 +7,7 @@
 //! tools, since a Rivet has no computer to use them on yet. A token, when the caller supplied one, goes in the child environment as
 //! `ANTHROPIC_API_KEY` and is not put on the command line.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::io::{self, Pipes};
 use crate::token::Token;
@@ -67,10 +67,16 @@ impl Claude {
         args
     }
 
-    pub(crate) fn send(&mut self, pipes: &mut Pipes, text: &str) -> Result<()> {
+    pub(crate) fn send(&mut self, pipes: &mut Pipes, text: &str, pictures: &[crate::Picture]) -> Result<()> {
         self.pending = None;
         self.streamed = false;
-        let body = io::json_string(text);
+        let body = if pictures.is_empty() {
+            io::json_string(text)
+        } else {
+            let mut content: Vec<Value> = pictures.iter().map(|p| json!({"type": "image", "source": {"type": "base64", "media_type": p.media_type, "data": p.data}})).collect();
+            content.push(json!({"type": "text", "text": text}));
+            Value::Array(content).to_string()
+        };
         pipes.write_line(&format!(r#"{{"type":"user","message":{{"role":"user","content":{body}}},"parent_tool_use_id":null}}"#))
     }
 
