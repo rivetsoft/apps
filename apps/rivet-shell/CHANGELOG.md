@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The group editor in Settings, Panels is calmer: Background and Text each have one swatch that opens the colors to pick from, Fade sits quietly beside Background, and the help is one short line.
 - **Borders** in Settings, Look: switches for outlines round panels and the dock, round popups and menus, and round windows in Softcore's Retro style. Panels and the dock have no outline again, in Retro too.
 - In the Retro style, a see-through panel no longer looks lower than its items: its shadow shows only below and beside it, not through it. The same goes for the dock.
 - The group buttons in Settings, Panels look like the page's other buttons, with the chosen one in your accent color and readable text.
