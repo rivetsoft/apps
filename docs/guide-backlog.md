@@ -920,9 +920,39 @@ confirmation.
 
 ## Rivet Cloud
 
+### The web app's apps
+
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, Apps, "Choose the apps that show here. It's the same on every device you use with Rivet Cloud."
+
+Each switch takes an app out of the ribbon in a wide window and out of the tabs on a phone. The
+switches are kept with your settings on the server, so turning Board off in a browser hides it on
+your phone too. Nothing is deleted: the app's data stays on the server, and the desktop apps keep
+syncing. A guest, who has no Rivet Cloud of their own, sees only Notes.
+
+### The first-run guide
+
+`apps/rivet-cloud/src/app/start.js`, Welcome to Rivet Cloud, "Pair your computers and your phone with it, and your Rivets, notes, calendars and bookmarks are the same on each."
+
+The guide opens once after setup, or after joining as a teammate, on a browser that's your only
+device. Not Now or Open Rivet Cloud closes it on every device of yours; Preferences, About, Set Up
+Devices opens it again. Pairing a computer once pairs every Rivet app on it, as they share one
+pairing, so after that each app needs only its switch: Move My Rivets in Riveting, Sync with Rivet
+Cloud for each vault in Rivet Notes, a Rivet Cloud account in Rivet Calendar, and Sync bookmarks in
+Rivet Bookmarks. A phone pairs by scanning the code's QR code, then is added to the home screen so
+it can show notifications.
+
+### A new vault from the browser
+
+`apps/rivet-cloud/src/app/app.js`, Notes, New Vault, "To have it on a computer too, turn on Sync with Rivet Cloud for a vault of the same name in Rivet Notes."
+
+A vault made in the browser lives on the server, where the web app and the phone read and change
+it. Rivet Notes doesn't download a vault it doesn't have: make a vault with the same folder name in
+Rivet Notes and turn on its Sync with Rivet Cloud, and the two become one, with the server's notes
+arriving on the next sync. Only a computer, or a browser paired as one, makes vaults.
+
 ### Setting up the server
 
-`apps/rivet-cloud/src/page.html`, Set up this server, "Enter the setup code from this server's log. You become its owner, and this browser becomes your first device."
+`apps/rivet-cloud/src/app/start.js`, Set up Rivet Cloud, "Enter the setup code from this server's log. You become its owner, and this browser becomes your first device."
 
 Rivet Cloud has no sign-up and no password. The first time it starts, it prints a setup code to
 its log, a line that starts "Rivet Cloud is ready to set up". In Coolify the log is the service's
@@ -933,7 +963,7 @@ one. Five wrong codes in a row stop setup for 15 minutes.
 
 ### AI agents
 
-`apps/rivet-cloud/src/page.html`, AI agents, "Agents such as Claude or ChatGPT can read and change your notes through this server's /mcp address. Each one asks you here first, and gets only what you tick."
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, AI agents, "Agents such as Claude or ChatGPT can read and change your notes through this server's /mcp address. Each one asks you here first, and gets only what you tick."
 
 Nothing can reach your data as an agent until you turn on Let AI agents use my data. Then add the
 server's address with /mcp at the end as a connector in the agent (in Claude, a custom connector;
@@ -951,7 +981,7 @@ that can't sign in, Make an Agent Token gives a token with the same boxes, shown
 
 ### Pairing a computer or a phone
 
-`apps/rivet-cloud/src/page.html`, Devices, "On the new device, open this server and enter the code, or open the link. It works once, for 2 minutes."
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, Devices, "On the new device, open this server and enter the code, or open the link. It works once, for 2 minutes."
 
 Pairing happens on a device that's already paired. Pair a Computer gives the new device the
 same rights as yours. Pair a Phone gives it less: a phone can't pair other devices, and it can
@@ -961,7 +991,7 @@ server's or a proxy's logs. Five wrong codes in a row stop pairing for 15 minute
 
 ### Forgetting a device
 
-`apps/rivet-cloud/src/page.html`, Devices, "This device will need a new code to connect again."
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, Devices, "This device will need a new code to connect again."
 
 Forgetting a device ends its token at once: anything it was doing stops, and it has to be paired
 again with a new code. Forget a lost phone from any of your computers. Forgetting the browser
@@ -969,7 +999,7 @@ you're using signs it out.
 
 ### Start page links
 
-`apps/rivet-cloud/src/page.html`, Start page, "For a browser that isn't paired, such as one at work. Anyone with the link sees your bookmarks but can't change them."
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, Start page, "For a browser that isn't paired, such as one at work. Anyone with the link sees your bookmarks but can't change them."
 
 A paired browser (the server's page pairs one) opens your bookmarks at the server's address
 followed by /start. A browser you'd rather not pair, such as a work computer's, gets a link of its
@@ -979,7 +1009,7 @@ but not make or revoke links, as with app passwords.
 
 ### Providers on the server
 
-`apps/rivet-cloud/src/page.html`, Providers, "Your Rivets answer through Claude, Codex or Grok on this server. Install one and sign in to it before you move your Rivets here."
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, Providers, "Your Rivets answer through Claude, Codex or Grok on this server. Install one and sign in to it before you move your Rivets here."
 
 Rivets on the server answer through the same providers as on a computer, so the server needs
 them installed and you signed in. The server's owner installs Claude, Codex or Grok from the
@@ -992,7 +1022,7 @@ can't install providers or sign in to them.
 
 ### Teammates
 
-`apps/rivet-cloud/src/page.html`, People, "Everyone with their own Rivet Cloud on this server. You see how much each one keeps, never what's in it."
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, People, "Everyone with their own Rivet Cloud on this server. You see how much each one keeps, never what's in it."
 
 A household or a small team can share one server. On the server's page, the owner (or an admin)
 chooses Invite a Teammate, sets limits, and sends the link or reads out the eight-letter code; it
@@ -1017,7 +1047,7 @@ admins see everyone's; a teammate sees their own.
 
 ### Shares
 
-`apps/rivet-cloud/src/page.html`, Share a vault, "They see this vault and nothing else of yours: not your Rivets, chats or provider sign-ins. It stays in your Rivet Cloud and counts toward your storage."
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, Shares, Share a vault, "They see this vault and nothing else of yours: not your Rivets, chats or provider sign-ins. It stays in your Rivet Cloud and counts toward your storage."
 
 Someone with a Rivet Cloud on a server can share one Notes vault with one person, to read or to
 read and change. On the server's page, under Shares, choose Share a Vault, pick the vault and what
