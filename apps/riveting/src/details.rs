@@ -27,6 +27,16 @@ impl Default for Details {
     }
 }
 
+impl Details {
+    /// The model picker changed Rivet `id`'s model: what is typed here follows, so the next
+    /// change made here doesn't put the old one back.
+    pub(crate) fn model_changed(&mut self, id: &str, model: &str) {
+        if self.id.as_deref() == Some(id) {
+            self.edit.model = model.to_string();
+        }
+    }
+}
+
 /// How wide the sidebar is.
 pub const WIDTH: f32 = 320.0;
 
