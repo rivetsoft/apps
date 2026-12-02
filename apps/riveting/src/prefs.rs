@@ -27,11 +27,12 @@ pub enum Page {
     Providers,
     Profile,
     Look,
+    Cloud,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 6] = [Page::Rivet, Page::Memory, Page::Providers, Page::Profile, Page::Look, Page::About];
+    const ALL: [Page; 7] = [Page::Rivet, Page::Memory, Page::Providers, Page::Profile, Page::Look, Page::Cloud, Page::About];
 
     fn label(self) -> &'static str {
         match self {
@@ -40,6 +41,7 @@ impl Page {
             Page::Providers => "Providers",
             Page::Profile => "Profile",
             Page::Look => "Look",
+            Page::Cloud => "Rivet Cloud",
             Page::About => "About",
         }
     }
@@ -51,6 +53,7 @@ impl Page {
             Page::Providers => "network-server-symbolic",
             Page::Profile => "avatar-default-symbolic",
             Page::Look => "preferences-desktop-appearance-symbolic",
+            Page::Cloud => "network-workgroup-symbolic",
             Page::About => "help-about-symbolic",
         }
     }
@@ -243,7 +246,9 @@ impl App {
                                     if to_computer {
                                         ui.scroll_to_cursor(Some(egui::Align::Min));
                                     }
-                                    section(ui, "Computer", &mut |ui| computer = self.computer_section(ui, r, &computer_ui));
+                                    if !self.settings.on_cloud {
+                                        section(ui, "Computer", &mut |ui| computer = self.computer_section(ui, r, &computer_ui));
+                                    }
                                     section(ui, "Archive", &mut |ui| {
                                         hint(ui, &format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name));
                                         ui.add_space(8.0);
@@ -445,6 +450,7 @@ impl App {
                                         }
                                     });
                                 }
+                                Page::Cloud => self.cloud_page(ui),
                                 Page::About => {
                                     ui.vertical_centered(|ui| {
                                         ui.add_space(24.0);

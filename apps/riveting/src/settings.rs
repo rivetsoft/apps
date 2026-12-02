@@ -41,11 +41,13 @@ pub struct Settings {
     /// The room a build before chats had, by id, when this load made it into a room of its own.
     /// Its memory moves with it.
     pub migrated: Option<String>,
+    /// The Rivets run on the paired Rivet Cloud server, and the window shows them from there.
+    pub on_cloud: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Mode::System, accent: [0xd5, 0x3f, 0x8c], follow_desktop_colors: true, style: None, text_size: 0.0, stream_replies: true, providers: Providers::default(), profile: Profile::default(), desk: Desk::empty(), other: Vec::new(), migrated: None }
+        Settings { theme: Mode::System, accent: [0xd5, 0x3f, 0x8c], follow_desktop_colors: true, style: None, text_size: 0.0, stream_replies: true, providers: Providers::default(), profile: Profile::default(), desk: Desk::empty(), other: Vec::new(), migrated: None, on_cloud: false }
     }
 }
 
@@ -58,18 +60,36 @@ pub fn data_dir() -> PathBuf {
     rivet_xdg::places::data_home().join("riveting")
 }
 
+/// What the window last read from Rivet Cloud, in the same files as the data folder, so the
+/// Rivets show while the server can't be reached.
+pub fn cloud_cache() -> PathBuf {
+    rivet_xdg::places::cache_home().join("riveting/cloud")
+}
+
 /// The person's memories: `memory` in Riveting's data folder.
 pub fn memories() -> Memories {
     Memories::at(data_dir().join("memory"))
 }
 
 impl Settings {
+    /// The settings, then the Rivets from the data folder, or from the read cache when they run
+    /// on Rivet Cloud.
     pub fn load() -> Settings {
-        Settings::read(&path(), &data_dir())
+        let text = std::fs::read_to_string(path()).unwrap_or_default();
+        let (mut s, old) = Settings::parse_old(&text);
+        let folder = s.data_folder();
+        s.migrated = rivet_team::store::read_data(&mut s.desk, old, &folder);
+        s
+    }
+
+    /// Where the Rivets shown are kept: the data folder, or the read cache on Rivet Cloud.
+    pub fn data_folder(&self) -> PathBuf {
+        if self.on_cloud { cloud_cache() } else { data_dir() }
     }
 
     /// The settings file, then the conversations and the board from the data folder. A data
     /// folder from before chats is read as it was and becomes one room.
+    #[cfg(test)]
     pub fn read(path: &Path, data: &Path) -> Settings {
         let text = std::fs::read_to_string(path).unwrap_or_default();
         let (mut s, old) = Settings::parse_old(&text);
@@ -108,6 +128,10 @@ impl Settings {
                     {
                         s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
                     }
+                    true
+                }
+                "rivets_run" => {
+                    s.on_cloud = v == "cloud";
                     true
                 }
                 "follow_desktop_colors" => {
@@ -194,6 +218,7 @@ impl Settings {
             self.stream_replies,
             field(&self.providers.default),
         );
+        out.push_str(&format!("rivets_run={}\n", if self.on_cloud { "cloud" } else { "here" }));
         out.push_str(&format!("providers_off={}\n", self.providers.off.iter().cloned().collect::<Vec<_>>().join(",")));
         for (id, model) in &self.providers.models {
             out.push_str(&format!("model_{id}={}\n", field(model)));
@@ -211,7 +236,7 @@ impl Settings {
         if NO_SAVE.load(Ordering::Relaxed) {
             return Ok(());
         }
-        self.write(&path(), &data_dir())
+        self.write(&path(), &self.data_folder())
     }
 
     pub fn write(&self, path: &Path, data: &Path) -> Result<(), String> {
