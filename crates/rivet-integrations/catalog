@@ -1,0 +1,64 @@
+# The integrations library: every integration Riveting offers, one section each. The window,
+# Rivet Cloud's web app and the tool server all read this one file (rivet_integrations::catalog).
+#
+# auth    how the person gets in: api_key (a key in the secure form), oauth (sign in through an
+#         OAuth app; app= says whose), mcp_oauth (the MCP server's own sign-in), or none
+# engine  what runs its tools: mcp (an MCP server at address=), account (rivet-accounts), api
+#         (Riveting's request tool), activepieces (Activepieces on Rivet Cloud)
+# needs   cloud: shown, but only works with a Rivet Cloud server paired
+# address empty means the person types one in
+# color   the tile's color, behind its first letters
+
+[github]
+name=GitHub
+category=Developer tools
+about=Issues, pull requests and code in your repositories.
+auth=api_key
+engine=mcp
+address=https://api.githubcopilot.com/mcp/
+key=Personal access token
+key_help=Make a fine-grained token on GitHub, in Settings under Developer settings, with only the access your Rivets need.
+color=#24292f
+
+[stripe]
+name=Stripe
+category=Finance
+about=Customers, payments, invoices and subscriptions.
+auth=api_key
+engine=mcp
+address=https://mcp.stripe.com
+key=Restricted key
+key_help=Make a restricted key in Stripe's dashboard, under Developers, with only the access your Rivets need.
+color=#635bff
+
+[hugging-face]
+name=Hugging Face
+category=AI
+about=Models, datasets and Spaces on the Hugging Face Hub.
+auth=api_key
+engine=mcp
+address=https://huggingface.co/mcp
+key=Access token
+key_help=Make a read token on Hugging Face, in Settings under Access Tokens.
+color=#ff9d00
+
+[rivet-cloud]
+name=Your Rivet Cloud
+category=Rivet
+about=Your notes on your own Rivet Cloud server.
+auth=api_key
+engine=mcp
+needs=cloud
+key=Agent token
+key_help=Make one on your Rivet Cloud server's page, under AI agents, and tick what your Rivets may do.
+color=#d53f8c
+
+[mcp]
+name=MCP server
+category=Bring your own
+about=Any MCP server at an address, with its token if it needs one.
+auth=api_key
+engine=mcp
+key=Token
+key_help=Leave it empty if the server doesn't need one.
+color=#555555

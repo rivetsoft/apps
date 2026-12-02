@@ -5,6 +5,8 @@
 //! RIVET_LOCK_TIME=9:41 (the clock, else now), RIVET_LOCK_LAYOUT=widgets|sidebar|sticker|poster|desk,
 //! RIVET_LOCK_BLUR=0 (the wallpaper sharp),
 //! RIVET_LOCK_EXTRAS=1 (a note, the battery and a track playing),
+//! RIVET_LOCK_TRACK=TITLE|ARTIST (that track playing; `long` for a made-up one too long for its card),
+//! RIVET_LOCK_NAME=NAME (the person's name, else Rivet),
 //! RIVET_LOCK_SESSION=NAME (the login screen's desktop to start, as its control shows it).
 
 use std::path::PathBuf;
@@ -33,6 +35,9 @@ pub fn run(path: PathBuf, mut look: Look, greeter: bool, wallpaper: Option<PathB
     }
     rivet_kit::headless::run([size[0] as f32, size[1] as f32], move |cc| Box::new(Shot::new(cc, path, look, greeter, wallpaper, size)));
 }
+
+/// A track whose title and artist are far longer than the media card, for RIVET_LOCK_TRACK=long.
+const LONG: &str = "Everything You Ever Wanted to Know About the Sea but Were Afraid to Ask (Extended Harbor Mix)|The Harbor Lights Orchestra and the Low Tide Choir featuring Marina Vale";
 
 struct Shot {
     look: Look,
@@ -70,10 +75,12 @@ impl eframe::App for Shot {
         let error = env("RIVET_LOCK_ERROR").as_deref() == Some("1");
         let extras = env("RIVET_LOCK_EXTRAS").as_deref() == Some("1");
         let session = env("RIVET_LOCK_SESSION");
+        let name = env("RIVET_LOCK_NAME");
+        let track = env("RIVET_LOCK_TRACK").map(|t| if t == "long" { LONG.to_string() } else { t });
         let now = env("RIVET_LOCK_TIME").and_then(|t| NaiveTime::parse_from_str(&t, "%H:%M").ok()).and_then(|t| Local.from_local_datetime(&Local::now().date_naive().and_time(t)).single()).unwrap_or_else(Local::now);
         let [accent, second, third] = self.theme.colors(&self.look);
         let view = face::View {
-            name: "Rivet",
+            name: name.as_deref().unwrap_or("Rivet"),
             avatar: None,
             typed: env("RIVET_LOCK_TYPED").and_then(|v| v.parse().ok()).unwrap_or(0),
             caps_lock: error,
@@ -95,7 +102,10 @@ impl eframe::App for Shot {
             dim: self.look.dim as f32 / 100.0,
             note: if extras { Some("Back at 2") } else { Some(self.look.note.as_str()).filter(|n| !n.is_empty()) },
             battery: (extras && self.look.battery).then_some(82),
-            track: (extras && self.look.media).then_some(Track { title: "Low Tide", artist: "Harbor Lights", playing: true }),
+            track: match track.as_deref().map(|t| t.split_once('|').unwrap_or((t, ""))) {
+                Some((title, artist)) => Some(Track { title, artist, playing: true }),
+                None => (extras && self.look.media).then_some(Track { title: "Low Tide", artist: "Harbor Lights", playing: true }),
+            },
             session: session.as_deref().filter(|_| self.greeter),
         };
         face::draw(ui, &view);
