@@ -328,6 +328,7 @@ impl App {
             }
         }
         app.settings.desk.person = app.settings.profile.address();
+        app.cloud_base();
         app.cloud_sync();
         // Test hook: RIVET_RIVETING_CLOUD=here|server|offline|pair draws Rivet Cloud with a
         // sample server: paired with the Rivets here, the Rivets on it (an engine signing in),
@@ -1157,7 +1158,7 @@ impl App {
                 .visible()
                 .map(|r| {
                     let conv = Conv::Chat(r.id.clone());
-                    Row { name: r.name.clone(), title: r.title.clone(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.team.busy_in(&conv), faces: vec![r.face.color], dim: false, conv }
+                    Row { name: r.name.clone(), title: r.title.clone(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces: vec![r.face.color], dim: false, conv }
                 })
                 .collect();
             if rows.is_empty() {
@@ -1180,7 +1181,7 @@ impl App {
                     let members = desk.members(&room.id);
                     let mut faces: Vec<[u8; 3]> = desk.lead(&room.id).into_iter().chain(members.iter().copied()).map(|r| r.face.color).collect();
                     faces.dedup();
-                    Row { name: room.name.clone(), title: String::new(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.team.busy_in(&conv), faces, dim: false, conv }
+                    Row { name: room.name.clone(), title: String::new(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces, dim: false, conv }
                 })
                 .collect();
             if rooms.is_empty() {
@@ -1719,6 +1720,9 @@ impl App {
 
     /// Adds a reaction to a line, or takes it off. No Rivet is sent anything.
     fn react_to(&mut self, conv: &Conv, i: usize, emoji: &str) {
+        if self.cloud_react(conv, i, emoji) {
+            return;
+        }
         let Some(line) = self.settings.desk.lines_mut(conv).and_then(|l| l.get_mut(i)) else { return };
         match line.reactions.iter().position(|e| e == emoji) {
             Some(k) => {
