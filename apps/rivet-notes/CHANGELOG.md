@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Vaults shared with you.** When someone on your Rivet Cloud server shares a vault with you, it
+  shows under Shared with me on the Vaults page of Preferences. Choose Add to Notes and it syncs
+  like your own. In a vault shared to read, a note you change keeps the server's copy and saves
+  yours beside it on this computer only. If they stop sharing, sync stops and your copy stays.
 - **Sync settings with Rivet Cloud**: on Preferences → Vaults, turn on Sync settings with Rivet Cloud
   once the computer is paired, and Notes' look, fonts and editor choices follow you to every paired
   computer. Vaults and the sidebar's panels stay on each computer. Turning it on takes the settings

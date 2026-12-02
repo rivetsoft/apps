@@ -83,6 +83,7 @@ impl NotesApp {
         cloud.refresh(&self.s.vaults, ctx);
         let mut toggle: Option<(PathBuf, bool)> = None;
         let mut pair_now = false;
+        let mut add_shared: Option<crate::cloud::SharedVault> = None;
         let mut settings_error: Option<String> = None;
         let vault_folders = self.folders.clone();
         let fonts_lists = if page_now == Page::Editor { Some(self.families.get_or_insert_with(|| (fonts::families(), fonts::mono_families())).clone()) } else { None };
@@ -412,6 +413,9 @@ impl NotesApp {
                                                     ui.spacing_mut().item_spacing.y = 1.0;
                                                     ui.label(egui::RichText::new(name).strong());
                                                     ui.label(egui::RichText::new(p.display().to_string()).small().color(weak));
+                                                    if let Some(line) = cloud.share_line(p) {
+                                                        ui.label(egui::RichText::new(line).small().color(weak));
+                                                    }
                                                 });
                                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                                     ui.spacing_mut().item_spacing.x = 6.0;
@@ -440,6 +444,33 @@ impl NotesApp {
                                             ask_vault = true;
                                         }
                                     });
+                                    let list = if cloud.server.as_ref().is_some_and(Option::is_some) { cloud.shared.clone().unwrap_or_default() } else { Vec::new() };
+                                    if !list.is_empty() {
+                                        section(ui, "Shared with me", &mut |ui| {
+                                            for sv in &list {
+                                                ui.horizontal(|ui| {
+                                                    ui.vertical(|ui| {
+                                                        ui.spacing_mut().item_spacing.y = 1.0;
+                                                        ui.label(&sv.name);
+                                                        ui.label(egui::RichText::new(format!("Shared by {}, {}", sv.by, if sv.read_only { "to read" } else { "to read and change" })).small().color(weak));
+                                                    });
+                                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match cloud.added(&sv.share) {
+                                                        Some(p) => {
+                                                            let here = self.vault.as_ref() == Some(p);
+                                                            if ui.add_enabled(!here, egui::Button::new(if here { "Open" } else { "Switch" })).clicked() {
+                                                                open_vault = Some(p.clone());
+                                                            }
+                                                        }
+                                                        None => {
+                                                            if ui.add_enabled(cloud.turning.is_none(), egui::Button::new("Add to Notes")).on_hover_text("Keeps a copy on this computer, synced with the server").clicked() {
+                                                                add_shared = Some(sv.clone());
+                                                            }
+                                                        }
+                                                    });
+                                                });
+                                            }
+                                        });
+                                    }
                                     section(ui, "Rivet Cloud", &mut |ui| match cloud.server.clone() {
                                         None => {
                                             ui.label(egui::RichText::new("Looking…").color(weak));
@@ -570,6 +601,22 @@ impl NotesApp {
                 });
                 self.cloud.look_again();
             }
+        }
+        if let Some(sv) = add_shared
+            && live
+        {
+            let p = crate::cloud::shared_home(&sv);
+            if !self.s.vaults.contains(&p) {
+                self.s.vaults.push(p.clone());
+            }
+            let (tx, rx) = std::sync::mpsc::channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let r = rivet_cloud_client::Server::saved().ok_or_else(|| "This computer isn't paired with a Rivet Cloud server any more. Pair it again.".to_string()).and_then(|s| crate::cloud::add_shared(&p, &sv, &s));
+                let _ = tx.send(r);
+                ctx.request_repaint();
+            });
+            self.cloud.turning = Some(rx);
         }
         if let Some(p) = forget {
             self.s.vaults.retain(|x| *x != p);
