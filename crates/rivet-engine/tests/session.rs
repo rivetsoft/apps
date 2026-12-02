@@ -302,6 +302,23 @@ fn a_raw_key_on_the_engine_output_is_not_the_error() {
 }
 
 #[test]
+fn a_reasoning_level_reaches_claude_and_codex() {
+    let (engine, fake) = rig(Protocol::Claude, "talk");
+    let mut session = engine.effort("high").start(None).unwrap();
+    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    assert!(log_of(&fake).contains(r#"--settings {"autoMemoryEnabled":false,"effortLevel":"high"}"#), "{}", log_of(&fake));
+    let (engine, fake) = rig(Protocol::Codex, "talk");
+    let mut session = engine.effort("low").start(None).unwrap();
+    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    assert!(matches!(session.send("Again?", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    assert_eq!(log_of(&fake).matches("effort=low").count(), 2, "every turn asks for it: {}", log_of(&fake));
+    let (engine, fake) = rig(Protocol::Claude, "talk");
+    let mut session = engine.start(None).unwrap();
+    assert!(matches!(session.send("Hi", ReplyMode::Wait).unwrap(), Reply::Done(_)));
+    assert!(log_of(&fake).lines().any(|l| l.ends_with(r#"--settings {"autoMemoryEnabled":false}"#)), "none set, none sent: {}", log_of(&fake));
+}
+
+#[test]
 fn the_system_prompt_reaches_each_engine() {
     let (engine, fake) = rig(Protocol::Claude, "talk");
     let mut session = engine.system("You are Nova, the lead.").start(None).unwrap();
