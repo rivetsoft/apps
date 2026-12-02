@@ -3379,6 +3379,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-cloud-client"
+version = "0.1.0"
+dependencies = [
+ "rivet-xdg",
+ "serde_json",
+]
+
+[[package]]
 name = "rivet-color"
 version = "0.1.1"
 dependencies = [
@@ -3763,6 +3771,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "eframe",
+ "rivet-cloud-client",
  "rivet-computer",
  "rivet-engine",
  "rivet-kit",
