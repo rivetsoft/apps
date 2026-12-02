@@ -1,0 +1,12 @@
+[package]
+name = "rivet-integrations"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "What a Rivet can reach outside Riveting, with no user interface: the integrations file, their secrets in the keyring, and the tool server that gives a Rivet's provider their tools, asking the person before a change"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+rivet-xdg = { path = "../rivet-xdg" }
+serde_json = "1.0.154"

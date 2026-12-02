@@ -1,5 +1,5 @@
 //! The open Rivet's details, in a sidebar on the right of its chat: its face, name and title,
-//! provider, replies and soul, its computer, and archiving it. Every change is saved at once.
+//! provider, replies and soul, its computer, its integrations, and archiving it. Every change is saved at once.
 //! Preferences keeps what isn't one Rivet's.
 
 use eframe::egui::{self, RichText, Sense, Vec2};
@@ -103,6 +103,10 @@ impl App {
                     ui.scroll_to_cursor(Some(egui::Align::Min));
                 }
                 computer = self.computer_section(ui, &r, &computer_ui);
+            }
+            if !self.settings.on_cloud {
+                heading(ui, "Integrations");
+                self.integrations_section(ui, &r.id);
             }
             heading(ui, "Archive");
             hint(ui, &format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name));

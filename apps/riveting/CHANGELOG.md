@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Integrations.** A library of services your Rivets can reach, such as GitHub, Stripe and Hugging Face, plus any MCP server at an address. Pick one, paste its key, and every Rivet can use it, or only the ones you choose in its page or in a Rivet's details. The key goes into your keyring and no Rivet sees it. Reading runs at once; a change waits in the Rivet's chat until you Allow it, Allow for This Chat or Don't Allow.
 - In a narrow window, a card that's waiting on you wraps its text beside Open the Board instead of running under it.
 - **A Rivet's details sit beside its chat.** Its name, title, provider, replies, soul, computer and Archive are in a sidebar on the right, which the button at the top right shows and hides. Preferences keeps what isn't one Rivet's: memory, providers, your profile, the look, Rivet Cloud and About.
 - **A tidier window.** Chat, Board, Memory and Files are a row of icons at the top of the sidebar, with their names and shortcuts on hover, search sits beside the conversation's name, and the usage meter, Archive and Preferences, with a new icon, are at the foot of the sidebar.

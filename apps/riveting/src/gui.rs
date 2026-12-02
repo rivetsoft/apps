@@ -64,6 +64,8 @@ pub enum View {
     Memory,
     /// Every file attached in a conversation or made by a Rivet.
     Files,
+    /// The integrations library, and the ones added.
+    Integrations,
 }
 
 /// New Room, or Room Settings for the room `id`, while it's open.
@@ -112,7 +114,7 @@ pub struct App {
     pub(crate) open: Option<Conv>,
     /// The Rivet Preferences edits: the open chat's, or the last one opened.
     pub(crate) selected: Option<String>,
-    view: View,
+    pub(crate) view: View,
     pub(crate) add: Option<Draft>,
     pub(crate) archive: Option<(String, windows::WinState)>,
     delete: Option<(String, windows::WinState)>,
@@ -181,6 +183,8 @@ pub struct App {
     pub(crate) computers: rivet_computer::Watch,
     /// Rivet Cloud: the paired server, and the Rivets on it when they run there.
     pub(crate) cloud: crate::remote::Cloud,
+    /// What the Rivets can reach outside Riveting, and the changes waiting to be allowed.
+    pub(crate) integrations: crate::integrations_view::Integrations,
     pub(crate) ctx: egui::Context,
     /// Thumbnails for pictures in chips and the Files view.
     pub(crate) thumbs: rivet_media::thumbs::Thumbnailer,
@@ -252,6 +256,7 @@ impl App {
                 "tasks" => View::Tasks,
                 "memory" => View::Memory,
                 "files" => View::Files,
+                "integrations" | "integration-key" | "integration-added" => View::Integrations,
                 _ => View::Chat,
             },
             add: None,
@@ -308,6 +313,13 @@ impl App {
             picked_rx: picked.1,
             files_by_rivet: false,
             computer_files: Default::default(),
+            // Screenshot runs show sample integrations, and the scene picks the page.
+            integrations: if checking {
+                crate::integrations_view::Integrations::sample(&scene)
+            } else {
+                let ctx = cc.egui_ctx.clone();
+                crate::integrations_view::Integrations::load(move || ctx.request_repaint())
+            },
             react: None,
             react_search: String::new(),
             bar: None,
@@ -644,7 +656,15 @@ impl App {
     /// How each Rivet's turn runs, from the settings as they are now.
     fn pick(&self) -> impl Fn(&Rivet) -> Result<Job, String> + 'static {
         let (providers, stream) = (self.settings.providers.clone(), self.settings.stream_replies);
-        move |r: &Rivet| team::job_for(r, &providers, stream, None, &settings::data_dir())
+        let (integrations, socket) = (self.integrations.list.clone(), self.integrations.socket.clone());
+        move |r: &Rivet| {
+            let mut job = team::job_for(r, &providers, stream, None, &settings::data_dir())?;
+            if let Some(tools) = crate::integrations_view::tools_for(&integrations, &r.id, socket.as_deref()) {
+                job.tools.push(tools);
+                job.system = crate::integrations_view::system_line(&integrations, &r.id);
+            }
+            Ok(job)
+        }
     }
 
     /// Your letter and color, for your face.
@@ -732,6 +752,7 @@ impl App {
 
     /// What the engine threads said since the last frame.
     fn poll(&mut self) {
+        self.integrations_poll();
         self.cloud_poll();
         if self.settings.on_cloud {
             return;
@@ -835,8 +856,8 @@ impl App {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
             ctx.memory_mut(|m| m.request_focus(egui::Id::unique(SEARCH_FIELD)));
         }
-        for (key, view) in [(egui::Key::Num1, View::Chat), (egui::Key::Num2, View::Tasks), (egui::Key::Num3, View::Memory), (egui::Key::Num4, View::Files)] {
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) && (matches!(view, View::Tasks | View::Files) || self.open.is_some()) {
+        for (key, view) in [(egui::Key::Num1, View::Chat), (egui::Key::Num2, View::Tasks), (egui::Key::Num3, View::Memory), (egui::Key::Num4, View::Files), (egui::Key::Num5, View::Integrations)] {
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) && (matches!(view, View::Tasks | View::Files | View::Integrations) || self.open.is_some()) {
                 self.view = view;
             }
         }
@@ -898,6 +919,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 16, bottom: 12 })).show(ui, |ui| match (self.view, self.open.clone()) {
             (View::Tasks, _) => self.board(ui),
             (View::Files, _) => self.files_view(ui),
+            (View::Integrations, _) => self.integrations_view(ui),
             (View::Memory, Some(conv)) => self.conv_memory(ui, &conv),
             _ => self.conversation(ui),
         });
@@ -1286,17 +1308,24 @@ impl App {
         self.sidebar_foot(ui);
     }
 
-    /// The views, a row of icon buttons across the top of the sidebar: Chat, Board, Memory and
-    /// Files, each named with its shortcut in its tooltip. The open one is drawn selected.
+    /// The views, a row of icon buttons across the top of the sidebar: Chat, Board, Memory, Files
+    /// and Integrations, each named with its shortcut in its tooltip. The open one is drawn
+    /// selected.
     fn views_nav(&mut self, ui: &mut egui::Ui) {
         let open = self.open.is_some();
-        let views = [(View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)"), (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"), (View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"), (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)")];
+        let views = [
+            (View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)"),
+            (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"),
+            (View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"),
+            (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)"),
+            (View::Integrations, "application-x-addon-symbolic", "I", "Integrations (Ctrl+5)"),
+        ];
         let gap = 4.0;
         let w = ((ui.available_width() - gap * (views.len() - 1) as f32) / views.len() as f32).max(28.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             for (view, icon, fallback, tip) in views {
-                let enabled = matches!(view, View::Tasks | View::Files) || open;
+                let enabled = matches!(view, View::Tasks | View::Files | View::Integrations) || open;
                 let sel = self.view == view;
                 let tex = self.icon(ui.ctx(), icon);
                 let resp = toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, sel, !sel, Vec2::new(w, 30.0));
@@ -1630,6 +1659,7 @@ impl App {
                 }
             }
             self.needs_you(ui, &conv);
+            self.integration_asks(ui, &conv);
             ui.add_space(12.0);
             if jump {
                 ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
