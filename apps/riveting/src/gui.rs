@@ -165,6 +165,9 @@ pub struct App {
     /// Plan usage, read on its own thread. None in screenshot runs, which show sample numbers.
     usage: Option<rivet_usage::AiLive>,
     pub(crate) usage_open: bool,
+    /// The open Rivet's details, in the sidebar on the right, and whether it shows.
+    pub(crate) details: crate::details::Details,
+    pub(crate) details_open: bool,
     status_at: Option<std::time::Instant>,
     /// Rivets given a saved key this session: when one asks again, the key didn't work.
     tried_keys: HashSet<String>,
@@ -295,6 +298,8 @@ impl App {
                 rivet_usage::start(move || ctx.request_repaint())
             }),
             usage_open: hook("RIVET_RIVETING_USAGE").is_some(),
+            details: Default::default(),
+            details_open: true,
             ctx: cc.egui_ctx.clone(),
             thumbs: rivet_media::thumbs::Thumbnailer::new(cc.egui_ctx.clone()),
             pending: HashMap::new(),
@@ -396,7 +401,7 @@ impl App {
             "new-room" => app.open_room_window(None),
             "room-settings" => app.open_room_window(room_id),
             "delete-room" => app.delete_room = room_id.map(|id| (id, windows::WinState::new(87, Vec2::new(400.0, 160.0)))),
-            // Test hook: computer is the Rivet page with Nova's computer on and a folder shared,
+            // Test hook: computer is Nova's details with its computer on and a folder shared,
             // scrolled to it.
             // Test hook: the Files view shows Nova's computer awake, with a few files, and Ada's asleep.
             "files" if checking => {
@@ -414,12 +419,11 @@ impl App {
                 if let Some(r) = app.settings.desk.rivets.iter_mut().find(|r| r.id == "nova") {
                     r.computer = rivet_computer::Settings { on: true, shared: Some(rivet_computer::Shared { path: "/home/you/Projects/trip".into(), writable: true }), ..Default::default() };
                 }
-                app.open = Some(Conv::Chat("nova".into()));
-                app.selected = Some("nova".into());
-                app.open_prefs(Page::Rivet);
-                app.prefs_to_computer();
+                app.show_details("nova");
+                app.details.to_computer = true;
             }
-            // Test hook: RIVET_RIVETING_PREFS=rivet|memory|engines|look|about opens that page.
+            // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|about opens that
+            // page.
             "prefs" => app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default())),
             _ => {}
         }
@@ -814,7 +818,7 @@ impl App {
             }
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma)) {
-            self.open_prefs(Page::Rivet);
+            self.open_prefs(Page::Providers);
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::N)) {
             self.open_room_window(None);
@@ -888,6 +892,9 @@ impl eframe::App for App {
         egui::Panel::top("riveting-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
         egui::Panel::bottom("riveting-status").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 5, bottom: 6 })).show(ui, |ui| self.status_bar(ui));
         egui::Panel::left("riveting-roster").show_separator_line(false).resizable(false).exact_size(270.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 12, bottom: 10 })).show(ui, |ui| self.sidebar(ui, side_fill));
+        if self.details_open && crate::details::fits(&ctx) && matches!(self.view, View::Chat | View::Memory) && self.details_rivet().is_some() {
+            egui::Panel::right("riveting-details").show_separator_line(false).resizable(false).exact_size(crate::details::WIDTH).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 16, right: 14, top: 14, bottom: 10 })).show(ui, |ui| self.details_panel(ui));
+        }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 16, bottom: 12 })).show(ui, |ui| match (self.view, self.open.clone()) {
             (View::Tasks, _) => self.board(ui),
             (View::Files, _) => self.files_view(ui),
@@ -995,7 +1002,7 @@ impl App {
                 }
                 ui.separator();
                 if ui.add(egui::Button::new("Preferences…").shortcut_text("Ctrl+,")).clicked() {
-                    self.open_prefs(Page::Rivet);
+                    self.open_prefs(Page::Providers);
                     ui.close();
                 }
                 if ui.button("About Riveting").clicked() {
@@ -1007,93 +1014,69 @@ impl App {
                 self.add = Some(Draft::new(&self.settings.desk));
             }
             ui.add_space(toolbar::GROUP_GAP + 6.0);
-            // The right side first, so the title takes what is left and never pushes it off.
+            // The right side first, so the title and the search take what is left.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                // The views, as icons, the way Rivet Files shows its views.
-                for (view, icon, fallback, tip) in
-                    [(View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)"), (View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"), (View::Tasks, "rivet-board-symbolic", "T", "Tasks (Ctrl+2)"), (View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)")]
-                {
-                    let enabled = matches!(view, View::Tasks | View::Files) || open.is_some();
-                    let tex = self.icon(ui.ctx(), icon);
-                    let resp = toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, self.view == view, true, toolbar::BUTTON);
-                    let name = tip.split(" (").next().unwrap_or(tip);
-                    if resp.role(Role::Tab, name).selected(self.view == view).clicked() {
-                        self.view = view;
-                    }
-                }
-                ui.add_space(toolbar::GROUP_GAP);
-                self.search_field(ui);
-                ui.add_space(toolbar::GROUP_GAP);
-                self.usage_button(ui);
-                ui.add_space(toolbar::GROUP_GAP);
                 match &open {
-                    Some(Conv::Chat(id)) => {
-                        if let Some(r) = self.settings.desk.rivet(id).cloned() {
-                            if r.archived {
-                                if self.tool(ui, "user-trash-symbolic", "✕", &format!("Delete {}…", r.name), true, false) {
-                                    self.delete = Some((r.id.clone(), windows::WinState::new(86, Vec2::new(400.0, 170.0))));
-                                }
-                                if ui.button("Restore").on_hover_text(format!("Put {} back in the sidebar", r.name)).clicked() && self.settings.desk.restore(&r.id) {
-                                    self.save();
-                                }
-                            } else {
-                                if self.tool(ui, "preferences-system-symbolic", "⚙", &format!("Preferences for {} (Ctrl+,)", r.name), true, false) {
-                                    self.open_prefs(Page::Rivet);
-                                }
-                                if self.tool(ui, "mail-archive-symbolic", "⬇", &format!("Archive {}…", r.name), true, false) {
-                                    self.ask_archive(r.id.clone());
-                                }
-                            }
+                    Some(Conv::Chat(_)) if crate::details::fits(ui.ctx()) && self.details_rivet().is_some() => {
+                        let shown = self.details_open;
+                        let tex = self.icon(ui.ctx(), "sidebar-show-right-symbolic");
+                        let resp = toolbar::icon_button(ui, tex.as_ref(), "i", if shown { "Hide details" } else { "Show details" }, true, shown, true, toolbar::BUTTON);
+                        if resp.role(Role::Button, "Details").selected(shown).clicked() {
+                            self.details_open = !shown;
                         }
                     }
-                    Some(Conv::Room(id)) if self.tool(ui, "preferences-system-symbolic", "⚙", "Room Settings", true, false) => self.open_room_window(Some(id.clone())),
+                    Some(Conv::Room(id)) if self.tool(ui, "document-properties-symbolic", "i", "Room Settings", true, false) => self.open_room_window(Some(id.clone())),
                     _ => {}
                 }
                 ui.add_space(toolbar::GROUP_GAP);
-                let desk = &self.settings.desk;
-                let mut faces: Vec<[u8; 3]> = Vec::new();
-                let (title, sub) = match &open {
-                    Some(Conv::Chat(id)) => (desk.title(&Conv::Chat(id.clone())), desk.rivet(id).map(|r| r.title.clone()).unwrap_or_default()),
-                    Some(Conv::Room(id)) => {
-                        let members = desk.members(id);
-                        faces = members.iter().take(4).map(|r| r.face.color).collect();
-                        let mut sub = if members.len() == 1 { "1 Rivet".to_string() } else { format!("{} Rivets", members.len()) };
-                        if let Some(lead) = desk.lead(id) {
-                            sub.push_str(&format!(" · led by {}", lead.name));
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let desk = &self.settings.desk;
+                    let mut faces: Vec<[u8; 3]> = Vec::new();
+                    let (title, sub) = match &open {
+                        Some(Conv::Chat(id)) => (desk.title(&Conv::Chat(id.clone())), desk.rivet(id).map(|r| r.title.clone()).unwrap_or_default()),
+                        Some(Conv::Room(id)) => {
+                            let members = desk.members(id);
+                            faces = members.iter().take(4).map(|r| r.face.color).collect();
+                            let mut sub = if members.len() == 1 { "1 Rivet".to_string() } else { format!("{} Rivets", members.len()) };
+                            if let Some(lead) = desk.lead(id) {
+                                sub.push_str(&format!(" · led by {}", lead.name));
+                            }
+                            (desk.title(&Conv::Room(id.clone())), sub)
                         }
-                        (desk.title(&Conv::Room(id.clone())), sub)
-                    }
-                    _ => ("Riveting".to_string(), String::new()),
-                };
-                ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(title).font(ui_font(18.0)).color(v.strong_text_color())).truncate());
-                    if let Some(Conv::Chat(id)) = &open
-                        && let Some(r) = self.settings.desk.rivet(id).filter(|r| r.computer.on)
-                    {
-                        let (color, tip) = match self.computers.state(id) {
-                            Some(rivet_computer::State::Awake) => (theme::status(ui.ctx()).success, format!("{}'s computer is on", r.name)),
-                            _ => (v.weak_text_color(), format!("{}'s computer is asleep, and starts when {} uses it", r.name, r.name)),
-                        };
-                        ui.add_space(6.0);
-                        let (dot, resp) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
-                        ui.painter().circle_filled(dot.center(), 4.0, color);
-                        resp.on_hover_text(tip);
-                    }
-                    if !faces.is_empty() {
-                        // The room's members as a row of small overlapping faces, as in the sidebar.
-                        ui.add_space(10.0);
-                        let size = 20.0;
-                        let step = 14.0;
-                        let (row, _) = ui.allocate_exact_size(Vec2::new(size + step * (faces.len() - 1) as f32, size), Sense::hover());
-                        for (k, c) in faces.iter().enumerate() {
-                            self.faces.small(ui, Rect::from_min_size(Pos2::new(row.left() + step * k as f32, row.top()), Vec2::splat(size)), *c);
+                        _ => ("Riveting".to_string(), String::new()),
+                    };
+                    ui.allocate_ui_with_layout(Vec2::new((ui.available_width() - 240.0).max(120.0), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(RichText::new(title).font(ui_font(18.0)).color(v.strong_text_color())).truncate());
+                        if let Some(Conv::Chat(id)) = &open
+                            && let Some(r) = self.settings.desk.rivet(id).filter(|r| r.computer.on)
+                        {
+                            let (color, tip) = match self.computers.state(id) {
+                                Some(rivet_computer::State::Awake) => (theme::status(ui.ctx()).success, format!("{}'s computer is on", r.name)),
+                                _ => (v.weak_text_color(), format!("{}'s computer is asleep, and starts when {} uses it", r.name, r.name)),
+                            };
+                            ui.add_space(6.0);
+                            let (dot, resp) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
+                            ui.painter().circle_filled(dot.center(), 4.0, color);
+                            resp.on_hover_text(tip);
                         }
-                    }
-                    if !sub.is_empty() {
-                        ui.add_space(6.0);
-                        ui.add(egui::Label::new(RichText::new(sub).size(12.5).color(v.weak_text_color())).truncate());
-                    }
+                        if !faces.is_empty() {
+                            // The room's members as a row of small overlapping faces, as in the sidebar.
+                            ui.add_space(10.0);
+                            let size = 20.0;
+                            let step = 14.0;
+                            let (row, _) = ui.allocate_exact_size(Vec2::new(size + step * (faces.len() - 1) as f32, size), Sense::hover());
+                            for (k, c) in faces.iter().enumerate() {
+                                self.faces.small(ui, Rect::from_min_size(Pos2::new(row.left() + step * k as f32, row.top()), Vec2::splat(size)), *c);
+                            }
+                        }
+                        if !sub.is_empty() {
+                            ui.add_space(6.0);
+                            ui.add(egui::Label::new(RichText::new(sub).size(12.5).color(v.weak_text_color())).truncate());
+                        }
+                    });
+                    ui.add_space(toolbar::GROUP_GAP + 6.0);
+                    self.search_field(ui);
                 });
             });
         });
@@ -1118,7 +1101,7 @@ impl App {
         let hits = crate::search::find(&self.settings.desk, &query, &you, 30);
         let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let mut chosen = enter.then(|| hits.first().cloned()).flatten();
-        let at = Pos2::new((resp.rect.right() - 380.0).max(8.0), resp.rect.bottom() + 6.0);
+        let at = Pos2::new(resp.rect.left().min(ui.ctx().content_rect().right() - 388.0).max(8.0), resp.rect.bottom() + 6.0);
         let area = egui::Area::new(egui::Id::unique("riveting-search-results")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(8, 8)).show(ui, |ui| {
                 ui.set_width(380.0);
@@ -1239,7 +1222,9 @@ impl App {
 
     fn sidebar(&mut self, ui: &mut egui::Ui, side_fill: Color32) {
         let v = ui.visuals().clone();
-        egui::ScrollArea::vertical().id_salt("sidebar").auto_shrink([false, false]).show(ui, |ui| {
+        self.views_nav(ui, side_fill);
+        ui.add_space(12.0);
+        egui::ScrollArea::vertical().id_salt("sidebar").max_height((ui.available_height() - 40.0).max(40.0)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             if self.heading(ui, "Rivets", 0, Some(("list-add-symbolic", "Add a Rivet (Ctrl+N)", true))) {
                 self.add = Some(Draft::new(&self.settings.desk));
@@ -1296,6 +1281,73 @@ impl App {
                     self.row(ui, row, side_fill);
                 }
             }
+        });
+        ui.add_space(6.0);
+        self.sidebar_foot(ui);
+    }
+
+    /// The views, listed at the top of the sidebar: Chat, Board, Memory and Files.
+    fn views_nav(&mut self, ui: &mut egui::Ui, side_fill: Color32) {
+        let v = ui.visuals().clone();
+        let open = self.open.is_some();
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for (view, icon, name, keys) in [(View::Chat, "rivet-chat-symbolic", "Chat", "Ctrl+1"), (View::Tasks, "rivet-board-symbolic", "Board", "Ctrl+2"), (View::Memory, "rivet-memory-symbolic", "Memory", "Ctrl+3"), (View::Files, "document-open-symbolic", "Files", "Ctrl+4")] {
+            let enabled = matches!(view, View::Tasks | View::Files) || open;
+            let sel = self.view == view;
+            let tex = self.icon(ui.ctx(), icon);
+            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), if enabled { Sense::click() } else { Sense::hover() });
+            let resp = resp.role(Role::Tab, name).selected(sel);
+            if sel {
+                let (fill, stroke) = theme::selected_tile(&v, side_fill);
+                ui.painter().rect_filled(r, theme::r_sm(), fill);
+                ui.painter().rect_stroke(r, theme::r_sm(), stroke, egui::StrokeKind::Inside);
+            } else if enabled && resp.hovered() {
+                ui.painter().rect_filled(r, theme::r_sm(), v.widgets.hovered.weak_bg_fill);
+            }
+            let fg = if !enabled {
+                v.weak_text_color()
+            } else if sel {
+                v.strong_text_color()
+            } else {
+                v.text_color()
+            };
+            if let Some(t) = &tex {
+                theme::paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(r.left() + 18.0, r.center().y), Vec2::splat(16.0)), fg);
+            }
+            ui.painter().text(Pos2::new(r.left() + 36.0, r.center().y), Align2::LEFT_CENTER, name, ui_font(13.5), fg);
+            ui.painter().text(Pos2::new(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, keys, ui_font(11.5), v.weak_text_color());
+            if resp.clicked() {
+                self.view = view;
+            }
+        }
+    }
+
+    /// The foot of the sidebar: the usage meter, archiving or restoring the open Rivet, and
+    /// Preferences.
+    fn sidebar_foot(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            self.usage_button(ui);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                if self.tool(ui, "rivet-sliders-symbolic", "⚙", "Preferences (Ctrl+,)", true, self.prefs.is_some()) {
+                    self.open_prefs(Page::Providers);
+                }
+                let Some(Conv::Chat(id)) = self.open.clone() else { return };
+                let Some(r) = self.settings.desk.rivet(&id).cloned() else { return };
+                if !r.archived {
+                    if self.tool(ui, "mail-archive-symbolic", "⬇", &format!("Archive {}…", r.name), true, false) {
+                        self.ask_archive(r.id.clone());
+                    }
+                    return;
+                }
+                if self.tool(ui, "user-trash-symbolic", "✕", &format!("Delete {}…", r.name), true, false) {
+                    self.delete = Some((r.id.clone(), windows::WinState::new(86, Vec2::new(400.0, 170.0))));
+                }
+                if ui.button("Restore").on_hover_text(format!("Put {} back in the sidebar", r.name)).clicked() && self.settings.desk.restore(&r.id) {
+                    self.save();
+                }
+            });
         });
     }
 
@@ -1392,9 +1444,8 @@ impl App {
                 }
             }
             Conv::Chat(id) => {
-                if ui.button("Preferences…").clicked() {
-                    self.open_conv(row.conv.clone());
-                    self.open_prefs(Page::Rivet);
+                if ui.button("Show Details").clicked() {
+                    self.show_details(id);
                     ui.close();
                 }
                 ui.separator();
@@ -1490,8 +1541,7 @@ impl App {
                                 self.save();
                             }
                             if ui.button("Choose Another Provider…").clicked() {
-                                self.selected = Some(id.clone());
-                                self.open_prefs(Page::Rivet);
+                                self.show_details(id);
                             }
                         });
                     });
@@ -2352,8 +2402,7 @@ impl App {
         }
         ui.add_space(8.0);
         if open_prefs && let Conv::Chat(id) = conv {
-            self.selected = Some(id.clone());
-            self.open_prefs(Page::Rivet);
+            self.show_details(id);
         }
         if attach {
             self.pick_attachments(conv);
