@@ -3,6 +3,7 @@
 mod gui;
 mod attach;
 mod blocks;
+mod cloud;
 mod format;
 mod layout;
 mod links;
