@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Pick a Rivet's model under its message field.** The chip there shows the provider's mark, the model and its reasoning level, and opens a list of the models of each provider that's installed, with a search, Favorites at the top and Older models apart. The model under the pointer shows how much of your plan's limits is left and when they reset, and for Claude and Codex models a Reasoning slider. A new pick answers from the next message.
+- In a narrow window, a card that's waiting on you wraps its text beside Open the Board instead of running under it.
 - **A Rivet's details sit beside its chat.** Its name, title, provider, replies, soul, computer and Archive are in a sidebar on the right, which the button at the top right shows and hides. Preferences keeps what isn't one Rivet's: memory, providers, your profile, the look, Rivet Cloud and About.
 - **A tidier window.** Chat, Board, Memory and Files are a row of icons at the top of the sidebar, with their names and shortcuts on hover, search sits beside the conversation's name, and the usage meter, Archive and Preferences, with a new icon, are at the foot of the sidebar.
 - **Set up providers on Rivet Cloud before moving.** Preferences, Rivet Cloud shows Providers on the server as soon as this computer is paired, so you can install Claude, Codex or Grok there and sign in before Move My Rivets.
