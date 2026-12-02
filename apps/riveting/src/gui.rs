@@ -112,7 +112,7 @@ pub struct App {
     pub(crate) open: Option<Conv>,
     /// The Rivet Preferences edits: the open chat's, or the last one opened.
     pub(crate) selected: Option<String>,
-    view: View,
+    pub(crate) view: View,
     pub(crate) add: Option<Draft>,
     pub(crate) archive: Option<(String, windows::WinState)>,
     delete: Option<(String, windows::WinState)>,
@@ -181,6 +181,8 @@ pub struct App {
     pub(crate) computers: rivet_computer::Watch,
     /// Rivet Cloud: the paired server, and the Rivets on it when they run there.
     pub(crate) cloud: crate::remote::Cloud,
+    /// What the Rivets can reach outside Riveting, and the changes waiting to be allowed.
+    pub(crate) integrations: crate::integrations_view::Integrations,
     pub(crate) ctx: egui::Context,
     /// Thumbnails for pictures in chips and the Files view.
     pub(crate) thumbs: rivet_media::thumbs::Thumbnailer,
@@ -308,6 +310,13 @@ impl App {
             picked_rx: picked.1,
             files_by_rivet: false,
             computer_files: Default::default(),
+            // Screenshot runs show sample integrations, and the scene picks the page.
+            integrations: if checking {
+                crate::integrations_view::Integrations::sample(&scene)
+            } else {
+                let ctx = cc.egui_ctx.clone();
+                crate::integrations_view::Integrations::load(move || ctx.request_repaint())
+            },
             react: None,
             react_search: String::new(),
             bar: None,
@@ -422,8 +431,9 @@ impl App {
                 app.show_details("nova");
                 app.details.to_computer = true;
             }
-            // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|about opens that
-            // page.
+            // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|integrations|about
+            // opens that page. The integration scenes open Preferences at Integrations.
+            "integrations" | "integration-key" | "integration-added" | "integration-signin" | "integration-signed-in" => app.open_prefs(Page::Integrations),
             "prefs" => app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default())),
             _ => {}
         }
@@ -644,7 +654,15 @@ impl App {
     /// How each Rivet's turn runs, from the settings as they are now.
     fn pick(&self) -> impl Fn(&Rivet) -> Result<Job, String> + 'static {
         let (providers, stream) = (self.settings.providers.clone(), self.settings.stream_replies);
-        move |r: &Rivet| team::job_for(r, &providers, stream, None, &settings::data_dir())
+        let (integrations, socket) = (self.integrations.list.clone(), self.integrations.socket.clone());
+        move |r: &Rivet| {
+            let mut job = team::job_for(r, &providers, stream, None, &settings::data_dir())?;
+            if let Some(tools) = crate::integrations_view::tools_for(&integrations, &r.id, socket.as_deref()) {
+                job.tools.push(tools);
+                job.system = crate::integrations_view::system_line(&integrations, &r.id);
+            }
+            Ok(job)
+        }
     }
 
     /// Your letter and color, for your face.
@@ -733,6 +751,7 @@ impl App {
 
     /// What the engine threads said since the last frame.
     fn poll(&mut self) {
+        self.integrations_poll();
         self.cloud_poll();
         if self.settings.on_cloud {
             return;
@@ -899,8 +918,14 @@ impl eframe::App for App {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 16, bottom: 12 })).show(ui, |ui| match (self.view, self.open.clone()) {
             (View::Tasks, _) => self.board(ui),
             (View::Files, _) => self.files_view(ui),
-            (View::Memory, Some(conv)) => self.conv_memory(ui, &conv),
-            _ => self.conversation(ui),
+            (View::Memory, Some(conv)) => {
+                self.conv_header(ui);
+                self.conv_memory(ui, &conv)
+            }
+            _ => {
+                self.conv_header(ui);
+                self.conversation(ui)
+            }
         });
         self.add_window(&ctx);
         self.archive_window(&ctx);
@@ -987,8 +1012,6 @@ impl App {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
-        let open = self.open.clone();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             let rooms_ok = self.settings.desk.visible().count() >= 2;
@@ -1006,81 +1029,105 @@ impl App {
                     self.open_prefs(Page::Providers);
                     ui.close();
                 }
+                if ui.button("Integrations…").clicked() {
+                    self.open_integrations();
+                    ui.close();
+                }
                 if ui.button("About Riveting").clicked() {
                     self.open_prefs(Page::About);
                     ui.close();
                 }
             });
-            if self.tool(ui, "list-add-symbolic", "+", "Add a Rivet (Ctrl+N)", true, false) {
-                self.add = Some(Draft::new(&self.settings.desk));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.search_field(ui));
+        });
+    }
+
+    /// The open conversation's name at the top of the chat. A Rivet's name, with its arrow, shows
+    /// and hides its details; a room's has Room Settings beside it.
+    fn conv_header(&mut self, ui: &mut egui::Ui) {
+        let v = ui.visuals().clone();
+        let Some(open) = self.open.clone() else { return };
+        let desk = &self.settings.desk;
+        let mut faces: Vec<[u8; 3]> = Vec::new();
+        let (title, sub) = match &open {
+            Conv::Chat(id) => {
+                faces = desk.rivet(id).map(|r| vec![r.face.color]).unwrap_or_default();
+                (desk.title(&open), desk.rivet(id).map(|r| r.title.clone()).unwrap_or_default())
             }
-            ui.add_space(toolbar::GROUP_GAP + 6.0);
-            // The right side first, so the title and the search take what is left.
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                match &open {
-                    Some(Conv::Chat(_)) if crate::details::fits(ui.ctx()) && self.details_rivet().is_some() => {
-                        let shown = self.details_open;
-                        let tex = self.icon(ui.ctx(), "sidebar-show-right-symbolic");
-                        let resp = toolbar::icon_button(ui, tex.as_ref(), "i", if shown { "Hide details" } else { "Show details" }, true, shown, true, toolbar::BUTTON);
-                        if resp.role(Role::Button, "Details").selected(shown).clicked() {
-                            self.details_open = !shown;
-                        }
-                    }
-                    Some(Conv::Room(id)) if self.tool(ui, "document-properties-symbolic", "i", "Room Settings", true, false) => self.open_room_window(Some(id.clone())),
-                    _ => {}
+            Conv::Room(id) => {
+                let members = desk.members(id);
+                faces = members.iter().take(4).map(|r| r.face.color).collect();
+                let mut sub = if members.len() == 1 { "1 Rivet".to_string() } else { format!("{} Rivets", members.len()) };
+                if let Some(lead) = desk.lead(id) {
+                    sub.push_str(&format!(" · led by {}", lead.name));
                 }
-                ui.add_space(toolbar::GROUP_GAP);
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let desk = &self.settings.desk;
-                    let mut faces: Vec<[u8; 3]> = Vec::new();
-                    let (title, sub) = match &open {
-                        Some(Conv::Chat(id)) => (desk.title(&Conv::Chat(id.clone())), desk.rivet(id).map(|r| r.title.clone()).unwrap_or_default()),
-                        Some(Conv::Room(id)) => {
-                            let members = desk.members(id);
-                            faces = members.iter().take(4).map(|r| r.face.color).collect();
-                            let mut sub = if members.len() == 1 { "1 Rivet".to_string() } else { format!("{} Rivets", members.len()) };
-                            if let Some(lead) = desk.lead(id) {
-                                sub.push_str(&format!(" · led by {}", lead.name));
+                (desk.title(&open), sub)
+            }
+            Conv::Side(_) => (desk.title(&open), String::new()),
+        };
+        let toggles = matches!(open, Conv::Chat(_)) && crate::details::fits(ui.ctx()) && self.details_rivet().is_some();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let resp = ui
+                .scope(|ui| {
+                    ui.horizontal(|ui| {
+                        if !faces.is_empty() {
+                            let size = if faces.len() == 1 { 30.0 } else { 22.0 };
+                            let step = if faces.len() == 1 { 0.0 } else { 15.0 };
+                            let (row, _) = ui.allocate_exact_size(Vec2::new(size + step * (faces.len() - 1) as f32, size), Sense::hover());
+                            for (k, c) in faces.iter().enumerate() {
+                                self.faces.small(ui, Rect::from_min_size(Pos2::new(row.left() + step * k as f32, row.top()), Vec2::splat(size)), *c);
                             }
-                            (desk.title(&Conv::Room(id.clone())), sub)
                         }
-                        _ => ("Riveting".to_string(), String::new()),
-                    };
-                    ui.allocate_ui_with_layout(Vec2::new((ui.available_width() - 240.0).max(120.0), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.add(egui::Label::new(RichText::new(title).font(ui_font(18.0)).color(v.strong_text_color())).truncate());
-                        if let Some(Conv::Chat(id)) = &open
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            ui.add(egui::Label::new(RichText::new(&title).font(ui_font(17.0)).color(v.strong_text_color())).truncate().selectable(false));
+                            if !sub.is_empty() {
+                                ui.add(egui::Label::new(RichText::new(&sub).size(12.0).color(v.weak_text_color())).truncate().selectable(false));
+                            }
+                        });
+                        if let Conv::Chat(id) = &open
                             && let Some(r) = self.settings.desk.rivet(id).filter(|r| r.computer.on)
                         {
                             let (color, tip) = match self.computers.state(id) {
                                 Some(rivet_computer::State::Awake) => (theme::status(ui.ctx()).success, format!("{}'s computer is on", r.name)),
                                 _ => (v.weak_text_color(), format!("{}'s computer is asleep, and starts when {} uses it", r.name, r.name)),
                             };
-                            ui.add_space(6.0);
                             let (dot, resp) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
                             ui.painter().circle_filled(dot.center(), 4.0, color);
                             resp.on_hover_text(tip);
                         }
-                        if !faces.is_empty() {
-                            // The room's members as a row of small overlapping faces, as in the sidebar.
-                            ui.add_space(10.0);
-                            let size = 20.0;
-                            let step = 14.0;
-                            let (row, _) = ui.allocate_exact_size(Vec2::new(size + step * (faces.len() - 1) as f32, size), Sense::hover());
-                            for (k, c) in faces.iter().enumerate() {
-                                self.faces.small(ui, Rect::from_min_size(Pos2::new(row.left() + step * k as f32, row.top()), Vec2::splat(size)), *c);
-                            }
+                        if toggles {
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
+                            let c = r.center();
+                            let pts = if self.details_open { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] } else { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] };
+                            ui.painter().add(egui::Shape::convex_polygon(pts, v.weak_text_color(), Stroke::NONE));
                         }
-                        if !sub.is_empty() {
-                            ui.add_space(6.0);
-                            ui.add(egui::Label::new(RichText::new(sub).size(12.5).color(v.weak_text_color())).truncate());
-                        }
-                    });
-                    ui.add_space(toolbar::GROUP_GAP + 6.0);
-                    self.search_field(ui);
+                    })
+                    .response
+                })
+                .inner;
+            if toggles {
+                let resp = ui.interact(resp.rect.expand(4.0), egui::Id::unique("riveting-conv-name"), Sense::click());
+                if resp.hovered() {
+                    ui.painter().rect_filled(resp.rect, corner(r_md()), v.widgets.hovered.weak_bg_fill.gamma_multiply(0.6));
+                }
+                let resp = resp.role(Role::Button, if self.details_open { "Hide details" } else { "Show details" }).on_hover_text(if self.details_open { "Hide details" } else { "Show details" });
+                if resp.clicked() {
+                    self.details_open = !self.details_open;
+                }
+            }
+            if let Conv::Room(id) = &open {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if self.tool(ui, "document-properties-symbolic", "i", "Room Settings", true, false) {
+                        self.open_room_window(Some(id.clone()));
+                    }
                 });
-            });
+            }
         });
+        ui.add_space(4.0);
+        ui.separator();
+        ui.add_space(4.0);
     }
 
     /// The toolbar's search, and its results under it while there's something typed.
@@ -1309,8 +1356,8 @@ impl App {
         });
     }
 
-    /// The foot of the sidebar: the usage meter, archiving or restoring the open Rivet, and
-    /// Preferences.
+    /// The foot of the sidebar: the usage meter, archiving or restoring the open Rivet,
+    /// Integrations (Preferences, open at that page) and Preferences.
     fn sidebar_foot(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
@@ -1319,6 +1366,10 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 if self.tool(ui, "rivet-sliders-symbolic", "⚙", "Preferences (Ctrl+,)", true, self.prefs.is_some()) {
                     self.open_prefs(Page::Providers);
+                }
+                let on_integrations = self.prefs.as_ref().is_some_and(|p| p.page() == Page::Integrations);
+                if self.tool(ui, "application-x-addon-symbolic", "I", "Integrations", true, on_integrations) {
+                    self.open_integrations();
                 }
                 let Some(Conv::Chat(id)) = self.open.clone() else { return };
                 let Some(r) = self.settings.desk.rivet(&id).cloned() else { return };
@@ -1631,6 +1682,7 @@ impl App {
                 }
             }
             self.needs_you(ui, &conv);
+            self.integration_asks(ui, &conv);
             ui.add_space(12.0);
             if jump {
                 ui.scroll_to_cursor(Some(egui::Align::BOTTOM));

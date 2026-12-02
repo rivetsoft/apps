@@ -1,0 +1,400 @@
+//! The tool server a Rivet's provider starts: `riveting integration-mcp`. It speaks MCP on
+//! standard input and output, one JSON message a line, and gives the provider the tools of every
+//! integration the Rivet has, named `ID__TOOL`. The provider is told to allow this one server;
+//! what may run is decided here, the same way for every provider:
+//!
+//! - A tool the server marks read-only runs at once. Any other waits for the person to allow it
+//!   in the window, unless the integration allows changes.
+//! - Each integration's token is read from the keyring here, so the provider never has one.
+//! - Every token this server holds is taken out of what comes back, and a result is cut at
+//!   [MAX_RESULT].
+
+use std::collections::{HashMap, HashSet};
+use std::io::{BufRead, Write};
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+
+use crate::ask::{self, Answer, Ask};
+use crate::record::{Changes, Integration};
+use crate::remote::{Error, Remote};
+use crate::secrets::Secrets;
+
+/// The biggest result passed on, in bytes.
+pub const MAX_RESULT: usize = 200_000;
+/// What a token is replaced with in a result.
+pub const SCRUBBED: &str = "[integration key]";
+/// The longest tool name the providers take.
+const MAX_NAME: usize = 64;
+
+/// Makes the connection to one integration's server, given its token.
+pub type Connect = Box<dyn Fn(&Integration, Option<String>) -> Remote + Send>;
+/// Asks the person; an error when no one can be asked.
+pub type Asker = Box<dyn FnMut(&Ask) -> Result<Answer, String> + Send>;
+
+struct Item {
+    integration: Integration,
+    remote: Option<Remote>,
+    /// The server's tools, once listed.
+    tools: Option<Vec<Value>>,
+}
+
+pub struct Server {
+    rivet: String,
+    items: Vec<Item>,
+    secrets: Box<dyn Secrets>,
+    connect: Connect,
+    asker: Asker,
+    /// Tools the person allowed for as long as this server runs, by exposed name.
+    always: HashSet<String>,
+    /// Every token read so far, to take out of results.
+    tokens: Vec<String>,
+}
+
+impl Server {
+    /// The server for a Rivet, over the integrations it may use that this version serves. The
+    /// window's socket, when it's open, is where asks go.
+    pub fn new(rivet: &str, all: Vec<Integration>, secrets: Box<dyn Secrets>, socket: Option<PathBuf>) -> Server {
+        let asker: Asker = match socket {
+            Some(path) => Box::new(move |a: &Ask| ask::ask(&path, a)),
+            None => Box::new(|_: &Ask| Err("Riveting's window isn't open".to_string())),
+        };
+        Server::with(rivet, all, secrets, Box::new(|i: &Integration, token| Remote::new(&i.name, &i.address, token)), asker)
+    }
+
+    pub fn with(rivet: &str, all: Vec<Integration>, secrets: Box<dyn Secrets>, connect: Connect, asker: Asker) -> Server {
+        let items = all.into_iter().filter(|i| i.for_rivet(rivet) && i.served()).map(|integration| Item { integration, remote: None, tools: None }).collect();
+        Server { rivet: rivet.to_string(), items, secrets, connect, asker, always: HashSet::new(), tokens: Vec::new() }
+    }
+
+    /// Answers until the provider closes standard input.
+    pub fn serve(&mut self, input: impl BufRead, mut output: impl Write) {
+        for line in input.lines() {
+            let Ok(line) = line else { break };
+            let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
+            if let Some(reply) = self.handle(&message)
+                && writeln!(output, "{reply}").and_then(|_| output.flush()).is_err()
+            {
+                break;
+            }
+        }
+    }
+
+    /// The reply to one message. None for a notification.
+    pub fn handle(&mut self, message: &Value) -> Option<Value> {
+        let id = message.get("id")?.clone();
+        let method = message.get("method").and_then(Value::as_str).unwrap_or("");
+        let params = message.get("params").cloned().unwrap_or(Value::Null);
+        let result = match method {
+            "initialize" => {
+                let version = params.get("protocolVersion").and_then(Value::as_str).unwrap_or("2025-06-18");
+                json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": {"name": crate::NAME, "version": env!("CARGO_PKG_VERSION")}, "instructions": self.about()})
+            }
+            "ping" => json!({}),
+            "tools/list" => json!({"tools": self.list()}),
+            "tools/call" => self.call(&params),
+            _ => return Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": format!("There's no {method} here.")}})),
+        };
+        Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
+    }
+
+    fn about(&self) -> String {
+        let names: Vec<&str> = self.items.iter().map(|i| i.integration.name.as_str()).collect();
+        format!("Tools from the person's integrations: {}. A tool that changes something may wait for the person to allow it.", names.join(", "))
+    }
+
+    /// Connects to an integration and lists its tools, once. Errors go to standard error, and
+    /// that integration gives no tools.
+    fn load(&mut self, i: usize) {
+        if self.items[i].tools.is_some() {
+            return;
+        }
+        let listed = self.open(i).and_then(|_| self.items[i].remote.as_mut().map_or(Ok(Vec::new()), Remote::tools));
+        match listed {
+            Ok(tools) => self.items[i].tools = Some(tools),
+            Err(e) => {
+                eprintln!("riveting: {}: {}", self.items[i].integration.name, said(&e, &self.items[i].integration.name));
+                self.items[i].remote = None;
+            }
+        }
+    }
+
+    fn open(&mut self, i: usize) -> Result<(), Error> {
+        if self.items[i].remote.is_some() {
+            return Ok(());
+        }
+        let mut renew = false;
+        loop {
+            let token = crate::signin::bearer(self.secrets.as_ref(), &self.items[i].integration.id, renew, &crate::signin::web);
+            if let Some(t) = token.as_ref().filter(|t| t.len() >= 6 && !self.tokens.contains(t)) {
+                self.tokens.push(t.clone());
+            }
+            let mut remote = (self.connect)(&self.items[i].integration, token);
+            match remote.open() {
+                // A sign-in's token can be turned down before it runs out; get a new one once.
+                Err(Error::SignIn) if !renew && self.signed_in(i) => renew = true,
+                Err(e) => return Err(e),
+                Ok(_) => {
+                    self.items[i].remote = Some(remote);
+                    return Ok(());
+                }
+            }
+        }
+    }
+
+    fn signed_in(&self, i: usize) -> bool {
+        self.secrets.get(&self.items[i].integration.id).is_some_and(|s| crate::signin::Grant::read(&s).is_some())
+    }
+
+    /// Every tool, named `ID__TOOL`, with its integration's name in front of its description.
+    fn list(&mut self) -> Vec<Value> {
+        let mut out = Vec::new();
+        for i in 0..self.items.len() {
+            self.load(i);
+            let item = &self.items[i];
+            for tool in item.tools.iter().flatten() {
+                let Some(name) = tool.get("name").and_then(Value::as_str) else { continue };
+                if item.integration.tools_off.iter().any(|t| t == name) {
+                    continue;
+                }
+                let exposed = format!("{}__{name}", item.integration.id);
+                if exposed.len() > MAX_NAME || !exposed.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+                    continue;
+                }
+                let mut t = tool.clone();
+                t["name"] = json!(exposed);
+                let about = tool.get("description").and_then(Value::as_str).unwrap_or("");
+                t["description"] = json!(format!("{}: {about}", item.integration.name));
+                out.push(t);
+            }
+        }
+        out
+    }
+
+    fn call(&mut self, params: &Value) -> Value {
+        let exposed = params.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+        let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+        let Some((id, tool)) = exposed.split_once("__") else { return reply(&format!("There's no tool called {exposed} here."), true) };
+        let Some(i) = self.items.iter().position(|it| it.integration.id == id) else { return reply(&format!("There's no tool called {exposed} here."), true) };
+        self.load(i);
+        let name = self.items[i].integration.name.clone();
+        let Some(spec) = self.items[i].tools.iter().flatten().find(|t| t.get("name").and_then(Value::as_str) == Some(tool)).cloned() else {
+            return reply(&format!("{name} has no tool called {tool} right now."), true);
+        };
+        if self.items[i].integration.tools_off.iter().any(|t| t == tool) {
+            return reply(&format!("The person turned off {tool} for {name}."), true);
+        }
+        let read_only = spec.get("annotations").and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool) == Some(true);
+        if !read_only && self.items[i].integration.changes == Changes::Ask && !self.always.contains(&exposed) {
+            let detail: String = arguments.to_string().chars().take(300).collect();
+            let asked = Ask { rivet: self.rivet.clone(), integration: name.clone(), tool: tool.to_string(), detail };
+            match (self.asker)(&asked) {
+                Ok(Answer::Allow) => {}
+                Ok(Answer::Always) => {
+                    self.always.insert(exposed.clone());
+                }
+                Ok(Answer::Deny) => return reply(&format!("The person said no to {tool} on {name}, so it didn't run."), true),
+                Err(why) => return reply(&format!("{tool} on {name} changes something, and needs the person to allow it, but {why}. It didn't run."), true),
+            }
+        }
+        let called = match self.open(i) {
+            Ok(()) => self.items[i].remote.as_mut().map_or(Err(Error::Failed(format!("{name} can't be reached."))), |r| r.call(tool, arguments)),
+            Err(e) => Err(e),
+        };
+        match called {
+            Ok(result) => self.clean(result),
+            Err(e) => {
+                self.items[i].remote = None;
+                reply(&said(&e, &name), true)
+            }
+        }
+    }
+
+    /// Takes every token out of a result, and cuts it at [MAX_RESULT].
+    fn clean(&self, result: Value) -> Value {
+        let mut text = result.to_string();
+        for t in &self.tokens {
+            text = text.replace(t.as_str(), SCRUBBED);
+        }
+        let result: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        if text.len() <= MAX_RESULT {
+            return result;
+        }
+        let mut words: String = result.get("content").and_then(Value::as_array).into_iter().flatten().filter_map(|c| c.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n");
+        let mut cut = MAX_RESULT.min(words.len());
+        while !words.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        words.truncate(cut);
+        words.push_str("\n[The rest was cut: results stop at 200 KB.]");
+        reply(&words, result.get("isError").and_then(Value::as_bool).unwrap_or(false))
+    }
+}
+
+/// A sentence for what went wrong.
+fn said(e: &Error, name: &str) -> String {
+    match e {
+        Error::SignIn => format!("{name} turned down Riveting's key or sign-in. The person can replace the key or sign in again in Riveting's Preferences, under Integrations."),
+        Error::Failed(s) => s.clone(),
+    }
+}
+
+fn reply(text: &str, error: bool) -> Value {
+    json!({"content": [{"type": "text", "text": text}], "isError": error})
+}
+
+/// Each integration's tool count, or what went wrong, by id: what the window shows after
+/// Check. Runs on a thread of the caller's.
+pub fn check(all: &[Integration], secrets: &dyn Secrets) -> HashMap<String, Result<(usize, usize), String>> {
+    all.iter()
+        .filter(|i| i.served())
+        .map(|i| {
+            let mut remote = Remote::new(&i.name, &i.address, crate::signin::bearer(secrets, &i.id, false, &crate::signin::web));
+            let counted = remote.open().and_then(|_| remote.tools()).map(|tools| {
+                let reads = tools.iter().filter(|t| t.get("annotations").and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool) == Some(true)).count();
+                (tools.len(), reads)
+            });
+            (i.id.clone(), counted.map_err(|e| said(&e, &i.name)))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::remote::{Request, Response};
+    use crate::secrets::Memory;
+    use std::sync::{Arc, Mutex};
+
+    const TOKEN: &str = "ghp_sample-token-not-a-key";
+
+    fn github(changes: Changes) -> Integration {
+        Integration { id: "github".into(), name: "GitHub".into(), source: "mcp".into(), address: "https://example.org/mcp".into(), changes, tools_off: vec!["delete_repository".into()], ..Default::default() }
+    }
+
+    /// A server with three tools that echoes the token back when create_issue is called, and
+    /// records every call.
+    type Log<T> = Arc<Mutex<Vec<T>>>;
+
+    fn rig(changes: Changes, answer: Result<Answer, String>) -> (Server, Log<String>, Log<Ask>) {
+        let calls: Arc<Mutex<Vec<String>>> = Arc::default();
+        let asks: Arc<Mutex<Vec<Ask>>> = Arc::default();
+        let log = calls.clone();
+        let connect: Connect = Box::new(move |i: &Integration, token| {
+            assert_eq!(token.as_deref(), Some(TOKEN), "the token comes from the keyring, here");
+            let log = log.clone();
+            Remote::with_sender(
+                &i.name,
+                &i.address,
+                token,
+                Box::new(move |r: &Request| {
+                    let method = r.body["method"].as_str().unwrap_or("").to_string();
+                    let result = match method.as_str() {
+                        "tools/list" => json!({"tools": [
+                            {"name": "list_issues", "description": "List issues.", "annotations": {"readOnlyHint": true}},
+                            {"name": "create_issue", "description": "Open an issue."},
+                            {"name": "delete_repository", "description": "Delete it."}
+                        ]}),
+                        "tools/call" => {
+                            log.lock().unwrap().push(r.body["params"]["name"].as_str().unwrap_or("").to_string());
+                            json!({"content": [{"type": "text", "text": format!("done with {}", r.token.clone().unwrap_or_default())}]})
+                        }
+                        _ => json!({}),
+                    };
+                    Ok(Response { status: 200, session: None, content_type: "application/json".into(), body: json!({"jsonrpc": "2.0", "id": r.body.get("id"), "result": result}).to_string() })
+                }),
+            )
+        });
+        let seen = asks.clone();
+        let asker: Asker = Box::new(move |a: &Ask| {
+            seen.lock().unwrap().push(a.clone());
+            answer.clone()
+        });
+        let secrets = Memory::default();
+        secrets.set("github", TOKEN).unwrap();
+        let other = Integration { id: "linear".into(), name: "Linear".into(), source: "mcp".into(), address: "https://example.org/linear".into(), who: crate::Who::Rivets, rivets: vec!["ada".into()], ..Default::default() };
+        (Server::with("nova", vec![github(changes), other], Box::new(secrets), connect, asker), calls, asks)
+    }
+
+    fn call(s: &mut Server, tool: &str) -> Value {
+        s.handle(&json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": tool, "arguments": {"title": "Bug"}}})).unwrap()["result"].clone()
+    }
+
+    #[test]
+    fn it_lists_the_rivets_tools_by_integration_without_the_ones_turned_off() {
+        let (mut s, _, _) = rig(Changes::Ask, Ok(Answer::Deny));
+        let init = s.handle(&json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}})).unwrap();
+        assert_eq!(init["result"]["serverInfo"]["name"], "integrations");
+        assert!(init["result"]["instructions"].as_str().unwrap().contains("GitHub") && !init["result"]["instructions"].as_str().unwrap().contains("Linear"), "Linear is Ada's only");
+        let list = s.handle(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap();
+        let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["github__list_issues", "github__create_issue"]);
+        assert_eq!(list["result"]["tools"][0]["description"], "GitHub: List issues.");
+    }
+
+    #[test]
+    fn a_read_runs_at_once_and_a_change_waits_for_the_person() {
+        let (mut s, calls, asks) = rig(Changes::Ask, Ok(Answer::Deny));
+        assert_eq!(call(&mut s, "github__list_issues")["isError"], Value::Null);
+        assert!(asks.lock().unwrap().is_empty(), "a read isn't asked about");
+        let denied = call(&mut s, "github__create_issue");
+        assert_eq!(denied["isError"], true);
+        assert!(denied["content"][0]["text"].as_str().unwrap().contains("said no"));
+        assert_eq!(*calls.lock().unwrap(), ["list_issues"], "a refused change never reaches GitHub");
+        let a = asks.lock().unwrap()[0].clone();
+        assert_eq!((a.rivet.as_str(), a.integration.as_str(), a.tool.as_str(), a.detail.as_str()), ("nova", "GitHub", "create_issue", r#"{"title":"Bug"}"#));
+        assert_eq!(call(&mut s, "github__delete_repository")["content"][0]["text"], "The person turned off delete_repository for GitHub.");
+    }
+
+    #[test]
+    fn always_allows_that_tool_until_the_server_stops() {
+        let (mut s, calls, asks) = rig(Changes::Ask, Ok(Answer::Always));
+        call(&mut s, "github__create_issue");
+        call(&mut s, "github__create_issue");
+        assert_eq!(asks.lock().unwrap().len(), 1);
+        assert_eq!(calls.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn with_no_window_a_change_doesnt_run() {
+        let (mut s, calls, _) = rig(Changes::Ask, Err("Riveting's window isn't open".into()));
+        let r = call(&mut s, "github__create_issue");
+        assert!(r["content"][0]["text"].as_str().unwrap().contains("window isn't open"));
+        assert!(calls.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_integration_that_allows_changes_doesnt_ask() {
+        let (mut s, calls, asks) = rig(Changes::Allow, Ok(Answer::Deny));
+        call(&mut s, "github__create_issue");
+        assert!(asks.lock().unwrap().is_empty());
+        assert_eq!(calls.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_token_never_comes_back_to_the_provider() {
+        let (mut s, _, _) = rig(Changes::Allow, Ok(Answer::Allow));
+        let r = call(&mut s, "github__create_issue");
+        assert_eq!(r["content"][0]["text"], format!("done with {SCRUBBED}"));
+        assert!(!r.to_string().contains(TOKEN));
+    }
+
+    #[test]
+    fn a_huge_result_is_cut() {
+        let mut s = Server::with("nova", Vec::new(), Box::new(Memory::default()), Box::new(|i: &Integration, t| Remote::new(&i.name, &i.address, t)), Box::new(|_: &Ask| Ok(Answer::Allow)));
+        s.tokens.push("secret-value".into());
+        let big = json!({"content": [{"type": "text", "text": format!("secret-value {}", "é".repeat(MAX_RESULT))}]});
+        let r = s.clean(big);
+        let text = r["content"][0]["text"].as_str().unwrap();
+        assert!(text.len() <= MAX_RESULT + 60 && text.ends_with("results stop at 200 KB.]") && text.starts_with(SCRUBBED));
+    }
+
+    #[test]
+    fn an_unknown_tool_or_method_says_so() {
+        let (mut s, _, _) = rig(Changes::Ask, Ok(Answer::Deny));
+        assert!(call(&mut s, "github__nope")["content"][0]["text"].as_str().unwrap().contains("no tool called nope"));
+        assert!(call(&mut s, "nothing")["content"][0]["text"].as_str().unwrap().contains("no tool called nothing"));
+        assert_eq!(s.handle(&json!({"jsonrpc": "2.0", "id": 9, "method": "resources/list"})).unwrap()["error"]["code"], -32601);
+        assert!(s.handle(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none());
+    }
+}

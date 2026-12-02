@@ -89,7 +89,7 @@ Besides Rust, a computer that releases or pushes needs:
 Each app is released on its own, with its own version, changelog and tags: `v0.10.0` for Rivet
 Files, `rivet-notes-v0.4.1` and so on. In short:
 
-1. Keep notes under `## Unreleased` in the app's `CHANGELOG.md` as you work.
+1. Add each change's notes as a fragment, `apps/<app>/changes/<short-name>.md`, as you work.
 2. `utilities/rivet-dev bump notes patch` in a pull request, and merge it.
 3. `utilities/rivet-dev ship notes` on `main`: tags and pushes, and GitHub builds a draft release.
 4. `utilities/rivet-dev live notes` publishes it and rebuilds the website.

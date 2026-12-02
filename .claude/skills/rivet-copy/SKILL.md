@@ -115,7 +115,8 @@ Rivet's user docs aren't written yet; `docs/guide-backlog.md` is what they will 
 5. **Look at it.** Run `cargo build`, then take a screenshot of the page (`RIVET_SHELL_PAGE`,
    `RIVET_SHELL_SCROLL` and the other apps' hooks). Read the page as someone seeing it for the
    first time, and cut any line that doesn't answer a question they'd have.
-6. **Add a changelog bullet** under `## Unreleased` if a person would notice the change.
+6. **Add a changelog bullet** in a fragment, `apps/<app>/changes/<short-name>.md`, if a person
+   would notice the change.
 
 ## Before you finish
 
