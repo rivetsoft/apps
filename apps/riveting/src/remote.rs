@@ -566,6 +566,10 @@ impl App {
                 self.ask_token(e["rivet"].as_str().unwrap_or_default().to_string(), ask);
                 false
             }
+            ("answered", _) => {
+                self.answered(e["rivet"].as_str().unwrap_or_default());
+                false
+            }
             ("missing", _) => {
                 self.note = Some(e["sentence"].as_str().unwrap_or_default().to_string());
                 false
