@@ -39,6 +39,12 @@ pub fn cache_dir() -> PathBuf {
 pub struct Settings {
     /// The app's own style (None: the desktop's).
     pub style: Option<rivet_look::style::Style>,
+    /// Light, dark or the system's, and the accent, used when the desktop's colors aren't followed.
+    pub theme: rivet_look::theme::Mode,
+    pub accent: [u8; 3],
+    pub follow_desktop_colors: bool,
+    /// Text size in points; 0 follows the desktop's.
+    pub text_size: f32,
     /// The start page's port, on 127.0.0.1.
     pub port: u16,
     /// The web search for the start page's box, with %s where the words go.
@@ -57,7 +63,20 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { style: None, port: DEFAULT_PORT, search: "https://duckduckgo.com/?q=%s".into(), title: "Start".into(), wallpaper: String::new(), new_tab: false, favorites_first: false, sync: false }
+        Settings {
+            style: None,
+            theme: rivet_look::theme::Mode::System,
+            accent: [0x35, 0x84, 0xe4],
+            follow_desktop_colors: true,
+            text_size: 0.0,
+            port: DEFAULT_PORT,
+            search: "https://duckduckgo.com/?q=%s".into(),
+            title: "Start".into(),
+            wallpaper: String::new(),
+            new_tab: false,
+            favorites_first: false,
+            sync: false,
+        }
     }
 }
 
@@ -69,6 +88,22 @@ impl Settings {
             let yes = matches!(v, "true" | "yes" | "1");
             match k.trim() {
                 "style" => s.style = rivet_look::style::parse_override(v),
+                "theme" => {
+                    s.theme = match v {
+                        "light" => rivet_look::theme::Mode::Light,
+                        "dark" => rivet_look::theme::Mode::Dark,
+                        _ => rivet_look::theme::Mode::System,
+                    }
+                }
+                "accent" => {
+                    if let Some(h) = v.strip_prefix('#').filter(|h| h.len() == 6)
+                        && let Ok(n) = u32::from_str_radix(h, 16)
+                    {
+                        s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+                    }
+                }
+                "follow_desktop_colors" => s.follow_desktop_colors = yes,
+                "text_size" => s.text_size = v.parse::<f32>().unwrap_or(0.0).clamp(0.0, 24.0),
                 "port" => s.port = v.parse().ok().filter(|p| *p >= 1024).unwrap_or(DEFAULT_PORT),
                 "search" if v.contains("%s") => s.search = v.to_string(),
                 "title" => s.title = v.to_string(),
@@ -85,7 +120,24 @@ impl Settings {
     pub fn text(&self) -> String {
         // sync= is written only once it's on, so a file from before stays as it was.
         let sync = if self.sync { "sync=true\n" } else { "" };
-        format!("style={}\nport={}\nsearch={}\ntitle={}\nwallpaper={}\nnew_tab={}\nfavorites_first={}\n{sync}", rivet_look::style::override_name(self.style), self.port, one_line(&self.search), one_line(&self.title), one_line(&self.wallpaper), self.new_tab, self.favorites_first)
+        let theme = match self.theme {
+            rivet_look::theme::Mode::Light => "light",
+            rivet_look::theme::Mode::Dark => "dark",
+            _ => "system",
+        };
+        let [r, g, b] = self.accent;
+        format!(
+            "style={}\ntheme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nport={}\nsearch={}\ntitle={}\nwallpaper={}\nnew_tab={}\nfavorites_first={}\n{sync}",
+            rivet_look::style::override_name(self.style),
+            self.follow_desktop_colors,
+            self.text_size,
+            self.port,
+            one_line(&self.search),
+            one_line(&self.title),
+            one_line(&self.wallpaper),
+            self.new_tab,
+            self.favorites_first
+        )
     }
 
     pub fn load() -> Settings {
@@ -97,6 +149,11 @@ impl Settings {
             return;
         }
         let _ = write_atomic(&settings_path(), &self.text());
+    }
+
+    /// The window's look, from these settings.
+    pub fn choice(&self) -> rivet_look::live::Choice {
+        rivet_look::live::Choice { mode: self.theme, accent: self.accent, follow_desktop_colors: self.follow_desktop_colors, text_size: self.text_size }
     }
 
     /// The start page's address.
@@ -143,6 +200,15 @@ pub fn sample() -> Book {
 mod tests {
     use super::*;
     use rivet_marks::host_of;
+
+    #[test]
+    fn settings_round_trip_and_old_files_keep_their_defaults() {
+        let s = Settings { theme: rivet_look::theme::Mode::Dark, accent: [0x2e, 0xc2, 0x7e], follow_desktop_colors: false, text_size: 15.0, title: "Home".into(), new_tab: true, ..Settings::default() };
+        let back = Settings::parse(&s.text());
+        assert_eq!((back.theme, back.accent, back.follow_desktop_colors, back.text_size, back.title.as_str(), back.new_tab), (rivet_look::theme::Mode::Dark, [0x2e, 0xc2, 0x7e], false, 15.0, "Home", true));
+        let old = Settings::parse("style=retro\nport=7718\n");
+        assert!(old.follow_desktop_colors && old.theme == rivet_look::theme::Mode::System && old.text_size == 0.0);
+    }
 
     #[test]
     fn round_trip() {
