@@ -55,6 +55,8 @@ pub struct Integrations {
     error: String,
     checks: Checks,
     removing: bool,
+    /// Set when the page's Open Rivet Cloud is clicked: Preferences turns to Rivet Cloud.
+    pub(crate) to_cloud: bool,
 }
 
 impl Integrations {
@@ -71,7 +73,7 @@ impl Integrations {
     }
 
     fn with(list: Vec<Integration>, secrets: Box<dyn Secrets>, path: Option<PathBuf>) -> Integrations {
-        Integrations { list, secrets, path, listener: None, socket: None, asks: Vec::new(), page: Page::Library, query: String::new(), category: None, name: String::new(), address: String::new(), key: String::new(), error: String::new(), checks: Arc::default(), removing: false }
+        Integrations { list, secrets, path, listener: None, socket: None, asks: Vec::new(), page: Page::Library, query: String::new(), category: None, name: String::new(), address: String::new(), key: String::new(), error: String::new(), checks: Arc::default(), removing: false, to_cloud: false }
     }
 
     /// Sample integrations for screenshot runs. `scene` picks the page: integrations (the
@@ -205,6 +207,7 @@ impl App {
         let v = ui.visuals().clone();
         let accent = v.selection.bg_fill;
         let mut answered: Option<(usize, Answer)> = None;
+        let mut settings_for: Option<String> = None;
         for i in shown {
             let ask = self.integrations.asks[i].ask.clone();
             let who = self.settings.desk.rivet(&ask.rivet).map(|r| (r.name.clone(), r.face.color));
@@ -237,6 +240,9 @@ impl App {
                             if ui.button("Don't Allow").clicked() {
                                 answered = Some((i, Answer::Deny));
                             }
+                            if ui.link("Integration settings").on_hover_text(format!("{} in Preferences, Integrations", ask.integration)).clicked() {
+                                settings_for = Some(ask.integration.clone());
+                            }
                         });
                     });
                 });
@@ -245,25 +251,27 @@ impl App {
         if let Some((i, answer)) = answered {
             self.integrations.asks.remove(i).answer(answer);
         }
+        if let Some(name) = settings_for {
+            if let Some(id) = self.integrations.list.iter().find(|x| x.name == name).map(|x| x.id.clone()) {
+                self.open_added(&id);
+            }
+            self.open_integrations();
+        }
     }
 
-    /// The Integrations view: the library, an entry's page, or an added integration's page.
-    pub(crate) fn integrations_view(&mut self, ui: &mut egui::Ui) {
-        let page = self.integrations.page.clone();
-        egui::ScrollArea::vertical().id_salt("riveting-integrations").auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_max_width(760.0);
-            match page {
-                Page::Library => self.library(ui),
-                Page::Entry(id) => match catalog::get(&id) {
-                    Some(e) => self.entry_page(ui, &e),
-                    None => self.integrations.page = Page::Library,
-                },
-                Page::Added(id) => match self.integrations.list.iter().find(|i| i.id == id).cloned() {
-                    Some(i) => self.added_page(ui, &i),
-                    None => self.integrations.page = Page::Library,
-                },
-            }
-        });
+    /// Preferences, Integrations: the library, an entry's page, or an added integration's page.
+    pub(crate) fn integrations_page(&mut self, ui: &mut egui::Ui) {
+        match self.integrations.page.clone() {
+            Page::Library => self.library(ui),
+            Page::Entry(id) => match catalog::get(&id) {
+                Some(e) => self.entry_page(ui, &e),
+                None => self.integrations.page = Page::Library,
+            },
+            Page::Added(id) => match self.integrations.list.iter().find(|i| i.id == id).cloned() {
+                Some(i) => self.added_page(ui, &i),
+                None => self.integrations.page = Page::Library,
+            },
+        }
     }
 
     fn library(&mut self, ui: &mut egui::Ui) {
@@ -440,7 +448,10 @@ impl App {
         ui.add_space(10.0);
         let cloud = self.cloud.server.clone();
         if e.ready(cloud.is_some()) == Ready::NeedsCloud {
-            ui.add(egui::Label::new(RichText::new("This one needs a Rivet Cloud server. Pair this computer with yours in Preferences, then add it.").color(theme::status(ui.ctx()).warning)).wrap());
+            ui.add(egui::Label::new(RichText::new("This one needs a Rivet Cloud server. Pair this computer with yours, then add it.").color(theme::status(ui.ctx()).warning)).wrap());
+            if ui.button("Open Rivet Cloud").clicked() {
+                self.integrations.to_cloud = true;
+            }
             return;
         }
         let w = ui.available_width().min(460.0);
@@ -603,7 +614,10 @@ impl App {
     pub(crate) fn integrations_section(&mut self, ui: &mut egui::Ui, rivet: &str) {
         let weak = ui.visuals().weak_text_color();
         if self.integrations.list.is_empty() {
-            ui.add(egui::Label::new(RichText::new("None added yet. Add one from the library in Integrations.").small().color(weak)).wrap());
+            ui.add(egui::Label::new(RichText::new("None added yet. Add one from the library.").small().color(weak)).wrap());
+            if ui.link("Open Integrations").clicked() {
+                self.open_integrations();
+            }
             return;
         }
         let others: Vec<String> = self.settings.desk.visible().map(|r| r.id.clone()).collect();

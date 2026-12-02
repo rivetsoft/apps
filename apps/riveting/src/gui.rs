@@ -64,8 +64,6 @@ pub enum View {
     Memory,
     /// Every file attached in a conversation or made by a Rivet.
     Files,
-    /// The integrations library, and the ones added.
-    Integrations,
 }
 
 /// New Room, or Room Settings for the room `id`, while it's open.
@@ -256,7 +254,6 @@ impl App {
                 "tasks" => View::Tasks,
                 "memory" => View::Memory,
                 "files" => View::Files,
-                "integrations" | "integration-key" | "integration-added" => View::Integrations,
                 _ => View::Chat,
             },
             add: None,
@@ -434,8 +431,9 @@ impl App {
                 app.show_details("nova");
                 app.details.to_computer = true;
             }
-            // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|about opens that
-            // page.
+            // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|integrations|about
+            // opens that page. The integration scenes open Preferences at Integrations.
+            "integrations" | "integration-key" | "integration-added" => app.open_prefs(Page::Integrations),
             "prefs" => app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default())),
             _ => {}
         }
@@ -856,8 +854,8 @@ impl App {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
             ctx.memory_mut(|m| m.request_focus(egui::Id::unique(SEARCH_FIELD)));
         }
-        for (key, view) in [(egui::Key::Num1, View::Chat), (egui::Key::Num2, View::Tasks), (egui::Key::Num3, View::Memory), (egui::Key::Num4, View::Files), (egui::Key::Num5, View::Integrations)] {
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) && (matches!(view, View::Tasks | View::Files | View::Integrations) || self.open.is_some()) {
+        for (key, view) in [(egui::Key::Num1, View::Chat), (egui::Key::Num2, View::Tasks), (egui::Key::Num3, View::Memory), (egui::Key::Num4, View::Files)] {
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) && (matches!(view, View::Tasks | View::Files) || self.open.is_some()) {
                 self.view = view;
             }
         }
@@ -919,7 +917,6 @@ impl eframe::App for App {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 16, bottom: 12 })).show(ui, |ui| match (self.view, self.open.clone()) {
             (View::Tasks, _) => self.board(ui),
             (View::Files, _) => self.files_view(ui),
-            (View::Integrations, _) => self.integrations_view(ui),
             (View::Memory, Some(conv)) => self.conv_memory(ui, &conv),
             _ => self.conversation(ui),
         });
@@ -1025,6 +1022,10 @@ impl App {
                 ui.separator();
                 if ui.add(egui::Button::new("Preferences…").shortcut_text("Ctrl+,")).clicked() {
                     self.open_prefs(Page::Providers);
+                    ui.close();
+                }
+                if ui.button("Integrations…").clicked() {
+                    self.open_integrations();
                     ui.close();
                 }
                 if ui.button("About Riveting").clicked() {
@@ -1308,24 +1309,17 @@ impl App {
         self.sidebar_foot(ui);
     }
 
-    /// The views, a row of icon buttons across the top of the sidebar: Chat, Board, Memory, Files
-    /// and Integrations, each named with its shortcut in its tooltip. The open one is drawn
-    /// selected.
+    /// The views, a row of icon buttons across the top of the sidebar: Chat, Board, Memory and
+    /// Files, each named with its shortcut in its tooltip. The open one is drawn selected.
     fn views_nav(&mut self, ui: &mut egui::Ui) {
         let open = self.open.is_some();
-        let views = [
-            (View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)"),
-            (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"),
-            (View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"),
-            (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)"),
-            (View::Integrations, "application-x-addon-symbolic", "I", "Integrations (Ctrl+5)"),
-        ];
+        let views = [(View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)"), (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"), (View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"), (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)")];
         let gap = 4.0;
         let w = ((ui.available_width() - gap * (views.len() - 1) as f32) / views.len() as f32).max(28.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             for (view, icon, fallback, tip) in views {
-                let enabled = matches!(view, View::Tasks | View::Files | View::Integrations) || open;
+                let enabled = matches!(view, View::Tasks | View::Files) || open;
                 let sel = self.view == view;
                 let tex = self.icon(ui.ctx(), icon);
                 let resp = toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, sel, !sel, Vec2::new(w, 30.0));
@@ -1337,8 +1331,8 @@ impl App {
         });
     }
 
-    /// The foot of the sidebar: the usage meter, archiving or restoring the open Rivet, and
-    /// Preferences.
+    /// The foot of the sidebar: the usage meter, archiving or restoring the open Rivet,
+    /// Integrations (Preferences, open at that page) and Preferences.
     fn sidebar_foot(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
@@ -1347,6 +1341,10 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 if self.tool(ui, "rivet-sliders-symbolic", "⚙", "Preferences (Ctrl+,)", true, self.prefs.is_some()) {
                     self.open_prefs(Page::Providers);
+                }
+                let on_integrations = self.prefs.as_ref().is_some_and(|p| p.page() == Page::Integrations);
+                if self.tool(ui, "application-x-addon-symbolic", "I", "Integrations", true, on_integrations) {
+                    self.open_integrations();
                 }
                 let Some(Conv::Chat(id)) = self.open.clone() else { return };
                 let Some(r) = self.settings.desk.rivet(&id).cloned() else { return };
