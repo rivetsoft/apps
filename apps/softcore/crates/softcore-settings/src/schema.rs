@@ -83,6 +83,7 @@ pub const SETTINGS: &[Setting] = &[
     s("border_active_to", Group::Windows, "Focused window's border runs to", "A second color makes the border a gradient from the first to this one. Empty: one color.", Kind::OptColor, ""),
     s("border_inactive_to", Group::Windows, "Other windows' border runs to", "Empty: one color.", Kind::OptColor, ""),
     s("border_angle", Group::Windows, "Border gradient angle", "The way a gradient runs, in degrees: 0 is upwards, 90 to the right, 180 downwards.", Kind::Int { min: 0, max: 360 }, "135"),
+    s("retro_outline", Group::Windows, "Retro outline", "In the Retro style, an ink line round each window's border.", Kind::Bool, "true"),
     s("inactive_opacity", Group::Windows, "Unfocused windows' opacity", "1 is solid.", Kind::Float { min: 0.1, max: 1.0, step: 0.05 }, "1"),
     s("shadows", Group::Windows, "Shadows", "A soft shadow under each window.", Kind::Bool, "true"),
     s("shadow_size", Group::Windows, "Shadow size", "How far a shadow reaches past its window, in pixels. Larger is also softer.", Kind::Int { min: 1, max: 120 }, "28"),
@@ -191,6 +192,8 @@ pub struct Config {
     pub border_inactive_to: Option<[u8; 3]>,
     /// Degrees: 0 upwards, 90 to the right.
     pub border_angle: i32,
+    /// In Retro, the ink outline round each window's border.
+    pub retro_outline: bool,
     pub inactive_opacity: f32,
     pub shadows: bool,
     pub xwayland: bool,
@@ -266,6 +269,7 @@ impl Default for Config {
             border_active_to: None,
             border_inactive_to: None,
             border_angle: 135,
+            retro_outline: true,
             inactive_opacity: 1.0,
             shadows: true,
             xwayland: true,
@@ -477,6 +481,7 @@ impl Config {
             "border_active_to" => self.border_active_to = color(),
             "border_inactive_to" => self.border_inactive_to = color(),
             "border_angle" => self.border_angle = int().unwrap_or(135),
+            "retro_outline" => self.retro_outline = boolean(),
             "background" => self.background = color(),
             "inactive_opacity" => self.inactive_opacity = v.parse().unwrap_or(1.0),
             "shadows" => self.shadows = boolean(),

@@ -397,7 +397,7 @@ impl Edges {
         let small = |v: i32| if v > 0 { ((v as f64 * self.zoom).round() as i32).max(1) } else { 0 };
         let (width, radius) = (small(state.config.layout.border), small(self.radius));
         let mut out = vec![deco.border(shaders, BorderKey { rect, color: self.color, color2: self.color2, angle: state.config.border_angle, width, radius, alpha: self.alpha })];
-        if let Some(ink) = self.ink {
+        if let Some(ink) = self.ink.filter(|_| state.config.retro_outline) {
             let line = small(crate::ui::Ink::LINE);
             let around = Rect::new(rect.x - width, rect.y - width, rect.w + 2 * width, rect.h + 2 * width);
             out.push(deco.outline(shaders, BorderKey { rect: around, color: ink.line, color2: ink.line, angle: 0, width: line, radius: radius + line, alpha: self.alpha }));
@@ -410,7 +410,7 @@ impl Edges {
         if let Some(ink) = self.ink {
             let program = state.shaders.as_ref().and_then(|s| s.hard.as_ref()).filter(|_| self.shadow && c.shadows)?;
             let small = |v: i32| if v > 0 { ((v as f64 * self.zoom).round() as i32).max(1) } else { 0 };
-            let (b, line) = if self.border { (small(c.layout.border), small(crate::ui::Ink::LINE)) } else { (0, 0) };
+            let (b, line) = if self.border { (small(c.layout.border), if c.retro_outline { small(crate::ui::Ink::LINE) } else { 0 }) } else { (0, 0) };
             let e = b + line;
             let rect = Rect::new(rect.x - e, rect.y - e, rect.w + 2 * e, rect.h + 2 * e);
             let radius = if self.border { small(self.radius) + line } else { 0 };

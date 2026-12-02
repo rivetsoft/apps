@@ -635,7 +635,7 @@ pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, pick: &mut Op
     let mut v = ui.visuals().clone();
     // The backdrop: what's under it blurred where the compositor can, and darkened.
     v.panel_fill = Color32::from_rgb(8, 8, 10);
-    crate::ui::surface(ui.painter(), full, &v, 0.74, 0.0, false);
+    crate::ui::surface(ui.painter(), full, &v, 0.74, 0.0, crate::ui::outline(ui.ctx(), true, false));
     let back = ui.interact(full, egui::Id::unique("board-back"), Sense::CLICK).role(Role::GenericContainer, "Desktop");
     let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
     if *edit {

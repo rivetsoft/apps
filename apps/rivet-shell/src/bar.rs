@@ -573,7 +573,7 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
         };
         (side, lo - off, hi - off, style::radius(&look).nw as f32)
     });
-    crate::ui::surface_open(&ui.painter().with_clip_rect(clip), bar, &v, look.opacity, radius, look.border, open);
+    crate::ui::surface_open(&ui.painter().with_clip_rect(clip), bar, &v, look.opacity, radius, crate::ui::outline(ui.ctx(), m.s.border_panels, look.border), open);
     if joined && cfg.lead > 0.0 {
         fillets(ui.painter(), bar, cfg.edge, cfg.lead, v.panel_fill.gamma_multiply(look.opacity));
     }
