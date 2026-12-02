@@ -1,11 +1,16 @@
-//! Preferences, and the pieces of the window that belong to the start page: running it with
-//! the session, the address and how the page behaves, and making it a browser's home page.
+//! Preferences: a sidebar of pages (Appearance, Start page, Browsers, Rivet Cloud, Keyboard and
+//! About), as in the other apps, with the start page's pieces: running it with the session, the
+//! address and how the page behaves, and making it a browser's home page.
 
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
-use eframe::egui;
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
+use rivet_look::theme::{ACCENTS, Mode, paint_tex, r_lg, r_md, r_sm, selected_tile};
+use rivet_look::windows::WinState;
+use rivet_look::{palette, windows};
 
 use crate::browsers::{self, Browser, Kind};
 use crate::gui::BookmarksApp;
@@ -124,24 +129,165 @@ impl State {
     }
 }
 
+/// Preferences' pages, down the sidebar.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Page {
+    #[default]
+    Appearance,
+    Start,
+    Browsers,
+    Cloud,
+    Keyboard,
+    About,
+}
+
+impl Page {
+    const ALL: [Page; 6] = [Page::Appearance, Page::Start, Page::Browsers, Page::Cloud, Page::Keyboard, Page::About];
+
+    fn label(self) -> &'static str {
+        match self {
+            Page::Appearance => "Appearance",
+            Page::Start => "Start page",
+            Page::Browsers => "Browsers",
+            Page::Cloud => "Rivet Cloud",
+            Page::Keyboard => "Keyboard",
+            Page::About => "About",
+        }
+    }
+
+    fn icons(self) -> &'static [&'static str] {
+        match self {
+            Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
+            Page::Start => &["go-home-symbolic", "user-home-symbolic"],
+            Page::Browsers => &["web-browser-symbolic", "applications-internet-symbolic"],
+            Page::Cloud => &["weather-overcast-symbolic", "network-server-symbolic"],
+            Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
+            Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
+        }
+    }
+
+    /// The page a name picks, for RIVET_BOOKMARKS_PREFS: its label, or start, browsers or cloud.
+    pub fn from_name(n: &str) -> Page {
+        match n.to_ascii_lowercase().as_str() {
+            "start" => Page::Start,
+            "cloud" => Page::Cloud,
+            n => Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(n)).unwrap_or_default(),
+        }
+    }
+}
+
+/// The keys, for the Keyboard page.
+const KEYS: [(&str, &str); 9] = [
+    ("Open the selected bookmark", "Enter"),
+    ("Move between bookmarks", "Arrow keys"),
+    ("New link", "Ctrl+N"),
+    ("Edit the selected link", "F2"),
+    ("Remove the selected link", "Delete"),
+    ("Search", "Ctrl+F"),
+    ("Clear the search", "Esc"),
+    ("Quick Open: go to a bookmark", "Ctrl+P"),
+    ("Preferences", "Ctrl+,"),
+];
+
+/// A group of settings on a card, under its title.
+fn card(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+    ui.label(egui::RichText::new(title).strong().size(14.5));
+    ui.add_space(4.0);
+    egui::Frame::NONE.fill(ui.visuals().faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        body(ui);
+    });
+    ui.add_space(22.0);
+}
+
+fn grid(ui: &mut egui::Ui, id: &str, body: impl FnOnce(&mut egui::Ui)) {
+    egui::Grid::new(id).num_columns(2).spacing([24.0, 14.0]).min_col_width(120.0).show(ui, body);
+}
+
 impl BookmarksApp {
-    pub(crate) fn prefs(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    /// Preferences, laid out like the other apps': a sidebar of pages on the left, the page's
+    /// settings on cards on the right.
+    pub(crate) fn prefs_window(&mut self, ctx: &egui::Context) {
+        if !self.prefs_open {
+            return;
+        }
+        let chrome = windows::Chrome { title: "Preferences".into(), icon: None, close: None, flush: true };
+        let px = (16.0 * ctx.pixels_per_point()).round() as u32;
+        let tab_icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icons.texture(ctx, p.icons(), px)).collect();
+        if self.app_icon.is_none() {
+            let px = (96.0 * ctx.pixels_per_point()) as u32;
+            self.app_icon = rivet_look::icons::render_svg(crate::gui::ICON_SVG.as_bytes(), px).map(|img| ctx.load_texture("rivet-bookmarks-icon", img, egui::TextureOptions::LINEAR));
+        }
+        let page_now = self.prefs_page;
+        let mut pick: Option<Page> = None;
+        let mut win = std::mem::replace(&mut self.prefs_win, WinState::new(73, Vec2::ZERO));
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(6.0), Vec2::new(560.0, 380.0), |ui| {
+            let v = ui.visuals().clone();
+            let full_h = ui.available_height();
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let side_fill = palette::mix(v.window_fill, v.panel_fill, 0.6);
+                egui::Frame::NONE.fill(side_fill).corner_radius(egui::CornerRadius { sw: r_lg(), ..Default::default() }).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 4 }).show(ui, |ui| {
+                    ui.set_width(168.0);
+                    ui.set_min_height(full_h - 10.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        for (i, p) in Page::ALL.iter().enumerate() {
+                            if *p == Page::About {
+                                ui.add_space(10.0);
+                            }
+                            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
+                            let sel = *p == page_now;
+                            let resp = resp.role(Role::Tab, p.label()).selected(sel);
+                            if sel {
+                                let (fill, stroke) = selected_tile(&v, side_fill);
+                                ui.painter().rect_filled(r, r_sm(), fill);
+                                ui.painter().rect_stroke(r, r_sm(), stroke, egui::StrokeKind::Inside);
+                            } else if resp.hovered() {
+                                ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                            }
+                            let fg = if sel { v.strong_text_color() } else { v.text_color() };
+                            if let Some(t) = &tab_icons[i] {
+                                paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(r.left() + 20.0, r.center().y), Vec2::splat(16.0)), fg);
+                            }
+                            ui.painter().text(Pos2::new(r.left() + 40.0, r.center().y), egui::Align2::LEFT_CENTER, p.label(), ui_font(13.5), fg);
+                            if resp.clicked() {
+                                pick = Some(*p);
+                            }
+                        }
+                    });
+                });
+                ui.vertical(|ui| {
+                    egui::ScrollArea::vertical().id_salt(("bookmarks-prefs", page_now as u8)).auto_shrink([false, false]).show(ui, |ui| {
+                        egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 22, top: 18, bottom: 22 }).show(ui, |ui| {
+                            ui.set_width(ui.available_width().max(360.0));
+                            ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
+                            ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
+                            if page_now != Page::About {
+                                ui.label(egui::RichText::new(page_now.label()).size(20.0).strong());
+                                ui.add_space(14.0);
+                            }
+                            self.prefs_page(ui, ctx, page_now);
+                        });
+                    });
+                });
+            });
+        });
+        self.prefs_win = win;
+        if let Some(p) = pick {
+            self.prefs_page = p;
+        }
+        if !shown.open || (ctx.input(|i| i.key_pressed(egui::Key::Escape)) && ctx.memory(|m| m.focused().is_none())) {
+            self.prefs_open = false;
+        }
+    }
+
+    fn prefs_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, page: Page) {
         let live = self.live();
         self.ps.refresh(ctx, live);
         if live {
             self.ps.look_for_server(ctx);
         }
-        let weak = ui.visuals().weak_text_color();
-        let addr = self.s.address();
-
-        Self::section(ui, "Style");
-        if rivet_look::style::choice(ui, &mut self.s.style) {
-            self.save_settings();
-        }
-
-        self.cloud_prefs(ui, ctx);
-
-        Self::section(ui, "Start page");
         if let Some(rx) = &self.ps.doing
             && let Ok(r) = rx.try_recv()
         {
@@ -152,161 +298,313 @@ impl BookmarksApp {
             }
             self.ps.ask_now();
         }
+        match page {
+            Page::Appearance => self.appearance_page(ui),
+            Page::Start => self.start_page(ui),
+            Page::Browsers => self.browsers_page(ui),
+            Page::Cloud => card(ui, "Pairing and sync", |ui| self.cloud_prefs(ui, ctx)),
+            Page::Keyboard => card(ui, "Keys", |ui| {
+                grid(ui, "bookmarks-keys", |ui| {
+                    for (what, k) in KEYS {
+                        ui.label(what);
+                        egui::Frame::NONE.fill(ui.visuals().extreme_bg_color).corner_radius(rivet_look::theme::r_xs()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
+                            ui.label(egui::RichText::new(k).monospace());
+                        });
+                        ui.end_row();
+                    }
+                });
+            }),
+            Page::About => {
+                let weak = ui.visuals().weak_text_color();
+                ui.vertical_centered(|ui| {
+                    ui.add_space(24.0);
+                    if let Some(t) = &self.app_icon {
+                        ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(96.0)));
+                    }
+                    ui.add_space(10.0);
+                    ui.label(egui::RichText::new("Rivet Bookmarks").size(22.0).strong());
+                    ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(weak));
+                    ui.add_space(14.0);
+                    ui.label("Bookmarks in groups in a plain file, and a start page drawn from them.");
+                    ui.label(egui::RichText::new("No GTK or Qt.").color(weak));
+                    ui.add_space(14.0);
+                    ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
+                });
+            }
+        }
+    }
+
+    fn appearance_page(&mut self, ui: &mut egui::Ui) {
+        let before = self.s.clone();
+        let weak = ui.visuals().weak_text_color();
+        card(ui, "Style", |ui| {
+            rivet_look::style::choice(ui, &mut self.s.style);
+        });
+        let pal = self.look.palette().cloned();
+        card(ui, "Desktop colors", |ui| {
+            ui.checkbox(&mut self.s.follow_desktop_colors, "Follow desktop colors");
+            match (&pal, palette::follows(pal.as_ref(), self.s.follow_desktop_colors)) {
+                (Some(p), true) => {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        for c in [p.accent, p.window_bg, p.view_bg, p.window_fg].into_iter().flatten() {
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                            ui.painter().rect_filled(r, rivet_look::theme::r_xs(), c);
+                            ui.painter().rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(1.0, weak), egui::StrokeKind::Inside);
+                        }
+                        ui.label(egui::RichText::new(p.source_label()).small().color(weak));
+                    });
+                }
+                (None, true) => Self::hint(ui, "No desktop color file was found, so Light or dark and Accent below are used."),
+                _ => Self::hint(ui, "Light or dark and Accent below are used."),
+            }
+        });
+        let manual = palette::shown(pal.as_ref(), self.s.follow_desktop_colors).is_none();
+        card(ui, "Colors", |ui| {
+            grid(ui, "bookmarks-look", |ui| {
+                ui.label("Light or dark");
+                ui.add_enabled_ui(manual, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.s.theme, Mode::System, "Follow system");
+                        ui.selectable_value(&mut self.s.theme, Mode::Light, "Light");
+                        ui.selectable_value(&mut self.s.theme, Mode::Dark, "Dark");
+                    });
+                });
+                ui.end_row();
+                ui.label("Accent");
+                ui.add_enabled_ui(manual, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        for (c, name) in ACCENTS {
+                            let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+                            let col = Color32::from_rgb(c[0], c[1], c[2]);
+                            ui.painter().circle_filled(r.center(), 9.0, if manual { col } else { col.gamma_multiply(0.4) });
+                            if self.s.accent == c {
+                                ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, ui.visuals().strong_text_color()));
+                            }
+                            if resp.role(Role::RadioButton, name).selected(self.s.accent == c).on_hover_text(name).clicked() && manual {
+                                self.s.accent = c;
+                            }
+                        }
+                    });
+                });
+                ui.end_row();
+                ui.label("Text size");
+                ui.horizontal(|ui| {
+                    if ui.selectable_label(self.s.text_size == 0.0, "Like the desktop").clicked() {
+                        self.s.text_size = 0.0;
+                    }
+                    for (pt, label) in [(12.5, "Small"), (13.5, "Medium"), (15.0, "Large")] {
+                        if ui.selectable_label(self.s.text_size == pt, label).clicked() {
+                            self.s.text_size = pt;
+                        }
+                    }
+                });
+                ui.end_row();
+            });
+            if !manual {
+                ui.add_space(10.0);
+                Self::hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark and an accent here.");
+            }
+        });
+        if self.s != before {
+            self.save_settings();
+        }
+    }
+
+    fn start_page(&mut self, ui: &mut egui::Ui) {
+        let live = self.live();
+        let weak = ui.visuals().weak_text_color();
+        let addr = self.s.address();
         let busy = self.ps.doing.is_some();
         let status = self.ps.status.clone();
-        let (line, color) = match &status {
-            _ if busy => ("Working…".to_string(), weak),
-            None => ("Looking…".into(), weak),
-            Some(s) => (
-                s.describe(),
-                match s.state {
-                    Run::Failed(_) => ui.visuals().error_fg_color,
-                    Run::Running | Run::ByHand => ui.visuals().text_color(),
-                    _ => weak,
-                },
-            ),
-        };
-        ui.add(egui::Label::new(egui::RichText::new(line).color(color)).wrap());
-        let mut on = status.as_ref().is_some_and(|s| s.on);
-        ui.horizontal(|ui| {
-            ui.add_enabled_ui(!busy, |ui| {
-                if ui.checkbox(&mut on, "Run the start page whenever you're logged in").changed() && live {
-                    let addr = addr.clone();
-                    self.ps.run(ui.ctx(), move || if on { service::install().map(|_| format!("The start page is running at {addr}")) } else { service::remove().map(|_| "The start page stopped.".into()) });
-                }
-                if on && ui.button("Restart").on_hover_text("Stop the start page and start it again").clicked() && live {
-                    let addr = addr.clone();
-                    self.ps.run(ui.ctx(), move || service::start().map(|_| format!("The start page is running at {addr}")));
-                }
-            });
-        });
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(&addr).monospace());
-            if ui.small_button("Copy").clicked() {
-                ui.ctx().copy_text(addr.clone());
-                self.say("Copied the start page's address.", false);
-            }
-            if ui.small_button("Open").clicked()
-                && let Err(e) = crate::open_link(&addr)
-            {
-                self.say(e, true);
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label("Port");
-            if self.ps.port.is_empty() {
-                self.ps.port = self.s.port.to_string();
-            }
-            let field = ui.add(egui::TextEdit::singleline(&mut self.ps.port).desired_width(70.0)).accessible_name("Port");
-            if field.lost_focus() {
-                match self.ps.port.trim().parse::<u16>() {
-                    Ok(p) if p >= 1024 => {
-                        if p != self.s.port {
-                            self.s.port = p;
-                            self.save_settings();
-                            if live && status.as_ref().is_some_and(|s| s.on) {
-                                self.ps.run(ui.ctx(), || service::install().map(|_| "The start page moved to its new port.".into()));
-                            }
-                            // Browsers using the start page get the new address; an open
-                            // Chromium can't be changed, and says so.
-                            if live {
-                                let addr = self.s.address();
-                                for b in self.ps.browsers.clone().iter().filter(|b| b.is_on()) {
-                                    if let Err(e) = b.turn_on(&addr) {
-                                        self.say(e, true);
-                                    }
-                                }
-                            }
-                            self.ps.ask_now();
-                        }
-                    }
-                    _ => {
-                        self.ps.port = self.s.port.to_string();
-                        self.say("Choose a port from 1024 to 65535.", true);
-                    }
-                }
-            }
-        });
-        Self::hint(ui, "Change it only if another program uses 7718.");
-        ui.label(egui::RichText::new("Title").color(weak));
-        if ui.add(egui::TextEdit::singleline(&mut self.s.title).desired_width(f32::INFINITY)).accessible_name("Title").lost_focus() {
-            self.save_settings();
-        }
-        ui.label(egui::RichText::new("Web search").color(weak));
-        let mut search = self.s.search.clone();
-        if ui.add(egui::TextEdit::singleline(&mut search).desired_width(f32::INFINITY)).accessible_name("Web search").changed() && search.contains("%s") {
-            self.s.search = search;
-            self.save_settings();
-        }
-        Self::hint(ui, "The address a search goes to, with %s where the words go.");
-        if ui.checkbox(&mut self.s.new_tab, "Open links in a new tab").changed() {
-            self.save_settings();
-        }
-        if ui.checkbox(&mut self.s.favorites_first, "Show only favorites at first").changed() {
-            self.save_settings();
-        }
-
-        Self::section(ui, "Browser home page");
-        Self::hint(ui, "Close a browser before turning this off. An open browser puts the start page back when it quits.");
-        ui.add_space(2.0);
-        let found = self.ps.browsers.clone();
-        if found.is_empty() {
-            ui.label(egui::RichText::new("No browser found here.").color(weak));
-        }
-        let mut changed = false;
-        for b in &found {
+        card(ui, "Running", |ui| {
+            let (line, color) = match &status {
+                _ if busy => ("Working…".to_string(), weak),
+                None => ("Looking…".into(), weak),
+                Some(s) => (
+                    s.describe(),
+                    match s.state {
+                        Run::Failed(_) => ui.visuals().error_fg_color,
+                        Run::Running | Run::ByHand => ui.visuals().text_color(),
+                        _ => weak,
+                    },
+                ),
+            };
+            ui.add(egui::Label::new(egui::RichText::new(line).color(color)).wrap());
+            let mut on = status.as_ref().is_some_and(|s| s.on);
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(&b.name).font(ui_font(13.5)));
-                let running = live && b.running();
-                let on = if live { b.is_on() } else { b.kind == Kind::Firefox };
-                let (state, can) = match (&b.profile, on) {
-                    (None, _) if live => ("Open it once, then come back".to_string(), false),
-                    (_, true) => ("Uses the start page".into(), true),
-                    _ => (String::new(), true),
-                };
-                ui.label(egui::RichText::new(state).color(weak));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !can {
-                        return;
+                ui.add_enabled_ui(!busy, |ui| {
+                    if ui.checkbox(&mut on, "Run the start page whenever you're logged in").changed() && live {
+                        let addr = addr.clone();
+                        self.ps.run(ui.ctx(), move || if on { service::install().map(|_| format!("The start page is running at {addr}")) } else { service::remove().map(|_| "The start page stopped.".into()) });
                     }
-                    let blocked = running && (on || b.kind == Kind::Chromium);
-                    let label = if on { "Stop Using" } else { "Use as Home Page" };
-                    let tip = if blocked {
-                        format!("Close {} first", b.name)
-                    } else if !on && b.kind == Kind::Firefox && running {
-                        format!("{} takes it up when it starts again", b.name)
-                    } else {
-                        String::new()
-                    };
-                    let resp = ui.add_enabled(!blocked, egui::Button::new(label));
-                    let resp = if tip.is_empty() { resp } else { resp.on_hover_text(&tip).on_disabled_hover_text(&tip) };
-                    if resp.clicked() && live {
-                        let r = if on { b.turn_off() } else { b.turn_on(&addr) };
-                        match r {
-                            Ok(()) if on => self.say(format!("{} no longer opens the start page.", b.name), false),
-                            Ok(()) if running => self.say(format!("{} opens the start page from its next start.", b.name), false),
-                            Ok(()) => self.say(format!("{} opens the start page now.", b.name), false),
-                            Err(e) => self.say(e, true),
-                        }
-                        changed = true;
-                    }
-                    if running {
-                        ui.label(egui::RichText::new("Running").color(weak).small());
+                    if on && ui.button("Restart").on_hover_text("Stop the start page and start it again").clicked() && live {
+                        let addr = addr.clone();
+                        self.ps.run(ui.ctx(), move || service::start().map(|_| format!("The start page is running at {addr}")));
                     }
                 });
             });
-        }
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(&addr).monospace());
+                if ui.small_button("Copy").clicked() {
+                    ui.ctx().copy_text(addr.clone());
+                    self.say("Copied the start page's address.", false);
+                }
+                if ui.small_button("Open").clicked()
+                    && let Err(e) = crate::open_link(&addr)
+                {
+                    self.say(e, true);
+                }
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label("Port");
+                if self.ps.port.is_empty() {
+                    self.ps.port = self.s.port.to_string();
+                }
+                let field = ui.add(egui::TextEdit::singleline(&mut self.ps.port).desired_width(70.0)).accessible_name("Port");
+                if field.lost_focus() {
+                    match self.ps.port.trim().parse::<u16>() {
+                        Ok(p) if p >= 1024 => {
+                            if p != self.s.port {
+                                self.s.port = p;
+                                self.save_settings();
+                                if live && status.as_ref().is_some_and(|s| s.on) {
+                                    self.ps.run(ui.ctx(), || service::install().map(|_| "The start page moved to its new port.".into()));
+                                }
+                                // Browsers using the start page get the new address; an open
+                                // Chromium can't be changed, and says so.
+                                if live {
+                                    let addr = self.s.address();
+                                    for b in self.ps.browsers.clone().iter().filter(|b| b.is_on()) {
+                                        if let Err(e) = b.turn_on(&addr) {
+                                            self.say(e, true);
+                                        }
+                                    }
+                                }
+                                self.ps.ask_now();
+                            }
+                        }
+                        _ => {
+                            self.ps.port = self.s.port.to_string();
+                            self.say("Choose a port from 1024 to 65535.", true);
+                        }
+                    }
+                }
+            });
+            Self::hint(ui, "Change it only if another program uses 7718.");
+        });
+        card(ui, "The page", |ui| {
+            grid(ui, "bookmarks-page", |ui| {
+                ui.label("Title");
+                if ui.add(egui::TextEdit::singleline(&mut self.s.title).desired_width(f32::INFINITY)).accessible_name("Title").lost_focus() {
+                    self.save_settings();
+                }
+                ui.end_row();
+                ui.label("Web search");
+                let mut search = self.s.search.clone();
+                if ui.add(egui::TextEdit::singleline(&mut search).desired_width(f32::INFINITY)).accessible_name("Web search").changed() && search.contains("%s") {
+                    self.s.search = search;
+                    self.save_settings();
+                }
+                ui.end_row();
+                ui.label("");
+                Self::hint(ui, "The address a search goes to, with %s where the words go.");
+                ui.end_row();
+                ui.label("Background");
+                ui.vertical(|ui| {
+                    let shown = if self.s.wallpaper.trim().is_empty() { "Rivet Shell's wallpaper, when there is one".to_string() } else { std::path::Path::new(self.s.wallpaper.trim()).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| self.s.wallpaper.clone()) };
+                    ui.label(egui::RichText::new(shown).color(weak));
+                    ui.horizontal(|ui| {
+                        if ui.button("Choose Picture…").clicked() {
+                            self.chooser.ask(crate::gui::Pick::Wallpaper, rivet_xdg::portal::Ask::open("Choose a Background").filter(rivet_xdg::portal::Filter::pictures()));
+                        }
+                        if !self.s.wallpaper.trim().is_empty() && ui.button("Use Rivet Shell's").clicked() {
+                            self.s.wallpaper.clear();
+                            self.save_settings();
+                        }
+                    });
+                });
+                ui.end_row();
+            });
+            ui.add_space(6.0);
+            if ui.checkbox(&mut self.s.new_tab, "Open links in a new tab").changed() {
+                self.save_settings();
+            }
+            if ui.checkbox(&mut self.s.favorites_first, "Show only favorites at first").changed() {
+                self.save_settings();
+            }
+        });
+    }
+
+    fn browsers_page(&mut self, ui: &mut egui::Ui) {
+        let live = self.live();
+        let weak = ui.visuals().weak_text_color();
+        let addr = self.s.address();
+        let found = self.ps.browsers.clone();
+        let mut changed = false;
+        card(ui, "Home page", |ui| {
+            Self::hint(ui, "Close a browser before turning this off. An open browser puts the start page back when it quits.");
+            ui.add_space(2.0);
+            if found.is_empty() {
+                ui.label(egui::RichText::new("No browser found here.").color(weak));
+            }
+            for b in &found {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(&b.name).font(ui_font(13.5)));
+                    let running = live && b.running();
+                    let on = if live { b.is_on() } else { b.kind == Kind::Firefox };
+                    let (state, can) = match (&b.profile, on) {
+                        (None, _) if live => ("Open it once, then come back".to_string(), false),
+                        (_, true) => ("Uses the start page".into(), true),
+                        _ => (String::new(), true),
+                    };
+                    ui.label(egui::RichText::new(state).color(weak));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if !can {
+                            return;
+                        }
+                        let blocked = running && (on || b.kind == Kind::Chromium);
+                        let label = if on { "Stop Using" } else { "Use as Home Page" };
+                        let tip = if blocked {
+                            format!("Close {} first", b.name)
+                        } else if !on && b.kind == Kind::Firefox && running {
+                            format!("{} takes it up when it starts again", b.name)
+                        } else {
+                            String::new()
+                        };
+                        let resp = ui.add_enabled(!blocked, egui::Button::new(label));
+                        let resp = if tip.is_empty() { resp } else { resp.on_hover_text(&tip).on_disabled_hover_text(&tip) };
+                        if resp.clicked() && live {
+                            let r = if on { b.turn_off() } else { b.turn_on(&addr) };
+                            match r {
+                                Ok(()) if on => self.say(format!("{} no longer opens the start page.", b.name), false),
+                                Ok(()) if running => self.say(format!("{} opens the start page from its next start.", b.name), false),
+                                Ok(()) => self.say(format!("{} opens the start page now.", b.name), false),
+                                Err(e) => self.say(e, true),
+                            }
+                            changed = true;
+                        }
+                        if running {
+                            ui.label(egui::RichText::new("Running").color(weak).small());
+                        }
+                    });
+                });
+            }
+            ui.add_space(4.0);
+            Self::hint(ui, &format!("Another browser: in its settings, set the home page to {addr}"));
+        });
         if changed {
             self.ps.ask_now();
         }
-        Self::hint(ui, &format!("Another browser: in its settings, set the home page to {addr}"));
     }
 
     /// Rivet Cloud: pairing this computer, and the switch that syncs the bookmarks.
     fn cloud_prefs(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let live = self.live();
         let weak = ui.visuals().weak_text_color();
-        Self::section(ui, "Rivet Cloud");
         if let Some(rx) = &self.ps.pairing
             && let Ok(r) = rx.try_recv()
         {

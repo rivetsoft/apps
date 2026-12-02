@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Full Preferences.** Preferences now has pages down a sidebar, as in the other Rivet apps:
+  Appearance, Start page, Browsers, Rivet Cloud, Keyboard and About. On Appearance you can stop
+  following the desktop's colors and choose light or dark, an accent and a text size. On Start
+  page you can choose a picture to show behind the start page, or keep Rivet Shell's wallpaper.
 - **Sync with Rivet Cloud.** Pair this computer with your own Rivet Cloud server in Preferences and
   turn on Sync bookmarks, and your bookmarks stay the same on every paired computer and in the
   server's phone app. Two computers can change different things about one bookmark and both
