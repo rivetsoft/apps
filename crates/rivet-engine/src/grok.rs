@@ -38,9 +38,9 @@ impl Grok {
         Self { next_id: 1, session_id: None, waiting: None, pending: None, streamed: false, system: None }
     }
 
-    pub(crate) fn args(model: Option<&str>, tools: Option<&crate::Tools>) -> Vec<String> {
+    pub(crate) fn args(model: Option<&str>, tools: &[crate::Tools]) -> Vec<String> {
         let mut args: Vec<String> = vec!["--no-auto-update".into(), "--no-memory".into()];
-        if let Some(t) = tools {
+        for t in tools {
             args.push("--allow".into());
             args.push(t.grok_rule());
         }
@@ -53,7 +53,7 @@ impl Grok {
         args
     }
 
-    pub(crate) fn handshake(&mut self, pipes: &mut Pipes, work: Option<&str>, system: Option<&str>, tools: Option<&crate::Tools>, token_in_env: bool, engine: &str) -> Result<()> {
+    pub(crate) fn handshake(&mut self, pipes: &mut Pipes, work: Option<&str>, system: Option<&str>, tools: &[crate::Tools], token_in_env: bool, engine: &str) -> Result<()> {
         self.request(pipes, "initialize", &json!({"protocolVersion": 1, "clientCapabilities": {}}).to_string())?;
         let init = self.wait_ok(pipes, engine)?;
         let methods = auth_methods(init.get("result"));
@@ -67,7 +67,7 @@ impl Grok {
             return Err(Error::NeedsToken(claude::login_ask(engine)));
         }
         let cwd = work.unwrap_or("");
-        let servers: Vec<Value> = tools.map(|t| json!({"name": t.name, "command": t.program, "args": t.args, "env": []})).into_iter().collect();
+        let servers: Vec<Value> = tools.iter().map(|t| json!({"name": t.name, "command": t.program, "args": t.args, "env": []})).collect();
         self.request(pipes, "session/new", &json!({"cwd": cwd, "mcpServers": servers}).to_string())?;
         let started = self.wait_ok(pipes, engine)?;
         let id = started.get("result").and_then(|r| io::as_str(r, "sessionId")).unwrap_or("").to_string();
