@@ -153,6 +153,8 @@ pub struct NotesApp {
     backlinks: Option<(PathBuf, u64, Vec<Backlink>)>,
     /// Rivet Notes crashed last time: the report, shown once.
     crash: Option<Box<rivet_look::crash::Notice>>,
+    /// Riveting's memory folder, while Notes asks whether to add it as a vault.
+    memories_offer: Option<PathBuf>,
     /// Rivet Cloud: pairing, and syncing the vaults whose switch is on.
     pub(crate) cloud: crate::cloud::Ui,
 }
@@ -271,6 +273,9 @@ impl NotesApp {
             } else {
                 rivet_look::crash::Notice::unseen(crate::CRASH).map(Box::new)
             },
+            // Test hook: RIVET_NOTES_MEMORIES=offer asks to add Rivet memories as a vault; any value
+            // shows Add Rivet Memories on the Vaults page.
+            memories_offer: if checking { std::env::var("RIVET_NOTES_MEMORIES").ok().filter(|v| v == "offer").map(|_| vault::rivet_memories()) } else { None },
             cloud: if checking {
                 crate::cloud::Ui::sample()
             } else {
@@ -278,6 +283,11 @@ impl NotesApp {
                 crate::cloud::Ui::live(move || ctx.request_repaint())
             },
         };
+        // Riveting keeps its Rivets' memories as notes: ask once whether to add them as a vault.
+        let memories = vault::rivet_memories();
+        if !checking && !app.s.memories_asked && memories.is_dir() && !app.s.vaults.iter().any(|v| vault::is_rivet_memories(v)) {
+            app.memories_offer = Some(memories);
+        }
         let start = open.or_else(|| app.s.vaults.iter().find(|p| p.is_dir()).cloned());
         if let Some(v) = start {
             app.open_vault(v);
@@ -430,7 +440,55 @@ impl NotesApp {
     }
 
     fn vault_name(&self) -> String {
-        self.vault.as_ref().and_then(|v| v.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "No vault".into())
+        self.vault.as_deref().map(vault::vault_name).unwrap_or_else(|| "No vault".into())
+    }
+
+    /// Asks once whether to add Riveting's memory folder as a vault. Either answer is kept; the
+    /// Vaults page in Preferences can add it later.
+    fn ask_memories(&mut self, ctx: &egui::Context) {
+        let Some(dir) = self.memories_offer.clone() else { return };
+        let mut answer = None;
+        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(rivet_look::theme::r_lg());
+        egui::Modal::new(egui::Id::unique("rivet-memories-offer")).frame(frame).show(ctx, |ui| {
+            ui.set_width(420.0);
+            let weak = ui.visuals().weak_text_color();
+            ui.label(egui::RichText::new("Add Rivet memories as a vault?").size(17.0).strong());
+            ui.add_space(8.0);
+            ui.add(egui::Label::new("Each Rivet's and each room's memory is a note in it. A Rivet reads what you change there on its next turn.").wrap());
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(egui::RichText::new("You can add it later on the Vaults page in Preferences.").color(weak)).wrap());
+            ui.add_space(14.0);
+            ui.horizontal(|ui| {
+                if ui.button("Add Vault").clicked() {
+                    answer = Some(true);
+                }
+                if ui.button("Don't Add").clicked() {
+                    answer = Some(false);
+                }
+            });
+        });
+        let Some(add) = answer else { return };
+        self.memories_offer = None;
+        if add {
+            self.add_memories(dir);
+        } else {
+            self.s.memories_asked = true;
+            self.s.save();
+        }
+    }
+
+    /// Adds Riveting's memory folder to the vaults, and opens it when no vault is open.
+    pub(crate) fn add_memories(&mut self, dir: PathBuf) {
+        self.s.memories_asked = true;
+        let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+        if self.vault.is_none() {
+            return self.open_vault(dir);
+        }
+        if !self.s.vaults.contains(&dir) {
+            self.s.vaults.push(dir);
+        }
+        self.s.save();
+        self.note_msg = Some((format!("{} is in your vaults now. Switch to it from File → Switch Vault.", vault::RIVET_MEMORIES), false));
     }
 
     // ---------------------------------------------------------------- notes
@@ -1134,6 +1192,9 @@ impl eframe::App for NotesApp {
         }
         if self.crash.as_mut().is_some_and(|n| n.show(&ctx)) {
             self.crash = None;
+        }
+        if self.crash.is_none() {
+            self.ask_memories(&ctx);
         }
         self.shortcuts(&ctx);
         let now = ctx.input(|i| i.time);

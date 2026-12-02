@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Rivet memories as a vault.** When Riveting is on this computer, Notes asks once whether to add
+  your Rivets' memories as a vault called Rivet memories; Don't Add is remembered, and Add Rivet
+  Memories on the Vaults page of Preferences adds it later. Each Rivet's and each room's memory is
+  a note there, and a Rivet reads what you change on its next turn. A line you write anywhere in
+  the file is a line the Rivet remembers, and lines under a Pinned heading stay pinned.
+  Properties you add to a memory note are skipped, and go when the Rivet next writes the file.
+  A memory you make longer than 4 KB keeps every line, but its Rivet adds nothing more to it
+  until you or the Rivet take lines out.
 - **Vaults shared with you.** When someone on your Rivet Cloud server shares a vault with you, it
   shows under Shared with me on the Vaults page of Preferences. Choose Add to Notes and it syncs
   like your own. In a vault shared to read, a note you change keeps the server's copy and saves

@@ -1358,7 +1358,7 @@ impl NotesApp {
                 ui.add_space(18.0);
                 ui.label(egui::RichText::new("Recent vaults").small().color(v.weak_text_color()));
                 for p in recent {
-                    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let name = crate::vault::vault_name(&p);
                     if ui.link(name).on_hover_text(p.display().to_string()).clicked() {
                         self.open_vault(p);
                     }
