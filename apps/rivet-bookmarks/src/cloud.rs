@@ -32,7 +32,8 @@ struct State {
 fn load_state(server: &Server) -> State {
     let fresh = State { server: server.url.clone(), version: 0, clock: Clock { device: device_id(server), ..Default::default() }, records: Records::new() };
     let Some(v) = std::fs::read_to_string(state_path()).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return fresh };
-    if v["server"].as_str() != Some(server.url.as_str()) {
+    // A server that moved keeps what was synced, under its new address.
+    if !v["server"].as_str().is_some_and(|s| server.same(s)) {
         return fresh;
     }
     let mut records = Records::new();

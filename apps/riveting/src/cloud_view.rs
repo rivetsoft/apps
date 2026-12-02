@@ -37,9 +37,15 @@ impl App {
         let online = self.cloud.online == Some(true);
         let here = self.settings.desk.rivets.len();
         let (mut pair, mut forget, mut move_up, mut back, mut use_it) = (false, false, false, false, false);
+        let mut address = std::mem::take(&mut self.cloud.address);
+        let mut pair_device = std::mem::take(&mut self.cloud.pair_device);
+        let mut moved = false;
         section(ui, "Server", &mut |ui| match &server {
             Some(s) => {
                 ui.label(format!("Paired with {} as {}.", s.url, s.device_name));
+                ui.add_space(4.0);
+                moved = address.show(ui, &s.url).is_some();
+                pair_device.show(ui, &s.url);
                 if !on_cloud {
                     ui.add_space(6.0);
                     forget = ui.button("Forget This Server").clicked();
@@ -81,6 +87,11 @@ impl App {
         });
         if server.is_some() {
             self.providers_section(ui, &section, &hint);
+        }
+        self.cloud.address = address;
+        self.cloud.pair_device = pair_device;
+        if moved {
+            self.server_moved();
         }
         if pair {
             self.cloud.pair = Some(PairDraft::new(""));
