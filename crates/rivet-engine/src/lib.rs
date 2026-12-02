@@ -21,9 +21,10 @@
 //! memory. Each runs in a folder of the Rivet's own, set with [`Engine::home`], sharing only
 //! the person's sign-in. Claude is also kept apart by its flags.
 //!
-//! A Rivet with a computer gets one tool server of its own, [`Engine::tools`], whose tools run
-//! in that computer. The engine is told to allow that server's tools without asking. Every
-//! other tool stays refused, and claude, codex and grok keep their built-in tools off.
+//! A Rivet gets tool servers of its own with [`Engine::tools`], one call for each: its computer,
+//! whose tools run in that computer, and any other server the app runs for it. The engine is
+//! told to allow those servers' tools without asking. Every other tool stays refused, and
+//! claude, codex and grok keep their built-in tools off.
 //!
 //! Apps call this from a thread of their own. A frame never waits on it.
 
@@ -113,7 +114,7 @@ impl Protocol {
         }
     }
 
-    fn args(self, model: Option<&str>, system: Option<&str>, tools: Option<&Tools>) -> Vec<String> {
+    fn args(self, model: Option<&str>, system: Option<&str>, tools: &[Tools]) -> Vec<String> {
         match self {
             Protocol::Claude => claude::Claude::args(model, system, tools),
             Protocol::Codex => codex::Codex::args(),
@@ -229,7 +230,7 @@ pub struct Session {
     protocol: Protocol,
     model: Option<String>,
     system: Option<String>,
-    tools: Option<Tools>,
+    tools: Vec<Tools>,
     child: Child,
     pipes: Pipes,
     kill: io::Kill,
@@ -272,7 +273,7 @@ impl Wire {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, system: Option<&str>, work_dir: Option<&Path>, tools: Option<&Tools>, token_in_env: bool, engine: &str) -> Result<()> {
+    fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, system: Option<&str>, work_dir: Option<&Path>, tools: &[Tools], token_in_env: bool, engine: &str) -> Result<()> {
         match self {
             Wire::Claude(_) => Ok(()),
             Wire::Codex(c) => c.handshake(pipes, model, system, engine),
@@ -314,7 +315,7 @@ impl Wire {
 }
 
 /// A tool server of the Rivet's own that the engine starts over standard input and output (an
-/// MCP server): its computer. The engine allows its tools without asking.
+/// MCP server), such as its computer. The engine allows its tools without asking.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tools {
     /// The server's name, which the engines put in front of its tools: `mcp__NAME__TOOL`.
@@ -345,18 +346,20 @@ pub struct Engine {
     work_dir: Option<PathBuf>,
     home: Option<PathBuf>,
     sign_in: Option<PathBuf>,
-    tools: Option<Tools>,
+    tools: Vec<Tools>,
 }
 
 impl Engine {
     pub fn new(protocol: Protocol) -> Self {
-        Self { protocol, program: protocol.program().into(), model: None, system: None, work_dir: None, home: None, sign_in: None, tools: None }
+        Self { protocol, program: protocol.program().into(), model: None, system: None, work_dir: None, home: None, sign_in: None, tools: Vec::new() }
     }
 
-    /// The Rivet's computer, as a tool server the engine starts. Its tools are allowed; nothing
-    /// else is.
+    /// A tool server the engine starts for the Rivet, such as its computer. Call once for each
+    /// server. Their tools are allowed; nothing else is. A server with the same name as one
+    /// already given replaces it, since the engines tell servers apart by name.
     pub fn tools(mut self, tools: Tools) -> Self {
-        self.tools = Some(tools);
+        self.tools.retain(|t| t.name != tools.name);
+        self.tools.push(tools);
         self
     }
 
@@ -428,14 +431,14 @@ impl Engine {
     /// A missing sign-in is [`Error::NeedsToken`], not a stored prompt for a key.
     pub fn start(&self, token: Option<Token>) -> Result<Session> {
         let name = self.protocol.name();
-        let args = self.protocol.args(self.model.as_deref(), self.system.as_deref(), self.tools.as_ref());
+        let args = self.protocol.args(self.model.as_deref(), self.system.as_deref(), &self.tools);
         let token_in_env = token.is_some();
         let home = match (self.protocol, &self.home) {
             (protocol, Some(dir)) => Some(Home::new(protocol, dir, self.sign_in.as_deref())),
             (_, None) => return Err(Error::Failed(format!("{name} needs a folder of its own for this Rivet, so it didn't start."))),
         };
         let env = match &home {
-            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref(), self.tools.as_ref())?,
+            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref(), &self.tools)?,
             None => Vec::new(),
         };
         let mut secret = token.map(|t| t.as_str().to_string());
@@ -444,7 +447,7 @@ impl Engine {
         zero(&mut secret);
         let mut spawned = spawned.map_err(|e| map_start(e, name))?;
         let mut wire = Wire::fresh(self.protocol);
-        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), self.tools.as_ref(), token_in_env, name) {
+        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), &self.tools, token_in_env, name) {
             io::reap(&mut spawned.child, &spawned.kill);
             spawned.pipes.join_stderr();
             return Err(e);
@@ -654,7 +657,7 @@ impl Session {
         self.pipes.join_stderr();
         self.kill.reset();
         let env = match &self.home {
-            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref(), self.tools.as_ref())?,
+            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref(), &self.tools)?,
             None => Vec::new(),
         };
         let mut secret = Some(token.as_str().to_string());
@@ -663,7 +666,7 @@ impl Session {
         let mut spawned = spawned.map_err(|e| map_start(e, self.protocol.name()))?;
         let mut wire = Wire::fresh(self.protocol);
         let name = self.protocol.name();
-        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), self.tools.as_ref(), true, name) {
+        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), &self.tools, true, name) {
             io::reap(&mut spawned.child, &spawned.kill);
             spawned.pipes.join_stderr();
             return Err(e);
