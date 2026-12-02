@@ -8,7 +8,7 @@ use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Shadow, Stroke, Str
 use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
 
-use crate::face::{Kit, LockAct, Track, View, glyph, split_time, time_part};
+use crate::face::{Kit, LockAct, Track, View, fit, glyph, split_time, time_part};
 use rivet_look::ink;
 
 /// How see-through cards are, as the shell's widgets.
@@ -70,11 +70,12 @@ pub(crate) fn widgets_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Ve
     if v.user {
         let ar = Rect::from_min_size(c.min + Vec2::splat(pad), Vec2::splat(av));
         avatar(kit, v, ar, kit.r_ctl * 1.4);
+        let name = fit(p, v.name, &ui_font(24.0 * k), c.right() - pad - ar.right() - 16.0 * k);
         if v.locked {
-            p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y - 1.0 * k), Align2::LEFT_BOTTOM, v.name, ui_font(24.0 * k), kit.text);
+            p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y - 1.0 * k), Align2::LEFT_BOTTOM, name, ui_font(24.0 * k), kit.text);
             p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y + 3.0 * k), Align2::LEFT_TOP, "Locked", ui_font(15.0 * k), kit.weak);
         } else {
-            p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y), Align2::LEFT_CENTER, v.name, ui_font(24.0 * k), kit.text);
+            p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y), Align2::LEFT_CENTER, name, ui_font(24.0 * k), kit.text);
         }
     }
     let field = Rect::from_min_size(Pos2::new(c.left() + pad, c.top() + pad + top), Vec2::new(cw - 2.0 * pad, fh));
@@ -82,13 +83,14 @@ pub(crate) fn widgets_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Ve
     if foot > 0.0 {
         let fy = field.bottom() + 14.0 * k + 22.0 * k;
         if let Some(n) = v.note {
-            note(kit, v, Pos2::new(c.left() + pad, fy), n);
+            let power_w = if v.power { 3.0 * 40.0 * k + 2.0 * 8.0 * k + 16.0 * k } else { 0.0 };
+            note(kit, v, Pos2::new(c.left() + pad, fy), n, cw - 2.0 * pad - power_w);
         }
         if v.power {
             power(ui, kit, v, Pos2::new(c.right() - pad, fy), acts);
         }
     }
-    said(kit, v, Pos2::new(full.center().x, c.bottom() + 30.0 * k));
+    said(kit, v, Pos2::new(full.center().x, c.bottom() + 30.0 * k), cw);
 }
 
 /// A tall see-through panel down the right, as the shell's sidebar would sit: the time at its
@@ -112,8 +114,9 @@ pub(crate) fn sidebar_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Ve
     }
     let mut y = dy + 56.0 * k;
     if let Some(n) = v.note {
-        let nw = ink::measure(p, n, ui_font(16.0 * k)).x + 40.0 * k;
-        note(kit, v, Pos2::new(cx - nw / 2.0 + 12.0 * k, y), n);
+        let n = &fit(p, n, &ui_font(16.0 * k), inner.width() - 16.0 * k);
+        let nw = ink::measure(p, n, ui_font(16.0 * k)).x + 16.0 * k;
+        note(kit, v, Pos2::new(cx - nw / 2.0, y), n, inner.width());
         y += 44.0 * k;
     }
     let sub = |h: f32, y: f32| Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), h));
@@ -133,12 +136,12 @@ pub(crate) fn sidebar_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Ve
         power(ui, kit, v, Pos2::new(cx + (3.0 * 40.0 * k + 2.0 * 8.0 * k) / 2.0, bottom - 20.0 * k), acts);
         bottom -= 40.0 * k + 26.0 * k;
     }
-    said(kit, v, Pos2::new(cx, bottom - 6.0 * k));
+    said(kit, v, Pos2::new(cx, bottom - 6.0 * k), inner.width());
     bottom -= 30.0 * k;
     let field = Rect::from_min_max(Pos2::new(inner.left(), bottom - fh), Pos2::new(inner.right(), bottom));
     password(ui, kit, v, field, acts);
     if v.user {
-        p.text(Pos2::new(cx, field.top() - 18.0 * k), Align2::CENTER_BOTTOM, v.name, ui_font(26.0 * k), kit.text);
+        p.text(Pos2::new(cx, field.top() - 18.0 * k), Align2::CENTER_BOTTOM, fit(p, v.name, &ui_font(26.0 * k), inner.width()), ui_font(26.0 * k), kit.text);
         let av = 92.0 * k;
         let ar = Rect::from_center_size(Pos2::new(cx, field.top() - 18.0 * k - 40.0 * k - av / 2.0), Vec2::splat(av));
         avatar(kit, v, ar, kit.r_card);
@@ -196,13 +199,13 @@ fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, acts: &mut Vec<
     }
 }
 
-/// Under the field: what the check said, and Caps Lock, as plain lines.
-fn said(kit: &Kit, v: &View, at: Pos2) {
+/// Under the field: what the check said, and Caps Lock, as plain lines no wider than `room`.
+fn said(kit: &Kit, v: &View, at: Pos2, room: f32) {
     let mut y = at.y;
     let col = if kit.dark { Color32::WHITE } else { kit.text };
     if let Some((m, bad)) = v.message {
         let c = if bad { kit.bad } else { col };
-        on_wall_or_card(kit, Pos2::new(at.x, y), m, c);
+        on_wall_or_card(kit, Pos2::new(at.x, y), &fit(&kit.p, m, &ui_font(15.0 * kit.k), room), c);
         y += 24.0 * kit.k;
     }
     if v.caps_lock {
@@ -214,11 +217,11 @@ fn on_wall_or_card(kit: &Kit, at: Pos2, text: &str, col: Color32) {
     kit.p.text(at, Align2::CENTER_CENTER, text, ui_font(15.0 * kit.k), col);
 }
 
-/// The person's note: a dot in the accent, then the line.
-fn note(kit: &Kit, v: &View, left_mid: Pos2, text: &str) {
+/// The person's note: a dot in the accent, then the line, all of it no wider than `room`.
+fn note(kit: &Kit, v: &View, left_mid: Pos2, text: &str, room: f32) {
     let k = kit.k;
     kit.p.circle_filled(left_mid + Vec2::new(4.0 * k, 0.0), 4.0 * k, v.accent);
-    kit.p.text(left_mid + Vec2::new(16.0 * k, 0.0), Align2::LEFT_CENTER, text, ui_font(16.0 * k), kit.text);
+    kit.p.text(left_mid + Vec2::new(16.0 * k, 0.0), Align2::LEFT_CENTER, fit(&kit.p, text, &ui_font(16.0 * k), room - 16.0 * k), ui_font(16.0 * k), kit.text);
 }
 
 /// The battery's charge with a bar under it, on a card of its own.
@@ -266,9 +269,14 @@ fn track_inside(ui: &mut egui::Ui, kit: &Kit, v: &View, t: &Track, r: Rect, acts
     p.rect_filled(art, corners(kit.r_ctl), rivet_look::palette::mix(kit.well, v.accent, 0.35));
     glyph::note(p, art.center(), kit.text, k);
     let tx = art.right() + 14.0 * k;
-    p.text(Pos2::new(tx, r.center().y - 2.0 * k), Align2::LEFT_BOTTOM, t.title, ui_font(17.0 * k), kit.text);
-    p.text(Pos2::new(tx, r.center().y + 3.0 * k), Align2::LEFT_TOP, t.artist, ui_font(15.0 * k), kit.weak);
     let play = Pos2::new(r.right() - 52.0 * k, r.center().y);
+    // The text stops short of the back button.
+    let room = play.x - 36.0 * k - 17.0 * k - 10.0 * k - tx;
+    let title = fit(p, t.title, &ui_font(17.0 * k), room);
+    let artist = fit(p, t.artist, &ui_font(15.0 * k), room);
+    crate::face::track_node(ui, t, r, title != t.title || artist != t.artist);
+    p.text(Pos2::new(tx, r.center().y - 2.0 * k), Align2::LEFT_BOTTOM, title, ui_font(17.0 * k), kit.text);
+    p.text(Pos2::new(tx, r.center().y + 3.0 * k), Align2::LEFT_TOP, artist, ui_font(15.0 * k), kit.weak);
     glyph::skip(p, play - Vec2::new(36.0 * k, 0.0), kit.text, k, true);
     p.circle_filled(play, 17.0 * k, v.accent);
     let on = rivet_look::ink::on(v.accent);
