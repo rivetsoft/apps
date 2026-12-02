@@ -1778,7 +1778,9 @@ impl App {
 
     /// The provider and model a Rivet answers with, after the defaults: "Claude, sonnet".
     fn answers_with(&self, r: &Rivet) -> String {
-        match self.settings.providers.resolve(&r.model, &r.name, &|_| true) {
+        // Where the providers stand, as last read; before the first read, any could answer.
+        let installed = |x: Protocol| self.status.is_empty() || self.status.iter().any(|(q, s)| *q == x && *s != SignIn::NotInstalled);
+        match self.settings.providers.resolve(&r.model, &r.name, &installed) {
             Ok(Some(pick)) => provider_view::pick_label(&pick),
             _ => String::new(),
         }
