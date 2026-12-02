@@ -123,7 +123,7 @@ pub struct App {
     shot: Option<rivet_kit::Shot>,
     pub(crate) checking: bool,
     /// What is typed in each conversation's composer, by [`Conv::key`].
-    composers: HashMap<String, String>,
+    pub(crate) composers: HashMap<String, String>,
     /// The conversations at work: each Rivet's engine thread, started with its first message,
     /// and the messages between them. Screenshot runs start none.
     pub(crate) team: Team,
@@ -700,8 +700,9 @@ impl App {
             return;
         }
         if self.settings.on_cloud {
-            if self.cloud_send(&conv, text, !waiting.is_empty()) {
+            if self.cloud_send(&conv, text, waiting) {
                 self.composers.remove(&key);
+                self.pending.remove(&key);
                 self.replying.remove(&key);
             }
             return;
@@ -1891,6 +1892,9 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 for name in &line.files {
                     let path = dir.join(name);
+                    if !path.is_file() {
+                        self.cloud_fetch(conv, name, &path);
+                    }
                     if self.file_chip(ui, &path, name, "line").clicked() {
                         let _ = crate::files_view::open(&path);
                     }

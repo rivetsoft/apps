@@ -17,32 +17,49 @@ pub fn folder(root: &Path, conv: &Conv) -> PathBuf {
 /// Copies a file into the conversation's folder, under its own name or the first free one
 /// ("menu 2.pdf"), and returns that name.
 pub fn attach(root: &Path, conv: &Conv, src: &Path) -> std::io::Result<String> {
+    let name = src.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let (mut file, pick) = claim(root, conv, name)?;
+    std::io::copy(&mut std::fs::File::open(src)?, &mut file)?;
+    Ok(pick)
+}
+
+/// Writes bytes in as a file, as a pasted picture or a file sent to Rivet Cloud is.
+pub fn attach_bytes(root: &Path, conv: &Conv, name: &str, bytes: &[u8]) -> std::io::Result<String> {
+    use std::io::Write;
+    let (mut file, pick) = claim(root, conv, name)?;
+    file.write_all(bytes)?;
+    Ok(pick)
+}
+
+/// A name an attachment can be kept under: a plain file name, not hidden, or "file".
+pub fn clean_name(name: &str) -> String {
+    let name = name.rsplit(['/', '\\']).next().unwrap_or_default().trim();
+    let name: String = name.chars().filter(|c| !c.is_control()).take(120).collect();
+    if name.is_empty() || name.starts_with('.') { "file".into() } else { name }
+}
+
+/// Makes the file a new attachment goes in, under its name or the first free one, so two
+/// arriving at once never take the same name.
+fn claim(root: &Path, conv: &Conv, name: &str) -> std::io::Result<(std::fs::File, String)> {
     let dir = folder(root, conv);
     std::fs::create_dir_all(&dir)?;
-    let name = src.file_name().and_then(|n| n.to_str()).filter(|n| !n.starts_with('.')).unwrap_or("file").to_string();
+    let name = clean_name(name);
     let (stem, ext) = match name.rsplit_once('.') {
         Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
         _ => (name.clone(), String::new()),
     };
     let mut pick = name.clone();
     let mut n = 2;
-    while dir.join(&pick).exists() {
-        pick = format!("{stem} {n}{ext}");
-        n += 1;
+    loop {
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(dir.join(&pick)) {
+            Ok(file) => return Ok((file, pick)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                pick = format!("{stem} {n}{ext}");
+                n += 1;
+            }
+            Err(e) => return Err(e),
+        }
     }
-    std::fs::copy(src, dir.join(&pick))?;
-    Ok(pick)
-}
-
-/// Copies bytes in as a file, as a pasted picture is.
-pub fn attach_bytes(root: &Path, conv: &Conv, name: &str, bytes: &[u8]) -> std::io::Result<String> {
-    let tmp = std::env::temp_dir().join(format!("riveting-paste-{}", std::process::id()));
-    std::fs::create_dir_all(&tmp)?;
-    let path = tmp.join(name);
-    std::fs::write(&path, bytes)?;
-    let out = attach(root, conv, &path);
-    let _ = std::fs::remove_dir_all(&tmp);
-    out
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,6 +198,9 @@ mod tests {
         assert_eq!(attach(&root, &conv, &src).unwrap(), "menu.txt");
         assert_eq!(attach(&root, &conv, &src).unwrap(), "menu 2.txt", "a second copy gets a free name");
         assert!(folder(&root, &conv).join("menu.txt").is_file() && src.is_file(), "copied, not moved");
+        assert_eq!(attach_bytes(&root, &conv, "../../.hidden", b"x").unwrap(), "file", "a sent name can't leave the folder or hide");
+        assert_eq!(attach_bytes(&root, &conv, "a/b\\menu.txt", b"x").unwrap(), "menu 3.txt");
+        assert_eq!(std::fs::read(folder(&root, &conv).join("menu.txt")).unwrap(), b"Soup\nBread\n");
         let prompt = for_prompt(&root, &conv, "menu.txt");
         assert!(prompt.contains("Attached menu.txt:") && prompt.contains("Soup\nBread"), "{prompt}");
         std::fs::write(folder(&root, &conv).join("photo.png"), [0u8, 1, 2]).unwrap();

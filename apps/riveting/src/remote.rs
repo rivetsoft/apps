@@ -1,8 +1,9 @@
 //! The window when the Rivets run on Rivet Cloud: it stops running engines and shows the
 //! server's Rivets, drawn the same way. It reads them once into the read cache (the data
 //! folder's files, from the server's export), then follows the event stream and applies each
-//! line as it comes. Sending, Stop and the token form go to the server. While the server can't
-//! be reached the cache is shown, read only.
+//! line as it comes. Sending, Stop and the token form go to the server. Attachments go up with
+//! the message they're in, and one sent from elsewhere is downloaded into the cache when its
+//! chat shows it. While the server can't be reached the cache is shown, read only.
 //!
 //! Every request runs on a thread of its own and reports back here, so a frame never waits.
 
@@ -32,6 +33,10 @@ pub(crate) enum Done {
     Providers(Result<(Vec<Value>, u64), String>),
     /// Something to say in the window's note, such as a send that didn't go.
     Note(String),
+    /// A message that didn't go, by its conversation's key, given back to the composer with why.
+    Unsent { key: String, text: String, files: Vec<PathBuf>, why: String },
+    /// An attachment finished downloading into the cache, or couldn't be.
+    Fetched,
     /// Changes made in the window were sent to the server, or one of them failed.
     Pushed(Result<(), String>),
 }
@@ -81,6 +86,8 @@ pub(crate) struct Cloud {
     pushing: bool,
     /// A read from the server waits for the window's changes to go first.
     want_sync: bool,
+    /// Attachments asked for from the server since the last read, by where they go in the cache.
+    fetching: BTreeSet<PathBuf>,
 }
 
 impl Cloud {
@@ -105,6 +112,7 @@ impl Cloud {
             checked_at: None,
             pushing: false,
             want_sync: false,
+            fetching: BTreeSet::new(),
         }
     }
 
@@ -203,8 +211,14 @@ fn changes(base: &Base, now: &Base) -> Vec<(&'static str, String, Option<Value>)
     calls
 }
 
-/// Writes the server's files into a folder, replacing what was there, and reads the Rivets
-/// from it.
+/// A name for a request's path or query: letters, digits and a few marks as they are, the rest
+/// percent-encoded.
+fn encoded(name: &str) -> String {
+    name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// Writes the server's files into a folder, replacing what was there but the attachments
+/// already downloaded, and reads the Rivets from it.
 fn unpack(files: &Value, into: &Path) -> Result<Desk, String> {
     let fresh = into.with_extension("new");
     let _ = std::fs::remove_dir_all(&fresh);
@@ -219,6 +233,9 @@ fn unpack(files: &Value, into: &Path) -> Result<Desk, String> {
         std::fs::write(&to, bytes).map_err(|e| e.to_string())?;
     }
     std::fs::create_dir_all(&fresh).map_err(|e| e.to_string())?;
+    if into.join("files").is_dir() && !fresh.join("files").exists() {
+        let _ = std::fs::rename(into.join("files"), fresh.join("files"));
+    }
     let _ = std::fs::remove_dir_all(into);
     std::fs::rename(&fresh, into).map_err(|e| e.to_string())?;
     let mut desk = Desk::empty();
@@ -376,6 +393,7 @@ impl App {
             return;
         };
         self.cloud.syncing = true;
+        self.cloud.fetching.clear();
         self.cloud.run(&self.ctx, move || Done::Synced(read_server(&server, &settings::cloud_cache())));
         let Some(server) = self.cloud.server.clone() else { return };
         self.cloud.run(&self.ctx, move || Done::Engines(server.call("GET", "/api/v1/riveting/engines", None).ok().and_then(|v| v["engines"].as_array().cloned()).unwrap_or_default()));
@@ -473,6 +491,17 @@ impl App {
                     }
                 }
                 Done::Note(e) => self.note = Some(e),
+                Done::Unsent { key, text, files, why } => {
+                    self.cloud.busy.remove(&key);
+                    if self.composers.get(&key).is_none_or(|t| t.trim().is_empty()) {
+                        self.composers.insert(key.clone(), text);
+                    }
+                    if self.pending.get(&key).is_none_or(|p| p.is_empty()) && !files.is_empty() {
+                        self.pending.insert(key, files);
+                    }
+                    self.note = Some(why);
+                }
+                Done::Fetched => {}
                 Done::Pushed(result) => {
                     self.cloud.pushing = false;
                     if let Err(e) = result {
@@ -681,19 +710,58 @@ impl App {
         self.cloud_sync();
     }
 
-    /// Sends a message to the server. Attachments stay on this computer for now.
-    pub(crate) fn cloud_send(&mut self, conv: &Conv, text: String, files: bool) -> bool {
-        if files {
-            self.note = Some("Attachments don't go to Rivet Cloud yet. Send the message without them.".into());
-            return false;
-        }
-        if self.cloud.online != Some(true) {
+    /// Sends a message to the server: each attachment first, which the server keeps under the
+    /// name it answers with (and the cache keeps a copy of, to show at once), then the message
+    /// naming them. One that doesn't go is given back to the composer.
+    pub(crate) fn cloud_send(&mut self, conv: &Conv, text: String, files: Vec<PathBuf>) -> bool {
+        let Some(server) = self.cloud.server.clone().filter(|_| self.cloud.online == Some(true)) else {
             self.note = Some("Rivet Cloud isn't reachable, so the message wasn't sent.".into());
             return false;
-        }
-        self.cloud.busy.insert(conv.key());
-        self.cloud.call(&self.ctx, "POST", format!("/api/v1/riveting/chats/{}/messages", conv.key()), Some(json!({ "text": text })));
+        };
+        let key = conv.key();
+        self.cloud.busy.insert(key.clone());
+        let cache = rivet_team::files::folder(&settings::cloud_cache().join("files"), conv);
+        self.cloud.run(&self.ctx, move || {
+            let mut names = Vec::new();
+            for path in &files {
+                let label = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let unsent = |why: String| Done::Unsent { key: key.clone(), text: text.clone(), files: files.clone(), why };
+                let bytes = match std::fs::read(path) {
+                    Ok(b) => b,
+                    Err(e) => return unsent(format!("{label} couldn't be read, so the message wasn't sent: {e}.")),
+                };
+                match server.send("POST", &format!("/api/v1/riveting/chats/{key}/files?name={}", encoded(&label)), Some(&bytes)) {
+                    Ok((201, v)) => {
+                        let name = v["name"].as_str().unwrap_or(&label).to_string();
+                        if std::fs::create_dir_all(&cache).is_ok() {
+                            let _ = std::fs::write(cache.join(&name), &bytes);
+                        }
+                        names.push(name);
+                    }
+                    Ok((status, v)) => return unsent(v["error"].as_str().map(str::to_string).unwrap_or_else(|| format!("{label} wasn't sent: the server answered {status}."))),
+                    Err(e) => return unsent(e),
+                }
+            }
+            match server.call("POST", &format!("/api/v1/riveting/chats/{key}/messages"), Some(json!({ "text": text, "files": names }))) {
+                Ok(_) => Done::Engines(Vec::new()),
+                Err(why) => Done::Unsent { key: key.clone(), text: text.clone(), files: Vec::new(), why },
+            }
+        });
         true
+    }
+
+    /// Downloads an attachment the chat shows into the cache, once per read of the server, on a
+    /// thread. The chat shows it when it's there.
+    pub(crate) fn cloud_fetch(&mut self, conv: &Conv, name: &str, to: &Path) {
+        if !self.settings.on_cloud || self.cloud.online != Some(true) || !self.cloud.fetching.insert(to.to_path_buf()) {
+            return;
+        }
+        let Some(server) = self.cloud.server.clone() else { return };
+        let (path, to) = (format!("/api/v1/riveting/chats/{}/files/{}", conv.key(), encoded(name)), to.to_path_buf());
+        self.cloud.run(&self.ctx, move || {
+            let _ = server.download(&path, &to);
+            Done::Fetched
+        });
     }
 
     pub(crate) fn cloud_stop(&mut self, conv: &Conv) {
@@ -853,6 +921,11 @@ mod tests {
         assert_eq!(back.rivets.len(), desk.rivets.len());
         assert_eq!(back.rooms.len(), desk.rooms.len());
         assert_eq!(std::fs::read_to_string(dir.join("back/memory/note.md")).unwrap(), "Sam likes Lilia.\n");
+        std::fs::create_dir_all(dir.join("back/files/chat-nova")).unwrap();
+        std::fs::write(dir.join("back/files/chat-nova/cake.png"), "downloaded").unwrap();
+        unpack(&packed, &dir.join("back")).unwrap();
+        assert!(dir.join("back/files/chat-nova/cake.png").is_file(), "a read of the server keeps attachments already downloaded");
+        assert_eq!(encoded("red square.png"), "red%20square.png");
         let bad = json!({ "files": [{ "path": "../escape", "base64": "" }] });
         assert!(unpack(&bad, &dir.join("bad")).is_err(), "a path out of the folder is refused");
         assert!(!dir.join("escape").exists());
