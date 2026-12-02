@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **See how sync is going at a glance.** While sync is on, a cloud icon at the right of the status bar
+  shows whether your bookmarks are synced, syncing, waiting to be sent, can't reach the server or have
+  a problem. Click it for when they last synced, the last error, Sync Now and Rivet Cloud Preferences.
 - **Full Preferences.** Preferences now has pages down a sidebar, as in the other Rivet apps:
   Appearance, Start page, Browsers, Rivet Cloud, Keyboard and About. On Appearance you can stop
   following the desktop's colors and choose light or dark, an accent and a text size. On Start

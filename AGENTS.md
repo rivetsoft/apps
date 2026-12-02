@@ -55,7 +55,7 @@ app, or `--workspace` for everything.
 | `rivet-computer` | A Rivet's own computer with no interface: a container through Podman (rootless) or Docker, with its own home volume, limits, network and an optional shared folder, made from the Containerfile beside it, asleep when idle; and `computer-mcp`, the tool server whose `run`, `read_file` and `write_file` tools run inside it. The engine stays on the desktop, so its sign-in never enters the container. |
 | `rivet-engine` | Talking to the `claude`, `codex` and `grok` commands with no interface: one process per Rivet that stays up between turns, replies streamed or whole, the token form's hand-off, every request to run something refused, and each engine kept apart from the person's own MCP servers, plugins, hooks and memory. |
 | `rivet-marks` | Bookmarks with no interface: Rivet Bookmarks' file format, the start page drawn from it, and syncing it field by field with Rivet Cloud. Shared by Rivet Bookmarks and Rivet Cloud, so the file the server keeps is the app's own. |
-| `rivet-cloud-client` | Reaching a Rivet Cloud server from an app, with no interface: the paired server (`~/.config/rivet-cloud/connection`, the device token in the keyring), pairing with a code, requests through `curl` with the token on standard input, the event stream followed on a thread, and settings sync (`settings`: an app's portable keys, per key with the later change winning). With the `ui` feature, the Rivet Cloud card an app's Preferences shows (`ui::Card`). |
+| `rivet-cloud-client` | Reaching a Rivet Cloud server from an app, with no interface: the paired server (`~/.config/rivet-cloud/connection`, the device token in the keyring), pairing with a code, requests through `curl` with the token on standard input, the event stream followed on a thread, and settings sync (`settings`: an app's portable keys, per key with the later change winning). How an app's sync is going (`status`: one struct each app's sync code fills in, its states and words). With the `ui` feature, the Rivet Cloud card an app's Preferences shows (`ui::Card`) and the cloud icon and popover for an app's status bar (`ui::sync_status`), drawn with `rivet-look`. |
 | `rivet-doc` | Page-based documents with no interface: PDFs through PDFium (pdfium-render, bound at run time; `utilities/lib/pdfium.sh` fetches the pinned library), comic archives and pictures, with text, links, the outline, search and dark pages, all on one worker thread because PDFium can't be called from two at once. |
 | `rivet-usage` | AI plan usage with no interface: how much of each limit is used and when it resets, for Claude, Codex, Grok, OpenRouter and DeepSeek, and Hermes Agent's last week. Logins are only read, never refreshed or written, and keys go to curl on its standard input. |
 
@@ -89,7 +89,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-team` | Riveting, Rivet Cloud |
 | `rivet-computer` | `rivet-team`, Riveting (its Computer section and `riveting computer-mcp`) |
 | `rivet-engine` | `rivet-team`, Rivet Cloud |
-| `rivet-cloud-client` | Riveting, Calendar (through `rivet-cal`), Bookmarks, Notes, Edit and Terminal (settings sync) |
+| `rivet-cloud-client` | Riveting, Calendar (and through `rivet-cal`), Bookmarks, Notes, Edit and Terminal (settings sync); all of them show its sync status icon |
 | `rivet-marks` | Bookmarks, Rivet Cloud |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
 

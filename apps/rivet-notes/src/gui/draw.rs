@@ -393,6 +393,25 @@ impl NotesApp {
             }
             let todos_shown = self.todo_page && self.s.super_todos;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // The open vault's sync with Rivet Cloud.
+                if let Some(vault) = self.vault.clone() {
+                    let conflicts = self.notes.iter().filter(|n| n.rel.contains(" (conflict, ")).map(|n| rivet_cloud_client::status::Conflict { name: n.rel.clone(), path: Some(n.path.clone()) }).collect();
+                    if let Some(s) = self.cloud.sync_status(&vault, &self.s.vaults, conflicts) {
+                        match rivet_cloud_client::ui::sync_status::show(ui, &s) {
+                            Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => self.cloud.kick(),
+                            Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => {
+                                self.prefs_open = true;
+                                self.prefs_page = super::prefs::Page::Vaults;
+                            }
+                            Some(rivet_cloud_client::ui::sync_status::Pressed::Open(i)) => {
+                                if let Some(p) = s.conflicts.get(i).and_then(|c| c.path.clone()).filter(|p| p.is_absolute()) {
+                                    self.open_note(&p);
+                                }
+                            }
+                            None => {}
+                        }
+                    }
+                }
                 if let Some(d) = self.doc.as_ref().filter(|_| !todos_shown) {
                     let words = d.body.split_whitespace().count();
                     ui.label(egui::RichText::new(format!("{words} word{}", if words == 1 { "" } else { "s" })).color(v.weak_text_color()));

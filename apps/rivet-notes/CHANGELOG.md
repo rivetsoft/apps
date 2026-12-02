@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **See how a vault syncs at a glance.** While a vault syncs with Rivet Cloud, a cloud icon at the right
+  of the status bar shows whether the open vault is synced, syncing, has changes waiting to be sent, can't
+  reach the server or has a problem. Click it for when it last synced, what's waiting, the last error,
+  any conflict copies with a button to open each, Sync Now and Rivet Cloud Preferences.
 - **Vaults shared with you.** When someone on your Rivet Cloud server shares a vault with you, it
   shows under Shared with me on the Vaults page of Preferences. Choose Add to Notes and it syncs
   like your own. In a vault shared to read, a note you change keeps the server's copy and saves
