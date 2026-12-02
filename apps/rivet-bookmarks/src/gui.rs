@@ -14,7 +14,7 @@ use eframe::egui::{self, Align2, Color32, Key, Modifiers, Pos2, Rect, Sense, Str
 use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
 use rivet_look::icons::IconTheme;
-use rivet_look::live::{Choice, LiveLook};
+use rivet_look::live::LiveLook;
 use rivet_look::palette::mix;
 use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score};
 use rivet_look::theme::{Mode, r_button, r_md, r_sm, retro_ink, retro_line};
@@ -34,10 +34,11 @@ const GAP: f32 = 10.0;
 
 /// What a file picker was opened for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Pick {
+pub(crate) enum Pick {
     Import,
     Icon,
     ExportHtml,
+    Wallpaper,
 }
 
 /// A link being written: a new one (`at` None) or one already kept.
@@ -75,8 +76,7 @@ enum Removal {
 }
 
 pub struct BookmarksApp {
-    look: LiveLook,
-    choice: Choice,
+    pub(crate) look: LiveLook,
     shot: Option<rivet_kit::Shot>,
     pub(crate) book: Book,
     book_seen: Option<SystemTime>,
@@ -95,8 +95,12 @@ pub struct BookmarksApp {
     /// A group asked about before it's removed.
     confirm_group: Option<usize>,
     pub(crate) prefs_open: bool,
-    prefs_win: WinState,
-    chooser: rivet_look::chooser::Chooser<Pick>,
+    /// The page Preferences shows.
+    pub(crate) prefs_page: crate::prefs::Page,
+    /// The app's icon, for Preferences' About page.
+    pub(crate) app_icon: Option<egui::TextureHandle>,
+    pub(crate) prefs_win: WinState,
+    pub(crate) chooser: rivet_look::chooser::Chooser<Pick>,
     /// The line along the bottom, whether it's trouble, and whether Undo goes with it.
     note: Option<(String, bool, bool)>,
     /// The bookmarks before the last removal, for Undo.
@@ -111,7 +115,7 @@ pub struct BookmarksApp {
     /// Syncs with Rivet Cloud while Preferences has it on; idle otherwise.
     pub(crate) syncer: Option<crate::cloud::Syncer>,
     /// Rivet's own toolbar icons, the same in every icon theme.
-    icons: IconTheme,
+    pub(crate) icons: IconTheme,
 }
 
 impl BookmarksApp {
@@ -119,17 +123,19 @@ impl BookmarksApp {
         let shot = screenshot.map(rivet_kit::Shot::new);
         let live = shot.is_none();
         let book_seen = store::changed(&store::book_path());
-        let (book, s) = if live { (Book::load(), Settings::load()) } else { (store::sample(), Settings::default()) };
-        let choice = match std::env::var("RIVET_BOOKMARKS_THEME").as_deref() {
-            Ok("light") => Choice { mode: Mode::Light, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: false, text_size: 0.0 },
-            Ok("dark") => Choice { mode: Mode::Dark, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: false, text_size: 0.0 },
-            _ => Choice { mode: Mode::System, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: true, text_size: 0.0 },
-        };
+        let (book, mut s) = if live { (Book::load(), Settings::load()) } else { (store::sample(), Settings::default()) };
+        // Checks pick light or dark with RIVET_BOOKMARKS_THEME.
+        if !live {
+            match std::env::var("RIVET_BOOKMARKS_THEME").as_deref() {
+                Ok("light") => (s.theme, s.follow_desktop_colors) = (Mode::Light, false),
+                Ok("dark") => (s.theme, s.follow_desktop_colors) = (Mode::Dark, false),
+                _ => {}
+            }
+        }
         let ctx = cc.egui_ctx.clone();
         let synced = cc.egui_ctx.clone();
         let mut app = BookmarksApp {
             look: LiveLook::new(),
-            choice,
             shot,
             book,
             book_seen,
@@ -146,7 +152,9 @@ impl BookmarksApp {
             group_win: WinState::new(72, Vec2::new(380.0, 230.0)),
             confirm_group: None,
             prefs_open: false,
-            prefs_win: WinState::new(73, Vec2::new(560.0, 600.0)),
+            prefs_win: WinState::new(73, Vec2::new(720.0, 540.0)),
+            prefs_page: Default::default(),
+            app_icon: None,
             chooser: Default::default(),
             note: None,
             undo: None,
@@ -170,7 +178,7 @@ impl BookmarksApp {
 
     /// Checks show made-up bookmarks. RIVET_BOOKMARKS_SCENE picks a state: `empty`, `edit` (a
     /// link's editor), `quick` (the quick panel), `search` (the page narrowed), `prefs`
-    /// (Preferences), `sync` (Preferences with Rivet Cloud sync on) or `drag` (a card on its way to another place).
+    /// (Preferences), `sync` (Preferences' Rivet Cloud page with sync on) or `drag` (a card on its way to another place).
     fn scene(&mut self) {
         let one = Link { icon: String::new(), ..self.book.groups[1].links[0].clone() };
         match std::env::var("RIVET_BOOKMARKS_SCENE").unwrap_or_default().as_str() {
@@ -181,6 +189,7 @@ impl BookmarksApp {
             "prefs" => self.prefs_open = true,
             "sync" => {
                 self.prefs_open = true;
+                self.prefs_page = crate::prefs::Page::from_name("cloud");
                 self.s.sync = true;
             }
             "drag" => {
@@ -188,6 +197,12 @@ impl BookmarksApp {
                 self.drop_at = Some(Drag::Link(2, 1));
             }
             _ => self.sel = Some((1, 1)),
+        }
+        // RIVET_BOOKMARKS_PREFS opens Preferences on a page: appearance, start, browsers, cloud,
+        // keyboard or about.
+        if let Ok(page) = std::env::var("RIVET_BOOKMARKS_PREFS") {
+            self.prefs_open = true;
+            self.prefs_page = crate::prefs::Page::from_name(&page);
         }
     }
 
@@ -1010,29 +1025,6 @@ impl BookmarksApp {
         }
     }
 
-    fn prefs_window(&mut self, ctx: &egui::Context) {
-        if !self.prefs_open {
-            return;
-        }
-        let chrome = windows::Chrome { title: "Preferences".into(), icon: None, close: None, flush: false };
-        let mut win = std::mem::replace(&mut self.prefs_win, WinState::new(73, Vec2::ZERO));
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(420.0, 360.0), |ui| {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-                self.prefs(ui, ctx);
-            });
-        });
-        self.prefs_win = win;
-        if !shown.open || (ctx.input(|i| i.key_pressed(Key::Escape)) && ctx.memory(|m| m.focused().is_none())) {
-            self.prefs_open = false;
-        }
-    }
-
-    pub(crate) fn section(ui: &mut egui::Ui, title: &str) {
-        ui.add_space(6.0);
-        ui.label(egui::RichText::new(title).font(ui_font(14.5)).color(ui.visuals().strong_text_color()));
-    }
-
     pub(crate) fn hint(ui: &mut egui::Ui, text: &str) {
         let weak = ui.visuals().weak_text_color();
         ui.add(egui::Label::new(egui::RichText::new(text).small().color(weak)).wrap());
@@ -1075,6 +1067,10 @@ impl BookmarksApp {
                     }
                 }
                 Pick::ExportHtml => self.export(&p),
+                Pick::Wallpaper => {
+                    self.s.wallpaper = p.display().to_string();
+                    self.save_settings();
+                }
             }
         });
     }
@@ -1101,7 +1097,7 @@ impl eframe::App for BookmarksApp {
         let ctx = ui.ctx().clone();
         self.look.set_fonts(&ctx, "", "", "");
         self.look.set_style(self.s.style);
-        self.look.frame(&ctx, &self.choice, self.live());
+        self.look.frame(&ctx, &self.s.choice(), self.live());
         self.chooser.watch(frame);
         self.picked(&ctx);
         self.reload_if_changed();
