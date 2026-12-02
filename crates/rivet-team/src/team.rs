@@ -702,6 +702,36 @@ mod tests {
     }
 
     #[test]
+    fn a_streamed_list_keeps_its_lines_through_saving_and_reading_back() {
+        // The fake streams the first three characters, then the rest, so the first piece ends
+        // on a line break.
+        let list = "On:
+- Lilia, long table at 7
+- Misi, full
+
+1. Hold Lilia
+2. Tell Ada
+
+   indented line
+
+```
+let x = 1;
+```";
+        let mut room = Room::new(&[("Kai", list)], "talk");
+        room.send_to(&chat("kai"), "Where?");
+        room.settle();
+        let said = room.lines(&chat("kai")).last().unwrap().clone();
+        assert_eq!((said.speaker.as_str(), said.text.as_str(), said.state), ("Kai", list, LineState::Said), "the streamed pieces join into the reply as written");
+        let data = std::env::temp_dir().join(format!("rivet-team-list-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        crate::store::write_data(&room.desk, &data).unwrap();
+        let mut back = Desk::empty();
+        crate::store::read_data(&mut back, crate::store::Old::default(), &data);
+        assert_eq!(back.lines(&chat("kai")).last().map(|l| l.text.as_str()), Some(list), "and read back unchanged");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
     fn a_message_in_a_chat_goes_to_that_rivet_alone() {
         let mut room = Room::new(&[("Kai", "On my way. @Ada, you too?")], "talk");
         room.send_to(&chat("kai"), "Pick up the cake.");
