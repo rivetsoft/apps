@@ -184,6 +184,9 @@ if protocol == "codex":
             emit({"id": mid, "result": {"thread": {"id": "thr_test"}}})
         elif method == "turn/start":
             turns += 1
+            effort = (msg.get("params") or {}).get("effort")
+            if effort:
+                log("effort=%s" % effort)
             text = "signed-in" if scenario == "auth" else ("Hello" if turns == 1 else "Again")
             if scenario == "permission" and turns == 1:
                 emit({"method": "item/commandExecution/requestApproval", "id": 90, "params": {"command": "rm notes.txt"}})
