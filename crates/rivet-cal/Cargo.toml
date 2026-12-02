@@ -10,6 +10,8 @@ publish = false
 
 [dependencies]
 rivet-accounts = { path = "../rivet-accounts" }
+# A Rivet Cloud account signs in with this computer's pairing (its device token).
+rivet-cloud-client = { path = "../rivet-cloud-client" }
 rivet-xdg = { path = "../rivet-xdg" }
 chrono = "0.4.45"
 chrono-tz = "0.10.4"

@@ -903,3 +903,23 @@ devices, pairings and a log of who set up, paired and forgot what) are in one SQ
 People's data will go in a folder for each instance, as plain files. A device's token is never
 kept, only a digest of it, so a copy of the folder can't be used to sign in. Back up by stopping
 the server and copying the folder. An upgrade saves a copy of the database in `backups` first.
+
+### Calendars and contacts on Rivet Cloud
+
+Rivet Cloud keeps calendars and contacts that every device can sync. In Rivet Calendar, choose Add
+a Rivet Cloud Account in the calendars' + menu. On a computer already paired with the server it
+adds the account at once, signed in as that computer; on one that isn't, it pairs the computer
+first with a code from a paired device (Pair a Device, then Computer). The account's calendars sync
+both ways like any other account's, and Rivet Calendar keeps a full copy, so forgetting the server
+leaves them on the computer.
+
+For a phone's Calendar and Contacts apps, DAVx5 on Android, Thunderbird or GNOME Calendar, open
+the server's page on a computer and choose Make an App Password under Calendars and contacts. Give
+it the app's name. In the app, add a CalDAV account (and a CardDAV one for contacts) with the
+server's address followed by /dav, your name as the user name, and that password. The password is
+shown once and works for calendars and contacts only. Make one for each app, so revoking one
+leaves the rest signed in.
+
+The server starts you with a Personal calendar and a Contacts address book. Each is a folder of
+plain files on the server, the same layout Rivet Calendar uses on a computer, and a deleted one is
+kept in the server's trash for 30 days. The phone app's Calendar tab shows the next two weeks.

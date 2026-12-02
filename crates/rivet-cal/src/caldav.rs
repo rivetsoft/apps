@@ -16,6 +16,9 @@
 //! A Google or Microsoft account signed in to since Rivet Mail came is kept as a shared sign-in
 //! (`rivet_accounts::signins`), which Mail can use too; one signed in to before keeps its token
 //! where it was (`service=rivet-calendar account=ID kind=token`) and goes on working.
+//!
+//! A Rivet Cloud account is CalDAV at the server's `/dav`, signed in to with this computer's
+//! pairing with that server (`rivet-cloud-client`), so it has no password of its own.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -40,6 +43,8 @@ pub struct Account {
     /// The client ID it signs in with when it's someone's own (its secret is in the keyring);
     /// empty for Rivet's.
     pub client: String,
+    /// Rivet Cloud: signs in as this computer's pairing with the server instead of a password.
+    pub cloud: bool,
 }
 
 fn accounts_path() -> PathBuf {
@@ -61,6 +66,7 @@ fn parse_accounts(text: &str) -> Vec<Account> {
                 "url" => a.url = v.trim().to_string(),
                 "user" => a.user = v.trim().to_string(),
                 "name" => a.name = v.trim().to_string(),
+                "kind" if v.trim() == "rivet-cloud" => a.cloud = true,
                 "kind" => a.provider = Provider::from_key(v.trim()),
                 "client" => a.client = v.trim().to_string(),
                 _ => {}
@@ -73,7 +79,11 @@ fn parse_accounts(text: &str) -> Vec<Account> {
 fn accounts_text(list: &[Account]) -> String {
     list.iter()
         .map(|a| {
-            let kind = a.provider.map(|p| format!("kind={}\n", p.key())).unwrap_or_default();
+            let kind = match a.provider {
+                Some(p) => format!("kind={}\n", p.key()),
+                None if a.cloud => "kind=rivet-cloud\n".into(),
+                None => String::new(),
+            };
             let client = if a.client.is_empty() { String::new() } else { format!("client={}\n", a.client) };
             format!("[{}]\n{kind}url={}\nuser={}\nname={}\n{client}\n", a.id, a.url, a.user, a.name)
         })
@@ -125,6 +135,10 @@ pub fn shared_sign_in(a: &Account, list: &[signins::SignIn]) -> Option<signins::
 
 /// How an account's requests sign in: its password, or a current token.
 pub fn login_for(a: &Account) -> Result<Login, String> {
+    if a.cloud {
+        let server = rivet_cloud_client::Server::saved().filter(|s| a.url.starts_with(&s.url)).ok_or(CLOUD_UNPAIRED)?;
+        return Ok(Login { token: server.token().to_string(), ..Default::default() });
+    }
     let Some(p) = a.provider else {
         return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new() });
     };
@@ -140,6 +154,9 @@ pub fn login_for(a: &Account) -> Result<Login, String> {
     })?;
     Ok(Login { token, ..Default::default() })
 }
+
+const CLOUD_UNPAIRED: &str = "This computer isn't paired with that Rivet Cloud server any more. Pair it again to sync.";
+const CLOUD_REFUSED: &str = "The server didn't take this computer's pairing. Pair it again to sync.";
 
 /// `href` (a path on the server, or a whole address) made whole against `base`.
 pub fn absolute(base: &str, href: &str) -> String {
@@ -315,10 +332,13 @@ pub fn sync(dir: &Path) -> Result<Synced, String> {
     if std::fs::OpenOptions::new().write(true).create_new(true).open(&busy).is_err() {
         return Err("It's being synced already.".into());
     }
-    let result = match acct.provider {
+    let mut result = match acct.provider {
         Some(Provider::Microsoft) => crate::graph::sync_inner(dir, &mut l, &login),
         _ => sync_inner(dir, &mut l, &login),
     };
+    if acct.cloud && result.as_ref().is_err_and(|e| e.contains("didn't take")) {
+        result = Err(CLOUD_REFUSED.into());
+    }
     if result.as_ref().is_err_and(|e| e.contains("didn't take")) {
         // A token turned down is asked for again next time.
         crate::oauth::forget(&acct.id);
@@ -345,12 +365,7 @@ fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Synced, String>
         remote.push((absolute(&l.url, &href), r.text_of("getetag").unwrap_or_default()));
     }
     // ---- what's here: file → its text
-    let local: HashMap<String, String> = std::fs::read_dir(dir)
-        .map_err(|e| e.to_string())?
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "ics"))
-        .filter_map(|e| Some((e.file_name().to_string_lossy().into_owned(), std::fs::read_to_string(e.path()).ok()?)))
-        .collect();
+    let local: HashMap<String, String> = std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "ics")).filter_map(|e| Some((e.file_name().to_string_lossy().into_owned(), std::fs::read_to_string(e.path()).ok()?))).collect();
     // Looked up by href, as a calendar can have thousands.
     let by_href: HashMap<String, String> = l.items.iter().map(|(f, (h, _, _))| (href_key(h), f.clone())).collect();
     let on_server: std::collections::HashSet<String> = remote.iter().map(|(h, _)| href_key(h)).collect();
@@ -491,6 +506,31 @@ pub fn add_account(root: &Path, url: &str, user: &str, pass: &str, name: &str) -
     make_account(root, acct, &found, |id, name| rivet_xdg::keyring::store(&format!("Rivet Calendar password for {name}"), &keyring_attrs(id), pass))
 }
 
+/// The Rivet Cloud server this computer is paired with, if it is. Reads the keyring, so it's
+/// asked once when a window opens, not every frame.
+pub fn paired_cloud() -> Option<String> {
+    rivet_cloud_client::Server::saved().map(|s| s.url)
+}
+
+/// Pairs this computer with a Rivet Cloud server, with a code a paired device shows. Every
+/// Rivet app on the computer shares the pairing.
+pub fn pair_cloud(url: &str, code: &str, device: &str) -> Result<(), String> {
+    rivet_cloud_client::Server::pair(url, code, device).map(|_| ())
+}
+
+/// Add the Rivet Cloud server this computer is paired with as an account: its calendars at
+/// `/dav`, signed in to as this computer, and a folder for each (empty until it's synced).
+pub fn add_cloud(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let server = rivet_cloud_client::Server::saved().ok_or("This computer isn't paired with a Rivet Cloud server.")?;
+    if accounts().iter().any(|a| a.cloud && a.url.starts_with(&server.url)) {
+        return Err("That Rivet Cloud server is already one of your accounts.".into());
+    }
+    let url = format!("{}/dav/", server.url);
+    let found = discover(&url, &Login { token: server.token().to_string(), ..Default::default() }).map_err(|e| if e.contains("didn't take") { CLOUD_REFUSED.to_string() } else { e })?;
+    let acct = Account { url, user: server.device_name.clone(), name: "Rivet Cloud".into(), cloud: true, ..Default::default() };
+    make_account(root, acct, &found, |_, _| Ok(()))
+}
+
 /// Add a Google or Microsoft account: sign in in the browser (as `own` client when given, else as
 /// Rivet), find its calendars, and make a folder for each (empty until it's synced). `cancel` stops the wait for the browser.
 pub fn add_signed_in(root: &Path, p: Provider, own: Option<Client>, name: &str, cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<PathBuf>, String> {
@@ -553,12 +593,7 @@ fn google_calendars(login: &Login) -> Result<(String, Vec<Remote>), String> {
             }
             let name = c["summaryOverride"].as_str().or(c["summary"].as_str()).unwrap_or(id).to_string();
             let role = c["accessRole"].as_str().unwrap_or("");
-            out.push(Remote {
-                url: format!("https://apidata.googleusercontent.com/caldav/v2/{}/events/", crate::oauth::encode(id)),
-                name,
-                color: c["backgroundColor"].as_str().and_then(crate::store::parse_color),
-                read_only: role != "owner" && role != "writer",
-            });
+            out.push(Remote { url: format!("https://apidata.googleusercontent.com/caldav/v2/{}/events/", crate::oauth::encode(id)), name, color: c["backgroundColor"].as_str().and_then(crate::store::parse_color), read_only: role != "owner" && role != "writer" });
         }
         match v["nextPageToken"].as_str() {
             Some(t) if !t.is_empty() => page = t.to_string(),
@@ -682,6 +717,67 @@ pub fn sign_in_again(id: &str, cancel: &std::sync::atomic::AtomicBool) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rivet_cloud_account_is_kept_with_its_kind_and_no_password() {
+        let text = "[rivet-cloud]\nkind=rivet-cloud\nurl=https://cloud.example.com/dav/\nuser=Latitude\nname=Rivet Cloud\n\n[fastmail]\nurl=https://caldav.fastmail.com\nuser=sam\nname=Fastmail\n\n";
+        let list = parse_accounts(text);
+        assert_eq!((list[0].cloud, list[0].provider), (true, None));
+        assert_eq!((list[1].cloud, list[1].provider), (false, None));
+        assert_eq!(accounts_text(&list), text);
+    }
+
+    /// Against a running Rivet Cloud: RIVET_CLOUD_E2E_URL and a computer's RIVET_CLOUD_E2E_TOKEN.
+    /// Pairs as a second computer with the connection and calendars in a folder of their own,
+    /// adds the Rivet Cloud account, and syncs both ways: an event made here goes up, one changed
+    /// on the server comes down. Then forgets the pairing, after which the account can't sync.
+    #[test]
+    #[ignore]
+    fn a_rivet_cloud_account_syncs_both_ways() {
+        let url = std::env::var("RIVET_CLOUD_E2E_URL").unwrap();
+        let owner = rivet_cloud_client::Server::with_token(&url, &std::env::var("RIVET_CLOUD_E2E_TOKEN").unwrap()).unwrap();
+        let dir = std::env::temp_dir().join(format!("rivet-cal-cloud-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // SAFETY: this test is run on its own, so no other thread reads the environment.
+        unsafe { std::env::set_var("XDG_CONFIG_HOME", dir.join("config")) };
+        let root = dir.join("calendars");
+        assert!(add_cloud(&root).is_err(), "not paired yet");
+        let code = owner.call("POST", "/api/v1/pairings", Some(serde_json::json!({ "kind": "computer" }))).unwrap()["code"].as_str().unwrap().to_string();
+        let server = rivet_cloud_client::Server::pair(&url, &code, "Calendar test").unwrap();
+        let dirs = add_cloud(&root).unwrap();
+        assert!(add_cloud(&root).is_err(), "added once");
+        let cal = dirs.iter().find(|d| std::fs::read_to_string(d.join("displayname")).unwrap_or_default() == "Personal").expect("the server's first calendar").clone();
+        let owner_login = Login { token: std::env::var("RIVET_CLOUD_E2E_TOKEN").unwrap(), ..Default::default() };
+        let on_server = |name: &str| request("GET", &format!("{}/dav/calendars/personal/{name}", server.url), &owner_login, &[], None).unwrap();
+
+        // Made here: goes up.
+        let ev = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Rivet//Test//EN\r\nBEGIN:VEVENT\r\nUID:e2e-1\r\nDTSTAMP:20261202T090000Z\r\nDTSTART:20261203T140000Z\r\nDTEND:20261203T143000Z\r\nSUMMARY:Made on the laptop\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        std::fs::write(cal.join("e2e-1.ics"), ev).unwrap();
+        let done = sync(&cal).unwrap();
+        assert!(done.up >= 1, "{done:?}");
+        let got = on_server("e2e-1.ics");
+        assert_eq!((got.status, got.body.as_str()), (200, ev));
+
+        // Changed on the server: comes down.
+        let changed = ev.replace("Made on the laptop", "Moved on the phone");
+        let etag = got.header("ETag").unwrap().to_string();
+        let put = request("PUT", &format!("{}/dav/calendars/personal/e2e-1.ics", server.url), &owner_login, &[("If-Match", &etag), ("Content-Type", "text/calendar")], Some(&changed)).unwrap();
+        assert_eq!(put.status, 204);
+        let done = sync(&cal).unwrap();
+        assert_eq!(done.down, 1, "{done:?}");
+        assert!(std::fs::read_to_string(cal.join("e2e-1.ics")).unwrap().contains("Moved on the phone"));
+
+        // Deleted here: deleted there.
+        std::fs::remove_file(cal.join("e2e-1.ics")).unwrap();
+        assert_eq!(sync(&cal).unwrap().removed, 1);
+        assert_eq!(on_server("e2e-1.ics").status, 404);
+
+        // Forgotten: the local copy stays, the account says to pair again.
+        server.forget().unwrap();
+        assert_eq!(sync(&cal).unwrap_err(), CLOUD_UNPAIRED);
+        assert!(cal.is_dir());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn accounts_signed_in_before_sharing_keep_their_own_token() {
