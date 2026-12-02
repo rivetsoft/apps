@@ -26,7 +26,10 @@ pub(crate) enum Done {
     Paired(Result<Server, String>),
     /// Move My Rivets or Bring Them Back finished.
     Moved(Result<bool, String>),
+    /// The providers on the server, or a call that said nothing worth keeping.
     Engines(Vec<Value>),
+    /// While the Rivets run here: the providers on the server and the event to follow from.
+    Providers(Result<(Vec<Value>, u64), String>),
     /// Something to say in the window's note, such as a send that didn't go.
     Note(String),
     /// Changes made in the window were sent to the server, or one of them failed.
@@ -61,11 +64,11 @@ pub(crate) struct Cloud {
     busy: BTreeSet<String>,
     tx: Sender<Done>,
     rx: Receiver<Done>,
-    /// The engines on the server, as it last said.
+    /// The providers on the server, as it last said.
     pub engines: Vec<Value>,
-    /// Each engine's sign-in that is running: what it last asked for.
+    /// Each provider's sign-in that is running: what it last asked for.
     pub signing: BTreeMap<String, Value>,
-    /// A code being typed for an engine's sign-in.
+    /// A code being typed for a provider's sign-in.
     pub codes: BTreeMap<String, String>,
     /// Something long under way, such as moving the Rivets, said in Preferences.
     pub working: Option<String>,
@@ -360,7 +363,11 @@ impl App {
 
     /// Reads the Rivets from the server into the read cache, then follows its events.
     pub(crate) fn cloud_sync(&mut self) {
-        if self.checking || self.cloud.syncing || !self.settings.on_cloud {
+        if self.checking || self.cloud.syncing {
+            return;
+        }
+        if !self.settings.on_cloud {
+            self.watch_providers();
             return;
         }
         let Some(server) = self.cloud.server.clone() else {
@@ -374,8 +381,30 @@ impl App {
         self.cloud.run(&self.ctx, move || Done::Engines(server.call("GET", "/api/v1/riveting/engines", None).ok().and_then(|v| v["engines"].as_array().cloned()).unwrap_or_default()));
     }
 
-    /// What came back from the server since the last frame. Returns false when the Rivets run
-    /// here, for the caller to read the engines instead.
+    /// While the Rivets run here, a paired computer still follows the server for its providers,
+    /// so they can be installed and signed in to before the Rivets move.
+    fn watch_providers(&mut self) {
+        let Some(server) = self.cloud.server.clone() else { return };
+        if self.cloud.follow.is_some() {
+            return;
+        }
+        self.cloud.syncing = true;
+        self.cloud.run(&self.ctx, move || Done::Providers(server.call("GET", "/api/v1/riveting", None).map(|v| (v["engines"].as_array().cloned().unwrap_or_default(), v["event"].as_u64().unwrap_or(0)))));
+    }
+
+    /// Forget This Server: stops following it and drops what it said.
+    pub(crate) fn forget_server(&mut self) {
+        let Some(server) = self.cloud.server.take() else { return };
+        self.cloud.follow = None;
+        self.cloud.online = None;
+        self.cloud.engines.clear();
+        self.cloud.signing.clear();
+        if let Err(e) = server.forget() {
+            self.note = Some(e);
+        }
+    }
+
+    /// What came back from the server since the last frame.
     pub(crate) fn cloud_poll(&mut self) {
         while let Ok(done) = self.cloud.rx.try_recv() {
             match done {
@@ -396,7 +425,8 @@ impl App {
                                 self.cloud.follow = Some(server.follow(last, Some(std::sync::Arc::new(move || ctx.request_repaint()))));
                             }
                         }
-                        Ok(_) => {}
+                        // Moved or brought back while this was read: read what now applies.
+                        Ok(_) => self.cloud_sync(),
                         Err(e) => {
                             self.cloud.online = Some(false);
                             self.cloud.down = Some(e);
@@ -424,6 +454,24 @@ impl App {
                 }
                 Done::Engines(list) if !list.is_empty() => self.cloud.engines = list,
                 Done::Engines(_) => {}
+                Done::Providers(result) => {
+                    self.cloud.syncing = false;
+                    match result {
+                        Ok((list, last)) if !self.settings.on_cloud && self.cloud.follow.is_none() => {
+                            self.cloud.engines = list;
+                            if let Some(server) = &self.cloud.server {
+                                let ctx = self.ctx.clone();
+                                self.cloud.follow = Some(server.follow(last, Some(std::sync::Arc::new(move || ctx.request_repaint()))));
+                            }
+                        }
+                        // Moved or brought back while this was read: read what now applies.
+                        Ok(_) => self.cloud_sync(),
+                        Err(e) => {
+                            self.cloud.online = Some(false);
+                            self.cloud.down = Some(e);
+                        }
+                    }
+                }
                 Done::Note(e) => self.note = Some(e),
                 Done::Pushed(result) => {
                     self.cloud.pushing = false;
@@ -455,6 +503,8 @@ impl App {
                     self.cloud.down = Some(why);
                     self.cloud.busy.clear();
                 }
+                // While the Rivets run here, only what the server says about its providers counts.
+                Heard::Event(e) if !self.settings.on_cloud && !matches!(e["type"].as_str(), Some("engine" | "sign-in")) => {}
                 Heard::Event(e) => finished |= self.cloud_event(&e),
             }
         }
@@ -585,7 +635,7 @@ impl App {
                     }
                 }
                 if e.get("error").is_some() {
-                    self.note = Some(format!("{} couldn't be installed on the server. Its log has the details.", e["engine"].as_str().unwrap_or_default()));
+                    self.note = Some(format!("{} couldn't be installed on the server. Its log has the details.", self.provider_name(&e["engine"])));
                 }
                 false
             }
@@ -603,7 +653,7 @@ impl App {
                     }
                     _ => {
                         self.cloud.signing.remove(&engine);
-                        self.note = Some(format!("Signing in to {engine} didn't finish. {}", e["text"].as_str().unwrap_or_default().lines().last().unwrap_or_default()));
+                        self.note = Some(format!("Signing in to {} didn't finish. {}", self.provider_name(&e["engine"]), e["text"].as_str().unwrap_or_default().lines().last().unwrap_or_default()));
                     }
                 }
                 false
@@ -614,6 +664,12 @@ impl App {
             }
             _ => false,
         }
+    }
+
+    /// A provider's name as the server gave it, from its id in an event.
+    fn provider_name(&self, id: &Value) -> String {
+        let row = self.cloud.engines.iter().find(|r| r["id"] == *id);
+        row.and_then(|r| r["name"].as_str()).or(id.as_str()).unwrap_or_default().to_string()
     }
 
     fn resync(&mut self) {

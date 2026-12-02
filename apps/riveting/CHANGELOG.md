@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Set up providers on Rivet Cloud before moving.** Preferences, Rivet Cloud shows Providers on the server as soon as this computer is paired, so you can install Claude, Codex or Grok there and sign in before Move My Rivets.
 - **The Files view shows what's in a Rivet's computer.** Each Rivet with a computer has a group with the newest files in its home folder, each with Open and Save As. An asleep computer isn't woken to be looked at: its group says so.
 - **@names fill in.** In a room's message field, typing @ lists the Rivets in the room, narrowing as you type. Up and Down choose, Tab or Enter fills the name in, and Escape closes the list.
 - **Paste a picture.** Ctrl+V in the message field attaches a picture you copied, such as a screenshot, as Pasted picture.png.

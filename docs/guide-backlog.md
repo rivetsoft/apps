@@ -778,7 +778,7 @@ a change: turn Use as Home Page off and on again to give it the new one.
 
 `apps/riveting/src/gui.rs`, the sidebar, "No Rivets yet. Add one to start a chat." The middle says "No Rivets yet. Add one, and your chat with it opens here." with Add a Rivet.
 
-The engine is picked by the model, so the sentence doesn't mention it. A Rivet's model is set in Add a Rivet or later in Preferences; empty uses the default on the Engines page.
+The engine is picked by the model, so the sentence doesn't mention it. A Rivet's model is set in Add a Rivet or later in Preferences; empty uses the default on the Providers page.
 
 ### Chats, side conversations and rooms
 
@@ -816,11 +816,11 @@ title, face and place in the room, into what its engine is told before every tur
 picks the engine: claude, codex or grok runs that command with its own default model, and a
 model name runs the engine that offers it (a name starting with claude, opus, sonnet or haiku
 runs claude; gpt, o3, o4 or codex runs codex; grok runs grok). An empty model uses the default
-model on the Engines page, and an empty default uses the first of the three installed.
+model on the Providers page, and an empty default uses the first of the three installed.
 
 ### Who answers, and how replies arrive
 
-`apps/riveting/src/prefs.rs`, Engines, "Off, each reply appears once it's finished."
+`apps/riveting/src/prefs.rs`, Providers, "Off, each reply appears once it's finished."
 
 In a chat, the Rivet whose chat it is answers. In a room, a message goes to every Rivet in it
 named with @. @everyone goes to the lead. With no one named, the lead answers, or the first
@@ -958,6 +958,19 @@ followed by /start. A browser you'd rather not pair, such as a work computer's, 
 own: Make a Link on a computer, name it after the browser, and set the link as its home page. The
 link is shown once, reads only, and stops working the moment it's revoked. Phones can see the list
 but not make or revoke links, as with app passwords.
+
+### Providers on the server
+
+`apps/rivet-cloud/src/page.html`, Providers, "Your Rivets answer through Claude, Codex or Grok on this server. Install one and sign in to it before you move your Rivets here."
+
+Rivets on the server answer through the same providers as on a computer, so the server needs
+them installed and you signed in. The server's owner installs Claude, Codex or Grok from the
+server's page on a paired computer, or from Riveting's Rivet Cloud page once the computer is
+paired; installing again updates it. Each person then signs in with their own account. The
+server has no browser, so it passes the provider's sign-in on: open the link on any device and
+sign in, then enter the code it shows there, or paste the code the page gives you back into the
+server's page. Do this before Move My Rivets, so the Rivets answer as soon as they arrive. Phones
+can't install providers or sign in to them.
 
 ### Where Rivet Cloud keeps things
 
