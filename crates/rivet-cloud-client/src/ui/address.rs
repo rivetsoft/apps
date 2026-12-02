@@ -23,7 +23,8 @@ fn plain(url: &str) -> bool {
     url.trim().starts_with("http://")
 }
 
-const PLAIN: &str = "This address isn't encrypted. The phone app and notifications need an https address.";
+const PLAIN: &str =
+    "This address isn't encrypted. The phone app and notifications need an https address.";
 
 impl Address {
     /// For screenshots, as `RIVET_CLOUD_ADDRESS` says: `open` the form with a new address typed,
@@ -31,7 +32,10 @@ impl Address {
     /// address. None when it isn't set.
     pub fn sample() -> Option<Address> {
         let mode = std::env::var("RIVET_CLOUD_ADDRESS").ok()?;
-        let mut a = Address { sample: Some(None), ..Address::default() };
+        let mut a = Address {
+            sample: Some(None),
+            ..Address::default()
+        };
         match mode.as_str() {
             "open" => (a.open, a.typed) = (true, "cloud.example.net".into()),
             "http" => (a.open, a.typed) = (true, "http://192.168.1.20:7710".into()),
@@ -47,7 +51,11 @@ impl Address {
 
     /// The form already open, for a window that is only about the address.
     pub fn opened(current: &str) -> Address {
-        Address { open: true, typed: current.to_string(), ..Address::default() }
+        Address {
+            open: true,
+            typed: current.to_string(),
+            ..Address::default()
+        }
     }
 
     /// Draws the action under the connection's address, `current`. Gives the new address once
@@ -83,37 +91,77 @@ impl Address {
         if let Some(new) = went.filter(|_| !self.open) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(format!("The server answers at {new} now.")).color(warning));
-                if ui.add_enabled(!busy, egui::Button::new(if busy { "Checking…" } else { "Use the New Address" })).clicked() {
+                if ui
+                    .add_enabled(
+                        !busy,
+                        egui::Button::new(if busy {
+                            "Checking…"
+                        } else {
+                            "Use the New Address"
+                        }),
+                    )
+                    .clicked()
+                {
                     self.start(ui.ctx(), &new);
                 }
             });
         }
         if !self.open {
             if let Some(url) = &self.done {
-                line(ui, &format!("This computer now uses {url}. Each app takes the new address the next time it syncs."), weak);
+                line(
+                    ui,
+                    &format!(
+                        "This computer now uses {url}. Each app takes the new address the next time it syncs."
+                    ),
+                    weak,
+                );
             }
             if let Some(e) = &self.error {
                 line(ui, e, v.error_fg_color);
             }
-            if ui.add_enabled(!busy, egui::Button::new("Change Address…")).clicked() {
-                (self.open, self.typed, self.error, self.done) = (true, current.to_string(), None, None);
+            if ui
+                .add_enabled(!busy, egui::Button::new("Change Address…"))
+                .clicked()
+            {
+                (self.open, self.typed, self.error, self.done) =
+                    (true, current.to_string(), None, None);
             }
             return moved;
         }
         ui.horizontal(|ui| {
             ui.label("New address");
-            ui.add_enabled(!busy, egui::TextEdit::singleline(&mut self.typed).hint_text("cloud.example.com").desired_width(260.0));
+            ui.add_enabled(
+                !busy,
+                egui::TextEdit::singleline(&mut self.typed)
+                    .hint_text("cloud.example.com")
+                    .desired_width(260.0),
+            );
         });
         if plain(&self.typed) {
             line(ui, PLAIN, warning);
         }
-        line(ui, "For a server that moved: this computer stays paired, and nothing is sent again.", weak);
+        line(
+            ui,
+            "For a server that moved: this computer stays paired, and nothing is sent again.",
+            weak,
+        );
         if let Some(e) = &self.error {
             line(ui, e, v.error_fg_color);
         }
         ui.horizontal(|ui| {
-            let ready = !self.typed.trim().is_empty() && self.typed.trim().trim_end_matches('/') != current;
-            if ui.add_enabled(ready && !busy, egui::Button::new(if busy { "Checking…" } else { "Change Address" })).clicked() {
+            let ready =
+                !self.typed.trim().is_empty() && self.typed.trim().trim_end_matches('/') != current;
+            if ui
+                .add_enabled(
+                    ready && !busy,
+                    egui::Button::new(if busy {
+                        "Checking…"
+                    } else {
+                        "Change Address"
+                    }),
+                )
+                .clicked()
+            {
                 let typed = self.typed.clone();
                 self.start(ui.ctx(), &typed);
             }
@@ -133,7 +181,10 @@ impl Address {
         let (tx, rx) = channel();
         let (ctx, typed) = (ctx.clone(), typed.to_string());
         std::thread::spawn(move || {
-            let r = Server::saved().ok_or_else(|| "This computer isn't paired with a Rivet Cloud server.".to_string()).and_then(|s| s.change_address(&typed)).map(|s| s.url);
+            let r = Server::saved()
+                .ok_or_else(|| "This computer isn't paired with a Rivet Cloud server.".to_string())
+                .and_then(|s| s.change_address(&typed))
+                .map(|s| s.url);
             let _ = tx.send(r);
             ctx.request_repaint();
         });
@@ -157,7 +208,12 @@ impl PairCode {
     /// For screenshots: `RIVET_CLOUD_PAIR=code` shows a code made. None when it isn't set.
     pub fn sample() -> Option<PairCode> {
         let mode = std::env::var("RIVET_CLOUD_PAIR").ok()?;
-        Some(PairCode { code: (mode == "code").then(|| "482913".into()), choosing: mode == "choose", sample: true, ..PairCode::default() })
+        Some(PairCode {
+            code: (mode == "code").then(|| "482913".into()),
+            choosing: mode == "choose",
+            sample: true,
+            ..PairCode::default()
+        })
     }
 
     /// Draws the action for the server at `url`.
@@ -173,7 +229,11 @@ impl PairCode {
             }
         }
         if let Some(code) = &self.code {
-            let shown = if code.len() == 6 { format!("{} {}", &code[..3], &code[3..]) } else { code.clone() };
+            let shown = if code.len() == 6 {
+                format!("{} {}", &code[..3], &code[3..])
+            } else {
+                code.clone()
+            };
             ui.label(RichText::new(shown).monospace().size(22.0).strong());
             ui.add(egui::Label::new(RichText::new(format!("On the new device, open {url} and enter this code. It works once, for 2 minutes.")).small().color(weak)).wrap());
             if ui.button("Done").clicked() {
@@ -182,11 +242,24 @@ impl PairCode {
             return;
         }
         if let Some(e) = &self.error {
-            ui.add(egui::Label::new(RichText::new(e).small().color(ui.visuals().error_fg_color)).wrap());
+            ui.add(
+                egui::Label::new(RichText::new(e).small().color(ui.visuals().error_fg_color))
+                    .wrap(),
+            );
         }
         let busy = self.asking.is_some();
         if !self.choosing {
-            if ui.add_enabled(!busy, egui::Button::new(if busy { "Making a Code…" } else { "Pair a Device…" })).clicked() {
+            if ui
+                .add_enabled(
+                    !busy,
+                    egui::Button::new(if busy {
+                        "Making a Code…"
+                    } else {
+                        "Pair a Device…"
+                    }),
+                )
+                .clicked()
+            {
                 self.choosing = true;
             }
             return;
@@ -203,7 +276,14 @@ impl PairCode {
                 self.choosing = false;
             }
         });
-        ui.add(egui::Label::new(RichText::new("A computer can pair and forget devices; a phone can't.").small().color(weak)).wrap());
+        ui.add(
+            egui::Label::new(
+                RichText::new("A computer can pair and forget devices; a phone can't.")
+                    .small()
+                    .color(weak),
+            )
+            .wrap(),
+        );
     }
 
     fn ask(&mut self, ctx: &egui::Context, kind: &str) {
@@ -215,8 +295,19 @@ impl PairCode {
         std::thread::spawn(move || {
             let r = Server::saved()
                 .ok_or_else(|| "This computer isn't paired with a Rivet Cloud server.".to_string())
-                .and_then(|s| s.call("POST", "/api/v1/pairings", Some(serde_json::json!({ "kind": kind }))))
-                .and_then(|v| v["code"].as_str().map(str::to_string).ok_or_else(|| "The server didn't give a code. Try again.".to_string()));
+                .and_then(|s| {
+                    s.call(
+                        "POST",
+                        "/api/v1/pairings",
+                        Some(serde_json::json!({ "kind": kind })),
+                    )
+                })
+                .and_then(|v| {
+                    v["code"]
+                        .as_str()
+                        .map(str::to_string)
+                        .ok_or_else(|| "The server didn't give a code. Try again.".to_string())
+                });
             let _ = tx.send(r);
             ctx.request_repaint();
         });
