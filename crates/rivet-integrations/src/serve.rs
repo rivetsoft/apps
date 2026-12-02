@@ -221,7 +221,7 @@ impl Server {
 /// A sentence for what went wrong.
 fn said(e: &Error, name: &str) -> String {
     match e {
-        Error::SignIn => format!("{name} turned the token down. The person can replace it in Riveting's Integrations."),
+        Error::SignIn => format!("{name} turned the token down. The person can replace it in Riveting's Preferences, under Integrations."),
         Error::Failed(s) => s.clone(),
     }
 }
