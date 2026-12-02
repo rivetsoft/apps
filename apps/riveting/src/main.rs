@@ -20,6 +20,7 @@ mod prefs;
 mod profile;
 mod provider_view;
 mod search;
+mod server_say;
 mod settings;
 mod usage;
 
@@ -35,7 +36,8 @@ const HELP: &str = "Riveting: talk with your Rivets, in a chat with each and in 
 
 Usage:
   riveting                          Open the window
-  riveting say [--to RIVET | --room ROOM] [--model MODEL] [--reasoning] [--hops N] MESSAGE
+  riveting say [--to RIVET | --room ROOM] [--model MODEL] [--reasoning] [--hops N]
+               [--server URL] MESSAGE
                                     Send MESSAGE with no window and print each answer after
                                     the Rivet's name, then the board. --to writes in that
                                     Rivet's chat, --room in that room; with neither, the
@@ -43,7 +45,11 @@ Usage:
                                     room. Messages between Rivets are printed too, up to N
                                     hand-offs (6 at most, and by default). --reasoning also
                                     prints what each Rivet thought first. Only what the
-                                    Rivets add to their memory is saved.
+                                    Rivets add to their memory is saved. --server sends it
+                                    to Rivets on a Rivet Cloud server instead, with the
+                                    device token in RIVET_CLOUD_TOKEN; there the server
+                                    saves the conversation, and --model and --hops are
+                                    the server's.
   riveting computer-mcp RIVET SETTINGS
                                     The tool server a Rivet's engine starts for its computer.
                                     Riveting runs it; there's no need to run it yourself.
@@ -81,6 +87,7 @@ fn say(args: &[String]) -> ExitCode {
     let mut room_name = None;
     let mut show_reasoning = false;
     let mut hops = team::HOPS;
+    let mut server = None;
     let mut words = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -89,6 +96,7 @@ fn say(args: &[String]) -> ExitCode {
             "--to" => to = it.next().cloned(),
             "--room" => room_name = it.next().cloned(),
             "--reasoning" => show_reasoning = true,
+            "--server" => server = it.next().cloned(),
             "--hops" => match it.next().and_then(|n| n.parse().ok()).filter(|n| *n <= team::HOPS) {
                 Some(n) => hops = n,
                 None => return fail(format!("--hops needs a number from 0 to {}", team::HOPS)),
@@ -99,6 +107,15 @@ fn say(args: &[String]) -> ExitCode {
     let text = words.join(" ");
     if text.trim().is_empty() {
         return fail("say needs a message");
+    }
+    if let Some(url) = server {
+        if model.is_some() || hops != team::HOPS {
+            return fail("--model and --hops aren't for --server: the server's Rivets use their own");
+        }
+        return match server_say::say(&url, to, room_name, show_reasoning, &text) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => fail(e),
+        };
     }
     let settings = settings::Settings::load();
     let memories = settings::memories();

@@ -32,7 +32,7 @@ app, or `--workspace` for everything.
 | `apps/riveting` | `riveting` | The window on your Rivets, like a messaging app: a chat with each Rivet, side conversations when one Rivet messages another (shown in your chat as one line that opens), rooms you make with a lead, a task board and their memories. Each Rivet's face is a mascot pose in its own color. Rivets answer through the person's `claude`, `codex` or `grok` command (`crates/rivet-engine`), each kept apart from the person's own MCP servers, plugins, hooks and memory. Each Rivet and each room keep a memory in plain Markdown files. Early alpha. Held back from release (`HOLD=1`); built from source. No site page yet. |
 | `apps/rivetctl` | `rivetctl` | Rivet Welcome for the terminal: a full-screen list (ratatui) and commands to install, update, remove, switch channel and build apps from source, plus `rivetctl mcp`, an MCP server over stdio for AI assistants. Runs on `rivet-install`, so it shares Welcome's state and lock. No window, so no `rivet-look` or `rivet-kit`. Held back from release (`HOLD=1`); built from source. |
 | `apps/rivet-fetch` | `rivetfetch` | A fastfetch-style summary of the computer in the terminal, beside the mascot drawn from his pixel art. No window, so it uses `rivet-xdg` but not `rivet-look` or `rivet-kit`. Unreleased; built from source. |
-| `apps/rivet-cloud` | `rivet-cloud` | The Rivet server people host themselves, as a Docker image (with a compose file for Coolify) or a plain program. So far it sets up the owner, pairs devices by code and keeps their tokens, with its own records in SQLite and a folder per instance for people's data. What comes next is in its README. No app needs it, and none connects to it unless the person adds a server. Uses no shared crate yet. Held back from release (`HOLD=1`); built from source. |
+| `apps/rivet-cloud` | `rivet-cloud` | The Rivet server people host themselves, as a Docker image (with a compose file for Coolify) or a plain program. So far it sets up the owner, pairs devices by code and keeps their tokens, with its own records in SQLite and a folder per instance for people's data, and runs each person's Rivets through `rivet-team` behind an API and an event stream, with the engines installed into its data folder and signed in through each command's own sign-in. What comes next is in its README. No app needs it, and none connects to it unless the person adds a server. Uses `rivet-team` and `rivet-engine`, and no crate with an interface. Held back from release (`HOLD=1`); built from source. |
 
 | Crate | What it holds |
 | --- | --- |
@@ -83,9 +83,9 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-lockscreen` | Shell (its lock screen), Greeter |
 | `rivet-doc` | Reader (and meant for Files' Peek and PDF thumbnails) |
 | `rivet-install` | Welcome, rivetctl |
-| `rivet-team` | Riveting (and meant for Rivet Cloud) |
+| `rivet-team` | Riveting, Rivet Cloud |
 | `rivet-computer` | `rivet-team`, Riveting (its Computer section and `riveting computer-mcp`) |
-| `rivet-engine` | `rivet-team` |
+| `rivet-engine` | `rivet-team`, Rivet Cloud |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
 
 What "the same in every app" means in practice is a module of `rivet-look`:

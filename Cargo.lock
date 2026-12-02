@@ -3369,7 +3369,10 @@ name = "rivet-cloud"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "futures-util",
  "ring",
+ "rivet-engine",
+ "rivet-team",
  "rusqlite",
  "serde_json",
  "tokio",
@@ -3768,6 +3771,7 @@ dependencies = [
  "rivet-team",
  "rivet-usage",
  "rivet-xdg",
+ "serde_json",
  "skrifa",
  "tiny-skia",
 ]

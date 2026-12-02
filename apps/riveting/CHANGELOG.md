@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **A tidier look.** A room's header shows its members' faces, an empty board column keeps a card's place, a problem in the status bar shows as a chip you can close, and the folding arrows (Archived, reasoning, side conversations) are drawn so they look the same with any font. Unticked checkboxes and the name and memory fields are easier to see in Modern.
+- **Talk to Rivets on your Rivet Cloud server from a terminal.** `riveting say --server ADDRESS` sends the message to the server's Rivets and prints their answers, with this computer's token in `RIVET_CLOUD_TOKEN`.
 - **Attach files.** Attach files with the paper clip, by dropping them on the window, or by pasting files copied in a file manager. They're copied into the conversation's own folder. A Rivet reads a text file whole and is told the name of anything else.
 - **The Files view.** Everything you attached and everything a Rivet made in its own folder, by conversation or by Rivet, with Open, Show in Folder and Save As.
 - **Reply and react.** Point at a message for React, Reply and More (Copy, Copy as Markdown). A reply quotes the message and jumps to it when clicked, and in a room it goes to the Rivet you replied to. A reaction is light feedback: the Rivet sees it next time, but it never starts an answer. Ctrl+Up from an empty message field brings the same buttons up from the keyboard.
