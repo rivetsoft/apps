@@ -1,7 +1,8 @@
 //! Integrations in the window: the library (every integration Riveting offers, from
 //! `rivet_integrations::catalog`), an entry's page with the secure key field, an added
 //! integration's page (who has it, whether a change asks first), the Integrations section of a
-//! Rivet's details, and the cards that ask before a change.
+//! Rivet's details, and the cards that ask before a change. An entry whose server has its own
+//! sign-in gets Sign In instead of a key field, and the sign-in happens in the browser.
 //!
 //! A key goes from its masked field straight to the keyring and is never shown again. Each Rivet's
 //! provider gets the tools through `riveting integration-mcp`, which asks this window before a
@@ -9,12 +10,14 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
 use rivet_integrations::ask::{Answer, Ask, Listener, Pending};
-use rivet_integrations::catalog::{self, Entry, Ready};
+use rivet_integrations::catalog::{self, Auth, Entry, Ready};
 use rivet_integrations::secrets::{Keyring, Memory};
+use rivet_integrations::signin::Grant;
 use rivet_integrations::{Changes, Integration, Secrets, Who, record};
 use rivet_look::theme::{self, r_md, r_sm};
 use rivet_team::desk::Conv;
@@ -34,6 +37,17 @@ enum Page {
     Entry(String),
     /// An added integration, by id.
     Added(String),
+}
+
+/// A sign-in waiting on the browser, on a thread.
+struct Signing {
+    /// The library entry it's for, and the integration it signs in to again, once added.
+    entry: String,
+    again: Option<String>,
+    name: String,
+    address: String,
+    cancel: Arc<AtomicBool>,
+    done: Arc<Mutex<Option<Result<Grant, String>>>>,
 }
 
 pub struct Integrations {
@@ -57,6 +71,7 @@ pub struct Integrations {
     removing: bool,
     /// Set when the page's Open Rivet Cloud is clicked: Preferences turns to Rivet Cloud.
     pub(crate) to_cloud: bool,
+    signing: Option<Signing>,
 }
 
 impl Integrations {
@@ -73,28 +88,57 @@ impl Integrations {
     }
 
     fn with(list: Vec<Integration>, secrets: Box<dyn Secrets>, path: Option<PathBuf>) -> Integrations {
-        Integrations { list, secrets, path, listener: None, socket: None, asks: Vec::new(), page: Page::Library, query: String::new(), category: None, name: String::new(), address: String::new(), key: String::new(), error: String::new(), checks: Arc::default(), removing: false, to_cloud: false }
+        Integrations {
+            list,
+            secrets,
+            path,
+            listener: None,
+            socket: None,
+            asks: Vec::new(),
+            page: Page::Library,
+            query: String::new(),
+            category: None,
+            name: String::new(),
+            address: String::new(),
+            key: String::new(),
+            error: String::new(),
+            checks: Arc::default(),
+            removing: false,
+            to_cloud: false,
+            signing: None,
+        }
     }
 
     /// Sample integrations for screenshot runs. `scene` picks the page: integrations (the
-    /// library), integration-key (Stripe's page with a key typed), integration-added (GitHub's
-    /// page) or ask (a card in Nova's chat).
+    /// library), integration-key (Hugging Face's page with a key typed), integration-added
+    /// (GitHub's page), integration-signin (Linear's page, waiting for the browser),
+    /// integration-signed-in (Linear's page once signed in) or ask (a card in Nova's chat).
     pub fn sample(scene: &str) -> Integrations {
         let secrets = Memory::default();
         let _ = secrets.set("github", "sample-token-not-a-key");
         let _ = secrets.set("hugging-face", "sample-token-not-a-key");
         let github = Integration { id: "github".into(), name: "GitHub".into(), entry: "github".into(), source: "mcp".into(), address: "https://api.githubcopilot.com/mcp/".into(), ..Default::default() };
+        let _ = secrets.set("linear", &Grant { access: "sample-access-not-a-token".into(), refresh: "sample-refresh".into(), ..Default::default() }.write());
+        let linear = Integration { id: "linear".into(), name: "Linear".into(), entry: "linear".into(), source: "mcp".into(), address: "https://mcp.linear.app/mcp".into(), ..Default::default() };
         let hf = Integration { id: "hugging-face".into(), name: "Hugging Face".into(), entry: "hugging-face".into(), source: "mcp".into(), address: "https://huggingface.co/mcp".into(), who: Who::Rivets, rivets: vec!["milo".into()], ..Default::default() };
-        let mut me = Integrations::with(vec![github, hf], Box::new(secrets), None);
+        let mut me = Integrations::with(vec![github, linear, hf], Box::new(secrets), None);
         if let Ok(mut c) = me.checks.lock() {
             c.insert("github".into(), Ok((26, 18)));
             c.insert("hugging-face".into(), Ok((9, 9)));
+            c.insert("linear".into(), Ok((23, 12)));
         }
         match scene {
             "integration-key" => {
-                me.page = Page::Entry("stripe".into());
-                me.key = "rk_sample_not_a_key".into();
+                me.list.retain(|i| i.id != "hugging-face");
+                me.page = Page::Entry("hugging-face".into());
+                me.key = "hf_sample_not_a_key".into();
             }
+            "integration-signin" => {
+                me.list.retain(|i| i.id != "linear");
+                me.page = Page::Entry("linear".into());
+                me.signing = Some(Signing { entry: "linear".into(), again: None, name: "Linear".into(), address: "https://mcp.linear.app/mcp".into(), cancel: Arc::default(), done: Arc::default() });
+            }
+            "integration-signed-in" => me.page = Page::Added("linear".into()),
             "integration-added" => me.page = Page::Added("github".into()),
             "ask" => me.asks.push(Pending::new(Ask { rivet: "nova".into(), integration: "GitHub".into(), tool: "create_issue".into(), detail: r#"{"repo":"rivetsoft/apps","title":"Board cards lose their order after a restart"}"#.into() }).0),
             _ => {}
@@ -129,6 +173,52 @@ impl Integrations {
             c.remove(id);
         }
         self.check_all();
+    }
+
+    /// Starts signing in to `address` in the browser, on a thread. `again` is the integration it
+    /// signs in to again; None adds a new one from `entry` when it's done.
+    fn sign_in(&mut self, ctx: &egui::Context, entry: &str, again: Option<String>, name: String, address: String) {
+        if !address.starts_with("https://") && !address.starts_with("http://") {
+            self.error = "The address starts with https:// (or http:// for one on this network).".into();
+            return;
+        }
+        self.error.clear();
+        let s = Signing { entry: entry.to_string(), again, name: name.clone(), address: address.clone(), cancel: Arc::default(), done: Arc::default() };
+        let (cancel, done, ctx) = (s.cancel.clone(), s.done.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let got = rivet_integrations::signin::sign_in(&name, &address, &cancel);
+            if let Ok(mut d) = done.lock() {
+                *d = Some(got);
+            }
+            ctx.request_repaint();
+        });
+        self.signing = Some(s);
+    }
+
+    /// Takes a finished sign-in: keeps it in the keyring, and adds the integration if it's new.
+    /// The id of the integration it was for, when it worked.
+    fn finish_sign_in(&mut self) -> Option<String> {
+        let got = self.signing.as_ref()?.done.lock().ok()?.take()?;
+        let s = self.signing.take()?;
+        let grant = match got {
+            Ok(g) => g,
+            Err(e) => {
+                self.error = e;
+                return None;
+            }
+        };
+        let id = s.again.clone().unwrap_or_else(|| record::new_id(&s.name, &self.list));
+        if let Err(e) = self.secrets.set(&id, &grant.write()) {
+            self.error = e;
+            return None;
+        }
+        if s.again.is_none() {
+            let source = catalog::get(&s.entry).map_or_else(|| "mcp".to_string(), |e| e.engine);
+            self.list.push(Integration { id: id.clone(), name: s.name, entry: s.entry, source, address: s.address, ..Default::default() });
+            self.save();
+        }
+        self.check(&id);
+        Some(id)
     }
 
     /// Asks that arrived since the last frame.
@@ -181,6 +271,9 @@ fn entry_of(i: &Integration) -> Entry {
 impl App {
     /// Answers asks whose Rivet is gone, and says where a new one waits.
     pub(crate) fn integrations_poll(&mut self) {
+        if let Some(id) = self.integrations.finish_sign_in() {
+            self.open_added(&id);
+        }
         if self.integrations.take_asks() == 0 {
             return;
         }
@@ -454,6 +547,10 @@ impl App {
             }
             return;
         }
+        if e.auth == Auth::McpOAuth {
+            self.sign_in_part(ui, e, None);
+            return;
+        }
         let w = ui.available_width().min(460.0);
         let n = &mut self.integrations;
         if e.asks_address() {
@@ -484,7 +581,62 @@ impl App {
         let accent = ui.visuals().selection.bg_fill;
         let add = ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(theme::StatusColors::on(accent))).fill(accent)).clicked() || (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && ready);
         if add {
-            self.add_integration(e, name, address);
+            self.add_integration(e, name.clone(), address.clone());
+        }
+        if e.asks_address() && self.integrations.signing.is_none() {
+            ui.add_space(4.0);
+            let can = !address.is_empty() && !name.is_empty();
+            if ui.add_enabled(can, egui::Button::new("Sign In Instead")).on_hover_text("For a server with a sign-in of its own, in your browser").clicked() {
+                self.integrations.sign_in(ui.ctx(), &e.id, None, name, address);
+            }
+        }
+        self.waiting_part(ui, &e.id);
+    }
+
+    /// Sign In for an entry whose server has its own sign-in, or for an added integration
+    /// (`again`) to sign in to again.
+    fn sign_in_part(&mut self, ui: &mut egui::Ui, e: &Entry, again: Option<&Integration>) {
+        let weak = ui.visuals().weak_text_color();
+        let name = again.map_or_else(|| e.name.clone(), |i| i.name.clone());
+        if again.is_none() {
+            ui.add(egui::Label::new(RichText::new(format!("You sign in to {name} in your browser, and choose there what your Rivets can reach.")).color(weak)).wrap());
+            ui.add(egui::Label::new(RichText::new("The sign-in goes into your keyring. Rivets never see it, and it isn't in any chat.").small().color(weak)).wrap());
+            ui.add(egui::Label::new(RichText::new("Every Rivet can use it. You can choose which ones once it's added.").small().color(weak)).wrap());
+            ui.add_space(8.0);
+        }
+        if !self.integrations.error.is_empty() {
+            ui.add(egui::Label::new(RichText::new(&self.integrations.error).color(theme::status(ui.ctx()).danger)).wrap());
+            ui.add_space(4.0);
+        }
+        match &self.integrations.signing {
+            Some(s) if s.entry == e.id && s.again.as_deref() == again.map(|i| i.id.as_str()) => {}
+            Some(s) => {
+                ui.label(RichText::new(format!("Finish signing in to {} first.", s.name)).color(weak));
+            }
+            None => {
+                let accent = ui.visuals().selection.bg_fill;
+                let label = if again.is_some() { "Sign In Again".to_string() } else { format!("Sign In with {name}") };
+                let button = egui::Button::new(RichText::new(label).color(theme::StatusColors::on(accent))).fill(accent);
+                if ui.add(button).clicked() {
+                    let address = again.map_or_else(|| e.address.clone(), |i| i.address.clone());
+                    self.integrations.sign_in(ui.ctx(), &e.id, again.map(|i| i.id.clone()), name, address);
+                }
+            }
+        }
+        self.waiting_part(ui, &e.id);
+    }
+
+    /// While a sign-in for this entry waits on the browser: what to do, and Stop.
+    fn waiting_part(&mut self, ui: &mut egui::Ui, entry: &str) {
+        let Some(s) = self.integrations.signing.as_ref().filter(|s| s.entry == entry) else { return };
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(format!("Sign in to {} in the browser window that opened.", s.name));
+        });
+        ui.add(egui::Label::new(RichText::new("Riveting waits 5 minutes. If no window opened, check your browser.").small().color(ui.visuals().weak_text_color())).wrap());
+        if ui.button("Stop").clicked() {
+            s.cancel.store(true, Ordering::Relaxed);
         }
     }
 
@@ -530,20 +682,28 @@ impl App {
                 self.integrations.check(&i.id);
             }
         });
-        section(ui, "Key");
-        let has_key = self.integrations.secrets.get(&i.id).is_some();
-        ui.label(if has_key { "Saved in your keyring. No Rivet sees it." } else { "No key saved." });
-        let w = ui.available_width().min(460.0);
-        ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.integrations.key).id(egui::Id::unique(KEY_FIELD)).password(true).hint_text(if has_key { "Paste a new key to replace it" } else { "Paste the key" }).desired_width(w - 130.0)).accessible_name("Key");
-            if ui.add_enabled(!self.integrations.key.trim().is_empty(), egui::Button::new(if has_key { "Replace Key" } else { "Save Key" })).clicked() {
-                let key = std::mem::take(&mut self.integrations.key);
-                match self.integrations.secrets.set(&i.id, key.trim()) {
-                    Ok(()) => self.integrations.check(&i.id),
-                    Err(e) => self.integrations.error = e,
+        let saved = self.integrations.secrets.get(&i.id);
+        if e.auth == Auth::McpOAuth || saved.as_deref().is_some_and(|s| Grant::read(s).is_some()) {
+            section(ui, "Sign-in");
+            ui.label(if saved.is_some() { "Signed in. The sign-in is in your keyring, and no Rivet sees it." } else { "Not signed in." });
+            ui.add_space(4.0);
+            self.sign_in_part(ui, &e, Some(i));
+        } else {
+            section(ui, "Key");
+            let has_key = saved.is_some();
+            ui.label(if has_key { "Saved in your keyring. No Rivet sees it." } else { "No key saved." });
+            let w = ui.available_width().min(460.0);
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut self.integrations.key).id(egui::Id::unique(KEY_FIELD)).password(true).hint_text(if has_key { "Paste a new key to replace it" } else { "Paste the key" }).desired_width(w - 130.0)).accessible_name("Key");
+                if ui.add_enabled(!self.integrations.key.trim().is_empty(), egui::Button::new(if has_key { "Replace Key" } else { "Save Key" })).clicked() {
+                    let key = std::mem::take(&mut self.integrations.key);
+                    match self.integrations.secrets.set(&i.id, key.trim()) {
+                        Ok(()) => self.integrations.check(&i.id),
+                        Err(e) => self.integrations.error = e,
+                    }
                 }
-            }
-        });
+            });
+        }
         section(ui, "Who can use it");
         let mut who = i.who;
         if ui.radio_value(&mut who, Who::All, "Every Rivet, and new ones").changed() | ui.radio_value(&mut who, Who::Rivets, "Chosen Rivets").changed() {
