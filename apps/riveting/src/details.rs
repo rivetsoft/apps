@@ -2,7 +2,10 @@
 //! provider, replies and soul, its computer, its integrations, and archiving it. Every change is saved at once.
 //! Preferences keeps what isn't one Rivet's.
 
-use eframe::egui::{self, RichText, Sense, Vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
+use rivet_look::a11y::{Access, Role};
+use rivet_look::theme::r_md;
+use rivet_team::desk::FACE_COLORS;
 
 use crate::desk::{Conv, Edit, Replies, Rivet};
 use crate::gui::App;
@@ -58,16 +61,24 @@ impl App {
         let mut computer = None;
         let computer_ui = d.computer.clone();
         let to_computer = std::mem::take(&mut d.to_computer);
-        let hint = |ui: &mut egui::Ui, text: &str| {
-            ui.add(egui::Label::new(RichText::new(text).small().color(weak)).wrap());
+        let mut color = None;
+        let label = |ui: &mut egui::Ui, text: &str| {
+            ui.label(RichText::new(text).size(12.0).color(weak));
         };
-        let heading = |ui: &mut egui::Ui, text: &str| {
-            ui.add_space(12.0);
-            ui.label(RichText::new(text).size(12.0).strong().color(weak));
+        // A group of fields on a faint card, with its name above it.
+        let group = |ui: &mut egui::Ui, title: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
+            ui.add_space(14.0);
+            ui.label(RichText::new(title).size(12.5).strong().color(ui.visuals().strong_text_color()));
+            ui.add_space(2.0);
+            let v = ui.visuals().clone();
+            egui::Frame::NONE.fill(v.faint_bg_color).stroke(v.widgets.noninteractive.bg_stroke).corner_radius(r_md()).inner_margin(10).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 4.0;
+                add(ui);
+            });
         };
         egui::ScrollArea::vertical().id_salt("riveting-details").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
-            let w = ui.available_width();
             ui.vertical_centered(|ui| {
                 ui.add_space(4.0);
                 let (fr, _) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
@@ -77,43 +88,75 @@ impl App {
                 if !r.title.is_empty() {
                     ui.label(RichText::new(&r.title).color(weak));
                 }
-            });
-            for (label, text, h) in [("Name", &mut d.edit.name, "What you call this Rivet"), ("Title", &mut d.edit.title, "What this Rivet does")] {
-                heading(ui, label);
-                typed |= ui.add(egui::TextEdit::singleline(text).hint_text(h).desired_width(w)).accessible_name(label).changed();
-            }
-            heading(ui, "Provider");
-            let default = provider_view::default_label(&self.settings.providers, &status);
-            typed |= provider_view::picker(ui, "details-rivet", &mut d.edit.model, &self.settings.providers, &status, Some(&default), w);
-            heading(ui, "Replies");
-            egui::ComboBox::from_id_salt("riveting-details-replies").selected_text(d.edit.replies.label()).width(w).show_ui(ui, |ui| {
-                for choice in Replies::ALL {
-                    typed |= ui.selectable_value(&mut d.edit.replies, choice, choice.label()).changed();
+                ui.add_space(4.0);
+                // The face's colors, the one in use ringed.
+                let (gap, dot) = (8.0, 20.0);
+                let n = FACE_COLORS.len() as f32;
+                let (row, _) = ui.allocate_exact_size(Vec2::new(n * dot + (n - 1.0) * gap, dot + 4.0), Sense::hover());
+                for (k, c) in FACE_COLORS.into_iter().enumerate() {
+                    let rect = Rect::from_min_size(Pos2::new(row.left() + k as f32 * (dot + gap), row.top() + 2.0), Vec2::splat(dot));
+                    let resp = ui.interact(rect, ui.scope_id().with(("face-color", k)), Sense::click());
+                    let on = c == r.face.color;
+                    let p = ui.painter();
+                    p.circle_filled(rect.center(), dot / 2.0 - 1.0, Color32::from_rgb(c[0], c[1], c[2]));
+                    if on || resp.hovered() {
+                        p.circle_stroke(rect.center(), dot / 2.0 + 1.5, Stroke::new(2.0, if on { ui.visuals().strong_text_color() } else { weak }));
+                    }
+                    let resp = resp.role(Role::RadioButton, format!("Color {}", k + 1)).selected(on).on_hover_text("Use this color");
+                    if resp.clicked() && !on {
+                        color = Some(c);
+                    }
                 }
+            });
+            group(ui, "Who", &mut |ui| {
+                for (name, text, h) in [("Name", &mut d.edit.name, "What you call this Rivet"), ("Title", &mut d.edit.title, "What this Rivet does")] {
+                    label(ui, name);
+                    typed |= ui.add(egui::TextEdit::singleline(text).hint_text(h).desired_width(f32::INFINITY)).accessible_name(name).changed();
+                }
+            });
+            group(ui, "How it answers", &mut |ui| {
+                let w = ui.available_width();
+                label(ui, "Provider");
+                let default = provider_view::default_label(&self.settings.providers, &status);
+                typed |= provider_view::picker(ui, "details-rivet", &mut d.edit.model, &self.settings.providers, &status, Some(&default), w);
+                label(ui, "Replies");
+                egui::ComboBox::from_id_salt("riveting-details-replies").selected_text(d.edit.replies.label()).width(w).show_ui(ui, |ui| {
+                    for choice in Replies::ALL {
+                        typed |= ui.selectable_value(&mut d.edit.replies, choice, choice.label()).changed();
+                    }
+                });
             });
             if !d.error.is_empty() {
                 ui.label(RichText::new(&d.error).color(rivet_look::theme::status(ui.ctx()).danger));
             }
-            heading(ui, "Soul");
-            typed |= ui.add(egui::TextEdit::multiline(&mut d.edit.soul).hint_text("How this Rivet thinks and talks").desired_rows(5).desired_width(w)).accessible_name("Soul").changed();
-            hint(ui, "This Rivet reads it, with its title, before every answer.");
+            group(ui, "Soul", &mut |ui| {
+                typed |= ui.add(egui::TextEdit::multiline(&mut d.edit.soul).hint_text("How this Rivet thinks and talks").desired_rows(9).desired_width(f32::INFINITY)).accessible_name("Soul").changed();
+                ui.add(egui::Label::new(RichText::new("This Rivet reads it, with its title, before every answer.").small().color(weak)).wrap());
+            });
             if !self.settings.on_cloud {
-                heading(ui, "Computer");
                 if to_computer {
                     ui.scroll_to_cursor(Some(egui::Align::Min));
                 }
-                computer = self.computer_section(ui, &r, &computer_ui);
+                let mut picked = None;
+                group(ui, "Computer", &mut |ui| picked = self.computer_section(ui, &r, &computer_ui));
+                computer = picked;
             }
             if !self.settings.on_cloud {
-                heading(ui, "Integrations");
-                self.integrations_section(ui, &r.id);
+                group(ui, "Integrations", &mut |ui| self.integrations_section(ui, &r.id));
             }
-            heading(ui, "Archive");
-            hint(ui, &format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name));
-            ui.add_space(4.0);
-            archive = rivet_look::widgets::danger_button(ui, "Archive Rivet…").clicked();
+            ui.add_space(16.0);
+            ui.separator();
+            let tip = format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name);
+            let resp = ui.add(egui::Button::new(RichText::new(format!("Archive {}…", r.name)).color(weak)).frame(false)).on_hover_text(tip);
+            archive = resp.clicked();
             ui.add_space(8.0);
         });
+        if let Some(c) = color
+            && let Some(x) = self.settings.desk.rivets.iter_mut().find(|x| x.id == r.id)
+        {
+            x.face.color = c;
+            self.save();
+        }
         if typed {
             match self.settings.desk.edit(&r.id, d.edit.clone()) {
                 Ok(()) => d.error.clear(),
