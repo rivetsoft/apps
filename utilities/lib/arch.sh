@@ -16,10 +16,11 @@ cd "$ROOT"
 REPO_NAME=rivet
 OUT=dist/arch
 
-# Every app arch-pkgbuild and arch-repo take for "all": released and not held.
+# Every app arch-pkgbuild and arch-repo take for "all": released, not held, and not Softcore,
+# which has no package yet.
 released_apps() {
     for a in $ALL_APPS; do
-        if (app_select "$a" && [ -z "$HOLD" ]); then echo "$a"; fi
+        if (app_select "$a" && [ -z "$HOLD" ] && [ -z "$COMPOSITOR" ]); then echo "$a"; fi
     done
 }
 

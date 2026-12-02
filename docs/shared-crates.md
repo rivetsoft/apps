@@ -118,3 +118,22 @@ changing, because the crates already have their own manifests and no ties to eit
 
 The release tooling (`utilities/rivet-dev`: bump, AppImage, Flatpak, AUR, glibc check) and the
 CI workflow can be reused with only the app name changed.
+
+## Softcore's copies of shared code (follow-up)
+
+Softcore moved into this repository in December 2026 with its code as it was. It already uses
+`rivet-look`, `rivet-kit` and `rivet-xdg`, but three things in it are written again rather than
+shared. Each is a follow-up, not yet done:
+
+- **High contrast.** `high_contrast()` in `apps/softcore/src/appearance.rs` reads the GTK
+  settings files for a high-contrast theme, which `rivet_xdg::appearance` (`from_gtk`) already
+  does. Softcore's portal can ask `rivet_xdg::appearance::read()` instead.
+- **Painting egui into pixels.** `Ui::raw`, `paint_with` and the panel and title-bar buffers in
+  `apps/softcore/src/ui.rs` run an egui frame, tessellate it and draw it with
+  `rivet_kit::soft::draw` at a scale, as Rivet Shell (`src/wl.rs`), `rivet-lockscreen`
+  (`screen.rs`) and `rivet_kit::headless` each do in their own words. One `rivet-kit` call that
+  paints a frame into a buffer would serve all four.
+- **Retro's window ink.** `Ui::look` works out Retro's outline (`theme::retro_line`) and hard
+  shadow (the ink or black mixed with a little of the accent) itself. That rule is the Retro
+  apps' own, so it belongs in `rivet_look::ink`, where Softcore's borders and the apps' windows
+  read the same one and can't drift apart.
