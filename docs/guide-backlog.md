@@ -931,6 +931,24 @@ terminal. Whoever enters that code becomes the owner, so set the server up as so
 running. The code works for 30 minutes. After that, or after a restart, the server prints a new
 one. Five wrong codes in a row stop setup for 15 minutes.
 
+### AI agents
+
+`apps/rivet-cloud/src/page.html`, AI agents, "Agents such as Claude or ChatGPT can read and change your notes through this server's /mcp address. Each one asks you here first, and gets only what you tick."
+
+Nothing can reach your data as an agent until you turn on Let AI agents use my data. Then add the
+server's address with /mcp at the end as a connector in the agent (in Claude, a custom connector;
+in Claude Code, `claude mcp add --transport http rivet https://your-server/mcp`). The agent sends
+you to this server's page in a browser paired as a computer, where you tick what it may do: read
+your notes, change them, or both. Nothing starts ticked. Approve sends you back to the agent,
+which is then listed under AI agents; Revoke there ends its access at once. Turning the switch off
+turns every agent away but keeps the list, so turning it on again lets them back in.
+
+An agent's change is like another device's. Rivet Notes takes it on its next sync, a few seconds
+later while the window is open. If you changed the same note on a computer at the same time, the
+two are merged when they changed different lines, else both copies are kept. Moving a note puts
+the old place in the server's trash for 30 days. Links to a moved note aren't changed. For a script
+that can't sign in, Make an Agent Token gives a token with the same boxes, shown once.
+
 ### Pairing a computer or a phone
 
 `apps/rivet-cloud/src/page.html`, Devices, "On the new device, open this server and enter the code, or open the link. It works once, for 2 minutes."
