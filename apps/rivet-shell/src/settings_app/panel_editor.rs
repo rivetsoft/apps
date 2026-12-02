@@ -847,7 +847,7 @@ impl SettingsApp {
             ui.add_space(6.0);
             super::controls::switch(ui, &mut p.fuse, "Groups that touch fuse into one shape");
             ui.add_space(12.0);
-            // The groups as tabs, each in its own colours; one's settings show at a time.
+            // The groups as tabs, each with a dot in its own colours; one's settings show at a time.
             let sel_id = egui::Id::unique(("shell-group-sel", sel));
             let mut g = ui.data(|d| d.get_temp::<usize>(sel_id)).unwrap_or(0).min(p.groups.len() - 1);
             // Checks: RIVET_SHELL_GROUP=2 shows the second group's settings.
@@ -858,21 +858,29 @@ impl SettingsApp {
                 ui.spacing_mut().item_spacing = Vec2::new(12.0, 12.0);
                 ui.add_space(3.0);
                 for (i, group) in p.groups.iter().enumerate() {
-                    let (bg, fg) = swatch(group, &colors, &v);
-                    let names = group.items.iter().map(|i| label(i)).collect::<Vec<_>>().join(", ");
-                    let text = crate::ui::one_line(ui.painter(), &format!("{}   {names}", i + 1), ui_font(12.5), fg, 230.0);
-                    let cut = text.elided;
-                    let (r, resp) = ui.allocate_exact_size(Vec2::new(text.size().x + 24.0, 30.0), Sense::click());
+                    let (bg, _) = swatch(group, &colors, &v);
+                    let v = ui.visuals().clone();
                     let on = i == g;
+                    // As the page's buttons, and the chosen one in the accent as a segmented
+                    // switch's choice is.
+                    let col = if on { v.selection.stroke.color } else { v.text_color() };
+                    let names = group.items.iter().map(|i| label(i)).collect::<Vec<_>>().join(", ");
+                    let text = crate::ui::one_line(ui.painter(), &format!("{}   {names}", i + 1), ui_font(12.5), col, 230.0);
+                    let cut = text.elided;
+                    let (r, resp) = ui.allocate_exact_size(Vec2::new(text.size().x + 44.0, 30.0), Sense::click());
                     let resp = resp.role(Role::RadioButton, format!("Group {}: {names}", i + 1)).selected(on);
                     let p = ui.painter();
-                    p.rect_filled(r, r_md(), bg);
-                    p.rect_stroke(r, r_md(), Stroke::new(1.0, mix(bg, v.text_color(), if resp.hovered() { 0.5 } else { 0.22 })), egui::StrokeKind::Inside);
-                    // The chosen one: a ring around it, clear of its own colours.
                     if on {
-                        p.rect_stroke(r.expand(3.0), r_md() + 3, Stroke::new(2.0, v.strong_text_color()), egui::StrokeKind::Inside);
+                        p.rect_filled(r, r_md(), v.selection.bg_fill);
+                    } else {
+                        let w = if resp.hovered() { &v.widgets.hovered } else { &v.widgets.inactive };
+                        p.rect_filled(r, r_md(), w.weak_bg_fill);
+                        p.rect_stroke(r, r_md(), w.bg_stroke, egui::StrokeKind::Inside);
                     }
-                    p.galley(Pos2::new(r.left() + 12.0, r.center().y - text.size().y / 2.0), text, fg);
+                    let dot = Pos2::new(r.left() + 17.0, r.center().y);
+                    p.circle_filled(dot, 6.0, bg);
+                    p.circle_stroke(dot, 6.0, Stroke::new(1.5, mix(bg, col, 0.6)));
+                    p.galley(Pos2::new(r.left() + 32.0, r.center().y - text.size().y / 2.0), text, col);
                     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                     let resp = if cut { resp.on_hover_text(names) } else { resp };
                     if resp.clicked() {
