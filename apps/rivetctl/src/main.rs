@@ -35,7 +35,8 @@ Usage:
                                     edge, or default to follow Rivet Welcome's again
   rivetctl build APP[@REF]          Build an app from source at a branch, tag or commit (main
                                     when there's none) and install it
-  rivetctl doctor                   What's missing for the apps to install and run here
+  rivetctl doctor                   What the installed apps do without here, and how to
+                                    install it
   rivetctl mcp                      Serve the Model Context Protocol on standard input and
                                     output, for AI assistants
   rivetctl -h, --help               This help
@@ -541,13 +542,13 @@ fn cli_build(o: &Opts) -> ExitCode {
 
 fn cli_doctor(o: &Opts) -> ExitCode {
     let w = World::cached(true);
-    let checks = doctor::run(&w.rows);
+    let report = doctor::run(&w.rows);
     if o.json {
-        print_json(&doctor::json(&checks));
+        print_json(&doctor::json(&report));
     } else {
-        print!("{}", doctor::text(&checks));
+        print!("{}", doctor::text(&report));
     }
-    if checks.iter().any(|c| c.level == doctor::Level::Fail) {
+    if doctor::failed(&report) {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS

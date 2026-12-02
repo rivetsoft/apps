@@ -3502,6 +3502,7 @@ dependencies = [
  "libc",
  "rivet-xdg",
  "serde_json",
+ "zbus",
 ]
 
 [[package]]

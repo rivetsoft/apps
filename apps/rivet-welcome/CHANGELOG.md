@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Doctor**, a new page beside Apps and Settings, lists each installed app's optional programs
+  and libraries, such as ffmpeg, grim, libmpv or a keyring, with what each one adds. A missing
+  one comes with the command that installs it on your system (Fedora, Debian and Ubuntu, Arch or
+  openSUSE) and a Copy button. It also checks that `~/.local/bin` is on PATH, that Softcore is
+  on the login screen, that Rivet Files still works as the Open and Save window, and that
+  something shows Rivet Welcome's tray icon, with a button where Rivet Welcome can fix it itself.
 - In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - Group and section headings use sentence case (Get more apps, Coming soon, Where apps go), and the Edge channel's note says nightly builds are early and can break.
 - In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.

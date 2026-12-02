@@ -11,12 +11,14 @@
 //!   programs off one app.
 //! - `state`: each app with what is installed and what its channel offers.
 //! - `session`: a compositor's entry on the login screen, the one step that asks for root.
+//! - `doctor`: what the installed apps do without here, and the command that installs it.
 //!
 //! Its files are Rivet Welcome's (`~/.config/rivet-welcome`, `~/.cache/rivet-welcome`), so a
 //! computer that already has Rivet Welcome is read as it is.
 
 pub mod catalog;
 pub mod channel;
+pub mod doctor;
 pub mod install;
 pub mod local;
 pub mod pin;

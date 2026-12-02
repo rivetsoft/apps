@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **`rivetctl doctor` lists what each installed app does without.** For every app, the optional
+  programs and libraries it uses (ffmpeg, grim, libmpv, a keyring and the rest) with what each
+  adds, the command that installs a missing one on your system (dnf, rpm-ostree, apt, pacman or
+  zypper), and one command for all of them. It also checks PATH, Softcore's place on the login
+  screen, Rivet Files as the file picker and the tray. A missing optional piece no longer makes
+  it exit with status 1; only something set up that isn't working does. `--json` and the MCP
+  server's `doctor` tool give the same report. It's the same check as Rivet Welcome's new Doctor
+  page.
 - **Keep an app at a version.** `rivetctl pin APP` keeps it at the version it has, and
   `rivetctl pin APP VERSION` installs that version first, older or newer. `update`, Update All
   and Rivet Welcome then leave it alone, while `list` shows it in the kept column with the update

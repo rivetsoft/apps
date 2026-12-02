@@ -40,6 +40,30 @@ pre-release while it earns a stable release ([the bar](../../docs/stability.md);
 
 ![Rivet Welcome's settings: the tray, notifications, which versions to install and how often to look](../../docs/screenshots/welcome-settings-wide.png)
 
+## Doctor
+
+The Doctor page shows, for each installed app, the programs and libraries it uses when they're
+there and what each one adds: ffmpeg for video previews in Rivet Files, grim for Rivet Snip's own
+screenshots, libmpv for Rivet Cinema, matugen for Rivet Shell's colors from the wallpaper, a
+keyring for the passwords Rivet FTP, Calendar and Mail remember, and the rest. A missing piece is
+normal: the app works without it and leaves that one thing out.
+
+Each missing piece comes with the command that installs it on this system, with a Copy button.
+The system is read from `/etc/os-release`: `dnf` on Fedora and its relatives, `rpm-ostree` on
+Silverblue and Kinoite, `apt` on Debian, Ubuntu and theirs, `pacman` on Arch and theirs, and
+`zypper` on openSUSE. Rivet Welcome never runs the command, since it asks for your password. When
+a piece isn't packaged for your system (matugen on Debian, for one), the page says so instead of
+guessing a name.
+
+It checks the computer as a whole too: that `~/.local/bin` is on PATH, that Softcore is on the
+login screen when it's installed (Add to Login Screen puts it back), that Rivet Files still
+answers as the Open and Save window when it was made one (Set Up Again), and that something
+shows tray icons while the tray is on. Rivet Reader's PDFium comes back with Install Again.
+Only installed apps are listed. The checks run in the background and Check Again runs them
+again. `rivetctl doctor` prints the same report in a terminal.
+
+![Rivet Welcome's Doctor page: four pieces missing, each with the command that installs it](../../docs/screenshots/welcome-doctor-wide.png)
+
 ## From a terminal
 
 ```sh
