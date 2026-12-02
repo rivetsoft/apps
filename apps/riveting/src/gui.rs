@@ -477,7 +477,8 @@ impl App {
     /// Sample files, a reply, a reaction and a noted line in Nova's chat, for screenshot runs.
     /// Test hooks: RIVET_RIVETING_REPLYING=1 starts a reply with a file waiting in the composer,
     /// RIVET_RIVETING_REACT=1 opens the reaction picker and RIVET_RIVETING_BAR=1 the hover bar,
-    /// both on Nova's last answer.
+    /// both on Nova's last answer. RIVET_RIVETING_PICTURE=SETTING has a picture waiting in Nova's
+    /// composer, with Nova answering with that provider or model ("codex", "claude").
     fn sample_files(&mut self) {
         let hook = |name: &str| std::env::var(name).ok();
         let data = self.data();
@@ -503,6 +504,14 @@ impl App {
         {
             self.replying.insert(key.clone(), i);
             self.pending.insert(key.clone(), vec![dir.join("guest list.txt")]);
+        }
+        if let Some(setting) = hook("RIVET_RIVETING_PICTURE") {
+            let cake = dir.join("cake.png");
+            let _ = rivet_kit::save_png(&cake, &sample_cake());
+            if let Some(r) = self.settings.desk.rivets.iter_mut().find(|r| r.id == "nova") {
+                r.model = setting;
+            }
+            self.pending.insert(key.clone(), vec![cake]);
         }
         if let Some(i) = answer {
             if hook("RIVET_RIVETING_REACT").is_some() {
@@ -1837,12 +1846,33 @@ impl App {
 
     /// The provider and model a Rivet answers with, after the defaults: "Claude, sonnet".
     fn answers_with(&self, r: &Rivet) -> String {
-        // Where the providers stand, as last read; before the first read, any could answer.
+        self.pick_of(r).map(|pick| provider_view::pick_label(&pick)).unwrap_or_default()
+    }
+
+    /// The provider and model a Rivet answers with, where the providers stand as last read;
+    /// before the first read, any could answer.
+    fn pick_of(&self, r: &Rivet) -> Option<crate::providers::Pick> {
         let installed = |x: Protocol| self.status.is_empty() || self.status.iter().any(|(q, s)| *q == x && *s != SignIn::NotInstalled);
-        match self.settings.providers.resolve(&r.model, &r.name, &installed) {
-            Ok(Some(pick)) => provider_view::pick_label(&pick),
-            _ => String::new(),
-        }
+        self.settings.providers.resolve(&r.model, &r.name, &installed).ok().flatten()
+    }
+
+    /// What a picture waiting in a conversation's composer can't do: one sentence naming the
+    /// Rivets there whose provider can't see pictures, or None when every one can.
+    fn pictures_note(&self, conv: &Conv) -> Option<String> {
+        let desk = &self.settings.desk;
+        let rivets = match conv {
+            Conv::Chat(id) => desk.rivet(id).into_iter().collect(),
+            Conv::Room(id) => desk.members(id),
+            Conv::Side(_) => Vec::new(),
+        };
+        let blind: Vec<(&str, Protocol)> = rivets.iter().filter_map(|r| self.pick_of(r)?.provider.filter(|p| !p.sees_pictures()).map(|p| (r.name.as_str(), p))).collect();
+        let (_, provider) = *blind.first()?;
+        let names: Vec<&str> = blind.iter().map(|(n, _)| *n).collect();
+        Some(match names.as_slice() {
+            [one] => format!("{one} answers with {}, which can't see pictures, so it's told only the file names.", provider.name()),
+            [rest @ .., last] => format!("{} and {last} answer with {}, which can't see pictures, so they're told only the file names.", rest.join(", "), provider.name()),
+            [] => return None,
+        })
     }
 
     /// The common reactions, with a search by name. Choosing one adds it to the line, or takes
@@ -2077,6 +2107,11 @@ impl App {
                 && let Some(list) = self.pending.get_mut(&key)
             {
                 list.remove(k);
+            }
+            if waiting.iter().any(|p| rivet_team::files::kind(&p.to_string_lossy()) == rivet_team::files::Kind::Picture)
+                && let Some(note) = self.pictures_note(conv)
+            {
+                ui.label(RichText::new(note).size(12.5).color(v.weak_text_color()));
             }
             ui.add_space(4.0);
         }
@@ -2688,6 +2723,29 @@ fn bubble(ui: &mut egui::Ui, mine: bool, first: bool, max_w: f32, add: impl FnOn
 }
 
 /// A small tag beside a name, such as a room's Lead.
+/// A drawn picture of a birthday cake, for the sample picture in screenshot runs.
+fn sample_cake() -> egui::ColorImage {
+    let (w, h) = (480usize, 360usize);
+    let mut img = egui::ColorImage::filled([w, h], Color32::from_rgb(0xf4, 0xe9, 0xdc));
+    let mut fill = |x0: usize, y0: usize, x1: usize, y1: usize, c: Color32| {
+        for y in y0..y1.min(h) {
+            for x in x0..x1.min(w) {
+                img.pixels[y * w + x] = c;
+            }
+        }
+    };
+    fill(0, 290, w, h, Color32::from_rgb(0xc9, 0xa8, 0x86));
+    fill(110, 290, 370, 300, Color32::from_rgb(0xee, 0xee, 0xee));
+    fill(130, 170, 350, 290, Color32::from_rgb(0xe0, 0x7a, 0xab));
+    fill(130, 170, 350, 192, Color32::from_rgb(0xfd, 0xf6, 0xf0));
+    fill(130, 230, 350, 240, Color32::from_rgb(0xfd, 0xf6, 0xf0));
+    for x in [180, 236, 292] {
+        fill(x, 120, x + 10, 170, Color32::from_rgb(0x40, 0xa3, 0xca));
+        fill(x + 2, 104, x + 8, 120, Color32::from_rgb(0xff, 0xc2, 0x3d));
+    }
+    img
+}
+
 fn chip(ui: &mut egui::Ui, text: &str) {
     let v = ui.visuals().clone();
     let accent = v.selection.bg_fill;

@@ -13,6 +13,9 @@ use std::collections::BTreeMap;
 /// The person in the room. Sample data uses this name, and a teammate cannot take it.
 pub const PERSON: &str = "Rivet";
 
+/// The most pictures sent with one turn; any more are named only.
+pub const PICTURES_MAX: usize = 8;
+
 /// Seconds since 1970, for when a line was said.
 pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -736,6 +739,13 @@ impl Desk {
     /// spoke, the newest 30 at most, under a line saying where they are. The engine keeps what
     /// came before for as long as its process runs.
     pub fn prompt_for(&self, id: &str, conv: &Conv) -> String {
+        self.prompt_with(id, conv, None)
+    }
+
+    /// The same, for an engine that can see pictures: each picture attached in those lines,
+    /// up to [PICTURES_MAX], goes in `pictures` and is named in the text as sent with it.
+    /// Any other picture is named as one the Rivet can't open, as for an engine that can't.
+    pub fn prompt_with(&self, id: &str, conv: &Conv, mut pictures: Option<&mut Vec<rivet_engine::Picture>>) -> String {
         let you = self.you();
         let name = self.rivet(id).map(|r| r.name.as_str()).unwrap_or_default();
         let said: Vec<&Line> = self.lines(conv).iter().filter(|l| l.state == LineState::Said && !l.text.is_empty()).collect();
@@ -770,6 +780,11 @@ impl Desk {
             for f in &l.files {
                 if self.files.as_os_str().is_empty() {
                     out.push_str(&format!("Attached {f}.\n"));
+                } else if let Some(list) = pictures.as_deref_mut().filter(|list| list.len() < PICTURES_MAX && crate::files::kind(f) == crate::files::Kind::Picture)
+                    && let Some(picture) = rivet_engine::Picture::read(&crate::files::folder(&self.files, conv).join(f))
+                {
+                    list.push(picture);
+                    out.push_str(&format!("Attached {f} (a picture), sent with this message.\n"));
                 } else {
                     out.push_str(&crate::files::for_prompt(&self.files, conv, f));
                 }
