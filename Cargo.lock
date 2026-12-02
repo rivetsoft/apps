@@ -3805,6 +3805,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "rivet-accounts",
+ "rivet-cloud-client",
  "rivet-xdg",
  "rrule",
  "serde_json",
@@ -3841,8 +3842,10 @@ name = "rivet-cloud"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "chrono",
  "futures-util",
  "ring",
+ "rivet-cal",
  "rivet-engine",
  "rivet-team",
  "rusqlite",
