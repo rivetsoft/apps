@@ -105,6 +105,11 @@ for a in $APPS; do
         say "$(held_message) Skipped."
         continue
     fi
+    # Softcore's download is built on GitHub (Ubuntu 24.04), never on this computer.
+    if [ -n "$COMPOSITOR" ]; then
+        say "$TITLE is released on GitHub: utilities/rivet-dev bump $APP_ID, then ship $APP_ID. Skipped."
+        continue
+    fi
     version=$(app_version)
     last=$(git describe --tags --abbrev=0 --match "$TAG_PREFIX[0-9]*" 2>/dev/null || true)
     if [ -n "$last" ]; then

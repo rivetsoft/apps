@@ -35,21 +35,85 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # Softcore and its settings crate are checked in their own job (softcore, below), which
+      # needs the compositor's libraries.
       - name: Build
-        run: cargo build --locked --workspace
+        run: cargo build --locked --workspace --exclude softcore --exclude softcore-settings
 
       - name: Test
-        run: cargo test --locked --workspace
+        run: cargo test --locked --workspace --exclude softcore --exclude softcore-settings
 
       # Common mistakes Rust's linter knows about; any warning fails the check.
       - name: Lint (clippy)
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --exclude softcore --exclude softcore-settings --all-targets --locked -- -D warnings
 
       - name: Release build
         run: cargo build --release --locked
 
       - name: Benchmark (folder timings, no window)
         run: ./target/release/rivet --bench "$GITHUB_WORKSPACE" /usr/share/icons
+
+  # Does Softcore need checking: did apps/softcore, a crate it uses (all the way down), the
+  # workspace's Cargo.toml or Cargo.lock, or this workflow change? Every other event checks it.
+  softcore-changes:
+    name: Softcore changed?
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare with the base
+        id: diff
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref_type == 'branch' && github.event.before || '') }}
+        run: |
+          set -eu
+          . utilities/lib/apps.sh
+          app_select softcore
+          changed=true
+          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] && git fetch -q --depth=1 origin "$BASE"; then
+            # shellcheck disable=SC2046
+            git diff --quiet "$BASE" HEAD -- $(app_paths) .github/workflows/ci.yml && changed=false
+          fi
+          echo "Paths: $(app_paths) .github/workflows/ci.yml; changed: $changed"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+  # Softcore, the compositor: built, tested and linted on its own, beside the workspace job, so
+  # the compositor's libraries and Smithay's build never slow that one down.
+  softcore:
+    name: Softcore
+    needs: softcore-changes
+    if: needs.softcore-changes.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # What a compositor links: the seat, input devices, displays and their names, the GPU's
+      # buffers, the keyboard, and PipeWire for screen sharing (whose bindings need clang).
+      - name: Install the compositor's libraries
+        run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          libseat-dev libinput-dev libudev-dev libgbm-dev libdrm-dev libxkbcommon-dev
+          libegl-dev libwayland-dev libpipewire-0.3-dev libdisplay-info-dev libclang-dev
+          pkg-config shared-mime-info
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: softcore
+
+      - name: Build
+        run: cargo build --locked -p softcore -p softcore-settings
+
+      - name: Test
+        run: cargo test --locked -p softcore -p softcore-settings
+
+      - name: Lint (clippy)
+        run: cargo clippy --locked -p softcore -p softcore-settings --all-targets -- -D warnings
 
   # Rivet Cloud's image builds from this checkout, starts, and answers its health check. It isn't
   # published anywhere yet.
@@ -82,7 +146,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Every app in ALL_APPS (utilities/lib/apps.sh); Rivet Welcome's catalog test checks that list.
+        # Every app in ALL_APPS (utilities/lib/apps.sh) but Softcore, which has no AppImage (its
+        # release is checked in release.yml); Rivet Welcome's catalog test checks that list.
         app: [files, notes, edit, terminal, ftp, snip, shell, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, welcome]
     steps:
       - uses: actions/checkout@v4

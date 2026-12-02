@@ -14,13 +14,13 @@ as_root() {
 }
 
 if [ "$1" = "--uninstall" ]; then
-    for program in /usr/local/bin/softcore ./softcore ./target/release/softcore; do
+    for program in /usr/local/bin/softcore ./softcore ../../target/release/softcore; do
         if [ -x "$program" ]; then
             as_root "$program" uninstall --system
             exit
         fi
     done
-    echo "install.sh: there is no Softcore here to ask; build one first (cargo build --release)" >&2
+    echo "install.sh: there is no Softcore here to ask; build one first (cargo build --release -p softcore)" >&2
     exit 1
 fi
 [ -z "$1" ] || { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -32,6 +32,7 @@ if [ -x ./softcore ] && [ ! -f Cargo.toml ]; then
 fi
 
 command -v cargo >/dev/null || { echo "install.sh: cargo isn't installed (https://rustup.rs)" >&2; exit 1; }
-# Built as you, so the build's files stay yours; only the copying is done as root.
-cargo build --release
-as_root ./target/release/softcore install --system
+# Built as you, so the build's files stay yours; only the copying is done as root. In the
+# source code this is apps/softcore, and the workspace builds into target/ at the top.
+cargo build --release -p softcore
+as_root ../../target/release/softcore install --system

@@ -43,9 +43,9 @@ pub enum Kind {
     Float { min: f64, max: f64, step: f64 },
     /// `true` or `false`: a switch.
     Bool,
-    /// `#rrggbb`: a colour well.
+    /// `#rrggbb`: a color well.
     Color,
-    /// `#rrggbb`, or empty to follow the Rivet colours.
+    /// `#rrggbb`, or empty to follow the Rivet colors.
     OptColor,
     /// One of a few words: a menu.
     Choice(&'static [&'static str]),
@@ -80,15 +80,15 @@ pub const SETTINGS: &[Setting] = &[
     s("radius", Group::Windows, "Corner radius", "In pixels. Empty: Rivet's.", Kind::OptInt { min: 0, max: 100 }, ""),
     s("border_active", Group::Windows, "Focused window's border", "Empty: the Rivet accent.", Kind::OptColor, ""),
     s("border_inactive", Group::Windows, "Other windows' border", "Empty: the Rivet theme's outline.", Kind::OptColor, ""),
-    s("border_active_to", Group::Windows, "Focused window's border runs to", "A second colour makes the border a gradient from the first to this one. Empty: one colour.", Kind::OptColor, ""),
-    s("border_inactive_to", Group::Windows, "Other windows' border runs to", "Empty: one colour.", Kind::OptColor, ""),
+    s("border_active_to", Group::Windows, "Focused window's border runs to", "A second color makes the border a gradient from the first to this one. Empty: one color.", Kind::OptColor, ""),
+    s("border_inactive_to", Group::Windows, "Other windows' border runs to", "Empty: one color.", Kind::OptColor, ""),
     s("border_angle", Group::Windows, "Border gradient angle", "The way a gradient runs, in degrees: 0 is upwards, 90 to the right, 180 downwards.", Kind::Int { min: 0, max: 360 }, "135"),
     s("inactive_opacity", Group::Windows, "Unfocused windows' opacity", "1 is solid.", Kind::Float { min: 0.1, max: 1.0, step: 0.05 }, "1"),
     s("shadows", Group::Windows, "Shadows", "A soft shadow under each window.", Kind::Bool, "true"),
     s("shadow_size", Group::Windows, "Shadow size", "How far a shadow reaches past its window, in pixels. Larger is also softer.", Kind::Int { min: 1, max: 120 }, "28"),
     s("shadow_offset", Group::Windows, "Shadow offset", "How far below its window a shadow sits, in pixels.", Kind::Int { min: -60, max: 60 }, "7"),
     s("shadow_opacity", Group::Windows, "Shadow strength", "0 is none, 1 is solid at the window's edge.", Kind::Float { min: 0.0, max: 1.0, step: 0.05 }, "0.4"),
-    s("shadow_color", Group::Windows, "Shadow colour", "", Kind::Color, "#000000"),
+    s("shadow_color", Group::Windows, "Shadow color", "", Kind::Color, "#000000"),
     s("title_bars", Group::Windows, "Title bars", "A bar over a window with its name and buttons to close, maximize and float it; drag it to move the window. off: none, the border is all. floating: on floating windows. on: on every window.", Kind::Choice(&["off", "floating", "on"]), "off"),
     s("title_bar_height", Group::Windows, "Title bar height", "In pixels.", Kind::Int { min: 16, max: 64 }, "30"),
     s("title_bar_active", Group::Windows, "Focused window's title bar", "Empty: from the Rivet theme.", Kind::OptColor, ""),
@@ -108,10 +108,10 @@ pub const SETTINGS: &[Setting] = &[
     s("overview_zoom", Group::Columns, "Overview size", "How small the workspaces are drawn in the overview, as a part of their usual size.", Kind::Float { min: 0.2, max: 0.9, step: 0.05 }, "0.5"),
     s("tab_bar", Group::Columns, "Tab strip thickness", "The strip over a tabbed column, a piece for each of its windows.", Kind::Int { min: 2, max: 40 }, "8"),
     s("scratchpad_size", Group::Columns, "Scratchpad window size", "How much of the screen a window shown from the scratchpad takes, each way.", Kind::Float { min: 0.2, max: 1.0, step: 0.05 }, "0.7"),
-    s("theme", Group::Look, "Theme", "For Softcore's own panels, the colours it takes from Rivet, and the dark or light apps are told.", Kind::Choice(&["system", "light", "dark"]), "system"),
-    s("accent", Group::Look, "Accent", "Used when the desktop's colours aren't followed.", Kind::Color, "#3584e4"),
-    s("follow_desktop_colors", Group::Look, "Follow the desktop's colours", "The colours Rivet Shell makes from the wallpaper.", Kind::Bool, "true"),
-    s("background", Group::Look, "Behind everything", "Where no wallpaper is drawn. Empty: from the Rivet colours.", Kind::OptColor, ""),
+    s("theme", Group::Look, "Theme", "For Softcore's own panels, the colors it takes from Rivet, and the dark or light apps are told.", Kind::Choice(&["system", "light", "dark"]), "system"),
+    s("accent", Group::Look, "Accent", "Used when the desktop's colors aren't followed.", Kind::Color, "#3584e4"),
+    s("follow_desktop_colors", Group::Look, "Follow the desktop's colors", "The colors Rivet Shell makes from the wallpaper.", Kind::Bool, "true"),
+    s("background", Group::Look, "Behind everything", "Where no wallpaper is drawn. Empty: from the Rivet colors.", Kind::OptColor, ""),
     s("animations", Group::Motion, "Animations", "Windows fade in and out and slide to their places. Off: everything is where it belongs at once.", Kind::Bool, "true"),
     s("animation_speed", Group::Motion, "Animation speed", "1 is usual, 2 twice as fast.", Kind::Float { min: 0.25, max: 4.0, step: 0.25 }, "1"),
     s("mod", Group::Keyboard, "The Mod key", "auto: Super on displays of its own, Alt in a window of another desktop.", Kind::Choice(&["auto", "super", "alt"]), "auto"),
@@ -164,7 +164,7 @@ pub fn check(s: &Setting, v: &str) -> Result<(), String> {
             _ => err(format!("a number from {min} to {max}")),
         },
         Kind::Bool => parse_bool(v).map(|_| ()).ok_or(format!("{}={v}: true or false", s.key)),
-        Kind::Color | Kind::OptColor => parse_color(v).map(|_| ()).ok_or(format!("{}={v}: a colour like #3584e4", s.key)),
+        Kind::Color | Kind::OptColor => parse_color(v).map(|_| ()).ok_or(format!("{}={v}: a color like #3584e4", s.key)),
         Kind::Choice(words) if words.contains(&v) => Ok(()),
         Kind::Choice(words) => err(format!("one of {}", words.join(", "))),
         Kind::Text => Ok(()),
@@ -186,7 +186,7 @@ pub struct Config {
     /// None: the Rivet accent, and the theme's outline.
     pub border_active: Option<[u8; 3]>,
     pub border_inactive: Option<[u8; 3]>,
-    /// The colour each border runs to as a gradient; None: one colour.
+    /// The color each border runs to as a gradient; None: one color.
     pub border_active_to: Option<[u8; 3]>,
     pub border_inactive_to: Option<[u8; 3]>,
     /// Degrees: 0 upwards, 90 to the right.
@@ -202,7 +202,7 @@ pub struct Config {
     pub shadow_color: [u8; 3],
     pub blur: bool,
     pub blur_strength: i32,
-    /// None: from the Rivet colours.
+    /// None: from the Rivet colors.
     pub title_bar_active: Option<[u8; 3]>,
     pub title_bar_inactive: Option<[u8; 3]>,
     pub title_bar_text: Option<[u8; 3]>,
@@ -214,7 +214,7 @@ pub struct Config {
     pub animations: bool,
     /// 1 is usual. `layout.animation_speed` is this, or 0 with animations off.
     pub animation_speed: f64,
-    /// None: from the Rivet colours.
+    /// None: from the Rivet colors.
     pub background: Option<[u8; 3]>,
     pub theme: Theme,
     pub accent: [u8; 3],

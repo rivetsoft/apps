@@ -349,6 +349,7 @@ pub fn moved(state: &mut State) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn solid(id: &Id, x: i32, y: i32, w: i32, h: i32, rgba: [f32; 4], scale: Scale<f64>, out: &mut Vec<Elem>) {
     if w <= 0 || h <= 0 {
         return;

@@ -37,7 +37,7 @@ pub struct Shot {
 impl Shot {
     /// Nothing is behind the desktop: a picture of it isn't see-through.
     pub fn make_opaque(&mut self) {
-        for px in self.rgba.chunks_exact_mut(4) {
+        for px in self.rgba.as_chunks_mut::<4>().0 {
             px[3] = 255;
         }
     }
@@ -128,9 +128,9 @@ pub fn read_back<R>(state: &mut State, renderer: &mut GlesRenderer, source: &Sou
                 state.captures.textures.clear();
             }
             let key = (size.w, size.h);
-            if !state.captures.textures.contains_key(&key) {
+            if let std::collections::hash_map::Entry::Vacant(e) = state.captures.textures.entry(key) {
                 let t: GlesTexture = renderer.create_buffer(Fourcc::Abgr8888, (size.w, size.h).into()).ok()?;
-                state.captures.textures.insert(key, t);
+                e.insert(t);
             }
             let texture = state.captures.textures.get_mut(&key)?;
             let mut fb = renderer.bind(texture).ok()?;
@@ -181,8 +181,8 @@ fn fill_frame(state: &mut State, renderer: &mut GlesRenderer, source: &ImageCapt
                 let out = unsafe { std::slice::from_raw_parts_mut(ptr.add(data.offset as usize), (data.stride * data.height) as usize) };
                 let row_len = w as usize * 4;
                 for (row, dst) in rgba.chunks_exact(row_len).zip(out.chunks_mut(data.stride as usize)) {
-                    for (d, s) in dst[..row_len].chunks_exact_mut(4).zip(row.chunks_exact(4)) {
-                        d.copy_from_slice(&[s[2], s[1], s[0], 255]);
+                    for (d, s) in dst[..row_len].as_chunks_mut::<4>().0.iter_mut().zip(row.as_chunks::<4>().0) {
+                        *d = [s[2], s[1], s[0], 255];
                     }
                 }
                 true

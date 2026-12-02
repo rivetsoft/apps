@@ -1,6 +1,6 @@
 //! The Rivet apps' releases, from GitHub: every app is released from the one repository and told
-//! apart by its tag (`v0.7.0` for Rivet Files, `rivet-notes-v0.2.0`…), and Softcore from its own
-//! (`softcore-v0.1.0`), whose list is kept beside the apps'. The list is fetched with
+//! apart by its tag (`v0.7.0` for Rivet Files, `rivet-notes-v0.2.0`, `softcore-v0.2.0`…). The
+//! list is fetched with
 //! `curl` (no TLS stack in this program) and kept in the cache folder, so the window and the
 //! tray share one answer and the window has something to show before the network does.
 
@@ -223,47 +223,15 @@ pub fn parse(json: &str) -> Result<Vec<Release>, String> {
         .collect())
 }
 
-/// The repositories of what's released somewhere else (Softcore), each read on its own.
-fn other_repos() -> Vec<&'static str> {
-    let mut out: Vec<&'static str> = crate::catalog::known()
-        .iter()
-        .filter_map(|e| e.repo)
-        .collect();
-    out.dedup();
-    out
-}
-
-/// The cached list of one repository. rivetsoft/apps' keeps the name it always had, and holds
-/// only its own releases, so an older Rivet Welcome reading it never finds Softcore there as a
-/// new app it doesn't know how to install.
-fn cache_file_of(repo: Option<&str>) -> PathBuf {
-    let dir = rivet_xdg::places::cache_home().join("rivet-welcome");
-    match repo {
-        None => dir.join("releases.json"),
-        Some(r) => dir.join(format!("releases-{}.json", r.replace('/', "-"))),
-    }
-}
-
 fn cache_file() -> PathBuf {
-    cache_file_of(None)
+    rivet_xdg::places::cache_home()
+        .join("rivet-welcome")
+        .join("releases.json")
 }
 
-/// GitHub's tag for a cached list: asking again with it costs nothing when nothing changed.
-fn etag_file_of(repo: Option<&str>) -> PathBuf {
-    cache_file_of(repo).with_extension("etag")
-}
-
-/// The cached releases of the other repositories, after rivetsoft/apps' own.
-fn with_others_cached(mut list: Vec<Release>) -> Vec<Release> {
-    for r in other_repos() {
-        if let Some(more) = std::fs::read_to_string(cache_file_of(Some(r)))
-            .ok()
-            .and_then(|t| parse(&t).ok())
-        {
-            list.extend(more);
-        }
-    }
-    list
+/// GitHub's tag for the cached list: asking again with it costs nothing when nothing changed.
+fn etag_file() -> PathBuf {
+    cache_file().with_extension("etag")
 }
 
 /// The list fetched last time, and when.
@@ -271,7 +239,7 @@ pub fn load_cached() -> Option<(Vec<Release>, SystemTime)> {
     let p = cache_file();
     let when = std::fs::metadata(&p).and_then(|m| m.modified()).ok()?;
     let text = std::fs::read_to_string(&p).ok()?;
-    Some((with_others_cached(parse(&text).ok()?), when))
+    Some((parse(&text).ok()?, when))
 }
 
 /// When the cached list last changed (the tray watches this for checks made in the window).
@@ -525,26 +493,13 @@ pub fn check() -> Result<Vec<Release>, String> {
         write_whole(&cache_file(), &json);
         return Ok(list);
     }
-    let mut list = check_repo(&repo(), None)?;
-    // Another repository that can't be asked right now keeps the list it had last time.
-    for r in other_repos() {
-        match check_repo(r, Some(r)) {
-            Ok(more) => list.extend(more),
-            Err(_) => list.extend(
-                std::fs::read_to_string(cache_file_of(Some(r)))
-                    .ok()
-                    .and_then(|t| parse(&t).ok())
-                    .unwrap_or_default(),
-            ),
-        }
-    }
-    Ok(list)
+    check_repo(&repo())
 }
 
-/// One repository's releases, asked for with the last answer's tag and kept in its own file.
-fn check_repo(repo: &str, cached_as: Option<&str>) -> Result<Vec<Release>, String> {
-    let file = cache_file_of(cached_as);
-    let etag_file = etag_file_of(cached_as);
+/// The repository's releases, asked for with the last answer's tag and kept in the cache.
+fn check_repo(repo: &str) -> Result<Vec<Release>, String> {
+    let file = cache_file();
+    let etag_file = etag_file();
     let cached = std::fs::read_to_string(&file)
         .ok()
         .and_then(|t| parse(&t).ok());

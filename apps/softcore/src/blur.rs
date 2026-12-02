@@ -202,6 +202,7 @@ pub struct Blur {
 
 /// Bring one of a display's pictures up to date, making it first when there is none of the
 /// right size and strength. None when it couldn't be made: then nothing is blurred.
+#[allow(clippy::too_many_arguments)]
 pub fn update(slot: &mut Option<Backdrop>, renderer: &mut GlesRenderer, programs: &Programs, size: Size<i32, Physical>, scale: f64, strength: i32, elements: &[Elem], clear: [f32; 4]) {
     if slot.as_ref().is_none_or(|b| b.size != size || b.scale != scale || b.strength != strength) {
         *slot = Backdrop::new(renderer, size, scale, strength);

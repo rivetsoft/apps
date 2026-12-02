@@ -198,7 +198,7 @@ impl Ui {
     }
 
     /// The open panel as a picture and its size, painted again only when it changed.
-    pub fn panel_buffer(&mut self, c: &Config, mod_is_alt: bool, screen: (i32, i32), mut picker: Option<&mut crate::picker::Picker>) -> Option<(MemoryRenderBuffer, (i32, i32))> {
+    pub fn panel_buffer(&mut self, c: &Config, mod_is_alt: bool, screen: (i32, i32), picker: Option<&mut crate::picker::Picker>) -> Option<(MemoryRenderBuffer, (i32, i32))> {
         if self.panel == Panel::None {
             self.buffer = None;
             return None;
@@ -220,7 +220,7 @@ impl Ui {
         {
             return Some((b.clone(), *s));
         }
-        let pixels = self.paint(c, mod_is_alt, size, picker.as_deref_mut());
+        let pixels = self.paint(c, mod_is_alt, size, picker);
         let buffer = MemoryRenderBuffer::from_slice(&pixels, Fourcc::Abgr8888, size, 1, Transform::Normal, None);
         self.buffer = Some((buffer.clone(), size));
         self.dirty = false;
@@ -288,7 +288,7 @@ impl Ui {
         Some((buffer, size))
     }
 
-    fn paint(&mut self, c: &Config, mod_is_alt: bool, size: (i32, i32), mut picker: Option<&mut crate::picker::Picker>) -> Vec<u8> {
+    fn paint(&mut self, c: &Config, mod_is_alt: bool, size: (i32, i32), picker: Option<&mut crate::picker::Picker>) -> Vec<u8> {
         let panel = self.panel;
         self.paint_with(c, size, |ui| {
             {
@@ -322,7 +322,7 @@ impl Ui {
                         });
                     }
                     Panel::Share => {
-                        if let Some(p) = picker.as_deref_mut() {
+                        if let Some(p) = picker {
                             share(ui, p);
                         }
                     }

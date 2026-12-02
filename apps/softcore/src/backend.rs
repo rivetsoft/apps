@@ -19,6 +19,8 @@ use smithay::utils::Transform;
 use crate::render;
 use crate::state::State;
 
+// One for the whole run, so the size of its biggest kind costs nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum Backend {
     Winit(Winit),
     Headless(Headless),

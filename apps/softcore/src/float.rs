@@ -45,7 +45,7 @@ pub struct Drag {
     unsnap: bool,
     /// Where a floating window was and the size it had before it was picked up (before it
     /// was snapped, for one that was): what snapping it now goes back to.
-    was: (Option<(i32, i32)>, Option<(i32, i32)>),
+    was: crate::layout::Before,
     pub mark: crate::render::Deco,
     pub mark_id: smithay::backend::renderer::element::Id,
 }
