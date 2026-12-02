@@ -5,6 +5,7 @@
 //! it's chosen.
 
 mod browsers;
+mod cloud;
 mod gui;
 mod icons;
 mod import;
