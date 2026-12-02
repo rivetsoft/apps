@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Run your Rivets on your Rivet Cloud server.** Preferences has a Rivet Cloud page: pair this computer with a code from the server's page, then Move My Rivets sends every Rivet, chat, room, task and memory there and this computer keeps its copy aside. The window shows the server's Rivets as they answer, and while the server can't be reached it shows them as you last saw them, read only. Bring Them Back returns them. The same page installs Claude, Codex and Grok on the server and signs you in to them.
 - **Talk to Rivets on your Rivet Cloud server from a terminal.** `riveting say --server ADDRESS` sends the message to the server's Rivets and prints their answers, with this computer's token in `RIVET_CLOUD_TOKEN`.
 - **Attach files.** Attach files with the paper clip, by dropping them on the window, or by pasting files copied in a file manager. They're copied into the conversation's own folder. A Rivet reads a text file whole and is told the name of anything else.
 - **The Files view.** Everything you attached and everything a Rivet made in its own folder, by conversation or by Rivet, with Open, Show in Folder and Save As.

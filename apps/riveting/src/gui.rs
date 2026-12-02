@@ -126,7 +126,7 @@ pub struct App {
     composers: HashMap<String, String>,
     /// The conversations at work: each Rivet's engine thread, started with its first message,
     /// and the messages between them. Screenshot runs start none.
-    team: Team,
+    pub(crate) team: Team,
     form: Option<Form>,
     /// Lines whose reasoning is open, and "Nova messaged Kai" lines that are open, by
     /// conversation key and line.
@@ -172,6 +172,8 @@ pub struct App {
     scroll_found: bool,
     /// Whether Podman or Docker is here, and which Rivets' computers are awake.
     pub(crate) computers: rivet_computer::Watch,
+    /// Rivet Cloud: the paired server, and the Rivets on it when they run there.
+    pub(crate) cloud: crate::remote::Cloud,
     pub(crate) ctx: egui::Context,
     /// Thumbnails for pictures in chips and the Files view.
     pub(crate) thumbs: rivet_media::thumbs::Thumbnailer,
@@ -218,7 +220,7 @@ impl App {
         }
         // Screenshot runs show sample memories from a folder of their own. Test hook:
         // RIVET_RIVETING_NOTES=missing draws the editors as they are without Rivet Notes.
-        let memories = if checking { App::sample_memories() } else { settings::memories() };
+        let memories = if checking { App::sample_memories() } else { rivet_team::memory::Memories::at(settings.data_folder().join("memory")) };
         if let Some(id) = settings.migrated.clone().filter(|_| !checking) {
             memories.migrate_room(&id);
         }
@@ -276,6 +278,7 @@ impl App {
                 let ctx = cc.egui_ctx.clone();
                 rivet_computer::Watch::start(move || ctx.request_repaint())
             },
+            cloud: crate::remote::Cloud::new(checking),
             // Test hook: RIVET_RIVETING_CRASH shows the newest crash report.
             keys: if checking { Box::new(provider_view::Held::default()) } else { Box::new(provider_view::Keyring) },
             status: Vec::new(),
@@ -325,6 +328,13 @@ impl App {
             }
         }
         app.settings.desk.person = app.settings.profile.address();
+        app.cloud_sync();
+        // Test hook: RIVET_RIVETING_CLOUD=here|server|offline|pair draws Rivet Cloud with a
+        // sample server: paired with the Rivets here, the Rivets on it (an engine signing in),
+        // the server out of reach, or the pairing window open.
+        if let Some(c) = hook("RIVET_RIVETING_CLOUD") {
+            app.sample_cloud(&c);
+        }
         let first = app.settings.desk.visible().next().map(|r| Conv::Chat(r.id.clone()));
         let room = app.settings.desk.rooms.first().map(|r| Conv::Room(r.id.clone()));
         app.open = if matches!(scene.as_str(), "room" | "handoff" | "paused" | "room-settings" | "delete-room") { room.clone() } else { first };
@@ -447,7 +457,7 @@ impl App {
 
     /// Whether an in-app window is open over the conversation, so Esc is the window's.
     fn window_open(&self) -> bool {
-        self.add.is_some() || self.archive.is_some() || self.delete.is_some() || self.room_win.is_some() || self.delete_room.is_some() || self.prefs.is_some() || self.form.is_some() || self.delete_memory.is_some()
+        self.add.is_some() || self.archive.is_some() || self.delete.is_some() || self.room_win.is_some() || self.delete_room.is_some() || self.prefs.is_some() || self.form.is_some() || self.delete_memory.is_some() || self.cloud.pair.is_some()
     }
 
     fn open_room_window(&mut self, id: Option<String>) {
@@ -501,7 +511,7 @@ impl App {
 
     /// The data folder: Riveting's own, or a sample one in screenshot runs.
     pub(crate) fn data(&self) -> PathBuf {
-        if self.checking { std::env::temp_dir().join(format!("riveting-sample-{}", std::process::id())) } else { settings::data_dir() }
+        if self.checking { std::env::temp_dir().join(format!("riveting-sample-{}", std::process::id())) } else { self.settings.data_folder() }
     }
 
     pub(crate) fn now(&self) -> u64 {
@@ -637,6 +647,13 @@ impl App {
         if (text.is_empty() && waiting.is_empty()) || self.checking {
             return;
         }
+        if self.settings.on_cloud {
+            if self.cloud_send(&conv, text, !waiting.is_empty()) {
+                self.composers.remove(&key);
+                self.replying.remove(&key);
+            }
+            return;
+        }
         let root = self.data().join("files");
         let mut names = Vec::new();
         for path in &waiting {
@@ -663,19 +680,17 @@ impl App {
 
     /// What the engine threads said since the last frame.
     fn poll(&mut self) {
+        self.cloud_poll();
+        if self.settings.on_cloud {
+            return;
+        }
         let pick = self.pick();
         let notices = self.team.poll(&mut self.settings.desk, &pick);
         let mut changed = false;
         for n in notices {
             match n {
                 Notice::Ended(..) => changed = true,
-                Notice::Token(rivet, ask) => {
-                    let saved = provider_view::by_label(&ask.engine).filter(|_| ask.id == "login").and_then(|p| self.keys.get(p));
-                    match saved {
-                        Some(key) if self.tried_keys.insert(rivet.clone()) => self.team.give(&rivet, Token::new(key)),
-                        _ => self.form = Some(Form::new(rivet, FormKind::Token(ask))),
-                    }
-                }
+                Notice::Token(rivet, ask) => self.ask_token(rivet, ask),
                 Notice::Missing(rivet, engine) => self.form = Some(Form::new(rivet, FormKind::Install(engine))),
                 Notice::Refused(name, detail) => self.note = Some(format!("{name} asked to run {detail}. Rivets can't run commands yet, so it didn't run.")),
             }
@@ -685,10 +700,31 @@ impl App {
         }
     }
 
+    /// An engine asked for a token: a key saved for it goes once, else the form opens.
+    pub(crate) fn ask_token(&mut self, rivet: String, ask: TokenAsk) {
+        let saved = provider_view::by_label(&ask.engine).filter(|_| ask.id == "login").and_then(|p| self.keys.get(p));
+        match saved {
+            Some(key) if self.tried_keys.insert(rivet.clone()) => {
+                if self.settings.on_cloud {
+                    self.cloud_token(&rivet, key);
+                } else {
+                    self.team.give(&rivet, Token::new(key));
+                }
+            }
+            _ => self.form = Some(Form::new(rivet, FormKind::Token(ask))),
+        }
+    }
+
     /// Stop: every Rivet answering in the open conversation ends, its side conversations too,
     /// and the ones waiting don't start.
     fn stop_open(&mut self) {
         let open = self.open.clone();
+        if self.settings.on_cloud {
+            if let Some(conv) = &open {
+                self.cloud_stop(conv);
+            }
+            return;
+        }
         self.team.stop(&mut self.settings.desk, open.as_ref());
         self.save();
     }
@@ -743,7 +779,7 @@ impl App {
                 self.view = view;
             }
         }
-        let busy = self.open.as_ref().is_some_and(|c| self.team.busy_in(c));
+        let busy = self.open.as_ref().is_some_and(|c| self.busy_in(c));
         let searching = ctx.memory(|m| m.has_focus(egui::Id::unique(SEARCH_FIELD)));
         if busy && !searching && !self.window_open() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
             self.stop_open();
@@ -753,7 +789,7 @@ impl App {
     /// The open conversation is read: its lines are no longer unread.
     fn mark_read(&mut self) {
         let Some(conv) = self.open.clone() else { return };
-        if self.view == View::Chat && self.settings.desk.mark_seen(&conv) && !self.team.busy_in(&conv) {
+        if self.view == View::Chat && self.settings.desk.mark_seen(&conv) && !self.busy_in(&conv) {
             self.save();
         }
     }
@@ -768,7 +804,7 @@ impl eframe::App for App {
         self.look.frame(&ctx, &c, !self.checking);
         self.poll();
         self.computers.want(self.settings.desk.rivets.iter().filter(|r| r.computer.on).map(|r| r.id.clone()).collect());
-        if self.team.busy() && !self.checking {
+        if self.busy() && !self.checking {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
         self.keys(&ctx);
@@ -809,6 +845,7 @@ impl eframe::App for App {
         self.prefs_window(&ctx);
         self.delete_memory_window(&ctx);
         self.form_window(&ctx);
+        self.pair_window(&ctx);
         if self.crash.as_mut().is_some_and(|n| n.show(&ctx)) {
             self.crash = None;
         }
@@ -1368,7 +1405,8 @@ impl App {
                     });
                     ui.add_space(8.0);
                 }
-                self.composer(ui, &conv);
+                let off = self.cloud_status(ui);
+                ui.add_enabled_ui(!off, |ui| self.composer(ui, &conv));
             }
         });
         let lines = self.settings.desk.lines(&conv).to_vec();
@@ -1829,7 +1867,7 @@ impl App {
     /// One field: Enter sends, Shift+Enter adds a line. While a Rivet answers here, the button
     /// is Stop.
     fn composer(&mut self, ui: &mut egui::Ui, conv: &Conv) {
-        let busy = self.team.busy_in(conv);
+        let busy = self.busy_in(conv);
         let v = ui.visuals().clone();
         let hint = match conv {
             Conv::Chat(id) => format!("Message {}", self.settings.desk.rivet(id).map(|r| r.name.as_str()).unwrap_or("this Rivet")),
@@ -2039,12 +2077,20 @@ impl App {
                 self.tried_keys.insert(f.rivet.clone());
                 self.refresh_status();
             }
-            self.team.give(&f.rivet, Token::new(value));
+            if self.settings.on_cloud {
+                self.cloud_token(&f.rivet, value);
+            } else {
+                self.team.give(&f.rivet, Token::new(value));
+            }
             return;
         }
         // Overwrite the typed bytes before the string is freed.
         let mut bytes = std::mem::take(&mut value).into_bytes();
         bytes.fill(0);
+        if self.settings.on_cloud {
+            self.cloud_token(&f.rivet, String::new());
+            return;
+        }
         let pick = self.pick();
         self.team.forget(&mut self.settings.desk, &f.rivet, &pick);
         self.save();

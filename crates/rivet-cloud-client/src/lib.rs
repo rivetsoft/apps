@@ -295,6 +295,31 @@ mod tests {
         assert!(address("two words").is_err());
     }
 
+    /// Against a running server: RIVET_CLOUD_E2E_URL and a computer's RIVET_CLOUD_E2E_TOKEN.
+    /// Pairs as a second computer with the connection in a folder of its own, calls the server
+    /// with the saved pairing, then forgets it, which clears the keyring too.
+    #[test]
+    #[ignore]
+    fn a_computer_pairs_with_a_code_and_forgets() {
+        let url = std::env::var("RIVET_CLOUD_E2E_URL").unwrap();
+        let owner = Server::with_token(&url, &std::env::var("RIVET_CLOUD_E2E_TOKEN").unwrap()).unwrap();
+        let dir = std::env::temp_dir().join(format!("rivet-cloud-client-{}", std::process::id()));
+        // SAFETY: this test is run on its own, so no other thread reads the environment.
+        unsafe { std::env::set_var("XDG_CONFIG_HOME", &dir) };
+        let code = owner.call("POST", "/api/v1/pairings", Some(json!({ "kind": "computer" }))).unwrap()["code"].as_str().unwrap().to_string();
+        assert!(Server::pair(&url, "000000", "Test computer").is_err(), "a wrong code is refused");
+        let paired = Server::pair(&url, &code, "Test computer").unwrap();
+        assert_eq!(paired.device_name, "Test computer");
+        let saved = Server::saved().expect("the pairing is saved");
+        assert_eq!(saved.url, paired.url);
+        assert!(!std::fs::read_to_string(file()).unwrap().contains(&saved.token), "the token stays out of the file");
+        assert_eq!(saved.call("GET", "/api/v1/me", None).unwrap()["device"]["name"], "Test computer");
+        saved.forget().unwrap();
+        assert!(Server::saved().is_none());
+        assert!(saved.call("GET", "/api/v1/me", None).is_err(), "the server forgot it too");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_server_never_shows_its_token() {
         let s = Server::with_token("cloud.example.com", "secret-token-value").unwrap();
