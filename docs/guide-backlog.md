@@ -929,6 +929,18 @@ switches are kept with your settings on the server, so turning Board off in a br
 your phone too. Nothing is deleted: the app's data stays on the server, and the desktop apps keep
 syncing. A guest, who has no Rivet Cloud of their own, sees only Notes.
 
+### Riveting in the browser
+
+`apps/rivet-cloud/src/app/riveting.js`, the details sidebar, Archive, "Nova leaves the sidebar. Its chat and memory are kept, and you can restore it."
+
+In a wide window the Rivets app works like Riveting's window. Changes need a browser paired as a
+computer, the same as on the server: a phone's browser can read the details and the memory but not
+change them. The details sidebar shows from 1240 pixels wide, since the chat needs the room; the
+button in the header hides it, and that choice is kept in the browser. The Provider list names each
+provider's models; a provider that isn't installed or signed in on the server says so beside its
+name, and is set up on the Providers page. Riveting's Files view has no counterpart yet, because the
+server doesn't hand out a Rivet's files, and the board's cards move only as the Rivets move them.
+
 ### The first-run guide
 
 `apps/rivet-cloud/src/app/start.js`, Welcome to Rivet Cloud, "Pair your computers and your phone with it, and your Rivets, notes, calendars and bookmarks are the same on each."
