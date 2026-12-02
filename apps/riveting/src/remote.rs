@@ -802,14 +802,26 @@ impl App {
         if !self.settings.on_cloud {
             return false;
         }
+        use rivet_cloud_client::status::{State, UNREACHABLE};
         let weak = ui.visuals().weak_text_color();
-        let (text, off) = match self.cloud.online {
+        // The states and words every app's sync icon uses: syncing while it connects, offline
+        // with what that means here.
+        let (state, text) = match self.cloud.online {
             Some(true) => return false,
-            None => ("Connecting to Rivet Cloud…".to_string(), true),
-            Some(false) => (format!("Rivet Cloud can't be reached, so this shows your Rivets as you last saw them.{}", self.cloud.down.as_ref().filter(|d| d.contains("Pair")).map(|d| format!(" {d}")).unwrap_or_default()), true),
+            None => (State::Syncing, "Connecting to Rivet Cloud…".to_string()),
+            Some(false) => (State::Offline, format!("{UNREACHABLE} This shows your Rivets as you last saw them.{}", self.cloud.down.as_ref().filter(|d| d.contains("Pair")).map(|d| format!(" {d}")).unwrap_or_default())),
         };
-        ui.add(egui::Label::new(egui::RichText::new(text).size(12.5).color(weak)).wrap());
-        off
+        ui.horizontal(|ui| {
+            let ctx = ui.ctx().clone();
+            let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
+            let turn = (ctx.input(|i| i.time) as f32 * 0.9).fract();
+            rivet_cloud_client::ui::sync_status::paint(&ctx, ui.painter(), r, state, ui.visuals().extreme_bg_color, turn);
+            if state == State::Syncing {
+                ctx.request_repaint_after(std::time::Duration::from_millis(33));
+            }
+            ui.add(egui::Label::new(egui::RichText::new(text).size(12.5).color(weak)).wrap());
+        });
+        true
     }
 }
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Pin Rivets and sort them into sections.** Right-click a Rivet to pin it to the top of the sidebar, or to move it to a section such as General, Dev or Clients. Drag Rivets to reorder the pinned ones or to move them between sections. A section folds to its heading and stays folded, and deleting a section keeps its Rivets. Paired with Rivet Cloud, the sidebar looks the same on every computer and in the browser.
+- The line above the message box while Rivet Cloud connects, or can't be reached, has the same cloud icon and words as the other Rivet apps' sync status.
 - **Integrations.** A library of services your Rivets can reach, such as GitHub, Stripe and Hugging Face, plus any MCP server at an address. It's a page in Preferences, and its own icon at the foot of the sidebar opens it. Pick one, paste its key, and every Rivet can use it, or only the ones you choose in its page or in a Rivet's details. The key goes into your keyring and no Rivet sees it. Reading runs at once; a change waits in the Rivet's chat until you Allow it, Allow for This Chat or Don't Allow.
 - **Sign in to an integration.** Linear, Notion, Sentry, Stripe, Figma, Vercel, Supabase, Cloudflare, Neon, Canva, Webflow, Wix, PayPal, Intercom and monday.com have Sign In instead of a key: you sign in in your browser, and the sign-in goes into your keyring. An MCP server you add by its address can do the same with Sign In Instead. When a sign-in runs out, Riveting renews it without asking.
 - **A simpler toolbar, and the name above the chat.** The toolbar keeps the menu and search. The open Rivet's or room's name now sits at the top of the conversation, and clicking a Rivet's name shows or hides its details.

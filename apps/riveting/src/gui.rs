@@ -165,7 +165,9 @@ pub struct App {
     /// API keys the person chose to remember: the keyring, or memory in screenshot runs.
     pub(crate) keys: Box<dyn Keys>,
     /// Where each provider stands, and when that was last looked at.
-    status: Vec<(Protocol, SignIn)>,
+    pub(crate) status: Vec<(Protocol, SignIn)>,
+    /// The model picker under the message field.
+    pub(crate) picker: crate::model_picker::Picker,
     /// Plan usage, read on its own thread. None in screenshot runs, which show sample numbers.
     usage: Option<rivet_usage::AiLive>,
     pub(crate) usage_open: bool,
@@ -329,6 +331,7 @@ impl App {
             focus_bar: false,
             more: None,
             status_at: None,
+            picker: Default::default(),
             tried_keys: HashSet::new(),
             // Test hook: RIVET_RIVETING_SEARCH=WORDS types them into the search.
             search: hook("RIVET_RIVETING_SEARCH").unwrap_or_default(),
@@ -405,6 +408,31 @@ impl App {
             if hook("RIVET_RIVETING_ASIDE").as_deref() == Some("open") {
                 app.open_asides = (0..n).map(|i| (c.key(), i)).collect();
             }
+        }
+        // Test hook: RIVET_RIVETING_MODEL=SETTING gives the open chat's Rivet that model
+        // (claude:claude-opus-5-5:medium), RIVET_RIVETING_FAVORITES=A,B makes those models
+        // favorites, and RIVET_RIVETING_PICKER=open|older opens the model picker (older with
+        // Older models beside it), with RIVET_RIVETING_PICKER_SEARCH=TEXT typed in its search,
+        // RIVET_RIVETING_PICKER_FLAT=1 with "By provider" off, and RIVET_RIVETING_PICKER_CARD=
+        // PROVIDER:MODEL showing that model's card.
+        if let Some(model) = hook("RIVET_RIVETING_MODEL")
+            && let Some(Conv::Chat(id)) = &app.open
+            && let Some(r) = app.settings.desk.rivets.iter_mut().find(|r| &r.id == id)
+        {
+            r.model = model;
+        }
+        if let Some(f) = hook("RIVET_RIVETING_FAVORITES") {
+            app.settings.favorite_models = f.split(',').map(str::to_string).collect();
+        }
+        if let Some(how) = hook("RIVET_RIVETING_PICKER") {
+            app.picker.open = true;
+            app.picker.older = how == "older";
+            app.picker.search = hook("RIVET_RIVETING_PICKER_SEARCH").unwrap_or_default();
+            app.picker.flat = hook("RIVET_RIVETING_PICKER_FLAT").is_some();
+            app.picker.card = hook("RIVET_RIVETING_PICKER_CARD").and_then(|k| {
+                let pick = crate::providers::Pick::parse(&k).ok()?;
+                Some((pick.provider?, pick.known()?.id))
+            });
         }
         // Test hook: RIVET_RIVETING_DRAFT=TEXT is typed in the open conversation's message field,
         // so in a room an @name at its end shows its list.
@@ -2259,14 +2287,14 @@ impl App {
         }
     }
 
-    /// The provider and model a Rivet answers with, after the defaults: "Claude, sonnet".
+    /// The provider and model a Rivet answers with, after the defaults: "Claude Sonnet 5.5".
     fn answers_with(&self, r: &Rivet) -> String {
         self.pick_of(r).map(|pick| provider_view::pick_label(&pick)).unwrap_or_default()
     }
 
     /// The provider and model a Rivet answers with, where the providers stand as last read;
     /// before the first read, any could answer.
-    fn pick_of(&self, r: &Rivet) -> Option<crate::providers::Pick> {
+    pub(crate) fn pick_of(&self, r: &Rivet) -> Option<crate::providers::Pick> {
         let installed = |x: Protocol| self.status.is_empty() || self.status.iter().any(|(q, s)| *q == x && *s != SignIn::NotInstalled);
         self.settings.providers.resolve(&r.model, &r.name, &installed).ok().flatten()
     }
@@ -2537,15 +2565,13 @@ impl App {
         let mut go_bar = false;
         let mut pasted_files: Vec<PathBuf> = Vec::new();
         let mut pasted_pictures = Vec::new();
-        let mut open_prefs = false;
         let retro = theme::retro();
         let accent = v.selection.bg_fill;
         let fill = mix(v.extreme_bg_color, v.text_color(), if v.dark_mode { 0.05 } else { 0.03 });
         let frame = if retro { egui::Frame::NONE.fill(fill).stroke(Stroke::new(2.0, theme::retro_line(&v))).corner_radius(r_button()) } else { egui::Frame::NONE.fill(fill).stroke(Stroke::new(1.0, mix(fill, v.text_color(), 0.16))).corner_radius(18) };
         let about = match conv {
-            Conv::Chat(id) => self.settings.desk.rivet(id).map(|r| self.answers_with(r)).unwrap_or_default(),
+            Conv::Chat(_) | Conv::Side(_) => String::new(),
             Conv::Room(id) => self.settings.desk.lead(id).map(|r| format!("{} · {}", r.name, self.answers_with(r))).unwrap_or_default(),
-            Conv::Side(_) => String::new(),
         };
         let last = self.settings.desk.last_ask(conv).map(str::to_string);
         let mut focus = std::mem::take(&mut self.focus_composer);
@@ -2656,14 +2682,12 @@ impl App {
                 if self.tool(ui, "mail-attachment-symbolic", "+", "Attach files", !busy, false) {
                     attach = true;
                 }
-                if !about.is_empty() {
-                    let chat = matches!(conv, Conv::Chat(_));
-                    let r = ui.add(egui::Button::new(RichText::new(&about).size(12.0).color(v.text_color())).fill(v.widgets.inactive.weak_bg_fill).corner_radius(if retro { r_button() } else { 11 }).small()).on_hover_text(if chat {
-                        "The provider and model this Rivet answers with. Click to change it."
-                    } else {
-                        "The room's lead, and the provider and model it answers with"
-                    });
-                    open_prefs = chat && r.clicked();
+                if let Conv::Chat(id) = conv
+                    && let Some(r) = self.settings.desk.rivet(id).cloned()
+                {
+                    self.model_chip(ui, &r);
+                } else if !about.is_empty() {
+                    ui.add(egui::Button::new(RichText::new(&about).size(12.0).color(v.text_color())).fill(v.widgets.inactive.weak_bg_fill).corner_radius(if retro { r_button() } else { 11 }).small()).on_hover_text("The room's lead, and the provider and model it answers with");
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (r, resp) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());
@@ -2732,9 +2756,6 @@ impl App {
             ui.painter().set(shadow, egui::Shape::rect_filled(shown.response.rect.translate(Vec2::splat(4.0)), r_button(), ink));
         }
         ui.add_space(8.0);
-        if open_prefs && let Conv::Chat(id) = conv {
-            self.show_details(id);
-        }
         if attach {
             self.pick_attachments(conv);
         }
