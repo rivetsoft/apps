@@ -106,7 +106,7 @@ pub type Pick<'a> = &'a dyn Fn(&Rivet) -> Result<Job, String>;
 pub fn job_for(r: &Rivet, providers: &Providers, stream: bool, model: Option<&str>, data: &std::path::Path) -> Result<Job, String> {
     let engine = providers.engine(model.unwrap_or(&r.model), &r.name)?;
     let mode = if r.replies.streams(stream) { ReplyMode::Stream } else { ReplyMode::Wait };
-    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r), pictures: Vec::new() })
+    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r).into_iter().collect(), pictures: Vec::new() })
 }
 
 /// A Rivet's computer as its engine's tool server. The program running the team serves it:
@@ -535,10 +535,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&data);
         let mut desk = Desk::sample();
         let id = desk.rivets[0].id.clone();
-        assert!(job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools.is_none(), "no computer, no tools");
+        assert!(job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools.is_empty(), "no computer, no tools");
         assert!(desk.system_for(&id).contains("You have no tools here yet"));
         desk.rivets[0].computer = rivet_computer::Settings { on: true, network: false, memory_mb: 4096, ..Default::default() };
-        let tools = job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools.unwrap();
+        let servers = job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools;
+        let [tools] = servers.as_slice() else { panic!("the computer is its one tool server: {servers:?}") };
         assert_eq!((tools.name.as_str(), tools.args[0].as_str(), tools.args[1].as_str()), ("computer", "computer-mcp", id.as_str()));
         assert_eq!(rivet_computer::Settings::parse(&tools.args[2]), desk.rivets[0].computer);
         assert!(desk.system_for(&id).contains("computer of your own") && !desk.system_for(&id).contains("no tools here yet"));
@@ -562,7 +563,7 @@ mod tests {
 
     fn job(fakes: &HashMap<String, Fake>, r: &Rivet) -> Result<Job, String> {
         let fake = &fakes[&r.id];
-        Ok(Job { text: String::new(), system: String::new(), engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))), mode: ReplyMode::Stream, dir: fake.dir.join("work"), home: fake.dir.join("home"), tools: None, pictures: Vec::new() })
+        Ok(Job { text: String::new(), system: String::new(), engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))), mode: ReplyMode::Stream, dir: fake.dir.join("work"), home: fake.dir.join("home"), tools: Vec::new(), pictures: Vec::new() })
     }
 
     fn room_conv() -> Conv {
