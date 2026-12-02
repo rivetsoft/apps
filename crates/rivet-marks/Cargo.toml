@@ -1,0 +1,11 @@
+[package]
+name = "rivet-marks"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Bookmarks with no interface: Rivet Bookmarks' file, the start page drawn from it, and syncing it with Rivet Cloud"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+rivet-xdg = { path = "../rivet-xdg" }

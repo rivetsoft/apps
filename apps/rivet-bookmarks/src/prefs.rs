@@ -23,6 +23,16 @@ pub struct State {
     port: String,
     /// Turning the start page on or off, or restarting it, on its own thread: what to say after.
     doing: Option<Receiver<Result<String, String>>>,
+    /// The Rivet Cloud server this computer is paired with: None until looked at.
+    pub server: Option<Option<String>>,
+    server_rx: Option<Receiver<Option<String>>>,
+    /// Pairing as typed, and the pairing on its thread.
+    pair_url: String,
+    pair_code: String,
+    pair_name: String,
+    pairing: Option<Receiver<Result<String, String>>>,
+    /// For screenshots: what the last sync said.
+    sample_last: Option<Result<String, String>>,
 }
 
 impl State {
@@ -39,7 +49,33 @@ impl State {
             browsers: vec![Browser { name: "Firefox".into(), kind: Kind::Firefox, root: home.join(".mozilla/firefox"), profile: None }, Browser { name: "Chromium".into(), kind: Kind::Chromium, root: home.join(".config/chromium"), profile: None }],
             looked: Some(Instant::now()),
             asked: Some(Instant::now()),
+            // RIVET_BOOKMARKS_CLOUD=none shows a computer that isn't paired yet.
+            server: Some(match std::env::var("RIVET_BOOKMARKS_CLOUD").as_deref() {
+                Ok("none") => None,
+                _ => Some("https://cloud.example.org".into()),
+            }),
+            pair_name: "Latitude".into(),
+            sample_last: Some(Ok("Up to date.".into())),
             ..Default::default()
+        }
+    }
+
+    /// Look for the paired server on a thread, as it's in the keyring.
+    fn look_for_server(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.server_rx
+            && let Ok(s) = rx.try_recv()
+        {
+            self.server = Some(s);
+            self.server_rx = None;
+        }
+        if self.server.is_none() && self.server_rx.is_none() {
+            let (tx, rx) = channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(rivet_cloud_client::Server::saved().map(|s| s.url));
+                ctx.request_repaint();
+            });
+            self.server_rx = Some(rx);
         }
     }
 
@@ -92,6 +128,9 @@ impl BookmarksApp {
     pub(crate) fn prefs(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let live = self.live();
         self.ps.refresh(ctx, live);
+        if live {
+            self.ps.look_for_server(ctx);
+        }
         let weak = ui.visuals().weak_text_color();
         let addr = self.s.address();
 
@@ -99,6 +138,8 @@ impl BookmarksApp {
         if rivet_look::style::choice(ui, &mut self.s.style) {
             self.save_settings();
         }
+
+        self.cloud_prefs(ui, ctx);
 
         Self::section(ui, "Start page");
         if let Some(rx) = &self.ps.doing
@@ -261,6 +302,94 @@ impl BookmarksApp {
         Self::hint(ui, &format!("Another browser: in its settings, set the home page to {addr}"));
     }
 
+    /// Rivet Cloud: pairing this computer, and the switch that syncs the bookmarks.
+    fn cloud_prefs(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let live = self.live();
+        let weak = ui.visuals().weak_text_color();
+        Self::section(ui, "Rivet Cloud");
+        if let Some(rx) = &self.ps.pairing
+            && let Ok(r) = rx.try_recv()
+        {
+            self.ps.pairing = None;
+            match r {
+                Ok(url) => {
+                    self.ps.server = Some(Some(url.clone()));
+                    self.ps.pair_code.clear();
+                    self.say(format!("Paired with {url}."), false);
+                }
+                Err(e) => self.say(e, true),
+            }
+        }
+        let Some(server) = self.ps.server.clone() else {
+            ui.label(egui::RichText::new("Looking…").color(weak));
+            return;
+        };
+        let Some(url) = server else {
+            let pairing = self.ps.pairing.is_some();
+            if self.ps.pair_name.is_empty() {
+                self.ps.pair_name = std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).unwrap_or_default();
+            }
+            ui.add_enabled_ui(!pairing, |ui| {
+                egui::Grid::new("cloud-pair").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                    ui.label("Server");
+                    ui.add(egui::TextEdit::singleline(&mut self.ps.pair_url).hint_text("cloud.example.com").desired_width(260.0)).accessible_name("Server");
+                    ui.end_row();
+                    ui.label("Pairing code");
+                    ui.add(egui::TextEdit::singleline(&mut self.ps.pair_code).hint_text("000 000").desired_width(260.0)).accessible_name("Pairing code");
+                    ui.end_row();
+                    ui.label("This computer");
+                    ui.add(egui::TextEdit::singleline(&mut self.ps.pair_name).desired_width(260.0)).accessible_name("This computer");
+                    ui.end_row();
+                });
+            });
+            Self::hint(ui, "To sync your bookmarks, pair this computer: on a device that's paired, open the server's page and choose Pair a Device, then Computer, for a code.");
+            let ready = !self.ps.pair_url.trim().is_empty() && !self.ps.pair_code.trim().is_empty() && !self.ps.pair_name.trim().is_empty();
+            if ui.add_enabled(ready && !pairing, egui::Button::new(if pairing { "Pairing…" } else { "Pair" })).clicked() && live {
+                let (u, c, n) = (self.ps.pair_url.clone(), self.ps.pair_code.clone(), self.ps.pair_name.clone());
+                let (tx, rx) = channel();
+                let ctx = ctx.clone();
+                std::thread::spawn(move || {
+                    let _ = tx.send(rivet_cloud_client::Server::pair(&u, &c, &n).map(|s| s.url));
+                    ctx.request_repaint();
+                });
+                self.ps.pairing = Some(rx);
+            }
+            return;
+        };
+        ui.label(egui::RichText::new(format!("Paired with {url}")).color(weak));
+        if ui.checkbox(&mut self.s.sync, "Sync bookmarks").changed() {
+            self.save_settings();
+            if self.s.sync {
+                if let Some(s) = &self.syncer {
+                    s.kick();
+                }
+            } else {
+                self.say("Sync is off. Your bookmarks stay here, and the server keeps its copy.", false);
+            }
+        }
+        Self::hint(ui, &format!("Keeps your bookmarks the same on every paired device, and shows them as a start page at {url}/start."));
+        if !self.s.sync {
+            return;
+        }
+        let last = match &self.syncer {
+            Some(s) => s.last.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(at, r)| (Some(*at), r.clone())),
+            None => self.ps.sample_last.clone().map(|r| (None, r)),
+        };
+        ui.horizontal(|ui| {
+            let (line, color) = match &last {
+                None => ("Syncing…".to_string(), weak),
+                Some((at, Ok(t))) => (format!("{} {t}", ago(*at)), weak),
+                Some((_, Err(e))) => (e.clone(), ui.visuals().error_fg_color),
+            };
+            ui.add(egui::Label::new(egui::RichText::new(line).color(color)).wrap());
+            if ui.small_button("Sync Now").clicked()
+                && let Some(s) = &self.syncer
+            {
+                s.kick();
+            }
+        });
+    }
+
     /// The ☰ menu's start page item.
     pub(crate) fn menu_extra(&mut self, ui: &mut egui::Ui) {
         if ui.button("Open the Start Page").clicked() {
@@ -269,5 +398,15 @@ impl BookmarksApp {
             }
             ui.close();
         }
+    }
+}
+
+/// When the last sync was, in words.
+fn ago(at: Option<std::time::SystemTime>) -> String {
+    match at.and_then(|t| t.elapsed().ok()).map_or(0, |d| d.as_secs()) {
+        0..60 => "Synced just now.".into(),
+        60..120 => "Synced a minute ago.".into(),
+        s if s < 3600 => format!("Synced {} minutes ago.", s / 60),
+        _ => "Synced over an hour ago.".into(),
     }
 }
