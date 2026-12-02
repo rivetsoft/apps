@@ -56,7 +56,7 @@ app, or `--workspace` for everything.
 | `rivet-integrations` | What a Rivet can reach outside Riveting, with no interface: the library (`catalog`, one file), the integrations file, their keys in the keyring, an MCP server at an address through `curl`, and `integration-mcp`, the tool server a Rivet's provider starts. It fetches each key itself, asks the window before a change over a socket of the person's own, and takes keys out of results, so no provider or Rivet holds one. |
 | `rivet-engine` | Talking to the `claude`, `codex` and `grok` commands with no interface: one process per Rivet that stays up between turns, replies streamed or whole, the token form's hand-off, every request to run something refused, and each engine kept apart from the person's own MCP servers, plugins, hooks and memory. |
 | `rivet-marks` | Bookmarks with no interface: Rivet Bookmarks' file format, the start page drawn from it, and syncing it field by field with Rivet Cloud. Shared by Rivet Bookmarks and Rivet Cloud, so the file the server keeps is the app's own. |
-| `rivet-cloud-client` | Reaching a Rivet Cloud server from an app, with no interface: the paired server (`~/.config/rivet-cloud/connection`, the device token in the keyring), pairing with a code, requests through `curl` with the token on standard input, the event stream followed on a thread, and settings sync (`settings`: an app's portable keys, per key with the later change winning). With the `ui` feature, the Rivet Cloud card an app's Preferences shows (`ui::Card`). |
+| `rivet-cloud-client` | Reaching a Rivet Cloud server from an app, with no interface: the paired server (`~/.config/rivet-cloud/connection`, the device token in the keyring), pairing with a code, requests through `curl` with the token on standard input, the event stream followed on a thread, and settings sync (`settings`: an app's portable keys, per key with the later change winning). How an app's sync is going (`status`: one struct each app's sync code fills in, its states and words). With the `ui` feature, the Rivet Cloud card an app's Preferences shows (`ui::Card`) and the cloud icon and popover for an app's status bar (`ui::sync_status`), drawn with `rivet-look`. |
 | `rivet-doc` | Page-based documents with no interface: PDFs through PDFium (pdfium-render, bound at run time; `utilities/lib/pdfium.sh` fetches the pinned library), comic archives and pictures, with text, links, the outline, search and dark pages, all on one worker thread because PDFium can't be called from two at once. |
 | `rivet-usage` | AI plan usage with no interface: how much of each limit is used and when it resets, for Claude, Codex, Grok, OpenRouter and DeepSeek, and Hermes Agent's last week. Logins are only read, never refreshed or written, and keys go to curl on its standard input. |
 
@@ -91,7 +91,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-computer` | `rivet-team`, Riveting (its Computer section and `riveting computer-mcp`) |
 | `rivet-engine` | `rivet-team`, Rivet Cloud |
 | `rivet-integrations` | Riveting (its Integrations view and `riveting integration-mcp`) |
-| `rivet-cloud-client` | Riveting, Calendar (through `rivet-cal`), Bookmarks, Notes, Edit and Terminal (settings sync) |
+| `rivet-cloud-client` | Riveting, Calendar (through `rivet-cal`), Bookmarks, Notes, Edit and Terminal (settings sync); all of them show its sync status icon |
 | `rivet-marks` | Bookmarks, Rivet Cloud |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
 
@@ -267,11 +267,14 @@ of the two you checked.
   `docs/guide-backlog.md`, which the user docs will be written from.
 
 **Changelogs**
-- Each app's `CHANGELOG.md` has a `## Unreleased` section at the top. Add a bullet there for
-  anything a person would notice, written for that person: what they can now do, not what the
-  code does. Check that the section exists before adding one; never make a second.
-- Releasing (`utilities/rivet-dev bump` and `release`) turns that section into a version. Do
-  not bump versions or tag by hand.
+- For anything a person would notice, add a fragment: a new file
+  `apps/<app>/changes/<short-name>.md` holding one or more bullets, written for that person: what
+  they can now do, not what the code does. Never edit `CHANGELOG.md` directly, so two pull
+  requests never touch the same file. Pick a name no other change uses, such as the branch's.
+- `utilities/rivet-dev changes APP` prints what the next release will say: the bullets already
+  under `## Unreleased` in `CHANGELOG.md`, then the fragments, oldest commit first.
+- Releasing (`utilities/rivet-dev bump`) writes those into the version's section and deletes the
+  fragments in the same commit. Do not bump versions or tag by hand.
 
 **Commits**
 - One subject line: `App Name: what changed`, in plain words (`Rivet Shell: notifications get
