@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A new look for chats.** Your messages sit on the right in your accent color and each Rivet's on the left in its own bubble, one face and name over a run of messages, with typing dots in a bubble while it works. Point at a message for its time, and for a Rivet the provider and model it answers with. A card the board is waiting on you for shows at the end of its conversation, and an empty chat introduces its Rivet.
+- **A roomier message field.** Attach, the provider and model (click to change them), and a round Send button sit inside the field. While a Rivet answers, Send becomes Stop.
 - **A tidier look.** A room's header shows its members' faces, an empty board column keeps a card's place, a problem in the status bar shows as a chip you can close, and the folding arrows (Archived, reasoning, side conversations) are drawn so they look the same with any font. Unticked checkboxes and the name and memory fields are easier to see in Modern.
 - **Text fields stand out.** In Modern, every text field has an outline, so it's easy to see on a light window or on the chat's own background.
 - **Talk to Rivets on your Rivet Cloud server from a terminal.** `riveting say --server ADDRESS` sends the message to the server's Rivets and prints their answers, with this computer's token in `RIVET_CLOUD_TOKEN`.
