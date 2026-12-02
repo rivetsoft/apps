@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In a Rivet's Memory view, the Pin, Forget and Open in Rivet Notes buttons stay clear of the details beside it.
 - **A simpler toolbar, and the name above the chat.** The toolbar keeps the menu and search. The open Rivet's or room's name now sits at the top of the conversation, and clicking a Rivet's name shows or hides its details.
 - **Clearer Rivet details.** The fields are grouped into Who, How it answers and Soul, the face's colors sit under it to pick from, Soul has more room, and Archive is a quiet line at the foot.
 - In a narrow window, a card that's waiting on you wraps its text beside Open the Board instead of running under it.
