@@ -25,6 +25,9 @@ import and nothing locked in; any other Markdown app can open the same notes.
 - **Pictures and attachments**: drop files on a note; pictures show in place.
 - **Modules**: **Daily notes** (Ctrl+D) and **Super todos**: tasks with a due date, priority
   and progress, rolled up on a Todos page as a list or a board.
+- **Rivet memories**: where Riveting is on the computer, Notes asks once whether to add its
+  memory folder as a vault (or add it on the Vaults page of Preferences). Each Rivet's and each
+  room's memory is a note, and a Rivet reads what you change on its next turn.
 - Follows your desktop's colors, fonts and icon theme; light or dark.
 
 <table>
