@@ -654,6 +654,19 @@ impl App {
         true
     }
 
+    /// Undo on a noted line, on the server. Returns false when the Rivets run here.
+    pub(crate) fn cloud_undo(&mut self, conv: &Conv, i: usize) -> bool {
+        if !self.settings.on_cloud {
+            return false;
+        }
+        if self.cloud.online != Some(true) {
+            self.note = Some("Rivet Cloud can't be reached, so the note stays until it's back.".into());
+            return true;
+        }
+        self.cloud.call(&self.ctx, "POST", format!("/api/v1/riveting/chats/{}/lines/{i}/undo-note", conv.key()), None);
+        true
+    }
+
     /// The token form's answer, for a Rivet on the server; empty closes the ask.
     pub(crate) fn cloud_token(&mut self, rivet: &str, value: String) {
         self.cloud.call(&self.ctx, "POST", format!("/api/v1/riveting/rivets/{rivet}/token"), Some(json!({ "token": value })));
