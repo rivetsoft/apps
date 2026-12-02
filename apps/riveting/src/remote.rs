@@ -10,7 +10,7 @@ use crate::gui::App;
 use crate::settings;
 use eframe::egui;
 use rivet_cloud_client::{Follow, Heard, Server};
-use rivet_team::desk::{Aside, Conv, Desk, Line, LineState, Rivet, Room};
+use rivet_team::desk::{Aside, Conv, Desk, Layout, Line, LineState, Rivet, Room};
 use rivet_team::memory::Whose;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,14 +44,16 @@ pub(crate) struct Base {
     rivets: BTreeMap<String, Value>,
     rooms: BTreeMap<String, Value>,
     memory: BTreeMap<String, String>,
+    /// The sidebar's pinned Rivets and sections.
+    layout: Layout,
     /// The Rivets and rooms themselves, to put back.
     whole: (Vec<Rivet>, Vec<Room>),
 }
 
-/// Rooms' lines change as Rivets answer, so only the settings and memories count.
+/// Rooms' lines change as Rivets answer, so only the settings, the layout and memories count.
 impl PartialEq for Base {
     fn eq(&self, other: &Base) -> bool {
-        (&self.rivets, &self.rooms, &self.memory) == (&other.rivets, &other.rooms, &other.memory)
+        (&self.rivets, &self.rooms, &self.memory, &self.layout) == (&other.rivets, &other.rooms, &other.memory, &other.layout)
     }
 }
 
@@ -162,7 +164,7 @@ fn base_of(desk: &Desk, memories: &rivet_team::memory::Memories) -> Base {
     let rooms = desk.rooms.iter().map(|r| (r.id.clone(), json!({ "name": r.name, "members": r.members, "lead": r.lead }))).collect();
     let whose = desk.rivets.iter().map(|r| Whose::Rivet(r.id.clone())).chain(desk.rooms.iter().map(|r| Whose::Room(r.id.clone())));
     let memory = whose.filter_map(|w| std::fs::read_to_string(memories.path(&w)).ok().map(|t| (w.key(), t))).collect();
-    Base { rivets, rooms, memory, whole: (desk.rivets.clone(), desk.rooms.clone()) }
+    Base { rivets, rooms, memory, layout: desk.layout.clone(), whole: (desk.rivets.clone(), desk.rooms.clone()) }
 }
 
 /// A Rivet's settings as the server takes them.
@@ -194,6 +196,9 @@ fn changes(base: &Base, now: &Base) -> Vec<(&'static str, String, Option<Value>)
     }
     calls.extend(base.rooms.keys().filter(|id| !now.rooms.contains_key(*id)).map(|id| ("DELETE", format!("/api/v1/riveting/rooms/{id}"), None)));
     calls.extend(base.rivets.keys().filter(|id| !now.rivets.contains_key(*id)).map(|id| ("DELETE", format!("/api/v1/riveting/rivets/{id}"), None)));
+    if now.layout != base.layout {
+        calls.push(("PUT", "/api/v1/riveting/layout".to_string(), Some(now.layout.json())));
+    }
     for (key, text) in &now.memory {
         if base.memory.get(key) != Some(text) {
             calls.push(("PUT", format!("/api/v1/riveting/memory/{key}"), Some(json!({ "text": text }))));
@@ -268,7 +273,7 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// What Move My Rivets carries: the same files the server takes, from the data folder.
-const MOVED: &[&str] = &["rivets.conf", "computers.conf", "chats", "rooms", "sides", "tasks", "seen", "memory", "files", "rivets"];
+const MOVED: &[&str] = &["rivets.conf", "computers.conf", "chats", "rooms", "sides", "tasks", "seen", "layout", "memory", "files", "rivets"];
 
 fn pack(data: &Path) -> Result<Value, String> {
     fn walk(root: &Path, dir: &Path, out: &mut Vec<Value>) -> std::io::Result<()> {
@@ -563,6 +568,7 @@ impl App {
         if self.cloud.online != Some(true) {
             self.settings.desk.rivets = base.whole.0.clone();
             self.settings.desk.rooms = base.whole.1.clone();
+            self.settings.desk.layout = base.layout.clone();
             for (key, text) in &base.memory {
                 if let Some(w) = Whose::parse(key) {
                     let _ = rivet_team::store::put(&self.memories.path(&w), text);
@@ -672,7 +678,7 @@ impl App {
                 }
                 false
             }
-            ("rivets" | "rooms" | "reload", _) => {
+            ("rivets" | "rooms" | "layout" | "reload", _) => {
                 self.resync();
                 false
             }
@@ -861,6 +867,14 @@ mod tests {
         let summary: Vec<(&str, &str)> = calls.iter().map(|(m, p, _)| (*m, p.as_str())).collect();
         assert_eq!(summary, vec![("PATCH", format!("/api/v1/riveting/rivets/{nova}").as_str()), ("DELETE", format!("/api/v1/riveting/rooms/{gone}").as_str())]);
         assert_eq!(calls[0].2.as_ref().unwrap()["name"], "Nova Ray");
+        let before = base_of(&desk, &mems);
+        desk.pin("kai", 0);
+        let dev = desk.add_section("Dev").unwrap();
+        desk.put_in_section("milo", Some(&dev), 0);
+        let calls = changes(&before, &base_of(&desk, &mems));
+        assert_eq!(calls.len(), 1, "the layout goes as one request");
+        assert_eq!((calls[0].0, calls[0].1.as_str()), ("PUT", "/api/v1/riveting/layout"));
+        assert_eq!(Layout::from_json(calls[0].2.as_ref().unwrap()), desk.layout);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
