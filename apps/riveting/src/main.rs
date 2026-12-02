@@ -19,6 +19,7 @@ mod gui;
 mod integrations_view;
 mod markdown;
 mod memory_view;
+mod model_picker;
 mod pair_view;
 mod prefs;
 mod profile;
