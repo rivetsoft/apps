@@ -990,6 +990,31 @@ sign in, then enter the code it shows there, or paste the code the page gives yo
 server's page. Do this before Move My Rivets, so the Rivets answer as soon as they arrive. Phones
 can't install providers or sign in to them.
 
+### Teammates
+
+`apps/rivet-cloud/src/page.html`, People, "Everyone with their own Rivet Cloud on this server. You see how much each one keeps, never what's in it."
+
+A household or a small team can share one server. On the server's page, the owner (or an admin)
+chooses Invite a Teammate, sets limits, and sends the link or reads out the eight-letter code; it
+works once, for 1 to 7 days. The teammate opens the link, or the server's address followed by
+/join, gives a name, and the device they're on becomes their first computer. From there they pair
+their other devices the usual way. A teammate's Rivets answer only on the teammate's own provider
+sign-ins, never the owner's.
+
+Limits, each a number or no limit: storage (writes are refused once it's full; reading and
+deleting keep working), devices, Rivets that aren't archived, and which providers they may sign
+in to. The limits of one invite are where the next one starts.
+
+An admin can do what the owner does, except remove the owner or hand the server on. The owner
+can make an admin the owner, and becomes an admin. Removing someone signs their devices out at
+once; what they kept stays for 30 days, when the owner can export it for them as a .tar.gz or
+delete it sooner. A teammate can export their own things and leave the same way. The owner can't
+leave without handing the server on first.
+
+Activity lists who did what in the last 90 days: devices paired and forgotten, invites, people
+joining, leaving and changing role, app passwords, never a message or a note. The owner and
+admins see everyone's; a teammate sees their own.
+
 ### Where Rivet Cloud keeps things
 
 Everything is in one folder (`/data` in the container). The server's own records (people,
