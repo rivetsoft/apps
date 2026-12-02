@@ -43,6 +43,24 @@ fn a_rivet_cant_reach_the_persons_home_or_sign_ins() {
 
 #[test]
 #[ignore = "needs Podman or Docker"]
+fn its_files_are_listed_while_awake_and_copied_out_asleep() {
+    let c = computer("live-files", Settings::default());
+    assert_eq!(run(&c, "mkdir -p site .cache Shared && echo hi > site/index.html && echo x > .cache/junk && echo old > notes.md && touch -d 2020-01-01 notes.md").0, Some(0));
+    let files = c.files().unwrap();
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["site/index.html", "notes.md"], "newest first, hidden left out");
+    assert_eq!(files[0].size, 3);
+    c.sleep().unwrap();
+    assert!(c.files().is_err(), "an asleep computer isn't woken to be listed");
+    let out = std::env::temp_dir().join(format!("rivet-computer-live-{}", std::process::id()));
+    let copy = c.copy_out("site/index.html", &out).unwrap();
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), "hi\n");
+    let _ = std::fs::remove_dir_all(&out);
+    c.remove().unwrap();
+}
+
+#[test]
+#[ignore = "needs Podman or Docker"]
 fn a_rivet_cant_read_another_rivets_computer() {
     let a = computer("live-ada", Settings::default());
     let b = computer("live-kai", Settings::default());
