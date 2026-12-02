@@ -1,7 +1,7 @@
 # The site's Request a Feature links open this form; an app page's link fills in the title with
 # the app's name, since GitHub fills only text fields from a link, not the dropdown.
 name: Feature request
-description: Ask for something a Rivet app or Rivet Shell doesn't do yet.
+description: Ask for something a Rivet app, Rivet Shell or Softcore doesn't do yet.
 labels: ["feature"]
 body:
   - type: markdown
@@ -14,6 +14,7 @@ body:
       description: Choose Something new for an app Rivet doesn't have yet.
       options:
         - Rivet Shell
+        - Softcore
         - Rivet Welcome
         - Rivet Files
         - Rivet FTP

@@ -22,7 +22,8 @@
   password. When the password isn't given, it says Softcore won't show at login yet and that
   installing again tries again. `rivetctl remove softcore` takes it off the login screen too. If
   libraries it needs are missing, it names them and installs nothing. The MCP tools do the same,
-  through the desktop's password window.
+  through the desktop's password window. `rivetctl build softcore` builds it from source and puts
+  it on the login screen the same way.
 - **rivetctl, a new program**: install, update and remove the Rivet apps from the terminal. Run
   it on its own for a full-screen list of every app by category, with what's installed and
   what the stable, alpha and edge channels offer, and each install's progress.
