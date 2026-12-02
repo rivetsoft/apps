@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Paste a picture.** Ctrl+V in the message field attaches a picture you copied, such as a screenshot, as Pasted picture.png.
 - **Requests on a Rivet Cloud server reach you late too.** A Rivet that asked for a key while the window was closed asks again when it connects, and the form closes when the request is answered on another device.
 - **Rivets see pictures.** A picture you attach goes to a Rivet that answers with Claude or Grok, so it can say what's in it. Codex can't see pictures yet: its Rivets are told only the file names, and the message field says so when a picture is waiting.
 - **Copy, paste and links work.** Paste into any field, including the pairing code and a sign-in code, copy a message, and open a link in your browser. The Rivet Cloud sign-in has a Copy Link button.

@@ -21,6 +21,18 @@ pub enum Picked {
     Saved(Option<String>),
 }
 
+/// Saves a pasted picture as "Pasted picture.png" in a folder of its own under the temporary
+/// folder, so two pastes don't share a file. Sending copies it into the conversation.
+pub(crate) fn save_pasted(image: &egui::ColorImage) -> Result<PathBuf, String> {
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("riveting-pasted-{}", std::process::id())).join(n.to_string());
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join("Pasted picture.png");
+    rivet_kit::save_png(&path, image)?;
+    Ok(path)
+}
+
 /// A picture's type by its name, for the thumbnailer.
 pub fn mime(name: &str) -> &'static str {
     match name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default().as_str() {
@@ -74,6 +86,21 @@ impl App {
                 let _ = tx.send(Picked::Attach(key, paths));
                 ctx.request_repaint();
             }
+        });
+    }
+
+    /// Attaches a picture pasted in the conversation with this key: it's saved as a PNG on its
+    /// own thread, then waits in the composer like a file picked.
+    pub(crate) fn paste_picture(&mut self, key: String, image: std::sync::Arc<egui::ColorImage>) {
+        let tx = self.picked_tx.clone();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let msg = match save_pasted(&image) {
+                Ok(path) => Picked::Attach(key, vec![path]),
+                Err(e) => Picked::Saved(Some(format!("The pasted picture couldn't be attached: {e}."))),
+            };
+            let _ = tx.send(msg);
+            ctx.request_repaint();
         });
     }
 
@@ -139,11 +166,12 @@ impl App {
         };
         let h = if thumb.is_some() { 72.0 } else { 34.0 };
         let label = ui.painter().layout_no_wrap(name.to_string(), ui_font(13.0), v.text_color());
-        let w = (label.size().x + 80.0).clamp(140.0, 280.0);
+        let side: f32 = h - 10.0;
+        // Room for the icon or thumbnail, so a name with a space doesn't wrap beside a thumbnail.
+        let w = (label.size().x + side.max(54.0) + 26.0).clamp(140.0, 280.0);
         let (r, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click());
         let fill = if resp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.faint_bg_color };
         ui.painter().rect(r, r_sm(), fill, v.widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
-        let side = h - 10.0;
         let icon_r = Rect::from_min_size(r.min + Vec2::new(5.0, 5.0), Vec2::splat(side));
         match &thumb {
             Some(t) => {
