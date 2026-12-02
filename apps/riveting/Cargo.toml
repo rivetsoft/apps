@@ -32,4 +32,5 @@ rivet-computer = { path = "../../crates/rivet-computer" }
 chrono = "0.4.45"
 # Reading Rivet Cloud's answers for say --server.
 serde_json = "1"
+rivet-cloud-client = { path = "../../crates/rivet-cloud-client" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
