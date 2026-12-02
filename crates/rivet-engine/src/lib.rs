@@ -52,7 +52,42 @@ pub enum Protocol {
     Grok,
 }
 
+/// A picture sent with a turn, for an engine that can look at one ([Protocol::sees_pictures]):
+/// its media type and its bytes in base64.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub media_type: &'static str,
+    pub data: String,
+}
+
+impl Picture {
+    /// The biggest picture sent, in bytes: Claude takes up to 5 MB once it is in base64.
+    pub const MAX: u64 = 3_750_000;
+
+    /// A PNG, JPEG, GIF or WebP file, told by its first bytes. None for anything else, a file
+    /// that can't be read, or one bigger than [Picture::MAX].
+    pub fn read(path: &Path) -> Option<Picture> {
+        if std::fs::metadata(path).ok()?.len() > Self::MAX {
+            return None;
+        }
+        let bytes = std::fs::read(path).ok()?;
+        let media_type = match bytes.as_slice() {
+            [0x89, b'P', b'N', b'G', ..] => "image/png",
+            [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+            [b'G', b'I', b'F', b'8', ..] => "image/gif",
+            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
+            _ => return None,
+        };
+        Some(Picture { media_type, data: io::base64(&bytes) })
+    }
+}
+
 impl Protocol {
+    /// Whether a picture can go to this engine with a turn. Codex is told a picture's name only.
+    pub fn sees_pictures(self) -> bool {
+        matches!(self, Protocol::Claude | Protocol::Grok)
+    }
+
     /// The name in a sentence: "Claude", "Codex", "Grok".
     pub fn name(self) -> &'static str {
         match self {
@@ -245,11 +280,11 @@ impl Wire {
         }
     }
 
-    fn send(&mut self, pipes: &mut Pipes, text: &str) -> Result<()> {
+    fn send(&mut self, pipes: &mut Pipes, text: &str, pictures: &[Picture]) -> Result<()> {
         match self {
-            Wire::Claude(c) => c.send(pipes, text),
+            Wire::Claude(c) => c.send(pipes, text, pictures),
             Wire::Codex(c) => c.send(pipes, text),
-            Wire::Grok(g) => g.send(pipes, text),
+            Wire::Grok(g) => g.send(pipes, text, pictures),
         }
     }
 
@@ -445,7 +480,13 @@ impl Session {
 
     /// One turn. Fails if this Rivet is already in a turn. [`ReplyMode`] chooses stream or wait.
     pub fn send(&mut self, text: &str, mode: ReplyMode) -> Result<Reply<'_>> {
-        self.begin(text)?;
+        self.send_with(text, &[], mode)
+    }
+
+    /// One turn with pictures, in front of the text for Claude and after it for Grok. Codex
+    /// isn't sent them (see [Protocol::sees_pictures]), so the caller tells it their names.
+    pub fn send_with(&mut self, text: &str, pictures: &[Picture], mode: ReplyMode) -> Result<Reply<'_>> {
+        self.begin(text, pictures)?;
         self.finish(mode)
     }
 
@@ -497,7 +538,7 @@ impl Session {
         Ok(())
     }
 
-    fn begin(&mut self, text: &str) -> Result<()> {
+    fn begin(&mut self, text: &str, pictures: &[Picture]) -> Result<()> {
         if !self.alive {
             return Err(Error::Stopped);
         }
@@ -507,7 +548,7 @@ impl Session {
         self.text.clear();
         self.reasoning.clear();
         self.pending_done = false;
-        if self.wire.send(&mut self.pipes, text).is_err() {
+        if self.wire.send(&mut self.pipes, text, pictures).is_err() {
             return Err(self.ended());
         }
         self.turn_open = true;

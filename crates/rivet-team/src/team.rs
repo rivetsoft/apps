@@ -106,7 +106,7 @@ pub type Pick<'a> = &'a dyn Fn(&Rivet) -> Result<Job, String>;
 pub fn job_for(r: &Rivet, providers: &Providers, stream: bool, model: Option<&str>, data: &std::path::Path) -> Result<Job, String> {
     let engine = providers.engine(model.unwrap_or(&r.model), &r.name)?;
     let mode = if r.replies.streams(stream) { ReplyMode::Stream } else { ReplyMode::Wait };
-    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r) })
+    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r), pictures: Vec::new() })
 }
 
 /// A Rivet's computer as its engine's tool server. The program running the team serves it:
@@ -235,9 +235,10 @@ impl Team {
             // The memories go in front of the conversation's lines, every turn: the engine may
             // have restarted since, and a person may have changed the files.
             let unkept = self.unkept.remove(&r.id).unwrap_or_default();
+            let sees = job.engine.as_ref().is_some_and(|e| e.protocol().sees_pictures());
             let said = match &ask.why {
                 Why::Answered(side, from) => desk.answer_prompt(side, *from),
-                _ => desk.prompt_for(&r.id, &ask.conv),
+                _ => desk.prompt_with(&r.id, &ask.conv, sees.then_some(&mut job.pictures)),
             };
             job.text = format!("{}{}", self.memory.brief(&r.id, &r.name, room_of(desk, &ask.conv), &unkept), said);
             job.system = desk.system_for(&r.id);
@@ -561,7 +562,7 @@ mod tests {
 
     fn job(fakes: &HashMap<String, Fake>, r: &Rivet) -> Result<Job, String> {
         let fake = &fakes[&r.id];
-        Ok(Job { text: String::new(), system: String::new(), engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))), mode: ReplyMode::Stream, dir: fake.dir.join("work"), home: fake.dir.join("home"), tools: None })
+        Ok(Job { text: String::new(), system: String::new(), engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))), mode: ReplyMode::Stream, dir: fake.dir.join("work"), home: fake.dir.join("home"), tools: None, pictures: Vec::new() })
     }
 
     fn room_conv() -> Conv {
@@ -880,6 +881,32 @@ let x = 1;
     /// The prompts a fake was sent, in order.
     fn prompts(fake: &Fake) -> Vec<String> {
         fake.log().lines().filter_map(|l| l.strip_prefix("prompt=")).map(str::to_string).collect()
+    }
+
+    #[test]
+    fn a_picture_goes_to_a_rivet_whose_engine_can_see_it_and_is_named_for_one_that_cant() {
+        let mut room = Room::new(&[], "talk");
+        let root = room.fakes["nova"].dir.join("files");
+        room.desk.files = root.clone();
+        let conv = chat("nova");
+        let folder = crate::files::folder(&root, &conv);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("cake.png"), b"\x89PNG\r\n\x1a\nrest").unwrap();
+        std::fs::write(folder.join("broken.png"), b"not a picture").unwrap();
+        let fakes = &room.fakes;
+        room.team.send_with(&mut room.desk, &conv, Line { files: vec!["cake.png".into(), "broken.png".into()], ..Line::said(PERSON, "Which cake is this?") }, &|r: &Rivet| job(fakes, r)).unwrap();
+        room.settle();
+        let log = room.fakes["nova"].log();
+        assert!(log.contains(r#"{"source": {"data": "iVBORw0KGgpyZXN0", "media_type": "image/png", "type": "base64"}, "type": "image"}"#), "the picture goes with the turn: {log}");
+        assert!(log.contains("Attached cake.png (a picture), sent with this message.") && log.contains("Attached broken.png (a picture, 13 bytes). You can't open it here"), "{log}");
+
+        room.desk.push(&conv, Line { files: (0..10).map(|_| "cake.png".to_string()).collect(), ..Line::said(PERSON, "More") });
+        let prompt = room.desk.prompt_with("nova", &conv, None);
+        assert_eq!(prompt.matches("Attached cake.png (a picture, 12 bytes). You can't open it here").count(), 10, "an engine that can't see pictures is told their names: {prompt}");
+        let mut pictures = Vec::new();
+        let prompt = room.desk.prompt_with("nova", &conv, Some(&mut pictures));
+        assert_eq!(pictures.len(), crate::desk::PICTURES_MAX, "a turn carries a few pictures at most");
+        assert_eq!(prompt.matches("You can't open it here").count(), 10 - crate::desk::PICTURES_MAX, "and names the rest");
     }
 
     const REMEMBER: &str = "Noted.\n```memory\nme: Sam is vegetarian.\nroom: Dinner is at Lilia at 7.\n```";
