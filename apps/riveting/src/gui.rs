@@ -479,6 +479,7 @@ impl App {
     /// RIVET_RIVETING_REACT=1 opens the reaction picker and RIVET_RIVETING_BAR=1 the hover bar,
     /// both on Nova's last answer. RIVET_RIVETING_PICTURE=SETTING has a picture waiting in Nova's
     /// composer, with Nova answering with that provider or model ("codex", "claude").
+    /// RIVET_RIVETING_PASTED=1 has a pasted picture waiting there, saved as a paste is.
     fn sample_files(&mut self) {
         let hook = |name: &str| std::env::var(name).ok();
         let data = self.data();
@@ -504,6 +505,11 @@ impl App {
         {
             self.replying.insert(key.clone(), i);
             self.pending.insert(key.clone(), vec![dir.join("guest list.txt")]);
+        }
+        if hook("RIVET_RIVETING_PASTED").is_some()
+            && let Ok(path) = crate::files_view::save_pasted(&sample_cake())
+        {
+            self.pending.insert(key.clone(), vec![path]);
         }
         if let Some(setting) = hook("RIVET_RIVETING_PICTURE") {
             let cake = dir.join("cake.png");
@@ -2121,6 +2127,7 @@ impl App {
         let mut attach = false;
         let mut go_bar = false;
         let mut pasted_files: Vec<PathBuf> = Vec::new();
+        let mut pasted_pictures = Vec::new();
         let mut open_prefs = false;
         let retro = theme::retro();
         let accent = v.selection.bg_fill;
@@ -2155,6 +2162,12 @@ impl App {
                 }
                 if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift) {
                     send = true;
+                }
+                // A picture on the clipboard, with no text beside it, is attached as a PNG.
+                if resp.has_focus() {
+                    for image in ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::PasteImage(img) = e { Some(img.clone()) } else { None }).collect::<Vec<_>>()) {
+                        pasted_pictures.push(image);
+                    }
                 }
                 // Files copied in a file manager paste as file: addresses; those are attached.
                 if resp.has_focus() {
@@ -2248,6 +2261,9 @@ impl App {
         }
         if attach {
             self.pick_attachments(conv);
+        }
+        for image in pasted_pictures {
+            self.paste_picture(key.clone(), image);
         }
         if !pasted_files.is_empty() {
             self.add_pending(key.clone(), pasted_files);
@@ -2900,6 +2916,18 @@ mod tests {
         assert_eq!(day(noon(2026, 11, 27), now), "Friday");
         assert_eq!(day(noon(2026, 10, 2), now), "Friday, October 2");
         assert_eq!(day(noon(2025, 12, 25), now), "December 25, 2025");
+    }
+
+    #[test]
+    fn a_pasted_picture_is_saved_as_a_png_of_its_own() {
+        let cake = sample_cake();
+        let (a, b) = (crate::files_view::save_pasted(&cake).unwrap(), crate::files_view::save_pasted(&cake).unwrap());
+        assert_ne!(a, b, "two pastes don't share a file");
+        assert_eq!(a.file_name().unwrap(), "Pasted picture.png");
+        assert_eq!(rivet_engine::Picture::read(&a).map(|p| p.media_type), Some("image/png"), "a PNG, so a Rivet with Claude or Grok sees it");
+        for p in [a, b] {
+            let _ = std::fs::remove_dir_all(p.parent().unwrap());
+        }
     }
 
     #[test]
