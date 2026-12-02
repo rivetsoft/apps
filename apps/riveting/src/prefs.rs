@@ -249,12 +249,12 @@ impl App {
                                             ui.horizontal(|ui| {
                                                 ui.label("Default model");
                                                 let own = self.settings.providers.model(p).to_string();
-                                                let shown = if own.is_empty() { format!("{}'s own", providers::label(p)) } else { own.clone() };
+                                                let shown = if own.is_empty() { format!("{}'s own", providers::label(p)) } else { providers::model_name(p, &own) };
                                                 egui::ComboBox::from_id_salt(("prefs-model", providers::id(p))).selected_text(shown).width(200.0).show_ui(ui, |ui| {
                                                     let mut pick = own.clone();
                                                     ui.selectable_value(&mut pick, String::new(), format!("{}'s own", providers::label(p)));
-                                                    for m in providers::models(p) {
-                                                        ui.selectable_value(&mut pick, m.to_string(), *m);
+                                                    for m in providers::catalog(p) {
+                                                        ui.selectable_value(&mut pick, m.id.to_string(), m.name);
                                                     }
                                                     if pick != own {
                                                         model_for = Some((p, pick));

@@ -4,6 +4,8 @@
 //! - [`record`]: the integrations file (`key=value` lines), who each one is for, and whether a
 //!   change asks first. No secret is ever in it.
 //! - [`secrets`]: each integration's token, in the keyring and nowhere else.
+//! - [`signin`]: signing in to an MCP server in the browser, the way MCP's authorization spec
+//!   asks, and keeping the sign-in fresh.
 //! - [`remote`]: an MCP server at an address, reached through `curl` with the token on curl's
 //!   standard input, never on a command line.
 //! - [`serve`]: the tool server a Rivet's provider starts (`riveting integration-mcp`). It lists
@@ -19,6 +21,7 @@ pub mod record;
 pub mod remote;
 pub mod secrets;
 pub mod serve;
+pub mod signin;
 
 pub use record::{Changes, Integration, Who};
 pub use secrets::Secrets;

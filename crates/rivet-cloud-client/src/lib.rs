@@ -9,6 +9,7 @@
 //! server's address and this device's id and name.
 
 pub mod settings;
+pub mod status;
 #[cfg(feature = "ui")]
 pub mod ui;
 
