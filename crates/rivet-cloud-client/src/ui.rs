@@ -10,6 +10,8 @@ use egui::RichText;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::SystemTime;
 
+pub mod address;
+
 #[derive(Default)]
 pub struct Card {
     /// The paired server's address: None while looking (it's in the keyring), Some(None) when
@@ -25,6 +27,9 @@ pub struct Card {
     error: Option<String>,
     /// For screenshots: no threads, and this line under the switch.
     sample: Option<String>,
+    /// Change Address…, for a server that moved, and Pair a Device….
+    address: address::Address,
+    pair_device: address::PairCode,
 }
 
 impl Card {
@@ -35,7 +40,7 @@ impl Card {
     /// For screenshots: "none" a computer not paired yet, "off" paired with the switch off,
     /// anything else paired and syncing.
     pub fn sample(mode: &str) -> Card {
-        Card { server: Some((mode != "none").then(|| "https://cloud.example.org".to_string())), pair_name: "Latitude".into(), on: Some(mode != "off" && mode != "none"), sample: Some("Up to date, 2 minutes ago.".into()), ..Card::default() }
+        Card { server: Some((mode != "none").then(|| "https://cloud.example.org".to_string())), pair_name: "Latitude".into(), on: Some(mode != "off" && mode != "none"), sample: Some("Up to date, 2 minutes ago.".into()), address: address::Address::sample().unwrap_or_default(), pair_device: address::PairCode::sample().unwrap_or_default(), ..Card::default() }
     }
 
     /// Draws the card for `app` (its settings folder's name, such as rivet-terminal).
@@ -56,6 +61,10 @@ impl Card {
             }
             Some(Some(url)) => {
                 ui.label(format!("Paired with {url}"));
+                if let Some(new) = self.address.show(ui, &url) {
+                    self.server = Some(Some(new));
+                }
+                self.pair_device.show(ui, &url);
                 let mut on = self.on.unwrap_or(false);
                 if ui.checkbox(&mut on, "Sync settings with Rivet Cloud").changed() && self.sample.is_none() {
                     let r = if on { settings::turn_on(app, &url) } else { settings::turn_off(app) };
