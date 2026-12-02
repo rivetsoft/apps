@@ -62,7 +62,7 @@ impl App {
             ui.label(text);
         });
         ui.add_space(6.0);
-        egui::Grid::new("riveting-computer").num_columns(2).spacing([24.0, 10.0]).min_col_width(90.0).show(ui, |ui| {
+        egui::Grid::new("riveting-computer").num_columns(2).spacing([12.0, 10.0]).min_col_width(80.0).show(ui, |ui| {
             ui.label("Processors");
             egui::ComboBox::from_id_salt("riveting-computer-cpus").selected_text(c.cpus.to_string()).width(120.0).show_ui(ui, |ui| {
                 for n in CPUS {
@@ -84,40 +84,36 @@ impl App {
                 }
             });
             ui.end_row();
-            ui.label("Network");
-            ui.vertical(|ui| {
-                ui.checkbox(&mut c.network, "Can use the internet");
-                ui.add_enabled_ui(c.network, |ui| ui.checkbox(&mut c.host, "Can reach programs running on this computer"));
-            });
-            ui.end_row();
-            ui.label("Shared folder");
-            ui.vertical(|ui| {
-                ui.horizontal(|ui| {
-                    let shown = c.shared.as_ref().map(|s| s.path.display().to_string()).unwrap_or_else(|| "None".into());
-                    ui.add(egui::Label::new(shown).truncate());
-                    if ui.button("Choose…").clicked() && !self.checking {
-                        let picked = cu.picked.clone();
-                        std::thread::spawn(move || {
-                            if let Ok(paths) = rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::folder("Share a Folder"), "")
-                                && let (Some(p), Ok(mut slot)) = (paths.into_iter().next(), picked.lock())
-                            {
-                                *slot = Some(p);
-                            }
-                        });
-                    }
-                    if c.shared.is_some() && ui.button("Stop Sharing").clicked() {
-                        c.shared = None;
+        });
+        ui.add_space(8.0);
+        ui.label("Network");
+        ui.checkbox(&mut c.network, "Can use the internet");
+        ui.add_enabled_ui(c.network, |ui| ui.checkbox(&mut c.host, "Can reach programs running on this computer"));
+        ui.add_space(8.0);
+        ui.label("Shared folder");
+        let shown = c.shared.as_ref().map(|s| s.path.display().to_string()).unwrap_or_else(|| "None".into());
+        ui.add(egui::Label::new(RichText::new(shown).color(weak)).truncate());
+        ui.horizontal(|ui| {
+            if ui.button("Choose…").clicked() && !self.checking {
+                let picked = cu.picked.clone();
+                std::thread::spawn(move || {
+                    if let Ok(paths) = rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::folder("Share a Folder"), "")
+                        && let (Some(p), Ok(mut slot)) = (paths.into_iter().next(), picked.lock())
+                    {
+                        *slot = Some(p);
                     }
                 });
-                if let Some(s) = c.shared.as_mut() {
-                    egui::ComboBox::from_id_salt("riveting-computer-shared").selected_text(if s.writable { "Can change it" } else { "Read only" }).width(160.0).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut s.writable, false, "Read only");
-                        ui.selectable_value(&mut s.writable, true, "Can change it");
-                    });
-                }
-            });
-            ui.end_row();
+            }
+            if c.shared.is_some() && ui.button("Stop Sharing").clicked() {
+                c.shared = None;
+            }
         });
+        if let Some(s) = c.shared.as_mut() {
+            egui::ComboBox::from_id_salt("riveting-computer-shared").selected_text(if s.writable { "Can change it" } else { "Read only" }).width(160.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut s.writable, false, "Read only");
+                ui.selectable_value(&mut s.writable, true, "Can change it");
+            });
+        }
         ui.add_space(4.0);
         hint(ui, &format!("Changes apply the next time {} uses its computer. Its home folder stays; programs it installed elsewhere need installing again.", r.name));
         ui.add_space(8.0);

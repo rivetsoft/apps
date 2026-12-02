@@ -11,6 +11,7 @@
 mod add;
 mod cloud_view;
 mod computer_view;
+mod details;
 mod emoji;
 mod face;
 mod files_view;
