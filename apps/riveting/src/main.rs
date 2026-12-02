@@ -148,10 +148,11 @@ fn say(args: &[String]) -> ExitCode {
     if let Err(why) = room.send(&mut desk, &conv, &text, &pick) {
         return fail(why);
     }
-    let mut out = std::io::stdout();
+    let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
+    let mut failed = false;
     for i in from..desk.lines(&conv).len() {
         if desk.lines(&conv)[i].state != desk::LineState::Working {
-            print_line(&mut out, &desk, &conv, i, show_reasoning);
+            failed |= print_line(&mut out, &mut err, &desk, &conv, i, show_reasoning);
         }
     }
     while room.busy() {
@@ -161,7 +162,7 @@ fn say(args: &[String]) -> ExitCode {
         };
         for n in notices {
             match n {
-                team::Notice::Ended(c, i) => print_line(&mut out, &desk, &c, i, show_reasoning),
+                team::Notice::Ended(c, i) => failed |= print_line(&mut out, &mut err, &desk, &c, i, show_reasoning),
                 team::Notice::Refused(name, detail) => eprintln!("[{name} asked to run {detail}. It didn't run.]"),
                 team::Notice::Token(_, ask) => {
                     room.stop(&mut desk, None);
@@ -172,14 +173,21 @@ fn say(args: &[String]) -> ExitCode {
         }
     }
     let _ = write!(out, "{}", board_text(&desk));
-    ExitCode::SUCCESS
+    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 /// One finished line for `riveting say`: `Name: text`, with `Name (thinking): …` first when asked
 /// for. A conversation's own line is in brackets; a Rivet messaging another shows the message,
-/// and a line in a side conversation says who it is to.
-fn print_line(out: &mut impl Write, desk: &desk::Desk, conv: &desk::Conv, i: usize, show_reasoning: bool) {
-    let Some(line) = desk.lines(conv).get(i) else { return };
+/// and a line in a side conversation says who it is to. A line that failed is an error, not a
+/// reply: it goes to `err` as `riveting: …`, and the return is true so `say` exits non-zero.
+fn print_line(out: &mut impl Write, err: &mut impl Write, desk: &desk::Desk, conv: &desk::Conv, i: usize, show_reasoning: bool) -> bool {
+    let Some(line) = desk.lines(conv).get(i) else { return false };
+    if line.state == desk::LineState::Failed {
+        let who = if line.speaker.is_empty() { String::new() } else { format!("{} couldn't answer: ", line.speaker) };
+        let _ = writeln!(err, "riveting: {who}{}", line.text.trim());
+        let _ = err.flush();
+        return true;
+    }
     let name = &line.speaker;
     let mut to = String::new();
     if let desk::Conv::Side(id) = conv
@@ -200,6 +208,7 @@ fn print_line(out: &mut impl Write, desk: &desk::Desk, conv: &desk::Conv, i: usi
         }
     }
     let _ = out.flush();
+    false
 }
 
 /// The board as text: each column with its cards, and who has each.
@@ -303,8 +312,9 @@ mod tests {
         let mut desk = Desk::sample();
         let conv = Conv::Chat("kai".into());
         let i = desk.push(&conv, line).unwrap();
-        let mut out = Vec::new();
-        print_line(&mut out, &desk, &conv, i, show_reasoning);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert!(!print_line(&mut out, &mut err, &desk, &conv, i, show_reasoning));
+        assert!(err.is_empty());
         String::from_utf8(out).unwrap()
     }
 
@@ -323,17 +333,27 @@ mod tests {
     }
 
     #[test]
-    fn say_prints_the_conversations_own_lines_and_failures() {
+    fn say_prints_the_conversations_own_lines() {
         assert_eq!(printed(Line::note("Paused: the Rivets went back and forth 6 times."), false), "[Paused: the Rivets went back and forth 6 times.]\n");
-        assert_eq!(printed(Line { state: LineState::Failed, ..Line::said("Nova", "Grok stopped. Send the message again.") }, false), "Nova: Grok stopped. Send the message again.\n");
+    }
+
+    #[test]
+    fn say_shows_a_failed_answer_as_an_error_and_not_a_reply() {
+        let mut desk = Desk::sample();
+        let conv = Conv::Chat("nova".into());
+        let i = desk.push(&conv, Line { state: LineState::Failed, ..Line::said("Nova", "Grok doesn't offer the model grok-9. Pick another in Preferences.") }).unwrap();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert!(print_line(&mut out, &mut err, &desk, &conv, i, false), "a failure makes say exit non-zero");
+        assert!(out.is_empty(), "nothing is printed as Nova's reply");
+        assert_eq!(String::from_utf8(err).unwrap(), "riveting: Nova couldn't answer: Grok doesn't offer the model grok-9. Pick another in Preferences.\n");
     }
 
     #[test]
     fn say_prints_messages_between_rivets() {
         let desk = Desk::sample();
-        let mut out = Vec::new();
-        print_line(&mut out, &desk, &Conv::Chat("nova".into()), 2, false);
-        print_line(&mut out, &desk, &Conv::Side(desk.sides[0].id.clone()), 1, false);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        print_line(&mut out, &mut err, &desk, &Conv::Chat("nova".into()), 2, false);
+        print_line(&mut out, &mut err, &desk, &Conv::Side(desk.sides[0].id.clone()), 1, false);
         assert_eq!(String::from_utf8(out).unwrap(), "[Nova messaged Kai: Which of Lilia, Misi and Olmsted has a table for 8 at 7 on Saturday?]\nKai (to Nova): Lilia has a long table at 7. Misi is full, and Olmsted only does 6.\n");
     }
 

@@ -118,7 +118,23 @@ pub fn split(raw: &str) -> Split {
             }
         }
     }
-    Split { text: text.trim().to_string(), blocks, memory, asks }
+    let text = text.trim();
+    let text = match text.split_once('\n') {
+        Some((first, rest)) if where_from(first) => rest.trim(),
+        None if where_from(text) => "",
+        _ => text,
+    };
+    Split { text: text.to_string(), blocks, memory, asks }
+}
+
+/// A heading some engines start a reply with, saying where the message came from, because the
+/// prompt starts each message that way: "Your chat:", "**In your chat with Jordan:**". The
+/// person can see where they are, so it's left out.
+fn where_from(line: &str) -> bool {
+    let bare: String = line.trim().trim_start_matches('#').chars().filter(|c| !"*_".contains(*c)).collect();
+    let Some(head) = bare.trim().strip_suffix(':') else { return false };
+    let head = head.trim().to_lowercase();
+    head == "your chat" || (head.starts_with("in your chat with ") && head.chars().count() <= 60)
 }
 
 /// One line, or None when it doesn't fit the grammar exactly.
@@ -201,6 +217,16 @@ mod tests {
         let s = split(raw);
         assert_eq!(s.text, "I'll take the places. @Ada, the invite.");
         assert_eq!(s.blocks, [vec![Move::Give { rivet: "Ada".into(), title: "Write the invite".into() }, Move::Own { state: TaskState::Working, title: "Shortlist three places".into() }]]);
+    }
+
+    #[test]
+    fn a_heading_saying_where_the_message_came_from_is_left_out() {
+        for raw in ["Your chat:\nLilia has a table at 7.", "**Your chat:**\n\nLilia has a table at 7.", "## In your chat with Jordan:\nLilia has a table at 7."] {
+            assert_eq!(split(raw).text, "Lilia has a table at 7.", "{raw}");
+        }
+        assert_eq!(split("Your chat:").text, "", "hidden while the rest is still coming");
+        assert_eq!(split("In your chat with Jordan we picked Lilia.").text, "In your chat with Jordan we picked Lilia.", "a sentence stays");
+        assert_eq!(split("Steps:\n1. Book").text, "Steps:\n1. Book", "other headings stay");
     }
 
     #[test]

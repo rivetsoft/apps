@@ -323,7 +323,7 @@ fn a_rivets_computer_is_its_only_tool_server_and_its_tools_are_allowed() {
     drop(grok.tools(tools()).start(None).unwrap());
     wait_for(&fake, "mcp=");
     let log = log_of(&fake);
-    assert!(log.contains("--allow mcp__computer agent") && log.contains("mcp=computer:/opt/riveting"), "{log}");
+    assert!(log.contains("--allow MCPTool(computer__*) agent") && log.contains("mcp=computer:/opt/riveting"), "{log}");
     assert_clean(&log);
 
     let (grok, fake) = rig(Protocol::Grok, "talk");
