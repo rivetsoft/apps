@@ -67,8 +67,8 @@ impl App {
         if !self.usage_open {
             return;
         }
-        let at = Pos2::new((resp.rect.right() - 320.0).max(8.0), resp.rect.bottom() + 6.0);
-        let area = egui::Area::new(egui::Id::unique("riveting-usage")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
+        let at = Pos2::new(resp.rect.left(), resp.rect.top() - 6.0);
+        let area = egui::Area::new(egui::Id::unique("riveting-usage")).order(egui::Order::Foreground).pivot(egui::Align2::LEFT_BOTTOM).fixed_pos(at).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
                 ui.set_width(320.0);
                 usage_popover(ui, &q);
