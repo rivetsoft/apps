@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A long name, desktop name or message no longer runs out of its card on the login screen: it ends in "…" at the card's edge.
 - Sign-in errors say what happened and what to do, such as "Couldn't reach the login service. Try again.", instead of naming greetd.
 - **A screen reader and the keyboard on the login screen**: Orca reads the password field and
   buttons, and Tab goes through the power buttons with a ring round the one that has the
