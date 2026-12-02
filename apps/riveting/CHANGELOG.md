@@ -3,12 +3,9 @@
 ## Unreleased
 
 - **Integrations.** A library of services your Rivets can reach, such as GitHub, Stripe and Hugging Face, plus any MCP server at an address. It's a page in Preferences, and its own icon at the foot of the sidebar opens it. Pick one, paste its key, and every Rivet can use it, or only the ones you choose in its page or in a Rivet's details. The key goes into your keyring and no Rivet sees it. Reading runs at once; a change waits in the Rivet's chat until you Allow it, Allow for This Chat or Don't Allow.
-<<<<<<< HEAD
 - **Sign in to an integration.** Linear, Notion, Sentry, Stripe, Figma, Vercel, Supabase, Cloudflare, Neon, Canva, Webflow, Wix, PayPal, Intercom and monday.com have Sign In instead of a key: you sign in in your browser, and the sign-in goes into your keyring. An MCP server you add by its address can do the same with Sign In Instead. When a sign-in runs out, Riveting renews it without asking.
-=======
 - **A simpler toolbar, and the name above the chat.** The toolbar keeps the menu and search. The open Rivet's or room's name now sits at the top of the conversation, and clicking a Rivet's name shows or hides its details.
 - **Clearer Rivet details.** The fields are grouped into Who, How it answers and Soul, the face's colors sit under it to pick from, Soul has more room, and Archive is a quiet line at the foot.
->>>>>>> capy/riveting-integrations
 - In a narrow window, a card that's waiting on you wraps its text beside Open the Board instead of running under it.
 - **A Rivet's details sit beside its chat.** Its name, title, provider, replies, soul, computer and Archive are in a sidebar on the right, which the button at the top right shows and hides. Preferences keeps what isn't one Rivet's: memory, providers, your profile, the look, Rivet Cloud and About.
 - **A tidier window.** Chat, Board, Memory and Files are a row of icons at the top of the sidebar, with their names and shortcuts on hover, search sits beside the conversation's name, and the usage meter, Archive and Preferences, with a new icon, are at the foot of the sidebar.
