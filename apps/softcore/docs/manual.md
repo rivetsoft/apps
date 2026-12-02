@@ -463,7 +463,9 @@ ink outline round the border, a hard shadow 6 px down and to the right in place 
 one, and Retro's 4 px corners unless `radius` names another. The ink takes a little of the
 accent, so it changes with the desktop's colors. The focused window's border is still the
 accent or its gradient, and the other windows' borders are ink unless `border_inactive`
-names a color. `shadows=false` and a rule's `border=off` or `shadow=off` turn these off too.
+names a color. `retro_outline=false` leaves out the ink outline and keeps the rest, which is
+what Rivet Shell's Windows switch under Borders writes. `shadows=false` and a rule's
+`border=off` or `shadow=off` turn these off too.
 
 ## Floating windows
 
