@@ -260,6 +260,9 @@ pub struct EditApp {
     pub(crate) git: crate::vcs::Git,
     /// The box open on one change in the gutter.
     pub(crate) peek: Option<scm::Peek>,
+    /// The Rivet Cloud card in Preferences, and settings sync (not in checks).
+    pub(crate) cloud: rivet_cloud_client::ui::Card,
+    pub(crate) sync: Option<rivet_cloud_client::settings::Syncer>,
 }
 
 /// Start the window on these: folders (the first is the workspace) and files.
@@ -329,7 +332,7 @@ impl EditApp {
             prefs_page: std::env::var("RIVET_EDIT_PREFS").map(|p| prefs::Page::from_name(&p)).unwrap_or_default(),
             families: None,
             note: None,
-            shot: screenshot.map(rivet_kit::Shot::new),
+            shot: screenshot.clone().map(rivet_kit::Shot::new),
             title: String::new(),
             pulse: None,
             scan_rx: None,
@@ -368,6 +371,12 @@ impl EditApp {
             scheme_preview: None,
             git: Default::default(),
             peek: None,
+            // Checks: RIVET_EDIT_CLOUD=none|off|synced shows the Rivet Cloud card that way.
+            cloud: if screenshot.is_some() { rivet_cloud_client::ui::Card::sample(&std::env::var("RIVET_EDIT_CLOUD").unwrap_or_default()) } else { rivet_cloud_client::ui::Card::new() },
+            sync: screenshot.is_none().then(|| {
+                let ctx = _cc.egui_ctx.clone();
+                rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), move || ctx.request_repaint())
+            }),
         };
         // Checks run git on the window's thread, so the picture has its answers.
         app.git.sync = app.shot.is_some();
@@ -1058,6 +1067,10 @@ impl eframe::App for EditApp {
         self.chooser.watch(frame);
         if let Some((want, paths)) = self.chooser.show(&ctx) {
             self.chosen(want, paths);
+        }
+        // Settings changed on another computer: read them again.
+        if self.sync.as_ref().is_some_and(|s| s.changed()) {
+            self.s = Settings::load();
         }
         let c = self.choice();
         // The code font is the monospace family; the interface follows the desktop.

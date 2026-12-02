@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Sync settings with Rivet Cloud**: on Preferences → Behavior, pair this computer with your own Rivet
+  Cloud server and turn on Sync settings with Rivet Cloud, and the look, font, color scheme, cursor and the rest follow you to every paired
+  computer. The shell to run and window sizes stay on each computer. Turning it on takes the settings already on the server.
 - In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **Move a pane from the keyboard**: Ctrl+Alt+Shift+. and Ctrl+Alt+Shift+, swap the pane with the
   one after or before it, as dragging it by its grip does. Both are in the command list too.

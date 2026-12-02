@@ -8,6 +8,10 @@
 //! One connection per computer, shared by every app: `~/.config/rivet-cloud/connection` holds the
 //! server's address and this device's id and name.
 
+pub mod settings;
+#[cfg(feature = "ui")]
+pub mod ui;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
