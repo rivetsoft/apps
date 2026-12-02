@@ -1750,6 +1750,9 @@ impl App {
 
     /// Takes a noted line back out of the memory it went into, and marks the line.
     fn undo_noted(&mut self, conv: &Conv, i: usize) {
+        if self.cloud_undo(conv, i) {
+            return;
+        }
         let Some(n) = self.settings.desk.lines(conv).get(i).and_then(|l| l.noted.clone()) else { return };
         if let Some(whose) = Whose::parse(&n.whose) {
             let name = match &whose {
