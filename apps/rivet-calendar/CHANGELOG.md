@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Text fields stand out.** In Modern, the editor's fields have an outline, so they're easy to see on a light window.
 - In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **The month grid from the keyboard**: Tab lands on a day, the arrow keys move between days, and
   Enter opens that day's first event. Each event is a Tab stop too, and Enter opens it.

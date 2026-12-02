@@ -164,7 +164,7 @@ impl App {
         let mut add = false;
         ui.horizontal(|ui| {
             let s = self.shown.get_mut(whose).expect("refreshed above");
-            let resp = ui.add(egui::TextEdit::singleline(&mut s.add).id_salt((&salt, "add")).hint_text("Something to remember").desired_width(field_w).font(ui_font(13.5))).accessible_name("New memory line");
+            let resp = ui.add(egui::TextEdit::singleline(&mut s.add).id_salt((&salt, "add")).hint_text("Something to remember").desired_width(field_w).font(ui_font(13.5)).background_color(ui.visuals().widgets.inactive.weak_bg_fill)).accessible_name("New memory line");
             editing |= resp.has_focus();
             if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 add = true;
