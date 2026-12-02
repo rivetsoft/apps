@@ -4000,6 +4000,7 @@ dependencies = [
 name = "rivet-integrations"
 version = "0.1.0"
 dependencies = [
+ "rivet-accounts",
  "rivet-xdg",
  "serde_json",
 ]
