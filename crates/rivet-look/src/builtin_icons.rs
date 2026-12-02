@@ -175,6 +175,10 @@ pub fn lookup(name: &str) -> Option<(&'static str, bool)> {
             "mail-drafts" | "rivet-drafts" => "s:draft",
             "mail-mark-junk" | "rivet-junk" => "s:junk",
             "mail-message-new" | "rivet-compose" => "s:compose",
+            // Riveting's views and its usage meter.
+            "rivet-chat" | "chat" | "user-available" => "s:chat",
+            "rivet-memory" | "accessories-dictionary" => "s:memory",
+            "rivet-usage" | "power-meter" => "s:gauge",
             _ => return None,
         };
         return Some((k, true));
@@ -263,18 +267,11 @@ fn file_page(c: &BuiltinColors, inner: &str) -> String {
     let line = mix(page, darken(c.accent, 0.5), 0.5);
     let inner = inner.replace("LINE", &hex(line));
     let edge = if c.dark { String::new() } else { format!(r##" stroke="{}" stroke-width="0.7""##, hex(mix(page, darken(c.accent, 0.5), 0.2))) };
-    format!(
-        r##"{SVG48}<path d="M12 4h16.5L38 13.5V41a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z" fill="{p}"{edge}/><path d="M28.5 4v7a2.5 2.5 0 0 0 2.5 2.5h7z" fill="{f}"/>{inner}</svg>"##,
-        p = hex(page),
-        f = hex(fold),
-    )
+    format!(r##"{SVG48}<path d="M12 4h16.5L38 13.5V41a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z" fill="{p}"{edge}/><path d="M28.5 4v7a2.5 2.5 0 0 0 2.5 2.5h7z" fill="{f}"/>{inner}</svg>"##, p = hex(page), f = hex(fold),)
 }
 
 fn badge(color: Color32, glyph: &str) -> String {
-    format!(
-        r##"<rect x="12.5" y="24" width="22" height="15" rx="3.5" fill="{c}"/><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{glyph}</g>"##,
-        c = hex(color)
-    )
+    format!(r##"<rect x="12.5" y="24" width="22" height="15" rx="3.5" fill="{c}"/><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{glyph}</g>"##, c = hex(color))
 }
 
 fn full_colour(key: &str, c: &BuiltinColors) -> String {
@@ -306,20 +303,12 @@ fn full_colour(key: &str, c: &BuiltinColors) -> String {
         }
         "usb" => {
             let body = mix(c.accent, c.bg, 0.15);
-            format!(
-                r##"{SVG48}<rect x="13" y="16" width="22" height="28" rx="4" fill="{b}"/><rect x="17" y="6" width="14" height="11" rx="1.5" fill="{d}"/><path d="M21 10v3M27 10v3" stroke="{b}" stroke-width="2" stroke-linecap="round"/></svg>"##,
-                b = hex(body),
-                d = hex(darken(body, 0.3)),
-            )
+            format!(r##"{SVG48}<rect x="13" y="16" width="22" height="28" rx="4" fill="{b}"/><rect x="17" y="6" width="14" height="11" rx="1.5" fill="{d}"/><path d="M21 10v3M27 10v3" stroke="{b}" stroke-width="2" stroke-linecap="round"/></svg>"##, b = hex(body), d = hex(darken(body, 0.3)),)
         }
         "trash" | "trash-full" => {
             let body = mix(c.accent, c.bg, 0.2);
             let lid = darken(body, 0.25);
-            let papers = if key == "trash-full" {
-                format!(r##"<path d="M16 15l4-6 6 4 4-5 3 7z" fill="{}"/>"##, hex(mix(Color32::WHITE, c.accent, 0.1)))
-            } else {
-                String::new()
-            };
+            let papers = if key == "trash-full" { format!(r##"<path d="M16 15l4-6 6 4 4-5 3 7z" fill="{}"/>"##, hex(mix(Color32::WHITE, c.accent, 0.1))) } else { String::new() };
             format!(
                 r##"{SVG48}{papers}<path d="M12 15h24l-2.2 25.5a3 3 0 0 1-3 2.5H17.2a3 3 0 0 1-3-2.5z" fill="{b}"/><rect x="9" y="12" width="30" height="5" rx="2.5" fill="{l}"/><path d="M20 22v15M24 22v15M28 22v15" stroke="{l}" stroke-width="2" stroke-linecap="round"/></svg>"##,
                 b = hex(body),
@@ -329,20 +318,14 @@ fn full_colour(key: &str, c: &BuiltinColors) -> String {
         "network" => {
             let body = mix(c.accent, c.bg, 0.1);
             let g = hex(darken(c.accent, 0.5));
-            format!(
-                r##"{SVG48}<circle cx="24" cy="24" r="18" fill="{b}"/><g fill="none" stroke="{g}" stroke-width="2" stroke-linecap="round"><circle cx="24" cy="24" r="17"/><ellipse cx="24" cy="24" rx="7.5" ry="17"/><path d="M7 24h34M10 15h28M10 33h28"/></g></svg>"##,
-                b = hex(body),
-            )
+            format!(r##"{SVG48}<circle cx="24" cy="24" r="18" fill="{b}"/><g fill="none" stroke="{g}" stroke-width="2" stroke-linecap="round"><circle cx="24" cy="24" r="17"/><ellipse cx="24" cy="24" rx="7.5" ry="17"/><path d="M7 24h34M10 15h28M10 33h28"/></g></svg>"##, b = hex(body),)
         }
         "recent" => {
             let body = mix(c.accent, c.bg, 0.1);
             let g = hex(darken(c.accent, 0.55));
             format!(r##"{SVG48}<circle cx="24" cy="24" r="18" fill="{b}"/><path d="M24 13v11l7 5" fill="none" stroke="{g}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>"##, b = hex(body))
         }
-        "emblem-link" => format!(
-            r##"{SVG48}<circle cx="24" cy="24" r="20" fill="{a}"/><path d="M17 31L31 17M21 17h10v10" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>"##,
-            a = hex(darken(c.accent, 0.1))
-        ),
+        "emblem-link" => format!(r##"{SVG48}<circle cx="24" cy="24" r="20" fill="{a}"/><path d="M17 31L31 17M21 17h10v10" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>"##, a = hex(darken(c.accent, 0.1))),
         _ => folder(c, ""),
     }
 }
@@ -350,6 +333,9 @@ fn full_colour(key: &str, c: &BuiltinColors) -> String {
 fn symbolic(key: &str) -> String {
     let body = match key {
         "s:back" => r##"<path d="M19 12H5M11 6l-6 6 6 6"/>"##,
+        "s:chat" => r##"<path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>"##,
+        "s:memory" => r##"<path d="M6 4h11a1 1 0 0 1 1 1v15H7a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM5 18a2 2 0 0 1 2-2h11M10 4v6l2-1.5 2 1.5V4"/>"##,
+        "s:gauge" => r##"<path d="M4.5 18a8.5 8.5 0 1 1 15 0M12 16l3.5-4.5"/><circle cx="12" cy="16" r="1.2"/>"##,
         "s:forward" => r##"<path d="M5 12h14M13 6l6 6-6 6"/>"##,
         "s:up" => r##"<path d="M12 19V5M6 11l6-6 6 6"/>"##,
         "s:reload" => r##"<path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/>"##,
@@ -452,27 +438,119 @@ mod tests {
     fn every_icon_renders() {
         let c = BuiltinColors { accent: Color32::from_rgb(0x62, 0xc1, 0xff), bg: Color32::from_rgb(0x0b, 0x0f, 0x11), fg: Color32::WHITE, dark: true };
         let names = [
-            "folder", "user-home", "user-desktop", "folder-documents", "folder-download", "folder-music", "folder-pictures",
-            "folder-videos", "folder-templates", "folder-publicshare", "folder-remote", "document-open-recent", "user-trash",
-            "user-trash-full", "drive-harddisk", "drive-removable-media", "emblem-symbolic-link", "unknown", "image-png",
-            "audio-x-generic", "video-mp4", "font-ttf", "application-pdf", "text-x-python", "text-plain", "application-zip",
-            "x-office-spreadsheet", "x-office-presentation", "x-office-document", "application-x-executable",
-            "go-previous-symbolic", "go-next-symbolic", "go-up-symbolic", "view-refresh-symbolic", "user-home-symbolic",
-            "computer-symbolic", "document-edit-symbolic", "edit-find-symbolic", "view-grid-symbolic", "view-list-symbolic",
-            "view-compact-symbolic", "folder-new-symbolic", "tab-new-symbolic", "utilities-terminal-symbolic",
-            "view-reveal-symbolic", "user-trash-symbolic", "document-properties-symbolic", "bookmark-new-symbolic",
-            "sidebar-show-symbolic", "view-list-tree-symbolic", "media-eject-symbolic", "window-minimize-symbolic",
-            "window-maximize-symbolic", "window-restore-symbolic", "window-close-symbolic", "open-menu-symbolic",
-            "tag-symbolic", "preferences-system-symbolic", "document-new-symbolic", "insert-link-symbolic", "rivet-link-add-symbolic",
-            "sidebar-show-right-symbolic", "vault-symbolic", "rivet-board-symbolic", "rivet-columns-symbolic", "rivet-full-width-symbolic", "rivet-centered-symbolic", "rivet-live-symbolic", "rivet-source-symbolic",
-            "document-open-symbolic", "view-sort-ascending-symbolic", "rivet-extract-symbolic", "rivet-extract-selected-symbolic", "rivet-archive-new-symbolic", "rivet-archive-add-symbolic",
-            "avatar-default-symbolic", "preferences-desktop-wallpaper-symbolic", "preferences-desktop-appearance-symbolic",
-            "preferences-desktop-theme-symbolic", "network-wireless-symbolic", "bluetooth-symbolic", "network-vpn-symbolic",
-            "audio-volume-high-symbolic", "rivet-panel-symbolic", "rivet-dock-symbolic", "rivet-widgets-symbolic",
-            "preferences-system-notifications-symbolic", "rivet-dnd-symbolic", "video-display-symbolic", "system-lock-screen-symbolic",
-            "edit-paste-symbolic", "preferences-desktop-default-applications-symbolic", "application-x-addon-symbolic",
-            "rivet-softcore-symbolic", "help-about-symbolic", "night-light-symbolic", "rivet-keep-awake-symbolic", "rivet-power-profile-symbolic",
-            "mail-unread-symbolic", "mail-inbox-symbolic", "mail-send-symbolic", "mail-reply-sender-symbolic", "mail-reply-all-symbolic", "mail-forward-symbolic", "mail-archive-symbolic", "mail-attachment-symbolic", "mail-mark-important-symbolic", "mail-drafts-symbolic", "mail-mark-junk-symbolic", "mail-message-new-symbolic",
+            "folder",
+            "user-home",
+            "user-desktop",
+            "folder-documents",
+            "folder-download",
+            "folder-music",
+            "folder-pictures",
+            "folder-videos",
+            "folder-templates",
+            "folder-publicshare",
+            "folder-remote",
+            "document-open-recent",
+            "user-trash",
+            "user-trash-full",
+            "drive-harddisk",
+            "drive-removable-media",
+            "emblem-symbolic-link",
+            "unknown",
+            "image-png",
+            "audio-x-generic",
+            "video-mp4",
+            "font-ttf",
+            "application-pdf",
+            "text-x-python",
+            "text-plain",
+            "application-zip",
+            "x-office-spreadsheet",
+            "x-office-presentation",
+            "x-office-document",
+            "application-x-executable",
+            "go-previous-symbolic",
+            "go-next-symbolic",
+            "go-up-symbolic",
+            "view-refresh-symbolic",
+            "user-home-symbolic",
+            "computer-symbolic",
+            "document-edit-symbolic",
+            "edit-find-symbolic",
+            "view-grid-symbolic",
+            "view-list-symbolic",
+            "view-compact-symbolic",
+            "folder-new-symbolic",
+            "tab-new-symbolic",
+            "utilities-terminal-symbolic",
+            "view-reveal-symbolic",
+            "user-trash-symbolic",
+            "document-properties-symbolic",
+            "bookmark-new-symbolic",
+            "sidebar-show-symbolic",
+            "view-list-tree-symbolic",
+            "media-eject-symbolic",
+            "window-minimize-symbolic",
+            "window-maximize-symbolic",
+            "window-restore-symbolic",
+            "window-close-symbolic",
+            "open-menu-symbolic",
+            "tag-symbolic",
+            "preferences-system-symbolic",
+            "document-new-symbolic",
+            "insert-link-symbolic",
+            "rivet-link-add-symbolic",
+            "sidebar-show-right-symbolic",
+            "vault-symbolic",
+            "rivet-board-symbolic",
+            "rivet-columns-symbolic",
+            "rivet-full-width-symbolic",
+            "rivet-centered-symbolic",
+            "rivet-live-symbolic",
+            "rivet-source-symbolic",
+            "document-open-symbolic",
+            "view-sort-ascending-symbolic",
+            "rivet-extract-symbolic",
+            "rivet-extract-selected-symbolic",
+            "rivet-archive-new-symbolic",
+            "rivet-archive-add-symbolic",
+            "avatar-default-symbolic",
+            "preferences-desktop-wallpaper-symbolic",
+            "preferences-desktop-appearance-symbolic",
+            "preferences-desktop-theme-symbolic",
+            "network-wireless-symbolic",
+            "bluetooth-symbolic",
+            "network-vpn-symbolic",
+            "audio-volume-high-symbolic",
+            "rivet-panel-symbolic",
+            "rivet-dock-symbolic",
+            "rivet-widgets-symbolic",
+            "preferences-system-notifications-symbolic",
+            "rivet-dnd-symbolic",
+            "video-display-symbolic",
+            "system-lock-screen-symbolic",
+            "edit-paste-symbolic",
+            "preferences-desktop-default-applications-symbolic",
+            "application-x-addon-symbolic",
+            "rivet-softcore-symbolic",
+            "help-about-symbolic",
+            "night-light-symbolic",
+            "rivet-keep-awake-symbolic",
+            "rivet-power-profile-symbolic",
+            "mail-unread-symbolic",
+            "mail-inbox-symbolic",
+            "mail-send-symbolic",
+            "mail-reply-sender-symbolic",
+            "mail-reply-all-symbolic",
+            "mail-forward-symbolic",
+            "mail-archive-symbolic",
+            "mail-attachment-symbolic",
+            "mail-mark-important-symbolic",
+            "mail-drafts-symbolic",
+            "mail-mark-junk-symbolic",
+            "mail-message-new-symbolic",
+            "rivet-chat-symbolic",
+            "rivet-memory-symbolic",
+            "rivet-usage-symbolic",
         ];
         for n in names {
             let (k, _) = lookup(n).unwrap_or_else(|| panic!("no built-in icon for {n}"));
