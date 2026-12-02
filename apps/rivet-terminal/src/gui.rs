@@ -329,6 +329,9 @@ pub struct TermApp {
     ended: std::sync::mpsc::Sender<()>,
     /// That thread's end, until [`Windows::new`] starts it (not in checks).
     ended_rx: Option<std::sync::mpsc::Receiver<()>>,
+    /// The Rivet Cloud card in Preferences, and settings sync (not in checks).
+    pub(crate) cloud: rivet_cloud_client::ui::Card,
+    pub(crate) sync: Option<rivet_cloud_client::settings::Syncer>,
 }
 
 impl TermApp {
@@ -368,6 +371,12 @@ impl TermApp {
         });
         let (ended, ended_rx) = std::sync::mpsc::channel();
         let ended_rx = screenshot.is_none().then_some(ended_rx);
+        // Checks: RIVET_TERM_CLOUD=none|off|synced shows the Rivet Cloud card that way.
+        let cloud = if screenshot.is_some() { rivet_cloud_client::ui::Card::sample(&std::env::var("RIVET_TERM_CLOUD").unwrap_or_default()) } else { rivet_cloud_client::ui::Card::new() };
+        let sync = screenshot.is_none().then(|| {
+            let ctx = cc.egui_ctx.clone();
+            rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), move || ctx.request_repaint())
+        });
         let mut app = TermApp {
             s,
             look: LiveLook::new(),
@@ -389,6 +398,8 @@ impl TermApp {
             ctx: cc.egui_ctx.clone(),
             ended,
             ended_rx,
+            cloud,
+            sync,
         };
         // Checks: RIVET_TERM_TABS=n tabs, RIVET_TERM_SPLIT=n panes in the first, RIVET_TERM_LAYOUT.
         let tabs: usize = std::env::var("RIVET_TERM_TABS").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 8);
@@ -1779,6 +1790,10 @@ impl TermApp {
     /// viewport isn't shown here closes.
     fn root_frame(&mut self, ui: &mut egui::Ui, shared: &Arc<Mutex<TermApp>>) {
         let ctx = ui.ctx().clone();
+        // Settings changed on another computer: read them again.
+        if self.sync.as_ref().is_some_and(|s| s.changed()) {
+            self.s = Settings::load();
+        }
         let c = self.choice();
         // The terminal font is the monospace family; the interface follows the desktop.
         self.look.set_fonts(&ctx, "", "", &self.s.font);

@@ -394,6 +394,8 @@ impl Syncer {
 #[derive(Default)]
 pub struct Ui {
     pub syncer: Option<Syncer>,
+    /// Settings sync, for Notes' own settings.
+    pub settings: Option<rivet_cloud_client::settings::Syncer>,
     /// The server this computer is paired with: None until looked at.
     pub server: Option<Option<String>>,
     server_rx: Option<Receiver<Option<String>>>,
@@ -430,8 +432,48 @@ impl Ui {
         }
     }
 
-    pub fn live(on_change: impl Fn() + Send + 'static) -> Ui {
-        Ui { syncer: Some(Syncer::start(on_change)), ..Default::default() }
+    pub fn live(on_change: impl Fn() + Send + Clone + 'static) -> Ui {
+        Ui { syncer: Some(Syncer::start(on_change.clone())), settings: Some(rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), on_change)), ..Default::default() }
+    }
+
+    /// Whether Notes' settings sync (the sample's vaults' switch, in screenshots).
+    pub fn settings_on(&self) -> bool {
+        match &self.sample {
+            Some((on, _)) => *on,
+            None => rivet_cloud_client::settings::is_on("rivet-notes"),
+        }
+    }
+
+    /// How the settings' last pass went, and whether it failed.
+    pub fn settings_status(&self) -> Option<(String, bool)> {
+        if self.sample.is_some() {
+            return Some(("Up to date, 2 minutes ago.".into(), false));
+        }
+        match self.settings.as_ref()?.last()? {
+            (at, Ok(s)) => Some((format!("{} {}", s.trim_end_matches('.'), ago(at)), false)),
+            (_, Err(e)) => Some((e, true)),
+        }
+    }
+
+    /// Turns settings sync on or off; an error is a sentence to show.
+    pub fn turn_settings(&self, on: bool, url: &str) -> Result<(), String> {
+        if self.sample.is_some() {
+            return Ok(());
+        }
+        if on {
+            rivet_cloud_client::settings::turn_on("rivet-notes", url)?;
+            if let Some(s) = &self.settings {
+                s.kick();
+            }
+            Ok(())
+        } else {
+            rivet_cloud_client::settings::turn_off("rivet-notes")
+        }
+    }
+
+    /// Whether a pass changed Notes' settings file, so the window reads it again.
+    pub fn settings_changed(&self) -> bool {
+        self.settings.as_ref().is_some_and(|s| s.changed())
     }
 
     /// Look for the paired server (it's in the keyring, so on a thread) and which vaults sync.

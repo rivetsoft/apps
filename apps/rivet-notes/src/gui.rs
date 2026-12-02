@@ -1111,6 +1111,10 @@ impl eframe::App for NotesApp {
             self.wl_drops_started = true;
             rivet_kit::wldrop::start_for(frame, &ctx);
         }
+        // Settings changed on another computer: read them again.
+        if self.cloud.settings_changed() {
+            self.s = Settings::load();
+        }
         let c = self.choice();
         // Fonts first, so the look doesn't load the default interface font as well.
         self.look.set_fonts(&ctx, &self.s.ui_font, &self.s.editor_font, &self.s.mono_font);
