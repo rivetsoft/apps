@@ -23,6 +23,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd -P)
 . ./utilities/lib/apps.sh
+. ./utilities/lib/changes.sh
 
 if [ "${1:-}" = --changed ]; then
     git fetch -q -f origin 'refs/tags/*-edge:refs/tags/*-edge' 2>/dev/null || true
@@ -78,9 +79,9 @@ if [ ! -f "$OUT/$NAME.tar.gz" ] || [ ! -f "$OUT/$APPIMAGE" ] || [ ! -f "$NOTES" 
         sed -i "0,/^version = \"$OLD\"/s//version = \"$EDGE\"/" "$APP/Cargo.toml"
         cargo update --workspace --offline >/dev/null 2>&1 || cargo update --workspace >/dev/null
         # The release scripts take their notes from the version's changelog section: the
-        # Unreleased notes become this build's, or a section saying there are none.
-        if grep -q '^## Unreleased' "$APP/CHANGELOG.md"; then
-            sed -i "0,/^## Unreleased.*/s//## $EDGE/" "$APP/CHANGELOG.md"
+        # Unreleased notes and fragments become this build's, or a section saying there are none.
+        if changes_any "$APP"; then
+            changes_apply "$APP" "$EDGE"
         else
             awk -v v="## $EDGE" '!done && /^## / { print v; print ""; print "Nothing new since the last release."; print ""; done = 1 } { print }' \
                 "$APP/CHANGELOG.md" > "$APP/CHANGELOG.md.new"

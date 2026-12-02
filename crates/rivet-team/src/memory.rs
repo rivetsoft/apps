@@ -2,7 +2,10 @@
 //! data folder (`memory/rivets/ID.md` and `memory/rooms/ID.md`) that a person can open and edit.
 //! A `room:` line only means something in a room; in a chat it is dropped.
 //! A list item is one line. Items under a heading named Pinned are pinned. Anything else in the
-//! file that isn't a heading is read as a line too, so a person can type plain lines.
+//! file that isn't a heading is read as a line too, so a person can type plain lines. Properties
+//! Rivet Notes puts at the top (frontmatter) are skipped, and dropped when the file is next written.
+//! A file a person made longer than [FILE_MAX] is read whole; the Rivet keeps nothing more in it
+//! until lines are taken out.
 //!
 //! A Rivet adds and trims with a block at the end of its reply, which the room hides. It is read
 //! as data against a fixed grammar, like the tasks block. Nothing in it is run.
@@ -87,6 +90,7 @@ pub enum Kept {
 
 impl Memory {
     pub fn parse(text: &str) -> Memory {
+        let text = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n")).and_then(|rest| rest.find("\n---").map(|end| &rest[end + 4..])).unwrap_or(text);
         let mut items = Vec::new();
         let mut pinned = false;
         for line in text.lines() {
@@ -409,6 +413,42 @@ pub(crate) mod tests {
         let back = Memory::parse(&m.text("Nova's memory"));
         assert_eq!(back, m, "the file it writes reads back the same");
         assert_eq!(m.order(), [0, 3, 2, 1], "pinned first, then newest first");
+    }
+
+    #[test]
+    fn an_edit_in_notes_is_what_the_rivet_reads() {
+        let mems = scratch("notes");
+        let nova = Whose::Rivet("nova".into());
+        mems.write(&nova, "Nova's memory", &Memory { items: vec![Item { text: "Sam is vegetarian.".into(), pinned: false }] }).unwrap();
+        let edited = "---\ntags: [rivet]\n---\n# Nova's memory\n\n## Pinned\n\n- Sam is vegan now.\n\n## Remembered\n\nAaron likes trains.\n";
+        std::fs::write(mems.path(&nova), edited).unwrap();
+        let got: Vec<(String, bool)> = mems.read(&nova).items.into_iter().map(|i| (i.text, i.pinned)).collect();
+        assert_eq!(got, [("Sam is vegan now.".to_string(), true), ("Aaron likes trains.".to_string(), false)], "the properties are skipped");
+        let brief = mems.brief("nova", "Nova", None, &[]);
+        assert!(brief.contains("(pinned) Sam is vegan now.") && !brief.contains("vegetarian") && !brief.contains("tags"), "{brief}");
+        mems.apply("nova", "Nova", None, &[Note::Keep(Scope::Me, "Kim visits in May.".into())]);
+        let text = std::fs::read_to_string(mems.path(&nova)).unwrap();
+        assert!(text.starts_with("# Nova's memory\n") && text.contains("- Sam is vegan now.") && text.contains("- Kim visits in May."), "{text}");
+        let _ = std::fs::remove_dir_all(&mems.dir);
+    }
+
+    #[test]
+    fn a_file_made_too_long_by_hand_loses_nothing() {
+        let mems = scratch("long");
+        let nova = Whose::Rivet("nova".into());
+        let lines: Vec<String> = (0..40).map(|n| format!("- Fact {n:02} {}", "z".repeat(150))).collect();
+        let long = format!("# Nova's memory\n\n{}\n", lines.join("\n"));
+        assert!(long.len() > FILE_MAX);
+        std::fs::create_dir_all(mems.dir.join("rivets")).unwrap();
+        std::fs::write(mems.path(&nova), &long).unwrap();
+        let (added, unkept) = mems.apply("nova", "Nova", None, &[Note::Keep(Scope::Me, "One more.".into())]);
+        assert!(added.is_empty() && unkept.len() == 1, "nothing more is kept");
+        assert_eq!(std::fs::read_to_string(mems.path(&nova)).unwrap(), long, "the file is left as it was");
+        let brief = mems.brief("nova", "Nova", None, &[]);
+        assert!(brief.len() < PROMPT_MAX + 600 && brief.contains("Fact 39") && brief.contains("This memory is full"), "{brief}");
+        mems.apply("nova", "Nova", None, &[Note::Forget(Scope::Me, format!("Fact 00 {}", "z".repeat(150)))]);
+        assert_eq!(mems.read(&nova).items.len(), 39, "forgetting a line keeps the rest");
+        let _ = std::fs::remove_dir_all(&mems.dir);
     }
 
     #[test]

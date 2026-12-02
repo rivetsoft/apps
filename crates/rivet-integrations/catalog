@@ -1,0 +1,189 @@
+# The integrations library: every integration Riveting offers, one section each. The window,
+# Rivet Cloud's web app and the tool server all read this one file (rivet_integrations::catalog).
+#
+# auth    how the person gets in: api_key (a key in the secure form), oauth (sign in through an
+#         OAuth app; app= says whose), mcp_oauth (the MCP server's own sign-in), or none
+# engine  what runs its tools: mcp (an MCP server at address=), account (rivet-accounts), api
+#         (Riveting's request tool), activepieces (Activepieces on Rivet Cloud)
+# needs   cloud: shown, but only works with a Rivet Cloud server paired
+# address empty means the person types one in. An mcp_oauth server must let Riveting register
+#         itself (RFC 7591): the ignored test in src/signin.rs checks each one online
+# color   the tile's color, behind its first letters
+
+[github]
+name=GitHub
+category=Developer tools
+about=Issues, pull requests and code in your repositories.
+auth=api_key
+engine=mcp
+address=https://api.githubcopilot.com/mcp/
+key=Personal access token
+key_help=Make a fine-grained token on GitHub, in Settings under Developer settings, with only the access your Rivets need.
+color=#24292f
+
+[linear]
+name=Linear
+category=Work
+about=Issues, projects and cycles in your Linear workspace.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.linear.app/mcp
+color=#5e6ad2
+
+[notion]
+name=Notion
+category=Work
+about=Pages and databases in your Notion workspace.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.notion.com/mcp
+color=#191919
+
+[sentry]
+name=Sentry
+category=Developer tools
+about=Errors, issues and releases from your Sentry projects.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.sentry.dev/mcp
+color=#362d59
+
+[stripe]
+name=Stripe
+category=Finance
+about=Customers, payments, invoices and subscriptions.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.stripe.com
+color=#635bff
+
+[figma]
+name=Figma
+category=Design
+about=Designs, components and comments in your Figma files.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.figma.com/mcp
+color=#f24e1e
+
+[vercel]
+name=Vercel
+category=Developer tools
+about=Projects, deployments and their logs on Vercel.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.vercel.com
+color=#000000
+
+[supabase]
+name=Supabase
+category=Developer tools
+about=Projects, databases and functions on Supabase.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.supabase.com/mcp
+color=#3ecf8e
+
+[cloudflare]
+name=Cloudflare
+category=Developer tools
+about=Your Cloudflare account, its domains and Workers.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.cloudflare.com/mcp
+color=#f38020
+
+[neon]
+name=Neon
+category=Developer tools
+about=Postgres projects, branches and queries on Neon.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.neon.tech/mcp
+color=#00e599
+
+[canva]
+name=Canva
+category=Design
+about=Designs and folders in your Canva account.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.canva.com/mcp
+color=#00c4cc
+
+[webflow]
+name=Webflow
+category=Design
+about=Sites, pages and content in your Webflow account.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.webflow.com/mcp
+color=#4353ff
+
+[wix]
+name=Wix
+category=Design
+about=Your Wix sites, their content and their store.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.wix.com/mcp
+color=#0c6efc
+
+[paypal]
+name=PayPal
+category=Finance
+about=Invoices, orders and transactions in your PayPal business account.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.paypal.com/mcp
+color=#003087
+
+[intercom]
+name=Intercom
+category=Work
+about=Conversations and contacts in your Intercom workspace.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.intercom.com/mcp
+color=#286efa
+
+[monday]
+name=monday.com
+category=Work
+about=Boards, items and updates in your monday.com account.
+auth=mcp_oauth
+engine=mcp
+address=https://mcp.monday.com/mcp
+color=#6161ff
+
+[hugging-face]
+name=Hugging Face
+category=AI
+about=Models, datasets and Spaces on the Hugging Face Hub.
+auth=api_key
+engine=mcp
+address=https://huggingface.co/mcp
+key=Access token
+key_help=Make a read token on Hugging Face, in Settings under Access Tokens.
+color=#ff9d00
+
+[rivet-cloud]
+name=Your Rivet Cloud
+category=Rivet
+about=Your notes on your own Rivet Cloud server.
+auth=api_key
+engine=mcp
+needs=cloud
+key=Agent token
+key_help=Make one on your Rivet Cloud server's page, under AI agents, and tick what your Rivets may do.
+color=#d53f8c
+
+[mcp]
+name=MCP server
+category=Bring your own
+about=Any MCP server at an address, with its token if it needs one.
+auth=api_key
+engine=mcp
+key=Token
+key_help=Leave it empty if the server doesn't need one.
+color=#555555

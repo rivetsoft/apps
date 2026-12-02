@@ -27,11 +27,12 @@ pub enum Page {
     Profile,
     Look,
     Cloud,
+    Integrations,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 6] = [Page::Memory, Page::Providers, Page::Profile, Page::Look, Page::Cloud, Page::About];
+    const ALL: [Page; 7] = [Page::Memory, Page::Providers, Page::Profile, Page::Look, Page::Cloud, Page::Integrations, Page::About];
 
     fn label(self) -> &'static str {
         match self {
@@ -40,6 +41,7 @@ impl Page {
             Page::Profile => "Profile",
             Page::Look => "Look",
             Page::Cloud => "Rivet Cloud",
+            Page::Integrations => "Integrations",
             Page::About => "About",
         }
     }
@@ -51,6 +53,7 @@ impl Page {
             Page::Profile => "avatar-default-symbolic",
             Page::Look => "preferences-desktop-appearance-symbolic",
             Page::Cloud => "network-workgroup-symbolic",
+            Page::Integrations => "application-x-addon-symbolic",
             Page::About => "help-about-symbolic",
         }
     }
@@ -71,7 +74,18 @@ pub struct Prefs {
     keys: [String; 3],
 }
 
+impl Prefs {
+    pub fn page(&self) -> Page {
+        self.page
+    }
+}
+
 impl App {
+    /// Preferences, open at Integrations: the sidebar's icon, the menu, and links that lead there.
+    pub(crate) fn open_integrations(&mut self) {
+        self.open_prefs(Page::Integrations);
+    }
+
     pub(crate) fn open_prefs(&mut self, page: Page) {
         match self.prefs.as_mut() {
             Some(p) => p.page = page,
@@ -352,6 +366,7 @@ impl App {
                                     });
                                 }
                                 Page::Cloud => self.cloud_page(ui),
+                                Page::Integrations => self.integrations_page(ui),
                                 Page::About => {
                                     ui.vertical_centered(|ui| {
                                         ui.add_space(24.0);
@@ -403,6 +418,9 @@ impl App {
         }
         if let Some(p) = pick {
             pr.page = p;
+        }
+        if std::mem::take(&mut self.integrations.to_cloud) {
+            pr.page = Page::Cloud;
         }
         if delete_memory && let Some(id) = pr.id.clone() {
             self.delete_memory = Some((id, windows::WinState::new(85, Vec2::new(380.0, 150.0))));

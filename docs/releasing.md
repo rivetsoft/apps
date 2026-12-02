@@ -62,14 +62,14 @@ every later version is released here.
 
 ## Releasing an app
 
-1. **As you work**, add notes under `## Unreleased` in the app's `CHANGELOG.md` (see
-   [AGENTS.md](../AGENTS.md)).
+1. **As you work**, add each change's notes as a fragment, `changes/<short-name>.md` in the app's
+   folder (see [AGENTS.md](../AGENTS.md)). `utilities/rivet-dev changes notes` shows the notes so far.
 2. **Choose the version.** `utilities/rivet-dev apps` shows each app's version, last tag and the
    changes since. Before 1.0: `minor` for something new a person can do, `patch` for fixes and
    small changes. A first release keeps the version in `Cargo.toml` (usually `0.1.0`).
 3. **Bump in a pull request.** On a branch, `utilities/rivet-dev bump notes patch` (or `minor`,
-   `major`, `X.Y.Z`) sets the version in `Cargo.toml` and `Cargo.lock`, turns `## Unreleased` into
-   `## 0.4.1` and commits "Release Rivet Notes 0.4.1". Several apps can be bumped in one pull
+   `major`, `X.Y.Z`) sets the version in `Cargo.toml` and `Cargo.lock`, turns `## Unreleased` and
+   the fragments into `## 0.4.1`, deletes the fragments and commits "Release Rivet Notes 0.4.1". Several apps can be bumped in one pull
    request. CI checks it; merge it.
 4. **Ship.** On `main`, up to date with GitHub: `utilities/rivet-dev ship notes` (several apps, or
    `all` for every app whose version isn't tagged yet; `--dry-run` first to see the list). It
@@ -129,7 +129,7 @@ version is bumped, nothing goes in the changelog, and the website never lists it
 | Version | `0.4.3-edge.20261127.gabc1234`: the next patch version, the commit's day (UTC) and the commit. `--version` says it, so you can tell exactly which build is installed. |
 | Where | One rolling GitHub pre-release per app, tagged `rivet-notes-edge` (`rivet-files-edge` for Files), never the latest. Each build replaces the last one's files. |
 | Files | The portable archive and the AppImage with their `.sha256`, named like a release's: `rivet-notes-0.4.3-edge.20261127.gabc1234-x86_64-linux.tar.gz`. |
-| Notes | The commit, the day, and the app's `## Unreleased` changelog notes. |
+| Notes | The commit, the day, and the app's unreleased notes (`utilities/rivet-dev changes`). |
 
 [The Edge builds workflow](../.github/workflows/edge.yml) runs every night at 07:23 UTC. It
 builds each app whose folder, crates, `Cargo.toml` or `Cargo.lock` changed since its last edge
