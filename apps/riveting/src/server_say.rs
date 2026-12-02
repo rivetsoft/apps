@@ -127,7 +127,7 @@ pub fn say(url: &str, to: Option<String>, room: Option<String>, show_reasoning: 
             "ended" => print_line(&mut out, &e, show_reasoning),
             "refused" => eprintln!("[{} asked to run {}. It didn't run.]", e["name"].as_str().unwrap_or_default(), e["detail"].as_str().unwrap_or_default()),
             "ask" => {
-                ended = Some(Err(stop(format!("{} Give it on the server, in Riveting.", e["sentence"].as_str().unwrap_or_default()))));
+                ended = Some(Err(stop(e["sentence"].as_str().unwrap_or_default().to_string())));
                 break;
             }
             "missing" => {
