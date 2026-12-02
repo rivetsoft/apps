@@ -641,12 +641,42 @@ fn layout(spans: &[Span], font: &FontId, color: Color32, ink: &Ink, width: f32) 
             Span::Link { text, .. } => (text, base.clone()),
         };
         at += text.chars().count();
+        if matches!(s, Span::Text(_)) {
+            // @names in the accent, underlined too where the text is already the accent's color.
+            let underline = if ink.link == color { Stroke::new(1.0, color) } else { Stroke::NONE };
+            let at_name = TextFormat { color: ink.link, underline, ..fmt.clone() };
+            let mut from = 0;
+            for r in mentions(text) {
+                job.append(&text[from..r.start], 0.0, fmt.clone());
+                job.append(&text[r.clone()], 0.0, at_name.clone());
+                from = r.end;
+            }
+            job.append(&text[from..], 0.0, fmt);
+            continue;
+        }
         job.append(text, 0.0, fmt);
     }
     if job.text.is_empty() {
         job.append(" ", 0.0, base);
     }
     (job, links)
+}
+
+/// Where the @names are in some text, by byte: an @ at the start or after a space or
+/// punctuation, then letters, digits, - or _. Not the @ inside an email address.
+fn mentions(text: &str) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    let mut prev: Option<char> = None;
+    for (i, c) in text.char_indices() {
+        if c == '@' && prev.is_none_or(|p| !p.is_alphanumeric() && p != '_' && p != '.') {
+            let end = text[i + 1..].char_indices().find(|(_, c)| !(c.is_alphanumeric() || *c == '-' || *c == '_')).map(|(k, _)| i + 1 + k).unwrap_or(text.len());
+            if end > i + 1 {
+                found.push(i..end);
+            }
+        }
+        prev = Some(c);
+    }
+    found
 }
 
 /// Spans drawn as one selectable label filling the width left; links open on a click.
@@ -809,6 +839,13 @@ pub fn show(ui: &mut egui::Ui, text: &str, size: f32, color: Option<Color32>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn at_names_are_found_but_not_email_addresses() {
+        let t = "@Ada, write it. Ask @Milo-2 or @everyone; mail sam@example.com, not @ alone.";
+        let got: Vec<&str> = super::mentions(t).into_iter().map(|r| &t[r]).collect();
+        assert_eq!(got, ["@Ada", "@Milo-2", "@everyone"]);
+    }
+
     use super::*;
 
     fn t(s: &str) -> Span {
