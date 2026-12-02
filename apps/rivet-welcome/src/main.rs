@@ -6,7 +6,7 @@ mod settings;
 mod tray;
 
 // The engine, shared with rivetctl.
-use rivet_install::{catalog, install, local, releases, session, state};
+use rivet_install::{catalog, doctor, install, local, releases, session, state};
 
 use std::path::PathBuf;
 use std::process::ExitCode;

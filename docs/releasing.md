@@ -2,7 +2,8 @@
 
 How a Rivet app gets from its changelog to a download in Rivet Welcome and on the website. Each
 app is released on its own, with its own version, changelog and tags, from this one repository.
-Softcore is released from its own repository and has no AppImage; it isn't covered here.
+Softcore, the compositor, is released from here too, with a few differences: see
+[Softcore](#softcore) below.
 
 ## What a release is
 
@@ -35,6 +36,29 @@ in [`catalog.rs`](../crates/rivet-install/src/catalog.rs), and its test
 `every_released_app_is_known` fails when an app is in one and not the other. Rivet Welcome also
 finds apps it doesn't know from their tags, but only when the program is named like the tag
 (`rivet-clock`), so add every new app to both.
+
+## Softcore
+
+Softcore goes through the same steps (`bump softcore`, `ship softcore`, `live softcore`), and
+`utilities/lib/apps.sh` marks it `COMPOSITOR=1`, which changes these:
+
+| Thing | Softcore |
+| --- | --- |
+| Tag | `softcore-v0.2.0`, the names its 0.1.0 release used in rivetsoft/softcore |
+| GitHub release | "Softcore 0.2.0", a pre-release, never the latest |
+| Download | `softcore-0.2.0-x86_64-linux.tar.gz` and its `.sha256`: no AppImage, since the login screen starts it |
+| Built | by `utilities/lib/release-softcore.sh`, in the Release workflow's `softcore` job on Ubuntu 24.04 (glibc 2.39: the compositor's libraries are too new for the apps' 2.31), with libdisplay-info 0.3.0 linked into the program |
+| Inside | the program, its `install.sh` (installs for everyone with sudo), README, changelog, manual and licenses |
+
+Rivet Welcome and rivetctl don't run its `install.sh`: they put the program in `~/.local/bin`
+and add it to the login screen (`Kind::Compositor` in `crates/rivet-install`). It gets no
+edge builds and no Arch package yet, `release-all` passes over it (it can't be built on a
+newer distribution), and `release softcore` on a computer stops when the program needs a newer
+glibc than 2.39. A pull request that changes the workflow, `release-softcore.sh` or Softcore's
+`install.sh` rehearses its release.
+
+Softcore 0.1.0 was released from rivetsoft/softcore before Softcore moved here (December 2026);
+every later version is released here.
 
 ## Releasing an app
 

@@ -1,7 +1,7 @@
 # Rivet: notes for agents
 
-Rivet is an ecosystem of Linux desktop software in Rust and egui, with no GTK or Qt: a desktop
-shell, a set of apps, and a helper that installs and updates them. Every piece works on its own
+Rivet is an ecosystem of Linux desktop software in Rust and egui, with no GTK or Qt: a
+compositor, a desktop shell, a set of apps, and a helper that installs and updates them. Every piece works on its own
 and is released on its own, but together they behave like one system. This file is what an
 agent needs before changing anything; the README is the tour for people.
 
@@ -13,7 +13,8 @@ app, or `--workspace` for everything.
 | App | Program | What it is |
 | --- | --- | --- |
 | `apps/rivet-files` | `rivet` | The file manager. The stable one, with AppImage, Flatpak and AUR packaging. Can be the other apps' Open and Save window. |
-| `apps/rivet-shell` | `rivet-shell` | The desktop for Wayland compositors with layer-shell (niri, Hyprland, Sway, mango): panels, dock, launcher, quick settings, notifications, lock screen, widgets, wallpaper. Unreleased; built from source. |
+| `apps/rivet-shell` | `rivet-shell` | The desktop for Wayland compositors with layer-shell (Softcore, niri, Hyprland, Sway, mango): panels, dock, launcher, quick settings, notifications, lock screen, widgets, wallpaper. Unreleased; built from source. |
+| `apps/softcore` | `softcore` | The compositor, on Smithay: windows in columns on a strip that scrolls, workspaces, tabs, an overview, floating windows, screen sharing (PipeWire and its own portal), Xwayland, `softcore msg`. It runs the session, starts Rivet Shell (`spawn=rivet-shell`) and binds its default keys to `rivet-shell msg`, and `softcore --greeter` hosts Rivet Greeter. Its settings file's format is its own crate, `apps/softcore/crates/softcore-settings`. Moved here from rivetsoft/softcore with its history (December 2026). Needs the compositor's system libraries, so CI checks it in a job of its own. Released as pre-releases, tags `softcore-vX.Y.Z`, archive only. |
 | `apps/rivet-edit` | `rivet-edit` | The code editor. |
 | `apps/rivet-terminal` | `rivet-terminal` | Tabs and split panes around `crates/rivet-term`. |
 | `apps/rivet-notes` | `rivet-notes` | Markdown notes in plain folders (vaults), with frontmatter, tags and tasks. |
@@ -72,7 +73,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 
 | Crate | Used by |
 | --- | --- |
-| `rivet-look`, `rivet-kit`, `rivet-xdg` | every app (Fetch and rivetctl: `rivet-xdg` only; Rivet Cloud: none) |
+| `rivet-look`, `rivet-kit`, `rivet-xdg` | every app (Fetch and rivetctl: `rivet-xdg` only; Rivet Cloud: none), and Softcore |
 | `rivet-mem` | through `rivet-kit`, `rivet-look` and `rivet-media`; Fetch directly. `alloc::setup()`: Shell, Files, Terminal, Long Shot, Reader, Cinema |
 | `rivet-media` | Files, FTP, Shell, Long Shot, Cinema (with `mpv`) |
 | `rivet-term` | Terminal (and meant for Edit's panel) |
@@ -172,6 +173,25 @@ the crate. A piece that is still written as part of one app's window needs lifti
   exists.
 - **The dock** starts out with Files, Terminal, Edit and Notes pinned by their desktop ids,
   which is the only place the shell names the apps.
+- **Softcore and the rest.** Softcore is the compositor the Rivet desktop runs on, and it and
+  the other pieces meet only through programs and files, never code:
+  - **Rivet Shell** runs on it as layer-shell surfaces, like any other shell. It knows Softcore
+    by name (`apps/rivet-shell/src/comp.rs`) and asks `softcore msg` for workspaces, windows
+    and displays, as it asks `niri msg`. Its Settings window's Softcore page draws its controls
+    from `softcore settings describe` and changes a line with `softcore settings set`
+    (`src/softcore.rs`), so Softcore owns its settings file and its format.
+  - **The lock screen** (`rivet-lockscreen`, Rivet Shell's) locks through the
+    ext-session-lock protocol Softcore serves. **Rivet Greeter** runs under
+    `softcore --greeter rivet-greeter`, Softcore's session for a login screen: one program, no
+    portal or session around it, gone once someone signs in.
+  - **The look.** Softcore reads the desktop's colors and the Modern or Retro style through
+    `rivet-look` (`palette`, `style`, `ink`), so its borders follow the wallpaper as the apps do,
+    and in Retro they take the apps' ink outline and hard shadow. It paints its own panels with
+    `rivet-kit`'s software renderer, and tells the apps it starts about Rivet's Qt colors
+    (`rivet-look::qt`).
+  - **Installing.** Rivet Welcome and rivetctl install it from its release (`Kind::Compositor`
+    in `crates/rivet-install`) and put it on the login screen.
+  Softcore runs other panels and shells, and Rivet Shell runs on niri, Hyprland or Sway.
 
 Every piece must still work alone: an app with no shell, the shell with none of the apps.
 When one is missing, the feature that needs it is left out quietly.
@@ -186,7 +206,14 @@ utilities/rivet-dev help            # releases, installs, screenshots, benchmark
 ```
 
 CI builds, tests and lints the whole workspace with `--locked`, so commit `Cargo.lock` with any
-dependency change.
+dependency change. Softcore (`softcore` and `softcore-settings`) is the exception: it links the
+compositor's system libraries (libseat, libinput, libgbm, libdrm, EGL, PipeWire, libdisplay-info,
+and clang for bindgen), so the workspace job leaves it out with `--exclude`, and the Softcore job
+builds, tests and lints it whenever `apps/softcore`, a crate it uses, `Cargo.toml` or
+`Cargo.lock` changes (`app_paths` in `utilities/lib/apps.sh`). Without those libraries, add
+`--exclude softcore --exclude softcore-settings` to `--workspace` commands. Smithay is a git
+dependency pinned to a commit, so a change to its pin also updates the Flatpak's offline list
+by hand (`utilities/lib/flatpak-sources-sync.py` says how).
 
 `cargo clippy` and `cargo check` do not rebuild the binary. Run `cargo build` before taking a
 screenshot, or the picture shows the old code.
