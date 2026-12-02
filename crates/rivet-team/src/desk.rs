@@ -1032,7 +1032,7 @@ impl Desk {
         out.push_str(if r.computer.on {
             "You have a computer of your own: a Linux container with a shell, files and, unless the person turned it off, the internet. Use its tools (run, read_file, write_file) when a task needs them. They work only inside that computer, never on the person's own. Say what you did in words.\n"
         } else {
-            "You have no tools here yet: no shell, no files, no web. Answer in words only, and never write out a tool call. If something needs a tool, say what you would do.\n"
+            "You have no computer of your own here: no shell, no files, no web. Never write out a tool call. If something needs a computer, say what you would do.\n"
         });
         out.push_str(&format!("You talk with {you} in a chat of your own, and with other Rivets in rooms {you} makes. Each message starts by saying where it is from: your chat, a room, or a side conversation.\n"));
         out.push_str(&format!("In your chat with {you}, when you need another Rivet, end your reply with a block like this, which {you} sees only as a line saying you messaged it:\n```to Kai\nWhich places have a table for 8 at 7 on Saturday?\n```\nThat Rivet answers you, not {you}, and you then carry on in your chat. Don't ask {you} to pass messages on.\n"));
