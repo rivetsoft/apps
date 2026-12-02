@@ -122,6 +122,7 @@ pub fn lookup(name: &str) -> Option<(&'static str, bool)> {
             "document-open-recent" => "s:recent",
             "tag" | "tag-new" => "s:tag",
             "preferences-system" | "emblem-system" | "settings" => "s:settings",
+            "rivet-sliders" => "s:sliders",
             "document-new" | "note-new" => "s:note-new",
             "insert-link" | "link" => "s:link",
             "rivet-link-add" | "insert-link-add" => "s:link-add",
@@ -378,6 +379,7 @@ fn symbolic(key: &str) -> String {
         "s:network" => r##"<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="3.8" ry="9"/><path d="M3 12h18"/>"##,
         "s:recent" => r##"<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2.5"/>"##,
         "s:tag" => r##"<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.4 1.4 0 0 1 0 2l-6.7 6.7a1.4 1.4 0 0 1-2 0z"/><circle cx="8" cy="8" r="1.2" fill="#fff"/>"##,
+        "s:sliders" => r##"<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>"##,
         "s:settings" => r##"<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.7M12 18.5v2.7M2.8 12h2.7M18.5 12h2.7M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/><circle cx="12" cy="12" r="6.5"/>"##,
         "s:bolt" => r##"<path d="M13.5 2.8L5 13.6h6.2L10.2 21.2l8.6-10.9h-6.3z"/>"##,
         "s:code" => r##"<path d="M8.5 6.5L3 12l5.5 5.5M15.5 6.5L21 12l-5.5 5.5"/>"##,
@@ -551,6 +553,7 @@ mod tests {
             "rivet-chat-symbolic",
             "rivet-memory-symbolic",
             "rivet-usage-symbolic",
+            "rivet-sliders-symbolic",
         ];
         for n in names {
             let (k, _) = lookup(n).unwrap_or_else(|| panic!("no built-in icon for {n}"));
