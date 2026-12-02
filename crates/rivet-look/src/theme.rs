@@ -141,8 +141,6 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                 v.faint_bg_color = Color32::from_rgb(0xf3, 0xf3, 0xf5);
                 v.weak_text_color = Some(Color32::from_gray(104));
                 v.widgets.inactive.weak_bg_fill = Color32::from_rgb(0xe2, 0xe2, 0xe5);
-                // Checkboxes, slider rails and other controls need a visible well on white.
-                v.widgets.inactive.bg_fill = Color32::from_rgb(0xd3, 0xd3, 0xd8);
                 v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0xdc, 0xdc, 0xe0);
             }
             for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
@@ -184,6 +182,11 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                     v.error_fg_color = d;
                 }
             }
+            // Checkbox and radio wells and slider rails are drawn in bg_fill. Keep them a clear
+            // step from the pop-up surface they mostly sit on, or an unticked box disappears.
+            let fg = v.text_color();
+            v.widgets.inactive.bg_fill = mix(v.window_fill, fg, 0.16);
+            v.widgets.hovered.bg_fill = mix(v.window_fill, fg, 0.24);
             if look.terminal {
                 // Terminal mode: one flat background, thin box lines, nothing floating.
                 let fg = v.text_color();
