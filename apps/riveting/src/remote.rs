@@ -81,6 +81,9 @@ pub(crate) struct Cloud {
     pushing: bool,
     /// A read from the server waits for the window's changes to go first.
     want_sync: bool,
+    /// Change Address…, for a server that moved.
+    pub(crate) address: rivet_cloud_client::ui::address::Address,
+    pub(crate) pair_device: rivet_cloud_client::ui::address::PairCode,
 }
 
 impl Cloud {
@@ -88,6 +91,8 @@ impl Cloud {
         let (tx, rx) = channel();
         Cloud {
             server: if checking { None } else { Server::saved() },
+            address: if checking { rivet_cloud_client::ui::address::Address::sample().unwrap_or_default() } else { Default::default() },
+            pair_device: if checking { rivet_cloud_client::ui::address::PairCode::sample().unwrap_or_default() } else { Default::default() },
             follow: None,
             online: None,
             down: None,
@@ -390,6 +395,15 @@ impl App {
         }
         self.cloud.syncing = true;
         self.cloud.run(&self.ctx, move || Done::Providers(server.call("GET", "/api/v1/riveting", None).map(|v| (v["engines"].as_array().cloned().unwrap_or_default(), v["event"].as_u64().unwrap_or(0)))));
+    }
+
+    /// The server moved and this computer took its new address: follows it there.
+    pub(crate) fn server_moved(&mut self) {
+        self.cloud.server = Server::saved();
+        self.cloud.follow = None;
+        self.cloud.online = None;
+        self.cloud.down = None;
+        self.cloud_sync();
     }
 
     /// Forget This Server: stops following it and drops what it said.

@@ -321,6 +321,8 @@ pub struct CalendarApp {
     signing_account: Option<String>,
     /// When the calendars on servers were last synced, and a sync asked for soon (a change here).
     synced_at: f64,
+    /// The Rivet Cloud server's address, open for Change Address… when its server moved.
+    server_address: Option<rivet_cloud_client::ui::address::Address>,
     sync_soon: Option<f64>,
     /// An event to open once the window is up (`--event`).
     open_uid: Option<String>,
@@ -455,6 +457,8 @@ impl CalendarApp {
             signing_in: None,
             account_ask: None,
             synced_at: if checking { f64::INFINITY } else { -1e9 },
+            // Checks: RIVET_CLOUD_ADDRESS opens the Rivet Cloud address window that way.
+            server_address: if checking { rivet_cloud_client::ui::address::Address::sample() } else { None },
             sync_soon: None,
             open_uid,
             scrolled: false,
@@ -1057,6 +1061,7 @@ impl eframe::App for CalendarApp {
         self.import_window(&ctx, accent);
         self.account_window(&ctx, accent);
         self.account_remove_window(&ctx);
+        self.server_address_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
@@ -1230,6 +1235,7 @@ impl CalendarApp {
         let mut trash: Option<usize> = None;
         let mut sync_now = false;
         let mut remove_account: Option<String> = None;
+        let mut change_address = false;
         let accounts = rivet_cal::caldav::accounts();
         for (i, cal) in self.store.calendars.iter().enumerate() {
             let shown = !self.s.hidden.contains(&cal.id);
@@ -1297,6 +1303,10 @@ impl CalendarApp {
                 match &cal.account {
                     // A server's calendar goes with its account (deleting it on the server is for the server).
                     Some(id) => {
+                        if accounts.iter().any(|a| &a.id == id && a.cloud) && ui.button("Change Server Address…").clicked() {
+                            change_address = true;
+                            ui.close();
+                        }
                         if ui.button("Remove Account…").clicked() {
                             remove_account = Some(id.clone());
                             ui.close();
@@ -1330,6 +1340,10 @@ impl CalendarApp {
         }
         if sync_now {
             self.sync_soon = Some(ui.ctx().input(|i| i.time));
+        }
+        if change_address {
+            let current = rivet_cloud_client::saved_address().unwrap_or_default();
+            self.server_address = Some(rivet_cloud_client::ui::address::Address::opened(&current));
         }
         if let Some(id) = remove_account {
             let name = accounts.iter().find(|a| a.id == id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone());
@@ -2202,6 +2216,34 @@ impl CalendarApp {
     }
 
     /// Asking before an account (and its calendars here) is removed.
+    /// Change Address… for a Rivet Cloud server that moved: its calendars sync on at the new
+    /// address with nothing sent again.
+    fn server_address_window(&mut self, ctx: &egui::Context) {
+        let Some(mut address) = self.server_address.take() else { return };
+        let current = if self.shot.is_some() { Some("https://cloud.example.org".to_string()) } else { rivet_cloud_client::saved_address() };
+        let chrome = windows::Chrome { title: "Server Address".into(), icon: None, close: None, flush: false };
+        let mut win = WinState::new(47, Vec2::new(460.0, 240.0));
+        let mut moved = false;
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(420.0, 200.0), |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+            match &current {
+                Some(url) => {
+                    ui.label(format!("Paired with {url}"));
+                    moved = address.show(ui, url).is_some();
+                }
+                None => {
+                    ui.label("This computer isn't paired with a Rivet Cloud server.");
+                }
+            }
+        });
+        if moved {
+            self.sync_soon = Some(0.0);
+        }
+        if shown.open {
+            self.server_address = Some(address);
+        }
+    }
+
     fn account_remove_window(&mut self, ctx: &egui::Context) {
         let Some((id, name)) = self.account_ask.clone() else { return };
         let chrome = windows::Chrome { title: "Remove Account".into(), icon: None, close: None, flush: false };

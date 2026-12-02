@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **When your Rivet Cloud server moves.** Rivet Cloud in Preferences has Change Address…: type the server's new
+  address and this computer checks it's the same server, then uses it, staying paired and
+  sending nothing again. Your Rivets on the server carry on at the new address. When the server sends requests on to a new address, you're
+  offered the switch instead of it being followed quietly, and a plain http address is flagged.
 - **A simpler toolbar, and the name above the chat.** The toolbar keeps the menu and search. The open Rivet's or room's name now sits at the top of the conversation, and clicking a Rivet's name shows or hides its details.
 - **Clearer Rivet details.** The fields are grouped into Who, How it answers and Soul, the face's colors sit under it to pick from, Soul has more room, and Archive is a quiet line at the foot.
 - In a narrow window, a card that's waiting on you wraps its text beside Open the Board instead of running under it.

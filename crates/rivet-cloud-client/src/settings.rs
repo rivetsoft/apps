@@ -145,12 +145,20 @@ fn exchange(p: &Portable, server: &Server, j: &mut Journal, clock: &mut Clock, c
     Ok(take)
 }
 
+/// A journal kept with this server's old address takes its new one; one kept with another
+/// server is refused. The pass saves it.
+fn take_move(j: &mut Journal, server: &Server) -> Result<(), String> {
+    if !server.same(&j.server) {
+        return Err("Settings sync was turned on with another server. Turn it off and on again to use this one.".into());
+    }
+    j.server = server.url.clone();
+    Ok(())
+}
+
 /// One pass for an app whose switch is on.
 pub fn sync(p: &Portable, server: &Server) -> Result<Pass, String> {
     let mut j = journal(p.app).ok_or("Settings sync is off for this app.")?;
-    if j.server != server.url {
-        return Err("Settings sync was turned on with another server. Turn it off and on again to use this one.".into());
-    }
+    take_move(&mut j, server)?;
     let Some(_busy) = Busy::take(p.app) else { return Ok(Pass::default()) };
     let device = if server.device.is_empty() { "computer".to_string() } else { server.device.clone() };
     let mut clock = Clock::parse(&j.clock).unwrap_or(Clock { device: device.clone(), ..Clock::default() });
@@ -302,6 +310,18 @@ mod tests {
         assert!(!dir.join("rivet-cloud").exists(), "nothing written for an app that never turned it on");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "theme=dark\n");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_journal_follows_its_server_to_a_new_address() {
+        let mut server = Server::with_token("https://cloud.example.org", "t").unwrap();
+        server.was = vec!["http://cloud.example.org".into()];
+        let mut j = Journal { server: "http://cloud.example.org".into(), version: 7, ..Journal::default() };
+        take_move(&mut j, &server).unwrap();
+        assert_eq!((j.server.as_str(), j.version), ("https://cloud.example.org", 7), "the new address, and nothing to send again");
+        let mut other = Journal { server: "https://other.example.org".into(), ..Journal::default() };
+        assert!(take_move(&mut other, &server).is_err());
+        assert_eq!(other.server, "https://other.example.org");
     }
 
     #[test]
