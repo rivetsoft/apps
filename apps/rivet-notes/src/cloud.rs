@@ -699,4 +699,34 @@ mod tests {
         laptop.forget().unwrap();
         let _ = std::fs::remove_dir_all(&tmp);
     }
+
+    /// An AI agent's edit through the server's MCP endpoint reaches a vault on a computer like
+    /// another device's: RIVET_CLOUD_E2E_URL, RIVET_CLOUD_E2E_TOKEN (a computer's) and
+    /// RIVET_CLOUD_E2E_AGENT (an agent token with notes:read and notes:change).
+    #[test]
+    #[ignore]
+    fn an_agents_edit_reaches_the_vault() {
+        let (Ok(url), Ok(token), Ok(agent)) = (std::env::var("RIVET_CLOUD_E2E_URL"), std::env::var("RIVET_CLOUD_E2E_TOKEN"), std::env::var("RIVET_CLOUD_E2E_AGENT")) else { return };
+        let tmp = std::env::temp_dir().join(format!("rivet-notes-agent-{}", std::process::id()));
+        unsafe {
+            std::env::set_var("XDG_DATA_HOME", tmp.join("data"));
+        }
+        let desk = Server::with_token(&url, &token).unwrap();
+        let claude = Server::with_token(&url, &agent).unwrap();
+        let root = tmp.join("Agents");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("Trip.md"), "# Trip\n\n## Packing\n- [ ] Charger\n").unwrap();
+        turn_on(&root, &desk).unwrap();
+        sync_vault(&root, &desk, "Desk").unwrap();
+        let tool = |name: &str, args: Value| claude.call("POST", "/mcp", Some(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }))).unwrap();
+        let read = tool("notes_read", json!({ "vault": "Agents", "path": "Trip.md" }));
+        assert_eq!(read["result"]["content"][0]["text"], "# Trip\n\n## Packing\n- [ ] Charger\n");
+        let edit = tool("notes_add_task", json!({ "vault": "Agents", "path": "Trip.md", "text": "Passport" }));
+        assert_eq!(edit["result"]["isError"], json!(null), "{edit}");
+        tool("notes_create", json!({ "vault": "Agents", "path": "Ideas/From Claude.md", "text": "Written by an agent.\n" }));
+        assert_eq!(sync_vault(&root, &desk, "Desk").unwrap().got, 2);
+        assert_eq!(std::fs::read_to_string(root.join("Trip.md")).unwrap(), "# Trip\n\n## Packing\n- [ ] Charger\n- [ ] Passport\n");
+        assert_eq!(std::fs::read_to_string(root.join("Ideas/From Claude.md")).unwrap(), "Written by an agent.\n");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }
