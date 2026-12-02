@@ -1855,7 +1855,11 @@ impl App {
                         let (r, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
                         self.faces.small(ui, r, *color);
                     }
+                    // The text wraps in the room the button leaves, so the button never covers it.
+                    let button = ui.painter().layout_no_wrap("Open the Board".into(), egui::TextStyle::Button.resolve(ui.style()), v.text_color()).size().x + ui.spacing().button_padding.x * 2.0;
+                    let text_w = (ui.available_width() - button - ui.spacing().item_spacing.x * 2.0).max(60.0);
                     ui.vertical(|ui| {
+                        ui.set_max_width(text_w);
                         ui.spacing_mut().item_spacing.y = 2.0;
                         ui.label(RichText::new("Needs you").size(12.0).strong().color(if v.dark_mode { mix(warn, Color32::WHITE, 0.2) } else { mix(warn, Color32::BLACK, 0.3) }));
                         let line = match &who {
