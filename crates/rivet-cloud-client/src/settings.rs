@@ -227,6 +227,32 @@ pub struct Syncer {
     kick: Sender<()>,
     last: Arc<Mutex<Last>>,
     changed: Arc<std::sync::atomic::AtomicBool>,
+    progress: Arc<Mutex<Progress>>,
+}
+
+/// What the status icon needs between passes, kept by the syncing thread so a frame only reads
+/// memory.
+#[derive(Default)]
+struct Progress {
+    on: bool,
+    paired: Option<(String, String)>,
+    since: Option<SystemTime>,
+    synced: Option<SystemTime>,
+    waiting: usize,
+}
+
+fn held(p: &Mutex<Progress>) -> std::sync::MutexGuard<'_, Progress> {
+    p.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// How many of the listed keys changed here since the last pass. None wait before the first
+/// pass, which takes the server's values first.
+pub fn waiting(p: &Portable) -> usize {
+    let Some(j) = journal(p.app) else { return 0 };
+    if j.version == 0 && j.keys.is_empty() {
+        return 0;
+    }
+    read_keys(p).iter().filter(|(k, v)| j.keys.get(*k).is_none_or(|(was, _)| was != *v)).count()
 }
 
 impl Syncer {
@@ -234,16 +260,25 @@ impl Syncer {
         let (kick, rx) = channel::<()>();
         let last = Arc::new(Mutex::new(None));
         let changed = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (l, c) = (last.clone(), changed.clone());
+        let progress = Arc::new(Mutex::new(Progress::default()));
+        let (l, c, pr) = (last.clone(), changed.clone(), progress.clone());
         std::thread::spawn(move || {
             let stamp = |f: &Path| std::fs::metadata(f).and_then(|m| m.modified()).ok();
             let mut seen = None;
             let mut asked: Option<Instant> = None;
             let mut kicked = true;
             loop {
-                if !is_on(p.app) {
+                let on = is_on(p.app);
+                {
+                    let mut g = held(&pr);
+                    g.on = on;
+                    g.paired = crate::status::Status::paired();
+                    g.waiting = if on { waiting(&p) } else { 0 };
+                }
+                if !on {
                     asked = None;
                 } else if kicked || stamp(&p.file) != seen || asked.is_none_or(|t| t.elapsed() >= EVERY) {
+                    held(&pr).since = Some(SystemTime::now());
                     let r = Server::saved().ok_or_else(|| "This computer isn't paired with a Rivet Cloud server any more. Pair it again.".to_string()).and_then(|s| sync(&p, &s));
                     if r.as_ref().is_ok_and(|pass| pass.got > 0) {
                         c.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -251,6 +286,14 @@ impl Syncer {
                     }
                     seen = stamp(&p.file);
                     asked = Some(Instant::now());
+                    {
+                        let mut g = held(&pr);
+                        g.since = None;
+                        if r.is_ok() {
+                            g.synced = Some(SystemTime::now());
+                            g.waiting = waiting(&p);
+                        }
+                    }
                     *l.lock().unwrap_or_else(|e| e.into_inner()) = Some((SystemTime::now(), r.map(|pass| pass.sentence())));
                 }
                 kicked = match rx.recv_timeout(Duration::from_secs(2)) {
@@ -260,7 +303,16 @@ impl Syncer {
                 };
             }
         });
-        Syncer { kick, last, changed }
+        Syncer { kick, last, changed, progress }
+    }
+
+    /// How settings sync is going, for the status icon; None while it's off or this computer
+    /// isn't paired, so nothing shows.
+    pub fn status(&self) -> Option<crate::status::Status> {
+        let g = held(&self.progress);
+        let (server, device) = g.paired.clone().filter(|_| g.on)?;
+        let s = crate::status::Status { server, device, on: true, what: "This app's settings".into(), syncing: g.since, waiting: g.waiting, ..Default::default() };
+        Some(s.with_pass(self.last().as_ref(), g.synced))
     }
 
     /// Syncs now, after the switch was turned on.

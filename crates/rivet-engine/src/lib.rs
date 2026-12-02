@@ -114,9 +114,9 @@ impl Protocol {
         }
     }
 
-    fn args(self, model: Option<&str>, system: Option<&str>, tools: &[Tools]) -> Vec<String> {
+    fn args(self, model: Option<&str>, effort: Option<&str>, system: Option<&str>, tools: &[Tools]) -> Vec<String> {
         match self {
-            Protocol::Claude => claude::Claude::args(model, system, tools),
+            Protocol::Claude => claude::Claude::args(model, effort, system, tools),
             Protocol::Codex => codex::Codex::args(),
             Protocol::Grok => grok::Grok::args(model, tools),
         }
@@ -229,6 +229,7 @@ pub struct Session {
     work_dir: Option<PathBuf>,
     protocol: Protocol,
     model: Option<String>,
+    effort: Option<String>,
     system: Option<String>,
     tools: Vec<Tools>,
     child: Child,
@@ -273,10 +274,10 @@ impl Wire {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, system: Option<&str>, work_dir: Option<&Path>, tools: &[Tools], token_in_env: bool, engine: &str) -> Result<()> {
+    fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, effort: Option<&str>, system: Option<&str>, work_dir: Option<&Path>, tools: &[Tools], token_in_env: bool, engine: &str) -> Result<()> {
         match self {
             Wire::Claude(_) => Ok(()),
-            Wire::Codex(c) => c.handshake(pipes, model, system, engine),
+            Wire::Codex(c) => c.handshake(pipes, model, effort, system, engine),
             Wire::Grok(g) => g.handshake(pipes, work_dir.and_then(|p| p.to_str()).or(Some(".")), system, tools, token_in_env, engine),
         }
     }
@@ -342,6 +343,7 @@ pub struct Engine {
     protocol: Protocol,
     program: OsString,
     model: Option<String>,
+    effort: Option<String>,
     system: Option<String>,
     work_dir: Option<PathBuf>,
     home: Option<PathBuf>,
@@ -351,7 +353,7 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(protocol: Protocol) -> Self {
-        Self { protocol, program: protocol.program().into(), model: None, system: None, work_dir: None, home: None, sign_in: None, tools: Vec::new() }
+        Self { protocol, program: protocol.program().into(), model: None, effort: None, system: None, work_dir: None, home: None, sign_in: None, tools: Vec::new() }
     }
 
     /// A tool server the engine starts for the Rivet, such as its computer. Call once for each
@@ -384,6 +386,13 @@ impl Engine {
     /// The model that engine offers. Omitted, the command uses its own default.
     pub fn model(mut self, model: impl Into<String>) -> Self {
         self.model = Some(model.into());
+        self
+    }
+
+    /// How hard the model reasons: `low`, `medium` or `high`. Claude and Codex take it;
+    /// Grok has no setting for it and leaves it out. Omitted, the command uses its own.
+    pub fn effort(mut self, effort: impl Into<String>) -> Self {
+        self.effort = Some(effort.into());
         self
     }
 
@@ -431,7 +440,7 @@ impl Engine {
     /// A missing sign-in is [`Error::NeedsToken`], not a stored prompt for a key.
     pub fn start(&self, token: Option<Token>) -> Result<Session> {
         let name = self.protocol.name();
-        let args = self.protocol.args(self.model.as_deref(), self.system.as_deref(), &self.tools);
+        let args = self.protocol.args(self.model.as_deref(), self.effort.as_deref(), self.system.as_deref(), &self.tools);
         let token_in_env = token.is_some();
         let home = match (self.protocol, &self.home) {
             (protocol, Some(dir)) => Some(Home::new(protocol, dir, self.sign_in.as_deref())),
@@ -447,7 +456,7 @@ impl Engine {
         zero(&mut secret);
         let mut spawned = spawned.map_err(|e| map_start(e, name))?;
         let mut wire = Wire::fresh(self.protocol);
-        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), &self.tools, token_in_env, name) {
+        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.effort.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), &self.tools, token_in_env, name) {
             io::reap(&mut spawned.child, &spawned.kill);
             spawned.pipes.join_stderr();
             return Err(e);
@@ -459,6 +468,7 @@ impl Engine {
             work_dir: self.work_dir.clone(),
             protocol: self.protocol,
             model: self.model.clone(),
+            effort: self.effort.clone(),
             system: self.system.clone(),
             tools: self.tools.clone(),
             child: spawned.child,
@@ -666,7 +676,7 @@ impl Session {
         let mut spawned = spawned.map_err(|e| map_start(e, self.protocol.name()))?;
         let mut wire = Wire::fresh(self.protocol);
         let name = self.protocol.name();
-        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), &self.tools, true, name) {
+        if let Err(e) = wire.handshake(&mut spawned.pipes, self.model.as_deref(), self.effort.as_deref(), self.system.as_deref(), self.work_dir.as_deref(), &self.tools, true, name) {
             io::reap(&mut spawned.child, &spawned.kill);
             spawned.pipes.join_stderr();
             return Err(e);

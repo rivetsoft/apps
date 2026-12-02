@@ -685,7 +685,7 @@ impl BookmarksApp {
         ui.horizontal(|ui| {
             let (line, color) = match &last {
                 None => ("Syncing…".to_string(), weak),
-                Some((at, Ok(t))) => (format!("{} {t}", ago(*at)), weak),
+                Some((at, Ok(t))) => (format!("Synced {}. {t}", at.map_or_else(|| "just now".into(), |at| rivet_cloud_client::status::ago(at, std::time::SystemTime::now()))), weak),
                 Some((_, Err(e))) => (e.clone(), ui.visuals().error_fg_color),
             };
             ui.add(egui::Label::new(egui::RichText::new(line).color(color)).wrap());
@@ -705,15 +705,5 @@ impl BookmarksApp {
             }
             ui.close();
         }
-    }
-}
-
-/// When the last sync was, in words.
-fn ago(at: Option<std::time::SystemTime>) -> String {
-    match at.and_then(|t| t.elapsed().ok()).map_or(0, |d| d.as_secs()) {
-        0..60 => "Synced just now.".into(),
-        60..120 => "Synced a minute ago.".into(),
-        s if s < 3600 => format!("Synced {} minutes ago.", s / 60),
-        _ => "Synced over an hour ago.".into(),
     }
 }

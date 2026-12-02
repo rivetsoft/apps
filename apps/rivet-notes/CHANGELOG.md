@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **See how a vault syncs at a glance.** While a vault syncs with Rivet Cloud, a cloud icon at the right
+  of the status bar shows whether the open vault is synced, syncing, has changes waiting to be sent, can't
+  reach the server or has a problem. Click it for when it last synced, what's waiting, the last error,
+  any conflict copies with a button to open each, Sync Now and Rivet Cloud Preferences.
 - **Rivet memories as a vault.** When Riveting is on this computer, Notes asks once whether to add
   your Rivets' memories as a vault called Rivet memories; Don't Add is remembered, and Add Rivet
   Memories on the Vaults page of Preferences adds it later. Each Rivet's and each room's memory is
