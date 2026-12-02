@@ -153,6 +153,8 @@ pub struct NotesApp {
     backlinks: Option<(PathBuf, u64, Vec<Backlink>)>,
     /// Rivet Notes crashed last time: the report, shown once.
     crash: Option<Box<rivet_look::crash::Notice>>,
+    /// Rivet Cloud: pairing, and syncing the vaults whose switch is on.
+    pub(crate) cloud: crate::cloud::Ui,
 }
 
 const SAVE_AFTER: f64 = 1.0;
@@ -268,6 +270,12 @@ impl NotesApp {
                 std::env::var_os("RIVET_NOTES_CRASH").and_then(|_| rivet_look::crash::Notice::latest(crate::CRASH)).map(Box::new)
             } else {
                 rivet_look::crash::Notice::unseen(crate::CRASH).map(Box::new)
+            },
+            cloud: if checking {
+                crate::cloud::Ui::sample()
+            } else {
+                let ctx = _cc.egui_ctx.clone();
+                crate::cloud::Ui::live(move || ctx.request_repaint())
             },
         };
         let start = open.or_else(|| app.s.vaults.iter().find(|p| p.is_dir()).cloned());
@@ -473,6 +481,7 @@ impl NotesApp {
             Ok(()) => {
                 d.dirty = false;
                 d.disk = mtime(&d.path);
+                self.cloud.kick();
                 d.saved_at = Some(chrono::Local::now().format("%H:%M").to_string());
                 // Its title and tags may have changed.
                 if let (Some(v), Some(n)) = (&self.vault, self.notes.iter_mut().find(|n| n.path == d.path))
@@ -1162,6 +1171,33 @@ impl eframe::App for NotesApp {
         if title != self.title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.title = title;
+        }
+        if let Some(rx) = &self.cloud.turning
+            && let Ok(r) = rx.try_recv()
+        {
+            self.cloud.turning = None;
+            self.cloud.look_again();
+            self.cloud.kick();
+            self.note_msg = Some(match r {
+                Ok(t) => (t, false),
+                Err(e) => (e, true),
+            });
+        }
+        if let Some(rx) = &self.cloud.pairing
+            && let Ok(r) = rx.try_recv()
+        {
+            self.cloud.pairing = None;
+            self.note_msg = Some(match r {
+                Ok(url) => {
+                    self.cloud.server = Some(Some(url.clone()));
+                    self.cloud.pair_code.clear();
+                    (format!("Paired with {url}."), false)
+                }
+                Err(e) => (e, true),
+            });
+        }
+        if let Some(t) = self.cloud.news() {
+            self.note_msg = Some((t, false));
         }
         self.draw(ui, &ctx);
         if let Some(shot) = self.shot.as_mut() {
