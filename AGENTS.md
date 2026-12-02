@@ -33,7 +33,7 @@ app, or `--workspace` for everything.
 | `apps/riveting` | `riveting` | The window on your Rivets, like a messaging app: a chat with each Rivet, side conversations when one Rivet messages another (shown in your chat as one line that opens), rooms you make with a lead, a task board and their memories. Each Rivet's face is a mascot pose in its own color. Rivets answer through the person's `claude`, `codex` or `grok` command (`crates/rivet-engine`), each kept apart from the person's own MCP servers, plugins, hooks and memory. Each Rivet and each room keep a memory in plain Markdown files. Its Rivets can run on a Rivet Cloud server instead (`crates/rivet-cloud-client`), with the window reading from there. Early alpha. Held back from release (`HOLD=1`); built from source. No site page yet. |
 | `apps/rivetctl` | `rivetctl` | Rivet Welcome for the terminal: a full-screen list (ratatui) and commands to install, update, remove, switch channel and build apps from source, plus `rivetctl mcp`, an MCP server over stdio for AI assistants. Runs on `rivet-install`, so it shares Welcome's state and lock. No window, so no `rivet-look` or `rivet-kit`. Held back from release (`HOLD=1`); built from source. |
 | `apps/rivet-fetch` | `rivetfetch` | A fastfetch-style summary of the computer in the terminal, beside the mascot drawn from his pixel art. No window, so it uses `rivet-xdg` but not `rivet-look` or `rivet-kit`. Unreleased; built from source. |
-| `apps/rivet-cloud` | `rivet-cloud` | The Rivet server people host themselves, as a Docker image (with a compose file for Coolify) or a plain program. So far it sets up the owner, pairs devices by code and keeps their tokens, with its own records in SQLite and a folder per instance for people's data, and runs each person's Rivets through `rivet-team` behind an API and an event stream, with the engines installed into its data folder and signed in through each command's own sign-in. It serves the phone app at `/app/` (plain HTML, CSS and JavaScript in `src/app/`, with a strict content policy), and sends notifications through Web Push with its own key (`src/push.rs`, encrypted with `ring`, posted with `curl`). What comes next is in its README. No app needs it, and none connects to it unless the person adds a server. Uses `rivet-team` and `rivet-engine`, and no crate with an interface. Held back from release (`HOLD=1`); built from source. |
+| `apps/rivet-cloud` | `rivet-cloud` | The Rivet server people host themselves, as a Docker image (with a compose file for Coolify) or a plain program. So far it sets up the owner, pairs devices by code and keeps their tokens, with its own records in SQLite and a folder per instance for people's data, and runs each person's Rivets through `rivet-team` behind an API and an event stream, with the engines installed into its data folder and signed in through each command's own sign-in. It serves the phone app at `/app/` (plain HTML, CSS and JavaScript in `src/app/`, with a strict content policy), and sends notifications through Web Push with its own key (`src/push.rs`, encrypted with `ring`, posted with `curl`). It is a CalDAV and CardDAV server at `/dav` (`src/dav.rs`): each person's calendars and address books are vdir folders in their instance, ETags are the files' hashes, and the sync journal and app passwords are in its database. Rivet Calendar's Rivet Cloud account syncs with it. What comes next is in its README. No app needs it, and none connects to it unless the person adds a server. Uses `rivet-team`, `rivet-engine` and `rivet-cal`, and no crate with an interface. Held back from release (`HOLD=1`); built from source. |
 
 | Crate | What it holds |
 | --- | --- |
@@ -45,7 +45,7 @@ app, or `--workspace` for everything.
 | `rivet-term` | The terminal: a shell in a pseudo-terminal, drawn as an egui widget. |
 | `rivet-connections` | Saved server connections, shared by Rivet FTP's window, its command line and plain `ssh`. |
 | `rivet-git` | Git with no interface, by running the `git` program. |
-| `rivet-cal` | Calendars with no interface: the `.ics` folders, reading and writing iCalendar without losing what isn't used, repeating events, the occurrences in a span of days, subscribed feeds, and CalDAV, Google (CalDAV with a browser sign-in) and Microsoft (Graph) accounts synced both ways, all through `curl`. |
+| `rivet-cal` | Calendars with no interface: the `.ics` folders, reading and writing iCalendar without losing what isn't used, repeating events, the occurrences in a span of days, subscribed feeds, and CalDAV, Google (CalDAV with a browser sign-in), Microsoft (Graph) and Rivet Cloud (CalDAV signed in as the computer's pairing) accounts synced both ways, all through `curl`. |
 | `rivet-archive` | Archives with no interface, by running the system's archive tools: listing, extracting all or some, compressing. Used by Files, Vice and rivet-doc. |
 | `rivet-accounts` | Online accounts with no interface, shared by Calendar and Mail: the Google and Microsoft browser sign-in (`oauth`, with Rivet's client IDs compiled in from `keys.env`), sign-ins one app makes and the other uses (`signins`, `~/.config/rivet-accounts/sign-ins`, tokens in the keyring), and HTTP through `curl` (`http`). |
 | `rivet-mailbox` | Mail with no interface: IMAP, SMTP and TLS (rustls), MIME read and written, HTML made into formatted text, conversations, the accounts and finding a provider's servers, and the plain-file cache with its sync. |
@@ -79,7 +79,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-term` | Terminal (and meant for Edit's panel) |
 | `rivet-connections` | FTP |
 | `rivet-git` | Edit (and meant for a Git app of its own) |
-| `rivet-cal` | Calendar |
+| `rivet-cal` | Calendar, Rivet Cloud (its XML and the phone's agenda) |
 | `rivet-accounts` | Calendar (through `rivet-cal`), Mail |
 | `rivet-mailbox` | Mail |
 | `rivet-lockscreen` | Shell (its lock screen), Greeter |
@@ -88,7 +88,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-team` | Riveting, Rivet Cloud |
 | `rivet-computer` | `rivet-team`, Riveting (its Computer section and `riveting computer-mcp`) |
 | `rivet-engine` | `rivet-team`, Rivet Cloud |
-| `rivet-cloud-client` | Riveting |
+| `rivet-cloud-client` | Riveting, Calendar (through `rivet-cal`) |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
 
 What "the same in every app" means in practice is a module of `rivet-look`:

@@ -181,6 +181,13 @@ struct AccountEdit {
     own: bool,
     client_id: String,
     client_secret: String,
+    /// Rivet Cloud, signed in to as this computer.
+    cloud: bool,
+    /// The Rivet Cloud server this computer is paired with, when it is; else it's paired here
+    /// with a code.
+    paired: Option<String>,
+    code: String,
+    device: String,
 }
 
 impl AccountEdit {
@@ -188,6 +195,11 @@ impl AccountEdit {
         // With no client ID of Rivet's in this build, one's own is the only way.
         let own = provider.is_some_and(|p| p.builtin().is_none());
         AccountEdit { provider, own, ..Default::default() }
+    }
+
+    fn cloud(paired: Option<String>) -> AccountEdit {
+        let device = std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).unwrap_or_default();
+        AccountEdit { cloud: true, paired, device, ..Default::default() }
     }
 }
 
@@ -456,8 +468,15 @@ impl CalendarApp {
             app.ask_import(&path);
         }
         // Checks: RIVET_CALENDAR_ACCOUNT=1 opens the add-account dialog for a CalDAV server;
-        // =google and =microsoft for those, and =google-own with one's own client ID shown.
-        if checking && let Some(which) = std::env::var_os("RIVET_CALENDAR_ACCOUNT") {
+        // =google and =microsoft for those, and =google-own with one's own client ID shown;
+        // =rivet-cloud as on a computer paired with a server, =rivet-cloud-pair as on one that isn't.
+        if checking && let Some(which) = std::env::var_os("RIVET_CALENDAR_ACCOUNT").filter(|w| w.to_string_lossy().starts_with("rivet-cloud")) {
+            let mut ae = AccountEdit::cloud((which == "rivet-cloud").then(|| "https://cloud.example.com".to_string()));
+            if ae.paired.is_none() {
+                (ae.url, ae.code, ae.device) = ("cloud.example.com".into(), "482 913".into(), "Laptop".into());
+            }
+            app.account_edit = Some(ae);
+        } else if checking && let Some(which) = std::env::var_os("RIVET_CALENDAR_ACCOUNT") {
             let which = which.to_string_lossy();
             let provider = Provider::from_key(which.trim_end_matches("-own"));
             let mut ae = AccountEdit::new(provider);
@@ -641,7 +660,8 @@ impl CalendarApp {
         if self.notices.is_empty() {
             return;
         }
-        let lines: Vec<rivet_look::status::Line> = self.notices
+        let lines: Vec<rivet_look::status::Line> = self
+            .notices
             .iter()
             .map(|n| rivet_look::status::Line {
                 who: n.who.clone(),
@@ -804,11 +824,7 @@ impl CalendarApp {
         let h24 = self.s.clock_24;
         // A whole-day event's last day is the day before its end.
         let last = if o.all_day { (o.end - Duration::days(1)).date().max(o.start.date()) } else { o.end.date() };
-        let master = if ev.recurrence_id.is_some() {
-            cal.items[o.item].events.iter().find(|e| e.uid == ev.uid && e.recurrence_id.is_none()).map(|e| e.rrule.clone())
-        } else {
-            None
-        };
+        let master = if ev.recurrence_id.is_some() { cal.items[o.item].events.iter().find(|e| e.uid == ev.uid && e.recurrence_id.is_none()).map(|e| e.rrule.clone()) } else { None };
         self.editor = Some(Editor {
             shown_start: o.start,
             title: ev.summary.clone(),
@@ -1029,13 +1045,11 @@ impl eframe::App for CalendarApp {
         if self.s.show_sidebar {
             egui::Panel::left("calendar-sidebar").show_separator_line(false).resizable(false).exact_size(232.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 12, bottom: 10 })).show(ui, |ui| self.sidebar(ui, accent, side_fill));
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 12, top: 4, bottom: 10 })).show(ui, |ui| {
-            match self.s.view {
-                View::Month => self.month(ui, accent),
-                View::Week => self.days(ui, accent, 7),
-                View::Day => self.days(ui, accent, 1),
-                View::Agenda => self.agenda(ui, accent),
-            }
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 12, top: 4, bottom: 10 })).show(ui, |ui| match self.s.view {
+            View::Month => self.month(ui, accent),
+            View::Week => self.days(ui, accent, 7),
+            View::Day => self.days(ui, accent, 1),
+            View::Agenda => self.agenda(ui, accent),
         });
         self.editor_window(&ctx, accent);
         self.calendar_window(&ctx, accent);
@@ -1200,6 +1214,10 @@ impl CalendarApp {
                     }
                     if ui.button("Add a CalDAV Account…").clicked() {
                         self.account_edit = Some(AccountEdit::new(None));
+                        ui.close();
+                    }
+                    if ui.button("Add a Rivet Cloud Account…").clicked() {
+                        self.account_edit = Some(AccountEdit::cloud(rivet_cal::caldav::paired_cloud()));
                         ui.close();
                     }
                 });
@@ -2023,12 +2041,15 @@ impl CalendarApp {
         let waiting = self.signing_in.is_some();
         let Some(ae) = self.account_edit.as_mut() else { return };
         let title = match ae.provider {
+            _ if ae.cloud => "Add a Rivet Cloud Account".into(),
             Some(p) => format!("Add a {} Account", p.name()),
             None => "Add a CalDAV Account".into(),
         };
         let chrome = windows::Chrome { title, icon: None, close: None, flush: false };
         // As tall as its fields: a server's four, a name alone, or a name and a client.
         let tall = match ae.provider {
+            _ if ae.cloud && ae.paired.is_some() => 200.0,
+            _ if ae.cloud => 255.0,
             None => 300.0,
             Some(p) if ae.own && p.builtin().is_some() => 290.0,
             Some(_) if ae.own => 260.0,
@@ -2043,6 +2064,28 @@ impl CalendarApp {
             };
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
             let ready = match ae.provider {
+                _ if ae.cloud => match &ae.paired {
+                    Some(url) => {
+                        ui.add(egui::Label::new(format!("Rivet Calendar adds the calendars on {url} and syncs them both ways, signed in as this computer. Your other calendars stay as they are.")).wrap());
+                        weak(ui, "Phones and other calendar apps use an app password, made on the server's page.");
+                        true
+                    }
+                    None => {
+                        egui::Grid::new("account-fields").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
+                            ui.label("Server");
+                            ui.add(egui::TextEdit::singleline(&mut ae.url).hint_text("cloud.example.com").desired_width(260.0)).accessible_name("Server");
+                            ui.end_row();
+                            ui.label("Pairing code");
+                            ui.add(egui::TextEdit::singleline(&mut ae.code).hint_text("000 000").desired_width(260.0)).accessible_name("Pairing code");
+                            ui.end_row();
+                            ui.label("This computer");
+                            ui.add(egui::TextEdit::singleline(&mut ae.device).desired_width(260.0)).accessible_name("This computer");
+                            ui.end_row();
+                        });
+                        weak(ui, "This computer isn't paired with a Rivet Cloud server yet. On a device that is, open the server's page and choose Pair a Device, then Computer, for a code.");
+                        !ae.url.trim().is_empty() && !ae.code.trim().is_empty() && !ae.device.trim().is_empty()
+                    }
+                },
                 None => {
                     egui::Grid::new("account-fields").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
                         ui.label("Server");
@@ -2097,6 +2140,9 @@ impl CalendarApp {
             };
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = match (ae.provider, busy) {
+                    _ if ae.cloud && busy => "Adding…",
+                    _ if ae.cloud && ae.paired.is_none() => "Pair and Add",
+                    _ if ae.cloud => "Add Account",
                     (None, true) => "Adding…",
                     (None, false) => "Add Account",
                     (Some(_), true) => "Signing In…",
@@ -2132,6 +2178,15 @@ impl CalendarApp {
             let name = ae.name.clone();
             let added = |d: Vec<PathBuf>| format!("Added {} calendar{}", d.len(), if d.len() == 1 { "" } else { "s" });
             match ae.provider {
+                _ if ae.cloud => {
+                    let (url, code, device, paired) = (ae.url.clone(), ae.code.clone(), ae.device.clone(), ae.paired.is_some());
+                    self.run(ctx, "Adding Rivet Cloud…", move || {
+                        if !paired {
+                            rivet_cal::caldav::pair_cloud(&url, &code, &device)?;
+                        }
+                        rivet_cal::caldav::add_cloud(&root).map(added)
+                    });
+                }
                 None => {
                     let (url, user, pass) = (ae.url.clone(), ae.user.clone(), ae.pass.clone());
                     self.run(ctx, "Adding the account…", move || rivet_cal::caldav::add_account(&root, &url, &user, &pass, &name).map(added));

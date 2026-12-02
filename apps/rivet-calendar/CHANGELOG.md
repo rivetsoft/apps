@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Rivet Cloud accounts.** Add a Rivet Cloud Account, in the calendars' + menu, keeps your
+  calendars on your own Rivet Cloud server, synced both ways. It signs in as this computer's
+  pairing with the server, so there's no password; a computer that isn't paired yet is paired there
+  with a code. Rivet Cloud is early software, and nothing changes until you add the account.
 - **Text fields stand out.** In Modern, the editor's fields have an outline, so they're easy to see on a light window.
 - In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **The month grid from the keyboard**: Tab lands on a day, the arrow keys move between days, and
