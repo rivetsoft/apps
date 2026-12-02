@@ -27,6 +27,8 @@ pub struct Job {
     pub home: PathBuf,
     /// The Rivet's computer, when it has one: the only tools its engine gets.
     pub tools: Option<rivet_engine::Tools>,
+    /// Pictures attached in the lines `text` carries, for an engine that can see them.
+    pub pictures: Vec<rivet_engine::Picture>,
 }
 
 /// What a Rivet's thread reports.
@@ -246,7 +248,7 @@ fn tell(out: &Sender<Msg>, wake: &Option<crate::Wake>, rivet: &str, update: Upda
 fn answer(session: &mut Session, job: &Job, mut step: Step, tell: &dyn Fn(Update)) -> rivet_engine::Result<Update> {
     loop {
         let reply = match step {
-            Step::Send => session.send(&job.text, job.mode),
+            Step::Send => session.send_with(&job.text, &job.pictures, job.mode),
             Step::Proceed => session.proceed(job.mode),
         };
         let result = match reply {
@@ -327,7 +329,16 @@ pub(crate) mod tests {
         }
 
         fn job(&self, protocol: Protocol, mode: ReplyMode) -> Job {
-            Job { text: "Rivet: @Nova where to?".into(), system: "You are Nova, a Rivet. Your title: Travel.".into(), engine: Some(Engine::new(protocol).program(&self.program).sign_in_from(self.dir.join("person"))), mode, dir: self.dir.join("work"), home: self.dir.join("home"), tools: None }
+            Job {
+                text: "Rivet: @Nova where to?".into(),
+                system: "You are Nova, a Rivet. Your title: Travel.".into(),
+                engine: Some(Engine::new(protocol).program(&self.program).sign_in_from(self.dir.join("person"))),
+                mode,
+                dir: self.dir.join("work"),
+                home: self.dir.join("home"),
+                tools: None,
+                pictures: Vec::new(),
+            }
         }
     }
 
@@ -408,7 +419,7 @@ pub(crate) mod tests {
         let (tx, rx) = channel();
         let talk = Talk::spawn("nova".into(), tx, None);
         let dir = std::env::temp_dir().join(format!("riveting-missing-{}", std::process::id()));
-        talk.say(Job { text: "hi".into(), system: String::new(), engine: Some(Engine::grok().program("/no/such/riveting-grok").sign_in_from(dir.join("person"))), mode: ReplyMode::Wait, home: dir.join("home"), dir: dir.clone(), tools: None });
+        talk.say(Job { text: "hi".into(), system: String::new(), engine: Some(Engine::grok().program("/no/such/riveting-grok").sign_in_from(dir.join("person"))), mode: ReplyMode::Wait, home: dir.join("home"), dir: dir.clone(), tools: None, pictures: Vec::new() });
         assert_eq!(until_done(&rx), [Update::Missing(Some(Protocol::Grok))]);
         assert!(install_sentence(Some(Protocol::Grok)).contains("grok command"));
         let _ = std::fs::remove_dir_all(&dir);

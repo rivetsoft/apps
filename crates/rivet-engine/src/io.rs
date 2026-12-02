@@ -257,6 +257,19 @@ pub(crate) fn json_string(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into())
 }
 
+/// Standard base64 with padding, for pictures in a prompt.
+pub(crate) fn base64(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk.iter().enumerate().fold(0u32, |n, (i, b)| n | (*b as u32) << (16 - 8 * i));
+        for i in 0..4 {
+            out.push(if i <= chunk.len() { ABC[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod scrub_tests {
     #[test]
@@ -264,5 +277,14 @@ mod scrub_tests {
         let scrubbed = super::scrub("failed sk-ant-secretvalue here\n");
         assert!(!scrubbed.contains("sk-ant-secretvalue"));
         assert!(scrubbed.contains("[redacted]"));
+    }
+
+    #[test]
+    fn base64_pads_like_the_standard() {
+        let cases: [(&[u8], &str); 4] = [(b"", ""), (b"M", "TQ=="), (b"Ma", "TWE="), (b"Man?", "TWFuPw==")];
+        for (bytes, want) in cases {
+            assert_eq!(super::base64(bytes), want);
+        }
+        assert_eq!(super::base64(&[0xfb, 0xff]), "+/8=");
     }
 }
