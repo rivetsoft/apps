@@ -770,7 +770,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
     let (shadow, stroke) = edge_of(p.ctx(), v, alpha);
     match open {
         None => {
-            p.add(shadow.as_shape(r, radius));
+            cast(p, r, radius, shadow);
             p.rect_filled(r, radius, v.panel_fill.gamma_multiply(alpha));
             if border {
                 p.rect_stroke(r, radius, stroke, egui::StrokeKind::Inside);
@@ -782,7 +782,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
             // the popup (a shadow thins toward its edge, which would show as a lighter band).
             let [a, b, mut mid] = around(p.clip_rect(), r, side, lo + flare, hi - flare);
             for c in [a, b] {
-                p.with_clip_rect(c).add(shadow.as_shape(r, radius));
+                cast(&p.with_clip_rect(c), r, radius, shadow);
             }
             let mut on = r;
             match side {
@@ -791,7 +791,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
                 Edge::Left => (mid.min.x, on.min.x) = (r.left(), r.left() - 60.0),
                 Edge::Right => (mid.max.x, on.max.x) = (r.right(), r.right() + 60.0),
             }
-            p.with_clip_rect(mid).add(shadow.as_shape(on, egui::CornerRadius::ZERO));
+            cast(&p.with_clip_rect(mid), on, egui::CornerRadius::ZERO, shadow);
             p.rect_filled(r, radius, v.panel_fill.gamma_multiply(alpha));
             if border {
                 for c in clips {
@@ -800,6 +800,67 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
             }
         }
     }
+}
+
+/// A surface's shadow under `r`. A hard one (Retro's) is drawn only where it shows past the
+/// surface: under a see-through surface the whole of it would show through and read as the
+/// surface itself, set down and right of where the surface and its items are.
+fn cast(p: &egui::Painter, r: Rect, radius: egui::CornerRadius, shadow: egui::Shadow) {
+    let o = Vec2::new(shadow.offset[0] as f32, shadow.offset[1] as f32);
+    if shadow.blur > 0 || shadow.spread > 0 || o == Vec2::ZERO {
+        p.add(shadow.as_shape(r, radius));
+        return;
+    }
+    let mut ring = Vec::new();
+    egui::epaint::tessellator::path::rounded_rectangle(&mut ring, egui::epaint::RoundedRect::new(r, egui::epaint::CornerRadiusF32::from(radius)));
+    ring.dedup();
+    let n = ring.len();
+    if n < 3 {
+        return;
+    }
+    // The sides facing the way the shadow falls, in order: the band they sweep through when moved
+    // by the offset is all of the shadow that lies outside the surface.
+    let out = |a: Pos2, b: Pos2| {
+        let d = (b - a).normalized();
+        let n = Vec2::new(d.y, -d.x);
+        if n.dot((a + (b - a) / 2.0) - r.center()) < 0.0 { -n } else { n }
+    };
+    let facing = |i: usize| out(ring[i], ring[(i + 1) % n]).dot(o) > 1e-4;
+    let Some(start) = (0..n).find(|&i| facing(i) && !facing((i + n - 1) % n)) else { return };
+    let mut chain = vec![ring[start]];
+    let mut i = start;
+    while facing(i) && chain.len() <= n {
+        i = (i + 1) % n;
+        chain.push(ring[i]);
+    }
+    let mut mesh = egui::Mesh::default();
+    let mut quad = |a: Pos2, b: Pos2, c: Pos2, d: Pos2, near: Color32, far: Color32| {
+        let k = mesh.vertices.len() as u32;
+        for (q, col) in [(a, near), (b, near), (c, far), (d, far)] {
+            mesh.colored_vertex(q, col);
+        }
+        mesh.add_triangle(k, k + 1, k + 2);
+        mesh.add_triangle(k, k + 2, k + 3);
+    };
+    for w in chain.windows(2) {
+        quad(w[0], w[1], w[1] + o, w[0] + o, shadow.color, shadow.color);
+    }
+    // Its outer edge softened over a pixel, as egui does a shape's.
+    let px = 1.0 / p.ctx().pixels_per_point();
+    let side = |a: Pos2, toward: Pos2| {
+        let m = Vec2::new(o.y, -o.x).normalized();
+        if m.dot(a - toward) < 0.0 { -m } else { m }
+    };
+    let (first, last) = (chain[0], chain[chain.len() - 1]);
+    let ends = [(first, first + o, side(first, chain[1])), (last + o, last, side(last, chain[chain.len() - 2]))];
+    for (a, b, m) in ends {
+        quad(a, b, b + m * px, a + m * px, shadow.color, Color32::TRANSPARENT);
+    }
+    for w in chain.windows(2) {
+        let m = out(w[0], w[1]) * px;
+        quad(w[0] + o, w[1] + o, w[1] + o + m, w[0] + o + m, shadow.color, Color32::TRANSPARENT);
+    }
+    p.add(egui::Shape::mesh(mesh));
 }
 
 /// A surface's shadow and outline: soft and faint, or in Retro a hard ink shadow down and right
@@ -849,7 +910,7 @@ fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visua
         Edge::Left => under.min.x -= 60.0,
         Edge::Right => under.max.x += 60.0,
     }
-    p.with_clip_rect(clip).add(shadow.as_shape(under, cr));
+    cast(&p.with_clip_rect(clip), under, cr, shadow);
     let (near, far) = (v.panel_fill.gamma_multiply(look.opacity), v.panel_fill.gamma_multiply(look.opacity.max(0.98)));
     p.rect_filled(band(0.0, hold), 0.0, near);
     let mut mesh = egui::Mesh::default();
@@ -1763,6 +1824,39 @@ fn dock_menu(ui: &mut egui::Ui, app: &str, pinned: bool, m: &mut Model) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A see-through Retro surface over a plain background, measured: the rows that look like the
+    /// surface are its own rows and no others, so what is centred on it (a panel's items) looks
+    /// centred. Its hard shadow shows below it and never through it.
+    #[test]
+    fn see_through_surface_shows_where_it_is() {
+        for (alpha, radius) in [(0.45, 12), (0.7, 0), (0.9, 18), (1.0, 8)] {
+            for h in [24.0, 36.0, 52.0] {
+                let ctx = egui::Context::default();
+                rivet_look::theme::apply(&ctx, &rivet_look::theme::Look { mode: rivet_look::theme::Mode::Dark, accent: Color32::from_rgb(0xe6, 0x61, 0x00), palette: None, terminal: false, style: rivet_look::style::Style::Retro });
+                let r = Rect::from_min_size(Pos2::new(10.0, 6.0), Vec2::new(160.0, h));
+                let size = [200, h as usize + 20];
+                let out = ctx.run_ui(egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(size[0] as f32, size[1] as f32))), ..Default::default() }, |ui| {
+                    let v = ui.visuals().clone();
+                    surface(ui.painter(), r, &v, alpha, egui::CornerRadius::same(radius), false);
+                });
+                let prims = ctx.tessellate(out.shapes, 1.0);
+                let mut tex = rivet_kit::soft::Textures::default();
+                let mut delta = out.textures_delta;
+                tex.update(&delta);
+                delta.clear();
+                let img = rivet_kit::soft::render(&prims, &tex, size, [0.9, 0.95, 1.0, 1.0]);
+                let at = |y: usize| img.pixels[y * size[0] + 90];
+                let middle = at(r.center().y as usize);
+                let like = |c: Color32| c.to_array().iter().zip(middle.to_array()).all(|(a, b)| a.abs_diff(b) <= 2);
+                let rows: Vec<usize> = (0..size[1]).filter(|&y| like(at(y))).collect();
+                let (top, bottom) = (rows[0] as f32, *rows.last().unwrap() as f32 + 1.0);
+                assert_eq!((top, bottom), (r.top(), r.bottom()), "opacity {alpha}, {h} points tall: it looks {} points off centre", (top + bottom) / 2.0 - r.center().y);
+                // The shadow, below it.
+                assert_ne!(at(r.bottom() as usize + 2), at(size[1] - 1));
+            }
+        }
+    }
 
     #[test]
     fn glass_follows_the_corners_inside_the_shape() {
