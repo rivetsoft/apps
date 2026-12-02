@@ -153,12 +153,12 @@ pub fn default_label(p: &Providers, status: &[(Protocol, SignIn)]) -> String {
     }
 }
 
-/// "Claude", or "Claude, sonnet".
+/// "Claude", or "Claude Sonnet 5.5", with the reasoning level when one is set: "Claude Opus
+/// 5.5, High".
 pub fn pick_label(pick: &Pick) -> String {
-    match (pick.provider, pick.model.as_str()) {
-        (None, _) => "Default".into(),
-        (Some(p), "") => providers::label(p).into(),
-        (Some(p), m) => format!("{}, {m}", providers::label(p)),
+    match (pick.has_reasoning(), pick.effort.as_str()) {
+        (true, e) if !e.is_empty() => format!("{}, {}", pick.name(), providers::effort_label(e)),
+        _ => pick.name(),
     }
 }
 
@@ -179,20 +179,20 @@ pub fn picker(ui: &mut egui::Ui, salt: &str, setting: &mut String, p: &Providers
             let s = status.iter().find(|(q, _)| *q == x).map(|(_, s)| s.clone()).unwrap_or(SignIn::Needed);
             let text = if s.ready() { providers::label(x).to_string() } else { format!("{}, {}", providers::label(x), s.label(x).to_lowercase()) };
             if ui.selectable_label(pick.provider == Some(x), text).clicked() && pick.provider != Some(x) {
-                pick = Pick { provider: Some(x), model: String::new() };
+                pick = Pick { provider: Some(x), ..Pick::default() };
             }
         }
     });
     if let Some(x) = pick.provider {
         let own = p.model(x);
-        let first = if own.is_empty() { format!("{}'s default", providers::label(x)) } else { format!("The default for {} ({own})", providers::label(x)) };
-        let shown = if pick.model.is_empty() { first.clone() } else { pick.model.clone() };
+        let first = if own.is_empty() { format!("{}'s default", providers::label(x)) } else { format!("The default for {} ({})", providers::label(x), providers::model_name(x, own)) };
+        let shown = if pick.model.is_empty() { first.clone() } else { providers::model_name(x, &pick.model) };
         egui::ComboBox::from_id_salt((salt, "model")).selected_text(shown).width(width).show_ui(ui, |ui| {
             ui.selectable_value(&mut pick.model, String::new(), first);
-            for m in providers::models(x) {
-                ui.selectable_value(&mut pick.model, m.to_string(), *m);
+            for m in providers::catalog(x) {
+                ui.selectable_value(&mut pick.model, m.id.to_string(), m.name);
             }
-            if !pick.model.is_empty() && !providers::models(x).contains(&pick.model.as_str()) {
+            if !pick.model.is_empty() && providers::find(x, &pick.model).is_none() {
                 let m = pick.model.clone();
                 ui.selectable_value(&mut pick.model, m.clone(), m);
             }
