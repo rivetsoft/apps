@@ -42,7 +42,7 @@ impl Grok {
         let mut args: Vec<String> = vec!["--no-auto-update".into(), "--no-memory".into()];
         if let Some(t) = tools {
             args.push("--allow".into());
-            args.push(t.rule());
+            args.push(t.grok_rule());
         }
         args.extend(["agent".into(), "--no-leader".into()]);
         if let Some(model) = model {
