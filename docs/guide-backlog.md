@@ -1015,6 +1015,29 @@ Activity lists who did what in the last 90 days: devices paired and forgotten, i
 joining, leaving and changing role, app passwords, never a message or a note. The owner and
 admins see everyone's; a teammate sees their own.
 
+### Shares
+
+`apps/rivet-cloud/src/page.html`, Share a vault, "They see this vault and nothing else of yours: not your Rivets, chats or provider sign-ins. It stays in your Rivet Cloud and counts toward your storage."
+
+Someone with a Rivet Cloud on a server can share one Notes vault with one person, to read or to
+read and change. On the server's page, under Shares, choose Share a Vault, pick the vault and what
+they can do, then pick someone already on the server, or Someone new, with an invite. The invite is
+a link or an eight-letter code that works once, for 1 to 7 days. Whoever joins with it is a guest:
+they have devices and what's shared with them, and no Rivet Cloud of their own, so no Rivets,
+notes, calendars or bookmarks of their own.
+
+The vault stays in the sharer's Rivet Cloud, and what the other person adds counts toward the
+sharer's storage. In Rivet Notes it shows under Shared with me on the Vaults page of Preferences;
+Add to Notes keeps a copy in Notes' own data folder that syncs like any vault. A vault shared to
+read sends nothing back: if a note is changed there, Notes keeps the server's copy as the note and
+saves the change beside it as a conflict copy, on that computer only.
+
+The sharer can switch a share between read and edit, or stop sharing, at any time, and the
+access ends at once. The person it's shared with can leave it. When a share ends, Notes stops
+syncing the copy and leaves it on the computer, saying the vault is no longer shared. Removing
+someone ends everything they shared and everything shared with them; a guest keeps nothing on the
+server, so removing one is immediate. Activity says who shared with whom, never which vault.
+
 ### Where Rivet Cloud keeps things
 
 Everything is in one folder (`/data` in the container). The server's own records (people,
