@@ -2,6 +2,8 @@
 //! computer when it isn't paired yet, then the app's Sync settings switch and how its last pass
 //! went. The app draws the card's heading and frame its own way.
 
+pub mod sync_status;
+
 use crate::Server;
 use crate::settings::{self, Syncer};
 use egui::RichText;
@@ -67,7 +69,7 @@ impl Card {
                 if on {
                     let line = match (&self.sample, syncer.and_then(Syncer::last)) {
                         (Some(s), _) => Some((s.clone(), false)),
-                        (None, Some((at, Ok(s)))) => Some((format!("{} {}", s.trim_end_matches('.'), ago(at)), false)),
+                        (None, Some((at, Ok(s)))) => Some((format!("{} {}.", s.trim_end_matches('.'), crate::status::ago(at, SystemTime::now())), false)),
                         (None, Some((_, Err(e)))) => Some((e, true)),
                         (None, None) => None,
                     };
@@ -139,14 +141,5 @@ impl Card {
         if self.on.is_none() {
             self.on = Some(settings::is_on(app));
         }
-    }
-}
-
-fn ago(at: SystemTime) -> String {
-    match at.elapsed().map(|d| d.as_secs()).unwrap_or(0) {
-        0..60 => "just now.".into(),
-        s if s < 120 => "a minute ago.".into(),
-        s if s < 3600 => format!("{} minutes ago.", s / 60),
-        s => format!("{} hours ago.", s / 3600),
     }
 }
