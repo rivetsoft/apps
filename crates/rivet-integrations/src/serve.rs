@@ -123,14 +123,27 @@ impl Server {
         if self.items[i].remote.is_some() {
             return Ok(());
         }
-        let token = self.secrets.get(&self.items[i].integration.id);
-        if let Some(t) = token.as_ref().filter(|t| t.len() >= 6 && !self.tokens.contains(t)) {
-            self.tokens.push(t.clone());
+        let mut renew = false;
+        loop {
+            let token = crate::signin::bearer(self.secrets.as_ref(), &self.items[i].integration.id, renew, &crate::signin::web);
+            if let Some(t) = token.as_ref().filter(|t| t.len() >= 6 && !self.tokens.contains(t)) {
+                self.tokens.push(t.clone());
+            }
+            let mut remote = (self.connect)(&self.items[i].integration, token);
+            match remote.open() {
+                // A sign-in's token can be turned down before it runs out; get a new one once.
+                Err(Error::SignIn) if !renew && self.signed_in(i) => renew = true,
+                Err(e) => return Err(e),
+                Ok(_) => {
+                    self.items[i].remote = Some(remote);
+                    return Ok(());
+                }
+            }
         }
-        let mut remote = (self.connect)(&self.items[i].integration, token);
-        remote.open()?;
-        self.items[i].remote = Some(remote);
-        Ok(())
+    }
+
+    fn signed_in(&self, i: usize) -> bool {
+        self.secrets.get(&self.items[i].integration.id).is_some_and(|s| crate::signin::Grant::read(&s).is_some())
     }
 
     /// Every tool, named `ID__TOOL`, with its integration's name in front of its description.
@@ -221,7 +234,7 @@ impl Server {
 /// A sentence for what went wrong.
 fn said(e: &Error, name: &str) -> String {
     match e {
-        Error::SignIn => format!("{name} turned the token down. The person can replace it in Riveting's Preferences, under Integrations."),
+        Error::SignIn => format!("{name} turned down Riveting's key or sign-in. The person can replace the key or sign in again in Riveting's Preferences, under Integrations."),
         Error::Failed(s) => s.clone(),
     }
 }
@@ -236,7 +249,7 @@ pub fn check(all: &[Integration], secrets: &dyn Secrets) -> HashMap<String, Resu
     all.iter()
         .filter(|i| i.served())
         .map(|i| {
-            let mut remote = Remote::new(&i.name, &i.address, secrets.get(&i.id));
+            let mut remote = Remote::new(&i.name, &i.address, crate::signin::bearer(secrets, &i.id, false, &crate::signin::web));
             let counted = remote.open().and_then(|_| remote.tools()).map(|tools| {
                 let reads = tools.iter().filter(|t| t.get("annotations").and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool) == Some(true)).count();
                 (tools.len(), reads)
