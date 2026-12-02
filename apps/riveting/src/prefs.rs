@@ -246,7 +246,9 @@ impl App {
                                     if to_computer {
                                         ui.scroll_to_cursor(Some(egui::Align::Min));
                                     }
-                                    section(ui, "Computer", &mut |ui| computer = self.computer_section(ui, r, &computer_ui));
+                                    if !self.settings.on_cloud {
+                                        section(ui, "Computer", &mut |ui| computer = self.computer_section(ui, r, &computer_ui));
+                                    }
                                     section(ui, "Archive", &mut |ui| {
                                         hint(ui, &format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name));
                                         ui.add_space(8.0);

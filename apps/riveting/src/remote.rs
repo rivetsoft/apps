@@ -10,11 +10,13 @@ use crate::gui::App;
 use crate::settings;
 use eframe::egui;
 use rivet_cloud_client::{Follow, Heard, Server};
-use rivet_team::desk::{Aside, Conv, Desk, Line, LineState};
+use rivet_team::desk::{Aside, Conv, Desk, Line, LineState, Rivet, Room};
+use rivet_team::memory::Whose;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
 
 /// What a request on its own thread brought back.
 pub(crate) enum Done {
@@ -27,6 +29,27 @@ pub(crate) enum Done {
     Engines(Vec<Value>),
     /// Something to say in the window's note, such as a send that didn't go.
     Note(String),
+    /// Changes made in the window were sent to the server, or one of them failed.
+    Pushed(Result<(), String>),
+}
+
+/// What the window can change about the server's Rivets, as the server last had it: each
+/// Rivet's and room's settings, by id, and each memory's text, by whose it is. The window's
+/// changes are found against it and sent; while the server can't be reached they are undone.
+#[derive(Clone, Default)]
+pub(crate) struct Base {
+    rivets: BTreeMap<String, Value>,
+    rooms: BTreeMap<String, Value>,
+    memory: BTreeMap<String, String>,
+    /// The Rivets and rooms themselves, to put back.
+    whole: (Vec<Rivet>, Vec<Room>),
+}
+
+/// Rooms' lines change as Rivets answer, so only the settings and memories count.
+impl PartialEq for Base {
+    fn eq(&self, other: &Base) -> bool {
+        (&self.rivets, &self.rooms, &self.memory) == (&other.rivets, &other.rooms, &other.memory)
+    }
 }
 
 pub(crate) struct Cloud {
@@ -48,12 +71,38 @@ pub(crate) struct Cloud {
     pub working: Option<String>,
     syncing: bool,
     pub(crate) pair: Option<crate::pair_view::PairDraft>,
+    /// The server's Rivets as last read, and when the window's differed from them.
+    base: Option<Base>,
+    changed_at: Option<Instant>,
+    checked_at: Option<Instant>,
+    pushing: bool,
+    /// A read from the server waits for the window's changes to go first.
+    want_sync: bool,
 }
 
 impl Cloud {
     pub fn new(checking: bool) -> Cloud {
         let (tx, rx) = channel();
-        Cloud { server: if checking { None } else { Server::saved() }, follow: None, online: None, down: None, busy: BTreeSet::new(), tx, rx, engines: Vec::new(), signing: BTreeMap::new(), codes: BTreeMap::new(), working: None, syncing: false, pair: None }
+        Cloud {
+            server: if checking { None } else { Server::saved() },
+            follow: None,
+            online: None,
+            down: None,
+            busy: BTreeSet::new(),
+            tx,
+            rx,
+            engines: Vec::new(),
+            signing: BTreeMap::new(),
+            codes: BTreeMap::new(),
+            working: None,
+            syncing: false,
+            pair: None,
+            base: None,
+            changed_at: None,
+            checked_at: None,
+            pushing: false,
+            want_sync: false,
+        }
     }
 
     /// Runs a request on its own thread; what it returns comes back to [`App::cloud_poll`].
@@ -95,8 +144,60 @@ fn line_of(v: &Value) -> Line {
         reply: v["reply"].as_u64().map(|r| r as usize),
         reactions: v["reactions"].as_array().map(|a| a.iter().filter_map(|r| r.as_str().map(str::to_string)).collect()).unwrap_or_default(),
         files: v["files"].as_array().map(|a| a.iter().filter_map(|r| r.as_str().map(str::to_string)).collect()).unwrap_or_default(),
-        noted: None,
+        noted: v["noted"].as_object().map(|n| rivet_team::desk::Noted { whose: n["whose"].as_str().unwrap_or_default().into(), text: n["text"].as_str().unwrap_or_default().into(), undone: n["undone"] == true }),
     }
+}
+
+/// What the window can change about these Rivets, for [`Base`].
+fn base_of(desk: &Desk, memories: &rivet_team::memory::Memories) -> Base {
+    let rivets = desk.rivets.iter().map(|r| (r.id.clone(), rivet_json(r))).collect();
+    let rooms = desk.rooms.iter().map(|r| (r.id.clone(), json!({ "name": r.name, "members": r.members, "lead": r.lead }))).collect();
+    let whose = desk.rivets.iter().map(|r| Whose::Rivet(r.id.clone())).chain(desk.rooms.iter().map(|r| Whose::Room(r.id.clone())));
+    let memory = whose.filter_map(|w| std::fs::read_to_string(memories.path(&w)).ok().map(|t| (w.key(), t))).collect();
+    Base { rivets, rooms, memory, whole: (desk.rivets.clone(), desk.rooms.clone()) }
+}
+
+/// A Rivet's settings as the server takes them.
+fn rivet_json(r: &Rivet) -> Value {
+    let [a, b, c] = r.face.color;
+    json!({ "name": r.name, "title": r.title, "soul": r.soul, "model": r.model, "replies": r.replies.name(), "archived": r.archived, "face": { "pose": r.face.pose, "color": format!("#{a:02x}{b:02x}{c:02x}") } })
+}
+
+/// The requests that make the server's Rivets, rooms and memories what the window has:
+/// Rivets first, since rooms name them, and memories last.
+fn changes(base: &Base, now: &Base) -> Vec<(&'static str, String, Option<Value>)> {
+    let mut calls = Vec::new();
+    for (id, r) in &now.rivets {
+        match base.rivets.get(id) {
+            None => {
+                calls.push(("POST", "/api/v1/riveting/rivets".to_string(), Some(json!({ "name": r["name"], "title": r["title"], "soul": r["soul"], "model": r["model"] }))));
+                calls.push(("PATCH", format!("/api/v1/riveting/rivets/{id}"), Some(r.clone())));
+            }
+            Some(old) if old != r => calls.push(("PATCH", format!("/api/v1/riveting/rivets/{id}"), Some(r.clone()))),
+            Some(_) => {}
+        }
+    }
+    for (id, r) in &now.rooms {
+        match base.rooms.get(id) {
+            None => calls.push(("POST", "/api/v1/riveting/rooms".to_string(), Some(r.clone()))),
+            Some(old) if old != r => calls.push(("PATCH", format!("/api/v1/riveting/rooms/{id}"), Some(r.clone()))),
+            Some(_) => {}
+        }
+    }
+    calls.extend(base.rooms.keys().filter(|id| !now.rooms.contains_key(*id)).map(|id| ("DELETE", format!("/api/v1/riveting/rooms/{id}"), None)));
+    calls.extend(base.rivets.keys().filter(|id| !now.rivets.contains_key(*id)).map(|id| ("DELETE", format!("/api/v1/riveting/rivets/{id}"), None)));
+    for (key, text) in &now.memory {
+        if base.memory.get(key) != Some(text) {
+            calls.push(("PUT", format!("/api/v1/riveting/memory/{key}"), Some(json!({ "text": text }))));
+        }
+    }
+    let gone = |key: &str| match Whose::parse(key) {
+        Some(Whose::Rivet(id)) => !now.rivets.contains_key(&id),
+        Some(Whose::Room(id)) => !now.rooms.contains_key(&id),
+        None => true,
+    };
+    calls.extend(base.memory.keys().filter(|k| !now.memory.contains_key(*k) && !gone(k)).map(|k| ("PUT", format!("/api/v1/riveting/memory/{k}"), Some(json!({ "text": "" })))));
+    calls
 }
 
 /// Writes the server's files into a folder, replacing what was there, and reads the Rivets
@@ -281,10 +382,15 @@ impl App {
                 Done::Synced(result) => {
                     self.cloud.syncing = false;
                     match result {
+                        Ok(_) if self.cloud.base.as_ref().is_some_and(|b| *b != self.base_now()) => {
+                            // Changed in the window while this was read: those go first.
+                            self.cloud.want_sync = true;
+                        }
                         Ok((desk, last, busy)) if self.settings.on_cloud => {
                             let (person, files) = (self.settings.desk.person.clone(), self.settings.desk.files.clone());
                             self.settings.desk = Desk { person, files, ..desk };
                             self.cloud.busy = busy;
+                            self.cloud.base = Some(self.base_now());
                             if let Some(server) = &self.cloud.server {
                                 let ctx = self.ctx.clone();
                                 self.cloud.follow = Some(server.follow(last, Some(std::sync::Arc::new(move || ctx.request_repaint()))));
@@ -319,6 +425,13 @@ impl App {
                 Done::Engines(list) if !list.is_empty() => self.cloud.engines = list,
                 Done::Engines(_) => {}
                 Done::Note(e) => self.note = Some(e),
+                Done::Pushed(result) => {
+                    self.cloud.pushing = false;
+                    if let Err(e) = result {
+                        self.note = Some(format!("A change couldn't be saved on Rivet Cloud, so the window shows the server's Rivets again. {e}"));
+                        self.cloud.want_sync = true;
+                    }
+                }
             }
         }
         let heard: Vec<Heard> = self.cloud.follow.as_ref().map(|f| f.rx.try_iter().collect()).unwrap_or_default();
@@ -348,6 +461,65 @@ impl App {
         if finished {
             self.save();
         }
+        self.cloud_push();
+    }
+
+    /// The server's Rivets as the window has them now, for [`Base`].
+    fn base_now(&self) -> Base {
+        base_of(&self.settings.desk, &self.memories)
+    }
+
+    /// Takes the server's Rivets as they are shown now as the ones it has, as after a read.
+    pub(crate) fn cloud_base(&mut self) {
+        if self.settings.on_cloud && !self.checking {
+            self.cloud.base = Some(self.base_now());
+        }
+    }
+
+    /// Sends what changed in the window since the last read, a moment after the last change,
+    /// so typing a name is one request. While the server can't be reached the change is undone.
+    fn cloud_push(&mut self) {
+        if !self.settings.on_cloud || self.cloud.pushing || self.cloud.syncing {
+            return;
+        }
+        let Some(base) = self.cloud.base.clone() else { return };
+        if self.cloud.checked_at.is_some_and(|t| t.elapsed() < Duration::from_millis(400)) {
+            self.ctx.request_repaint_after(Duration::from_millis(400));
+            return;
+        }
+        self.cloud.checked_at = Some(Instant::now());
+        let now = self.base_now();
+        if now == base {
+            self.cloud.changed_at = None;
+            if std::mem::take(&mut self.cloud.want_sync) {
+                self.resync();
+            }
+            return;
+        }
+        if self.cloud.online != Some(true) {
+            self.settings.desk.rivets = base.whole.0.clone();
+            self.settings.desk.rooms = base.whole.1.clone();
+            for (key, text) in &base.memory {
+                if let Some(w) = Whose::parse(key) {
+                    let _ = rivet_team::store::put(&self.memories.path(&w), text);
+                }
+            }
+            self.cloud.changed_at = None;
+            self.note = Some("Rivet Cloud can't be reached, so your Rivets can't be changed until it's back.".into());
+            self.save();
+            return;
+        }
+        let since = *self.cloud.changed_at.get_or_insert_with(Instant::now);
+        if since.elapsed() < Duration::from_millis(800) {
+            self.ctx.request_repaint_after(Duration::from_millis(400));
+            return;
+        }
+        let Some(server) = self.cloud.server.clone() else { return };
+        let calls = changes(&base, &now);
+        self.cloud.base = Some(now);
+        self.cloud.changed_at = None;
+        self.cloud.pushing = true;
+        self.cloud.run(&self.ctx, move || Done::Pushed(calls.into_iter().try_for_each(|(method, path, body)| server.call(method, &path, body).map(drop))));
     }
 
     /// One event from the server. Returns whether a line was finished, for the cache.
@@ -368,10 +540,15 @@ impl App {
                     return false;
                 }
                 let done = line.state != LineState::Working;
+                // A Rivet kept a note: its memory changed on the server, so read it again.
+                let noted = done && line.noted.is_some();
                 if i == len {
                     self.settings.desk.push(&conv, line);
                 } else if let Some(l) = self.settings.desk.lines_mut(&conv).and_then(|l| l.get_mut(i)) {
                     *l = line;
+                }
+                if noted {
+                    self.resync();
                 }
                 done
             }
@@ -436,6 +613,10 @@ impl App {
     }
 
     fn resync(&mut self) {
+        if self.cloud.pushing || self.cloud.base.as_ref().is_some_and(|b| *b != self.base_now()) {
+            self.cloud.want_sync = true;
+            return;
+        }
         self.cloud.follow = None;
         self.cloud_sync();
     }
@@ -459,6 +640,20 @@ impl App {
         self.cloud.call(&self.ctx, "POST", format!("/api/v1/riveting/chats/{}/stop", conv.key()), None);
     }
 
+    /// A reaction on the server: added there, or taken off. Returns false when the Rivets run
+    /// here.
+    pub(crate) fn cloud_react(&mut self, conv: &Conv, i: usize, emoji: &str) -> bool {
+        if !self.settings.on_cloud {
+            return false;
+        }
+        if self.cloud.online != Some(true) {
+            self.note = Some("Rivet Cloud can't be reached, so the reaction wasn't added.".into());
+            return true;
+        }
+        self.cloud.call(&self.ctx, "POST", format!("/api/v1/riveting/chats/{}/lines/{i}/reactions", conv.key()), Some(json!({ "emoji": emoji })));
+        true
+    }
+
     /// The token form's answer, for a Rivet on the server; empty closes the ask.
     pub(crate) fn cloud_token(&mut self, rivet: &str, value: String) {
         self.cloud.call(&self.ctx, "POST", format!("/api/v1/riveting/rivets/{rivet}/token"), Some(json!({ "token": value })));
@@ -467,6 +662,7 @@ impl App {
     /// Shows the Rivets from here or from the server, and saves the choice.
     pub(crate) fn switch(&mut self, on_cloud: bool) {
         self.cloud.follow = None;
+        self.cloud.base = None;
         self.cloud.busy.clear();
         self.cloud.online = None;
         self.settings.on_cloud = on_cloud;
@@ -550,6 +746,26 @@ mod tests {
     }
 
     #[test]
+    fn the_window_sends_only_what_changed() {
+        let dir = folder("changes");
+        let mems = rivet_team::memory::Memories::at(dir.join("memory"));
+        let mut desk = Desk::sample();
+        let base = base_of(&desk, &mems);
+        assert!(changes(&base, &base_of(&desk, &mems)).is_empty());
+        desk.rooms[0].lines.push(Line::said("Nova", "a new line"));
+        assert!(base_of(&desk, &mems) == base, "lines aren't settings");
+        let nova = desk.rivets[0].id.clone();
+        desk.rivets[0].name = "Nova Ray".into();
+        let gone = desk.rooms[0].id.clone();
+        desk.delete_room(&gone);
+        let calls = changes(&base, &base_of(&desk, &mems));
+        let summary: Vec<(&str, &str)> = calls.iter().map(|(m, p, _)| (*m, p.as_str())).collect();
+        assert_eq!(summary, vec![("PATCH", format!("/api/v1/riveting/rivets/{nova}").as_str()), ("DELETE", format!("/api/v1/riveting/rooms/{gone}").as_str())]);
+        assert_eq!(calls[0].2.as_ref().unwrap()["name"], "Nova Ray");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn what_moves_comes_back_the_same() {
         let dir = folder("pack");
         let data = dir.join("riveting");
@@ -611,6 +827,29 @@ mod tests {
         }
         assert_eq!(said.map(|l| l.text), Some("Hello from the test".to_string()));
         drop(follow);
+
+        // Changes made in the window reach the server.
+        let cache = dir.join("cache");
+        let mems = rivet_team::memory::Memories::at(cache.join("memory"));
+        let (mut shown, _, _) = read_server(&server, &cache).unwrap();
+        let base = base_of(&shown, &mems);
+        let (first, second) = (shown.rivets[0].id.clone(), shown.rivets[1].id.clone());
+        shown.edit(&first, rivet_team::desk::Edit { name: "Nova Ray".into(), title: "Trips".into(), soul: shown.rivets[0].soul.clone(), model: shown.rivets[0].model.clone(), replies: shown.rivets[0].replies }).unwrap();
+        shown.archive(&second);
+        let room = shown.add_room(rivet_team::desk::RoomEdit { name: "Test room".into(), members: vec![first.clone(), shown.rivets[2].id.clone()], lead: Some(first.clone()) }).unwrap();
+        let whose = Whose::Rivet(first.clone());
+        mems.write(&whose, "Nova Ray", &rivet_team::memory::Memory::parse("- Likes window seats.\n")).unwrap();
+        let calls = changes(&base, &base_of(&shown, &mems));
+        assert_eq!(calls.len(), 4, "{calls:?}");
+        for (method, path, body) in calls {
+            server.call(method, &path, body).unwrap();
+        }
+        let (after, _, _) = read_server(&server, &dir.join("again")).unwrap();
+        assert_eq!(after.rivet(&first).map(|r| (r.name.as_str(), r.title.as_str())), Some(("Nova Ray", "Trips")));
+        assert!(after.rivet(&second).unwrap().archived);
+        assert_eq!(after.room(&room).map(|r| r.lead.clone()), Some(Some(first.clone())));
+        assert!(std::fs::read_to_string(rivet_team::memory::Memories::at(dir.join("again/memory")).path(&whose)).unwrap().contains("window seats"));
+        assert!(changes(&base_of(&after, &rivet_team::memory::Memories::at(dir.join("again/memory"))), &base_of(&after, &rivet_team::memory::Memories::at(dir.join("again/memory")))).is_empty());
 
         assert_eq!(bring_down(&server, &data), Ok(false));
         let mut here = Desk::empty();
