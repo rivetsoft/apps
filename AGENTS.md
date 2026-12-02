@@ -54,6 +54,7 @@ app, or `--workspace` for everything.
 | `rivet-team` | Riveting with no window: the Rivets, their chats, rooms and side conversations, the lead's routing and hand-offs, the board, each Rivet's and each room's memory, one engine thread per Rivet, and where all of it is kept. The Riveting window runs it, and Rivet Cloud's server will run the same code. |
 | `rivet-computer` | A Rivet's own computer with no interface: a container through Podman (rootless) or Docker, with its own home volume, limits, network and an optional shared folder, made from the Containerfile beside it, asleep when idle; and `computer-mcp`, the tool server whose `run`, `read_file` and `write_file` tools run inside it. The engine stays on the desktop, so its sign-in never enters the container. |
 | `rivet-engine` | Talking to the `claude`, `codex` and `grok` commands with no interface: one process per Rivet that stays up between turns, replies streamed or whole, the token form's hand-off, every request to run something refused, and each engine kept apart from the person's own MCP servers, plugins, hooks and memory. |
+| `rivet-marks` | Bookmarks with no interface: Rivet Bookmarks' file format, the start page drawn from it, and syncing it field by field with Rivet Cloud. Shared by Rivet Bookmarks and Rivet Cloud, so the file the server keeps is the app's own. |
 | `rivet-cloud-client` | Reaching a Rivet Cloud server from an app, with no interface: the paired server (`~/.config/rivet-cloud/connection`, the device token in the keyring), pairing with a code, requests through `curl` with the token on standard input, and the event stream followed on a thread. |
 | `rivet-doc` | Page-based documents with no interface: PDFs through PDFium (pdfium-render, bound at run time; `utilities/lib/pdfium.sh` fetches the pinned library), comic archives and pictures, with text, links, the outline, search and dark pages, all on one worker thread because PDFium can't be called from two at once. |
 | `rivet-usage` | AI plan usage with no interface: how much of each limit is used and when it resets, for Claude, Codex, Grok, OpenRouter and DeepSeek, and Hermes Agent's last week. Logins are only read, never refreshed or written, and keys go to curl on its standard input. |
@@ -88,7 +89,8 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-team` | Riveting, Rivet Cloud |
 | `rivet-computer` | `rivet-team`, Riveting (its Computer section and `riveting computer-mcp`) |
 | `rivet-engine` | `rivet-team`, Rivet Cloud |
-| `rivet-cloud-client` | Riveting, Calendar (through `rivet-cal`) |
+| `rivet-cloud-client` | Riveting, Calendar (through `rivet-cal`), Bookmarks |
+| `rivet-marks` | Bookmarks, Rivet Cloud |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
 
 What "the same in every app" means in practice is a module of `rivet-look`:

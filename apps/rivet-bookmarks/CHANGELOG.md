@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Sync with Rivet Cloud.** Pair this computer with your own Rivet Cloud server in Preferences and
+  turn on Sync bookmarks, and your bookmarks stay the same on every paired computer and in the
+  server's phone app. Two computers can change different things about one bookmark and both
+  changes stay; the same thing changed on both keeps the later change, and a removed bookmark
+  stays removed. Pictures picked from this computer stay on it. The server also shows your
+  bookmarks as a start page for any browser. Sync is off until you turn it on, and your bookmarks
+  file doesn't change until then.
 - In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **First version.** Bookmarks in groups, with names, notes, tags and icons, kept in a plain file.
   Drag to arrange them, search as you type, and press Ctrl+P to open any of them. Links open in

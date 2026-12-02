@@ -25,5 +25,5 @@ form.addEventListener("submit",e=>{e.preventDefault();const t=q.value.trim();if(
   const url=/^[a-z][a-z0-9+.-]*:\/\//i.test(t)?t:/^[^\s\/]+\.[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(t)||/^localhost(:\d+)?(\/\S*)?$/i.test(t)?"https://"+t:null;
   location.href=url||form.dataset.search.replace("%s",encodeURIComponent(t))});
 filter();
-setInterval(async()=>{try{const r=await fetch("/stamp",{cache:"no-store"});if(!r.ok)return;const s=(await r.text()).trim();if(s&&s!==STAMP){sessionStorage.setItem("rivet-q",q.value);location.reload()}}catch(_){}},2000);
+setInterval(async()=>{try{const r=await fetch(STAMP_URL,{cache:"no-store"});if(!r.ok)return;const s=(await r.text()).trim();if(s&&s!==STAMP){sessionStorage.setItem("rivet-q",q.value);location.reload()}}catch(_){}},2000);
 })();

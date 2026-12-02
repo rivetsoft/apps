@@ -711,6 +711,19 @@ so both turning it on and off need the browser closed. Either way the browser's 
 left alone. The new tab page is the browser's own: Firefox has no setting for it, and Chromium's
 needs an extension.
 
+### Sync with Rivet Cloud
+
+From `prefs.rs`, Rivet Cloud, "Keeps your bookmarks the same on every paired device, and shows them as a start page at …/start."
+
+Sync sends what changed in the bookmarks file since the last sync and takes what changed on other
+devices, every minute and a couple of seconds after each change, while the window or the start
+page's service runs. Each bookmark keeps its fields apart: a name changed on the laptop and an
+address changed on the phone both stay, and the later of two changes to the same field wins. The
+first sync gives each group and bookmark an id line in the file; until sync is on, the file stays
+exactly as it was. A link's picture chosen from this computer stays here, and other devices show
+the site's icon. Turning sync off stops it; nothing is removed here or on the server. What was last
+synced is kept in sync-state beside the bookmarks.
+
 ### Port
 
 From `prefs.rs`, Port, "Change it only if another program uses 7718."
@@ -895,6 +908,16 @@ server's or a proxy's logs. Five wrong codes in a row stop pairing for 15 minute
 Forgetting a device ends its token at once: anything it was doing stops, and it has to be paired
 again with a new code. Forget a lost phone from any of your computers. Forgetting the browser
 you're using signs it out.
+
+### Start page links
+
+`apps/rivet-cloud/src/page.html`, Start page, "For a browser that isn't paired, such as one at work. Anyone with the link sees your bookmarks but can't change them."
+
+A paired browser (the server's page pairs one) opens your bookmarks at the server's address
+followed by /start. A browser you'd rather not pair, such as a work computer's, gets a link of its
+own: Make a Link on a computer, name it after the browser, and set the link as its home page. The
+link is shown once, reads only, and stops working the moment it's revoked. Phones can see the list
+but not make or revoke links, as with app passwords.
 
 ### Where Rivet Cloud keeps things
 
