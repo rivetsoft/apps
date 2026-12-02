@@ -373,6 +373,28 @@ pub fn create_note(dir: &Path, title: &str) -> std::io::Result<PathBuf> {
     Ok(path)
 }
 
+/// The name Notes gives the folder where Riveting keeps what each Rivet and each room remember.
+pub const RIVET_MEMORIES: &str = "Rivet memories";
+
+/// Riveting's memory folder on this computer: a file per Rivet in `rivets/` and per room in `rooms/`.
+pub fn rivet_memories() -> PathBuf {
+    rivet_xdg::places::data_home().join("riveting/memory")
+}
+
+/// Whether a vault is Riveting's memory folder, as typed or as Notes keeps it (with links resolved).
+pub fn is_rivet_memories(p: &Path) -> bool {
+    let m = rivet_memories();
+    p == m || std::fs::canonicalize(&m).is_ok_and(|c| c == p)
+}
+
+/// A vault's name as Notes shows it: the folder's name, or Rivet memories for Riveting's folder.
+pub fn vault_name(p: &Path) -> String {
+    if is_rivet_memories(p) {
+        return RIVET_MEMORIES.into();
+    }
+    p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -414,6 +436,12 @@ mod tests {
         assert_eq!(inline_tags("# Heading\n#tag at start, issue #123, nested #area/sub\n```\n#code\n```"), ["tag", "area/sub"]);
         let (fm, _) = split("---\ntags: one two\n---\n");
         assert_eq!(fm.unwrap().tags(), ["one", "two"]);
+    }
+
+    #[test]
+    fn rivet_memories_have_their_own_name() {
+        assert_eq!(vault_name(&rivet_memories()), RIVET_MEMORIES);
+        assert_eq!(vault_name(Path::new("/home/sam/Notes/Work")), "Work");
     }
 
     #[test]
