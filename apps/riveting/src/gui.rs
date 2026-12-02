@@ -957,8 +957,10 @@ impl App {
                     Some(Conv::Room(id)) => {
                         let members = desk.members(id);
                         faces = members.iter().take(4).map(|r| r.face.color).collect();
-                        let names: Vec<String> = members.iter().map(|r| r.name.clone()).collect();
-                        let sub = if names.len() <= 3 { and_list(&names) } else { format!("{} Rivets", names.len()) };
+                        let mut sub = if members.len() == 1 { "1 Rivet".to_string() } else { format!("{} Rivets", members.len()) };
+                        if let Some(lead) = desk.lead(id) {
+                            sub.push_str(&format!(" · led by {}", lead.name));
+                        }
                         (desk.title(&Conv::Room(id.clone())), sub)
                     }
                     _ => ("Riveting".to_string(), String::new()),
@@ -1233,6 +1235,7 @@ impl App {
             p.galley(Pos2::new(right - t.size().x, r.top() + 9.0), t, weak);
         }
         let line1_y = if row.dim { r.center().y - 8.0 } else { r.top() + 7.0 };
+        let fg = if row.unread > 0 && !selected { v.strong_text_color() } else { fg };
         let name = p.layout_no_wrap(row.name.clone(), ui_font(14.0), fg);
         let name_w = name.size().x.min(name_right - x);
         p.with_clip_rect(Rect::from_min_max(Pos2::new(x, r.top()), Pos2::new(x + name_w, r.bottom()))).galley(Pos2::new(x, line1_y), name.clone(), fg);
@@ -1398,15 +1401,41 @@ impl App {
         });
         let lines = self.settings.desk.lines(&conv).to_vec();
         if lines.is_empty() {
-            let text = match &conv {
-                Conv::Chat(id) => match self.settings.desk.rivet(id) {
-                    Some(r) if r.archived => format!("You and {} have no messages.", r.name),
-                    Some(r) => format!("Nothing here yet. Say what {} is for.", r.name),
-                    None => String::new(),
+            // An empty conversation introduces who is in it, and what to say first.
+            let desk = &self.settings.desk;
+            let (faces, name, sub, text): (Vec<[u8; 3]>, String, String, String) = match &conv {
+                Conv::Chat(id) => match desk.rivet(id) {
+                    Some(r) if r.archived => (vec![r.face.color], r.name.clone(), r.title.clone(), format!("You and {} have no messages.", r.name)),
+                    Some(r) => (vec![r.face.color], r.name.clone(), r.title.clone(), format!("Nothing here yet. Say what {} is for, and it takes it from there.", r.name)),
+                    None => (Vec::new(), String::new(), String::new(), String::new()),
                 },
-                _ => "Nothing here yet. Name a Rivet with @, or write @everyone and the lead will split it.".into(),
+                Conv::Room(id) => {
+                    let members = desk.members(id);
+                    let sub = desk.lead(id).map(|l| format!("Led by {}", l.name)).unwrap_or_default();
+                    (members.iter().take(4).map(|r| r.face.color).collect(), desk.title(&conv), sub, "Nothing here yet. Name a Rivet with @, or write @everyone and the lead will split it.".into())
+                }
+                Conv::Side(_) => (Vec::new(), String::new(), String::new(), String::new()),
             };
-            Self::empty(ui, &text);
+            let v = ui.visuals().clone();
+            ui.add_space((ui.available_height() * 0.25).max(24.0));
+            ui.vertical_centered(|ui| {
+                ui.set_max_width(420.0);
+                if !faces.is_empty() {
+                    let size = if faces.len() == 1 { 72.0 } else { 52.0 };
+                    let step = size * 0.72;
+                    let (row, _) = ui.allocate_exact_size(Vec2::new(size + step * (faces.len() - 1) as f32, size), Sense::hover());
+                    for (k, c) in faces.iter().enumerate() {
+                        self.faces.small(ui, Rect::from_min_size(Pos2::new(row.left() + step * k as f32, row.top()), Vec2::splat(size)), *c);
+                    }
+                    ui.add_space(10.0);
+                }
+                ui.label(RichText::new(name).font(ui_font(20.0)).color(v.strong_text_color()));
+                if !sub.is_empty() {
+                    ui.label(RichText::new(sub).size(13.0).color(v.weak_text_color()));
+                }
+                ui.add_space(10.0);
+                ui.add(egui::Label::new(RichText::new(text).color(v.weak_text_color())).wrap());
+            });
             return;
         }
         let asking = self.form.as_ref().filter(|f| matches!(f.kind, FormKind::Token(_))).map(|f| f.rivet.clone());
@@ -1462,6 +1491,7 @@ impl App {
                     }
                 }
             }
+            self.needs_you(ui, &conv);
             ui.add_space(12.0);
             if jump {
                 ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
@@ -1482,88 +1512,97 @@ impl App {
         }
     }
 
-    /// One said line: the face, the name and title over the first of a run of lines, the
-    /// reasoning line, and the text.
+    /// One said line. Yours sit on the right in the accent; a Rivet's sit on the left in a
+    /// raised bubble, with its face, name and time over the first of a run of lines. Pointing
+    /// at a bubble shows its time, and for a Rivet the provider and model it answers with.
     #[allow(clippy::too_many_arguments)]
     fn said(&mut self, ui: &mut egui::Ui, conv: &Conv, i: usize, line: &Line, follows: bool, face: f32, asking: Option<&str>) {
         let rivet = self.settings.desk.by_name(&line.speaker).cloned();
-        ui.add_space(if follows { 2.0 } else { 14.0 * face / 36.0 });
-        let shown = ui.horizontal_top(|ui| {
-            let (fr, _) = ui.allocate_exact_size(Vec2::new(face + 4.0, if follows { 4.0 } else { face + 4.0 }), Sense::hover());
-            if !follows {
-                let fr = Rect::from_min_size(fr.min, Vec2::splat(face));
-                match &rivet {
-                    Some(r) => self.faces.small(ui, fr, r.face.color),
-                    None => person_face(ui, fr, &self.me()),
-                }
-            }
-            ui.add_space(8.0);
-            ui.vertical(|ui| {
+        let mine = line.speaker == PERSON;
+        let weak = ui.visuals().weak_text_color();
+        ui.add_space(if follows { 3.0 } else { 14.0 * face / 36.0 });
+        let max_w = (ui.available_width() * 0.78).min(580.0);
+        let working = (line.state == LineState::Working).then(|| self.team.elapsed(conv, i).unwrap_or(0));
+        // The keyboard's hover bar (Ctrl+Up) shows the same details as pointing does.
+        let pointed = self.bar.as_ref().is_some_and(|(k, l)| *k == conv.key() && *l == i);
+        let shown = if mine {
+            ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
                 ui.spacing_mut().item_spacing.y = 3.0;
-                if !follows {
-                    ui.horizontal(|ui| {
-                        let who = if line.speaker == PERSON { self.settings.profile.name() } else { line.speaker.clone() };
-                        ui.label(RichText::new(who).font(ui_font(14.0 * face.max(30.0) / 36.0)).color(ui.visuals().strong_text_color()));
-                        let lead = matches!(conv, Conv::Room(id) if rivet.as_ref().is_some_and(|r| self.settings.desk.room(id).and_then(|room| room.lead.as_deref()) == Some(r.id.as_str())));
-                        let what = match &rivet {
-                            Some(r) if r.archived => format!("{}, archived", r.title),
-                            Some(r) if lead => format!("{}, lead", r.title),
-                            Some(r) => r.title.clone(),
-                            None if line.speaker == PERSON => "You".into(),
-                            None => String::new(),
-                        };
-                        ui.label(RichText::new(what).size(12.0).color(ui.visuals().weak_text_color()));
-                        if line.at > 0 && line.state != LineState::Working {
-                            ui.label(RichText::new(clock(line.at)).size(11.5).color(ui.visuals().weak_text_color()));
-                        }
-                    });
-                }
                 if let Some(r) = line.reply
                     && let Some(q) = self.settings.desk.lines(conv).get(r).cloned()
                 {
                     self.quote(ui, conv, r, &q);
                 }
-                let working = (line.state == LineState::Working).then(|| self.team.elapsed(conv, i).unwrap_or(0));
-                self.reasoning_line(ui, conv, i, line, working, asking.is_some() && asking == rivet.as_ref().map(|r| r.id.as_str()));
                 if !line.text.is_empty() {
-                    let failed = (line.state == LineState::Failed).then(|| theme::status(ui.ctx()).danger);
-                    markdown::show(ui, &line.text, 14.0, failed);
-                }
-                if !line.files.is_empty() {
-                    let dir = rivet_team::files::folder(&self.data().join("files"), conv);
-                    ui.horizontal_wrapped(|ui| {
-                        for name in &line.files {
-                            let path = dir.join(name);
-                            if self.file_chip(ui, &path, name, "line").clicked() {
-                                let _ = crate::files_view::open(&path);
-                            }
-                        }
-                    });
-                }
-                if !line.reactions.is_empty() {
-                    let mut drop = None;
-                    ui.horizontal(|ui| {
-                        for (k, e) in line.reactions.iter().enumerate() {
-                            let (r, resp) = ui.allocate_exact_size(Vec2::new(36.0, 26.0), Sense::click());
-                            let vis = ui.visuals();
-                            let fill = if resp.hovered() { vis.widgets.hovered.weak_bg_fill } else { vis.faint_bg_color };
-                            ui.painter().rect(r, corner(13), fill, Stroke::new(1.0, vis.selection.bg_fill.gamma_multiply(0.6)), egui::StrokeKind::Inside);
-                            crate::emoji::paint(ui, ui.painter(), e, Rect::from_center_size(r.center(), Vec2::splat(20.0)));
-                            if resp.on_hover_text("Your reaction. Click to take it back.").role(Role::Button, format!("Your reaction {e}. Click to take it back.")).clicked() {
-                                drop = Some(k);
-                            }
-                        }
-                    });
-                    if let Some(k) = drop {
-                        self.react_to(conv, i, &line.reactions[k].clone());
+                    // A right-aligned bubble can't shrink to its text by itself, so measure it.
+                    let g = ui.painter().layout(markdown::plain_text(&line.text), ui_font(14.0), weak, max_w - 24.0);
+                    let w = (g.size().x + 30.0).min(max_w);
+                    let b = bubble(ui, true, !follows, w, |ui| markdown::show(ui, &line.text, 14.0, None));
+                    if line.at > 0 && (pointed || ui.rect_contains_pointer(b)) {
+                        ui.painter().text(Pos2::new(b.left() - 8.0, b.center().y), Align2::RIGHT_CENTER, clock(line.at), ui_font(11.0), weak);
                     }
                 }
-                let last = !matches!(conv, Conv::Side(_)) && self.settings.desk.lines(conv).len() == i + 1;
-                if line.state == LineState::Failed && last && !self.team.busy_in(conv) && self.settings.desk.last_ask(conv).is_some() && ui.button("Try Again").on_hover_text("Send your last message again").clicked() {
-                    self.retry = true;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| self.extras(ui, conv, i, line));
+            })
+        } else {
+            ui.horizontal_top(|ui| {
+                let (fr, _) = ui.allocate_exact_size(Vec2::new(face + 4.0, if follows { 4.0 } else { face + 4.0 }), Sense::hover());
+                if !follows {
+                    let fr = Rect::from_min_size(fr.min, Vec2::splat(face));
+                    match &rivet {
+                        Some(r) => self.faces.small(ui, fr, r.face.color),
+                        None => person_face(ui, fr, &self.me()),
+                    }
                 }
-            });
-        });
+                ui.add_space(6.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    if !follows {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(line.speaker.clone()).font(ui_font(14.0 * face.max(30.0) / 36.0)).color(ui.visuals().strong_text_color()));
+                            let lead = matches!(conv, Conv::Room(id) if rivet.as_ref().is_some_and(|r| self.settings.desk.room(id).and_then(|room| room.lead.as_deref()) == Some(r.id.as_str())));
+                            if lead {
+                                chip(ui, "Lead");
+                            }
+                            let what = match &rivet {
+                                Some(r) if r.archived => format!("{}, archived", r.title),
+                                Some(r) => r.title.clone(),
+                                None => String::new(),
+                            };
+                            ui.label(RichText::new(what).size(12.0).color(weak));
+                            if line.at > 0 && line.state != LineState::Working {
+                                ui.label(RichText::new(clock(line.at)).size(11.5).color(weak));
+                            }
+                        });
+                    }
+                    if let Some(r) = line.reply
+                        && let Some(q) = self.settings.desk.lines(conv).get(r).cloned()
+                    {
+                        self.quote(ui, conv, r, &q);
+                    }
+                    self.reasoning_line(ui, conv, i, line, working, asking.is_some() && asking == rivet.as_ref().map(|r| r.id.as_str()));
+                    if working.is_some() && line.text.is_empty() {
+                        bubble(ui, false, !follows, 80.0, |ui| typing(ui, weak));
+                    }
+                    if !line.text.is_empty() {
+                        let failed = (line.state == LineState::Failed).then(|| theme::status(ui.ctx()).danger);
+                        let b = bubble(ui, false, !follows, max_w, |ui| markdown::show(ui, &line.text, 14.0, failed));
+                        if (pointed || ui.rect_contains_pointer(b)) && line.state != LineState::Working {
+                            let mut about = rivet.as_ref().map(|r| self.answers_with(r)).unwrap_or_default();
+                            if follows && line.at > 0 {
+                                about = if about.is_empty() { clock(line.at) } else { format!("{about} · {}", clock(line.at)) };
+                            }
+                            ui.painter().text(Pos2::new(b.right() + 8.0, b.bottom() - 2.0), Align2::LEFT_BOTTOM, about, ui_font(11.0), weak);
+                        }
+                    }
+                    self.extras(ui, conv, i, line);
+                    let last = !matches!(conv, Conv::Side(_)) && self.settings.desk.lines(conv).len() == i + 1;
+                    if line.state == LineState::Failed && last && !self.team.busy_in(conv) && self.settings.desk.last_ask(conv).is_some() && ui.button("Try Again").on_hover_text("Send your last message again").clicked() {
+                        self.retry = true;
+                    }
+                });
+            })
+        };
         if line.state == LineState::Working || line.text.is_empty() && line.files.is_empty() {
             return;
         }
@@ -1653,6 +1692,97 @@ impl App {
         }
         if self.react.as_ref() == Some(&key) {
             self.react_picker(ui, conv, i, Pos2::new(bar.left() - 200.0, bar.bottom() + 4.0));
+        }
+    }
+
+    /// The cards on the board that wait on you from this conversation, at its end, so an ask
+    /// isn't lost above newer lines.
+    fn needs_you(&mut self, ui: &mut egui::Ui, conv: &Conv) {
+        let key = conv.key();
+        let asks: Vec<Task> = self.settings.desk.tasks.iter().filter(|t| t.conv == key && t.state == TaskState::NeedsYou).cloned().collect();
+        let v = ui.visuals().clone();
+        let warn = theme::status(ui.ctx()).warning;
+        let retro = theme::retro();
+        for t in asks {
+            let who = self.settings.desk.rivet(&t.rivet).or_else(|| self.settings.desk.by_name(&t.rivet)).map(|r| (r.name.clone(), r.face.color));
+            ui.add_space(12.0);
+            let shadow = ui.painter().add(egui::Shape::Noop);
+            let frame = egui::Frame::NONE.fill(mix(v.extreme_bg_color, warn, if v.dark_mode { 0.12 } else { 0.1 })).corner_radius(if retro { r_button() } else { r_md() }).inner_margin(egui::Margin::symmetric(14, 10));
+            let frame = if retro { frame.stroke(Stroke::new(1.5, theme::retro_line(&v))) } else { frame.stroke(Stroke::new(1.0, warn.gamma_multiply(0.5))) };
+            let mut open = false;
+            let shown = frame.show(ui, |ui| {
+                ui.set_width(ui.available_width().min(580.0));
+                ui.horizontal(|ui| {
+                    if let Some((_, color)) = &who {
+                        let (r, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
+                        self.faces.small(ui, r, *color);
+                    }
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.label(RichText::new("Needs you").size(12.0).strong().color(if v.dark_mode { mix(warn, Color32::WHITE, 0.2) } else { mix(warn, Color32::BLACK, 0.3) }));
+                        let line = match &who {
+                            Some((name, _)) => format!("{name} is waiting on you: {}", t.title),
+                            None => t.title.clone(),
+                        };
+                        ui.add(egui::Label::new(RichText::new(line).color(v.strong_text_color())).wrap());
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        open = ui.button("Open the Board").on_hover_text("See this card with the others").clicked();
+                    });
+                });
+            });
+            if retro {
+                let ink = if v.dark_mode { Color32::BLACK } else { ink::INK };
+                ui.painter().set(shadow, egui::Shape::rect_filled(shown.response.rect.translate(Vec2::splat(3.0)), r_button(), ink));
+            }
+            if open {
+                self.board_filter = Some(key.clone());
+                self.view = View::Tasks;
+            }
+        }
+    }
+
+    /// A line's attachments and reactions, under its bubble.
+    fn extras(&mut self, ui: &mut egui::Ui, conv: &Conv, i: usize, line: &Line) {
+        if !line.files.is_empty() {
+            let dir = rivet_team::files::folder(&self.data().join("files"), conv);
+            ui.horizontal_wrapped(|ui| {
+                for name in &line.files {
+                    let path = dir.join(name);
+                    if self.file_chip(ui, &path, name, "line").clicked() {
+                        let _ = crate::files_view::open(&path);
+                    }
+                }
+            });
+        }
+        if line.reactions.is_empty() {
+            return;
+        }
+        let mut drop = None;
+        ui.horizontal(|ui| {
+            for (k, e) in line.reactions.iter().enumerate() {
+                let (r, resp) = ui.allocate_exact_size(Vec2::new(36.0, 26.0), Sense::click());
+                let vis = ui.visuals();
+                let fill = if resp.hovered() { vis.widgets.hovered.weak_bg_fill } else { vis.faint_bg_color };
+                ui.painter().rect(r, corner(13), fill, Stroke::new(1.0, vis.selection.bg_fill.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+                crate::emoji::paint(ui, ui.painter(), e, Rect::from_center_size(r.center(), Vec2::splat(20.0)));
+                if resp.on_hover_text("Your reaction. Click to take it back.").role(Role::Button, format!("Your reaction {e}. Click to take it back.")).clicked() {
+                    drop = Some(k);
+                }
+            }
+        });
+        if let Some(k) = drop {
+            self.react_to(conv, i, &line.reactions[k].clone());
+        }
+    }
+
+    /// The provider and model a Rivet answers with, after the defaults: "Claude, sonnet".
+    fn answers_with(&self, r: &Rivet) -> String {
+        // Where the providers stand, as last read; before the first read, any could answer.
+        let installed = |x: Protocol| self.status.is_empty() || self.status.iter().any(|(q, s)| *q == x && *s != SignIn::NotInstalled);
+        match self.settings.providers.resolve(&r.model, &r.name, &installed) {
+            Ok(Some(pick)) => provider_view::pick_label(&pick),
+            _ => String::new(),
         }
     }
 
@@ -1816,15 +1946,7 @@ impl App {
             None => return,
         };
         let weak = ui.visuals().weak_text_color();
-        let resp = ui
-            .horizontal(|ui| {
-                let resp = if has { disclosure(ui, open, RichText::new(&label).size(12.5), weak) } else { ui.label(RichText::new(&label).size(12.5).color(weak)) };
-                if working.is_some() && line.text.is_empty() {
-                    typing(ui, weak);
-                }
-                resp
-            })
-            .inner;
+        let resp = ui.horizontal(|ui| if has { disclosure(ui, open, RichText::new(&label).size(12.5), weak) } else { ui.label(RichText::new(&label).size(12.5).color(weak)) }).inner;
         if has {
             let resp = resp.on_hover_text(if open { "Hide the reasoning" } else { "Show the reasoning" }).role(Role::Button, label.clone()).expanded(open);
             if resp.clicked() {
@@ -1899,71 +2021,131 @@ impl App {
         let mut attach = false;
         let mut go_bar = false;
         let mut pasted_files: Vec<PathBuf> = Vec::new();
-        ui.horizontal(|ui| {
-            if self.tool(ui, "mail-attachment-symbolic", "+", "Attach files", !busy, false) {
-                attach = true;
-            }
-            let button_w = 84.0;
-            let field_w = ui.available_width() - button_w - 12.0;
-            let fill = mix(v.window_fill, v.extreme_bg_color, 0.35);
-            let frame = if theme::retro() { egui::Frame::NONE.fill(fill).stroke(Stroke::new(1.5, theme::retro_line(&v))).corner_radius(r_button()) } else { egui::Frame::NONE.fill(fill).stroke(v.widgets.noninteractive.bg_stroke).corner_radius(r_md()) };
-            let last = self.settings.desk.last_ask(conv).map(str::to_string);
-            let focus = std::mem::take(&mut self.focus_composer);
-            let text = self.composers.entry(conv.key()).or_default();
-            frame.inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
-                egui::ScrollArea::vertical().id_salt(("composer-scroll", conv.key())).max_height(ui_font(14.0).size * 9.0).stick_to_bottom(true).show(ui, |ui| {
-                    let edit = egui::TextEdit::multiline(text).id_salt(("composer", conv.key())).hint_text(hint).frame(egui::Frame::NONE).desired_rows(2).desired_width(field_w - 20.0).return_key(Some(egui::KeyboardShortcut::new(egui::Modifiers::SHIFT, egui::Key::Enter))).font(ui_font(14.0));
-                    let mut out = edit.show(ui);
-                    let resp = (*out.response).clone().accessible_name("Message");
-                    if focus {
-                        resp.request_focus();
-                    }
-                    if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift) {
-                        send = true;
-                    }
-                    // Files copied in a file manager paste as file: addresses; those are attached.
-                    if resp.has_focus() {
-                        for pasted in ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::Paste(t) = e { Some(t.clone()) } else { None }).collect::<Vec<_>>()) {
-                            let paths: Vec<PathBuf> = pasted.lines().filter_map(|l| l.trim().strip_prefix("file://")).map(|p| PathBuf::from(percent_decode(p))).collect();
-                            if !paths.is_empty() && paths.len() == pasted.lines().filter(|l| !l.trim().is_empty()).count() {
-                                if let Some(at) = text.find(pasted.trim_end()) {
-                                    text.replace_range(at..at + pasted.trim_end().len(), "");
-                                }
-                                pasted_files.extend(paths);
+        let mut open_prefs = false;
+        let retro = theme::retro();
+        let accent = v.selection.bg_fill;
+        let fill = mix(v.extreme_bg_color, v.text_color(), if v.dark_mode { 0.05 } else { 0.03 });
+        let frame = if retro { egui::Frame::NONE.fill(fill).stroke(Stroke::new(2.0, theme::retro_line(&v))).corner_radius(r_button()) } else { egui::Frame::NONE.fill(fill).stroke(Stroke::new(1.0, mix(fill, v.text_color(), 0.16))).corner_radius(18) };
+        let about = match conv {
+            Conv::Chat(id) => self.settings.desk.rivet(id).map(|r| self.answers_with(r)).unwrap_or_default(),
+            Conv::Room(id) => self.settings.desk.lead(id).map(|r| format!("{} · {}", r.name, self.answers_with(r))).unwrap_or_default(),
+            Conv::Side(_) => String::new(),
+        };
+        let last = self.settings.desk.last_ask(conv).map(str::to_string);
+        let focus = std::mem::take(&mut self.focus_composer);
+        let mut text = std::mem::take(self.composers.entry(conv.key()).or_default());
+        ui.set_max_width(ui.available_width().min(760.0));
+        let shadow = ui.painter().add(egui::Shape::Noop);
+        let shown = frame.inner_margin(egui::Margin { left: 14, right: 10, top: 10, bottom: 8 }).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            egui::ScrollArea::vertical().id_salt(("composer-scroll", conv.key())).max_height(ui_font(14.0).size * 9.0).stick_to_bottom(true).show(ui, |ui| {
+                let edit = egui::TextEdit::multiline(&mut text)
+                    .id_salt(("composer", conv.key()))
+                    .hint_text(hint)
+                    .frame(egui::Frame::NONE)
+                    .background_color(Color32::TRANSPARENT)
+                    .desired_rows(1)
+                    .desired_width(ui.available_width())
+                    .return_key(Some(egui::KeyboardShortcut::new(egui::Modifiers::SHIFT, egui::Key::Enter)))
+                    .font(ui_font(14.0));
+                let mut out = edit.show(ui);
+                let resp = (*out.response).clone().accessible_name("Message");
+                if focus {
+                    resp.request_focus();
+                }
+                if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift) {
+                    send = true;
+                }
+                // Files copied in a file manager paste as file: addresses; those are attached.
+                if resp.has_focus() {
+                    for pasted in ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::Paste(t) = e { Some(t.clone()) } else { None }).collect::<Vec<_>>()) {
+                        let paths: Vec<PathBuf> = pasted.lines().filter_map(|l| l.trim().strip_prefix("file://")).map(|p| PathBuf::from(percent_decode(p))).collect();
+                        if !paths.is_empty() && paths.len() == pasted.lines().filter(|l| !l.trim().is_empty()).count() {
+                            if let Some(at) = text.find(pasted.trim_end()) {
+                                text.replace_range(at..at + pasted.trim_end().len(), "");
                             }
+                            pasted_files.extend(paths);
                         }
                     }
-                    if resp.has_focus() && text.is_empty() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::ArrowUp)) {
-                        go_bar = true;
-                    }
-                    if resp.has_focus()
-                        && text.is_empty()
-                        && ui.input(|i| i.key_pressed(egui::Key::ArrowUp) && i.modifiers.is_none())
-                        && let Some(last) = last
-                    {
-                        *text = last;
-                        let end = egui::text::CCursor::new(text.chars().count());
-                        out.state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
-                        out.state.store(ui.ctx(), resp.id);
-                    }
-                });
-            });
-            let ready = !text.trim().is_empty() || !waiting.is_empty();
-            ui.allocate_ui_with_layout(Vec2::new(button_w, 34.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if busy {
-                    let tip = "Stop every Rivet answering here";
-                    if rivet_look::widgets::danger_button(ui, "Stop").on_hover_text(tip).clicked() {
-                        self.stop_open();
-                    }
-                } else {
-                    let accent = v.selection.bg_fill;
-                    let b = egui::Button::new(RichText::new("Send").color(theme::StatusColors::on(accent))).fill(accent).min_size(Vec2::new(button_w, 30.0));
-                    if ui.add_enabled(ready, b).clicked() {
-                        send = true;
-                    }
+                }
+                if resp.has_focus() && text.is_empty() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::ArrowUp)) {
+                    go_bar = true;
+                }
+                if resp.has_focus()
+                    && text.is_empty()
+                    && ui.input(|i| i.key_pressed(egui::Key::ArrowUp) && i.modifiers.is_none())
+                    && let Some(last) = last
+                {
+                    text = last;
+                    let end = egui::text::CCursor::new(text.chars().count());
+                    out.state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+                    out.state.store(ui.ctx(), resp.id);
                 }
             });
+            ui.add_space(6.0);
+            let ready = !text.trim().is_empty() || !waiting.is_empty();
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                if self.tool(ui, "mail-attachment-symbolic", "+", "Attach files", !busy, false) {
+                    attach = true;
+                }
+                if !about.is_empty() {
+                    let chat = matches!(conv, Conv::Chat(_));
+                    let r = ui.add(egui::Button::new(RichText::new(&about).size(12.0).color(v.text_color())).fill(v.widgets.inactive.weak_bg_fill).corner_radius(if retro { r_button() } else { 11 }).small()).on_hover_text(if chat {
+                        "The provider and model this Rivet answers with. Click to change it."
+                    } else {
+                        "The room's lead, and the provider and model it answers with"
+                    });
+                    open_prefs = chat && r.clicked();
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (r, resp) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());
+                    let enabled = busy || ready;
+                    let resp = resp.on_hover_text(if busy { "Stop every Rivet answering here" } else { "Send (Enter)" }).role(Role::Button, if busy { "Stop" } else { "Send" });
+                    let tint = if busy { theme::status(ui.ctx()).danger } else { accent };
+                    let tint = if !enabled {
+                        tint.gamma_multiply(0.4)
+                    } else if resp.hovered() {
+                        mix(tint, Color32::WHITE, 0.12)
+                    } else {
+                        tint
+                    };
+                    let on = theme::StatusColors::on(accent);
+                    if retro {
+                        ui.painter().rect(r, r_button(), tint, Stroke::new(1.5, theme::retro_line(&v)), egui::StrokeKind::Inside);
+                    } else {
+                        ui.painter().circle_filled(r.center(), 15.0, tint);
+                    }
+                    let c = r.center();
+                    if busy {
+                        ui.painter().rect_filled(Rect::from_center_size(c, Vec2::splat(9.0)), 2.0, Color32::WHITE);
+                    } else {
+                        let line = Stroke::new(2.0, on);
+                        ui.painter().line_segment([c + Vec2::new(0.0, 6.5), c + Vec2::new(0.0, -6.0)], line);
+                        ui.painter().line_segment([c + Vec2::new(-5.0, -1.0), c + Vec2::new(0.0, -6.0)], line);
+                        ui.painter().line_segment([c + Vec2::new(5.0, -1.0), c + Vec2::new(0.0, -6.0)], line);
+                    }
+                    if resp.clicked() && enabled {
+                        if busy {
+                            self.stop_open();
+                        } else {
+                            send = true;
+                        }
+                    }
+                    ui.label(RichText::new(if busy { "Answering…" } else { "Enter to send" }).size(11.5).color(v.weak_text_color()));
+                });
+            });
         });
+        *self.composers.entry(conv.key()).or_default() = text;
+        if retro {
+            let ink = if v.dark_mode { Color32::BLACK } else { ink::INK };
+            ui.painter().set(shadow, egui::Shape::rect_filled(shown.response.rect.translate(Vec2::splat(4.0)), r_button(), ink));
+        }
+        ui.add_space(8.0);
+        if open_prefs && let Conv::Chat(id) = conv {
+            self.selected = Some(id.clone());
+            self.open_prefs(Page::Rivet);
+        }
         if attach {
             self.pick_attachments(conv);
         }
@@ -2379,6 +2561,78 @@ impl App {
     }
 }
 
+/// A message's bubble, as wide as its text up to max_w: the accent for yours, a raised surface
+/// for a Rivet's, with the corner nearest the sender squared on the first of a run. A sticker
+/// with a hard shadow in Retro. Returns where it was drawn.
+fn bubble(ui: &mut egui::Ui, mine: bool, first: bool, max_w: f32, add: impl FnOnce(&mut egui::Ui)) -> Rect {
+    let v = ui.visuals().clone();
+    let retro = theme::retro();
+    let accent = v.selection.bg_fill;
+    let fill = if mine {
+        accent
+    } else if retro && !v.dark_mode {
+        Color32::WHITE
+    } else {
+        mix(v.extreme_bg_color, v.text_color(), if v.dark_mode { 0.07 } else { 0.045 })
+    };
+    let mut cr = egui::CornerRadius::same(if retro { r_button() } else { 14 });
+    if first && !retro {
+        if mine {
+            cr.ne = 4;
+        } else {
+            cr.nw = 4;
+        }
+    }
+    let stroke = if retro { Stroke::new(1.5, theme::retro_line(&v)) } else { Stroke::NONE };
+    let shadow = ui.painter().add(egui::Shape::Noop);
+    let r = ui
+        .scope(|ui| {
+            ui.set_max_width(max_w);
+            egui::Frame::NONE
+                .fill(fill)
+                .stroke(stroke)
+                .corner_radius(cr)
+                .inner_margin(egui::Margin::symmetric(12, 7))
+                .show(ui, |ui| {
+                    if mine {
+                        let on = theme::StatusColors::on(accent);
+                        let vis = ui.visuals_mut();
+                        vis.override_text_color = Some(on);
+                        vis.hyperlink_color = on;
+                        vis.code_bg_color = on.gamma_multiply(0.15);
+                    }
+                    add(ui);
+                })
+                .response
+                .rect
+        })
+        .inner;
+    if retro {
+        let ink = if v.dark_mode { Color32::BLACK } else { ink::INK };
+        ui.painter().set(shadow, egui::Shape::rect_filled(r.translate(Vec2::splat(3.0)), cr, ink));
+    }
+    r
+}
+
+/// A small tag beside a name, such as a room's Lead.
+fn chip(ui: &mut egui::Ui, text: &str) {
+    let v = ui.visuals().clone();
+    let accent = v.selection.bg_fill;
+    let retro = theme::retro();
+    let frame = egui::Frame::NONE.fill(if retro { accent } else { accent.gamma_multiply(0.2) }).corner_radius(if retro { r_button() } else { 9 }).inner_margin(egui::Margin::symmetric(7, 1));
+    let frame = if retro { frame.stroke(Stroke::new(1.0, theme::retro_line(&v))) } else { frame };
+    let color = if retro {
+        ink::on(accent)
+    } else if v.dark_mode {
+        mix(accent, Color32::WHITE, 0.35)
+    } else {
+        accent
+    };
+    frame.show(ui, |ui| {
+        ui.label(RichText::new(text).size(11.0).color(color));
+    });
+}
+
 /// A label behind a drawn triangle that folds something open or shut, as in Notes and Files.
 /// Drawn rather than typed, because the font's arrow glyphs vary and some fonts lack them.
 fn disclosure(ui: &mut egui::Ui, open: bool, text: RichText, color: Color32) -> egui::Response {
@@ -2390,15 +2644,6 @@ fn disclosure(ui: &mut egui::Ui, open: bool, text: RichText, color: Color32) -> 
     ui.painter().add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
     ui.painter().galley_with_override_text_color(Pos2::new(rect.left() + 14.0, rect.center().y - galley.size().y / 2.0), galley, col);
     resp
-}
-
-/// "Nova", "Nova and Ada", "Nova, Ada and Milo".
-fn and_list(names: &[String]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
 }
 
 /// When a line was said, as the sidebar and the conversation show it, the way Rivet Mail's
