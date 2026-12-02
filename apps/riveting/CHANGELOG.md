@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Pick a Rivet's model under its message field.** The chip there shows the provider's mark, the model and its reasoning level, and opens a list of the models of each provider that's installed, with a search, Favorites at the top and Older models apart. The model under the pointer shows how much of your plan's limits is left and when they reset, and for Claude and Codex models a Reasoning slider. A new pick answers from the next message.
+- **Integrations.** A library of services your Rivets can reach, such as GitHub, Stripe and Hugging Face, plus any MCP server at an address. It's a page in Preferences, and its own icon at the foot of the sidebar opens it. Pick one, paste its key, and every Rivet can use it, or only the ones you choose in its page or in a Rivet's details. The key goes into your keyring and no Rivet sees it. Reading runs at once; a change waits in the Rivet's chat until you Allow it, Allow for This Chat or Don't Allow.
 - **A simpler toolbar, and the name above the chat.** The toolbar keeps the menu and search. The open Rivet's or room's name now sits at the top of the conversation, and clicking a Rivet's name shows or hides its details.
 - **Clearer Rivet details.** The fields are grouped into Who, How it answers and Soul, the face's colors sit under it to pick from, Soul has more room, and Archive is a quiet line at the foot.
 - In a narrow window, a card that's waiting on you wraps its text beside Open the Board instead of running under it.

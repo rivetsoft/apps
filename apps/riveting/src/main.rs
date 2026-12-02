@@ -16,6 +16,7 @@ mod emoji;
 mod face;
 mod files_view;
 mod gui;
+mod integrations_view;
 mod markdown;
 mod memory_view;
 mod model_picker;
@@ -58,6 +59,10 @@ Usage:
   riveting computer-mcp RIVET SETTINGS
                                     The tool server a Rivet's engine starts for its computer.
                                     Riveting runs it; there's no need to run it yourself.
+  riveting integration-mcp RIVET SOCKET STAMP
+                                    The tool server a Rivet's engine starts for its
+                                    integrations. Riveting runs it; there's no need to run it
+                                    yourself.
   riveting --screenshot FILE        Draw the window to a PNG and quit
   riveting --install-desktop-entry  Add Riveting to the app launcher (for this user)
   riveting -h, --help               This help
@@ -249,6 +254,22 @@ fn computer_mcp(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `riveting integration-mcp RIVET SOCKET STAMP`: the tool server a Rivet's engine starts for
+/// its integrations (`rivet_integrations::serve`), asking the window at SOCKET (`-` for none)
+/// before a change. STAMP only makes the engine start again when the integrations change.
+fn integration_mcp(args: &[String]) -> ExitCode {
+    let (Some(rivet), Some(socket)) = (args.first(), args.get(1)) else {
+        return fail("integration-mcp needs a Rivet and the window's socket");
+    };
+    if !rivet_team::store::safe(rivet) {
+        return fail(format!("{rivet:?} isn't a Rivet's id"));
+    }
+    let socket = (socket != "-").then(|| PathBuf::from(socket));
+    let all = rivet_integrations::record::load(&rivet_integrations::record::path());
+    rivet_integrations::serve::Server::new(rivet, all, Box::new(rivet_integrations::secrets::Keyring), socket).serve(std::io::stdin().lock(), std::io::stdout().lock());
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     // A bug that stops Riveting leaves a report on this computer (shown on the next start).
     rivet_xdg::crash::install(CRASH);
@@ -272,6 +293,7 @@ fn main() -> ExitCode {
         }
         Some("say") => return say(&args[1..]),
         Some("computer-mcp") => return computer_mcp(&args[1..]),
+        Some("integration-mcp") => return integration_mcp(&args[1..]),
         Some("--install-desktop-entry") => {
             return match install_desktop_entry() {
                 Ok(p) => {
