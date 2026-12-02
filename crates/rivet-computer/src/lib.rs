@@ -16,7 +16,7 @@
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -354,11 +354,69 @@ impl Computer {
         vec![self.runtime.program.to_string_lossy().to_string(), "exec".into(), "-it".into(), "-w".into(), HOME.into(), self.name(), "bash".into(), "-l".into()]
     }
 
+    /// The files in the home folder, newest first and [FILES_MAX] at most, without hidden files
+    /// or folders and without the shared folder, which is the person's own. Runs only in a
+    /// computer that is awake: an asleep one isn't woken to be looked at.
+    pub fn files(&self) -> Result<Vec<HomeFile>, String> {
+        if self.state() != State::Awake {
+            return Err("asleep".into());
+        }
+        let find = format!("find {HOME} -xdev \\( -path {SHARED} -o -name '.*' \\) -prune -o -type f -printf '%T@\\t%s\\t%P\\n' 2>/dev/null | sort -rn | head -n {FILES_MAX}");
+        let ran = self.exec(&["bash", "-c", &find], None, Duration::from_secs(20))?;
+        if ran.code.is_none() {
+            return Err("Listing its files took too long.".into());
+        }
+        Ok(home_files(&ran.output))
+    }
+
+    /// Copies a file from the home folder (a path from [Computer::files]) into the folder `to`,
+    /// asleep or awake. Returns the copy.
+    pub fn copy_out(&self, file: &str, to: &Path) -> Result<PathBuf, String> {
+        if file.is_empty() || file.starts_with('/') || file.split('/').any(|p| p == ".." || p.is_empty()) {
+            return Err("That isn't a file in its home folder.".into());
+        }
+        std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
+        let name = file.rsplit('/').next().unwrap_or(file);
+        let dest = to.join(name);
+        self.runtime.text(&["cp", &format!("{}:{HOME}/{file}", self.name()), &dest.to_string_lossy()])?;
+        Ok(dest)
+    }
+
     /// Where the home folder is on this desktop, to show the Rivet's files.
     pub fn home_on_disk(&self) -> Option<PathBuf> {
         let p = PathBuf::from(self.runtime.text(&["volume", "inspect", "--format", "{{.Mountpoint}}", &self.volume()]).ok()?);
         p.exists().then_some(p)
     }
+}
+
+/// The most files [Computer::files] lists.
+pub const FILES_MAX: usize = 300;
+
+/// A file in a computer's home folder: its path under the home folder, size in bytes, and when
+/// it last changed, in seconds since 1970.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HomeFile {
+    pub path: String,
+    pub size: u64,
+    pub at: u64,
+}
+
+/// Reads `find -printf '%T@\t%s\t%P\n'`: newest first, [FILES_MAX] at most. A line that doesn't
+/// fit, such as a name with a tab or a line break in it, is left out.
+fn home_files(listing: &str) -> Vec<HomeFile> {
+    let mut files: Vec<HomeFile> = listing
+        .lines()
+        .filter_map(|l| {
+            let mut p = l.splitn(3, '\t');
+            let at = p.next()?.split('.').next()?.parse().ok()?;
+            let size = p.next()?.parse().ok()?;
+            let path = p.next().filter(|p| !p.is_empty() && !p.contains('\t'))?.to_string();
+            Some(HomeFile { path, size, at })
+        })
+        .collect();
+    files.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.path.cmp(&b.path)));
+    files.truncate(FILES_MAX);
+    files
 }
 
 /// What the window shows about computers: whether there's a runtime, and each one's state,
@@ -477,6 +535,19 @@ mod tests {
         let docker = Computer::new(Runtime { kind: Kind::Docker, program: "docker".into() }, "kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() });
         let a = docker.create_args().join(" ");
         assert!(a.contains("-v /home/a/site:/home/rivet/Shared:rw") && a.contains("-v rivet-computer-kai-home:/home/rivet ") && a.contains("--network bridge") && a.contains("--add-host host.docker.internal:host-gateway"), "{a}");
+    }
+
+    #[test]
+    fn a_home_listing_is_read_newest_first_and_a_path_out_is_checked() {
+        let listing = "1764650000.5\t120\tnotes/plan.md\n1764660000.0\t2048\tsite/index.html\nnot a line\n1764640000\tbig\tx\n";
+        assert_eq!(home_files(listing), [HomeFile { path: "site/index.html".into(), size: 2048, at: 1764660000 }, HomeFile { path: "notes/plan.md".into(), size: 120, at: 1764650000 }]);
+        let many: String = (0..FILES_MAX + 5).map(|i| format!("{i}\t1\tf{i}\n")).collect();
+        assert_eq!(home_files(&many).len(), FILES_MAX);
+        let c = Computer::new(podman(), "ada", Settings::default());
+        let out = std::env::temp_dir();
+        for bad in ["", "/etc/passwd", "../../etc/passwd", "notes/../../x", "notes//x"] {
+            assert!(c.copy_out(bad, &out).is_err(), "{bad}");
+        }
     }
 
     #[test]
