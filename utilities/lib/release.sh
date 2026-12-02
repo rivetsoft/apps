@@ -12,9 +12,10 @@
 # For a new release: run utilities/rivet-dev bump first (sets the version, changelog section, commits), then this.
 set -e
 cd "$(dirname "$0")/../.."
-# Rivet FTP and Rivet Notes have their own (simpler) release.
+# The other apps have their own (simpler) release, and Softcore its own again.
 case "${RIVET_APP:-files}" in
     files | rivet-files | rivet) ;;
+    softcore) exec sh ./utilities/lib/release-softcore.sh "$@" ;;
     *) exec sh ./utilities/lib/release-app.sh "$@" ;;
 esac
 . ./utilities/lib/apps.sh

@@ -123,6 +123,7 @@ pub fn refresh(state: &mut State) {
         return;
     }
     // Each display with its workspaces: id, place in the stack, showing or not.
+    #[allow(clippy::type_complexity)]
     let want: Vec<(String, Option<Output>, Vec<(u64, u32, bool, Option<String>)>)> = state
         .layout
         .mons

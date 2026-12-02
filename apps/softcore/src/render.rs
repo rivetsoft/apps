@@ -197,6 +197,7 @@ fn layer_blur(state: &State, output: &Output, layer: Layer) -> Vec<(WlSurface, R
 }
 
 /// `blur`: the picture of what is behind, and where these surfaces want it.
+#[allow(clippy::type_complexity)]
 fn layer_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output, layer: Layer, scale: Scale<f64>, mut blur: Option<(&mut Backdrop, &[(WlSurface, Rect)], &mut u32)>, out: &mut Vec<Elem>) {
     let map = layer_map_for_output(output);
     // Menus of every surface on the layer first, so a neighbour never covers one.

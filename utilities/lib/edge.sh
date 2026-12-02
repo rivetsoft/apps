@@ -11,7 +11,7 @@
 #   utilities/rivet-dev edge-changed         the apps changed since their last edge build
 #
 # A held app (HOLD=1 in apps.sh) gets no edge build, and asking for one fails, unless its line
-# also has EDGE_WHILE_HELD=1.
+# also has EDGE_WHILE_HELD=1. Softcore (COMPOSITOR=1) gets none yet.
 #
 # The version, its changelog section and a commit are made in a throwaway worktree that shares
 # target/ with this one, so the branch here is never touched; the local tag the release scripts
@@ -23,23 +23,6 @@ set -eu
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd -P)
 . ./utilities/lib/apps.sh
-
-# The folders an app is built from: its own, every crate it uses all the way down, and the
-# workspace's Cargo.toml and Cargo.lock.
-app_paths() {
-    todo=$APP seen=
-    while [ -n "$todo" ]; do
-        d=${todo%% *}
-        if [ "$d" = "$todo" ]; then todo=; else todo=${todo#* }; fi
-        case " $seen " in *" $d "*) continue ;; esac
-        seen="$seen $d"
-        for c in $(sed -n 's/.*path *= *"\(\.\.\/[^"]*\)".*/\1/p' "$d/Cargo.toml"); do
-            todo="$todo $(cd "$d/$c" && pwd -P | sed "s|^$ROOT/||")"
-        done
-        todo=${todo# }
-    done
-    echo $seen Cargo.toml Cargo.lock
-}
 
 if [ "${1:-}" = --changed ]; then
     git fetch -q -f origin 'refs/tags/*-edge:refs/tags/*-edge' 2>/dev/null || true
@@ -58,6 +41,10 @@ if [ "${1:-}" = --changed ]; then
 fi
 
 app_select "${RIVET_APP:?which app: utilities/rivet-dev edge APP}"
+if [ -n "$COMPOSITOR" ]; then
+    echo "$TITLE has no edge builds yet: its release is built by release-softcore.sh, not the app scripts." >&2
+    exit 1
+fi
 if ! edge_ok; then
     echo "$TITLE is held back (HOLD=1 in utilities/lib/apps.sh), so it gets no edge build. Add EDGE_WHILE_HELD=1 to its line to give it one." >&2
     exit 1

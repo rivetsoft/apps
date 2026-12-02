@@ -7,15 +7,21 @@ name: Release
 #
 # Run by hand (Actions → Release → Run workflow) with an app name, it builds that app's downloads
 # from the branch chosen and keeps them as the run's artifacts, with no tag and no release: a
-# rehearsal.
+# rehearsal. Softcore has a job of its own (softcore, below), which a pull request that changes
+# how its release is made rehearses too.
 
 on:
   push:
-    tags: ["v[0-9]*", "rivet-*-v[0-9]*"]
+    tags: ["v[0-9]*", "rivet-*-v[0-9]*", "softcore-v[0-9]*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - utilities/lib/release-softcore.sh
+      - apps/softcore/install.sh
   workflow_dispatch:
     inputs:
       app:
-        description: "The app to build (files, notes, edit, terminal, ftp, snip, shell, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, welcome)"
+        description: "The app to build (files, notes, edit, terminal, ftp, snip, shell, softcore, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, welcome)"
         required: true
 
 permissions:
@@ -28,6 +34,7 @@ concurrency:
 jobs:
   release:
     name: Build and draft the release
+    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'softcore-v')) || (github.event_name == 'workflow_dispatch' && inputs.app != 'softcore')
     # The same system the portable builds are checked on in ci.yml (glibc 2.35).
     runs-on: ubuntu-22.04
     env:
@@ -125,5 +132,96 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.AppImage
+            dist/*.sha256
+            dist/notes-*.md
+
+  # Softcore's download: the archive alone, built against Ubuntu 24.04's glibc (2.39) and
+  # libraries, so it runs there and on anything newer (Ubuntu 22.04's PipeWire is too old for the
+  # pipewire crate's bindings). utilities/lib/release-softcore.sh builds it.
+  softcore:
+    name: Build and draft Softcore's release
+    if: (github.event_name == 'push' && startsWith(github.ref_name, 'softcore-v')) || (github.event_name == 'workflow_dispatch' && inputs.app == 'softcore') || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The compositor's libraries, as in ci.yml (with libsystemd-dev, which libseat's pkg-config
+      # file asks for), and what builds libdisplay-info, which the release carries inside the
+      # program.
+      - name: Install the compositor's libraries
+        run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          libseat-dev libsystemd-dev libinput-dev libudev-dev libgbm-dev libdrm-dev libxkbcommon-dev
+          libegl-dev libwayland-dev libpipewire-0.3-dev libclang-dev pkg-config
+          meson ninja-build hwdata binutils
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-softcore
+
+      - name: Cache libdisplay-info
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/softcore-build
+          key: softcore-build-${{ hashFiles('utilities/lib/release-softcore.sh') }}
+
+      - name: Is the tag right
+        id: version
+        run: |
+          set -eu
+          . utilities/lib/apps.sh
+          app_select softcore
+          version=$(app_version)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if [ "$GITHUB_REF_NAME" != "$TAG_PREFIX$version" ]; then
+              echo "::error::$GITHUB_REF_NAME is on a commit where $APP/Cargo.toml says $version: bump first, then tag ($TAG_PREFIX$version)"
+              exit 1
+            fi
+            git fetch -q origin main
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::$GITHUB_REF_NAME isn't on main: releases are tagged on main after the release pull request is merged"
+              exit 1
+            fi
+          fi
+          grep -q "^## $version\$" "$APP/CHANGELOG.md" || { echo "::error::$APP/CHANGELOG.md has no section for $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build the download
+        run: ./utilities/rivet-dev release softcore
+
+      # What a person will do with it: check the sum, unpack, install for everyone, ask the
+      # version, then take it away again.
+      - name: Check the download
+        run: |
+          set -eu
+          v=${{ steps.version.outputs.version }}
+          cd dist
+          sha256sum -c ./*.sha256
+          here=$(mktemp -d)
+          tar -xzf "softcore-$v-x86_64-linux.tar.gz" -C "$here"
+          "$here/softcore-$v-x86_64-linux/install.sh"
+          /usr/local/bin/softcore --version | tee /dev/stderr | grep -qx "softcore $v"
+          test -f /usr/share/wayland-sessions/softcore.desktop
+          "$here/softcore-$v-x86_64-linux/install.sh" --uninstall
+          test ! -e /usr/local/bin/softcore
+          ls -l
+          cat "notes-softcore-$v.md"
+
+      - name: Make the draft release
+        if: github.event_name == 'push'
+        run: ./utilities/rivet-dev release softcore --draft
+
+      - name: Keep the download with the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: softcore-${{ steps.version.outputs.version }}
+          path: |
+            dist/*.tar.gz
             dist/*.sha256
             dist/notes-*.md

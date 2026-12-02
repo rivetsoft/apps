@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A new home.** Softcore's source, releases and issues are now in
+  [rivetsoft/apps](https://github.com/rivetsoft/apps), beside Rivet Shell and the Rivet apps, and
+  its next release comes from there. The program, its login screen session and its settings
+  file stay where they were, so nothing changes on a computer that has it.
 - **Retro windows.** When the desktop's style is Retro (chosen in Rivet Shell's settings),
   windows get the Retro apps' ink: an outline round the border, a hard shadow down and to the
   right, and Retro's small corners. The ink takes a little of the desktop's colors, so it still

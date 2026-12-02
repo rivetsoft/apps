@@ -278,8 +278,11 @@ pub struct Float {
     pub hold: (bool, bool),
     /// Snapped to part of the display, or filling it: where it was and the size it had
     /// before, to go back to.
-    pub before: Option<(Option<(i32, i32)>, Option<(i32, i32)>)>,
+    pub before: Option<Before>,
 }
+
+/// Where a window was and the size it had, each when it was known.
+pub type Before = (Option<(i32, i32)>, Option<(i32, i32)>);
 
 /// Where a window let go of with the pointer goes: by a window that is already there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -659,6 +662,7 @@ impl Layout {
     /// The workspaces the settings name, in their order: each is made if it isn't there,
     /// on the display it asks for, and kept when empty. One whose line has gone is a
     /// workspace like any other again.
+    #[allow(clippy::type_complexity)]
     pub fn set_named_workspaces(&mut self, wanted: &[(String, Option<String>, Option<Scroll>, Option<WindowLayout>)]) {
         if self.mons.is_empty() {
             return;

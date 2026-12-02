@@ -545,7 +545,6 @@ impl Mods {
 
 /// The bindings Softcore starts with, as `KEYS ACTION` lines. `default_binds=false` drops
 /// them; a `bind.KEYS` line replaces one, and an empty one (`bind.Mod+E=`) removes it.
-
 pub const DEFAULT_BINDS: &str = "\
 Mod+Return spawn rivet-terminal
 Mod+Space spawn rivet-shell msg launcher

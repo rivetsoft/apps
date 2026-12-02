@@ -322,7 +322,7 @@ pub fn after_draw(state: &mut State, renderer: &mut GlesRenderer) {
             let Some(out) = data.data().filter(|o| o.len() >= bytes) else { return false };
             out[..bytes].copy_from_slice(rgba);
             if alpha {
-                for px in out[..bytes].chunks_exact_mut(4) {
+                for px in out[..bytes].as_chunks_mut::<4>().0 {
                     px[3] = 255;
                 }
             }

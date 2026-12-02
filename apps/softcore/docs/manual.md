@@ -3,7 +3,7 @@
 Everything Softcore does, in one page. The short version is the [README](../README.md).
 
 Softcore works the way [niri](https://github.com/YaLTeR/niri) does, and is written from
-scratch: niri's behaviour was studied from the outside (what it advertises to clients, what
+scratch: niri's behavior was studied from the outside (what it advertises to clients, what
 `niri msg` says), none of its code is here. Windows sit in columns on a strip that runs off
 both sides of the screen; each display has its own stack of workspaces, with an empty one
 always last. When a display is unplugged its workspaces move to another display, and go back
@@ -29,7 +29,7 @@ softcore --spawn foot   # run something once started
 In a window, Mod is Alt (the desktop outside keeps Super); on displays of its own it is Super.
 To try a new build inside a running Softcore, start it from a terminal there (it opens in a
 window) and press Mod+Shift+Escape on that window: it then gets every key, the outer
-Softcore's bindings included, and its border turns the opposite colour to say so. The same
+Softcore's bindings included, and its border turns the opposite color to say so. The same
 keys take them back. `mod=super` in the inner one's settings (`SOFTCORE_CONFIG=FILE`) makes it
 answer to the keys it will have on displays of its own.
 
@@ -97,13 +97,13 @@ leaves and greetd starts their session.
 
 ## What it shares with Rivet
 
-Softcore depends on the shared crates of [rivetsoft/apps](https://github.com/rivetsoft/apps),
-and anything it draws itself goes through them:
+Softcore uses the Rivet apps' shared crates, from the same repository, and anything it draws
+itself goes through them:
 
 - **`rivet-look`**: the border of the focused window is the Rivet accent, followed live with
-  the desktop's colours (a new wallpaper, another palette or light for dark in Rivet Shell
-  recolours the borders and panels at once: the files are watched); the other
-  borders, the colour behind everything and the corner radius come from the same theme.
+  the desktop's colors (a new wallpaper, another palette or light for dark in Rivet Shell
+  recolors the borders and panels at once: the files are watched); the other
+  borders, the color behind everything and the corner radius come from the same theme.
   The desktop's Modern or Retro style comes from it too (see Borders).
   Softcore's own panels (the keys, the question before leaving, the note about settings that
   couldn't be read) are egui in that theme.
@@ -111,8 +111,8 @@ and anything it draws itself goes through them:
   Shell paints its own.
 - **`rivet-xdg`**: the user's folders.
 
-The crates are pinned to a commit in `Cargo.toml`. To build against a checkout of the apps
-repository instead, copy `.cargo/config.toml.example` to `.cargo/config.toml` and set the path.
+A change to one of them reaches Softcore in the same pull request, and CI checks Softcore
+whenever one of them changes.
 
 Rivet Shell runs under Softcore (panels, dock, wallpaper, launcher: they are layer-shell
 surfaces). Its workspaces item, window title, dock and log out work once the shell knows
@@ -151,7 +151,7 @@ What makes it work from both sides:
   default, label and group in one table (`SETTINGS` in `crates/softcore-settings`). The reader
   checks values against that table, and a window can draw its controls from it: a whole
   number in a range is a slider, `true`/`false` a switch, a few words a menu, `#rrggbb` a
-  colour well. `softcore settings describe` prints the table as JSON.
+  color well. `softcore settings describe` prints the table as JSON.
 - **Things there are many of have a name in their key** (`bind.KEYS`, `output.NAME`,
   `env.NAME`, `rule.NAME`, `layer.NAME`, `workspace.NAME`, `scratchpad.NAME`,
   `chord.KEYS`), so each is one line that can be found and changed. An empty binding
@@ -161,7 +161,7 @@ What makes it work from both sides:
   know alone. So a file tidied by hand stays tidy after a window changes something, and the
   window shows what was typed by hand.
 - **Order doesn't matter** between different keys, and an empty value means "follow": the
-  edges follow `gaps`, colours and the radius follow Rivet.
+  edges follow `gaps`, colors and the radius follow Rivet.
 - **Softcore reads the file again the moment it changes**, whoever changed it.
 
 ```sh
@@ -337,7 +337,7 @@ screen, and `consume-or-expel-window-left` means towards the row before.
 ## Moving a window with the pointer
 
 Mod and the left button picks a window up out of its column (a window's own title bar does
-too, when it has one). It is drawn small by the pointer, and a mark in the accent colour
+too, when it has one). It is drawn small by the pointer, and a mark in the accent color
 shows where it would go if let go of: a bar between two columns for a column of its own
 there, or the upper or lower half of a window for a place above or below it in that
 window's column (which adds a tab to a tabbed one). The outer quarters of a column are for
@@ -445,10 +445,10 @@ after that line still wins.
 
 ## Borders
 
-A border is one colour, or a gradient: give it a second colour to run to
+A border is one color, or a gradient: give it a second color to run to
 (`border_active_to` for the focused window, `border_inactive_to` for the others) and the
 way it runs, `border_angle` in degrees (0 upwards, 90 to the right, 180 downwards). The
-first colour of each is still Rivet's unless the settings name one, so a gradient can start
+first color of each is still Rivet's unless the settings name one, so a gradient can start
 from the accent of the day.
 
 ```
@@ -561,7 +561,7 @@ it began. A program that is killed outright vanishes without fading: its last fr
 with it.
 
 Shadows have a size (larger is softer), an offset below the window, a strength and a
-colour: `shadow_size`, `shadow_offset`, `shadow_opacity`, `shadow_color`.
+color: `shadow_size`, `shadow_offset`, `shadow_opacity`, `shadow_color`.
 
 What shows through a window that isn't solid (a see-through terminal, an unfocused window
 with `inactive_opacity` below 1) is blurred: `blur`, and `blur_strength` from 1 to 10.

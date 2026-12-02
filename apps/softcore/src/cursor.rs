@@ -12,6 +12,7 @@ pub struct Cursors {
     theme: xcursor::CursorTheme,
     size: u32,
     /// By name: the picture and its hot spot (None: the theme has no such cursor).
+    #[allow(clippy::type_complexity)]
     loaded: HashMap<String, Option<(MemoryRenderBuffer, (i32, i32))>>,
 }
 

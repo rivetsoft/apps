@@ -405,7 +405,7 @@ impl State {
 
     pub fn add_output(&mut self, output: Output) {
         let rule = self.config.outputs.iter().find(|r| r.name == output.name()).cloned();
-        let x = self.outputs.iter().map(|o| Self::output_geometry(o)).map(|g| g.loc.x + g.size.w).max().unwrap_or(0);
+        let x = self.outputs.iter().map(Self::output_geometry).map(|g| g.loc.x + g.size.w).max().unwrap_or(0);
         let loc = rule.as_ref().and_then(|r| r.position).unwrap_or((x, 0));
         let scale = rule.as_ref().and_then(|r| r.scale).map(smithay::output::Scale::Fractional);
         output.change_current_state(None, Self::rule_transform(&output, rule.as_ref()), scale, Some(loc.into()));

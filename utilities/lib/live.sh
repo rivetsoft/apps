@@ -38,8 +38,11 @@ for a in $LIST; do
     VERSION=$(git show "origin/main:$APP/Cargo.toml" | sed -n 's/^version = "\(.*\)"/\1/p' | head -1)
     TAG=$TAG_PREFIX$VERSION
     state=$(gh release view "$TAG" --json isDraft,assets -q '"\(.isDraft) \(.assets | length)"' 2>/dev/null || true)
+    # The archive and the AppImage with their sums; Softcore has no AppImage.
+    files=4
+    [ -n "$COMPOSITOR" ] && files=2
     case "$state" in
-        "true 4") ;;
+        "true $files") ;;
         "false "*)
             [ -n "$ALL" ] || echo "$TAG is already published."
             continue ;;
@@ -48,7 +51,7 @@ for a in $LIST; do
             echo "No release for $TAG yet: utilities/rivet-dev ship $APP_ID, and wait for its build." >&2
             exit 1 ;;
         *)
-            echo "The $TAG draft has $(echo "$state" | cut -d' ' -f2) files, not 4: look at its build (gh run list --workflow release.yml)." >&2
+            echo "The $TAG draft has $(echo "$state" | cut -d' ' -f2) files, not $files: look at its build (gh run list --workflow release.yml)." >&2
             exit 1 ;;
     esac
     if [ "$APP_ID" = files ]; then LATEST=--latest; else LATEST=--latest=false; fi
