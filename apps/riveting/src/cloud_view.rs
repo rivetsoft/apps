@@ -158,6 +158,9 @@ impl App {
                         ui.label("Open");
                         ui.hyperlink_to(rivet_team::desk::short(url, 60), url);
                         ui.label("and sign in with your account.");
+                        if ui.small_button("Copy Link").clicked() {
+                            ui.ctx().copy_text(url.to_string());
+                        }
                     });
                 }
                 if let Some(code) = s["code"].as_str() {

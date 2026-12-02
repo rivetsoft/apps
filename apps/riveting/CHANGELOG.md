@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Copy, paste and links work.** Paste into any field, including the pairing code and a sign-in code, copy a message, and open a link in your browser. The Rivet Cloud sign-in has a Copy Link button.
 - **Run your Rivets on your Rivet Cloud server.** Preferences has a Rivet Cloud page: pair this computer with a code from the server's page, then Move My Rivets sends every Rivet, chat, room, task and memory there and this computer keeps its copy aside. The window shows the server's Rivets as they answer, and what you change about them, their rooms, their memories and your reactions is saved there. While the server can't be reached it shows them as you last saw them, read only. Bring Them Back returns them. The same page installs Claude, Codex and Grok on the server and signs you in to them.
 - **@names stand out.** A Rivet named with @ in a message shows in your accent color, and is underlined in your own messages.
 - **A new look for chats.** Your messages sit on the right in your accent color and each Rivet's on the left in its own bubble, one face and name over a run of messages, with typing dots in a bubble while it works. Point at a message for its time, and for a Rivet the provider and model it answers with. A card the board is waiting on you for shows at the end of its conversation, and an empty chat introduces its Rivet.
