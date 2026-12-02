@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Sync settings with Rivet Cloud**: on Preferences → Window, pair this computer with your own Rivet
+  Cloud server and turn on Sync settings with Rivet Cloud, and the look, code font, color scheme, indenting, Vim keys and the rest follow you to every paired
+  computer. Recent folders and files stay on each computer. Turning it on takes the settings already on the server.
 - In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **Large files are quicker**: a file of 100,000 lines opens in a tenth of a second instead of
   over half a second, uses a seventh of the memory, and typing, Enter and Backspace in it no

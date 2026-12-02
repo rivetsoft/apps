@@ -9,4 +9,10 @@ publish = false
 
 [dependencies]
 rivet-xdg = { path = "../rivet-xdg" }
+rivet-marks = { path = "../rivet-marks" }
 serde_json = "1"
+egui = { version = "0.37.0", default-features = false, optional = true }
+
+[features]
+# The Rivet Cloud card an app's Preferences shows: pairing and the switch for settings sync.
+ui = ["dep:egui"]

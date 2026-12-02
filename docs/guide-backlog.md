@@ -705,6 +705,24 @@ keep what you want in the note, and delete the copy. A note removed on another d
 computer's Trash, and a note removed on one device while it was changed on another comes back with
 the change. Turning sync off stops it; nothing is deleted here or on the server.
 
+### Sync settings with Rivet Cloud
+
+From `rivet-cloud-client/src/ui.rs` (Rivet Edit's Window page, Rivet Terminal's Behavior page) and
+`gui/prefs.rs` (Notes' Vaults page), "Keeps this app's look, fonts and keys the same on every paired
+computer, while window sizes and folders stay on each one. Turning it on takes the settings already
+on the server."
+
+Each app's switch is its own: turning it on in Rivet Terminal doesn't sync Rivet Edit. An app lists
+the settings that make sense on another computer and sends only those. Rivet Terminal keeps the
+shell it runs on each computer, Rivet Edit its recent folders and files, and Notes its vaults, the
+sidebar's panels, folded folders and each note's own width. Each setting keeps the later change, so
+changing the font on the laptop and the scheme on the desktop keeps both, and changing the font on
+both keeps the later one. The first time the switch is on, the app takes what the server has, so a
+second computer looks like the first, and sends the settings the server doesn't have yet. While the
+app is open, it syncs a couple of seconds after a setting changes and every 30 seconds. A setting
+changed on another computer shows in the open window right away. Turning the switch off stops it;
+the settings stay as they are.
+
 ## Rivet Bookmarks
 
 ### Start page service
