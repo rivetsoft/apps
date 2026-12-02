@@ -867,6 +867,17 @@ impl eframe::App for App {
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
+        // Links in chats and the sign-in page's address open in the desktop's browser.
+        let urls: Vec<String> = ctx.output_mut(|o| {
+            let (open, rest) = std::mem::take(&mut o.commands).into_iter().partition(|c| matches!(c, egui::OutputCommand::OpenUrl(_)));
+            o.commands = rest;
+            open.into_iter().filter_map(|c: egui::OutputCommand| if let egui::OutputCommand::OpenUrl(u) = c { Some(u.url) } else { None }).collect()
+        });
+        for url in urls {
+            if let Err(e) = rivet_xdg::launch::open_url(&url) {
+                eprintln!("Riveting: opening {url} failed: {e}");
+            }
+        }
     }
 }
 
