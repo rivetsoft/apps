@@ -11,6 +11,8 @@ publish = false
 rivet-mem = { path = "../rivet-mem" }
 rivet-xdg = { path = "../rivet-xdg", features = ["portal"] }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit"] }
+# Only for its widget themes (theme.rs: text fields get an outline). The feature only makes them public.
+egui = { version = "0.37.0", default-features = false, features = ["experimental"] }
 # Surfaces drawn without eframe (Rivet Shell's, the lock screen) in the screen reader's tree.
 accesskit = "0.25.2"
 accesskit_unix = "0.24.1"

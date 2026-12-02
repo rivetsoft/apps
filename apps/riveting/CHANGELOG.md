@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **A tidier look.** A room's header shows its members' faces, an empty board column keeps a card's place, a problem in the status bar shows as a chip you can close, and the folding arrows (Archived, reasoning, side conversations) are drawn so they look the same with any font. Unticked checkboxes and the name and memory fields are easier to see in Modern.
+- **Text fields stand out.** In Modern, every text field has an outline, so it's easy to see on a light window or on the chat's own background.
 - **Talk to Rivets on your Rivet Cloud server from a terminal.** `riveting say --server ADDRESS` sends the message to the server's Rivets and prints their answers, with this computer's token in `RIVET_CLOUD_TOKEN`.
 - **Attach files.** Attach files with the paper clip, by dropping them on the window, or by pasting files copied in a file manager. They're copied into the conversation's own folder. A Rivet reads a text file whole and is told the name of anything else.
 - **The Files view.** Everything you attached and everything a Rivet made in its own folder, by conversation or by Rivet, with Open, Show in Folder and Save As.
