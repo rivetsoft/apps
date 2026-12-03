@@ -49,11 +49,15 @@ pub enum Tone {
     Detail,
 }
 
-/// A copy kept because a file changed here and on another device.
+/// A file changed here and on another device, with both versions kept for the person to
+/// choose from.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Conflict {
+    /// What changed, by the name the app lists it under.
     pub name: String,
-    /// Where it is, when the app can open it; None shows no Open button.
+    /// Whose version was set aside and when, for the row's tooltip.
+    pub detail: String,
+    /// Where the copy is, when the app can resolve it; None shows no Resolve button.
     pub path: Option<PathBuf>,
 }
 
@@ -78,6 +82,9 @@ pub struct Status {
     /// The last pass's error, as the sync code said it.
     pub error: Option<String>,
     pub conflicts: Vec<Conflict>,
+    /// How many of the conflicts the app can settle with nothing lost; Resolve All shows when
+    /// there are any.
+    pub obvious: usize,
     /// A made-up status for screenshots, whose popover `RIVET_CLOUD_POPOVER=1` opens.
     pub sample: bool,
 }
@@ -155,7 +162,7 @@ impl Status {
                 s.error = Some("The server can't be reached: Could not resolve host: cloud.example.org".into());
             }
             "problem" => s.error = Some("This computer isn't paired with the server any more. Pair it again.".into()),
-            "conflict" => s.conflicts = vec![Conflict { name: "Q1 goals (conflict, Latitude, 2026-12-01).md".into(), path: Some(PathBuf::from("Plans/Q1 goals (conflict, Latitude, 2026-12-01).md")) }],
+            "conflict" => s.conflicts = vec![Conflict { name: "Q1 goals".into(), detail: "Latitude's version from Dec 1 was set aside.".into(), path: Some(PathBuf::from("Plans/Q1 goals (conflict, Latitude, 2026-12-01).md")) }],
             "off" => s.on = false,
             _ => {}
         }
@@ -193,7 +200,7 @@ impl Status {
             State::Syncing => "Syncing…".into(),
             State::Waiting => format!("{} waiting to send", count(self.waiting, "change", "changes")),
             State::Offline => "Can't reach Rivet Cloud".into(),
-            State::Problem if self.error.is_none() => count(self.conflicts.len(), "conflict copy", "conflict copies"),
+            State::Problem if self.error.is_none() => format!("{} to resolve", count(self.conflicts.len(), "conflict", "conflicts")),
             State::Problem => "Couldn't sync".into(),
             State::Off => "Sync is off".into(),
         }
@@ -237,7 +244,7 @@ impl Status {
             out.push((format!("{} waiting to send.", count(self.waiting, "change", "changes")), Tone::Plain));
         }
         if !self.conflicts.is_empty() {
-            out.push(("Changed here and on another device, so both copies were kept. Keep what you want from each copy, then delete it.".into(), Tone::Plain));
+            out.push(("Changed on two devices, and both versions were kept. Choose what to keep.".into(), Tone::Plain));
         }
         out
     }
@@ -325,7 +332,7 @@ mod tests {
         assert_eq!(off.2, vec!["Synced 25 minutes ago.", "Rivet Cloud can't be reached. Changes made here are sent when it's back.", "Could not resolve host: cloud.example.org", "2 changes waiting to send."]);
         assert_eq!(words("problem").0, "Couldn't sync");
         assert!(words("problem").2.contains(&"This computer isn't paired with the server any more. Pair it again.".to_string()));
-        assert_eq!(words("conflict").0, "1 conflict copy");
+        assert_eq!(words("conflict").0, "1 conflict to resolve");
         assert_eq!(words("off"), ("Sync is off".into(), "Sync is off".into(), vec!["This vault doesn't sync. Turn it on in Rivet Cloud Preferences.".to_string()]));
         assert_eq!(Status { waiting: 1, ..Status::sample_of("synced", "") }.headline(State::Waiting), "1 change waiting to send");
         assert_eq!(Status { synced: None, ..Status::sample_of("synced", "") }.last(n), "Not synced yet.");
