@@ -14,6 +14,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
+use rivet_accounts::{Provider, Service, SignIn};
+use rivet_integrations::account;
 use rivet_integrations::ask::{Answer, Ask, Listener, Pending};
 use rivet_integrations::catalog::{self, Auth, Entry, Ready};
 use rivet_integrations::onepassword::{self, Op};
@@ -42,6 +44,14 @@ enum Pick {
     Added(String),
     /// A Rivet's card asking to add one, by the Rivet and the name it asked for.
     Card(String, String),
+}
+
+/// Signing in to Google for an account integration, waiting on the browser on a thread. Done
+/// with the sign-in's id.
+struct AccountSigning {
+    entry: String,
+    cancel: Arc<AtomicBool>,
+    done: FromOp<String>,
 }
 
 /// The items From 1Password lists, names and references only.
@@ -117,6 +127,10 @@ pub struct Integrations {
     op_installed: bool,
     /// The vaults the 1Password integration's token reaches.
     vaults: FromOp<Vec<String>>,
+    account_signing: Option<AccountSigning>,
+    /// The Google sign-ins already on this computer that can read calendars, for an account
+    /// entry's page.
+    signins: Vec<SignIn>,
 }
 
 impl Integrations {
@@ -159,6 +173,8 @@ impl Integrations {
             picker: None,
             op_installed: true,
             vaults: Arc::default(),
+            account_signing: None,
+            signins: Vec::new(),
         }
     }
 
@@ -169,8 +185,9 @@ impl Integrations {
     /// integration-card (Nova asking to add Linear and Stripe), key-warning (a key typed in
     /// Nova's chat), integration-1password (1Password's page with a token typed),
     /// integration-1password-cli (its page without the 1Password CLI), integration-1password-added
-    /// (its page once added) or integration-from-1password (Hugging Face's page with From
-    /// 1Password open).
+    /// (its page once added), integration-from-1password (Hugging Face's page with From
+    /// 1Password open), integration-google (Google Calendar's page, with a Google sign-in Rivet
+    /// Calendar made) or integration-google-added (its page once added).
     pub fn sample(scene: &str) -> Integrations {
         let secrets = Memory::default();
         let _ = secrets.set("github", "sample-token-not-a-key");
@@ -205,6 +222,17 @@ impl Integrations {
                 me.propose("nova".into(), nova, Proposal { name: "Stripe".into(), why: "To see which invoices from last month are still unpaid.".into(), ..Default::default() });
             }
             "key-warning" => me.key_warn = Some(Conv::Chat("nova".into()).key()),
+            "integration-google" => {
+                me.page = Page::Entry("google-calendar".into());
+                me.signins = vec![SignIn { id: "google:sam@example.org".into(), provider: Some(Provider::Google), user: "sam@example.org".into(), scopes: vec!["https://www.googleapis.com/auth/calendar".into()], apps: vec![Service::Calendar], ..Default::default() }];
+            }
+            "integration-google-added" => {
+                me.list.insert(1, Integration { id: "google-calendar".into(), name: "Google Calendar".into(), entry: "google-calendar".into(), source: account::SOURCE.into(), account: "google:sam@example.org".into(), ..Default::default() });
+                if let Ok(mut c) = me.checks.lock() {
+                    c.insert("google-calendar".into(), Ok((2, 2)));
+                }
+                me.page = Page::Added("google-calendar".into());
+            }
             "integration-1password" | "integration-1password-cli" => {
                 me.page = Page::Entry("1password".into());
                 me.op_installed = scene == "integration-1password";
@@ -259,6 +287,57 @@ impl Integrations {
                 *c = found;
             }
         });
+    }
+
+    /// Signs in to Google in the browser, on a thread, asking only to read calendars.
+    fn sign_in_account(&mut self, ctx: &egui::Context, entry: &str) {
+        self.error.clear();
+        let (cancel, done): (Arc<AtomicBool>, FromOp<String>) = (Arc::default(), Arc::default());
+        let (c, d, ctx) = (cancel.clone(), done.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let got = (|| {
+                let client = Provider::Google.builtin().ok_or("This build of Riveting can't sign in to Google.")?;
+                let tokens = rivet_accounts::oauth::sign_in(Provider::Google, &client, Service::Rivets, &c)?;
+                if tokens.email.is_empty() {
+                    return Err("Google didn't say which account was signed in to, so it wasn't kept.".to_string());
+                }
+                rivet_accounts::signins::keep(Provider::Google, &tokens.email, &client, false, Service::Rivets, &tokens).map(|s| s.id)
+            })();
+            if let Ok(mut x) = d.lock() {
+                *x = Some(got);
+            }
+            ctx.request_repaint();
+        });
+        self.account_signing = Some(AccountSigning { entry: entry.to_string(), cancel, done });
+    }
+
+    /// Adds an account integration reading through the sign-in `account`, or returns the one
+    /// already reading through it. Its id.
+    fn add_account(&mut self, entry: &str, account: &str) -> String {
+        if let Some(i) = self.list.iter().find(|i| i.source == account::SOURCE && i.account == account) {
+            let id = i.id.clone();
+            self.check(&id);
+            return id;
+        }
+        let e = catalog::get(entry).unwrap_or_default();
+        let id = record::new_id(&e.name, &self.list);
+        self.list.push(Integration { id: id.clone(), name: e.name, entry: e.id, source: account::SOURCE.into(), account: account.to_string(), ..Default::default() });
+        self.save();
+        self.check(&id);
+        id
+    }
+
+    /// Takes a finished Google sign-in, and adds its integration. Its id, when it worked.
+    fn finish_account(&mut self) -> Option<String> {
+        let got = self.account_signing.as_ref()?.done.lock().ok()?.take()?;
+        let s = self.account_signing.take()?;
+        match got {
+            Ok(account) => Some(self.add_account(&s.entry, &account)),
+            Err(e) => {
+                self.error = e;
+                None
+            }
+        }
     }
 
     /// The 1Password integration, when it's added.
@@ -437,7 +516,7 @@ fn entry_of(i: &Integration) -> Entry {
 impl App {
     /// Answers asks whose Rivet is gone, and says where a new one waits.
     pub(crate) fn integrations_poll(&mut self) {
-        if let Some(id) = self.integrations.finish_sign_in() {
+        if let Some(id) = self.integrations.finish_sign_in().or_else(|| self.integrations.finish_account()) {
             self.signed_in_from_card(&id);
             self.open_added(&id);
         }
@@ -584,14 +663,14 @@ impl App {
                         if !p.why.is_empty() {
                             ui.add(egui::Label::new(RichText::new(format!("\u{201c}{}\u{201d}", p.why)).italics()).wrap());
                         }
-                        if address.is_empty() && e.needs != "cloud" {
+                        if address.is_empty() && e.needs != "cloud" && e.engine == "mcp" {
                             ui.add(egui::Label::new(RichText::new(format!("{name} didn't say where {shown} is, so it can't be added from here.")).small().color(weak)).wrap());
                             if ui.button("Not Now").clicked() {
                                 done = Some((idx, format!("You chose Not Now for {shown}.")));
                             }
                             return;
                         }
-                        let sign_in = e.auth == Auth::McpOAuth || (!known && p.kind == "sign-in");
+                        let sign_in = e.auth == Auth::McpOAuth || e.auth == Auth::OAuth || (!known && p.kind == "sign-in");
                         let wants_key = !sign_in && (e.auth == Auth::ApiKey && (known || p.kind == "key"));
                         if wants_key {
                             let label = if known { e.key.clone() } else { "Token".to_string() };
@@ -617,10 +696,15 @@ impl App {
                         }
                         ui.add(egui::Label::new(RichText::new(format!("Every Rivet can use it. The {} goes into your keyring, and {name} never sees it.", if sign_in { "sign-in" } else { "key" })).small().color(weak)).wrap());
                         ui.horizontal(|ui| {
-                            let busy = self.integrations.signing.is_some();
+                            let busy = self.integrations.signing.is_some() || self.integrations.account_signing.is_some();
                             if sign_in {
-                                if ui.add_enabled(!busy, egui::Button::new(RichText::new(format!("Sign In with {shown}")).color(on)).fill(accent)).clicked() {
-                                    self.integrations.sign_in(ui.ctx(), &e.id, None, shown.clone(), address.clone());
+                                let with = if e.auth == Auth::OAuth { "Google".to_string() } else { shown.clone() };
+                                if ui.add_enabled(!busy, egui::Button::new(RichText::new(format!("Sign In with {with}")).color(on)).fill(accent)).clicked() {
+                                    if e.auth == Auth::OAuth {
+                                        self.integrations.sign_in_account(ui.ctx(), &e.id);
+                                    } else {
+                                        self.integrations.sign_in(ui.ctx(), &e.id, None, shown.clone(), address.clone());
+                                    }
                                 }
                             } else {
                                 let ready = !wants_key || !self.integrations.proposals[idx].key.trim().is_empty() || !self.integrations.proposals[idx].key_ref.is_empty() || !known;
@@ -640,13 +724,18 @@ impl App {
                                 if let Some(s) = self.integrations.signing.as_ref().filter(|s| s.name == shown) {
                                     s.cancel.store(true, Ordering::Relaxed);
                                 }
+                                if let Some(s) = self.integrations.account_signing.as_ref().filter(|s| s.entry == e.id) {
+                                    s.cancel.store(true, Ordering::Relaxed);
+                                }
                                 done = Some((idx, format!("You chose Not Now for {shown}.")));
                             }
                         });
-                        if self.integrations.signing.as_ref().is_some_and(|s| s.name == shown) {
+                        let waiting = self.integrations.signing.as_ref().is_some_and(|s| s.name == shown) || self.integrations.account_signing.as_ref().is_some_and(|s| s.entry == e.id);
+                        if waiting {
+                            let to = if e.auth == Auth::OAuth { "Google" } else { shown.as_str() };
                             ui.horizontal(|ui| {
                                 ui.spinner();
-                                ui.label(RichText::new(format!("Sign in to {shown} in the browser window that opened.")).small());
+                                ui.label(RichText::new(format!("Sign in to {to} in the browser window that opened.")).small());
                             });
                         }
                         if !self.integrations.error.is_empty() {
@@ -855,6 +944,9 @@ impl App {
         n.key_ref.clear();
         n.picker = None;
         n.error.clear();
+        if e.auth == Auth::OAuth && n.path.is_some() {
+            n.signins = rivet_accounts::signins::list().into_iter().filter(|s| s.provider == Some(Provider::Google) && s.covers(Service::Rivets)).collect();
+        }
     }
 
     fn open_added(&mut self, id: &str) {
@@ -901,6 +993,10 @@ impl App {
         }
         if e.auth == Auth::McpOAuth {
             self.sign_in_part(ui, e, None);
+            return;
+        }
+        if e.auth == Auth::OAuth {
+            self.account_part(ui, e);
             return;
         }
         let w = ui.available_width().min(460.0);
@@ -1079,6 +1175,69 @@ impl App {
         false
     }
 
+    /// An account entry's page: the Google sign-ins already here that read calendars, and Sign In
+    /// with Google.
+    fn account_part(&mut self, ui: &mut egui::Ui, e: &Entry) {
+        let weak = ui.visuals().weak_text_color();
+        ui.add(egui::Label::new(RichText::new("You sign in to Google in your browser. Riveting asks only to read your calendars, so no Rivet can change them.").color(weak)).wrap());
+        ui.add(egui::Label::new(RichText::new("The sign-in goes into your keyring. Rivets never see it, and it isn't in any chat.").small().color(weak)).wrap());
+        ui.add(egui::Label::new(RichText::new("Every Rivet can use it. You can choose which ones once it's added.").small().color(weak)).wrap());
+        ui.add_space(8.0);
+        if self.integrations.path.is_some() && Provider::Google.builtin().is_none() {
+            ui.add(egui::Label::new(RichText::new("This build of Riveting can't sign in to Google. Rivetsoft's releases can.").color(theme::status(ui.ctx()).warning)).wrap());
+            return;
+        }
+        if !self.integrations.error.is_empty() {
+            ui.add(egui::Label::new(RichText::new(&self.integrations.error).color(theme::status(ui.ctx()).danger)).wrap());
+            ui.add_space(4.0);
+        }
+        let here = self.integrations.signins.clone();
+        if !here.is_empty() {
+            ui.label(RichText::new("Already signed in on this computer").size(12.0).strong().color(weak));
+            for s in here {
+                ui.horizontal(|ui| {
+                    ui.label(&s.user);
+                    if ui.button("Use This Account").on_hover_text("Rivet Calendar or Rivet Mail signed in to it. Rivets only read its calendars.").clicked() {
+                        if self.integrations.path.is_some()
+                            && let Err(err) = rivet_accounts::signins::adopt(&s.id, Service::Rivets)
+                        {
+                            self.integrations.error = err;
+                            return;
+                        }
+                        let id = self.integrations.add_account(&e.id, &s.id);
+                        self.open_added(&id);
+                    }
+                });
+            }
+            ui.add_space(8.0);
+        }
+        self.account_waiting(ui, &e.id, false);
+    }
+
+    /// Sign In with Google, or, while a sign-in waits on the browser, what to do and Stop.
+    /// `again` is for an account integration already added.
+    fn account_waiting(&mut self, ui: &mut egui::Ui, entry: &str, again: bool) {
+        match &self.integrations.account_signing {
+            Some(s) => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Sign in to Google in the browser window that opened.");
+                });
+                ui.add(egui::Label::new(RichText::new("Riveting waits 5 minutes. If no window opened, check your browser.").small().color(ui.visuals().weak_text_color())).wrap());
+                if ui.button("Stop").clicked() {
+                    s.cancel.store(true, Ordering::Relaxed);
+                }
+            }
+            None => {
+                let accent = ui.visuals().selection.bg_fill;
+                let label = if again { "Sign In Again" } else { "Sign In with Google" };
+                if ui.add(egui::Button::new(RichText::new(label).color(theme::StatusColors::on(accent))).fill(accent)).clicked() {
+                    self.integrations.sign_in_account(ui.ctx(), entry);
+                }
+            }
+        }
+    }
+
     /// From 1Password, beside a key field, when 1Password is added.
     fn op_button(&mut self, ui: &mut egui::Ui, at: Pick) {
         if self.integrations.onepassword().is_none() || self.integrations.picker.as_ref().is_some_and(|p| p.at == at) {
@@ -1169,7 +1328,12 @@ impl App {
             self.onepassword_sections(ui, i, &mut changed);
         }
         let saved = self.integrations.secrets.get(&i.id);
-        if e.auth == Auth::McpOAuth || saved.as_deref().is_some_and(|s| Grant::read(s).is_some()) {
+        if i.source == account::SOURCE {
+            section(ui, "Account");
+            ui.add(egui::Label::new(format!("Reads as {}. The sign-in is in your keyring, and no Rivet sees it.", account::user(&i.account))).wrap());
+            ui.add_space(4.0);
+            self.account_waiting(ui, &i.entry, true);
+        } else if e.auth == Auth::McpOAuth || saved.as_deref().is_some_and(|s| Grant::read(s).is_some()) {
             section(ui, "Sign-in");
             ui.label(if saved.is_some() { "Signed in. The sign-in is in your keyring, and no Rivet sees it." } else { "Not signed in." });
             ui.add_space(4.0);
@@ -1232,13 +1396,17 @@ impl App {
             }
         }
         section(ui, "Changes");
-        let mut ask = i.changes == Changes::Ask;
-        if ui.checkbox(&mut ask, "Ask me before a change").changed() {
-            let mut x = changed.clone().unwrap_or_else(|| i.clone());
-            x.changes = if ask { Changes::Ask } else { Changes::Allow };
-            changed = Some(x);
+        if i.source == account::SOURCE {
+            ui.add(egui::Label::new(RichText::new("None: Rivets can only read it.").color(weak)).wrap());
+        } else {
+            let mut ask = i.changes == Changes::Ask;
+            if ui.checkbox(&mut ask, "Ask me before a change").changed() {
+                let mut x = changed.clone().unwrap_or_else(|| i.clone());
+                x.changes = if ask { Changes::Ask } else { Changes::Allow };
+                changed = Some(x);
+            }
+            ui.add(egui::Label::new(RichText::new(if ask { "Reading runs at once. A change waits for you in the Rivet's chat." } else { "Rivets make changes without asking you." }).small().color(weak)).wrap());
         }
-        ui.add(egui::Label::new(RichText::new(if ask { "Reading runs at once. A change waits for you in the Rivet's chat." } else { "Rivets make changes without asking you." }).small().color(weak)).wrap());
         if !self.integrations.error.is_empty() {
             ui.add_space(6.0);
             ui.label(RichText::new(&self.integrations.error).color(theme::status(ui.ctx()).danger));
@@ -1250,6 +1418,11 @@ impl App {
                 if rivet_look::widgets::danger_button(ui, "Remove Integration").clicked() {
                     let n = &mut self.integrations;
                     n.secrets.clear(&i.id);
+                    if n.path.is_some()
+                        && let Some(p) = account::provider(&i.account)
+                    {
+                        rivet_accounts::signins::release(p, account::user(&i.account), Service::Rivets);
+                    }
                     n.list.retain(|x| x.id != i.id);
                     n.save();
                     n.removing = false;

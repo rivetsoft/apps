@@ -7,7 +7,8 @@
 //!   in the window, unless the integration allows changes.
 //! - Each integration's token is read from the keyring here, or from 1Password when its key is a
 //!   reference, so the provider never has one.
-//! - The 1Password integration's tools run here too ([crate::onepassword]).
+//! - The 1Password integration's tools run here too ([crate::onepassword]), and so do an account
+//!   integration's ([crate::account]).
 //! - Every token this server holds is taken out of what comes back, and a result is cut at
 //!   [MAX_RESULT].
 
@@ -18,6 +19,7 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
+use crate::account;
 use crate::ask::{self, Answer, Ask};
 use crate::onepassword::{self, Held, Op};
 use crate::record::{Changes, Integration};
@@ -61,6 +63,8 @@ pub struct Server {
     /// The 1Password integration, by id, whose token reads references.
     vault: Option<String>,
     computer: Option<Runner>,
+    /// How an account integration reaches its service.
+    get: account::Get,
 }
 
 impl Server {
@@ -77,7 +81,7 @@ impl Server {
     pub fn with(rivet: &str, all: Vec<Integration>, secrets: Box<dyn Secrets>, connect: Connect, asker: Asker) -> Server {
         let vault = all.iter().find(|i| i.source == onepassword::SOURCE).map(|i| i.id.clone());
         let items = all.into_iter().filter(|i| i.for_rivet(rivet) && i.served()).map(|integration| Item { integration, remote: None, tools: None }).collect();
-        Server { rivet: rivet.to_string(), items, secrets, connect, asker, always: HashSet::new(), tokens: Vec::new(), op: Op::system(), held: Held::default(), vault, computer: None }
+        Server { rivet: rivet.to_string(), items, secrets, connect, asker, always: HashSet::new(), tokens: Vec::new(), op: Op::system(), held: Held::default(), vault, computer: None, get: account::get() }
     }
 
     /// The Rivet's computer, where 1Password's run_with_secrets runs.
@@ -128,9 +132,16 @@ impl Server {
         if self.items[i].tools.is_some() {
             return;
         }
-        if self.items[i].integration.source == onepassword::SOURCE {
-            self.items[i].tools = Some(onepassword::tools(self.computer.is_some()));
-            return;
+        match self.items[i].integration.source.as_str() {
+            onepassword::SOURCE => {
+                self.items[i].tools = Some(onepassword::tools(self.computer.is_some()));
+                return;
+            }
+            account::SOURCE => {
+                self.items[i].tools = Some(account::tools());
+                return;
+            }
+            _ => {}
         }
         let listed = self.open(i).and_then(|_| self.items[i].remote.as_mut().map_or(Ok(Vec::new()), Remote::tools));
         match listed {
@@ -252,6 +263,13 @@ impl Server {
         }
         if one {
             return self.call_1password(tool, &arguments);
+        }
+        if self.items[i].integration.source == account::SOURCE {
+            let integration = self.items[i].integration.clone();
+            return match account::call(&mut self.get, &integration, tool, &arguments) {
+                Ok(text) => self.clean(reply(&text, false)),
+                Err(e) => reply(&e, true),
+            };
         }
         let called = match self.open(i) {
             Ok(()) => self.items[i].remote.as_mut().map_or(Err(Error::Failed(format!("{name} can't be reached."))), |r| r.call(tool, arguments)),
@@ -385,10 +403,15 @@ fn reply(text: &str, error: bool) -> Value {
 /// Check. Runs on a thread of the caller's.
 pub fn check(all: &[Integration], secrets: &dyn Secrets) -> HashMap<String, Result<(usize, usize), String>> {
     let op = Op::system();
+    let mut get = account::get();
     let vault = all.iter().find(|i| i.source == onepassword::SOURCE).and_then(|i| secrets.get(&i.id)).ok_or_else(|| "1Password isn't added, or has no service account token.".to_string());
     all.iter()
         .filter(|i| i.served())
         .map(|i| {
+            if i.source == account::SOURCE {
+                let tools = account::tools();
+                return (i.id.clone(), account::call(&mut get, i, "list_calendars", &Value::Null).map(|_| (tools.len(), tools.len())));
+            }
             if i.source == onepassword::SOURCE {
                 let tools: Vec<Value> = onepassword::tools(true).into_iter().filter(|t| !i.tools_off.iter().any(|off| t["name"] == off.as_str())).collect();
                 let reads = tools.iter().filter(|t| t["annotations"]["readOnlyHint"] == true).count();
@@ -648,5 +671,30 @@ mod tests {
         s.computer = None;
         s.items[0].tools = None;
         assert!(!s.list().iter().any(|t| t["name"] == "1password__run_with_secrets"));
+    }
+    #[test]
+    fn an_account_integration_serves_its_own_tools_and_reads_at_once() {
+        let calendar = Integration { id: "google-calendar".into(), name: "Google Calendar".into(), source: account::SOURCE.into(), account: "google:me@example.org".into(), ..Default::default() };
+        let asks: Log<Ask> = Arc::default();
+        let a = asks.clone();
+        let mut s = Server::with(
+            "nova",
+            vec![calendar],
+            Box::new(Memory::default()),
+            Box::new(|i: &Integration, t| Remote::new(&i.name, &i.address, t)),
+            Box::new(move |q: &Ask| {
+                a.lock().unwrap().push(q.clone());
+                Ok(Answer::Deny)
+            }),
+        );
+        s.get = Box::new(|i: &Integration, url: &str, _| {
+            assert_eq!(i.account, "google:me@example.org");
+            assert!(url.contains("/users/me/calendarList"));
+            Ok((200, json!({"items": [{"id": "me@example.org", "summary": "Me", "primary": true, "timeZone": "UTC"}]}).to_string()))
+        });
+        let names: Vec<String> = s.list().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+        assert_eq!(names, ["google-calendar__list_calendars", "google-calendar__list_events"]);
+        assert_eq!(call_with(&mut s, "google-calendar__list_calendars", json!({}))["content"][0]["text"], "Me (id me@example.org, UTC, main)");
+        assert!(asks.lock().unwrap().is_empty(), "reading a calendar isn't asked about");
     }
 }

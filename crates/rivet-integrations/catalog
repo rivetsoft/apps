@@ -6,6 +6,7 @@
 # engine  what runs its tools: mcp (an MCP server at address=), account (rivet-accounts), api
 #         (Riveting's request tool), activepieces (Activepieces on Rivet Cloud), onepassword
 #         (1Password through its op command, with a service account token as the key)
+# app     for oauth: the provider whose sign-in it uses, as rivet-accounts names it (google)
 # needs   cloud: shown, but only works with a Rivet Cloud server paired
 # address empty means the person types one in. An mcp_oauth server must let Riveting register
 #         itself (RFC 7591): the ignored test in src/signin.rs checks each one online
@@ -31,6 +32,15 @@ address=https://api.githubcopilot.com/mcp/
 key=Personal access token
 key_help=Make a fine-grained token on GitHub, in Settings under Developer settings, with only the access your Rivets need.
 color=#24292f
+
+[google-calendar]
+name=Google Calendar
+category=Work
+about=Your Google calendars and their events, read only.
+auth=oauth
+app=google
+engine=account
+color=#1a73e8
 
 [linear]
 name=Linear
