@@ -344,7 +344,7 @@ impl DocsApp {
                 return;
             }
             Err(OpenError::NoPdfium(_)) => {
-                self.failed = Some("PDFs need PDFium, which isn't installed. Install PDFium with your package manager, or install Rivet Reader from Rivet Welcome.".into());
+                self.failed = Some("PDFs need PDFium, which isn't installed. Install PDFium with your package manager, or install Rivet Reader from Rivet Manager.".into());
                 return;
             }
             Err(OpenError::Failed(why)) => {

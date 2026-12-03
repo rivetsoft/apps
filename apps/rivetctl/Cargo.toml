@@ -13,7 +13,7 @@ name = "rivetctl"
 path = "src/main.rs"
 
 [dependencies]
-# The engine Rivet Welcome runs on: the same releases, channels, installs and lock.
+# The engine Rivet Manager runs on: the same releases, channels, installs and lock.
 rivet-install = { path = "../../crates/rivet-install" }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
 # --json output and the MCP server's JSON-RPC messages.

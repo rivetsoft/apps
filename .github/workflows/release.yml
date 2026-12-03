@@ -2,7 +2,9 @@ name: Release
 
 # Builds an app's downloads on GitHub and makes a draft release of them, when its tag is pushed
 # (utilities/rivet-dev ship APP). A person checks the draft and publishes it with
-# utilities/rivet-dev live APP. Rivet Welcome and the website ignore drafts until then.
+# utilities/rivet-dev live APP. Rivet Manager and the website ignore drafts until then.
+# A rivet-welcome-v tag is Rivet Manager's release under its old name, made with Rivet Manager's
+# own (utilities/lib/release-app.sh), so it builds nothing here.
 # How a release goes, step by step: docs/releasing.md.
 #
 # Run by hand (Actions → Release → Run workflow) with an app name, it builds that app's downloads
@@ -21,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       app:
-        description: "The app to build (files, notes, edit, terminal, ftp, snip, shell, softcore, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, welcome)"
+        description: "The app to build (files, notes, edit, terminal, ftp, snip, shell, softcore, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, manager)"
         required: true
 
 permissions:
@@ -34,7 +36,7 @@ concurrency:
 jobs:
   release:
     name: Build and draft the release
-    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'softcore-v')) || (github.event_name == 'workflow_dispatch' && inputs.app != 'softcore')
+    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'softcore-v') && !startsWith(github.ref_name, 'rivet-welcome-v')) || (github.event_name == 'workflow_dispatch' && inputs.app != 'softcore')
     # The same system the portable builds are checked on in ci.yml (glibc 2.35).
     runs-on: ubuntu-22.04
     env:
@@ -100,7 +102,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           ./utilities/rivet-dev release ${{ steps.app.outputs.id }}
 
-      # What Rivet Welcome will do with them: check the sums, unpack, install, ask the version.
+      # What Rivet Manager will do with them: check the sums, unpack, install, ask the version.
       - name: Check the downloads
         env:
           RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}

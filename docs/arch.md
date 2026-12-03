@@ -49,17 +49,17 @@ Updates come with the rest of your system, through `sudo pacman -Syu`.
 | `rivet-calendar` | `rivet-calendar` | Rivet Calendar (alpha) |
 | `rivet-color` | `rivet-color` | Rivet Color (alpha) |
 | `rivet-fetch` | `rivetfetch` | Rivet Fetch (alpha) |
-| `rivet-welcome` | `rivet-welcome` | Rivet Welcome (alpha) |
+| `rivet-welcome` | `rivet-welcome` | Rivet Welcome 0.4 (alpha); Rivet Manager replaces it |
 
 Alpha apps are early: some features are missing or rough, and their READMEs say which. Apps that
 haven't been released yet have no package.
 
-## Rivet Welcome and the packages
+## Rivet Manager and the packages
 
-Rivet Welcome installs apps into your home folder (`~/.local/bin`), and pacman installs them
+Rivet Manager installs apps into your home folder (`~/.local/bin`), and pacman installs them
 for everyone (`/usr/bin`). When an app is installed both ways, the copy in your home folder is
-the one that runs. Choose one way per app: remove the app in Rivet Welcome before installing its
-package, or remove the package before installing the app with Rivet Welcome.
+the one that runs. Choose one way per app: remove the app in Rivet Manager before installing its
+package, or remove the package before installing the app with Rivet Manager.
 
 ## Remove
 
@@ -110,7 +110,7 @@ Server = file:///home/you/apps/dist/arch
 
 The [Arch repository workflow](../.github/workflows/arch.yml) builds the packages in an
 `archlinux:base-devel` container and keeps them on one rolling release, tagged `arch`. That tag
-has no `-v`, so Rivet Welcome, the website and the Release workflow pass over it, as they do edge
+has no `-v`, so Rivet Manager, the website and the Release workflow pass over it, as they do edge
 builds. The release is a pre-release and never the latest.
 
 - **A published app release** (`utilities/rivet-dev live`) starts it. It points every

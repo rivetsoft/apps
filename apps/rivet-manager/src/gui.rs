@@ -1,4 +1,4 @@
-//! The Rivet Welcome window: every Rivet app as a card, with what's installed, what's out, and a
+//! The Rivet Manager window: every Rivet app as a card, with what's installed, what's out, and a
 //! button to install, update or open it; a Doctor page with what the installed apps do without
 //! here and how to install it; and a Settings page for the tray. It looks for new releases as soon
 //! as it opens (showing the last answer until then), in the shared Rivet look.
@@ -30,8 +30,9 @@ use crate::settings::{self, Channel, Settings};
 use crate::state::{self, Row};
 
 mod cloud;
+mod intro;
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-welcome.svg");
+pub const ICON_SVG: &str = include_str!("../data/rivet-manager.svg");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum View {
@@ -57,7 +58,7 @@ enum Act {
     LetUpdate(usize),
 }
 
-pub struct WelcomeApp {
+pub struct ManagerApp {
     s: Settings,
     look: LiveLook,
     icons: IconTheme,
@@ -82,20 +83,22 @@ pub struct WelcomeApp {
     confirm_remove: Option<String>,
     view: View,
     textures: HashMap<String, egui::TextureHandle>,
-    /// Another `rivet-welcome` asked this window to come forward.
+    /// Another `rivet-manager` asked this window to come forward.
     raise: Arc<AtomicBool>,
     /// What the installed apps do without here, once looked at.
     doctor: Option<Report>,
     doctor_rx: Option<Receiver<Report>>,
     cloud: cloud::CloudPage,
+    /// The introduction's step, while it shows.
+    intro: Option<usize>,
 }
 
-impl WelcomeApp {
+impl ManagerApp {
     pub fn new(
         cc: &eframe::CreationContext,
         screenshot: Option<PathBuf>,
         raise: Arc<AtomicBool>,
-    ) -> WelcomeApp {
+    ) -> ManagerApp {
         let mut s = Settings::load();
         let demo = screenshot.is_some();
         if demo {
@@ -107,18 +110,18 @@ impl WelcomeApp {
                 ..Settings::default()
             };
         }
-        match std::env::var("RIVET_WELCOME_THEME").as_deref() {
+        match std::env::var("RIVET_MANAGER_THEME").as_deref() {
             Ok("light") => (s.theme, s.follow_desktop_colors) = (Mode::Light, false),
             Ok("dark") => (s.theme, s.follow_desktop_colors) = (Mode::Dark, false),
             _ => {}
         }
-        let view = match std::env::var("RIVET_WELCOME_VIEW").as_deref() {
+        let view = match std::env::var("RIVET_MANAGER_VIEW").as_deref() {
             Ok("settings") => View::Settings,
             Ok("doctor") => View::Doctor,
             Ok("cloud") => View::Cloud,
             _ => View::Apps,
         };
-        let mut app = WelcomeApp {
+        let mut app = ManagerApp {
             s,
             look: LiveLook::new(),
             icons: IconTheme::new(&icons::detect_system_theme()),
@@ -142,7 +145,12 @@ impl WelcomeApp {
             doctor: None,
             doctor_rx: None,
             cloud: if demo { cloud::CloudPage::sample() } else { cloud::CloudPage::new(&cc.egui_ctx) },
+            // Checks: RIVET_MANAGER_INTRO names the step shown, from 1.
+            intro: if demo { std::env::var("RIVET_MANAGER_INTRO").ok().and_then(|n| n.parse::<usize>().ok()).map(|n| n.saturating_sub(1)) } else { None },
         };
+        if !demo && !app.s.intro_seen {
+            app.intro = Some(0);
+        }
         if demo {
             // Checks: the releases in data/, a few apps "installed", and one installing.
             let list =
@@ -152,7 +160,7 @@ impl WelcomeApp {
                 unsafe {
                     std::env::set_var(
                         "RIVET_WELCOME_INSTALLED",
-                        "files=0.6.0,notes=0.1.0,terminal=0.1.0,welcome=0.1.0",
+                        "files=0.6.0,notes=0.1.0,terminal=0.1.0,manager=0.1.0",
                     )
                 };
             }
@@ -168,7 +176,7 @@ impl WelcomeApp {
             app.releases = list;
             app.loaded = true;
             app.checked = Some(SystemTime::now() - std::time::Duration::from_secs(180));
-            if let Ok(id) = std::env::var("RIVET_WELCOME_JOB") {
+            if let Ok(id) = std::env::var("RIVET_MANAGER_JOB") {
                 app.jobs.insert(
                     id,
                     Arc::new(std::sync::Mutex::new(Stage::Downloading {
@@ -293,7 +301,7 @@ impl WelcomeApp {
                 match stage {
                     Stage::Done(v) => {
                         let restart =
-                            if self.rows.iter().any(|r| r.entry.id == id && r.is_welcome()) {
+                            if self.rows.iter().any(|r| r.entry.id == id && r.is_manager()) {
                                 " (open it again to use the new version)"
                             } else {
                                 ""
@@ -552,15 +560,15 @@ impl WelcomeApp {
         let wide = ui.available_width() >= 760.0;
         ui.horizontal(|ui| {
             let px = 44.0;
-            if let Some(tex) = self.textures.get("welcome-logo").cloned().or_else(|| {
+            if let Some(tex) = self.textures.get("manager-logo").cloned().or_else(|| {
                 let img = icons::render_svg(
                     ICON_SVG.as_bytes(),
                     (px * ui.ctx().pixels_per_point()) as u32,
                 )?;
                 let t = ui
                     .ctx()
-                    .load_texture("welcome-logo", img, egui::TextureOptions::LINEAR);
-                self.textures.insert("welcome-logo".into(), t.clone());
+                    .load_texture("manager-logo", img, egui::TextureOptions::LINEAR);
+                self.textures.insert("manager-logo".into(), t.clone());
                 Some(t)
             }) {
                 ui.add(egui::Image::new(&tex).fit_to_exact_size(Vec2::splat(px)));
@@ -569,7 +577,7 @@ impl WelcomeApp {
             ui.vertical(|ui| {
                 ui.add_space(2.0);
                 ui.label(
-                    RichText::new("Rivet Welcome")
+                    RichText::new("Rivet Manager")
                         .font(fonts::ui_font(19.0))
                         .strong()
                         .color(v.strong_text_color()),
@@ -1006,7 +1014,7 @@ impl WelcomeApp {
                                 *act = Some(Act::Keep(i));
                                 ui.close();
                             }
-                            if ours && !row.is_welcome() && ui.button("Remove…").clicked() {
+                            if ours && !row.is_manager() && ui.button("Remove…").clicked() {
                                 *act = Some(Act::AskRemove(i));
                                 ui.close();
                             }
@@ -1028,7 +1036,7 @@ impl WelcomeApp {
                         *act = Some(Act::Install(i));
                     }
                     if row.installed.is_some()
-                        && !row.is_welcome()
+                        && !row.is_manager()
                         && !matches!(row.entry.kind, Kind::Command | Kind::Compositor)
                     {
                         let label = if row.entry.kind == Kind::Shell {
@@ -1270,7 +1278,7 @@ impl WelcomeApp {
                     ui.set_width(w);
                     let weak = |t: &str| RichText::new(t).font(fonts::ui_font(12.0)).color(v.weak_text_color());
                     section(ui, "Updates", 0, |ui| {
-                        ui.checkbox(&mut self.s.tray, "Keep Rivet Welcome in the tray");
+                        ui.checkbox(&mut self.s.tray, "Keep Rivet Manager in the tray");
                         ui.indent("tray-note", |ui| {
                             ui.visuals_mut().indent_has_left_vline = false;
                             ui.label(weak("It starts when you sign in, looks for new versions, and shows a dot when there are some. Click it to open this window."))
@@ -1335,7 +1343,10 @@ impl WelcomeApp {
                         ui.label(weak("Apps installed some other way (a distribution package, AUR, Flatpak) are shown but left to that."));
                     });
                     section(ui, "About", 4, |ui| {
-                        ui.label(format!("Rivet Welcome {}", env!("CARGO_PKG_VERSION")));
+                        ui.label(format!("Rivet Manager {}", env!("CARGO_PKG_VERSION")));
+                        if ui.add(egui::Button::new("Show the Introduction").corner_radius(r_button())).clicked() {
+                            self.intro = Some(0);
+                        }
                         ui.label(weak(&format!("Releases come from github.com/{}, checked against their SHA-256 sums.", releases::repo())));
                         ui.add_space(6.0);
                         if ui.add(egui::Button::new("Open the Releases Page").corner_radius(r_button())).clicked() {
@@ -1687,11 +1698,11 @@ fn open_url(url: &str) {
         .map(|mut c| std::thread::spawn(move || c.wait()));
 }
 
-impl eframe::App for WelcomeApp {
+impl eframe::App for ManagerApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         if let Some(shot) = &self.shot {
             raw.focused = true;
-            rivet_kit::scripted_click("RIVET_WELCOME", shot.frames(), raw);
+            rivet_kit::scripted_click("RIVET_MANAGER", shot.frames(), raw);
         }
     }
 
@@ -1718,6 +1729,20 @@ impl eframe::App for WelcomeApp {
             ctx.request_repaint_after(std::time::Duration::from_secs(30));
         }
         let v = ctx.global_style().visuals.clone();
+        if let Some(mut at) = self.intro {
+            let frame = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin::same(18));
+            let mut closed = false;
+            egui::CentralPanel::default().frame(frame).show(ui, |ui| closed = intro::show(ui, &mut at, &mut self.textures).is_some());
+            self.intro = (!closed).then_some(at);
+            if closed && self.shot.is_none() {
+                self.s.intro_seen = true;
+                self.s.save();
+            }
+            if let Some(shot) = self.shot.as_mut() {
+                shot.step(&ctx);
+            }
+            return;
+        }
         let top = egui::Frame::new()
             .fill(v.panel_fill)
             .inner_margin(egui::Margin {
@@ -1726,7 +1751,7 @@ impl eframe::App for WelcomeApp {
                 top: 14,
                 bottom: 10,
             });
-        egui::Panel::top("welcome-top")
+        egui::Panel::top("manager-top")
             .show_separator_line(false)
             .frame(top)
             .show(ui, |ui| self.top_bar(ui));

@@ -1,13 +1,13 @@
 #!/bin/sh
 # Publish the draft releases the Release workflow made (after utilities/rivet-dev ship), so
-# Rivet Welcome offers them and the website lists them, then rebuild the website.
+# Rivet Manager offers them and the website lists them, then rebuild the website.
 #
 #   utilities/rivet-dev live notes             publish the draft of Rivet Notes' version on main
 #   utilities/rivet-dev live notes edit        several apps
 #   utilities/rivet-dev live all               every app with a draft for its version on main, except held ones
 #
 # Rivet Files' release becomes the repository's latest; the others never do. Apps that aren't
-# STABLE in apps.sh are pre-releases, which Rivet Welcome badges "Alpha". Publishing as a person
+# STABLE in apps.sh are pre-releases, which Rivet Manager badges "Alpha". Publishing as a person
 # (not the workflow) is what starts the AUR and Flatpak workflows for Rivet Files.
 set -e
 cd "$(dirname "$0")/../.."
@@ -57,6 +57,11 @@ for a in $LIST; do
     if [ "$APP_ID" = files ]; then LATEST=--latest; else LATEST=--latest=false; fi
     gh release edit "$TAG" --draft=false "$LATEST" >/dev/null
     echo "Published $TITLE $VERSION: $(gh release view "$TAG" --json url -q .url)"
+    # A renamed app's release under its old name (release-app.sh), for the old program to find.
+    if [ -n "$OLD_NAME" ] && [ "$(gh release view "$OLD_NAME-v$VERSION" --json isDraft -q .isDraft 2>/dev/null)" = true ]; then
+        gh release edit "$OLD_NAME-v$VERSION" --draft=false --latest=false >/dev/null
+        echo "Published $OLD_NAME-v$VERSION, for $OLD_NAME to update itself into $TITLE."
+    fi
     published=1
 done
 if [ -n "$published" ]; then

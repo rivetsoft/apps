@@ -1,6 +1,6 @@
-//! Which versions to install. Every app follows Rivet Welcome's channel (its `channel` setting),
+//! Which versions to install. Every app follows Rivet Manager's channel (its `channel` setting),
 //! unless it has been given one of its own (`rivetctl channel notes edge`), kept in
-//! `~/.config/rivet-welcome/channels` as `notes=edge` lines. Rivet Welcome 0.4 and older don't
+//! `~/.config/rivet-manager/channels` as `notes=edge` lines. Rivet Welcome 0.4 and older don't
 //! read that file, and an app with no line follows the setting as before.
 
 use std::collections::HashMap;
@@ -50,9 +50,9 @@ impl Channel {
     }
 }
 
-/// Rivet Welcome's settings, which hold the channel for every app.
+/// Rivet Manager's settings, which hold the channel for every app.
 pub fn settings_path() -> PathBuf {
-    rivet_xdg::places::config_home().join("rivet-welcome/settings")
+    crate::paths::config().join("settings")
 }
 
 /// The channel in Rivet Welcome's settings text. Rivet Welcome 0.4.0 had a switch,
@@ -92,7 +92,7 @@ pub fn default() -> Channel {
 }
 
 pub fn own_path() -> PathBuf {
-    rivet_xdg::places::config_home().join("rivet-welcome/channels")
+    crate::paths::config().join("channels")
 }
 
 fn parse_own(text: &str) -> HashMap<String, Channel> {
