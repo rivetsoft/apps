@@ -1,0 +1,1 @@
+- Rivet Welcome is now Rivet Manager. Rivet Welcome updates itself into Rivet Manager and keeps its settings, the versions you kept and the tray; `rivet-welcome` still starts it.

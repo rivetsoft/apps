@@ -100,7 +100,7 @@ cat >>"$notes" <<EOF
 
 Softcore is an early alpha: some things are missing or rough, and it can break.
 
-Rivet Welcome and rivetctl install it and add it to the login screen. Or download \`$NAME.tar.gz\`, then:
+Rivet Manager and rivetctl install it and add it to the login screen. Or download \`$NAME.tar.gz\`, then:
 
 \`\`\`sh
 tar xzf $NAME.tar.gz

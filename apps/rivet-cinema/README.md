@@ -2,7 +2,7 @@
 
 A video and music player for the Rivet desktop: play files, folders and playlists from a
 queue, see a frame from anywhere on the seek bar, choose audio tracks and subtitles, and
-start each file where you left it. It is unreleased: Rivet Welcome and rivetctl install its nightly edge builds on the
+start each file where you left it. It is unreleased: Rivet Manager and rivetctl install its nightly edge builds on the
 Edge channel, or build it from source. Either way it needs libmpv, below.
 
 ![Rivet Cinema showing a video with its controls, the seek bar and the subtitles menu](../../docs/screenshots/rivet-cinema-wide.png)

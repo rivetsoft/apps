@@ -1,16 +1,19 @@
-# <img src="data/rivet-welcome.svg" width="40" alt=""> Rivet Welcome
+# <img src="data/rivet-manager.svg" width="40" alt=""> Rivet Manager
 
 Installs and updates the Rivet apps, and tells you when there's something new. It's optional:
 every app can still be installed by hand from its release archive. **Alpha:** released as a
 pre-release while it earns a stable release ([the bar](../../docs/stability.md);
 [every version](https://rivetsoft.github.io/releases/?app=welcome)).
 
-![Rivet Welcome with two updates and an install under way](../../docs/screenshots/welcome-wide.png)
+It was called Rivet Welcome before. A Rivet Welcome updates itself into Rivet Manager and
+keeps its settings, the versions you kept and the tray; `rivet-welcome` still starts it.
 
-- **Every app in one place.** Every released Rivet app, Rivet Welcome itself and Softcore, each
+![Rivet Manager with two updates ready](../../docs/screenshots/welcome-wide.png)
+
+- **Every app in one place.** Every released Rivet app, Rivet Manager itself and Softcore, each
   with what's installed, what's out, and Install, Update, Open or Remove. An app
   released after this version (a tag like `rivet-something-v0.1.0` with a Linux archive) shows
-  up too, so nothing waits for Rivet Welcome to learn its name.
+  up too, so nothing waits for Rivet Manager to learn its name.
 - **Installs the way the archives do.** It downloads the release archive for this computer,
   checks it against the `.sha256` published with it, and runs the `install.sh` inside: the
   program goes in `~/.local/bin` and the app in your launcher. No password. Removing takes the
@@ -18,7 +21,7 @@ pre-release while it earns a stable release ([the bar](../../docs/stability.md);
 - **Softcore too.** Softcore, the compositor, is listed beside Rivet Shell under Desktop and
   comes from its releases here, checked against its `.sha256` the same way. Its
   program goes in `~/.local/bin`, and then it goes on the login screen, the one step that asks
-  for your password (pkexec): Rivet Welcome writes `/usr/share/wayland-sessions/softcore.desktop`
+  for your password (pkexec): Rivet Manager writes `/usr/share/wayland-sessions/softcore.desktop`
   and a small `/usr/local/bin/softcore-session` that starts the Softcore of whoever signs in, so
   GDM, SDDM, LightDM, greetd and Rivet Greeter all list it and updates never need the password
   again. When no password window can open, it gives the `sudo` command to run instead.
@@ -38,7 +41,7 @@ pre-release while it earns a stable release ([the bar](../../docs/stability.md);
   has Check for Updates and Install Updates. It works with any tray that speaks
   StatusNotifierItem: Rivet Shell, KDE, waybar and others. Turn it off in Settings.
 
-![Rivet Welcome's settings: the tray, notifications, which versions to install and how often to look](../../docs/screenshots/welcome-settings-wide.png)
+![Rivet Manager's settings: the tray, notifications, which versions to install and how often to look](../../docs/screenshots/welcome-settings-wide.png)
 
 ## Rivet Cloud
 
@@ -62,7 +65,7 @@ normal: the app works without it and leaves that one thing out.
 Each missing piece comes with the command that installs it on this system, with a Copy button.
 The system is read from `/etc/os-release`: `dnf` on Fedora and its relatives, `rpm-ostree` on
 Silverblue and Kinoite, `apt` on Debian, Ubuntu and theirs, `pacman` on Arch and theirs, and
-`zypper` on openSUSE. Rivet Welcome never runs the command, since it asks for your password. When
+`zypper` on openSUSE. Rivet Manager never runs the command, since it asks for your password. When
 a piece isn't packaged for your system (matugen on Debian, for one), the page says so instead of
 guessing a name.
 
@@ -73,29 +76,29 @@ shows tray icons while the tray is on. Rivet Reader's PDFium comes back with Ins
 Only installed apps are listed. The checks run in the background and Check Again runs them
 again. `rivetctl doctor` prints the same report in a terminal.
 
-![Rivet Welcome's Doctor page: four pieces missing, each with the command that installs it](../../docs/screenshots/welcome-doctor-wide.png)
+![Rivet Manager's Doctor page: everything the installed apps use is here](../../docs/screenshots/welcome-doctor-wide.png)
 
 ## From a terminal
 
 ```sh
-rivet-welcome                # the window (and the tray, when it's on)
-rivet-welcome --tray         # only the tray
-rivet-welcome list           # every app: installed and released versions
-rivet-welcome check          # look for updates (exit status 2 when there are some)
-rivet-welcome install notes edit
-rivet-welcome update         # install every update
-rivet-welcome remove ftp
+rivet-manager                # the window (and the tray, when it's on)
+rivet-manager --tray         # only the tray
+rivet-manager list           # every app: installed and released versions
+rivet-manager check          # look for updates (exit status 2 when there are some)
+rivet-manager install notes edit
+rivet-manager update         # install every update
+rivet-manager remove ftp
 ```
 
 It needs `curl`, `tar` and `sha256sum`, which nearly every Linux system has.
 
 ## When something goes wrong
 
-Rivet Welcome changes nothing until a download is complete and checked, so a failure leaves the
+Rivet Manager changes nothing until a download is complete and checked, so a failure leaves the
 version you had.
 
 - **The download stopped.** It tries four times, carrying on from where it stopped. If it still
-  fails, the half download is kept in `~/.cache/rivet-welcome/downloads` and the next try
+  fails, the half download is kept in `~/.cache/rivet-manager/downloads` and the next try
   carries on from there.
 - **"Doesn't match its checksum"** or **"has no checksum"**: the archive is refused. Try again;
   if it keeps happening, the release itself is broken, so report it.
@@ -106,31 +109,31 @@ version you had.
 - **GitHub's limit on checks is used up**: GitHub allows 60 checks an hour from one address.
   The message says when to try again. Set `GITHUB_TOKEN` (any token, no scopes needed) and the
   limit is 5,000.
-- **"Another Rivet Welcome is installing it"**: the window, the tray and the terminal take turns
+- **"Another Rivet Manager is installing it"**: the window, the tray and the terminal take turns
   on each app. Wait for the other one to finish.
 - **An app shows "from Flatpak" or "from your system's packages"**: update it with that package
-  manager. Rivet Welcome never replaces it.
+  manager. Rivet Manager never replaces it.
 
 ## Build and run
 
 ```sh
-cargo build --release -p rivet-welcome
-./target/release/rivet-welcome --install-desktop-entry   # add it to the launcher
-./target/release/rivet-welcome
+cargo build --release -p rivet-manager
+./target/release/rivet-manager --install-desktop-entry   # add it to the launcher
+./target/release/rivet-manager
 ```
 
-Or `utilities/rivet-dev install welcome`. Rivet Welcome can then install itself from its
+Or `utilities/rivet-dev install manager`. Rivet Manager can then install itself from its
 releases into `~/.local/bin` like the others, and the tray's sign-in entry follows it.
 
 ## Where things are
 
 | What | Where |
 | --- | --- |
-| Settings | `~/.config/rivet-welcome/settings` |
-| The tray's sign-in entry | `~/.config/autostart/rivet-welcome-tray.desktop` |
-| The last releases list | `~/.cache/rivet-welcome/releases.json` |
+| Settings | `~/.config/rivet-manager/settings` |
+| The tray's sign-in entry | `~/.config/autostart/rivet-manager-tray.desktop` |
+| The last releases list | `~/.cache/rivet-manager/releases.json` |
 | Softcore's login screen entry | `/usr/share/wayland-sessions/softcore.desktop`, `/usr/local/bin/softcore-session` |
-| Downloads in progress | `~/.cache/rivet-welcome/downloads` |
+| Downloads in progress | `~/.cache/rivet-manager/downloads` |
 | Programs it installs | `~/.local/bin` (or `$XDG_BIN_HOME`) |
 
 For testing: `RIVET_WELCOME_REPO=owner/name` looks at another repository's releases,

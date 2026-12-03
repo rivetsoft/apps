@@ -11,7 +11,7 @@ Rivet Files only, so name any other app with `-p`:
 
 ```sh
 cargo build --release                    # Rivet Files (the program is `rivet`)
-cargo build --release -p rivet-shell     # or rivet-ftp, rivet-notes, rivet-edit, rivet-terminal, rivet-welcome, rivet-snip, rivet-color
+cargo build --release -p rivet-shell     # or rivet-ftp, rivet-notes, rivet-edit, rivet-terminal, rivet-manager, rivet-snip, rivet-color
 cargo build --release --workspace        # everything
 ```
 
@@ -23,7 +23,7 @@ it:
 [Notes](../apps/rivet-notes/README.md),
 [Edit](../apps/rivet-edit/README.md),
 [Terminal](../apps/rivet-terminal/README.md),
-[Welcome](../apps/rivet-welcome/README.md),
+[Manager](../apps/rivet-manager/README.md),
 [Snip](../apps/rivet-snip/README.md),
 [Color](../apps/rivet-color/README.md).
 
@@ -53,7 +53,7 @@ The one-time recompile took 75 s for Files and Shell together. A step through co
 debugger may show some variables as optimized out; for one crate you are debugging, set
 `[profile.dev.package.NAME] opt-level = 0` locally.
 
-Release downloads (the archive Rivet Welcome installs, and the AppImage) are built with the
+Release downloads (the archive Rivet Manager installs, and the AppImage) are built with the
 `dist` profile (fat LTO, one codegen unit: 13–20% smaller, about 30% longer to build) by
 `utilities/rivet-dev release` and `appimage`. Builds from source (`cargo build --release`,
 `utilities/rivet-dev install`, the AUR package and the Flatpak) keep the faster release profile.
@@ -94,7 +94,7 @@ Files, `rivet-notes-v0.4.1` and so on. In short:
 3. `utilities/rivet-dev ship notes` on `main`: tags and pushes, and GitHub builds a draft release.
 4. `utilities/rivet-dev live notes` publishes it and rebuilds the website.
 
-[Releasing](releasing.md) has every step, what a release contains, what Rivet Welcome reads from
+[Releasing](releasing.md) has every step, what a release contains, what Rivet Manager reads from
 it, and what to do when something goes wrong.
 
 Release programs are linked with Zig against glibc 2.31, so they run on older systems such as
@@ -111,7 +111,7 @@ Ubuntu 22.04 and Debian 12. Rivet Files' packaging (AppImage, Flatpak, AUR) is d
 | `apps/rivet-notes` | Rivet Notes |
 | `apps/rivet-edit` | Rivet Edit |
 | `apps/rivet-terminal` | Rivet Terminal |
-| `apps/rivet-welcome` | Rivet Welcome: installs and updates the apps, with a tray icon |
+| `apps/rivet-manager` | Rivet Manager: installs and updates the apps, with a tray icon |
 | `apps/rivet-snip` | Rivet Snip: clips and marks up screenshots |
 | `apps/rivet-color` | Rivet Color: picks colors from the screen, with shades, harmonies and palettes |
 | `apps/rivet-bookmarks` | Rivet Bookmarks: bookmarks in groups, and the start page server drawn from them |

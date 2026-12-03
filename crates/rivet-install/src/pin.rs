@@ -1,6 +1,6 @@
 //! Apps kept at the version they have: their updates are left out of every update count and
-//! of Update All, in Rivet Welcome, its tray and rivetctl alike, until they're let go again. Kept
-//! in `~/.config/rivet-welcome/pins` as `files=0.6.0` lines, next to the channels. Rivet Welcome
+//! of Update All, in Rivet Manager, its tray and rivetctl alike, until they're let go again. Kept
+//! in `~/.config/rivet-manager/pins` as `files=0.6.0` lines, next to the channels. Rivet Manager
 //! 0.4 and older don't read that file, so they still offer the update.
 
 use std::collections::HashMap;
@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use crate::releases::Version;
 
 pub fn path() -> PathBuf {
-    rivet_xdg::places::config_home().join("rivet-welcome/pins")
+    crate::paths::config().join("pins")
 }
 
 fn parse(text: &str) -> HashMap<String, Version> {
@@ -46,7 +46,7 @@ pub fn all() -> HashMap<String, Version> {
 }
 
 /// Keep the app at `v`, or (None) let it update again. Taken under the app's lock, so it can't
-/// change while Rivet Welcome or rivetctl is installing that app.
+/// change while Rivet Manager or rivetctl is installing that app.
 pub fn set(id: &str, v: Option<&Version>) -> Result<(), String> {
     let _app = crate::install::lock(id)?;
     write(id, v)

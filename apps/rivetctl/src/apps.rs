@@ -1,6 +1,6 @@
 //! What every face of rivetctl does with an app (the commands, the full-screen list and the MCP
 //! server): find it, install it, update it, remove it and move it to another channel, all through
-//! rivet-install, so Rivet Welcome sees the same thing.
+//! rivet-install, so Rivet Manager sees the same thing.
 
 use rivet_install::catalog::{self, Entry, Kind};
 use rivet_install::channel::{self, Channel};
@@ -92,7 +92,7 @@ pub fn find<'a>(rows: &'a [Row], name: &str, held: bool) -> Result<&'a Row, Stri
 }
 
 fn matches(e: &Entry, n: &str) -> bool {
-    e.id == n || e.bin == n || e.dist == n || e.title.to_lowercase() == n
+    e.named(n)
 }
 
 /// The group an app is listed under.
@@ -103,7 +103,7 @@ pub fn category(id: &str) -> &'static str {
         "edit" | "terminal" | "notes" => "Writing and code",
         "cinema" | "snip" | "color" => "Pictures and media",
         "ftp" | "calendar" => "Internet and time",
-        "fetch" | "welcome" | "rivetctl" => "System",
+        "fetch" | "manager" | "rivetctl" => "System",
         _ => "New",
     }
 }
@@ -134,7 +134,7 @@ pub enum Done {
     Kept(Version),
 }
 
-/// Install the app from its channel, or update it, as Rivet Welcome's Install does. A copy
+/// Install the app from its channel, or update it, as Rivet Manager's Install does. A copy
 /// newer than the channel's (a build from source) is left as it is.
 pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
     if let Some(i) = &r.installed
@@ -274,10 +274,10 @@ pub fn remove(r: &Row) -> Result<(), String> {
     }
 }
 
-/// Give the app its own channel; "default" lets it follow Rivet Welcome's again.
+/// Give the app its own channel; "default" lets it follow Rivet Manager's again.
 pub fn set_channel(r: &Row, name: &str) -> Result<Option<Channel>, String> {
     let c = match name.trim().to_lowercase().as_str() {
-        "default" | "follow" | "welcome" => None,
+        "default" | "follow" | "manager" | "welcome" => None,
         other => Some(Channel::parse(other).ok_or_else(|| {
             format!("{name} isn't a channel: use stable, alpha, edge or default")
         })?),
@@ -290,7 +290,7 @@ pub fn kind(k: Kind) -> &'static str {
     match k {
         Kind::App => "app",
         Kind::Shell => "shell",
-        Kind::Welcome => "welcome",
+        Kind::Manager => "manager",
         Kind::Command => "command",
         Kind::Compositor => "compositor",
     }

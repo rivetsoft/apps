@@ -17,7 +17,7 @@
 # target/ with this one, so the branch here is never touched; the local tag the release scripts
 # make there is deleted afterwards. The edge tag has no "-v" in it, so the Release workflow,
 # the website and Rivet Welcome 0.4.0 and older, which all go by PREFIX + version, never take it
-# for a release; Rivet Welcome's Edge channel looks for it by name. The Edge builds workflow
+# for a release; Rivet Manager's Edge channel looks for it by name. The Edge builds workflow
 # runs this every night (docs/releasing.md).
 set -eu
 cd "$(dirname "$0")/../.."
@@ -62,8 +62,11 @@ NAME="$DIST_NAME-$EDGE-$ARCH-linux"
 APPIMAGE="$(echo "$TITLE" | tr ' ' _)-$EDGE-$ARCH.AppImage"
 OUT="$ROOT/dist/edge"
 NOTES="$OUT/notes-$DIST_NAME-$EDGE.md"
+# A renamed app's build under its old name too (OLD_NAME: rivet-welcome), for that program's own
+# Edge channel to find.
+BRIDGE="$OLD_NAME-$EDGE-$ARCH-linux"
 
-if [ ! -f "$OUT/$NAME.tar.gz" ] || [ ! -f "$OUT/$APPIMAGE" ] || [ ! -f "$NOTES" ]; then
+if [ ! -f "$OUT/$NAME.tar.gz" ] || [ ! -f "$OUT/$APPIMAGE" ] || [ ! -f "$NOTES" ] || { [ -n "$OLD_NAME" ] && [ ! -f "$OUT/$BRIDGE.tar.gz" ]; }; then
     WT=$(mktemp -d "${TMPDIR:-/tmp}/rivet-edge.XXXXXX")
     cleanup() {
         git -C "$ROOT" worktree remove --force "$WT" 2>/dev/null || rm -rf "$WT"
@@ -92,12 +95,13 @@ if [ ! -f "$OUT/$NAME.tar.gz" ] || [ ! -f "$OUT/$APPIMAGE" ] || [ ! -f "$NOTES" 
     )
     mkdir -p "$OUT"
     rm -f "$OUT/$DIST_NAME"-*-edge.* "$OUT/$(echo "$TITLE" | tr ' ' _)"-*-edge.* "$OUT/notes-$DIST_NAME"-*
-    for f in "$NAME.tar.gz" "$NAME.tar.gz.sha256" "$APPIMAGE" "$APPIMAGE.sha256"; do
+    [ -z "$OLD_NAME" ] || rm -f "$OUT/$OLD_NAME"-*-edge.*
+    for f in "$NAME.tar.gz" "$NAME.tar.gz.sha256" "$APPIMAGE" "$APPIMAGE.sha256" ${OLD_NAME:+"$BRIDGE.tar.gz" "$BRIDGE.tar.gz.sha256"}; do
         cp "$WT/dist/$f" "$OUT/$f"
     done
     {
         echo "The newest $TITLE from main: commit [$SHA](https://github.com/rivetsoft/apps/commit/$FULL), built $DAY_ISO."
-        echo "Rivet Welcome installs it when Versions is set to Edge in its settings. This release is"
+        echo "Rivet Manager installs it when Versions is set to Edge in its settings. This release is"
         echo "replaced each night $TITLE changes. Edge builds are early and can break."
         echo
         echo "### New since the last release"
@@ -106,23 +110,28 @@ if [ ! -f "$OUT/$NAME.tar.gz" ] || [ ! -f "$OUT/$APPIMAGE" ] || [ ! -f "$NOTES" 
     echo "Built $OUT/$NAME.tar.gz and $OUT/$APPIMAGE."
 fi
 
-if [ "${1:-}" = --publish ]; then
-    TAG=$DIST_NAME-edge
-    FILES="$NAME.tar.gz $NAME.tar.gz.sha256 $APPIMAGE $APPIMAGE.sha256"
-    git push -q -f origin "$FULL:refs/tags/$TAG"
+# Puts FILES in the rolling pre-release TAG, in place of the build there: publish_edge TAG FILES
+publish_edge() {
+    git push -q -f origin "$FULL:refs/tags/$1"
     # Always a pre-release and never the latest, so it's never taken for a release.
-    if gh release view "$TAG" >/dev/null 2>&1; then
-        gh release edit "$TAG" --title "$TITLE edge" --notes-file "$NOTES" --prerelease --latest=false >/dev/null
+    if gh release view "$1" >/dev/null 2>&1; then
+        gh release edit "$1" --title "$TITLE edge" --notes-file "$NOTES" --prerelease --latest=false >/dev/null
     else
-        gh release create "$TAG" --verify-tag --title "$TITLE edge" --notes-file "$NOTES" --prerelease --latest=false >/dev/null
+        gh release create "$1" --verify-tag --title "$TITLE edge" --notes-file "$NOTES" --prerelease --latest=false >/dev/null
     fi
-    # The new build goes up beside the last one before the last one goes, so Rivet Welcome
+    # The new build goes up beside the last one before the last one goes, so Rivet Manager
     # always finds a whole build (it takes the newest when there are two).
-    before=$(gh release view "$TAG" --json assets -q '.assets[].name')
+    before=$(gh release view "$1" --json assets -q '.assets[].name')
     # shellcheck disable=SC2086
-    (cd "$OUT" && gh release upload "$TAG" $FILES --clobber)
+    (cd "$OUT" && gh release upload "$1" $2 --clobber)
     for a in $before; do
-        case " $FILES " in *" $a "*) ;; *) gh release delete-asset "$TAG" "$a" -y ;; esac
+        case " $2 " in *" $a "*) ;; *) gh release delete-asset "$1" "$a" -y ;; esac
     done
-    gh release view "$TAG" --json url -q .url
+    gh release view "$1" --json url -q .url
+}
+
+if [ "${1:-}" = --publish ]; then
+    publish_edge "$DIST_NAME-edge" "$NAME.tar.gz $NAME.tar.gz.sha256 $APPIMAGE $APPIMAGE.sha256"
+    # A renamed app's build under its old name, in the old name's rolling release.
+    [ -z "$OLD_NAME" ] || publish_edge "$OLD_NAME-edge" "$BRIDGE.tar.gz $BRIDGE.tar.gz.sha256"
 fi

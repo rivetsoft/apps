@@ -1,6 +1,6 @@
 # rivetctl
 
-Installs, updates, removes and builds the Rivet apps from the terminal. **Just started**: held
+Rivet Manager for the terminal: it installs, updates, removes and builds the Rivet apps. **Just started**: held
 back from release; build it from source.
 
 Run it on its own for a full-screen list of every app by category, with what's installed and
@@ -9,7 +9,7 @@ what each channel offers. Give it a command and it does that one thing, for scri
 
 ![rivetctl's list of the Rivet apps in Rivet Terminal](../../docs/screenshots/rivetctl-wide.png)
 
-It runs on the same engine as Rivet Welcome (`crates/rivet-install`): the same releases, the
+It runs on the same engine as Rivet Manager (`crates/rivet-install`): the same releases, the
 same channels, the same installs in `~/.local/bin` and the same lock, so the two never disagree
 and never install one app at the same time.
 
@@ -24,7 +24,7 @@ rivetctl install notes --channel edge        # from the edge channel, from now o
 rivetctl update                              # every update (also: update --all, update notes)
 rivetctl remove notes                        # its settings and notes stay
 rivetctl channel                             # the channel every app follows, and the apps with their own
-rivetctl channel notes alpha                 # stable, alpha, edge, or default to follow Rivet Welcome
+rivetctl channel notes alpha                 # stable, alpha, edge, or default to follow Rivet Manager
 rivetctl build fetch@main                    # from source at a branch, tag or commit
 rivetctl doctor                              # what the installed apps do without, and how to install it
 ```
@@ -34,7 +34,7 @@ rivetctl doctor                              # what the installed apps do withou
 
 ## Doctor
 
-`rivetctl doctor` is Rivet Welcome's Doctor page for the terminal. For each installed app it
+`rivetctl doctor` is Rivet Manager's Doctor page for the terminal. For each installed app it
 lists the optional programs and libraries the app uses and what each adds, marked `here`,
 `missing` or `problem`. Under each missing one is the command that installs it on this system,
 read from `/etc/os-release` (dnf, rpm-ostree, apt, pacman or zypper), and at the end one
@@ -63,8 +63,8 @@ keys and q quits.
 - **Alpha**: every release, alphas included.
 - **Edge**: a build of each app's newest code, made every night. It can break.
 
-Every app follows the channel chosen in Rivet Welcome's settings (stable when there's none). One
-app can have its own: `rivetctl channel notes edge`. Rivet Welcome reads that too, so it
+Every app follows the channel chosen in Rivet Manager's settings (stable when there's none). One
+app can have its own: `rivetctl channel notes edge`. Rivet Manager reads that too, so it
 doesn't move Rivet Notes back to stable.
 
 ## Softcore
@@ -72,7 +72,7 @@ doesn't move Rivet Notes back to stable.
 `rivetctl install softcore` installs Softcore, the compositor, from its releases, then puts it
 on the login screen. That step needs root, so rivetctl says why and sudo
 asks for your password (the full-screen list and `rivetctl mcp` use the desktop's password
-window instead). It writes the same two files Rivet Welcome does, and installing again tries
+window instead). It writes the same two files Rivet Manager does, and installing again tries
 again if the password wasn't given. `rivetctl remove softcore` takes them away.
 `rivetctl build softcore` builds it from source like the apps, then does the same login screen
 step.

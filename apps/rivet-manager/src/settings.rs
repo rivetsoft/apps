@@ -1,4 +1,4 @@
-//! Rivet Welcome's settings, kept in `~/.config/rivet-welcome/settings` as plain `key=value`
+//! Rivet Manager's settings, kept in `~/.config/rivet-manager/settings` as plain `key=value`
 //! lines. Checks (screenshot runs) never save. The tray reads the same file, and goes away when
 //! it's turned off here.
 
@@ -29,6 +29,8 @@ pub struct Settings {
     /// Look again every this many hours while signed in (0: only when the tray starts).
     pub check_hours: u32,
     pub channel: Channel,
+    /// The introduction was seen (finished or skipped), so it doesn't open again on its own.
+    pub intro_seen: bool,
 }
 
 impl Default for Settings {
@@ -43,6 +45,7 @@ impl Default for Settings {
             notify: true,
             check_hours: 6,
             channel: Channel::Stable,
+            intro_seen: false,
         }
     }
 }
@@ -87,10 +90,11 @@ impl Settings {
                 "tray" => s.tray = b,
                 "notify" => s.notify = b,
                 "check_hours" => s.check_hours = v.parse().unwrap_or(6),
+                "intro_seen" => s.intro_seen = b,
                 _ => {}
             }
         }
-        // With Rivet Welcome 0.4.0's switch, before there were channels.
+        // With Rivet Manager 0.4.0's switch, before there were channels.
         s.channel = rivet_install::channel::from_settings(text);
         s
     }
@@ -106,13 +110,14 @@ impl Settings {
         };
         let [r, g, b] = self.accent;
         let text = format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\ntray={}\nnotify={}\ncheck_hours={}\nchannel={}\n",
+            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\ntray={}\nnotify={}\ncheck_hours={}\nchannel={}\nintro_seen={}\n",
             self.follow_desktop_colors, rivet_look::style::override_name(self.style),
             self.text_size,
             self.tray,
             self.notify,
             self.check_hours,
-            self.channel.key()
+            self.channel.key(),
+            self.intro_seen
         );
         let p = path();
         if let Some(d) = p.parent() {
@@ -125,17 +130,20 @@ impl Settings {
     }
 }
 
-/// The tray's sign-in entry (~/.config/autostart).
-fn autostart_file() -> PathBuf {
-    rivet_xdg::places::config_home().join("autostart/rivet-welcome-tray.desktop")
-}
 
 /// Start the tray when you sign in, or don't.
 pub fn set_autostart(on: bool) -> Result<(), String> {
     if NO_SAVE.load(Ordering::Relaxed) {
         return Ok(());
     }
-    let p = autostart_file();
+    let p = rivet_install::paths::tray_autostart();
+    // Rivet Welcome's entry, from before the rename, is replaced either way.
+    let old = rivet_install::paths::old_tray_autostart();
+    if let Err(e) = std::fs::remove_file(&old)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(format!("couldn't remove {}: {e}", old.display()));
+    }
     if !on {
         return match std::fs::remove_file(&p) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -145,8 +153,8 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
         };
     }
     let exe = crate::local::this_exe().ok_or("couldn't find this program")?;
-    let text = include_str!("../data/rivet-welcome-tray.desktop")
-        .replace("Exec=rivet-welcome", &format!("Exec=\"{}\"", exe.display()));
+    let text = include_str!("../data/rivet-manager-tray.desktop")
+        .replace("Exec=rivet-manager", &format!("Exec=\"{}\"", exe.display()));
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
