@@ -122,6 +122,12 @@ impl App {
     pub(crate) fn show_details(&mut self, id: &str) {
         self.open_conv(Conv::Chat(id.to_string()));
         self.details_open = true;
+        self.details_over = true;
+    }
+
+    /// Whether the details show: beside the chat in a window wide enough, else in the roster's place.
+    pub(crate) fn details_shown(&self, ctx: &egui::Context) -> bool {
+        if fits(ctx) { self.details_open } else { self.details_over }
     }
 
     pub(crate) fn details_panel(&mut self, ui: &mut egui::Ui) {
