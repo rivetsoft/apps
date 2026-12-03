@@ -196,7 +196,7 @@ pub fn unique_new_name(dir: &Path, base: &str) -> PathBuf {
 /// Split "archive.tar.gz" into ("archive", ".tar.gz"); folders have no extension.
 pub use rivet_xdg::places::split_name;
 
-fn copy_recursive(src: &Path, dst: &Path, p: &Progress) -> std::io::Result<()> {
+pub(crate) fn copy_recursive(src: &Path, dst: &Path, p: &Progress) -> std::io::Result<()> {
     if p.cancel.load(Ordering::Relaxed) {
         return Err(std::io::Error::other("Cancelled"));
     }
@@ -218,7 +218,7 @@ fn copy_recursive(src: &Path, dst: &Path, p: &Progress) -> std::io::Result<()> {
     Ok(())
 }
 
-fn move_path(src: &Path, dst: &Path, p: &Progress) -> std::io::Result<()> {
+pub(crate) fn move_path(src: &Path, dst: &Path, p: &Progress) -> std::io::Result<()> {
     match std::fs::rename(src, dst) {
         Ok(()) => Ok(()),
         Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {

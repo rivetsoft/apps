@@ -10,6 +10,9 @@
 #   package NAME                   a Debian package, installed with apt (the same name on Ubuntu)
 #   app DIR PACKAGE PROGRAM NAME   a Rivet app: its folder under apps/, its cargo package, its
 #                                  program, and the rest of the line is its name
+#   console PROGRAM                an app above that has no window, only a terminal interface,
+#                                  so it can't draw a screenshot, and a Rivet uses it through
+#                                  run, not through tools of its own
 
 # The plain computer's tools (crates/rivet-computer/Containerfile).
 package ca-certificates
@@ -39,3 +42,4 @@ app rivet-calendar rivet-calendar rivet-calendar Rivet Calendar
 app rivet-bookmarks rivet-bookmarks rivet-bookmarks Rivet Bookmarks
 app rivet-terminal rivet-terminal rivet-terminal Rivet Terminal
 app rivetctl rivetctl rivetctl rivetctl
+console rivetctl
