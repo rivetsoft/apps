@@ -532,15 +532,41 @@ fn entry_for(p: &Proposal) -> Entry {
     catalog::all().into_iter().find(|e| e.id != "mcp" && e.name.eq_ignore_ascii_case(p.name.trim())).or_else(|| catalog::get("mcp")).unwrap_or_default()
 }
 
-/// An entry's tile: its color with its letters on it.
+/// An entry's tile: its service's mark, or its letters, in one color on its color. In Retro the
+/// tile is a sticker with an ink outline and a hard shadow.
 fn tile(ui: &mut egui::Ui, e: &Entry, size: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-    let [r, g, b] = e.rgb();
-    let fill = Color32::from_rgb(r, g, b);
-    ui.painter().rect_filled(rect, r_sm(), fill);
-    let light = u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114 > 150_000;
-    let ink = if light { Color32::from_rgb(0x24, 0x12, 0x1b) } else { Color32::WHITE };
-    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, e.letters(), egui::FontId::proportional(size * 0.4), ink);
+    let t = e.tile();
+    let fill = Color32::from_rgb(t.fill[0], t.fill[1], t.fill[2]);
+    let ink = Color32::from_rgb(t.ink[0], t.ink[1], t.ink[2]);
+    let v = ui.visuals().clone();
+    let p = ui.painter();
+    if theme::retro() {
+        rivet_look::ink::sticker(p, rect, &rivet_look::ink::Sticker { fill, ink: theme::retro_line(&v), shadow: theme::retro_ink(&v), radius: theme::r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
+    } else if rivet_look::palette::luminance(fill) < 0.08 {
+        p.rect(rect, r_sm(), fill, Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color), egui::StrokeKind::Inside);
+    } else {
+        p.rect_filled(rect, r_sm(), fill);
+    }
+    let mark = size * 0.58;
+    match e.mark().and_then(|svg| mark_texture(ui.ctx(), &e.icon, svg, (mark * ui.ctx().pixels_per_point()).round() as u32)) {
+        Some(tex) => theme::paint_tex(p, &tex, egui::Rect::from_center_size(rect.center(), Vec2::splat(mark)), ink),
+        None => {
+            p.text(rect.center(), egui::Align2::CENTER_CENTER, e.letters(), egui::FontId::proportional(size * 0.4), ink);
+        }
+    }
+}
+
+/// A mark drawn white at `px` pixels, to be tinted, made once per size.
+fn mark_texture(ctx: &egui::Context, name: &str, svg: &str, px: u32) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("integration-mark", name, px));
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(t);
+    }
+    let white = svg.replacen("<svg ", "<svg fill=\"#fff\" ", 1);
+    let t = ctx.load_texture(format!("integration-mark-{name}-{px}"), rivet_look::icons::render_svg(white.as_bytes(), px)?, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+    Some(t)
 }
 
 /// Where a key is read from in 1Password, for a sentence: `Rivets/npm, credential`.
