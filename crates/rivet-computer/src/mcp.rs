@@ -83,6 +83,10 @@ pub fn handle(computer: &Computer, message: &Value, used: &Mutex<Instant>) -> Op
 fn about(computer: &Computer) -> String {
     let s = &computer.settings;
     let mut text = format!("Your own computer: a Debian Linux container, where you are root, with your home folder at {HOME}. It keeps your files and what you install. ");
+    let apps: Vec<String> = computer.apps().iter().map(|a| if a.name == a.program { a.program.to_string() } else { format!("{} ({})", a.program, a.name) }).collect();
+    if !apps.is_empty() {
+        text.push_str(&format!("It has these Rivet apps, by program: {}. It has no screen, so use them from the command line, where --help says what each one does. ", apps.join(", ")));
+    }
     text.push_str(match (s.network, s.host) {
         (false, _) => "It has no network. ",
         (true, false) => "It has the internet. ",
@@ -204,6 +208,17 @@ mod tests {
         assert_eq!(fake.computer(&id).unwrap().files.get("/home/rivet/site/index.html").map(Vec::as_slice), Some(&b"<h1>hi</h1>"[..]));
         assert_eq!(c.state(), crate::State::Asleep, "closing the server puts the computer to sleep");
         assert_eq!(fake.computers().len(), 1);
+    }
+
+    #[test]
+    fn it_tells_the_rivet_which_rivet_apps_its_computer_has() {
+        let fake = std::sync::Arc::new(crate::fake::Fake::new());
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        let with = about(&c);
+        assert!(with.contains("It has these Rivet apps, by program: rivet-notes (Rivet Notes), rivet (Rivet Files), rivet-edit (Rivet Edit), "), "{with}");
+        assert!(with.contains(", rivetctl. It has no screen"), "{with}");
+        assert!(!about(&c.with_image(crate::Image::Plain)).contains("Rivet apps"), "a plain computer doesn't mention them");
+        assert!(fake.calls().is_empty(), "nothing is made or woken to say it");
     }
 
     #[test]
