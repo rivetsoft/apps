@@ -196,8 +196,10 @@ impl Local {
                 (false, Kind::Docker) => "ro",
             };
             a.extend(["-v".into(), format!("{}:{SHARED}:{mode}", shared.path.display())]);
+            // Podman would copy what the folder holds into the cover, where the Rivet could read it.
+            let cover = if self.runtime.kind == Kind::Podman { "ro,notmpcopyup" } else { "ro" };
             for inside in covered(&shared.path, &crate::riveting_folders()) {
-                a.extend(["--tmpfs".into(), format!("{inside}:ro")]);
+                a.extend(["--tmpfs".into(), format!("{inside}:{cover}")]);
             }
         }
         a.extend([image.into(), "sleep".into(), "infinity".into()]);
