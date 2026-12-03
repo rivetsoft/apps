@@ -91,6 +91,9 @@ pub fn show(ui: &mut egui::Ui, status: &Status) -> Option<Pressed> {
 /// The same, for an app with no Rivet Cloud Preferences to open (`preferences` false), whose
 /// popover then has Sync Now alone.
 pub fn show_with(ui: &mut egui::Ui, status: &Status, preferences: bool) -> Option<Pressed> {
+    // Every app that shows the icon also keeps the server's copy of this desktop's colors
+    // current, for the web app's "Follow your desktop" (nothing is sent while unpaired).
+    crate::desktop::keep_sending();
     let now = SystemTime::now();
     let state = status.state_at(now)?;
     let ctx = ui.ctx().clone();
