@@ -25,7 +25,7 @@ pub struct Entry {
     pub auth: Auth,
     /// Whose OAuth app it signs in through, for [Auth::OAuth].
     pub app: String,
-    /// What runs its tools: `mcp`, `account`, `api` or `activepieces`.
+    /// What runs its tools: `mcp`, `account`, `api`, `local-mcp` or `activepieces`.
     pub engine: String,
     /// The MCP server's address. Empty when the person types one in.
     pub address: String,
@@ -56,7 +56,7 @@ impl Entry {
 
     /// The person types the address in.
     pub fn asks_address(&self) -> bool {
-        self.address.is_empty() && self.needs != "cloud" && self.engine == "mcp"
+        self.address.is_empty() && self.needs != "cloud" && (self.engine == "mcp" || self.engine == crate::api::SOURCE)
     }
 
     /// What its key is called inside a sentence: "the access token", "the API key". Words
@@ -179,6 +179,7 @@ mod tests {
         assert_eq!(get("rivet-cloud").unwrap().ready(false), Ready::NeedsCloud);
         assert_eq!(get("rivet-cloud").unwrap().ready(true), Ready::Yes);
         assert_eq!(get("github").unwrap().ready(false), Ready::Yes);
+        assert!(get("api").unwrap().asks_address() && !get("local-mcp").unwrap().asks_address());
         assert!(get("mcp").unwrap().asks_address() && !get("rivet-cloud").unwrap().asks_address() && !get("1password").unwrap().asks_address());
         let ap = get("activepieces").unwrap();
         assert_eq!((ap.ready(false), ap.ready(true), ap.asks_address(), ap.auth), (Ready::NeedsCloud, Ready::Yes, false, Auth::McpOAuth), "its address comes from the server");
