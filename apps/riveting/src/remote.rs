@@ -51,6 +51,12 @@ pub(crate) enum Done {
     SharedExtra(String, &'static str, Result<Value, String>),
     /// A card added to a shared room's board, by its share, or why it wasn't.
     SharedCard(String, Result<(), String>),
+    /// The server's routines, webhooks and suggested routines.
+    Routines(Result<Value, String>),
+    /// A routine was saved on the server, or why not.
+    RoutineSaved(Result<Value, String>),
+    /// A webhook was saved or given a new address; a new one's secret comes once.
+    HookSaved(Result<Value, String>),
 }
 
 /// What the window can change about the server's Rivets, as the server last had it: each
@@ -217,6 +223,7 @@ fn line_of(v: &Value) -> Line {
         reactions: v["reactions"].as_array().map(|a| a.iter().filter_map(|r| r.as_str().map(str::to_string)).collect()).unwrap_or_default(),
         files: v["files"].as_array().map(|a| a.iter().filter_map(|r| r.as_str().map(str::to_string)).collect()).unwrap_or_default(),
         noted: v["noted"].as_object().map(|n| rivet_team::desk::Noted { whose: n["whose"].as_str().unwrap_or_default().into(), text: n["text"].as_str().unwrap_or_default().into(), undone: n["undone"] == true }),
+        run: v["run"].as_str().map(str::to_string),
     }
 }
 
@@ -522,6 +529,7 @@ impl App {
                                 let ctx = self.ctx.clone();
                                 self.cloud.follow = Some(server.follow(last, Some(std::sync::Arc::new(move || ctx.request_repaint()))));
                             }
+                            self.read_routines();
                         }
                         // Moved or brought back while this was read: read what now applies.
                         Ok(_) => self.cloud_sync(),
@@ -544,6 +552,7 @@ impl App {
                     }
                 }
                 d @ (Done::SharedRooms(_) | Done::SharedLines(..) | Done::SharedSent(..) | Done::SharedExtra(..) | Done::SharedCard(..)) => self.shared_done(d),
+                d @ (Done::Routines(_) | Done::RoutineSaved(_) | Done::HookSaved(_)) => self.routines_done(d),
                 Done::Integrations(result) => {
                     self.cloud.reading_integrations = false;
                     match result {
@@ -754,6 +763,10 @@ impl App {
                 self.answered(e["rivet"].as_str().unwrap_or_default());
                 false
             }
+            ("routines", _) => {
+                self.read_routines();
+                false
+            }
             ("missing", _) => {
                 self.note = Some(e["sentence"].as_str().unwrap_or_default().to_string());
                 false
@@ -916,6 +929,8 @@ impl App {
         self.settings.migrated = rivet_team::store::read_data(&mut desk, Default::default(), &self.settings.data_folder());
         self.settings.desk = desk;
         self.memories = rivet_team::memory::Memories::at(self.settings.data_folder().join("memory"));
+        // The server's routines are read once it's followed; this computer's are in its data folder.
+        self.routines = if on_cloud { Default::default() } else { crate::routines_view::Routines::load(&settings::data_dir()) };
         self.shown.clear();
         self.open = None;
         self.save();

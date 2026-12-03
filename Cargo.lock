@@ -4193,6 +4193,8 @@ dependencies = [
 name = "rivet-team"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "chrono-tz",
  "rivet-computer",
  "rivet-engine",
  "serde_json",
@@ -4278,6 +4280,7 @@ name = "riveting"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "eframe",
  "rivet-accounts",
  "rivet-cloud-client",

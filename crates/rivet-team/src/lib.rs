@@ -2,7 +2,8 @@
 //! the Rivets and their conversations (`desk`), how the room routes a message and hands work on
 //! (`team`), one engine per Rivet on its own thread (`talk`), the board's cards (`board`), each
 //! Rivet's and each room's memory (`memory`), the providers a Rivet answers through and the
-//! person's choices about them (`providers`), and where all of it is kept (`store`).
+//! person's choices about them (`providers`), the routines Rivets run on a schedule
+//! (`routines`), and where all of it is kept (`store`).
 //!
 //! Nothing here draws or knows a window. A caller that wants to hear when something changed
 //! passes a `Wake`, which the engine threads call after each update.
@@ -22,6 +23,8 @@ pub mod keys;
 pub mod memory;
 #[cfg(feature = "team")]
 pub mod providers;
+#[cfg(feature = "team")]
+pub mod routines;
 #[cfg(feature = "team")]
 pub mod store;
 #[cfg(feature = "team")]
