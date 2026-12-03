@@ -25,12 +25,31 @@ pub fn now() -> u64 {
 /// docs/mascot/scenes-retro/bare/; the window's face.rs holds the drawings in the same order.
 pub const POSES: [&str; 8] = ["hello", "notes", "docs", "files", "blog", "terminal", "welcome", "solo"];
 
-/// A face: a pose from the mascot set and a palette shift of it (see `face.rs`).
+/// A face: a pose from the mascot set and a palette shift of it (see `face.rs`), or a picture
+/// the person chose instead.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Face {
     /// A pose's name in `docs/mascot/scenes-retro/bare/` (`POSES`).
     pub pose: String,
     pub color: [u8; 3],
+    /// The picture's stamp (see [picture_stamp]) when the face is a picture, kept in
+    /// [Desk::picture_file]; empty for the drawing. The pose and color stay for when the
+    /// person goes back to the drawing.
+    pub picture: String,
+}
+
+/// The biggest picture a face may be, in bytes. The window and the web app send a square PNG
+/// 256 pixels wide, far smaller.
+pub const PICTURE_MAX: usize = 1 << 20;
+
+/// A picture's stamp: 16 hex digits from its bytes (FNV-1a), so a device can tell a picture
+/// changed without fetching it.
+pub fn picture_stamp(bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h = (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}")
 }
 
 /// The shifts the design allows: paper (the drawing as it is), pink, yellow, green and blue,
@@ -424,7 +443,17 @@ impl Desk {
             ("milo", "Milo", "Pages", "Make the page people answer on.", "docs", FACE_COLORS[4]),
             ("kai", "Kai", "Errands", "Run the errands the others name.", "files", FACE_COLORS[3]),
         ]
-        .map(|(id, name, title, soul, pose, color)| Rivet { id: id.into(), name: name.into(), title: title.into(), soul: soul.into(), model: String::new(), face: Face { pose: pose.into(), color }, archived: false, replies: Replies::Default, computer: rivet_computer::Settings::default() });
+        .map(|(id, name, title, soul, pose, color)| Rivet {
+            id: id.into(),
+            name: name.into(),
+            title: title.into(),
+            soul: soul.into(),
+            model: String::new(),
+            face: Face { pose: pose.into(), color, picture: String::new() },
+            archived: false,
+            replies: Replies::Default,
+            computer: rivet_computer::Settings::default(),
+        });
         let at = |line: Line, min: u64| Line { at: T + min * 60, ..line };
         let side = Side {
             id: Side::id_for("nova", "nova", "kai"),
@@ -605,7 +634,7 @@ impl Desk {
         let color = FACE_COLORS.into_iter().find(|c| !used_colors.contains(c)).unwrap_or(FACE_COLORS[self.rivets.len() % FACE_COLORS.len()]);
         let used_poses: Vec<&str> = self.visible().map(|r| r.face.pose.as_str()).collect();
         let pose = POSES.iter().copied().find(|p| !used_poses.contains(p)).unwrap_or(POSES[self.rivets.len() % POSES.len()]).to_string();
-        self.rivets.push(Rivet { id: id.clone(), name, title, soul: clean(&new.soul), model: clean(&new.model), face: Face { pose, color }, archived: false, replies: Replies::Default, computer: rivet_computer::Settings::default() });
+        self.rivets.push(Rivet { id: id.clone(), name, title, soul: clean(&new.soul), model: clean(&new.model), face: Face { pose, color, picture: String::new() }, archived: false, replies: Replies::Default, computer: rivet_computer::Settings::default() });
         Ok(id)
     }
 
@@ -721,12 +750,57 @@ impl Desk {
         true
     }
 
+    /// Where Rivet `id`'s picture face is kept: `faces/ID.png` in the data folder, beside the
+    /// files folder. None before the window or the server sets the folders.
+    pub fn picture_file(&self, id: &str) -> Option<std::path::PathBuf> {
+        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+            return None;
+        }
+        let data = self.files.parent().filter(|_| !self.files.as_os_str().is_empty())?;
+        Some(data.join("faces").join(format!("{id}.png")))
+    }
+
+    /// Makes a PNG Rivet `id`'s face. A file that isn't a PNG, or is bigger than
+    /// [PICTURE_MAX], is refused with why.
+    pub fn set_picture(&mut self, id: &str, png: &[u8]) -> Result<(), String> {
+        if !png.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Err("A face has to be a PNG picture.".into());
+        }
+        if png.len() > PICTURE_MAX {
+            return Err("That picture is too big for a face. Pick one under 1 MB.".into());
+        }
+        let file = self.picture_file(id).filter(|_| self.rivet(id).is_some()).ok_or("That Rivet is gone.")?;
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("Couldn't keep the picture: {e}"))?;
+        }
+        std::fs::write(&file, png).map_err(|e| format!("Couldn't keep the picture: {e}"))?;
+        let stamp = picture_stamp(png);
+        if let Some(r) = self.rivets.iter_mut().find(|r| r.id == id) {
+            r.face.picture = stamp;
+        }
+        Ok(())
+    }
+
+    /// Puts Rivet `id`'s drawing back in place of its picture. False when it had no picture.
+    pub fn clear_picture(&mut self, id: &str) -> bool {
+        let file = self.picture_file(id);
+        let Some(r) = self.rivets.iter_mut().find(|r| r.id == id && !r.face.picture.is_empty()) else { return false };
+        r.face.picture.clear();
+        if let Some(f) = file {
+            let _ = std::fs::remove_file(f);
+        }
+        true
+    }
+
     /// Removes a Rivet for good: its chat, its side conversations, its cards and its place in
     /// rooms. Rooms keep the lines it said. Returns its name. Its memory and engine folders are
     /// the caller's to delete.
     pub fn delete(&mut self, id: &str) -> Option<String> {
         let i = self.rivets.iter().position(|r| r.id == id)?;
         let name = self.rivets[i].name.clone();
+        if let Some(f) = self.picture_file(id) {
+            let _ = std::fs::remove_file(f);
+        }
         self.pass_lead(id);
         self.rivets.remove(i);
         self.chats.remove(id);

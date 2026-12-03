@@ -295,12 +295,12 @@ pub fn parse_line(v: &str) -> Option<Line> {
     Some(line)
 }
 
-/// id, name, title, soul, model, color, lead, archived, pose, replies. The lead mark is from
-/// builds before rooms of their own, and is written as 0.
+/// id, name, title, soul, model, color, lead, archived, pose, replies, picture. The lead mark is
+/// from builds before rooms of their own, and is written as 0.
 pub fn rivet_record(r: &Rivet) -> String {
     let [a, b, c] = r.face.color;
     let color = format!("{a:02x}{b:02x}{c:02x}");
-    join(&[&r.id, &r.name, &r.title, &r.soul, &r.model, &color, "0", if r.archived { "1" } else { "0" }, &r.face.pose, r.replies.name()])
+    join(&[&r.id, &r.name, &r.title, &r.soul, &r.model, &color, "0", if r.archived { "1" } else { "0" }, &r.face.pose, r.replies.name(), &r.face.picture])
 }
 
 /// A Rivet, and whether an older build marked it the lead.
@@ -318,7 +318,7 @@ pub fn parse_rivet(v: &str) -> Option<(Rivet, bool)> {
         title: p[2].to_string(),
         soul: p[3].to_string(),
         model: p[4].to_string(),
-        face: Face { pose, color: [(color >> 16) as u8, (color >> 8) as u8, color as u8] },
+        face: Face { pose, color: [(color >> 16) as u8, (color >> 8) as u8, color as u8], picture: p.get(10).filter(|s| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit())).unwrap_or(&"").to_string() },
         archived: p[7] == "1",
         replies: Replies::parse(p.get(9).unwrap_or(&"")),
         computer: rivet_computer::Settings::default(),
@@ -364,6 +364,17 @@ mod line_tests {
         assert_eq!(lines_of(&lines_text(&lines)), lines);
         let old = lines_of("line=Nova\u{1f}Hi\n");
         assert_eq!(old[0], Line::said("Nova", "Hi"), "a line from an older build still reads");
+    }
+
+    #[test]
+    fn a_picture_face_is_kept_and_a_record_without_one_still_reads() {
+        let mut r = Desk::sample().rivets.remove(0);
+        r.face.picture = "0123456789abcdef".into();
+        assert_eq!(parse_rivet(&rivet_record(&r)).unwrap().0.face, r.face);
+        r.face.picture.clear();
+        let old = rivet_record(&r).rsplit_once(SEP).unwrap().0.to_string();
+        assert_eq!(parse_rivet(&old).unwrap().0.face, r.face, "a record from before pictures");
+        assert_eq!(parse_rivet(&format!("{old}{SEP}../../etc")).unwrap().0.face.picture, "", "only a stamp is read");
     }
 
     #[test]
