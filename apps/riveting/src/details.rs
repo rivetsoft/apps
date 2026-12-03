@@ -36,6 +36,8 @@ pub struct Details {
     soul: String,
     /// Advanced is unfolded.
     pub(crate) advanced: bool,
+    /// Scroll to Advanced once (a screenshot hook).
+    pub(crate) to_advanced: bool,
 }
 
 impl Default for Details {
@@ -52,6 +54,7 @@ impl Default for Details {
             soul_open: false,
             soul: String::new(),
             advanced: false,
+            to_advanced: false,
         }
     }
 }
@@ -134,7 +137,7 @@ impl App {
         let Some(r) = self.details_rivet() else { return };
         let mut d = std::mem::take(&mut self.details);
         if d.id.as_deref() != Some(r.id.as_str()) {
-            let keep = Details { to_computer: d.to_computer, inline: d.inline, soul_open: d.soul_open, advanced: d.advanced, computer: if d.id.is_none() { d.computer } else { Default::default() }, ..Details::default() };
+            let keep = Details { to_computer: d.to_computer, inline: d.inline, soul_open: d.soul_open, advanced: d.advanced, to_advanced: d.to_advanced, computer: if d.id.is_none() { d.computer } else { Default::default() }, ..Details::default() };
             d = Details { id: Some(r.id.clone()), edit: Edit { name: r.name.clone(), title: r.title.clone(), soul: r.soul.clone(), model: r.model.clone(), replies: r.replies }, ..keep };
             // Hooks set before the first frame start from the Rivet as it is.
             if let Some(which) = d.inline {
@@ -150,6 +153,7 @@ impl App {
         let status = self.provider_status();
         let mut typed = false;
         let mut archive = false;
+        let mut may_changed = None;
         let mut computer = None;
         let computer_ui = d.computer.clone();
         let to_computer = std::mem::take(&mut d.to_computer);
@@ -318,7 +322,19 @@ impl App {
                 d.advanced = !d.advanced;
             }
             if d.advanced {
+                // What this Rivet's changes to Rivets' names, titles and faces may do without a
+                // card. Only the person turns these on; nothing a Rivet writes reaches them.
                 ui.add_space(4.0);
+                let mut may = r.may;
+                ui.checkbox(&mut may.own, "Can change its own name, title and face");
+                ui.checkbox(&mut may.others, "Can change other Rivets' name, title and face");
+                let team = self.settings.desk.team_of(&r.id).is_some() && self.settings.desk.overall_lead().is_none_or(|o| o.id != r.id);
+                let what = if team { "When off, each change waits in the chat as a card for you. On a team, it changes only its own team's Rivets." } else { "When off, each change waits in the chat as a card for you." };
+                ui.add(egui::Label::new(RichText::new(what).size(12.5).color(weak)).wrap());
+                if may != r.may {
+                    may_changed = Some(may);
+                }
+                ui.add_space(10.0);
                 let shadow = ui.painter().add(egui::Shape::Noop);
                 let items = [("Archive this Rivet", format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name), "Archive Rivet…")];
                 let zone = egui::Frame::NONE.fill(v.faint_bg_color).stroke(Stroke::new(if retro { 2.0 } else { 1.0 }, danger)).corner_radius(r_md()).inner_margin(12).show(ui, |ui| {
@@ -337,7 +353,7 @@ impl App {
                 if retro {
                     ui.painter().set(shadow, egui::Shape::rect_filled(zone.response.rect.translate(Vec2::splat(3.0)), r_md(), theme::retro_ink(&v)));
                 }
-                if opened {
+                if opened || std::mem::take(&mut d.to_advanced) {
                     zone.response.scroll_to_me(Some(egui::Align::Max));
                 }
             }
@@ -411,6 +427,12 @@ impl App {
             && let Some(x) = self.settings.desk.rivets.iter_mut().find(|x| x.id == r.id)
         {
             x.computer = c;
+            self.save();
+        }
+        if let Some(may) = may_changed
+            && let Some(x) = self.settings.desk.rivets.iter_mut().find(|x| x.id == r.id)
+        {
+            x.may = may;
             self.save();
         }
         if archive {

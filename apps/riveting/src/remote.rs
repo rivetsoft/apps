@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 /// What a request on its own thread brought back.
 pub(crate) enum Done {
     /// The Rivets as the server has them, read into the cache, and the event to follow from.
-    Synced(Result<(Desk, u64, BTreeSet<String>), String>),
+    Synced(Result<Box<(Desk, u64, BTreeSet<String>)>, String>),
     /// This computer was paired, or pairing failed.
     Paired(Result<Server, String>),
     /// Move My Rivets or Bring Them Back finished.
@@ -224,6 +224,7 @@ fn line_of(v: &Value) -> Line {
         files: v["files"].as_array().map(|a| a.iter().filter_map(|r| r.as_str().map(str::to_string)).collect()).unwrap_or_default(),
         noted: v["noted"].as_object().map(|n| rivet_team::desk::Noted { whose: n["whose"].as_str().unwrap_or_default().into(), text: n["text"].as_str().unwrap_or_default().into(), undone: n["undone"] == true }),
         run: v["run"].as_str().map(str::to_string),
+        change: v["change"].as_str().map(str::to_string),
     }
 }
 
@@ -239,7 +240,7 @@ fn base_of(desk: &Desk, memories: &rivet_team::memory::Memories) -> Base {
 /// A Rivet's settings as the server takes them.
 fn rivet_json(r: &Rivet) -> Value {
     let [a, b, c] = r.face.color;
-    json!({ "name": r.name, "title": r.title, "soul": r.soul, "model": r.model, "replies": r.replies.name(), "archived": r.archived, "face": { "pose": r.face.pose, "color": format!("#{a:02x}{b:02x}{c:02x}"), "picture": r.face.picture } })
+    json!({ "name": r.name, "title": r.title, "soul": r.soul, "model": r.model, "replies": r.replies.name(), "archived": r.archived, "face": { "pose": r.face.pose, "color": format!("#{a:02x}{b:02x}{c:02x}"), "picture": r.face.picture }, "may": { "own": r.may.own, "others": r.may.others } })
 }
 
 /// The requests that make the server's Rivets, rooms and memories what the window has:
@@ -352,7 +353,7 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// What Move My Rivets carries: the same files the server takes, from the data folder.
-const MOVED: &[&str] = &["rivets.conf", "computers.conf", "chats", "rooms", "sides", "tasks", "seen", "layout", "memory", "files", "rivets", "offers", "faces"];
+const MOVED: &[&str] = &["rivets.conf", "computers.conf", "chats", "rooms", "sides", "tasks", "seen", "layout", "memory", "files", "rivets", "offers", "changes", "faces"];
 
 fn pack(data: &Path) -> Result<Value, String> {
     fn walk(root: &Path, dir: &Path, out: &mut Vec<Value>) -> std::io::Result<()> {
@@ -466,7 +467,7 @@ impl App {
         };
         self.cloud.syncing = true;
         self.cloud.fetching.clear();
-        self.cloud.run(&self.ctx, move || Done::Synced(read_server(&server, &settings::cloud_cache())));
+        self.cloud.run(&self.ctx, move || Done::Synced(read_server(&server, &settings::cloud_cache()).map(Box::new)));
         let Some(server) = self.cloud.server.clone() else { return };
         self.cloud.run(&self.ctx, move || Done::Engines(server.call("GET", "/api/v1/riveting/engines", None).ok().and_then(|v| v["engines"].as_array().cloned()).unwrap_or_default()));
     }
@@ -515,7 +516,7 @@ impl App {
             match done {
                 Done::Synced(result) => {
                     self.cloud.syncing = false;
-                    match result {
+                    match result.map(|b| *b) {
                         Ok(_) if self.cloud.base.as_ref().is_some_and(|b| *b != self.base_now()) => {
                             // Changed in the window while this was read: those go first.
                             self.cloud.want_sync = true;
@@ -805,7 +806,7 @@ impl App {
                 }
                 false
             }
-            ("rivets" | "rooms" | "layout" | "reload" | "offers", _) => {
+            ("rivets" | "rooms" | "layout" | "reload" | "offers" | "changes", _) => {
                 self.resync();
                 false
             }

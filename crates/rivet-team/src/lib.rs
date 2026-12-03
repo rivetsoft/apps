@@ -15,6 +15,8 @@
 #[cfg(feature = "team")]
 pub mod board;
 #[cfg(feature = "team")]
+pub mod changes;
+#[cfg(feature = "team")]
 pub mod desk;
 #[cfg(feature = "team")]
 pub mod files;
