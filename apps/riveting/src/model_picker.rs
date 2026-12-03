@@ -134,6 +134,7 @@ impl App {
         let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
         let offered = self.offered();
+        let all = self.providers();
         let marks: Vec<(Protocol, Option<TextureHandle>)> = ALL.into_iter().map(|p| (p, self.icon(&ctx, mark(p)))).collect();
         let tex = |p: Protocol| marks.iter().find(|(q, _)| *q == p).and_then(|(_, t)| t.clone());
         let check = self.icon(&ctx, "rivet-check-symbolic");
@@ -150,13 +151,13 @@ impl App {
             .filter_map(|k| {
                 let pick = Pick::parse(k).ok()?;
                 let p = pick.provider.filter(|p| offered.contains(p))?;
-                Some((p, pick.known()?))
+                Some((p, pick.known().filter(|m| all.model_on(p, m.id))?))
             })
             .filter(|(p, m)| matches(*p, m))
             .collect();
         let is_fav = |p: Protocol, m: &Model| favorites.contains(&key(p, m));
-        let listed = |p: Protocol| -> Vec<&'static Model> { providers::catalog(p).iter().filter(|m| (searching || !m.older) && matches(p, m) && (searching || !is_fav(p, m))).collect() };
-        let has_older = offered.iter().any(|p| providers::catalog(*p).iter().any(|m| m.older));
+        let listed = |p: Protocol| -> Vec<&'static Model> { all.offered(p).filter(|m| (searching || !m.older) && matches(p, m) && (searching || !is_fav(p, m))).collect() };
+        let has_older = offered.iter().any(|p| all.offered(*p).any(|m| m.older));
         let mut hovered: Option<(Protocol, &'static str)> = None;
         let mut chosen: Option<(Protocol, &'static Model)> = None;
         let mut older_row: Option<(Rect, bool)> = None;
@@ -252,7 +253,7 @@ impl App {
                 egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
                     ui.set_width(240.0);
                     for p in &offered {
-                        let old: Vec<&'static Model> = providers::catalog(*p).iter().filter(|m| m.older).collect();
+                        let old: Vec<&'static Model> = all.offered(*p).filter(|m| m.older).collect();
                         if old.is_empty() {
                             continue;
                         }

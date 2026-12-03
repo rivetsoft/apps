@@ -178,7 +178,8 @@ pub fn short(setting: &str, p: &Providers, status: &[(Protocol, SignIn)]) -> Str
 }
 
 /// The provider and model as one menu, for a row that opens it: the default first, then each
-/// provider that's on with its own default and its models. Returns true when it changed.
+/// provider that's on with its own default and its models that are on. Returns true when it
+/// changed.
 pub fn menu(ui: &mut egui::Ui, setting: &mut String, p: &Providers, status: &[(Protocol, SignIn)], default: &str) -> bool {
     let pick = Pick::parse(setting).unwrap_or_default();
     let mut chosen: Option<Pick> = None;
@@ -195,7 +196,7 @@ pub fn menu(ui: &mut egui::Ui, setting: &mut String, p: &Providers, status: &[(P
             if ui.selectable_label(here && pick.model.is_empty(), first).clicked() {
                 chosen = Some(Pick { provider: Some(x), ..Pick::default() });
             }
-            for m in providers::catalog(x) {
+            for m in p.offered(x) {
                 if ui.selectable_label(here && pick.model == m.id, m.name).clicked() {
                     chosen = Some(Pick { provider: Some(x), model: m.id.to_string(), ..Pick::default() });
                 }
@@ -212,8 +213,9 @@ pub fn menu(ui: &mut egui::Ui, setting: &mut String, p: &Providers, status: &[(P
 }
 
 /// The provider and model pickers for a model setting. `default` is the first choice's words,
-/// or None where there is no default to fall back on (the default itself). Off providers aren't
-/// offered, except the one already set, which says it is off. Returns true when it changed.
+/// or None where there is no default to fall back on (the default itself). Off providers and
+/// models aren't offered, except the provider already set, which says it is off. Returns true
+/// when it changed.
 pub fn picker(ui: &mut egui::Ui, salt: &str, setting: &mut String, p: &Providers, status: &[(Protocol, SignIn)], default: Option<&str>, width: f32) -> bool {
     let mut pick = Pick::parse(setting).unwrap_or_default();
     let before = pick.clone();
@@ -238,7 +240,7 @@ pub fn picker(ui: &mut egui::Ui, salt: &str, setting: &mut String, p: &Providers
         let shown = if pick.model.is_empty() { first.clone() } else { providers::model_name(x, &pick.model) };
         egui::ComboBox::from_id_salt((salt, "model")).selected_text(shown).width(width).show_ui(ui, |ui| {
             ui.selectable_value(&mut pick.model, String::new(), first);
-            for m in providers::catalog(x) {
+            for m in p.offered(x) {
                 ui.selectable_value(&mut pick.model, m.id.to_string(), m.name);
             }
             if !pick.model.is_empty() && providers::find(x, &pick.model).is_none() {
