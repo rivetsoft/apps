@@ -186,7 +186,7 @@ fn href_key(s: &str) -> String {
 
 const PRINCIPAL: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:current-user-principal/><c:calendar-home-set/></d:prop></d:propfind>"#;
 const HOME: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-home-set/></d:prop></d:propfind>"#;
-const LIST: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop><d:resourcetype/><d:displayname/><a:calendar-color/><c:supported-calendar-component-set/></d:prop></d:propfind>"#;
+const LIST: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop><d:resourcetype/><d:displayname/><a:calendar-color/><c:supported-calendar-component-set/><d:current-user-privilege-set/></d:prop></d:propfind>"#;
 const ETAGS: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>"#;
 
 /// A calendar on the server.
@@ -252,7 +252,10 @@ pub fn discover(url: &str, login: &Login) -> Result<Vec<Remote>, String> {
         }
         let url = absolute(&home, &href);
         let name = r.text_of("displayname").filter(|n| !n.is_empty()).unwrap_or_else(|| path_of(&url).trim_end_matches('/').rsplit('/').next().unwrap_or("Calendar").to_string());
-        out.push(Remote { url: if url.ends_with('/') { url } else { format!("{url}/") }, name, color: r.text_of("calendar-color").and_then(|c| crate::store::parse_color(&c)), read_only: false });
+        // A calendar shared to read: the server lists what may be done with it, and no write is there.
+        let privileges: Vec<&str> = r.all("privilege").iter().flat_map(|p| p.children.iter().map(|c| c.name.as_str())).collect();
+        let read_only = !privileges.is_empty() && !privileges.iter().any(|p| matches!(*p, "all" | "write" | "write-content" | "bind"));
+        out.push(Remote { url: if url.ends_with('/') { url } else { format!("{url}/") }, name, color: r.text_of("calendar-color").and_then(|c| crate::store::parse_color(&c)), read_only });
     }
     if out.is_empty() {
         return Err("The server has no calendars for this account.".into());
