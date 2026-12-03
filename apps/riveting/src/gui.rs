@@ -1830,7 +1830,7 @@ impl App {
             (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"),
             (View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"),
             (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)"),
-            (View::Routines, "rivet-routines-symbolic", "R", "Routines (Ctrl+5)"),
+            (View::Routines, "rivet-routines-symbolic", "R", "Routines: every Rivet's, and webhooks (Ctrl+5)"),
         ];
         let gap = 4.0;
         let w = ((ui.available_width() - gap * (views.len() - 1) as f32) / views.len() as f32).max(28.0);
