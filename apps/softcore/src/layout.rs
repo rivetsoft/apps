@@ -136,11 +136,12 @@ impl Workspace {
         } else if x + w > self.view_to + room {
             self.view_to = x + w - room;
         }
-        // Nothing to the right to show: don't leave a hole on the left.
+        // Everything fits: keep it all in view. That leaves a column centered on purpose where it
+        // is, and closes a hole left on the left by a column that went.
         let last = self.cols.len() - 1;
         let end = (self.col_x(last, area, o) + self.col_width(last, area, o)) as f64;
         if end <= room {
-            self.view_to = 0.0;
+            self.view_to = self.view_to.clamp(end - room, 0.0);
         }
     }
 
@@ -2288,6 +2289,44 @@ mod tests {
         let ids: Vec<WinId> = l.tiles(0, &fs).iter().map(|t| t.id).collect();
         assert_eq!(ids, vec![1, 2]);
         assert!(!l.advance(0.016));
+    }
+
+    #[test]
+    fn a_centered_column_stays_centered_when_it_is_clicked() {
+        let mut l = layout();
+        l.add_window(1, false, None);
+        l.center_column();
+        l.finish_animations();
+        let at = |l: &Layout| l.tiles(0, &fs).iter().find(|t| t.id == 1).map(|t| t.rect.x);
+        let centred = at(&l);
+        let middle = l.tiles(0, &fs).iter().find(|t| t.id == 1).map(|t| t.rect.x + t.rect.w / 2);
+        assert!(middle.is_some_and(|m| (m - 500).abs() <= 1), "{middle:?}");
+        l.focus_window(1);
+        l.finish_animations();
+        assert_eq!(at(&l), centred);
+        // A second column fits beside it: the strip goes back to filling the screen.
+        l.add_window(2, false, None);
+        l.finish_animations();
+        assert_eq!(at(&l), Some(12));
+    }
+
+    #[test]
+    fn a_centered_column_on_a_long_strip_stays_centered_when_it_is_clicked() {
+        let mut l = layout();
+        for id in 1..=3 {
+            l.add_window(id, false, None);
+        }
+        l.focus(Dir::Left);
+        l.center_column();
+        l.finish_animations();
+        let view = l.mons[0].wss[0].view;
+        l.focus_window(2);
+        l.finish_animations();
+        assert_eq!(l.mons[0].wss[0].view, view);
+        // The first column is only partly in view: clicking it scrolls it whole into view.
+        l.focus_window(1);
+        l.finish_animations();
+        assert_eq!(l.mons[0].wss[0].view, 0.0);
     }
 
     #[test]
