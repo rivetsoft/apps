@@ -116,6 +116,19 @@ fn a_shared_folder_is_read_only_unless_allowed() {
     assert_eq!(run(&rw, "echo made-inside > Shared/new.txt").0, Some(0));
     assert_eq!(std::fs::read_to_string(dir.join("new.txt")).unwrap(), "made-inside\n");
     rw.remove().unwrap();
+    // Riveting's own settings inside a shared folder: the Rivet sees an empty folder it can't write to.
+    let config = dir.join("config");
+    std::fs::create_dir_all(config.join("riveting")).unwrap();
+    std::fs::write(config.join("riveting/integrations"), "kept from the Rivet").unwrap();
+    // SAFETY: these tests run on one thread (--test-threads 1), and nothing else reads the environment here.
+    unsafe { std::env::set_var("XDG_CONFIG_HOME", &config) };
+    let covered = computer("live-covered", Settings { shared: Some(Shared { path: dir.clone(), writable: true }), ..Settings::default() });
+    assert_eq!(run(&covered, "ls -A Shared/config/riveting | wc -l"), (Some(0), "0\n".to_string()));
+    assert_ne!(run(&covered, "echo x > Shared/config/riveting/integrations").0, Some(0));
+    assert_eq!(run(&covered, "cat Shared/readme.txt"), (Some(0), "shared".to_string()), "the rest of the folder is still there");
+    assert_eq!(std::fs::read_to_string(config.join("riveting/integrations")).unwrap(), "kept from the Rivet");
+    covered.remove().unwrap();
+    unsafe { std::env::remove_var("XDG_CONFIG_HOME") };
     let _ = std::fs::remove_dir_all(&dir);
 }
 

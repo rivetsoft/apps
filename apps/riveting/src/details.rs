@@ -27,6 +27,10 @@ pub struct Details {
     pub(crate) computer: crate::computer_view::ComputerUi,
     /// Scroll to the Computer section once (a screenshot hook).
     pub(crate) to_computer: bool,
+    /// The computer's entry among the integrations.
+    pub(crate) tools: crate::computer_tools_view::ToolsUi,
+    /// Scroll to the Integrations section once (a screenshot hook).
+    pub(crate) to_tools: bool,
     /// The name or title being edited in place, what's typed, and whether it still needs the focus.
     pub(crate) inline: Option<Inline>,
     draft: String,
@@ -48,6 +52,8 @@ impl Default for Details {
             error: String::new(),
             computer: Default::default(),
             to_computer: false,
+            tools: Default::default(),
+            to_tools: false,
             inline: None,
             draft: String::new(),
             focus: false,
@@ -137,7 +143,17 @@ impl App {
         let Some(r) = self.details_rivet() else { return };
         let mut d = std::mem::take(&mut self.details);
         if d.id.as_deref() != Some(r.id.as_str()) {
-            let keep = Details { to_computer: d.to_computer, inline: d.inline, soul_open: d.soul_open, advanced: d.advanced, to_advanced: d.to_advanced, computer: if d.id.is_none() { d.computer } else { Default::default() }, ..Details::default() };
+            let keep = Details {
+                to_computer: d.to_computer,
+                inline: d.inline,
+                soul_open: d.soul_open,
+                advanced: d.advanced,
+                to_advanced: d.to_advanced,
+                computer: if d.id.is_none() { d.computer } else { Default::default() },
+                to_tools: d.to_tools,
+                tools: if d.id.is_none() { d.tools } else { Default::default() },
+                ..Details::default()
+            };
             d = Details { id: Some(r.id.clone()), edit: Edit { name: r.name.clone(), title: r.title.clone(), soul: r.soul.clone(), model: r.model.clone(), replies: r.replies }, ..keep };
             // Hooks set before the first frame start from the Rivet as it is.
             if let Some(which) = d.inline {
@@ -157,6 +173,8 @@ impl App {
         let mut computer = None;
         let computer_ui = d.computer.clone();
         let to_computer = std::mem::take(&mut d.to_computer);
+        let to_tools = std::mem::take(&mut d.to_tools);
+        let mut tools_ui = std::mem::take(&mut d.tools);
         let mut color = None;
         // A group of fields on a faint card, with its name above it.
         let group = |ui: &mut egui::Ui, title: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
@@ -307,7 +325,17 @@ impl App {
                 computer = picked;
             }
             if !self.settings.on_cloud {
-                group(ui, "Integrations", &mut |ui| self.integrations_section(ui, &r.id));
+                if to_tools {
+                    ui.scroll_to_cursor(Some(egui::Align::Min));
+                }
+                let mut blocked = None;
+                group(ui, "Integrations", &mut |ui| {
+                    self.integrations_section(ui, &r.id);
+                    blocked = self.computer_tools_entry(ui, &r, &mut tools_ui);
+                });
+                if let Some(blocked) = blocked {
+                    computer = Some(rivet_computer::Settings { blocked, ..computer.take().unwrap_or_else(|| r.computer.clone()) });
+                }
             }
             // Advanced, folded: the danger zone, a box in the negative color with an item for
             // each action that's hard to take back, which more can join.
@@ -434,6 +462,7 @@ impl App {
         if archive {
             self.ask_archive(r.id.clone(), true);
         }
+        d.tools = tools_ui;
         self.details = d;
     }
 }
