@@ -1107,6 +1107,21 @@ sharer. They never see the sharer's other rooms, chats with Rivets, side convers
 Rivets, a Rivet's own memory or settings. The room's memory and its board aren't shared yet, and
 Riveting on a computer doesn't list rooms shared with you yet.
 
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, Shares, Share a calendar, "They see this calendar in their calendar apps and nothing else of yours. It stays in your Rivet Cloud and counts toward your storage." (Share an address book says the same of contacts apps.)
+
+A calendar or an address book can be shared the same way, to read or to read and change. It shows
+in the other person's calendar or contacts apps beside their own, named with who shared it, such as
+"Work (Aaron)". A guest has no calendars of their own, so they add the server to their apps the
+way anyone does: Rivet Calendar on a paired computer with Add a Rivet Cloud Account, or an app
+password of their own (Preferences, Calendars and contacts, which a guest sees once a calendar or
+an address book is shared with them). The web app's Calendar shows a shared calendar's events too.
+
+Shared to read, the apps can't change it: the server refuses every change with a short message,
+and Rivet Calendar marks the calendar read only. Shared to change, new and changed events go into
+the sharer's calendar and count toward the sharer's storage; when the sharer's Rivet Cloud is full,
+nothing more goes in. Only the sharer can rename, recolor or delete it. Stopping sharing, leaving
+it, or the sharer being removed takes it away at once.
+
 ### Where Rivet Cloud keeps things
 
 Everything is in one folder (`/data` in the container). The server's own records (people,
