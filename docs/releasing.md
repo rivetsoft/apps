@@ -37,6 +37,19 @@ in [`catalog.rs`](../crates/rivet-install/src/catalog.rs), and its test
 finds apps it doesn't know from their tags, but only when the program is named like the tag
 (`rivet-clock`), so add every new app to both.
 
+## Rivet Manager under its old name
+
+Rivet Manager was Rivet Welcome until it was renamed, and a Rivet Welcome already installed only
+looks for `rivet-welcome-v` tags. So each Rivet Manager release, and each edge build, makes a
+second one under the old name (`OLD_NAME=rivet-welcome` in `utilities/lib/apps.sh`): a
+`rivet-welcome-vX.Y.Z` release, never the latest and a pre-release while Rivet Manager's are, holding only
+`rivet-welcome-X.Y.Z-<arch>-linux.tar.gz` and its `.sha256`. Inside is Rivet Manager's program and
+`install.sh`; once it's installed, `rivet-welcome` in `~/.local/bin` is a link to `rivet-manager`, so
+the Rivet Welcome that installed it finds the version it asked for. `release-app.sh` makes it
+beside the draft and `live` publishes it with the release; the Release workflow passes over
+the tag. `rivet-dev welcome-e2e` checks the whole path, starting from the last released Rivet
+Welcome.
+
 ## Softcore
 
 Softcore goes through the same steps (`bump softcore`, `ship softcore`, `live softcore`), and
