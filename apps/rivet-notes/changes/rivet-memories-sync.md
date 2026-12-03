@@ -1,0 +1,1 @@
+- Sync with Rivet Cloud no longer copies Rivet memories into a separate vault on the server, which your Rivets never read. Your Rivets' memories go to Rivet Cloud when you move your Rivets there.

@@ -120,7 +120,7 @@ pub(crate) struct Spawned {
     pub kill: Kill,
 }
 
-pub(crate) fn spawn(program: &std::ffi::OsStr, args: &[String], env: &[(&str, std::ffi::OsString)], env_key: Option<(&str, &str)>, work_dir: Option<&std::path::Path>, kill: Kill) -> Result<Spawned> {
+pub(crate) fn spawn(program: &std::ffi::OsStr, args: &[String], env: &[(&str, std::ffi::OsString)], env_key: Option<(&str, &str)>, work_dir: Option<&std::path::Path>, confine: Option<&crate::confine::Ruleset>, kill: Kill) -> Result<Spawned> {
     let mut cmd = Command::new(program);
     cmd.args(args).envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(dir) = work_dir {
@@ -135,6 +135,17 @@ pub(crate) fn spawn(program: &std::ffi::OsStr, args: &[String], env: &[(&str, st
         cmd.process_group(0);
     }
     die_with_parent(&mut cmd);
+    #[cfg(target_os = "linux")]
+    if let Some(rules) = confine {
+        use std::os::unix::process::CommandExt;
+        let fd = rules.fd();
+        // SAFETY: restrict makes only system calls between fork and exec.
+        unsafe {
+            cmd.pre_exec(move || crate::confine::restrict(fd));
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = confine;
     let mut child = cmd.spawn().map_err(map_spawn)?;
     kill.set_pid(child.id());
     let stdin = child.stdin.take().ok_or_else(|| Error::Failed("The engine didn't start.".into()))?;

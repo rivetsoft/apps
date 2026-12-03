@@ -162,12 +162,16 @@ pub fn pick_label(pick: &Pick) -> String {
     }
 }
 
-/// A model setting in a few words, for a row that shows it: "Default provider", "Claude", or
-/// the model's name.
-pub fn short(setting: &str) -> String {
+/// A model setting in a few words, for a row that shows it: "Default (Claude Sonnet 5.5)",
+/// "Claude", or the model's name. The default is plain "Default provider" when nothing resolves.
+pub fn short(setting: &str, p: &Providers, status: &[(Protocol, SignIn)]) -> String {
     let pick = Pick::parse(setting).unwrap_or_default();
+    let installed = |x: Protocol| status.iter().any(|(q, s)| *q == x && *s != SignIn::NotInstalled);
     match pick.provider {
-        None => "Default provider".into(),
+        None => match p.resolve("", "", &installed) {
+            Ok(Some(pick)) => format!("Default ({})", pick_label(&pick)),
+            _ => "Default provider".into(),
+        },
         Some(x) if pick.model.is_empty() => providers::label(x).to_string(),
         Some(x) => providers::model_name(x, &pick.model),
     }

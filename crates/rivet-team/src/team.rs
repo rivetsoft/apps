@@ -115,7 +115,7 @@ pub type Pick<'a> = &'a dyn Fn(&Rivet) -> Result<Job, String>;
 pub fn job_for(r: &Rivet, providers: &Providers, stream: bool, model: Option<&str>, data: &std::path::Path) -> Result<Job, String> {
     let engine = providers.engine(model.unwrap_or(&r.model), &r.name)?;
     let mode = if r.replies.streams(stream) { ReplyMode::Stream } else { ReplyMode::Wait };
-    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r).into_iter().collect(), pictures: Vec::new() })
+    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r).into_iter().collect(), pictures: Vec::new(), confine: None })
 }
 
 /// A Rivet's computer as its engine's tool server. The program running the team serves it:
@@ -712,7 +712,17 @@ mod tests {
             return Err("No provider offers no-such-model.".into());
         }
         let fake = &fakes[&r.id];
-        Ok(Job { text: String::new(), system: String::new(), engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))), mode: ReplyMode::Stream, dir: fake.dir.join("work"), home: fake.dir.join("home"), tools: Vec::new(), pictures: Vec::new() })
+        Ok(Job {
+            text: String::new(),
+            system: String::new(),
+            engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))),
+            mode: ReplyMode::Stream,
+            dir: fake.dir.join("work"),
+            home: fake.dir.join("home"),
+            tools: Vec::new(),
+            pictures: Vec::new(),
+            confine: None,
+        })
     }
 
     fn room_conv() -> Conv {
