@@ -470,15 +470,16 @@ impl App {
         self.cloud_sync();
     }
 
-    /// Forget This Server: stops following it and drops what it said.
-    pub(crate) fn forget_server(&mut self) {
-        let Some(server) = self.cloud.server.take() else { return };
+    /// Forget This Server, done in Preferences: stops following it and drops what it said. With
+    /// the Rivets on the server, the window goes back to this computer's own.
+    pub(crate) fn server_forgotten(&mut self) {
+        self.cloud.server = None;
         self.cloud.follow = None;
         self.cloud.online = None;
         self.cloud.engines.clear();
         self.cloud.signing.clear();
-        if let Err(e) = server.forget() {
-            self.note = Some(e);
+        if self.settings.on_cloud {
+            self.switch(false);
         }
     }
 
