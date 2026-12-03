@@ -1121,8 +1121,18 @@ the sharer's lines under the sharer's name. Shared to read, the message box is o
 shared it. Shared to write, their messages go in under their own name (with "(guest)" after it if
 a Rivet or the sharer already has that name), and the room's Rivets answer them as they answer the
 sharer. They never see the sharer's other rooms, chats with Rivets, side conversations between
-Rivets, a Rivet's own memory or settings. The room's memory and its board aren't shared yet, and
-Riveting on a computer doesn't list rooms shared with you yet.
+Rivets, a Rivet's own memory or settings. Riveting on a computer lists them under Shared with you.
+
+Attachments in the room show to the person it's shared with, and shared to write, they can attach
+files too. Those files stay in the sharer's Rivet Cloud and count toward the sharer's storage.
+
+The sharer chooses, for each share of a room, whether the person also sees the room's memory and
+its board, with the Memory and Board boxes in the form and beside each share in Preferences,
+Shares. The memory is shown to read only. The board shows the room's own cards, and shared to
+write, the person can add a card for one of the room's Rivets. Turning either off hides it at once.
+The sharer can also set the most messages a day everyone the room is shared with may write in it,
+together, so a shared room can't use up the sharer's subscription. When the day's messages are
+used, their messages are refused until the next day, counted in UTC.
 
 `apps/rivet-cloud/src/app/prefs.js`, Preferences, Shares, Share a bookmark group, "They see this group in Bookmarks and on their start page, and nothing else of yours. It stays in your Rivet Cloud and counts toward your storage."
 

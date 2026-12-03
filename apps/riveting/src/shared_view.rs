@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use crate::gui::{App, Row, View, bubble, clock, day, day_rule, person_face, typing};
 use crate::markdown;
 use crate::remote::{Done, encoded};
+use rivet_team::desk::{Task, TaskState};
 
 /// How often the list is read again while nothing on the server says it changed.
 const LIST_EVERY: Duration = Duration::from_secs(60);
@@ -41,6 +42,32 @@ pub(crate) struct SharedRooms {
     stale: bool,
     sending: bool,
     listed_at: Option<Instant>,
+    /// What the open room shows: its chat, or its board or memory when the share shows them.
+    pub pane: Pane,
+    /// The open room's cards and memory, as the server last gave them.
+    pub board: Option<Value>,
+    pub memory: Option<Value>,
+    /// A card being written for the open room's board, and which of its Rivets it's for.
+    pub card: String,
+    pub card_for: String,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Pane {
+    #[default]
+    Chat,
+    Board,
+    Memory,
+}
+
+impl Pane {
+    fn key(self) -> &'static str {
+        match self {
+            Pane::Chat => "chat",
+            Pane::Board => "board",
+            Pane::Memory => "memory",
+        }
+    }
 }
 
 impl SharedRooms {
@@ -122,6 +149,7 @@ impl App {
         }
         s.open = Some(share.to_string());
         s.lines.clear();
+        (s.pane, s.board, s.memory) = (Pane::Chat, None, None);
         let ctx = self.ctx.clone();
         s.follow = Some(server.follow_at(&format!("/api/v1/shared-rooms/{share}/events"), event, Some(std::sync::Arc::new(move || ctx.request_repaint()))));
         self.shared_lines();
@@ -135,9 +163,57 @@ impl App {
         s.lines.clear();
     }
 
+    /// Reads the open room's board or memory, when its share shows it.
+    fn shared_extra(&mut self, pane: Pane) {
+        let (Some(server), Some(share)) = (self.cloud.server.clone(), self.cloud.shared.open.clone()) else { return };
+        if pane == Pane::Chat || self.checking {
+            return;
+        }
+        let what = pane.key();
+        self.cloud.run(&self.ctx, move || Done::SharedExtra(share.clone(), what, server.call("GET", &format!("/api/v1/shared-rooms/{share}/{what}"), None)));
+    }
+
+    fn add_card(&mut self) {
+        let (Some(server), Some(share)) = (self.cloud.server.clone(), self.cloud.shared.open.clone()) else { return };
+        let title = self.cloud.shared.card.trim().to_string();
+        if title.is_empty() || self.cloud.shared.sending {
+            return;
+        }
+        self.cloud.shared.sending = true;
+        let rivet = self.cloud.shared.card_for.clone();
+        self.cloud.run(&self.ctx, move || Done::SharedCard(share.clone(), server.call("POST", &format!("/api/v1/shared-rooms/{share}/board"), Some(json!({ "title": title, "rivet": rivet }))).map(drop)));
+    }
+
     /// What came back from the server about shared rooms.
     pub(crate) fn shared_done(&mut self, done: Done) {
         match done {
+            Done::SharedExtra(share, what, got) => {
+                if self.cloud.shared.open.as_deref() != Some(share.as_str()) {
+                    return;
+                }
+                match got {
+                    Ok(v) if what == "board" => self.cloud.shared.board = Some(v),
+                    Ok(v) => self.cloud.shared.memory = Some(v),
+                    // The owner stopped showing it: back to the chat, and the list says what's shown now.
+                    Err(e) => {
+                        self.cloud.shared.pane = Pane::Chat;
+                        self.note = Some(e);
+                        self.shared_list();
+                    }
+                }
+            }
+            Done::SharedCard(share, got) => {
+                self.cloud.shared.sending = false;
+                match got {
+                    Ok(()) => {
+                        self.cloud.shared.card.clear();
+                        if self.cloud.shared.open.as_deref() == Some(share.as_str()) {
+                            self.shared_extra(Pane::Board);
+                        }
+                    }
+                    Err(e) => self.note = Some(e),
+                }
+            }
             Done::SharedRooms(Ok(list)) => {
                 self.cloud.shared.listing = false;
                 if let Some(share) = self.cloud.shared.open.clone()
@@ -204,6 +280,10 @@ impl App {
                     }
                     if e["type"] == "reload" {
                         self.shared_list();
+                    }
+                    // A Rivet moves its cards as it finishes.
+                    if e["type"] == "ended" && self.cloud.shared.pane == Pane::Board {
+                        self.shared_extra(Pane::Board);
                     }
                     self.shared_lines();
                 }
@@ -282,7 +362,7 @@ impl App {
         let at = self.now() - 3600;
         self.cloud.shared.list = vec![
             json!({ "share": "trip", "name": "Trip", "by": "Aaron", "access": "read", "busy": false, "lines": 4, "lead": "Nova", "members": [face("Nova", "#d53f8c"), face("Kai", "#0084b8"), face("Ada", "#e5a50a")], "last": { "speaker": "Ada", "text": "The hotel by the station has rooms on the 14th.", "at": at + 540 } }),
-            json!({ "share": "garden", "name": "Garden", "by": "Kim", "access": "edit", "busy": true, "lines": 3, "members": [face("Fern", "#26a269"), face("Moss", "#8f5ea2")], "last": { "speaker": "Fern", "text": "Plant the garlic before the first frost.", "at": at + 300 } }),
+            json!({ "share": "garden", "name": "Garden", "by": "Kim", "access": "edit", "memory": true, "board": true, "busy": true, "lines": 3, "members": [face("Fern", "#26a269"), face("Moss", "#8f5ea2")], "last": { "speaker": "Fern", "text": "Plant the garlic before the first frost.", "at": at + 300 } }),
         ];
         let line = |speaker: &str, text: &str, at: u64, state: &str| json!({ "line": { "speaker": speaker, "text": text, "at": at, "state": state } });
         (self.cloud.shared.open, self.cloud.shared.lines) = if scene != "shared" {
@@ -306,6 +386,17 @@ impl App {
                 ],
             )
         };
+        // Test hook: RIVET_RIVETING_VIEW=shared-board and shared-memory show Garden's board and
+        // memory, which Kim's share shows.
+        if scene == "shared-board" || scene == "shared-memory" {
+            let s = &mut self.cloud.shared;
+            s.pane = if scene == "shared-board" { Pane::Board } else { Pane::Memory };
+            let card = |title: &str, rivet: &str, state: &str| json!({ "title": title, "rivet": rivet, "state": state });
+            s.board = Some(json!({ "tasks": [card("Order garlic bulbs", "Fern", "done"), card("Plan next year's tomato beds", "Moss", "working"), card("Find a cover for the raised bed", "Fern", "todo"), card("Ask about the water butt", "", "needs")] }));
+            s.memory = Some(json!({ "items": [{ "text": "The garden faces south and gets sun from 10 to 4.", "pinned": true }, { "text": "Plant garlic before the first frost.", "pinned": false }, { "text": "Kim doesn't want anything sprayed.", "pinned": false }] }));
+            s.card = "Mulch the strawberries".into();
+            s.card_for = "Moss".into();
+        }
         // Test hook: RIVET_RIVETING_VIEW=shared-files has a picture in a line of Garden and a
         // file waiting in its composer.
         if scene == "shared-edit" || scene == "shared-files" {
@@ -352,10 +443,27 @@ impl App {
                 }
                 ui.add(egui::Label::new(RichText::new(sub).size(12.0).color(weak)).truncate().selectable(false));
             });
+            // The board and the memory, when the share shows them.
+            let panes: Vec<(Pane, &str)> = [(Pane::Board, "Board"), (Pane::Memory, "Memory")].into_iter().filter(|(p, _)| room[p.key()] == true).collect();
+            if !panes.is_empty() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    for (pane, label) in [(Pane::Chat, "Chat")].into_iter().chain(panes).rev() {
+                        if ui.selectable_label(self.cloud.shared.pane == pane, label).clicked() && self.cloud.shared.pane != pane {
+                            self.cloud.shared.pane = pane;
+                            self.shared_extra(pane);
+                        }
+                    }
+                });
+            }
         });
         ui.add_space(4.0);
         ui.separator();
         ui.add_space(4.0);
+        match self.cloud.shared.pane {
+            Pane::Board if room["board"] == true => return self.shared_board(ui, &room),
+            Pane::Memory if room["memory"] == true => return self.shared_memory(ui, &room),
+            _ => {}
+        }
 
         egui::Panel::bottom("riveting-shared-composer").show_separator_line(false).frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 0, top: 10, bottom: 0 })).show(ui, |ui| {
             if !can_write {
@@ -503,6 +611,96 @@ impl App {
                 });
             }
             ui.add_space(12.0);
+        });
+    }
+}
+
+impl App {
+    /// A shared room's cards in the board's columns, with a field to add one on a share to write in.
+    fn shared_board(&mut self, ui: &mut egui::Ui, room: &Value) {
+        let weak = ui.visuals().weak_text_color();
+        let members = members(room);
+        if room["access"] == "edit" {
+            let mut add = false;
+            ui.horizontal(|ui| {
+                let w = (ui.available_width() - 290.0).max(160.0);
+                let field = ui.add(egui::TextEdit::singleline(&mut self.cloud.shared.card).char_limit(80).hint_text("A card for this room").desired_width(w)).accessible_name("Card title");
+                add |= field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let shown = if self.cloud.shared.card_for.is_empty() { "For any of them".to_string() } else { format!("For {}", self.cloud.shared.card_for) };
+                egui::ComboBox::from_id_salt("shared-card-for").selected_text(shown).width(160.0).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.cloud.shared.card_for, String::new(), "For any of them");
+                    for (name, _) in &members {
+                        ui.selectable_value(&mut self.cloud.shared.card_for, name.clone(), format!("For {name}"));
+                    }
+                });
+                add |= ui.add_enabled(!self.cloud.shared.card.trim().is_empty() && !self.cloud.shared.sending, egui::Button::new("Add Card")).clicked();
+            });
+            if add {
+                self.add_card();
+            }
+            ui.add_space(12.0);
+        }
+        let Some(board) = self.cloud.shared.board.clone() else {
+            ui.label(RichText::new("Reading the board…").color(weak));
+            return;
+        };
+        let tasks: Vec<Task> = board["tasks"].as_array().into_iter().flatten().filter_map(|t| Some(Task { title: t["title"].as_str()?.to_string(), rivet: t["rivet"].as_str().unwrap_or_default().to_string(), state: TaskState::parse(t["state"].as_str()?)?, conv: String::new() })).collect();
+        if tasks.is_empty() {
+            ui.label(RichText::new("No cards yet. They show here when a Rivet in the room puts one on the board.").color(weak));
+            return;
+        }
+        let gap = 16.0;
+        let w = ((ui.available_width() - gap * 3.0) / 4.0).max(150.0);
+        egui::ScrollArea::both().id_salt("shared-board").auto_shrink([false, false]).show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for state in TaskState::ALL {
+                    let here: Vec<&Task> = tasks.iter().filter(|t| t.state == state).collect();
+                    ui.vertical(|ui| {
+                        ui.set_width(w);
+                        ui.spacing_mut().item_spacing.y = 10.0;
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(state.label()).font(ui_font(14.0)).color(ui.visuals().strong_text_color()));
+                            ui.label(RichText::new(here.len().to_string()).size(12.0).color(weak));
+                        });
+                        for t in here {
+                            let color = members.iter().find(|m| m.0 == t.rivet).map(|m| m.1);
+                            self.card_with(ui, t, w, color);
+                        }
+                    });
+                }
+            });
+        });
+    }
+
+    /// A shared room's memory, to read: pinned lines first, then the newest.
+    fn shared_memory(&mut self, ui: &mut egui::Ui, room: &Value) {
+        let v = ui.visuals().clone();
+        ui.label(RichText::new("Room memory").font(ui_font(17.0)).color(v.strong_text_color()));
+        ui.label(RichText::new(format!("Every Rivet in the room reads this before it answers there. {} shares it with you to read.", room["by"].as_str().unwrap_or_default())).size(12.5).color(v.weak_text_color()));
+        ui.add_space(10.0);
+        let Some(memory) = self.cloud.shared.memory.clone() else {
+            ui.label(RichText::new("Reading the memory…").color(v.weak_text_color()));
+            return;
+        };
+        let items: Vec<(String, bool)> = memory["items"].as_array().into_iter().flatten().filter_map(|it| Some((it["text"].as_str()?.to_string(), it["pinned"].as_bool().unwrap_or(false)))).collect();
+        if items.is_empty() {
+            ui.label(RichText::new("Nothing remembered yet.").color(v.weak_text_color()));
+            return;
+        }
+        let pinned = items.iter().filter(|i| i.1);
+        let rest = items.iter().filter(|i| !i.1).rev();
+        egui::ScrollArea::vertical().id_salt("shared-memory").auto_shrink([false, false]).show(ui, |ui| {
+            for (heading, list) in [("Pinned", pinned.collect::<Vec<_>>()), ("Newest first", rest.collect())] {
+                if list.is_empty() {
+                    continue;
+                }
+                ui.add_space(6.0);
+                ui.label(RichText::new(heading).size(12.0).strong().color(v.weak_text_color()));
+                for (text, _) in list {
+                    ui.add(egui::Label::new(RichText::new(text).size(14.0)).wrap());
+                }
+            }
         });
     }
 }
