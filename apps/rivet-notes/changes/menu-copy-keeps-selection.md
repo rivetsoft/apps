@@ -1,0 +1,1 @@
+- **The text menu works on what you selected.** Copy and Cut in the right-click menu now copy the selected text, and Paste and Delete replace it, instead of the selection being dropped when you click the menu.
