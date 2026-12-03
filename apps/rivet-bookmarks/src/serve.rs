@@ -2,7 +2,8 @@
 //! browser's home page. A search box over the link cards, in Rivet's look: the desktop's colors
 //! (the same files every app follows), Modern or Retro, and the wallpaper behind it. The page
 //! asks the server every two seconds whether anything changed (the bookmarks, the colors, the
-//! style, the wallpaper, an icon fetched) and draws itself again when something did.
+//! style, the wallpaper, an icon fetched) and draws itself again when something did. With sync
+//! on and this computer paired, the groups other people share follow the person's own.
 //!
 //! The page loads nothing from other sites: site icons are fetched by the server, in the
 //! background, and served from here, and its own policy forbids anything else. Only the
@@ -86,17 +87,37 @@ impl Site {
     pub fn read() -> Site {
         let s = Settings::load();
         let (pal, _) = palette::load();
-        Site { book: Book::load(), colors: colors(pal.as_ref()), retro: style::current(s.style) == Style::Retro, wallpaper: wallpaper(&s), s }
+        let mut book = Book::load();
+        if shows_shared(&s) {
+            add_shared(&mut book, &crate::cloud::shared());
+        }
+        Site { book, colors: colors(pal.as_ref()), retro: style::current(s.style) == Style::Retro, wallpaper: wallpaper(&s), s }
+    }
+}
+
+/// Whether the page shows the groups other people share: only with sync on and this computer
+/// paired, as in the window.
+fn shows_shared(s: &Settings) -> bool {
+    s.sync && rivet_cloud_client::status::Status::paired().is_some()
+}
+
+/// The groups shared with this person, after their own, each named with who shared it, as Rivet
+/// Cloud's start page names them: "Work (Aaron)".
+fn add_shared(book: &mut Book, shared: &[crate::cloud::Shared]) {
+    for sh in shared {
+        let mut g = sh.group();
+        g.name = format!("{} ({})", g.name, sh.by);
+        book.groups.push(g);
     }
 }
 
 /// A token that changes whenever something the page is drawn from changes.
 pub fn stamp(site: &Site) -> String {
     let (_, watched) = palette::load();
-    let mut files: Vec<PathBuf> = vec![store::book_path(), store::settings_path(), style::path(), store::cache_dir().join("icons")];
+    let mut files: Vec<PathBuf> = vec![store::book_path(), store::settings_path(), style::path(), store::cache_dir().join("icons"), crate::cloud::shared_path()];
     files.extend(watched);
     files.extend(site.wallpaper.clone());
-    let mut text = format!("{:?}{}", site.wallpaper, site.retro);
+    let mut text = format!("{:?}{}{}", site.wallpaper, site.retro, shows_shared(&site.s));
     for f in files {
         if let Some(t) = store::changed(&f).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()) {
             text.push_str(&format!("{}:{};", f.display(), t.as_nanos()));
@@ -262,7 +283,11 @@ fn fetch_icons() {
         .name("icons".into())
         .spawn(|| {
             loop {
-                for (_, _, l) in Book::load().links() {
+                let mut book = Book::load();
+                if shows_shared(&Settings::load()) {
+                    add_shared(&mut book, &crate::cloud::shared());
+                }
+                for (_, _, l) in book.links() {
                     if icons::wanted(l) {
                         let _ = icons::fetch(l);
                     }
@@ -324,6 +349,22 @@ mod tests {
         assert_eq!(route("POST", "/", "localhost", &s).status, 405);
         assert_eq!(route("GET", "/", "evil.example.com", &s).status, 403);
         assert_eq!(route("GET", "/", "start.local", &s).status, 200);
+    }
+
+    #[test]
+    fn shared_groups_follow_their_own() {
+        let mut s = site();
+        let own = s.book.groups.len();
+        let before = page(&s, "x");
+        add_shared(&mut s.book, &[]);
+        assert_eq!(page(&s, "x"), before, "nothing shared, nothing changes");
+        let work = store::Group { name: "Work".into(), links: vec![Link { url: "https://wiki.example.com".into(), name: "Wiki".into(), ..Default::default() }], ..Default::default() };
+        add_shared(&mut s.book, &[crate::cloud::Shared::sample("Aaron", false, work)]);
+        assert_eq!(s.book.groups.len(), own + 1);
+        let html = page(&s, "x");
+        let (mine, theirs) = (html.find(&rivet_marks::page::esc(&s.book.groups[0].name)).unwrap(), html.find("Work (Aaron)").unwrap());
+        assert!(mine < theirs, "their group comes after the person's own");
+        assert!(html.contains("href=\"https://wiki.example.com\""));
     }
 
     #[test]
