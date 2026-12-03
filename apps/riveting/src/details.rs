@@ -171,7 +171,6 @@ impl App {
             });
         };
         let mut soul_at = None;
-        let mut routines_for = None;
         let mut face_pick = None;
         egui::ScrollArea::vertical().id_salt("riveting-details").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
@@ -269,7 +268,6 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let all = self.providers();
                 let default = provider_view::default_label(&all, &status);
-                let routines = self.routines_count(&r.id);
                 let model = row(ui, "Provider", &provider_view::short(&d.edit.model, &all, &status), false);
                 egui::Popup::menu(&model).show(|ui| {
                     ui.set_min_width(220.0);
@@ -293,16 +291,13 @@ impl App {
                         d.open_soul();
                     }
                 }
-                ui.separator();
-                if row(ui, "Routines", &routines, routines == "None").on_hover_text("Instructions this Rivet runs on a schedule").clicked() {
-                    routines_for = Some(r.id.clone());
-                }
                 soul.rect
             });
             if retro {
                 ui.painter().set(shadow, egui::Shape::rect_filled(card.response.rect.translate(Vec2::splat(3.0)), r_md(), theme::retro_ink(&v)));
             }
             soul_at = Some((card.inner, card.response.rect));
+            group(ui, "Routines", &mut |ui| self.routines_section(ui, &r.id));
             if !self.settings.on_cloud {
                 if to_computer {
                     ui.scroll_to_cursor(Some(egui::Align::Min));
@@ -440,8 +435,5 @@ impl App {
             self.ask_archive(r.id.clone(), true);
         }
         self.details = d;
-        if routines_for.is_some() {
-            self.show_routines(routines_for);
-        }
     }
 }
