@@ -1,0 +1,1 @@
+- Rivet memories follows your Rivets. When you move them to Rivet Cloud, Notes shows and syncs their memories from the server, and when you bring them back it shows the ones on this computer again. Notes offers to add Rivet memories when your Rivets are on Rivet Cloud, even if Riveting has never run on this computer.
