@@ -87,6 +87,7 @@ impl App {
         });
         if server.is_some() {
             self.providers_section(ui, &section, &hint);
+            self.cloud_integrations(ui, &section, &hint);
         }
         self.cloud.address = address;
         self.cloud.pair_device = pair_device;
@@ -107,6 +108,83 @@ impl App {
         }
         if use_it {
             self.switch(true);
+        }
+    }
+
+    /// This computer's integrations beside the server's: each moves on the person's click, and
+    /// its key goes with it only from Move With Key or Send Key.
+    fn cloud_integrations(&mut self, ui: &mut egui::Ui, section: &Section, hint: &dyn Fn(&mut egui::Ui, &str)) {
+        if self.integrations.list.is_empty() {
+            return;
+        }
+        if self.cloud.integrations.is_none() && !self.cloud.reading_integrations && self.cloud.online == Some(true) {
+            self.cloud.read_integrations(&self.ctx);
+        }
+        let listing = self.cloud.integrations.clone();
+        let reading = self.cloud.reading_integrations;
+        let mine = self.integrations.list.clone();
+        let mut chosen: Option<(serde_json::Value, bool)> = None;
+        section(ui, "Integrations on the server", &mut |ui| {
+            hint(ui, "Your Rivets on the server reach only the integrations added there. A key goes only when you send it, and the server keeps it encrypted.");
+            ui.add_space(8.0);
+            let Some(listing) = &listing else {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Reading the server's integrations…");
+                });
+                return;
+            };
+            if let Some(why) = listing["error"].as_str() {
+                hint(ui, why);
+                return;
+            }
+            if let Some(note) = listing["note"].as_str() {
+                hint(ui, note);
+                ui.add_space(6.0);
+            }
+            let keys = listing["keys"].as_bool() == Some(true);
+            let entry = |id: &str| listing["catalog"].as_array().into_iter().flatten().find(|e| e["id"] == id).cloned().unwrap_or_default();
+            let there = |id: &str| listing["added"].as_array().into_iter().flatten().find(|x| x["id"] == id).cloned();
+            for i in &mine {
+                let e = entry(&i.entry);
+                let needs_key = e["key"].as_str().is_some_and(|k| !k.is_empty()) && i.key_ref.is_empty();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&i.name).strong());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_enabled_ui(!reading, |ui| match there(&i.id) {
+                            Some(x) if x["key"] == true || !needs_key => {
+                                ui.label("On the server");
+                            }
+                            Some(_) if keys => {
+                                if ui.button("Send Key").on_hover_text(format!("Sends {}'s key from this computer's keyring", i.name)).clicked() {
+                                    chosen = Some((rivet_integrations::record::to_json(i), true));
+                                }
+                            }
+                            Some(_) => {
+                                ui.label("On the server, without its key");
+                            }
+                            None if e["here"] != true => {
+                                ui.label(RichText::new("Stays on this computer").weak()).on_hover_text("It signs in here, so it can't run on the server yet.");
+                            }
+                            None => {
+                                if needs_key && keys && ui.button("Move With Key").clicked() {
+                                    chosen = Some((rivet_integrations::record::to_json(i), true));
+                                }
+                                if ui.button("Move").on_hover_text("Adds it on the server without its key").clicked() {
+                                    chosen = Some((rivet_integrations::record::to_json(i), false));
+                                }
+                            }
+                        });
+                    });
+                });
+            }
+            if !keys {
+                ui.add_space(6.0);
+                hint(ui, "The server can't keep keys until its owner sets RIVET_CLOUD_SECRET_KEY.");
+            }
+        });
+        if let Some((record, send_key)) = chosen {
+            self.cloud.move_integration(&self.ctx, record, send_key);
         }
     }
 

@@ -39,6 +39,8 @@ pub(crate) enum Done {
     Fetched,
     /// Changes made in the window were sent to the server, or one of them failed.
     Pushed(Result<(), String>),
+    /// The server's integrations and its library, as `/api/v1/integrations` gives them.
+    Integrations(Result<Value, String>),
 }
 
 /// What the window can change about the server's Rivets, as the server last had it: each
@@ -93,6 +95,9 @@ pub(crate) struct Cloud {
     /// Change Address…, for a server that moved.
     pub(crate) address: rivet_cloud_client::ui::address::Address,
     pub(crate) pair_device: rivet_cloud_client::ui::address::PairCode,
+    /// The server's integrations as last read, and whether a read is under way.
+    pub integrations: Option<Value>,
+    pub reading_integrations: bool,
 }
 
 impl Cloud {
@@ -120,7 +125,43 @@ impl Cloud {
             pushing: false,
             want_sync: false,
             fetching: BTreeSet::new(),
+            integrations: None,
+            reading_integrations: false,
         }
+    }
+
+    /// Reads the server's integrations.
+    pub fn read_integrations(&mut self, ctx: &egui::Context) {
+        let Some(server) = self.server.clone() else { return };
+        self.reading_integrations = true;
+        self.run(ctx, move || Done::Integrations(server.call("GET", "/api/v1/integrations", None)));
+    }
+
+    /// Moves one of this computer's integrations to the server, with its key when the person
+    /// chose to send it, then reads the server's integrations again.
+    pub fn move_integration(&mut self, ctx: &egui::Context, record: Value, send_key: bool) {
+        use rivet_integrations::secrets::Secrets;
+        let Some(server) = self.server.clone() else { return };
+        self.reading_integrations = true;
+        let id = record["id"].as_str().unwrap_or_default().to_string();
+        self.run(ctx, move || {
+            let key = if send_key { rivet_integrations::secrets::Keyring.get(&id) } else { None };
+            if send_key && key.is_none() {
+                return Done::Integrations(server.call("GET", "/api/v1/integrations", None).map(|mut v| {
+                    v["note"] = json!("This computer's keyring has no key for it. Add its key in Integrations first.");
+                    v
+                }));
+            }
+            let sent = server.call("POST", "/api/v1/integrations/import", Some(json!({ "integrations": [record] })));
+            let keyed = match (sent, key) {
+                (Ok(_), Some(key)) => server.call("PUT", &format!("/api/v1/integrations/{id}/secret"), Some(json!({ "key": key }))).map(|_| ()),
+                (sent, _) => sent.map(|_| ()),
+            };
+            match (keyed, server.call("GET", "/api/v1/integrations", None)) {
+                (Err(e), _) | (Ok(()), Err(e)) => Done::Integrations(Err(e)),
+                (Ok(()), listing) => Done::Integrations(listing),
+            }
+        });
     }
 
     /// Runs a request on its own thread; what it returns comes back to [`App::cloud_poll`].
@@ -480,6 +521,13 @@ impl App {
                     if let Some(p) = self.cloud.pair.as_mut() {
                         p.error = Some(e);
                         p.busy = false;
+                    }
+                }
+                Done::Integrations(result) => {
+                    self.cloud.reading_integrations = false;
+                    match result {
+                        Ok(v) => self.cloud.integrations = Some(v),
+                        Err(e) => self.cloud.integrations = Some(json!({ "error": e })),
                     }
                 }
                 Done::Moved(result) => {
@@ -876,6 +924,9 @@ impl App {
         let engine = |id: &str, name: &str, installed: bool, signed_in: bool| json!({ "id": id, "name": name, "installed": installed, "signed_in": signed_in, "installing": false, "signing_in": false });
         self.cloud.engines = vec![engine("claude", "Claude", true, true), engine("codex", "Codex", true, false), engine("grok", "Grok", false, false)];
         self.cloud.signing.insert("codex".into(), json!({ "state": "waiting", "url": "https://auth.openai.com/codex/device", "code": "EE6S-JNXQP", "needs_code": false }));
+        let entry = |id: &str, key: &str, here: bool| json!({ "id": id, "key": key, "here": here });
+        let catalog = [entry("github", "Personal access token", true), entry("hugging-face", "Access token", true), entry("linear", "", false)];
+        self.cloud.integrations = Some(json!({ "keys": true, "catalog": catalog, "added": [{ "id": "github", "key": true }] }));
     }
 
     /// The line above the composer while the Rivets run on the server. Returns whether the

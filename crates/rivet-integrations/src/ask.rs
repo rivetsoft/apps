@@ -88,6 +88,21 @@ impl Pending {
     }
 }
 
+/// What the listening end answers when a tool server asks for an integration's key, by id. Only
+/// Rivet Cloud answers: there the tool server has no keyring, and the keys are the server's.
+pub type Keys = std::sync::Arc<KeyFn>;
+pub type KeyFn = dyn Fn(&str) -> Option<String> + Send + Sync;
+
+/// Asks the listening end for an integration's key. None when it has none, or won't say.
+pub fn key(socket: &Path, id: &str) -> Option<String> {
+    let mut stream = UnixStream::connect(socket).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
+    writeln!(stream, "{}", json!({"key": id})).ok()?;
+    let mut line = String::new();
+    BufReader::new(stream).take(256 * 1024).read_line(&mut line).ok()?;
+    serde_json::from_str::<Value>(&line).ok()?.get("key")?.as_str().map(str::to_string)
+}
+
 /// The window's end: asks arrive on [Listener::asks].
 pub struct Listener {
     path: PathBuf,
@@ -97,6 +112,11 @@ pub struct Listener {
 impl Listener {
     /// Listens at `path`. `wake` is called when an ask arrives, so the window draws it.
     pub fn bind(path: &Path, wake: impl Fn() + Send + Sync + 'static) -> Result<Listener, String> {
+        Listener::bind_with(path, wake, None)
+    }
+
+    /// The same, answering requests for keys with `keys` too.
+    pub fn bind_with(path: &Path, wake: impl Fn() + Send + Sync + 'static, keys: Option<Keys>) -> Result<Listener, String> {
         let _ = std::fs::remove_file(path);
         let listener = UnixListener::bind(path).map_err(|e| e.to_string())?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
@@ -104,8 +124,8 @@ impl Listener {
         let wake = std::sync::Arc::new(wake);
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (tx, wake) = (tx.clone(), wake.clone());
-                std::thread::spawn(move || serve_one(stream, &tx, &*wake));
+                let (tx, wake, keys) = (tx.clone(), wake.clone(), keys.clone());
+                std::thread::spawn(move || serve_one(stream, &tx, &*wake, keys.as_deref()));
             }
         });
         Ok(Listener { path: path.to_path_buf(), asks })
@@ -118,13 +138,17 @@ impl Drop for Listener {
     }
 }
 
-fn serve_one(stream: UnixStream, tx: &Sender<Pending>, wake: &dyn Fn()) {
+fn serve_one(stream: UnixStream, tx: &Sender<Pending>, wake: &dyn Fn(), keys: Option<&KeyFn>) {
     let Ok(mut writer) = stream.try_clone() else { return };
     let mut line = String::new();
     if BufReader::new(stream).take(64 * 1024).read_line(&mut line).is_err() {
         return;
     }
     let Ok(v) = serde_json::from_str::<Value>(&line) else { return };
+    if let Some(id) = v.get("key").and_then(Value::as_str) {
+        let _ = writeln!(writer, "{}", json!({"key": keys.and_then(|k| k(id))}));
+        return;
+    }
     let field = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").chars().take(400).collect::<String>();
     let (pending, rx) = Pending::new(Ask { rivet: field("rivet"), integration: field("integration"), tool: field("tool"), detail: field("detail"), once: v.get("once").and_then(Value::as_bool).unwrap_or(false) });
     if tx.send(pending).is_err() {
@@ -157,5 +181,18 @@ mod tests {
         drop(listener);
         assert!(!path.exists(), "the socket goes with the window");
         assert!(ask(&path, &asked).is_err(), "no window, no yes");
+    }
+
+    #[test]
+    fn a_key_is_answered_only_where_keys_are_kept() {
+        let path = std::env::temp_dir().join(format!("riveting-keys-test-{}.sock", std::process::id()));
+        let keys: Keys = std::sync::Arc::new(|id: &str| (id == "github").then(|| "sample-key-not-a-key".to_string()));
+        let listener = Listener::bind_with(&path, || {}, Some(keys)).unwrap();
+        assert_eq!(key(&path, "github").as_deref(), Some("sample-key-not-a-key"));
+        assert_eq!(key(&path, "linear"), None);
+        drop(listener);
+        let window = Listener::bind(&path, || {}).unwrap();
+        assert_eq!(key(&path, "github"), None, "the window keeps no keys to hand out");
+        drop(window);
     }
 }

@@ -32,6 +32,22 @@ impl Secrets for Keyring {
     }
 }
 
+/// Keys asked of the listening end over its socket ([crate::ask::key]): Rivet Cloud's tool
+/// server, which has no keyring. Keys are saved on the server's page, never from here.
+pub struct Socket(pub std::path::PathBuf);
+
+impl Secrets for Socket {
+    fn get(&self, id: &str) -> Option<String> {
+        crate::ask::key(&self.0, id).filter(|t| !t.is_empty())
+    }
+
+    fn set(&self, _: &str, _: &str) -> Result<(), String> {
+        Err("Keys are saved on your Rivet Cloud server's page.".into())
+    }
+
+    fn clear(&self, _: &str) {}
+}
+
 /// Tokens held in memory, for screenshot runs and tests.
 #[derive(Default)]
 pub struct Memory(Mutex<HashMap<String, String>>);
