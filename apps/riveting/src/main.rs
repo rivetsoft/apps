@@ -25,6 +25,7 @@ mod prefs;
 mod profile;
 mod provider_view;
 mod remote;
+mod routines_view;
 mod search;
 mod server_say;
 mod settings;
@@ -176,7 +177,8 @@ fn say(args: &[String]) -> ExitCode {
                     room.stop(&mut desk, None);
                     return fail(format!("{} Open Riveting to give it.", ask.sentence));
                 }
-                team::Notice::Missing(..) => {}
+                team::Notice::Missing(..) | team::Notice::Ran { .. } => {}
+                team::Notice::Routine(rivet, _, a) => eprintln!("[{} suggested a routine, {}. Only you can add it, in Riveting's window.]", desk.rivet(&rivet).map_or("A Rivet", |r| r.name.as_str()), a.name),
                 team::Notice::Integration(rivet, _, p) => eprintln!("[{} asked to add {} as an integration. Only you can add it, in Riveting's window.]", desk.rivet(&rivet).map_or("A Rivet", |r| r.name.as_str()), p.name),
             }
         }
