@@ -67,7 +67,8 @@ pub(crate) fn row(room: &Value) -> Option<Row> {
         Some(s) if !s.is_empty() && !text.is_empty() => format!("{s}: {text}"),
         _ => text,
     };
-    let faces = members(room).into_iter().map(|m| m.1).collect();
+    // Another person's Rivets show as drawings: their pictures stay on their server.
+    let faces = members(room).into_iter().map(|m| crate::desk::Face { pose: "solo".into(), color: m.1, picture: String::new() }).collect();
     Some(Row::shared(share, room["name"].as_str().unwrap_or_default().to_string(), format!("by {}", room["by"].as_str().unwrap_or_default()), preview, last["at"].as_u64().unwrap_or(0), room["busy"].as_bool().unwrap_or(false), faces))
 }
 
@@ -392,7 +393,7 @@ mod tests {
             "last": { "speaker": "Nova", "text": "On it\nmore", "at": 1_800_000_000u64 } });
         let r = row(&room).unwrap();
         assert_eq!((r.share.as_deref(), r.name.as_str(), r.title.as_str(), r.preview.as_str(), r.at), (Some("s1"), "Trip", "by Aaron", "Nova: On it", 1_800_000_000));
-        assert_eq!(r.faces, vec![[0xd5, 0x3f, 0x8c], [0x00, 0x84, 0xb8]]);
+        assert_eq!(r.faces.iter().map(|f| f.color).collect::<Vec<_>>(), vec![[0xd5, 0x3f, 0x8c], [0x00, 0x84, 0xb8]]);
         assert!(row(&json!({ "name": "No share" })).is_none());
     }
 }

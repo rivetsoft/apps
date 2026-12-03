@@ -26,6 +26,9 @@ pub enum Picked {
     Attach(String, Vec<PathBuf>),
     /// A save finished: None, or what went wrong.
     Saved(Option<String>),
+    /// A picture chosen as this Rivet's face, made into one (see `face::picture_face`), or why
+    /// it couldn't be.
+    Face(String, Result<Vec<u8>, String>),
 }
 
 /// Saves a pasted picture as "Pasted picture.png" in a folder of its own under the temporary
@@ -121,6 +124,23 @@ impl App {
         });
     }
 
+    /// Asks for a picture to be Rivet `id`'s face, and makes it one, on its own thread.
+    pub(crate) fn choose_face(&mut self, id: &str) {
+        if self.checking {
+            return;
+        }
+        let (tx, ctx, id) = (self.picked_tx.clone(), self.ctx.clone(), id.to_string());
+        std::thread::spawn(move || {
+            let ask = rivet_xdg::portal::Ask::open("Choose a Picture").filter(rivet_xdg::portal::Filter::pictures());
+            if let Ok(paths) = rivet_xdg::portal::ask(&ask, "")
+                && let Some(path) = paths.first()
+            {
+                let _ = tx.send(Picked::Face(id, crate::face::picture_face(path)));
+                ctx.request_repaint();
+            }
+        });
+    }
+
     /// Asks where to save a copy of a file, and copies it there.
     pub(crate) fn save_as(&mut self, path: &Path) {
         if self.checking {
@@ -197,6 +217,10 @@ impl App {
             match p {
                 Picked::Attach(key, paths) => self.add_pending(key, paths),
                 Picked::Saved(err) => self.note = err,
+                Picked::Face(id, made) => match made.and_then(|png| self.settings.desk.set_picture(&id, &png)) {
+                    Ok(()) => self.save(),
+                    Err(e) => self.note = Some(e),
+                },
             }
         }
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
