@@ -13,6 +13,7 @@
 //! tools_off=delete_repository
 //! added_by=
 //! key_ref=
+//! account=
 //! ```
 
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -20,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 /// The sources this version serves. An integration with another source is kept in the file
 /// but gives no tools.
-pub const SOURCES: &[&str] = &["mcp", crate::onepassword::SOURCE];
+pub const SOURCES: &[&str] = &["mcp", crate::onepassword::SOURCE, crate::account::SOURCE];
 
 /// Who an integration is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -63,6 +64,9 @@ pub struct Integration {
     /// Where its key is read from in 1Password (`op://Rivets/Stripe/credential`), instead of the
     /// keyring. A reference isn't a secret, so it can be in this file.
     pub key_ref: String,
+    /// The sign-in it reads through (`google:me@example.org`), for an account integration. The
+    /// sign-in itself is `rivet-accounts`', with its token in the keyring.
+    pub account: String,
 }
 
 impl Integration {
@@ -76,7 +80,11 @@ impl Integration {
 
     /// Whether this version can serve its tools.
     pub fn served(&self) -> bool {
-        SOURCES.contains(&self.source.as_str()) && (self.source == crate::onepassword::SOURCE || !self.address.is_empty())
+        match self.source.as_str() {
+            crate::onepassword::SOURCE => true,
+            crate::account::SOURCE => !self.account.is_empty(),
+            s => SOURCES.contains(&s) && !self.address.is_empty(),
+        }
     }
 
     /// Turns it on or off for one Rivet. Turning one off that is for every Rivet keeps it for
@@ -131,6 +139,7 @@ pub fn parse(text: &str) -> Vec<Integration> {
             "tools_off" => i.tools_off = list(v),
             "added_by" => i.added_by = v.to_string(),
             "key_ref" => i.key_ref = v.to_string(),
+            "account" => i.account = v.to_string(),
             _ => {}
         }
     }
@@ -145,7 +154,7 @@ pub fn text(all: &[Integration]) -> String {
         let who = if i.who == Who::Rivets { "rivets" } else { "all" };
         let changes = if i.changes == Changes::Allow { "allow" } else { "ask" };
         out.push_str(&format!(
-            "\n[{}]\nname={}\nentry={}\nsource={}\naddress={}\nwho={who}\nrivets={}\nchanges={changes}\ntools_off={}\nadded_by={}\nkey_ref={}\n",
+            "\n[{}]\nname={}\nentry={}\nsource={}\naddress={}\nwho={who}\nrivets={}\nchanges={changes}\ntools_off={}\nadded_by={}\nkey_ref={}\naccount={}\n",
             i.id,
             one_line(&i.name),
             one_line(&i.entry),
@@ -154,7 +163,8 @@ pub fn text(all: &[Integration]) -> String {
             i.rivets.join(","),
             i.tools_off.join(","),
             one_line(&i.added_by),
-            one_line(&i.key_ref)
+            one_line(&i.key_ref),
+            one_line(&i.account)
         ));
     }
     out
@@ -234,7 +244,8 @@ mod tests {
             key_ref: "op://Rivets/Linear/credential".into(),
             ..Default::default()
         };
-        let all = vec![github(), linear];
+        let calendar = Integration { id: "google-calendar".into(), name: "Google Calendar".into(), source: "account".into(), account: "google:me@example.org".into(), ..Default::default() };
+        let all = vec![github(), linear, calendar];
         assert_eq!(parse(&text(&all)), all);
         let newer = format!("{}shade=teal\n[Bad Id]\nname=Nope\n[github]\nname=Twice\n", text(&all));
         assert_eq!(parse(&newer), all, "an unknown key, a bad id and a second [github] are skipped");

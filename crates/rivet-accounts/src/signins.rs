@@ -33,6 +33,12 @@ impl SignIn {
     /// Whether its grant covers what `service` asks for.
     pub fn covers(&self, service: Service) -> bool {
         let Some(p) = self.provider else { return false };
+        if service == Service::Rivets {
+            // Reading calendars is all Riveting asks, and Rivet Calendar's grant already reads
+            // them, so either sign-in serves a Rivet.
+            let reads = ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar", "Calendars.Read", "Calendars.ReadWrite"];
+            return self.scopes.iter().any(|g| reads.contains(&g.as_str()));
+        }
         service.scope(p).split_whitespace().all(|s| self.scopes.iter().any(|g| g == s))
     }
 }
@@ -173,6 +179,16 @@ pub fn access(s: &SignIn, service: Service) -> Result<String, String> {
     })
 }
 
+/// `service`'s app starts using a sign-in another app made, so it stays until both let go.
+pub fn adopt(id: &str, service: Service) -> Result<(), String> {
+    let mut all = list();
+    let s = all.iter_mut().find(|s| s.id == id).ok_or("That sign-in is gone.")?;
+    if !s.apps.contains(&service) {
+        s.apps.push(service);
+    }
+    save(&all)
+}
+
 /// Forget a sign-in's access token for `service` (the server turned it down).
 pub fn forget(s: &SignIn, service: Service) {
     oauth::forget(&cache_key(&s.id, service));
@@ -216,6 +232,9 @@ mod tests {
         // Another client's grant is a different grant: only what it asked for.
         let own = merged(Some(&both), Provider::Google, "rivet@example.org", "mine.apps.googleusercontent.com", Service::Calendar);
         assert!(own.covers(Service::Calendar) && !own.covers(Service::Mail));
+        let rivets = merged(None, Provider::Google, "rivet@example.org", "", Service::Rivets);
+        assert!(rivets.covers(Service::Rivets) && !rivets.covers(Service::Calendar), "reading calendars isn't Rivet Calendar's grant");
+        assert!(both.covers(Service::Rivets), "but Rivet Calendar's grant serves a Rivet");
         let ms = merged(None, Provider::Microsoft, "rivet@outlook.example", "", Service::Calendar);
         assert!(!ms.covers(Service::Mail));
         assert!(merged(Some(&ms), Provider::Microsoft, "rivet@outlook.example", "", Service::Mail).covers(Service::Calendar));
