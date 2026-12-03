@@ -5,6 +5,7 @@ after this file; the crate's own flags follow and are only logged."""
 
 import json
 import os
+import subprocess
 import sys
 import time
 
@@ -82,6 +83,22 @@ def claude_reply(text, thought="Looking"):
     emit({"type": "result", "subtype": "success", "is_error": False, "result": text})
 
 
+def reads():
+    """What this process, and a child it starts, can read of each path in RIVET_ENGINE_FAKE_READ:
+    r for read and d for denied, the process first, then cat."""
+    out = []
+    for path in os.environ.get("RIVET_ENGINE_FAKE_READ", "").split(":"):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                fh.read()
+            mine = "r"
+        except OSError:
+            mine = "d"
+        child = "r" if subprocess.run(["cat", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0 else "d"
+        out.append(mine + child)
+    return " ".join(out)
+
+
 def claude_loop(reply):
     n = 0
     while True:
@@ -99,6 +116,8 @@ def claude_loop(reply):
         # Several replies, one per turn, split by the record separator; the last one repeats.
         turns = text.split("\x1e")
         text = turns[min(n, len(turns)) - 1]
+        if scenario == "read":
+            text = reads()
         log("prompt=%s" % json.dumps(msg).replace("\\n", " | "))
         claude_reply(text)
         if scenario != "talk":
