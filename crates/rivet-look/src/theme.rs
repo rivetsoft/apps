@@ -11,6 +11,15 @@ use crate::palette::{self, Palette, mix};
 pub const ACCENTS: [([u8; 3], &str); 9] =
     [([0x35, 0x84, 0xe4], "Blue"), ([0x5e, 0x9c, 0x3c], "Green"), ([0x1f, 0x9e, 0x9a], "Teal"), ([0x91, 0x41, 0xac], "Purple"), ([0xd5, 0x3f, 0x8c], "Pink"), ([0xe5, 0xa5, 0x0a], "Yellow"), ([0xe6, 0x61, 0x00], "Orange"), ([0xc0, 0x1c, 0x28], "Red"), ([0x77, 0x76, 0x7b], "Gray")];
 
+/// The usual surface grays, dark and light: what bars and panels are when no surface is chosen.
+pub const SURFACES: [[u8; 3]; 2] = [[0x30, 0x30, 0x30], [0xea, 0xea, 0xec]];
+
+/// The surface colors on offer for a dark look, most contrast first (None: the usual gray), with
+/// their names. Rivet Shell's Appearance page and Rivet Cloud's web app show the same scale.
+pub const SURFACES_DARK: [(Option<[u8; 3]>, &str); 6] = [(Some([0x00, 0x00, 0x00]), "Black"), (Some([0x0c, 0x0c, 0x0c]), "Near Black"), (Some([0x17, 0x17, 0x17]), "Darker"), (Some([0x22, 0x22, 0x22]), "Dark"), (None, "Default"), (Some([0x3e, 0x3e, 0x3e]), "Soft")];
+/// The same for a light look.
+pub const SURFACES_LIGHT: [(Option<[u8; 3]>, &str); 5] = [(Some([0xff, 0xff, 0xff]), "White"), (Some([0xf5, 0xf5, 0xf6]), "Bright"), (None, "Default"), (Some([0xdd, 0xdd, 0xe0]), "Dim"), (Some([0xce, 0xce, 0xd2]), "Gray")];
+
 /// Light, dark, or whatever the desktop prefers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
