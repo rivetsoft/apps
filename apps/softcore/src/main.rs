@@ -57,6 +57,9 @@ Usage:
   softcore validate         Check the settings file and say what couldn't be read
   softcore install          Put the session's files in place; --system installs Softcore
                             for everyone and lists it in the login manager
+  softcore --screenshot OUT.png
+                            Save a picture of a panel (SOFTCORE_PANEL: keys, quit,
+                            errors, chord or shot; SOFTCORE_THEME: light or dark)
 
 Options:
   --tty                On displays of its own (the default from a TTY)
@@ -98,6 +101,13 @@ fn main() {
                 println!("{}: nothing wrong", config::config_file().display());
             }
             std::process::exit(if c.errors.is_empty() { 0 } else { 1 });
+        }
+        Some("--screenshot") => {
+            let Some(out) = args.get(1) else { fail("--screenshot needs a file to save the picture in") };
+            if let Err(e) = ui::screenshot(std::path::Path::new(out)) {
+                fail(&format!("couldn't save the picture: {e}"));
+            }
+            return;
         }
         Some("-h" | "--help" | "help") => {
             print!("{HELP}");
