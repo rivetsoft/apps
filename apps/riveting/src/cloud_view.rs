@@ -36,20 +36,19 @@ impl App {
         let working = self.cloud.working.clone();
         let online = self.cloud.online == Some(true);
         let here = self.settings.desk.rivets.len();
-        let (mut pair, mut forget, mut move_up, mut back, mut use_it) = (false, false, false, false, false);
+        let (mut pair, mut move_up, mut back, mut use_it) = (false, false, false, false);
         let mut address = std::mem::take(&mut self.cloud.address);
         let mut pair_device = std::mem::take(&mut self.cloud.pair_device);
-        let mut moved = false;
+        let mut changed = None;
         section(ui, "Server", &mut |ui| match &server {
             Some(s) => {
                 ui.label(format!("Paired with {} as {}.", s.url, s.device_name));
                 ui.add_space(4.0);
-                moved = address.show(ui, &s.url).is_some();
-                pair_device.show(ui, &s.url);
-                if !on_cloud {
-                    ui.add_space(6.0);
-                    forget = ui.button("Forget This Server").clicked();
+                changed = address.show(ui, &s.url);
+                if on_cloud && address.forgetting() {
+                    hint(ui, "Your Rivets run on this server. Forgetting it leaves them there, and the copy this computer kept when they moved stays in its riveting.moved folder.");
                 }
+                pair_device.show(ui, &s.url);
             }
             None => {
                 ui.label("This computer isn't paired with a server.");
@@ -91,14 +90,13 @@ impl App {
         }
         self.cloud.address = address;
         self.cloud.pair_device = pair_device;
-        if moved {
-            self.server_moved();
+        match changed {
+            Some(rivet_cloud_client::ui::address::Change::Server(_)) => self.server_moved(),
+            Some(rivet_cloud_client::ui::address::Change::Forgotten) => self.server_forgotten(),
+            None => {}
         }
         if pair {
             self.cloud.pair = Some(PairDraft::new(""));
-        }
-        if forget {
-            self.forget_server();
         }
         if move_up {
             self.move_to_cloud();

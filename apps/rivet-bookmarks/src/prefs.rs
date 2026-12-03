@@ -660,8 +660,10 @@ impl BookmarksApp {
             return;
         };
         ui.label(egui::RichText::new(format!("Paired with {url}")).color(weak));
-        if let Some(new) = self.ps.address.show(ui, &url) {
-            self.ps.server = Some(Some(new));
+        match self.ps.address.show(ui, &url) {
+            Some(rivet_cloud_client::ui::address::Change::Server(new)) => self.ps.server = Some(Some(new)),
+            Some(rivet_cloud_client::ui::address::Change::Forgotten) => self.ps.server = Some(None),
+            None => {}
         }
         self.ps.pair_device.show(ui, &url);
         if ui.checkbox(&mut self.s.sync, "Sync bookmarks").changed() {
