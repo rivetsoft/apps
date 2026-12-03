@@ -34,7 +34,8 @@ about half the view, then scrolls; closing it goes back to where the conversatio
 In a narrow window a message's date and buttons move under its sender, and the folders and the
 list give up width so the conversation keeps at least 360 pixels. Either has From
 (with more than one account), To (Cc and Bcc on request), Subject, the text, Attach Files and
-Send, and **Pop Out** moves it to a window of its own (Pop In brings a reply back).
+Send, and the **Pop out** button (an icon, named in its tooltip) moves it to a window of its own
+(Pop in brings a reply back).
 
 ### Replying
 
@@ -45,9 +46,14 @@ Send, and **Pop Out** moves it to a window of its own (Pop In brings a reply bac
   other kind stays (`Fwd: Re: …`).
 - **Threading:** In-Reply-To names the message, References carries its References (or its
   In-Reply-To) and its id, so the reply joins the conversation in every client.
-- **The quote** is the message's plain text, else its HTML made into text with each link's
-  address after its words, under "On <date>, <name> wrote:" in this computer's time zone. Lines
-  already quoted get one more `>`. The cursor starts above it, after a blank line, and the
+- **The quote** is what the window shows: the message's HTML made into text when it has some,
+  else its plain text, under "On <date>, <name> wrote:" in this computer's time zone. The plain
+  version a mailer sends beside its HTML is a rough copy (picture and tracking addresses in
+  brackets, blocks run together), so it's never quoted. From the HTML, pictures and a
+  newsletter's footer (why it was sent, unsubscribe, the mailing address) are left out, and a
+  link's address follows its words once, only when it's short and not a tracker's redirect
+  (`compose::quote`, `html::plain_with_links`). Lines wrap at 76 characters, runs of empty
+  quoted lines become one, and lines already quoted get one more `>`. The cursor starts above it, after a blank line, and the
   signature (when replies are signed) sits between the two, after its `-- ` line. Choosing
   another account in From swaps the signature.
 - **A forward** has a block with From, Date, Subject, To and Cc, then the text, and carries the
@@ -212,11 +218,16 @@ Scripts, styles and hidden parts are left out.
   table is too wide, and right-aligned cells stay on the right. Any other table only lays a page
   out, so each cell is read as its own lines, one column after the other.
 - **Lines and paragraphs.** A `<br>` is a line in the same block and two are a new paragraph.
-  Lines in `div`s and cells sit close together; paragraphs, headings and lists get room around
-  them, and a blank line the sender left is kept. Lines run at most 680 pixels, about 80
+  Short lines in `div`s and cells (60 characters or fewer, as an address or a heading set in a
+  cell) sit close together; longer text in a cell is a paragraph, and paragraphs, headings, lists
+  and buttons get room around them, and a blank line the sender left is kept. Lines run at most 680 pixels, about 80
   characters.
 - **Buttons.** A link with a filled or bordered box around it, or alone in a cell colored like
-  one, is drawn as a button, side by side with the buttons next to it.
+  one, is drawn as a button, side by side with the buttons next to it, with room around it.
+- **Newsletter footers.** The end of a mailer's message that says why it was sent, with its
+  unsubscribe link, mailing address and the row of social icons above it, is drawn smaller and
+  dimmer (`html::Doc::footer`). It needs an unsubscribe link, so a personal message isn't taken
+  for one.
 - **Colors.** The sender's colors and backgrounds are never used. Everything is drawn in the
   reader's theme, so mail written for a white page reads in a dark one.
 - **Signatures and quoted history.** A signature (after a `-- ` line, or Gmail's, Outlook's and
@@ -237,7 +248,10 @@ internet only when Show Images was chosen for that message.
 Pictures are kept as a list beside the text. Pictures attached to the message are shown. Remote
 ones are fetched only after **Show Images**, or for people the account has sent mail to when
 Reading is set that way, so a sender can't tell when the message was opened. A picture that is
-itself a link stays as that link while the picture is held back, and long lines wrap. Tracking
+itself a link stays as that link while the picture is held back (a row of icons becomes their
+names set apart by dots), and long lines wrap. A held-back picture whose words say what it shows
+is a quiet note of those words in its place; one with no words, or only a file name, leaves no
+room at all. Tracking
 pixels (pictures too small or hidden to see, or from known trackers' addresses) are dropped and
 counted, and the banner says how many. Links lose their `utm_` parameters.
 

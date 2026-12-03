@@ -143,14 +143,14 @@ impl Message {
         }
     }
 
-    /// Its text as a reply quotes it: the plain text, else its HTML made into text with each
-    /// link's address kept after its words.
+    /// Its text as a reply quotes it: what the window shows, so its HTML made into text when it
+    /// has some (the plain version beside it is often a mailer's rough copy, full of picture and
+    /// tracking addresses), else its plain text.
     pub fn quote_text(&self) -> String {
         match (&self.text, &self.html) {
-            (Some(t), _) if !t.trim().is_empty() => t.clone(),
-            (_, Some(h)) => crate::html::plain_with_links(&crate::html::convert(h)),
-            (Some(t), None) => t.clone(),
-            (None, None) => String::new(),
+            (_, Some(h)) if !h.trim().is_empty() => crate::html::plain_with_links(&crate::html::convert(h)),
+            (Some(t), _) => t.clone(),
+            (None, _) => String::new(),
         }
     }
 

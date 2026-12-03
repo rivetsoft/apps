@@ -193,22 +193,43 @@ fn threaded(d: &mut Draft, m: &Message) {
     }
 }
 
-/// `text` quoted: `> ` before each line (`>` before one quoted already), with runs of empty
-/// lines made one.
+/// How long a quoted line runs, its `>` marks included, before it wraps.
+const QUOTE_WIDTH: usize = 72;
+
+/// `text` quoted: `> ` before each line (`>` before one quoted already), long lines wrapped
+/// at word breaks with their marks repeated, and runs of empty lines (marks alone) made one.
 fn quote(text: &str) -> String {
     let mut out = String::new();
     let mut blank = false;
     for l in text.trim().lines().map(str::trim_end) {
-        if l.is_empty() {
-            if !blank {
+        let words = l.trim_start_matches(['>', ' ']);
+        if words.is_empty() {
+            if !blank && !out.is_empty() {
                 out.push_str(">\n");
             }
             blank = true;
             continue;
         }
         blank = false;
-        out.push_str(if l.starts_with('>') { ">" } else { "> " });
-        out.push_str(l);
+        let depth = l.len() - l.trim_start_matches(['>', ' ']).len();
+        let marks: String = l[..depth].chars().filter(|&c| c == '>').collect();
+        let prefix = if marks.is_empty() { "> ".to_string() } else { format!(">{marks} ") };
+        let room = QUOTE_WIDTH.saturating_sub(prefix.chars().count()).max(20);
+        let mut line = String::new();
+        for w in words.split(' ').filter(|w| !w.is_empty()) {
+            if !line.is_empty() && line.chars().count() + 1 + w.chars().count() > room {
+                out.push_str(&prefix);
+                out.push_str(&line);
+                out.push('\n');
+                line.clear();
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(w);
+        }
+        out.push_str(&prefix);
+        out.push_str(&line);
         out.push('\n');
     }
     out
@@ -402,5 +423,34 @@ mod tests {
         assert!(!f.attachments[0].inline && f.attachments[0].name.ends_with(".png"));
         let (bytes, _) = build(&f, DateTime::parse_from_rfc3339("2026-11-30T09:15:00-05:00").unwrap());
         assert_eq!(crate::mime::parse(&bytes).attachments.len(), 1);
+    }
+
+    #[test]
+    fn a_newsletter_is_quoted_as_it_reads() {
+        // A mailer's newsletter: the HTML, and beside it the rough plain copy the mailer wrote.
+        let html = include_str!("../tests/corpus/promo.html");
+        let text = include_str!("../tests/corpus/promo.txt");
+        let raw = format!(
+            "From: Lumen Docs <hello@lumen.example>\r\nTo: rivet@example.org\r\nSubject: Don't open this after 48 hours\r\nMessage-ID: <promo@lumen.example>\r\nContent-Type: multipart/alternative; boundary=\"alt\"\r\n\r\n--alt\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{text}\r\n--alt\r\nContent-Type: text/html; charset=utf-8\r\n\r\n{html}\r\n--alt--\r\n"
+        );
+        let body = reply(&crate::mime::parse(raw.as_bytes()), &me(), &[], false).body;
+        let quoted = &body[body.find("wrote:\n").expect("attribution") + 7..];
+        assert_eq!(
+            quoted,
+            "> Hi there,\n>\n> This is it. Our Cyber Monday deal ends in 48 hours.\n>\n> Up to 40% off Lumen Docs Pro. After Saturday 6pm, the price goes back\n> up and this deal is gone for the year.\n>\n> Every day without a help center means another day of answering the\n> same questions by hand. Fix it now, at the lowest price of the year.\n>\n> It's now or never.\n>\n> Cyber Monday\n> The deal ends in\n>\n> ➩ Claim My Cyber Monday Deal\n>\n> If you're ready to reduce your support load and keep your users more\n> informed, we're ready to help.\n>\n> Best regards,\n> Team Lumen Docs\n"
+        );
+        for gone in ["http", "[", "countdown", "Facebook", "unsubscribe", "Copyright", "By then"] {
+            assert!(!quoted.contains(gone), "{gone} in the quote:\n{quoted}");
+        }
+        assert!(quoted.lines().all(|l| l.chars().count() <= 72));
+    }
+
+    #[test]
+    fn quotes_wrap_and_keep_one_blank_line() {
+        let long = "https://example.org/a/very/long/address/that/cannot/be/broken/anywhere/at/all/even/here";
+        assert_eq!(
+            quote(&format!("one\n\n>\n> \n\ntwo {long} three\n> a quoted line that runs on for long enough that it has to wrap somewhere else entirely")),
+            format!("> one\n>\n> two\n> {long}\n> three\n>> a quoted line that runs on for long enough that it has to wrap\n>> somewhere else entirely\n")
+        );
     }
 }

@@ -85,6 +85,8 @@ pub struct Sample {
     pub subject: &'static str,
     html: bool,
     body: &'static str,
+    /// The plain-text version the sender's mailer wrote beside the HTML, when it sent one.
+    alt: Option<&'static str>,
     related: &'static [(&'static str, &'static [u8])],
     attach: Option<(&'static str, &'static str, &'static [u8])>,
 }
@@ -103,19 +105,29 @@ macro_rules! picture {
 const INVITE: &[u8] = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:dr1203@calendar.example\r\nSUMMARY:Design review\r\nDTSTART:20261203T150000Z\r\nDTEND:20261203T160000Z\r\nLOCATION:Harbor office, room 2B\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
 pub const SAMPLES: &[Sample] = &[
-    Sample { name: "newsletter", from: "Tidewater Outfitters <news@tidewater.example>", subject: "The winter gear guide", html: true, body: corpus!("newsletter.html"), related: &[], attach: None },
-    Sample { name: "receipt", from: "Lantern Coffee Roasters <orders@lantern.example>", subject: "Your order #10482", html: true, body: corpus!("receipt.html"), related: &[("lantern-logo@coffee.example", picture!("lantern-logo.png"))], attach: None },
-    Sample { name: "github", from: "Maria Ostrow <notifications@github.com>", subject: "Re: [harbor/tide-tables] Low water after midnight is shown on the previous day (Issue #212)", html: true, body: corpus!("github.html"), related: &[], attach: None },
-    Sample { name: "invite", from: "Ada Moreno <ada@example.net>", subject: "Invitation: Design review @ Thu Dec 3, 2026 10am - 11am (EST)", html: true, body: corpus!("invite.html"), related: &[], attach: Some(("invite.ics", "text/calendar", INVITE)) },
-    Sample { name: "reply-chain", from: "Priya Nair <priya@example.org>", subject: "Re: Climbing this weekend", html: false, body: corpus!("reply-chain.txt"), related: &[], attach: None },
-    Sample { name: "forward", from: "Rivet <rivet@example.com>", subject: "Fwd: Room 2B for Thursday", html: true, body: corpus!("forward.html"), related: &[], attach: None },
-    Sample { name: "pictures", from: "Sam Lee <sam@example.org>", subject: "Pictures from the harbor walk", html: true, body: corpus!("pictures.html"), related: &[("lighthouse@example.org", picture!("lighthouse.png")), ("walk-chart@example.org", picture!("walk-chart.png"))], attach: None },
-    Sample { name: "long-urls", from: "Ada Moreno <ada@example.net>", subject: "Permit form for the harbor market", html: true, body: corpus!("long-urls.html"), related: &[], attach: None },
-    Sample { name: "code", from: "Kim Park <kim@example.org>", subject: "Nightly build failed", html: true, body: corpus!("code.html"), related: &[], attach: None },
-    Sample { name: "rtl", from: "Noa Levi <noa@example.co.il>", subject: "פגישה ביום חמישי", html: true, body: corpus!("rtl.html"), related: &[], attach: None },
-    Sample { name: "dark-hostile", from: "Port Ellis Book Club <club@club.example>", subject: "Annual meeting on December 9", html: true, body: corpus!("dark-hostile.html"), related: &[], attach: None },
-    Sample { name: "reply-html", from: "Ada Moreno <ada@example.net>", subject: "Re: Design review on Wednesday", html: true, body: corpus!("reply-html.html"), related: &[], attach: None },
-    Sample { name: "outlook-reply", from: "Marcus Bell <marcus@harborlabs.example>", subject: "RE: Invoice 2026-114", html: true, body: corpus!("outlook-reply.html"), related: &[], attach: None },
+    Sample { name: "newsletter", from: "Tidewater Outfitters <news@tidewater.example>", subject: "The winter gear guide", html: true, body: corpus!("newsletter.html"), alt: None, related: &[], attach: None },
+    Sample { name: "receipt", from: "Lantern Coffee Roasters <orders@lantern.example>", subject: "Your order #10482", html: true, body: corpus!("receipt.html"), alt: None, related: &[("lantern-logo@coffee.example", picture!("lantern-logo.png"))], attach: None },
+    Sample { name: "github", from: "Maria Ostrow <notifications@github.com>", subject: "Re: [harbor/tide-tables] Low water after midnight is shown on the previous day (Issue #212)", html: true, body: corpus!("github.html"), alt: None, related: &[], attach: None },
+    Sample { name: "invite", from: "Ada Moreno <ada@example.net>", subject: "Invitation: Design review @ Thu Dec 3, 2026 10am - 11am (EST)", html: true, body: corpus!("invite.html"), alt: None, related: &[], attach: Some(("invite.ics", "text/calendar", INVITE)) },
+    Sample { name: "reply-chain", from: "Priya Nair <priya@example.org>", subject: "Re: Climbing this weekend", html: false, body: corpus!("reply-chain.txt"), alt: None, related: &[], attach: None },
+    Sample { name: "forward", from: "Rivet <rivet@example.com>", subject: "Fwd: Room 2B for Thursday", html: true, body: corpus!("forward.html"), alt: None, related: &[], attach: None },
+    Sample {
+        name: "pictures",
+        from: "Sam Lee <sam@example.org>",
+        subject: "Pictures from the harbor walk",
+        html: true,
+        body: corpus!("pictures.html"),
+        alt: None,
+        related: &[("lighthouse@example.org", picture!("lighthouse.png")), ("walk-chart@example.org", picture!("walk-chart.png"))],
+        attach: None,
+    },
+    Sample { name: "long-urls", from: "Ada Moreno <ada@example.net>", subject: "Permit form for the harbor market", html: true, body: corpus!("long-urls.html"), alt: None, related: &[], attach: None },
+    Sample { name: "code", from: "Kim Park <kim@example.org>", subject: "Nightly build failed", html: true, body: corpus!("code.html"), alt: None, related: &[], attach: None },
+    Sample { name: "rtl", from: "Noa Levi <noa@example.co.il>", subject: "פגישה ביום חמישי", html: true, body: corpus!("rtl.html"), alt: None, related: &[], attach: None },
+    Sample { name: "dark-hostile", from: "Port Ellis Book Club <club@club.example>", subject: "Annual meeting on December 9", html: true, body: corpus!("dark-hostile.html"), alt: None, related: &[], attach: None },
+    Sample { name: "reply-html", from: "Ada Moreno <ada@example.net>", subject: "Re: Design review on Wednesday", html: true, body: corpus!("reply-html.html"), alt: None, related: &[], attach: None },
+    Sample { name: "promo", from: "Lumen Docs <hello@lumen.example>", subject: "Don't open this after 48 hours", html: true, body: corpus!("promo.html"), alt: Some(corpus!("promo.txt")), related: &[], attach: None },
+    Sample { name: "outlook-reply", from: "Marcus Bell <marcus@harborlabs.example>", subject: "RE: Invoice 2026-114", html: true, body: corpus!("outlook-reply.html"), alt: None, related: &[], attach: None },
 ];
 
 /// The pictures the samples show from the internet, by the last part of their address without
@@ -139,6 +151,9 @@ fn sample_raw(s: &Sample, n: i64) -> Vec<u8> {
     let mut out = format!("From: {}\r\nTo: Rivet <rivet@example.com>\r\nSubject: {subject}\r\nDate: {date}\r\nMessage-ID: <sample-{}@example.com>\r\nMIME-Version: 1.0\r\n", s.from, s.name);
     let ty = if s.html { "text/html" } else { "text/plain" };
     let mut body = format!("Content-Type: {ty}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{}", rivet_mailbox::codec::b64_lines(s.body.as_bytes()));
+    if let Some(text) = s.alt {
+        body = format!("Content-Type: multipart/alternative; boundary=\"alt\"\r\n\r\n--alt\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{}--alt\r\n{body}--alt--\r\n", rivet_mailbox::codec::b64_lines(text.as_bytes()));
+    }
     if !s.related.is_empty() {
         let mut rel = format!("Content-Type: multipart/related; boundary=\"rel\"\r\n\r\n--rel\r\n{body}");
         for (cid, data) in s.related {
