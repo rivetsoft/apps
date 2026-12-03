@@ -87,14 +87,13 @@ fn icon_for(name: &str) -> &'static str {
 }
 
 impl App {
-    /// Starts the file picker for the conversation, on its own thread so the window keeps
-    /// drawing.
-    pub(crate) fn pick_attachments(&mut self, conv: &Conv) {
+    /// Starts the file picker for the conversation (or shared room) with this key, on its own
+    /// thread so the window keeps drawing.
+    pub(crate) fn pick_attachments(&mut self, key: String) {
         if self.checking {
             return;
         }
         let tx = self.picked_tx.clone();
-        let key = conv.key();
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
             if let Ok(paths) = rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::open_many("Attach Files"), "")
@@ -205,6 +204,11 @@ impl App {
             && !matches!(conv, Conv::Side(_))
         {
             self.add_pending(conv.key(), dropped);
+        } else if !dropped.is_empty()
+            && self.open.is_none()
+            && let Some(share) = self.cloud.shared.writable()
+        {
+            self.add_pending(crate::shared_view::pending_key(&share), dropped);
         }
         self.thumbs.poll(ctx);
     }

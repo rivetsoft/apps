@@ -79,7 +79,9 @@ impl NotesApp {
         let mut forget: Option<PathBuf> = None;
         let mut ask_vault = false;
         // Riveting's memory folder, when it's there and not a vault yet (RIVET_NOTES_MEMORIES in checks).
-        let can_add_memories = !self.s.vaults.iter().any(|v| crate::vault::is_rivet_memories(v)) && (crate::vault::rivet_memories().is_dir() || (self.shot.is_some() && std::env::var_os("RIVET_NOTES_MEMORIES").is_some()));
+        // Rivet memories is the server's while the Rivets run there, else Riveting's folder here.
+        let memories_on_server = self.shot.is_none() && self.cloud.rivets_on_server(ctx).is_some_and(|(on, _)| on);
+        let can_add_memories = !self.s.vaults.iter().any(|v| crate::vault::is_rivet_memories(v)) && (memories_on_server || crate::vault::rivet_memories().is_dir() || (self.shot.is_some() && std::env::var_os("RIVET_NOTES_MEMORIES").is_some()));
         let mut add_memories = false;
         // Rivet Cloud's part of the Vaults page: what it shows, and what was chosen there.
         let mut cloud = std::mem::take(&mut self.cloud);
@@ -662,7 +664,7 @@ impl NotesApp {
             self.ask_vault();
         }
         if add_memories && live {
-            self.add_memories(crate::vault::rivet_memories());
+            self.add_memories(if memories_on_server { crate::vault::rivet_memories_synced() } else { crate::vault::rivet_memories() }, ctx);
         }
         if self.s != before {
             self.s.save();

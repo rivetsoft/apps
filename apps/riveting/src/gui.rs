@@ -1180,7 +1180,7 @@ impl Row {
 }
 
 impl App {
-    fn tool(&mut self, ui: &mut egui::Ui, icon: &str, fallback: &str, tip: &str, enabled: bool, selected: bool) -> bool {
+    pub(crate) fn tool(&mut self, ui: &mut egui::Ui, icon: &str, fallback: &str, tip: &str, enabled: bool, selected: bool) -> bool {
         let tex = self.icon(ui.ctx(), icon);
         toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, selected, true, toolbar::BUTTON).clicked()
     }
@@ -2882,7 +2882,7 @@ impl App {
         }
         ui.add_space(8.0);
         if attach {
-            self.pick_attachments(conv);
+            self.pick_attachments(conv.key());
         }
         for image in pasted_pictures {
             self.paste_picture(key.clone(), image);
@@ -3403,7 +3403,7 @@ fn complete_mention(text: &mut String, at: usize, end: usize, name: &str) -> Opt
 }
 
 /// A drawn picture of a birthday cake, for the sample picture in screenshot runs.
-fn sample_cake() -> egui::ColorImage {
+pub(crate) fn sample_cake() -> egui::ColorImage {
     let (w, h) = (480usize, 360usize);
     let mut img = egui::ColorImage::filled([w, h], Color32::from_rgb(0xf4, 0xe9, 0xdc));
     let mut fill = |x0: usize, y0: usize, x1: usize, y1: usize, c: Color32| {

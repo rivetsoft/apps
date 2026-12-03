@@ -474,16 +474,69 @@ impl NotesApp {
         let Some(add) = answer else { return };
         self.memories_offer = None;
         if add {
-            self.add_memories(dir);
+            self.add_memories(dir, ctx);
         } else {
             self.s.memories_asked = true;
             self.s.save();
         }
     }
 
-    /// Adds Riveting's memory folder to the vaults, and opens it when no vault is open.
-    pub(crate) fn add_memories(&mut self, dir: PathBuf) {
+    /// Rivet memories follows the Rivets: Riveting's folder while they run on this computer, the
+    /// server's, synced into Notes' own folder, while they run on Rivet Cloud. A computer that
+    /// isn't paired keeps Riveting's folder.
+    fn follow_memories(&mut self, ctx: &egui::Context) {
+        if self.shot.is_some() {
+            return;
+        }
+        let Some((on_server, server)) = self.cloud.rivets_on_server(ctx) else { return };
+        let Some(i) = self.s.vaults.iter().position(|v| vault::is_rivet_memories(v)) else {
+            if on_server && !self.s.memories_asked && self.memories_offer.is_none() {
+                self.memories_offer = Some(vault::rivet_memories_synced());
+            }
+            return;
+        };
+        let was = self.s.vaults[i].clone();
+        if on_server == vault::is_synced_rivet_memories(&was) {
+            return;
+        }
+        let (now, said) = if on_server {
+            if let Err(e) = crate::cloud::join_memories(&vault::rivet_memories_synced(), &server) {
+                self.note_msg = Some((e, true));
+                return;
+            }
+            self.cloud.kick();
+            (Some(vault::rivet_memories_synced()), "Your Rivets run on Rivet Cloud now, so Rivet memories shows their memories from there.")
+        } else {
+            let _ = crate::cloud::turn_off(&was);
+            let here = vault::rivet_memories();
+            if here.is_dir() { (Some(here), "Your Rivets run on this computer again, so Rivet memories shows their memories here.") } else { (None, "Your Rivets no longer run on Rivet Cloud, so Rivet memories stopped syncing. Its notes stay on this computer.") }
+        };
+        self.note_msg = Some((said.into(), false));
+        let Some(now) = now else {
+            self.s.save();
+            return;
+        };
+        let now = std::fs::canonicalize(&now).unwrap_or(now);
+        self.s.vaults[i] = now.clone();
+        if self.vault.as_ref() == Some(&was) {
+            self.open_vault(now);
+        } else {
+            self.s.save();
+        }
+    }
+
+    /// Adds Rivet memories to the vaults, and opens it when no vault is open: Notes' synced
+    /// folder, which joins the server's, or Riveting's folder on this computer.
+    pub(crate) fn add_memories(&mut self, dir: PathBuf, ctx: &egui::Context) {
         self.s.memories_asked = true;
+        if vault::is_synced_rivet_memories(&dir) {
+            let Some((true, server)) = self.cloud.rivets_on_server(ctx) else { return };
+            if let Err(e) = crate::cloud::join_memories(&dir, &server) {
+                self.note_msg = Some((e, true));
+                return;
+            }
+            self.cloud.kick();
+        }
         let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
         if self.vault.is_none() {
             return self.open_vault(dir);
@@ -1200,6 +1253,7 @@ impl eframe::App for NotesApp {
         if self.crash.is_none() {
             self.ask_memories(&ctx);
         }
+        self.follow_memories(&ctx);
         self.shortcuts(&ctx);
         let now = ctx.input(|i| i.time);
         // Save after a pause in typing; pick up changes made elsewhere every few seconds.
