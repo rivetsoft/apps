@@ -187,14 +187,21 @@ fn call(computer: &Computer, params: &Value) -> Value {
     reply(out.trim_start_matches('\n'), ran.code != Some(0))
 }
 
-/// The front of an app's tools' names: `notes` for rivet-notes, `rivetctl` for rivetctl.
+/// The front of an app's tools' names: `notes` for rivet-notes.
 fn prefix(app: &App) -> &'static str {
     app.dir.strip_prefix("rivet-").unwrap_or(app.dir)
 }
 
+/// The apps whose tools a Rivet is given: the ones with a window. rivetctl installs and removes
+/// apps, which would take a computer away from its image's version, and its tools would ride
+/// along on every turn; a Rivet that needs it has run.
+fn tooled(computer: &Computer) -> Vec<App> {
+    computer.apps().into_iter().filter(|a| a.window).collect()
+}
+
 /// The app a tool's name is for, and the app's own name for the tool.
 fn app_tool(computer: &Computer, name: &str) -> Option<(App, String)> {
-    computer.apps().into_iter().find_map(|a| {
+    tooled(computer).into_iter().find_map(|a| {
         let tool = name.strip_prefix(prefix(&a))?.strip_prefix('_')?.to_string();
         (!tool.is_empty()).then_some((a, tool))
     })
@@ -214,7 +221,7 @@ fn answer(output: &str, id: u64) -> Option<Value> {
 /// The tools the computer's Rivet apps offer, found once after each wake and kept. Waking it
 /// to find them is the first thing a computer with the Rivet apps does.
 fn app_tools(computer: &Computer) -> Vec<Value> {
-    let apps = computer.apps();
+    let apps = tooled(computer);
     if apps.is_empty() {
         return Vec::new();
     }
@@ -479,7 +486,7 @@ mod tests {
             ["rivet-notes", "mcp"] => app_server("rivet-notes", &["search", "write_note"], input),
             ["rivet", "mcp"] => app_server("rivet-files", &["list", "a tool with spaces"], input),
             ["rivet-edit", "mcp"] => crate::Ran { code: Some(1), output: "rivet-edit: there's no display to open a window on".into() },
-            ["rivetctl", "mcp"] => crate::Ran { code: Some(0), output: "Usage: rivetctl".into() },
+            ["rivetctl", "mcp"] => panic!("rivetctl's tools are never asked for"),
             [_, "mcp"] => crate::Ran { code: Some(127), output: "not found".into() },
             ["sh", "-c", _, "sh", SHOT, ..] => crate::Ran { code: Some(0), output: format!("drawing\n{shot_size}") },
             ["du", ..] => crate::Ran { code: Some(0), output: "12\t/home/rivet\n".into() },
@@ -506,8 +513,8 @@ mod tests {
         let tools = list["result"]["tools"].as_array().unwrap();
         assert_eq!(tools[4]["description"], "Rivet Notes: search things");
         assert_eq!(tools[3]["inputSchema"]["properties"]["program"]["enum"], json!(["rivet-notes", "rivet", "rivet-edit", "rivet-calendar", "rivet-bookmarks", "rivet-terminal"]), "rivetctl has no window");
-        let apps = crate::image::apps().len();
-        assert_eq!(mcp_runs(&fake), apps, "each app is asked once");
+        let apps = crate::image::apps().iter().filter(|a| a.window).count();
+        assert_eq!(mcp_runs(&fake), apps, "each app with a window is asked once, and rivetctl never");
         assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap()).len(), 7);
         assert_eq!(mcp_runs(&fake), apps, "and kept while it's awake");
         c.sleep().unwrap();

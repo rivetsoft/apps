@@ -11,7 +11,8 @@
 #   app DIR PACKAGE PROGRAM NAME   a Rivet app: its folder under apps/, its cargo package, its
 #                                  program, and the rest of the line is its name
 #   console PROGRAM                an app above that has no window, only a terminal interface,
-#                                  so it can't draw a screenshot
+#                                  so it can't draw a screenshot, and a Rivet uses it through
+#                                  run, not through tools of its own
 
 # The plain computer's tools (crates/rivet-computer/Containerfile).
 package ca-certificates
