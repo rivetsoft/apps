@@ -1,0 +1,1 @@
+- Turn a provider's models on and off in Preferences, under Providers: open Models under a provider and switch each one. A model that's off isn't offered in any model picker. A Rivet set to it moves to its provider's default model and says so once in its chat. The provider's default model stays on while it's the default, and each provider keeps at least one model on.

@@ -51,7 +51,8 @@ impl App {
         let chrome = windows::Chrome { title: "Add a Rivet".into(), icon: self.icon(ctx, "list-add-symbolic"), close: self.icon(ctx, "window-close-symbolic"), flush: false };
         let accent = ctx.global_style().visuals.selection.bg_fill;
         let status = self.provider_status();
-        let default = provider_view::default_label(&self.settings.providers, &status);
+        let all = self.providers();
+        let default = provider_view::default_label(&all, &status);
         let mut create = false;
         let mut cancel = false;
         let mut win = std::mem::replace(&mut d.win, windows::WinState::new(0, Vec2::ZERO));
@@ -126,7 +127,7 @@ impl App {
                     ui.add_space(4.0);
                     ui.label(RichText::new("Provider and model").strong());
                     ui.horizontal(|ui| {
-                        provider_view::picker(ui, "add-rivet", &mut d.model, &self.settings.providers, &status, Some(&default), (w - 12.0) / 2.0);
+                        provider_view::picker(ui, "add-rivet", &mut d.model, &all, &status, Some(&default), (w - 12.0) / 2.0);
                     });
                 });
             });

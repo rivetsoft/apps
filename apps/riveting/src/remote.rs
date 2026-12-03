@@ -974,7 +974,11 @@ impl App {
             self.cloud.server = None;
             self.cloud.pair = Some(crate::pair_view::PairDraft { address: "https://cloud.example.com".into(), code: "482913".into(), name: "Laptop".into(), ..crate::pair_view::PairDraft::new("") });
         }
-        let engine = |id: &str, name: &str, installed: bool, signed_in: bool| json!({ "id": id, "name": name, "installed": installed, "signed_in": signed_in, "installing": false, "signing_in": false });
+        let models = |id: &str| -> Vec<Value> {
+            let p = crate::providers::ALL.into_iter().find(|p| crate::providers::id(*p) == id).unwrap_or(rivet_engine::Protocol::Claude);
+            crate::providers::catalog(p).iter().map(|m| json!({ "id": m.id, "name": m.name, "older": m.older, "reasoning": m.reasoning, "on": true, "locked": null })).collect()
+        };
+        let engine = |id: &str, name: &str, installed: bool, signed_in: bool| json!({ "id": id, "name": name, "installed": installed, "signed_in": signed_in, "installing": false, "signing_in": false, "models": models(id) });
         self.cloud.engines = vec![engine("claude", "Claude", true, true), engine("codex", "Codex", true, false), engine("grok", "Grok", false, false)];
         self.cloud.signing.insert("codex".into(), json!({ "state": "waiting", "url": "https://auth.openai.com/codex/device", "code": "EE6S-JNXQP", "needs_code": false }));
         let entry = |id: &str, key: &str, here: bool| json!({ "id": id, "key": key, "here": here });
