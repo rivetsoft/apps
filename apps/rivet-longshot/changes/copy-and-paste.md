@@ -1,1 +1,2 @@
+- **Ctrl+C copies the picture.** Before, only More > Copy did.
 - **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
