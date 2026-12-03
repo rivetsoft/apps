@@ -1218,8 +1218,16 @@ impl NotesApp {
             }
             // The standard editing menu. The command runs next frame, with the keyboard back
             // in the text (so the selection is kept).
-            let has_sel = egui::TextEdit::load_state(ui.ctx(), r.id).and_then(|s| s.cursor.char_range()).is_some_and(|c| !c.is_empty());
+            // A click on the menu takes the keyboard from the text, which drops its selection
+            // before the item is drawn: the menu works on the selection it was opened on.
+            let menu_sel = egui::Id::unique("note-menu-selection");
+            let opened_on = ui.ctx().data_mut(|m| m.remove_temp::<egui::text_edit::TextEditState>(menu_sel));
+            let has_sel = opened_on.as_ref().or(egui::TextEdit::load_state(ui.ctx(), r.id).as_ref()).and_then(|s| s.cursor.char_range()).is_some_and(|c| !c.is_empty());
             r.context_menu(|ui| {
+                let kept = if ui.memory(|m| m.has_focus(r.id)) { egui::TextEdit::load_state(ui.ctx(), r.id) } else { opened_on.clone() };
+                if let Some(s) = kept {
+                    ui.ctx().data_mut(|m| m.insert_temp(menu_sel, s));
+                }
                 menu_style(ui);
                 for (label, sc, c, on) in [
                     ("Undo", "Ctrl+Z", EditCmd::Undo, true),
@@ -1271,6 +1279,10 @@ impl NotesApp {
         // The format bar: over a selection while the text has the keyboard, and kept up while
         // the pointer is on it (a click there takes the keyboard from the text first).
         let keep = self.fmt_bar.is_some_and(|r| ctx.pointer_hover_pos().is_some_and(|p| r.expand(6.0).contains(p)));
+        // Not while the right-click menu is open: it would sit over the menu, and a press on the
+        // menu would close it before its Copy or Cut could run.
+        let sel_rect = sel_rect.filter(|_| !egui::Popup::is_any_open(&ctx));
+        let keep = keep && !egui::Popup::is_any_open(&ctx);
         match (sel_rect, keep) {
             (Some((top, bottom, clip)), _) => {
                 if let Some(f) = self.format_bar(&ctx, top, bottom, clip) {
@@ -1302,7 +1314,11 @@ impl NotesApp {
         }
         if let Some(c) = edit {
             self.edit_cmd = Some(c);
-            ctx.memory_mut(|m| m.request_focus(egui::Id::unique("note-body")));
+            let body_id = egui::Id::unique("note-body");
+            if let Some(s) = ctx.data_mut(|m| m.remove_temp::<egui::text_edit::TextEditState>(egui::Id::unique("note-menu-selection"))) {
+                s.store(&ctx, body_id);
+            }
+            ctx.memory_mut(|m| m.request_focus(body_id));
             ctx.request_repaint();
         }
     }
@@ -2149,6 +2165,7 @@ fn group_header(ui: &mut egui::Ui, name: &str, count: usize, open: bool, icon: &
 #[cfg(test)]
 mod tests {
     use super::code_ranges;
+    use eframe::egui::{self, Pos2, Rect};
 
     #[test]
     fn finds_code() {
@@ -2158,5 +2175,119 @@ mod tests {
         assert_eq!(parts, ["`a`", "`b c`", "```rust\nfn x() {}\n```\n"]);
         // An unclosed fence runs to the end.
         assert_eq!(code_ranges("a\n```\nb").first(), Some(&(2..7)));
+    }
+
+    /// The note's editor in memory, driven a pass at a time as a window would be.
+    struct Editor {
+        app: crate::gui::NotesApp,
+        ctx: egui::Context,
+        frame: eframe::Frame,
+        time: f64,
+        copied: Vec<String>,
+        paste_asked: bool,
+    }
+
+    impl Editor {
+        fn new(name: &str, text: &str) -> Editor {
+            let dir = std::env::temp_dir().join(format!("rivet-notes-menu-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("note.md"), text).unwrap();
+            let ctx = egui::Context::default();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let mut app = crate::gui::NotesApp::new(&cc, Some(dir.clone()), Some(dir.join("shot.png")));
+            app.open_note(&dir.join("note.md"));
+            let mut e = Editor { app, ctx, frame: eframe::Frame::_new_kittest(), time: 0.0, copied: Vec::new(), paste_asked: false };
+            e.settle();
+            e
+        }
+
+        fn pass(&mut self, events: Vec<egui::Event>) {
+            use eframe::App;
+            self.time += 0.1;
+            let mut raw = egui::RawInput { time: Some(self.time), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1100.0, 700.0))), events, ..Default::default() };
+            self.app.raw_input_hook(&self.ctx, &mut raw);
+            let (app, frame) = (&mut self.app, &mut self.frame);
+            let mut out = self.ctx.run_ui(raw, |ui| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx, frame);
+                app.ui(ui, frame);
+            });
+            out.textures_delta.clear();
+            for c in &out.platform_output.commands {
+                if let egui::OutputCommand::CopyText(t) = c {
+                    self.copied.push(t.clone());
+                }
+            }
+            let asked = out.viewport_output.values().flat_map(|v| &v.commands).any(|c| matches!(c, egui::ViewportCommand::RequestPaste));
+            self.paste_asked |= asked;
+        }
+
+        fn settle(&mut self) {
+            for _ in 0..4 {
+                self.pass(vec![]);
+            }
+        }
+
+        fn body(&self) -> Rect {
+            self.ctx.read_response(egui::Id::unique("note-body")).unwrap().rect
+        }
+
+        fn select(&mut self, a: usize, b: usize) {
+            let id = egui::Id::unique("note-body");
+            let mut st = egui::TextEdit::load_state(&self.ctx, id).unwrap_or_default();
+            st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(a), egui::text::CCursor::new(b))));
+            st.store(&self.ctx, id);
+            self.ctx.memory_mut(|m| m.request_focus(id));
+            self.settle();
+        }
+
+        /// A press and a release in passes of their own, as a person clicks.
+        fn click(&mut self, at: Pos2, button: egui::PointerButton) {
+            let press = |pressed| egui::Event::PointerButton { pos: at, button, pressed, modifiers: egui::Modifiers::NONE };
+            self.pass(vec![egui::Event::PointerMoved(at)]);
+            self.pass(vec![press(true)]);
+            self.pass(vec![press(false)]);
+            self.settle();
+        }
+
+        /// Right-click the text and choose the menu's line: Undo, Redo, Cut, Copy, Paste and
+        /// Delete are its first six lines (the drag handle and the menu's own frame are left out).
+        fn choose(&mut self, line: usize) {
+            let at = self.body().left_top() + egui::vec2(8.0, 8.0);
+            self.click(at, egui::PointerButton::Secondary);
+            let mut buttons: Vec<Rect> =
+                self.ctx.viewport(|v| v.prev_pass.widgets.layers().filter(|(l, _)| l.order == egui::Order::Foreground).flat_map(|(_, w)| w.iter().filter(|w| w.sense.senses_click() && w.rect.width() > 100.0 && w.rect.height() < 40.0).map(|w| w.rect).collect::<Vec<_>>()).collect());
+            buttons.sort_by(|a, b| a.top().total_cmp(&b.top()));
+            assert!(buttons.len() >= 6, "the menu didn't open: {buttons:?}");
+            self.click(buttons[line].center(), egui::PointerButton::Primary);
+        }
+
+        fn text(&self) -> String {
+            self.app.doc.as_ref().unwrap().body.clone()
+        }
+    }
+
+    #[test]
+    fn menu_copy_copies_the_selection() {
+        let mut e = Editor::new("copy", "hello world line\n");
+        e.select(0, 5);
+        e.choose(3);
+        assert_eq!(e.copied, ["hello"]);
+        assert_eq!(e.text(), "hello world line\n");
+    }
+
+    #[test]
+    fn menu_cut_and_paste_replace_the_selection() {
+        let mut e = Editor::new("cut", "hello world line\n");
+        e.select(0, 5);
+        e.choose(2);
+        assert_eq!(e.copied, ["hello"]);
+        assert_eq!(e.text(), " world line\n");
+        e.select(1, 6);
+        e.choose(4);
+        assert!(e.paste_asked);
+        e.pass(vec![egui::Event::Paste("there".into())]);
+        e.settle();
+        assert_eq!(e.text(), " there line\n");
     }
 }
