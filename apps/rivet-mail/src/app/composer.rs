@@ -545,6 +545,8 @@ impl MailApp {
         let v = ui.visuals().clone();
         let accounts: Vec<(Addr, String)> = self.accounts.iter().map(|a| (Addr::new(&a.name, &a.email), a.signature.clone())).collect();
         let retro = rivet_look::style::retro(ui.ctx());
+        let pop_out = self.icons.symbolic(ui.ctx(), "rivet-pop-out-symbolic", 32);
+        let pop_in = self.icons.symbolic(ui.ctx(), "rivet-pop-in-symbolic", 32);
         let Some(c) = self.composer.as_mut() else { return };
         let mut send = false;
         let mut close = false;
@@ -577,7 +579,7 @@ impl MailApp {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(c.kind.title()).strong().color(v.strong_text_color()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("Pop Out").on_hover_text("Write it in a window of its own").clicked() {
+                        if rivet_look::toolbar::icon_button(ui, pop_out.as_ref(), "⇱", "Pop out", true, false, true, Vec2::splat(24.0)).clicked() {
                             pop = Some(true);
                         }
                         if let Some(at) = &c.kept_at {
@@ -702,7 +704,7 @@ impl MailApp {
             let gap = ui.spacing().item_spacing.x;
             let mut left = text_button_width(ui, "Send") + text_button_width(ui, "Attach Files…") + gap * 2.0;
             if place == Place::Panel || place == Place::Window && c.conv.is_some() {
-                left += text_button_width(ui, if place == Place::Panel { "Pop Out" } else { "Pop In" }) + gap;
+                left += POP_WIDTH + gap;
             }
             let right = if c.discard_ask {
                 text_button_width(ui, "Keep Writing") + text_button_width(ui, "Discard") + ui.painter().layout_no_wrap("Discard what you wrote?".into(), egui::FontId::proportional(12.5), v.text_color()).size().x + gap * 3.0
@@ -718,10 +720,11 @@ impl MailApp {
                 if ui.button("Attach Files…").clicked() {
                     attach = true;
                 }
-                if place == Place::Panel && ui.button("Pop Out").on_hover_text("Write it in a window of its own").clicked() {
+                let pop_size = Vec2::new(POP_WIDTH, ui.spacing().interact_size.y);
+                if place == Place::Panel && rivet_look::toolbar::icon_button(ui, pop_out.as_ref(), "⇱", "Pop out", true, false, false, pop_size).clicked() {
                     pop = Some(true);
                 }
-                if place == Place::Window && c.conv.is_some() && ui.button("Pop In").on_hover_text("Write it under the conversation again").clicked() {
+                if place == Place::Window && c.conv.is_some() && rivet_look::toolbar::icon_button(ui, pop_in.as_ref(), "⇲", "Pop in", true, false, false, pop_size).clicked() {
                     pop = Some(false);
                 }
                 if wrap {
@@ -824,6 +827,9 @@ pub(super) fn context_above(view: f32, reply: f32) -> f32 {
 }
 
 /// How wide a button with these words is drawn.
+/// How wide the Pop out and Pop in buttons are.
+const POP_WIDTH: f32 = 30.0;
+
 pub(super) fn text_button_width(ui: &egui::Ui, text: &str) -> f32 {
     ui.painter().layout_no_wrap(text.to_string(), egui::TextStyle::Button.resolve(ui.style()), Color32::WHITE).size().x + ui.spacing().button_padding.x * 2.0
 }

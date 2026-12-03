@@ -128,7 +128,8 @@ fn main() -> ExitCode {
         // RIVET_MAIL_SCENE=main (the default) | compose | compose-window | reply-all | forward |
         // draft-restored | drafts | draft-resumed | send-failed | newsletter | attachment | search | setup |
         // setup-password | setup-google | empty | sample-NAME (a rendering sample, see sample.rs).
-        // RIVET_MAIL_SHOW=pictures,quoted shows a sample's pictures and quoted history.
+        // RIVET_MAIL_SHOW=pictures,quoted shows a sample's pictures and quoted history; reply opens
+        // a reply to it.
         // RIVET_MAIL_PREFS=PAGE opens Preferences on a page.
         // RIVET_MAIL_REMOTE=ask|known|always selects Pictures from the internet.
         // RIVET_MAIL_REPLIES=window opens replies and forwards in a window of their own.
