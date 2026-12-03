@@ -178,6 +178,8 @@ pub struct App {
     /// The open Rivet's details, in the sidebar on the right, and whether it shows.
     pub(crate) details: crate::details::Details,
     pub(crate) details_open: bool,
+    /// In a window too narrow for the details beside the chat, whether they show in the roster's place.
+    pub(crate) details_over: bool,
     status_at: Option<std::time::Instant>,
     /// Rivets given a saved key this session: when one asks again, the key didn't work.
     tried_keys: HashSet<String>,
@@ -324,6 +326,7 @@ impl App {
             usage_open: hook("RIVET_RIVETING_USAGE").is_some(),
             details: Default::default(),
             details_open: true,
+            details_over: false,
             ctx: cc.egui_ctx.clone(),
             thumbs: rivet_media::thumbs::Thumbnailer::new(cc.egui_ctx.clone()),
             pending: HashMap::new(),
@@ -1073,8 +1076,12 @@ impl eframe::App for App {
         if self.note.is_some() {
             egui::Panel::bottom("riveting-status").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 5, bottom: 6 })).show(ui, |ui| self.status_bar(ui));
         }
-        egui::Panel::left("riveting-roster").show_separator_line(false).resizable(false).exact_size(270.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 12, bottom: 10 })).show(ui, |ui| self.sidebar(ui, side_fill));
-        if self.details_open && crate::details::fits(&ctx) && matches!(self.view, View::Chat | View::Memory) && self.details_rivet().is_some() {
+        let details = matches!(self.view, View::Chat | View::Memory) && self.details_rivet().is_some() && self.details_shown(&ctx);
+        let narrow = !crate::details::fits(&ctx);
+        if !(details && narrow) {
+            egui::Panel::left("riveting-roster").show_separator_line(false).resizable(false).exact_size(270.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 12, bottom: 10 })).show(ui, |ui| self.sidebar(ui, side_fill));
+        }
+        if details {
             egui::Panel::right("riveting-details").show_separator_line(false).resizable(false).exact_size(crate::details::WIDTH).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 16, right: 14, top: 14, bottom: 10 })).show(ui, |ui| self.details_panel(ui));
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 16, bottom: 12 })).show(ui, |ui| match (self.view, self.open.clone()) {
@@ -1264,7 +1271,8 @@ impl App {
             }
             Conv::Side(_) => (desk.title(&open), String::new()),
         };
-        let toggles = matches!(open, Conv::Chat(_)) && crate::details::fits(ui.ctx()) && self.details_rivet().is_some();
+        let toggles = matches!(open, Conv::Chat(_)) && self.details_rivet().is_some();
+        let shown = self.details_shown(ui.ctx());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let resp = ui
@@ -1299,7 +1307,7 @@ impl App {
                         if toggles {
                             let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
                             let c = r.center();
-                            let pts = if self.details_open { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] } else { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] };
+                            let pts = if shown { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] } else { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] };
                             ui.painter().add(egui::Shape::convex_polygon(pts, v.weak_text_color(), Stroke::NONE));
                         }
                     })
@@ -1311,9 +1319,11 @@ impl App {
                 if resp.hovered() {
                     ui.painter().rect_filled(resp.rect, corner(r_md()), v.widgets.hovered.weak_bg_fill.gamma_multiply(0.6));
                 }
-                let resp = resp.role(Role::Button, if self.details_open { "Hide details" } else { "Show details" }).on_hover_text(if self.details_open { "Hide details" } else { "Show details" });
-                if resp.clicked() {
+                let resp = resp.role(Role::Button, if shown { "Hide details" } else { "Show details" }).on_hover_text(if shown { "Hide details" } else { "Show details" });
+                if resp.clicked() && crate::details::fits(ui.ctx()) {
                     self.details_open = !self.details_open;
+                } else if resp.clicked() {
+                    self.details_over = !self.details_over;
                 }
             }
             if let Conv::Room(id) = &open {
