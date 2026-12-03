@@ -32,7 +32,7 @@ impl App {
                 ui.horizontal_top(|ui| {
                     if let Some(r) = &from {
                         let (rect, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
-                        self.faces.small(ui, rect, r.face.color);
+                        self.faces.small_face(ui, rect, &r.face);
                     }
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 4.0;

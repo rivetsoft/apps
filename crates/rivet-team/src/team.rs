@@ -100,6 +100,9 @@ pub struct Team {
     pub memory: Memories,
     /// Lines a Rivet asked to remember that didn't fit, by Rivet id, told to it on its next turn.
     unkept: HashMap<String, Vec<(Scope, String)>>,
+    /// The picture face each Rivet was last shown, by Rivet id, so a new one goes with its next
+    /// turn once. Faces stay out of what a Rivet is told every turn (see `system_for`).
+    shown: HashMap<String, String>,
 }
 
 /// How a Rivet's turn is run: its engine and reply mode, and its folders. The text and who it
@@ -137,7 +140,7 @@ impl Team {
     /// A team keeping memory in `memory`, calling `wake` after each engine update.
     pub fn new(memory: Memories, wake: Option<crate::Wake>) -> Team {
         let (tx, rx) = channel();
-        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: HashMap::new(), paused: HashSet::new(), limit: HOPS, memory, unkept: HashMap::new() }
+        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: HashMap::new(), paused: HashSet::new(), limit: HOPS, memory, unkept: HashMap::new(), shown: HashMap::new() }
     }
 
     /// True while a Rivet answers or waits to.
@@ -247,6 +250,18 @@ impl Team {
                 _ => desk.prompt_with(&r.id, &ask.conv, sees.then_some(&mut job.pictures)),
             };
             job.text = format!("{}{}", self.memory.brief(&r.id, &r.name, room_of(desk, &ask.conv), &unkept), said);
+            // A picture face the Rivet hasn't seen goes with this turn, once, so it knows what
+            // it looks like.
+            if sees
+                && !r.face.picture.is_empty()
+                && self.shown.get(&r.id) != Some(&r.face.picture)
+                && job.pictures.len() < crate::desk::PICTURES_MAX
+                && let Some(picture) = desk.picture_file(&r.id).and_then(|f| rivet_engine::Picture::read(&f))
+            {
+                job.pictures.push(picture);
+                job.text = format!("{} chose a picture as your face in Riveting. It's sent with this message. Don't bring it up unless asked.\n\n{}", desk.you(), job.text);
+                self.shown.insert(r.id.clone(), r.face.picture.clone());
+            }
             // What the pick added (an app's line about the Rivet's integrations) follows who
             // the Rivet is.
             job.system = desk.system_for(&r.id) + &job.system;
@@ -1144,6 +1159,36 @@ let x = 1;
         let prompt = room.desk.prompt_with("nova", &conv, Some(&mut pictures));
         assert_eq!(pictures.len(), crate::desk::PICTURES_MAX, "a turn carries a few pictures at most");
         assert_eq!(prompt.matches("You can't open it here").count(), 10 - crate::desk::PICTURES_MAX, "and names the rest");
+    }
+
+    #[test]
+    fn a_rivet_sees_its_picture_face_once_and_never_hears_about_its_drawing() {
+        let mut room = Room::new(&[], "talk");
+        let root = room.fakes["nova"].dir.join("files");
+        room.desk.files = root.clone();
+        let conv = chat("nova");
+        let fakes = &room.fakes;
+        room.team.send_with(&mut room.desk, &conv, Line::said(PERSON, "Hi"), &|r: &Rivet| job(fakes, r)).unwrap();
+        room.settle();
+        assert!(!room.fakes["nova"].log().contains("as your face"), "a drawing is only in the window");
+
+        assert_eq!(room.desk.set_picture("nova", b"GIF89a"), Err("A face has to be a PNG picture.".into()));
+        room.desk.set_picture("nova", b"\x89PNG\r\n\x1a\nface").unwrap();
+        assert_eq!(room.desk.rivet("nova").unwrap().face.picture, crate::desk::picture_stamp(b"\x89PNG\r\n\x1a\nface"));
+        let fakes = &room.fakes;
+        room.team.send_with(&mut room.desk, &conv, Line::said(PERSON, "Look"), &|r: &Rivet| job(fakes, r)).unwrap();
+        room.settle();
+        let fakes = &room.fakes;
+        room.team.send_with(&mut room.desk, &conv, Line::said(PERSON, "Again"), &|r: &Rivet| job(fakes, r)).unwrap();
+        room.settle();
+        let log = room.fakes["nova"].log();
+        assert_eq!(log.matches("chose a picture as your face in Riveting").count(), 1, "the picture goes once: {log}");
+        assert!(log.contains(r#""data": "iVBORw0KGgpmYWNl""#), "with the picture itself: {log}");
+
+        let file = room.desk.picture_file("nova").unwrap();
+        assert!(file.exists() && file.starts_with(root.parent().unwrap()));
+        assert!(room.desk.clear_picture("nova") && !file.exists() && room.desk.rivet("nova").unwrap().face.picture.is_empty(), "back to the drawing");
+        assert!(room.desk.picture_file("../x").is_none());
     }
 
     const REMEMBER: &str = "Noted.\n```memory\nme: Sam is vegetarian.\nroom: Dinner is at Lilia at 7.\n```";
