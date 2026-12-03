@@ -131,8 +131,13 @@ impl Confine {
         let set = Ruleset(unsafe { OwnedFd::from_raw_fd(fd as i32) });
         let failed = |what: &Path| crate::Error::Failed(format!("The provider didn't start: {} couldn't be set apart for it.", what.display()));
         let hidden: Vec<PathBuf> = self.hide.iter().filter_map(|p| std::fs::canonicalize(p).ok()).collect();
+        // Something beside a hidden folder may be deleted between listing it and opening it (a
+        // temporary file, another program's folder): there's nothing to keep reachable then.
         for path in carve(&hidden) {
-            allow(&set, &path, all).map_err(|_| failed(&path))?;
+            match allow(&set, &path, all) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                r => r.map_err(|_| failed(&path))?,
+            }
         }
         for dir in self.open.iter().map(PathBuf::as_path).chain(own.iter().copied()) {
             let _ = std::fs::create_dir_all(dir);
