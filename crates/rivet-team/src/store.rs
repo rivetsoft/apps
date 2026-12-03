@@ -195,7 +195,8 @@ pub fn lines_text(lines: &[Line]) -> String {
         let reply = line.reply.map(|r| r.to_string()).unwrap_or_default();
         let (whose, kept, undone) = line.noted.as_ref().map(|n| (n.whose.clone(), n.text.clone(), if n.undone { "1" } else { "0" })).unwrap_or_default();
         let (reactions, files) = (line.reactions.join(" "), line.files.join("/"));
-        out.push_str(&format!("line={}\n", join(&[&line.speaker, &text, &reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from, &reply, &reactions, &files, &whose, &kept, undone])));
+        let run = line.run.clone().unwrap_or_default();
+        out.push_str(&format!("line={}\n", join(&[&line.speaker, &text, &reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from, &reply, &reactions, &files, &whose, &kept, undone, &run])));
     }
     out
 }
@@ -254,7 +255,8 @@ pub fn join(parts: &[&str]) -> String {
 
 /// speaker, text, reasoning, seconds, when, the side conversation a note points at and where
 /// in it, the line replied to, the reactions (by spaces), the files (by slashes), and a noted
-/// line's memory, text and whether it was undone. The first build wrote only the first two.
+/// line's memory, text and whether it was undone, and the routine or webhook a run line starts.
+/// The first build wrote only the first two.
 pub fn parse_line(v: &str) -> Option<Line> {
     let mut p = v.split(SEP);
     let mut line = Line::said(p.next()?, p.next()?.replace(NL, "\n"));
@@ -276,6 +278,7 @@ pub fn parse_line(v: &str) -> Option<Line> {
     if !whose.is_empty() {
         line.noted = Some(Noted { whose: whose.to_string(), text: kept.to_string(), undone: undone == "1" });
     }
+    line.run = p.next().filter(|r| !r.is_empty()).map(str::to_string);
     Some(line)
 }
 
