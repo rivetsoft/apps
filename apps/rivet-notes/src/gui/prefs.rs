@@ -485,9 +485,13 @@ impl NotesApp {
                                         }
                                         Some(Some(url)) => {
                                             ui.label(format!("Paired with {url}"));
-                                            if let Some(new) = cloud.address.show(ui, &url) {
-                                                cloud.server = Some(Some(new));
-                                                cloud.kick();
+                                            match cloud.address.show(ui, &url) {
+                                                Some(rivet_cloud_client::ui::address::Change::Server(new)) => {
+                                                    cloud.server = Some(Some(new));
+                                                    cloud.kick();
+                                                }
+                                                Some(rivet_cloud_client::ui::address::Change::Forgotten) => cloud.server = Some(None),
+                                                None => {}
                                             }
                                             cloud.pair_device.show(ui, &url);
                                             ui.add(egui::Label::new(egui::RichText::new("Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both changes.").small().color(weak)).wrap());
