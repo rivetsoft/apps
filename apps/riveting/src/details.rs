@@ -337,7 +337,7 @@ impl App {
                 }
                 ui.add_space(10.0);
                 let shadow = ui.painter().add(egui::Shape::Noop);
-                let items = [("Archive this Rivet", format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name), "Archive Rivet…")];
+                let items = [("Destroy this Rivet", format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name), "Destroy Rivet…")];
                 let zone = egui::Frame::NONE.fill(v.faint_bg_color).stroke(Stroke::new(if retro { 2.0 } else { 1.0 }, danger)).corner_radius(r_md()).inner_margin(12).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     for (k, (title, what, button)) in items.iter().enumerate() {
@@ -437,7 +437,7 @@ impl App {
             self.save();
         }
         if archive {
-            self.ask_archive(r.id.clone());
+            self.ask_archive(r.id.clone(), true);
         }
         self.details = d;
         if routines_for.is_some() {
