@@ -2,11 +2,12 @@
 //! all (`--headless`: a display in memory, for checks and screenshots that never wait for a
 //! screen). Both draw with the same renderer and the same frame.
 
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::gbm::GbmDevice;
-use smithay::backend::egl::{EGLContext, EGLDisplay};
+use smithay::backend::egl::{EGLContext, EGLDevice, EGLDisplay};
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::gles::{GlesRenderbuffer, GlesRenderer};
 use smithay::backend::renderer::{Bind, ImportDma, Offscreen};
@@ -234,44 +235,97 @@ impl Winit {
 }
 
 /// One display in memory for each size, left to right. The first is `headless`, the next
-/// `headless-2` and so on.
+/// `headless-2` and so on. Drawn with a GPU when one works, and in software (Mesa's
+/// llvmpipe) when none does, so it runs where there is no /dev/dri at all, such as a
+/// container. `SOFTCORE_SOFTWARE=1` draws in software even with a GPU, for checks.
 pub fn init_headless(event_loop: &EventLoop<'static, State>, state: &mut State, sizes: &[(i32, i32)]) -> Result<(), String> {
-    // Any GPU's render node will do: nothing is shown, frames are drawn into memory.
-    let mut nodes: Vec<_> = std::fs::read_dir("/dev/dri").map_err(|e| format!("no GPU to draw with (/dev/dri: {e})"))?.flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("renderD"))).collect();
+    let mut tried = Vec::new();
+    let mut renderer = None;
+    if std::env::var_os("SOFTCORE_SOFTWARE").is_some_and(|v| v == "1") {
+        tried.push("SOFTCORE_SOFTWARE=1 asked for software".to_string());
+    } else {
+        // Any GPU's render node will do: nothing is shown, frames are drawn into memory.
+        let nodes = render_nodes(Path::new("/dev/dri"));
+        if nodes.is_empty() {
+            tried.push("no render node in /dev/dri".to_string());
+        }
+        for node in nodes {
+            match gpu_renderer(&node) {
+                Ok(r) => {
+                    tracing::info!("drawing with {}", node.display());
+                    renderer = Some(r);
+                    break;
+                }
+                Err(e) => tried.push(format!("{}: {e}", node.display())),
+            }
+        }
+    }
+    let mut renderer = match renderer {
+        Some(r) => r,
+        None => match software_renderer() {
+            Ok(r) => {
+                tracing::info!("drawing in software (Mesa's software EGL device)");
+                r
+            }
+            Err(e) => {
+                tried.push(format!("software: {e}"));
+                return Err(nothing_to_draw_with(&tried));
+            }
+        },
+    };
+    renderer_ready(state, &mut renderer);
+    let mut screens = Vec::new();
+    for (i, size) in sizes.iter().enumerate() {
+        let target: GlesRenderbuffer = renderer.create_buffer(Fourcc::Abgr8888, (size.0, size.1).into()).map_err(|e| format!("couldn't make a frame to draw into: {e}"))?;
+        let mode = Mode { size: (*size).into(), refresh: 60_000 };
+        let output = new_output(&if i == 0 { "headless".to_string() } else { format!("headless-{}", i + 1) }, "Memory");
+        let _global = output.create_global::<State>(&state.dh);
+        output.change_current_state(Some(mode), Some(Transform::Normal), None, None);
+        output.set_preferred(mode);
+        let tracker = OutputDamageTracker::from_output(&output);
+        state.add_output(output.clone());
+        screens.push((output, target, tracker));
+    }
+    state.backend = Some(Backend::Headless(Headless { renderer, screens }));
+    start_frames(event_loop)
+}
+
+/// The GPUs' render nodes in a folder, in order.
+fn render_nodes(dir: &Path) -> Vec<PathBuf> {
+    let mut nodes: Vec<PathBuf> = std::fs::read_dir(dir).map(|d| d.flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("renderD"))).collect()).unwrap_or_default();
     nodes.sort();
-    let mut last = String::from("no GPU to draw with (no render node in /dev/dri)");
-    for node in nodes {
-        let made = (|| -> Result<GlesRenderer, String> {
-            let file = std::fs::OpenOptions::new().read(true).write(true).open(&node).map_err(|e| e.to_string())?;
-            let gbm = GbmDevice::new(file).map_err(|e| e.to_string())?;
-            let egl = unsafe { EGLDisplay::new(gbm) }.map_err(|e| e.to_string())?;
+    nodes
+}
+
+fn gpu_renderer(node: &Path) -> Result<GlesRenderer, String> {
+    let file = std::fs::OpenOptions::new().read(true).write(true).open(node).map_err(|e| e.to_string())?;
+    let gbm = GbmDevice::new(file).map_err(|e| e.to_string())?;
+    let egl = unsafe { EGLDisplay::new(gbm) }.map_err(|e| e.to_string())?;
+    let ctx = EGLContext::new(&egl).map_err(|e| e.to_string())?;
+    unsafe { GlesRenderer::new(ctx) }.map_err(|e| e.to_string())
+}
+
+/// Mesa's software EGL device: the same GL drawing on the processor, with no GPU or /dev/dri.
+/// It has no dmabuf formats, so programs send their pictures in shared memory.
+fn software_renderer() -> Result<GlesRenderer, String> {
+    let mut last = String::from("Mesa's software EGL device isn't there");
+    for device in EGLDevice::enumerate().map_err(|e| e.to_string())?.filter(EGLDevice::is_software) {
+        let made = (|| {
+            let egl = unsafe { EGLDisplay::new(device) }.map_err(|e| e.to_string())?;
             let ctx = EGLContext::new(&egl).map_err(|e| e.to_string())?;
             unsafe { GlesRenderer::new(ctx) }.map_err(|e| e.to_string())
         })();
-        let mut renderer = match made {
-            Ok(r) => r,
-            Err(e) => {
-                last = format!("couldn't draw with {}: {e}", node.display());
-                continue;
-            }
-        };
-        renderer_ready(state, &mut renderer);
-        let mut screens = Vec::new();
-        for (i, size) in sizes.iter().enumerate() {
-            let target: GlesRenderbuffer = renderer.create_buffer(Fourcc::Abgr8888, (size.0, size.1).into()).map_err(|e| format!("couldn't make a frame to draw into: {e}"))?;
-            let mode = Mode { size: (*size).into(), refresh: 60_000 };
-            let output = new_output(&if i == 0 { "headless".to_string() } else { format!("headless-{}", i + 1) }, "Memory");
-            let _global = output.create_global::<State>(&state.dh);
-            output.change_current_state(Some(mode), Some(Transform::Normal), None, None);
-            output.set_preferred(mode);
-            let tracker = OutputDamageTracker::from_output(&output);
-            state.add_output(output.clone());
-            screens.push((output, target, tracker));
+        match made {
+            Ok(r) => return Ok(r),
+            Err(e) => last = e,
         }
-        state.backend = Some(Backend::Headless(Headless { renderer, screens }));
-        return start_frames(event_loop);
     }
     Err(last)
+}
+
+/// Neither a GPU nor software worked: what to install, then what was tried.
+fn nothing_to_draw_with(tried: &[String]) -> String {
+    format!("nothing to draw with: no GPU worked, and Mesa's software renderer isn't installed. Install Mesa's EGL and its llvmpipe driver (mesa on Arch, libegl-mesa0 and libgl1-mesa-dri on Debian and Ubuntu, mesa-libEGL and mesa-dri-drivers on Fedora). Tried: {}", tried.join("; "))
 }
 
 impl Headless {
@@ -288,5 +342,31 @@ impl Headless {
             render::frame_done(state, output);
         }
         crate::capture::after_draw(state, &mut self.renderer);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn render_nodes_are_the_render_ones_in_order() {
+        let dir = std::env::temp_dir().join(format!("softcore-render-nodes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["renderD129", "card0", "renderD128", "by-path"] {
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        let found = render_nodes(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, vec![dir.join("renderD128"), dir.join("renderD129")]);
+        assert!(render_nodes(Path::new("/nonexistent/dri")).is_empty());
+    }
+
+    #[test]
+    fn nothing_to_draw_with_says_what_to_install_then_what_was_tried() {
+        let message = nothing_to_draw_with(&["no render node in /dev/dri".into(), "software: Mesa's software EGL device isn't there".into()]);
+        assert!(message.contains("Install Mesa"));
+        assert!(message.contains("libgl1-mesa-dri"));
+        assert!(message.ends_with("Tried: no render node in /dev/dri; software: Mesa's software EGL device isn't there"));
     }
 }

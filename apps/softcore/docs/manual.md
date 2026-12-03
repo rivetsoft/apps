@@ -628,6 +628,11 @@ softcore msg event-stream       # a line whenever workspaces, windows or the foc
 The socket is `$SOFTCORE_SOCKET`, set for everything Softcore starts. A request is one line, a
 JSON array of words; the answer is `{"ok": …}` or `{"error": "…"}`.
 
+`windows` says where each window shown now is in `on_screen`: its display, and its place and
+size in that display's pixels, as in a screenshot of it (`null` when it isn't shown). A script
+that clicks through a virtual pointer can aim with it: the pointer's places are on the display
+it was made for, or else on the one the pointer is on.
+
 ## Sharing the screen
 
 An app in a call, or a recorder, can share a display or one window:
@@ -823,6 +828,7 @@ and moving workspaces aren't offered, as Softcore makes and drops them itself.
 cargo test --workspace          # the layout's rules and slides, the settings file both ways, the bindings
 softcore --headless --size 1600x900 --spawn rivet-terminal &
 softcore --headless --size 1280x800,1024x768 &  # two displays side by side, for moves between them
+SOFTCORE_SOFTWARE=1 softcore --headless &      # drawn in software, as where there is no GPU
 softcore msg screenshot /tmp/softcore.png     # with SOFTCORE_SOCKET from its first lines
 wtype -M alt -k Return -m alt                 # keys, with WAYLAND_DISPLAY from its first lines
 wtype -M logo -k Tab -s 500 -m logo           # Super+Tab, held, then released
