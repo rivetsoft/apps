@@ -630,6 +630,7 @@ impl Lock {
         // The ring around the control that has the keyboard. The theme's frame adds it too;
         // this is first, so the ring is there for this frame.
         rivet_look::a11y::setup(&surf.ctx, false);
+        rivet_look::clip::without_menu(&surf.ctx);
         surf.access.before(&surf.ctx, &mut raw);
         let out = surf.ctx.run_ui(raw, |ui| {
             surf.theme.begin(ui.ctx(), look);

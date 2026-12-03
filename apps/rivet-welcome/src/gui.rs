@@ -84,8 +84,6 @@ pub struct WelcomeApp {
     /// What the installed apps do without here, once looked at.
     doctor: Option<Report>,
     doctor_rx: Option<Receiver<Report>>,
-    /// The command last copied, which its button says.
-    copied: Option<String>,
 }
 
 impl WelcomeApp {
@@ -138,7 +136,6 @@ impl WelcomeApp {
             raise,
             doctor: None,
             doctor_rx: None,
-            copied: None,
         };
         if demo {
             // Checks: the releases in data/, a few apps "installed", and one installing.
@@ -1175,7 +1172,6 @@ impl WelcomeApp {
             return;
         };
         let mut todo: Option<Action> = None;
-        let mut copy: Option<String> = None;
         let busy = |id: &str| self.jobs.contains_key(id) || self.tasks.contains_key(id);
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -1186,7 +1182,7 @@ impl WelcomeApp {
                     ui.add_space(pad);
                     ui.vertical(|ui| {
                         ui.set_width(w);
-                        doctor_summary(ui, &report, self.copied.as_deref(), &mut copy);
+                        doctor_summary(ui, &report);
                         for (n, g) in report
                             .groups
                             .iter()
@@ -1217,10 +1213,8 @@ impl WelcomeApp {
                                     if let Some(a) = doctor_item(
                                         ui,
                                         item,
-                                        self.copied.as_deref(),
                                         busy(owner),
                                         note,
-                                        &mut copy,
                                     ) {
                                         todo = Some(a);
                                     }
@@ -1230,10 +1224,6 @@ impl WelcomeApp {
                     });
                 });
             });
-        if let Some(c) = copy {
-            ui.ctx().copy_text(c.clone());
-            self.copied = Some(c);
-        }
         let row = |id: &str| self.rows.iter().position(|r| r.entry.id == id);
         match todo {
             Some(Action::Reinstall(id)) => {
@@ -1373,7 +1363,7 @@ impl WelcomeApp {
 }
 
 /// The Doctor page's top card: how many pieces are missing, and one command for all of them.
-fn doctor_summary(ui: &mut egui::Ui, r: &Report, copied: Option<&str>, copy: &mut Option<String>) {
+fn doctor_summary(ui: &mut egui::Ui, r: &Report) {
     let v = ui.visuals().clone();
     let (missing, problems) = (r.count(Level::Missing), r.count(Level::Problem));
     let plural = |n: usize, one: &str, many: &str| {
@@ -1415,7 +1405,7 @@ fn doctor_summary(ui: &mut egui::Ui, r: &Report, copied: Option<&str>, copy: &mu
             ui.add_space(8.0);
             ui.label(RichText::new("All of them in one command").font(fonts::ui_font(12.5)));
             ui.add_space(2.0);
-            command_line(ui, &all, copied, copy);
+            command_line(ui, &all);
         }
         if missing + problems > 0 {
             match r.manager {
@@ -1440,10 +1430,8 @@ fn doctor_summary(ui: &mut egui::Ui, r: &Report, copied: Option<&str>, copy: &mu
 fn doctor_item(
     ui: &mut egui::Ui,
     item: &Item,
-    copied: Option<&str>,
     busy: bool,
     note: Option<&(String, bool)>,
-    copy: &mut Option<String>,
 ) -> Option<Action> {
     let v = ui.visuals().clone();
     let s = status(ui.ctx());
@@ -1487,7 +1475,7 @@ fn doctor_item(
             ui.add_space(4.0);
             match &item.fix {
                 Fix::None => {}
-                Fix::Command { command, .. } => command_line(ui, command, copied, copy),
+                Fix::Command { command, .. } => command_line(ui, command),
                 Fix::Say(s) => {
                     ui.label(
                         RichText::new(s)
@@ -1524,7 +1512,7 @@ fn doctor_item(
 }
 
 /// A command to paste into a terminal, with a Copy button. It's never run from here.
-fn command_line(ui: &mut egui::Ui, command: &str, copied: Option<&str>, copy: &mut Option<String>) {
+fn command_line(ui: &mut egui::Ui, command: &str) {
     let v = ui.visuals().clone();
     let retro = rivet_look::style::retro(ui.ctx());
     ui.horizontal(|ui| {
@@ -1553,8 +1541,7 @@ fn command_line(ui: &mut egui::Ui, command: &str, copied: Option<&str>, copy: &m
                     .wrap(),
                 );
             });
-        let done = copied == Some(command);
-        let b = egui::Button::new(if done { "Copied" } else { "Copy" })
+        let b = egui::Button::new(rivet_look::clip::copy_label(ui.ctx(), command))
             .corner_radius(r_button())
             .min_size(Vec2::new(button_w, 26.0));
         if ui
@@ -1562,7 +1549,7 @@ fn command_line(ui: &mut egui::Ui, command: &str, copied: Option<&str>, copy: &m
             .on_hover_text("Paste it into a terminal: it asks for your password there")
             .clicked()
         {
-            *copy = Some(command.to_string());
+            rivet_look::clip::copy(ui.ctx(), command);
         }
     });
 }
