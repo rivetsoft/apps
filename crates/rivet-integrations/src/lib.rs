@@ -15,9 +15,12 @@
 //! - [`onepassword`]: 1Password through its `op` command: a key read from a reference
 //!   (`op://Rivets/Stripe/credential`) when a call needs it, and the 1Password integration's own
 //!   tools, which work with references so no Rivet sees a value.
+//! - [`account`]: services reached through an account signed in with Rivetsoft's own OAuth app
+//!   (`rivet-accounts`), starting with Google Calendar, read only.
 //! - [`ask`]: how that server asks the window, over a socket only the person's own programs can
 //!   open.
 
+pub mod account;
 pub mod ask;
 pub mod catalog;
 pub mod onepassword;
