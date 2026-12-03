@@ -14,6 +14,9 @@
 //! added_by=
 //! key_ref=
 //! account=
+//! header=
+//! command=
+//! env=
 //! ```
 
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -21,7 +24,7 @@ use std::path::{Path, PathBuf};
 
 /// The sources this version serves. An integration with another source is kept in the file
 /// but gives no tools.
-pub const SOURCES: &[&str] = &["mcp", crate::onepassword::SOURCE, crate::account::SOURCE, crate::composio::SOURCE, crate::activepieces::SOURCE];
+pub const SOURCES: &[&str] = &["mcp", crate::onepassword::SOURCE, crate::account::SOURCE, crate::composio::SOURCE, crate::activepieces::SOURCE, crate::api::SOURCE, crate::local::SOURCE];
 
 /// Who an integration is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -67,6 +70,13 @@ pub struct Integration {
     /// The sign-in it reads through (`google:me@example.org`), for an account integration. The
     /// sign-in itself is `rivet-accounts`', with its token in the keyring.
     pub account: String,
+    /// The header an API's key goes in (`X-API-Key`), for an [crate::api] integration; empty
+    /// sends it as `Authorization: Bearer`.
+    pub header: String,
+    /// The command that starts an MCP server on this computer, for a [crate::local] integration.
+    pub command: String,
+    /// The names of the environment variables that server is given. Their values are secrets.
+    pub env: Vec<String>,
 }
 
 impl Integration {
@@ -83,6 +93,7 @@ impl Integration {
         match self.source.as_str() {
             crate::onepassword::SOURCE | crate::composio::SOURCE => true,
             crate::account::SOURCE => !self.account.is_empty(),
+            crate::local::SOURCE => !self.command.trim().is_empty(),
             s => SOURCES.contains(&s) && !self.address.is_empty(),
         }
     }
@@ -140,6 +151,9 @@ pub fn parse(text: &str) -> Vec<Integration> {
             "added_by" => i.added_by = v.to_string(),
             "key_ref" => i.key_ref = v.to_string(),
             "account" => i.account = v.to_string(),
+            "header" => i.header = v.to_string(),
+            "command" => i.command = v.to_string(),
+            "env" => i.env = list(v),
             _ => {}
         }
     }
@@ -154,7 +168,7 @@ pub fn text(all: &[Integration]) -> String {
         let who = if i.who == Who::Rivets { "rivets" } else { "all" };
         let changes = if i.changes == Changes::Allow { "allow" } else { "ask" };
         out.push_str(&format!(
-            "\n[{}]\nname={}\nentry={}\nsource={}\naddress={}\nwho={who}\nrivets={}\nchanges={changes}\ntools_off={}\nadded_by={}\nkey_ref={}\naccount={}\n",
+            "\n[{}]\nname={}\nentry={}\nsource={}\naddress={}\nwho={who}\nrivets={}\nchanges={changes}\ntools_off={}\nadded_by={}\nkey_ref={}\naccount={}\nheader={}\ncommand={}\nenv={}\n",
             i.id,
             one_line(&i.name),
             one_line(&i.entry),
@@ -164,7 +178,10 @@ pub fn text(all: &[Integration]) -> String {
             i.tools_off.join(","),
             one_line(&i.added_by),
             one_line(&i.key_ref),
-            one_line(&i.account)
+            one_line(&i.account),
+            one_line(&i.header),
+            one_line(&i.command),
+            i.env.join(",")
         ));
     }
     out
@@ -215,7 +232,7 @@ pub fn to_json(i: &Integration) -> serde_json::Value {
         "id": i.id, "name": i.name, "entry": i.entry, "source": i.source, "address": i.address,
         "who": if i.who == Who::Rivets { "rivets" } else { "all" }, "rivets": i.rivets,
         "changes": if i.changes == Changes::Allow { "allow" } else { "ask" }, "tools_off": i.tools_off,
-        "added_by": i.added_by, "key_ref": i.key_ref, "account": i.account,
+        "added_by": i.added_by, "key_ref": i.key_ref, "account": i.account, "header": i.header, "command": i.command, "env": i.env,
     })
 }
 
@@ -237,6 +254,9 @@ pub fn from_json(v: &serde_json::Value) -> Option<Integration> {
         added_by: s("added_by"),
         key_ref: s("key_ref"),
         account: s("account"),
+        header: s("header"),
+        command: s("command"),
+        env: list("env"),
     };
     (safe_id(&i.id) && !i.name.is_empty()).then_some(i)
 }
@@ -277,7 +297,10 @@ mod tests {
             ..Default::default()
         };
         let calendar = Integration { id: "google-calendar".into(), name: "Google Calendar".into(), source: "account".into(), account: "google:me@example.org".into(), ..Default::default() };
-        let all = vec![github(), linear, calendar];
+        let weather = Integration { id: "weather".into(), name: "Weather".into(), source: "api".into(), address: "https://weather.example.org/v1".into(), header: "X-API-Key".into(), ..Default::default() };
+        let postgres = Integration { id: "postgres".into(), name: "Postgres".into(), source: "local-mcp".into(), command: "npx -y @example/postgres-mcp".into(), env: vec!["DATABASE_URL".into(), "PGPASSWORD".into()], ..Default::default() };
+        assert!(weather.served() && postgres.served() && !Integration { command: " ".into(), ..postgres.clone() }.served());
+        let all = vec![github(), linear, calendar, weather, postgres];
         assert_eq!(parse(&text(&all)), all);
         let newer = format!("{}shade=teal\n[Bad Id]\nname=Nope\n[github]\nname=Twice\n", text(&all));
         assert_eq!(parse(&newer), all, "an unknown key, a bad id and a second [github] are skipped");

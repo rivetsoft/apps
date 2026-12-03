@@ -493,7 +493,11 @@ impl App {
             | "integration-composio"
             | "integration-composio-added"
             | "integration-activepieces"
-            | "integration-activepieces-added" => app.open_prefs(Page::Integrations),
+            | "integration-activepieces-added"
+            | "integration-api"
+            | "integration-api-added"
+            | "integration-local"
+            | "integration-local-added" => app.open_prefs(Page::Integrations),
             "prefs" => {
                 app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default()));
                 // Test hook: RIVET_RIVETING_PREFS_SCROLL=POINTS starts the page scrolled down.

@@ -2,7 +2,8 @@
 //! `rivet_integrations::catalog`), an entry's page with the secure key field, an added
 //! integration's page (who has it, whether a change asks first), the Integrations section of a
 //! Rivet's details, and the cards that ask before a change. An entry whose server has its own
-//! sign-in gets Sign In instead of a key field, and the sign-in happens in the browser.
+//! sign-in gets Sign In instead of a key field, and the sign-in happens in the browser. An MCP
+//! server on this computer gets a command and its environment's values instead.
 //!
 //! A key goes from its masked field straight to the keyring and is never shown again. Each Rivet's
 //! provider gets the tools through `riveting integration-mcp`, which asks this window before a
@@ -21,7 +22,7 @@ use rivet_integrations::onepassword::{self, Op};
 use rivet_integrations::secrets::{Keyring, Memory};
 use rivet_integrations::signin::Grant;
 use rivet_integrations::{Changes, Integration, Secrets, Who, record};
-use rivet_integrations::{account, activepieces};
+use rivet_integrations::{account, activepieces, api, local};
 use rivet_look::theme::{self, r_md, r_sm};
 use rivet_team::board::Proposal;
 use rivet_team::desk::{Conv, Line};
@@ -109,6 +110,13 @@ pub struct Integrations {
     name: String,
     address: String,
     key: String,
+    /// The header an API's key goes in, empty for a bearer token.
+    header: String,
+    /// The command that starts an MCP server on this computer.
+    command: String,
+    /// Its environment, by name and value, as typed. A value goes to the keyring when it's
+    /// saved, and the field is emptied.
+    env: Vec<(String, String)>,
     error: String,
     checks: Checks,
     removing: bool,
@@ -161,6 +169,9 @@ impl Integrations {
             name: String::new(),
             address: String::new(),
             key: String::new(),
+            header: String::new(),
+            command: String::new(),
+            env: Vec::new(),
             error: String::new(),
             checks: Arc::default(),
             removing: false,
@@ -189,7 +200,10 @@ impl Integrations {
     /// 1Password open), integration-google (Google Calendar's page, with a Google sign-in Rivet
     /// Calendar made), integration-google-added (its page once added), or
     /// integration-activepieces and integration-activepieces-added (Activepieces' page before and
-    /// after signing in, with RIVET_RIVETING_CLOUD=here for a server that runs it).
+    /// after signing in, with RIVET_RIVETING_CLOUD=here for a server that runs it),
+    /// integration-api and integration-api-added (an API with a key, Home Assistant, before and
+    /// after it's added), or integration-local and integration-local-added (an MCP server on this
+    /// computer, Grafana, before and after).
     pub fn sample(scene: &str) -> Integrations {
         let secrets = Memory::default();
         let _ = secrets.set("github", "sample-token-not-a-key");
@@ -235,6 +249,36 @@ impl Integrations {
                 me.page = Page::Added("composio".into());
             }
             "integration-added" => me.page = Page::Added("github".into()),
+            "integration-api" => {
+                me.page = Page::Entry("api".into());
+                me.name = "Home Assistant".into();
+                me.address = "https://home.example.org/api".into();
+                me.key = "sample-token-not-a-key".into();
+            }
+            "integration-api-added" => {
+                let _ = me.secrets.set("home-assistant", "sample-token-not-a-key");
+                me.list.push(Integration { id: "home-assistant".into(), name: "Home Assistant".into(), entry: "api".into(), source: api::SOURCE.into(), address: "https://home.example.org/api".into(), ..Default::default() });
+                if let Ok(mut c) = me.checks.lock() {
+                    c.insert("home-assistant".into(), Ok((1, 0)));
+                }
+                me.page = Page::Added("home-assistant".into());
+            }
+            "integration-local" => {
+                me.page = Page::Entry("local-mcp".into());
+                me.name = "Grafana".into();
+                me.command = "mcp-grafana".into();
+                me.env = vec![("GRAFANA_URL".into(), "https://grafana.example.org".into()), ("GRAFANA_SERVICE_ACCOUNT_TOKEN".into(), "sample-token-not-a-key".into())];
+            }
+            "integration-local-added" => {
+                let values = [("GRAFANA_URL".to_string(), "https://grafana.example.org".to_string()), ("GRAFANA_SERVICE_ACCOUNT_TOKEN".to_string(), "sample-token-not-a-key".to_string())];
+                let _ = me.secrets.set("grafana", &local::secret(&values));
+                me.list.push(Integration { id: "grafana".into(), name: "Grafana".into(), entry: "local-mcp".into(), source: local::SOURCE.into(), command: "mcp-grafana".into(), env: values.iter().map(|(k, _)| k.clone()).collect(), ..Default::default() });
+                if let Ok(mut c) = me.checks.lock() {
+                    c.insert("grafana".into(), Ok((43, 31)));
+                }
+                me.open_env("grafana");
+                me.page = Page::Added("grafana".into());
+            }
             "integration-card" => {
                 me.list.retain(|i| i.id != "linear");
                 let nova = Conv::Chat("nova".into());
@@ -279,6 +323,12 @@ impl Integrations {
             _ => {}
         }
         me
+    }
+
+    /// The environment's rows for an added MCP server on this computer: its names, with the
+    /// values left empty, since a saved value is never shown again.
+    fn open_env(&mut self, id: &str) {
+        self.env = self.list.iter().find(|i| i.id == id).map(|i| i.env.iter().map(|k| (k.clone(), String::new())).collect()).unwrap_or_default();
     }
 
     fn save(&mut self) {
@@ -944,9 +994,12 @@ impl App {
     fn open_entry(&mut self, e: &Entry) {
         let n = &mut self.integrations;
         n.page = Page::Entry(e.id.clone());
-        n.name = if e.id == "mcp" { String::new() } else { e.name.clone() };
+        n.name = if e.category == "Bring your own" { String::new() } else { e.name.clone() };
         n.address.clear();
         n.key.clear();
+        n.header.clear();
+        n.command.clear();
+        n.env = vec![(String::new(), String::new())];
         n.key_ref.clear();
         n.picker = None;
         n.error.clear();
@@ -959,6 +1012,7 @@ impl App {
         let n = &mut self.integrations;
         n.page = Page::Added(id.to_string());
         n.key.clear();
+        n.open_env(id);
         n.picker = None;
         n.error.clear();
         n.removing = false;
@@ -1009,6 +1063,10 @@ impl App {
             self.account_part(ui, e);
             return;
         }
+        if e.engine == local::SOURCE {
+            self.local_part(ui, e);
+            return;
+        }
         let w = ui.available_width().min(460.0);
         let is_op = e.engine == onepassword::SOURCE;
         if is_op && !self.onepassword_steps(ui) {
@@ -1019,7 +1077,12 @@ impl App {
             ui.label(RichText::new("Name").size(12.0).strong().color(weak));
             ui.add(egui::TextEdit::singleline(&mut n.name).hint_text("What your Rivets call it").desired_width(w)).accessible_name("Name");
             ui.label(RichText::new("Address").size(12.0).strong().color(weak));
-            ui.add(egui::TextEdit::singleline(&mut n.address).hint_text("https://example.org/mcp").desired_width(w)).accessible_name("Address");
+            ui.add(egui::TextEdit::singleline(&mut n.address).hint_text(if e.engine == api::SOURCE { "https://api.example.org/v1" } else { "https://example.org/mcp" }).desired_width(w)).accessible_name("Address");
+        }
+        if e.engine == api::SOURCE {
+            ui.label(RichText::new("Key header").size(12.0).strong().color(weak));
+            ui.add(egui::TextEdit::singleline(&mut n.header).hint_text("Authorization").desired_width(w)).accessible_name("Key header");
+            ui.add(egui::Label::new(RichText::new("Empty sends the key as a bearer token. Rivets can only reach this address.").small().color(weak)).wrap());
         }
         ui.label(RichText::new(&e.key).size(12.0).strong().color(weak));
         let mut enter = false;
@@ -1067,13 +1130,13 @@ impl App {
             e.address.clone()
         };
         let name = if e.asks_address() { n.name.trim().to_string() } else { e.name.clone() };
-        let ready = (is_op || !address.is_empty()) && !name.is_empty() && (e.id == "mcp" || !n.key.is_empty() || !n.key_ref.is_empty());
+        let ready = (is_op || !address.is_empty()) && !name.is_empty() && (matches!(e.id.as_str(), "mcp" | "api") || !n.key.is_empty() || !n.key_ref.is_empty());
         let accent = ui.visuals().selection.bg_fill;
         let add = ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(theme::StatusColors::on(accent))).fill(accent)).clicked() || (enter && ready);
         if add {
             self.add_integration(e, name.clone(), address.clone());
         }
-        if e.asks_address() && self.integrations.signing.is_none() {
+        if e.asks_address() && e.engine == "mcp" && self.integrations.signing.is_none() {
             ui.add_space(4.0);
             let can = !address.is_empty() && !name.is_empty();
             if ui.add_enabled(can, egui::Button::new("Sign In Instead")).on_hover_text("For a server with a sign-in of its own, in your browser").clicked() {
@@ -1169,6 +1232,10 @@ impl App {
             self.integrations.error = "The address starts with https:// (or http:// for one on this network).".into();
             return;
         }
+        if e.engine == api::SOURCE && !self.integrations.header.trim().chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            self.integrations.error = "A header's name is letters, digits and dashes, such as X-API-Key.".into();
+            return;
+        }
         let n = &mut self.integrations;
         let id = record::new_id(&name, &n.list);
         let key = std::mem::take(&mut n.key);
@@ -1180,10 +1247,88 @@ impl App {
         }
         let key_ref = std::mem::take(&mut n.key_ref);
         let tools_off = if is_op { onepassword::OFF_AT_FIRST.iter().map(|t| t.to_string()).collect() } else { Vec::new() };
-        n.list.push(Integration { id: id.clone(), name, entry: e.id.clone(), source: e.engine.clone(), address, key_ref, tools_off, ..Default::default() });
+        let header = if e.engine == api::SOURCE { n.header.trim().to_string() } else { String::new() };
+        n.list.push(Integration { id: id.clone(), name, entry: e.id.clone(), source: e.engine.clone(), address, key_ref, tools_off, header, ..Default::default() });
         n.save();
         n.check(&id);
         self.open_added(&id);
+    }
+
+    /// An MCP server on this computer's page before it's added: its name, its command and the
+    /// values it needs.
+    fn local_part(&mut self, ui: &mut egui::Ui, e: &Entry) {
+        let weak = ui.visuals().weak_text_color();
+        let w = ui.available_width().min(460.0);
+        let n = &mut self.integrations;
+        ui.label(RichText::new("Name").size(12.0).strong().color(weak));
+        ui.add(egui::TextEdit::singleline(&mut n.name).hint_text("What your Rivets call it").desired_width(w)).accessible_name("Name");
+        ui.label(RichText::new("Command").size(12.0).strong().color(weak));
+        ui.add(egui::TextEdit::singleline(&mut n.command).hint_text("npx -y @playwright/mcp").code_editor().desired_width(w)).accessible_name("Command");
+        ui.add(egui::Label::new(RichText::new("Riveting starts it for each Rivet that uses it. A Rivet with a computer runs it there.").small().color(weak)).wrap());
+        self.env_rows(ui, w, false);
+        let n = &mut self.integrations;
+        ui.add_space(6.0);
+        ui.add(egui::Label::new(RichText::new("Values go into your keyring and the server's environment. Rivets never see them, and they aren't in any chat.").small().color(weak)).wrap());
+        ui.add(egui::Label::new(RichText::new("Every Rivet can use it. You can choose which ones once it's added.").small().color(weak)).wrap());
+        if !n.error.is_empty() {
+            ui.label(RichText::new(&n.error).color(theme::status(ui.ctx()).danger));
+        }
+        ui.add_space(8.0);
+        let ready = !n.name.trim().is_empty() && !n.command.trim().is_empty();
+        let accent = ui.visuals().selection.bg_fill;
+        if ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(theme::StatusColors::on(accent))).fill(accent)).clicked() {
+            let Some(values) = self.typed_env() else { return };
+            let n = &mut self.integrations;
+            let id = record::new_id(n.name.trim(), &n.list);
+            if values.iter().any(|(_, v)| !v.is_empty())
+                && let Err(err) = n.secrets.set(&id, &local::secret(&values))
+            {
+                n.error = err;
+                return;
+            }
+            let env = values.into_iter().map(|(k, _)| k).collect();
+            n.list.push(Integration { id: id.clone(), name: n.name.trim().to_string(), entry: e.id.clone(), source: local::SOURCE.into(), command: n.command.trim().to_string(), env, ..Default::default() });
+            n.save();
+            n.check(&id);
+            self.open_added(&id);
+        }
+    }
+
+    /// The environment's rows: a name and a masked value each, and Add Variable. Once `saved`,
+    /// an empty value keeps the one in the keyring.
+    fn env_rows(&mut self, ui: &mut egui::Ui, w: f32, saved: bool) {
+        let weak = ui.visuals().weak_text_color();
+        ui.label(RichText::new("Environment").size(12.0).strong().color(weak));
+        let mut gone = None;
+        for (at, (name, value)) in self.integrations.env.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(name).hint_text("NAME").code_editor().desired_width(w * 0.42)).accessible_name("Variable name");
+                let hint = if saved && !name.is_empty() { "Saved. Paste to replace it" } else { "Value" };
+                ui.add(egui::TextEdit::singleline(value).id(egui::Id::unique((KEY_FIELD, at))).password(true).hint_text(hint).desired_width(w * 0.58 - 40.0)).accessible_name("Value");
+                if ui.small_button("✕").on_hover_text("Remove this variable").clicked() {
+                    gone = Some(at);
+                }
+            });
+        }
+        if let Some(at) = gone {
+            self.integrations.env.remove(at);
+        }
+        if ui.button("Add Variable").clicked() {
+            self.integrations.env.push((String::new(), String::new()));
+        }
+    }
+
+    /// The rows as typed, with blank ones left out, or None (with the error shown) when a name
+    /// can't be one.
+    fn typed_env(&mut self) -> Option<Vec<(String, String)>> {
+        let n = &mut self.integrations;
+        let rows: Vec<(String, String)> = n.env.iter().map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).filter(|(k, v)| !k.is_empty() || !v.is_empty()).collect();
+        if let Some((k, _)) = rows.iter().find(|(k, _)| !local::env_name(k)) {
+            n.error = if k.is_empty() { "A value needs a name.".into() } else { format!("{k} can't be a variable's name. Use letters, digits and underscores.") };
+            return None;
+        }
+        n.error.clear();
+        Some(rows)
     }
 
     /// 1Password's setup, before its token field. False when the CLI isn't installed, and then
@@ -1348,7 +1493,17 @@ impl App {
         self.back(ui);
         let weak = ui.visuals().weak_text_color();
         let e = entry_of(i);
-        Self::integration_heading(ui, &e, if i.address.is_empty() { &e.category } else { &i.address });
+        Self::integration_heading(
+            ui,
+            &e,
+            if !i.command.is_empty() {
+                &i.command
+            } else if i.address.is_empty() {
+                &e.category
+            } else {
+                &i.address
+            },
+        );
         let mut changed: Option<Integration> = None;
         let section = |ui: &mut egui::Ui, text: &str| {
             ui.add_space(14.0);
@@ -1359,6 +1514,7 @@ impl App {
         ui.horizontal(|ui| {
             match &check {
                 None => ui.label("Checking…"),
+                Some(Ok(_)) if i.source == api::SOURCE => ui.label("One tool, request: GET and HEAD read, other methods change"),
                 Some(Ok((all, reads))) => ui.label(format!("{all} tools: {reads} read, {} change", all - reads)),
                 Some(Err(e)) => ui.add(egui::Label::new(RichText::new(e).color(theme::status(ui.ctx()).danger)).wrap()),
             };
@@ -1371,7 +1527,34 @@ impl App {
             self.onepassword_sections(ui, i, &mut changed);
         }
         let saved = self.integrations.secrets.get(&i.id);
-        if i.source == account::SOURCE {
+        if i.source == local::SOURCE {
+            ui.add_space(14.0);
+            let w = ui.available_width().min(460.0);
+            self.env_rows(ui, w, true);
+            let typed = self.integrations.env.iter().map(|(k, _)| k.trim()).filter(|k| !k.is_empty()).collect::<Vec<_>>() != i.env.iter().map(String::as_str).collect::<Vec<_>>() || self.integrations.env.iter().any(|(_, v)| !v.trim().is_empty());
+            if ui.add_enabled(typed, egui::Button::new("Save Environment")).clicked()
+                && let Some(rows) = self.typed_env()
+            {
+                let n = &mut self.integrations;
+                let kept = local::env(n.secrets.get(&i.id).as_deref(), &i.env);
+                let values: Vec<(String, String)> = rows.iter().map(|(k, v)| (k.clone(), if v.is_empty() { kept.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone()).unwrap_or_default() } else { v.clone() })).collect();
+                let saved = if values.iter().any(|(_, v)| !v.is_empty()) {
+                    n.secrets.set(&i.id, &local::secret(&values))
+                } else {
+                    n.secrets.clear(&i.id);
+                    Ok(())
+                };
+                match saved {
+                    Ok(()) => {
+                        changed = Some(Integration { env: rows.into_iter().map(|(k, _)| k).collect(), ..i.clone() });
+                        n.env.iter_mut().for_each(|(_, v)| v.clear());
+                        n.check(&i.id);
+                    }
+                    Err(err) => n.error = err,
+                }
+            }
+            ui.add(egui::Label::new(RichText::new("Values are in your keyring. A Rivet with a computer runs the server there, and that computer can read them.").small().color(weak)).wrap());
+        } else if i.source == account::SOURCE {
             section(ui, "Account");
             ui.add(egui::Label::new(format!("Reads as {}. The sign-in is in your keyring, and no Rivet sees it.", account::user(&i.account))).wrap());
             ui.add_space(4.0);
@@ -1414,6 +1597,10 @@ impl App {
             if let Some(r) = self.picker_part(ui, &Pick::Added(i.id.clone())) {
                 self.integrations.secrets.clear(&i.id);
                 changed = Some(Integration { key_ref: r, ..i.clone() });
+            }
+            if i.source == api::SOURCE {
+                let sent = if i.header.is_empty() { "Sent as a bearer token, only to this address.".to_string() } else { format!("Sent in the {} header, only to this address.", i.header) };
+                ui.add(egui::Label::new(RichText::new(sent).small().color(weak)).wrap());
             }
         }
         section(ui, "Who can use it");

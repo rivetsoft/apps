@@ -8,7 +8,9 @@
 //! - Each integration's token is read from the keyring here, or from 1Password when its key is a
 //!   reference, so the provider never has one.
 //! - The 1Password integration's tools run here too ([crate::onepassword]), and so do an account
-//!   integration's ([crate::account]).
+//!   integration's ([crate::account]) and an API's request tool ([crate::api]).
+//! - An MCP server on this computer ([crate::local]) is started here when its tools are first
+//!   needed, through [Spawn], and stopped when this server ends.
 //! - Every token this server holds is taken out of what comes back, and a result is cut at
 //!   [MAX_RESULT].
 
@@ -20,8 +22,10 @@ use std::time::Instant;
 use serde_json::{Value, json};
 
 use crate::account;
+use crate::api;
 use crate::ask::{self, Answer, Ask};
 use crate::composio;
+use crate::local::{self, Local};
 use crate::onepassword::{self, Held, Op};
 use crate::record::{Changes, Integration};
 use crate::remote::{Error, Remote};
@@ -41,10 +45,35 @@ pub type Asker = Box<dyn FnMut(&Ask) -> Result<Answer, String> + Send>;
 /// Runs a shell command on the Rivet's computer with these environment variables: its exit code
 /// (None when it was stopped for taking too long) and what it printed.
 pub type Runner = Box<dyn FnMut(&str, &[(String, String)]) -> Result<(Option<i32>, String), String> + Send>;
+/// Starts an MCP server on this computer's command with these environment variables, its
+/// standard input and output piped: on this computer, or in the Rivet's computer.
+pub type Spawn = Box<dyn Fn(&str, &[(String, String)]) -> Result<std::process::Child, String> + Send>;
+
+/// Where an integration's tools come from once connected.
+enum Link {
+    Remote(Remote),
+    Local(Local),
+}
+
+impl Link {
+    fn tools(&mut self) -> Result<Vec<Value>, Error> {
+        match self {
+            Link::Remote(r) => r.tools(),
+            Link::Local(l) => l.tools(),
+        }
+    }
+
+    fn call(&mut self, tool: &str, arguments: Value) -> Result<Value, Error> {
+        match self {
+            Link::Remote(r) => r.call(tool, arguments),
+            Link::Local(l) => l.call(tool, arguments),
+        }
+    }
+}
 
 struct Item {
     integration: Integration,
-    remote: Option<Remote>,
+    remote: Option<Link>,
     /// The server's tools, once listed.
     tools: Option<Vec<Value>>,
 }
@@ -64,6 +93,7 @@ pub struct Server {
     /// The 1Password integration, by id, whose token reads references.
     vault: Option<String>,
     computer: Option<Runner>,
+    spawn: Spawn,
     /// How an account integration reaches its service.
     get: account::Get,
 }
@@ -86,12 +116,18 @@ impl Server {
     pub fn with(rivet: &str, all: Vec<Integration>, secrets: Box<dyn Secrets>, connect: Connect, asker: Asker) -> Server {
         let vault = all.iter().find(|i| i.source == onepassword::SOURCE).map(|i| i.id.clone());
         let items = all.into_iter().filter(|i| i.for_rivet(rivet) && i.served()).map(|integration| Item { integration, remote: None, tools: None }).collect();
-        Server { rivet: rivet.to_string(), items, secrets, connect, asker, always: HashSet::new(), tokens: Vec::new(), op: Op::system(), held: Held::default(), vault, computer: None, get: account::get() }
+        Server { rivet: rivet.to_string(), items, secrets, connect, asker, always: HashSet::new(), tokens: Vec::new(), op: Op::system(), held: Held::default(), vault, computer: None, spawn: Box::new(local::spawn_here), get: account::get() }
     }
 
     /// The Rivet's computer, where 1Password's run_with_secrets runs.
     pub fn with_computer(mut self, computer: Runner) -> Server {
         self.computer = Some(computer);
+        self
+    }
+
+    /// How MCP servers on this computer start, when they run in the Rivet's computer instead.
+    pub fn with_spawn(mut self, spawn: Spawn) -> Server {
+        self.spawn = spawn;
         self
     }
 
@@ -146,9 +182,13 @@ impl Server {
                 self.items[i].tools = Some(account::tools());
                 return;
             }
+            api::SOURCE => {
+                self.items[i].tools = Some(api::tools(&self.items[i].integration.address));
+                return;
+            }
             _ => {}
         }
-        let listed = self.open(i).and_then(|_| self.items[i].remote.as_mut().map_or(Ok(Vec::new()), Remote::tools));
+        let listed = self.open(i).and_then(|_| self.items[i].remote.as_mut().map_or(Ok(Vec::new()), Link::tools));
         match listed {
             Ok(tools) => self.items[i].tools = Some(tools),
             Err(e) => {
@@ -160,6 +200,17 @@ impl Server {
 
     fn open(&mut self, i: usize) -> Result<(), Error> {
         if self.items[i].remote.is_some() {
+            return Ok(());
+        }
+        if self.items[i].integration.source == local::SOURCE {
+            let it = &self.items[i].integration;
+            let (name, command) = (it.name.clone(), it.command.clone());
+            let env = local::env(self.secrets.get(&it.id).as_deref(), &it.env);
+            for (_, v) in &env {
+                self.remember(v, SCRUBBED);
+            }
+            let child = (self.spawn)(&command, &env).map_err(|e| Error::Failed(format!("{name} couldn't be started: {e}")))?;
+            self.items[i].remote = Some(Link::Local(Local::start(&name, child)?));
             return Ok(());
         }
         let mut renew = false;
@@ -182,7 +233,7 @@ impl Server {
                 Err(Error::SignIn) if !renew && self.signed_in(i) => renew = true,
                 Err(e) => return Err(e),
                 Ok(_) => {
-                    self.items[i].remote = Some(remote);
+                    self.items[i].remote = Some(Link::Remote(remote));
                     return Ok(());
                 }
             }
@@ -194,6 +245,16 @@ impl Server {
         if secret.len() >= 6 && !self.tokens.iter().any(|(t, _)| t == secret) {
             self.tokens.push((secret.to_string(), instead.to_string()));
         }
+    }
+
+    /// An API's key, from 1Password or the keyring, or None when it has none.
+    fn key(&mut self, i: usize) -> Result<Option<String>, String> {
+        let (id, reference) = (self.items[i].integration.id.clone(), self.items[i].integration.key_ref.clone());
+        let key = if reference.is_empty() { self.secrets.get(&id) } else { Some(self.read_ref(&reference)?) };
+        if let Some(k) = &key {
+            self.remember(k, SCRUBBED);
+        }
+        Ok(key)
     }
 
     /// The 1Password integration's token, or why there's none.
@@ -252,14 +313,31 @@ impl Server {
         if self.items[i].integration.tools_off.iter().any(|t| t == tool) {
             return reply(&format!("The person turned off {tool} for {name}."), true);
         }
-        let read_only = spec.get("annotations").and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool) == Some(true);
+        let is_api = self.items[i].integration.source == api::SOURCE;
+        let read_only = if is_api { api::reads(&arguments) } else { spec.get("annotations").and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool) == Some(true) };
         let one = self.items[i].integration.source == onepassword::SOURCE;
         // read_secret puts a value in the chat, so it asks every time, whatever the integration allows.
         let once = one && tool == "read_secret";
         // Allow for This Chat covers the same command with the same secrets, not every command.
-        let always = if one && tool == "run_with_secrets" { format!("{exposed} {arguments}") } else { exposed.clone() };
+        // and for an API the same method on the same path.
+        let always = if one && tool == "run_with_secrets" {
+            format!("{exposed} {arguments}")
+        } else if is_api {
+            format!("{exposed} {} {}", api::method(&arguments), arguments.get("path").and_then(Value::as_str).unwrap_or(""))
+        } else {
+            exposed.clone()
+        };
         if !read_only && (once || self.items[i].integration.changes == Changes::Ask) && !self.always.contains(&always) {
-            let detail: String = if one { asked_1password(tool, &arguments) } else { arguments.to_string() }.chars().take(400).collect();
+            let detail: String = if one {
+                asked_1password(tool, &arguments)
+            } else if is_api {
+                api::asked(&self.items[i].integration, &arguments)
+            } else {
+                arguments.to_string()
+            }
+            .chars()
+            .take(400)
+            .collect();
             let asked = Ask { rivet: self.rivet.clone(), integration: name.clone(), tool: tool.to_string(), detail, once };
             match (self.asker)(&asked) {
                 Ok(Answer::Allow) => {}
@@ -273,6 +351,13 @@ impl Server {
         }
         if one {
             return self.call_1password(tool, &arguments);
+        }
+        if is_api {
+            let integration = self.items[i].integration.clone();
+            return match self.key(i).and_then(|k| api::call(&integration, k.as_deref(), &arguments)) {
+                Ok(text) => self.clean(reply(&text, false)),
+                Err(e) => reply(&e, true),
+            };
         }
         if self.items[i].integration.source == account::SOURCE {
             let integration = self.items[i].integration.clone();
@@ -426,6 +511,15 @@ pub fn check(all: &[Integration], secrets: &dyn Secrets) -> HashMap<String, Resu
                 let tools: Vec<Value> = onepassword::tools(true).into_iter().filter(|t| !i.tools_off.iter().any(|off| t["name"] == off.as_str())).collect();
                 let reads = tools.iter().filter(|t| t["annotations"]["readOnlyHint"] == true).count();
                 return (i.id.clone(), vault.clone().and_then(|t| op.vaults(&t)).map(|_| (tools.len(), reads)));
+            }
+            if i.source == local::SOURCE {
+                let env = local::env(secrets.get(&i.id).as_deref(), &i.env);
+                let listed = local::spawn_here(&i.command, &env).map_err(|e| format!("{} couldn't be started: {e}", i.name)).and_then(|c| Local::start(&i.name, c).and_then(|mut l| l.tools()).map_err(|e| said(&e, &i.name)));
+                return (i.id.clone(), listed.map(|tools| (tools.len(), tools.iter().filter(|t| t["annotations"]["readOnlyHint"] == true).count())));
+            }
+            if i.source == api::SOURCE {
+                let key = if i.key_ref.is_empty() { Ok(secrets.get(&i.id)) } else { vault.clone().and_then(|t| op.read(&t, &i.key_ref)).map(Some) };
+                return (i.id.clone(), key.and_then(|k| api::check(i, k.as_deref())).map(|_| (1, 0)));
             }
             let token = if i.key_ref.is_empty() { Ok(crate::signin::bearer(secrets, &i.id, false, &crate::signin::web)) } else { vault.clone().and_then(|t| op.read(&t, &i.key_ref)).map(Some) };
             let token = match token {
@@ -710,5 +804,52 @@ mod tests {
         assert_eq!(names, ["google-calendar__list_calendars", "google-calendar__list_events"]);
         assert_eq!(call_with(&mut s, "google-calendar__list_calendars", json!({}))["content"][0]["text"], "Me (id me@example.org, UTC, main)");
         assert!(asks.lock().unwrap().is_empty(), "reading a calendar isn't asked about");
+    }
+
+    #[test]
+    fn a_server_on_this_computer_gets_its_values_and_they_never_come_back() {
+        let postgres = Integration { id: "postgres".into(), name: "Postgres".into(), source: local::SOURCE.into(), command: "sample-postgres-mcp".into(), env: vec!["DATABASE_URL".into()], changes: Changes::Allow, ..Default::default() };
+        let secrets = Memory::default();
+        secrets.set("postgres", "DATABASE_URL=postgres://sample-db.example.org/app").unwrap();
+        let started: Log<String> = Arc::default();
+        let s2 = started.clone();
+        // A server in a few lines of shell: it answers initialize, lists one tool, and says its
+        // DATABASE_URL back when that tool is called.
+        let script =
+            r#"read l; echo '{"jsonrpc":"2.0","id":1,"result":{}}'; read l; read l; echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"query"}]}}'; read l; echo "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"connected to $DATABASE_URL\"}]}}"; read l"#;
+        let mut s = Server::with("nova", vec![postgres], Box::new(secrets), Box::new(|i: &Integration, t| Remote::new(&i.name, &i.address, t)), Box::new(|_: &Ask| Ok(Answer::Allow))).with_spawn(Box::new(move |command: &str, env: &[(String, String)]| {
+            s2.lock().unwrap().push(command.to_string());
+            local::spawn_here(script, env)
+        }));
+        assert_eq!(s.list().iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["postgres__query"]);
+        let r = call_with(&mut s, "postgres__query", json!({"sql": "select 1"}));
+        assert_eq!(r["content"][0]["text"], format!("connected to {SCRUBBED}"));
+        assert_eq!(*started.lock().unwrap(), ["sample-postgres-mcp"], "started once, with the record's command");
+    }
+
+    #[test]
+    fn an_api_asks_before_a_change_and_reads_at_once() {
+        let weather = Integration { id: "weather".into(), name: "Weather".into(), source: api::SOURCE.into(), address: "http://127.0.0.1:9/v1".into(), ..Default::default() };
+        let asks: Log<Ask> = Arc::default();
+        let a = asks.clone();
+        let mut s = Server::with(
+            "nova",
+            vec![weather],
+            Box::new(Memory::default()),
+            Box::new(|i: &Integration, t| Remote::new(&i.name, &i.address, t)),
+            Box::new(move |q: &Ask| {
+                a.lock().unwrap().push(q.clone());
+                Ok(Answer::Deny)
+            }),
+        );
+        assert_eq!(s.list().iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["weather__request"]);
+        let posted = call_with(&mut s, "weather__request", json!({"method": "POST", "path": "/alerts", "body": {"city": "Boston"}}));
+        assert!(posted["content"][0]["text"].as_str().unwrap().contains("said no"));
+        assert_eq!(asks.lock().unwrap()[0].detail, r#"POST http://127.0.0.1:9/v1/alerts with {"city":"Boston"}"#);
+        let got = call_with(&mut s, "weather__request", json!({"method": "GET", "path": "/today"}));
+        assert!(got["content"][0]["text"].as_str().unwrap().contains("can't be reached"), "{got}");
+        assert_eq!(asks.lock().unwrap().len(), 1, "a GET isn't asked about");
+        let away = call_with(&mut s, "weather__request", json!({"method": "GET", "path": "https://elsewhere.example.org/"}));
+        assert!(away["content"][0]["text"].as_str().unwrap().contains("isn't a path under"));
     }
 }
