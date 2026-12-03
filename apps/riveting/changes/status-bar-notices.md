@@ -1,0 +1,1 @@
+- **The status bar shows only for a notice.** The bar at the bottom of the window appears when something needs your attention, such as an error or a Rivet asking to run a command, and goes away once you dismiss it. The counts of Rivets, rooms and tasks it used to show are in the sidebar and on the task board.
