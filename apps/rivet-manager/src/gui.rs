@@ -30,6 +30,7 @@ use crate::settings::{self, Channel, Settings};
 use crate::state::{self, Row};
 
 mod cloud;
+mod intro;
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-manager.svg");
 
@@ -88,6 +89,8 @@ pub struct ManagerApp {
     doctor: Option<Report>,
     doctor_rx: Option<Receiver<Report>>,
     cloud: cloud::CloudPage,
+    /// The introduction's step, while it shows.
+    intro: Option<usize>,
 }
 
 impl ManagerApp {
@@ -142,7 +145,12 @@ impl ManagerApp {
             doctor: None,
             doctor_rx: None,
             cloud: if demo { cloud::CloudPage::sample() } else { cloud::CloudPage::new(&cc.egui_ctx) },
+            // Checks: RIVET_MANAGER_INTRO names the step shown, from 1.
+            intro: if demo { std::env::var("RIVET_MANAGER_INTRO").ok().and_then(|n| n.parse::<usize>().ok()).map(|n| n.saturating_sub(1)) } else { None },
         };
+        if !demo && !app.s.intro_seen {
+            app.intro = Some(0);
+        }
         if demo {
             // Checks: the releases in data/, a few apps "installed", and one installing.
             let list =
@@ -1336,6 +1344,9 @@ impl ManagerApp {
                     });
                     section(ui, "About", 4, |ui| {
                         ui.label(format!("Rivet Manager {}", env!("CARGO_PKG_VERSION")));
+                        if ui.add(egui::Button::new("Show the Introduction").corner_radius(r_button())).clicked() {
+                            self.intro = Some(0);
+                        }
                         ui.label(weak(&format!("Releases come from github.com/{}, checked against their SHA-256 sums.", releases::repo())));
                         ui.add_space(6.0);
                         if ui.add(egui::Button::new("Open the Releases Page").corner_radius(r_button())).clicked() {
@@ -1718,6 +1729,20 @@ impl eframe::App for ManagerApp {
             ctx.request_repaint_after(std::time::Duration::from_secs(30));
         }
         let v = ctx.global_style().visuals.clone();
+        if let Some(mut at) = self.intro {
+            let frame = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin::same(18));
+            let mut closed = false;
+            egui::CentralPanel::default().frame(frame).show(ui, |ui| closed = intro::show(ui, &mut at, &mut self.textures).is_some());
+            self.intro = (!closed).then_some(at);
+            if closed && self.shot.is_none() {
+                self.s.intro_seen = true;
+                self.s.save();
+            }
+            if let Some(shot) = self.shot.as_mut() {
+                shot.step(&ctx);
+            }
+            return;
+        }
         let top = egui::Frame::new()
             .fill(v.panel_fill)
             .inner_margin(egui::Margin {
