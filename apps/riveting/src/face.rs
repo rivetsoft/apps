@@ -110,6 +110,14 @@ impl Faces {
                 self.files.insert(r.face.picture.clone(), f);
             }
         }
+        // A change card shows the picture it would make the face, kept with the card.
+        for c in desk.changes.iter().filter(|c| c.state == rivet_team::changes::State::Waiting && !c.after.face.picture.is_empty()) {
+            if !self.files.contains_key(&c.after.face.picture)
+                && let Some(f) = desk.change_picture(&c.id, false)
+            {
+                self.files.insert(c.after.face.picture.clone(), f);
+            }
+        }
     }
 
     /// A picture face, cut round with a soft edge. None until [Faces::know] has its file, or

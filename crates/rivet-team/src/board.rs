@@ -36,6 +36,9 @@
 //! ```
 //! ````
 //!
+//! A `change` block is a Rivet changing a Rivet's name, title or face ([`crate::changes`]): a
+//! card until the person applies it, unless the person let that Rivet's changes apply at once.
+//!
 //! A `rivet` block is a Rivet suggesting a new Rivet ([Suggestion]). The window shows it as a
 //! card, and only the person's click on Make Rivet makes it. A Rivet never makes one itself.
 //!
@@ -97,6 +100,8 @@ pub struct Split {
     pub proposals: Vec<Proposal>,
     pub routines: Vec<crate::routines::Ask>,
     pub suggestions: Vec<Suggestion>,
+    /// Changes to Rivets' names, titles and faces ([`crate::changes`]).
+    pub changes: Vec<crate::changes::Ask>,
 }
 
 /// A Rivet suggesting a new Rivet. Nothing is made until the person clicks Make Rivet on its card.
@@ -210,6 +215,7 @@ enum Open {
     Integration(String),
     Routine(String),
     Rivet(String),
+    Change(String),
 }
 
 /// The name in a ```to NAME` fence, when the line is one.
@@ -226,6 +232,7 @@ pub fn split(raw: &str) -> Split {
     let mut proposals = Vec::new();
     let mut routines = Vec::new();
     let mut suggestions = Vec::new();
+    let mut changes = Vec::new();
     let mut open: Option<Open> = None;
     let mut read = 0;
     for line in raw.split_inclusive('\n') {
@@ -242,6 +249,7 @@ pub fn split(raw: &str) -> Split {
             None if bare == INTEGRATION => open = Some(Open::Integration(String::new())),
             None if bare == ROUTINE => open = Some(Open::Routine(String::new())),
             None if bare == RIVET => open = Some(Open::Rivet(String::new())),
+            None if bare == crate::changes::FENCE => open = Some(Open::Change(String::new())),
             None if ask_fence(bare).is_some() => open = Some(Open::Ask(ask_fence(bare).unwrap_or_default(), String::new())),
             None => text.push_str(line),
             Some(_) if bare == CLOSE => match open.take() {
@@ -259,9 +267,11 @@ pub fn split(raw: &str) -> Split {
                 Some(Open::Routine(_)) => {}
                 Some(Open::Rivet(body)) if suggestions.len() < SUGGESTIONS_MAX => suggestions.push(Suggestion::read(&body.lines().collect::<Vec<_>>())),
                 Some(Open::Rivet(_)) => {}
+                Some(Open::Change(body)) if changes.len() < crate::changes::ASKS_MAX => changes.push(crate::changes::Ask::read(&body.lines().collect::<Vec<_>>())),
+                Some(Open::Change(_)) => {}
                 None => {}
             },
-            Some(Open::Ask(_, body)) | Some(Open::Integration(body)) | Some(Open::Routine(body)) | Some(Open::Rivet(body)) => body.push_str(line),
+            Some(Open::Ask(_, body)) | Some(Open::Integration(body)) | Some(Open::Routine(body)) | Some(Open::Rivet(body)) | Some(Open::Change(body)) => body.push_str(line),
             Some(_) if bare.is_empty() => {}
             Some(Open::Tasks(moves)) => {
                 read += 1;
@@ -287,7 +297,7 @@ pub fn split(raw: &str) -> Split {
         None if where_from(text) => "",
         _ => text,
     };
-    Split { text: text.to_string(), blocks, memory, asks, proposals, routines, suggestions }
+    Split { text: text.to_string(), blocks, memory, asks, proposals, routines, suggestions, changes }
 }
 
 /// A heading some engines start a reply with, saying where the message came from, because the
