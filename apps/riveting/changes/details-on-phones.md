@@ -1,0 +1,1 @@
+- In a narrow window, clicking a Rivet's name above the chat shows its details in place of the list of chats, and clicking it again brings the list back.
