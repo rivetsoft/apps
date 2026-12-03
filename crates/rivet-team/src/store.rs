@@ -18,7 +18,9 @@ pub const RIVETS: &str = "rivets.conf";
 /// `computer=ID`, then the settings (`rivet_computer::Settings::record`).
 pub const COMPUTERS: &str = "computers.conf";
 /// The sidebar's pinned Rivets and sections: `pinned=ID` a line in their order, then
-/// `section=ID`, its name, 1 when it is folded, and its Rivets, apart by [`SEP`].
+/// `section=ID`, its name, 1 when it is folded, and its Rivets, apart by [`SEP`]; then
+/// `lead=SECTION`, [`SEP`] and the Rivet leading that team, and `overall=ID` for the Rivet leading
+/// every team. Builds before teams skip those lines and keep the sections.
 pub const LAYOUT: &str = "layout";
 /// New Rivets other Rivets suggested, waiting for the person: `offer=` a line ([`offer_record`]).
 pub const OFFERS: &str = "offers";
@@ -121,7 +123,9 @@ pub fn layout_text(layout: &Layout) -> String {
         parts.extend(s.rivets.iter().map(String::as_str));
         format!("section={}\n", parts.join(&SEP.to_string()))
     });
-    pinned.chain(sections).collect()
+    let leads = layout.sections.iter().filter_map(|s| Some(format!("lead={}{SEP}{}\n", s.id, s.lead.as_ref()?)));
+    let overall = layout.overall.iter().map(|o| format!("overall={o}\n"));
+    pinned.chain(sections).chain(leads).chain(overall).collect()
 }
 
 pub fn parse_layout(text: &str) -> Layout {
@@ -133,7 +137,13 @@ pub fn parse_layout(text: &str) -> Layout {
             let mut parts = rest.split(SEP);
             let (Some(id), Some(name)) = (parts.next(), parts.next()) else { continue };
             let collapsed = parts.next() == Some("1");
-            layout.sections.push(Section { id: id.into(), name: name.into(), collapsed, rivets: parts.filter(|p| !p.is_empty()).map(str::to_string).collect() });
+            layout.sections.push(Section { id: id.into(), name: name.into(), collapsed, rivets: parts.filter(|p| !p.is_empty()).map(str::to_string).collect(), lead: None });
+        } else if let Some((section, lead)) = line.strip_prefix("lead=").and_then(|r| r.split_once(SEP)) {
+            if let Some(s) = layout.sections.iter_mut().find(|s| s.id == section) {
+                s.lead = Some(lead.to_string()).filter(|l| !l.is_empty());
+            }
+        } else if let Some(id) = line.strip_prefix("overall=") {
+            layout.overall = Some(id.to_string()).filter(|o| !o.is_empty());
         }
     }
     layout
@@ -388,6 +398,16 @@ mod line_tests {
         assert_eq!(back.layout, desk.layout);
         assert_eq!(back.layout.pinned, ["nova", "kai"], "pins keep the order they were put in");
         assert!(back.layout.sections[0].collapsed, "a folded section stays folded");
+        let mut teams = back.clone();
+        teams.set_team_lead(&dev, Some("milo"));
+        teams.set_overall(Some("nova"));
+        write_data(&teams, &data).unwrap();
+        let mut again = Desk::empty();
+        read_data(&mut again, Old::default(), &data);
+        assert_eq!((again.layout.sections[0].lead.as_deref(), again.layout.overall.as_deref()), (Some("milo"), Some("nova")), "a team keeps its lead");
+        assert_eq!(Layout::from_json(&teams.layout.json()), teams.layout);
+        let old: String = layout_text(&teams.layout).lines().filter(|l| l.starts_with("pinned=") || l.starts_with("section=")).map(|l| format!("{l}\n")).collect();
+        assert_eq!(parse_layout(&old).sections.len(), 2, "a layout from before teams still reads");
         let mut text = layout_text(&desk.layout);
         text.push_str("pinned=gone\n");
         let mut fresh = Desk::sample();

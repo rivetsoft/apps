@@ -1,0 +1,1 @@
+- A section can have a lead, which makes it a team, and one Rivet can lead every team. Choose a lead from the section's menu, and Lead Every Team from a Rivet's menu. When you ask the lead of every team for something, it hands the parts to the team leads, they hand theirs to their Rivets, and each hand-off is a card on the board that moves to Done when it's answered.
