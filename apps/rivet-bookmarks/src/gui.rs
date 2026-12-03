@@ -45,6 +45,8 @@ pub(crate) enum Pick {
 struct Editor {
     at: Option<(usize, usize)>,
     group: usize,
+    /// A group shared with this person, by its place in `shared`: `at` and `group` are then in it.
+    share: Option<usize>,
     link: Link,
     tags: String,
     focus: bool,
@@ -118,6 +120,11 @@ pub struct BookmarksApp {
     sync_sample: Option<rivet_cloud_client::status::Status>,
     /// Rivet's own toolbar icons, the same in every icon theme.
     pub(crate) icons: IconTheme,
+    /// The groups other people share with this person, while sync is on and this computer is paired.
+    shared: Vec<crate::cloud::Shared>,
+    shared_seen: Option<SystemTime>,
+    /// A change to a shared group on its way to the server.
+    sending: Option<Receiver<Result<(), String>>>,
 }
 
 impl BookmarksApp {
@@ -168,6 +175,9 @@ impl BookmarksApp {
             icons: IconTheme::new("hicolor"),
             syncer: live.then(|| crate::cloud::Syncer::start(move || synced.request_repaint())),
             sync_sample: if live { None } else { rivet_cloud_client::status::Status::sample("Bookmarks") },
+            shared: Vec::new(),
+            shared_seen: None,
+            sending: None,
         };
         if !live {
             app.scene();
@@ -181,12 +191,13 @@ impl BookmarksApp {
 
     /// Checks show made-up bookmarks. RIVET_BOOKMARKS_SCENE picks a state: `empty`, `edit` (a
     /// link's editor), `quick` (the quick panel), `search` (the page narrowed), `prefs`
-    /// (Preferences), `sync` (Preferences' Rivet Cloud page with sync on) or `drag` (a card on its way to another place).
+    /// (Preferences), `sync` (Preferences' Rivet Cloud page with sync on), `drag` (a card on its way to another place)
+    /// or `shared` (groups other people share, one to read and one to edit).
     fn scene(&mut self) {
         let one = Link { icon: String::new(), ..self.book.groups[1].links[0].clone() };
         match std::env::var("RIVET_BOOKMARKS_SCENE").unwrap_or_default().as_str() {
             "empty" => self.book = Book::default(),
-            "edit" => self.editor = Some(Editor { at: Some((1, 0)), group: 1, tags: one.tags.join(", "), link: one, focus: false, problem: String::new() }),
+            "edit" => self.editor = Some(Editor { at: Some((1, 0)), group: 1, share: None, tags: one.tags.join(", "), link: one, focus: false, problem: String::new() }),
             "quick" => self.quick = Some(QuickPanel { query: "do".into(), sel: 0, focus: false }),
             "search" => self.filter = "staging".into(),
             "prefs" => self.prefs_open = true,
@@ -198,6 +209,13 @@ impl BookmarksApp {
             "drag" => {
                 self.drag = Some(Drag::Link(1, 0));
                 self.drop_at = Some(Drag::Link(2, 1));
+            }
+            "shared" => {
+                self.book.groups.truncate(2);
+                let l = |name: &str, url: &str, note: &str| Link { name: name.into(), url: url.into(), note: note.into(), ..Default::default() };
+                let design = Group { name: "Design".into(), icon: "🎨".into(), links: vec![l("Style guide", "https://design.example.com/guide", "Colors and type"), l("Icons", "https://icons.example.com", ""), l("Mockups", "https://mockups.example.com", "")], ..Default::default() };
+                let trip = Group { name: "Team trip".into(), icon: "🧳".into(), links: vec![l("Flights", "https://flights.example.net", ""), l("Hotel", "https://hotel.example.net", "Near the station"), l("Packing list", "https://notes.example.net/packing", "")], ..Default::default() };
+                self.shared = vec![crate::cloud::Shared::sample("Sam", false, design), crate::cloud::Shared::sample("Alex", true, trip)];
             }
             _ => self.sel = Some((1, 1)),
         }
@@ -305,12 +323,53 @@ impl BookmarksApp {
             self.book.groups.push(Group { name: "Bookmarks".into(), ..Default::default() });
         }
         let group = group.min(self.book.groups.len() - 1);
-        self.editor = Some(Editor { at: None, group, link: Link::default(), tags: String::new(), focus: true, problem: String::new() });
+        self.editor = Some(Editor { at: None, group, share: None, link: Link::default(), tags: String::new(), focus: true, problem: String::new() });
     }
 
     fn edit_link(&mut self, at: (usize, usize)) {
         let Some(l) = self.book.groups.get(at.0).and_then(|g| g.links.get(at.1)).cloned() else { return };
-        self.editor = Some(Editor { at: Some(at), group: at.0, tags: l.tags.join(", "), link: l, focus: true, problem: String::new() });
+        self.editor = Some(Editor { at: Some(at), group: at.0, share: None, tags: l.tags.join(", "), link: l, focus: true, problem: String::new() });
+    }
+
+    /// The groups shared with this person read again, when sync is on and this computer is paired.
+    fn reload_shared(&mut self) {
+        let path = crate::cloud::shared_path();
+        let now = store::changed(&path);
+        if now == self.shared_seen && !self.shared.is_empty() == self.shows_shared() {
+            return;
+        }
+        self.shared_seen = now;
+        self.shared = if self.shows_shared() { crate::cloud::shared() } else { Vec::new() };
+    }
+
+    fn shows_shared(&self) -> bool {
+        self.s.sync && rivet_cloud_client::status::Status::paired().is_some()
+    }
+
+    /// Saves a shared group's links as `group` has them, on a thread: the server takes the change
+    /// through the share, and the group is read again once it has.
+    fn send_shared(&mut self, si: usize, group: Group, ctx: &egui::Context) {
+        let Some(share) = self.shared.get(si).map(|s| s.share.clone()) else { return };
+        let (tx, rx) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::cloud::change_shared(&share, &group));
+            ctx.request_repaint();
+        });
+        self.sending = Some(rx);
+        self.say("Saving…", false);
+    }
+
+    fn take_sent(&mut self) {
+        let Some(rx) = &self.sending else { return };
+        let Ok(r) = rx.try_recv() else { return };
+        self.sending = None;
+        match r {
+            Ok(()) => self.note = None,
+            Err(e) => self.say(e, true),
+        }
+        self.shared_seen = None;
+        self.reload_shared();
     }
 
     /// Read an import on a thread; it's taken in once it's read.
@@ -527,14 +586,13 @@ impl BookmarksApp {
     }
 
     /// One card: its icon, name and the line under it.
-    fn card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, at: (usize, usize), r: Rect, i: usize) -> egui::Response {
-        let link = self.book.groups[at.0].links[at.1].clone();
-        let resp = ui.interact(r, ui.scope_id().with(("card", at)), Sense::click_and_drag()).role(Role::Button, link.title().as_str());
+    /// `key` tells the card apart from the others; `lifted` is a card being dragged.
+    #[allow(clippy::too_many_arguments)]
+    fn card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, link: &Link, key: impl std::hash::Hash + std::fmt::Debug, selected: bool, lifted: bool, r: Rect, i: usize) -> egui::Response {
+        let resp = ui.interact(r, ui.scope_id().with(("card", key)), Sense::click_and_drag()).role(Role::Button, link.title().as_str());
         let v = ui.visuals().clone();
         let retro = rivet_look::style::retro(ctx);
         let accent = v.selection.bg_fill;
-        let selected = self.sel == Some(at);
-        let lifted = self.drag == Some(Drag::Link(at.0, at.1));
         let p = ui.painter();
         let base = mix(v.panel_fill, v.text_color(), if v.dark_mode { 0.06 } else { 0.035 });
         let fill = if selected {
@@ -567,7 +625,7 @@ impl BookmarksApp {
             );
         }
         let ir = Rect::from_center_size(Pos2::new(r.left() + 28.0, r.center().y), Vec2::splat(28.0));
-        match self.icon_for(ctx, &link) {
+        match self.icon_for(ctx, link) {
             Some(t) => {
                 let p = ui.painter();
                 p.image(t.id(), ir, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
@@ -648,7 +706,7 @@ impl BookmarksApp {
     }
 
     fn page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if self.book.groups.is_empty() {
+        if self.book.groups.is_empty() && self.shared.is_empty() {
             self.empty(ui);
             return;
         }
@@ -686,7 +744,8 @@ impl BookmarksApp {
                 for (k, li) in shown.iter().enumerate() {
                     let (row, col) = (k / cols, k % cols);
                     let r = Rect::from_min_size(Pos2::new(area.left() + col as f32 * (card_w + GAP), area.top() + row as f32 * (CARD_H + GAP)), Vec2::new(card_w, CARD_H));
-                    let resp = self.card(ui, ctx, (gi, *li), r, gi);
+                    let link = self.book.groups[gi].links[*li].clone();
+                    let resp = self.card(ui, ctx, &link, (gi, *li), self.sel == Some((gi, *li)), self.drag == Some(Drag::Link(gi, *li)), r, gi);
                     if resp.clicked() {
                         self.sel = Some((gi, *li));
                     }
@@ -697,7 +756,6 @@ impl BookmarksApp {
                         self.drag = Some(Drag::Link(gi, *li));
                         self.sel = Some((gi, *li));
                     }
-                    let link = self.book.groups[gi].links[*li].clone();
                     resp.on_hover_text(&link.url).context_menu(|ui| {
                         self.sel = Some((gi, *li));
                         if ui.button("Open").clicked() {
@@ -730,6 +788,7 @@ impl BookmarksApp {
                 ui.add_space(14.0);
                 group_slots.push((gi, Rect::from_min_max(Pos2::new(area.left(), top), Pos2::new(area.right(), ui.cursor().top()))));
             }
+            any_shown |= self.shared_groups(ui, ctx, cols, card_w, &mut open);
             if !any_shown {
                 ui.add_space(40.0);
                 ui.vertical_centered(|ui| {
@@ -759,6 +818,92 @@ impl BookmarksApp {
             self.drag = None;
             self.drop_at = None;
         }
+    }
+
+    /// The groups other people share with this person, after this person's own: named with who
+    /// shared them, and changed only on a share to edit. Says whether any link was shown.
+    fn shared_groups(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, cols: usize, card_w: f32, open: &mut Option<String>) -> bool {
+        let width = ui.available_width();
+        let mut any = false;
+        let mut edit: Option<(usize, Option<usize>)> = None;
+        let mut remove: Option<(usize, usize)> = None;
+        for si in 0..self.shared.len() {
+            let (by, can_edit) = (self.shared[si].by.clone(), self.shared[si].edit);
+            let g = self.shared[si].group();
+            let shown: Vec<usize> = (0..g.links.len()).filter(|li| self.shown(&g.links[*li], &g)).collect();
+            if shown.is_empty() && !self.filter.trim().is_empty() {
+                continue;
+            }
+            any = true;
+            let n = self.book.groups.len() + si;
+            let label = format!("{} ({by})", if g.icon.is_empty() { g.name.clone() } else { format!("{}  {}", g.icon, g.name) });
+            let v = ui.visuals().clone();
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if rivet_look::style::retro(ctx) {
+                    rivet_look::ink::tag_heading(ui, &label, 13.0, rivet_look::style::drawn(ctx).bold(n), n);
+                } else {
+                    ui.label(egui::RichText::new(label.to_uppercase()).font(ui_font(12.5)).color(v.weak_text_color()).strong());
+                }
+                ui.label(egui::RichText::new(g.links.len().to_string()).font(ui_font(12.0)).color(mix(v.weak_text_color(), v.panel_fill, 0.3)));
+                if can_edit {
+                    if ui.small_button("+").on_hover_text("Add a link to this group").clicked() {
+                        edit = Some((si, None));
+                    }
+                } else {
+                    ui.label(egui::RichText::new("Read only").font(ui_font(12.0)).color(v.weak_text_color())).on_hover_text(format!("{by} shared this group with you to read only."));
+                }
+            });
+            ui.add_space(6.0);
+            let rows = shown.len().div_ceil(cols).max(1);
+            let (area, _) = ui.allocate_exact_size(Vec2::new(width, rows as f32 * (CARD_H + GAP) - GAP), Sense::hover());
+            if shown.is_empty() {
+                ui.painter().text(area.center(), Align2::CENTER_CENTER, if can_edit { "No links yet: add one with +" } else { "No links yet" }, ui_font(12.5), v.weak_text_color());
+            }
+            for (k, li) in shown.iter().enumerate() {
+                let (row, col) = (k / cols, k % cols);
+                let r = Rect::from_min_size(Pos2::new(area.left() + col as f32 * (card_w + GAP), area.top() + row as f32 * (CARD_H + GAP)), Vec2::new(card_w, CARD_H));
+                let link = g.links[*li].clone();
+                let resp = self.card(ui, ctx, &link, ("shared", si, *li), false, false, r, n);
+                if resp.double_clicked() {
+                    *open = Some(link.url.clone());
+                }
+                resp.on_hover_text(&link.url).context_menu(|ui| {
+                    if ui.button("Open").clicked() {
+                        *open = Some(link.url.clone());
+                        ui.close();
+                    }
+                    if can_edit && ui.button("Edit…").clicked() {
+                        edit = Some((si, Some(*li)));
+                        ui.close();
+                    }
+                    if ui.button("Copy Address").clicked() {
+                        ui.ctx().copy_text(link.url.clone());
+                        ui.close();
+                    }
+                    if can_edit {
+                        ui.separator();
+                        if ui.button("Remove").clicked() {
+                            remove = Some((si, *li));
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            ui.add_space(14.0);
+        }
+        if let Some((si, at)) = edit {
+            let link = at.and_then(|li| self.shared[si].group().links.get(li).cloned()).unwrap_or_default();
+            self.editor = Some(Editor { at: at.map(|li| (0, li)), group: 0, share: Some(si), tags: link.tags.join(", "), link, focus: true, problem: String::new() });
+        }
+        if let Some((si, li)) = remove {
+            let mut g = self.shared[si].group();
+            if li < g.links.len() {
+                g.links.remove(li);
+                self.send_shared(si, g, ctx);
+            }
+        }
+        any
     }
 
     /// Where a drag would land, worked out from the pointer, with a line drawn there.
@@ -837,12 +982,15 @@ impl BookmarksApp {
             field(ui, "Name", &mut ed.link.name, "The site's name when left empty");
             field(ui, "Note", &mut ed.link.note, "A line under the name");
             field(ui, "Tags", &mut ed.tags, "work, daily");
-            ui.label(egui::RichText::new("Group").color(v.weak_text_color()));
-            egui::ComboBox::from_id_salt("link-group").width(ui.available_width()).selected_text(groups.get(ed.group).cloned().unwrap_or_default()).show_ui(ui, |ui| {
-                for (i, g) in groups.iter().enumerate() {
-                    ui.selectable_value(&mut ed.group, i, g);
-                }
-            });
+            // A shared group's links stay in it.
+            if ed.share.is_none() {
+                ui.label(egui::RichText::new("Group").color(v.weak_text_color()));
+                egui::ComboBox::from_id_salt("link-group").width(ui.available_width()).selected_text(groups.get(ed.group).cloned().unwrap_or_default()).show_ui(ui, |ui| {
+                    for (i, g) in groups.iter().enumerate() {
+                        ui.selectable_value(&mut ed.group, i, g);
+                    }
+                });
+            }
             ui.checkbox(&mut ed.link.favorite, "Favorite").on_hover_text("Favorites stay on the start page when it shows favorites only");
             ui.label(egui::RichText::new("Icon").color(v.weak_text_color()));
             ui.horizontal(|ui| {
@@ -887,11 +1035,17 @@ impl BookmarksApp {
         match act {
             _ if !shown.open => {}
             Some("cancel") => {}
-            Some("remove") => {
-                if let Some(at) = ed.at {
-                    self.remove_link(at);
+            Some("remove") => match (ed.share, ed.at) {
+                (Some(si), Some((_, li))) => {
+                    let mut g = self.shared[si].group();
+                    if li < g.links.len() {
+                        g.links.remove(li);
+                        self.send_shared(si, g, ctx);
+                    }
                 }
-            }
+                (None, Some(at)) => self.remove_link(at),
+                _ => {}
+            },
             Some("icon") => {
                 self.chooser.ask(Pick::Icon, Ask::open("Choose an Icon").filter(Filter::pictures()));
                 self.editor = Some(ed);
@@ -905,6 +1059,15 @@ impl BookmarksApp {
                 }
                 ed.link.name = ed.link.name.trim().to_string();
                 ed.link.tags = ed.tags.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+                if let Some(si) = ed.share {
+                    let mut g = self.shared[si].group();
+                    match ed.at {
+                        Some((_, li)) if li < g.links.len() => g.links[li] = ed.link,
+                        _ => g.links.push(ed.link),
+                    }
+                    self.send_shared(si, g, ctx);
+                    return;
+                }
                 let group = ed.group.min(self.book.groups.len().saturating_sub(1));
                 match ed.at {
                     Some((g, l)) if g == group => self.book.groups[g].links[l] = ed.link,
@@ -1123,6 +1286,10 @@ impl eframe::App for BookmarksApp {
         self.chooser.watch(frame);
         self.picked(&ctx);
         self.reload_if_changed();
+        if self.live() {
+            self.reload_shared();
+        }
+        self.take_sent();
         self.take_import();
         if let Some(f) = &self.fetcher {
             while f.done.try_recv().is_ok() {}

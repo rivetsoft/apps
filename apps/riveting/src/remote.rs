@@ -41,6 +41,12 @@ pub(crate) enum Done {
     Pushed(Result<(), String>),
     /// The server's integrations and its library, as `/api/v1/integrations` gives them.
     Integrations(Result<Value, String>),
+    /// The rooms shared with this person.
+    SharedRooms(Result<Vec<Value>, String>),
+    /// A shared room's lines, by its share.
+    SharedLines(String, Result<Value, String>),
+    /// A message sent in a shared room, by its share, with its text to give back if it didn't go.
+    SharedSent(String, String, Result<(), String>),
 }
 
 /// What the window can change about the server's Rivets, as the server last had it: each
@@ -98,6 +104,8 @@ pub(crate) struct Cloud {
     /// The server's integrations as last read, and whether a read is under way.
     pub integrations: Option<Value>,
     pub reading_integrations: bool,
+    /// Rooms other people share with this person.
+    pub shared: crate::shared_view::SharedRooms,
 }
 
 impl Cloud {
@@ -127,6 +135,7 @@ impl Cloud {
             fetching: BTreeSet::new(),
             integrations: None,
             reading_integrations: false,
+            shared: Default::default(),
         }
     }
 
@@ -465,6 +474,8 @@ impl App {
     /// The server moved and this computer took its new address: follows it there.
     pub(crate) fn server_moved(&mut self) {
         self.cloud.server = Server::saved();
+        self.close_shared();
+        self.cloud.shared = Default::default();
         self.cloud.follow = None;
         self.cloud.online = None;
         self.cloud.down = None;
@@ -474,6 +485,8 @@ impl App {
     /// Forget This Server: stops following it and drops what it said.
     pub(crate) fn forget_server(&mut self) {
         let Some(server) = self.cloud.server.take() else { return };
+        self.close_shared();
+        self.cloud.shared = Default::default();
         self.cloud.follow = None;
         self.cloud.online = None;
         self.cloud.engines.clear();
@@ -485,6 +498,7 @@ impl App {
 
     /// What came back from the server since the last frame.
     pub(crate) fn cloud_poll(&mut self) {
+        self.shared_poll();
         while let Ok(done) = self.cloud.rx.try_recv() {
             match done {
                 Done::Synced(result) => {
@@ -524,6 +538,7 @@ impl App {
                         p.busy = false;
                     }
                 }
+                d @ (Done::SharedRooms(_) | Done::SharedLines(..) | Done::SharedSent(..)) => self.shared_done(d),
                 Done::Integrations(result) => {
                     self.cloud.reading_integrations = false;
                     match result {

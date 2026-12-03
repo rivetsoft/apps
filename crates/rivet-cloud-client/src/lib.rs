@@ -383,15 +383,21 @@ impl Server {
     /// Follows the event stream from after `last` on a thread of its own, reconnecting with
     /// the last id heard when it drops.
     pub fn follow(&self, last: u64, wake: Option<Wake>) -> Follow {
+        self.follow_at("/api/v1/events", last, wake)
+    }
+
+    /// Follows another event stream on the server, such as a shared room's, as `follow` does.
+    pub fn follow_at(&self, path: &str, last: u64, wake: Option<Wake>) -> Follow {
         let (tx, rx) = channel();
+        let path = path.to_string();
         let stop = Arc::new(AtomicBool::new(false));
         let child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
         let (server, stop2, child2) = (self.clone(), stop.clone(), child.clone());
-        std::thread::Builder::new().name("rivet-cloud-events".into()).spawn(move || server.listen(last, &tx, &stop2, &child2, wake)).expect("a thread");
+        std::thread::Builder::new().name("rivet-cloud-events".into()).spawn(move || server.listen(&path, last, &tx, &stop2, &child2, wake)).expect("a thread");
         Follow { rx, stop, child }
     }
 
-    fn listen(&self, mut last: u64, tx: &Sender<Heard>, stop: &AtomicBool, child: &Mutex<Option<Child>>, wake: Option<Wake>) {
+    fn listen(&self, path: &str, mut last: u64, tx: &Sender<Heard>, stop: &AtomicBool, child: &Mutex<Option<Child>>, wake: Option<Wake>) {
         let tell = |h: Heard| {
             let ok = tx.send(h).is_ok();
             if let Some(w) = &wake {
@@ -402,7 +408,7 @@ impl Server {
         let mut wait = Duration::from_secs(1);
         while !stop.load(Ordering::Relaxed) {
             let header = format!("Last-Event-ID: {last}");
-            let url = format!("{}/api/v1/events", self.url);
+            let url = format!("{}{path}", self.url);
             let spawned = Command::new("curl").args(["-sSN", "-K", "-", "-H", &header, "--fail", &url]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
             let mut c = match spawned {
                 Ok(c) => c,
