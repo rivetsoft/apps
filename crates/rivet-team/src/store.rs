@@ -453,6 +453,12 @@ mod line_tests {
         assert_eq!(crate::changes::Allow::parse(&crate::changes::Allow { own: true, others: true }.record()), crate::changes::Allow { own: true, others: true });
         let old = rivet_record(&desk.rivets[1]);
         assert_eq!(parse_rivet(old.rsplit_once(SEP).unwrap().0).unwrap().0.may, crate::changes::Allow::default(), "a record from before the switches");
+        for off in [crate::changes::Allow { own: false, others: false }, crate::changes::Allow { own: false, others: true }] {
+            assert_eq!(crate::changes::Allow::parse(&off.record()), off, "a switch the person turned off stays off");
+        }
+        for (old, own_on) in [("", true), ("others", true), ("own", true)] {
+            assert_eq!(crate::changes::Allow::parse(old).own, own_on, "{old:?}, written while changes to itself started off");
+        }
         let _ = std::fs::remove_dir_all(&data);
     }
 

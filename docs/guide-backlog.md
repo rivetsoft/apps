@@ -699,17 +699,28 @@ From `gui/prefs.rs`, Vaults, Rivet Cloud, "Turn on Sync with Rivet Cloud for a v
 
 Each vault has its own switch, so a vault you don't turn on never leaves the computer. On the
 server a vault is known by its folder's name: turning it on for a folder called Notes on a second
-computer joins the vault the first one made, and files on both with different contents are kept
-as conflict copies the first time. Sync runs while the window is open: a couple of seconds after
+computer joins the vault the first one made. A note on both with different text is merged when
+one has every line of the other, or is an earlier version of it; otherwise both are kept the first
+time, to resolve. Sync runs while the window is open: a couple of seconds after
 each save, and every five seconds. What was last synced is kept in the vault's `.rivet/sync.json`;
 other Markdown apps on the same folder ignore it, and nothing starting with a dot is sent.
 
 When a note changed on this computer and on another before they synced, the server merges the two
-if they changed different lines, such as different paragraphs or todos, and the note has both
-changes. When they changed the same lines, or lines next to each other, both are kept. The one
-that reached the server first stays as the note; this computer's text is saved beside it as
-"Note (conflict, Laptop, 2026-12-01).md", and syncs too, so every device shows it. Compare them,
-keep what you want in the note, and delete the copy. A note removed on another device goes to this
+unless they changed the same lines: different paragraphs or todos, lines next to each other, and
+lines both added at the same place (two devices adding to a daily note) all end up in the note.
+When they changed the same lines, both versions are kept. The one that reached the server first
+stays as the note; this computer's text is saved beside it as
+"Note (conflict, Laptop, 2026-12-01).md", and syncs too, so every device shows it.
+
+From `gui/resolve.rs` and the sync popover (`rivet-cloud-client`'s `status.rs`), "Changed on two
+devices, and both versions were kept. Choose what to keep." Resolve, on the cloud icon's popover or
+on the banner over the note, shows the two versions side by side, each under the device it's from,
+with the parts that differ marked. Keep This One keeps that version whole; Keep Both makes the
+other an ordinary note named "Note (copy from Laptop)"; ticking a side of each part that differs
+(or both sides, which keeps the first's lines and then the second's) and pressing Keep Chosen
+Parts makes the note from them. When the two are the same, or one has every line of the other,
+Resolve settles it without asking, and Resolve All does that for every such note. What isn't kept
+goes to the Trash, Undo puts both versions back for about 12 seconds, and the result syncs. A note removed on another device goes to this
 computer's Trash, and a note removed on one device while it was changed on another comes back with
 the change. Turning sync off stops it; nothing is deleted here or on the server.
 

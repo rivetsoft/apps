@@ -123,7 +123,7 @@ fn a_shared_folder_is_read_only_unless_allowed() {
 #[ignore = "needs Podman or Docker"]
 fn limits_hold_and_commands_that_run_too_long_stop() {
     let c = computer("live-limits", Settings { memory_mb: 256, cpus: 1, ..Settings::default() });
-    let (code, _) = run(&c, "python3 -c 'b = bytearray(600 * 1024 * 1024)'");
+    let (code, _) = run(&c, "python3 -c 'b = bytearray(b\"x\") * (600 * 1024 * 1024)'");
     assert_ne!(code, Some(0), "more memory than its limit");
     let r = c.run("sleep 30", Duration::from_secs(2)).unwrap();
     assert_eq!(r.code, None);
@@ -132,10 +132,34 @@ fn limits_hold_and_commands_that_run_too_long_stop() {
 
 #[test]
 #[ignore = "needs Podman or Docker"]
+fn a_servers_computers_are_listed_by_its_tag_and_a_desktops_are_not_among_them() {
+    use rivet_computer::{Local, Provider, State};
+    use std::sync::Arc;
+    let local = Arc::new(Local::new(Runtime::detect().expect("Podman or Docker")));
+    let server = "live-server";
+    let mine = Computer::at(local.clone(), server, "live-tag", Settings { on: true, ..Settings::default() }, None);
+    let desktop = computer("live-tag", Settings::default());
+    mine.remove().unwrap();
+    assert_eq!(run(&mine, "echo server > whose.txt").0, Some(0));
+    assert_eq!(run(&desktop, "echo desktop > whose.txt; cat whose.txt"), (Some(0), "desktop\n".to_string()));
+    assert_eq!(run(&mine, "cat whose.txt"), (Some(0), "server\n".to_string()), "the same Rivet id on a server and a desktop is two computers");
+    let made = local.create(&rivet_computer::Spec { server: server.into(), rivet: "live-tag".into(), settings: mine.settings.clone() }).unwrap();
+    assert_eq!((Some(made.id.clone()), made.state), (mine.id(), State::Awake), "asking again finds the one that's there");
+    mine.sleep().unwrap();
+    let tagged = local.list_tagged(server).unwrap();
+    assert_eq!(tagged.iter().map(|t| (t.id.as_str(), t.rivet.as_str(), t.state)).collect::<Vec<_>>(), [(made.id.as_str(), "live-tag", State::Asleep)]);
+    assert!(local.list_tagged("").unwrap().iter().any(|t| Some(&t.id) == desktop.id().as_ref()), "a desktop's computers carry no server");
+    local.delete(&made.id).unwrap();
+    assert!(local.list_tagged(server).unwrap().is_empty(), "nothing tagged is left");
+    desktop.remove().unwrap();
+}
+
+#[test]
+#[ignore = "needs Podman or Docker"]
 fn new_settings_make_the_computer_again_and_keep_its_home() {
     let c = computer("live-remake", Settings::default());
     assert_eq!(run(&c, "echo kept > notes.txt && nproc").0, Some(0));
-    let bigger = Computer::new(c.runtime.clone(), "live-remake", Settings { on: true, network: false, ..Settings::default() });
+    let bigger = c.with_settings(Settings { on: true, network: false, ..Settings::default() });
     assert_eq!(
         run(&bigger, "cat notes.txt"),
         (

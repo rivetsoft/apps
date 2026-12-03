@@ -1,0 +1,10 @@
+[package]
+name = "rivet-merge"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Merging a note changed on two devices, with no interface: the line merge, conflict copies' names, and comparing a note with its copy"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
