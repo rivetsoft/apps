@@ -118,7 +118,9 @@ impl Settings {
     }
 
     pub fn text(&self) -> String {
-        // sync= is written only once it's on, so a file from before stays as it was.
+        // sync= is written only once it's on, so a file from before stays as it was. The switch
+        // Rivet Cloud keeps wins over it; the line stays for a computer not paired now, and for
+        // an older version of the app.
         let sync = if self.sync { "sync=true\n" } else { "" };
         let theme = match self.theme {
             rivet_look::theme::Mode::Light => "light",
@@ -140,8 +142,19 @@ impl Settings {
         )
     }
 
+    /// The settings file, with the sync switch Rivet Cloud keeps (`rivet_cloud_client::apps`), so
+    /// Rivet Welcome turns the same one. The file's `sync=` line carries over the first time
+    /// this computer is paired.
     pub fn load() -> Settings {
-        std::fs::read_to_string(settings_path()).map(|t| Settings::parse(&t)).unwrap_or_default()
+        let text = std::fs::read_to_string(settings_path()).unwrap_or_default();
+        Settings::with_switch(&text, |was| rivet_cloud_client::apps::claim(rivet_cloud_client::apps::BOOKMARKS.id, was))
+    }
+
+    /// The settings in a file's text, with the sync switch `claim` gives for the file's line.
+    fn with_switch(text: &str, claim: impl FnOnce(bool) -> bool) -> Settings {
+        let mut s = Settings::parse(text);
+        s.sync = claim(s.sync);
+        s
     }
 
     pub fn save(&self) {
@@ -281,6 +294,22 @@ mod tests {
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("port=80\nsearch=nothing\n").port, DEFAULT_PORT);
         assert_eq!(Settings::parse("search=nothing\n").search, Settings::default().search);
+    }
+
+    #[test]
+    fn the_sync_switch_carries_over_to_rivet_cloud_and_wins_after() {
+        use rivet_cloud_client::apps::{BOOKMARKS, claim_in, set_in};
+        let base = std::env::temp_dir().join(format!("rivet-bookmarks-switch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let file = Settings { sync: true, port: 9000, ..Default::default() }.text();
+        assert!(Settings::with_switch(&file, |was| claim_in(&base, BOOKMARKS.id, was, false)).sync, "not paired: the file's line, and nothing written");
+        assert!(!base.exists());
+        assert!(Settings::with_switch(&file, |was| claim_in(&base, BOOKMARKS.id, was, true)).sync, "paired: the line carries over");
+        set_in(&base, BOOKMARKS.id, false).unwrap();
+        let s = Settings::with_switch(&file, |was| claim_in(&base, BOOKMARKS.id, was, true));
+        assert!(!s.sync, "turned off elsewhere, such as in Rivet Welcome");
+        assert_eq!(s.port, 9000, "the rest of the file reads as before");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

@@ -29,12 +29,15 @@ use crate::session;
 use crate::settings::{self, Channel, Settings};
 use crate::state::{self, Row};
 
+mod cloud;
+
 pub const ICON_SVG: &str = include_str!("../data/rivet-welcome.svg");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum View {
     Apps,
     Doctor,
+    Cloud,
     Settings,
 }
 
@@ -84,6 +87,7 @@ pub struct WelcomeApp {
     /// What the installed apps do without here, once looked at.
     doctor: Option<Report>,
     doctor_rx: Option<Receiver<Report>>,
+    cloud: cloud::CloudPage,
 }
 
 impl WelcomeApp {
@@ -111,6 +115,7 @@ impl WelcomeApp {
         let view = match std::env::var("RIVET_WELCOME_VIEW").as_deref() {
             Ok("settings") => View::Settings,
             Ok("doctor") => View::Doctor,
+            Ok("cloud") => View::Cloud,
             _ => View::Apps,
         };
         let mut app = WelcomeApp {
@@ -136,6 +141,7 @@ impl WelcomeApp {
             raise,
             doctor: None,
             doctor_rx: None,
+            cloud: if demo { cloud::CloudPage::sample() } else { cloud::CloudPage::new(&cc.egui_ctx) },
         };
         if demo {
             // Checks: the releases in data/, a few apps "installed", and one installing.
@@ -646,7 +652,7 @@ impl WelcomeApp {
         }
     }
 
-    /// Apps | Doctor | Settings.
+    /// Apps | Doctor | Rivet Cloud | Settings.
     fn switch(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let retro = rivet_look::style::retro(ui.ctx());
@@ -668,6 +674,7 @@ impl WelcomeApp {
                         for (view, label) in [
                             (View::Apps, "Apps"),
                             (View::Doctor, "Doctor"),
+                            (View::Cloud, "Rivet Cloud"),
                             (View::Settings, "Settings"),
                         ] {
                             let on = self.view == view;
@@ -1736,6 +1743,7 @@ impl eframe::App for WelcomeApp {
             .show(ui, |ui| match self.view {
                 View::Apps => self.apps_view(ui),
                 View::Doctor => self.doctor_view(ui),
+                View::Cloud => self.cloud.show(ui),
                 View::Settings => self.settings_view(ui),
             });
         if let Some(shot) = self.shot.as_mut() {

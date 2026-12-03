@@ -437,6 +437,10 @@ impl BookmarksApp {
         if !self.live() {
             return;
         }
+        // The sync switch is Rivet Cloud's, so Rivet Welcome can turn it too.
+        if let Some(on) = rivet_cloud_client::apps::switch(rivet_cloud_client::apps::BOOKMARKS.id) {
+            self.s.sync = on;
+        }
         let now = store::changed(&store::book_path());
         if now != self.book_seen {
             self.book_seen = now;

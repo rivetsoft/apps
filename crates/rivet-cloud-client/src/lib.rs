@@ -15,6 +15,7 @@
 //! (`Server::same`, `Server::rebase`), so nothing is paired or sent again.
 
 pub mod ai;
+pub mod apps;
 pub mod settings;
 pub mod status;
 #[cfg(feature = "ui")]
