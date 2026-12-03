@@ -81,6 +81,8 @@ pub enum Msg {
     Apps(Vec<rivet_xdg::launch::DesktopApp>),
     /// Caps Lock (else Num Lock) turned on or off.
     LockKey { caps: bool, on: bool },
+    /// The clipboard's text, read for a paste into the pop-up.
+    Paste(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1075,6 +1077,12 @@ impl Shell {
     fn on_msg(&mut self, m: Msg) {
         match m {
             Msg::Wake => self.status_changed(),
+            Msg::Paste(text) => {
+                if let Some(s) = self.surfs.iter_mut().find(|s| s.kind == Kind::Popup) {
+                    s.events.push(egui::Event::Paste(text));
+                    s.dirty = true;
+                }
+            }
             Msg::Access => {
                 for s in &mut self.surfs {
                     s.dirty = true;
@@ -2012,6 +2020,16 @@ impl Shell {
             surf.layer.commit();
         }
         let mut out = out;
+        // A layer surface does its own copy and paste: what egui copies goes to the clipboard,
+        // and the right-click menu's Paste reads it.
+        for c in &out.platform_output.commands {
+            if let egui::OutputCommand::CopyText(t) = c {
+                sys::copy(t);
+            }
+        }
+        if out.viewport_output.get(&ViewportId::ROOT).is_some_and(|v| v.commands.contains(&egui::ViewportCommand::RequestPaste)) {
+            paste_from_clipboard(self.tx.clone());
+        }
         let name = match kind {
             Kind::Background => "Desktop",
             Kind::Panel => "Panel",
@@ -2668,6 +2686,20 @@ fn key_of(k: Keysym) -> Option<egui::Key> {
     })
 }
 
+/// Read the clipboard's text off to the side (wl-paste) and hand it to the pop-up as a paste.
+fn paste_from_clipboard(tx: Sender<Msg>) {
+    let _ = std::thread::Builder::new().name("rivet-shell paste".into()).spawn(move || {
+        let out = std::process::Command::new("wl-paste").args(["--no-newline", "--type", "text"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
+        if let Ok(o) = out
+            && o.status.success()
+            && let Ok(text) = String::from_utf8(o.stdout)
+            && !text.is_empty()
+        {
+            let _ = tx.send(Msg::Paste(text));
+        }
+    });
+}
+
 impl Shell {
     fn key(&mut self, e: &KeyEvent, pressed: bool, repeat: bool) {
         // A held Return or Escape acts once: a repeat could answer whatever opens next.
@@ -2679,6 +2711,15 @@ impl Shell {
         let s = &mut self.surfs[i];
         if let Some(k) = key_of(e.keysym) {
             s.events.push(egui::Event::Key { key: k, physical_key: None, pressed, repeat, modifiers: mods });
+        }
+        // Copy, cut and paste in the pop-up's text fields, as a window's would.
+        let shortcut = if pressed && mods.ctrl && !mods.alt && !mods.shift { key_of(e.keysym) } else { None };
+        match shortcut {
+            Some(egui::Key::C) => s.events.push(egui::Event::Copy),
+            Some(egui::Key::X) => s.events.push(egui::Event::Cut),
+            Some(egui::Key::V) => paste_from_clipboard(self.tx.clone()),
+            _ if pressed && mods.shift && !mods.ctrl && e.keysym == Keysym::Insert => paste_from_clipboard(self.tx.clone()),
+            _ => {}
         }
         if pressed
             && !mods.ctrl
