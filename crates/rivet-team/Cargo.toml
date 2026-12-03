@@ -11,3 +11,6 @@ publish = false
 rivet-computer = { path = "../rivet-computer" }
 rivet-engine = { path = "../rivet-engine" }
 serde_json = "1.0.154"
+# Routines' times: the person's wall clock in their zone (chrono-tz, as rivet-cal uses).
+chrono = "0.4.45"
+chrono-tz = "0.10.4"
