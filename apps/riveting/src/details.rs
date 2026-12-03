@@ -267,12 +267,13 @@ impl App {
             let card = egui::Frame::NONE.fill(v.faint_bg_color).stroke(stroke).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let default = provider_view::default_label(&self.settings.providers, &status);
+                let all = self.providers();
+                let default = provider_view::default_label(&all, &status);
                 let routines = self.routines_count(&r.id);
-                let model = row(ui, "Provider", &provider_view::short(&d.edit.model, &self.settings.providers, &status), false);
+                let model = row(ui, "Provider", &provider_view::short(&d.edit.model, &all, &status), false);
                 egui::Popup::menu(&model).show(|ui| {
                     ui.set_min_width(220.0);
-                    typed |= provider_view::menu(ui, &mut d.edit.model, &self.settings.providers, &status, &default);
+                    typed |= provider_view::menu(ui, &mut d.edit.model, &all, &status, &default);
                 });
                 ui.separator();
                 let replies = row(ui, "Replies", d.edit.replies.label(), false);
