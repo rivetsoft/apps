@@ -615,7 +615,8 @@ impl ViewApp {
         if key(Key::Delete) {
             self.trash(ctx);
         }
-        if cmd(Key::C) {
+        // Ctrl+C comes as a Copy event, not as the key.
+        if cmd(Key::C) || ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))) {
             self.copy(ctx);
         }
         if cmd_shift(Key::O) {

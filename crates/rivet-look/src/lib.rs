@@ -11,6 +11,7 @@ pub mod a11y;
 pub mod access_surface;
 pub mod builtin_icons;
 pub mod chooser;
+pub mod clip;
 pub mod crash;
 pub mod fonts;
 pub mod highlight;

@@ -1,0 +1,2 @@
+- **Doctor's Copy puts the command on the clipboard.** Before, it said Copied but nothing was copied, so pasting into a terminal did nothing. It goes back to Copy after a moment.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.

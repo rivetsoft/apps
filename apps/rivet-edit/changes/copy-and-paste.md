@@ -1,0 +1,2 @@
+- **Right-click keeps your selection.** Cut and Copy in the editor's right-click menu work on what you selected, instead of being unavailable after the click moved the cursor.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
