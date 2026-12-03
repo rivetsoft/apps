@@ -6,7 +6,8 @@
 //! can't write to it either.
 //! A list item is one line. Items under a heading named Pinned are pinned. Anything else in the
 //! file that isn't a heading is read as a line too, so a person can type plain lines. Properties
-//! Rivet Notes puts at the top (frontmatter) are skipped, and dropped when the file is next written.
+//! at the top (frontmatter), such as tags added in Rivet Notes, aren't read as lines and are written
+//! back as they were.
 //! A file a person made longer than [FILE_MAX] is read whole; the Rivet keeps nothing more in it
 //! until lines are taken out.
 //!
@@ -97,6 +98,8 @@ pub struct Memory {
     /// Who reads it, by Rivet id, for the shared memory: None is every Rivet, new ones too.
     /// Kept in the file's properties, so it travels with the file.
     pub readers: Option<Vec<String>>,
+    /// The file's other properties, as their lines, kept so what a person added in Rivet Notes stays.
+    pub props: Vec<String>,
 }
 
 /// What became of a line a Rivet asked to keep.
@@ -112,6 +115,7 @@ pub enum Kept {
 impl Memory {
     pub fn parse(text: &str) -> Memory {
         let props = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n")).and_then(|rest| rest.find("\n---").map(|end| (&rest[..end], &rest[end + 4..])));
+        let others = props.map_or(Vec::new(), |(p, _)| p.lines().filter(|l| !l.trim().starts_with("readers:")).map(|l| l.trim_end().to_string()).collect());
         let readers = props.and_then(|(p, _)| p.lines().find_map(|l| l.trim().strip_prefix("readers:"))).map(|v| v.trim().trim_start_matches('[').trim_end_matches(']').split(',').map(|r| r.trim().trim_matches(['"', '\'']).to_string()).filter(|r| !r.is_empty()).collect());
         let text = props.map_or(text, |(_, rest)| rest);
         let mut items = Vec::new();
@@ -131,7 +135,7 @@ impl Memory {
                 items.push(Item { text: body, pinned });
             }
         }
-        Memory { items, readers }
+        Memory { items, readers, props: others }
     }
 
     /// Whether the Rivet with this id reads it.
@@ -152,13 +156,13 @@ impl Memory {
         }
     }
 
-    /// The file: who reads it when that's chosen, a title, then the pinned lines and the rest
-    /// under headings of their own.
+    /// The file: its properties (who reads it, when that's chosen, then the rest), a title, then
+    /// the pinned lines and the rest under headings of their own.
     pub fn text(&self, title: &str) -> String {
-        let mut out = match &self.readers {
-            Some(r) => format!("---\nreaders: {}\n---\n# {title}\n", r.join(", ")),
-            None => format!("# {title}\n"),
-        };
+        let mut props: Vec<String> = self.readers.iter().map(|r| format!("readers: {}", r.join(", "))).collect();
+        props.extend(self.props.iter().cloned());
+        let mut out = if props.is_empty() { String::new() } else { format!("---\n{}\n---\n", props.join("\n")) };
+        out.push_str(&format!("# {title}\n"));
         for (heading, pinned) in [("Pinned", true), ("Remembered", false)] {
             let here: Vec<&Item> = self.items.iter().filter(|i| i.pinned == pinned).collect();
             if here.is_empty() {
@@ -304,6 +308,17 @@ fn file_name(id: &str, fallback: &str) -> String {
     format!("{}.md", if name.is_empty() { fallback } else { &name })
 }
 
+/// Why a file isn't a memory a Rivet reads and adds to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unfit {
+    /// Not a Rivet's, a room's or the shared memory's file.
+    NotAMemory,
+    /// Longer than [FILE_MAX].
+    TooLong,
+    /// Not UTF-8 text.
+    NotText,
+}
+
 /// The folder the memory files are in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Memories {
@@ -322,6 +337,35 @@ impl Memories {
             Whose::Room(id) => Path::new("rooms").join(file_name(id, "room")),
             Whose::Shared => PathBuf::from("shared.md"),
         }
+    }
+
+    /// The memory a file is, by its place in the folder as [Memories::relative] gives it, or None
+    /// for any other file, which no Rivet reads.
+    pub fn whose_of(path: &str) -> Option<Whose> {
+        if path == "shared.md" {
+            return Some(Whose::Shared);
+        }
+        let (kind, file) = path.split_once('/')?;
+        let id = file.strip_suffix(".md")?;
+        let whose = match kind {
+            "rivets" => Whose::Rivet(id.to_string()),
+            "rooms" => Whose::Room(id.to_string()),
+            _ => return None,
+        };
+        (!id.is_empty() && Memories::relative(&whose).to_str() == Some(path)).then_some(whose)
+    }
+
+    /// Whether a file, by its place in the folder and its bytes, is a memory a Rivet reads and
+    /// keeps adding to: Rivet Cloud refuses a change that isn't, and Rivet Notes says why.
+    pub fn check(path: &str, bytes: &[u8]) -> Result<Whose, Unfit> {
+        let whose = Memories::whose_of(path).ok_or(Unfit::NotAMemory)?;
+        if std::str::from_utf8(bytes).is_err() {
+            return Err(Unfit::NotText);
+        }
+        if bytes.len() > FILE_MAX {
+            return Err(Unfit::TooLong);
+        }
+        Ok(whose)
     }
 
     pub fn path(&self, whose: &Whose) -> PathBuf {
@@ -484,7 +528,7 @@ pub(crate) mod tests {
     fn an_edit_in_notes_is_what_the_rivet_reads() {
         let mems = scratch("notes");
         let nova = Whose::Rivet("nova".into());
-        mems.write(&nova, "Nova's memory", &Memory { items: vec![Item { text: "Sam is vegetarian.".into(), pinned: false }], readers: None }).unwrap();
+        mems.write(&nova, "Nova's memory", &Memory { items: vec![Item { text: "Sam is vegetarian.".into(), pinned: false }], ..Default::default() }).unwrap();
         let edited = "---\ntags: [rivet]\n---\n# Nova's memory\n\n## Pinned\n\n- Sam is vegan now.\n\n## Remembered\n\nAaron likes trains.\n";
         std::fs::write(mems.path(&nova), edited).unwrap();
         let got: Vec<(String, bool)> = mems.read(&nova).items.into_iter().map(|i| (i.text, i.pinned)).collect();
@@ -493,8 +537,24 @@ pub(crate) mod tests {
         assert!(brief.contains("(pinned) Sam is vegan now.") && !brief.contains("vegetarian") && !brief.contains("tags"), "{brief}");
         mems.apply("nova", "Nova", None, &[Note::Keep(Scope::Me, "Kim visits in May.".into())]);
         let text = std::fs::read_to_string(mems.path(&nova)).unwrap();
-        assert!(text.starts_with("# Nova's memory\n") && text.contains("- Sam is vegan now.") && text.contains("- Kim visits in May."), "{text}");
+        assert!(text.starts_with("---\ntags: [rivet]\n---\n# Nova's memory\n") && text.contains("- Sam is vegan now.") && text.contains("- Kim visits in May."), "the properties stay: {text}");
+        let mut shared = Memory::parse("---\ntags: [home]\nreaders: nova\n---\n- a\n");
+        assert_eq!((shared.readers.clone(), shared.props.clone()), (Some(vec!["nova".to_string()]), vec!["tags: [home]".to_string()]));
+        shared.readers = None;
+        assert_eq!(shared.text(SHARED_TITLE), "---\ntags: [home]\n---\n# Shared memory\n\n## Remembered\n\n- a\n", "every Rivet reads it, and the tags stay");
         let _ = std::fs::remove_dir_all(&mems.dir);
+    }
+
+    #[test]
+    fn only_the_memory_files_are_memories() {
+        assert_eq!(Memories::check("shared.md", b"- a\n"), Ok(Whose::Shared));
+        assert_eq!(Memories::check("rivets/nova.md", b"- a\n"), Ok(Whose::Rivet("nova".into())));
+        assert_eq!(Memories::check("rooms/dinner.md", b""), Ok(Whose::Room("dinner".into())));
+        for other in ["Untitled.md", "rivets/nova.txt", "rivets/.md", "rivets/a/b.md", "rivets/no va.md", "people/nova.md", "shared.md.new"] {
+            assert_eq!(Memories::check(other, b"- a\n"), Err(Unfit::NotAMemory), "{other}");
+        }
+        assert_eq!(Memories::check("shared.md", &vec![b'a'; FILE_MAX + 1]), Err(Unfit::TooLong));
+        assert_eq!(Memories::check("shared.md", &[0xff, 0xfe]), Err(Unfit::NotText));
     }
 
     #[test]
