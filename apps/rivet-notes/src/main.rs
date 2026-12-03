@@ -15,6 +15,8 @@ mod shell;
 mod slash;
 mod tasks;
 mod vault;
+#[cfg(test)]
+mod vectors;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
