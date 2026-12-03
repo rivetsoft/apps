@@ -1542,7 +1542,8 @@ impl PlayApp {
         let mut open = true;
         let before = self.settings.clone();
         let weak = ctx.global_style().visuals.weak_text_color();
-        egui::Window::new("Preferences").open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).frame(egui::Frame::window(&ctx.global_style()).inner_margin(18)).show(ctx, |ui| {
+        let id = egui::Id::unique("rivet-cinema-prefs");
+        egui::Window::new("Preferences").id(id).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).frame(rivet_look::windows::frame(ctx, id).inner_margin(18)).show(ctx, |ui| {
             ui.set_width(420.0);
             let s = &mut self.settings;
             ui.label(egui::RichText::new("Style").strong());
@@ -1597,7 +1598,8 @@ impl PlayApp {
         };
         let mut open = true;
         let weak = ctx.global_style().visuals.weak_text_color();
-        egui::Window::new("Details").open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).frame(egui::Frame::window(&ctx.global_style()).inner_margin(18)).show(ctx, |ui| {
+        let id = egui::Id::unique("rivet-cinema-details");
+        egui::Window::new("Details").id(id).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).frame(rivet_look::windows::frame(ctx, id).inner_margin(18)).show(ctx, |ui| {
             ui.set_width(440.0);
             egui::Grid::new("details").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
                 let mut row = |k: &str, v: String| {

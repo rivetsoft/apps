@@ -231,7 +231,7 @@ impl BookmarksApp {
             let full_h = ui.available_height();
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                let side_fill = palette::mix(v.window_fill, v.panel_fill, 0.6);
+                let side_fill = windows::sidebar_fill(&v);
                 egui::Frame::NONE.fill(side_fill).corner_radius(egui::CornerRadius { sw: r_lg(), ..Default::default() }).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 4 }).show(ui, |ui| {
                     ui.set_width(168.0);
                     ui.set_min_height(full_h - 10.0);

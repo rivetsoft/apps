@@ -1,5 +1,5 @@
 //! The window, drawn the way Rivet Mail and Rivet Notes are: a toolbar, the sidebar, the open
-//! conversation or the task board in the middle, a status bar, and in-app windows for Add a
+//! conversation or the task board in the middle, a status bar while there's a notice, and in-app windows for Add a
 //! Rivet, rooms, Archive, Delete and Preferences.
 //!
 //! The sidebar lists each Rivet as a chat, like a messaging app, then the rooms. A message in a
@@ -142,6 +142,8 @@ pub struct App {
     /// Where the memory files are, and each memory the window shows as last read.
     pub(crate) memories: Memories,
     pub(crate) shown: HashMap<Whose, Shown>,
+    /// The Memory view shows the shared memory rather than the conversation's own.
+    pub(crate) memory_shared: bool,
     /// Rivet Notes, when it is installed: the memory editors offer to open their file in it.
     pub(crate) notes_app: Option<PathBuf>,
     /// Delete a Rivet's memory, by id, while that confirmation is open.
@@ -223,7 +225,8 @@ impl App {
         let mut settings = if checking { Settings::default() } else { Settings::load() };
         // Test hook: RIVET_RIVETING_VIEW picks the scene: chat (the default), room, tasks,
         // memory, empty, add, archive, archived, delete, delete-memory, prefs, new-room,
-        // room-settings, delete-room, streaming, token, install, handoff or paused. streaming,
+        // room-settings, delete-room, streaming, token, install, handoff, paused, shared or
+        // shared-edit. shared opens a room someone shares to read, shared-edit one to talk in. streaming,
         // token and install draw a Rivet answering in its chat from sample pieces, handoff the
         // room's lead splitting the work with two Rivets answering, and paused the room after
         // too many hand-offs: no engine starts. archived shows Kai archived, its chat open.
@@ -284,6 +287,8 @@ impl App {
             shot_menu: None,
             memories,
             shown: HashMap::new(),
+            // Test hook: RIVET_RIVETING_MEMORY=shared opens the Memory view at the shared memory.
+            memory_shared: hook("RIVET_RIVETING_MEMORY").as_deref() == Some("shared"),
             notes_app,
             delete_memory: None,
             clock: if checking { SAMPLE_NOW } else { 0 },
@@ -396,6 +401,9 @@ impl App {
         if checking && scene.starts_with("sections") {
             app.sample_sections(&scene);
         }
+        if checking && scene.starts_with("shared") {
+            app.sample_shared(&scene);
+        }
         if scene == "archived" {
             app.settings.desk.archive("kai");
             app.show_archived = true;
@@ -489,7 +497,11 @@ impl App {
             | "integration-composio"
             | "integration-composio-added"
             | "integration-activepieces"
-            | "integration-activepieces-added" => app.open_prefs(Page::Integrations),
+            | "integration-activepieces-added"
+            | "integration-api"
+            | "integration-api-added"
+            | "integration-local"
+            | "integration-local-added" => app.open_prefs(Page::Integrations),
             "prefs" => {
                 app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default()));
                 // Test hook: RIVET_RIVETING_PREFS_SCROLL=POINTS starts the page scrolled down.
@@ -532,6 +544,7 @@ impl App {
 
     /// Opens a chat or a room in the middle, on its conversation.
     pub(crate) fn open_conv(&mut self, conv: Conv) {
+        self.close_shared();
         if let Conv::Chat(id) = &conv {
             self.selected = Some(id.clone());
         }
@@ -968,7 +981,7 @@ impl eframe::App for App {
             Some(Conv::Chat(id)) => self.settings.desk.rivet(id).is_none(),
             Some(Conv::Room(id)) => self.settings.desk.room(id).is_none(),
             Some(Conv::Side(_)) => true,
-            None => true,
+            None => self.cloud.shared.open.is_none(),
         };
         if gone {
             self.open = self.settings.desk.visible().next().map(|r| Conv::Chat(r.id.clone())).or_else(|| self.settings.desk.rooms.first().map(|r| Conv::Room(r.id.clone())));
@@ -977,7 +990,11 @@ impl eframe::App for App {
         let v = ctx.global_style().visuals.clone();
         let side_fill = mix(v.window_fill, v.panel_fill, 0.6);
         egui::Panel::top("riveting-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
-        egui::Panel::bottom("riveting-status").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 5, bottom: 6 })).show(ui, |ui| self.status_bar(ui));
+        // The status bar is there only while a notice is, so the window has no bar to read past
+        // the rest of the time.
+        if self.note.is_some() {
+            egui::Panel::bottom("riveting-status").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 5, bottom: 6 })).show(ui, |ui| self.status_bar(ui));
+        }
         egui::Panel::left("riveting-roster").show_separator_line(false).resizable(false).exact_size(270.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 12, bottom: 10 })).show(ui, |ui| self.sidebar(ui, side_fill));
         if self.details_open && crate::details::fits(&ctx) && matches!(self.view, View::Chat | View::Memory) && self.details_rivet().is_some() {
             egui::Panel::right("riveting-details").show_separator_line(false).resizable(false).exact_size(crate::details::WIDTH).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 16, right: 14, top: 14, bottom: 10 })).show(ui, |ui| self.details_panel(ui));
@@ -989,6 +1006,7 @@ impl eframe::App for App {
                 self.conv_header(ui);
                 self.conv_memory(ui, &conv)
             }
+            (_, None) if self.cloud.shared.open.is_some() => self.shared_room(ui),
             _ => {
                 self.conv_header(ui);
                 self.conversation(ui)
@@ -1082,18 +1100,26 @@ enum Group {
 /// A Rivet being dragged in the sidebar, by id.
 struct DragRivet(String);
 
-struct Row {
+pub(crate) struct Row {
     /// The group and place of a Rivet's row that can be dragged.
     place: Option<(Group, usize)>,
     conv: Conv,
-    name: String,
-    title: String,
-    preview: String,
-    at: u64,
+    pub(crate) name: String,
+    pub(crate) title: String,
+    pub(crate) preview: String,
+    pub(crate) at: u64,
     unread: usize,
     writing: bool,
-    faces: Vec<[u8; 3]>,
+    pub(crate) faces: Vec<[u8; 3]>,
     dim: bool,
+    /// A room someone shares with this person, by its share: it opens through Rivet Cloud.
+    pub(crate) share: Option<String>,
+}
+
+impl Row {
+    pub(crate) fn shared(share: String, name: String, title: String, preview: String, at: u64, writing: bool, faces: Vec<[u8; 3]>) -> Row {
+        Row { place: None, conv: Conv::Room(format!("share:{share}")), name, title, preview, at, unread: 0, writing, faces, dim: false, share: Some(share) }
+    }
 }
 
 impl App {
@@ -1301,40 +1327,19 @@ impl App {
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
-        ui.horizontal(|ui| {
-            let desk = &self.settings.desk;
-            let n = desk.visible().count();
-            let mut text = match n {
-                0 => "No Rivets".to_string(),
-                1 => "1 Rivet".to_string(),
-                n => format!("{n} Rivets"),
-            };
-            match desk.rooms.len() {
-                0 => {}
-                1 => text.push_str(", 1 room"),
-                r => text.push_str(&format!(", {r} rooms")),
-            }
-            if self.view == View::Tasks {
-                let open = desk.tasks.iter().filter(|t| t.state != TaskState::Done).count();
-                text.push_str(&format!(". {open} of {} tasks open", desk.tasks.len()));
-            }
-            ui.label(RichText::new(text).size(12.0).color(v.weak_text_color()));
-            if let Some(note) = self.note.clone() {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // A problem shows as a tinted chip with a close mark, so it reads as a message
-                    // to dismiss rather than as stray red text.
-                    let danger = theme::status(ui.ctx()).danger;
-                    let chip = egui::Frame::NONE.fill(mix(ui.visuals().panel_fill, danger, 0.14)).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 1)).show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        let x = ui.add(egui::Label::new(RichText::new("×").size(14.0).color(danger)).sense(Sense::click()));
-                        let text = ui.add(egui::Label::new(RichText::new(&note).size(12.0).color(danger)).truncate().sense(Sense::click()));
-                        x.clicked() || text.clicked()
-                    });
-                    if chip.inner || chip.response.on_hover_text(format!("{note} Click to dismiss.")).role(Role::Button, format!("{note}. Dismiss")).clicked() {
-                        self.note = None;
-                    }
-                });
+        let Some(note) = self.note.clone() else { return };
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // A problem shows as a tinted chip with a close mark, so it reads as a message
+            // to dismiss rather than as stray red text.
+            let danger = theme::status(ui.ctx()).danger;
+            let chip = egui::Frame::NONE.fill(mix(ui.visuals().panel_fill, danger, 0.14)).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 1)).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let x = ui.add(egui::Label::new(RichText::new("×").size(14.0).color(danger)).sense(Sense::click()));
+                let text = ui.add(egui::Label::new(RichText::new(&note).size(12.0).color(danger)).truncate().sense(Sense::click()));
+                x.clicked() || text.clicked()
+            });
+            if chip.inner || chip.response.on_hover_text(format!("{note} Click to dismiss.")).role(Role::Button, format!("{note}. Dismiss")).clicked() {
+                self.note = None;
             }
         });
     }
@@ -1375,7 +1380,7 @@ impl App {
         let desk = &self.settings.desk;
         let row_of = |r: &Rivet, group: Group, i: usize| {
             let conv = Conv::Chat(r.id.clone());
-            Row { place: Some((group, i)), name: r.name.clone(), title: r.title.clone(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces: vec![r.face.color], dim: false, conv }
+            Row { place: Some((group, i)), name: r.name.clone(), title: r.title.clone(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces: vec![r.face.color], dim: false, conv, share: None }
         };
         let pinned: Vec<Row> = desk.pinned().into_iter().enumerate().map(|(i, r)| row_of(r, Group::Pinned, i)).collect();
         let sections: Vec<(Section, Vec<Row>)> = desk.layout.sections.iter().map(|s| (s.clone(), desk.in_section(&s.id).into_iter().enumerate().map(|(i, r)| row_of(r, Group::Section(s.id.clone()), i)).collect())).collect();
@@ -1645,7 +1650,7 @@ impl App {
                     let members = desk.members(&room.id);
                     let mut faces: Vec<[u8; 3]> = desk.lead(&room.id).into_iter().chain(members.iter().copied()).map(|r| r.face.color).collect();
                     faces.dedup();
-                    Row { place: None, name: room.name.clone(), title: String::new(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces, dim: false, conv }
+                    Row { place: None, name: room.name.clone(), title: String::new(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces, dim: false, conv, share: None }
                 })
                 .collect();
             if rooms.is_empty() {
@@ -1654,7 +1659,15 @@ impl App {
             for row in rooms {
                 self.row(ui, row, side_fill);
             }
-            let archived: Vec<Row> = self.settings.desk.archived().map(|r| Row { place: None, conv: Conv::Chat(r.id.clone()), name: r.name.clone(), title: r.title.clone(), preview: String::new(), at: 0, unread: 0, writing: false, faces: vec![r.face.color], dim: true }).collect();
+            let shared: Vec<Row> = self.cloud.shared.list.iter().filter_map(crate::shared_view::row).collect();
+            if !shared.is_empty() {
+                ui.add_space(14.0);
+                self.heading(ui, "Shared with you", 2, None);
+                for row in shared {
+                    self.row(ui, row, side_fill);
+                }
+            }
+            let archived: Vec<Row> = self.settings.desk.archived().map(|r| Row { place: None, conv: Conv::Chat(r.id.clone()), name: r.name.clone(), title: r.title.clone(), preview: String::new(), at: 0, unread: 0, writing: false, faces: vec![r.face.color], dim: true, share: None }).collect();
             if archived.is_empty() {
                 return;
             }
@@ -1733,7 +1746,10 @@ impl App {
     /// that line, and how many lines are unread, or that a Rivet is writing.
     fn row(&mut self, ui: &mut egui::Ui, row: Row, side_fill: Color32) {
         let v = ui.visuals().clone();
-        let selected = self.open.as_ref() == Some(&row.conv) && self.view != View::Tasks;
+        let selected = match &row.share {
+            Some(s) => self.cloud.shared.open.as_ref() == Some(s) && self.view != View::Tasks,
+            None => self.open.as_ref() == Some(&row.conv) && self.view != View::Tasks,
+        };
         let h = if row.dim { 40.0 } else { 54.0 };
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), if row.place.is_some() { Sense::click_and_drag() } else { Sense::click() });
         let p = ui.painter_at(r.expand(4.0));
@@ -1820,6 +1836,12 @@ impl App {
             label.push_str(", writing");
         }
         let resp = resp.role(egui::accesskit::Role::ListItem, label).selected(selected);
+        if let Some(share) = &row.share {
+            if resp.clicked() {
+                self.open_shared(share);
+            }
+            return;
+        }
         if resp.clicked() {
             self.open_conv(row.conv.clone());
         }
@@ -2435,11 +2457,7 @@ impl App {
         }
         let Some(n) = self.settings.desk.lines(conv).get(i).and_then(|l| l.noted.clone()) else { return };
         if let Some(whose) = Whose::parse(&n.whose) {
-            let name = match &whose {
-                Whose::Rivet(id) => self.settings.desk.rivet(id).map(|r| r.name.clone()),
-                Whose::Room(id) => self.settings.desk.room(id).map(|r| r.name.clone()),
-            }
-            .unwrap_or_default();
+            let name = self.settings.desk.memory_name(&whose).unwrap_or_default();
             let mut memory = self.memories.read(&whose);
             if memory.forget(&n.text) && !self.checking {
                 let _ = self.memories.write(&whose, &rivet_team::memory::title(&whose, &name), &memory);
@@ -3217,7 +3235,7 @@ impl App {
 /// A message's bubble, as wide as its text up to max_w: the accent for yours, a raised surface
 /// for a Rivet's, with the corner nearest the sender squared on the first of a run. A sticker
 /// with a hard shadow in Retro. Returns where it was drawn.
-fn bubble(ui: &mut egui::Ui, mine: bool, first: bool, max_w: f32, add: impl FnOnce(&mut egui::Ui)) -> Rect {
+pub(crate) fn bubble(ui: &mut egui::Ui, mine: bool, first: bool, max_w: f32, add: impl FnOnce(&mut egui::Ui)) -> Rect {
     let v = ui.visuals().clone();
     let retro = theme::retro();
     let accent = v.selection.bg_fill;
@@ -3381,7 +3399,7 @@ pub(crate) fn when(at: u64, now: u64) -> String {
 
 /// Three dots that rise in turn while a Rivet is writing and nothing has come yet. Screenshot
 /// runs draw them at their first frame.
-fn typing(ui: &mut egui::Ui, color: Color32) {
+pub(crate) fn typing(ui: &mut egui::Ui, color: Color32) {
     let (r, _) = ui.allocate_exact_size(Vec2::new(26.0, 12.0), Sense::hover());
     let t = ui.input(|i| i.time) as f32;
     for k in 0..3 {
@@ -3393,14 +3411,14 @@ fn typing(ui: &mut egui::Ui, color: Color32) {
 }
 
 /// The time of a line in the conversation; the day is on the rule above it.
-fn clock(at: u64) -> String {
+pub(crate) fn clock(at: u64) -> String {
     use chrono::{Local, TimeZone};
     Local.timestamp_opt(at as i64, 0).single().map(|d| d.format("%H:%M").to_string()).unwrap_or_default()
 }
 
 /// The day a line was said, for the rule between days: Today, Yesterday, the weekday this
 /// week, else the date.
-fn day(at: u64, now: u64) -> String {
+pub(crate) fn day(at: u64, now: u64) -> String {
     use chrono::{Datelike, Local, TimeZone};
     let (Some(d), Some(now)) = (Local.timestamp_opt(at as i64, 0).single(), Local.timestamp_opt(now as i64, 0).single()) else { return String::new() };
     match (now.date_naive() - d.date_naive()).num_days() {
@@ -3413,7 +3431,7 @@ fn day(at: u64, now: u64) -> String {
 }
 
 /// A thin rule across the conversation with the day in the middle.
-fn day_rule(ui: &mut egui::Ui, text: &str) {
+pub(crate) fn day_rule(ui: &mut egui::Ui, text: &str) {
     ui.add_space(14.0);
     let weak = ui.visuals().weak_text_color();
     let w = ui.available_width();
@@ -3437,7 +3455,7 @@ fn duration(secs: u64) -> String {
 }
 
 /// The person's own face: the letter of their name on their color, no mascot.
-fn person_face(ui: &egui::Ui, r: Rect, me: &(String, [u8; 3])) {
+pub(crate) fn person_face(ui: &egui::Ui, r: Rect, me: &(String, [u8; 3])) {
     let v = ui.visuals();
     let p = ui.painter();
     let fill = Color32::from_rgb(me.1[0], me.1[1], me.1[2]);
