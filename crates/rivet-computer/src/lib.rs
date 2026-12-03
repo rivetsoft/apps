@@ -13,90 +13,40 @@
 //!
 //! Podman is used when it's installed (rootless on Fedora), else Docker. With neither, Rivets
 //! have no computers and the window says what to install.
+//!
+//! Where a computer runs is a [Provider]: [Local] is the containers above, and [Computer] does
+//! everything through one, so a computer somewhere else is another provider and nothing more.
+//!
+//! What a computer is made from is an [Image]: the plain one above, or the image with the Rivet
+//! apps ([image]), which a desktop uses only once it has it and a server pulls.
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+pub mod fake;
+pub mod image;
+mod local;
 pub mod mcp;
+pub mod provider;
 
-/// The image every computer is made from, built on this desktop.
+pub use image::Image;
+pub use local::{Kind, Local, Runtime};
+pub use provider::{Provider, Spec};
+
+/// The plain image, built on this machine: what a computer is made from when the image with the
+/// Rivet apps isn't here.
 pub const IMAGE: &str = "localhost/rivet-computer:1";
-const CONTAINERFILE: &str = include_str!("../Containerfile");
 /// The Rivet's home folder inside its computer, kept in its volume.
 pub const HOME: &str = "/home/rivet";
 /// Where the person's shared folder appears inside the computer.
 pub const SHARED: &str = "/home/rivet/Shared";
 /// What to install when there is no container runtime, in a sentence for the window.
 pub const MISSING: &str = "Install Podman to give Rivets computers of their own.";
-const SEP: char = '\u{1f}';
+pub(crate) const SEP: char = '\u{1f}';
 /// The most a tool call's output keeps, from its end.
-const OUTPUT_LIMIT: usize = 30_000;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Podman,
-    Docker,
-}
-
-/// The container runtime on this desktop.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Runtime {
-    pub kind: Kind,
-    pub program: PathBuf,
-}
-
-impl Runtime {
-    /// Podman when it answers, else a Docker whose daemon answers. None without either.
-    pub fn detect() -> Option<Runtime> {
-        let podman = Runtime { kind: Kind::Podman, program: "podman".into() };
-        if podman.quiet(&["--version"]) {
-            return Some(podman);
-        }
-        let docker = Runtime { kind: Kind::Docker, program: "docker".into() };
-        docker.quiet(&["info", "--format", "{{.ServerVersion}}"]).then_some(docker)
-    }
-
-    /// "Podman" or "Docker", for a sentence.
-    pub fn name(&self) -> &'static str {
-        match self.kind {
-            Kind::Podman => "Podman",
-            Kind::Docker => "Docker",
-        }
-    }
-
-    fn command(&self) -> Command {
-        let mut c = Command::new(&self.program);
-        c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        c
-    }
-
-    fn quiet(&self, args: &[&str]) -> bool {
-        self.command().args(args).output().is_ok_and(|o| o.status.success())
-    }
-
-    fn text(&self, args: &[&str]) -> Result<String, String> {
-        let out = self.command().args(args).output().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { MISSING.to_string() } else { format!("{} couldn't be run: {e}", self.name()) })?;
-        if out.status.success() { Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
-    }
-
-    /// Builds [IMAGE] when this desktop doesn't have it yet.
-    pub fn ensure_image(&self) -> Result<(), String> {
-        if self.quiet(&["image", "inspect", IMAGE]) {
-            return Ok(());
-        }
-        let dir = std::env::temp_dir().join(format!("rivet-computer-build-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let file = dir.join("Containerfile");
-        std::fs::write(&file, CONTAINERFILE).map_err(|e| e.to_string())?;
-        let built = self.text(&["build", "-t", IMAGE, "-f", &file.to_string_lossy(), &dir.to_string_lossy()]);
-        let _ = std::fs::remove_dir_all(&dir);
-        built.map(|_| ()).map_err(|e| format!("The Rivet computer image couldn't be built. {}", last_line(&e)))
-    }
-}
+pub(crate) const OUTPUT_LIMIT: usize = 30_000;
 
 /// Why a folder can't be shared: it is, or holds, `folder`, which is hidden from AI.
 pub fn hidden_from_ai(folder: &Path) -> String {
@@ -186,121 +136,139 @@ pub struct Ran {
     pub output: String,
 }
 
-/// One Rivet's computer.
+/// One Rivet's computer, at the provider that runs it.
 #[derive(Clone, Debug)]
 pub struct Computer {
-    pub runtime: Runtime,
+    provider: Arc<dyn Provider>,
+    /// The server that owns it. Empty on a desktop.
+    server: String,
     pub rivet: String,
     pub settings: Settings,
+    image: Image,
+    /// The provider's id for it, once it's known.
+    id: Arc<Mutex<Option<String>>>,
+    /// Whether its version was checked since it last woke.
+    checked: Arc<Mutex<bool>>,
 }
 
 impl Computer {
+    /// A Rivet's computer on this desktop, in a container.
     pub fn new(runtime: Runtime, rivet: &str, settings: Settings) -> Computer {
-        Computer { runtime, rivet: rivet.to_string(), settings }
+        Computer::at(Arc::new(Local::new(runtime)), "", rivet, settings, None)
     }
 
+    /// A Rivet's computer at a provider, made by `server`. `id` is the provider's id for it
+    /// when it was made before and the provider doesn't name its computers itself.
+    /// It's made from the image with the Rivet apps when that's already at the provider, else the
+    /// plain one; [Computer::with_image] chooses another.
+    pub fn at(provider: Arc<dyn Provider>, server: &str, rivet: &str, settings: Settings, id: Option<String>) -> Computer {
+        let spec = Spec { server: server.to_string(), rivet: rivet.to_string(), settings, image: Image::when_here() };
+        let id = id.or_else(|| provider.id_for(&spec));
+        Computer { provider, server: spec.server, rivet: spec.rivet, settings: spec.settings, image: spec.image, id: Arc::new(Mutex::new(id)), checked: Arc::default() }
+    }
+
+    /// The same Rivet's computer, made from another image: its next tool call checks its version.
+    pub fn with_image(&self, image: Image) -> Computer {
+        Computer { image, checked: Arc::default(), ..self.clone() }
+    }
+
+    /// The same Rivet's computer with other settings: the next wake makes it again from them.
+    pub fn with_settings(&self, settings: Settings) -> Computer {
+        Computer { settings, ..self.clone() }
+    }
+
+    fn spec(&self) -> Spec {
+        Spec { server: self.server.clone(), rivet: self.rivet.clone(), settings: self.settings.clone(), image: self.image.clone() }
+    }
+
+    /// The Rivet apps this computer has, as far as it's known without making or waking it.
+    pub fn apps(&self) -> Vec<image::App> {
+        if self.provider.has_rivet_apps(&self.spec()) { image::apps() } else { Vec::new() }
+    }
+
+    /// The provider's id for this computer. None until it's made, at a provider that picks
+    /// the id: keep it then, and give it to [Computer::at] the next time.
+    pub fn id(&self) -> Option<String> {
+        self.id.lock().ok()?.clone()
+    }
+
+    pub fn provider(&self) -> &Arc<dyn Provider> {
+        &self.provider
+    }
+
+    /// A name for this computer that's safe in a path.
     pub fn name(&self) -> String {
-        format!("rivet-computer-{}", self.rivet)
-    }
-
-    pub fn volume(&self) -> String {
-        format!("rivet-computer-{}-home", self.rivet)
+        self.id().unwrap_or_else(|| Local::id(&self.server, &self.rivet))
     }
 
     pub fn state(&self) -> State {
-        match self.runtime.text(&["inspect", "--type", "container", "--format", "{{.State.Running}}", &self.name()]) {
-            Ok(s) if s == "true" => State::Awake,
-            Ok(_) => State::Asleep,
-            Err(_) => State::None,
-        }
+        self.id().map(|id| self.provider.status(&id)).unwrap_or(State::None)
     }
 
-    /// How the container is made: its limits, its volume, its network and the shared folder.
-    pub fn create_args(&self) -> Vec<String> {
-        let s = &self.settings;
-        let mut a: Vec<String> = vec!["create".into(), "--name".into(), self.name(), "--hostname".into(), self.rivet.clone(), "--label".into(), format!("rivet.computer={}", self.rivet), "--label".into(), format!("rivet.computer.settings={}", self.made_from()), "--init".into()];
-        a.extend(["--memory".into(), format!("{}m", s.memory_mb), "--memory-swap".into(), format!("{}m", s.memory_mb), "--cpus".into(), format!("{}", s.cpus), "--pids-limit".into(), "1024".into()]);
-        for cap in ["NET_RAW", "MKNOD", "AUDIT_WRITE", "SYS_CHROOT"] {
-            a.extend(["--cap-drop".into(), cap.into()]);
-        }
-        a.extend(["--security-opt".into(), "no-new-privileges".into()]);
-        let home = if self.runtime.kind == Kind::Podman { ":Z" } else { "" };
-        a.extend(["-v".into(), format!("{}:{HOME}{home}", self.volume())]);
-        a.extend(["--network".into(), self.network()]);
-        if s.network && s.host && self.runtime.kind == Kind::Docker {
-            a.extend(["--add-host".into(), "host.docker.internal:host-gateway".into()]);
-        }
-        if let Some(shared) = &s.shared {
-            let mode = match (shared.writable, self.runtime.kind) {
-                (true, Kind::Podman) => "rw,z",
-                (false, Kind::Podman) => "ro,z",
-                (true, Kind::Docker) => "rw",
-                (false, Kind::Docker) => "ro",
-            };
-            a.extend(["-v".into(), format!("{}:{SHARED}:{mode}", shared.path.display())]);
-        }
-        a.extend([IMAGE.into(), "sleep".into(), "infinity".into()]);
-        a
-    }
-
-    /// The settings a container is made with, as a label: when they change, the next wake
-    /// makes the container again. The home folder's volume stays.
-    fn made_from(&self) -> String {
-        self.settings.record().replace(SEP, ",")
-    }
-
-    fn network(&self) -> String {
-        let s = &self.settings;
-        match (s.network, self.runtime.kind) {
-            (false, _) => "none".into(),
-            // pasta reaches the desktop's localhost only through an address mapped to it: none
-            // here, or host.containers.internal (169.254.1.2) when the person allows it.
-            (true, Kind::Podman) => (if s.host { "pasta:--no-map-gw,--map-host-loopback,169.254.1.2" } else { "pasta:--no-map-gw" }).into(),
-            (true, Kind::Docker) => "bridge".into(),
-        }
-    }
-
-    /// Makes the computer if it isn't there, and starts it if it sleeps.
-    pub fn wake(&self) -> Result<(), String> {
+    /// Makes the computer if it isn't there, and starts it if it sleeps. The first time after
+    /// it wakes, checks its version too. Returns its id.
+    fn woken(&self) -> Result<String, String> {
         if let Err(e) = self.settings.check_shared() {
             let _ = self.sleep();
             return Err(e);
         }
-        let start = || self.runtime.text(&["start", &self.name()]).map(|_| ()).map_err(|e| format!("This Rivet's computer couldn't start. {}", last_line(&e)));
-        let state = self.state();
-        if state != State::None && self.runtime.text(&["inspect", "--type", "container", "--format", "{{index .Config.Labels \"rivet.computer.settings\"}}", &self.name()]).ok().as_deref() != Some(self.made_from().as_str()) {
-            self.runtime.text(&["rm", "-f", &self.name()]).map_err(|e| format!("This Rivet's computer couldn't be made again with its new settings. {}", last_line(&e)))?;
-            return self.wake();
+        let mut checked = self.checked.lock().unwrap_or_else(|e| e.into_inner());
+        let made = self.provider.create(&self.spec())?;
+        if let Ok(mut id) = self.id.lock() {
+            *id = Some(made.id.clone());
         }
-        match state {
-            State::Awake => Ok(()),
-            State::Asleep => start(),
-            State::None => {
-                self.runtime.text(&["--version"])?;
-                self.runtime.ensure_image()?;
-                let args = self.create_args();
-                let args: Vec<&str> = args.iter().map(String::as_str).collect();
-                self.runtime.text(&args).map_err(|e| format!("This Rivet's computer couldn't be made. {}", last_line(&e)))?;
-                start()
-            }
+        if made.state != State::Awake {
+            self.provider.start(&made.id)?;
+            *checked = false;
         }
+        if !*checked {
+            let id = self.checked_version(&made.id)?;
+            *checked = true;
+            return Ok(id);
+        }
+        Ok(made.id)
+    }
+
+    /// A computer meant to have the Rivet apps reads its [image::VERSION_FILE]. When it holds
+    /// another version, or there's none, the provider makes the computer again from the right
+    /// image, keeping its home folder. Returns its id, which a provider may have changed.
+    fn checked_version(&self, id: &str) -> Result<String, String> {
+        if self.image == Image::Plain {
+            return Ok(id.to_string());
+        }
+        let ran = self.provider.read_file(id, image::VERSION_FILE, Duration::from_secs(30))?;
+        if ran.code == Some(0) && ran.output.trim() == image::VERSION {
+            return Ok(id.to_string());
+        }
+        let made = self.provider.reprovision(id, &self.spec())?;
+        if let Ok(mut id) = self.id.lock() {
+            *id = Some(made.id.clone());
+        }
+        if made.state != State::Awake {
+            self.provider.start(&made.id)?;
+        }
+        Ok(made.id)
+    }
+
+    /// Makes the computer if it isn't there, and starts it if it sleeps.
+    pub fn wake(&self) -> Result<(), String> {
+        self.woken().map(|_| ())
     }
 
     /// Stops the computer. Its files and what was installed stay.
     pub fn sleep(&self) -> Result<(), String> {
-        if self.state() != State::Awake {
-            return Ok(());
+        match self.id() {
+            Some(id) if self.provider.status(&id) == State::Awake => self.provider.stop(&id),
+            _ => Ok(()),
         }
-        self.runtime.text(&["stop", "-t", "3", &self.name()]).map(|_| ())
     }
 
     /// Removes the computer and its home folder. The shared folder is the person's and stays.
     pub fn remove(&self) -> Result<(), String> {
-        let _ = self.runtime.text(&["rm", "-f", &self.name()]);
-        if self.runtime.quiet(&["volume", "inspect", &self.volume()]) {
-            self.runtime.text(&["volume", "rm", "-f", &self.volume()])?;
+        match self.id() {
+            Some(id) => self.provider.delete(&id),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     /// Runs a program inside the computer, waking it first, with `input` on its standard input.
@@ -313,92 +281,28 @@ impl Computer {
     /// passed by name as [Computer::exec_with] does, and its standard input and output piped.
     /// It runs until it ends or the returned child is stopped, as a tool server does.
     pub fn spawn(&self, argv: &[&str], env: &[(String, String)]) -> Result<std::process::Child, String> {
-        self.wake()?;
-        let name = self.name();
-        let mut args: Vec<&str> = vec!["exec", "-i", "-w", HOME];
-        for (k, _) in env {
-            args.extend(["-e", k.as_str()]);
-        }
-        args.push(name.as_str());
-        args.extend_from_slice(argv);
-        Command::new(&self.runtime.program)
-            .args(&args)
-            .envs(env.iter().map(|(k, v)| (k, v)))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { MISSING.to_string() } else { format!("{} couldn't be run: {e}", self.runtime.name()) })
+        self.provider.spawn(&self.woken()?, argv, env)
     }
 
     /// [Computer::exec] with environment variables set for that one program. Each value goes to
-    /// the runtime in its own environment and is passed on by name (`-e NAME`), so it's never
-    /// on a command line.
+    /// the provider apart from the command, so it's never on a command line.
     pub fn exec_with(&self, argv: &[&str], input: Option<&[u8]>, env: &[(String, String)], limit: Duration) -> Result<Ran, String> {
-        self.wake()?;
-        let secs = limit.as_secs().max(1).to_string();
-        let name = self.name();
-        let mut args: Vec<&str> = vec!["exec", "-i", "-w", HOME];
-        for (k, _) in env {
-            args.extend(["-e", k.as_str()]);
-        }
-        args.extend([name.as_str(), "timeout", "-k", "5", &secs]);
-        args.extend_from_slice(argv);
-        let mut child = Command::new(&self.runtime.program)
-            .args(&args)
-            .envs(env.iter().map(|(k, v)| (k, v)))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { MISSING.to_string() } else { format!("{} couldn't be run: {e}", self.runtime.name()) })?;
-        let mut stdin = child.stdin.take();
-        let bytes = input.map(<[u8]>::to_vec).unwrap_or_default();
-        let writer = std::thread::spawn(move || {
-            if let Some(s) = stdin.as_mut() {
-                let _ = s.write_all(&bytes);
-            }
-        });
-        let (tx, rx) = mpsc::channel();
-        let mut out = child.stdout.take();
-        let mut err = child.stderr.take();
-        std::thread::spawn(move || {
-            let err_reader = std::thread::spawn(move || {
-                let mut e = Vec::new();
-                if let Some(s) = err.as_mut() {
-                    let _ = s.read_to_end(&mut e);
-                }
-                e
-            });
-            let mut o = Vec::new();
-            if let Some(s) = out.as_mut() {
-                let _ = s.read_to_end(&mut o);
-            }
-            let _ = tx.send((o, err_reader.join().unwrap_or_default()));
-        });
-        let waited = rx.recv_timeout(limit + Duration::from_secs(15));
-        let _ = writer.join();
-        let Ok((o, e)) = waited else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Ok(Ran { code: None, output: String::new() });
-        };
-        let status = child.wait().map_err(|e| e.to_string())?;
-        let code = status.code().filter(|c| *c != 124 && *c != 137);
-        let mut text = String::from_utf8_lossy(&o).to_string();
-        let e = String::from_utf8_lossy(&e);
-        if !e.trim().is_empty() {
-            if !text.is_empty() && !text.ends_with('\n') {
-                text.push('\n');
-            }
-            text.push_str(&e);
-        }
-        Ok(Ran { code, output: tail(&text, OUTPUT_LIMIT) })
+        self.provider.exec(&self.woken()?, argv, input, env, limit)
     }
 
     /// A shell command, run with bash in the home folder.
     pub fn run(&self, command: &str, limit: Duration) -> Result<Ran, String> {
         self.exec(&["bash", "-lc", command], None, limit)
+    }
+
+    /// A text file's content, waking the computer first. A relative path is from the home folder.
+    pub fn read_file(&self, path: &str, limit: Duration) -> Result<Ran, String> {
+        self.provider.read_file(&self.woken()?, path, limit)
+    }
+
+    /// Writes a file, waking the computer first, making its folders and replacing it if it's there.
+    pub fn write_file(&self, path: &str, content: &[u8], limit: Duration) -> Result<Ran, String> {
+        self.provider.write_file(&self.woken()?, path, content, limit)
     }
 
     /// The home folder's size in megabytes.
@@ -409,7 +313,7 @@ impl Computer {
 
     /// A login shell in this computer, for a terminal: the program and its arguments.
     pub fn shell_command(&self) -> Vec<String> {
-        vec![self.runtime.program.to_string_lossy().to_string(), "exec".into(), "-it".into(), "-w".into(), HOME.into(), self.name(), "bash".into(), "-l".into()]
+        self.provider.shell_command(&self.name())
     }
 
     /// The files in the home folder, newest first and [FILES_MAX] at most, without hidden files
@@ -436,14 +340,14 @@ impl Computer {
         std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
         let name = file.rsplit('/').next().unwrap_or(file);
         let dest = to.join(name);
-        self.runtime.text(&["cp", &format!("{}:{HOME}/{file}", self.name()), &dest.to_string_lossy()])?;
+        let id = self.id().ok_or("This Rivet has no computer yet.")?;
+        self.provider.copy_out(&id, file, &dest)?;
         Ok(dest)
     }
 
     /// Where the home folder is on this desktop, to show the Rivet's files.
     pub fn home_on_disk(&self) -> Option<PathBuf> {
-        let p = PathBuf::from(self.runtime.text(&["volume", "inspect", "--format", "{{.Mountpoint}}", &self.volume()]).ok()?);
-        p.exists().then_some(p)
+        self.provider.home_on_disk(&self.id()?)
     }
 }
 
@@ -541,11 +445,11 @@ impl Watch {
     }
 }
 
-fn last_line(text: &str) -> String {
+pub(crate) fn last_line(text: &str) -> String {
     text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string()
 }
 
-fn tail(text: &str, limit: usize) -> String {
+pub(crate) fn tail(text: &str, limit: usize) -> String {
     if text.len() <= limit {
         return text.to_string();
     }
@@ -561,7 +465,7 @@ mod tests {
     use super::*;
 
     fn podman() -> Runtime {
-        Runtime { kind: Kind::Podman, program: "podman".into() }
+        Runtime::new(Kind::Podman, "podman")
     }
 
     #[test]
@@ -571,7 +475,7 @@ mod tests {
         let vault = root.join("Notes/Work");
         std::fs::create_dir_all(&vault).unwrap();
         rivet_xdg::ai::mark(&vault, true).unwrap();
-        let none = Runtime { kind: Kind::Podman, program: "rivet-no-such-runtime".into() };
+        let none = Runtime::new(Kind::Podman, "rivet-no-such-runtime");
         for shared in [root.clone(), vault.join("Plans")] {
             let c = Computer::new(none.clone(), "ada", Settings { on: true, shared: Some(Shared { path: shared, writable: false }), ..Settings::default() });
             let e = c.wake().unwrap_err();
@@ -585,34 +489,117 @@ mod tests {
     }
 
     #[test]
+    fn a_computer_at_a_provider_is_made_once_started_when_asleep_and_removed() {
+        let fake = Arc::new(fake::Fake::new());
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        assert_eq!((c.id(), c.state()), (None, State::None), "nothing is made until it's used");
+        assert!(c.sleep().is_ok() && c.remove().is_ok() && fake.calls().is_empty(), "and nothing is asked of the provider for a computer that was never made");
+        assert_eq!(c.run("ls", Duration::from_secs(5)).unwrap().output, "bash -lc ls");
+        let id = c.id().expect("the provider's id is kept");
+        assert_eq!(c.state(), State::Awake);
+        c.run("pwd", Duration::from_secs(5)).unwrap();
+        assert_eq!(fake.calls(), ["create ada".to_string(), format!("start {id}"), format!("read_file {id} /etc/rivet-computer-version"), format!("exec {id} bash -lc ls"), "create ada".to_string(), format!("exec {id} bash -lc pwd")], "an awake computer isn't started or checked again");
+        assert_eq!(fake.computers().len(), 1);
+        c.sleep().unwrap();
+        assert_eq!(c.state(), State::Asleep);
+        let again = Computer::at(fake.clone(), "home", "ada", c.settings.clone(), Some(id.clone()));
+        assert_eq!(again.state(), State::Asleep, "the kept id finds it again");
+        again.write_file("notes.md", b"kept", Duration::from_secs(5)).unwrap();
+        let bigger = again.with_settings(Settings { on: true, memory_mb: 4096, ..Settings::default() });
+        assert_eq!(bigger.read_file("notes.md", Duration::from_secs(5)).unwrap().output, "kept", "new settings keep the home folder");
+        assert_eq!(fake.computer(&id).unwrap().spec.settings.memory_mb, 4096);
+        bigger.remove().unwrap();
+        assert!(fake.computers().is_empty() && bigger.state() == State::None);
+    }
+
+    #[test]
+    fn a_folder_hidden_from_ai_never_reaches_a_provider() {
+        let root = std::env::temp_dir().join(format!("rivet-computer-ai-fake-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        rivet_xdg::ai::mark(&root, true).unwrap();
+        let fake = Arc::new(fake::Fake::new());
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, shared: Some(Shared { path: root.clone(), writable: false }), ..Settings::default() }, None);
+        assert!(c.run("ls", Duration::from_secs(5)).unwrap_err().contains("hidden from AI"));
+        assert!(fake.calls().is_empty(), "no computer is made with the folder: {:?}", fake.calls());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_provider_that_fails_says_so_and_makes_no_second_computer() {
+        let fake = Arc::new(fake::Fake::new());
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        fake.lose_next_answer();
+        assert!(c.wake().is_err());
+        fake.fail_next("start", "It couldn't start.");
+        assert_eq!(c.wake().unwrap_err(), "It couldn't start.");
+        c.wake().unwrap();
+        assert_eq!(fake.computers().len(), 1);
+    }
+
+    fn reprovisions(fake: &fake::Fake) -> usize {
+        fake.calls().iter().filter(|c| c.starts_with("reprovision")).count()
+    }
+
+    /// A computer the provider made earlier from the Rivet image at version 0, with a note in its
+    /// home folder, asleep.
+    fn made_at_version_zero(fake: &fake::Fake) -> String {
+        fake.image_version("0");
+        let id = fake.create(&Spec { server: "home".into(), rivet: "ada".into(), settings: Settings { on: true, ..Settings::default() }, image: Image::when_here() }).unwrap().id;
+        fake.start(&id).unwrap();
+        fake.write_file(&id, "notes.md", b"kept", Duration::from_secs(5)).unwrap();
+        fake.stop(&id).unwrap();
+        id
+    }
+
+    #[test]
+    fn a_computer_on_an_old_version_is_made_again_once_and_keeps_its_files() {
+        let fake = Arc::new(fake::Fake::new());
+        let id = made_at_version_zero(&fake);
+        fake.image_version(image::VERSION);
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, Some(id.clone()));
+        assert_eq!(c.read_file("notes.md", Duration::from_secs(5)).unwrap().output, "kept", "the home folder is kept");
+        assert_eq!(reprovisions(&fake), 1);
+        assert_eq!(fake.computer(&id).unwrap().files.get(image::VERSION_FILE).map(|v| String::from_utf8_lossy(v).trim().to_string()), Some(image::VERSION.to_string()));
+        c.run("ls", Duration::from_secs(5)).unwrap();
+        c.sleep().unwrap();
+        c.run("ls", Duration::from_secs(5)).unwrap();
+        assert_eq!(reprovisions(&fake), 1, "once it's on the right version, waking again leaves it alone");
+        assert_eq!(fake.computers().len(), 1);
+    }
+
+    #[test]
+    fn a_computer_on_the_right_version_or_the_plain_image_is_left_alone() {
+        let fake = Arc::new(fake::Fake::new());
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        c.run("ls", Duration::from_secs(5)).unwrap();
+        c.sleep().unwrap();
+        c.run("ls", Duration::from_secs(5)).unwrap();
+        assert_eq!(fake.calls().iter().filter(|c| c.starts_with("read_file")).count(), 2, "checked once each time it wakes");
+        assert_eq!(reprovisions(&fake), 0);
+        let plain = Arc::new(fake::Fake::new());
+        Computer::at(plain.clone(), "home", "kai", Settings { on: true, ..Settings::default() }, None).with_image(Image::Plain).run("ls", Duration::from_secs(5)).unwrap();
+        assert!(plain.calls().iter().all(|c| !c.starts_with("read_file") && !c.starts_with("reprovision")), "a plain computer has no version: {:?}", plain.calls());
+    }
+
+    #[test]
+    fn a_provider_that_cant_reprovision_says_so() {
+        let fake = Arc::new(fake::Fake::new());
+        let id = made_at_version_zero(&fake);
+        fake.cant_reprovision();
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, Some(id.clone()));
+        assert_eq!(c.run("ls", Duration::from_secs(5)).unwrap_err(), format!("Your computer has the Rivet apps from another version, and Fake can't update them to version {}. Tell the person.", image::VERSION));
+        assert_eq!(fake.computer(&id).unwrap().files.get("/home/rivet/notes.md").map(Vec::as_slice), Some(&b"kept"[..]), "and changes nothing");
+        assert_eq!(fake.computers().len(), 1);
+    }
+
+    #[test]
     fn settings_round_trip_and_bad_fields_keep_their_defaults() {
         let s = Settings { on: true, cpus: 3, memory_mb: 4096, disk_gb: 20, network: false, host: true, shared: Some(Shared { path: "/home/a/Projects/site".into(), writable: true }) };
         assert_eq!(Settings::parse(&s.record()), s);
         assert_eq!(Settings::parse(""), Settings::default());
         let odd = Settings::parse("1\u{1f}lots\u{1f}-3");
         assert_eq!((odd.on, odd.cpus, odd.memory_mb), (true, 2, 2048));
-    }
-
-    #[test]
-    fn a_computer_gets_limits_its_own_volume_and_no_folder_of_the_desktop() {
-        let c = Computer::new(podman(), "ada", Settings { on: true, ..Settings::default() });
-        let a = c.create_args().join(" ");
-        for want in ["--name rivet-computer-ada", "--memory 2048m", "--memory-swap 2048m", "--cpus 2", "--pids-limit 1024", "--security-opt no-new-privileges", "-v rivet-computer-ada-home:/home/rivet:Z", "--network pasta:--no-map-gw"] {
-            assert!(a.contains(want), "{want} in {a}");
-        }
-        assert_eq!(a.matches(" -v ").count(), 1, "only its own volume is mounted");
-        assert!(!a.contains("--privileged") && !a.contains("--cap-add"));
-    }
-
-    #[test]
-    fn the_network_and_the_shared_folder_follow_the_settings() {
-        let args = |s: Settings| Computer::new(podman(), "kai", s).create_args().join(" ");
-        assert!(args(Settings { network: false, ..Settings::default() }).contains("--network none"));
-        assert!(args(Settings { host: true, ..Settings::default() }).contains("--network pasta:--no-map-gw,--map-host-loopback,169.254.1.2"));
-        assert!(args(Settings { shared: Some(Shared { path: "/home/a/site".into(), writable: false }), ..Settings::default() }).contains("-v /home/a/site:/home/rivet/Shared:ro,z"));
-        let docker = Computer::new(Runtime { kind: Kind::Docker, program: "docker".into() }, "kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() });
-        let a = docker.create_args().join(" ");
-        assert!(a.contains("-v /home/a/site:/home/rivet/Shared:rw") && a.contains("-v rivet-computer-kai-home:/home/rivet ") && a.contains("--network bridge") && a.contains("--add-host host.docker.internal:host-gateway"), "{a}");
     }
 
     #[test]

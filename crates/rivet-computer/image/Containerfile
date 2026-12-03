@@ -1,0 +1,38 @@
+# A Rivet computer with the Rivet apps. Made from contents and version beside it by
+# `RIVET_COMPUTER_REGENERATE=1 cargo test -p rivet-computer image`: change those, not this file.
+#
+# Build it from the top of the apps repository:
+#
+#   podman build -f crates/rivet-computer/image/Containerfile -t rivet-computer .
+#
+# It compiles the apps (about 4 GB of RAM, many minutes), so GitHub builds it
+# (.github/workflows/rivet-computer-image.yml) and servers pull it. No engine is installed and no
+# sign-in goes in: the engines stay outside the computer and reach it only through its tools.
+
+FROM docker.io/library/rust:1-slim-bookworm AS build
+WORKDIR /src
+COPY . .
+# The cache mounts keep crates and compiled dependencies between builds on the same machine.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    set -e; \
+    cargo build --release --locked -p rivet-notes -p rivet -p rivet-edit -p rivet-calendar -p rivet-bookmarks -p rivet-terminal -p rivetctl; \
+    mkdir -p /out/usr/local/bin /out/usr/local/share/applications /out/usr/local/share/icons/hicolor/scalable/apps /out/etc; \
+    for program in rivet-notes rivet rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl; do install -m 755 "target/release/$program" /out/usr/local/bin/; done; \
+    for dir in rivet-notes rivet-files rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl; do \
+      cp "apps/$dir"/data/*.desktop /out/usr/local/share/applications/; \
+      cp "apps/$dir"/data/*.svg /out/usr/local/share/icons/hicolor/scalable/apps/; \
+      if [ -d "apps/$dir/data/icons" ]; then cp -r "apps/$dir/data/icons/." /out/usr/local/share/icons/; fi; \
+    done; \
+    echo 1 > /out/etc/rivet-computer-version
+
+FROM docker.io/library/debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
+ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
+WORKDIR /home/rivet
+# Everything of Rivet's is in this one layer, the last, which is what bootstrap.sh takes from it.
+COPY --from=build /out/ /
+LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="1"
+CMD ["sleep", "infinity"]

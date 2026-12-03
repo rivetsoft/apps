@@ -83,6 +83,10 @@ pub fn handle(computer: &Computer, message: &Value, used: &Mutex<Instant>) -> Op
 fn about(computer: &Computer) -> String {
     let s = &computer.settings;
     let mut text = format!("Your own computer: a Debian Linux container, where you are root, with your home folder at {HOME}. It keeps your files and what you install. ");
+    let apps: Vec<String> = computer.apps().iter().map(|a| if a.name == a.program { a.program.to_string() } else { format!("{} ({})", a.program, a.name) }).collect();
+    if !apps.is_empty() {
+        text.push_str(&format!("It has these Rivet apps, by program: {}. It has no screen, so use them from the command line, where --help says what each one does. ", apps.join(", ")));
+    }
     text.push_str(match (s.network, s.host) {
         (false, _) => "It has no network. ",
         (true, false) => "It has the internet. ",
@@ -112,7 +116,7 @@ fn call(computer: &Computer, params: &Value) -> Value {
             None => return reply("run needs a command.", true),
         },
         "read_file" => match text("path") {
-            Some(p) => computer.exec(&["cat", "--", p], None, Duration::from_secs(LIMIT)),
+            Some(p) => computer.read_file(p, Duration::from_secs(LIMIT)),
             None => return reply("read_file needs a path.", true),
         },
         "write_file" => match (text("path"), text("content")) {
@@ -120,7 +124,7 @@ fn call(computer: &Computer, params: &Value) -> Value {
                 if over(computer).is_some() {
                     return reply(&full(computer), true);
                 }
-                computer.exec(&["sh", "-c", r#"mkdir -p -- "$(dirname -- "$1")" && cat > "$1""#, "sh", p], Some(c.as_bytes()), Duration::from_secs(LIMIT))
+                computer.write_file(p, c.as_bytes(), Duration::from_secs(LIMIT))
             }
             _ => return reply("write_file needs a path and its content.", true),
         },
@@ -162,7 +166,7 @@ mod tests {
     use crate::{Kind, Runtime, Settings};
 
     fn nowhere() -> Computer {
-        Computer::new(Runtime { kind: Kind::Podman, program: "/no/such/podman".into() }, "ada", Settings { on: true, ..Settings::default() })
+        Computer::new(Runtime::new(Kind::Podman, "/no/such/podman"), "ada", Settings { on: true, ..Settings::default() })
     }
 
     fn ask(c: &Computer, m: Value) -> Option<Value> {
@@ -180,6 +184,41 @@ mod tests {
         let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert_eq!(names, ["run", "read_file", "write_file"]);
         assert_eq!(ask(&c, json!({"jsonrpc": "2.0", "id": 3, "method": "resources/list"})).unwrap()["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn its_tools_run_at_the_computers_provider_and_it_sleeps_when_the_engine_closes() {
+        let fake = std::sync::Arc::new(crate::fake::Fake::scripted(|argv, _| match argv {
+            ["du", ..] => crate::Ran { code: Some(0), output: "12\t/home/rivet\n".into() },
+            ["bash", "-lc", "false"] => crate::Ran { code: Some(3), output: "no".into() },
+            _ => crate::Ran { code: Some(0), output: "done".into() },
+        }));
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        let call = |n: u64, name: &str, arguments: Value| json!({"jsonrpc": "2.0", "id": n, "method": "tools/call", "params": {"name": name, "arguments": arguments}}).to_string();
+        let input = [call(1, "write_file", json!({"path": "site/index.html", "content": "<h1>hi</h1>"})), call(2, "read_file", json!({"path": "site/index.html"})), call(3, "run", json!({"command": "false"})), call(4, "read_file", json!({"path": "nope"}))].join("\n");
+        let mut output = Vec::new();
+        serve(c.clone(), input.as_bytes(), &mut output);
+        let replies: Vec<Value> = String::from_utf8(output).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        let said = |i: usize| (replies[i]["result"]["content"][0]["text"].as_str().unwrap().to_string(), replies[i]["result"]["isError"].as_bool().unwrap());
+        assert_eq!(said(0), (String::new(), false));
+        assert_eq!(said(1), ("<h1>hi</h1>".to_string(), false));
+        assert_eq!(said(2), ("no\n[exit status 3]".to_string(), true));
+        assert_eq!(said(3), ("cat: nope: No such file or directory\n[exit status 1]".to_string(), true));
+        let id = c.id().unwrap();
+        assert_eq!(fake.computer(&id).unwrap().files.get("/home/rivet/site/index.html").map(Vec::as_slice), Some(&b"<h1>hi</h1>"[..]));
+        assert_eq!(c.state(), crate::State::Asleep, "closing the server puts the computer to sleep");
+        assert_eq!(fake.computers().len(), 1);
+    }
+
+    #[test]
+    fn it_tells_the_rivet_which_rivet_apps_its_computer_has() {
+        let fake = std::sync::Arc::new(crate::fake::Fake::new());
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        let with = about(&c);
+        assert!(with.contains("It has these Rivet apps, by program: rivet-notes (Rivet Notes), rivet (Rivet Files), rivet-edit (Rivet Edit), "), "{with}");
+        assert!(with.contains(", rivetctl. It has no screen"), "{with}");
+        assert!(!about(&c.with_image(crate::Image::Plain)).contains("Rivet apps"), "a plain computer doesn't mention them");
+        assert!(fake.calls().is_empty(), "nothing is made or woken to say it");
     }
 
     #[test]

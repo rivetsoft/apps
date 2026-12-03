@@ -46,6 +46,7 @@ mod sys {
     pub const READ_DIR: u64 = 1 << 3;
     pub const TRUNCATE: u64 = 1 << 14;
     pub const IOCTL_DEV: u64 = 1 << 15;
+    pub const RESOLVE_UNIX: u64 = 1 << 16;
 
     #[repr(C)]
     pub struct RulesetAttr {
@@ -59,7 +60,8 @@ mod sys {
     }
 
     /// The rights this kernel's Landlock knows, all of them handled, so none is left open by
-    /// default: ABI 1 has 13, 2 adds moving files between folders, 3 truncating, 5 device ioctls.
+    /// default: ABI 1 has 13, 2 adds moving files between folders, 3 truncating, 5 device ioctls,
+    /// and 9 connecting to a socket by its path, so one in a hidden folder can't be reached.
     pub fn rights(abi: i64) -> u64 {
         let mut all = (1 << 13) - 1;
         if abi >= 2 {
@@ -71,12 +73,15 @@ mod sys {
         if abi >= 5 {
             all |= IOCTL_DEV;
         }
+        if abi >= 9 {
+            all |= RESOLVE_UNIX;
+        }
         all
     }
 
     /// The rights that apply to a file rather than a folder.
     pub fn file_rights(all: u64) -> u64 {
-        all & (EXECUTE | WRITE_FILE | READ_FILE | TRUNCATE | IOCTL_DEV)
+        all & (EXECUTE | WRITE_FILE | READ_FILE | TRUNCATE | IOCTL_DEV | RESOLVE_UNIX)
     }
 }
 
@@ -101,6 +106,12 @@ pub fn available() -> Option<i64> {
 #[cfg(not(target_os = "linux"))]
 pub fn available() -> Option<i64> {
     None
+}
+
+/// Whether a confined process is also kept from sockets in hidden folders: Landlock's ninth
+/// version on. Before it, a hidden folder's files can't be read, but a socket in it still answers.
+pub fn hides_sockets() -> bool {
+    available().is_some_and(|abi| abi >= 9)
 }
 
 impl Confine {
@@ -142,7 +153,8 @@ impl Confine {
         }
         for path in &self.read {
             if path.exists() {
-                allow(&set, path, all & (sys::READ_FILE | sys::READ_DIR | sys::EXECUTE)).map_err(|_| failed(path))?;
+                // A socket among these is one the process is meant to ask over.
+                allow(&set, path, all & (sys::READ_FILE | sys::READ_DIR | sys::EXECUTE | sys::RESOLVE_UNIX)).map_err(|_| failed(path))?;
             }
         }
         Ok(Some(set))
@@ -254,6 +266,33 @@ mod tests {
         churn.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
         assert!(built.iter().all(|b| matches!(b, Ok(true))), "{:?}", built.iter().find(|b| b.is_err()));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_socket_in_a_hidden_folder_cant_be_reached_and_one_its_given_can() {
+        use std::os::unix::process::CommandExt;
+        if !hides_sockets() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("rivet-engine-sockets-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("hidden")).unwrap();
+        let (kept, given) = (root.join("hidden/kept.sock"), root.join("hidden/given.sock"));
+        let _listeners = [std::os::unix::net::UnixListener::bind(&kept).unwrap(), std::os::unix::net::UnixListener::bind(&given).unwrap()];
+        let confine = Confine { hide: vec![root.join("hidden")], read: vec![given.clone()], required: true, ..Confine::default() };
+        let rules = confine.ruleset(&[]).unwrap().unwrap();
+        let reach = |socket: &Path| {
+            let fd = rules.fd();
+            let mut c = std::process::Command::new("python3");
+            c.args(["-c", "import socket, sys\ns = socket.socket(socket.AF_UNIX)\ns.connect(sys.argv[1])", &socket.to_string_lossy()]).stderr(std::process::Stdio::null());
+            // SAFETY: restrict makes only system calls.
+            unsafe { c.pre_exec(move || restrict(fd)) };
+            c.status().unwrap().success()
+        };
+        assert!(!reach(&kept), "a socket in a hidden folder doesn't answer");
+        assert!(reach(&given), "one named among what it may read does");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[cfg(target_os = "linux")]

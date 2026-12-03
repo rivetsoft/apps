@@ -52,7 +52,7 @@ function prefsNav(list) {
     return '<div class="pnav-sec" data-sec="' + id + '"' + (mine.some((p) => pageFound(p, q)) ? "" : " hidden") + '><div class="pnav-hd" role="heading" aria-level="2">' + label + "</div>" + mine.map(item).join("") + "</div>";
   }).join("");
   const none = '<p class="pnav-none muted small"' + (list.some((p) => pageFound(p, q)) ? " hidden" : "") + ">No page matches that.</p>";
-  return '<div class="pnav-find"><input class="input" type="search" id="pnav-find" placeholder="Search Preferences" aria-label="Search Preferences" autocomplete="off" value="' + esc(q) + '"></div><nav class="pnav">' + sections + none + "</nav>";
+  return '<div class="pnav-find">' + searchBox("pnav-find", "Search Preferences", q) + '</div><nav class="pnav">' + sections + none + "</nav>";
 }
 
 // Typing in the search shows only the pages it finds; Enter opens the first, Escape clears it.
@@ -416,6 +416,7 @@ function limitsBox(limits) {
     num("storage", "Storage, GB", limits.storage),
     num("devices", "Devices", limits.devices),
     num("rivets", "Rivets", limits.rivets),
+    num("computer_hours", "Computer hours a month", limits.computer_hours),
     h("div", { class: "provs" }, [h("span", { class: "muted small", text: "Providers they can sign in to" }), ...Object.keys(PROVIDER_NAMES).map((id) => h("label", { class: "check" }, [h("input", { type: "checkbox", value: id, checked: !limits.providers || limits.providers.includes(id) }), PROVIDER_NAMES[id]]))]),
   ]);
 }
@@ -427,7 +428,7 @@ function readLimits(box) {
     return key === "storage" ? Math.round(parseFloat(v) * GB) : parseInt(v, 10);
   };
   const on = [...box.querySelectorAll(".provs input:checked")].map((i) => i.value);
-  return { storage: num("storage"), devices: num("devices"), rivets: num("rivets"), providers: on.length === 3 ? null : on };
+  return { storage: num("storage"), devices: num("devices"), rivets: num("rivets"), computer_hours: num("computer_hours"), providers: on.length === 3 ? null : on };
 }
 
 function limitWords(p) {
