@@ -1,0 +1,1 @@
+- The Notes plugin calls checkbox items todos in its panel menu and its settings.

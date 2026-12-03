@@ -705,7 +705,7 @@ each save, and every five seconds. What was last synced is kept in the vault's `
 other Markdown apps on the same folder ignore it, and nothing starting with a dot is sent.
 
 When a note changed on this computer and on another before they synced, the server merges the two
-if they changed different lines, such as different paragraphs or tasks, and the note has both
+if they changed different lines, such as different paragraphs or todos, and the note has both
 changes. When they changed the same lines, or lines next to each other, both are kept. The one
 that reached the server first stays as the note; this computer's text is saved beside it as
 "Note (conflict, Laptop, 2026-12-01).md", and syncs too, so every device shows it. Compare them,
