@@ -3853,6 +3853,7 @@ dependencies = [
  "rivet-engine",
  "rivet-integrations",
  "rivet-marks",
+ "rivet-merge",
  "rivet-team",
  "rusqlite",
  "serde_json",
@@ -4142,6 +4143,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-merge"
+version = "0.1.0"
+
+[[package]]
 name = "rivet-notes"
 version = "0.4.2"
 dependencies = [
@@ -4150,6 +4155,7 @@ dependencies = [
  "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
+ "rivet-merge",
  "rivet-team",
  "rivet-xdg",
  "serde_json",

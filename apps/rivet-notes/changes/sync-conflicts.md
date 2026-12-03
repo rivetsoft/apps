@@ -1,0 +1,1 @@
+- Syncing with Rivet Cloud makes fewer conflict copies: the server now merges lines two devices added at the same place, changes to lines next to each other, and notes on a computer that set up sync again.
