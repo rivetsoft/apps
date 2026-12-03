@@ -752,14 +752,33 @@ impl std::fmt::Display for SyncFailure {
 }
 
 /// Sync every calendar on a server. Gives what changed in all, and why any couldn't be synced.
+/// Rivet Cloud accounts sync only while Rivet Calendar's switch for it is on (`rivet_cloud_client::apps`,
+/// so Rivet Welcome turns the same one); the other accounts always do.
 pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
     let mut total = Synced::default();
     let mut problems = Vec::new();
-    for acct in accounts().into_iter().filter(|a| a.cloud) {
-        follow_shares(root, &acct);
+    let cloud_on = rivet_cloud_client::apps::claim(rivet_cloud_client::apps::CALENDAR.id, true);
+    let cloud: Vec<Account> = accounts().into_iter().filter(|a| a.cloud).collect();
+    if cloud_on {
+        for acct in &cloud {
+            follow_shares(root, acct);
+        }
     }
-    for d in std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).filter(|d| link(d).is_some()) {
-        match sync(&d) {
+    let (mut cloud_synced, mut cloud_error) = (0, None);
+    for d in std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()) {
+        let Some(l) = link(&d) else { continue };
+        let is_cloud = cloud.iter().any(|a| a.id == l.account);
+        if is_cloud && !cloud_on {
+            continue;
+        }
+        let r = sync(&d);
+        if is_cloud {
+            match &r {
+                Ok(_) => cloud_synced += 1,
+                Err(e) => cloud_error = cloud_error.or(Some(e.clone())),
+            }
+        }
+        match r {
             Ok(s) => {
                 total.down += s.down;
                 total.up += s.up;
@@ -771,6 +790,14 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
                 problems.push(SyncFailure { account, calendar: name.trim().to_string(), error: e });
             }
         }
+    }
+    if cloud_on && !cloud.is_empty() {
+        let said = match cloud_error {
+            Some(e) => Err(e),
+            None if cloud_synced == 1 => Ok("Synced 1 calendar.".into()),
+            None => Ok(format!("Synced {cloud_synced} calendars.")),
+        };
+        rivet_cloud_client::apps::note(rivet_cloud_client::apps::CALENDAR.id, rivet_cloud_client::apps::Part::Data, &said);
     }
     (total, problems)
 }

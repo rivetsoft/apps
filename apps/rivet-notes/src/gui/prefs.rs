@@ -509,7 +509,14 @@ impl NotesApp {
                                                 None => {}
                                             }
                                             cloud.pair_device.show(ui, &url);
-                                            ui.add(egui::Label::new(egui::RichText::new("Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both changes.").small().color(weak)).wrap());
+                                            let mut all = cloud.vaults_on();
+                                            if ui.checkbox(&mut all, "Sync vaults").changed()
+                                                && let Err(e) = cloud.turn_vaults(all)
+                                            {
+                                                settings_error = Some(e);
+                                            }
+                                            let hint = if all { "Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both changes." } else { "No vault syncs while this is off. Each vault keeps its own switch for when it's on again." };
+                                            ui.add(egui::Label::new(egui::RichText::new(hint).small().color(weak)).wrap());
                                             if vaults.iter().any(|p| cloud.syncs(p)) {
                                                 ui.add_space(8.0);
                                                 rivet_cloud_client::ui::ai::app_switch(ui, &cloud.ai, "notes");

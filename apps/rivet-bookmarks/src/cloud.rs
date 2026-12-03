@@ -319,6 +319,7 @@ impl Syncer {
                     if Settings::load().sync {
                         pr.lock().unwrap_or_else(|e| e.into_inner()).since = Some(SystemTime::now());
                         let r = sync_once();
+                        rivet_cloud_client::apps::note(rivet_cloud_client::apps::BOOKMARKS.id, rivet_cloud_client::apps::Part::Data, &r);
                         let left = Server::saved().map_or(0, |s| waiting(&s));
                         {
                             let mut p = pr.lock().unwrap_or_else(|e| e.into_inner());

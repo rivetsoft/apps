@@ -512,8 +512,11 @@ impl Syncer {
             .name("notes-sync".into())
             .spawn(move || {
                 loop {
-                    let vaults: Vec<PathBuf> = crate::settings::Settings::load().vaults.into_iter().filter(|v| is_on(v)).collect();
+                    // The app's switch (Rivet Cloud's, so Rivet Welcome can turn it) over each vault's.
+                    let all = rivet_cloud_client::apps::claim(rivet_cloud_client::apps::NOTES.id, true);
+                    let vaults: Vec<PathBuf> = if all { crate::settings::Settings::load().vaults.into_iter().filter(|v| is_on(v)).collect() } else { Vec::new() };
                     if !vaults.is_empty() {
+                        let mut said: Result<String, String> = Ok(if vaults.len() == 1 { "Synced 1 vault.".into() } else { format!("Synced {} vaults.", vaults.len()) });
                         let server = Server::saved();
                         let device = server.as_ref().map(|s| s.device_name.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| "this computer".into());
                         for v in vaults {
@@ -533,11 +536,15 @@ impl Syncer {
                                     p.synced = Some(SystemTime::now());
                                 }
                             }
+                            if let (Err(e), Ok(_)) = (&r, &said) {
+                                said = Err(e.clone());
+                            }
                             shared.lock().unwrap_or_else(|e| e.into_inner()).insert(v, (SystemTime::now(), r));
                             if changed {
                                 on_change();
                             }
                         }
+                        rivet_cloud_client::apps::note(rivet_cloud_client::apps::NOTES.id, rivet_cloud_client::apps::Part::Data, &said);
                         if let Some(s) = &server {
                             mark_hidden(s, &ai);
                         }
@@ -809,6 +816,25 @@ impl Ui {
         } else {
             format!("Shared by {}.", j.by)
         })
+    }
+
+    /// The app's switch for vault sync, over each vault's own (the sample's vaults' switch, in
+    /// screenshots).
+    pub fn vaults_on(&self) -> bool {
+        match &self.sample {
+            Some((on, _)) => *on,
+            None => rivet_cloud_client::apps::claim(rivet_cloud_client::apps::NOTES.id, true),
+        }
+    }
+
+    /// Turns vault sync on or off for every vault; each keeps its own switch.
+    pub fn turn_vaults(&self, on: bool) -> Result<(), String> {
+        if self.sample.is_some() {
+            return Ok(());
+        }
+        rivet_cloud_client::apps::set(rivet_cloud_client::apps::NOTES.id, on)?;
+        self.kick();
+        Ok(())
     }
 
     pub fn syncs(&self, vault: &Path) -> bool {

@@ -1,0 +1,1 @@
+- A Rivet Cloud page, beside Apps, Doctor and Settings: pair this computer, change the server's address or forget it, see whether the server answers and who you're signed in as, and for each installed app that syncs, turn its sync on or off, see when it last synced and choose what AI can read.
