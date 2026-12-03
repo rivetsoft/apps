@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 /// The sources this version serves. An integration with another source is kept in the file
 /// but gives no tools.
-pub const SOURCES: &[&str] = &["mcp", crate::onepassword::SOURCE, crate::account::SOURCE];
+pub const SOURCES: &[&str] = &["mcp", crate::onepassword::SOURCE, crate::account::SOURCE, crate::composio::SOURCE];
 
 /// Who an integration is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -81,7 +81,7 @@ impl Integration {
     /// Whether this version can serve its tools.
     pub fn served(&self) -> bool {
         match self.source.as_str() {
-            crate::onepassword::SOURCE => true,
+            crate::onepassword::SOURCE | crate::composio::SOURCE => true,
             crate::account::SOURCE => !self.account.is_empty(),
             s => SOURCES.contains(&s) && !self.address.is_empty(),
         }

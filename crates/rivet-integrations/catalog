@@ -5,7 +5,8 @@
 #         OAuth app; app= says whose), mcp_oauth (the MCP server's own sign-in), or none
 # engine  what runs its tools: mcp (an MCP server at address=), account (rivet-accounts), api
 #         (Riveting's request tool), activepieces (Activepieces on Rivet Cloud), onepassword
-#         (1Password through its op command, with a service account token as the key)
+#         (1Password through its op command, with a service account token as the key), composio
+#         (Composio's tool router on the person's own Composio account, with its API key as the key)
 # app     for oauth: the provider whose sign-in it uses, as rivet-accounts names it (google)
 # needs   cloud: shown, but only works with a Rivet Cloud server paired
 # address empty means the person types one in. An mcp_oauth server must let Riveting register
@@ -21,6 +22,16 @@ engine=onepassword
 key=Service account token
 key_help=Make a service account on 1Password.com with read access to your Rivets vault only.
 color=#0572ec
+
+[composio]
+name=Composio
+category=Many apps
+about=Gmail, Slack, Notion and hundreds more through your own Composio account, each connected the first time a Rivet needs it.
+auth=api_key
+engine=composio
+key=API key
+key_help=Make one in Composio's dashboard, under Settings. Your Rivets' calls count against your own Composio plan.
+color=#6d28d9
 
 [github]
 name=GitHub
