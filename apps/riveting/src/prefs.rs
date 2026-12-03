@@ -72,11 +72,17 @@ pub struct Prefs {
     error: String,
     /// API keys typed on the Providers page, by provider, until they're saved.
     keys: [String; 3],
+    /// Opens every provider's Models list on the next frame (a screenshot hook).
+    open_models: bool,
 }
 
 impl Prefs {
     pub fn page(&self) -> Page {
         self.page
+    }
+
+    pub fn open_models(&mut self) {
+        self.open_models = true;
     }
 }
 
@@ -89,7 +95,7 @@ impl App {
     pub(crate) fn open_prefs(&mut self, page: Page) {
         match self.prefs.as_mut() {
             Some(p) => p.page = page,
-            None => self.prefs = Some(Prefs { page, win: windows::WinState::new(83, Vec2::new(760.0, 560.0)), id: None, error: String::new(), keys: Default::default() }),
+            None => self.prefs = Some(Prefs { page, win: windows::WinState::new(83, Vec2::new(760.0, 560.0)), id: None, error: String::new(), keys: Default::default(), open_models: false }),
         }
     }
 
@@ -106,6 +112,8 @@ impl App {
         let quotas = self.quotas();
         let mut flip: Option<Protocol> = None;
         let mut model_for: Option<(Protocol, String)> = None;
+        let mut model_switch: Option<(Protocol, &'static str, bool)> = None;
+        let open_models = std::mem::take(&mut pr.open_models);
         let mut forget: Option<Protocol> = None;
         let mut save_key: Option<(Protocol, String)> = None;
         let before = self.settings.clone();
@@ -258,13 +266,41 @@ impl App {
                                                 egui::ComboBox::from_id_salt(("prefs-model", providers::id(p))).selected_text(shown).width(200.0).show_ui(ui, |ui| {
                                                     let mut pick = own.clone();
                                                     ui.selectable_value(&mut pick, String::new(), format!("{}'s own", providers::label(p)));
-                                                    for m in providers::catalog(p) {
+                                                    for m in self.settings.providers.offered(p) {
                                                         ui.selectable_value(&mut pick, m.id.to_string(), m.name);
                                                     }
                                                     if pick != own {
                                                         model_for = Some((p, pick));
                                                     }
                                                 });
+                                            });
+                                            // Each model with a switch: a model that's off is offered in no picker. On
+                                            // Rivet Cloud the switches are the server's.
+                                            let models: Vec<(&'static providers::Model, bool, Option<String>)> = if self.settings.on_cloud {
+                                                let row = self.cloud.engines.iter().find(|e| e["id"] == providers::id(p));
+                                                let listed = row.and_then(|e| e["models"].as_array()).cloned().unwrap_or_default();
+                                                providers::catalog(p).iter().filter_map(|m| listed.iter().find(|x| x["id"] == m.id).map(|x| (m, x["on"] != false, x["locked"].as_str().map(str::to_string)))).collect()
+                                            } else {
+                                                providers::catalog(p).iter().map(|m| (m, self.settings.providers.model_on(p, m.id), self.settings.providers.locked(p, m.id))).collect()
+                                            };
+                                            if models.is_empty() {
+                                                return;
+                                            }
+                                            ui.add_space(4.0);
+                                            let lit = models.iter().filter(|(_, on, _)| *on).count();
+                                            egui::CollapsingHeader::new(format!("Models · {lit} of {} on", models.len())).id_salt(("prefs-models", providers::id(p))).open(open_models.then_some(true)).show(ui, |ui| {
+                                                for (m, on, locked) in &models {
+                                                    let mut want = *on;
+                                                    let resp = ui.add_enabled(!*on || locked.is_none(), egui::Checkbox::new(&mut want, m.name));
+                                                    if let Some(why) = locked.as_deref().filter(|_| *on) {
+                                                        resp.on_disabled_hover_text(why);
+                                                    } else if want != *on {
+                                                        model_switch = Some((p, m.id, want));
+                                                    }
+                                                }
+                                                if self.settings.on_cloud {
+                                                    hint(ui, "Your Rivets run on Rivet Cloud, so these are the server's models.");
+                                                }
                                             });
                                             match s {
                                                 SignIn::SavedKey => {
@@ -406,6 +442,16 @@ impl App {
                 self.settings.providers.models.remove(providers::id(p));
             } else {
                 self.settings.providers.models.insert(providers::id(p).into(), m);
+            }
+        }
+        if let Some((p, m, on)) = model_switch {
+            if self.settings.on_cloud {
+                self.cloud.call(ctx, "PUT", format!("/api/v1/riveting/engines/{}/models/{m}", providers::id(p)), Some(serde_json::json!({ "on": on })));
+            } else {
+                match self.settings.providers.set_model_on(p, m, on) {
+                    Ok(()) => pr.error.clear(),
+                    Err(e) => pr.error = e,
+                }
             }
         }
         if let Some(p) = forget {

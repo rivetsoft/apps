@@ -392,6 +392,18 @@ impl App {
         if let Some(c) = hook("RIVET_RIVETING_CLOUD") {
             app.sample_cloud(&c);
         }
+        // Test hook: RIVET_RIVETING_MODELS_OFF=ID,ID turns those models off, here or on the
+        // sample server. A Rivet set to one moves to its provider's default on the first frame.
+        if checking && let Some(off) = hook("RIVET_RIVETING_MODELS_OFF") {
+            for id in off.split(',').map(str::trim) {
+                if let Some(p) = crate::providers::ALL.into_iter().find(|p| crate::providers::find(*p, id).is_some()) {
+                    let _ = app.settings.providers.set_model_on(p, id, false);
+                }
+                for m in app.cloud.engines.iter_mut().filter_map(|e| e["models"].as_array_mut()).flatten().filter(|m| m["id"] == id) {
+                    m["on"] = serde_json::json!(false);
+                }
+            }
+        }
         let first = app.settings.desk.visible().next().map(|r| Conv::Chat(r.id.clone()));
         let room = app.settings.desk.rooms.first().map(|r| Conv::Room(r.id.clone()));
         app.open = if matches!(scene.as_str(), "room" | "handoff" | "paused" | "room-settings" | "delete-room") { room.clone() } else { first };
@@ -571,6 +583,12 @@ impl App {
             | "integration-local-added" => app.open_prefs(Page::Integrations),
             "prefs" => {
                 app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default()));
+                // Test hook: RIVET_RIVETING_MODELS=open opens every provider's Models list.
+                if hook("RIVET_RIVETING_MODELS").is_some()
+                    && let Some(p) = app.prefs.as_mut()
+                {
+                    p.open_models();
+                }
                 // Test hook: RIVET_RIVETING_PREFS_SCROLL=POINTS starts the page scrolled down.
                 app.prefs_scroll = hook("RIVET_RIVETING_PREFS_SCROLL").and_then(|s| s.parse().ok());
             }
@@ -1044,6 +1062,7 @@ impl eframe::App for App {
         self.look.set_style(self.settings.style);
         self.look.frame(&ctx, &c, !self.checking);
         self.poll();
+        self.fall_back();
         self.computers.want(self.settings.desk.rivets.iter().filter(|r| r.computer.on).map(|r| r.id.clone()).collect());
         if self.busy() && !self.checking {
             ctx.request_repaint_after(Duration::from_secs(1));
@@ -2495,7 +2514,36 @@ impl App {
     /// before the first read, any could answer.
     pub(crate) fn pick_of(&self, r: &Rivet) -> Option<crate::providers::Pick> {
         let installed = |x: Protocol| self.status.is_empty() || self.status.iter().any(|(q, s)| *q == x && *s != SignIn::NotInstalled);
-        self.settings.providers.resolve(&r.model, &r.name, &installed).ok().flatten()
+        self.providers().resolve(&r.model, &r.name, &installed).ok().flatten()
+    }
+
+    /// The person's provider choices as the pickers read them. While the Rivets run on Rivet
+    /// Cloud, the models turned off are the server's.
+    pub(crate) fn providers(&self) -> crate::providers::Providers {
+        let mut p = self.settings.providers.clone();
+        if self.settings.on_cloud {
+            p.models_off = self
+                .cloud
+                .engines
+                .iter()
+                .filter_map(|e| {
+                    let off: std::collections::BTreeSet<String> = e["models"].as_array()?.iter().filter(|m| m["on"] == false).filter_map(|m| m["id"].as_str().map(str::to_string)).collect();
+                    (!off.is_empty()).then(|| (e["id"].as_str().unwrap_or_default().to_string(), off))
+                })
+                .collect();
+        }
+        p
+    }
+
+    /// Here, moves Rivets set to a model that's turned off to their provider's default, and
+    /// says so in their chats. On Rivet Cloud the server does it.
+    fn fall_back(&mut self) {
+        if self.settings.on_cloud || self.settings.providers.models_off.is_empty() {
+            return;
+        }
+        if rivet_team::providers::fall_back(&mut self.settings.desk, &self.settings.providers) {
+            self.save();
+        }
     }
 
     /// What a picture waiting in a conversation's composer can't do: one sentence naming the

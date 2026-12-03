@@ -178,6 +178,7 @@ impl Settings {
                     s.providers.off = v.split(',').map(str::trim).filter(|x| providers::ALL.iter().any(|p| providers::id(*p) == *x)).map(str::to_string).collect();
                     true
                 }
+                k if s.providers.read_models_off(k, v) => true,
                 k if k.starts_with("model_") && providers::ALL.iter().any(|p| providers::id(*p) == &k[6..]) => {
                     if !v.is_empty() {
                         s.providers.models.insert(k[6..].to_string(), v.to_string());
@@ -243,6 +244,7 @@ impl Settings {
         for (id, model) in &self.providers.models {
             out.push_str(&format!("model_{id}={}\n", field(model)));
         }
+        out.push_str(&self.providers.models_off_lines());
         if !self.favorite_models.is_empty() {
             out.push_str(&format!("favorite_models={}\n", self.favorite_models.join(",")));
         }
@@ -286,6 +288,7 @@ mod tests {
         s.providers.default = "grok".into();
         s.providers.off.insert("codex".into());
         s.providers.models.insert("claude".into(), "haiku".into());
+        s.providers.set_model_on(rivet_engine::Protocol::Claude, "claude-opus-5-5", false).unwrap();
         s.favorite_models = vec!["claude:claude-opus-5-5".into(), "grok:grok-4.7".into()];
         s.profile.name = "Jordan Lee".into();
         s.profile.call_me = "Jordan".into();
