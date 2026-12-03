@@ -2,8 +2,11 @@
 //! with you once this computer is paired. Opening one reads its lines through the share and
 //! follows that room's own event stream. A room shared to talk in has a message field; one
 //! shared to read keeps the field turned off and says who shared it, as the phone app does.
+//! Attachments in the room download through the share into the cache when they're shown, and a
+//! room shared to talk in takes files with a message, as a room of the person's own does.
 //! On a computer that isn't paired, nothing here asks the server anything.
 
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Pos2, Rect, RichText, Sense, Vec2};
@@ -14,7 +17,7 @@ use serde_json::{Value, json};
 
 use crate::gui::{App, Row, View, bubble, clock, day, day_rule, person_face, typing};
 use crate::markdown;
-use crate::remote::Done;
+use crate::remote::{Done, encoded};
 
 /// How often the list is read again while nothing on the server says it changed.
 const LIST_EVERY: Duration = Duration::from_secs(60);
@@ -44,6 +47,18 @@ impl SharedRooms {
     fn room(&self, share: &str) -> Option<&Value> {
         self.list.iter().find(|r| r["share"].as_str() == Some(share))
     }
+
+    /// The open room, when it's shared to talk in: files may go with a message there.
+    pub(crate) fn writable(&self) -> Option<String> {
+        let share = self.open.clone()?;
+        (self.room(&share)?["access"] == "edit").then_some(share)
+    }
+}
+
+/// The key the files waiting in a shared room's composer are kept under, beside the
+/// conversations' own.
+pub(crate) fn pending_key(share: &str) -> String {
+    format!("share:{share}")
 }
 
 /// "#rrggbb" as a color, for a Rivet's face.
@@ -149,10 +164,14 @@ impl App {
                     self.shared_lines();
                 }
             }
-            Done::SharedSent(share, text, Err(e)) => {
+            Done::SharedSent(share, text, files, Err(e)) => {
                 self.cloud.shared.sending = false;
                 if self.cloud.shared.open.as_deref() == Some(share.as_str()) && self.cloud.shared.draft.is_empty() {
                     self.cloud.shared.draft = text;
+                }
+                let key = pending_key(&share);
+                if self.pending.get(&key).is_none_or(|p| p.is_empty()) && !files.is_empty() {
+                    self.pending.insert(key, files);
                 }
                 self.note = Some(e);
             }
@@ -196,17 +215,63 @@ impl App {
         self.ctx.request_repaint_after(LIST_EVERY);
     }
 
+    /// Where a shared room's attachments are kept on this computer once downloaded.
+    fn shared_files(&self, share: &str) -> PathBuf {
+        let root = if self.checking { self.data() } else { crate::settings::cloud_cache() };
+        root.join("shared").join(share)
+    }
+
+    /// Downloads an attachment a shared room's line names into the cache, once, on a thread.
+    fn shared_fetch(&mut self, share: &str, name: &str, to: &Path) {
+        if self.checking || !self.cloud.fetching.insert(to.to_path_buf()) {
+            return;
+        }
+        let Some(server) = self.cloud.server.clone() else { return };
+        let (path, to) = (format!("/api/v1/shared-rooms/{share}/files/{}", encoded(name)), to.to_path_buf());
+        self.cloud.run(&self.ctx, move || {
+            let _ = server.download(&path, &to);
+            Done::Fetched
+        });
+    }
+
+    /// Sends the message: each waiting file first, which the server keeps in the room under the
+    /// name it answers with (and the cache keeps a copy of), then the message naming them. What
+    /// doesn't go is given back to the composer.
     fn send_shared(&mut self) {
         let (Some(server), Some(share)) = (self.cloud.server.clone(), self.cloud.shared.open.clone()) else { return };
         let text = self.cloud.shared.draft.trim().to_string();
-        if text.is_empty() || self.cloud.shared.sending {
+        let key = pending_key(&share);
+        if (text.is_empty() && self.pending.get(&key).is_none_or(|p| p.is_empty())) || self.cloud.shared.sending {
             return;
         }
+        let files = self.pending.remove(&key).unwrap_or_default();
         self.cloud.shared.draft.clear();
         self.cloud.shared.sending = true;
+        let cache = self.shared_files(&share);
         self.cloud.run(&self.ctx, move || {
-            let sent = server.call("POST", &format!("/api/v1/shared-rooms/{share}/messages"), Some(json!({ "text": text }))).map(drop);
-            Done::SharedSent(share, text, sent)
+            let mut names = Vec::new();
+            for path in &files {
+                let label = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let unsent = |why: String| Done::SharedSent(share.clone(), text.clone(), files.clone(), Err(why));
+                let bytes = match std::fs::read(path) {
+                    Ok(b) => b,
+                    Err(e) => return unsent(format!("{label} couldn't be read, so the message wasn't sent: {e}.")),
+                };
+                match server.send("POST", &format!("/api/v1/shared-rooms/{share}/files?name={}", encoded(&label)), Some(&bytes)) {
+                    Ok((201, v)) => {
+                        let name = v["name"].as_str().unwrap_or(&label).to_string();
+                        if std::fs::create_dir_all(&cache).is_ok() {
+                            let _ = std::fs::write(cache.join(&name), &bytes);
+                        }
+                        names.push(name);
+                    }
+                    Ok((status, v)) => return unsent(v["error"].as_str().map(str::to_string).unwrap_or_else(|| format!("{label} wasn't sent: the server answered {status}."))),
+                    Err(e) => return unsent(e),
+                }
+            }
+            let sent = server.call("POST", &format!("/api/v1/shared-rooms/{share}/messages"), Some(json!({ "text": text, "files": names }))).map(drop);
+            let files = if sent.is_ok() { Vec::new() } else { files };
+            Done::SharedSent(share, text, files, sent)
         });
     }
 
@@ -220,13 +285,13 @@ impl App {
             json!({ "share": "garden", "name": "Garden", "by": "Kim", "access": "edit", "busy": true, "lines": 3, "members": [face("Fern", "#26a269"), face("Moss", "#8f5ea2")], "last": { "speaker": "Fern", "text": "Plant the garlic before the first frost.", "at": at + 300 } }),
         ];
         let line = |speaker: &str, text: &str, at: u64, state: &str| json!({ "line": { "speaker": speaker, "text": text, "at": at, "state": state } });
-        (self.cloud.shared.open, self.cloud.shared.lines) = if scene == "shared-edit" {
+        (self.cloud.shared.open, self.cloud.shared.lines) = if scene != "shared" {
             (
                 Some("garden".into()),
                 vec![
                     line("Kim", "@Fern when should the garlic go in?", at, "said"),
                     line("Fern", "Plant the garlic before the first frost. Set the cloves pointy end up, about 5 cm deep.", at + 300, "said"),
-                    line("Sam", "@Moss and the tomatoes for next year?", at + 400, "said"),
+                    json!({ "line": { "speaker": "Sam", "text": "@Moss and the tomatoes for next year? The harvest cake came out well.", "at": at + 400, "state": "said", "files": ["harvest cake.png"] } }),
                     line("Moss", "", at + 410, "working"),
                 ],
             )
@@ -241,6 +306,19 @@ impl App {
                 ],
             )
         };
+        // Test hook: RIVET_RIVETING_VIEW=shared-files has a picture in a line of Garden and a
+        // file waiting in its composer.
+        if scene == "shared-edit" || scene == "shared-files" {
+            let dir = self.shared_files("garden");
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = rivet_kit::save_png(&dir.join("harvest cake.png"), &crate::gui::sample_cake());
+            if scene == "shared-files" {
+                let plan = dir.join("planting plan.md");
+                let _ = std::fs::write(&plan, "# Spring\n\n- Garlic out in June\n- Tomatoes in May\n");
+                self.pending.insert(pending_key("garden"), vec![plan]);
+                self.cloud.shared.draft = "And this is what I'd plant where.".into();
+            }
+        }
         self.open = None;
     }
 
@@ -284,9 +362,37 @@ impl App {
                 ui.label(RichText::new(format!("{by} shared this room with you to read.")).size(12.5).color(weak));
                 ui.add_space(4.0);
             }
+            let key = pending_key(&share);
+            let waiting = self.pending.get(&key).cloned().unwrap_or_default();
+            if can_write && !waiting.is_empty() {
+                let mut drop = None;
+                ui.horizontal_wrapped(|ui| {
+                    for (k, path) in waiting.iter().enumerate() {
+                        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                        self.file_chip(ui, path, &name, "pending");
+                        if ui.small_button("×").on_hover_text(format!("Don't attach {name}")).clicked() {
+                            drop = Some(k);
+                        }
+                        ui.add_space(6.0);
+                    }
+                });
+                if let Some(k) = drop
+                    && let Some(list) = self.pending.get_mut(&key)
+                {
+                    list.remove(k);
+                }
+                ui.add_space(4.0);
+            }
+            if can_write && ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
+                ui.label(RichText::new("Drop to attach to this message").size(12.5).color(v.selection.bg_fill));
+            }
             let mut send = false;
+            let mut attach = false;
             ui.add_enabled_ui(can_write && !self.cloud.shared.sending, |ui| {
                 ui.horizontal(|ui| {
+                    if can_write && self.tool(ui, "mail-attachment-symbolic", "+", "Attach files", true, false) {
+                        attach = true;
+                    }
                     let w = ui.available_width() - 70.0;
                     let field = ui.add(egui::TextEdit::multiline(&mut self.cloud.shared.draft).hint_text("Message the room").desired_rows(1).desired_width(w).return_key(None)).accessible_name("Message");
                     if field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift) {
@@ -297,6 +403,9 @@ impl App {
                     }
                 });
             });
+            if attach {
+                self.pick_attachments(key);
+            }
             if send {
                 self.send_shared();
             }
@@ -338,7 +447,7 @@ impl App {
                     prev = None;
                     continue;
                 }
-                if text.is_empty() && !working {
+                if text.is_empty() && !working && line["files"].as_array().is_none_or(|f| f.is_empty()) {
                     continue;
                 }
                 let follows = prev.as_ref().is_some_and(|(s, t)| s == speaker && at.saturating_sub(*t) < 600);
@@ -370,8 +479,25 @@ impl App {
                         if working && text.is_empty() {
                             bubble(ui, false, !follows, 80.0, |ui| typing(ui, weak));
                         } else {
-                            let failed = (line["state"] == "failed").then(|| theme::status(ui.ctx()).danger);
-                            bubble(ui, false, !follows, max_w, |ui| markdown::show(ui, text, 14.0, failed));
+                            if !text.is_empty() {
+                                let failed = (line["state"] == "failed").then(|| theme::status(ui.ctx()).danger);
+                                bubble(ui, false, !follows, max_w, |ui| markdown::show(ui, text, 14.0, failed));
+                            }
+                        }
+                        let files: Vec<&str> = line["files"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                        if !files.is_empty() {
+                            let dir = self.shared_files(&share);
+                            ui.horizontal_wrapped(|ui| {
+                                for name in files {
+                                    let path = dir.join(name);
+                                    if !path.is_file() {
+                                        self.shared_fetch(&share, name, &path);
+                                    }
+                                    if self.file_chip(ui, &path, name, "shared").clicked() {
+                                        let _ = crate::files_view::open(&path);
+                                    }
+                                }
+                            });
                         }
                     });
                 });
@@ -394,5 +520,16 @@ mod tests {
         assert_eq!((r.share.as_deref(), r.name.as_str(), r.title.as_str(), r.preview.as_str(), r.at), (Some("s1"), "Trip", "by Aaron", "Nova: On it", 1_800_000_000));
         assert_eq!(r.faces, vec![[0xd5, 0x3f, 0x8c], [0x00, 0x84, 0xb8]]);
         assert!(row(&json!({ "name": "No share" })).is_none());
+    }
+
+    #[test]
+    fn files_go_with_a_message_only_in_a_room_shared_to_talk_in() {
+        let mut s = SharedRooms { list: vec![json!({ "share": "trip", "access": "read" }), json!({ "share": "garden", "access": "edit" })], ..Default::default() };
+        assert_eq!(s.writable(), None, "nothing open");
+        s.open = Some("trip".into());
+        assert_eq!(s.writable(), None);
+        s.open = Some("garden".into());
+        assert_eq!(s.writable().as_deref(), Some("garden"));
+        assert_eq!(pending_key("garden"), "share:garden");
     }
 }
