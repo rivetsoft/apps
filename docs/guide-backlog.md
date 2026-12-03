@@ -1107,6 +1107,15 @@ sharer. They never see the sharer's other rooms, chats with Rivets, side convers
 Rivets, a Rivet's own memory or settings. The room's memory and its board aren't shared yet, and
 Riveting on a computer doesn't list rooms shared with you yet.
 
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, Shares, Share a bookmark group, "They see this group in Bookmarks and on their start page, and nothing else of yours. It stays in your Rivet Cloud and counts toward your storage."
+
+A bookmark group can be shared the same way, to read or to read and change. It shows in the other
+person's Bookmarks in the web app and on their start page, after their own groups, marked with who
+shared it. Shared to change, they can add, change and remove its links; what they add goes into the
+sharer's bookmarks and counts toward the sharer's storage. Only the sharer can rename or remove the
+group, or move a link in or out of it. Shared to read, there's no edit button and nothing can be
+changed. Rivet Bookmarks on a computer doesn't show shared groups yet.
+
 `apps/rivet-cloud/src/app/prefs.js`, Preferences, Shares, Share a calendar, "They see this calendar in their calendar apps and nothing else of yours. It stays in your Rivet Cloud and counts toward your storage." (Share an address book says the same of contacts apps.)
 
 A calendar or an address book can be shared the same way, to read or to read and change. It shows
