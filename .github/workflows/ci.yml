@@ -172,6 +172,12 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/fonts.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
 
+      # Preferences, Look: palettes, an accent and surface, following a computer's desktop, the
+      # look reaching the person's other devices, and text at WCAG AA in every view.
+      - name: Check the look
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/look.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
   # Release artifacts are linked with Zig against glibc 2.31 and smoked on
   # Ubuntu 22.04 (glibc 2.35). A binary that picked up GLIBC_2.43 from a newer
   # host libm, or a library that won't link for that glibc, fails here: every
