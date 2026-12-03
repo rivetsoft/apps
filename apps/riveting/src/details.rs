@@ -257,7 +257,7 @@ impl App {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let default = provider_view::default_label(&self.settings.providers, &status);
-                let model = row(ui, "Provider", &provider_view::short(&d.edit.model), false);
+                let model = row(ui, "Provider", &provider_view::short(&d.edit.model, &self.settings.providers, &status), false);
                 egui::Popup::menu(&model).show(|ui| {
                     ui.set_min_width(220.0);
                     typed |= provider_view::menu(ui, &mut d.edit.model, &self.settings.providers, &status, &default);

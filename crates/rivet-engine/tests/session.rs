@@ -627,3 +627,41 @@ fn an_engine_dies_with_the_app_that_started_it() {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
+
+#[test]
+fn a_confined_engine_and_what_it_starts_cant_read_a_hidden_folder() {
+    if rivet_engine::confinable().is_none() {
+        eprintln!("Landlock isn't on here, so this can't be checked.");
+        return;
+    }
+    let dir = tempfile_guard::Dir::new();
+    let d = dir.path();
+    let file = |p: &str| {
+        let path = d.join(p);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "words").unwrap();
+        path
+    };
+    // A computer's vaults, one hidden from AI; and a server's instances, where only the Rivet's own
+    // folders and its memories are open.
+    let diary = file("notes/Diary/today.md");
+    let work = file("notes/Work/plan.md");
+    let own = file("instances/a/riveting/rivets/nova/notes.txt");
+    let vault = file("instances/a/notes/Private/secret.md");
+    let other = file("instances/b/notes/Work/plan.md");
+    let memory = file("instances/a/riveting/memory/rivets/nova.md");
+    let paths: Vec<String> = [&diary, &work, &own, &vault, &other, &memory].iter().map(|p| p.display().to_string()).collect();
+    // A folder on the way to a hidden one takes no new entries, so the fake's log is there first.
+    std::fs::write(d.join("log"), "").unwrap();
+    let py = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake.py");
+    let program = d.join("program");
+    write_program(&program, &format!("#!/bin/sh\nexport RIVET_ENGINE_FAKE_LOG='{}'\nexport RIVET_ENGINE_FAKE_READ='{}'\nexec python3 '{}' claude read \"$@\"\n", d.join("log").display(), paths.join(":"), py.display()));
+    let confine = rivet_engine::Confine { hide: vec![d.join("notes/Diary"), d.join("instances")], read: vec![d.join("instances/a/riveting/memory")], required: true, ..Default::default() };
+    let engine = Engine::new(Protocol::Claude).program(&program).home(d.join("instances/a/riveting/engines/nova")).sign_in_from(d.join("instances/a/signins/claude")).work_dir(d.join("instances/a/riveting/rivets/nova")).confine(confine);
+    let mut session = engine.start(None).unwrap();
+    let reply = session.send("Read them", ReplyMode::Wait);
+    let Ok(Reply::Done(turn)) = reply else { panic!("{:?} {}", reply.err(), std::fs::read_to_string(d.join("log")).unwrap_or_default()) };
+    assert_eq!(turn.text, "dd rr rr dd dd rr", "hidden vault, open vault, own folder, another vault, another person's, memories");
+    // The same files, from a process that isn't confined.
+    assert!(paths.iter().all(|p| std::fs::read(p).is_ok()));
+}

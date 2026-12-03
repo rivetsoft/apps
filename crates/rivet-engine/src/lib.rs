@@ -29,6 +29,7 @@
 //! Apps call this from a thread of their own. A frame never waits on it.
 
 mod claude;
+mod confine;
 mod codex;
 mod grok;
 mod home;
@@ -39,6 +40,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Child;
 
+pub use confine::{Confine, available as confinable};
 pub use token::Token;
 
 use claude::Item;
@@ -227,6 +229,8 @@ pub struct Session {
     args: Vec<String>,
     home: Option<Home>,
     work_dir: Option<PathBuf>,
+    /// What the process is kept from, with its own folders, to start it again the same way.
+    confine: Option<(Confine, Vec<PathBuf>)>,
     protocol: Protocol,
     model: Option<String>,
     effort: Option<String>,
@@ -349,11 +353,12 @@ pub struct Engine {
     home: Option<PathBuf>,
     sign_in: Option<PathBuf>,
     tools: Vec<Tools>,
+    confine: Option<Confine>,
 }
 
 impl Engine {
     pub fn new(protocol: Protocol) -> Self {
-        Self { protocol, program: protocol.program().into(), model: None, effort: None, system: None, work_dir: None, home: None, sign_in: None, tools: Vec::new() }
+        Self { protocol, program: protocol.program().into(), model: None, effort: None, system: None, work_dir: None, home: None, sign_in: None, tools: Vec::new(), confine: None }
     }
 
     /// A tool server the engine starts for the Rivet, such as its computer. Call once for each
@@ -419,6 +424,13 @@ impl Engine {
         self
     }
 
+    /// Keeps the process, and everything it starts, away from the folders it hides (see
+    /// [Confine]). Its work folder, home and sign-in stay open to it.
+    pub fn confine(mut self, confine: Confine) -> Self {
+        self.confine = Some(confine);
+        self
+    }
+
     /// Where the person's own sign-in for this command is. By default `$CODEX_HOME` or
     /// `~/.codex`, `$GROK_HOME` or `~/.grok`, and `$CLAUDE_SECURESTORAGE_CONFIG_DIR`,
     /// `$CLAUDE_CONFIG_DIR` or `~/.claude`.
@@ -450,9 +462,15 @@ impl Engine {
             Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref(), &self.tools)?,
             None => Vec::new(),
         };
+        let own: Vec<PathBuf> = [&self.work_dir, &self.home, &self.sign_in].into_iter().flatten().cloned().collect();
+        let confine = self.confine.clone().map(|c| (c, own));
+        let rules = match &confine {
+            Some((c, own)) => c.ruleset(&own.iter().map(PathBuf::as_path).collect::<Vec<_>>())?,
+            None => None,
+        };
         let mut secret = token.map(|t| t.as_str().to_string());
         let kill = io::Kill::new();
-        let spawned = io::spawn(&self.program, &args, &env, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), kill.clone());
+        let spawned = io::spawn(&self.program, &args, &env, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), rules.as_ref(), kill.clone());
         zero(&mut secret);
         let mut spawned = spawned.map_err(|e| map_start(e, name))?;
         let mut wire = Wire::fresh(self.protocol);
@@ -466,6 +484,7 @@ impl Engine {
             args,
             home,
             work_dir: self.work_dir.clone(),
+            confine,
             protocol: self.protocol,
             model: self.model.clone(),
             effort: self.effort.clone(),
@@ -670,8 +689,12 @@ impl Session {
             Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref(), &self.tools)?,
             None => Vec::new(),
         };
+        let rules = match &self.confine {
+            Some((c, own)) => c.ruleset(&own.iter().map(PathBuf::as_path).collect::<Vec<_>>())?,
+            None => None,
+        };
         let mut secret = Some(token.as_str().to_string());
-        let spawned = io::spawn(&self.program, &self.args, &env, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), self.kill.clone());
+        let spawned = io::spawn(&self.program, &self.args, &env, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), rules.as_ref(), self.kill.clone());
         zero(&mut secret);
         let mut spawned = spawned.map_err(|e| map_start(e, self.protocol.name()))?;
         let mut wire = Wire::fresh(self.protocol);

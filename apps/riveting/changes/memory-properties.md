@@ -1,0 +1,1 @@
+- A memory keeps the properties at the top of its file, such as tags added in Rivet Notes, when a Rivet adds to it or you edit it in Riveting or on Rivet Cloud.
