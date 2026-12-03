@@ -67,7 +67,16 @@ pub struct Settings {
     /// Programs listening on this desktop (its localhost), off by default.
     pub host: bool,
     pub shared: Option<Shared>,
+    /// The computer's tools the person blocked, by the names the engine sees (`run`,
+    /// `notes_write_note`). Empty by default: every tool is allowed. Only the person changes it;
+    /// no tool a Rivet has writes it. An entry can also stand for a whole group
+    /// ([Settings::whole]): `notes_` blocks every Rivet Notes tool, ones Notes gets later included.
+    pub blocked: Vec<String>,
 }
+
+/// The entry in [Settings::blocked] that blocks all of the computer's own tools (run, read_file,
+/// write_file, screenshot), ones it gets later included.
+pub const OWN_TOOLS: &str = "-own";
 
 /// A folder of the person's that the Rivet sees at [SHARED].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,7 +87,7 @@ pub struct Shared {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { on: false, cpus: 2, memory_mb: 2048, disk_gb: 10, network: true, host: false, shared: None }
+        Settings { on: false, cpus: 2, memory_mb: 2048, disk_gb: 10, network: true, host: false, shared: None, blocked: Vec::new() }
     }
 }
 
@@ -86,18 +95,40 @@ impl Settings {
     /// Refuses a shared folder that is kept from AI, or holds one: the Rivet would read it
     /// through its computer. The error is a sentence naming the folder.
     pub fn check_shared(&self) -> Result<(), String> {
-        match self.shared.as_ref().and_then(|s| rivet_xdg::ai::kept_from_ai(&s.path)) {
-            Some(off) => Err(hidden_from_ai(&off)),
-            None => Ok(()),
+        let Some(shared) = &self.shared else { return Ok(()) };
+        if let Some(off) = rivet_xdg::ai::kept_from_ai(&shared.path) {
+            return Err(hidden_from_ai(&off));
         }
+        if let Some(own) = riveting_folders().into_iter().find(|f| shared.path.starts_with(f)) {
+            return Err(format!("{} is where Riveting keeps its settings, so it can't be shared with a Rivet's computer. Share another folder.", own.display()));
+        }
+        Ok(())
     }
 
-    /// on, cpus, memory, disk, network, host, shared folder, writable: one record, the fields
-    /// joined by a unit separator.
+    /// Whether the person blocked this tool, by its name or by turning its whole group off.
+    pub fn blocks(&self, tool: &str) -> bool {
+        let whole = Settings::whole(tool);
+        self.blocked.iter().any(|t| t == tool || *t == whole)
+    }
+
+    /// The entry that blocks the whole group a tool is in: `notes_` for a Rivet Notes tool, and
+    /// [OWN_TOOLS] for one of the computer's own. With it, a tool the group gets later starts off.
+    pub fn whole(tool: &str) -> String {
+        let apps = image::apps();
+        let app = apps.iter().map(mcp::prefix).find(|p| tool.strip_prefix(p).is_some_and(|rest| rest.starts_with('_')));
+        app.map(|p| format!("{p}_")).unwrap_or_else(|| OWN_TOOLS.to_string())
+    }
+
+    /// on, cpus, memory, disk, network, host, shared folder, writable, then the blocked tools
+    /// when there are any: one record, the fields joined by a unit separator.
     pub fn record(&self) -> String {
         let flag = |b: bool| if b { "1" } else { "0" }.to_string();
         let (path, writable) = self.shared.as_ref().map(|s| (s.path.to_string_lossy().to_string(), s.writable)).unwrap_or_default();
-        [flag(self.on), self.cpus.to_string(), self.memory_mb.to_string(), self.disk_gb.to_string(), flag(self.network), flag(self.host), path, flag(writable)].join(&SEP.to_string())
+        let mut fields = vec![flag(self.on), self.cpus.to_string(), self.memory_mb.to_string(), self.disk_gb.to_string(), flag(self.network), flag(self.host), path, flag(writable)];
+        if !self.blocked.is_empty() {
+            fields.push(self.blocked.join(","));
+        }
+        fields.join(&SEP.to_string())
     }
 
     /// The settings in a record. A field that's missing or unreadable keeps its default.
@@ -114,8 +145,21 @@ impl Settings {
             network: flag(4, d.network),
             host: flag(5, d.host),
             shared,
+            blocked: p.get(8).map(|v| v.split(',').filter(|t| tool_name(t)).map(str::to_string).collect()).unwrap_or_default(),
         }
     }
+}
+
+/// Where Riveting keeps the person's choices about Rivets, this computer's settings among them.
+/// A Rivet's computer never reaches them: they can't be shared, and a shared folder that holds
+/// them has them covered inside the computer, so no Rivet can change what it's allowed.
+pub fn riveting_folders() -> Vec<PathBuf> {
+    vec![rivet_xdg::places::data_home().join("riveting"), rivet_xdg::places::config_home().join("riveting")]
+}
+
+/// Whether `name` can be an MCP tool's name: 1 to 64 letters, digits, `_` and `-`.
+pub fn tool_name(name: &str) -> bool {
+    (1..=64).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 /// Whether a computer is there, and running.
@@ -151,6 +195,8 @@ pub struct Computer {
     checked: Arc<Mutex<bool>>,
     /// The Rivet apps' tools, as [mcp] found them since it last woke.
     pub(crate) app_tools: Arc<Mutex<Option<Vec<serde_json::Value>>>>,
+    /// Where [mcp] saves the tools it lists ([mcp::Listed]), if anywhere.
+    pub(crate) listed: Option<PathBuf>,
 }
 
 impl Computer {
@@ -166,12 +212,18 @@ impl Computer {
     pub fn at(provider: Arc<dyn Provider>, server: &str, rivet: &str, settings: Settings, id: Option<String>) -> Computer {
         let spec = Spec { server: server.to_string(), rivet: rivet.to_string(), settings, image: Image::when_here() };
         let id = id.or_else(|| provider.id_for(&spec));
-        Computer { provider, server: spec.server, rivet: spec.rivet, settings: spec.settings, image: spec.image, id: Arc::new(Mutex::new(id)), checked: Arc::default(), app_tools: Arc::default() }
+        Computer { provider, server: spec.server, rivet: spec.rivet, settings: spec.settings, image: spec.image, id: Arc::new(Mutex::new(id)), checked: Arc::default(), app_tools: Arc::default(), listed: None }
     }
 
     /// The same Rivet's computer, made from another image: its next tool call checks its version.
     pub fn with_image(&self, image: Image) -> Computer {
         Computer { image, checked: Arc::default(), app_tools: Arc::default(), ..self.clone() }
+    }
+
+    /// The same Rivet's computer, saving the tools it lists at `path` ([mcp::load_list]), or
+    /// nowhere.
+    pub fn listing_to(self, path: Option<PathBuf>) -> Computer {
+        Computer { listed: path, ..self }
     }
 
     /// The same Rivet's computer with other settings: the next wake makes it again from them.
@@ -531,6 +583,18 @@ mod tests {
     }
 
     #[test]
+    fn riveting_s_own_folders_are_never_shared() {
+        for own in riveting_folders() {
+            for shared in [own.clone(), own.join("rivets")] {
+                let s = Settings { on: true, shared: Some(Shared { path: shared, writable: true }), ..Settings::default() };
+                assert_eq!(s.check_shared().unwrap_err(), format!("{} is where Riveting keeps its settings, so it can't be shared with a Rivet's computer. Share another folder.", own.display()));
+            }
+        }
+        let home = Settings { on: true, shared: Some(Shared { path: rivet_xdg::places::home(), writable: true }), ..Settings::default() };
+        assert!(!home.check_shared().is_err_and(|e| e.contains("where Riveting keeps")), "a folder holding them can be shared, with them covered inside the computer");
+    }
+
+    #[test]
     fn a_computer_at_a_provider_is_made_once_started_when_asleep_and_removed() {
         let fake = Arc::new(fake::Fake::new());
         let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
@@ -637,8 +701,19 @@ mod tests {
 
     #[test]
     fn settings_round_trip_and_bad_fields_keep_their_defaults() {
-        let s = Settings { on: true, cpus: 3, memory_mb: 4096, disk_gb: 20, network: false, host: true, shared: Some(Shared { path: "/home/a/Projects/site".into(), writable: true }) };
+        let s = Settings { on: true, cpus: 3, memory_mb: 4096, disk_gb: 20, network: false, host: true, shared: Some(Shared { path: "/home/a/Projects/site".into(), writable: true }), blocked: Vec::new() };
         assert_eq!(Settings::parse(&s.record()), s);
+        assert_eq!(s.record().split(SEP).count(), 8, "with nothing blocked, the record is as it was");
+        let blocking = Settings { blocked: vec!["run".into(), "notes_write_note".into()], ..s.clone() };
+        assert_eq!(Settings::parse(&blocking.record()), blocking);
+        assert!(blocking.blocks("notes_write_note") && !blocking.blocks("notes_search"));
+        let whole = Settings { blocked: vec!["notes_".into(), OWN_TOOLS.into()], ..s.clone() };
+        assert_eq!(Settings::parse(&whole.record()), whole);
+        assert_eq!((Settings::whole("notes_search"), Settings::whole("read_file"), Settings::whole("a_tool_of_no_app")), ("notes_".to_string(), OWN_TOOLS.to_string(), OWN_TOOLS.to_string()));
+        assert!(whole.blocks("notes_a_tool_notes_gets_later") && whole.blocks("run") && whole.blocks("a_tool_the_computer_gets_later"), "a whole group off covers tools it hasn't seen");
+        assert!(!whole.blocks("files_list"));
+        assert!(!Settings { blocked: vec!["notes_".into()], ..s.clone() }.blocks("notesearch"), "only a name that starts with the app and an underscore is the app's");
+        assert_eq!(Settings::parse(&format!("{}{SEP}run,bad name,{}", s.record(), "x".repeat(65))).blocked, ["run"], "a name that can't be a tool's is dropped");
         assert_eq!(Settings::parse(""), Settings::default());
         let odd = Settings::parse("1\u{1f}lots\u{1f}-3");
         assert_eq!((odd.on, odd.cpus, odd.memory_mb), (true, 2, 2048));

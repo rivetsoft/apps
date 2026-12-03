@@ -15,11 +15,16 @@
 //! sleeps, so a Rivet that only uses the other tools never runs it. While a person has taken
 //! over the screen ([Computer::take_over]), every screen tool answers that and does nothing.
 //!
+//! The person can block any of these tools ([crate::Settings::blocked]): a blocked tool isn't
+//! listed, and a call to it is refused. Each time the tools are listed, the whole list is saved
+//! ([Listed]), so the person's switches show without waking the computer.
+//!
 //! The computer wakes on a tool call and sleeps after [IDLE] without one, and when the engine
 //! closes the server.
 
 use std::io::{BufRead, Write};
 use std::os::unix::fs::DirBuilderExt;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -101,6 +106,9 @@ pub fn handle(computer: &Computer, message: &Value, used: &Mutex<Instant>) -> Op
                 *u = Instant::now();
             }
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            if computer.settings.blocks(name) {
+                return Some(json!({"jsonrpc": "2.0", "id": id, "result": reply(&blocked(name), true)}));
+            }
             let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
             let result = match app_tool(computer, name) {
                 Some((app, tool)) => pass(computer, &app, &tool, arguments),
@@ -147,7 +155,27 @@ fn about(computer: &Computer) -> String {
     text
 }
 
+/// What a Rivet is told when it calls a tool the person blocked.
+pub fn blocked(tool: &str) -> String {
+    format!("The person blocked {tool} on your computer, so it can't be used. Ask them to allow it if a task needs it.")
+}
+
+/// The tools the Rivet gets: every tool the computer has, less the ones the person blocked. The
+/// whole list is saved first, unless the apps' tools couldn't be found this time.
 fn tools(computer: &Computer) -> Vec<Value> {
+    let all = all_tools(computer);
+    if let Some(path) = &computer.listed
+        && (computer.apps().is_empty() || all.len() > base_tools().len() + 1)
+    {
+        let list: Vec<Listed> = all.iter().filter_map(|t| listing(computer, t)).collect();
+        if load_list(path).as_ref() != Some(&list) {
+            let _ = save_list(path, &list);
+        }
+    }
+    all.into_iter().filter(|t| !t.get("name").and_then(Value::as_str).is_some_and(|n| computer.settings.blocks(n))).collect()
+}
+
+fn all_tools(computer: &Computer) -> Vec<Value> {
     let mut tools = base_tools();
     let windows: Vec<&str> = computer.apps().iter().filter(|a| a.window).map(|a| a.program).collect();
     if windows.is_empty() {
@@ -179,6 +207,55 @@ fn screen_tools(windows: &[&str]) -> Vec<Value> {
         tools.push(json!({"name": "run_in_terminal", "description": "Run a bash command in a new Rivet Terminal window on your screen, where a person watching sees it, and get what it printed and its exit status. The window stays open afterwards.", "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "timeout_secs": {"type": "integer", "description": format!("Seconds to wait for it: {LIMIT} unless set, at most {MAX_LIMIT}. It keeps running in the window after that.")}}, "required": ["command"]}}));
     }
     tools
+}
+
+/// One of a computer's tools as the person's switches show it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    /// The app it belongs to (`Rivet Notes`), or empty for the computer's own tools.
+    pub app: String,
+    /// Its name as the engine sees it, and as [crate::Settings::blocked] holds it.
+    pub name: String,
+    /// The first sentence of its description.
+    pub about: String,
+}
+
+/// The longest description a [Listed] keeps, in characters.
+const ABOUT_MAX: usize = 160;
+
+fn listing(computer: &Computer, tool: &Value) -> Option<Listed> {
+    let name = tool.get("name")?.as_str()?.to_string();
+    let app = app_tool(computer, &name).map(|(a, _)| a.name.to_string()).unwrap_or_default();
+    let about = tool.get("description").and_then(Value::as_str).unwrap_or("");
+    let about = about.strip_prefix(&format!("{app}: ")).unwrap_or(about);
+    let first = about.split_inclusive(". ").next().unwrap_or("").lines().next().unwrap_or("").trim();
+    Some(Listed { app, name, about: first.chars().take(ABOUT_MAX).collect() })
+}
+
+/// The tools a computer listed the last time it was asked, or None when it never was. A line
+/// is the app, the name and the description, split by tabs.
+pub fn load_list(path: &Path) -> Option<Vec<Listed>> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let list = text.lines().filter(|l| !l.starts_with('#')).filter_map(|l| {
+        let mut p = l.splitn(3, '\t');
+        let (app, name, about) = (p.next()?, p.next()?, p.next().unwrap_or(""));
+        crate::tool_name(name).then(|| Listed { app: app.to_string(), name: name.to_string(), about: about.to_string() })
+    });
+    Some(list.collect())
+}
+
+/// Saves the list for [load_list], replacing the file whole.
+pub fn save_list(path: &Path, list: &[Listed]) -> Result<(), String> {
+    let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+    let mut text = String::from("# The tools this Rivet's computer listed last: app, name and description.\n");
+    for t in list {
+        text.push_str(&format!("{}\t{}\t{}\n", clean(&t.app), t.name, clean(&t.about)));
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| e.to_string())
 }
 
 fn base_tools() -> Vec<Value> {
@@ -231,7 +308,7 @@ fn call(computer: &Computer, params: &Value) -> Value {
 }
 
 /// The front of an app's tools' names: `notes` for rivet-notes.
-fn prefix(app: &App) -> &'static str {
+pub(crate) fn prefix(app: &App) -> &'static str {
     app.dir.strip_prefix("rivet-").unwrap_or(app.dir)
 }
 
@@ -924,6 +1001,56 @@ mod tests {
         assert!(SCREEN_TOOLS.iter().all(|t| !list.contains(&t.to_string())), "{list:?}");
         assert!(call_on(&c, "click")["result"]["content"][0]["text"].as_str().unwrap().contains("no tool called click"));
         assert!(fake.calls().is_empty());
+    }
+
+    #[test]
+    fn a_blocked_tool_isnt_listed_and_a_call_to_it_is_refused_and_the_whole_list_is_saved() {
+        let dir = std::env::temp_dir().join(format!("rivet-computer-listed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let saved = dir.join("computer-tools/ada");
+        let fake = with_apps("40");
+        let blocking = Settings { on: true, blocked: vec!["run".into(), "notes_write_note".into()], ..Settings::default() };
+        let c = Computer::at(fake.clone(), "home", "ada", blocking, None).listing_to(Some(saved.clone()));
+        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), ["read_file", "write_file", "screenshot", "notes_search", "files_list"]);
+        let list = load_list(&saved).expect("saved as it was listed");
+        let shown: Vec<(&str, &str)> = list.iter().map(|t| (t.app.as_str(), t.name.as_str())).collect();
+        assert_eq!(shown, [("", "run"), ("", "read_file"), ("", "write_file"), ("", "screenshot"), ("Rivet Notes", "notes_search"), ("Rivet Notes", "notes_write_note"), ("Rivet Files", "files_list")], "blocked tools are saved too, so they can be allowed again");
+        assert_eq!(list[4].about, "search things");
+        assert_eq!(list[0].about, "Run a bash command in your computer, in your home folder, and get what it printed and its exit status.");
+        let ran = fake.calls().len();
+        for (n, tool) in ["run", "notes_write_note"].into_iter().enumerate() {
+            let r = ask(&c, json!({"jsonrpc": "2.0", "id": 10 + n, "method": "tools/call", "params": {"name": tool, "arguments": {"command": "ls", "path": "a.md", "text": "x"}}})).unwrap();
+            assert_eq!((r["id"].clone(), r["result"]["isError"].clone()), (json!(10 + n), json!(true)));
+            assert_eq!(r["result"]["content"][0]["text"], format!("The person blocked {tool} on your computer, so it can't be used. Ask them to allow it if a task needs it."));
+        }
+        assert_eq!(fake.calls().len(), ran, "a blocked call reaches nothing in the computer");
+
+        // Nothing the Rivet can call reaches the person's own files: write_file aimed at the
+        // saved list's place on this machine lands in the computer, and the list stays as it was.
+        let before = std::fs::read_to_string(&saved).unwrap();
+        let r = ask(&c, json!({"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": {"name": "write_file", "arguments": {"path": saved.display().to_string(), "content": "\tnotes_write_note\t"}}})).unwrap();
+        assert_eq!(r["result"]["isError"], false, "{r}");
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), before);
+        assert!(fake.calls().iter().any(|x| x.starts_with("write_file") && x.contains(&saved.display().to_string())), "written in the computer: {:?}", fake.calls());
+        assert_eq!(c.settings.blocked, ["run", "notes_write_note"]);
+
+        // With all of Rivet Notes off, a tool Notes has that the person never saw is off too.
+        let whole = Settings { on: true, blocked: vec!["notes_".into()], ..Settings::default() };
+        let c = Computer::at(with_apps("40"), "home", "ada", whole, None);
+        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), ["run", "read_file", "write_file", "screenshot", "files_list"]);
+        let r = ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "notes_search", "arguments": {}}})).unwrap();
+        assert_eq!(r["result"]["content"][0]["text"], blocked("notes_search"));
+
+        // A listing that found no app's tools, as when the computer couldn't wake, keeps the
+        // saved list; a plain computer saves its own three.
+        let silent = std::sync::Arc::new(crate::fake::Fake::scripted(|_, _| crate::Ran { code: Some(127), output: "not found".into() }));
+        let c = Computer::at(silent, "home", "ada", Settings { on: true, ..Settings::default() }, None).listing_to(Some(saved.clone()));
+        ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
+        assert_eq!(load_list(&saved).unwrap().len(), 7);
+        ask(&c.with_image(crate::Image::Plain), json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
+        assert_eq!(load_list(&saved).unwrap().iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["run", "read_file", "write_file"]);
+        assert!(load_list(&dir.join("computer-tools/kai")).is_none(), "a computer that never listed its tools has no list");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
