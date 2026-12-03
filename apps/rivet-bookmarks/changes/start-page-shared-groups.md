@@ -1,0 +1,1 @@
+- The start page shows the groups people share with you after your own, each named with who shared it, such as "Work (Aaron)", while sync is on and this computer is paired with Rivet Cloud.
