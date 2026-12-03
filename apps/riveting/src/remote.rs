@@ -772,7 +772,7 @@ impl App {
                 }
                 false
             }
-            ("rivets" | "rooms" | "layout" | "reload", _) => {
+            ("rivets" | "rooms" | "layout" | "reload" | "offers", _) => {
                 self.resync();
                 false
             }
