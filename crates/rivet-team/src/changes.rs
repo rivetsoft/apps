@@ -549,6 +549,27 @@ mod tests {
     }
 
     #[test]
+    fn a_change_never_reaches_a_rivets_computer() {
+        let mut desk = Desk::sample();
+        desk.rivets.iter_mut().find(|r| r.id == "nova").unwrap().computer = rivet_computer::Settings { on: true, blocked: vec!["run".into()], ..Default::default() };
+        allow(&mut desk, "nova", true, true);
+        let before = rivet(&desk, "nova").computer.clone();
+        desk.ask_change(
+            "nova",
+            &Conv::Chat("nova".into()),
+            &ask("name: Nova Lane
+computer: on
+blocked:
+allow: run
+tools_off:"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(rivet(&desk, "nova").name, "Nova Lane");
+        assert_eq!(rivet(&desk, "nova").computer, before, "what its computer may do is the person's alone");
+    }
+
+    #[test]
     fn a_switch_lets_a_change_apply_at_once_with_undo() {
         let mut desk = Desk::sample();
         let chat = Conv::Chat("nova".into());
