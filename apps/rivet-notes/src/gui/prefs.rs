@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::theme::{ACCENTS, Mode, paint_tex, r_lg, r_md, r_sm, selected_tile};
-use rivet_look::{fonts, palette, windows};
+use rivet_look::{fonts, windows};
 
 use super::draw::font_pick;
 use super::*;
@@ -97,7 +97,7 @@ impl NotesApp {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 // ---- the pages
-                let side_fill = palette::mix(v.window_fill, v.panel_fill, 0.6);
+                let side_fill = windows::sidebar_fill(&v);
                 egui::Frame::NONE
                     .fill(side_fill)
                     .corner_radius(egui::CornerRadius { sw: r_lg(), ..Default::default() })
