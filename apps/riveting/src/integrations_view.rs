@@ -456,20 +456,6 @@ pub fn tools_for(list: &[Integration], rivet: &str, socket: Option<&std::path::P
     Some(rivet_engine::Tools { name: rivet_integrations::NAME.into(), program, args })
 }
 
-/// What a Rivet is told about its integrations, after who it is.
-pub fn system_line(list: &[Integration], rivet: &str) -> String {
-    let names: Vec<&str> = list.iter().filter(|i| i.for_rivet(rivet) && i.served()).map(|i| i.name.as_str()).collect();
-    let mut out = String::new();
-    if !names.is_empty() {
-        out.push_str(&format!("\nYou can use these integrations through their tools: {}. Use them when a task needs them. A tool that changes something can wait for the person to allow it, so say what you are about to change before you do.", names.join(", ")));
-    }
-    if list.iter().any(|i| i.source == onepassword::SOURCE && i.for_rivet(rivet)) {
-        out.push_str("\nWith 1Password you work with op:// references, never values: list_items shows them, and run_with_secrets gives a command on your computer the values without you seeing them.");
-    }
-    out.push_str("\nWhen a task needs a service you can't reach, ask the person to add it as an integration: end your reply with a block like this, which they see as a card with Add Integration and Not Now.\n```integration\nname: Linear\naddress: https://mcp.linear.app/mcp\nkind: sign-in\nwhy: To read the issues on the launch board.\n```\n\"address\" is the service's MCP server and can be left out for a well-known service. \"kind\" is key, sign-in or none. Only the person adds it, by clicking Add Integration. Never ask for a key, token or password in the chat or put one in the block: the card has the only field for it.");
-    out
-}
-
 /// The library entry a request is for: the one with its name, whose address wins over the
 /// Rivet's so a familiar name can't point somewhere else, or the bring-your-own entry.
 fn entry_for(p: &Proposal) -> Entry {
@@ -1533,10 +1519,10 @@ mod tests {
         let mut gh = Integration { id: "github".into(), name: "GitHub".into(), source: "mcp".into(), address: "https://example.org/mcp".into(), ..Default::default() };
         let t = tools_for(std::slice::from_ref(&gh), "nova", None, None).unwrap();
         assert_eq!((t.name.as_str(), t.args[0].as_str(), t.args[1].as_str(), t.args[2].as_str()), ("integrations", "integration-mcp", "nova", "-"));
-        assert!(system_line(std::slice::from_ref(&gh), "nova").contains("integrations through their tools: GitHub."));
+        assert!(rivet_integrations::system_line(std::slice::from_ref(&gh), "nova").contains("integrations through their tools: GitHub."));
         gh.who = Who::Rivets;
         assert!(tools_for(std::slice::from_ref(&gh), "nova", None, None).is_none());
-        let line = system_line(&[gh], "nova");
+        let line = rivet_integrations::system_line(&[gh], "nova");
         assert!(!line.contains("through their tools") && line.contains("```integration\nname: Linear"), "with none of its own, a Rivet is still told how to ask for one");
     }
 }
