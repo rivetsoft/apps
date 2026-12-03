@@ -165,7 +165,7 @@ pub fn blocked(tool: &str) -> String {
 fn tools(computer: &Computer) -> Vec<Value> {
     let all = all_tools(computer);
     if let Some(path) = &computer.listed
-        && (computer.apps().is_empty() || all.len() > base_tools().len() + 1)
+        && (computer.apps().is_empty() || all.iter().any(|t| t.get("name").and_then(Value::as_str).is_some_and(|n| app_tool(computer, n).is_some())))
     {
         let list: Vec<Listed> = all.iter().filter_map(|t| listing(computer, t)).collect();
         if load_list(path).as_ref() != Some(&list) {
@@ -1011,11 +1011,13 @@ mod tests {
         let fake = with_apps("40");
         let blocking = Settings { on: true, blocked: vec!["run".into(), "notes_write_note".into()], ..Settings::default() };
         let c = Computer::at(fake.clone(), "home", "ada", blocking, None).listing_to(Some(saved.clone()));
-        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), ["read_file", "write_file", "screenshot", "notes_search", "files_list"]);
+        let want: Vec<&str> = ["read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).chain(["notes_search", "files_list"]).collect();
+        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), want);
         let list = load_list(&saved).expect("saved as it was listed");
         let shown: Vec<(&str, &str)> = list.iter().map(|t| (t.app.as_str(), t.name.as_str())).collect();
-        assert_eq!(shown, [("", "run"), ("", "read_file"), ("", "write_file"), ("", "screenshot"), ("Rivet Notes", "notes_search"), ("Rivet Notes", "notes_write_note"), ("Rivet Files", "files_list")], "blocked tools are saved too, so they can be allowed again");
-        assert_eq!(list[4].about, "search things");
+        let want: Vec<(&str, &str)> = ["run", "read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).map(|t| ("", t)).chain([("Rivet Notes", "notes_search"), ("Rivet Notes", "notes_write_note"), ("Rivet Files", "files_list")]).collect();
+        assert_eq!(shown, want, "blocked tools are saved too, so they can be allowed again");
+        assert_eq!(list.iter().find(|t| t.name == "notes_search").unwrap().about, "search things");
         assert_eq!(list[0].about, "Run a bash command in your computer, in your home folder, and get what it printed and its exit status.");
         let ran = fake.calls().len();
         for (n, tool) in ["run", "notes_write_note"].into_iter().enumerate() {
@@ -1037,7 +1039,8 @@ mod tests {
         // With all of Rivet Notes off, a tool Notes has that the person never saw is off too.
         let whole = Settings { on: true, blocked: vec!["notes_".into()], ..Settings::default() };
         let c = Computer::at(with_apps("40"), "home", "ada", whole, None);
-        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), ["run", "read_file", "write_file", "screenshot", "files_list"]);
+        let want: Vec<&str> = ["run", "read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).chain(["files_list"]).collect();
+        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), want);
         let r = ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "notes_search", "arguments": {}}})).unwrap();
         assert_eq!(r["result"]["content"][0]["text"], blocked("notes_search"));
 
@@ -1046,7 +1049,7 @@ mod tests {
         let silent = std::sync::Arc::new(crate::fake::Fake::scripted(|_, _| crate::Ran { code: Some(127), output: "not found".into() }));
         let c = Computer::at(silent, "home", "ada", Settings { on: true, ..Settings::default() }, None).listing_to(Some(saved.clone()));
         ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
-        assert_eq!(load_list(&saved).unwrap().len(), 7);
+        assert_eq!(load_list(&saved).unwrap().len(), 7 + SCREEN_TOOLS.len());
         ask(&c.with_image(crate::Image::Plain), json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
         assert_eq!(load_list(&saved).unwrap().iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["run", "read_file", "write_file"]);
         assert!(load_list(&dir.join("computer-tools/kai")).is_none(), "a computer that never listed its tools has no list");
