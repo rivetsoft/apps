@@ -1,5 +1,5 @@
 //! The window, drawn the way Rivet Mail and Rivet Notes are: a toolbar, the sidebar, the open
-//! conversation or the task board in the middle, a status bar, and in-app windows for Add a
+//! conversation or the task board in the middle, a status bar while there's a notice, and in-app windows for Add a
 //! Rivet, rooms, Archive, Delete and Preferences.
 //!
 //! The sidebar lists each Rivet as a chat, like a messaging app, then the rooms. A message in a
@@ -986,7 +986,11 @@ impl eframe::App for App {
         let v = ctx.global_style().visuals.clone();
         let side_fill = mix(v.window_fill, v.panel_fill, 0.6);
         egui::Panel::top("riveting-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
-        egui::Panel::bottom("riveting-status").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 5, bottom: 6 })).show(ui, |ui| self.status_bar(ui));
+        // The status bar is there only while a notice is, so the window has no bar to read past
+        // the rest of the time.
+        if self.note.is_some() {
+            egui::Panel::bottom("riveting-status").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 5, bottom: 6 })).show(ui, |ui| self.status_bar(ui));
+        }
         egui::Panel::left("riveting-roster").show_separator_line(false).resizable(false).exact_size(270.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 12, bottom: 10 })).show(ui, |ui| self.sidebar(ui, side_fill));
         if self.details_open && crate::details::fits(&ctx) && matches!(self.view, View::Chat | View::Memory) && self.details_rivet().is_some() {
             egui::Panel::right("riveting-details").show_separator_line(false).resizable(false).exact_size(crate::details::WIDTH).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 16, right: 14, top: 14, bottom: 10 })).show(ui, |ui| self.details_panel(ui));
@@ -1319,40 +1323,19 @@ impl App {
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
-        ui.horizontal(|ui| {
-            let desk = &self.settings.desk;
-            let n = desk.visible().count();
-            let mut text = match n {
-                0 => "No Rivets".to_string(),
-                1 => "1 Rivet".to_string(),
-                n => format!("{n} Rivets"),
-            };
-            match desk.rooms.len() {
-                0 => {}
-                1 => text.push_str(", 1 room"),
-                r => text.push_str(&format!(", {r} rooms")),
-            }
-            if self.view == View::Tasks {
-                let open = desk.tasks.iter().filter(|t| t.state != TaskState::Done).count();
-                text.push_str(&format!(". {open} of {} tasks open", desk.tasks.len()));
-            }
-            ui.label(RichText::new(text).size(12.0).color(v.weak_text_color()));
-            if let Some(note) = self.note.clone() {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // A problem shows as a tinted chip with a close mark, so it reads as a message
-                    // to dismiss rather than as stray red text.
-                    let danger = theme::status(ui.ctx()).danger;
-                    let chip = egui::Frame::NONE.fill(mix(ui.visuals().panel_fill, danger, 0.14)).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 1)).show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        let x = ui.add(egui::Label::new(RichText::new("×").size(14.0).color(danger)).sense(Sense::click()));
-                        let text = ui.add(egui::Label::new(RichText::new(&note).size(12.0).color(danger)).truncate().sense(Sense::click()));
-                        x.clicked() || text.clicked()
-                    });
-                    if chip.inner || chip.response.on_hover_text(format!("{note} Click to dismiss.")).role(Role::Button, format!("{note}. Dismiss")).clicked() {
-                        self.note = None;
-                    }
-                });
+        let Some(note) = self.note.clone() else { return };
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // A problem shows as a tinted chip with a close mark, so it reads as a message
+            // to dismiss rather than as stray red text.
+            let danger = theme::status(ui.ctx()).danger;
+            let chip = egui::Frame::NONE.fill(mix(ui.visuals().panel_fill, danger, 0.14)).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 1)).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let x = ui.add(egui::Label::new(RichText::new("×").size(14.0).color(danger)).sense(Sense::click()));
+                let text = ui.add(egui::Label::new(RichText::new(&note).size(12.0).color(danger)).truncate().sense(Sense::click()));
+                x.clicked() || text.clicked()
+            });
+            if chip.inner || chip.response.on_hover_text(format!("{note} Click to dismiss.")).role(Role::Button, format!("{note}. Dismiss")).clicked() {
+                self.note = None;
             }
         });
     }
