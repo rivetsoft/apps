@@ -4,6 +4,7 @@ mod gui;
 mod attach;
 mod blocks;
 mod cloud;
+mod conflicts;
 mod format;
 mod layout;
 mod links;
@@ -54,7 +55,20 @@ fn sample_vault() -> Option<PathBuf> {
         ("Journal/2026-11-16.md", "---\ntags: [journal]\nmood: good\n---\n# Sunday\n\nWrote the notes app. #rivet\n\nStarted from [[Welcome]], next up [[Rivet FTP]].\n"),
         ("Reading/Books.md", "---\ntitle: Books\ntags:\n  - reading\n  - lists\n---\n# Books\n\n1. A Pattern Language\n2. The Design of Everyday Things\n"),
     ];
-    for (rel, text) in files {
+    // RIVET_NOTES_CONFLICTS adds notes changed on two devices, each with its conflict copy: one
+    // to choose from, one whose copy has nothing new, and one whose two versions are the same.
+    let trip = "# Trip to Lisbon\n\nFlights are booked for the 14th.\n\n## To do\n\n- [x] Book flights\n- [ ] Find a hotel near Alfama\n- [ ] Renew the travel card\n\n## Packing\n\n- Charger\n- Walking shoes\n";
+    let conflicts: [(&str, String); 7] = [
+        ("Projects/Trip to Lisbon.md", trip.replace("Flights are booked for the 14th.", "Flights are booked for the 14th, back on the 21st.").replace("- Walking shoes\n", "- Walking shoes\n- Sunscreen\n")),
+        ("Projects/Trip to Lisbon (conflict, Latitude, 2026-12-01).md", trip.replace("Flights are booked for the 14th.", "Flights are booked for the 14th. Window seats.").replace("- [ ] Find a hotel near Alfama", "- [x] Find a hotel near Alfama")),
+        ("Journal/2026-11-30.md", "# Monday\n\nQuiet day. Fixed the bike.\n\n- [x] Call the bank\n- [ ] Buy stamps\n".into()),
+        ("Journal/2026-11-30 (conflict, Latitude, 2026-12-01).md", "# Monday\n\nQuiet day. Fixed the bike.\n\n- [x] Call the bank\n".into()),
+        ("Reading/Films.md", "# Films\n\n1. Perfect Days\n2. Past Lives\n".into()),
+        ("Reading/Films (conflict, Pixel, 2026-12-02).md", "# Films\r\n\r\n1. Perfect Days\r\n2. Past Lives\r\n".into()),
+        (".rivet/sync.json", r#"{"on":false,"server":"https://cloud.example.org","vault":"Notes","files":{},"from":{"Projects/Trip to Lisbon.md":["Pixel",1796140440]}}"#.into()),
+    ];
+    let conflicts = if std::env::var_os("RIVET_NOTES_CONFLICTS").is_some() { conflicts.to_vec() } else { Vec::new() };
+    for (rel, text) in files.into_iter().map(|(r, t)| (r, t.to_string())).chain(conflicts) {
         let p = root.join(rel);
         std::fs::create_dir_all(p.parent()?).ok()?;
         std::fs::write(&p, text).ok()?;

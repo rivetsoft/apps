@@ -1,9 +1,9 @@
 //! A Rivet changing a Rivet's name, title or face: its own, or another Rivet's. The Rivet asks
 //! with a `change` block at the end of its reply, read as data like the board's blocks. By
 //! default the change waits as a card in the chat or room it was asked in, and only the
-//! person's click applies it. Each Rivet has two switches, both off until the person turns
-//! them on in its details, that let its changes to itself or to other Rivets apply at once and
-//! leave a line with Undo instead. Nothing a Rivet writes can turn a switch on. A change never
+//! person's click applies it. Each Rivet has two switches in its details, set only by the
+//! person, that let its changes to itself or to other Rivets apply at once and leave a line with
+//! Undo instead. Changes to itself start on; changes to other Rivets start off. Nothing a Rivet writes can turn a switch on. A change never
 //! touches a Rivet's soul, model or memory, and an archived Rivet can't be changed.
 //!
 //! ````text
@@ -36,21 +36,30 @@ const KEPT: usize = 60;
 pub const COLOR_NAMES: [&str; 5] = ["paper", "pink", "yellow", "green", "blue"];
 
 /// What a Rivet's own changes may do without asking: change itself, and change other Rivets.
-/// Both off by default; only the person turns them on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Changes to itself start on and changes to others off; only the person changes either.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Allow {
     pub own: bool,
     pub others: bool,
 }
 
+impl Default for Allow {
+    fn default() -> Allow {
+        Allow { own: true, others: false }
+    }
+}
+
 impl Allow {
-    /// How it's written in a Rivet's record: `own`, `others`, `own+others` or nothing.
+    /// How it's written in a Rivet's record: `own` or `own-off`, then `+others` when that is on.
     pub fn record(self) -> String {
-        [(self.own, "own"), (self.others, "others")].iter().filter(|(on, _)| *on).map(|(_, w)| *w).collect::<Vec<_>>().join("+")
+        let own = if self.own { "own" } else { "own-off" };
+        if self.others { format!("{own}+others") } else { own.to_string() }
     }
 
+    /// Only `own-off` turns changes to itself off. Records from before it was the default, which
+    /// wrote nothing or `others` with that switch off, read as on.
     pub fn parse(v: &str) -> Allow {
-        Allow { own: v.split('+').any(|w| w == "own"), others: v.split('+').any(|w| w == "others") }
+        Allow { own: !v.split('+').any(|w| w == "own-off"), others: v.split('+').any(|w| w == "others") }
     }
 }
 
@@ -595,14 +604,31 @@ mod tests {
     }
 
     #[test]
+    fn a_rivets_changes_to_itself_apply_at_once_to_start() {
+        let mut desk = Desk::sample();
+        assert_eq!(rivet(&desk, "nova").may, Allow { own: true, others: false });
+        let chat = Conv::Chat("nova".into());
+        desk.ask_change("nova", &chat, &ask("title: Trips"), None).unwrap();
+        assert_eq!(rivet(&desk, "nova").title, "Trips", "its own change applies with no card");
+        assert!(desk.changes_in(&chat).is_empty());
+        assert!(desk.lines(&chat).last().unwrap().change.is_some(), "and leaves a line with Undo");
+        desk.ask_change("nova", &chat, &ask("rivet: Kai\nname: Juno"), None).unwrap();
+        assert_eq!(rivet(&desk, "kai").name, "Kai", "a change to another Rivet still waits as a card");
+        allow(&mut desk, "nova", false, false);
+        desk.ask_change("nova", &chat, &ask("title: Travel"), None).unwrap();
+        assert_eq!(rivet(&desk, "nova").title, "Trips", "turned off, its own change waits too");
+    }
+
+    #[test]
     fn a_rivet_can_never_turn_its_switches_on() {
         for text in ["allow: own, others", "rivet: Nova\npermission: others", "may: own\nname: Nova", "can change: yes", "soul: Loud.", "model: opus"] {
             assert!(ask(text).refused.is_some(), "{text}");
         }
         let mut desk = Desk::sample();
+        allow(&mut desk, "nova", false, false);
         let chat = Conv::Chat("nova".into());
         assert!(desk.ask_change("nova", &chat, &ask("name: Juno"), None).is_ok());
-        assert_eq!(rivet(&desk, "nova").may, Allow::default(), "asking changes no switch");
+        assert_eq!(rivet(&desk, "nova").may, Allow { own: false, others: false }, "asking changes no switch");
         assert_eq!(rivet(&desk, "nova").name, "Nova");
     }
 

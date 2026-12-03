@@ -1,0 +1,252 @@
+//! A provider that keeps its computers in memory, for tests: no container, no network and no
+//! bill. It makes and finds computers by their tags as a real one does, keeps each one's files,
+//! writes down every call, and can be told to fail a call or to lose `create`'s answer.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use crate::provider::{Made, Provider, Spec, Tagged};
+use crate::{HOME, Ran, State};
+
+/// What a program run in a fake computer answers: its arguments and standard input in.
+pub type Script = Box<dyn Fn(&[&str], Option<&[u8]>) -> Ran + Send + Sync>;
+
+/// One computer a [Fake] holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FakeComputer {
+    pub spec: Spec,
+    pub running: bool,
+    /// Its files by full path, which outlive a stop and new settings as a home folder does.
+    pub files: BTreeMap<String, Vec<u8>>,
+}
+
+#[derive(Default)]
+pub struct Fake {
+    inner: Mutex<Inner>,
+    script: Option<Script>,
+}
+
+#[derive(Default)]
+struct Inner {
+    computers: BTreeMap<String, FakeComputer>,
+    made: u32,
+    calls: Vec<String>,
+    fail: Option<(String, String)>,
+    lose: bool,
+}
+
+impl std::fmt::Debug for Fake {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Fake")
+    }
+}
+
+impl Fake {
+    pub fn new() -> Fake {
+        Fake::default()
+    }
+
+    /// A fake whose programs answer what `script` says, instead of printing their arguments.
+    pub fn scripted(script: impl Fn(&[&str], Option<&[u8]>) -> Ran + Send + Sync + 'static) -> Fake {
+        Fake { inner: Mutex::default(), script: Some(Box::new(script)) }
+    }
+
+    /// Every call so far, oldest first: "create ada", "start fake-1", "exec fake-1 ls -l".
+    pub fn calls(&self) -> Vec<String> {
+        self.lock().calls.clone()
+    }
+
+    /// The next call named `call` ("create", "start", "stop", "exec", "delete", "list") fails
+    /// with `error`, having done nothing.
+    pub fn fail_next(&self, call: &str, error: &str) {
+        self.lock().fail = Some((call.to_string(), error.to_string()));
+    }
+
+    /// The next `create` makes its computer and then fails, as when the answer is lost on
+    /// the way back.
+    pub fn lose_next_answer(&self) {
+        self.lock().lose = true;
+    }
+
+    pub fn computer(&self, id: &str) -> Option<FakeComputer> {
+        self.lock().computers.get(id).cloned()
+    }
+
+    /// Every computer held, by id.
+    pub fn computers(&self) -> BTreeMap<String, FakeComputer> {
+        self.lock().computers.clone()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Writes the call down, and fails it if it was told to.
+    fn called(&self, call: &str, detail: &str) -> Result<std::sync::MutexGuard<'_, Inner>, String> {
+        let mut inner = self.lock();
+        inner.calls.push(format!("{call} {detail}"));
+        if inner.fail.as_ref().is_some_and(|(c, _)| c == call) {
+            return Err(inner.fail.take().map(|(_, e)| e).unwrap_or_default());
+        }
+        Ok(inner)
+    }
+}
+
+fn full(path: &str) -> String {
+    if path.starts_with('/') { path.to_string() } else { format!("{HOME}/{path}") }
+}
+
+fn gone(id: &str) -> String {
+    format!("There's no computer {id} here.")
+}
+
+impl Provider for Fake {
+    fn name(&self) -> &'static str {
+        "Fake"
+    }
+
+    fn create(&self, spec: &Spec) -> Result<Made, String> {
+        let mut inner = self.called("create", &spec.rivet)?;
+        let found = inner.computers.iter().find(|(_, c)| c.spec.server == spec.server && c.spec.rivet == spec.rivet).map(|(id, _)| id.clone());
+        let id = match found {
+            Some(id) => {
+                let c = inner.computers.get_mut(&id).expect("just found");
+                if c.spec.settings != spec.settings {
+                    c.spec = spec.clone();
+                    c.running = false;
+                }
+                id
+            }
+            None => {
+                inner.made += 1;
+                let id = format!("fake-{}", inner.made);
+                inner.computers.insert(id.clone(), FakeComputer { spec: spec.clone(), running: false, files: BTreeMap::new() });
+                id
+            }
+        };
+        if std::mem::take(&mut inner.lose) {
+            return Err("The answer was lost.".into());
+        }
+        let state = if inner.computers[&id].running { State::Awake } else { State::Asleep };
+        Ok(Made { id, state })
+    }
+
+    fn start(&self, id: &str) -> Result<(), String> {
+        let mut inner = self.called("start", id)?;
+        inner.computers.get_mut(id).map(|c| c.running = true).ok_or_else(|| gone(id))
+    }
+
+    fn stop(&self, id: &str) -> Result<(), String> {
+        let mut inner = self.called("stop", id)?;
+        inner.computers.get_mut(id).map(|c| c.running = false).ok_or_else(|| gone(id))
+    }
+
+    fn status(&self, id: &str) -> State {
+        match self.lock().computers.get(id) {
+            None => State::None,
+            Some(c) if c.running => State::Awake,
+            Some(_) => State::Asleep,
+        }
+    }
+
+    fn exec(&self, id: &str, argv: &[&str], input: Option<&[u8]>, _env: &[(String, String)], _limit: Duration) -> Result<Ran, String> {
+        let inner = self.called("exec", &format!("{id} {}", argv.join(" ")))?;
+        match inner.computers.get(id) {
+            None => return Err(gone(id)),
+            Some(c) if !c.running => return Err(format!("The computer {id} isn't running.")),
+            Some(_) => {}
+        }
+        drop(inner);
+        Ok(match &self.script {
+            Some(script) => script(argv, input),
+            None => Ran { code: Some(0), output: argv.join(" ") },
+        })
+    }
+
+    fn read_file(&self, id: &str, path: &str, _limit: Duration) -> Result<Ran, String> {
+        let inner = self.called("read_file", &format!("{id} {path}"))?;
+        let c = inner.computers.get(id).filter(|c| c.running).ok_or_else(|| gone(id))?;
+        Ok(match c.files.get(&full(path)) {
+            Some(bytes) => Ran { code: Some(0), output: String::from_utf8_lossy(bytes).to_string() },
+            None => Ran { code: Some(1), output: format!("cat: {path}: No such file or directory") },
+        })
+    }
+
+    fn write_file(&self, id: &str, path: &str, content: &[u8], _limit: Duration) -> Result<Ran, String> {
+        let mut inner = self.called("write_file", &format!("{id} {path}"))?;
+        let c = inner.computers.get_mut(id).filter(|c| c.running).ok_or_else(|| gone(id))?;
+        c.files.insert(full(path), content.to_vec());
+        Ok(Ran { code: Some(0), output: String::new() })
+    }
+
+    fn delete(&self, id: &str) -> Result<(), String> {
+        self.called("delete", id)?.computers.remove(id);
+        Ok(())
+    }
+
+    fn list_tagged(&self, server: &str) -> Result<Vec<Tagged>, String> {
+        let inner = self.called("list", server)?;
+        Ok(inner.computers.iter().filter(|(_, c)| c.spec.server == server).map(|(id, c)| Tagged { id: id.clone(), rivet: c.spec.rivet.clone(), state: if c.running { State::Awake } else { State::Asleep } }).collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Settings;
+
+    fn spec(server: &str, rivet: &str) -> Spec {
+        Spec { server: server.into(), rivet: rivet.into(), settings: Settings::default() }
+    }
+
+    #[test]
+    fn asking_twice_makes_one_computer_even_when_the_answer_is_lost() {
+        let fake = Fake::new();
+        fake.lose_next_answer();
+        assert!(fake.create(&spec("home", "ada")).is_err());
+        let made = fake.create(&spec("home", "ada")).unwrap();
+        assert_eq!(fake.create(&spec("home", "ada")).unwrap(), made);
+        assert_eq!(fake.computers().len(), 1, "the lost answer left no second computer");
+        assert_ne!(fake.create(&spec("other", "ada")).unwrap().id, made.id, "another server's Rivet of the same name is another computer");
+    }
+
+    #[test]
+    fn a_servers_computers_are_listed_by_its_tag_until_deleted() {
+        let fake = Fake::new();
+        let ada = fake.create(&spec("home", "ada")).unwrap().id;
+        let kai = fake.create(&spec("home", "kai")).unwrap().id;
+        fake.create(&spec("other", "nova")).unwrap();
+        fake.start(&kai).unwrap();
+        assert_eq!(fake.list_tagged("home").unwrap(), [Tagged { id: ada.clone(), rivet: "ada".into(), state: State::Asleep }, Tagged { id: kai.clone(), rivet: "kai".into(), state: State::Awake }]);
+        fake.delete(&ada).unwrap();
+        fake.delete(&ada).unwrap();
+        assert_eq!(fake.list_tagged("home").unwrap().len(), 1);
+        assert_eq!(fake.status(&ada), State::None);
+    }
+
+    #[test]
+    fn files_outlive_a_stop_and_new_settings() {
+        let fake = Fake::new();
+        let id = fake.create(&spec("", "ada")).unwrap().id;
+        assert!(fake.exec(&id, &["ls"], None, &[], Duration::from_secs(1)).is_err(), "nothing runs in a stopped computer");
+        fake.start(&id).unwrap();
+        fake.write_file(&id, "notes/plan.md", b"ship it", Duration::from_secs(1)).unwrap();
+        fake.stop(&id).unwrap();
+        let bigger = Spec { settings: Settings { memory_mb: 4096, ..Settings::default() }, ..spec("", "ada") };
+        assert_eq!(fake.create(&bigger).unwrap(), Made { id: id.clone(), state: State::Asleep });
+        fake.start(&id).unwrap();
+        assert_eq!(fake.read_file(&id, "/home/rivet/notes/plan.md", Duration::from_secs(1)).unwrap().output, "ship it");
+        assert_eq!(fake.read_file(&id, "nope", Duration::from_secs(1)).unwrap().code, Some(1));
+    }
+
+    #[test]
+    fn a_call_told_to_fail_fails_once() {
+        let fake = Fake::new();
+        fake.fail_next("create", "The provider is out of room.");
+        assert_eq!(fake.create(&spec("", "ada")).unwrap_err(), "The provider is out of room.");
+        assert!(fake.computers().is_empty());
+        assert!(fake.create(&spec("", "ada")).is_ok());
+        assert_eq!(fake.calls(), ["create ada", "create ada"]);
+    }
+}
