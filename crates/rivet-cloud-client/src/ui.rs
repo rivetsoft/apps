@@ -173,7 +173,7 @@ impl Card {
         if let Some(e) = &self.error {
             ui.add(egui::Label::new(RichText::new(e).small().color(ui.visuals().error_fg_color)).wrap());
         }
-        // Read every frame (a file is there or not), so a change made in Rivet Welcome shows here.
+        // Read every frame (a file is there or not), so a change made in Rivet Manager shows here.
         let mut on = match &self.sample {
             Some((on, _)) => *on,
             None => settings::is_on(app),

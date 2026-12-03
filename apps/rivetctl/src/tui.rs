@@ -321,7 +321,7 @@ impl Ui {
                     self.note = match pick {
                         Some(_) => format!("{} follows {name} now.", r.entry.title),
                         None => format!(
-                            "{} follows Rivet Welcome's channel ({name}) again.",
+                            "{} follows Rivet Manager's channel ({name}) again.",
                             r.entry.title
                         ),
                     };
@@ -620,7 +620,7 @@ fn draw(f: &mut Frame, ui: &Ui) {
                     Line::from(line)
                 });
             }
-            let follow = format!("  Follow Rivet Welcome ({})", default.name());
+            let follow = format!("  Follow Rivet Manager ({})", default.name());
             body.push(if *at == 3 {
                 Line::styled(follow, Style::new().bg(Color::Indexed(238)))
             } else {
@@ -666,7 +666,7 @@ fn draw(f: &mut Frame, ui: &Ui) {
             }
             body.push(Line::from(""));
             body.push(Line::styled(
-                "  Rivet Welcome sees every change made here.",
+                "  Rivet Manager sees every change made here.",
                 dim(),
             ));
             body.push(Line::styled("  Press any key to close.", dim()));
@@ -759,7 +759,7 @@ mod tests {
 
     fn ui() -> Ui {
         let list = rivet_install::releases::parse(include_str!(
-            "../../rivet-welcome/data/demo-releases.json"
+            "../../rivet-manager/data/demo-releases.json"
         ))
         .unwrap();
         let (tx, _rx) = channel();
@@ -819,7 +819,7 @@ mod tests {
         let mut u = ui();
         u.key(KeyCode::Char('c'), KeyModifiers::NONE);
         assert!(matches!(u.dialog, Some(Dialog::Channel(_, 3))));
-        assert!(screen(&u).contains("Follow Rivet Welcome"));
+        assert!(screen(&u).contains("Follow Rivet Manager"));
         u.key(KeyCode::Esc, KeyModifiers::NONE);
         assert!(u.dialog.is_none());
         u.key(KeyCode::Char('?'), KeyModifiers::NONE);

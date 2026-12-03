@@ -42,22 +42,22 @@
   ]
  },
  {
-  "tag_name": "rivet-welcome-v0.1.0",
-  "name": "Rivet Welcome 0.1.0",
+  "tag_name": "rivet-manager-v0.1.0",
+  "name": "Rivet Manager 0.1.0",
   "draft": false,
   "prerelease": true,
   "published_at": "2026-11-18T10:00:00Z",
-  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-welcome-v0.1.0",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-manager-v0.1.0",
   "body": "The first version.",
   "assets": [
    {
-    "name": "rivet-welcome-0.1.0-x86_64-linux.tar.gz",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-welcome-v0.1.0/rivet-welcome-0.1.0-x86_64-linux.tar.gz",
+    "name": "rivet-manager-0.1.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-manager-v0.1.0/rivet-manager-0.1.0-x86_64-linux.tar.gz",
     "size": 9000000
    },
    {
-    "name": "rivet-welcome-0.1.0-x86_64-linux.tar.gz.sha256",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-welcome-v0.1.0/rivet-welcome-0.1.0-x86_64-linux.tar.gz.sha256",
+    "name": "rivet-manager-0.1.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-manager-v0.1.0/rivet-manager-0.1.0-x86_64-linux.tar.gz.sha256",
     "size": 100
    }
   ]

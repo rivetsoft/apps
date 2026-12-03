@@ -2,7 +2,7 @@
 //! greeters and Rivet Greeter) list the sessions in /usr/share/wayland-sessions, which only root
 //! can write, so this is the one step of an install that asks for a password. It writes two
 //! files: the session entry, and a small launcher in /usr/local/bin that starts the Softcore of
-//! whoever signs in (the one Rivet Welcome keeps in their ~/.local/bin), so updates never need
+//! whoever signs in (the one Rivet Manager keeps in their ~/.local/bin), so updates never need
 //! root again. Nothing here is written without asking: the root part runs through pkexec, or
 //! sudo in a terminal, and when neither can ask, the exact command to run is given instead.
 
@@ -28,20 +28,20 @@ fn entry_text() -> String {
 const LAUNCHER_TEXT: &str = r#"#!/bin/sh
 # Starts Softcore from the login screen for whoever signs in: their own copy, which Rivet
 # Welcome and rivetctl keep up to date in ~/.local/bin, or else one installed for everyone.
-# Written by Rivet Welcome; removing Softcore there takes it away.
+# Written by Rivet Manager; removing Softcore there takes it away.
 for program in "${XDG_BIN_HOME:-$HOME/.local/bin}/softcore" /usr/local/bin/softcore /usr/bin/softcore; do
     [ -x "$program" ] && exec "$program" "$@"
 done
-echo "softcore-session: Softcore isn't installed for $(id -un); install it with Rivet Welcome or rivetctl" >&2
+echo "softcore-session: Softcore isn't installed for $(id -un); install it with Rivet Manager or rivetctl" >&2
 exit 1
 "#;
 
 /// Whether the login screen lists Softcore.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
-    /// Rivet Welcome's entry and launcher are in place, as they should be.
+    /// Rivet Manager's entry and launcher are in place, as they should be.
     Listed,
-    /// Rivet Welcome's entry is there, but older than this one, or its launcher isn't right.
+    /// Rivet Manager's entry is there, but older than this one, or its launcher isn't right.
     Changed,
     /// Nothing lists Softcore.
     Missing,
@@ -60,7 +60,7 @@ impl Status {
         matches!(self, Status::Changed | Status::Missing)
     }
 
-    /// Rivet Welcome's files are there, to take away on removal.
+    /// Rivet Manager's files are there, to take away on removal.
     pub fn ours(self) -> bool {
         matches!(self, Status::Listed | Status::Changed)
     }
@@ -119,7 +119,7 @@ fn add_script(root: &Path) -> String {
     )
 }
 
-/// Taking them away: only Rivet Welcome's entry, never one something else put there.
+/// Taking them away: only Rivet Manager's entry, never one something else put there.
 fn remove_script(root: &Path) -> String {
     let p = |rel: &str| root.join(rel).display().to_string();
     let entry = p(&format!("{SESSIONS}/{FILE}"));
@@ -132,7 +132,7 @@ fn remove_script(root: &Path) -> String {
 /// Where the scripts are kept, so the command given when nothing can ask for a password still
 /// works later, by hand.
 fn script_dir() -> PathBuf {
-    rivet_xdg::places::data_home().join("rivet-welcome/softcore")
+    crate::paths::data().join("softcore")
 }
 
 /// How the password is asked for.
@@ -157,7 +157,7 @@ pub fn ask_in_window() {
 
 impl Ask {
     /// The way that fits the program using the engine: sudo when rivetctl runs in a terminal,
-    /// pkexec otherwise (Rivet Welcome, rivetctl's full-screen list and MCP server).
+    /// pkexec otherwise (Rivet Manager, rivetctl's full-screen list and MCP server).
     pub fn here() -> Ask {
         // SAFETY: geteuid and isatty only read.
         if unsafe { libc::geteuid() } == 0 {
@@ -165,7 +165,7 @@ impl Ask {
         }
         let terminal = unsafe { libc::isatty(0) == 1 && libc::isatty(2) == 1 };
         let window_only = NO_SUDO.load(std::sync::atomic::Ordering::Relaxed);
-        if crate::host().app != "welcome" && terminal && !window_only && on_path("sudo") {
+        if crate::host().app != "manager" && terminal && !window_only && on_path("sudo") {
             Ask::Terminal
         } else {
             Ask::Window
@@ -215,7 +215,7 @@ pub fn add(ask: Ask) -> Result<(), Refusal> {
     run(&add_script(root), "add-to-login.sh", ask, root, true)
 }
 
-/// Take Rivet Welcome's entry and launcher away, when they're there.
+/// Take Rivet Manager's entry and launcher away, when they're there.
 pub fn remove(ask: Ask) -> Result<(), Refusal> {
     if !status().ours() {
         return Ok(());

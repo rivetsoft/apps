@@ -31,4 +31,4 @@ These name something the person must install or type, so they stay:
 ## Decoration that went
 
 - The "Shell running" badge in the corner of every page. It told the person nothing they needed
-  on that page. Checking that things are set up belongs in Rivet Welcome.
+  on that page. Checking that things are set up belongs in Rivet Manager.

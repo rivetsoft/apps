@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Rivet Welcome
+Name=Rivet Manager
 Comment=Checks for new versions of the Rivet apps
-Exec=rivet-welcome --tray
-Icon=rivet-welcome
+Exec=rivet-manager --tray
+Icon=rivet-manager
 Terminal=false
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
