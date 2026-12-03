@@ -1,0 +1,286 @@
+//! What a Rivet computer contains, read from the one list in image/contents, and which image a
+//! computer is made from. The list makes image/Containerfile (the container image GitHub builds
+//! and publishes) and image/bootstrap.sh (the same contents for a virtual machine), so the two
+//! can't drift apart; a test fails while either is stale.
+//!
+//! The image's version, in image/version, is compiled in as [VERSION]. Each computer made from
+//! the image carries it in [VERSION_FILE], and [crate::Computer] checks it once each time the
+//! computer wakes, before the first tool call: a computer with another version, or none, is made
+//! again from the right image, keeping its home folder.
+
+const CONTENTS: &str = include_str!("../image/contents");
+
+/// The version of the image with the Rivet apps, bumped whenever what's in it must change.
+pub const VERSION: &str = include_str!("../image/version").trim_ascii();
+/// Where a computer made from the image keeps its version.
+pub const VERSION_FILE: &str = "/etc/rivet-computer-version";
+/// Where the image is published, without its tag.
+pub const REPOSITORY: &str = "ghcr.io/rivetsoft/rivet-computer";
+
+/// A Rivet app in the image.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct App {
+    /// Its folder under apps/, where its .desktop files and icons are.
+    pub dir: &'static str,
+    /// Its cargo package.
+    pub package: &'static str,
+    pub program: &'static str,
+    /// Its name, for a sentence: "Rivet Notes".
+    pub name: &'static str,
+}
+
+/// The entries of the list that start with `kind`, each the rest of its line.
+fn entries(kind: &str) -> impl Iterator<Item = &'static str> {
+    CONTENTS.lines().map(str::trim).filter(|l| !l.starts_with('#')).filter_map(move |l| l.strip_prefix(kind)?.strip_prefix(' ')).map(str::trim)
+}
+
+/// The system packages, by their Debian names.
+pub fn packages() -> Vec<&'static str> {
+    entries("package").collect()
+}
+
+/// The Rivet apps, in the list's order.
+pub fn apps() -> Vec<App> {
+    entries("app")
+        .filter_map(|e| {
+            let mut p = e.splitn(4, ' ');
+            Some(App { dir: p.next()?, package: p.next()?, program: p.next()?, name: p.next()?.trim() })
+        })
+        .collect()
+}
+
+/// The published image at [VERSION]: ghcr.io/rivetsoft/rivet-computer:1.
+pub fn published() -> String {
+    format!("{REPOSITORY}:{VERSION}")
+}
+
+/// Which image a computer is made from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Image {
+    /// The plain image, built on this machine from the Containerfile beside this crate, with no
+    /// Rivet apps and no version.
+    Plain,
+    /// The image with the Rivet apps, by name. With `pull`, it's fetched when it isn't on this
+    /// machine, and when it can't be, the plain image is used and the log says so. Without, it's
+    /// used only when it's already here, and nothing is ever fetched.
+    Rivet { name: String, pull: bool },
+}
+
+impl Image {
+    /// The published image when this machine already has it, else the plain one: what a
+    /// desktop's computers are made from, so a desktop never fetches an image it didn't before.
+    pub fn when_here() -> Image {
+        Image::Rivet { name: published(), pull: false }
+    }
+
+    /// `name` (the published image when None), fetched when it isn't here: a server's computers.
+    pub fn pulled(name: Option<&str>) -> Image {
+        Image::Rivet { name: name.map(str::trim).filter(|n| !n.is_empty()).map_or_else(published, str::to_string), pull: true }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    const CONTAINERFILE: &str = r#"# A Rivet computer with the Rivet apps. Made from contents and version beside it by
+# `RIVET_COMPUTER_REGENERATE=1 cargo test -p rivet-computer image`: change those, not this file.
+#
+# Build it from the top of the apps repository:
+#
+#   podman build -f crates/rivet-computer/image/Containerfile -t rivet-computer .
+#
+# It compiles the apps (about 4 GB of RAM, many minutes), so GitHub builds it
+# (.github/workflows/rivet-computer-image.yml) and servers pull it. No engine is installed and no
+# sign-in goes in: the engines stay outside the computer and reach it only through its tools.
+
+FROM docker.io/library/rust:1-slim-bookworm AS build
+WORKDIR /src
+COPY . .
+# The cache mounts keep crates and compiled dependencies between builds on the same machine.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    set -e; \
+    cargo build --release --locked {cargo}; \
+    mkdir -p /out/usr/local/bin /out/usr/local/share/applications /out/usr/local/share/icons/hicolor/scalable/apps /out/etc; \
+    for program in {programs}; do install -m 755 "target/release/$program" /out/usr/local/bin/; done; \
+    for dir in {dirs}; do \
+      cp "apps/$dir"/data/*.desktop /out/usr/local/share/applications/; \
+      cp "apps/$dir"/data/*.svg /out/usr/local/share/icons/hicolor/scalable/apps/; \
+      if [ -d "apps/$dir/data/icons" ]; then cp -r "apps/$dir/data/icons/." /out/usr/local/share/icons/; fi; \
+    done; \
+    echo {version} > /out/etc/rivet-computer-version
+
+FROM docker.io/library/debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends {packages} \
+ && rm -rf /var/lib/apt/lists/*
+ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
+WORKDIR /home/rivet
+# Everything of Rivet's is in this one layer, the last, which is what bootstrap.sh takes from it.
+COPY --from=build /out/ /
+LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="{version}"
+CMD ["sleep", "infinity"]
+"#;
+
+    const BOOTSTRAP: &str = r##"#!/bin/sh
+# Makes a fresh Debian (12 or later) or Ubuntu (24.04 or later) machine into a Rivet computer at
+# version {version}: the same packages and Rivet apps as the container image, and the same
+# /etc/rivet-computer-version. Made from contents and version beside it by
+# `RIVET_COMPUTER_REGENERATE=1 cargo test -p rivet-computer image`: change those, not this file.
+#
+# Run it as root, from cloud-init or over SSH. Once it has run, running it again changes nothing.
+# The apps aren't compiled here: they're taken from the last layer of the published image at this
+# version, which is checked against its digest. Nothing here listens on a port.
+#
+# RIVET_COMPUTER_REGISTRY (https://ghcr.io) and RIVET_COMPUTER_REPOSITORY (rivetsoft/rivet-computer)
+# name another registry and image.
+set -eu
+
+version={version}
+registry=${RIVET_COMPUTER_REGISTRY:-https://ghcr.io}
+repository=${RIVET_COMPUTER_REPOSITORY:-rivetsoft/rivet-computer}
+programs="{programs}"
+packages="{packages}"
+
+say() { printf 'rivet-computer: %s\n' "$*" >&2; }
+
+if [ "$(id -u)" != 0 ]; then
+    say "Run this as root."
+    exit 1
+fi
+
+current=1
+[ "$(cat /etc/rivet-computer-version 2>/dev/null || true)" = "$version" ] || current=0
+for program in $programs; do
+    [ -x "/usr/local/bin/$program" ] || current=0
+done
+if [ "$current" = 1 ]; then
+    say "This machine is a Rivet computer at version $version already."
+    exit 0
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+# shellcheck disable=SC2086
+apt-get install -y --no-install-recommends $packages
+
+arch=$(dpkg --print-architecture)
+case "$arch" in
+    amd64 | arm64) ;;
+    *)
+        say "There's no Rivet computer image for $arch."
+        exit 1
+        ;;
+esac
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# A registry that wants a token for pulling gives one to anyone for a public image.
+token=$(curl -fsS "$registry/token?scope=repository:$repository:pull" 2>/dev/null | jq -r '.token // empty' 2>/dev/null || true)
+
+get() {
+    if [ -n "$token" ]; then
+        curl -fsSL --retry 3 -H "Authorization: Bearer $token" -H "Accept: $2" -o "$3" "$registry/v2/$repository/$1"
+    else
+        curl -fsSL --retry 3 -H "Accept: $2" -o "$3" "$registry/v2/$repository/$1"
+    fi
+}
+
+one="application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json"
+get "manifests/$version" "application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,$one" "$work/index.json"
+digest=$(jq -r --arg arch "$arch" '.manifests[]? | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest' "$work/index.json" | head -n 1)
+if [ -n "$digest" ]; then
+    get "manifests/$digest" "$one" "$work/manifest.json"
+else
+    cp "$work/index.json" "$work/manifest.json"
+fi
+get "blobs/$(jq -r '.config.digest' "$work/manifest.json")" "*/*" "$work/config.json"
+if [ "$(jq -r '.architecture' "$work/config.json")" != "$arch" ]; then
+    say "The Rivet computer image at version $version has nothing for $arch."
+    exit 1
+fi
+
+# Rivet's own files are all in the image's last layer; the layers before it are Debian's.
+found=""
+for layer in $(jq -r '.layers[].digest' "$work/manifest.json" | tac); do
+    get "blobs/$layer" "*/*" "$work/layer"
+    if [ "sha256:$(sha256sum "$work/layer" | cut -d ' ' -f 1)" != "$layer" ]; then
+        say "A layer of the Rivet computer image didn't match its digest, so nothing was installed."
+        exit 1
+    fi
+    if tar -tzf "$work/layer" | grep -Eq '^(\./)?etc/rivet-computer-version$'; then
+        found=$layer
+        break
+    fi
+done
+if [ -z "$found" ]; then
+    say "The Rivet computer image at version $version has no Rivet apps in it."
+    exit 1
+fi
+mkdir "$work/root"
+tar -xzf "$work/layer" -C "$work/root" --no-same-owner
+if [ "$(cat "$work/root/etc/rivet-computer-version")" != "$version" ]; then
+    say "The image tagged $version holds another version of the Rivet apps, so nothing was installed."
+    exit 1
+fi
+
+for program in $programs; do
+    install -m 755 "$work/root/usr/local/bin/$program" /usr/local/bin/
+done
+mkdir -p /usr/local/share /home/rivet
+cp -R "$work/root/usr/local/share/." /usr/local/share/
+# Written last, so a run that stops partway is run again in full.
+cp "$work/root/etc/rivet-computer-version" /etc/rivet-computer-version
+say "This machine is a Rivet computer at version $version."
+"##;
+
+    fn render(template: &str) -> String {
+        let apps = apps();
+        let join = |f: fn(&App) -> &'static str| apps.iter().map(f).collect::<Vec<_>>().join(" ");
+        template.replace("{version}", VERSION).replace("{packages}", &packages().join(" ")).replace("{cargo}", &apps.iter().map(|a| format!("-p {}", a.package)).collect::<Vec<_>>().join(" ")).replace("{programs}", &join(|a| a.program)).replace("{dirs}", &join(|a| a.dir))
+    }
+
+    #[test]
+    fn the_list_has_packages_apps_and_a_version() {
+        assert!(!VERSION.is_empty() && VERSION.bytes().all(|b| b.is_ascii_digit()), "image/version holds one number: {VERSION:?}");
+        assert!(packages().contains(&"ca-certificates") && packages().iter().all(|p| !p.contains(' ')));
+        let apps = apps();
+        assert_eq!(apps[1], App { dir: "rivet-files", package: "rivet", program: "rivet", name: "Rivet Files" });
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for a in &apps {
+            assert!(root.join("apps").join(a.dir).join("Cargo.toml").is_file(), "apps/{} is an app", a.dir);
+        }
+        assert_eq!(published(), format!("ghcr.io/rivetsoft/rivet-computer:{VERSION}"));
+        assert_eq!(Image::pulled(Some(" ")), Image::Rivet { name: published(), pull: true });
+        assert_eq!(Image::pulled(Some("registry.example/rivet-computer:7")), Image::Rivet { name: "registry.example/rivet-computer:7".into(), pull: true });
+    }
+
+    #[test]
+    fn the_image_workflow_builds_on_main_when_an_app_in_the_image_changes() {
+        let workflow = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/rivet-computer-image.yml")).unwrap();
+        for a in apps() {
+            assert!(workflow.contains(&format!("      - apps/{}/**\n", a.dir)), "the workflow's paths name apps/{}", a.dir);
+        }
+    }
+
+    /// The image and the bootstrap script are made from the list. With RIVET_COMPUTER_REGENERATE=1
+    /// this writes them; without, it fails while either is stale.
+    #[test]
+    fn the_image_and_the_bootstrap_script_are_made_from_the_list() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("image");
+        let mut stale = Vec::new();
+        for (name, template) in [("Containerfile", CONTAINERFILE), ("bootstrap.sh", BOOTSTRAP)] {
+            let path = dir.join(name);
+            let want = render(template);
+            if std::env::var_os("RIVET_COMPUTER_REGENERATE").is_some() {
+                std::fs::write(&path, &want).unwrap();
+            } else if std::fs::read_to_string(&path).ok().as_deref() != Some(want.as_str()) {
+                stale.push(name);
+            }
+        }
+        assert!(stale.is_empty(), "{} out of date with image/contents and image/version. Run: RIVET_COMPUTER_REGENERATE=1 cargo test -p rivet-computer image", stale.join(" and "));
+    }
+}

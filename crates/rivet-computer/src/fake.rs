@@ -1,11 +1,16 @@
 //! A provider that keeps its computers in memory, for tests: no container, no network and no
 //! bill. It makes and finds computers by their tags as a real one does, keeps each one's files,
 //! writes down every call, and can be told to fail a call or to lose `create`'s answer.
+//!
+//! A computer made for the Rivet image gets the version file that image has
+//! ([Fake::image_version], [VERSION] at first), and reprovisioning makes it again from the
+//! image as it is then, keeping only its home folder, unless [Fake::cant_reprovision] was said.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::image::{Image, VERSION, VERSION_FILE};
 use crate::provider::{Made, Provider, Spec, Tagged};
 use crate::{HOME, Ran, State};
 
@@ -34,6 +39,9 @@ struct Inner {
     calls: Vec<String>,
     fail: Option<(String, String)>,
     lose: bool,
+    /// The version the Rivet image has now. None until [Fake::image_version] is said: [VERSION].
+    version: Option<String>,
+    cant_reprovision: bool,
 }
 
 impl std::fmt::Debug for Fake {
@@ -69,6 +77,16 @@ impl Fake {
         self.lock().lose = true;
     }
 
+    /// The version file computers made for the Rivet image get from now on.
+    pub fn image_version(&self, version: &str) {
+        self.lock().version = Some(version.to_string());
+    }
+
+    /// From now on, this fake can't reprovision a computer, as a provider that has no way to.
+    pub fn cant_reprovision(&self) {
+        self.lock().cant_reprovision = true;
+    }
+
     pub fn computer(&self, id: &str) -> Option<FakeComputer> {
         self.lock().computers.get(id).cloned()
     }
@@ -97,6 +115,15 @@ fn full(path: &str) -> String {
     if path.starts_with('/') { path.to_string() } else { format!("{HOME}/{path}") }
 }
 
+/// A new computer's files: its home folder's, and the version file of the image it's made from.
+fn made_files(inner: &Inner, spec: &Spec, home: BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+    let mut files: BTreeMap<String, Vec<u8>> = home.into_iter().filter(|(path, _)| path.starts_with(&format!("{HOME}/"))).collect();
+    if matches!(spec.image, Image::Rivet { .. }) {
+        files.insert(VERSION_FILE.to_string(), format!("{}\n", inner.version.as_deref().unwrap_or(VERSION)).into_bytes());
+    }
+    files
+}
+
 fn gone(id: &str) -> String {
     format!("There's no computer {id} here.")
 }
@@ -121,7 +148,8 @@ impl Provider for Fake {
             None => {
                 inner.made += 1;
                 let id = format!("fake-{}", inner.made);
-                inner.computers.insert(id.clone(), FakeComputer { spec: spec.clone(), running: false, files: BTreeMap::new() });
+                let files = made_files(&inner, spec, BTreeMap::new());
+                inner.computers.insert(id.clone(), FakeComputer { spec: spec.clone(), running: false, files });
                 id
             }
         };
@@ -130,6 +158,22 @@ impl Provider for Fake {
         }
         let state = if inner.computers[&id].running { State::Awake } else { State::Asleep };
         Ok(Made { id, state })
+    }
+
+    fn reprovision(&self, id: &str, spec: &Spec) -> Result<Made, String> {
+        let mut inner = self.called("reprovision", id)?;
+        if inner.cant_reprovision {
+            drop(inner);
+            return Err(crate::provider::cant_update(self.name()));
+        }
+        let home = inner.computers.get(id).map(|c| c.files.clone()).ok_or_else(|| gone(id))?;
+        let files = made_files(&inner, spec, home);
+        inner.computers.insert(id.to_string(), FakeComputer { spec: spec.clone(), running: false, files });
+        Ok(Made { id: id.to_string(), state: State::Asleep })
+    }
+
+    fn has_rivet_apps(&self, spec: &Spec) -> bool {
+        matches!(spec.image, Image::Rivet { .. })
     }
 
     fn start(&self, id: &str) -> Result<(), String> {
@@ -197,7 +241,7 @@ mod tests {
     use crate::Settings;
 
     fn spec(server: &str, rivet: &str) -> Spec {
-        Spec { server: server.into(), rivet: rivet.into(), settings: Settings::default() }
+        Spec { server: server.into(), rivet: rivet.into(), settings: Settings::default(), image: Image::Plain }
     }
 
     #[test]
