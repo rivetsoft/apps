@@ -46,10 +46,10 @@ impl CloudPage {
         CloudPage { pairing: Pairing::new(), me: None, me_rx: None, installed: None, installed_rx: None, ai: ai::Shared::new(Some(std::sync::Arc::new(move || c.request_repaint())), None), ai_for: None, error: None, sample: None }
     }
 
-    /// For screenshots: RIVET_WELCOME_CLOUD=none a computer not paired, =bare paired with none
+    /// For screenshots: RIVET_MANAGER_CLOUD=none a computer not paired, =bare paired with none
     /// of the apps that sync installed, anything else paired with every one of them.
     pub fn sample() -> CloudPage {
-        let mode = std::env::var("RIVET_WELCOME_CLOUD").unwrap_or_default();
+        let mode = std::env::var("RIVET_MANAGER_CLOUD").unwrap_or_default();
         let paired = mode != "none";
         let mut access = ai::Access::sample("notes", true, &[("Notes", true, false), ("Journal", false, false)]);
         let more = ai::Access::sample("calendar", false, &[("Personal", true, false), ("Work", false, false)]);
@@ -140,7 +140,7 @@ impl CloudPage {
                             ui.label(weak("Rivet Cloud is a server you host yourself. Pair this computer with it to keep your apps the same on every device."));
                             ui.add_space(6.0);
                         }
-                        paired = self.pairing.show(ui, "welcome", "For a code, open the server's page on a device that's paired, then choose Pair a Device and Computer.");
+                        paired = self.pairing.show(ui, "manager", "For a code, open the server's page on a device that's paired, then choose Pair a Device and Computer.");
                         if let Some(url) = &paired {
                             ui.add_space(6.0);
                             self.connection(ui, url);

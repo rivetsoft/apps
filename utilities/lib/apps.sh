@@ -8,7 +8,7 @@
 # TAG_PREFIX (release tags are "$TAG_PREFIX$VERSION"), DIST_NAME (archive names, and the name of
 # its desktop file and icon in data/) and DESKTOP (the desktop file the archive and AppImage carry).
 # Rivet Files keeps plain vX.Y.Z tags so its downloads, Flatpak and AUR packages carry on.
-# Rivet Welcome reads the same names from GitHub (apps/rivet-welcome/src/catalog.rs), and a test
+# Rivet Manager reads the same names from GitHub (crates/rivet-install/src/catalog.rs), and a test
 # there checks that it lists every app here: change both together.
 
 # Every app that is released, in the order the release commands go through them. An app with
@@ -16,7 +16,7 @@
 # Welcome doesn't offer it, and `release` and `bump` refuse it even when it's named: releasing it
 # takes removing HOLD=1 from its line. A held app also gets no nightly edge build unless it has
 # EDGE_WHILE_HELD=1 too. See docs/releasing.md.
-ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch longshot reader cinema greeter mail bookmarks rivetctl riveting cloud welcome"
+ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch longshot reader cinema greeter mail bookmarks rivetctl riveting cloud manager"
 
 app_select() {
     # STABLE=1: published as a full release, not a pre-release (Rivet Welcome badges
@@ -34,6 +34,8 @@ app_select() {
     COMPOSITOR=
     # Libraries the release carries beside the program (pdfium: utilities/lib/pdfium.sh).
     BUNDLE=
+    # OLD_NAME=rivet-welcome: the name it had before (its program, archives and tags), kept working.
+    OLD_NAME=
     case "${1:-files}" in
         files | rivet-files | rivet)
             APP_ID=files PKG=rivet BIN=rivet TITLE="Rivet Files" TAG_PREFIX=v DIST_NAME=rivet-files STABLE=1 ;;
@@ -45,8 +47,10 @@ app_select() {
             APP_ID=edit TITLE="Rivet Edit" STABLE=1 ;;
         terminal | term | rivet-terminal)
             APP_ID=terminal TITLE="Rivet Terminal" STABLE=1 ;;
-        welcome | rivet-welcome)
-            APP_ID=welcome TITLE="Rivet Welcome" ;;
+        # Rivet Welcome before it was renamed: its old tags and archives are rivet-welcome (OLD_NAME), and each
+        # release makes one of those too, for a Rivet Welcome to update itself into Rivet Manager.
+        manager | rivet-manager | welcome | rivet-welcome)
+            APP_ID=manager TITLE="Rivet Manager" OLD_NAME=rivet-welcome ;;
         snip | rivet-snip)
             APP_ID=snip TITLE="Rivet Snip" ;;
         shell | rivet-shell)

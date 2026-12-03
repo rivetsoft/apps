@@ -1,4 +1,4 @@
-//! `rivet-welcome --tray`: a tray icon (StatusNotifierItem, with a dbusmenu menu: what Rivet
+//! `rivet-manager --tray`: a tray icon (StatusNotifierItem, with a dbusmenu menu: what Rivet
 //! Shell, KDE, waybar and the others show) that looks for new releases when it starts and every
 //! few hours after, marks itself and sends a notification when there are updates, and can install
 //! them all from its menu. Clicking it opens the window. It started when you sign in (an
@@ -20,7 +20,7 @@ use crate::state::{self, Row};
 use crate::{local, releases};
 
 /// Only one tray at a time.
-pub const BUS_NAME: &str = "io.github.ulinaaron.RivetWelcome.Tray";
+pub const BUS_NAME: &str = "io.github.ulinaaron.RivetManager.Tray";
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const ITEM: &str = "org.kde.StatusNotifierItem";
@@ -162,11 +162,11 @@ impl Item {
     }
     #[zbus(property)]
     fn id(&self) -> String {
-        "rivet-welcome".into()
+        "rivet-manager".into()
     }
     #[zbus(property)]
     fn title(&self) -> String {
-        "Rivet Welcome".into()
+        "Rivet Manager".into()
     }
     #[zbus(property)]
     fn status(&self) -> String {
@@ -209,7 +209,7 @@ impl Item {
     #[zbus(property)]
     fn tool_tip(&self) -> (String, Pixmaps, String, String) {
         let tip = self.st.lock().map(|s| s.tooltip()).unwrap_or_default();
-        (String::new(), Vec::new(), "Rivet Welcome".into(), tip)
+        (String::new(), Vec::new(), "Rivet Manager".into(), tip)
     }
     #[zbus(property)]
     fn item_is_menu(&self) -> bool {
@@ -260,7 +260,7 @@ impl Menu {
             (None, n) => item(format!("Install {n} Updates"), true, n > 0),
         };
         vec![
-            (M_OPEN, item("Open Rivet Welcome".into(), true, true)),
+            (M_OPEN, item("Open Rivet Manager".into(), true, true)),
             (
                 M_CHECK,
                 item(
@@ -413,7 +413,7 @@ fn listen(
         return;
     };
     let _ = std::thread::Builder::new()
-        .name("rivet-welcome signals".into())
+        .name("rivet-manager signals".into())
         .spawn(move || {
             for m in it.flatten() {
                 if let Some(c) = f(&m)
@@ -438,7 +438,7 @@ fn register(conn: &Connection, name: &str) -> bool {
 
 /// What's been announced already (so signing in again doesn't say the same thing again).
 fn told_file() -> PathBuf {
-    rivet_xdg::places::cache_home().join("rivet-welcome/told")
+    rivet_install::paths::cache().join("told")
 }
 
 /// When anything that changes the answer last changed: the releases list and the programs.
@@ -455,7 +455,7 @@ fn stamp(rows: &[Row]) -> Vec<Option<SystemTime>> {
 pub fn run() -> ExitCode {
     let s = Settings::load();
     if !s.tray {
-        eprintln!("rivet-welcome: the tray is turned off (in the window's Settings)");
+        eprintln!("rivet-manager: the tray is turned off (in the window's Settings)");
         return ExitCode::SUCCESS;
     }
     let (tx, rx) = channel::<Cmd>();
@@ -480,7 +480,7 @@ pub fn run() -> ExitCode {
     {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("rivet-welcome: no session bus ({e})");
+            eprintln!("rivet-manager: no session bus ({e})");
             return ExitCode::FAILURE;
         }
     };
@@ -489,7 +489,7 @@ pub fn run() -> ExitCode {
         conn.request_name_with_flags(BUS_NAME, RequestNameFlags::DoNotQueue.into()),
         Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner)
     ) {
-        println!("Rivet Welcome's tray is already running.");
+        println!("Rivet Manager's tray is already running.");
         return ExitCode::SUCCESS;
     }
     let item_name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
@@ -509,7 +509,7 @@ pub fn run() -> ExitCode {
     }
     if !register(&conn, &item_name) {
         eprintln!(
-            "rivet-welcome: no tray to show the icon in yet (it appears when the panel starts)"
+            "rivet-manager: no tray to show the icon in yet (it appears when the panel starts)"
         );
     }
     // A click on our notification opens the window.
@@ -676,7 +676,7 @@ pub fn run() -> ExitCode {
                     break;
                 }
             }
-            // Rivet Welcome was updated (here, in the window or from a terminal): the tray
+            // Rivet Manager was updated (here, in the window or from a terminal): the tray
             // starts again as the new version once nothing is installing.
             if local::replaced() && st.lock().map(|g| g.busy.is_none()).unwrap_or(false) {
                 restart = true;
@@ -706,7 +706,7 @@ pub fn run() -> ExitCode {
         use std::os::unix::process::CommandExt;
         drop(conn);
         let err = std::process::Command::new(exe).arg("--tray").exec();
-        eprintln!("rivet-welcome: couldn't start the new tray: {err}");
+        eprintln!("rivet-manager: couldn't start the new tray: {err}");
     }
     ExitCode::SUCCESS
 }
@@ -756,16 +756,16 @@ fn tell(conn: &Connection, list: &[String], notice: &Arc<Mutex<u32>>) {
 fn notify(conn: &Connection, summary: &str, body: &str, notice: &Arc<Mutex<u32>>) {
     let replaces = notice.lock().map(|n| *n).unwrap_or(0);
     let hints: HashMap<&str, Value> =
-        HashMap::from([("desktop-entry", Value::from("rivet-welcome"))]);
+        HashMap::from([("desktop-entry", Value::from("rivet-manager"))]);
     let reply = conn.call_method(
         Some("org.freedesktop.Notifications"),
         "/org/freedesktop/Notifications",
         Some("org.freedesktop.Notifications"),
         "Notify",
         &(
-            "Rivet Welcome",
+            "Rivet Manager",
             replaces,
-            "rivet-welcome",
+            "rivet-manager",
             summary,
             body,
             vec!["default", "Open"],
@@ -786,7 +786,7 @@ pub fn open_window() {
     if let Some(exe) = local::this_exe() {
         let entry = crate::catalog::known()
             .into_iter()
-            .find(|e| e.kind == crate::catalog::Kind::Welcome);
+            .find(|e| e.kind == crate::catalog::Kind::Manager);
         if let Some(e) = entry {
             let _ = local::open(
                 &crate::catalog::Entry {

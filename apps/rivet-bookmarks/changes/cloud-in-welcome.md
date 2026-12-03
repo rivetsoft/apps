@@ -1,1 +1,1 @@
-- The Sync bookmarks switch is the same one Rivet Welcome's Rivet Cloud page shows, so it can be turned on or off from either.
+- The Sync bookmarks switch is the same one Rivet Manager's Rivet Cloud page shows, so it can be turned on or off from either.

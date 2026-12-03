@@ -64,7 +64,7 @@ impl Row {
         }
     }
 
-    /// Rivet Welcome running without being installed: the release that would install it.
+    /// Rivet Manager running without being installed: the release that would install it.
     pub fn install_copy(&self) -> Option<&(Release, Version)> {
         let i = self.installed.as_ref()?;
         (i.running != Running::No)
@@ -72,8 +72,8 @@ impl Row {
             .flatten()
     }
 
-    pub fn is_welcome(&self) -> bool {
-        self.entry.kind == Kind::Welcome
+    pub fn is_manager(&self) -> bool {
+        self.entry.kind == Kind::Manager
     }
 }
 
@@ -150,7 +150,7 @@ mod tests {
 
     fn row(id: &str, installed: Option<(&str, bool)>) -> Row {
         let list = parse(include_str!(
-            "../../../apps/rivet-welcome/data/demo-releases.json"
+            "../../../apps/rivet-manager/data/demo-releases.json"
         ))
         .unwrap();
         let entry = catalog::known().into_iter().find(|e| e.id == id).unwrap();
@@ -182,9 +182,9 @@ mod tests {
         assert!(row("files", Some(("0.6.0", false))).update().is_none());
         assert!(row("files", None).installable().is_some());
         assert!(row("shell", None).installable().is_none());
-        // Rivet Welcome from an AppImage: here already, so no Install and no update to count,
+        // Rivet Manager from an AppImage: here already, so no Install and no update to count,
         // though a copy can still be installed when asked for.
-        let mut w = row("welcome", Some(("0.0.1", false)));
+        let mut w = row("manager", Some(("0.0.1", false)));
         w.installed.as_mut().unwrap().running = Running::AppImage;
         assert!(w.installable().is_none() && w.update().is_none());
         assert!(w.install_copy().is_some());
