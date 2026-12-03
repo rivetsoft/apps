@@ -2,6 +2,7 @@
 //! programs that ask to capture the screen, for screen sharing, and for the small pictures in
 //! the sharing picker. One path serves them all.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use smithay::backend::allocator::Fourcc;
@@ -50,6 +51,8 @@ pub struct Canvas {
     tracker: OutputDamageTracker,
     size: Size<i32, Physical>,
     scale: f64,
+    /// What its last picture changed: all of it when the canvas was new.
+    damage: Vec<Rectangle<i32, Physical>>,
 }
 
 /// What captures need between frames.
@@ -57,9 +60,10 @@ pub struct Canvas {
 pub struct Captures {
     /// Frames to draw into, by size, so a stream doesn't make a new one each time.
     textures: HashMap<(i32, i32), GlesTexture>,
-    /// Programs capturing the screen, and the frames they are waiting for.
+    /// Programs capturing the screen, and the frames they are waiting for, each filled once
+    /// its source has changed since that program's last frame.
     pub sessions: Vec<Session>,
-    pub waiting: Vec<(ImageCaptureSource, bool, Frame)>,
+    pub waiting: Vec<(SessionRef, Frame)>,
 }
 
 impl State {
@@ -113,14 +117,16 @@ pub fn read_back<R>(state: &mut State, renderer: &mut GlesRenderer, source: &Sou
     let region = Rectangle::<i32, Buffer>::from_size((size.w, size.h).into());
     let mapping = match canvas {
         Some(slot) => {
-            if slot.as_ref().is_none_or(|c| c.size != size || c.scale != scale) {
+            let fresh = slot.as_ref().is_none_or(|c| c.size != size || c.scale != scale);
+            if fresh {
                 let texture: GlesTexture = renderer.create_buffer(Fourcc::Abgr8888, (size.w, size.h).into()).ok()?;
-                *slot = Some(Canvas { texture, tracker: OutputDamageTracker::new(size, scale, Transform::Normal), size, scale });
+                *slot = Some(Canvas { texture, tracker: OutputDamageTracker::new(size, scale, Transform::Normal), size, scale, damage: Vec::new() });
             }
             let c = slot.as_mut()?;
             let mut fb = renderer.bind(&mut c.texture).ok()?;
             // The canvas still holds its last picture: what changed is drawn over it.
-            c.tracker.render_output(renderer, &mut fb, 1, &elements, clear).ok()?.damage?;
+            let damage = c.tracker.render_output(renderer, &mut fb, 1, &elements, clear).ok()?.damage?.clone();
+            c.damage = if fresh { vec![Rectangle::from_size(size)] } else { damage };
             renderer.copy_framebuffer(&fb, region, Fourcc::Abgr8888).ok()?
         }
         None => {
@@ -149,8 +155,10 @@ pub fn after_draw(state: &mut State, renderer: &mut GlesRenderer) {
     for wanted in state.screenshots.take() {
         crate::shot::take(state, renderer, wanted);
     }
-    for (source, cursor, frame) in std::mem::take(&mut state.captures.waiting) {
-        fill_frame(state, renderer, &source, cursor, frame);
+    for (session, frame) in std::mem::take(&mut state.captures.waiting) {
+        if let Some(frame) = fill_frame(state, renderer, &session, frame) {
+            state.captures.waiting.push((session, frame));
+        }
     }
     crate::cast::after_draw(state, renderer);
     crate::picker::after_draw(state, renderer);
@@ -166,34 +174,59 @@ fn source_of(state: &State, source: &ImageCaptureSource) -> Option<Source> {
     state.wins.iter().find(|(_, w)| w.foreign.matches(handle)).map(|(id, _)| Source::Window(*id))
 }
 
-fn fill_frame(state: &mut State, renderer: &mut GlesRenderer, source: &ImageCaptureSource, cursor: bool, frame: Frame) {
+/// Fill a capturing program's frame and tell it what changed since its last one (all of it
+/// the first time), so it sends on only that. When nothing has, the frame is handed back to
+/// wait for the next change, as the protocol intends: a program that asks again at once
+/// isn't sent the same picture over and over.
+fn fill_frame(state: &mut State, renderer: &mut GlesRenderer, session: &SessionRef, frame: Frame) -> Option<Frame> {
+    let Some(source) = source_of(state, &session.source()) else {
+        frame.fail(CaptureFailureReason::Unknown);
+        return None;
+    };
     let buffer = frame.buffer();
+    // Each program has a canvas of its own, so what changed is what changed for it.
+    session.user_data().insert_if_missing(|| RefCell::new(None::<Canvas>));
+    let Some(canvas) = session.user_data().get::<RefCell<Option<Canvas>>>() else {
+        frame.fail(CaptureFailureReason::Unknown);
+        return None;
+    };
+    let mut canvas = canvas.borrow_mut();
     // Straight from the GPU's pixels into the program's buffer, turned to BGRA and made
     // opaque on the way.
-    let written = source_of(state, source).and_then(|s| {
-        read_back(state, renderer, &s, cursor, false, None, |rgba, w, h| {
-            with_buffer_contents_mut(&buffer, |ptr, len, data| {
-                let fits = data.width == w && data.height == h && matches!(data.format, wl_shm::Format::Argb8888 | wl_shm::Format::Xrgb8888) && (data.offset + data.stride * data.height) as usize <= len;
-                if !fits {
-                    return false;
+    let written = read_back(state, renderer, &source, session.draw_cursor(), false, Some(&mut *canvas), |rgba, w, h| {
+        with_buffer_contents_mut(&buffer, |ptr, len, data| {
+            let fits = data.width == w && data.height == h && matches!(data.format, wl_shm::Format::Argb8888 | wl_shm::Format::Xrgb8888) && (data.offset + data.stride * data.height) as usize <= len;
+            if !fits {
+                return false;
+            }
+            // Safety: the rows written are inside the pool, checked above.
+            let out = unsafe { std::slice::from_raw_parts_mut(ptr.add(data.offset as usize), (data.stride * data.height) as usize) };
+            let row_len = w as usize * 4;
+            for (row, dst) in rgba.chunks_exact(row_len).zip(out.chunks_mut(data.stride as usize)) {
+                for (d, s) in dst[..row_len].as_chunks_mut::<4>().0.iter_mut().zip(row.as_chunks::<4>().0) {
+                    *d = [s[2], s[1], s[0], 255];
                 }
-                // Safety: the rows written are inside the pool, checked above.
-                let out = unsafe { std::slice::from_raw_parts_mut(ptr.add(data.offset as usize), (data.stride * data.height) as usize) };
-                let row_len = w as usize * 4;
-                for (row, dst) in rgba.chunks_exact(row_len).zip(out.chunks_mut(data.stride as usize)) {
-                    for (d, s) in dst[..row_len].as_chunks_mut::<4>().0.iter_mut().zip(row.as_chunks::<4>().0) {
-                        *d = [s[2], s[1], s[0], 255];
-                    }
-                }
-                true
-            })
+            }
+            true
         })
     });
     match written {
-        Some(Ok(true)) => frame.success(Transform::Normal, None, monotonic_now()),
+        // Nothing changed since its last frame.
+        None => return Some(frame),
+        Some(Ok(true)) => frame.success(Transform::Normal, canvas.as_ref().map(|c| buffer_damage(&c.damage)), monotonic_now()),
         Some(Ok(false)) => frame.fail(CaptureFailureReason::BufferConstraints),
-        _ => frame.fail(CaptureFailureReason::Unknown),
+        Some(Err(_)) => frame.fail(CaptureFailureReason::Unknown),
     }
+    // A frame that failed leaves the program without this picture: its next one is whole.
+    if !matches!(written, Some(Ok(true))) {
+        *canvas = None;
+    }
+    None
+}
+
+/// A canvas is drawn the way up its pictures are read, so its pixels are the buffer's.
+fn buffer_damage(damage: &[Rectangle<i32, Physical>]) -> Vec<Rectangle<i32, Buffer>> {
+    damage.iter().map(|r| Rectangle::new((r.loc.x, r.loc.y).into(), (r.size.w, r.size.h).into())).collect()
 }
 
 fn monotonic_now() -> std::time::Duration {
@@ -259,11 +292,25 @@ impl ImageCopyCaptureHandler for State {
 
     fn session_destroyed(&mut self, session: SessionRef) {
         self.captures.sessions.retain(|s| *s != session);
+        self.captures.waiting.retain(|(s, _)| *s != session);
     }
 
     fn frame(&mut self, session: &SessionRef, frame: Frame) {
-        // Filled in when the next frame is drawn.
-        self.captures.waiting.push((session.source(), session.draw_cursor(), frame));
+        // Filled in when the next frame is drawn, or held until something changes.
+        self.captures.waiting.push((session.clone(), frame));
         self.queue_redraw();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn damage_is_told_in_the_buffer_s_pixels_as_drawn() {
+        let drawn = [Rectangle::<i32, Physical>::new((0, 0).into(), (1280, 800).into()), Rectangle::new((40, 520).into(), (300, 24).into())];
+        let told = buffer_damage(&drawn);
+        assert_eq!(told, vec![Rectangle::<i32, Buffer>::new((0, 0).into(), (1280, 800).into()), Rectangle::new((40, 520).into(), (300, 24).into())]);
+        assert!(buffer_damage(&[]).is_empty());
     }
 }

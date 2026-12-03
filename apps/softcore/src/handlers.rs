@@ -512,7 +512,15 @@ impl smithay::wayland::virtual_keyboard::VirtualKeyboardHandler for State {
 /// A pointer made by a program (a remote desktop, a check): handled like a real one.
 impl smithay::wayland::virtual_pointer::VirtualPointerHandler for State {
     fn process_virtual_pointer_event(&mut self, event: smithay::backend::input::InputEvent<smithay::wayland::virtual_pointer::VirtualPointerBackend>) {
-        self.process_input(event, None);
+        use smithay::backend::input::{Event, InputEvent};
+        // A place it moves to is on the display it was made for (a remote desktop showing one
+        // display), else on the one the pointer is on now.
+        let made_for = match &event {
+            InputEvent::PointerMotionAbsolute { event } => event.device().output(),
+            _ => None,
+        };
+        let output = made_for.or_else(|| self.output_at(self.pointer_pos).cloned());
+        self.process_input(event, output.as_ref());
     }
 }
 
