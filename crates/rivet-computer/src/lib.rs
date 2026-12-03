@@ -188,6 +188,43 @@ impl Computer {
         if self.provider.has_rivet_apps(&self.spec()) { image::apps() } else { Vec::new() }
     }
 
+    /// Whether this computer has a screen: the headless desktop its screen tools drive, which
+    /// comes with the image with the Rivet apps. Known without making or waking it.
+    pub fn has_screen(&self) -> bool {
+        !image::session().is_empty() && self.provider.has_rivet_apps(&self.spec())
+    }
+
+    /// Take Over: a person drives this computer's screen, and the Rivet's screen tools wait
+    /// until they hand it back. Only the program that runs the computer calls this, for the
+    /// person; no tool can. The mark is a file in this machine's runtime folder, which the
+    /// computer can't reach, so the tool server sees it from another process too, and it's
+    /// gone after a restart.
+    pub fn take_over(&self, on: bool) -> Result<(), String> {
+        let file = self.taken_over_file();
+        if !on {
+            return match std::fs::remove_file(&file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+                _ => Ok(()),
+            };
+        }
+        if let Some(dir) = file.parent() {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&file, b"").map_err(|e| e.to_string())
+    }
+
+    /// Whether a person has taken over this computer's screen.
+    pub fn taken_over(&self) -> bool {
+        self.taken_over_file().exists()
+    }
+
+    fn taken_over_file(&self) -> PathBuf {
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join(format!("rivet-computer-{}", std::env::var("USER").unwrap_or_default())));
+        let name: String = self.name().chars().map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect();
+        runtime.join("rivet-computer/taken-over").join(name)
+    }
+
     /// The provider's id for this computer. None until it's made, at a provider that picks
     /// the id: keep it then, and give it to [Computer::at] the next time.
     pub fn id(&self) -> Option<String> {
@@ -618,6 +655,22 @@ mod tests {
         for bad in ["", "/etc/passwd", "../../etc/passwd", "notes/../../x", "notes//x"] {
             assert!(c.copy_out(bad, &out).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_a_computer_with_the_rivet_apps_has_a_screen_and_a_person_can_take_it_over() {
+        let fake = Arc::new(fake::Fake::new());
+        let c = Computer::at(fake.clone(), "home", "live-take-over-test", Settings { on: true, ..Settings::default() }, None);
+        assert!(c.has_screen() && !c.with_image(Image::Plain).has_screen());
+        assert!(!c.taken_over());
+        c.take_over(true).unwrap();
+        assert!(c.taken_over() && c.clone().taken_over(), "every handle on the computer sees it");
+        let other = Computer::at(fake.clone(), "home", "live-take-over-other", Settings { on: true, ..Settings::default() }, None);
+        assert!(!other.taken_over(), "and no other computer");
+        c.take_over(false).unwrap();
+        c.take_over(false).unwrap();
+        assert!(!c.taken_over());
+        assert!(fake.calls().is_empty(), "nothing is made or woken for it: {:?}", fake.calls());
     }
 
     #[test]

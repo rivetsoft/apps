@@ -240,3 +240,105 @@ fn the_rivet_apps_tools_are_listed_and_run_in_the_computer_and_a_screenshot_come
     assert_eq!(three, ["run", "read_file", "write_file"]);
     c.remove().unwrap();
 }
+
+/// Decodes standard base64, for the pictures the screen tools pass back.
+fn unbase64(text: &str) -> Vec<u8> {
+    let value = |c: u8| match c {
+        b'A'..=b'Z' => c - b'A',
+        b'a'..=b'z' => c - b'a' + 26,
+        b'0'..=b'9' => c - b'0' + 52,
+        b'+' => 62,
+        _ => 63,
+    };
+    let bytes: Vec<u8> = text.bytes().filter(|b| *b != b'=').collect();
+    let mut out = Vec::new();
+    for chunk in bytes.chunks(4) {
+        let n = chunk.iter().enumerate().fold(0u32, |n, (i, b)| n | u32::from(value(*b)) << (18 - 6 * i));
+        out.extend(n.to_be_bytes()[1..chunk.len()].iter());
+    }
+    out
+}
+
+/// The screen: the first screen tool starts it, and nothing before does; apps open in it, and
+/// clicks and keys change what it shows; a person taking over pauses the tools; and it's gone
+/// after the computer sleeps. Needs the image with the Rivet apps, named in
+/// RIVET_COMPUTER_LIVE_IMAGE, as above. With RIVET_COMPUTER_LIVE_SHOT set, the last screen
+/// picture is saved there.
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn the_screen_starts_on_the_first_screen_tool_and_clicks_and_keys_change_it() {
+    use serde_json::{Value, json};
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let c = computer("live-screen", Settings { network: false, ..Settings::default() }).with_image(Image::Rivet { name: built, pull: false });
+    assert!(c.has_screen());
+    let used = std::sync::Mutex::new(std::time::Instant::now());
+    let call = |name: &str, arguments: Value| rivet_computer::mcp::handle(&c, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}), &used).unwrap()["result"].clone();
+    let text = |r: &Value| r["content"].as_array().unwrap().iter().filter_map(|i| i["text"].as_str()).collect::<String>();
+    let running = |c: &Computer| run(c, "pgrep -x softcore >/dev/null && echo yes || echo no").1.trim() == "yes";
+
+    let names: Vec<String> = rivet_computer::mcp::handle(&c, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), &used).unwrap()["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+    for t in rivet_computer::mcp::SCREEN_TOOLS {
+        assert!(names.contains(&t.to_string()), "{t} in {names:?}");
+    }
+    assert_eq!(call("notes_write_note", json!({"note": "Plan", "markdown": "# Plan\n\n- [ ] Ship it\n", "vault": "Notes"}))["isError"], false);
+    assert!(!running(&c), "listing tools and the apps' own tools don't start the screen");
+
+    let began = std::time::Instant::now();
+    let first = call("screen", json!({}));
+    let took = began.elapsed();
+    assert_eq!(first["isError"], false, "{first}");
+    assert!(text(&first).starts_with("Your screen wasn't running, so it was started first, in ") && text(&first).ends_with("Your screen, 1280×800."), "{}", text(&first));
+    eprintln!("first screen call, the screen started included: {:.1} s ({})", took.as_secs_f64(), text(&first));
+    assert!(running(&c));
+
+    let opened = call("open_app", json!({"program": "rivet-notes", "open": "Notes"}));
+    assert!(text(&opened).starts_with("Opened Rivet Notes: Window "), "{opened}");
+    let list = call("list_windows", json!({}));
+    let windows = list["structuredContent"]["windows"].as_array().unwrap().clone();
+    let notes = windows.iter().find(|w| w["app"] == "rivet-notes").unwrap_or_else(|| panic!("{list}"));
+    assert_eq!(notes["focused"], true);
+    let place = &notes["on_screen"];
+    let (x, y, w, h) = (place["x"].as_i64().unwrap(), place["y"].as_i64().unwrap(), place["width"].as_i64().unwrap(), place["height"].as_i64().unwrap());
+    assert!(x >= 0 && y >= 0 && w > 200 && h > 200 && x + w <= 1280 && y + h <= 800, "{list}");
+    assert!(text(&list).contains(&format!("at x {x}, y {y}, {w}×{h}")), "{}", text(&list));
+
+    let picture = |r: &Value| unbase64(r["content"][0]["data"].as_str().unwrap());
+    let before = picture(&call("screen", json!({})));
+    // The search field runs along the top of Notes' window.
+    assert_eq!(text(&call("click", json!({"x": x + w / 2, "y": y + 49}))), format!("Clicked at {},{}.", x + w / 2, y + 49));
+    assert_eq!(text(&call("type", json!({"text": "Ship"}))), "Typed 4 characters into the focused window.");
+    std::thread::sleep(Duration::from_millis(500));
+    let after_shot = call("screen", json!({}));
+    let after = picture(&after_shot);
+    assert!(after.starts_with(b"\x89PNG") && after.len() > 10_000, "a picture, not an empty one");
+    assert_ne!(before, after, "the click and the typing changed what the screen shows");
+    if let Ok(path) = std::env::var("RIVET_COMPUTER_LIVE_SHOT") {
+        std::fs::write(path, &after).unwrap();
+    }
+
+    let second = call("open_app", json!({"program": "rivet-notes", "open": "Notes"}));
+    assert!(text(&second).starts_with("Opened Rivet Notes"), "{second}");
+    assert_eq!(text(&call("click", json!({"x": x + w / 2, "y": y + h / 2}))), format!("Clicked at {},{}.", x + w / 2, y + h / 2));
+    let focused = call("list_windows", json!({}))["structuredContent"]["windows"].as_array().unwrap().iter().find(|w| w["focused"] == true).map(|w| w["id"].clone());
+    assert_eq!(focused, Some(notes["id"].clone()), "clicking the first window focused it again");
+    assert_eq!(text(&call("key", json!({"keys": "Escape"}))), "Pressed Escape.");
+
+    let ran = call("run_in_terminal", json!({"command": "echo terminal-$((6*7))", "timeout_secs": 60}));
+    assert!(text(&ran).contains("terminal-42") && text(&ran).contains("in Rivet Terminal, window"), "{ran}");
+    assert!(call("list_windows", json!({}))["structuredContent"]["windows"].as_array().unwrap().iter().any(|w| w["app"] == "rivet-terminal"), "its window is on the screen");
+
+    c.take_over(true).unwrap();
+    let paused = call("click", json!({"x": 10, "y": 10}));
+    assert_eq!((text(&paused).as_str(), paused["isError"].as_bool()), (rivet_computer::mcp::TAKEN, Some(true)));
+    assert_eq!(call("run", json!({"command": "true"}))["isError"], false, "the other tools still work");
+    c.take_over(false).unwrap();
+    assert_eq!(call("list_windows", json!({}))["isError"], false, "and the screen tools again once it's handed back");
+
+    c.sleep().unwrap();
+    assert!(!running(&c), "the screen is gone after the computer sleeps");
+    assert!(run(&c, "rivet-computer-session status").1.contains("\"running\":false"));
+    c.remove().unwrap();
+}

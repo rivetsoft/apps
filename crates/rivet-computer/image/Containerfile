@@ -10,29 +10,37 @@
 # sign-in goes in: the engines stay outside the computer and reach it only through its tools.
 
 FROM docker.io/library/rust:1-slim-bookworm AS build
+# What the compositor is compiled against. Debian 12 has no libdisplay-info, so it comes from
+# bookworm-backports, and the image carries the library itself (/usr/local/lib).
+RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/sources.list.d/backports.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends pkg-config libclang-dev libseat-dev libinput-dev libudev-dev libgbm-dev libdrm-dev libxkbcommon-dev libegl-dev libwayland-dev libpipewire-0.3-dev libpam0g-dev libdisplay-info-dev/bookworm-backports \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
 # The cache mounts keep crates and compiled dependencies between builds on the same machine.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     set -e; \
-    cargo build --release --locked -p rivet-notes -p rivet -p rivet-edit -p rivet-calendar -p rivet-bookmarks -p rivet-terminal -p rivetctl; \
-    mkdir -p /out/usr/local/bin /out/usr/local/share/applications /out/usr/local/share/icons/hicolor/scalable/apps /out/etc; \
-    for program in rivet-notes rivet rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl; do install -m 755 "target/release/$program" /out/usr/local/bin/; done; \
+    cargo build --release --locked -p rivet-notes -p rivet -p rivet-edit -p rivet-calendar -p rivet-bookmarks -p rivet-terminal -p rivetctl -p softcore -p rivet-shell -p rivet-computer-session; \
+    mkdir -p /out/usr/local/bin /out/usr/local/lib /out/usr/local/share/applications /out/usr/local/share/icons/hicolor/scalable/apps /out/etc; \
+    for program in rivet-notes rivet rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl softcore rivet-shell rivet-computer-session; do install -s -m 755 "target/release/$program" /out/usr/local/bin/; done; \
+    for library in libdisplay-info.so.2; do cp -L "$(find /usr/lib -name "$library" | head -n 1)" /out/usr/local/lib/; done; \
     for dir in rivet-notes rivet-files rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl; do \
       cp "apps/$dir"/data/*.desktop /out/usr/local/share/applications/; \
       cp "apps/$dir"/data/*.svg /out/usr/local/share/icons/hicolor/scalable/apps/; \
       if [ -d "apps/$dir/data/icons" ]; then cp -r "apps/$dir/data/icons/." /out/usr/local/share/icons/; fi; \
     done; \
-    echo 1 > /out/etc/rivet-computer-version
+    echo 2 > /out/etc/rivet-computer-version
 
 FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core \
+ && apt-get install -y --no-install-recommends ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core dbus-daemon libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgbm1 libwayland-client0 libwayland-server0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 xkb-data libseat1 libinput10 libpipewire-0.3-0 libpam0g \
  && rm -rf /var/lib/apt/lists/*
 ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
 WORKDIR /home/rivet
-# Everything of Rivet's is in this one layer, the last, which is what bootstrap.sh takes from it.
+# Everything of Rivet's is in this one layer, which is what bootstrap.sh takes from it.
 COPY --from=build /out/ /
-LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="1"
+RUN ldconfig
+LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="2"
 CMD ["sleep", "infinity"]
