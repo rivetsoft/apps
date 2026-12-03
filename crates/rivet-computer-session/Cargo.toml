@@ -1,0 +1,18 @@
+[package]
+name = "rivet-computer-session"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "The screen inside a Rivet's computer: starts and stops a headless Softcore session with Rivet Shell, and clicks, types and takes pictures in it for the computer's tool server"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+serde_json = "1"
+libc = "0.2"
+# Clicks and keys go in through the compositor's virtual pointer and virtual keyboard.
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+# Key names, and the keys a keymap needs to type a text.
+xkbcommon = { version = "0.9", default-features = false }

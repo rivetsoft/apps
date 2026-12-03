@@ -9,6 +9,12 @@
 //! as it is, a result or an error. An app with no tool server, or one that doesn't answer, is
 //! left out. `screenshot` draws an app's window to a picture, which needs no screen.
 //!
+//! That image also has a screen: a headless desktop, Softcore with Rivet Shell, which the screen
+//! tools ([SCREEN_TOOLS]) see and drive through `rivet-computer-session` inside the computer.
+//! The first screen tool starts it, and it stops after a few minutes unused or when the computer
+//! sleeps, so a Rivet that only uses the other tools never runs it. While a person has taken
+//! over the screen ([Computer::take_over]), every screen tool answers that and does nothing.
+//!
 //! The computer wakes on a tool call and sleeps after [IDLE] without one, and when the engine
 //! closes the server.
 
@@ -39,6 +45,14 @@ const SHOT_MAX: u64 = 3 * 1024 * 1024;
 const SHOT: &str = ".cache/rivet-computer/screenshot.png";
 /// The apps that draw a file or folder they're given, instead of their sample data.
 const OPENS: [&str; 3] = ["rivet-notes", "rivet-edit", "rivet"];
+/// The tools that see and drive the screen, offered only by a computer that has one.
+pub const SCREEN_TOOLS: [&str; 10] = ["screen", "list_windows", "focus_window", "open_app", "click", "type", "key", "scroll", "drag", "run_in_terminal"];
+/// How long a screen tool may take, starting the screen included.
+const SCREEN_LIMIT: u64 = 90;
+/// Where the screen's picture is saved, from the home folder.
+const SCREEN_SHOT: &str = ".cache/rivet-computer/screen.png";
+/// What every screen tool says while a person has the screen.
+pub const TAKEN: &str = "The person has taken over your screen. Wait until they hand it back before using the screen tools; your other tools still work.";
 
 /// Answers the engine until it closes standard input, then puts the computer to sleep.
 pub fn serve(computer: Computer, input: impl BufRead, mut output: impl Write) {
@@ -110,7 +124,12 @@ fn about(computer: &Computer) -> String {
     let s = &computer.settings;
     let mut text = format!("Your own computer: a Debian Linux container, where you are root, with your home folder at {HOME}. It keeps your files and what you install. ");
     let apps: Vec<String> = computer.apps().iter().map(|a| if a.name == a.program { a.program.to_string() } else { format!("{} ({})", a.program, a.name) }).collect();
-    if !apps.is_empty() {
+    if !apps.is_empty() && computer.has_screen() {
+        text.push_str(&format!(
+            "It has these Rivet apps, by program: {}. Use them through their tools first, named after each app (notes_search), or from the command line, where --help says what each one does. It also has a screen: a desktop where the apps open in windows, which starts on your first screen tool and stops after 5 minutes unused. Use it for what the apps' tools can't do: screen shows it, list_windows says where each window is, open_app opens an app, and click, type, key, scroll and drag work in it, at places in pixels of the screen picture. run_in_terminal runs a command in a Rivet Terminal window on the screen, where a person watching sees it. The screenshot tool draws one app's window without the screen. ",
+            apps.join(", ")
+        ));
+    } else if !apps.is_empty() {
         text.push_str(&format!(
             "It has these Rivet apps, by program: {}. It has no screen, so use them through their tools, named after each app (notes_search), or from the command line, where --help says what each one does. The screenshot tool draws an app's window to a picture. ",
             apps.join(", ")
@@ -135,7 +154,30 @@ fn tools(computer: &Computer) -> Vec<Value> {
         return tools;
     }
     tools.push(json!({"name": "screenshot", "description": format!("Draw a Rivet app's window to a picture, as it looks with nothing else on the screen. Most apps draw their own sample data; {} draw what open names instead.", OPENS.join(", ")), "inputSchema": {"type": "object", "properties": {"program": {"type": "string", "enum": windows}, "open": {"type": "string", "description": "A file or folder in your computer for the app to open: a vault for rivet-notes, a file or folder for rivet-edit, a folder for rivet. A relative path is from your home folder."}}, "required": ["program"]}}));
+    if computer.has_screen() {
+        tools.extend(screen_tools(&windows));
+    }
     tools.extend(app_tools(computer));
+    tools
+}
+
+/// The screen tools, in [SCREEN_TOOLS]' order. `windows` are the programs open_app opens.
+fn screen_tools(windows: &[&str]) -> Vec<Value> {
+    let place = |what: &str| json!({"type": "integer", "description": format!("{what}, in pixels of the screen picture.")});
+    let mut tools = vec![
+        json!({"name": "screen", "description": "A picture of your screen, 1280×800: the desktop in your computer with the windows open on it. Places in it are what click, scroll and drag take.", "inputSchema": {"type": "object", "properties": {}}}),
+        json!({"name": "list_windows", "description": "The windows on your screen: each one's number, title and app, which one is focused, and where it is in the screen picture.", "inputSchema": {"type": "object", "properties": {}}}),
+        json!({"name": "focus_window", "description": "Focus a window by its number from list_windows, which brings it into view.", "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}}),
+        json!({"name": "open_app", "description": "Open a Rivet app in a window on your screen and say where the window is.", "inputSchema": {"type": "object", "properties": {"program": {"type": "string", "enum": windows}, "open": {"type": "string", "description": "A file or folder for it to open, such as a vault for rivet-notes. A relative path is from your home folder."}}, "required": ["program"]}}),
+        json!({"name": "click", "description": "Click at a place on your screen.", "inputSchema": {"type": "object", "properties": {"x": place("From the left"), "y": place("From the top"), "button": {"type": "string", "enum": ["left", "right", "middle"], "description": "left unless set."}, "count": {"type": "integer", "description": "2 for a double click, 3 for a triple; 1 unless set."}}, "required": ["x", "y"]}}),
+        json!({"name": "type", "description": "Type text into the focused window, as if on a keyboard. Click a text field first.", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}),
+        json!({"name": "key", "description": "Press keys in the focused window: combinations split by spaces, like ctrl+s, alt+Left, shift+Tab, Return or Escape.", "inputSchema": {"type": "object", "properties": {"keys": {"type": "string"}}, "required": ["keys"]}}),
+        json!({"name": "scroll", "description": "Turn the mouse wheel at a place on your screen.", "inputSchema": {"type": "object", "properties": {"x": place("From the left"), "y": place("From the top"), "down": {"type": "integer", "description": "Steps down; negative goes up."}, "right": {"type": "integer", "description": "Steps right; negative goes left."}}, "required": ["x", "y"]}}),
+        json!({"name": "drag", "description": "Hold the left button down at one place on your screen, move to another, and let go.", "inputSchema": {"type": "object", "properties": {"from_x": place("Where it starts, from the left"), "from_y": place("Where it starts, from the top"), "to_x": place("Where it ends, from the left"), "to_y": place("Where it ends, from the top")}, "required": ["from_x", "from_y", "to_x", "to_y"]}}),
+    ];
+    if windows.contains(&"rivet-terminal") {
+        tools.push(json!({"name": "run_in_terminal", "description": "Run a bash command in a new Rivet Terminal window on your screen, where a person watching sees it, and get what it printed and its exit status. The window stays open afterwards.", "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "timeout_secs": {"type": "integer", "description": format!("Seconds to wait for it: {LIMIT} unless set, at most {MAX_LIMIT}. It keeps running in the window after that.")}}, "required": ["command"]}}));
+    }
     tools
 }
 
@@ -169,6 +211,7 @@ fn call(computer: &Computer, params: &Value) -> Value {
             _ => return reply("write_file needs a path and its content.", true),
         },
         "screenshot" if !computer.apps().is_empty() => return screenshot(computer, &args),
+        name if SCREEN_TOOLS.contains(&name) && computer.has_screen() => return on_screen(computer, name, &args),
         other => return reply(&format!("There's no tool called {other} here."), true),
     };
     let ran = match ran {
@@ -330,29 +373,204 @@ fn screenshot(computer: &Computer, args: &Value) -> Value {
     let Some(size) = size.filter(|_| ran.code == Some(0)) else {
         return reply(&format!("{} couldn't draw its window. It printed: {}", app.name, last_line(&ran.output)), true);
     };
-    if size > SHOT_MAX {
-        return reply(&format!("The picture is {} KB, over the {} KB a screenshot can be.", size / 1024, SHOT_MAX / 1024), true);
-    }
-    static SHOTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let dir = std::env::temp_dir().join(format!("rivet-computer-shots-{}", std::process::id()));
-    if let Err(e) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir) {
-        return reply(&format!("The picture couldn't be copied out of your computer: {e}"), true);
-    }
-    let out = dir.join(format!("{}.png", SHOTS.fetch_add(1, Ordering::Relaxed)));
-    let copied = computer.provider().copy_out(&id, SHOT, &out).and_then(|_| std::fs::read(&out).map_err(|e| e.to_string()));
-    let _ = std::fs::remove_file(&out);
-    let png = match copied {
-        Ok(png) => png,
-        Err(e) => return reply(&format!("The picture couldn't be copied out of your computer: {e}"), true),
-    };
-    let Some((w, h)) = png_size(&png).filter(|_| png.len() as u64 <= SHOT_MAX) else {
-        return reply(&format!("{} didn't draw a PNG picture.", app.name), true);
+    let (png, w, h) = match picture(computer, &id, SHOT, size) {
+        Ok(Some(p)) => p,
+        Ok(None) => return reply(&format!("{} didn't draw a PNG picture.", app.name), true),
+        Err(e) => return reply(&e, true),
     };
     let what = match open {
         Some(open) => format!("with {open} open"),
         None => "with its sample data".to_string(),
     };
     json!({"content": [{"type": "image", "data": base64(&png), "mimeType": "image/png"}, {"type": "text", "text": format!("The {} window, {w}×{h}, {what}.", app.name)}], "isError": false})
+}
+
+/// Copies a PNG of `size` bytes out of the computer, from `file` under the home folder, with its
+/// width and height. None when it isn't a PNG; Err in words when it's too big or can't be copied.
+fn picture(computer: &Computer, id: &str, file: &str, size: u64) -> Result<Option<(Vec<u8>, u32, u32)>, String> {
+    if size > SHOT_MAX {
+        return Err(format!("The picture is {} KB, over the {} KB a screenshot can be.", size / 1024, SHOT_MAX / 1024));
+    }
+    static SHOTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!("rivet-computer-shots-{}", std::process::id()));
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|e| format!("The picture couldn't be copied out of your computer: {e}"))?;
+    let out = dir.join(format!("{}.png", SHOTS.fetch_add(1, Ordering::Relaxed)));
+    let copied = computer.provider().copy_out(id, file, &out).and_then(|_| std::fs::read(&out).map_err(|e| e.to_string()));
+    let _ = std::fs::remove_file(&out);
+    let png = copied.map_err(|e| format!("The picture couldn't be copied out of your computer: {e}"))?;
+    Ok(png_size(&png).filter(|_| png.len() as u64 <= SHOT_MAX).map(|(w, h)| (png, w, h)))
+}
+
+/// Runs `rivet-computer-session` in the computer, which starts the screen first when it isn't
+/// running. Gives back the line of JSON it ends with, and what it printed before. Err is a
+/// sentence for the Rivet, and so is the answer while a person has taken over the screen, when
+/// nothing is run.
+fn on_session(computer: &Computer, args: &[&str], input: Option<&[u8]>, limit: u64) -> Result<(Value, String), String> {
+    if computer.taken_over() {
+        return Err(TAKEN.into());
+    }
+    let id = computer.woken()?;
+    let mut argv = vec![crate::image::SESSION_PROGRAM];
+    argv.extend(args);
+    let ran = computer.provider().exec(&id, &argv, input, &[], Duration::from_secs(limit))?;
+    if ran.code.is_none() {
+        return Err(format!("Your screen took longer than {limit} seconds to answer, so it was stopped. Try again; if it happens again, use your other tools."));
+    }
+    let line = last_line(&ran.output);
+    if ran.code != Some(0) {
+        return Err(line);
+    }
+    let answer: Value = serde_json::from_str(&line).map_err(|_| format!("Your screen gave an answer that couldn't be read: {line}"))?;
+    let before = ran.output.trim_end().strip_suffix(line.as_str()).unwrap_or("").to_string();
+    Ok((answer, before))
+}
+
+/// Where a window is, in words.
+fn place(w: &Value) -> String {
+    let o = &w["on_screen"];
+    match (o["x"].as_i64(), o["y"].as_i64(), o["width"].as_i64(), o["height"].as_i64()) {
+        (Some(x), Some(y), Some(wd), Some(h)) => format!("at x {x}, y {y}, {wd}×{h}"),
+        _ => "not on the screen now".to_string(),
+    }
+}
+
+/// One window, in words: "Window 3, Rivet Notes (rivet-notes), focused, at x 15, y 63, 616×656".
+fn window_words(w: &Value) -> String {
+    let title = w["title"].as_str().filter(|t| !t.is_empty()).unwrap_or("untitled");
+    let app = w["app_id"].as_str().filter(|a| !a.is_empty()).map(|a| format!(" ({a})")).unwrap_or_default();
+    let focused = if w["is_focused"].as_bool() == Some(true) { ", focused" } else { "" };
+    format!("Window {}, {title}{app}{focused}, {}", w["id"], place(w))
+}
+
+/// A window as the Rivet gets it in structured form.
+fn window_fields(w: &Value) -> Value {
+    json!({"id": w["id"], "title": w["title"], "app": w["app_id"], "focused": w["is_focused"], "on_screen": w["on_screen"].as_object().map(|o| json!({"x": o.get("x"), "y": o.get("y"), "width": o.get("width"), "height": o.get("height")}))})
+}
+
+/// A screen tool's call.
+fn on_screen(computer: &Computer, name: &str, args: &Value) -> Value {
+    let int = |k: &str| args.get(k).and_then(Value::as_i64);
+    let windows: Vec<&str> = crate::image::apps().iter().filter(|a| a.window).map(|a| a.program).collect();
+    let need = |keys: &[&str]| -> Result<Vec<String>, String> { keys.iter().map(|k| int(k).map(|v| v.to_string()).ok_or_else(|| format!("{name} needs {}, whole numbers of pixels in the screen picture.", keys.join(" and ")))).collect() };
+    let call = |args: &[&str], input: Option<&[u8]>, limit: u64| on_session(computer, args, input, limit);
+    let result: Result<Value, String> = (|| match name {
+        "screen" => {
+            let (a, _) = call(&["screen", SCREEN_SHOT], None, SCREEN_LIMIT)?;
+            let id = computer.woken()?;
+            let size = a["bytes"].as_u64().unwrap_or(0);
+            let (png, w, h) = picture(computer, &id, SCREEN_SHOT, size)?.ok_or("The screen's picture wasn't a PNG. Try again.")?;
+            Ok(json!({"content": [{"type": "image", "data": base64(&png), "mimeType": "image/png"}, {"type": "text", "text": format!("{}Your screen, {w}×{h}.", started(&a))}], "isError": false}))
+        }
+        "list_windows" => {
+            let (a, _) = call(&["windows"], None, SCREEN_LIMIT)?;
+            let list = a["windows"].as_array().cloned().unwrap_or_default();
+            let text = if list.is_empty() { "No windows are open. Open one with open_app.".to_string() } else { list.iter().map(|w| format!("{}.", window_words(w))).collect::<Vec<_>>().join("\n") };
+            Ok(json!({"content": [{"type": "text", "text": format!("{}{text}", started(&a))}], "structuredContent": {"windows": list.iter().map(window_fields).collect::<Vec<_>>()}, "isError": false}))
+        }
+        "focus_window" => {
+            let id = need(&["id"])?.remove(0);
+            let (a, _) = call(&["focus", &id], None, SCREEN_LIMIT)?;
+            if a["window"].is_null() {
+                return Err(format!("There's no window {id}. list_windows says which there are."));
+            }
+            Ok(reply(&format!("{}{} now.", started(&a), window_words(&a["window"])), false))
+        }
+        "open_app" => {
+            let program = args.get("program").and_then(Value::as_str).unwrap_or("");
+            let app = crate::image::apps().into_iter().find(|a| a.program == program && a.window).ok_or_else(|| format!("There's no app with a window called {program} here. Pick one of {}.", windows.join(", ")))?;
+            let open = args.get("open").and_then(Value::as_str).map(str::trim).filter(|o| !o.is_empty());
+            if open.is_some_and(|o| o.starts_with('-')) {
+                return Err("open is a file or folder, not an option. Put ./ in front of a name that starts with -.".into());
+            }
+            let mut argv = vec!["open", app.program];
+            argv.extend(open);
+            let (a, _) = call(&argv, None, SCREEN_LIMIT)?;
+            match a["window"].is_null() {
+                true => Ok(reply(&format!("{}{} started, but no window showed within 20 seconds. Look with screen.", started(&a), app.name), false)),
+                false => Ok(reply(&format!("{}Opened {}: {}.", started(&a), app.name, window_words(&a["window"])), false)),
+            }
+        }
+        "click" => {
+            let at = need(&["x", "y"])?;
+            let button = args.get("button").and_then(Value::as_str).unwrap_or("left");
+            let count = int("count").unwrap_or(1).clamp(1, 3).to_string();
+            let (a, _) = call(&["click", &at[0], &at[1], "--button", button, "--count", &count], None, SCREEN_LIMIT)?;
+            let what = match (button, count.as_str()) {
+                ("left", "1") => "Clicked".to_string(),
+                ("left", "2") => "Double-clicked".to_string(),
+                ("left", _) => "Triple-clicked".to_string(),
+                (b, "1") => format!("Clicked the {b} button"),
+                (b, n) => format!("Clicked the {b} button {n} times"),
+            };
+            Ok(reply(&format!("{}{what} at {},{}.", started(&a), at[0], at[1]), false))
+        }
+        "type" => {
+            let text = args.get("text").and_then(Value::as_str).ok_or("type needs the text to type.")?;
+            let (a, _) = call(&["type"], Some(text.as_bytes()), SCREEN_LIMIT)?;
+            Ok(reply(&format!("{}Typed {} characters into the focused window.", started(&a), a["typed"]), false))
+        }
+        "key" => {
+            let keys = args.get("keys").and_then(Value::as_str).ok_or("key needs keys to press, like ctrl+s or Return.")?;
+            let mut argv = vec!["key"];
+            argv.extend(keys.split_whitespace());
+            let (a, _) = call(&argv, None, SCREEN_LIMIT)?;
+            Ok(reply(&format!("{}Pressed {}.", started(&a), keys.split_whitespace().collect::<Vec<_>>().join(", then ")), false))
+        }
+        "scroll" => {
+            let at = need(&["x", "y"])?;
+            let (down, right) = (int("down").unwrap_or(0), int("right").unwrap_or(0));
+            if down == 0 && right == 0 {
+                return Err("scroll needs down or right: how many steps, negative for up or left.".into());
+            }
+            let (a, _) = call(&["scroll", &at[0], &at[1], "--down", &down.to_string(), "--right", &right.to_string()], None, SCREEN_LIMIT)?;
+            let steps = |n: i64, plus: &str, minus: &str| format!("{} {}", n.abs(), if n > 0 { plus } else { minus });
+            let mut moved = Vec::new();
+            if down != 0 {
+                moved.push(steps(down, "down", "up"));
+            }
+            if right != 0 {
+                moved.push(steps(right, "right", "left"));
+            }
+            Ok(reply(&format!("{}Scrolled {} at {},{}.", started(&a), moved.join(" and "), at[0], at[1]), false))
+        }
+        "drag" => {
+            let p = need(&["from_x", "from_y", "to_x", "to_y"])?;
+            let (a, _) = call(&["drag", &p[0], &p[1], &p[2], &p[3]], None, SCREEN_LIMIT)?;
+            Ok(reply(&format!("{}Dragged from {},{} to {},{}.", started(&a), p[0], p[1], p[2], p[3]), false))
+        }
+        "run_in_terminal" if windows.contains(&"rivet-terminal") => {
+            let command = args.get("command").and_then(Value::as_str).filter(|c| !c.trim().is_empty()).ok_or("run_in_terminal needs a command.")?;
+            let wait = args.get("timeout_secs").and_then(Value::as_u64).unwrap_or(LIMIT).clamp(1, MAX_LIMIT);
+            let (a, printed) = call(&["terminal", "--timeout", &wait.to_string()], Some(command.as_bytes()), wait + SCREEN_LIMIT)?;
+            let window = if a["window"].is_null() { "a Rivet Terminal window on your screen".to_string() } else { format!("Rivet Terminal, window {}, on your screen", a["window"]["id"]) };
+            let mut out = printed.trim_end().to_string();
+            let failed = match (a["done"].as_bool(), a["status"].as_i64()) {
+                (Some(true), Some(0)) => {
+                    out.push_str(&format!("\n[It ran in {window}, which stays open.]"));
+                    false
+                }
+                (Some(true), Some(n)) => {
+                    out.push_str(&format!("\n[exit status {n}. It ran in {window}, which stays open.]"));
+                    true
+                }
+                _ => {
+                    out.push_str(&format!("\n[Still running after {wait} seconds in {window}. Look with screen, or stop it there with ctrl+c.]"));
+                    false
+                }
+            };
+            Ok(reply(&format!("{}{}", started(&a), out.trim_start_matches('\n')), failed))
+        }
+        other => Err(format!("There's no tool called {other} here.")),
+    })();
+    result.unwrap_or_else(|e| reply(&e, true))
+}
+
+/// What a screen tool says first when its call started the screen.
+fn started(answer: &Value) -> String {
+    match answer["started"].as_f64() {
+        Some(secs) => format!("Your screen wasn't running, so it was started first, in {secs:.1} seconds. "),
+        None => String::new(),
+    }
 }
 
 /// A PNG's width and height, from its header.
@@ -446,8 +664,10 @@ mod tests {
         let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
         let with = about(&c);
         assert!(with.contains("It has these Rivet apps, by program: rivet-notes (Rivet Notes), rivet (Rivet Files), rivet-edit (Rivet Edit), "), "{with}");
-        assert!(with.contains(", rivetctl. It has no screen"), "{with}");
-        assert!(!about(&c.with_image(crate::Image::Plain)).contains("Rivet apps"), "a plain computer doesn't mention them");
+        assert!(with.contains(", rivetctl. Use them through their tools first"), "{with}");
+        assert!(with.contains("It also has a screen") && with.contains("Use it for what the apps' tools can't do"), "{with}");
+        let plain = about(&c.with_image(crate::Image::Plain));
+        assert!(!plain.contains("Rivet apps") && !plain.contains("screen"), "a plain computer mentions neither: {plain}");
         assert!(fake.calls().is_empty(), "nothing is made or woken to say it");
     }
 
@@ -509,13 +729,15 @@ mod tests {
         let fake = with_apps("40");
         let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
         let list = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
-        assert_eq!(names(&list), ["run", "read_file", "write_file", "screenshot", "notes_search", "notes_write_note", "files_list"], "Edit, rivetctl and the apps with no tool server are left out, and so is a name that can't be a tool's");
+        let want: Vec<&str> = ["run", "read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).chain(["notes_search", "notes_write_note", "files_list"]).collect();
+        assert_eq!(names(&list), want, "Edit, rivetctl and the apps with no tool server are left out, and so is a name that can't be a tool's");
         let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools[4]["description"], "Rivet Notes: search things");
+        assert_eq!(tools[14]["description"], "Rivet Notes: search things");
         assert_eq!(tools[3]["inputSchema"]["properties"]["program"]["enum"], json!(["rivet-notes", "rivet", "rivet-edit", "rivet-calendar", "rivet-bookmarks", "rivet-terminal"]), "rivetctl has no window");
         let apps = crate::image::apps().iter().filter(|a| a.window).count();
         assert_eq!(mcp_runs(&fake), apps, "each app with a window is asked once, and rivetctl never");
-        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap()).len(), 7);
+        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap()).len(), want.len());
+        assert!(fake.calls().iter().all(|c| !c.contains(crate::image::SESSION_PROGRAM)), "listing never starts the screen");
         assert_eq!(mcp_runs(&fake), apps, "and kept while it's awake");
         c.sleep().unwrap();
         c.wake().unwrap();
@@ -584,6 +806,124 @@ mod tests {
         let c = Computer::at(big, "home", "ada", Settings { on: true, ..Settings::default() }, None);
         let r = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "screenshot", "arguments": {"program": "rivet"}}})).unwrap();
         assert_eq!(r["result"]["content"][0]["text"], "The picture is 9765 KB, over the 3072 KB a screenshot can be.");
+    }
+
+    /// A fake computer with the Rivet apps whose screen answers as rivet-computer-session does.
+    fn with_screen() -> std::sync::Arc<crate::fake::Fake> {
+        let started = std::sync::atomic::AtomicBool::new(false);
+        let notes = json!({"id": 3, "title": "Rivet Notes", "app_id": "rivet-notes", "is_focused": true, "on_screen": {"output": "headless", "x": 15, "y": 63, "width": 616, "height": 656}});
+        let hidden = json!({"id": 4, "title": "", "app_id": "rivet-edit", "is_focused": false, "on_screen": null});
+        let fake = crate::fake::Fake::scripted(move |argv, input| {
+            let ok = |mut v: Value| {
+                v["started"] = if started.swap(true, Ordering::Relaxed) { json!(null) } else { json!(2.5) };
+                v["size"] = json!([1280, 800]);
+                crate::Ran { code: Some(0), output: format!("{v}\n") }
+            };
+            match argv {
+                ["rivet-computer-session", "screen", _] => ok(json!({"file": "/home/rivet/.cache/rivet-computer/screen.png", "bytes": 33})),
+                ["rivet-computer-session", "windows"] => ok(json!({"windows": [notes, hidden]})),
+                ["rivet-computer-session", "focus", "3"] => ok(json!({"window": notes})),
+                ["rivet-computer-session", "focus", _] => ok(json!({"window": null})),
+                ["rivet-computer-session", "open", "rivet-notes", ..] => ok(json!({"window": notes})),
+                ["rivet-computer-session", "click", "5000", ..] => crate::Ran { code: Some(1), output: "5000,1 is off the screen, which is 1280×800. Use a place in the screen picture.".into() },
+                ["rivet-computer-session", "type"] => ok(json!({"typed": String::from_utf8_lossy(input.unwrap_or_default()).chars().count()})),
+                ["rivet-computer-session", "terminal", "--timeout", _] => crate::Ran { code: Some(0), output: format!("hi\n{}\n", json!({"window": notes, "status": 3, "done": true, "started": null})) },
+                ["rivet-computer-session", ..] => ok(json!({})),
+                ["rivet-notes", "mcp"] => app_server("rivet-notes", &["search"], input),
+                [_, "mcp"] => crate::Ran { code: Some(127), output: "not found".into() },
+                ["du", ..] => crate::Ran { code: Some(0), output: "12\t/home/rivet\n".into() },
+                _ => crate::Ran { code: Some(0), output: String::new() },
+            }
+        })
+        .writing(|argv| if argv.get(1) == Some(&"screen") { vec![(SCREEN_SHOT.to_string(), png(1280, 800))] } else { Vec::new() });
+        std::sync::Arc::new(fake)
+    }
+
+    fn screen_runs(fake: &crate::fake::Fake) -> Vec<String> {
+        fake.calls().into_iter().filter(|c| c.contains("rivet-computer-session")).map(|c| c.split_once(" rivet-computer-session").map(|(_, rest)| rest.trim().to_string()).unwrap_or_default()).collect()
+    }
+
+    #[test]
+    fn the_screen_tools_drive_the_screen_in_the_computer_and_answer_in_words() {
+        let fake = with_screen();
+        let c = Computer::at(fake.clone(), "home", "screen-words", Settings { on: true, ..Settings::default() }, None);
+        let call = |name: &str, arguments: Value| {
+            let r = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})).unwrap()["result"].clone();
+            (r["content"].as_array().unwrap().iter().filter_map(|i| i["text"].as_str()).collect::<String>(), r["isError"].as_bool().unwrap(), r)
+        };
+        call("notes_search", json!({"query": "plan"}));
+        assert!(screen_runs(&fake).is_empty(), "the apps' own tools never start the screen");
+        let (text, error, shot) = call("screen", json!({}));
+        assert_eq!((text.as_str(), error), ("Your screen wasn't running, so it was started first, in 2.5 seconds. Your screen, 1280×800.", false));
+        assert_eq!((shot["content"][0]["type"].as_str(), shot["content"][0]["data"].as_str()), (Some("image"), Some(base64(&png(1280, 800)).as_str())));
+        let (text, _, list) = call("list_windows", json!({}));
+        assert_eq!(text, "Window 3, Rivet Notes (rivet-notes), focused, at x 15, y 63, 616×656.\nWindow 4, untitled (rivet-edit), not on the screen now.");
+        assert_eq!(list["structuredContent"]["windows"][0], json!({"id": 3, "title": "Rivet Notes", "app": "rivet-notes", "focused": true, "on_screen": {"x": 15, "y": 63, "width": 616, "height": 656}}));
+        assert_eq!(call("focus_window", json!({"id": 3})).0, "Window 3, Rivet Notes (rivet-notes), focused, at x 15, y 63, 616×656 now.");
+        assert_eq!(call("focus_window", json!({"id": 9})), ("There's no window 9. list_windows says which there are.".to_string(), true, call("focus_window", json!({"id": 9})).2));
+        assert_eq!(call("open_app", json!({"program": "rivet-notes", "open": "Notes"})).0, "Opened Rivet Notes: Window 3, Rivet Notes (rivet-notes), focused, at x 15, y 63, 616×656.");
+        assert!(call("open_app", json!({"program": "rivetctl"})).0.starts_with("There's no app with a window called rivetctl here."));
+        assert_eq!(call("click", json!({"x": 320, "y": 112})).0, "Clicked at 320,112.");
+        assert_eq!(call("click", json!({"x": 320, "y": 112, "count": 2})).0, "Double-clicked at 320,112.");
+        assert_eq!(call("click", json!({"x": 320, "y": 112, "button": "right"})).0, "Clicked the right button at 320,112.");
+        assert_eq!(call("click", json!({"x": 5000, "y": 1})).0, "5000,1 is off the screen, which is 1280×800. Use a place in the screen picture.");
+        assert!(call("click", json!({"x": "a"})).0.starts_with("click needs x and y"));
+        assert_eq!(call("type", json!({"text": "Ship it"})).0, "Typed 7 characters into the focused window.");
+        assert_eq!(call("key", json!({"keys": "ctrl+s Return"})).0, "Pressed ctrl+s, then Return.");
+        assert_eq!(call("scroll", json!({"x": 640, "y": 400, "down": -3})).0, "Scrolled 3 up at 640,400.");
+        assert!(call("scroll", json!({"x": 640, "y": 400})).1);
+        assert_eq!(call("drag", json!({"from_x": 1, "from_y": 2, "to_x": 3, "to_y": 4})).0, "Dragged from 1,2 to 3,4.");
+        let (text, error, _) = call("run_in_terminal", json!({"command": "echo hi; exit 3"}));
+        assert_eq!((text.as_str(), error), ("hi\n[exit status 3. It ran in Rivet Terminal, window 3, on your screen, which stays open.]", true));
+        assert_eq!(
+            screen_runs(&fake),
+            [
+                "screen .cache/rivet-computer/screen.png",
+                "windows",
+                "focus 3",
+                "focus 9",
+                "focus 9",
+                "open rivet-notes Notes",
+                "click 320 112 --button left --count 1",
+                "click 320 112 --button left --count 2",
+                "click 320 112 --button right --count 1",
+                "click 5000 1 --button left --count 1",
+                "type",
+                "key ctrl+s Return",
+                "scroll 640 400 --down -3 --right 0",
+                "drag 1 2 3 4",
+                "terminal --timeout 120"
+            ]
+        );
+    }
+
+    #[test]
+    fn while_a_person_has_taken_over_the_screen_its_tools_wait_and_run_nothing() {
+        let fake = with_screen();
+        let c = Computer::at(fake.clone(), "home", "screen-taken", Settings { on: true, ..Settings::default() }, None);
+        let call = |name: &str, arguments: Value| ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})).unwrap()["result"].clone();
+        c.take_over(true).unwrap();
+        for (name, args) in [("screen", json!({})), ("list_windows", json!({})), ("click", json!({"x": 1, "y": 1})), ("type", json!({"text": "x"})), ("key", json!({"keys": "Return"})), ("run_in_terminal", json!({"command": "ls"}))] {
+            let r = call(name, args);
+            assert_eq!((r["content"][0]["text"].as_str(), r["isError"].as_bool()), (Some(TAKEN), Some(true)), "{name}");
+        }
+        assert!(screen_runs(&fake).is_empty(), "nothing ran in the computer: {:?}", fake.calls());
+        assert_eq!(call("run", json!({"command": "ls"}))["isError"], false, "the other tools still work");
+        let list = names(&ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap());
+        assert!(SCREEN_TOOLS.iter().all(|t| list.contains(&t.to_string())), "the tools stay listed, with the same names");
+        assert!(list.iter().all(|t| !t.contains("take") && !t.contains("hand")), "and no tool takes over or hands back: {list:?}");
+        c.take_over(false).unwrap();
+        assert_eq!(call("click", json!({"x": 1, "y": 1}))["content"][0]["text"], "Your screen wasn't running, so it was started first, in 2.5 seconds. Clicked at 1,1.");
+    }
+
+    #[test]
+    fn a_computer_without_a_screen_offers_no_screen_tools() {
+        let fake = with_screen();
+        let c = Computer::at(fake.clone(), "home", "screen-plain", Settings { on: true, ..Settings::default() }, None).with_image(crate::Image::Plain);
+        let list = names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap());
+        assert!(SCREEN_TOOLS.iter().all(|t| !list.contains(&t.to_string())), "{list:?}");
+        assert!(call_on(&c, "click")["result"]["content"][0]["text"].as_str().unwrap().contains("no tool called click"));
+        assert!(fake.calls().is_empty());
     }
 
     #[test]

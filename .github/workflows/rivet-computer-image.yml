@@ -23,6 +23,8 @@ on:
       - apps/rivet-bookmarks/**
       - apps/rivet-terminal/**
       - apps/rivetctl/**
+      - apps/softcore/**
+      - apps/rivet-shell/**
       - crates/**
       - Cargo.toml
       - Cargo.lock
@@ -95,6 +97,8 @@ jobs:
             docker run --rm rivet-computer:check "$program" --help > /dev/null
           done
           docker run --rm rivet-computer:check sh -c 'rivet-notes --screenshot /tmp/notes.png && test -s /tmp/notes.png'
+          # The screen starts in software, with no GPU and no capabilities, and takes a picture.
+          docker run --rm --cap-drop all --network none rivet-computer:check sh -c 'rivet-computer-session screen /tmp/screen.png && test -s /tmp/screen.png && rivet-computer-session stop'
 
       - name: Keep the digest
         if: env.PUBLISH == 'true'
