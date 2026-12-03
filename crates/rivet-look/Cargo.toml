@@ -10,7 +10,9 @@ publish = false
 [dependencies]
 rivet-mem = { path = "../rivet-mem" }
 rivet-xdg = { path = "../rivet-xdg", features = ["portal"] }
-eframe = { version = "0.37.0", default-features = false, features = ["accesskit"] }
+# "clipboard": every app's copy and paste goes through eframe's clipboard (clip.rs), so every app
+# that uses this crate gets it, even one whose own eframe line leaves it out.
+eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard"] }
 # Only for its widget themes (theme.rs: text fields get an outline). The feature only makes them public.
 egui = { version = "0.37.0", default-features = false, features = ["experimental"] }
 # Surfaces drawn without eframe (Rivet Shell's, the lock screen) in the screen reader's tree.

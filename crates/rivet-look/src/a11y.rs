@@ -131,6 +131,7 @@ pub fn setup(ctx: &egui::Context, live: bool) {
     if !ctx.data(|d| d.get_temp::<bool>(Id::unique("rivet-a11y-setup")).is_some()) {
         ctx.data_mut(|d| d.insert_temp(Id::unique("rivet-a11y-setup"), true));
         ctx.add_plugin(FocusRing::default());
+        ctx.add_plugin(crate::clip::TextMenu::default());
         if live {
             WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).push(ctx.clone());
         }
