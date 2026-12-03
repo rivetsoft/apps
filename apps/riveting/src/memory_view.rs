@@ -36,9 +36,9 @@ impl App {
     pub(crate) fn sample_memories() -> Memories {
         let mems = Memories::at(std::env::temp_dir().join(format!("riveting-sample-{}", std::process::id())).join("memory"));
         let item = |text: &str, pinned: bool| crate::memory::Item { text: text.into(), pinned };
-        let nova = Memory { items: vec![item("Rivet doesn't eat shellfish.", true), item("Lilia holds a table for 8 with a $50 deposit.", false), item("Rivet likes places a short walk from the G train.", false), item("Sam's dinner is Saturday at 7, for 8 people.", false)], readers: None };
-        let room = Memory { items: vec![item("Sam turns 30 on Saturday.", true), item("No gifts, no fuss.", false), item("The guest list is on the RSVP page Milo made.", false), item("Kai books, Ada writes, Nova keeps the plan.", false)], readers: None };
-        let shared = Memory { items: vec![item("Rivet's GitHub handle is rivet-dev.", true), item("Rivet works from Brooklyn, on New York time.", false), item("Rivet writes in American English.", false)], readers: Some(vec!["nova".into(), "ada".into(), "milo".into()]) };
+        let nova = Memory { items: vec![item("Rivet doesn't eat shellfish.", true), item("Lilia holds a table for 8 with a $50 deposit.", false), item("Rivet likes places a short walk from the G train.", false), item("Sam's dinner is Saturday at 7, for 8 people.", false)], ..Default::default() };
+        let room = Memory { items: vec![item("Sam turns 30 on Saturday.", true), item("No gifts, no fuss.", false), item("The guest list is on the RSVP page Milo made.", false), item("Kai books, Ada writes, Nova keeps the plan.", false)], ..Default::default() };
+        let shared = Memory { items: vec![item("Rivet's GitHub handle is rivet-dev.", true), item("Rivet works from Brooklyn, on New York time.", false), item("Rivet writes in American English.", false)], readers: Some(vec!["nova".into(), "ada".into(), "milo".into()]), ..Default::default() };
         let _ = mems.write(&Whose::Shared, crate::memory::SHARED_TITLE, &shared);
         let _ = mems.write(&Whose::Rivet("nova".into()), "Nova's memory", &nova);
         let room_whose = Whose::Room("sams-birthday".into());

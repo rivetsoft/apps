@@ -7,10 +7,15 @@ description = "Riveting with no window: Rivets, their chats and rooms, side conv
 license = "MIT OR Apache-2.0"
 publish = false
 
+[features]
+default = ["team"]
+# The Rivets, their engines, computers and board. Without it only the memory files are built.
+team = ["dep:rivet-computer", "dep:rivet-engine", "dep:serde_json", "dep:chrono", "dep:chrono-tz"]
+
 [dependencies]
-rivet-computer = { path = "../rivet-computer" }
-rivet-engine = { path = "../rivet-engine" }
-serde_json = "1.0.154"
+rivet-computer = { path = "../rivet-computer", optional = true }
+rivet-engine = { path = "../rivet-engine", optional = true }
+serde_json = { version = "1.0.154", optional = true }
 # Routines' times: the person's wall clock in their zone (chrono-tz, as rivet-cal uses).
-chrono = "0.4.45"
-chrono-tz = "0.10.4"
+chrono = { version = "0.4.45", optional = true }
+chrono-tz = { version = "0.10.4", optional = true }
