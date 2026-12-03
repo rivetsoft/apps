@@ -105,22 +105,27 @@ struct State {
     sample: bool,
 }
 
+/// What an app does with each new answer on the thread that heard it, such as marking the
+/// folders AI can't see.
+pub type Heard = Arc<dyn Fn(&Access) + Send + Sync>;
+
 /// The server's answer as an app last heard it, shared by its window and its sync thread.
-/// Changes run on a thread of their own and `wake` the window when they're done.
+/// Changes run on a thread of their own, then `heard` runs and `wake` tells the window.
 #[derive(Clone, Default)]
 pub struct Shared {
     state: Arc<Mutex<State>>,
     wake: Option<Wake>,
+    heard: Option<Heard>,
 }
 
 impl Shared {
-    pub fn new(wake: Option<Wake>) -> Shared {
-        Shared { state: Arc::default(), wake }
+    pub fn new(wake: Option<Wake>, heard: Option<Heard>) -> Shared {
+        Shared { state: Arc::default(), wake, heard }
     }
 
     /// For screenshots: this answer, and changes that go nowhere.
     pub fn sample(access: Access) -> Shared {
-        Shared { state: Arc::new(Mutex::new(State { access: Some(access), sample: true, ..State::default() })), wake: None }
+        Shared { state: Arc::new(Mutex::new(State { access: Some(access), sample: true, ..State::default() })), wake: None, heard: None }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -139,10 +144,16 @@ impl Shared {
         self.lock().error.clone()
     }
 
-    /// Keeps the answer a sync pass heard.
+    /// Keeps the answer a sync pass heard, after `heard` has run on it.
     pub fn put(&self, access: Access) {
+        if self.lock().sample {
+            return;
+        }
+        if let Some(h) = &self.heard {
+            h(&access);
+        }
         let mut s = self.lock();
-        if !s.sample && s.access.as_ref() != Some(&access) {
+        if s.access.as_ref() != Some(&access) {
             s.access = Some(access);
             drop(s);
             self.tell();
@@ -177,6 +188,9 @@ impl Shared {
         let me = self.clone();
         std::thread::spawn(move || {
             let r = Server::saved().ok_or_else(|| "This computer isn't paired with a Rivet Cloud server any more. Pair it again.".to_string()).and_then(|s| call(&s));
+            if let (Ok(a), Some(h)) = (&r, &me.heard) {
+                h(a);
+            }
             {
                 let mut s = me.lock();
                 s.busy = false;
