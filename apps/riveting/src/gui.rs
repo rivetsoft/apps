@@ -138,7 +138,7 @@ pub struct App {
     /// A section's name being typed in the sidebar.
     section_edit: Option<SectionEdit>,
     /// Screenshots only: the right-click menu of this Rivet, drawn open.
-    shot_menu: Option<String>,
+    pub(crate) shot_menu: Option<String>,
     /// Where the memory files are, and each memory the window shows as last read.
     pub(crate) memories: Memories,
     pub(crate) shown: HashMap<Whose, Shown>,
@@ -264,7 +264,7 @@ impl App {
             open: None,
             selected: None,
             view: match scene.as_str() {
-                "tasks" => View::Tasks,
+                "tasks" | "teams-board" => View::Tasks,
                 "memory" => View::Memory,
                 "files" => View::Files,
                 _ => View::Chat,
@@ -402,6 +402,11 @@ impl App {
         // sections, sections-folded folds one of them, and sections-menu opens Kai's menu.
         if checking && scene.starts_with("sections") {
             app.sample_sections(&scene);
+        }
+        // Test hook: RIVET_RIVETING_VIEW=teams shows two teams and Nova leading both, splitting a
+        // job in its chat; teams-board shows the board that split made; teams-menu Nova's menu.
+        if checking && scene.starts_with("teams") {
+            app.sample_teams(&scene);
         }
         if checking && scene.starts_with("shared") {
             app.sample_shared(&scene);
@@ -1138,11 +1143,13 @@ pub(crate) struct Row {
     dim: bool,
     /// A room someone shares with this person, by its share: it opens through Rivet Cloud.
     pub(crate) share: Option<String>,
+    /// A small tag after the name: Lead for a team's lead, Leads all for the Rivet leading every team.
+    tag: Option<&'static str>,
 }
 
 impl Row {
     pub(crate) fn shared(share: String, name: String, title: String, preview: String, at: u64, writing: bool, faces: Vec<[u8; 3]>) -> Row {
-        Row { place: None, conv: Conv::Room(format!("share:{share}")), name, title, preview, at, unread: 0, writing, faces, dim: false, share: Some(share) }
+        Row { place: None, conv: Conv::Room(format!("share:{share}")), name, title, preview, at, unread: 0, writing, faces, dim: false, share: Some(share), tag: None }
     }
 }
 
@@ -1404,7 +1411,20 @@ impl App {
         let desk = &self.settings.desk;
         let row_of = |r: &Rivet, group: Group, i: usize| {
             let conv = Conv::Chat(r.id.clone());
-            Row { place: Some((group, i)), name: r.name.clone(), title: r.title.clone(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces: vec![r.face.color], dim: false, conv, share: None }
+            Row {
+                place: Some((group, i)),
+                name: r.name.clone(),
+                title: r.title.clone(),
+                preview: preview(desk, &conv),
+                at: last_at(desk, &conv),
+                unread: desk.unread(&conv),
+                writing: self.busy_in(&conv),
+                faces: vec![r.face.color],
+                dim: false,
+                conv,
+                share: None,
+                tag: crate::team_view::tag(desk, &r.id),
+            }
         };
         let pinned: Vec<Row> = desk.pinned().into_iter().enumerate().map(|(i, r)| row_of(r, Group::Pinned, i)).collect();
         let sections: Vec<(Section, Vec<Row>)> = desk.layout.sections.iter().map(|s| (s.clone(), desk.in_section(&s.id).into_iter().enumerate().map(|(i, r)| row_of(r, Group::Section(s.id.clone()), i)).collect())).collect();
@@ -1449,7 +1469,8 @@ impl App {
     fn section_heading(&mut self, ui: &mut egui::Ui, s: &Section, count: usize) {
         let v = ui.visuals().clone();
         ui.add_space(6.0);
-        let label = if s.collapsed && count > 0 { format!("{} ({count})", s.name) } else { s.name.clone() };
+        let name = crate::team_view::heading(&self.settings.desk, &s.id).unwrap_or_else(|| s.name.clone());
+        let label = if s.collapsed && count > 0 { format!("{name} ({count})") } else { name };
         let resp = disclosure(ui, !s.collapsed, RichText::new(label).size(12.0).strong(), v.weak_text_color());
         let resp = resp.role(Role::Button, s.name.clone()).expanded(!s.collapsed).on_hover_text(if s.collapsed { "Show its Rivets" } else { "Hide its Rivets" });
         if resp.clicked() && self.settings.desk.collapse(&s.id, !s.collapsed) {
@@ -1479,6 +1500,7 @@ impl App {
             self.save();
             ui.close();
         }
+        self.lead_menu(ui, id);
         ui.separator();
         if ui.button("Delete Section").on_hover_text("Its Rivets move below the sections. No Rivet is deleted.").clicked() {
             self.settings.desk.delete_section(id);
@@ -1593,6 +1615,7 @@ impl App {
                 ui.close();
             }
         });
+        self.overall_button(ui, id);
         ui.separator();
         if ui.button("Show Details").clicked() {
             self.show_details(id);
@@ -1674,7 +1697,7 @@ impl App {
                     let members = desk.members(&room.id);
                     let mut faces: Vec<[u8; 3]> = desk.lead(&room.id).into_iter().chain(members.iter().copied()).map(|r| r.face.color).collect();
                     faces.dedup();
-                    Row { place: None, name: room.name.clone(), title: String::new(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces, dim: false, conv, share: None }
+                    Row { place: None, name: room.name.clone(), title: String::new(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces, dim: false, conv, share: None, tag: None }
                 })
                 .collect();
             if rooms.is_empty() {
@@ -1691,7 +1714,8 @@ impl App {
                     self.row(ui, row, side_fill);
                 }
             }
-            let archived: Vec<Row> = self.settings.desk.archived().map(|r| Row { place: None, conv: Conv::Chat(r.id.clone()), name: r.name.clone(), title: r.title.clone(), preview: String::new(), at: 0, unread: 0, writing: false, faces: vec![r.face.color], dim: true, share: None }).collect();
+            let archived: Vec<Row> =
+                self.settings.desk.archived().map(|r| Row { place: None, conv: Conv::Chat(r.id.clone()), name: r.name.clone(), title: r.title.clone(), preview: String::new(), at: 0, unread: 0, writing: false, faces: vec![r.face.color], dim: true, share: None, tag: None }).collect();
             if archived.is_empty() {
                 return;
             }
@@ -1825,8 +1849,18 @@ impl App {
         let name = p.layout_no_wrap(row.name.clone(), ui_font(14.0), fg);
         let name_w = name.size().x.min(name_right - x);
         p.with_clip_rect(Rect::from_min_max(Pos2::new(x, r.top()), Pos2::new(x + name_w, r.bottom()))).galley(Pos2::new(x, line1_y), name.clone(), fg);
-        if name_w + 8.0 < name_right - x && !row.title.is_empty() {
-            let tx = x + name_w + 7.0;
+        let mut after = x + name_w;
+        if let Some(tag) = row.tag {
+            let g = p.layout_no_wrap(tag.to_string(), ui_font(10.5), weak);
+            let pill = Rect::from_min_size(Pos2::new(after + 6.0, line1_y + 2.0), Vec2::new(g.size().x + 10.0, g.size().y + 1.0));
+            if pill.right() < name_right {
+                p.rect_stroke(pill, 6.0, Stroke::new(1.0, weak.gamma_multiply(0.7)), egui::StrokeKind::Inside);
+                p.galley(Pos2::new(pill.left() + 5.0, pill.top() + 0.5), g, weak);
+                after = pill.right();
+            }
+        }
+        if after + 8.0 < name_right && !row.title.is_empty() {
+            let tx = after + 7.0;
             let title = p.layout_no_wrap(row.title.clone(), ui_font(12.0), weak);
             p.with_clip_rect(Rect::from_min_max(Pos2::new(tx, r.top()), Pos2::new(name_right, r.bottom()))).galley(Pos2::new(tx, line1_y + 2.0), title, weak);
         }
