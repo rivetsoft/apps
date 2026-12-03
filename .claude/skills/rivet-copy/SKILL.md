@@ -52,7 +52,7 @@ These come from AGENTS.md, "Words in the interface".
   "we".
 - Labels and descriptions use sentence case; buttons and menu items use Title Case. Descriptions
   are full sentences ending with a period; labels and buttons have no period.
-- One name per thing across every app: vault, connection, panel, item, group, plugin, command (a
+- One name per thing across every app: vault, todo (Notes: a Markdown checkbox item), connection, panel, item, group, plugin, command (a
   launcher `@word`), quick settings, launcher, dock, wallpaper, accent. Never introduce a synonym;
   if a new thing needs a name, choose one and use it everywhere.
 
