@@ -1,0 +1,1 @@
+- Your Rivets can share a memory: the Memory view has a Shared tab beside a Rivet's or a room's own, where you choose which Rivets read it. A Rivet adds to it for facts every Rivet should know, and each Rivet's Memory page in Preferences says whether it reads it.
