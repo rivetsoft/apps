@@ -131,8 +131,10 @@ impl Confine {
         let set = Ruleset(unsafe { OwnedFd::from_raw_fd(fd as i32) });
         let failed = |what: &Path| crate::Error::Failed(format!("The provider didn't start: {} couldn't be set apart for it.", what.display()));
         let hidden: Vec<PathBuf> = self.hide.iter().filter_map(|p| std::fs::canonicalize(p).ok()).collect();
+        // An entry beside the way down can go between listing and opening it (other programs'
+        // files in /tmp), and a rule missed there only takes access away, so it isn't an error.
         for path in carve(&hidden) {
-            allow(&set, &path, all).map_err(|_| failed(&path))?;
+            let _ = allow(&set, &path, all);
         }
         for dir in self.open.iter().map(PathBuf::as_path).chain(own.iter().copied()) {
             let _ = std::fs::create_dir_all(dir);
@@ -223,6 +225,35 @@ mod tests {
         assert!(!carved.contains(&root.join("notes/Diary")) && !carved.contains(&root.join("notes")) && !carved.contains(&root));
         assert!(!carved.iter().any(|p| p.starts_with(root.join("home/diary"))), "a link is never given a rule");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn entries_coming_and_going_beside_a_hidden_folder_dont_stop_the_engine() {
+        if available().is_none() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("rivet-engine-churn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("hidden")).unwrap();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let churn = {
+            let (root, stop) = (root.clone(), stop.clone());
+            std::thread::spawn(move || {
+                let mut n = 0u64;
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    let d = root.join(format!("other-{}", n % 64));
+                    let _ = if (n / 64).is_multiple_of(2) { std::fs::create_dir(&d) } else { std::fs::remove_dir(&d) };
+                    n += 1;
+                }
+            })
+        };
+        let confine = Confine { hide: vec![root.join("hidden")], required: true, ..Confine::default() };
+        let built = (0..200).map(|_| confine.ruleset(&[]).map(|r| r.is_some())).collect::<Vec<_>>();
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        churn.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(built.iter().all(|b| matches!(b, Ok(true))), "{:?}", built.iter().find(|b| b.is_err()));
     }
 
     #[cfg(target_os = "linux")]
