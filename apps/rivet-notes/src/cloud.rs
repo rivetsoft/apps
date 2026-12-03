@@ -257,7 +257,7 @@ impl Pass {
             s.push_str(&format!(" Merged changes from another device into {}.", n(self.merged, "note", "notes")));
         }
         if !self.conflicts.is_empty() {
-            s.push_str(&format!(" Kept both copies of {}: yours is saved beside it as a conflict copy.", n(self.conflicts.len(), "note changed on another device too", "notes changed on other devices too")));
+            s.push_str(&format!(" Kept both versions of {}. Choose what to keep from the cloud icon.", n(self.conflicts.len(), "note changed on another device too", "notes changed on other devices too")));
         }
         s
     }
@@ -872,13 +872,22 @@ impl Ui {
         let (vault, at, text) = last.iter().find_map(|(v, (at, r))| {
             let key = (v.clone(), at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
             match r {
-                Ok(t) if t.contains("conflict copy") && !self.told.contains(&key) => Some((key.0, key.1, t.clone())),
+                Ok(t) if t.contains("Kept both versions") && !self.told.contains(&key) => Some((key.0, key.1, t.clone())),
                 _ => None,
             }
         })?;
         drop(last);
         self.told.insert((vault, at));
         Some(text)
+    }
+
+    /// This computer's name on the server, to tell its own version of a note from another
+    /// device's. Empty while it isn't paired.
+    pub fn device(&self) -> String {
+        if self.sample.is_some() {
+            return self.pair_name.clone();
+        }
+        self.paired.as_ref().map(|p| p.1.clone()).unwrap_or_default()
     }
 
     pub fn kick(&self) {
@@ -889,9 +898,10 @@ impl Ui {
 
     /// How the open vault syncs, for the status bar's cloud icon. None, so nothing shows, while
     /// this computer isn't paired or no vault syncs.
-    pub fn sync_status(&mut self, vault: &Path, vaults: &[PathBuf], conflicts: Vec<rivet_cloud_client::status::Conflict>) -> Option<rivet_cloud_client::status::Status> {
+    pub fn sync_status(&mut self, vault: &Path, vaults: &[PathBuf], conflicts: Vec<rivet_cloud_client::status::Conflict>, obvious: usize) -> Option<rivet_cloud_client::status::Status> {
         if self.sample.is_some() {
-            return self.status_sample.clone();
+            // The sample vault's own conflict copies, when it has any, in place of the made-up one.
+            return self.status_sample.clone().map(|s| if conflicts.is_empty() { s } else { rivet_cloud_client::status::Status { conflicts, obvious, ..s } });
         }
         if self.glanced.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
             self.glanced = Some(std::time::Instant::now());
@@ -903,7 +913,7 @@ impl Ui {
         }
         let (server, device) = self.paired.clone()?;
         let on = self.syncs(vault);
-        let s = rivet_cloud_client::status::Status { server, device, on, what: "This vault".into(), conflicts, ..Default::default() };
+        let s = rivet_cloud_client::status::Status { server, device, on, what: "This vault".into(), conflicts, obvious, ..Default::default() };
         if !on {
             return Some(s);
         }
@@ -1059,7 +1069,7 @@ mod tests {
         sync_vault(&a, &laptop, "Laptop").unwrap();
         let pass = sync_vault(&b, &desk, "Desk").unwrap();
         assert_eq!(pass.conflicts.len(), 1, "{pass:?}");
-        assert!(pass.sentence().contains("Kept both copies of 1 note"), "{}", pass.sentence());
+        assert!(pass.sentence().contains("Kept both versions of 1 note"), "{}", pass.sentence());
         let copy = &pass.conflicts[0];
         assert!(copy.starts_with("Plans/Q1 goals (conflict, Desk, ") && copy.ends_with(").md"), "{copy}");
         assert_eq!(read(&b, "Plans/Q1 goals.md"), "# Q1\nShip notes sync soon\n");
@@ -1185,7 +1195,33 @@ mod tests {
         sync_vault(&a, &laptop, "Laptop").unwrap();
         let pass = sync_vault(&b, &desk, "Desk").unwrap();
         assert_eq!(both(&pass), (0, 1), "{pass:?}");
-        assert_eq!(rivet_merge::copy::parse(&pass.conflicts[0]).map(|c| (c.note, c.device)), Some(("test.md".to_string(), "Desk".to_string())));
+        let copy = pass.conflicts[0].clone();
+        assert_eq!(rivet_merge::copy::parse(&copy).map(|c| (c.note, c.device)), Some(("test.md".to_string(), "Desk".to_string())));
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert!(a.join(&copy).exists(), "the copy reached the laptop");
+
+        // The desk resolves it by keeping its own version: the copy goes from both computers,
+        // and the laptop's note takes the desk's text, its own going to the Trash there.
+        let found = crate::conflicts::find(&b, files(&b).into_keys(), &[]);
+        assert_eq!(found.len(), 1);
+        let (undo, _) = crate::conflicts::resolve(&found[0], &crate::conflicts::Keep::Copy).unwrap();
+        sync_vault(&b, &desk, "Desk").unwrap();
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert_eq!(read(&a, "test.md"), "ONE\nTWO\nthree, said the desk\n");
+        assert!(!a.join(&copy).exists() && files(&a).len() == 3, "the copy is gone from the laptop too");
+        // Undo on the desk puts both versions back, on both computers.
+        undo.undo().unwrap();
+        sync_vault(&b, &desk, "Desk").unwrap();
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert_eq!((read(&a, "test.md").as_str(), read(&a, &copy).as_str()), ("ONE\nTWO\nthree, said the laptop\n", "ONE\nTWO\nthree, said the desk\n"));
+        // The laptop resolves it the other way, and the desk follows.
+        let found = crate::conflicts::find(&a, files(&a).into_keys(), &[]);
+        crate::conflicts::resolve(&found[0], &crate::conflicts::Keep::Note).unwrap();
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        sync_vault(&b, &desk, "Desk").unwrap();
+        assert_eq!(read(&b, "test.md"), "ONE\nTWO\nthree, said the laptop\n");
+        assert!(!b.join(&copy).exists());
+        assert_eq!(sync_vault(&a, &laptop, "Laptop").unwrap().sentence(), "Up to date.");
         laptop.forget().unwrap();
         let _ = std::fs::remove_dir_all(&tmp);
     }
