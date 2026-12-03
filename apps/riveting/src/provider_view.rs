@@ -162,6 +162,51 @@ pub fn pick_label(pick: &Pick) -> String {
     }
 }
 
+/// A model setting in a few words, for a row that shows it: "Default provider", "Claude", or
+/// the model's name.
+pub fn short(setting: &str) -> String {
+    let pick = Pick::parse(setting).unwrap_or_default();
+    match pick.provider {
+        None => "Default provider".into(),
+        Some(x) if pick.model.is_empty() => providers::label(x).to_string(),
+        Some(x) => providers::model_name(x, &pick.model),
+    }
+}
+
+/// The provider and model as one menu, for a row that opens it: the default first, then each
+/// provider that's on with its own default and its models. Returns true when it changed.
+pub fn menu(ui: &mut egui::Ui, setting: &mut String, p: &Providers, status: &[(Protocol, SignIn)], default: &str) -> bool {
+    let pick = Pick::parse(setting).unwrap_or_default();
+    let mut chosen: Option<Pick> = None;
+    if ui.selectable_label(pick.provider.is_none(), default).clicked() {
+        chosen = Some(Pick::default());
+    }
+    for x in ALL.into_iter().filter(|x| p.is_on(*x) || pick.provider == Some(*x)) {
+        let s = status.iter().find(|(q, _)| *q == x).map(|(_, s)| s.clone()).unwrap_or(SignIn::Needed);
+        let text = if s.ready() { providers::label(x).to_string() } else { format!("{}, {}", providers::label(x), s.label(x).to_lowercase()) };
+        ui.menu_button(text, |ui| {
+            let own = p.model(x);
+            let first = if own.is_empty() { format!("{}'s default", providers::label(x)) } else { format!("The default for {} ({})", providers::label(x), providers::model_name(x, own)) };
+            let here = pick.provider == Some(x);
+            if ui.selectable_label(here && pick.model.is_empty(), first).clicked() {
+                chosen = Some(Pick { provider: Some(x), ..Pick::default() });
+            }
+            for m in providers::catalog(x) {
+                if ui.selectable_label(here && pick.model == m.id, m.name).clicked() {
+                    chosen = Some(Pick { provider: Some(x), model: m.id.to_string(), ..Pick::default() });
+                }
+            }
+        });
+    }
+    match chosen {
+        Some(c) if (c.provider, &c.model) != (pick.provider, &pick.model) => {
+            *setting = c.setting();
+            true
+        }
+        _ => false,
+    }
+}
+
 /// The provider and model pickers for a model setting. `default` is the first choice's words,
 /// or None where there is no default to fall back on (the default itself). Off providers aren't
 /// offered, except the one already set, which says it is off. Returns true when it changed.

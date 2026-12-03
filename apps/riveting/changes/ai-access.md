@@ -1,0 +1,1 @@
+- A Rivet's computer won't share a folder that is hidden from AI, or that holds a vault or calendar that is. The Computer section says which folder it is, and the computer stays off until you turn AI on for it or share another folder.

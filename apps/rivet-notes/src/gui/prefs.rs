@@ -134,7 +134,12 @@ impl NotesApp {
                     });
                 // ---- the page
                 ui.vertical(|ui| {
-                    egui::ScrollArea::vertical().id_salt(("notes-prefs", page_now as u8)).auto_shrink([false, false]).show(ui, |ui| {
+                    let mut scroll = egui::ScrollArea::vertical().id_salt(("notes-prefs", page_now as u8)).auto_shrink([false, false]);
+                    // Test hook: RIVET_NOTES_SCROLL=PIXELS scrolls the page down that far.
+                    if let Some(y) = std::env::var("RIVET_NOTES_SCROLL").ok().and_then(|v| v.parse().ok()).filter(|_| self.shot.is_some()) {
+                        scroll = scroll.vertical_scroll_offset(y);
+                    }
+                    scroll.show(ui, |ui| {
                         egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 22, top: 18, bottom: 22 }).show(ui, |ui| {
                             ui.set_width(ui.available_width().max(360.0));
                             ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
@@ -414,7 +419,12 @@ impl NotesApp {
                                                 let name = crate::vault::vault_name(p);
                                                 ui.vertical(|ui| {
                                                     ui.spacing_mut().item_spacing.y = 1.0;
-                                                    ui.label(egui::RichText::new(name).strong());
+                                                    ui.horizontal(|ui| {
+                                                        ui.label(egui::RichText::new(name).strong());
+                                                        if cloud.hidden(p) {
+                                                            rivet_cloud_client::ui::ai::hidden_tag(ui);
+                                                        }
+                                                    });
                                                     ui.label(egui::RichText::new(p.display().to_string()).small().color(weak));
                                                     if let Some(line) = cloud.share_line(p) {
                                                         ui.label(egui::RichText::new(line).small().color(weak));
@@ -439,6 +449,9 @@ impl NotesApp {
                                                 }
                                                 if on && let Some((line, bad)) = cloud.status(p) {
                                                     ui.add(egui::Label::new(egui::RichText::new(line).small().color(if bad { v.error_fg_color } else { weak })).wrap());
+                                                }
+                                                if on && cloud.share_line(p).is_none() {
+                                                    rivet_cloud_client::ui::ai::item_switch(ui, &cloud.ai, "notes", &cloud.vault_id(p));
                                                 }
                                             }
                                         }
@@ -485,12 +498,20 @@ impl NotesApp {
                                         }
                                         Some(Some(url)) => {
                                             ui.label(format!("Paired with {url}"));
-                                            if let Some(new) = cloud.address.show(ui, &url) {
-                                                cloud.server = Some(Some(new));
-                                                cloud.kick();
+                                            match cloud.address.show(ui, &url) {
+                                                Some(rivet_cloud_client::ui::address::Change::Server(new)) => {
+                                                    cloud.server = Some(Some(new));
+                                                    cloud.kick();
+                                                }
+                                                Some(rivet_cloud_client::ui::address::Change::Forgotten) => cloud.server = Some(None),
+                                                None => {}
                                             }
                                             cloud.pair_device.show(ui, &url);
                                             ui.add(egui::Label::new(egui::RichText::new("Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both changes.").small().color(weak)).wrap());
+                                            if vaults.iter().any(|p| cloud.syncs(p)) {
+                                                ui.add_space(8.0);
+                                                rivet_cloud_client::ui::ai::app_switch(ui, &cloud.ai, "notes");
+                                            }
                                             ui.add_space(8.0);
                                             let mut on = cloud.settings_on();
                                             if ui.checkbox(&mut on, "Sync settings with Rivet Cloud").changed()

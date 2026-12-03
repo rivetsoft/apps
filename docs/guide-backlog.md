@@ -982,17 +982,34 @@ terminal. Whoever enters that code becomes the owner, so set the server up as so
 running. The code works for 30 minutes. After that, or after a restart, the server prints a new
 one. Five wrong codes in a row stop setup for 15 minutes.
 
+### AI access
+
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, AI access, "Your Rivets and the AI agents you let in read only what's turned on here."
+
+Nothing you sync is open to AI until you turn it on. Each vault, calendar, address book and
+bookmark group has its own switch, and each app has Allow AI providers to access my data, which
+every item without its own follows, including items you sync later. Turning the app's switch on or
+off sets all of that app's items to match; then you can turn one item the other way, such as a
+diary vault you never want AI to read. The same switches are in Rivet Notes (Preferences, Vaults),
+Rivet Calendar (each calendar's menu) and Rivet Bookmarks (each group's menu) once they sync.
+
+The switches hold for every way AI reaches your data: AI agents at /mcp, your Rivets on the
+server, and Rivets on a computer that use the Your Rivet Cloud integration. An item AI can't read
+isn't listed to it, and asking for it by name gets an answer saying it's hidden and where to turn
+it on, which the Rivet passes on to you. Each refusal is in Activity. A Rivet's computer can't
+share a folder that is hidden from AI, or holds one. Rivet memories is the one exception: your
+Rivets always read it, since it's how they remember, and AI agents never do.
+
 ### AI agents
 
-`apps/rivet-cloud/src/app/prefs.js`, Preferences, AI agents, "Agents such as Claude or ChatGPT can read and change your notes through this server's /mcp address. Each one asks you here first, and gets only what you tick."
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, AI access, "Agents such as Claude or ChatGPT reach what's turned on above through this server's /mcp address, each with only what you tick."
 
-Nothing can reach your data as an agent until you turn on Let AI agents use my data. Then add the
+An agent reaches only the vaults AI may read (see AI access). Add the
 server's address with /mcp at the end as a connector in the agent (in Claude, a custom connector;
 in Claude Code, `claude mcp add --transport http rivet https://your-server/mcp`). The agent sends
 you to this server's page in a browser paired as a computer, where you tick what it may do: read
 your notes, change them, or both. Nothing starts ticked. Approve sends you back to the agent,
-which is then listed under AI agents; Revoke there ends its access at once. Turning the switch off
-turns every agent away but keeps the list, so turning it on again lets them back in.
+which is then listed under AI agents; Revoke there ends its access at once.
 
 An agent's change is like another device's. Rivet Notes takes it on its next sync, a few seconds
 later while the window is open. If you changed the same note on a computer at the same time, the
@@ -1158,3 +1175,27 @@ leaves the rest signed in.
 The server starts you with a Personal calendar and a Contacts address book. Each is a folder of
 plain files on the server, the same layout Rivet Calendar uses on a computer, and a deleted one is
 kept in the server's trash for 30 days. The phone app's Calendar tab shows the next two weeks.
+
+### AI access: which vaults, calendars and groups AI can read
+
+Rivet Cloud decides what AI can read, one switch per item and one per app. Your Rivets and the AI
+agents you let in (through Rivet Cloud's agent sign-in) read only vaults, calendars, address books
+and bookmark groups whose switch is on. Everything starts hidden from AI: an item follows its
+app's switch until you set its own, and the app's switch is off until you turn it on.
+
+- In Rivet Notes, the Vaults page in Preferences has AI can read it under each vault that syncs
+  with Rivet Cloud (`gui/prefs.rs`, "AI can read it"). Rivet Cloud on the same page has Allow AI
+  providers to access my data (`rivet-cloud-client` `ui/ai.rs`). Turning the app's switch on or
+  off sets every vault, including ones synced later; then single vaults can be turned the other
+  way.
+- The Rivet memories vault is the exception: your Rivets always read it, since it's how they
+  remember, and AI agents never do. Its switch shows on and can't be changed.
+- In Rivet Calendar, a Rivet Cloud calendar's menu and its Calendar window have AI can read it,
+  and the window has the app's switch (`app.rs`). Calendars someone shares with you follow their
+  owner's switch.
+- In Rivet Bookmarks, with sync on, a group's menu has AI can read it, and Rivet Cloud in
+  Preferences has the app's switch (`gui.rs`, `prefs.rs`).
+- On the computer, each app marks the folder of a synced vault or calendar that AI can't read. A
+  Rivet's computer won't start with a shared folder that is marked, or that holds a marked
+  folder a few levels down, and Riveting's Computer section names the folder
+  (`computer_view.rs`). Turn AI on for it, or share another folder.

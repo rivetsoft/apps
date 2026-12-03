@@ -404,6 +404,14 @@ impl App {
         if checking && scene.starts_with("shared") {
             app.sample_shared(&scene);
         }
+        // Test hook: RIVET_RIVETING_DETAILS=name|soul|advanced shows the open Rivet's details
+        // with its name being edited in place, the Soul editor open, or Advanced unfolded.
+        match hook("RIVET_RIVETING_DETAILS").as_deref() {
+            Some("name") if checking => app.details.inline = Some(crate::details::Inline::Name),
+            Some("soul") if checking => app.details.soul_open = true,
+            Some("advanced") if checking => app.details.advanced = true,
+            _ => {}
+        }
         if scene == "archived" {
             app.settings.desk.archive("kai");
             app.show_archived = true;
@@ -474,12 +482,18 @@ impl App {
                     all.insert("nova".into(), (std::time::Instant::now(), Some(Ok(list))));
                 }
             }
-            "computer" => {
+            "details" => app.show_details("nova"),
+            // Test hook: computer-hidden is the same with a shared folder that is hidden from AI.
+            "computer" | "computer-hidden" => {
+                let path: PathBuf = if scene == "computer" { "/home/you/Projects/trip".into() } else { "/home/you/Notes/Work".into() };
                 if let Some(r) = app.settings.desk.rivets.iter_mut().find(|r| r.id == "nova") {
-                    r.computer = rivet_computer::Settings { on: true, shared: Some(rivet_computer::Shared { path: "/home/you/Projects/trip".into(), writable: true }), ..Default::default() };
+                    r.computer = rivet_computer::Settings { on: true, shared: Some(rivet_computer::Shared { path: path.clone(), writable: true }), ..Default::default() };
                 }
                 app.show_details("nova");
                 app.details.to_computer = true;
+                if scene == "computer-hidden" {
+                    app.details.computer.sample_hidden(&path);
+                }
             }
             // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|integrations|about
             // opens that page. The integration scenes open Preferences at Integrations.
@@ -3370,7 +3384,7 @@ fn chip(ui: &mut egui::Ui, text: &str) {
 
 /// A label behind a drawn triangle that folds something open or shut, as in Notes and Files.
 /// Drawn rather than typed, because the font's arrow glyphs vary and some fonts lack them.
-fn disclosure(ui: &mut egui::Ui, open: bool, text: RichText, color: Color32) -> egui::Response {
+pub(crate) fn disclosure(ui: &mut egui::Ui, open: bool, text: RichText, color: Color32) -> egui::Response {
     let galley = egui::WidgetText::from(text).into_galley(ui, Some(egui::TextWrapMode::Truncate), (ui.available_width() - 14.0).max(20.0), egui::TextStyle::Body);
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(14.0 + galley.size().x, galley.size().y.max(16.0)), Sense::click());
     let col = if resp.hovered() { ui.visuals().strong_text_color() } else { color };

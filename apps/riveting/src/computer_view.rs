@@ -16,6 +16,18 @@ use crate::gui::App;
 pub struct ComputerUi {
     picked: Arc<Mutex<Option<PathBuf>>>,
     note: Arc<Mutex<String>>,
+    /// The shared folder as last checked, and why it can't be shared when it is hidden from AI
+    /// (empty when it can).
+    hidden: Arc<Mutex<Option<(PathBuf, String)>>>,
+}
+
+impl ComputerUi {
+    /// For screenshots: `path` shared and found hidden from AI.
+    pub(crate) fn sample_hidden(&self, path: &std::path::Path) {
+        if let Ok(mut h) = self.hidden.lock() {
+            *h = Some((path.to_path_buf(), rivet_computer::hidden_from_ai(path)));
+        }
+    }
 }
 
 const CPUS: [u32; 4] = [1, 2, 4, 8];
@@ -108,6 +120,29 @@ impl App {
                 c.shared = None;
             }
         });
+        if let Some(s) = &c.shared {
+            let known = cu.hidden.lock().ok().and_then(|h| h.clone()).filter(|(p, _)| *p == s.path);
+            match known {
+                Some((_, why)) if !why.is_empty() => {
+                    ui.add(egui::Label::new(RichText::new(why).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+                }
+                Some(_) => {}
+                None if !self.checking => {
+                    let (hidden, settings, ctx) = (cu.hidden.clone(), Settings { shared: Some(s.clone()), ..Settings::default() }, ui.ctx().clone());
+                    if let Ok(mut h) = hidden.lock() {
+                        *h = Some((s.path.clone(), String::new()));
+                    }
+                    std::thread::spawn(move || {
+                        let why = settings.check_shared().err().unwrap_or_default();
+                        if let (Ok(mut h), Some(s)) = (hidden.lock(), settings.shared) {
+                            *h = Some((s.path, why));
+                        }
+                        ctx.request_repaint();
+                    });
+                }
+                None => {}
+            }
+        }
         if let Some(s) = c.shared.as_mut() {
             egui::ComboBox::from_id_salt("riveting-computer-shared").selected_text(if s.writable { "Can change it" } else { "Read only" }).width(160.0).show_ui(ui, |ui| {
                 ui.selectable_value(&mut s.writable, false, "Read only");

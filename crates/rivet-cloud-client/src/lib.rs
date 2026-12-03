@@ -14,6 +14,7 @@
 //! that names an old address as this server's, and writes the new one on its next pass
 //! (`Server::same`, `Server::rebase`), so nothing is paired or sent again.
 
+pub mod ai;
 pub mod settings;
 pub mod status;
 #[cfg(feature = "ui")]
@@ -87,6 +88,26 @@ pub fn redirected(url: &str) -> Option<String> {
 
 /// What a request to a server that sends it on says, in place of following it: the person
 /// chooses the new address, so a token never goes somewhere they didn't pick.
+/// Change Address… at an address whose server doesn't know this computer's token. The Change
+/// Address form offers to pair there instead when it sees this.
+pub const UNKNOWN_HERE: &str = "The server at that address doesn't know this computer, so it's another server. Check the address.";
+
+/// Removes the pairing with the server at `url` from this computer alone: the connection, its
+/// token in the keyring and any new address noted for it. For a server that's gone, or that no
+/// longer knows this computer. What the apps synced stays.
+pub fn forget_here(url: &str) -> Result<(), String> {
+    unpair(url, &Desktop, &file(), &redirect_file())
+}
+
+fn unpair(url: &str, keys: &dyn Keys, path: &std::path::Path, moved: &std::path::Path) -> Result<(), String> {
+    keys.clear(&attrs(url));
+    let _ = std::fs::remove_file(moved);
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Couldn't remove the connection: {e}")),
+        _ => Ok(()),
+    }
+}
+
 fn moved_error(new: &str) -> String {
     format!("Rivet Cloud answers at {new} now. Use the new address in Rivet Cloud Preferences.")
 }
@@ -300,16 +321,13 @@ impl Server {
 
     /// Forgets this computer on the server, when it can be reached, then here.
     pub fn forget(&self) -> Result<(), String> {
+        // Asked once, briefly: a server that's gone, moved or answers with an error never keeps
+        // this computer from forgetting it.
         if !self.device.is_empty() {
-            match self.call("DELETE", &format!("/api/v1/devices/{}", self.device), None) {
-                Ok(_) => {}
-                Err(e) if e.contains("can't be reached") || e.contains("isn't paired") => {}
-                Err(e) => return Err(e),
-            }
+            let url = format!("{}/api/v1/devices/{}", self.url, self.device);
+            let _ = curl(Some(&self.token), &["-X", "DELETE", "--max-time", "10", &url]);
         }
-        rivet_xdg::keyring::clear(&attrs(&self.url));
-        let _ = std::fs::remove_file(file());
-        Ok(())
+        forget_here(&self.url)
     }
 
     /// One request. An error is a sentence to show.
@@ -464,7 +482,7 @@ fn same_server(device: &str, status: u16, me: &Value, to: Option<&str>) -> Resul
         return Err(format!("That address sends requests on to {to}. Type the address it goes to."));
     }
     match status {
-        401 => Err("The server at that address doesn't know this computer, so it's another server. Check the address.".into()),
+        401 => Err(UNKNOWN_HERE.into()),
         s if s >= 400 => Err(format!("That address answered {s}, so it isn't this computer's Rivet Cloud server.")),
         _ => match me["device"]["id"].as_str() {
             Some(id) if device.is_empty() || id == device => Ok(()),
@@ -592,6 +610,23 @@ mod tests {
         assert_eq!(back.rebase("http://old.example.org/dav/calendars/sam/work/").as_deref(), Some("https://cloud.example.org/dav/calendars/sam/work/"));
         assert_eq!(back.rebase("http://old.example.org.evil/dav"), None, "only the old address itself");
         assert_eq!(back.rebase("https://cloud.example.org/dav"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn forgetting_here_removes_the_connection_and_its_token() {
+        let dir = std::env::temp_dir().join(format!("rivet-cloud-forget-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (path, moved) = (dir.join("connection"), dir.join("moved"));
+        std::fs::write(&path, "url=http://old.example.org\n").unwrap();
+        std::fs::write(&moved, "http://old.example.org https://new.example.org").unwrap();
+        let keys = Memory::default();
+        keys.store("", &attrs("http://old.example.org"), "secret").unwrap();
+        keys.store("", &attrs("https://other.example.org"), "other").unwrap();
+        unpair("http://old.example.org", &keys, &path, &moved).unwrap();
+        assert!(!path.exists() && !moved.exists());
+        assert_eq!(keys.0.borrow().len(), 1, "only that server's token goes");
+        assert!(unpair("http://old.example.org", &keys, &path, &moved).is_ok(), "forgetting twice is fine");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
