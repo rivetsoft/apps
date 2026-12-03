@@ -224,9 +224,7 @@ pub fn parse(json: &str) -> Result<Vec<Release>, String> {
 }
 
 fn cache_file() -> PathBuf {
-    rivet_xdg::places::cache_home()
-        .join("rivet-welcome")
-        .join("releases.json")
+    crate::paths::cache().join("releases.json")
 }
 
 /// GitHub's tag for the cached list: asking again with it costs nothing when nothing changed.
@@ -356,7 +354,7 @@ pub fn no_curl(e: std::io::Error) -> String {
 
 /// Ask the API for one page. With `etag`, an unchanged list comes back as 304 and empty.
 fn get(url: &str, etag: Option<&str>) -> Result<Answer, String> {
-    let dir = rivet_xdg::places::cache_home().join("rivet-welcome");
+    let dir = crate::paths::cache();
     let _ = std::fs::create_dir_all(&dir);
     let body_file = dir.join(format!("answer-{}.part", std::process::id()));
     let mut cmd = Command::new("curl");
@@ -472,7 +470,7 @@ fn fetch_remote(
     Ok(Some((Value::Array(all).to_string(), first_etag)))
 }
 
-/// Write a file so a reader never sees half of it, even with two Rivet Welcomes at once.
+/// Write a file so a reader never sees half of it, even with two Rivet Managers at once.
 fn write_whole(p: &std::path::Path, text: &str) {
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
@@ -659,7 +657,7 @@ mod tests {
     #[test]
     fn parses_releases() {
         let list = parse(include_str!(
-            "../../../apps/rivet-welcome/data/demo-releases.json"
+            "../../../apps/rivet-manager/data/demo-releases.json"
         ))
         .unwrap();
         assert!(list.iter().any(|r| r.tag == "v0.7.0" && !r.prerelease));

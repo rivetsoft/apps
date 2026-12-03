@@ -229,7 +229,7 @@ def build(out):
     sub_items = p.sub("Items")
     p.para("Click an item to open its popup: the calendar under the clock, the volume under the speaker, the networks under the signal bars. Right-click the panel itself to add, move or remove items.")
     p.bullet("Workspaces show where your windows are, with one dot for each window.")
-    p.bullet("The tray holds the icons apps put there, such as Rivet Welcome\u2019s.")
+    p.bullet("The tray holds the icons apps put there, such as Rivet Manager\u2019s.")
     p.bullet("Plugins add their own items, like the notes plugin\u2019s quick note button.")
     sub_groups = p.sub("Groups")
     p.para("Items can be gathered into a group, which shows as one item on the panel and opens the rest in a small sub-panel. Groups keep a busy panel tidy without hiding anything for good.")
@@ -341,7 +341,7 @@ def build(out):
     p.line(LEFT, p.y - 2, LEFT + width(url, 12), p.y - 2, BLUE, 0.8)
     p.links.append(((LEFT, p.y - 4, LEFT + width(url, 12), p.y + 12), ("url", url)))
     p.y -= 24
-    p.para("Rivet Welcome installs the apps and keeps them up to date. It sits in the tray and tells you when something new is out.")
+    p.para("Rivet Manager installs the apps and keeps them up to date. It sits in the tray and tells you when something new is out.")
     p.para("Thanks for reading. Press Home to go back to the cover.")
 
     # The contents page, with links.

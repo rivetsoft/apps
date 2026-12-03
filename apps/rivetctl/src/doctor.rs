@@ -1,4 +1,4 @@
-//! `rivetctl doctor`: the doctor's report (rivet-install's `doctor`, which Rivet Welcome's Doctor
+//! `rivetctl doctor`: the doctor's report (rivet-install's `doctor`, which Rivet Manager's Doctor
 //! page shows too) as text for the terminal or as JSON. It changes nothing.
 
 use rivet_install::doctor::{self, Action, Fix, Level, Report};

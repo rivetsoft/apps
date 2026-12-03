@@ -1,2 +1,2 @@
-- Preferences has a Sync vaults switch for every vault at once, over each vault's own, and Rivet Welcome's Rivet Cloud page turns the same one. It starts on, so vaults that sync keep syncing.
-- The time and result of the last sync show in Rivet Welcome's Rivet Cloud page.
+- Preferences has a Sync vaults switch for every vault at once, over each vault's own, and Rivet Manager's Rivet Cloud page turns the same one. It starts on, so vaults that sync keep syncing.
+- The time and result of the last sync show in Rivet Manager's Rivet Cloud page.

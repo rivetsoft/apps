@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""A stand-in for GitHub, for Rivet Welcome's end-to-end test (utilities/lib/welcome-e2e.sh).
+"""A stand-in for GitHub, for Rivet Manager's end-to-end test (utilities/lib/welcome-e2e.sh).
 
-It answers the two things Rivet Welcome asks GitHub for: the releases list
+It answers the two things Rivet Manager asks GitHub for: the releases list
 (/repos/OWNER/NAME/releases, in pages with Link headers and an ETag, as GitHub does) and the
 downloads (/dl/NAME, with byte ranges so a dropped download can carry on). What it serves is
 set by files in the folder it's given, which the test changes between steps:

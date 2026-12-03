@@ -4100,6 +4100,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-manager"
+version = "0.4.0"
+dependencies = [
+ "eframe",
+ "rivet-cloud-client",
+ "rivet-install",
+ "rivet-kit",
+ "rivet-look",
+ "rivet-xdg",
+ "zbus",
+]
+
+[[package]]
 name = "rivet-marks"
 version = "0.1.0"
 dependencies = [
@@ -4242,19 +4255,6 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-xdg",
-]
-
-[[package]]
-name = "rivet-welcome"
-version = "0.4.0"
-dependencies = [
- "eframe",
- "rivet-cloud-client",
- "rivet-install",
- "rivet-kit",
- "rivet-look",
- "rivet-xdg",
- "zbus",
 ]
 
 [[package]]

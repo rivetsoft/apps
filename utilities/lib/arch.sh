@@ -60,7 +60,7 @@ app_meta() {
         fetch)
             DESC="A summary of this computer in the terminal, beside Rivet the mascot"
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme'" ;;
-        welcome)
+        manager)
             DESC="Install and update the Rivet apps from their GitHub releases"
             DEPS="$DEPS 'curl' 'tar' 'coreutils'" ;;
         *) echo "No Arch package details for $TITLE in utilities/lib/arch.sh." >&2; return 1 ;;

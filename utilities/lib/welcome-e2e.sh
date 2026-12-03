@@ -1,20 +1,23 @@
 #!/bin/sh
-# Rivet Welcome, end to end, against a stand-in for GitHub (welcome-e2e-server.py) in a
+# Rivet Manager, end to end, against a stand-in for GitHub (welcome-e2e-server.py) in a
 # throwaway home folder: nothing outside it is touched, and nothing is published.
 #
 #   utilities/rivet-dev welcome-e2e [--old FILE.tar.gz]
 #
 # 1. The released Rivet Welcome before this one (from GitHub, read only, or --old) is installed
-#    the way a person does it, and updates itself to this build.
+#    the way a person does it, and updates itself to this build, which is Rivet Manager: it
+#    finds the release Rivet Manager makes under its old name (rivet-welcome-vX.Y.Z), and
+#    afterwards rivet-welcome runs Rivet Manager, its settings and locks are Rivet Manager's,
+#    and its launcher and sign-in entries are replaced.
 # 2. This build installs two apps, updates one (over a connection that drops halfway), finds
 #    pre-releases only when asked, follows the Edge channel's nightly builds by commit and goes
 #    back to the stable release, refuses a damaged download and one with no checksum, puts an
 #    app back when its installer fails, says when GitHub's limit is used up, leaves an app
-#    installed elsewhere alone, waits its turn behind another Rivet Welcome, leaves an app kept
+#    installed elsewhere alone, waits its turn behind an older Rivet Welcome, leaves an app kept
 #    at its version out of updates until it's let go, and removes an app and then itself.
 # After each step it checks what --version says and the launcher entries.
 #
-# RIVET_WELCOME_BIN=PATH tests that program instead of building target/debug/rivet-welcome.
+# RIVET_MANAGER_BIN=PATH tests that program instead of building target/debug/rivet-manager.
 # KEEP=1 keeps the throwaway folder to look at afterwards.
 set -eu
 cd "$(dirname "$0")/../.."
@@ -30,15 +33,15 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-NEW=${RIVET_WELCOME_BIN:-}
+NEW=${RIVET_MANAGER_BIN:-}
 if [ -z "$NEW" ]; then
-    cargo build --locked -p rivet-welcome
-    NEW=$REPO/target/debug/rivet-welcome
+    cargo build --locked -p rivet-manager
+    NEW=$REPO/target/debug/rivet-manager
 fi
 NEW=$(realpath "$NEW")
 NEWV=$("$NEW" --version | awk '{print $2}')
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/rivet-welcome-e2e.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/rivet-manager-e2e.XXXXXX")
 SERVER_PID=
 cleanup() {
     [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
@@ -95,9 +98,13 @@ expect_fail() {
 
 # A release archive as utilities/lib/release-app.sh lays one out: the program and the
 # install.sh made from install-app.sh, then its .sha256.
+# AS_OLD=1 packs and publishes it under the name the app had before (OLD_NAME in apps.sh), as
+# release-app.sh does for Rivet Manager's releases under rivet-welcome.
+as_old() { [ -z "${AS_OLD:-}" ] || { DIST_NAME=$OLD_NAME; TAG_PREFIX=$OLD_NAME-v; }; }
 pack() { # APP VERSION PROGRAM-FILE [INSTALLER-FILE]
     (
         app_select "$1"
+        as_old
         name="$DIST_NAME-$2-$ARCH-linux"
         stage="$WORK/stage/$name"
         rm -rf "$stage"
@@ -138,6 +145,7 @@ EOF
 publish() {
     (
         app_select "$1"
+        as_old
         name="$DIST_NAME-$2-$ARCH-linux.tar.gz"
         assets="$name"
         [ "${4:-}" = no-sum ] || assets="$assets $name.sha256"
@@ -149,12 +157,13 @@ publish() {
 publish_edge() {
     (
         app_select "$1"
+        as_old
         name="$DIST_NAME-$2-$ARCH-linux.tar.gz"
         { echo "$DIST_NAME-edge pre $name $name.sha256"; grep -v "^$DIST_NAME-edge " "$SRV/releases.txt" || true; } > "$SRV/releases.txt.new"
         mv "$SRV/releases.txt.new" "$SRV/releases.txt"
     )
 }
-setting() { mkdir -p "$XDG_CONFIG_HOME/rivet-welcome"; echo "$1" > "$XDG_CONFIG_HOME/rivet-welcome/settings"; }
+setting() { mkdir -p "$XDG_CONFIG_HOME/rivet-manager"; echo "$1" > "$XDG_CONFIG_HOME/rivet-manager/settings"; }
 count() { grep -cF -- "$1" "$SRV/log" || true; }
 
 python3 utilities/lib/welcome-e2e-server.py "$SRV" "$WORK/port" &
@@ -164,7 +173,7 @@ while [ ! -f "$WORK/port" ]; do
     i=$((i + 1)); [ $i -lt 100 ] || fail "the stand-in server didn't start"; sleep 0.1
 done
 BASE="http://127.0.0.1:$(cat "$WORK/port")"
-echo "Stand-in GitHub at $BASE, home folder $HOME, testing Rivet Welcome $NEWV ($NEW)"
+echo "Stand-in GitHub at $BASE, home folder $HOME, testing Rivet Manager $NEWV ($NEW)"
 
 # ---------------------------------------------------------------------------------------------
 step "Install the Rivet Welcome released before $NEWV, as a person would"
@@ -208,30 +217,59 @@ ok "Rivet Welcome $OLDV is installed from $(basename "$OLD_TARBALL")"
 expect_entry rivet-welcome rivet-welcome
 
 # ---------------------------------------------------------------------------------------------
-step "The old Rivet Welcome updates itself to $NEWV"
-pack welcome "$NEWV" "$NEW"
-publish welcome "$NEWV" stable
-# An edge build of Rivet Welcome is up too, numbered above this one: older versions, which know
-# nothing of edge builds, must pass it by.
-WELCOME_EDGE="$NEWV.1-edge.20261127.gfeed123"
-pack welcome "$WELCOME_EDGE" "$(fake welcome "$WELCOME_EDGE")"; publish_edge welcome "$WELCOME_EDGE"
+step "The old Rivet Welcome updates itself to Rivet Manager $NEWV"
+# What it leaves behind: its settings, an app kept at a version, the tray's sign-in entry.
+mkdir -p "$XDG_CONFIG_HOME/rivet-welcome" "$XDG_CONFIG_HOME/autostart"
+printf 'tray=true\nchannel=stable\n' > "$XDG_CONFIG_HOME/rivet-welcome/settings"
+echo notes=0.0.1 > "$XDG_CONFIG_HOME/rivet-welcome/pins"
+printf '[Desktop Entry]\nType=Application\nName=Rivet Welcome\nExec="%s" tray\n' "$BIN/rivet-welcome" > "$XDG_CONFIG_HOME/autostart/rivet-welcome-tray.desktop"
+# Rivet Manager's own release, and the same download under rivet-welcome's tag and name.
+pack manager "$NEWV" "$NEW"; publish manager "$NEWV" stable
+AS_OLD=1 pack manager "$NEWV" "$NEW"; AS_OLD=1 publish manager "$NEWV" pre
+# Edge builds are up too, numbered above this one: older versions, which know nothing of edge
+# builds, must pass them by.
+MANAGER_EDGE="$NEWV.1-edge.20261127.gfeed123"
+pack manager "$MANAGER_EDGE" "$(fake manager "$MANAGER_EDGE")"; publish_edge manager "$MANAGER_EDGE"
+AS_OLD=1 pack manager "$MANAGER_EDGE" "$(fake manager "$MANAGER_EDGE")"; AS_OLD=1 publish_edge manager "$MANAGER_EDGE"
 # Older versions read the list from a file (RIVET_WELCOME_RELEASES); the downloads still come
 # from the stand-in server.
 curl -fsS "$BASE/all" > "$WORK/releases.json"
 RIVET_WELCOME_RELEASES="$WORK/releases.json" "$BIN/rivet-welcome" install welcome
+grep -q "rivet-welcome-$NEWV-$ARCH-linux.tar.gz 20" "$SRV/log" || fail "the old Rivet Welcome didn't take the release under its own name"
+ok "it took the rivet-welcome-v$NEWV release"
+expect_version rivet-manager "$NEWV"
+expect_entry rivet-manager rivet-manager
+[ "$(readlink "$BIN/rivet-welcome")" = rivet-manager ] || fail "rivet-welcome isn't another name for rivet-manager"
 expect_version rivet-welcome "$NEWV"
-expect_entry rivet-welcome rivet-welcome
+ok "rivet-welcome runs Rivet Manager"
+expect_no_entry rivet-welcome
+for d in "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"; do
+    { [ -d "$d/rivet-manager" ] && [ "$(readlink "$d/rivet-welcome")" = rivet-manager ]; } || fail "$d/rivet-welcome didn't move to $d/rivet-manager"
+done
+ok "its settings and cache moved, and their old names lead to them"
+grep -q '^channel=stable$' "$XDG_CONFIG_HOME/rivet-manager/settings" || fail "its settings were lost"
+grep -q '^notes=0.0.1$' "$XDG_CONFIG_HOME/rivet-manager/pins" || fail "the app kept at a version was let go"
+ok "its settings and kept versions came along"
+[ ! -e "$XDG_CONFIG_HOME/autostart/rivet-welcome-tray.desktop" ] || fail "Rivet Welcome's tray still starts at sign-in"
+grep -q "^Exec=\"$BIN/rivet-manager\"" "$XDG_CONFIG_HOME/autostart/rivet-manager-tray.desktop" || fail "Rivet Manager's tray doesn't start at sign-in"
+ok "the tray's sign-in entry is Rivet Manager's"
+rm "$XDG_CONFIG_HOME/rivet-manager/pins"
 
 # From here on, the new one asks the stand-in GitHub itself, a few releases a page.
 export RIVET_WELCOME_API="$BASE"
 echo 3 > "$SRV/per_page"
+
+# Asked for by its old name, it's the same app.
+rivet-welcome list | grep -q "^manager " || fail "rivet-welcome list doesn't show Rivet Manager"
+rivet-manager install welcome | grep -q "already installed" || fail "installing welcome isn't installing Rivet Manager"
+ok "welcome is Rivet Manager's old name"
 
 # ---------------------------------------------------------------------------------------------
 step "Install two apps"
 pack notes 0.1.0 "$(fake notes 0.1.0)"; publish notes 0.1.0 stable
 pack edit 0.1.0 "$(fake edit 0.1.0)"; publish edit 0.1.0 stable
 pack terminal 0.1.0 "$(fake terminal 0.1.0)"; publish terminal 0.1.0 stable
-rivet-welcome install notes edit
+rivet-manager install notes edit
 expect_version rivet-notes 0.1.0
 expect_version rivet-edit 0.1.0
 expect_entry rivet-notes rivet-notes
@@ -242,7 +280,7 @@ ok "read every page of releases"
 # ---------------------------------------------------------------------------------------------
 step "Nothing new: asking again costs nothing (ETag)"
 before=$(count ' 304 ')
-rivet-welcome check
+rivet-manager check
 [ "$(count ' 304 ')" -gt "$before" ] || fail "GitHub was asked again without the ETag"
 ok "the unchanged list came back 304"
 
@@ -250,9 +288,9 @@ ok "the unchanged list came back 304"
 step "Update one app over a connection that drops halfway"
 pack notes 0.2.0 "$(fake notes 0.2.0)"; publish notes 0.2.0 stable
 touch "$SRV/flaky/rivet-notes-0.2.0-$ARCH-linux.tar.gz"
-set +e; rivet-welcome check; code=$?; set -e
+set +e; rivet-manager check; code=$?; set -e
 [ $code = 2 ] || fail "check should exit 2 with an update waiting (it said $code)"
-rivet-welcome update
+rivet-manager update
 expect_version rivet-notes 0.2.0
 expect_version rivet-edit 0.1.0
 expect_entry rivet-notes rivet-notes
@@ -263,14 +301,14 @@ ok "the dropped download carried on from where it stopped"
 # ---------------------------------------------------------------------------------------------
 step "Pre-releases are offered only when asked for"
 pack notes 0.3.0-beta.1 "$(fake notes 0.3.0-beta.1)"; publish notes 0.3.0-beta.1 pre
-rivet-welcome check || fail "a pre-release was offered without asking"
+rivet-manager check || fail "a pre-release was offered without asking"
 ok "stable only: up to date"
-mkdir -p "$XDG_CONFIG_HOME/rivet-welcome"
-echo prereleases=true > "$XDG_CONFIG_HOME/rivet-welcome/settings"
-set +e; rivet-welcome check; code=$?; set -e
+mkdir -p "$XDG_CONFIG_HOME/rivet-manager"
+echo prereleases=true > "$XDG_CONFIG_HOME/rivet-manager/settings"
+set +e; rivet-manager check; code=$?; set -e
 [ $code = 2 ] || fail "with pre-releases on, 0.3.0-beta.1 should be offered (check said $code)"
 ok "with pre-releases on: 0.3.0-beta.1 is offered"
-echo prereleases=false > "$XDG_CONFIG_HOME/rivet-welcome/settings"
+echo prereleases=false > "$XDG_CONFIG_HOME/rivet-manager/settings"
 
 # ---------------------------------------------------------------------------------------------
 step "Edge: nightly builds by commit, then back to Stable"
@@ -278,31 +316,31 @@ EDGE1=0.3.1-edge.20261126.g1111111
 EDGE2=0.3.1-edge.20261127.g2222222
 pack notes "$EDGE1" "$(fake notes "$EDGE1")"; publish_edge notes "$EDGE1"
 setting channel=edge
-set +e; rivet-welcome check; code=$?; set -e
+set +e; rivet-manager check; code=$?; set -e
 [ $code = 2 ] || fail "on Edge, the edge build should be offered (check said $code)"
-rivet-welcome install notes
+rivet-manager install notes
 expect_version rivet-notes "$EDGE1"
 expect_entry rivet-notes rivet-notes
 # The next night's build: an update, told apart by its commit.
 pack notes "$EDGE2" "$(fake notes "$EDGE2")"; publish_edge notes "$EDGE2"
-rivet-welcome check | grep -q "Rivet Notes: edge build 1111111 from 2026-11-26 → edge build 2222222 from 2026-11-27" \
+rivet-manager check | grep -q "Rivet Notes: edge build 1111111 from 2026-11-26 → edge build 2222222 from 2026-11-27" \
     || fail "check didn't offer the next edge build by its commit and day"
-rivet-welcome install notes
+rivet-manager install notes
 expect_version rivet-notes "$EDGE2"
-rivet-welcome install notes | grep -q "already installed" || fail "the same edge build was installed again"
+rivet-manager install notes | grep -q "already installed" || fail "the same edge build was installed again"
 ok "the same commit isn't installed twice"
 # Rivet Edit has no edge build: Edge gives it its newest release.
 expect_version rivet-edit 0.1.0
-rivet-welcome list | grep "^edit " | grep -q "released 0.1.0$" || fail "Rivet Edit, with no edge build, wasn't offered its release"
+rivet-manager list | grep "^edit " | grep -q "released 0.1.0$" || fail "Rivet Edit, with no edge build, wasn't offered its release"
 ok "an app with no edge build follows its releases"
 # Back to Stable: the release replaces the edge build, though its number is lower.
 setting channel=stable
-set +e; rivet-welcome check; code=$?; set -e
+set +e; rivet-manager check; code=$?; set -e
 [ $code = 2 ] || fail "back on Stable, the release should replace the edge build (check said $code)"
-rivet-welcome install notes
+rivet-manager install notes
 expect_version rivet-notes 0.2.0
 expect_entry rivet-notes rivet-notes
-rivet-welcome check || fail "after going back to Stable there's still something to update"
+rivet-manager check || fail "after going back to Stable there's still something to update"
 ok "back on Stable at 0.2.0, up to date"
 
 # ---------------------------------------------------------------------------------------------
@@ -317,7 +355,7 @@ echo "couldn't add Rivet Notes to the launcher" >&2
 exit 1
 EOF
 pack notes 0.3.0 "$(fake notes 0.3.0)" "$WORK/broken-install.sh"; publish notes 0.3.0 stable
-expect_fail "Rivet Notes 0.2.0 is back as it was" rivet-welcome install notes
+expect_fail "Rivet Notes 0.2.0 is back as it was" rivet-manager install notes
 expect_version rivet-notes 0.2.0
 expect_entry rivet-notes rivet-notes
 
@@ -326,27 +364,27 @@ step "A download that doesn't match its checksum is refused"
 pack edit 0.2.0 "$(fake edit 0.2.0)"
 echo "0000000000000000000000000000000000000000000000000000000000000000  rivet-edit-0.2.0-$ARCH-linux.tar.gz" > "$SRV/dl/rivet-edit-0.2.0-$ARCH-linux.tar.gz.sha256"
 publish edit 0.2.0 stable
-expect_fail "doesn't match its checksum" rivet-welcome install edit
+expect_fail "doesn't match its checksum" rivet-manager install edit
 expect_version rivet-edit 0.1.0
-[ -z "$(ls -A "$XDG_CACHE_HOME/rivet-welcome/downloads/edit" 2>/dev/null)" ] || fail "the damaged download was kept"
+[ -z "$(ls -A "$XDG_CACHE_HOME/rivet-manager/downloads/edit" 2>/dev/null)" ] || fail "the damaged download was kept"
 ok "the damaged download was thrown away"
 
 step "A release with no checksum is refused"
 pack edit 0.2.1 "$(fake edit 0.2.1)"; publish edit 0.2.1 stable no-sum
-expect_fail "has no checksum" rivet-welcome install edit
+expect_fail "has no checksum" rivet-manager install edit
 expect_version rivet-edit 0.1.0
 
 step "A release whose download is missing is refused"
 pack edit 0.2.2 "$(fake edit 0.2.2)"; publish edit 0.2.2 stable
 rm "$SRV/dl/rivet-edit-0.2.2-$ARCH-linux.tar.gz"
-expect_fail "missing from the release" rivet-welcome install edit
+expect_fail "missing from the release" rivet-manager install edit
 expect_version rivet-edit 0.1.0
 
 # ---------------------------------------------------------------------------------------------
 step "GitHub's limit used up: said plainly, and the last list still works"
 touch "$SRV/ratelimit"
-expect_fail "limit on checks from this computer is used up" rivet-welcome check
-rivet-welcome list | grep -q "^notes " || fail "list doesn't work from the cached releases"
+expect_fail "limit on checks from this computer is used up" rivet-manager check
+rivet-manager list | grep -q "^notes " || fail "list doesn't work from the cached releases"
 ok "list still works from the last answer"
 rm "$SRV/ratelimit"
 
@@ -354,24 +392,25 @@ rm "$SRV/ratelimit"
 step "An app installed some other way is left alone"
 fake terminal 0.0.9 > /dev/null
 cp "$WORK/fake/rivet-terminal-0.0.9" "$SYS/rivet-terminal"
-out=$(rivet-welcome install terminal 2>&1) || true
+out=$(rivet-manager install terminal 2>&1) || true
 echo "$out" | sed 's/^/  | /'
 echo "$out" | grep -q "not updated here" || fail "it didn't say why it left Rivet Terminal alone"
 [ ! -e "$BIN/rivet-terminal" ] || fail "it installed Rivet Terminal over the other one"
 ok "Rivet Terminal in $SYS is left alone"
 
 # ---------------------------------------------------------------------------------------------
-step "Two Rivet Welcomes don't install the same app at once"
+step "Rivet Manager waits its turn behind an older Rivet Welcome or rivetctl"
 mkdir -p "$XDG_CACHE_HOME/rivet-welcome/locks"
-# Holds Rivet Edit's lock as another Rivet Welcome would, until it's stopped.
+# Holds Rivet Edit's lock as an older Rivet Welcome or rivetctl would, by the folder's old name,
+# until it's stopped.
 python3 -c 'import fcntl, sys, time; f = open(sys.argv[1], "w"); fcntl.flock(f, fcntl.LOCK_EX); time.sleep(30)'     "$XDG_CACHE_HOME/rivet-welcome/locks/edit.lock" &
 LOCKER=$!
 sleep 1
 pack edit 0.3.0 "$(fake edit 0.3.0)"; publish edit 0.3.0 stable
-expect_fail "another Rivet Welcome is installing" rivet-welcome install edit
+expect_fail "Rivet Welcome is installing" rivet-manager install edit
 kill $LOCKER 2>/dev/null || true
 wait $LOCKER 2>/dev/null || true
-rivet-welcome install edit
+rivet-manager install edit
 expect_version rivet-edit 0.3.0
 expect_entry rivet-edit rivet-edit
 
@@ -381,7 +420,7 @@ if [ "$(id -u)" = 0 ]; then
     echo "  skipped: root can write anywhere"
 else
     chmod a-w "$BIN"
-    expect_fail "isn't yours to change" rivet-welcome install notes
+    expect_fail "isn't yours to change" rivet-manager install notes
     chmod u+w "$BIN"
     expect_version rivet-notes 0.2.0
 fi
@@ -390,37 +429,39 @@ fi
 step "An app kept at its version is left out of updates until it's let go"
 # rivetctl pin, or Keep This Version in the window, writes these lines. Rivet Notes has 0.3.0
 # waiting from the step before, and is kept at 0.2.0 throughout.
-printf 'edit=0.3.0\nnotes=0.2.0\n' > "$XDG_CONFIG_HOME/rivet-welcome/pins"
+printf 'edit=0.3.0\nnotes=0.2.0\n' > "$XDG_CONFIG_HOME/rivet-manager/pins"
 pack edit 0.3.1 "$(fake edit 0.3.1)"; publish edit 0.3.1 stable
-rivet-welcome check || fail "a kept app's update was counted"
-rivet-welcome update
-rivet-welcome install edit | grep -q "kept at 0.3.0" || fail "installing a kept app by name didn't say it's kept"
+rivet-manager check || fail "a kept app's update was counted"
+rivet-manager update
+rivet-manager install edit | grep -q "kept at 0.3.0" || fail "installing a kept app by name didn't say it's kept"
 expect_version rivet-edit 0.3.0
-rivet-welcome list | grep "^edit " | grep -q "update, kept at this version" || fail "the list doesn't show the kept app's update"
+rivet-manager list | grep "^edit " | grep -q "update, kept at this version" || fail "the list doesn't show the kept app's update"
 ok "the update is listed, and neither Update nor Install takes it"
-printf 'notes=0.2.0\n' > "$XDG_CONFIG_HOME/rivet-welcome/pins"
-set +e; rivet-welcome check; code=$?; set -e
+printf 'notes=0.2.0\n' > "$XDG_CONFIG_HOME/rivet-manager/pins"
+set +e; rivet-manager check; code=$?; set -e
 [ $code = 2 ] || fail "let go, the kept app's update should be offered (check said $code)"
-rivet-welcome update
+rivet-manager update
 expect_version rivet-edit 0.3.1
 ok "let go, it updates to 0.3.1"
-printf 'edit=0.3.1\nnotes=0.2.0\n' > "$XDG_CONFIG_HOME/rivet-welcome/pins"
+printf 'edit=0.3.1\nnotes=0.2.0\n' > "$XDG_CONFIG_HOME/rivet-manager/pins"
 
 # ---------------------------------------------------------------------------------------------
 step "Remove one app"
-rivet-welcome remove edit
+rivet-manager remove edit
 [ ! -e "$BIN/rivet-edit" ] || fail "rivet-edit is still in $BIN"
 expect_no_entry rivet-edit
-! grep -q "^edit=" "$XDG_CONFIG_HOME/rivet-welcome/pins" || fail "the removed app is still kept at a version"
+! grep -q "^edit=" "$XDG_CONFIG_HOME/rivet-manager/pins" || fail "the removed app is still kept at a version"
 ok "removing it let go of the version it was kept at"
 expect_version rivet-notes 0.2.0
 expect_entry rivet-notes rivet-notes
 
-step "Rivet Welcome removes itself"
-rivet-welcome remove welcome
-[ ! -e "$BIN/rivet-welcome" ] || fail "rivet-welcome is still in $BIN"
+step "Rivet Manager removes itself"
+rivet-manager remove manager
+[ ! -e "$BIN/rivet-manager" ] || fail "rivet-manager is still in $BIN"
+{ [ ! -e "$BIN/rivet-welcome" ] && [ ! -L "$BIN/rivet-welcome" ]; } || fail "rivet-welcome is still in $BIN"
+expect_no_entry rivet-manager
 expect_no_entry rivet-welcome
-[ ! -e "$XDG_CONFIG_HOME/autostart/rivet-welcome-tray.desktop" ] || fail "the tray still starts at sign-in"
+[ ! -e "$XDG_CONFIG_HOME/autostart/rivet-manager-tray.desktop" ] || fail "the tray still starts at sign-in"
 ok "the tray no longer starts at sign-in"
 
-printf '\nRivet Welcome %s passed every step (%s to %s).\n' "$NEWV" "$OLDV" "$NEWV"
+printf '\nRivet Manager %s passed every step (Rivet Welcome %s to Rivet Manager %s).\n' "$NEWV" "$OLDV" "$NEWV"

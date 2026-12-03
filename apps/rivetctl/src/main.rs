@@ -1,7 +1,7 @@
 //! rivetctl: installs, updates, removes and builds the Rivet apps from the terminal. Run bare,
 //! it opens a full-screen list; with a command it does one thing and ends, for scripts; and
 //! `rivetctl mcp` lets an AI assistant do the same through the Model Context Protocol. It runs
-//! on rivet-install, Rivet Welcome's engine, so both read and change the same things.
+//! on rivet-install, Rivet Manager's engine, so both read and change the same things.
 
 mod apps;
 mod build;
@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use apps::{Done, World};
 
-const HELP: &str = "rivetctl: install, update and build the Rivet apps
+const HELP: &str = "rivetctl: Rivet Manager for the terminal. Install, update and build the Rivet apps
 
 Usage:
   rivetctl                          The apps in a full-screen list, to install, update, remove
@@ -32,7 +32,7 @@ Usage:
   rivetctl unpin APP                Let a kept app update again
   rivetctl remove APP...            Remove apps (their settings and files stay)
   rivetctl channel [APP [CHANNEL]]  Show the channels, or give an app its own: stable, alpha,
-                                    edge, or default to follow Rivet Welcome's again
+                                    edge, or default to follow Rivet Manager's again
   rivetctl build APP[@REF]          Build an app from source at a branch, tag or commit (main
                                     when there's none) and install it
   rivetctl doctor                   What the installed apps do without here, and how to
@@ -48,7 +48,7 @@ Options:
 
 Apps go in ~/.local/bin and your app launcher, for you alone, from
 https://github.com/rivetsoft/apps/releases. Installing Softcore, the compositor, also adds it
-to the login screen, which sudo asks your password for. Rivet Welcome sees everything rivetctl does.";
+to the login screen, which sudo asks your password for. Rivet Manager sees everything rivetctl does.";
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("rivetctl: {msg}");
@@ -352,7 +352,7 @@ fn cli_channel(o: &Opts) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             println!(
-                "Every app follows {} (Rivet Welcome's channel).",
+                "Every app follows {} (Rivet Manager's channel).",
                 default.name()
             );
             let mut own: Vec<_> = own.into_iter().collect();
@@ -375,7 +375,7 @@ fn cli_channel(o: &Opts) -> ExitCode {
                     let whose = if r.own_channel {
                         "its own"
                     } else {
-                        "Rivet Welcome's"
+                        "Rivet Manager's"
                     };
                     println!("{} follows {} ({whose}).", r.entry.title, r.channel.name());
                     ExitCode::SUCCESS
@@ -407,7 +407,7 @@ fn cli_channel(o: &Opts) -> ExitCode {
             match set {
                 Some(c) => println!("{} follows {} now.", r.entry.title, c.name()),
                 None => println!(
-                    "{} follows Rivet Welcome's channel ({}) again.",
+                    "{} follows Rivet Manager's channel ({}) again.",
                     r.entry.title,
                     r.channel.name()
                 ),
@@ -560,6 +560,10 @@ fn main() -> ExitCode {
         version: env!("CARGO_PKG_VERSION"),
         app: "rivetctl",
     });
+    // Rivet Welcome's folders, from before it was Rivet Manager, move once (checks leave them).
+    if std::env::var_os("RIVET_WELCOME_INSTALLED").is_none() {
+        rivet_install::paths::migrate();
+    }
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().filter(|a| !a.starts_with("--")).cloned();
     if command.is_some() {
