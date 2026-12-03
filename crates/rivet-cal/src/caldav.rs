@@ -753,7 +753,7 @@ impl std::fmt::Display for SyncFailure {
 
 /// Sync every calendar on a server. Gives what changed in all, and why any couldn't be synced.
 /// Rivet Cloud accounts sync only while Rivet Calendar's switch for it is on (`rivet_cloud_client::apps`,
-/// so Rivet Welcome turns the same one); the other accounts always do.
+/// so Rivet Manager turns the same one); the other accounts always do.
 pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
     let mut total = Synced::default();
     let mut problems = Vec::new();
@@ -765,12 +765,7 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
         }
     }
     let (mut cloud_synced, mut cloud_error) = (0, None);
-    for d in std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()) {
-        let Some(l) = link(&d) else { continue };
-        let is_cloud = cloud.iter().any(|a| a.id == l.account);
-        if is_cloud && !cloud_on {
-            continue;
-        }
+    for (d, is_cloud) in to_sync(root, &cloud, cloud_on) {
         let r = sync(&d);
         if is_cloud {
             match &r {
@@ -800,6 +795,24 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
         rivet_cloud_client::apps::note(rivet_cloud_client::apps::CALENDAR.id, rivet_cloud_client::apps::Part::Data, &said);
     }
     (total, problems)
+}
+
+/// The server calendars a pass syncs, each with whether it's a Rivet Cloud account's: all of
+/// them, but a Rivet Cloud account's only while its switch is on.
+fn to_sync(root: &Path, cloud: &[Account], cloud_on: bool) -> Vec<(PathBuf, bool)> {
+    let mut dirs: Vec<(PathBuf, bool)> = std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter_map(|d| {
+            let l = link(&d)?;
+            let is_cloud = cloud.iter().any(|a| a.id == l.account);
+            (cloud_on || !is_cloud).then_some((d, is_cloud))
+        })
+        .collect();
+    dirs.sort();
+    dirs
 }
 
 /// A Rivet Cloud account's calendars shared with this person, kept up with: one shared since it was
@@ -885,6 +898,31 @@ pub fn sign_in_again(id: &str, cancel: &std::sync::atomic::AtomicBool) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rivet_cloud_switch_decides_whether_its_calendars_sync() {
+        use rivet_cloud_client::apps::{CALENDAR, claim_in, set_in};
+        let tmp = std::env::temp_dir().join(format!("rivet-cal-switch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let (root, base) = (tmp.join("calendars"), tmp.join("rivet-cloud"));
+        for (name, account) in [("cloud", "rc"), ("work", "dav")] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+            save_link(&root.join(name), &Link { account: account.into(), url: format!("https://example.org/{name}/"), ..Link::default() }).unwrap();
+        }
+        std::fs::create_dir_all(root.join("local")).unwrap();
+        let cloud = [Account { id: "rc".into(), cloud: true, ..Account::default() }];
+        let synced = |on: bool| to_sync(&root, &cloud, on).into_iter().map(|(d, c)| (d.file_name().unwrap().to_string_lossy().into_owned(), c)).collect::<Vec<_>>();
+        let both = [("cloud".to_string(), true), ("work".to_string(), false)];
+
+        assert_eq!(synced(claim_in(&base, CALENDAR.id, true, false)), both, "not paired: syncs as before, and nothing written");
+        assert!(!base.exists());
+        assert_eq!(synced(claim_in(&base, CALENDAR.id, true, true)), both, "paired: the switch starts on");
+        set_in(&base, CALENDAR.id, false).unwrap();
+        assert_eq!(synced(claim_in(&base, CALENDAR.id, true, true)), [("work".to_string(), false)], "turned off in Rivet Manager: the other accounts still sync");
+        set_in(&base, CALENDAR.id, true).unwrap();
+        assert_eq!(synced(claim_in(&base, CALENDAR.id, true, true)), both, "and back on");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn a_rivet_cloud_calendar_hidden_from_ai_is_marked() {

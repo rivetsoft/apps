@@ -7,7 +7,7 @@
 //! from where it stopped (a half download is kept for the next try too), a download that doesn't
 //! match its checksum is thrown away, a full disk or a folder that isn't the user's is found
 //! before anything is touched, and an installer that fails puts the previous version back.
-//! One app is installed by one Rivet Welcome at a time (a lock in the cache folder), so the tray
+//! One app is installed by one Rivet Manager at a time (a lock in the cache folder), so the tray
 //! and the window can't both be at it.
 
 use std::os::fd::AsRawFd;
@@ -131,10 +131,10 @@ pub fn start(e: &Entry, r: &Release, wake: impl Fn() + Send + 'static) -> Progre
 /// when the program holding it ends however it ends.
 pub struct Lock(#[allow(dead_code)] std::fs::File);
 
-/// The app's lock, or why it can't be had (another Rivet Welcome, or rivetctl, is working on
+/// The app's lock, or why it can't be had (another Rivet Manager, or rivetctl, is working on
 /// that app). The lock file names the program holding it, so the other can say who.
 pub fn lock(id: &str) -> Result<Lock, String> {
-    let dir = rivet_xdg::places::cache_home().join("rivet-welcome/locks");
+    let dir = crate::paths::cache().join("locks");
     std::fs::create_dir_all(&dir)
         .map_err(|err| format!("couldn't make {}: {err}", dir.display()))?;
     let mut f = std::fs::OpenOptions::new()
@@ -180,7 +180,7 @@ impl Drop for Lock {
 }
 
 fn work_dir(e: &Entry) -> PathBuf {
-    rivet_xdg::places::cache_home().join(format!("rivet-welcome/downloads/{}", e.id))
+    crate::paths::cache().join(format!("downloads/{}", e.id))
 }
 
 /// How many times a dropped download is tried before giving up.
@@ -661,7 +661,7 @@ fn find_installer(dir: &Path) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Run the archive's installer, into the same folder Rivet Welcome looks in, given a few
+/// Run the archive's installer, into the same folder Rivet Manager looks in, given a few
 /// minutes. Its output goes to `log`; when it fails, the last line says why.
 fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), String> {
     let out = std::fs::File::create(log).map_err(|err| format!("couldn't install it: {err}"))?;
@@ -865,7 +865,7 @@ mod tests {
         let first = lock(&id).unwrap();
         let busy = lock(&id).err().unwrap();
         assert!(
-            busy.starts_with("another Rivet Welcome is installing"),
+            busy.starts_with("another Rivet Manager is installing"),
             "{busy}"
         );
         // SAFETY: the child only calls async-signal-safe functions, and never returns here.

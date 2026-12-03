@@ -143,7 +143,7 @@ impl Settings {
     }
 
     /// The settings file, with the sync switch Rivet Cloud keeps (`rivet_cloud_client::apps`), so
-    /// Rivet Welcome turns the same one. The file's `sync=` line carries over the first time
+    /// Rivet Manager turns the same one. The file's `sync=` line carries over the first time
     /// this computer is paired.
     pub fn load() -> Settings {
         let text = std::fs::read_to_string(settings_path()).unwrap_or_default();
@@ -307,7 +307,7 @@ mod tests {
         assert!(Settings::with_switch(&file, |was| claim_in(&base, BOOKMARKS.id, was, true)).sync, "paired: the line carries over");
         set_in(&base, BOOKMARKS.id, false).unwrap();
         let s = Settings::with_switch(&file, |was| claim_in(&base, BOOKMARKS.id, was, true));
-        assert!(!s.sync, "turned off elsewhere, such as in Rivet Welcome");
+        assert!(!s.sync, "turned off elsewhere, such as in Rivet Manager");
         assert_eq!(s.port, 9000, "the rest of the file reads as before");
         let _ = std::fs::remove_dir_all(&base);
     }

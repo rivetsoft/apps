@@ -28,7 +28,7 @@ released_apps() {
 # libraries are loaded at run time (winit, glutin), so ldd doesn't show them; they're listed here.
 WINDOW_DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig'"
 app_meta() {
-    DESC= DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS=
+    DESC= DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS= REPLACES=
     case "$APP_ID" in
         files)
             DESC="A file manager like Nemo, Thunar and Caja, without GTK or Qt"
@@ -60,9 +60,11 @@ app_meta() {
         fetch)
             DESC="A summary of this computer in the terminal, beside Rivet the mascot"
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme'" ;;
-        welcome)
+        manager)
             DESC="Install and update the Rivet apps from their GitHub releases"
-            DEPS="$DEPS 'curl' 'tar' 'coreutils'" ;;
+            DEPS="$DEPS 'curl' 'tar' 'coreutils'"
+            # It was the rivet-welcome package, which an upgrade swaps for this one.
+            CONFLICTS="'rivet-welcome'" REPLACES="'rivet-welcome'" ;;
         *) echo "No Arch package details for $TITLE in utilities/lib/arch.sh." >&2; return 1 ;;
     esac
 }
@@ -77,6 +79,10 @@ write_pkgbuild() {
     refuse_held
     app_meta
     tag=$(last_tag)
+    if [ -z "$tag" ] && [ -n "$OLD_NAME" ]; then
+        echo "$TITLE has no release under its new name yet: packaging/arch/$OLD_NAME stays as it is."
+        return 0
+    fi
     [ -n "$tag" ] || { echo "$TITLE has no release yet." >&2; return 1; }
     ver=${tag#"$TAG_PREFIX"}
     url="https://github.com/rivetsoft/apps/archive/refs/tags/$tag.tar.gz"
@@ -110,6 +116,7 @@ write_pkgbuild() {
         echo "makedepends=('cargo')"
         [ -z "$OPTDEPS" ] || echo "optdepends=($OPTDEPS)"
         [ -z "$CONFLICTS" ] || echo "conflicts=($CONFLICTS)"
+        [ -z "$REPLACES" ] || echo "replaces=($REPLACES)"
         echo "options=('!lto')"
         echo "_tag=$tag"
         echo "_dir=$top"
@@ -141,6 +148,8 @@ $icons
 }
 EOF
     } > "$dir/PKGBUILD"
+    # The package under the name it had before goes, now this one replaces it.
+    [ -z "$OLD_NAME" ] || rm -rf "packaging/arch/$OLD_NAME"
     echo "$dir/PKGBUILD: $DIST_NAME $ver"
 }
 
@@ -162,15 +171,19 @@ build_repo() {
     for a in "$@"; do
         app_select "$a"
         refuse_held
-        [ -f "packaging/arch/$DIST_NAME/PKGBUILD" ] || { echo "No packaging/arch/$DIST_NAME/PKGBUILD: run utilities/rivet-dev arch-pkgbuild $APP_ID." >&2; exit 1; }
-        rm -rf "$out/build/$DIST_NAME"
-        mkdir -p "$out/build/$DIST_NAME"
-        cp "packaging/arch/$DIST_NAME/PKGBUILD" "$out/build/$DIST_NAME/"
+        # A renamed app's package keeps its old name until a release under the new one
+        # (Rivet Manager's is rivet-welcome until then).
+        name=$DIST_NAME
+        [ -f "packaging/arch/$name/PKGBUILD" ] || [ -z "$OLD_NAME" ] || name=$OLD_NAME
+        [ -f "packaging/arch/$name/PKGBUILD" ] || { echo "No packaging/arch/$name/PKGBUILD: run utilities/rivet-dev arch-pkgbuild $APP_ID." >&2; exit 1; }
+        rm -rf "$out/build/$name"
+        mkdir -p "$out/build/$name"
+        cp "packaging/arch/$name/PKGBUILD" "$out/build/$name/"
         # packaging/arch/makepkg.conf: built for every x86-64 computer, not only this one.
         conf="$ROOT/packaging/arch/makepkg.conf"
-        pkg=$(cd "$out/build/$DIST_NAME" && makepkg --config "$conf" --packagelist)
+        pkg=$(cd "$out/build/$name" && makepkg --config "$conf" --packagelist)
         # Another version of this package (the one the published repository had) gives way.
-        for old in "$out/$DIST_NAME"-[0-9]*.pkg.tar.zst; do
+        for old in "$out/$name"-[0-9]*.pkg.tar.zst; do
             if [ -e "$old" ] && [ "$old" != "$pkg" ]; then rm -f "$old" "$old.sig"; fi
         done
         if [ -f "$pkg" ]; then
@@ -180,10 +193,10 @@ build_repo() {
             fi
             continue
         fi
-        echo "Building $DIST_NAME…"
+        echo "Building $name…"
         # --syncdeps: pacman installs what the package needs to build and run (asking for sudo),
         # so a library the build links, such as libxkbcommon, is never missing.
-        (cd "$out/build/$DIST_NAME" && makepkg --config "$conf" --syncdeps --noconfirm $sign)
+        (cd "$out/build/$name" && makepkg --config "$conf" --syncdeps --noconfirm $sign)
     done
     rm -f "$out/$REPO_NAME".db* "$out/$REPO_NAME".files*
     repo-add -q $repo_sign "$out/$REPO_NAME.db.tar.gz" "$out"/*.pkg.tar.zst

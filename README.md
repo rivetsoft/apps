@@ -48,10 +48,10 @@ The website and the docs are at [rivetsoft.github.io](https://rivetsoft.github.i
 
 From the easiest way to the most hands-on:
 
-1. **Rivet Welcome.** Download Rivet Welcome's AppImage from its
+1. **Rivet Manager.** Download Rivet Manager's AppImage from its
    [latest release](https://rivetsoft.github.io/releases/?app=welcome), make it executable and run it, then install
    the apps you want from its list. They go in `~/.local/bin` and your launcher, with no
-   password, and Rivet Welcome tells you when there are updates. Steps on the site:
+   password, and Rivet Manager tells you when there are updates. Steps on the site:
    [Install](https://rivetsoft.github.io/docs/getting-started/install/).
 2. **Arch Linux.** Every released app is a package in Rivet's signed pacman repository, updated
    with the rest of your system. Add it as [Rivet on Arch Linux](docs/arch.md) shows, then
@@ -84,13 +84,13 @@ Released, each with its own version and changelog:
 | <img src="apps/rivet-calendar/data/rivet-calendar.svg" width="64" alt=""> | Rivet&nbsp;Calendar | A calendar in plain `.ics` folders, with CalDAV, Google and Microsoft accounts. | Alpha | [README](apps/rivet-calendar/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/calendar/) |
 | <img src="apps/rivet-color/data/rivet-color.svg" width="64" alt=""> | Rivet&nbsp;Color | A color picker, with shades, harmonies and palettes. | Alpha | [README](apps/rivet-color/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/color/) |
 | <img src="apps/rivet-fetch/data/rivet-fetch.svg" width="64" alt=""> | Rivet&nbsp;Fetch | `rivetfetch`: this computer at a glance in the terminal. | Alpha | [README](apps/rivet-fetch/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/fetch/) |
-| <img src="apps/rivet-welcome/data/rivet-welcome.svg" width="64" alt=""> | Rivet&nbsp;Welcome | Installs and updates the shell and the apps, with a tray icon. | Alpha | [README](apps/rivet-welcome/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/welcome/) |
+| <img src="apps/rivet-manager/data/rivet-manager.svg" width="64" alt=""> | Rivet&nbsp;Manager | Installs and updates the shell and the apps, with a tray icon. | Alpha | [README](apps/rivet-manager/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/welcome/) |
 
 ### Not released yet
 
 These are on the main branch but have no release and no download. Build one from source to try
 it. Rivet Long Shot, Rivet Reader, Rivet Cinema and rivetctl also have nightly builds on Rivet
-Welcome's Edge channel.
+Manager's Edge channel.
 
 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | App | What it is | |
 | --- | --- | --- | --- |

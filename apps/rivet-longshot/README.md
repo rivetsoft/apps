@@ -1,7 +1,7 @@
 # <img src="data/rivet-longshot.svg" width="40" alt=""> Rivet Long Shot
 
 Looks through the pictures in a folder, in the Rivet apps' look. **Just started**: not released
-yet. Rivet Welcome and rivetctl install its nightly edge builds on the Edge channel, or build it
+yet. Rivet Manager and rivetctl install its nightly edge builds on the Edge channel, or build it
 from source.
 
 ![Rivet Long Shot with a photo of a lake and its camera details](../../docs/screenshots/rivet-longshot-wide.png)

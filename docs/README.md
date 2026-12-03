@@ -9,7 +9,7 @@ GitHub wiki; links into the code (`../…`) would then need to become full GitHu
 ## Building and releasing
 
 - [Development](development.md): building, checking, releasing, and the repository layout
-- [Releasing](releasing.md): from a changelog to a download in Rivet Welcome and on the website
+- [Releasing](releasing.md): from a changelog to a download in Rivet Manager and on the website
 - [Rivet on Arch Linux](arch.md): the apps as pacman packages, and the repository they make
 - [From alpha to stable](stability.md): the bar an app meets to be stable, and how to promote it
 - [Shared crates](shared-crates.md): which code the apps share, and the order of the move
@@ -46,9 +46,9 @@ GitHub wiki; links into the code (`../…`) would then need to become full GitHu
 
 - [Rivet Terminal](../apps/rivet-terminal/README.md): keys, build and run
 
-## Rivet Welcome and Rivet Snip (alpha)
+## Rivet Manager and Rivet Snip (alpha)
 
-- [Rivet Welcome](../apps/rivet-welcome/README.md): installing and updating the apps
+- [Rivet Manager](../apps/rivet-manager/README.md): installing and updating the apps
 - [Rivet Snip](../apps/rivet-snip/README.md): clipping and marking up screenshots, and handing it a picture from a compositor
 
 ## Rivet Color (alpha)

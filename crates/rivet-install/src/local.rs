@@ -12,10 +12,10 @@ use crate::releases::Version;
 pub struct Installed {
     pub path: PathBuf,
     pub version: Option<Version>,
-    /// In ~/.local/bin, so Rivet Welcome can update and remove it. Otherwise it came from
+    /// In ~/.local/bin, so Rivet Manager can update and remove it. Otherwise it came from
     /// somewhere else (a distribution package, AUR, a build) and is left alone.
     pub ours: bool,
-    /// Set for Rivet Welcome when it isn't installed anywhere and this is it, running.
+    /// Set for Rivet Manager when it isn't installed anywhere and this is it, running.
     pub running: Running,
 }
 
@@ -38,7 +38,7 @@ pub fn bin_home() -> PathBuf {
         .unwrap_or_else(|| rivet_xdg::places::home().join(".local/bin"))
 }
 
-/// This program's file. When Rivet Welcome has updated itself, Linux calls the file it started
+/// This program's file. When Rivet Manager has updated itself, Linux calls the file it started
 /// from "… (deleted)": the new one now in its place is the one to point launchers at.
 pub fn this_exe() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -53,7 +53,7 @@ pub fn replaced() -> bool {
     std::fs::read_link("/proc/self/exe").is_ok_and(|p| p.to_string_lossy().ends_with(" (deleted)"))
 }
 
-/// Where an install that isn't Rivet Welcome's came from, which says where to update it.
+/// Where an install that isn't Rivet Manager's came from, which says where to update it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Flatpak,
@@ -93,7 +93,7 @@ impl Installed {
         }
     }
 
-    /// Why Rivet Welcome won't touch it, and where to update it instead.
+    /// Why Rivet Manager won't touch it, and where to update it instead.
     pub fn left_alone(&self) -> String {
         match self.source() {
             Source::Flatpak => "it came from Flatpak, so update it there".into(),
@@ -193,9 +193,9 @@ fn pretend(e: &Entry) -> Option<Option<Installed>> {
         .filter_map(|p| p.split_once('='))
         .find(|(id, _)| *id == e.id)
         .map(|(_, v)| match v {
-            // `welcome=appimage`: Rivet Welcome as it is when run from an AppImage.
+            // `manager=appimage`: Rivet Manager as it is when run from an AppImage.
             "appimage" => Installed {
-                path: "/home/you/Rivet_Welcome.AppImage".into(),
+                path: "/home/you/Rivet_Manager.AppImage".into(),
                 version: Version::parse(crate::host().version),
                 ours: false,
                 running: Running::AppImage,
@@ -215,7 +215,8 @@ pub fn detect(e: &Entry) -> Option<Installed> {
     if let Some(p) = pretend(e) {
         return p;
     }
-    let found = find(&e.bin).and_then(|path| {
+    // An install from before a rename (Rivet Welcome's) is this app, to update.
+    let found = find(&e.bin).or_else(|| e.was.and_then(find)).and_then(|path| {
         let version = version_of(&path);
         // A program by that name that isn't a Rivet app isn't this app.
         version.as_ref()?;
@@ -237,7 +238,7 @@ pub fn detect(e: &Entry) -> Option<Installed> {
             running: Running::No,
         })
     });
-    // The program using this (Rivet Welcome, rivetctl) is here even when it isn't installed:
+    // The program using this (Rivet Manager, rivetctl) is here even when it isn't installed:
     // someone is using it.
     found.or_else(|| (e.id == crate::host().app).then(this_program).flatten())
 }
@@ -324,11 +325,16 @@ pub fn app_files(e: &Entry) -> Vec<PathBuf> {
 
 /// Take the app's program, launcher entries and icons away (the caller holds its lock).
 pub fn clear(e: &Entry) -> Result<(), String> {
-    let files = app_files(e);
-    let bin = bin_home().join(&e.bin);
-    if bin.exists() {
-        std::fs::remove_file(&bin)
-            .map_err(|err| format!("couldn't remove {}: {err}", bin.display()))?;
+    let mut files = app_files(e);
+    // Its name from before a rename, which runs it too (rivet-welcome, for Rivet Manager).
+    let before = e.was.map(|w| Entry { bin: w.into(), dist: w.into(), ..e.clone() });
+    files.extend(before.iter().flat_map(app_files));
+    for bin in std::iter::once(&e.bin).chain(before.as_ref().map(|b| &b.bin)) {
+        let bin = bin_home().join(bin);
+        if bin.symlink_metadata().is_ok() {
+            std::fs::remove_file(&bin)
+                .map_err(|err| format!("couldn't remove {}: {err}", bin.display()))?;
+        }
     }
     for f in files {
         let _ = std::fs::remove_file(f);
@@ -368,14 +374,15 @@ pub fn remove(e: &Entry) -> Result<(), String> {
             )
         })?;
     }
-    // Rivet Welcome itself: the tray no longer starts at sign-in.
-    if e.kind == Kind::Welcome {
-        let p = rivet_xdg::places::config_home().join("autostart/rivet-welcome-tray.desktop");
-        match std::fs::remove_file(&p) {
-            Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
-                return Err(format!("couldn't remove {}: {err}", p.display()));
+    // Rivet Manager itself: the tray no longer starts at sign-in.
+    if e.kind == Kind::Manager {
+        for p in [crate::paths::tray_autostart(), crate::paths::old_tray_autostart()] {
+            match std::fs::remove_file(&p) {
+                Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(format!("couldn't remove {}: {err}", p.display()));
+                }
+                _ => {}
             }
-            _ => {}
         }
     }
     Ok(())
