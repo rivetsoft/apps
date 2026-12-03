@@ -34,6 +34,8 @@ pub struct Entry {
     /// What the key is called, and one sentence on where to get it.
     pub key: String,
     pub key_help: String,
+    /// One sentence the person needs before adding it, or empty.
+    pub note: String,
     /// The tile's color, as `#rrggbb`.
     pub color: String,
 }
@@ -141,6 +143,7 @@ fn parse(text: &str) -> Vec<Entry> {
             "needs" => e.needs = v,
             "key" => e.key = v,
             "key_help" => e.key_help = v,
+            "note" => e.note = v,
             "color" => e.color = v,
             _ => {}
         }
@@ -164,6 +167,7 @@ mod tests {
             if e.auth == Auth::ApiKey {
                 assert!(!e.key.is_empty() && e.key_help.ends_with('.'), "{e:?}");
             }
+            assert!(e.note.is_empty() || e.note.ends_with('.'), "{e:?}");
             if !e.address.is_empty() {
                 assert!(e.address.starts_with("https://"), "{e:?}");
             }
@@ -176,6 +180,8 @@ mod tests {
         assert_eq!(get("rivet-cloud").unwrap().ready(true), Ready::Yes);
         assert_eq!(get("github").unwrap().ready(false), Ready::Yes);
         assert!(get("mcp").unwrap().asks_address() && !get("rivet-cloud").unwrap().asks_address() && !get("1password").unwrap().asks_address());
+        let ap = get("activepieces").unwrap();
+        assert_eq!((ap.ready(false), ap.ready(true), ap.asks_address(), ap.auth), (Ready::NeedsCloud, Ready::Yes, false, Auth::McpOAuth), "its address comes from the server");
     }
 
     #[test]

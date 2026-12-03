@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 /// The sources this version serves. An integration with another source is kept in the file
 /// but gives no tools.
-pub const SOURCES: &[&str] = &["mcp", crate::onepassword::SOURCE, crate::account::SOURCE, crate::composio::SOURCE];
+pub const SOURCES: &[&str] = &["mcp", crate::onepassword::SOURCE, crate::account::SOURCE, crate::composio::SOURCE, crate::activepieces::SOURCE];
 
 /// Who an integration is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
