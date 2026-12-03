@@ -1,0 +1,1 @@
+- A Rivet Cloud account picks up calendars shared with you each time it syncs, so you don't need to add the account again. A calendar that is no longer shared with you moves to the Trash.
