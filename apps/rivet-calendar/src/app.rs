@@ -1147,7 +1147,7 @@ impl CalendarApp {
             return self.sync_sample.clone();
         }
         let ids: Vec<&String> = self.store.calendars.iter().filter_map(|c| c.account.as_ref()).collect();
-        if ids.is_empty() || !rivet_cal::caldav::accounts().iter().any(|a| a.cloud && ids.contains(&&a.id)) {
+        if ids.is_empty() || !rivet_cal::caldav::accounts().iter().any(|a| a.cloud && ids.contains(&&a.id)) || !rivet_cloud_client::apps::on(&rivet_cloud_client::apps::CALENDAR) {
             return None;
         }
         let c = &self.cloud_sync;
@@ -1328,6 +1328,8 @@ impl CalendarApp {
         let mut refresh: Option<PathBuf> = None;
         let mut trash: Option<usize> = None;
         let mut sync_now = false;
+        let mut cloud_switch: Option<bool> = None;
+        let shot = self.shot.is_some();
         let mut remove_account: Option<String> = None;
         let mut change_address = false;
         let accounts = self.accounts();
@@ -1408,9 +1410,15 @@ impl CalendarApp {
                 match &cal.account {
                     // A server's calendar goes with its account (deleting it on the server is for the server).
                     Some(id) => {
-                        if accounts.iter().any(|a| &a.id == id && a.cloud) && ui.button("Change Server Address…").clicked() {
-                            change_address = true;
-                            ui.close();
+                        if accounts.iter().any(|a| &a.id == id && a.cloud) {
+                            let mut on = shot || rivet_cloud_client::apps::on(&rivet_cloud_client::apps::CALENDAR);
+                            if ui.checkbox(&mut on, "Sync with Rivet Cloud").on_hover_text("Every calendar of the Rivet Cloud account. Your other accounts keep syncing.").changed() && !shot {
+                                cloud_switch = Some(on);
+                            }
+                            if ui.button("Change Server Address…").clicked() {
+                                change_address = true;
+                                ui.close();
+                            }
                         }
                         if ui.button("Remove Account…").clicked() {
                             remove_account = Some(id.clone());
@@ -1442,6 +1450,12 @@ impl CalendarApp {
         if let Some(i) = trash {
             let c = &self.store.calendars[i];
             self.trash_ask = Some((c.dir.clone(), c.name.clone()));
+        }
+        if let Some(on) = cloud_switch {
+            match rivet_cloud_client::apps::set(rivet_cloud_client::apps::CALENDAR.id, on) {
+                Ok(()) => sync_now |= on,
+                Err(e) => self.fail(e),
+            }
         }
         if sync_now {
             self.sync_soon = Some(ui.ctx().input(|i| i.time));

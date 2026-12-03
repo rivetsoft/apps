@@ -1,0 +1,1 @@
+- A Rivet Cloud calendar's right-click menu has Sync with Rivet Cloud, which turns sync off or on for the whole Rivet Cloud account while your other accounts keep syncing. Rivet Welcome's Rivet Cloud page turns the same switch.
