@@ -4137,6 +4137,7 @@ dependencies = [
  "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
+ "rivet-team",
  "rivet-xdg",
  "serde_json",
 ]
