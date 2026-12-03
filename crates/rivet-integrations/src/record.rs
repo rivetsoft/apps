@@ -209,6 +209,38 @@ pub fn safe_id(id: &str) -> bool {
     (1..=32).contains(&id.len()) && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// An integration as Rivet Cloud takes and gives it. Never a key.
+pub fn to_json(i: &Integration) -> serde_json::Value {
+    serde_json::json!({
+        "id": i.id, "name": i.name, "entry": i.entry, "source": i.source, "address": i.address,
+        "who": if i.who == Who::Rivets { "rivets" } else { "all" }, "rivets": i.rivets,
+        "changes": if i.changes == Changes::Allow { "allow" } else { "ask" }, "tools_off": i.tools_off,
+        "added_by": i.added_by, "key_ref": i.key_ref, "account": i.account,
+    })
+}
+
+/// An integration from [to_json]'s form. Anything else in it is ignored; None without a safe id
+/// or a name.
+pub fn from_json(v: &serde_json::Value) -> Option<Integration> {
+    let s = |k: &str| v.get(k).and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+    let list = |k: &str| v.get(k).and_then(serde_json::Value::as_array).into_iter().flatten().filter_map(serde_json::Value::as_str).map(str::to_string).collect::<Vec<_>>();
+    let i = Integration {
+        id: s("id"),
+        name: s("name"),
+        entry: s("entry"),
+        source: s("source"),
+        address: s("address"),
+        who: if s("who") == "rivets" { Who::Rivets } else { Who::All },
+        rivets: list("rivets"),
+        changes: if s("changes") == "allow" { Changes::Allow } else { Changes::Ask },
+        tools_off: list("tools_off"),
+        added_by: s("added_by"),
+        key_ref: s("key_ref"),
+        account: s("account"),
+    };
+    (safe_id(&i.id) && !i.name.is_empty()).then_some(i)
+}
+
 /// A short stamp of the integrations a Rivet has, which changes when any of them does. The
 /// window puts it in the tool server's arguments, so a Rivet's provider starts again with the
 /// new list.
