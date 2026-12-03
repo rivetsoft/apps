@@ -9,6 +9,7 @@ mod cloud;
 mod gui;
 mod icons;
 mod import;
+mod mcp;
 mod prefs;
 mod serve;
 mod service;
@@ -34,6 +35,8 @@ Usage:
                                    Make the start page each browser's home page (or one's,
                                    by name), or stop doing so
   rivet-bookmarks shell-plugin     Rivet Shell's Bookmarks plugin (the shell starts it)
+  rivet-bookmarks mcp              Serve the bookmarks to AI assistants as tools, over standard
+                                   input and output (MCP)
   rivet-bookmarks --install-desktop-entry
                                    Add Rivet Bookmarks to the app launcher (for this user)
   rivet-bookmarks -h, --help       This help
@@ -109,6 +112,7 @@ fn main() -> ExitCode {
             };
         }
         Some("shell-plugin") => return shell::run(),
+        Some("mcp") => return mcp::serve(),
         Some("serve") => {
             let mut s = store::Settings::load();
             if let Some(i) = args.iter().position(|a| a == "--port") {

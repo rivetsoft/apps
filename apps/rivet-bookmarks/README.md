@@ -41,8 +41,13 @@ rivet-bookmarks homepage on                   # every browser found opens the st
 rivet-bookmarks import bookmarks.html         # from a browser's exported bookmarks
 rivet-bookmarks export bookmarks.html         # for a browser to import
 rivet-bookmarks open docs                     # open the first bookmark matching "docs"
+rivet-bookmarks mcp                           # tools for AI assistants, no window
 rivet-bookmarks --install-desktop-entry       # into the app launcher
 ```
+
+`rivet-bookmarks mcp` is a tool server for AI assistants (MCP, over standard input and output):
+list the groups, list a group's links, and add a link. It opens no window, so it works with no
+display. A group Rivet Cloud keeps from AI is left out.
 
 The bookmarks are `~/.local/share/rivet-bookmarks/bookmarks`, a file you can edit by hand:
 
