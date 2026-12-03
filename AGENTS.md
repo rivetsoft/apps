@@ -87,7 +87,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-lockscreen` | Shell (its lock screen), Greeter |
 | `rivet-doc` | Reader (and meant for Files' Peek and PDF thumbnails) |
 | `rivet-install` | Welcome, rivetctl |
-| `rivet-team` | Riveting, Rivet Cloud |
+| `rivet-team` | Riveting, Rivet Cloud; Notes takes only its `memory` module (no `team` feature) |
 | `rivet-computer` | `rivet-team`, Riveting (its Computer section and `riveting computer-mcp`) |
 | `rivet-engine` | `rivet-team`, Rivet Cloud |
 | `rivet-integrations` | Riveting (its Integrations view and `riveting integration-mcp`), Rivet Cloud (`rivet-cloud integration-mcp`, with keys sealed on the server) |

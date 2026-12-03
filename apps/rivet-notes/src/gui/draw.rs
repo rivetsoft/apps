@@ -651,6 +651,7 @@ impl NotesApp {
         let mut title_commit: Option<String> = None;
         let mut follow: Option<String> = None;
         let show_crumbs = self.s.show_breadcrumbs;
+        let memories = vault::is_rivet_memories(&vault);
         let vault_name = self.vault_name();
         let vault_icon = self.icon(&ctx, &["vault-symbolic", "folder-symbolic"], 13.0);
         let prop_icons = super::props::PropIcons {
@@ -720,6 +721,20 @@ impl NotesApp {
             }
         }
         ui.add_space(18.0);
+        // ---- in Rivet memories, a note no Rivet reads, or one too long for its Rivet to add to
+        if memories {
+            use rivet_team::memory::{FILE_MAX, Memories, Unfit};
+            let rel = d.path.strip_prefix(&vault).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+            let hint = match Memories::check(&rel, vault::join(d.fm.as_ref(), &d.body).as_bytes()) {
+                Err(Unfit::NotAMemory) => Some("Your Rivets don't read this note: each reads its own memory, its room's and the shared memory.".to_string()),
+                Err(Unfit::TooLong) => Some(format!("This memory is over {} KB, so its Rivet adds nothing more to it until some lines come out.", FILE_MAX / 1024)),
+                _ => None,
+            };
+            if let Some(hint) = hint {
+                ui.add(egui::Label::new(egui::RichText::new(hint).font(fonts::ui_font(13.0)).color(weak)).wrap());
+                ui.add_space(14.0);
+            }
+        }
         let mut changed = false;
         // ---- properties (the frontmatter)
         if show_props && super::props::block(ui, d, &prop_icons) {
