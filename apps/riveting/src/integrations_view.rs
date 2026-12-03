@@ -1528,32 +1528,7 @@ impl App {
         }
         let saved = self.integrations.secrets.get(&i.id);
         if i.source == local::SOURCE {
-            ui.add_space(14.0);
-            let w = ui.available_width().min(460.0);
-            self.env_rows(ui, w, true);
-            let typed = self.integrations.env.iter().map(|(k, _)| k.trim()).filter(|k| !k.is_empty()).collect::<Vec<_>>() != i.env.iter().map(String::as_str).collect::<Vec<_>>() || self.integrations.env.iter().any(|(_, v)| !v.trim().is_empty());
-            if ui.add_enabled(typed, egui::Button::new("Save Environment")).clicked()
-                && let Some(rows) = self.typed_env()
-            {
-                let n = &mut self.integrations;
-                let kept = local::env(n.secrets.get(&i.id).as_deref(), &i.env);
-                let values: Vec<(String, String)> = rows.iter().map(|(k, v)| (k.clone(), if v.is_empty() { kept.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone()).unwrap_or_default() } else { v.clone() })).collect();
-                let saved = if values.iter().any(|(_, v)| !v.is_empty()) {
-                    n.secrets.set(&i.id, &local::secret(&values))
-                } else {
-                    n.secrets.clear(&i.id);
-                    Ok(())
-                };
-                match saved {
-                    Ok(()) => {
-                        changed = Some(Integration { env: rows.into_iter().map(|(k, _)| k).collect(), ..i.clone() });
-                        n.env.iter_mut().for_each(|(_, v)| v.clear());
-                        n.check(&i.id);
-                    }
-                    Err(err) => n.error = err,
-                }
-            }
-            ui.add(egui::Label::new(RichText::new("Values are in your keyring. A Rivet with a computer runs the server there, and that computer can read them.").small().color(weak)).wrap());
+            self.local_sections(ui, i, &mut changed);
         } else if i.source == account::SOURCE {
             section(ui, "Account");
             ui.add(egui::Label::new(format!("Reads as {}. The sign-in is in your keyring, and no Rivet sees it.", account::user(&i.account))).wrap());
@@ -1680,6 +1655,38 @@ impl App {
                 self.integrations.check(&i.id);
             }
         }
+    }
+
+    /// An MCP server on this computer's page once added: its environment, with empty values
+    /// keeping the saved ones.
+    fn local_sections(&mut self, ui: &mut egui::Ui, i: &Integration, changed: &mut Option<Integration>) {
+        let weak = ui.visuals().weak_text_color();
+        ui.add_space(14.0);
+        let w = ui.available_width().min(460.0);
+        self.env_rows(ui, w, true);
+        let typed = self.integrations.env.iter().map(|(k, _)| k.trim()).filter(|k| !k.is_empty()).collect::<Vec<_>>() != i.env.iter().map(String::as_str).collect::<Vec<_>>() || self.integrations.env.iter().any(|(_, v)| !v.trim().is_empty());
+        if ui.add_enabled(typed, egui::Button::new("Save Environment")).clicked()
+            && let Some(rows) = self.typed_env()
+        {
+            let n = &mut self.integrations;
+            let kept = local::env(n.secrets.get(&i.id).as_deref(), &i.env);
+            let values: Vec<(String, String)> = rows.iter().map(|(k, v)| (k.clone(), if v.is_empty() { kept.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone()).unwrap_or_default() } else { v.clone() })).collect();
+            let saved = if values.iter().any(|(_, v)| !v.is_empty()) {
+                n.secrets.set(&i.id, &local::secret(&values))
+            } else {
+                n.secrets.clear(&i.id);
+                Ok(())
+            };
+            match saved {
+                Ok(()) => {
+                    *changed = Some(Integration { env: rows.into_iter().map(|(k, _)| k).collect(), ..i.clone() });
+                    n.env.iter_mut().for_each(|(_, v)| v.clear());
+                    n.check(&i.id);
+                }
+                Err(err) => n.error = err,
+            }
+        }
+        ui.add(egui::Label::new(RichText::new("Values are in your keyring. A Rivet with a computer runs the server there, and that computer can read them.").small().color(weak)).wrap());
     }
 
     /// 1Password's page: the vaults its token reaches, and what Rivets may do with it.
