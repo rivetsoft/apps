@@ -23,16 +23,56 @@ pub enum Kind {
 pub struct Runtime {
     pub kind: Kind,
     pub program: PathBuf,
+    /// Another machine's Podman, reached over its socket, instead of this machine's own: a
+    /// server in a container makes its Rivets' computers beside itself on the machine it runs on.
+    pub socket: Option<PathBuf>,
 }
 
 impl Runtime {
+    /// This machine's own runtime, run as `program`.
+    pub fn new(kind: Kind, program: &str) -> Runtime {
+        Runtime { kind, program: program.into(), socket: None }
+    }
+
+    /// The Podman that answers on `socket`, through `podman-remote` when it's installed, else
+    /// `podman`. Err is a sentence saying what's wrong: no socket there, no program, or no answer.
+    pub fn at_socket(socket: &Path) -> Result<Runtime, String> {
+        if !socket.exists() {
+            return Err(format!("There's no Podman socket at {}.", socket.display()));
+        }
+        let mut last = "Install podman-remote to reach the Podman socket.".to_string();
+        for program in ["podman-remote", "podman"] {
+            let runtime = Runtime { kind: Kind::Podman, program: program.into(), socket: Some(socket.to_path_buf()) };
+            match runtime.text(&["info", "--format", "{{.Host.Security.Rootless}}"]) {
+                Ok(_) => return Ok(runtime),
+                Err(e) if e != MISSING => last = format!("Podman doesn't answer on {}. {}", socket.display(), last_line(&e)),
+                Err(_) => {}
+            }
+        }
+        Err(last)
+    }
+
+    /// Whether the Podman on the socket runs without root. None when it can't be asked.
+    pub fn rootless(&self) -> Option<bool> {
+        self.text(&["info", "--format", "{{.Host.Security.Rootless}}"]).ok().map(|r| r == "true")
+    }
+
+    /// The program with what reaches the socket, when there is one.
+    fn program(&self) -> Command {
+        let mut c = Command::new(&self.program);
+        if let Some(socket) = &self.socket {
+            c.arg("--remote").env("CONTAINER_HOST", format!("unix://{}", socket.display()));
+        }
+        c
+    }
+
     /// Podman when it answers, else a Docker whose daemon answers. None without either.
     pub fn detect() -> Option<Runtime> {
-        let podman = Runtime { kind: Kind::Podman, program: "podman".into() };
+        let podman = Runtime::new(Kind::Podman, "podman");
         if podman.quiet(&["--version"]) {
             return Some(podman);
         }
-        let docker = Runtime { kind: Kind::Docker, program: "docker".into() };
+        let docker = Runtime::new(Kind::Docker, "docker");
         docker.quiet(&["info", "--format", "{{.ServerVersion}}"]).then_some(docker)
     }
 
@@ -45,7 +85,7 @@ impl Runtime {
     }
 
     fn command(&self) -> Command {
-        let mut c = Command::new(&self.program);
+        let mut c = self.program();
         c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         c
     }
@@ -202,7 +242,7 @@ impl Provider for Local {
         }
         args.extend([name.as_str(), "timeout", "-k", "5", &secs]);
         args.extend_from_slice(argv);
-        let mut child = Command::new(&self.runtime.program).args(&args).envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| self.missing(e))?;
+        let mut child = self.runtime.program().args(&args).envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| self.missing(e))?;
         let mut stdin = child.stdin.take();
         let bytes = input.map(<[u8]>::to_vec).unwrap_or_default();
         let writer = std::thread::spawn(move || {
@@ -279,7 +319,7 @@ impl Provider for Local {
         }
         args.push(id);
         args.extend_from_slice(argv);
-        Command::new(&self.runtime.program).args(&args).envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| self.missing(e))
+        self.runtime.program().args(&args).envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| self.missing(e))
     }
 
     fn shell_command(&self, id: &str) -> Vec<String> {
@@ -302,7 +342,7 @@ mod tests {
     use crate::{Settings, Shared};
 
     fn podman() -> Runtime {
-        Runtime { kind: Kind::Podman, program: "podman".into() }
+        Runtime::new(Kind::Podman, "podman")
     }
 
     fn spec(rivet: &str, settings: Settings) -> Spec {
@@ -325,7 +365,7 @@ mod tests {
         assert!(args(Settings { network: false, ..Settings::default() }).contains("--network none"));
         assert!(args(Settings { host: true, ..Settings::default() }).contains("--network pasta:--no-map-gw,--map-host-loopback,169.254.1.2"));
         assert!(args(Settings { shared: Some(Shared { path: "/home/a/site".into(), writable: false }), ..Settings::default() }).contains("-v /home/a/site:/home/rivet/Shared:ro,z"));
-        let docker = Local::new(Runtime { kind: Kind::Docker, program: "docker".into() }).create_args(&spec("kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() }));
+        let docker = Local::new(Runtime::new(Kind::Docker, "docker")).create_args(&spec("kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() }));
         let a = docker.join(" ");
         assert!(a.contains("-v /home/a/site:/home/rivet/Shared:rw") && a.contains("-v rivet-computer-kai-home:/home/rivet ") && a.contains("--network bridge") && a.contains("--add-host host.docker.internal:host-gateway"), "{a}");
     }

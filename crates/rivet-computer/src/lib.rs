@@ -415,7 +415,7 @@ mod tests {
     use super::*;
 
     fn podman() -> Runtime {
-        Runtime { kind: Kind::Podman, program: "podman".into() }
+        Runtime::new(Kind::Podman, "podman")
     }
 
     #[test]
@@ -425,7 +425,7 @@ mod tests {
         let vault = root.join("Notes/Work");
         std::fs::create_dir_all(&vault).unwrap();
         rivet_xdg::ai::mark(&vault, true).unwrap();
-        let none = Runtime { kind: Kind::Podman, program: "rivet-no-such-runtime".into() };
+        let none = Runtime::new(Kind::Podman, "rivet-no-such-runtime");
         for shared in [root.clone(), vault.join("Plans")] {
             let c = Computer::new(none.clone(), "ada", Settings { on: true, shared: Some(Shared { path: shared, writable: false }), ..Settings::default() });
             let e = c.wake().unwrap_err();

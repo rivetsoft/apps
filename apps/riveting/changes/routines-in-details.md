@@ -1,0 +1,1 @@
+- **A Rivet's routines are in its details.** Each one shows with its schedule and next run, and a switch that pauses it. Click one to see its runs, or right-click it to run it now, edit it or delete it. Add a Routine and See All Routines are under them.
