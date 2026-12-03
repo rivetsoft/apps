@@ -307,6 +307,43 @@ pub struct RoomEdit {
     pub lead: Option<String>,
 }
 
+/// A group of Rivets the person names in the sidebar, such as General, Dev or Clients. A Rivet is
+/// in one section at most; the order of `rivets` is the order they are shown in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Section {
+    pub id: String,
+    pub name: String,
+    pub rivets: Vec<String>,
+    /// Folded in the sidebar, showing only its heading.
+    pub collapsed: bool,
+}
+
+/// How the person lays out the sidebar: the pinned Rivets at the top in their order, then the
+/// sections. A Rivet that is pinned keeps its section and shows only under Pinned until it is
+/// unpinned. Rivets in neither show below the sections with no heading, so a sidebar with no
+/// pins or sections looks as it always did.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Layout {
+    pub pinned: Vec<String>,
+    pub sections: Vec<Section>,
+}
+
+impl Layout {
+    /// The layout as the server takes and gives it.
+    pub fn json(&self) -> serde_json::Value {
+        let sections: Vec<serde_json::Value> = self.sections.iter().map(|s| serde_json::json!({ "id": s.id, "name": s.name, "rivets": s.rivets, "collapsed": s.collapsed })).collect();
+        serde_json::json!({ "pinned": self.pinned, "sections": sections })
+    }
+
+    /// A layout from [`Layout::json`]'s shape. What doesn't fit is left out; [`Desk::set_layout`]
+    /// tidies the rest.
+    pub fn from_json(v: &serde_json::Value) -> Layout {
+        let ids = |v: &serde_json::Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|x| x.as_str()).map(str::to_string).collect() };
+        let sections = v["sections"].as_array().into_iter().flatten().map(|s| Section { id: s["id"].as_str().unwrap_or_default().to_string(), name: s["name"].as_str().unwrap_or_default().to_string(), rivets: ids(&s["rivets"]), collapsed: s["collapsed"] == true }).collect();
+        Layout { pinned: ids(&v["pinned"]), sections }
+    }
+}
+
 /// The Rivets, every conversation, and the board. The window reads and changes this.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Desk {
@@ -321,6 +358,8 @@ pub struct Desk {
     /// What the Rivets call the person, from the person's profile. The person's lines are still
     /// saved under [`PERSON`]; this is only the name the Rivets read.
     pub person: String,
+    /// The sidebar's pinned Rivets and sections.
+    pub layout: Layout,
     /// Where attachments are kept (the data folder's files folder). Empty: their text isn't
     /// put in prompts, only their names. Not saved; the window sets it.
     pub files: std::path::PathBuf,
@@ -328,7 +367,7 @@ pub struct Desk {
 
 impl Desk {
     pub fn empty() -> Desk {
-        Desk { rivets: Vec::new(), chats: BTreeMap::new(), rooms: Vec::new(), sides: Vec::new(), tasks: Vec::new(), seen: BTreeMap::new(), person: String::new(), files: std::path::PathBuf::new() }
+        Desk { rivets: Vec::new(), chats: BTreeMap::new(), rooms: Vec::new(), sides: Vec::new(), tasks: Vec::new(), seen: BTreeMap::new(), person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new() }
     }
 
     /// Sample data for screenshots and checks. The person has no name here; the window gives it
@@ -394,6 +433,7 @@ impl Desk {
             ],
             rooms: vec![room],
             person: String::new(),
+            layout: Layout::default(),
             files: std::path::PathBuf::new(),
             seen,
         }
@@ -597,7 +637,160 @@ impl Desk {
             room.members.retain(|m| m != id);
         }
         self.tasks.retain(|t| t.rivet != name);
+        self.layout.pinned.retain(|p| p != id);
+        for s in &mut self.layout.sections {
+            s.rivets.retain(|r| r != id);
+        }
         Some(name)
+    }
+
+    /// The pinned Rivets that show, in their order.
+    pub fn pinned(&self) -> Vec<&Rivet> {
+        self.layout.pinned.iter().filter_map(|id| self.rivet(id)).filter(|r| !r.archived).collect()
+    }
+
+    pub fn is_pinned(&self, id: &str) -> bool {
+        self.layout.pinned.iter().any(|p| p == id)
+    }
+
+    /// The Rivets that show in a section: in it, not archived and not pinned.
+    pub fn in_section(&self, section: &str) -> Vec<&Rivet> {
+        let Some(s) = self.layout.sections.iter().find(|s| s.id == section) else { return Vec::new() };
+        s.rivets.iter().filter_map(|id| self.rivet(id)).filter(|r| !r.archived && !self.is_pinned(&r.id)).collect()
+    }
+
+    /// The Rivets that show under the sections: in no section and not pinned.
+    pub fn unsorted(&self) -> Vec<&Rivet> {
+        self.visible().filter(|r| !self.is_pinned(&r.id) && self.section_of(&r.id).is_none()).collect()
+    }
+
+    /// The section a Rivet is in, if any.
+    pub fn section_of(&self, id: &str) -> Option<&Section> {
+        self.layout.sections.iter().find(|s| s.rivets.iter().any(|r| r == id))
+    }
+
+    /// Pins a Rivet, or moves a pinned one, to a place among the pinned (the end when `at` is
+    /// past it). Returns whether anything changed.
+    pub fn pin(&mut self, id: &str, at: usize) -> bool {
+        if self.rivet(id).is_none() {
+            return false;
+        }
+        let before = self.layout.pinned.clone();
+        self.layout.pinned.retain(|p| p != id);
+        let at = at.min(self.layout.pinned.len());
+        self.layout.pinned.insert(at, id.to_string());
+        self.layout.pinned != before
+    }
+
+    /// Unpins a Rivet, which goes back to its section, or below the sections if it has none.
+    pub fn unpin(&mut self, id: &str) -> bool {
+        let n = self.layout.pinned.len();
+        self.layout.pinned.retain(|p| p != id);
+        self.layout.pinned.len() != n
+    }
+
+    /// A new section at the end. Returns its id.
+    pub fn add_section(&mut self, name: &str) -> Result<String, String> {
+        let name = self.section_problem(name, None)?;
+        let base = slug(&name);
+        let mut id = base.clone();
+        let mut n = 2;
+        while self.layout.sections.iter().any(|s| s.id == id) {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
+        self.layout.sections.push(Section { id: id.clone(), name, rivets: Vec::new(), collapsed: false });
+        Ok(id)
+    }
+
+    pub fn rename_section(&mut self, id: &str, name: &str) -> Result<(), String> {
+        let name = self.section_problem(name, Some(id))?;
+        let s = self.layout.sections.iter_mut().find(|s| s.id == id).ok_or("That section is gone.")?;
+        s.name = name;
+        Ok(())
+    }
+
+    fn section_problem(&self, name: &str, except: Option<&str>) -> Result<String, String> {
+        let name = clean(name);
+        if name.is_empty() {
+            return Err("A section needs a name.".into());
+        }
+        if self.layout.sections.iter().any(|s| Some(s.id.as_str()) != except && s.name.eq_ignore_ascii_case(&name)) {
+            return Err(format!("A section is already named {name}. Pick another name."));
+        }
+        Ok(name)
+    }
+
+    /// Moves a section to a place among the sections.
+    pub fn move_section(&mut self, id: &str, at: usize) -> bool {
+        let Some(i) = self.layout.sections.iter().position(|s| s.id == id) else { return false };
+        let s = self.layout.sections.remove(i);
+        let at = at.min(self.layout.sections.len());
+        self.layout.sections.insert(at, s);
+        i != at
+    }
+
+    /// Deletes a section. Its Rivets go back below the sections; no Rivet is deleted.
+    pub fn delete_section(&mut self, id: &str) -> Option<Section> {
+        let i = self.layout.sections.iter().position(|s| s.id == id)?;
+        Some(self.layout.sections.remove(i))
+    }
+
+    /// Puts a Rivet in a section at a place in it, or in none, taking it out of the one it was in.
+    /// Either way the Rivet is unpinned, so it shows where it was put.
+    pub fn put_in_section(&mut self, rivet: &str, section: Option<&str>, at: usize) -> bool {
+        if self.rivet(rivet).is_none() || section.is_some_and(|id| !self.layout.sections.iter().any(|s| s.id == id)) {
+            return false;
+        }
+        let before = self.layout.clone();
+        self.layout.pinned.retain(|p| p != rivet);
+        for s in &mut self.layout.sections {
+            s.rivets.retain(|r| r != rivet);
+        }
+        if let Some(s) = section.and_then(|id| self.layout.sections.iter_mut().find(|s| s.id == id)) {
+            let at = at.min(s.rivets.len());
+            s.rivets.insert(at, rivet.to_string());
+        }
+        self.layout != before
+    }
+
+    /// Folds or unfolds a section.
+    pub fn collapse(&mut self, id: &str, collapsed: bool) -> bool {
+        match self.layout.sections.iter_mut().find(|s| s.id == id) {
+            Some(s) if s.collapsed != collapsed => {
+                s.collapsed = collapsed;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Takes a layout as another computer or the web app sent it, keeping only what makes sense:
+    /// Rivets that exist, each pinned once and in one section at most, and sections with a name
+    /// and an id of their own.
+    pub fn set_layout(&mut self, layout: Layout) {
+        let known = |id: &String| self.rivets.iter().any(|r| &r.id == id);
+        let mut pinned: Vec<String> = Vec::new();
+        for id in layout.pinned.into_iter().filter(known) {
+            if !pinned.contains(&id) {
+                pinned.push(id);
+            }
+        }
+        let mut sections: Vec<Section> = Vec::new();
+        for s in layout.sections {
+            let name = clean(&s.name);
+            if name.is_empty() || s.id.is_empty() || sections.iter().any(|o| o.id == s.id || o.name.eq_ignore_ascii_case(&name)) {
+                continue;
+            }
+            let mut rivets: Vec<String> = Vec::new();
+            for id in s.rivets.into_iter().filter(known) {
+                if !rivets.contains(&id) && !sections.iter().any(|o| o.rivets.contains(&id)) {
+                    rivets.push(id);
+                }
+            }
+            sections.push(Section { id: s.id, name, rivets, collapsed: s.collapsed });
+        }
+        self.layout = Layout { pinned, sections };
     }
 
     fn room_problem(&self, e: &RoomEdit, except: Option<&str>) -> Option<String> {
@@ -1106,5 +1299,72 @@ mod tests {
         for s in TaskState::ALL {
             assert_eq!(TaskState::parse(s.name()), Some(s));
         }
+    }
+
+    fn names(rivets: Vec<&Rivet>) -> Vec<&str> {
+        rivets.into_iter().map(|r| r.name.as_str()).collect()
+    }
+
+    #[test]
+    fn pins_keep_the_order_they_are_dragged_to() {
+        let mut desk = Desk::sample();
+        assert!(desk.pin("ada", 0));
+        assert!(desk.pin("kai", 9));
+        assert!(desk.pin("nova", 1));
+        assert_eq!(names(desk.pinned()), ["Ada", "Nova", "Kai"]);
+        assert!(desk.pin("kai", 0), "a pinned Rivet moves");
+        assert_eq!(names(desk.pinned()), ["Kai", "Ada", "Nova"]);
+        assert!(!desk.pin("kai", 0));
+        assert!(desk.unpin("ada"));
+        assert_eq!(names(desk.unsorted()), ["Ada", "Milo"]);
+        assert!(!desk.pin("nobody", 0));
+    }
+
+    #[test]
+    fn a_rivet_is_in_one_section_at_most() {
+        let mut desk = Desk::sample();
+        let dev = desk.add_section("Dev").unwrap();
+        let clients = desk.add_section(" Clients ").unwrap();
+        assert_eq!(desk.add_section("dev"), Err("A section is already named dev. Pick another name.".into()));
+        assert_eq!(desk.add_section("  "), Err("A section needs a name.".into()));
+        assert!(desk.put_in_section("milo", Some(&dev), 0));
+        assert!(desk.put_in_section("milo", Some(&clients), 0));
+        assert_eq!(names(desk.in_section(&dev)), Vec::<&str>::new());
+        assert_eq!(names(desk.in_section(&clients)), ["Milo"]);
+        desk.pin("ada", 0);
+        assert!(desk.put_in_section("ada", Some(&dev), 0), "moving a pinned Rivet to a section unpins it");
+        assert!(desk.pinned().is_empty());
+        desk.pin("milo", 0);
+        assert_eq!(names(desk.in_section(&clients)), Vec::<&str>::new(), "a pinned Rivet shows only under Pinned");
+        desk.unpin("milo");
+        assert_eq!(names(desk.in_section(&clients)), ["Milo"], "unpinned, it goes back to its section");
+        let mut both = desk.layout.clone();
+        both.sections[0].rivets.push("milo".into());
+        desk.set_layout(both);
+        assert_eq!(desk.layout.sections.iter().filter(|s| s.rivets.contains(&"milo".to_string())).count(), 1, "a layout from elsewhere is tidied");
+    }
+
+    #[test]
+    fn deleting_a_section_keeps_its_rivets() {
+        let mut desk = Desk::sample();
+        let dev = desk.add_section("Dev").unwrap();
+        desk.add_section("General").unwrap();
+        desk.put_in_section("milo", Some(&dev), 0);
+        desk.put_in_section("kai", Some(&dev), 1);
+        assert!(desk.move_section("general", 0));
+        assert_eq!(desk.layout.sections[0].name, "General");
+        desk.rename_section(&dev, "Builds").unwrap();
+        assert_eq!(desk.delete_section(&dev).map(|s| s.name), Some("Builds".into()));
+        assert_eq!(desk.visible().count(), 4);
+        assert_eq!(names(desk.unsorted()), ["Nova", "Ada", "Milo", "Kai"]);
+        assert!(desk.collapse("general", true));
+        assert!(!desk.collapse("general", true));
+        desk.put_in_section("nova", Some("general"), 0);
+        desk.pin("ada", 0);
+        desk.delete("nova");
+        desk.delete("ada");
+        assert!(desk.layout.pinned.is_empty() && desk.layout.sections[0].rivets.is_empty(), "a deleted Rivet leaves the layout");
+        let json = desk.layout.json();
+        assert_eq!(Layout::from_json(&json), desk.layout);
     }
 }

@@ -176,6 +176,7 @@ fn say(args: &[String]) -> ExitCode {
                     return fail(format!("{} Open Riveting to give it.", ask.sentence));
                 }
                 team::Notice::Missing(..) => {}
+                team::Notice::Integration(rivet, _, p) => eprintln!("[{} asked to add {} as an integration. Only you can add it, in Riveting's window.]", desk.rivet(&rivet).map_or("A Rivet", |r| r.name.as_str()), p.name),
             }
         }
     }

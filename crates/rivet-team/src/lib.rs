@@ -10,6 +10,7 @@
 pub mod board;
 pub mod desk;
 pub mod files;
+pub mod keys;
 pub mod memory;
 pub mod providers;
 pub mod store;
