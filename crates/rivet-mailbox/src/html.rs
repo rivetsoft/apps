@@ -78,6 +78,13 @@ impl Block {
 
     /// Whether it reads right to left: its first letter is Hebrew, Arabic or another script
     /// written that way, as `dir="auto"` decides.
+    /// A short line of a run of lines, as an address, a sign-off or a heading set in a table cell
+    /// are: drawn close to the line before when that is one too. Longer text is a paragraph, and
+    /// gets room around it even when the sender wrote it in a table cell.
+    pub fn is_line(&self) -> bool {
+        self.tight && self.kind == Kind::Para && !self.spans.iter().all(|s| s.button) && self.text().lines().all(|l| l.chars().count() <= 60)
+    }
+
     pub fn rtl(&self) -> bool {
         let first = self.spans.iter().flat_map(|s| s.text.chars()).find(|c| c.is_alphabetic());
         first.is_some_and(|c| matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF))
@@ -107,6 +114,9 @@ pub struct Doc {
     pub signature: Vec<std::ops::Range<usize>>,
     /// The earlier messages quoted at the end of a reply, folded away until asked for.
     pub quoted: Option<std::ops::Range<usize>>,
+    /// Where a newsletter's footer starts (why it was sent, the unsubscribe link, the mailing
+    /// address), drawn smaller and dimmer and left out of a quote.
+    pub footer: Option<usize>,
 }
 
 impl Doc {
@@ -117,7 +127,7 @@ impl Doc {
 }
 
 /// Addresses that only serve tracking pixels: parts of the address seen in them.
-const TRACKERS: &[&str] =
+pub(crate) const TRACKERS: &[&str] =
     &["/track/open", "/open.php", "/open.aspx", "/wf/open", "/e/o/", "/o.gif", "/pixel.gif", "/pixel.png", "/beacon", "list-manage.com/track", "mailtrack.io", "mandrillapp.com/track", "sendgrid.net/wf/open", "hubspotlinks.com", "/trk?", "/tracking/open", "emltrk.com", "mailstat.us"];
 
 fn entity(name: &str) -> Option<String> {
@@ -908,6 +918,44 @@ fn finish(doc: &mut Doc) {
         }
         doc.quoted = Some(range);
     }
+    doc.footer = footer_start(doc);
+}
+
+/// Words a newsletter's footer says about why it was sent.
+const FOOTER_WORDS: &[&str] =
+    &["this email was sent to", "this message was sent to", "this email was sent by", "you are receiving this", "you're receiving this", "you received this email", "opted in to receive", "update your preferences", "manage your preferences", "email preferences", "manage your subscription"];
+
+/// Where a newsletter's footer starts: its first line among the last few blocks that says why the
+/// mail was sent or links to unsubscribe, with the row of icons, rule or gap right above it. A
+/// footer always has an unsubscribe link, and something of the message has to come first.
+fn footer_start(doc: &Doc) -> Option<usize> {
+    let n = doc.blocks.len();
+    let unsubscribe = |b: &Block| b.spans.iter().any(|s| s.link.as_ref().is_some_and(|l| l.to_ascii_lowercase().contains("unsubscribe")) || s.link.is_some() && s.text.to_lowercase().contains("unsubscribe"));
+    let says = |b: &Block| {
+        let t = b.text().to_lowercase();
+        FOOTER_WORDS.iter().any(|w| t.contains(w)) || unsubscribe(b)
+    };
+    let in_quote = |k: usize| doc.quoted.as_ref().is_some_and(|q| q.contains(&k));
+    let mut start = (n.saturating_sub(12)..n).find(|&k| doc.blocks[k].quote == 0 && !in_quote(k) && says(&doc.blocks[k]))?;
+    if !doc.blocks[start..].iter().any(unsubscribe) {
+        return None;
+    }
+    while start > 0 {
+        let above = &doc.blocks[start - 1];
+        let icon = matches!(above.kind, Kind::Image(i) if doc.images[i].link.is_some() && doc.images[i].width.is_some_and(|w| w <= 64.0));
+        if !(above.is_gap() || above.kind == Kind::Rule || icon) {
+            break;
+        }
+        start -= 1;
+    }
+    (0..start).any(|k| !doc.blocks[k].is_gap()).then_some(start)
+}
+
+/// Whether a link's address is worth writing out in a quote: short enough to read, and not a
+/// tracker's redirect that only says who clicked.
+fn readable_link(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (lower.starts_with("http://") || lower.starts_with("https://")) && url.chars().count() <= 80 && !TRACKERS.iter().chain(&["/track", "/click", "/trk", "/redirect", "/ls/", "unsubscribe"]).any(|t| lower.contains(t))
 }
 
 /// A message's HTML to open in a web browser, kept to the rules the window keeps: scripts,
@@ -1080,26 +1128,52 @@ pub fn to_plain(html: &str) -> String {
 pub fn plain_of(doc: &Doc) -> String {
     plain(doc, false)
 }
-
-/// A converted document as plain text with each link's address after its words, as a reply
-/// quotes it: `the list <https://…>`.
+/// A converted document as a reply quotes it: the text as it reads, each link's address after its
+/// words when the address is short and real (`the list <https://…>`, once), and no pictures,
+/// trackers' links or newsletter footer.
 pub fn plain_with_links(doc: &Doc) -> String {
     plain(doc, true)
 }
 
-fn plain(doc: &Doc, links: bool) -> String {
+fn plain(doc: &Doc, quoting: bool) -> String {
     let mut out = String::new();
-    let words = |spans: &[Span]| -> String {
-        spans
-            .iter()
-            .map(|s| match &s.link {
-                Some(l) if links && !s.text.trim().is_empty() && s.text.trim() != l && !l.starts_with("mailto:") => format!("{} <{l}>", s.text),
-                _ => s.text.clone(),
-            })
-            .collect()
+    let mut written: Vec<String> = Vec::new();
+    let mut words = |spans: &'_ [Span]| -> String {
+        let mut s = String::new();
+        let mut i = 0;
+        while i < spans.len() {
+            // A link's words can be split over several spans (a bold word in it).
+            let link = spans[i].link.as_deref();
+            let mut j = i + 1;
+            while link.is_some() && j < spans.len() && spans[j].link.as_deref() == link {
+                j += 1;
+            }
+            let text: String = spans[i..j].iter().map(|s| s.text.as_str()).collect();
+            s.push_str(&text);
+            if let Some(l) = link
+                && quoting
+                && !text.trim().is_empty()
+                && text.trim() != l
+                && readable_link(l)
+                && !written.iter().any(|w| w == l)
+            {
+                written.push(l.to_string());
+                s.push_str(&format!(" <{l}>"));
+            }
+            i = j;
+        }
+        s
     };
-    for b in &doc.blocks {
-        let q = "> ".repeat(b.quote as usize);
+    let shown = |(k, b): &(usize, &Block)| !quoting || !(matches!(b.kind, Kind::Image(_)) || doc.footer.is_some_and(|f| *k >= f));
+    let blocks: Vec<(usize, &Block)> = doc.blocks.iter().enumerate().filter(shown).collect();
+    // A blank line is owed before the next block, quoted as deep as the shallower of the two.
+    let mut owed: Option<u8> = None;
+    let mut prev: Option<&Block> = None;
+    for (_, b) in blocks {
+        if b.is_gap() {
+            owed = Some(owed.map_or(b.quote, |q| q.min(b.quote)));
+            continue;
+        }
         let text = match &b.kind {
             Kind::Table(rows) => rows.iter().map(|r| r.iter().map(|c| words(&c.spans).replace('\n', ", ")).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("  ")).collect::<Vec<_>>().join("\n"),
             _ => words(&b.spans),
@@ -1109,18 +1183,25 @@ fn plain(doc: &Doc, links: bool) -> String {
             Kind::Image(i) => format!("[{}]", if text.is_empty() { doc.images.get(*i).map(|im| im.alt.clone()).unwrap_or_default() } else { text }),
             _ => text,
         };
+        if text.trim().is_empty() {
+            continue;
+        }
+        if let Some(p) = prev {
+            let close = p.is_line() && b.is_line() || matches!((&p.kind, &b.kind), (Kind::Item(..), Kind::Item(..))) || p.tight && b.tight && matches!(b.kind, Kind::Image(_));
+            if owed.is_some() || !close {
+                let q = owed.unwrap_or(p.quote).min(p.quote).min(b.quote);
+                out.push_str("> ".repeat(q as usize).trim_end());
+                out.push('\n');
+            }
+        }
+        owed = None;
+        let q = "> ".repeat(b.quote as usize);
         for l in text.lines() {
             out.push_str(&q);
             out.push_str(l);
             out.push('\n');
         }
-        if matches!(b.kind, Kind::Para | Kind::Heading(_) | Kind::Table(_)) && !text.is_empty() && !b.tight {
-            out.push('\n');
-        }
-        if b.is_gap() {
-            out.push_str(q.trim_end());
-            out.push('\n');
-        }
+        prev = Some(b);
     }
     out.trim_end().to_string() + "\n"
 }
@@ -1209,6 +1290,7 @@ this-week">https://news.example/arrivals/this-week</a></td></tr></table>
             "long-urls" => include_str!("../tests/corpus/long-urls.html"),
             "code" => include_str!("../tests/corpus/code.html"),
             "rtl" => include_str!("../tests/corpus/rtl.html"),
+            "promo" => include_str!("../tests/corpus/promo.html"),
             "dark-hostile" => include_str!("../tests/corpus/dark-hostile.html"),
             "reply-html" => include_str!("../tests/corpus/reply-html.html"),
             "outlook-reply" => include_str!("../tests/corpus/outlook-reply.html"),
@@ -1390,6 +1472,34 @@ this-week">https://news.example/arrivals/this-week</a></td></tr></table>
             assert!(!page.contains(gone), "{gone} in {page}");
         }
         assert!(page.contains("<img src=\"data:image/png;base64,AQID\" alt=\"Logo\">"), "{page}");
+    }
+
+    #[test]
+    fn a_newsletter_reads_as_lines_paragraphs_and_a_footer() {
+        let d = corpus("promo");
+        assert_eq!(d.trackers, 1);
+        assert!(d.blocks.iter().all(|b| !b.text().contains("By then")), "the hidden preview line stays out");
+        let cyber = d.blocks.iter().position(|b| b.text() == "Cyber Monday").expect("Cyber Monday");
+        assert!(d.blocks[cyber].is_line() && d.blocks[cyber + 1].is_line() && d.blocks[cyber + 1].text() == "The deal ends in");
+        assert!(!find(&d, "If you're ready").1.is_line());
+        let (deal, b) = find(&d, "Claim My Cyber Monday Deal");
+        assert!(b.spans.iter().all(|s| s.button) && !b.is_line());
+        let footer = d.footer.expect("footer");
+        assert!(matches!(d.blocks[footer].kind, Kind::Image(_)), "the row of icons above it is the footer's");
+        assert!(deal < footer && find(&d, "Team Lumen Docs").0 < footer);
+        assert!(find(&d, "This email was sent to").0 > footer && find(&d, "Copyright").0 > footer);
+        // A personal message that mentions unsubscribing has no footer.
+        assert_eq!(convert("<p>Hi Sam,</p><p>Can you unsubscribe me from the club's list? This email was sent too early, sorry.</p>").footer, None);
+        assert_eq!(convert("<p>Hi Sam,</p><p>You have opted in to the trip.</p>").footer, None);
+    }
+
+    #[test]
+    fn a_quote_leaves_out_pictures_and_trackers_links() {
+        let d = convert(
+            "<p><img src=\"https://cdn.example/hero.png\" alt=\"Hero\" width=\"600\"></p><p>Read <a href=\"https://example.org/post\">the post</a> or <a href=\"https://example.org/post\">here</a>.</p><p><a href=\"https://mail.example/track/click/0a1b2c3d4e5f\">Claim it</a> and <a href=\"https://example.org/very/long/path/0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293\">see</a>.</p>",
+        );
+        assert_eq!(plain_with_links(&d), "Read the post <https://example.org/post> or here.\n\nClaim it and see.\n");
+        assert!(to_plain("<p><img src=\"cid:a\" alt=\"Hero\"></p>").contains("[Hero]"), "search and previews still have the picture's words");
     }
 
     #[test]
