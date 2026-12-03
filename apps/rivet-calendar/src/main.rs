@@ -1,6 +1,7 @@
 //! Rivet Calendar: events kept in plain `.ics` folders, by day, week, month or as a list.
 
 mod app;
+mod mcp;
 mod notices;
 mod settings;
 mod shell;
@@ -33,6 +34,8 @@ Usage:
   rivet-calendar account remove ID  Remove one (its calendars here go to the Trash)
   rivet-calendar sync               Sync every calendar on a server now
   rivet-calendar shell-plugin       Run as Rivet Shell's Calendar plugin (the shell starts this)
+  rivet-calendar mcp                Serve the calendars to AI assistants as tools, over standard
+                                    input and output (MCP)
   rivet-calendar --install-desktop-entry
                                     Add Rivet Calendar to the app launcher (for this user)
   rivet-calendar -h, --help         This help
@@ -110,6 +113,7 @@ fn main() -> ExitCode {
     let client_id = take("--client-id");
     match args.first().map(String::as_str) {
         Some("shell-plugin") => return shell::run(),
+        Some("mcp") => return mcp::serve(),
         Some("list") => return list(args.get(1).and_then(|n| n.parse().ok()).unwrap_or(7)),
         Some("-h" | "--help" | "help") => {
             println!("{HELP}");
