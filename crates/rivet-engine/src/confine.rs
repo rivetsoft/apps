@@ -132,7 +132,10 @@ impl Confine {
         let failed = |what: &Path| crate::Error::Failed(format!("The provider didn't start: {} couldn't be set apart for it.", what.display()));
         let hidden: Vec<PathBuf> = self.hide.iter().filter_map(|p| std::fs::canonicalize(p).ok()).collect();
         for path in carve(&hidden) {
-            allow(&set, &path, all).map_err(|_| failed(&path))?;
+            // An entry removed since its folder was read needs no access.
+            if allow(&set, &path, all).is_err() && path.symlink_metadata().is_ok() {
+                return Err(failed(&path));
+            }
         }
         for dir in self.open.iter().map(PathBuf::as_path).chain(own.iter().copied()) {
             let _ = std::fs::create_dir_all(dir);
