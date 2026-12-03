@@ -19,14 +19,20 @@
 //!   reached through its MCP server.
 //! - [`account`]: services reached through an account signed in with Rivetsoft's own OAuth app
 //!   (`rivet-accounts`), starting with Google Calendar, read only.
+//! - [`api`]: any web API at an address, through one `request` tool held to that address,
+//!   with the person's key in the header they named.
+//! - [`local`]: an MCP server Riveting starts as a command on this computer, or in the Rivet's
+//!   computer when it has one, with the values it needs in its environment.
 //! - [`ask`]: how that server asks the window, over a socket only the person's own programs can
 //!   open.
 
 pub mod account;
 pub mod activepieces;
+pub mod api;
 pub mod ask;
 pub mod catalog;
 pub mod composio;
+pub mod local;
 pub mod onepassword;
 pub mod record;
 pub mod remote;
