@@ -1,6 +1,7 @@
 //! Where a Rivet's computer runs. A [Provider] makes computers, starts and stops them, runs
 //! programs in them and removes them: [crate::Local] does it with Podman or Docker on this
-//! machine, and [crate::fake::Fake] keeps them in memory for tests. [crate::Computer] is one
+//! machine, [crate::boat::Boat] at Boat with a key the person brings, and [crate::fake::Fake]
+//! keeps them in memory for tests. [crate::Computer] is one
 //! Rivet's computer at a provider, and the only thing the rest of Rivet talks to.
 //!
 //! A computer carries two tags, the server that made it and its Rivet, so a server can list
@@ -38,6 +39,8 @@ pub struct Tagged {
     pub id: String,
     pub rivet: String,
     pub state: State,
+    /// When it last stopped, in seconds since 1970, when the provider says.
+    pub stopped_at: Option<i64>,
 }
 
 const NOT_HERE: &str = "That isn't available for this computer yet.";

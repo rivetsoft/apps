@@ -349,7 +349,7 @@ impl Provider for Local {
             let mut p = labels.split('\t');
             let (rivet, of, running) = (p.next().unwrap_or(""), p.next().unwrap_or(""), p.next().unwrap_or(""));
             if of == server && !rivet.is_empty() {
-                tagged.push(Tagged { id: id.to_string(), rivet: rivet.to_string(), state: if running == "true" { State::Awake } else { State::Asleep } });
+                tagged.push(Tagged { id: id.to_string(), rivet: rivet.to_string(), state: if running == "true" { State::Awake } else { State::Asleep }, stopped_at: None });
             }
         }
         tagged.sort_by(|a, b| a.id.cmp(&b.id));
