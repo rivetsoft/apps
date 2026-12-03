@@ -485,20 +485,7 @@ impl NotesApp {
         let caret = d.body.char_indices().nth(state).map(|(b, _)| b).unwrap_or(d.body.len());
         let n = d.body[..caret].matches('\n').count();
         let line = tasks::line_of(&d.body, n).unwrap_or("").to_string();
-        let new = match tasks::parse_line(n, &line) {
-            Some(mut it) => {
-                if !it.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag)) {
-                    it.tags.insert(0, tag.clone());
-                }
-                tasks::write_line(&line, it.mark(), &it.tags, it.due, it.priority)
-            }
-            None => {
-                let indent = &line[..line.len() - line.trim_start().len()];
-                let t = line.trim_start();
-                let t = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")).unwrap_or(t);
-                format!("{indent}- [ ] {} #{tag}", t.trim_end()).replacen("[ ]  #", "[ ] #", 1)
-            }
-        };
+        let new = tasks::make_super(&line, &tag);
         let body = if d.body.is_empty() { Some(new.clone()) } else { tasks::replace_line(&d.body, n, &new) };
         if let Some(b) = body {
             d.body = b;
