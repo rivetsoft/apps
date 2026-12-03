@@ -310,7 +310,7 @@ impl App {
             jump: false,
             // Test hook: RIVET_RIVETING_RUNTIME=missing draws the window with no Podman or Docker.
             computers: if checking {
-                let runtime = (hook("RIVET_RIVETING_RUNTIME").as_deref() != Some("missing")).then(|| rivet_computer::Runtime { kind: rivet_computer::Kind::Podman, program: "podman".into() });
+                let runtime = (hook("RIVET_RIVETING_RUNTIME").as_deref() != Some("missing")).then(|| rivet_computer::Runtime::new(rivet_computer::Kind::Podman, "podman"));
                 rivet_computer::Watch::fixed(runtime, &[("nova", rivet_computer::State::Awake), ("ada", rivet_computer::State::Asleep)])
             } else {
                 let ctx = cc.egui_ctx.clone();

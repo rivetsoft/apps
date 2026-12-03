@@ -162,7 +162,7 @@ mod tests {
     use crate::{Kind, Runtime, Settings};
 
     fn nowhere() -> Computer {
-        Computer::new(Runtime { kind: Kind::Podman, program: "/no/such/podman".into() }, "ada", Settings { on: true, ..Settings::default() })
+        Computer::new(Runtime::new(Kind::Podman, "/no/such/podman"), "ada", Settings { on: true, ..Settings::default() })
     }
 
     fn ask(c: &Computer, m: Value) -> Option<Value> {

@@ -3850,6 +3850,7 @@ dependencies = [
  "ring",
  "rivet-accounts",
  "rivet-cal",
+ "rivet-computer",
  "rivet-engine",
  "rivet-integrations",
  "rivet-marks",

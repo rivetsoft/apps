@@ -279,7 +279,7 @@ fn computer_mcp(args: &[String]) -> ExitCode {
     if !rivet_team::store::safe(rivet) {
         return fail(format!("{rivet:?} isn't a Rivet's id"));
     }
-    let runtime = rivet_computer::Runtime::detect().unwrap_or(rivet_computer::Runtime { kind: rivet_computer::Kind::Podman, program: "podman".into() });
+    let runtime = rivet_computer::Runtime::detect().unwrap_or(rivet_computer::Runtime::new(rivet_computer::Kind::Podman, "podman"));
     rivet_computer::mcp::serve(rivet_computer::Computer::new(runtime, rivet, rivet_computer::Settings::parse(record)), std::io::stdin().lock(), std::io::stdout().lock());
     ExitCode::SUCCESS
 }
