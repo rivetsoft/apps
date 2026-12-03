@@ -38,6 +38,26 @@ pub struct Entry {
     pub note: String,
     /// The tile's color, as `#rrggbb`.
     pub color: String,
+    /// Its service's mark: a file in `icons/` beside this crate, named without `.svg`. Empty
+    /// for a tile with its letters.
+    pub icon: String,
+}
+
+include!(concat!(env!("OUT_DIR"), "/icons.rs"));
+
+/// A tile's colors: its fill, and the mark or letters drawn on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tile {
+    pub fill: [u8; 3],
+    pub ink: [u8; 3],
+}
+
+/// The dark tile a light brand color is drawn on, as the mark, so it stays readable.
+const DARK_TILE: [u8; 3] = [0x1c, 0x1b, 0x22];
+
+/// The SVG of a mark in `icons/`, by its file name without `.svg`.
+pub fn icon(name: &str) -> Option<&'static str> {
+    ICONS.iter().find(|(n, _)| *n == name).map(|(_, svg)| *svg)
 }
 
 /// Whether an entry can be added here.
@@ -73,6 +93,30 @@ impl Entry {
             [one] => one.chars().take(2).collect(),
             [.., last] if words[0].eq_ignore_ascii_case("your") => last.chars().take(2).collect(),
             [first, second, ..] => [first.chars().next(), second.chars().next()].into_iter().flatten().collect(),
+        }
+    }
+
+    /// Its mark's SVG, a single shape drawn in one color, when it has one.
+    pub fn mark(&self) -> Option<&'static str> {
+        icon(&self.icon)
+    }
+
+    /// Its tile: a white mark on its color, or, where white wouldn't read on a light color, the
+    /// mark in its color on a dark tile. A tile with letters keeps its color.
+    pub fn tile(&self) -> Tile {
+        let fill = self.rgb();
+        let lum = |c: [u8; 3]| {
+            let lin = |v: u8| {
+                let s = f32::from(v) / 255.0;
+                if s <= 0.039_28 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+        };
+        let white_contrast = 1.05 / (lum(fill) + 0.05);
+        match (self.mark().is_some(), white_contrast >= 2.2) {
+            (_, true) => Tile { fill, ink: [0xff; 3] },
+            (true, false) => Tile { fill: DARK_TILE, ink: fill },
+            (false, false) => Tile { fill, ink: [0x24, 0x12, 0x1b] },
         }
     }
 
@@ -145,6 +189,7 @@ fn parse(text: &str) -> Vec<Entry> {
             "key_help" => e.key_help = v,
             "note" => e.note = v,
             "color" => e.color = v,
+            "icon" => e.icon = v,
             _ => {}
         }
     }
@@ -172,6 +217,27 @@ mod tests {
                 assert!(e.address.starts_with("https://"), "{e:?}");
             }
         }
+    }
+
+    #[test]
+    fn every_icon_is_there_and_used() {
+        let all = all();
+        for e in all.iter().filter(|e| !e.icon.is_empty()) {
+            let svg = e.mark().unwrap_or_else(|| panic!("{} names icons/{}.svg, which isn't there", e.id, e.icon));
+            assert!(svg.starts_with("<svg") && svg.contains("viewBox=\"0 0 24 24\"") && !svg.contains("fill="), "icons/{}.svg should be a Simple Icons mark, unchanged", e.icon);
+        }
+        for (name, _) in ICONS {
+            assert!(all.iter().any(|e| e.icon == *name), "icons/{name}.svg isn't used by any entry");
+        }
+        let lettered: Vec<&str> = all.iter().filter(|e| e.mark().is_none()).map(|e| e.id.as_str()).collect();
+        assert_eq!(lettered, ["composio", "activepieces", "canva", "monday", "rivet-cloud", "api"], "an entry without a mark should be listed in icons/NOTICE");
+    }
+
+    #[test]
+    fn marks_read_on_their_tiles() {
+        assert_eq!(get("github").unwrap().tile(), Tile { fill: [0x24, 0x29, 0x2f], ink: [0xff; 3] });
+        assert_eq!(get("neon").unwrap().tile(), Tile { fill: DARK_TILE, ink: [0x00, 0xe5, 0x99] }, "white doesn't read on Neon's green");
+        assert_eq!(get("canva").unwrap().tile().fill, get("canva").unwrap().rgb(), "letters keep their tile's color");
     }
 
     #[test]

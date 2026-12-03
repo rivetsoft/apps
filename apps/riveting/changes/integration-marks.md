@@ -1,0 +1,1 @@
+- Integrations show each service's own mark on its tile, in the library, on its page, in the list of added integrations and on the chat card that offers it, in Modern and Retro.
