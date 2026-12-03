@@ -41,9 +41,14 @@ rivet-calendar account add https://dav.example.org me   # a CalDAV account (pass
 rivet-calendar account add google          # a Google account, signing in in the browser
 rivet-calendar account add microsoft --client-id ID   # …Microsoft, as your own app
 rivet-calendar sync                         # sync every server calendar now
+rivet-calendar mcp                          # tools for AI assistants, no window
 rivet-calendar --date 2026-12-24            # the window on a day
 rivet-calendar --install-desktop-entry      # into the app launcher
 ```
+
+`rivet-calendar mcp` is a tool server for AI assistants (MCP, over standard input and output):
+list events, add an event and change one. It opens no window, so it works with no display. A
+calendar whose server keeps it from AI is left out, and subscriptions can't be changed.
 
 Checks: `rivet-calendar --screenshot out.png` draws sample calendars around today, never your
 own. `RIVET_CALENDAR_VIEW=day|week|month|agenda` picks the view, `RIVET_CALENDAR_EDIT=1` opens

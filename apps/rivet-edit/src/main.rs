@@ -7,6 +7,7 @@ mod lines;
 mod words;
 mod vcs;
 mod lsp;
+mod mcp;
 mod ops;
 mod pulse;
 mod schemes;
@@ -30,6 +31,8 @@ Usage:
   rivet-edit --install-desktop-entry
                                     Add Rivet Edit to the app launcher (for this user)
   rivet-edit shell-plugin           Run as Rivet Shell's Edit plugin (the shell starts this)
+  rivet-edit mcp                    Serve text files to AI assistants as tools, over standard
+                                    input and output (MCP), with no window
   rivet-edit -h, --help             This help
   rivet-edit -V, --version          The version
 
@@ -105,6 +108,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Some("shell-plugin") => return shell::run(),
+        Some("mcp") => return mcp::serve(),
         Some("--new-window") => {
             // An empty window (not the last folder): File, New Window.
             args.remove(0);

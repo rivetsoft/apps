@@ -1,0 +1,1 @@
+- **Tools for AI assistants.** `rivet-notes mcp` lets an assistant, such as a Rivet on its own computer, list your vaults, search them by words or tag, read and write notes, and check or uncheck todos, with no window open.
