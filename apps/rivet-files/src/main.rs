@@ -17,6 +17,7 @@ mod bench;
 mod filters;
 mod fsops;
 mod desktop;
+mod mcp;
 mod media;
 mod picker;
 mod portal;
@@ -35,6 +36,11 @@ use std::path::PathBuf;
 /// `--measure SECS`: run normally (window unfocused, nothing saved) and quit after SECS.
 pub static MEASURE_SECS: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
+/// Tests that point XDG folders at a scratch folder hold this, so none of them sees another's
+/// (and none trashes into the real Trash).
+#[cfg(test)]
+pub static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn measuring() -> bool {
     MEASURE_SECS.get().is_some()
 }
@@ -47,6 +53,11 @@ fn main() -> eframe::Result {
     STARTED.get_or_init(std::time::Instant::now);
     // A bug that stops Rivet leaves a report on this computer (shown on the next start).
     crash::install();
+    // `rivet mcp`: tools for AI assistants on standard input and output, with no window.
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        mcp::serve();
+        return Ok(());
+    }
     let mut screenshot: Option<PathBuf> = None;
     let mut start: Option<PathBuf> = None;
     let mut decorations: Option<bool> = None;

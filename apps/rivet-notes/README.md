@@ -69,7 +69,12 @@ From a source checkout, `utilities/rivet-dev install notes` does the same.
 cargo build --release -p rivet-notes
 ./target/release/rivet-notes [VAULT]               # the window
 ./target/release/rivet-notes tags [VAULT]          # list a vault's tags
+./target/release/rivet-notes mcp                   # tools for AI assistants, no window
 ./target/release/rivet-notes --install-desktop-entry   # add it to the app launcher
 ```
+
+`rivet-notes mcp` is a tool server for AI assistants (MCP, over standard input and output): list
+the vaults, search them, read and write notes, and check or uncheck todos. It opens no window, so
+it works with no display.
 
 Screenshots come from a throwaway demo vault: `utilities/rivet-dev notes-screenshots`.

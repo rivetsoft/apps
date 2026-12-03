@@ -3,17 +3,25 @@
 //! `write_file`, all run inside the Rivet's container. The engine is told to allow these and
 //! nothing else, so the Rivet's tools never run on the desktop.
 //!
+//! A computer with the Rivet apps also has their tools. Each app's own tool server,
+//! `PROGRAM mcp`, runs inside the computer: once after each wake to list its tools, which get
+//! the app's name in front (`notes_search`), and once for each call, whose answer is passed back
+//! as it is, a result or an error. An app with no tool server, or one that doesn't answer, is
+//! left out. `screenshot` draws an app's window to a picture, which needs no screen.
+//!
 //! The computer wakes on a tool call and sleeps after [IDLE] without one, and when the engine
 //! closes the server.
 
 use std::io::{BufRead, Write};
+use std::os::unix::fs::DirBuilderExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::{Computer, HOME, SHARED};
+use crate::image::App;
+use crate::{Computer, HOME, SHARED, last_line};
 
 /// The server's name, which the engines put in front of its tools (`mcp__computer__run`).
 pub const NAME: &str = "computer";
@@ -21,6 +29,16 @@ pub const NAME: &str = "computer";
 pub const IDLE: Duration = Duration::from_secs(10 * 60);
 const LIMIT: u64 = 120;
 const MAX_LIMIT: u64 = 1800;
+/// How long an app may take to list its tools.
+const FIND_LIMIT: u64 = 30;
+/// How long an app may take to draw its window.
+const SHOT_LIMIT: u64 = 60;
+/// The largest picture `screenshot` passes back, in bytes.
+const SHOT_MAX: u64 = 3 * 1024 * 1024;
+/// Where a picture is drawn, from the home folder. Hidden, so it isn't among the Rivet's files.
+const SHOT: &str = ".cache/rivet-computer/screenshot.png";
+/// The apps that draw a file or folder they're given, instead of their sample data.
+const OPENS: [&str; 3] = ["rivet-notes", "rivet-edit", "rivet"];
 
 /// Answers the engine until it closes standard input, then puts the computer to sleep.
 pub fn serve(computer: Computer, input: impl BufRead, mut output: impl Write) {
@@ -63,16 +81,24 @@ pub fn handle(computer: &Computer, message: &Value, used: &Mutex<Instant>) -> Op
             json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": {"name": NAME, "version": env!("CARGO_PKG_VERSION")}, "instructions": about(computer)})
         }
         "ping" => json!({}),
-        "tools/list" => json!({"tools": tools()}),
+        "tools/list" => json!({"tools": tools(computer)}),
         "tools/call" => {
             if let Ok(mut u) = used.lock() {
                 *u = Instant::now();
             }
-            let result = call(computer, &params);
+            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+            let result = match app_tool(computer, name) {
+                Some((app, tool)) => pass(computer, &app, &tool, arguments),
+                None => Ok(call(computer, &params)),
+            };
             if let Ok(mut u) = used.lock() {
                 *u = Instant::now();
             }
-            result
+            match result {
+                Ok(result) => result,
+                Err(error) => return Some(json!({"jsonrpc": "2.0", "id": id, "error": error})),
+            }
         }
         _ => return Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": format!("There's no {method} here.")}})),
     };
@@ -85,7 +111,10 @@ fn about(computer: &Computer) -> String {
     let mut text = format!("Your own computer: a Debian Linux container, where you are root, with your home folder at {HOME}. It keeps your files and what you install. ");
     let apps: Vec<String> = computer.apps().iter().map(|a| if a.name == a.program { a.program.to_string() } else { format!("{} ({})", a.program, a.name) }).collect();
     if !apps.is_empty() {
-        text.push_str(&format!("It has these Rivet apps, by program: {}. It has no screen, so use them from the command line, where --help says what each one does. ", apps.join(", ")));
+        text.push_str(&format!(
+            "It has these Rivet apps, by program: {}. It has no screen, so use them through their tools, named after each app (notes_search), or from the command line, where --help says what each one does. The screenshot tool draws an app's window to a picture. ",
+            apps.join(", ")
+        ));
     }
     text.push_str(match (s.network, s.host) {
         (false, _) => "It has no network. ",
@@ -99,12 +128,23 @@ fn about(computer: &Computer) -> String {
     text
 }
 
-fn tools() -> Value {
-    json!([
-        {"name": "run", "description": "Run a bash command in your computer, in your home folder, and get what it printed and its exit status.", "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "timeout_secs": {"type": "integer", "description": format!("Seconds before it's stopped: {LIMIT} unless set, at most {MAX_LIMIT}.")}}, "required": ["command"]}},
-        {"name": "read_file", "description": "Read a text file in your computer. A relative path is from your home folder.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
-        {"name": "write_file", "description": "Write a text file in your computer, making its folders. A relative path is from your home folder. Replaces the file if it's there.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}}
-    ])
+fn tools(computer: &Computer) -> Vec<Value> {
+    let mut tools = base_tools();
+    let windows: Vec<&str> = computer.apps().iter().filter(|a| a.window).map(|a| a.program).collect();
+    if windows.is_empty() {
+        return tools;
+    }
+    tools.push(json!({"name": "screenshot", "description": format!("Draw a Rivet app's window to a picture, as it looks with nothing else on the screen. Most apps draw their own sample data; {} draw what open names instead.", OPENS.join(", ")), "inputSchema": {"type": "object", "properties": {"program": {"type": "string", "enum": windows}, "open": {"type": "string", "description": "A file or folder in your computer for the app to open: a vault for rivet-notes, a file or folder for rivet-edit, a folder for rivet. A relative path is from your home folder."}}, "required": ["program"]}}));
+    tools.extend(app_tools(computer));
+    tools
+}
+
+fn base_tools() -> Vec<Value> {
+    vec![
+        json!({"name": "run", "description": "Run a bash command in your computer, in your home folder, and get what it printed and its exit status.", "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "timeout_secs": {"type": "integer", "description": format!("Seconds before it's stopped: {LIMIT} unless set, at most {MAX_LIMIT}.")}}, "required": ["command"]}}),
+        json!({"name": "read_file", "description": "Read a text file in your computer. A relative path is from your home folder.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}),
+        json!({"name": "write_file", "description": "Write a text file in your computer, making its folders. A relative path is from your home folder. Replaces the file if it's there.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}}),
+    ]
 }
 
 fn call(computer: &Computer, params: &Value) -> Value {
@@ -128,6 +168,7 @@ fn call(computer: &Computer, params: &Value) -> Value {
             }
             _ => return reply("write_file needs a path and its content.", true),
         },
+        "screenshot" if !computer.apps().is_empty() => return screenshot(computer, &args),
         other => return reply(&format!("There's no tool called {other} here."), true),
     };
     let ran = match ran {
@@ -144,6 +185,195 @@ fn call(computer: &Computer, params: &Value) -> Value {
         out.push_str(&format!("\n[{}]", full(computer)));
     }
     reply(out.trim_start_matches('\n'), ran.code != Some(0))
+}
+
+/// The front of an app's tools' names: `notes` for rivet-notes.
+fn prefix(app: &App) -> &'static str {
+    app.dir.strip_prefix("rivet-").unwrap_or(app.dir)
+}
+
+/// The apps whose tools a Rivet is given: the ones with a window. rivetctl installs and removes
+/// apps, which would take a computer away from its image's version, and its tools would ride
+/// along on every turn; a Rivet that needs it has run.
+fn tooled(computer: &Computer) -> Vec<App> {
+    computer.apps().into_iter().filter(|a| a.window).collect()
+}
+
+/// The app a tool's name is for, and the app's own name for the tool.
+fn app_tool(computer: &Computer, name: &str) -> Option<(App, String)> {
+    tooled(computer).into_iter().find_map(|a| {
+        let tool = name.strip_prefix(prefix(&a))?.strip_prefix('_')?.to_string();
+        (!tool.is_empty()).then_some((a, tool))
+    })
+}
+
+/// What an app's tool server reads: the handshake, then `message`.
+fn session(message: &Value) -> String {
+    let hello = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": NAME, "version": env!("CARGO_PKG_VERSION")}}});
+    format!("{hello}\n{}\n{message}\n", json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+}
+
+/// The answer to the message with this id among what an app's tool server printed.
+fn answer(output: &str, id: u64) -> Option<Value> {
+    output.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).find(|v| v.get("id").and_then(Value::as_u64) == Some(id))
+}
+
+/// The tools the computer's Rivet apps offer, found once after each wake and kept. Waking it
+/// to find them is the first thing a computer with the Rivet apps does.
+fn app_tools(computer: &Computer) -> Vec<Value> {
+    let apps = tooled(computer);
+    if apps.is_empty() {
+        return Vec::new();
+    }
+    if let Some(found) = computer.app_tools.lock().ok().and_then(|t| t.clone()) {
+        return found;
+    }
+    let Ok(id) = computer.woken() else { return Vec::new() };
+    let found: Vec<Value> = std::thread::scope(|s| {
+        let asked: Vec<_> = apps.iter().map(|a| s.spawn(|| listed(computer, &id, a).unwrap_or_default())).collect();
+        asked.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
+    });
+    if let Ok(mut t) = computer.app_tools.lock() {
+        *t = Some(found.clone());
+    }
+    found
+}
+
+/// An app's tools, named for it, or None when it has no tool server or it didn't answer.
+fn listed(computer: &Computer, id: &str, app: &App) -> Option<Vec<Value>> {
+    let list = session(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
+    let ran = computer.provider().exec(id, &[app.program, "mcp"], Some(list.as_bytes()), &[], Duration::from_secs(FIND_LIMIT)).ok()?;
+    answer(&ran.output, 1)?.get("result")?;
+    let tools = answer(&ran.output, 2)?.get("result")?.get("tools")?.as_array()?.clone();
+    let named = tools.into_iter().filter_map(|mut t| {
+        let name = format!("{}_{}", prefix(app), t.get("name")?.as_str()?);
+        if name.len() > 64 || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+            return None;
+        }
+        t["name"] = name.into();
+        if let Some(d) = t.get("description").and_then(Value::as_str) {
+            t["description"] = format!("{}: {d}", app.name).into();
+        }
+        Some(t)
+    });
+    Some(named.collect())
+}
+
+/// Runs a call at the app's tool server in the computer. Its result comes back as Ok and its
+/// error as Err, for the engine to get as they are; a call that never reached it is a result
+/// that says why.
+fn pass(computer: &Computer, app: &App, tool: &str, arguments: Value) -> Result<Value, Value> {
+    let id = match computer.woken() {
+        Ok(id) => id,
+        Err(e) => return Ok(reply(&e, true)),
+    };
+    let message = session(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}));
+    let ran = match computer.provider().exec(&id, &[app.program, "mcp"], Some(message.as_bytes()), &[], Duration::from_secs(LIMIT)) {
+        Ok(ran) => ran,
+        Err(e) => return Ok(reply(&e, true)),
+    };
+    if ran.code.is_none() {
+        return Ok(reply(&format!("{} took longer than {LIMIT} seconds, so it was stopped.", app.name), true));
+    }
+    let Some(answer) = answer(&ran.output, 2) else {
+        if ran.output.starts_with("[earlier output left out]") {
+            return Ok(reply(&format!("The answer from {} was too long to pass on. Ask for less at a time.", app.name), true));
+        }
+        return Ok(reply(&format!("{} didn't answer. It printed: {}", app.name, last_line(&ran.output)), true));
+    };
+    if let Some(error) = answer.get("error") {
+        return Err(error.clone());
+    }
+    let mut result = answer.get("result").cloned().unwrap_or_else(|| reply(&format!("{} answered with nothing.", app.name), true));
+    if over(computer).is_some()
+        && let Some(content) = result.get_mut("content").and_then(Value::as_array_mut)
+    {
+        content.push(json!({"type": "text", "text": full(computer)}));
+    }
+    Ok(result)
+}
+
+/// Draws an app's window in the computer and passes the picture back.
+fn screenshot(computer: &Computer, args: &Value) -> Value {
+    let apps = computer.apps();
+    let windows: Vec<&str> = apps.iter().filter(|a| a.window).map(|a| a.program).collect();
+    let Some(program) = args.get("program").and_then(Value::as_str) else {
+        return reply(&format!("screenshot needs a program: {}.", windows.join(", ")), true);
+    };
+    let Some(app) = apps.iter().find(|a| a.program == program && a.window) else {
+        return reply(&format!("There's no app with a window called {program} here. Pick one of {}.", windows.join(", ")), true);
+    };
+    let open = args.get("open").and_then(Value::as_str).map(str::trim).filter(|o| !o.is_empty());
+    if let Some(open) = open {
+        if !OPENS.contains(&program) {
+            return reply(&format!("{} draws its sample data and opens nothing for a picture. Leave out open, or pick one of {}.", app.name, OPENS.join(", ")), true);
+        }
+        if open.starts_with('-') {
+            return reply("open is a file or folder, not an option. Put ./ in front of a name that starts with -.", true);
+        }
+    }
+    let id = match computer.woken() {
+        Ok(id) => id,
+        Err(e) => return reply(&e, true),
+    };
+    let mut argv = vec!["sh", "-c", r#"f=$1; shift; mkdir -p "$(dirname "$f")" && rm -f "$f" && "$@" && stat -c %s "$f""#, "sh", SHOT, app.program];
+    argv.extend(open);
+    argv.extend(["--screenshot", SHOT]);
+    let ran = match computer.provider().exec(&id, &argv, None, &[], Duration::from_secs(SHOT_LIMIT)) {
+        Ok(ran) => ran,
+        Err(e) => return reply(&e, true),
+    };
+    if ran.code.is_none() {
+        return reply(&format!("{} took longer than {SHOT_LIMIT} seconds to draw, so it was stopped.", app.name), true);
+    }
+    let size: Option<u64> = last_line(&ran.output).parse().ok();
+    let Some(size) = size.filter(|_| ran.code == Some(0)) else {
+        return reply(&format!("{} couldn't draw its window. It printed: {}", app.name, last_line(&ran.output)), true);
+    };
+    if size > SHOT_MAX {
+        return reply(&format!("The picture is {} KB, over the {} KB a screenshot can be.", size / 1024, SHOT_MAX / 1024), true);
+    }
+    static SHOTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!("rivet-computer-shots-{}", std::process::id()));
+    if let Err(e) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir) {
+        return reply(&format!("The picture couldn't be copied out of your computer: {e}"), true);
+    }
+    let out = dir.join(format!("{}.png", SHOTS.fetch_add(1, Ordering::Relaxed)));
+    let copied = computer.provider().copy_out(&id, SHOT, &out).and_then(|_| std::fs::read(&out).map_err(|e| e.to_string()));
+    let _ = std::fs::remove_file(&out);
+    let png = match copied {
+        Ok(png) => png,
+        Err(e) => return reply(&format!("The picture couldn't be copied out of your computer: {e}"), true),
+    };
+    let Some((w, h)) = png_size(&png).filter(|_| png.len() as u64 <= SHOT_MAX) else {
+        return reply(&format!("{} didn't draw a PNG picture.", app.name), true);
+    };
+    let what = match open {
+        Some(open) => format!("with {open} open"),
+        None => "with its sample data".to_string(),
+    };
+    json!({"content": [{"type": "image", "data": base64(&png), "mimeType": "image/png"}, {"type": "text", "text": format!("The {} window, {w}×{h}, {what}.", app.name)}], "isError": false})
+}
+
+/// A PNG's width and height, from its header.
+fn png_size(png: &[u8]) -> Option<(u32, u32)> {
+    if png.len() < 24 || &png[..8] != b"\x89PNG\r\n\x1a\n" || &png[12..16] != b"IHDR" {
+        return None;
+    }
+    Some((u32::from_be_bytes(png[16..20].try_into().ok()?), u32::from_be_bytes(png[20..24].try_into().ok()?)))
+}
+
+/// Standard base64 with padding, as MCP carries a picture.
+fn base64(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk.iter().enumerate().fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+        for i in 0..4 {
+            out.push(if i <= chunk.len() { ABC[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
 }
 
 /// How far over its disk limit the home folder is, in megabytes.
@@ -219,6 +449,146 @@ mod tests {
         assert!(with.contains(", rivetctl. It has no screen"), "{with}");
         assert!(!about(&c.with_image(crate::Image::Plain)).contains("Rivet apps"), "a plain computer doesn't mention them");
         assert!(fake.calls().is_empty(), "nothing is made or woken to say it");
+    }
+
+    /// A Rivet app's tool server in a fake computer: it answers the handshake, lists `tools`, and
+    /// answers a call to `missing` with an error and any other with what it was asked.
+    fn app_server(app: &str, tools: &[&str], input: Option<&[u8]>) -> crate::Ran {
+        let mut out = Vec::new();
+        for line in String::from_utf8_lossy(input.unwrap_or_default()).lines() {
+            let m: Value = serde_json::from_str(line).unwrap();
+            let id = m["id"].clone();
+            match m["method"].as_str().unwrap() {
+                "initialize" => out.push(json!({"jsonrpc": "2.0", "id": id, "result": {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": app}}})),
+                "tools/list" => out.push(json!({"jsonrpc": "2.0", "id": id, "result": {"tools": tools.iter().map(|t| json!({"name": t, "description": format!("{t} things"), "inputSchema": {"type": "object"}})).collect::<Vec<_>>()}})),
+                "tools/call" if m["params"]["name"] == "missing" => out.push(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32602, "message": "There's no tool called missing."}})),
+                "tools/call" => out.push(json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": format!("{app} {} {}", m["params"]["name"].as_str().unwrap(), m["params"]["arguments"])}], "isError": false}})),
+                _ => {}
+            }
+        }
+        crate::Ran { code: Some(0), output: format!("a warning on standard error\n{}", out.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")) }
+    }
+
+    /// A small PNG header: enough for the size to be read.
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut p = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        p.extend(w.to_be_bytes());
+        p.extend(h.to_be_bytes());
+        p.extend([8, 6, 0, 0, 0]);
+        p
+    }
+
+    /// A fake computer with the Rivet apps: Notes and Files have tool servers, Edit fails as one
+    /// with no display would, rivetctl prints something that isn't the protocol, and the rest
+    /// have no tool server at all. Drawing a window writes a 1100×700 picture.
+    fn with_apps(shot_size: &'static str) -> std::sync::Arc<crate::fake::Fake> {
+        let fake = crate::fake::Fake::scripted(move |argv, input| match argv {
+            ["rivet-notes", "mcp"] => app_server("rivet-notes", &["search", "write_note"], input),
+            ["rivet", "mcp"] => app_server("rivet-files", &["list", "a tool with spaces"], input),
+            ["rivet-edit", "mcp"] => crate::Ran { code: Some(1), output: "rivet-edit: there's no display to open a window on".into() },
+            ["rivetctl", "mcp"] => panic!("rivetctl's tools are never asked for"),
+            [_, "mcp"] => crate::Ran { code: Some(127), output: "not found".into() },
+            ["sh", "-c", _, "sh", SHOT, ..] => crate::Ran { code: Some(0), output: format!("drawing\n{shot_size}") },
+            ["du", ..] => crate::Ran { code: Some(0), output: "12\t/home/rivet\n".into() },
+            _ => crate::Ran { code: Some(0), output: String::new() },
+        })
+        .writing(|argv| if argv.contains(&"--screenshot") { vec![(SHOT.to_string(), png(1100, 700))] } else { Vec::new() });
+        std::sync::Arc::new(fake)
+    }
+
+    fn names(reply: &Value) -> Vec<String> {
+        reply["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
+    }
+
+    fn mcp_runs(fake: &crate::fake::Fake) -> usize {
+        fake.calls().iter().filter(|c| c.starts_with("exec") && c.ends_with(" mcp")).count()
+    }
+
+    #[test]
+    fn a_computer_with_the_rivet_apps_lists_their_tools_once_a_wake() {
+        let fake = with_apps("40");
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        let list = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
+        assert_eq!(names(&list), ["run", "read_file", "write_file", "screenshot", "notes_search", "notes_write_note", "files_list"], "Edit, rivetctl and the apps with no tool server are left out, and so is a name that can't be a tool's");
+        let tools = list["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools[4]["description"], "Rivet Notes: search things");
+        assert_eq!(tools[3]["inputSchema"]["properties"]["program"]["enum"], json!(["rivet-notes", "rivet", "rivet-edit", "rivet-calendar", "rivet-bookmarks", "rivet-terminal"]), "rivetctl has no window");
+        let apps = crate::image::apps().iter().filter(|a| a.window).count();
+        assert_eq!(mcp_runs(&fake), apps, "each app with a window is asked once, and rivetctl never");
+        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap()).len(), 7);
+        assert_eq!(mcp_runs(&fake), apps, "and kept while it's awake");
+        c.sleep().unwrap();
+        c.wake().unwrap();
+        ask(&c, json!({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})).unwrap();
+        assert_eq!(mcp_runs(&fake), apps * 2, "and asked again after it wakes");
+    }
+
+    #[test]
+    fn a_call_to_an_apps_tool_runs_its_tool_server_and_passes_back_its_answer() {
+        let fake = with_apps("40");
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        let call = |id: u64, name: &str, arguments: Value| ask(&c, json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": name, "arguments": arguments}})).unwrap();
+        let found = call(7, "notes_search", json!({"query": "plan"}));
+        assert_eq!(found["id"], 7);
+        assert_eq!(found["result"], json!({"content": [{"type": "text", "text": "rivet-notes search {\"query\":\"plan\"}"}], "isError": false}), "the result as the app gave it");
+        let id = c.id().unwrap();
+        let sent = fake.calls().into_iter().filter(|x| x.starts_with("exec")).collect::<Vec<_>>();
+        assert_eq!(sent[0], format!("exec {id} rivet-notes mcp"), "run in the computer, never on this machine");
+        let missing = call(8, "files_missing", json!({}));
+        assert_eq!((missing["id"].clone(), missing["error"]["code"].clone(), missing.get("result")), (json!(8), json!(-32602), None), "an error as the app gave it, with the engine's id");
+        let edit = call(9, "edit_open_file", json!({"path": "a.txt"}));
+        assert_eq!(edit["result"]["isError"], true);
+        assert_eq!(edit["result"]["content"][0]["text"], "Rivet Edit didn't answer. It printed: rivet-edit: there's no display to open a window on");
+        let plain = c.with_image(crate::Image::Plain);
+        assert!(call_on(&plain, "notes_search")["result"]["content"][0]["text"].as_str().unwrap().contains("no tool called notes_search"), "a plain computer has no app tools");
+    }
+
+    fn call_on(c: &Computer, name: &str) -> Value {
+        ask(c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": {}}})).unwrap()
+    }
+
+    #[test]
+    fn a_computer_on_the_plain_image_lists_three_tools_and_wakes_for_none() {
+        let fake = with_apps("40");
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None).with_image(crate::Image::Plain);
+        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), ["run", "read_file", "write_file"]);
+        assert!(fake.calls().is_empty(), "listing made and woke nothing: {:?}", fake.calls());
+        assert!(call_on(&c, "screenshot")["result"]["content"][0]["text"].as_str().unwrap().contains("no tool called screenshot"));
+    }
+
+    #[test]
+    fn a_screenshot_is_drawn_in_the_computer_and_comes_back_as_a_picture() {
+        let fake = with_apps("40");
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        let shot = |args: Value| ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "screenshot", "arguments": args}})).unwrap()["result"].clone();
+        let r = shot(json!({"program": "rivet-notes", "open": "Notes"}));
+        assert_eq!(r["isError"], false, "{r}");
+        assert_eq!(r["content"][0]["type"], "image");
+        assert_eq!(r["content"][0]["mimeType"], "image/png");
+        assert_eq!(r["content"][0]["data"], base64(&png(1100, 700)));
+        assert_eq!(r["content"][1]["text"], "The Rivet Notes window, 1100×700, with Notes open.");
+        let id = c.id().unwrap();
+        assert!(fake.calls().contains(&format!("exec {id} sh -c {} sh {SHOT} rivet-notes Notes --screenshot {SHOT}", r#"f=$1; shift; mkdir -p "$(dirname "$f")" && rm -f "$f" && "$@" && stat -c %s "$f""#)), "{:?}", fake.calls());
+        assert!(fake.calls().contains(&format!("copy_out {id} {SHOT}")));
+        assert_eq!(shot(json!({"program": "rivet-calendar"}))["content"][1]["text"], "The Rivet Calendar window, 1100×700, with its sample data.");
+        let err = |args: Value| {
+            let r = shot(args);
+            assert_eq!(r["isError"], true);
+            r["content"][0]["text"].as_str().unwrap().to_string()
+        };
+        assert!(err(json!({"program": "rivetctl"})).starts_with("There's no app with a window called rivetctl here."));
+        assert!(err(json!({"program": "rivet-calendar", "open": "work.ics"})).starts_with("Rivet Calendar draws its sample data"));
+        assert!(err(json!({"program": "rivet-edit", "open": "--help"})).starts_with("open is a file or folder"));
+        assert!(err(json!({})).starts_with("screenshot needs a program"));
+        let big = with_apps("9999999");
+        let c = Computer::at(big, "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        let r = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "screenshot", "arguments": {"program": "rivet"}}})).unwrap();
+        assert_eq!(r["result"]["content"][0]["text"], "The picture is 9765 KB, over the 3072 KB a screenshot can be.");
+    }
+
+    #[test]
+    fn base64_matches_the_standard() {
+        assert_eq!([base64(b""), base64(b"M"), base64(b"Ma"), base64(b"Man"), base64(&[0xfb, 0xff, 0xbf])], ["", "TQ==", "TWE=", "TWFu", "+/+/"]);
     }
 
     #[test]

@@ -16,6 +16,9 @@ use crate::{HOME, Ran, State};
 
 /// What a program run in a fake computer answers: its arguments and standard input in.
 pub type Script = Box<dyn Fn(&[&str], Option<&[u8]>) -> Ran + Send + Sync>;
+/// The files a program run in a fake computer writes, by its arguments: each a path (from the
+/// home folder when relative) and its bytes.
+pub type Writes = Box<dyn Fn(&[&str]) -> Vec<(String, Vec<u8>)> + Send + Sync>;
 
 /// One computer a [Fake] holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +33,7 @@ pub struct FakeComputer {
 pub struct Fake {
     inner: Mutex<Inner>,
     script: Option<Script>,
+    writes: Option<Writes>,
 }
 
 #[derive(Default)]
@@ -57,7 +61,13 @@ impl Fake {
 
     /// A fake whose programs answer what `script` says, instead of printing their arguments.
     pub fn scripted(script: impl Fn(&[&str], Option<&[u8]>) -> Ran + Send + Sync + 'static) -> Fake {
-        Fake { inner: Mutex::default(), script: Some(Box::new(script)) }
+        Fake { inner: Mutex::default(), script: Some(Box::new(script)), writes: None }
+    }
+
+    /// This fake, with its programs also writing the files `writes` says, as a program that saves
+    /// a picture does.
+    pub fn writing(self, writes: impl Fn(&[&str]) -> Vec<(String, Vec<u8>)> + Send + Sync + 'static) -> Fake {
+        Fake { writes: Some(Box::new(writes)), ..self }
     }
 
     /// Every call so far, oldest first: "create ada", "start fake-1", "exec fake-1 ls -l".
@@ -202,6 +212,12 @@ impl Provider for Fake {
             Some(_) => {}
         }
         drop(inner);
+        let written = self.writes.as_ref().map(|w| w(argv)).unwrap_or_default();
+        if !written.is_empty()
+            && let Some(c) = self.lock().computers.get_mut(id)
+        {
+            c.files.extend(written.into_iter().map(|(path, bytes)| (full(&path), bytes)));
+        }
         Ok(match &self.script {
             Some(script) => script(argv, input),
             None => Ran { code: Some(0), output: argv.join(" ") },
@@ -222,6 +238,13 @@ impl Provider for Fake {
         let c = inner.computers.get_mut(id).filter(|c| c.running).ok_or_else(|| gone(id))?;
         c.files.insert(full(path), content.to_vec());
         Ok(Ran { code: Some(0), output: String::new() })
+    }
+
+    fn copy_out(&self, id: &str, file: &str, to: &std::path::Path) -> Result<(), String> {
+        let inner = self.called("copy_out", &format!("{id} {file}"))?;
+        let bytes = inner.computers.get(id).ok_or_else(|| gone(id))?.files.get(&full(file)).cloned().ok_or_else(|| format!("There's no {file} in the computer {id}."))?;
+        drop(inner);
+        std::fs::write(to, bytes).map_err(|e| e.to_string())
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {
