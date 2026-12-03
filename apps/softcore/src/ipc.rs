@@ -231,6 +231,16 @@ pub fn workspaces(state: &State) -> Value {
 
 pub fn windows(state: &State) -> Value {
     let focused = state.layout.active_window();
+    // Where each window shown now is, in its display's pixels (as in a picture of that
+    // display), so a program can turn a window into a place to click.
+    let mut on_screen = std::collections::HashMap::new();
+    for o in &state.outputs {
+        let scale = o.current_scale().fractional_scale();
+        for t in state.tiles(o).iter().filter(|t| !t.hidden) {
+            let [x, y, width, height] = in_pixels(t.rect, scale);
+            on_screen.insert(t.id, json!({"output": o.name(), "x": x, "y": y, "width": width, "height": height}));
+        }
+    }
     let mut ids: Vec<u32> = state.wins.keys().copied().collect();
     ids.sort_unstable();
     let mut out = Vec::new();
@@ -253,10 +263,17 @@ pub fn windows(state: &State) -> Value {
                 "pos_in_scrolling_layout": state.layout.position(id).map(|(c, r)| json!([c, r])),
                 "window_size": [size.w, size.h],
             },
+            "on_screen": on_screen.remove(&id),
             "focus_timestamp": {"secs": win.focused_at.as_secs(), "nanos": win.focused_at.subsec_nanos()},
         }));
     }
     Value::Array(out)
+}
+
+/// A place on a display, from the layout's units to the display's pixels.
+fn in_pixels(rect: crate::layout::Rect, scale: f64) -> [i32; 4] {
+    let px = |v: i32| (v as f64 * scale).round() as i32;
+    [px(rect.x), px(rect.y), px(rect.x + rect.w) - px(rect.x), px(rect.y + rect.h) - px(rect.y)]
 }
 
 pub fn outputs(state: &State) -> Value {
@@ -385,4 +402,19 @@ pub fn client(args: &[String]) -> i32 {
         }
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::Rect;
+
+    #[test]
+    fn a_window_s_place_is_in_the_display_s_pixels() {
+        assert_eq!(in_pixels(Rect::new(16, 40, 600, 720), 1.0), [16, 40, 600, 720]);
+        assert_eq!(in_pixels(Rect::new(16, 40, 600, 720), 2.0), [32, 80, 1200, 1440]);
+        // At 1.25 the edges land on whole pixels, and the size is between them.
+        assert_eq!(in_pixels(Rect::new(3, 0, 5, 1), 1.25), [4, 0, 6, 1]);
+        assert_eq!(in_pixels(Rect::new(-300, 0, 600, 400), 1.5), [-450, 0, 900, 600]);
+    }
 }
