@@ -45,6 +45,9 @@ pub enum Notice {
     /// A Rivet, by id, asks the person to add an integration, from the chat or room it was
     /// answering in. Only the person adds it.
     Integration(String, Conv, board::Proposal),
+    /// A Rivet, by id, suggested a new Rivet in this chat or room: a card waits there, by its
+    /// id in `Desk::offers`. Only the person makes the Rivet.
+    Offer(String, Conv, String),
 }
 
 /// Why a Rivet answers.
@@ -301,8 +304,31 @@ impl Team {
                 }
                 let notes = Self::show(desk, turn, &rivet, &speaker, &self.memory, &mut self.unkept);
                 out.extend(notes.into_iter().map(|(c, i)| Notice::Ended(c, i)));
-                let board::Split { asks, proposals, .. } = board::split(&turn.raw);
+                let board::Split { asks, proposals, suggestions, .. } = board::split(&turn.raw);
                 let origin = turn.ask.origin.clone();
+                for s in &suggestions {
+                    let mut s = s.clone();
+                    // A model no provider here offers isn't kept: the new Rivet starts on the default.
+                    if !s.new.model.is_empty()
+                        && let Some(probe) = desk.rivet(&rivet).map(|r| Rivet { model: s.new.model.clone(), name: s.new.name.clone(), ..r.clone() })
+                        && pick(&probe).is_err()
+                    {
+                        s.new.model.clear();
+                    }
+                    let offered = match &s.refused {
+                        Some(why) => Err(format!(", because {why}.")),
+                        None => desk.offer(&rivet, &origin, &s).map_err(|why| format!(". {why}")),
+                    };
+                    match offered {
+                        Ok(id) => out.push(Notice::Offer(rivet.clone(), origin.clone(), id)),
+                        Err(why) => {
+                            let what = if s.new.name.is_empty() { "a new Rivet".to_string() } else { format!("a new Rivet, {}", s.new.name) };
+                            desk.push(&origin, Line::note(format!("{speaker} suggested {what}, but Riveting didn't show it{why}")).now());
+                        }
+                    }
+                    let last = desk.lines(&origin).len().saturating_sub(1);
+                    out.push(Notice::Ended(origin.clone(), last));
+                }
                 for p in &proposals {
                     match &p.refused {
                         Some(why) => {
@@ -314,7 +340,7 @@ impl Team {
                         None => out.push(Notice::Integration(rivet.clone(), origin.clone(), p.clone())),
                     }
                 }
-                let said = desk.lines(&conv).get(i).is_some_and(|l| !l.text.is_empty()) || turn.applied > 0 || turn.remembered > 0 || !asks.is_empty() || !proposals.is_empty();
+                let said = desk.lines(&conv).get(i).is_some_and(|l| !l.text.is_empty()) || turn.applied > 0 || turn.remembered > 0 || !asks.is_empty() || !proposals.is_empty() || !suggestions.is_empty();
                 if said {
                     let ask = turn.ask.clone();
                     self.end(desk, &rivet, LineState::Said, None);
@@ -488,6 +514,29 @@ impl Team {
         }
     }
 
+    /// A Rivet the person just made from another's suggestion is asked what that Rivet wanted
+    /// first, in a side conversation shown in the suggesting Rivet's chat. Its answer goes back
+    /// to the Rivet who suggested it, as when one Rivet messages another.
+    pub fn introduce(&mut self, desk: &mut Desk, from: &str, to: &str, text: &str, pick: Pick) {
+        let (Some(f), Some(t)) = (desk.rivet(from).cloned(), desk.rivet(to).cloned()) else { return };
+        if text.trim().is_empty() {
+            return;
+        }
+        let chat = Conv::Chat(from.to_string());
+        self.hops.remove(&chat);
+        self.paused.remove(&chat);
+        let id = Side::id_for(from, from, to);
+        if desk.side(&id).is_none() {
+            desk.sides.push(Side { id: id.clone(), chat: from.to_string(), from: from.to_string(), to: to.to_string(), lines: Vec::new() });
+        }
+        let side = Conv::Side(id.clone());
+        let at = desk.lines(&side).len();
+        desk.push(&side, Line::said(&f.name, text.trim()).now());
+        desk.push(&chat, Line { aside: Some(Aside { side: id, from: at }), ..Line::note(format!("{} messaged {}", f.name, t.name)).now() });
+        self.ask(Ask { rivet: to.to_string(), conv: side, origin: chat, why: Why::Asked });
+        self.start(desk, pick);
+    }
+
     /// Ends every turn started from this chat or room (every turn, with None), including one
     /// waiting for a token, and drops the turns waiting to start.
     pub fn stop(&mut self, desk: &mut Desk, origin: Option<&Conv>) {
@@ -595,6 +644,9 @@ mod tests {
     }
 
     fn job(fakes: &HashMap<String, Fake>, r: &Rivet) -> Result<Job, String> {
+        if r.model == "no-such-model" {
+            return Err("No provider offers no-such-model.".into());
+        }
         let fake = &fakes[&r.id];
         Ok(Job { text: String::new(), system: String::new(), engine: Some(Engine::new(Protocol::Claude).program(&fake.program).sign_in_from(fake.dir.join("person"))), mode: ReplyMode::Stream, dir: fake.dir.join("work"), home: fake.dir.join("home"), tools: Vec::new(), pictures: Vec::new() })
     }
@@ -832,6 +884,35 @@ let x = 1;
         assert!(said.iter().any(|t| t.starts_with("Nova tried to remember something that looks like a key")), "{said:?}");
         assert!(said.iter().any(|t| t == "Nova noted: Jordan plans the launch."), "the rest of the block is kept: {said:?}");
         assert!(!said.iter().any(|t| t.contains("ghp_ab12")), "the key is nowhere in the chat");
+    }
+
+    #[test]
+    fn a_suggested_rivet_is_a_card_and_only_the_person_makes_it() {
+        let nova = "Reviews need someone.\n```rivet\nname: Juno\ntitle: Reviews\nsoul: Careful.\nmodel: no-such-model\nfirst: Which of Lilia and Misi is quieter?\nwhy: None of us reads reviews.\n```";
+        let mut room = Room::new(&[("Nova", nova), ("Juno", "Lilia is quieter.")], "talk");
+        let c = chat("nova");
+        let before = room.desk.rivets.len();
+        room.send_to(&c, "Who can check the reviews?");
+        let seen = room.settle();
+        let id = seen.iter().find_map(|n| if let Notice::Offer(r, conv, id) = n { (r == "nova" && *conv == c).then(|| id.clone()) } else { None }).expect("a card");
+        assert_eq!(room.desk.rivets.len(), before, "nothing is made until the person says so");
+        assert_eq!(room.desk.offers_in(&c).len(), 1);
+        assert!(room.desk.offers[0].new.model.is_empty(), "a model no provider offers isn't kept");
+        assert!(room.lines(&c).iter().any(|l| l.text == "Nova suggested a new Rivet, Juno. Only you can make it."));
+        room.send_to(&c, "Again?");
+        room.settle();
+        assert!(room.lines(&c).iter().any(|l| l.text == "Nova suggested a new Rivet, Juno, but Riveting didn't show it. Juno is already waiting for you as a card."), "{:?}", room.lines(&c));
+        let juno = room.desk.answer_offer(&id, true).unwrap().unwrap();
+        assert!(room.desk.offers.is_empty() && room.desk.rivet(&juno).is_some_and(|r| r.title == "Reviews" && r.soul == "Careful."));
+        let fakes = Fake::with_reply("claude", "talk", Some("Lilia is quieter."));
+        room.fakes.insert(juno.clone(), fakes);
+        let fakes = &room.fakes;
+        room.team.introduce(&mut room.desk, "nova", &juno, "Which of Lilia and Misi is quieter?", &|r: &Rivet| job(fakes, r));
+        room.settle();
+        let side = Conv::Side(Side::id_for("nova", "nova", &juno));
+        assert_eq!(room.after(&side, 0)[..2], [("Nova".to_string(), "Which of Lilia and Misi is quieter?".to_string()), ("Juno".to_string(), "Lilia is quieter.".to_string())]);
+        assert!(room.lines(&c).iter().any(|l| l.text == "Nova messaged Juno" && l.aside.is_some()));
+        assert!(room.desk.answer_offer(&id, true).is_err(), "a card is answered once");
     }
 
     #[test]
