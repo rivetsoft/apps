@@ -44,10 +44,7 @@ pub fn trash_button(ui: &mut egui::Ui) -> egui::Response {
     p.line_segment([c + Vec2::new(-2.0, -6.0), c + Vec2::new(2.0, -6.0)], s);
     p.line_segment([c + Vec2::new(2.0, -6.0), c + Vec2::new(2.0, -4.0)], s);
     // can body
-    p.add(egui::Shape::closed_line(
-        vec![c + Vec2::new(-4.2, -2.0), c + Vec2::new(4.2, -2.0), c + Vec2::new(3.4, 6.0), c + Vec2::new(-3.4, 6.0)],
-        s,
-    ));
+    p.add(egui::Shape::closed_line(vec![c + Vec2::new(-4.2, -2.0), c + Vec2::new(4.2, -2.0), c + Vec2::new(3.4, 6.0), c + Vec2::new(-3.4, 6.0)], s));
     p.line_segment([c + Vec2::new(-1.3, 0.0), c + Vec2::new(-1.1, 4.0)], Stroke::new(1.1, col));
     p.line_segment([c + Vec2::new(1.3, 0.0), c + Vec2::new(1.1, 4.0)], Stroke::new(1.1, col));
     resp
@@ -55,6 +52,38 @@ pub fn trash_button(ui: &mut egui::Ui) -> egui::Response {
 
 /// A button for an action that removes or deletes something: outlined in the theme's danger
 /// color, with a faint tint on hover, so it reads as a warning without shouting.
+/// An on/off switch: a pill with a sliding knob, in the accent color when on, and in Retro with
+/// the ink outline.
+pub fn switch(ui: &mut egui::Ui, on: &mut bool, enabled: bool, label: &str) -> egui::Response {
+    let size = egui::Vec2::new(36.0, 20.0);
+    let (rect, resp) = ui.allocate_exact_size(size, if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let mut resp = resp.role(crate::a11y::Role::Switch, label).toggled(*on);
+    if enabled && resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    let v = ui.visuals().clone();
+    let t = ui.ctx().animate_bool_responsive(resp.id, *on);
+    let mut track = crate::palette::mix(v.widgets.inactive.bg_fill, v.selection.bg_fill, t);
+    let mut knob = if t > 0.5 { crate::theme::StatusColors::on(v.selection.bg_fill) } else { v.text_color() };
+    if !enabled {
+        track = track.gamma_multiply(0.5);
+        knob = knob.gamma_multiply(0.5);
+    }
+    let round = if crate::theme::retro() { 4.0 } else { rect.height() / 2.0 };
+    ui.painter().rect_filled(rect, round, track);
+    if crate::theme::retro() {
+        ui.painter().rect_stroke(rect, round, egui::Stroke::new(1.5, crate::theme::retro_line(&v)), egui::StrokeKind::Inside);
+    }
+    let r = rect.height() / 2.0 - 3.5;
+    let x = egui::lerp((rect.left() + r + 3.5)..=(rect.right() - r - 3.5), t);
+    ui.painter().circle_filled(egui::Pos2::new(x, rect.center().y), r, knob);
+    if resp.hovered() && enabled {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
 pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let danger = crate::theme::status(ui.ctx()).danger;
     let label = crate::palette::mix(ui.visuals().text_color(), danger, 0.6);
