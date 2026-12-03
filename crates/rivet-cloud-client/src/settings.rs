@@ -294,7 +294,9 @@ impl Syncer {
                             g.waiting = waiting(&p);
                         }
                     }
-                    *l.lock().unwrap_or_else(|e| e.into_inner()) = Some((SystemTime::now(), r.map(|pass| pass.sentence())));
+                    let said = r.map(|pass| pass.sentence());
+                    crate::apps::note(p.app, crate::apps::Part::Settings, &said);
+                    *l.lock().unwrap_or_else(|e| e.into_inner()) = Some((SystemTime::now(), said));
                 }
                 kicked = match rx.recv_timeout(Duration::from_secs(2)) {
                     Ok(()) => true,

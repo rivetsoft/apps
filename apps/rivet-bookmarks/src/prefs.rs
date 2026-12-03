@@ -667,6 +667,9 @@ impl BookmarksApp {
         }
         self.ps.pair_device.show(ui, &url);
         if ui.checkbox(&mut self.s.sync, "Sync bookmarks").changed() {
+            if live && let Err(e) = rivet_cloud_client::apps::set(rivet_cloud_client::apps::BOOKMARKS.id, self.s.sync) {
+                self.say(e, true);
+            }
             self.save_settings();
             if self.s.sync {
                 if let Some(s) = &self.syncer {
