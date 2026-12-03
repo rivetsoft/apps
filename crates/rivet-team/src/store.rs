@@ -7,7 +7,7 @@
 //! memory go with it.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::changes::{Change, Look, State};
 use crate::desk::{Aside, Conv, Desk, Face, Layout, Line, LineState, NewRivet, Noted, Offer, Replies, Rivet, Room, Section, Side, Task, TaskState};
@@ -18,6 +18,15 @@ pub const RIVETS: &str = "rivets.conf";
 /// Each Rivet's computer settings, for the Rivets that have one turned on or set up:
 /// `computer=ID`, then the settings (`rivet_computer::Settings::record`).
 pub const COMPUTERS: &str = "computers.conf";
+/// The folder of the tools each Rivet's computer listed last, one file a Rivet
+/// (`computer-tools/ID`, `rivet_computer::mcp::save_list`), for the switches that block them.
+/// The computer's tool server writes it whenever it lists the tools.
+pub const COMPUTER_TOOLS: &str = "computer-tools";
+
+/// Where a Rivet's computer's tools are saved in the data folder `data`.
+pub fn computer_tools(data: &Path, rivet: &str) -> PathBuf {
+    data.join(COMPUTER_TOOLS).join(rivet)
+}
 /// The sidebar's pinned Rivets and sections: `pinned=ID` a line in their order, then
 /// `section=ID`, its name, 1 when it is folded, and its Rivets, apart by [`SEP`]; then
 /// `lead=SECTION`, [`SEP`] and the Rivet leading that team, and `overall=ID` for the Rivet leading
@@ -105,6 +114,13 @@ pub fn write_data(desk: &Desk, data: &Path) -> std::io::Result<()> {
         }
     } else {
         put(&data.join(COMPUTERS), &computers)?;
+    }
+    // A deleted Rivet's saved tool list goes with it.
+    for gone in std::fs::read_dir(data.join(COMPUTER_TOOLS)).into_iter().flatten().flatten().filter(|f| {
+        let name = f.file_name().to_string_lossy().into_owned();
+        desk.rivet(name.strip_suffix(rivet_computer::mcp::KEPT).unwrap_or(&name)).is_none()
+    }) {
+        std::fs::remove_file(gone.path())?;
     }
     let chats: Vec<(String, String)> = desk.chats.iter().filter(|(_, l)| !l.is_empty()).map(|(id, l)| (id.clone(), lines_text(l))).collect();
     let rooms: Vec<(String, String)> = desk.rooms.iter().map(|r| (r.id.clone(), room_text(r))).collect();
@@ -416,6 +432,32 @@ mod line_tests {
         let old = rivet_record(&r).rsplit_once(SEP).unwrap().0.to_string();
         assert_eq!(parse_rivet(&old).unwrap().0.face, r.face, "a record from before pictures");
         assert_eq!(parse_rivet(&format!("{old}{SEP}../../etc")).unwrap().0.face.picture, "", "only a stamp is read");
+    }
+
+    #[test]
+    fn a_deleted_rivets_saved_tool_list_goes_with_it() {
+        let data = std::env::temp_dir().join(format!("rivet-team-tool-lists-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let mut desk = Desk::sample();
+        for id in ["nova", "ada"] {
+            std::fs::create_dir_all(data.join(COMPUTER_TOOLS)).unwrap();
+            std::fs::write(
+                computer_tools(&data, id),
+                "	run	Run a command.
+",
+            )
+            .unwrap();
+        }
+        write_data(&desk, &data).unwrap();
+        assert!(computer_tools(&data, "nova").exists() && computer_tools(&data, "ada").exists());
+        for id in ["nova", "ada"] {
+            std::fs::write(data.join(COMPUTER_TOOLS).join(format!("{id}{}", rivet_computer::mcp::KEPT)), "{}").unwrap();
+        }
+        desk.delete("ada");
+        write_data(&desk, &data).unwrap();
+        assert!(computer_tools(&data, "nova").exists() && !computer_tools(&data, "ada").exists());
+        assert!(data.join(COMPUTER_TOOLS).join("nova.json").exists() && !data.join(COMPUTER_TOOLS).join("ada.json").exists(), "and the tools kept whole beside it");
+        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]

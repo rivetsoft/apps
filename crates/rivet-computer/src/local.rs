@@ -196,6 +196,11 @@ impl Local {
                 (false, Kind::Docker) => "ro",
             };
             a.extend(["-v".into(), format!("{}:{SHARED}:{mode}", shared.path.display())]);
+            // Podman would copy what the folder holds into the cover, where the Rivet could read it.
+            let cover = if self.runtime.kind == Kind::Podman { "ro,notmpcopyup" } else { "ro" };
+            for inside in covered(&shared.path, &crate::riveting_folders()) {
+                a.extend(["--tmpfs".into(), format!("{inside}:{cover}")]);
+            }
         }
         a.extend([image.into(), "sleep".into(), "infinity".into()]);
         a
@@ -219,8 +224,21 @@ impl Local {
 
 /// The settings a container is made with, as a label: when they change, the next wake makes
 /// the container again. The home folder's volume stays.
+/// The blocked tools are left out: blocking one never makes the container again. A folder
+/// covered in the shared one is in it, so a share that comes to hold one is made again.
 fn made_from(spec: &Spec) -> String {
-    spec.settings.record().replace(SEP, ",")
+    let s = &spec.settings;
+    let mut label = crate::Settings { blocked: Vec::new(), ..s.clone() }.record().replace(SEP, ",");
+    for inside in s.shared.iter().flat_map(|shared| covered(&shared.path, &crate::riveting_folders())) {
+        label.push_str(&format!(",{inside}"));
+    }
+    label
+}
+
+/// Where each of `folders` that is inside the shared folder appears in the computer: each is
+/// covered with an empty folder there, so the Rivet never sees or changes them.
+fn covered(shared: &Path, folders: &[PathBuf]) -> Vec<String> {
+    folders.iter().filter(|f| f.is_dir()).filter_map(|f| f.strip_prefix(shared).ok()).filter(|rel| !rel.as_os_str().is_empty()).map(|rel| format!("{SHARED}/{}", rel.display())).collect()
 }
 
 impl Provider for Local {
@@ -412,6 +430,24 @@ mod tests {
         let docker = Local::new(Runtime::new(Kind::Docker, "docker")).create_args(&spec("kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() }), IMAGE);
         let a = docker.join(" ");
         assert!(a.contains("-v /home/a/site:/home/rivet/Shared:rw") && a.contains("-v rivet-computer-kai-home:/home/rivet ") && a.contains("--network bridge") && a.contains("--add-host host.docker.internal:host-gateway"), "{a}");
+    }
+
+    #[test]
+    fn rivetings_folders_in_a_shared_folder_are_covered_and_blocking_a_tool_makes_nothing_again() {
+        let root = std::env::temp_dir().join(format!("rivet-computer-covered-{}", std::process::id()));
+        let (data, config) = (root.join(".local/share/riveting"), root.join(".config/riveting"));
+        std::fs::create_dir_all(&data).unwrap();
+        let folders = [data.clone(), config.clone()];
+        assert_eq!(covered(&root, &folders), ["/home/rivet/Shared/.local/share/riveting"], "a folder that isn't there yet isn't covered");
+        std::fs::create_dir_all(&config).unwrap();
+        assert_eq!(covered(&root, &folders).len(), 2);
+        assert!(covered(&root.join("site"), &folders).is_empty() && covered(&data, &folders).is_empty(), "a share beside them or one of them covers nothing");
+        std::fs::remove_dir_all(&root).unwrap();
+        let s = Settings { on: true, ..Settings::default() };
+        let blocking = Settings { blocked: vec!["run".into()], ..s.clone() };
+        assert_eq!(super::made_from(&spec("ada", blocking.clone())), super::made_from(&spec("ada", s)));
+        let a = Local::new(podman()).create_args(&spec("ada", blocking), IMAGE).join(" ");
+        assert!(!a.contains(",run"), "the label leaves the blocked tools out: {a}");
     }
 
     #[test]
