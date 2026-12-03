@@ -1,0 +1,2 @@
+- **A Rivet can ask for an integration.** When a task needs a service it can't reach, a Rivet asks in the chat with a card: what it wants, where it is and why, with Sign In or a key field, Add Integration and Not Now. Only your click adds it, and the Rivet reads what you chose.
+- **Keys stay out of chats and memories.** A message that looks like a key waits for you to add it as an integration or Send Anyway, and a Rivet can't remember a line or title a card with something shaped like a key.

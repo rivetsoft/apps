@@ -332,6 +332,8 @@ pub struct TermApp {
     /// The Rivet Cloud card in Preferences, and settings sync (not in checks).
     pub(crate) cloud: rivet_cloud_client::ui::Card,
     pub(crate) sync: Option<rivet_cloud_client::settings::Syncer>,
+    /// Checks: the sync status RIVET_CLOUD_STATUS names, for the toolbar's cloud icon.
+    sync_sample: Option<rivet_cloud_client::status::Status>,
 }
 
 impl TermApp {
@@ -377,6 +379,7 @@ impl TermApp {
             let ctx = cc.egui_ctx.clone();
             rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), move || ctx.request_repaint())
         });
+        let sync_sample = screenshot.is_some().then(|| rivet_cloud_client::status::Status::sample("This app's settings")).flatten();
         let mut app = TermApp {
             s,
             look: LiveLook::new(),
@@ -398,6 +401,7 @@ impl TermApp {
             ctx: cc.egui_ctx.clone(),
             ended,
             ended_rx,
+            sync_sample,
             cloud,
             sync,
         };
@@ -1017,9 +1021,24 @@ impl TermApp {
             if resp.role(Role::Button, "New Tab").described("Ctrl+Shift+T").on_hover_text("New tab (Ctrl+Shift+T)").clicked() {
                 new = true;
             }
-            // On the right: a new pane, and the layout.
+            // On the right: settings sync, a new pane, and the layout.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
+                if let Some(s) = self.sync_sample.clone().or_else(|| self.sync.as_ref().and_then(|s| s.status())) {
+                    match rivet_cloud_client::ui::sync_status::show(ui, &s) {
+                        Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => {
+                            if let Some(s) = &self.sync {
+                                s.kick();
+                            }
+                        }
+                        Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => {
+                            self.w.prefs_open = true;
+                            self.w.prefs_page = prefs::Page::Behavior;
+                        }
+                        _ => {}
+                    }
+                    ui.add_space(4.0);
+                }
                 let layout = self.w.tabs.get(self.w.active).map(|t| t.layout).unwrap_or_default();
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(34.0, 30.0), Sense::click());
                 if resp.hovered() {

@@ -19,18 +19,21 @@ pub(crate) struct Codex {
     waiting: Option<i64>,
     pending: Option<String>,
     streamed: bool,
+    /// The reasoning level each turn asks for, when one was set.
+    effort: Option<String>,
 }
 
 impl Codex {
     pub(crate) fn new() -> Self {
-        Self { next_id: 1, thread_id: None, waiting: None, pending: None, streamed: false }
+        Self { next_id: 1, thread_id: None, waiting: None, pending: None, streamed: false, effort: None }
     }
 
     pub(crate) fn args() -> Vec<String> {
         vec!["app-server".into(), "--listen".into(), "stdio://".into()]
     }
 
-    pub(crate) fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, system: Option<&str>, engine: &str) -> Result<()> {
+    pub(crate) fn handshake(&mut self, pipes: &mut Pipes, model: Option<&str>, effort: Option<&str>, system: Option<&str>, engine: &str) -> Result<()> {
+        self.effort = effort.map(str::to_string);
         self.request(pipes, "initialize", r#"{"clientInfo":{"name":"riveting","title":"Riveting","version":"0.1.0"}}"#)?;
         self.wait_ok(pipes, engine)?;
         pipes.write_line(r#"{"method":"initialized","params":{}}"#)?;
@@ -61,7 +64,8 @@ impl Codex {
         self.pending = None;
         let thread = io::json_string(self.thread_id.as_deref().unwrap_or(""));
         let body = io::json_string(text);
-        let params = format!(r#"{{"threadId":{thread},"input":[{{"type":"text","text":{body}}}]}}"#);
+        let effort = self.effort.as_deref().map(|e| format!(r#","effort":{}"#, io::json_string(e))).unwrap_or_default();
+        let params = format!(r#"{{"threadId":{thread},"input":[{{"type":"text","text":{body}}}]{effort}}}"#);
         self.request(pipes, "turn/start", &params)
     }
 

@@ -288,12 +288,30 @@ impl Computer {
     /// Runs a program inside the computer, waking it first, with `input` on its standard input.
     /// It's stopped after `limit`.
     pub fn exec(&self, argv: &[&str], input: Option<&[u8]>, limit: Duration) -> Result<Ran, String> {
+        self.exec_with(argv, input, &[], limit)
+    }
+
+    /// [Computer::exec] with environment variables set for that one program. Each value goes to
+    /// the runtime in its own environment and is passed on by name (`-e NAME`), so it's never
+    /// on a command line.
+    pub fn exec_with(&self, argv: &[&str], input: Option<&[u8]>, env: &[(String, String)], limit: Duration) -> Result<Ran, String> {
         self.wake()?;
         let secs = limit.as_secs().max(1).to_string();
         let name = self.name();
-        let mut args: Vec<&str> = vec!["exec", "-i", "-w", HOME, &name, "timeout", "-k", "5", &secs];
+        let mut args: Vec<&str> = vec!["exec", "-i", "-w", HOME];
+        for (k, _) in env {
+            args.extend(["-e", k.as_str()]);
+        }
+        args.extend([name.as_str(), "timeout", "-k", "5", &secs]);
         args.extend_from_slice(argv);
-        let mut child = Command::new(&self.runtime.program).args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { MISSING.to_string() } else { format!("{} couldn't be run: {e}", self.runtime.name()) })?;
+        let mut child = Command::new(&self.runtime.program)
+            .args(&args)
+            .envs(env.iter().map(|(k, v)| (k, v)))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { MISSING.to_string() } else { format!("{} couldn't be run: {e}", self.runtime.name()) })?;
         let mut stdin = child.stdin.take();
         let bytes = input.map(<[u8]>::to_vec).unwrap_or_default();
         let writer = std::thread::spawn(move || {

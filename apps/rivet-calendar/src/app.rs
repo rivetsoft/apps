@@ -220,7 +220,18 @@ const LOOK: std::time::Duration = std::time::Duration::from_secs(3);
 /// Something running on a thread (a feed being read), and what it'll say.
 enum Done {
     Note(Result<String, String>),
-    Sync(Vec<rivet_cal::caldav::SyncFailure>, bool),
+    /// What went wrong, whether anything changed, and how many changes to Rivet Cloud's
+    /// calendars still wait to be sent.
+    Sync(Vec<rivet_cal::caldav::SyncFailure>, bool, usize),
+}
+
+/// The Rivet Cloud account's sync, for the toolbar's cloud icon.
+#[derive(Default)]
+struct CloudSync {
+    since: Option<std::time::SystemTime>,
+    synced: Option<std::time::SystemTime>,
+    error: Option<String>,
+    waiting: usize,
 }
 
 type Job = std::sync::mpsc::Receiver<Done>;
@@ -321,6 +332,11 @@ pub struct CalendarApp {
     signing_account: Option<String>,
     /// When the calendars on servers were last synced, and a sync asked for soon (a change here).
     synced_at: f64,
+    /// The Rivet Cloud server's address, open for Change Address… when its server moved.
+    server_address: Option<rivet_cloud_client::ui::address::Address>,
+    cloud_sync: CloudSync,
+    /// Checks: the sync status RIVET_CLOUD_STATUS names, for the toolbar's cloud icon.
+    sync_sample: Option<rivet_cloud_client::status::Status>,
     sync_soon: Option<f64>,
     /// An event to open once the window is up (`--event`).
     open_uid: Option<String>,
@@ -455,6 +471,10 @@ impl CalendarApp {
             signing_in: None,
             account_ask: None,
             synced_at: if checking { f64::INFINITY } else { -1e9 },
+            // Checks: RIVET_CLOUD_ADDRESS opens the Rivet Cloud address window that way.
+            server_address: if checking { rivet_cloud_client::ui::address::Address::sample() } else { None },
+            cloud_sync: CloudSync::default(),
+            sync_sample: if checking { rivet_cloud_client::status::Status::sample("Calendars") } else { None },
             sync_soon: None,
             open_uid,
             scrolled: false,
@@ -548,12 +568,15 @@ impl CalendarApp {
             self.synced_at = now;
             self.sync_soon = None;
             self.working("Syncing calendars…");
+            self.cloud_sync.since = Some(std::time::SystemTime::now());
             let root = self.root.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             let ctx = ctx.clone();
             std::thread::spawn(move || {
                 let (done, problems) = rivet_cal::caldav::sync_all(&root);
-                let _ = tx.send(Done::Sync(problems, done != rivet_cal::caldav::Synced::default()));
+                let cloud: Vec<String> = rivet_cal::caldav::accounts().into_iter().filter(|a| a.cloud).map(|a| a.id).collect();
+                let waiting = std::fs::read_dir(&root).into_iter().flatten().flatten().map(|e| e.path()).filter(|d| rivet_cal::caldav::link(d).is_some_and(|l| cloud.contains(&l.account))).map(|d| rivet_cal::caldav::unsent(&d)).sum();
+                let _ = tx.send(Done::Sync(problems, done != rivet_cal::caldav::Synced::default(), waiting));
                 ctx.request_repaint();
             });
             self.job = Some((String::new(), rx));
@@ -605,8 +628,12 @@ impl CalendarApp {
                         self.fail(e);
                     }
                 }
-                Done::Sync(problems, changed) => {
+                Done::Sync(problems, changed, waiting) => {
                     self.signing_in = None;
+                    let accounts = rivet_cal::caldav::accounts();
+                    let cloud_problem = problems.iter().find(|p| accounts.iter().any(|a| a.cloud && a.id == p.account)).map(|p| p.error.clone());
+                    let now = std::time::SystemTime::now();
+                    self.cloud_sync = CloudSync { since: None, synced: if cloud_problem.is_none() { Some(now) } else { self.cloud_sync.synced }, error: cloud_problem, waiting };
                     self.notices.retain(|n| n.account.is_empty());
                     if problems.is_empty() {
                         self.note = changed.then(|| "Synced".into());
@@ -1057,6 +1084,7 @@ impl eframe::App for CalendarApp {
         self.import_window(&ctx, accent);
         self.account_window(&ctx, accent);
         self.account_remove_window(&ctx);
+        self.server_address_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
@@ -1064,6 +1092,21 @@ impl eframe::App for CalendarApp {
 }
 
 impl CalendarApp {
+    /// How the Rivet Cloud account syncs, or None, so nothing shows, when there's no such
+    /// account or this computer isn't paired.
+    fn cloud_status(&self) -> Option<rivet_cloud_client::status::Status> {
+        if self.sync_sample.is_some() {
+            return self.sync_sample.clone();
+        }
+        let ids: Vec<&String> = self.store.calendars.iter().filter_map(|c| c.account.as_ref()).collect();
+        if ids.is_empty() || !rivet_cal::caldav::accounts().iter().any(|a| a.cloud && ids.contains(&&a.id)) {
+            return None;
+        }
+        let c = &self.cloud_sync;
+        let s = rivet_cloud_client::status::Status::for_pairing(true)?;
+        Some(rivet_cloud_client::status::Status { what: "Calendars".into(), syncing: c.since, synced: c.synced, error: c.error.clone(), waiting: c.waiting, ..s })
+    }
+
     fn toolbar(&mut self, ui: &mut egui::Ui, accent: Color32) {
         let v = ui.visuals().clone();
         let retro = rivet_look::style::retro(ui.ctx());
@@ -1101,6 +1144,14 @@ impl CalendarApp {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // The Rivet Cloud account's sync.
+                if let Some(s) = self.cloud_status() {
+                    if rivet_cloud_client::ui::sync_status::show_with(ui, &s, false) == Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) {
+                        self.sync_soon = Some(0.0);
+                        ui.ctx().request_repaint();
+                    }
+                    ui.add_space(4.0);
+                }
                 let new = egui::Button::new(egui::RichText::new("New Event").color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
                 if ui.add(new).on_hover_text("N").clicked() {
                     self.new_event(self.day, None);
@@ -1230,6 +1281,7 @@ impl CalendarApp {
         let mut trash: Option<usize> = None;
         let mut sync_now = false;
         let mut remove_account: Option<String> = None;
+        let mut change_address = false;
         let accounts = rivet_cal::caldav::accounts();
         for (i, cal) in self.store.calendars.iter().enumerate() {
             let shown = !self.s.hidden.contains(&cal.id);
@@ -1297,6 +1349,10 @@ impl CalendarApp {
                 match &cal.account {
                     // A server's calendar goes with its account (deleting it on the server is for the server).
                     Some(id) => {
+                        if accounts.iter().any(|a| &a.id == id && a.cloud) && ui.button("Change Server Address…").clicked() {
+                            change_address = true;
+                            ui.close();
+                        }
                         if ui.button("Remove Account…").clicked() {
                             remove_account = Some(id.clone());
                             ui.close();
@@ -1330,6 +1386,10 @@ impl CalendarApp {
         }
         if sync_now {
             self.sync_soon = Some(ui.ctx().input(|i| i.time));
+        }
+        if change_address {
+            let current = rivet_cloud_client::saved_address().unwrap_or_default();
+            self.server_address = Some(rivet_cloud_client::ui::address::Address::opened(&current));
         }
         if let Some(id) = remove_account {
             let name = accounts.iter().find(|a| a.id == id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone());
@@ -2202,6 +2262,34 @@ impl CalendarApp {
     }
 
     /// Asking before an account (and its calendars here) is removed.
+    /// Change Address… for a Rivet Cloud server that moved: its calendars sync on at the new
+    /// address with nothing sent again.
+    fn server_address_window(&mut self, ctx: &egui::Context) {
+        let Some(mut address) = self.server_address.take() else { return };
+        let current = if self.shot.is_some() { Some("https://cloud.example.org".to_string()) } else { rivet_cloud_client::saved_address() };
+        let chrome = windows::Chrome { title: "Server Address".into(), icon: None, close: None, flush: false };
+        let mut win = WinState::new(47, Vec2::new(460.0, 240.0));
+        let mut moved = false;
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(420.0, 200.0), |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+            match &current {
+                Some(url) => {
+                    ui.label(format!("Paired with {url}"));
+                    moved = address.show(ui, url).is_some();
+                }
+                None => {
+                    ui.label("This computer isn't paired with a Rivet Cloud server.");
+                }
+            }
+        });
+        if moved {
+            self.sync_soon = Some(0.0);
+        }
+        if shown.open {
+            self.server_address = Some(address);
+        }
+    }
+
     fn account_remove_window(&mut self, ctx: &egui::Context) {
         let Some((id, name)) = self.account_ask.clone() else { return };
         let chrome = windows::Chrome { title: "Remove Account".into(), icon: None, close: None, flush: false };

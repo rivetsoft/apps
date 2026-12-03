@@ -23,7 +23,7 @@ impl Claude {
         Self { pending: None, streamed: false }
     }
 
-    pub(crate) fn args(model: Option<&str>, system: Option<&str>, tools: &[crate::Tools]) -> Vec<String> {
+    pub(crate) fn args(model: Option<&str>, effort: Option<&str>, system: Option<&str>, tools: &[crate::Tools]) -> Vec<String> {
         // Only the Rivet's own tool servers, and none of the person's.
         let servers: serde_json::Map<String, Value> = tools.iter().map(|t| (t.name.clone(), json!({"type": "stdio", "command": t.program, "args": t.args}))).collect();
         let servers = json!({"mcpServers": servers}).to_string();
@@ -48,7 +48,10 @@ impl Claude {
             // Rivet's memory is Riveting's.
             "--no-session-persistence".into(),
             "--settings".into(),
-            r#"{"autoMemoryEnabled":false}"#.into(),
+            match effort {
+                Some(e) => serde_json::json!({"autoMemoryEnabled": false, "effortLevel": e}).to_string(),
+                None => r#"{"autoMemoryEnabled":false}"#.into(),
+            },
         ];
         // One flag for each rule: the flag takes several values, so a lone flag with a list could
         // swallow whatever follows it.

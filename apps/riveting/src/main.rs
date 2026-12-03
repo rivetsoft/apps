@@ -19,6 +19,7 @@ mod gui;
 mod integrations_view;
 mod markdown;
 mod memory_view;
+mod model_picker;
 mod pair_view;
 mod prefs;
 mod profile;
@@ -58,7 +59,7 @@ Usage:
   riveting computer-mcp RIVET SETTINGS
                                     The tool server a Rivet's engine starts for its computer.
                                     Riveting runs it; there's no need to run it yourself.
-  riveting integration-mcp RIVET SOCKET STAMP
+  riveting integration-mcp RIVET SOCKET STAMP [COMPUTER]
                                     The tool server a Rivet's engine starts for its
                                     integrations. Riveting runs it; there's no need to run it
                                     yourself.
@@ -175,6 +176,7 @@ fn say(args: &[String]) -> ExitCode {
                     return fail(format!("{} Open Riveting to give it.", ask.sentence));
                 }
                 team::Notice::Missing(..) => {}
+                team::Notice::Integration(rivet, _, p) => eprintln!("[{} asked to add {} as an integration. Only you can add it, in Riveting's window.]", desk.rivet(&rivet).map_or("A Rivet", |r| r.name.as_str()), p.name),
             }
         }
     }
@@ -253,9 +255,11 @@ fn computer_mcp(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// `riveting integration-mcp RIVET SOCKET STAMP`: the tool server a Rivet's engine starts for
-/// its integrations (`rivet_integrations::serve`), asking the window at SOCKET (`-` for none)
-/// before a change. STAMP only makes the engine start again when the integrations change.
+/// `riveting integration-mcp RIVET SOCKET STAMP [COMPUTER]`: the tool server a Rivet's engine
+/// starts for its integrations (`rivet_integrations::serve`), asking the window at SOCKET (`-`
+/// for none) before a change. STAMP only makes the engine start again when the integrations
+/// change. COMPUTER is the Rivet's computer's settings, when it has one: 1Password's
+/// run_with_secrets runs there.
 fn integration_mcp(args: &[String]) -> ExitCode {
     let (Some(rivet), Some(socket)) = (args.first(), args.get(1)) else {
         return fail("integration-mcp needs a Rivet and the window's socket");
@@ -265,7 +269,14 @@ fn integration_mcp(args: &[String]) -> ExitCode {
     }
     let socket = (socket != "-").then(|| PathBuf::from(socket));
     let all = rivet_integrations::record::load(&rivet_integrations::record::path());
-    rivet_integrations::serve::Server::new(rivet, all, Box::new(rivet_integrations::secrets::Keyring), socket).serve(std::io::stdin().lock(), std::io::stdout().lock());
+    let mut server = rivet_integrations::serve::Server::new(rivet, all, Box::new(rivet_integrations::secrets::Keyring), socket);
+    if let Some(settings) = args.get(3).map(|r| rivet_computer::Settings::parse(r)).filter(|s| s.on)
+        && let Some(runtime) = rivet_computer::Runtime::detect()
+    {
+        let computer = rivet_computer::Computer::new(runtime, rivet, settings);
+        server = server.with_computer(Box::new(move |command: &str, env: &[(String, String)]| computer.exec_with(&["bash", "-lc", command], None, env, std::time::Duration::from_secs(600)).map(|ran| (ran.code, ran.output))));
+    }
+    server.serve(std::io::stdin().lock(), std::io::stdout().lock());
     ExitCode::SUCCESS
 }
 
