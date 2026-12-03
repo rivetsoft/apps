@@ -196,3 +196,47 @@ fn new_settings_make_the_computer_again_and_keep_its_home() {
     assert_ne!(run(&bigger, "curl -fsS -m 5 -o /dev/null https://example.com").0, Some(0), "and the new settings apply");
     bigger.remove().unwrap();
 }
+
+
+/// Needs the image with the Rivet apps built here, named in RIVET_COMPUTER_LIVE_IMAGE, as above.
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn the_rivet_apps_tools_are_listed_and_run_in_the_computer_and_a_screenshot_comes_back() {
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let c = computer("live-apps", Settings::default()).with_image(Image::Rivet { name: built, pull: false });
+    let used = std::sync::Mutex::new(std::time::Instant::now());
+    let ask = |id: u64, method: &str, params: serde_json::Value| rivet_computer::mcp::handle(&c, &serde_json::json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}), &used).unwrap();
+    let list = ask(1, "tools/list", serde_json::json!({}));
+    let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    for want in ["run", "read_file", "write_file", "screenshot", "notes_search", "notes_write_note", "files_list", "edit_apply_edit", "calendar_add_event", "bookmarks_add_link", "bookmarks_list_group"] {
+        assert!(names.contains(&want), "{want} in {names:?}");
+    }
+    assert!(!names.iter().any(|n| n.starts_with("terminal_")), "Rivet Terminal has no tool server, so it's left out: {names:?}");
+    let call = |id: u64, name: &str, arguments: serde_json::Value| ask(id, "tools/call", serde_json::json!({"name": name, "arguments": arguments}));
+    let wrote = call(2, "notes_write_note", serde_json::json!({"note": "Plan", "markdown": "- [ ] Ship it\n", "vault": "Notes"}));
+    assert_eq!(wrote["result"]["isError"], false, "{wrote}");
+    assert_eq!(call(3, "notes_tick_todo", serde_json::json!({"note": "Plan", "todo": "Ship", "vault": "Notes"}))["result"]["isError"], false);
+    assert_eq!(run(&c, "cat Notes/Plan.md"), (Some(0), "- [x] Ship it\n".to_string()), "the note is in the computer's home folder");
+    let listed = call(4, "files_list", serde_json::json!({"path": "Notes"}));
+    assert_eq!(listed["result"]["structuredContent"]["entries"][0]["name"], "Plan.md", "{listed}");
+    let added = call(5, "calendar_add_event", serde_json::json!({"summary": "Call Sam", "start": "2026-12-04T15:00"}));
+    assert_eq!(added["result"]["content"][0]["text"], "Added Call Sam to Personal.", "{added}");
+    assert_eq!(call(6, "bookmarks_add_link", serde_json::json!({"url": "example.org", "group": "Reading"}))["result"]["isError"], false);
+    assert_eq!(call(7, "edit_apply_edit", serde_json::json!({"path": "Notes/Plan.md", "old_text": "Ship it", "new_text": "Shipped"}))["result"]["isError"], false);
+    assert_eq!(run(&c, "cat Notes/Plan.md").1, "- [x] Shipped\n");
+    let missing = call(8, "notes_nothing", serde_json::json!({}));
+    assert_eq!((missing["id"].clone(), missing["error"]["code"].clone()), (serde_json::json!(8), serde_json::json!(-32602)), "the app's error is passed back: {missing}");
+    let shot = call(9, "screenshot", serde_json::json!({"program": "rivet-notes", "open": "Notes"}));
+    assert_eq!(shot["result"]["isError"], false, "{shot}");
+    assert_eq!(shot["result"]["content"][0]["mimeType"], "image/png");
+    assert!(shot["result"]["content"][0]["data"].as_str().unwrap().len() > 10_000, "a picture, not an empty one");
+    assert_eq!(shot["result"]["content"][1]["text"], "The Rivet Notes window, 1100×700, with Notes open.");
+    assert!(c.files().unwrap().iter().all(|f| !f.path.contains("screenshot")), "the picture is hidden from the Rivet's files");
+    let plain = c.with_image(Image::Plain);
+    let three: Vec<String> = rivet_computer::mcp::handle(&plain, &serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), &used).unwrap()["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+    assert_eq!(three, ["run", "read_file", "write_file"]);
+    c.remove().unwrap();
+}
