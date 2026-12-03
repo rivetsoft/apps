@@ -16,6 +16,7 @@
 
 pub mod ai;
 pub mod apps;
+pub mod desktop;
 pub mod settings;
 pub mod status;
 #[cfg(feature = "ui")]

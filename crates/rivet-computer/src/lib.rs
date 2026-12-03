@@ -152,6 +152,8 @@ pub struct Computer {
     id: Arc<Mutex<Option<String>>>,
     /// Whether its version was checked since it last woke.
     checked: Arc<Mutex<bool>>,
+    /// The Rivet apps' tools, as [mcp] found them since it last woke.
+    pub(crate) app_tools: Arc<Mutex<Option<Vec<serde_json::Value>>>>,
 }
 
 impl Computer {
@@ -167,12 +169,12 @@ impl Computer {
     pub fn at(provider: Arc<dyn Provider>, server: &str, rivet: &str, settings: Settings, id: Option<String>) -> Computer {
         let spec = Spec { server: server.to_string(), rivet: rivet.to_string(), settings, image: Image::when_here() };
         let id = id.or_else(|| provider.id_for(&spec));
-        Computer { provider, server: spec.server, rivet: spec.rivet, settings: spec.settings, image: spec.image, id: Arc::new(Mutex::new(id)), checked: Arc::default() }
+        Computer { provider, server: spec.server, rivet: spec.rivet, settings: spec.settings, image: spec.image, id: Arc::new(Mutex::new(id)), checked: Arc::default(), app_tools: Arc::default() }
     }
 
     /// The same Rivet's computer, made from another image: its next tool call checks its version.
     pub fn with_image(&self, image: Image) -> Computer {
-        Computer { image, checked: Arc::default(), ..self.clone() }
+        Computer { image, checked: Arc::default(), app_tools: Arc::default(), ..self.clone() }
     }
 
     /// The same Rivet's computer with other settings: the next wake makes it again from them.
@@ -209,8 +211,8 @@ impl Computer {
     }
 
     /// Makes the computer if it isn't there, and starts it if it sleeps. The first time after
-    /// it wakes, checks its version too. Returns its id.
-    fn woken(&self) -> Result<String, String> {
+    /// it wakes, checks its version too, and the apps' tools are found again. Returns its id.
+    pub(crate) fn woken(&self) -> Result<String, String> {
         if let Err(e) = self.settings.check_shared() {
             let _ = self.sleep();
             return Err(e);
@@ -223,6 +225,9 @@ impl Computer {
         if made.state != State::Awake {
             self.provider.start(&made.id)?;
             *checked = false;
+            if let Ok(mut tools) = self.app_tools.lock() {
+                *tools = None;
+            }
         }
         if !*checked {
             let id = self.checked_version(&made.id)?;
