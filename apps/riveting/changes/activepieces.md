@@ -1,0 +1,1 @@
+- Activepieces is in the integrations library. When your Rivet Cloud server runs it, sign in to it and your Rivets can use the apps you connect in Activepieces.

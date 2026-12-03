@@ -3848,6 +3848,7 @@ dependencies = [
  "chrono",
  "futures-util",
  "ring",
+ "rivet-accounts",
  "rivet-cal",
  "rivet-engine",
  "rivet-integrations",

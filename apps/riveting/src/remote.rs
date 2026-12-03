@@ -925,8 +925,8 @@ impl App {
         self.cloud.engines = vec![engine("claude", "Claude", true, true), engine("codex", "Codex", true, false), engine("grok", "Grok", false, false)];
         self.cloud.signing.insert("codex".into(), json!({ "state": "waiting", "url": "https://auth.openai.com/codex/device", "code": "EE6S-JNXQP", "needs_code": false }));
         let entry = |id: &str, key: &str, here: bool| json!({ "id": id, "key": key, "here": here });
-        let catalog = [entry("github", "Personal access token", true), entry("hugging-face", "Access token", true), entry("linear", "", false)];
-        self.cloud.integrations = Some(json!({ "keys": true, "catalog": catalog, "added": [{ "id": "github", "key": true }] }));
+        let catalog = [entry("github", "Personal access token", true), entry("hugging-face", "Access token", true), entry("linear", "", false), entry("activepieces", "", true)];
+        self.cloud.integrations = Some(json!({ "keys": true, "catalog": catalog, "added": [{ "id": "github", "key": true }], "activepieces": { "url": "https://automations.example.com", "up": true } }));
     }
 
     /// The line above the composer while the Rivets run on the server. Returns whether the
