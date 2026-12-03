@@ -139,6 +139,9 @@ cargo build --release -p softcore
 ./target/release/softcore --headless   # a display in memory, for checks and screenshots
 ```
 
+With no GPU, in a container for example, `--headless` draws in software with Mesa's llvmpipe
+(`SOFTCORE_SOFTWARE=1` does that even with a GPU).
+
 Mod is Super on displays of its own, and Alt in a window. Mod+Return opens a terminal,
 Mod+Shift+Slash shows every binding, and Mod+Shift+E leaves.
 
