@@ -260,7 +260,7 @@ of the two you checked.
   consequence. "No connections yet: add one in Rivet FTP", not "No items found".
 - Sentence case for labels, title case for buttons and menu items as the apps already do; no
   exclamation marks, no "simply" or "just".
-- One name per thing across the apps: vault (Notes), connection (FTP), panel, item, group,
+- One name per thing across the apps: vault (Notes), todo (Notes: a Markdown checkbox item), connection (FTP), panel, item, group,
   plugin, command (a launcher `@word`).
 - Load the `rivet-copy` skill (`.claude/skills/rivet-copy/`) before writing or changing any of
   these words. A description is one sentence; a longer explanation goes in

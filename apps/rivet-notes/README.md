@@ -23,7 +23,7 @@ import and nothing locked in; any other Markdown app can open the same notes.
 - **Slash menu** (`/`) for headings, lists, todos, code and more; **drag lines** by their handle.
 - **Quick Open** (Ctrl+P) and **Quick Actions** (Shift+Ctrl+P).
 - **Pictures and attachments**: drop files on a note; pictures show in place.
-- **Modules**: **Daily notes** (Ctrl+D) and **Super todos**: tasks with a due date, priority
+- **Modules**: **Daily notes** (Ctrl+D) and **Super todos**: todos with a due date, priority
   and progress, rolled up on a Todos page as a list or a board.
 - **Rivet memories**: where Riveting is on the computer, Notes asks once whether to add its
   memory folder as a vault (or add it on the Vaults page of Preferences). Each Rivet's and each

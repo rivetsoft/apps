@@ -95,7 +95,7 @@ fn status(dir: Option<&Path>, notes: &[Note], triggers: &[String], all: bool, to
     let tasks = open_tasks(notes, triggers, all);
     let due_now = tasks.iter().filter(|t| t.item.due.is_some_and(|d| d <= today)).count();
     let mut menu: Vec<Value> = Vec::new();
-    menu.push(json!({"heading": true, "label": if tasks.is_empty() { "Tasks".to_string() } else { format!("Tasks · {}", tasks.len()) }}));
+    menu.push(json!({"heading": true, "label": if tasks.is_empty() { "Todos".to_string() } else { format!("Todos · {}", tasks.len()) }}));
     for t in tasks.iter().take(TASKS) {
         let mut sub = Vec::new();
         if let Some(d) = t.item.due {
@@ -110,7 +110,7 @@ fn status(dir: Option<&Path>, notes: &[Note], triggers: &[String], all: bool, to
         menu.push(json!({"id": format!("note:{}", t.note.rel), "label": t.item.title, "sub": sub.join(" · "), "mark": t.item.mark().to_string(), "state": state}));
     }
     if tasks.is_empty() {
-        menu.push(json!({"label": "No open tasks", "quiet": true}));
+        menu.push(json!({"label": "No open todos", "quiet": true}));
     } else if tasks.len() > TASKS {
         menu.push(json!({"id": "open", "label": format!("{} more in Notes…", tasks.len() - TASKS), "quiet": true}));
     }
@@ -129,8 +129,8 @@ fn status(dir: Option<&Path>, notes: &[Note], triggers: &[String], all: bool, to
     menu.push(json!({"id": "open", "label": format!("Open {name}"), "icon": "rivet-notes"}));
     let tooltip = match due_now {
         0 => name.clone(),
-        1 => format!("{name} · 1 task due"),
-        n => format!("{name} · {n} tasks due"),
+        1 => format!("{name} · 1 todo due"),
+        n => format!("{name} · {n} todos due"),
     };
     // In the launcher: New Note for anything typed, and under `@notes` every note by name.
     let mut launcher = vec![json!({"id": "new", "label": "New Note", "sub": format!("In {name}"), "icon": "rivet-notes", "query": true})];
@@ -164,7 +164,7 @@ fn notice(notes: &[Note], triggers: &[String], all: bool, today: NaiveDate) -> O
         let _ = std::fs::create_dir_all(d);
     }
     let _ = std::fs::write(&stamp, now);
-    let summary = if due.len() == 1 { "1 task is due today".to_string() } else { format!("{} tasks are due today", due.len()) };
+    let summary = if due.len() == 1 { "1 todo is due today".to_string() } else { format!("{} todos are due today", due.len()) };
     Some(json!({"summary": summary, "body": due.iter().take(5).map(|t| format!("• {t}")).collect::<Vec<_>>().join("\n")}))
 }
 
@@ -275,7 +275,7 @@ mod tests {
         let s = status(Some(&dir), &notes, &triggers, false, today);
         assert_eq!((s["text"].as_str(), s["badge"].as_bool(), s["state"].as_str()), (Some("2"), Some(true), Some("accent")));
         let menu = s["menu"].as_array().unwrap();
-        assert_eq!(menu[0]["label"], "Tasks · 4");
+        assert_eq!(menu[0]["label"], "Todos · 4");
         assert_eq!((menu[1]["label"].as_str(), menu[1]["state"].as_str(), menu[1]["sub"].as_str()), (Some("Late one"), Some("danger"), Some("8 days late · Plan")));
         assert_eq!((menu[2]["mark"].as_str(), menu[2]["state"].as_str(), menu[2]["id"].as_str()), (Some("/"), Some("accent"), Some("note:Work/Plan.md")));
         assert!(menu.iter().any(|r| r["label"] == "Latest notes"));

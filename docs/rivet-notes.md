@@ -91,7 +91,7 @@ Actions. The reading view (the eye, Ctrl+Space) works in either:
 - **Source**: the Markdown as written, colored.
 - **Live**: you still write Markdown, but every line except the one you're on shows rendered (the line you're on stays
   plain Markdown until you leave it; a heading takes its size as soon as its `#` marks are typed):
-  the marks (`**`, `#`, backticks, link addresses…) fold away, headings show at their size, lists get bullets, tasks get check boxes
+  the marks (`**`, `#`, backticks, link addresses…) fold away, headings show at their size, lists get bullets, todos get check boxes
   you can click to tick or untick (the cursor stays where it was), quotes get a bar, `---` becomes a rule, and code blocks are colored for their
   language with their fences tucked away until you move into the block. With the keyboard
   elsewhere, the whole note shows rendered.
@@ -106,7 +106,7 @@ makes the line at the cursor one (adding the tag, and the `- [ ]` if needed).
   Progress is the box: `[ ]` to do, `[/]` in progress, `[x]` done.
 - In live mode the details don't show as text: the todo tag folds away, the due date becomes a
   pill (Today, Tomorrow, Friday, 3 days late… colored for how soon it is) and the priority a
-  colored flag; an in-progress task's box is half filled.
+  colored flag; an in-progress todo's box is half filled.
 - In live mode, clicking a super todo's words opens its panel (the line stays rendered; *Edit
   text* in the panel puts the cursor at the end of the line, and *Plain todo* turns it back
   into an ordinary todo, dropping its todo tag, due date and priority).
@@ -115,7 +115,7 @@ makes the line at the cursor one (adding the tag, and the `- [ ]` if needed).
 - **Todos page** (the check box button at the top right, File → Todos, or Quick Actions): every
   super todo in the vault. Filter by text, Open / In progress / Done / All, when it's due (overdue, today, next
   7 days, no date) and tag; sort by due date, priority or note, which also groups the list (Overdue,
-  Today, Next 7 days… or by priority or note). Tick a box to finish a task (its
+  Today, Next 7 days… or by priority or note). Tick a box to finish a todo (its
   note changes on disk); click a row to open its note. Overdue dates are red.
 - The Todos page has two views (the List / Board switch at its top right, remembered): the
   list above, or a **board** with To do, In progress and Done columns of cards. Drag a card to
@@ -143,7 +143,7 @@ the reading view shows them too.
 ## Moving lines
 
 Point at a line and a handle (⠿) shows in the margin beside it; drag it up or down and drop it
-where the marker shows. A list item or task brings the items nested under it, and a fenced code
+where the marker shows. A list item or todo brings the items nested under it, and a fenced code
 block moves as a whole. Works in both editing modes.
 
 ## Formatting
@@ -151,7 +151,7 @@ block moves as a whole. Works in both editing modes.
 Keys that turn the selection (or the word under the cursor) into Markdown, and back again when
 pressed a second time: Ctrl+B bold, Ctrl+I italic, Shift+Ctrl+X strikethrough, Ctrl+E inline
 code, Ctrl+K link (a web address becomes the link's target), Ctrl+1/2/3 headings and Ctrl+0
-plain text, Shift+Ctrl+8/7/9 bulleted, numbered and task lists, Ctrl+Enter ticks a task,
+plain text, Shift+Ctrl+8/7/9 bulleted, numbered and todo lists, Ctrl+Enter ticks a todo,
 Shift+Ctrl+Q quote, Shift+Ctrl+E code block. They're also in the Format menu, the text's
 right-click menu and Preferences → Keyboard. Selecting text brings up a small bar above it with
 the common ones (bold, italic, strikethrough, code, link, headings, lists, quote).
@@ -159,7 +159,7 @@ the common ones (bold, italic, strikethrough, code, link, headings, lists, quote
 ## Reading view
 
 Ctrl+Space (or View → Reading View, or the eye on the toolbar) shows the open note as a
-rendered page: headings, bold and italic, lists and tasks, quotes, code blocks with colors and a
+rendered page: headings, bold and italic, lists and todos, quotes, code blocks with colors and a
 Copy button, tables, rules, links, `#tags` and pictures stored beside the note. Links to other
 notes (`[[Name]]` or a relative `.md` path) open them in place, and Backspace goes back. Arrow
 keys, Page Up/Down, Space, Home and End scroll. Esc or Ctrl+Space closes it.
@@ -208,9 +208,9 @@ rivet-notes new --vault ~/Documents/Notes Shopping list        # make a note and
 ## On Rivet Shell's panel
 
 With Rivet Shell, turn on the Notes plugin (Settings, Plugins), choose the vault there, and add
-its item to a panel. Clicking the item lists the vault's open tasks (the ones tagged as todos,
-or every task), most pressing first, and the latest notes; a click opens the note. A dot and a
-number show when tasks are due, with a notification once for what's due today. In the launcher,
+its item to a panel. Clicking the item lists the vault's open todos (the ones tagged as todos,
+or every todo), most pressing first, and the latest notes; a click opens the note. A dot and a
+number show when todos are due, with a notification once for what's due today. In the launcher,
 type a title and choose New Note.
 
 ## Next

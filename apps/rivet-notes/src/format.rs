@@ -33,8 +33,8 @@ impl Fmt {
         (Fmt::Heading(0), "Plain Text", "Ctrl+0"),
         (Fmt::Bullet, "Bulleted List", "Shift+Ctrl+8"),
         (Fmt::Numbered, "Numbered List", "Shift+Ctrl+7"),
-        (Fmt::Task, "Task List", "Shift+Ctrl+9"),
-        (Fmt::ToggleDone, "Tick Task", "Ctrl+Enter"),
+        (Fmt::Task, "Todo List", "Shift+Ctrl+9"),
+        (Fmt::ToggleDone, "Tick Todo", "Ctrl+Enter"),
         (Fmt::Quote, "Quote", "Shift+Ctrl+Q"),
         (Fmt::CodeBlock, "Code Block", "Shift+Ctrl+E"),
     ];
