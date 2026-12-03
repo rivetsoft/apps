@@ -46,7 +46,7 @@ pub(crate) enum Done {
     /// A shared room's lines, by its share.
     SharedLines(String, Result<Value, String>),
     /// A message sent in a shared room, by its share, with its text to give back if it didn't go.
-    SharedSent(String, String, Result<(), String>),
+    SharedSent(String, String, Vec<PathBuf>, Result<(), String>),
 }
 
 /// What the window can change about the server's Rivets, as the server last had it: each
@@ -97,7 +97,7 @@ pub(crate) struct Cloud {
     /// A read from the server waits for the window's changes to go first.
     want_sync: bool,
     /// Attachments asked for from the server since the last read, by where they go in the cache.
-    fetching: BTreeSet<PathBuf>,
+    pub(crate) fetching: BTreeSet<PathBuf>,
     /// Change Address…, for a server that moved.
     pub(crate) address: rivet_cloud_client::ui::address::Address,
     pub(crate) pair_device: rivet_cloud_client::ui::address::PairCode,
@@ -274,7 +274,7 @@ fn changes(base: &Base, now: &Base) -> Vec<(&'static str, String, Option<Value>)
 
 /// A name for a request's path or query: letters, digits and a few marks as they are, the rest
 /// percent-encoded.
-fn encoded(name: &str) -> String {
+pub(crate) fn encoded(name: &str) -> String {
     name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
