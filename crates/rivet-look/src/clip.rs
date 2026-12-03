@@ -155,6 +155,16 @@ impl egui::Plugin for TextMenu {
         }
     }
 
+    /// egui reports text selected in labels once the selection settles. It's read here, after every
+    /// plugin's pass, so the label selection's own plugin may come before or after this one.
+    fn output_hook(&mut self, _: &Context, output: &mut egui::FullOutput) {
+        for c in &output.platform_output.commands {
+            if let egui::OutputCommand::TextSelectionSettled(t) = c {
+                self.selected = t.clone();
+            }
+        }
+    }
+
     fn on_begin_pass(&mut self, ui: &mut Ui) {
         let Some((act, target)) = self.chosen.take() else { return };
         let ctx = ui.ctx();
@@ -179,29 +189,25 @@ impl egui::Plugin for TextMenu {
         if ctx.data(|d| d.get_temp::<bool>(menu_off_id())).unwrap_or(false) {
             return;
         }
-        ctx.output(|o| {
-            for c in &o.commands {
-                if let egui::OutputCommand::TextSelectionSettled(t) = c {
-                    self.selected = t.clone();
-                }
-            }
-        });
         if !ctx.plugin_opt::<egui::text_selection::LabelSelectionState>().is_some_and(|p| p.lock().has_selection()) {
             self.selected.clear();
         }
         let (right_click, at) = ctx.input(|i| (i.pointer.secondary_clicked(), i.pointer.interact_pos()));
         if right_click && let Some(at) = at {
             self.open = None;
+            let hovered = ctx.interaction_snapshot(|s| s.hovered.clone());
+            let field = hovered.into_iter().find(|id| TextEditState::load(&ctx, *id).is_some());
+            // The press moved the field's cursor: what was selected comes back, for this menu or
+            // the app's own.
+            if let Some(id) = field
+                && let Some((_, state)) = self.before.take().filter(|(b, _)| *b == id)
+            {
+                state.store(&ctx, id);
+            }
             // An app's own menu for what was clicked comes first.
             if !egui::Popup::is_any_open(&ctx) {
-                let hovered = ctx.interaction_snapshot(|s| s.hovered.clone());
-                let target = match hovered.into_iter().find(|id| TextEditState::load(&ctx, *id).is_some()) {
-                    Some(id) => {
-                        if let Some((_, state)) = self.before.take().filter(|(b, _)| *b == id) {
-                            state.store(&ctx, id);
-                        }
-                        Some(Target::Field(id))
-                    }
+                let target = match field {
+                    Some(id) => Some(Target::Field(id)),
                     None if !self.selected.is_empty() => Some(Target::Selection(self.selected.clone())),
                     None => None,
                 };
@@ -354,6 +360,22 @@ mod tests {
         assert_eq!(items.iter().map(|i| i.0).collect::<Vec<_>>(), ["Copy"], "nothing to cut from or paste into a label");
         let out = w.choose(&items, "Copy");
         assert_eq!(copied(&out).as_deref(), Some("alpha"));
+    }
+
+    #[test]
+    fn copy_is_for_the_latest_selection() {
+        let mut w = Win::new("");
+        let first = Pos2::new(w.label.left() + 4.0, w.label.center().y);
+        let last = Pos2::new(w.label.right() - 4.0, w.label.center().y);
+        w.click(first, PointerButton::Primary, 2);
+        w.pass(vec![]);
+        // Past the double-click time, so these two clicks aren't a triple click.
+        w.time += 1.0;
+        w.click(last, PointerButton::Primary, 2);
+        w.pass(vec![]);
+        let items = w.menu(last);
+        let out = w.choose(&items, "Copy");
+        assert_eq!(copied(&out).as_deref(), Some("gamma"));
     }
 
     #[test]
