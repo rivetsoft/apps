@@ -1,5 +1,5 @@
 //! Which apps sync with Rivet Cloud, and one switch per app for what it syncs, kept here so an
-//! app's own Preferences and Rivet Welcome turn the same switch without reading each other's
+//! app's own Preferences and Rivet Manager turn the same switch without reading each other's
 //! files. Each app's sync code also notes how its last pass went, for Welcome to show.
 //!
 //! Everything is in `~/.config/rivet-cloud/apps/APP/`: `sync` holds `on` or `off`, and

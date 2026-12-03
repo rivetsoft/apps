@@ -1,6 +1,6 @@
 # Releasing
 
-How a Rivet app gets from its changelog to a download in Rivet Welcome and on the website. Each
+How a Rivet app gets from its changelog to a download in Rivet Manager and on the website. Each
 app is released on its own, with its own version, changelog and tags, from this one repository.
 Softcore, the compositor, is released from here too, with a few differences: see
 [Softcore](#softcore) below.
@@ -18,12 +18,12 @@ Softcore, the compositor, is released from here too, with a few differences: see
 | Notes | the README's first screenshot, the version's section of `CHANGELOG.md`, then how to install | the same |
 
 Notes, Edit, Terminal and Files are full releases. The rest are pre-releases, which Rivet
-Welcome badges "Alpha" and the website calls alpha: `STABLE` in
+Manager badges "Alpha" and the website calls alpha: `STABLE` in
 [`utilities/lib/apps.sh`](../utilities/lib/apps.sh) decides. [stability.md](stability.md) is
 the bar an app meets to become stable, and how to promote it.
 
 The portable build is the program linked for glibc 2.31, with its desktop file, icon, README,
-changelog, licenses and an `install.sh`. **Rivet Welcome installs from it**, so its contract is:
+changelog, licenses and an `install.sh`. **Rivet Manager installs from it**, so its contract is:
 
 - releases in `rivetsoft/apps`, read from GitHub's releases list, where drafts don't show;
 - the tag is the app's prefix and a version (`rivet-notes-v` + `0.4.1`);
@@ -31,9 +31,9 @@ changelog, licenses and an `install.sh`. **Rivet Welcome installs from it**, so 
 - an `install.sh` inside that puts the program in `~/.local/bin`;
 - the program answers `--version` with the release's version.
 
-Every name comes from the table in `utilities/lib/apps.sh`. Rivet Welcome keeps the same names
+Every name comes from the table in `utilities/lib/apps.sh`. Rivet Manager keeps the same names
 in [`catalog.rs`](../crates/rivet-install/src/catalog.rs), and its test
-`every_released_app_is_known` fails when an app is in one and not the other. Rivet Welcome also
+`every_released_app_is_known` fails when an app is in one and not the other. Rivet Manager also
 finds apps it doesn't know from their tags, but only when the program is named like the tag
 (`rivet-clock`), so add every new app to both.
 
@@ -50,7 +50,7 @@ Softcore goes through the same steps (`bump softcore`, `ship softcore`, `live so
 | Built | by `utilities/lib/release-softcore.sh`, in the Release workflow's `softcore` job on Ubuntu 24.04 (glibc 2.39: the compositor's libraries are too new for the apps' 2.31), with libdisplay-info 0.3.0 linked into the program |
 | Inside | the program, its `install.sh` (installs for everyone with sudo), README, changelog, manual and licenses |
 
-Rivet Welcome and rivetctl don't run its `install.sh`: they put the program in `~/.local/bin`
+Rivet Manager and rivetctl don't run its `install.sh`: they put the program in `~/.local/bin`
 and add it to the login screen (`Kind::Compositor` in `crates/rivet-install`). It gets no
 edge builds and no Arch package yet, `release-all` passes over it (it can't be built on a
 newer distribution), and `release softcore` on a computer stops when the program needs a newer
@@ -77,7 +77,7 @@ every later version is released here.
 5. **GitHub builds it.** The tag starts [the Release workflow](../.github/workflows/release.yml)
    on Ubuntu 22.04. It checks the tag matches `Cargo.toml` and is on `main`, runs
    `utilities/rivet-dev release notes` (the same build as on a computer), then does what Rivet
-   Welcome will do: checks the sums, unpacks the portable build, runs its `install.sh` into a
+   Manager will do: checks the sums, unpacks the portable build, runs its `install.sh` into a
    throwaway home and asks the program its version, and runs the AppImage. Then it makes a
    **draft** release with the files and the notes. `gh run list --workflow release.yml` follows it.
 6. **Look at the draft** on the releases page: the notes, the four files. Nothing outside sees it
@@ -89,7 +89,7 @@ every later version is released here.
    every hour. Publishing as a person, rather than by the workflow, is what starts Rivet Files'
    AUR and Flatpak workflows, which only run when a release is published.
 
-Rivet Welcome offers the update at its next check (at sign-in and every few hours, or Check for
+Rivet Manager offers the update at its next check (at sign-in and every few hours, or Check for
 Updates).
 
 8. **Arch packages.** Publishing starts [the Arch repository workflow](../.github/workflows/arch.yml),
@@ -121,7 +121,7 @@ the same names; prefer the workflow, which builds every release on the same syst
 ## Edge builds
 
 An edge build is an app as it is on `main`, for people who want the newest code every day
-through Rivet Welcome's Edge channel (Settings → Versions → Edge). It isn't a release: no
+through Rivet Manager's Edge channel (Settings → Versions → Edge). It isn't a release: no
 version is bumped, nothing goes in the changelog, and the website never lists it.
 
 | Thing | An edge build of Rivet Notes |
@@ -158,14 +158,14 @@ Greeter, Rivet Mail and rivetctl are held this way.
   that removing `HOLD=1` from its line releases it. There's no flag around this: releasing a
   held app takes that one-line change.
 - `release-all` (`--only` included), `ship` and `live` pass over it, and say so.
-- Rivet Welcome knows it (`held: true` in `catalog.rs`) but never offers it, even when a
+- Rivet Manager knows it (`held: true` in `catalog.rs`) but never offers it, even when a
   release of it turns up. Its test `every_released_app_is_known` checks that the apps held
   there are the ones with `HOLD=1`.
 - CI still builds its portable release, so it keeps building the way a release would.
 - It gets no edge build: `edge-changed` leaves it out, `rivet-dev edge longshot` refuses, and
   the Edge builds workflow fails if one is asked for. An app that should have edge builds while
   it's held also has `EDGE_WHILE_HELD=1` on its line, and `edge_while_held: true` in
-  `catalog.rs`; Rivet Welcome and rivetctl then list it to people on the Edge channel only, and
+  `catalog.rs`; Rivet Manager and rivetctl then list it to people on the Edge channel only, and
   it still gets no release, alpha or stable, and no place on the website. These are on edge
   while held: rivetctl, Rivet Long Shot, Rivet Reader and Rivet Cinema. Rivet Reader's edge
   build carries PDFium like a release would (`BUNDLE=pdfium`). Rivet Cinema's loads the
@@ -173,7 +173,7 @@ Greeter, Rivet Mail and rivetctl are held this way.
   on Arch), which no build carries.
 
 To let it go out, remove `HOLD=1` from `apps.sh` and `held: true` from `catalog.rs` in the
-same pull request, with a line in Rivet Welcome's changelog.
+same pull request, with a line in Rivet Manager's changelog.
 
 ## Adding a new app to the releases
 
@@ -181,5 +181,5 @@ same pull request, with a line in Rivet Welcome's changelog.
    and `--version` and `--install-desktop-entry` options (as the other apps have).
 2. Add it to `ALL_APPS` and `app_select` in `utilities/lib/apps.sh`, with `HOLD=1` until it's
    ready to go out (see above), and to the CI's portable-release list.
-3. Add it to `known()` in Rivet Welcome's `catalog.rs`, with a changelog line in Rivet Welcome.
+3. Add it to `known()` in Rivet Manager's `catalog.rs`, with a changelog line in Rivet Manager.
 4. Add it to the website's `src/data/apps.ts` in rivetsoft/rivetsoft.github.io.

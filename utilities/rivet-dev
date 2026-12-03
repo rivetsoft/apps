@@ -16,7 +16,7 @@ Rivet developer utilities
 Usage: utilities/rivet-dev <command> [APP] [options]
 
 APP is files (the default), notes, edit, terminal, ftp, snip, shell, softcore, vice, calendar,
-color, fetch, longshot, reader, cinema, greeter or welcome, for the commands marked [APP]. Each app has its own version, changelog and
+color, fetch, longshot, reader, cinema, greeter or manager, for the commands marked [APP]. Each app has its own version, changelog and
 release tags: vX.Y.Z for Rivet Files, softcore-vX.Y.Z for Softcore (an archive, no AppImage,
 built on GitHub), rivet-APP-vX.Y.Z for the rest (rivet-notes-v0.4.1).
 How a release goes, step by step: docs/releasing.md.
@@ -41,7 +41,7 @@ Releasing
                                    already on GitHub (what the Release workflow runs)
   release [APP] --publish          Without the workflow: build here, send code + tag to GitHub and create the
                                    GitHub release with the files (Edit, Terminal and Notes as
-                                   full releases, FTP, Welcome and Color as pre-releases;
+                                   full releases, FTP, Manager and Color as pre-releases;
                                    "latest release" stays Rivet Files')
   release-all [--publish] [--dry-run] [--yes] [--only edit,terminal] [--no-checks]
                                    Every app one at a time: shows its state, skips it when
@@ -59,7 +59,7 @@ Releasing
                                    database, ready to be release assets (docs/arch.md)
   edge APP [--publish]             An edge build of this commit in dist/edge/, versioned
                                    X.Y.Z-edge.DAY.gCOMMIT (--publish: into the app's rolling
-                                   pre-release, DIST-edge, for Rivet Welcome's Edge channel)
+                                   pre-release, DIST-edge, for Rivet Manager's Edge channel)
   edge-changed                     The apps changed since their last edge build
 
 Building
@@ -97,7 +97,7 @@ Docs and checks
   edit-bench                       How long Rivet Edit's frames take on a 100,000-line file
   qa                               Open every dialog and mode looking for crashes, then run the
                                    common file workflows (all in a throwaway home folder)
-  welcome-e2e [--old FILE.tar.gz]  Rivet Welcome end to end: the last release updates itself to
+  welcome-e2e [--old FILE.tar.gz]  Rivet Manager end to end: the last release updates itself to
                                    this build, which installs, updates and removes apps against
                                    a stand-in GitHub (a throwaway home folder, nothing published)
 

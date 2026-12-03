@@ -29,7 +29,7 @@ one interface:
 
 The session bus is the standard way programs in one sign-in talk (AGENTS.md: never invent a
 private channel where a standard one exists). It already gives us activation, a single instance
-(Rivet Welcome's window uses the same pattern), and the caller's process id for the security
+(Rivet Manager's window uses the same pattern), and the caller's process id for the security
 checks below. Every app speaks the same interface, so there's one bridge for every app rather
 than one per app.
 
@@ -84,7 +84,7 @@ enforces them; the hints only help the assistant ask well.
 1. **The app opts in in code.** An app exports the interface only once it has written actions.
    A shared crate, `rivet-actions`, would hold the interface, schema checks, the confirmation
    dialog and the rate limits, so each app writes only its actions (as `rivet-install` holds
-   what Welcome and rivetctl share).
+   what Manager and rivetctl share).
 2. **The person opts in per app.** A new key, `ai_actions=off|read|ask|on`, in each app's own
    settings file, off by default, shown in the app's Preferences:
    - `off`: the interface isn't exported at all.

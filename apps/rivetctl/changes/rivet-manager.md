@@ -1,0 +1,1 @@
+- rivetctl is now Rivet Manager for the terminal. It reads Rivet Manager's settings and kept versions, and moves Rivet Welcome's over the first time it runs. `rivetctl install welcome` still works and installs Rivet Manager.

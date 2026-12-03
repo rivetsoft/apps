@@ -1,8 +1,8 @@
 # From alpha to stable
 
-Every Rivet app starts as an alpha: its releases are GitHub pre-releases, which Rivet Welcome
+Every Rivet app starts as an alpha: its releases are GitHub pre-releases, which Rivet Manager
 badges "Alpha" and the website calls alpha. An app becomes stable when it meets the bar below,
-and from then on its releases are full releases. Rivet Welcome offers only the full releases of
+and from then on its releases are full releases. Rivet Manager offers only the full releases of
 a stable app unless "Offer alpha versions of stable apps" is on in its Settings, so a stable
 app's alphas can keep coming without reaching everyone.
 
@@ -43,7 +43,7 @@ When the week is over and nothing came up, the same version becomes stable. Noth
 
 1. **Flip the release.** `gh release edit rivet-NAME-vX.Y.Z -R rivetsoft/apps --prerelease=false
    --latest=false` (`--latest=false` keeps Rivet Files' release the repository's latest).
-   Rivet Welcome drops the "Alpha" badge at its next check, and people who had the pre-release
+   Rivet Manager drops the "Alpha" badge at its next check, and people who had the pre-release
    already have the stable version, so nothing downloads again.
 2. **Make it stick, in a pull request.** Add `STABLE=1` to the app's line in `apps.sh`, move
    the app from the pre-releases to the full releases in `utilities/rivet-dev`'s help for
@@ -63,5 +63,5 @@ count the week again from that release.
 | App | Status |
 | --- | --- |
 | Rivet Files, Notes, Edit, Terminal | Stable |
-| Rivet Welcome | Alpha. 0.4.0 is the stable candidate: screenshots, the end-to-end test (`rivet-dev welcome-e2e`, in CI) and the data-loss fixes are in. It's promoted after its week, once the website's Welcome docs page is up to date. |
+| Rivet Manager | Alpha. 0.4.0 is the stable candidate: screenshots, the end-to-end test (`rivet-dev welcome-e2e`, in CI) and the data-loss fixes are in. It's promoted after its week, once the website's Welcome docs page is up to date. |
 | Rivet FTP, Color, Shell, Snip, Vice, Calendar, Fetch | Alpha |

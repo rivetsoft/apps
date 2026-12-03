@@ -15,7 +15,7 @@ body:
       options:
         - Rivet Shell
         - Softcore
-        - Rivet Welcome
+        - Rivet Manager
         - Rivet Files
         - Rivet FTP
         - Rivet Notes

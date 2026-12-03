@@ -1,7 +1,7 @@
 name: Arch repository
 
 # The rivet pacman repository (docs/arch.md), kept on one rolling release tagged "arch". The tag
-# has no "-v", so Rivet Welcome, the website and the Release workflow pass over it, as they do
+# has no "-v", so Rivet Manager, the website and the Release workflow pass over it, as they do
 # edge builds.
 #
 # - A published app release rebuilds the repository: every app whose newest release isn't in it

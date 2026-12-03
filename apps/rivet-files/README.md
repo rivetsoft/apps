@@ -167,7 +167,7 @@ Appearance → Typography) and any installed Nerd Font.
 
 Every Rivet Files release is on the [releases page](https://rivetsoft.github.io/releases/?app=files). From the easiest way to the most hands-on:
 
-- **Rivet Welcome** — install Rivet Files from its list, and it tells you when there are updates. Steps on the site: [Install](https://rivetsoft.github.io/docs/getting-started/install/).
+- **Rivet Manager** — install Rivet Files from its list, and it tells you when there are updates. Steps on the site: [Install](https://rivetsoft.github.io/docs/getting-started/install/).
 - **Arch Linux** — Rivet Files is the `rivet-files` package in Rivet's signed pacman repository. Add the repository as [Rivet on Arch Linux](../../docs/arch.md) shows, then run `sudo pacman -Syu rivet-files`. Updates come with the rest of your system.
 - **AppImage** — one file, nothing else to install: `chmod +x Rivet_Files-*.AppImage` and run it.
   It includes the keyboard libraries below and runs on Ubuntu 22.04, Debian 12, and newer.

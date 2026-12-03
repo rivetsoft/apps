@@ -1,5 +1,5 @@
 //! The doctor: what the installed apps do without on this computer, what each missing piece
-//! would add, and the one command that installs it here. Rivet Welcome's Doctor page and
+//! would add, and the one command that installs it here. Rivet Manager's Doctor page and
 //! `rivetctl doctor` both show this report. It changes nothing: the commands it gives are for the
 //! person to run, and the fixes that are Rivet's own (PDFium, Softcore's place on the login
 //! screen, the file picker) are actions the programs already have.
@@ -1068,14 +1068,13 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
         });
     }
     let tray_on = probe.pretend.is_some()
-        || rivet_xdg::places::config_home()
-            .join("autostart/rivet-welcome-tray.desktop")
-            .is_file();
-    if tray_on && apps.iter().any(|(e, _)| e.kind == Kind::Welcome) {
+        || crate::paths::tray_autostart().is_file()
+        || crate::paths::old_tray_autostart().is_file();
+    if tray_on && apps.iter().any(|(e, _)| e.kind == Kind::Manager) {
         computer.push(if probe.pretended("tray").unwrap_or_else(|| probe.bus_name("org.kde.StatusNotifierWatcher", false)) {
-            item("A tray", "Rivet Welcome's icon shows there", Level::Here, Fix::None)
+            item("A tray", "Rivet Manager's icon shows there", Level::Here, Fix::None)
         } else {
-            item("A tray", "Nothing on this desktop shows tray icons, so Rivet Welcome's icon is hidden", Level::Missing, Fix::Say("Rivet Shell and KDE show tray icons; on GNOME, the AppIndicator extension does.".into()))
+            item("A tray", "Nothing on this desktop shows tray icons, so Rivet Manager's icon is hidden", Level::Missing, Fix::Say("Rivet Shell and KDE show tray icons; on GNOME, the AppIndicator extension does.".into()))
         });
     }
 
@@ -1099,7 +1098,7 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
                     )),
                 ));
             }
-            if matches!(e.kind, Kind::App | Kind::Shell | Kind::Welcome)
+            if matches!(e.kind, Kind::App | Kind::Shell | Kind::Manager)
                 && !local::app_files(e)
                     .iter()
                     .any(|f| f.extension().is_some_and(|x| x == "desktop"))
