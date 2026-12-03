@@ -203,17 +203,7 @@ impl Ui {
             self.buffer = None;
             return None;
         }
-        let fit = |w: i32, h: i32| (w.min(screen.0 - 40).max(120), h.min(screen.1 - 40).max(80));
-        let size = match self.panel {
-            Panel::Keys => fit(820, 84 + 28 * key_rows(c).len().div_ceil(2) as i32),
-            Panel::Quit => fit(440, 150),
-            Panel::Share => {
-                let n = picker.as_ref().map_or(1, |p| p.items.len()) as i32;
-                let per_row = n.clamp(2, 4);
-                fit(40 + per_row * (THUMB.0 as i32 + 28), 150 + ((n + per_row - 1) / per_row) * (THUMB.1 as i32 + 78))
-            }
-            _ => fit(640, 160 + 24 * c.errors.len().min(12) as i32),
-        };
+        let size = panel_size(self.panel, c, screen, picker.as_ref().map_or(1, |p| p.items.len()));
         if !self.dirty
             && let Some((b, s)) = &self.buffer
             && *s == size
@@ -229,7 +219,7 @@ impl Ui {
 
     /// The list of what can follow a chord's keys, painted again only when it changed.
     pub fn chord_buffer(&mut self, c: &Config, mod_is_alt: bool, screen: (i32, i32), view: &crate::chord::View) -> (MemoryRenderBuffer, (i32, i32)) {
-        let size = ((420).min(screen.0 - 40).max(160), (116 + 32 * view.rows.len().max(1) as i32).min(screen.1 - 40).max(80));
+        let size = chord_size(screen, view);
         if let Some((v, b, s)) = &self.chord
             && v == view
             && *s == size
@@ -245,8 +235,7 @@ impl Ui {
     /// The keys that finish a screenshot and the size of the area chosen, in one row at the
     /// foot of the screen.
     pub fn shot_buffer(&mut self, c: &Config, screen: (i32, i32), view: &crate::shot::View) -> (MemoryRenderBuffer, (i32, i32)) {
-        let wide = 318 + if view.edit { 86 } else { 0 } + if view.size.is_some() { 82 } else { 0 };
-        let size = (wide.min(screen.0 - 40).max(160), 66);
+        let size = shot_size(screen, view);
         if let Some((v, b, s)) = &self.shot
             && v == view
             && *s == size
@@ -295,12 +284,12 @@ impl Ui {
                 match panel {
                     Panel::Keys => keys(ui, c, mod_is_alt),
                     Panel::Quit => {
-                        ui.heading("Leave Softcore?");
+                        heading(ui, "Leave Softcore?");
                         ui.add_space(6.0);
                         ui.label("Every open window closes with it.");
                         ui.add_space(14.0);
                         ui.horizontal(|ui| {
-                            key_cap(ui, "Enter");
+                            main_key_cap(ui, "Enter");
                             ui.label("Leave");
                             ui.add_space(16.0);
                             key_cap(ui, "Esc");
@@ -308,7 +297,7 @@ impl Ui {
                         });
                     }
                     Panel::Errors => {
-                        ui.heading("Some settings couldn't be read");
+                        heading(ui, "Some settings couldn't be read");
                         ui.add_space(6.0);
                         for e in c.errors.iter().take(12) {
                             ui.add(egui::Label::new(e).truncate());
@@ -365,7 +354,9 @@ impl Ui {
         let mut out = ctx.run_ui(Self::raw(size), |ui| {
             live.frame(ui.ctx(), &ch, false);
             let v = ui.visuals().clone();
-            egui::Frame::new().fill(v.window_fill).stroke(v.window_stroke).corner_radius(theme::r_lg()).inner_margin(20.0).show(ui, |ui| {
+            // The outline takes a little of the accent, so the panel reads as the desktop's own.
+            let edge = if theme::retro() { egui::Stroke::new(2.0, theme::retro_line(&v)) } else { egui::Stroke::new(v.window_stroke.width.max(1.0), rivet_look::palette::mix(v.window_stroke.color, v.selection.bg_fill, 0.35)) };
+            egui::Frame::new().fill(v.window_fill).stroke(edge).corner_radius(theme::r_lg()).inner_margin(20.0).show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 if let Some(body) = body.take() {
                     body(ui);
@@ -380,6 +371,76 @@ impl Ui {
         soft::draw(&mut buf, w, h, soft::Order::Rgba, &prims, &self.tex, 1.0);
         buf
     }
+}
+
+/// A panel's size on a screen this big. `items`: how many cards the sharing picker has.
+fn panel_size(panel: Panel, c: &Config, screen: (i32, i32), items: usize) -> (i32, i32) {
+    let fit = |w: i32, h: i32| (w.min(screen.0 - 40).max(120), h.min(screen.1 - 40).max(80));
+    match panel {
+        Panel::Keys => fit(1240, 84 + key_columns(c).iter().map(|p| key_height(p)).fold(0.0, f32::max) as i32),
+        Panel::Quit => fit(440, 150),
+        Panel::Share => {
+            let n = items as i32;
+            let per_row = n.clamp(2, 4);
+            fit(40 + per_row * (THUMB.0 as i32 + 28), 150 + ((n + per_row - 1) / per_row) * (THUMB.1 as i32 + 78))
+        }
+        _ => fit(640, 160 + 24 * c.errors.len().min(12) as i32),
+    }
+}
+
+fn chord_size(screen: (i32, i32), view: &crate::chord::View) -> (i32, i32) {
+    ((420).min(screen.0 - 40).max(160), (116 + 32 * view.rows.len().max(1) as i32).min(screen.1 - 40).max(80))
+}
+
+fn shot_size(screen: (i32, i32), view: &crate::shot::View) -> (i32, i32) {
+    let wide = 340 + if view.edit { 86 } else { 0 } + if view.size.is_some() { 110 } else { 0 };
+    (wide.min(screen.0 - 40).max(160), 66)
+}
+
+/// `softcore --screenshot OUT.png`: one of Softcore's panels with sample content, drawn in
+/// memory in the desktop's colors and saved as a picture, for checks and the docs.
+/// SOFTCORE_PANEL picks it: keys (the default), quit, errors, chord or shot. SOFTCORE_THEME:
+/// light or dark (else as the default settings say). Nothing is read from the settings file.
+pub fn screenshot(out: &std::path::Path) -> Result<(), String> {
+    let mut c = Config::from_text("");
+    match std::env::var("SOFTCORE_THEME").as_deref() {
+        Ok("light") => c.theme = crate::config::Theme::Light,
+        Ok("dark") => c.theme = crate::config::Theme::Dark,
+        _ => {}
+    }
+    let screen = (1920, 1080);
+    let mut ui = Ui::new();
+    // The look is taken up in a frame of its own, as it is in a session before any panel shows.
+    ui.look(&c);
+    let panel = std::env::var("SOFTCORE_PANEL").unwrap_or_default();
+    let (pixels, size) = match panel.as_str() {
+        "chord" => {
+            let rows = [("T", "Terminal", false), ("F", "Files", false), ("E", "Edit", false), ("S", "Screenshots", true)];
+            let view = crate::chord::View { title: "Mod+R".into(), rows: rows.iter().map(|(k, l, m)| (k.to_string(), l.to_string(), *m)).collect(), selected: 1, vim: false };
+            let size = chord_size(screen, &view);
+            (ui.paint_with(&c, size, |u| chord(u, &view, false)), size)
+        }
+        "shot" => {
+            let view = crate::shot::View { size: Some((1280, 720)), pointer: false, edit: true, for_app: false, color: false };
+            let size = shot_size(screen, &view);
+            (ui.paint_with(&c, size, |u| shot(u, &view)), size)
+        }
+        name => {
+            ui.panel = match name {
+                "quit" => Panel::Quit,
+                "errors" => Panel::Errors,
+                "" | "keys" => Panel::Keys,
+                other => return Err(format!("SOFTCORE_PANEL: no panel called {other}; keys, quit, errors, chord or shot")),
+            };
+            if ui.panel == Panel::Errors {
+                c.errors = vec!["bind.Mod+Shift+Q: there is no key called \"Qq\"".into(), "gaps: \"wide\" isn't a number".into()];
+            }
+            let size = panel_size(ui.panel, &c, screen, 1);
+            (ui.paint(&c, false, size, None), size)
+        }
+    };
+    let img = egui::ColorImage::from_rgba_premultiplied([size.0 as usize, size.1 as usize], &pixels);
+    rivet_kit::save_png(out, &img)
 }
 
 /// A title bar: the window's name in the middle of the room the buttons leave, and the
@@ -452,11 +513,11 @@ fn shot(ui: &mut egui::Ui, view: &crate::shot::View) {
         &[("Enter", "Save"), ("Ctrl+C", "Copy"), ("E", "Edit"), ("Esc", "Cancel")]
     };
     ui.horizontal_centered(|ui| {
-        for &(key, what) in keys {
+        for (i, &(key, what)) in keys.iter().enumerate() {
             if key == "E" && !view.edit {
                 continue;
             }
-            key_cap(ui, key);
+            if i == 0 { main_key_cap(ui, key) } else { key_cap(ui, key) }
             ui.label(what);
             ui.add_space(10.0);
         }
@@ -466,17 +527,55 @@ fn shot(ui: &mut egui::Ui, view: &crate::shot::View) {
     });
 }
 
+/// The accent as a color for headings on the panel: as it is where it stands out from the
+/// panel enough to read at that size, else darker (lighter on a dark panel) until it does, so
+/// it keeps its hue.
+fn accent_text(v: &egui::Visuals) -> Color32 {
+    let mix = rivet_look::palette::mix;
+    let lum = |c: Color32| {
+        let l = egui::Rgba::from(c);
+        0.2126 * l.r() + 0.7152 * l.g() + 0.0722 * l.b()
+    };
+    let contrast = |a: Color32, b: Color32| {
+        let (a, b) = (lum(a) + 0.05, lum(b) + 0.05);
+        a.max(b) / a.min(b)
+    };
+    let away = if lum(v.window_fill) > 0.18 { Color32::BLACK } else { Color32::WHITE };
+    [0.0, 0.15, 0.3, 0.45, 0.6].into_iter().map(|t| mix(v.selection.bg_fill, away, t)).find(|c| contrast(*c, v.window_fill) >= 3.0).unwrap_or(v.strong_text_color())
+}
+
+/// A panel's title, in the accent.
+fn heading(ui: &mut egui::Ui, text: impl Into<String>) {
+    let color = accent_text(ui.visuals());
+    ui.label(RichText::new(text.into()).heading().color(color));
+}
+
+/// A key as a small cap: the panel's surface with a little of the accent in it, outlined in
+/// more of it (in Retro, in ink).
 fn key_cap(ui: &mut egui::Ui, text: &str) {
     let v = ui.visuals().clone();
-    egui::Frame::new().fill(v.faint_bg_color).stroke(v.widgets.noninteractive.bg_stroke).corner_radius(theme::r_xs()).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
-        ui.label(RichText::new(text).strong());
+    let mix = rivet_look::palette::mix;
+    let accent = v.selection.bg_fill;
+    let fill = mix(v.window_fill, accent, if v.dark_mode { 0.20 } else { 0.10 });
+    let line = if theme::retro() { theme::retro_line(&v) } else { mix(v.window_fill, accent, if v.dark_mode { 0.55 } else { 0.45 }) };
+    egui::Frame::new().fill(fill).stroke(egui::Stroke::new(1.0, line)).corner_radius(theme::r_xs()).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
+        ui.label(RichText::new(text).strong().color(v.strong_text_color()));
+    });
+}
+
+/// The key that does what the panel is there for, filled with the accent.
+fn main_key_cap(ui: &mut egui::Ui, text: &str) {
+    let v = ui.visuals().clone();
+    let line = if theme::retro() { theme::retro_line(&v) } else { v.selection.bg_fill };
+    egui::Frame::new().fill(v.selection.bg_fill).stroke(egui::Stroke::new(1.0, line)).corner_radius(theme::r_xs()).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
+        ui.label(RichText::new(text).strong().color(v.selection.stroke.color));
     });
 }
 
 /// What can follow a chord's keys: each key and what it does, the picked one marked.
 fn chord(ui: &mut egui::Ui, view: &crate::chord::View, mod_is_alt: bool) {
     let modname = if mod_is_alt { "Alt" } else { "Super" };
-    ui.heading(view.title.replace("Mod", modname));
+    heading(ui, view.title.replace("Mod", modname));
     ui.add_space(8.0);
     let v = ui.visuals().clone();
     if view.rows.is_empty() {
@@ -501,7 +600,7 @@ fn chord(ui: &mut egui::Ui, view: &crate::chord::View, mod_is_alt: bool) {
         key_cap(ui, if view.vim { "Arrows or J K" } else { "Arrows" });
         ui.weak("Choose");
         ui.add_space(10.0);
-        key_cap(ui, "Enter");
+        main_key_cap(ui, "Enter");
         ui.weak("Take");
         ui.add_space(10.0);
         key_cap(ui, "Esc");
@@ -509,34 +608,91 @@ fn chord(ui: &mut egui::Ui, view: &crate::chord::View, mod_is_alt: bool) {
     });
 }
 
-/// The bindings, in two columns. The nine workspace keys are shown as one line each way.
+/// The bindings, in sections over three columns. The nine workspace keys are shown as one line
+/// each way.
 fn keys(ui: &mut egui::Ui, c: &Config, mod_is_alt: bool) {
-    ui.heading("Keys");
+    heading(ui, "Keys");
     ui.add_space(8.0);
     let modname = if mod_is_alt { "Alt" } else { "Super" };
-    let rows: Vec<(String, String)> = key_rows(c).into_iter().map(|(k, l)| (k.replace("Mod", modname), l)).collect();
-    let half = rows.len().div_ceil(2);
-    ui.columns(2, |cols| {
-        for (i, col) in cols.iter_mut().enumerate() {
-            let part = if i == 0 { &rows[..half] } else { &rows[half..] };
-            for (k, label) in part {
-                col.horizontal(|ui| {
-                    key_cap(ui, k);
-                    ui.label(label);
-                });
+    let section = accent_text(ui.visuals());
+    let columns = key_columns(c);
+    ui.columns(KEY_COLUMNS, |cols| {
+        for (col, part) in cols.iter_mut().zip(&columns) {
+            for (i, (name, rows)) in part.iter().enumerate() {
+                if i > 0 {
+                    col.add_space(8.0);
+                }
+                col.label(RichText::new(*name).strong().color(section));
+                col.add_space(4.0);
+                for (ks, label) in rows {
+                    col.horizontal(|ui| {
+                        for k in ks {
+                            key_cap(ui, &k.replace("Mod", modname));
+                        }
+                        ui.add(egui::Label::new(label).truncate());
+                    });
+                }
             }
         }
     });
 }
 
-/// The lines of the keys panel: the keys as written, and what they do.
-fn key_rows(c: &Config) -> Vec<(String, String)> {
-    let mut rows: Vec<(String, String)> = Vec::new();
+/// The keys panel's sections, in order.
+const SECTIONS: [&str; 5] = ["Focus", "Windows and columns", "Workspaces and displays", "Screenshots", "Apps and session"];
+
+/// How many columns the keys panel has, how tall a line of it is, and how much a section's
+/// heading adds.
+const KEY_COLUMNS: usize = 3;
+const KEY_ROW: f32 = 28.0;
+const KEY_SECTION: f32 = 32.0;
+
+/// Which of the sections a binding goes in.
+fn section(a: &Action) -> usize {
+    match a {
+        Action::Focus(_) | Action::FocusColumnFirst | Action::FocusColumnLast | Action::SwitchFloatingFocus | Action::SwitchWindows { .. } | Action::Overview(_) => 0,
+        Action::FocusWorkspace(_) | Action::FocusWorkspaceBy(_) | Action::MoveToWorkspace { .. } | Action::MoveToWorkspaceBy { .. } | Action::FocusMonitor(_) | Action::MoveColumnToMonitor(_) | Action::WorkspaceScroll(_) | Action::WorkspaceLayout(_) => 2,
+        Action::Screenshot | Action::ScreenshotScreen(_) | Action::ScreenshotWindow(_) => 3,
+        Action::Spawn(_) | Action::Quit { .. } | Action::ShowHotkeyOverlay | Action::ReloadConfig | Action::ToggleShortcutsInhibit | Action::AppShortcut(..) | Action::PowerOffMonitors | Action::PowerOnMonitors | Action::ChangeVt(_) => 4,
+        _ => 1,
+    }
+}
+
+/// A section's heading and its lines: the keys that do the same thing, and what that is.
+type Section = (&'static str, Vec<(Vec<String>, String)>);
+
+/// The sections with something in them, split into the columns in order, as near the same
+/// height as whole sections allow.
+fn key_columns(c: &Config) -> Vec<Vec<Section>> {
+    let mut sections: Vec<Section> = SECTIONS.iter().map(|s| (*s, Vec::new())).collect();
+    for (s, k, l) in key_rows(c) {
+        // Keys that do the same (the arrows and H J K L) share a line.
+        match sections[s].1.iter_mut().find(|(_, label)| *label == l) {
+            Some((keys, _)) => keys.push(k),
+            None => sections[s].1.push((vec![k], l)),
+        }
+    }
+    sections.retain(|(_, rows)| !rows.is_empty());
+    let n = sections.len();
+    let tallest = |a: usize, b: usize| key_height(&sections[..a]).max(key_height(&sections[a..b])).max(key_height(&sections[b..]));
+    let (a, b) = (0..=n).flat_map(|a| (a..=n).map(move |b| (a, b))).min_by(|x, y| tallest(x.0, x.1).total_cmp(&tallest(y.0, y.1))).unwrap_or((n, n));
+    let third = sections.split_off(b);
+    let second = sections.split_off(a);
+    vec![sections, second, third]
+}
+
+/// How tall a column of sections is on the keys panel.
+fn key_height(part: &[Section]) -> f32 {
+    part.iter().map(|(_, rows)| KEY_SECTION + KEY_ROW * rows.len() as f32).sum()
+}
+
+/// The lines of the keys panel: the section each goes in, the keys as written, and what they do.
+fn key_rows(c: &Config) -> Vec<(usize, String, String)> {
+    let mut rows: Vec<(usize, String, String)> = Vec::new();
     for b in &c.binds {
         // Its own title from the settings, or none at all.
         if let Some(t) = &b.title {
             if !t.is_empty() {
-                rows.push((b.shown.clone(), t.clone()));
+                rows.push((section(&b.action), b.shown.clone(), t.clone()));
             }
             continue;
         }
@@ -558,7 +714,7 @@ fn key_rows(c: &Config) -> Vec<(String, String)> {
         if b.key.starts_with("xf86") {
             continue;
         }
-        rows.push((shown, label));
+        rows.push((section(&b.action), shown, label));
     }
     rows
 }
@@ -571,7 +727,7 @@ fn switcher_panel(ui: &mut egui::Ui, sw: &mut crate::switcher::Switcher) {
     } else {
         "Windows".to_string()
     };
-    ui.heading(heading);
+    self::heading(ui, heading);
     ui.add_space(8.0);
     let v = ui.visuals().clone();
     let mut rects = Vec::new();
@@ -610,7 +766,7 @@ fn switcher_panel(ui: &mut egui::Ui, sw: &mut crate::switcher::Switcher) {
     sw.rects = rects;
     ui.add_space(10.0);
     ui.horizontal(|ui| {
-        key_cap(ui, &sw.release_key);
+        main_key_cap(ui, &sw.release_key);
         ui.label(if sw.release_key == "Enter" { "Switch" } else { "Release to switch" });
         ui.add_space(16.0);
         key_cap(ui, "Esc");
@@ -620,7 +776,7 @@ fn switcher_panel(ui: &mut egui::Ui, sw: &mut crate::switcher::Switcher) {
 
 /// The sharing picker: a card for each display and window, the chosen one outlined.
 fn share(ui: &mut egui::Ui, p: &mut crate::picker::Picker) {
-    ui.heading(if p.app.is_empty() { "Share your screen".to_string() } else { format!("{} wants to share your screen", p.app) });
+    heading(ui, if p.app.is_empty() { "Share your screen".to_string() } else { format!("{} wants to share your screen", p.app) });
     ui.add_space(4.0);
     ui.weak("Choose a display or a window. It is shared until the app stops, or you close it.");
     ui.add_space(12.0);
@@ -658,7 +814,7 @@ fn share(ui: &mut egui::Ui, p: &mut crate::picker::Picker) {
     p.rects = rects;
     ui.add_space(12.0);
     ui.horizontal(|ui| {
-        key_cap(ui, "Enter");
+        main_key_cap(ui, "Enter");
         ui.label("Share");
         ui.add_space(16.0);
         key_cap(ui, "Esc");
