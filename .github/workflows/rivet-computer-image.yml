@@ -1,0 +1,145 @@
+name: Rivet computer image
+
+# Builds the image a Rivet's computer is made from (crates/rivet-computer/image/Containerfile,
+# made from the list beside it): Debian with the Rivet apps, for amd64 and arm64, on GitHub's
+# runners, so a server never has to compile it. From main (a push or a manual run), and only while
+# the repository variable RIVET_COMPUTER_PUBLISH is 1, it is pushed to
+# ghcr.io/rivetsoft/rivet-computer as :<version> (crates/rivet-computer/image/version), :edge and
+# :sha-<short commit>; never :latest. Rivet Cloud pulls :<version>, and bootstrap.sh takes the
+# apps from it. Without the variable, and on pull requests that change the image, it is built and
+# checked, then dropped.
+
+on:
+  push:
+    branches: [main]
+    # The image, the apps in it (a test in rivet-computer keeps this list matched to the image's),
+    # and the crates and lock file they're built from.
+    paths:
+      - crates/rivet-computer/image/**
+      - apps/rivet-notes/**
+      - apps/rivet-files/**
+      - apps/rivet-edit/**
+      - apps/rivet-calendar/**
+      - apps/rivet-bookmarks/**
+      - apps/rivet-terminal/**
+      - apps/rivetctl/**
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/rivet-computer-image.yml
+  pull_request:
+    paths:
+      - crates/rivet-computer/image/**
+      - .github/workflows/rivet-computer-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rivet-computer-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/rivetsoft/rivet-computer
+  PUBLISH: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.RIVET_COMPUTER_PUBLISH == '1' }}
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Sign in to ghcr.io
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Each architecture builds natively on its own runner and is pushed by digest alone; the
+      # publish job below puts the two under one set of tags.
+      - name: Build
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: crates/rivet-computer/image/Containerfile
+          platforms: linux/${{ matrix.arch }}
+          labels: org.opencontainers.image.source=https://github.com/rivetsoft/apps
+          cache-from: type=gha,scope=rivet-computer-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=rivet-computer-${{ matrix.arch }}
+          outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=docker,name=rivet-computer:check' }}
+
+      - name: The image has its version and every app in the list runs
+        if: env.PUBLISH != 'true'
+        run: |
+          version=$(cat crates/rivet-computer/image/version)
+          test "$(docker run --rm rivet-computer:check cat /etc/rivet-computer-version)" = "$version"
+          for program in $(awk '$1 == "app" { print $4 }' crates/rivet-computer/image/contents); do
+            echo "$program --help"
+            docker run --rm rivet-computer:check "$program" --help > /dev/null
+          done
+          docker run --rm rivet-computer:check sh -c 'rivet-notes --screenshot /tmp/notes.png && test -s /tmp/notes.png'
+
+      - name: Keep the digest
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: mkdir -p /tmp/digests && touch "/tmp/digests/${DIGEST#sha256:}"
+
+      - uses: actions/upload-artifact@v4
+        if: env.PUBLISH == 'true'
+        with:
+          name: digest-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish :<version> and :edge
+    needs: build
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.RIVET_COMPUTER_PUBLISH == '1'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: crates/rivet-computer/image
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag both architectures as :<version>, :edge and :sha-<short commit>
+        run: |
+          version=$(cat crates/rivet-computer/image/version)
+          cd /tmp/digests
+          docker buildx imagetools create -t "$IMAGE:$version" -t "$IMAGE:edge" -t "$IMAGE:sha-${GITHUB_SHA::7}" $(printf "$IMAGE@sha256:%s " *)
+          docker buildx imagetools inspect "$IMAGE:$version"

@@ -16,6 +16,9 @@
 //!
 //! Where a computer runs is a [Provider]: [Local] is the containers above, and [Computer] does
 //! everything through one, so a computer somewhere else is another provider and nothing more.
+//!
+//! What a computer is made from is an [Image]: the plain one above, or the image with the Rivet
+//! apps ([image]), which a desktop uses only once it has it and a server pulls.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -23,14 +26,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub mod fake;
+pub mod image;
 mod local;
 pub mod mcp;
 pub mod provider;
 
+pub use image::Image;
 pub use local::{Kind, Local, Runtime};
 pub use provider::{Provider, Spec};
 
-/// The image every computer is made from, built on this desktop.
+/// The plain image, built on this machine: what a computer is made from when the image with the
+/// Rivet apps isn't here.
 pub const IMAGE: &str = "localhost/rivet-computer:1";
 /// The Rivet's home folder inside its computer, kept in its volume.
 pub const HOME: &str = "/home/rivet";
@@ -138,8 +144,11 @@ pub struct Computer {
     server: String,
     pub rivet: String,
     pub settings: Settings,
+    image: Image,
     /// The provider's id for it, once it's known.
     id: Arc<Mutex<Option<String>>>,
+    /// Whether its version was checked since it last woke.
+    checked: Arc<Mutex<bool>>,
 }
 
 impl Computer {
@@ -150,10 +159,17 @@ impl Computer {
 
     /// A Rivet's computer at a provider, made by `server`. `id` is the provider's id for it
     /// when it was made before and the provider doesn't name its computers itself.
+    /// It's made from the image with the Rivet apps when that's already at the provider, else the
+    /// plain one; [Computer::with_image] chooses another.
     pub fn at(provider: Arc<dyn Provider>, server: &str, rivet: &str, settings: Settings, id: Option<String>) -> Computer {
-        let spec = Spec { server: server.to_string(), rivet: rivet.to_string(), settings };
+        let spec = Spec { server: server.to_string(), rivet: rivet.to_string(), settings, image: Image::when_here() };
         let id = id.or_else(|| provider.id_for(&spec));
-        Computer { provider, server: spec.server, rivet: spec.rivet, settings: spec.settings, id: Arc::new(Mutex::new(id)) }
+        Computer { provider, server: spec.server, rivet: spec.rivet, settings: spec.settings, image: spec.image, id: Arc::new(Mutex::new(id)), checked: Arc::default() }
+    }
+
+    /// The same Rivet's computer, made from another image: its next tool call checks its version.
+    pub fn with_image(&self, image: Image) -> Computer {
+        Computer { image, checked: Arc::default(), ..self.clone() }
     }
 
     /// The same Rivet's computer with other settings: the next wake makes it again from them.
@@ -162,7 +178,12 @@ impl Computer {
     }
 
     fn spec(&self) -> Spec {
-        Spec { server: self.server.clone(), rivet: self.rivet.clone(), settings: self.settings.clone() }
+        Spec { server: self.server.clone(), rivet: self.rivet.clone(), settings: self.settings.clone(), image: self.image.clone() }
+    }
+
+    /// The Rivet apps this computer has, as far as it's known without making or waking it.
+    pub fn apps(&self) -> Vec<image::App> {
+        if self.provider.has_rivet_apps(&self.spec()) { image::apps() } else { Vec::new() }
     }
 
     /// The provider's id for this computer. None until it's made, at a provider that picks
@@ -184,13 +205,42 @@ impl Computer {
         self.id().map(|id| self.provider.status(&id)).unwrap_or(State::None)
     }
 
-    /// Makes the computer if it isn't there, and starts it if it sleeps. Returns its id.
+    /// Makes the computer if it isn't there, and starts it if it sleeps. The first time after
+    /// it wakes, checks its version too. Returns its id.
     fn woken(&self) -> Result<String, String> {
         if let Err(e) = self.settings.check_shared() {
             let _ = self.sleep();
             return Err(e);
         }
+        let mut checked = self.checked.lock().unwrap_or_else(|e| e.into_inner());
         let made = self.provider.create(&self.spec())?;
+        if let Ok(mut id) = self.id.lock() {
+            *id = Some(made.id.clone());
+        }
+        if made.state != State::Awake {
+            self.provider.start(&made.id)?;
+            *checked = false;
+        }
+        if !*checked {
+            let id = self.checked_version(&made.id)?;
+            *checked = true;
+            return Ok(id);
+        }
+        Ok(made.id)
+    }
+
+    /// A computer meant to have the Rivet apps reads its [image::VERSION_FILE]. When it holds
+    /// another version, or there's none, the provider makes the computer again from the right
+    /// image, keeping its home folder. Returns its id, which a provider may have changed.
+    fn checked_version(&self, id: &str) -> Result<String, String> {
+        if self.image == Image::Plain {
+            return Ok(id.to_string());
+        }
+        let ran = self.provider.read_file(id, image::VERSION_FILE, Duration::from_secs(30))?;
+        if ran.code == Some(0) && ran.output.trim() == image::VERSION {
+            return Ok(id.to_string());
+        }
+        let made = self.provider.reprovision(id, &self.spec())?;
         if let Ok(mut id) = self.id.lock() {
             *id = Some(made.id.clone());
         }
@@ -448,7 +498,7 @@ mod tests {
         let id = c.id().expect("the provider's id is kept");
         assert_eq!(c.state(), State::Awake);
         c.run("pwd", Duration::from_secs(5)).unwrap();
-        assert_eq!(fake.calls(), ["create ada".to_string(), format!("start {id}"), format!("exec {id} bash -lc ls"), "create ada".to_string(), format!("exec {id} bash -lc pwd")], "an awake computer isn't started again");
+        assert_eq!(fake.calls(), ["create ada".to_string(), format!("start {id}"), format!("read_file {id} /etc/rivet-computer-version"), format!("exec {id} bash -lc ls"), "create ada".to_string(), format!("exec {id} bash -lc pwd")], "an awake computer isn't started or checked again");
         assert_eq!(fake.computers().len(), 1);
         c.sleep().unwrap();
         assert_eq!(c.state(), State::Asleep);
@@ -484,6 +534,62 @@ mod tests {
         fake.fail_next("start", "It couldn't start.");
         assert_eq!(c.wake().unwrap_err(), "It couldn't start.");
         c.wake().unwrap();
+        assert_eq!(fake.computers().len(), 1);
+    }
+
+    fn reprovisions(fake: &fake::Fake) -> usize {
+        fake.calls().iter().filter(|c| c.starts_with("reprovision")).count()
+    }
+
+    /// A computer the provider made earlier from the Rivet image at version 0, with a note in its
+    /// home folder, asleep.
+    fn made_at_version_zero(fake: &fake::Fake) -> String {
+        fake.image_version("0");
+        let id = fake.create(&Spec { server: "home".into(), rivet: "ada".into(), settings: Settings { on: true, ..Settings::default() }, image: Image::when_here() }).unwrap().id;
+        fake.start(&id).unwrap();
+        fake.write_file(&id, "notes.md", b"kept", Duration::from_secs(5)).unwrap();
+        fake.stop(&id).unwrap();
+        id
+    }
+
+    #[test]
+    fn a_computer_on_an_old_version_is_made_again_once_and_keeps_its_files() {
+        let fake = Arc::new(fake::Fake::new());
+        let id = made_at_version_zero(&fake);
+        fake.image_version(image::VERSION);
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, Some(id.clone()));
+        assert_eq!(c.read_file("notes.md", Duration::from_secs(5)).unwrap().output, "kept", "the home folder is kept");
+        assert_eq!(reprovisions(&fake), 1);
+        assert_eq!(fake.computer(&id).unwrap().files.get(image::VERSION_FILE).map(|v| String::from_utf8_lossy(v).trim().to_string()), Some(image::VERSION.to_string()));
+        c.run("ls", Duration::from_secs(5)).unwrap();
+        c.sleep().unwrap();
+        c.run("ls", Duration::from_secs(5)).unwrap();
+        assert_eq!(reprovisions(&fake), 1, "once it's on the right version, waking again leaves it alone");
+        assert_eq!(fake.computers().len(), 1);
+    }
+
+    #[test]
+    fn a_computer_on_the_right_version_or_the_plain_image_is_left_alone() {
+        let fake = Arc::new(fake::Fake::new());
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        c.run("ls", Duration::from_secs(5)).unwrap();
+        c.sleep().unwrap();
+        c.run("ls", Duration::from_secs(5)).unwrap();
+        assert_eq!(fake.calls().iter().filter(|c| c.starts_with("read_file")).count(), 2, "checked once each time it wakes");
+        assert_eq!(reprovisions(&fake), 0);
+        let plain = Arc::new(fake::Fake::new());
+        Computer::at(plain.clone(), "home", "kai", Settings { on: true, ..Settings::default() }, None).with_image(Image::Plain).run("ls", Duration::from_secs(5)).unwrap();
+        assert!(plain.calls().iter().all(|c| !c.starts_with("read_file") && !c.starts_with("reprovision")), "a plain computer has no version: {:?}", plain.calls());
+    }
+
+    #[test]
+    fn a_provider_that_cant_reprovision_says_so() {
+        let fake = Arc::new(fake::Fake::new());
+        let id = made_at_version_zero(&fake);
+        fake.cant_reprovision();
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, Some(id.clone()));
+        assert_eq!(c.run("ls", Duration::from_secs(5)).unwrap_err(), format!("Your computer has the Rivet apps from another version, and Fake can't update them to version {}. Tell the person.", image::VERSION));
+        assert_eq!(fake.computer(&id).unwrap().files.get("/home/rivet/notes.md").map(Vec::as_slice), Some(&b"kept"[..]), "and changes nothing");
         assert_eq!(fake.computers().len(), 1);
     }
 

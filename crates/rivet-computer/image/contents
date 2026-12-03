@@ -1,0 +1,41 @@
+# What a Rivet computer contains: one list, so the container image and the bootstrap script for
+# virtual machines can't drift apart. Both are made from it, along with the version file beside it:
+#
+#   RIVET_COMPUTER_REGENERATE=1 cargo test -p rivet-computer image
+#
+# writes Containerfile and bootstrap.sh again, and a plain `cargo test` fails while either is stale.
+# Change this list, then bump the number in version, so computers made before are made again.
+#
+# One entry a line:
+#   package NAME                   a Debian package, installed with apt (the same name on Ubuntu)
+#   app DIR PACKAGE PROGRAM NAME   a Rivet app: its folder under apps/, its cargo package, its
+#                                  program, and the rest of the line is its name
+
+# The plain computer's tools (crates/rivet-computer/Containerfile).
+package ca-certificates
+package curl
+package wget
+package git
+package less
+package nano
+package procps
+package python3
+package python3-pip
+package python3-venv
+package unzip
+package xz-utils
+package file
+package jq
+
+# What the Rivet apps read: the desktop's file types, and fonts through fontconfig's tools.
+package shared-mime-info
+package fontconfig
+package fonts-dejavu-core
+
+app rivet-notes rivet-notes rivet-notes Rivet Notes
+app rivet-files rivet rivet Rivet Files
+app rivet-edit rivet-edit rivet-edit Rivet Edit
+app rivet-calendar rivet-calendar rivet-calendar Rivet Calendar
+app rivet-bookmarks rivet-bookmarks rivet-bookmarks Rivet Bookmarks
+app rivet-terminal rivet-terminal rivet-terminal Rivet Terminal
+app rivetctl rivetctl rivetctl rivetctl

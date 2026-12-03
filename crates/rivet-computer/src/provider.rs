@@ -12,15 +12,17 @@ use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::time::Duration;
 
+use crate::image::{Image, VERSION};
 use crate::{Ran, Settings, State};
 
-/// What a computer is made from: whose it is, and its settings.
+/// What a computer is made from: whose it is, its settings, and its image.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Spec {
     /// The server that owns it. Empty on a desktop.
     pub server: String,
     pub rivet: String,
     pub settings: Settings,
+    pub image: Image,
 }
 
 /// The computer [Provider::create] made or found: the provider's id for it, and whether it runs.
@@ -40,6 +42,12 @@ pub struct Tagged {
 
 const NOT_HERE: &str = "That isn't available for this computer yet.";
 
+/// What a Rivet is told when its computer has the Rivet apps from another version and
+/// `provider` can't make it again.
+pub fn cant_update(provider: &str) -> String {
+    format!("Your computer has the Rivet apps from another version, and {provider} can't update them to version {VERSION}. Tell the person.")
+}
+
 pub trait Provider: Debug + Send + Sync {
     /// The provider's name, for a sentence: "Podman".
     fn name(&self) -> &'static str;
@@ -54,6 +62,20 @@ pub trait Provider: Debug + Send + Sync {
     /// twice never makes two. One made from other settings is made again from these, keeping
     /// its home folder.
     fn create(&self, spec: &Spec) -> Result<Made, String>;
+
+    /// Makes the computer again from the image `spec` names, keeping its home folder, when it
+    /// has the Rivet apps from another version or none: a container is made again from the
+    /// right image, a virtual machine is set up again. Changes nothing when it's already made
+    /// from the image it would be made from now. Err is a sentence for the Rivet.
+    fn reprovision(&self, _id: &str, _spec: &Spec) -> Result<Made, String> {
+        Err(cant_update(self.name()))
+    }
+
+    /// Whether a computer made for `spec` has the Rivet apps, as far as it's known without
+    /// making or waking it.
+    fn has_rivet_apps(&self, _spec: &Spec) -> bool {
+        false
+    }
 
     fn start(&self, id: &str) -> Result<(), String>;
 
