@@ -20,11 +20,26 @@
 //!
 //! A `to NAME` block is a Rivet messaging another from its chat with the person: what is in
 //! it goes to that Rivet in a side conversation, and the chat shows only that it was sent.
+//!
+//! An `integration` block is a Rivet asking the person to add an integration ([Proposal]). The
+//! window shows it as a card; only the person's click on Add Integration adds it.
+//!
+//! ````text
+//! ```integration
+//! name: Linear
+//! address: https://mcp.linear.app/mcp
+//! kind: sign-in
+//! why: To read the issues on the launch board.
+//! ```
+//! ````
 
 use crate::desk::{Desk, Task, TaskState};
 use crate::memory::{self, Note};
 
 const FENCE: &str = "```tasks";
+const INTEGRATION: &str = "```integration";
+/// Integration blocks read from one reply.
+const PROPOSALS_MAX: usize = 2;
 const CLOSE: &str = "```";
 /// A card's title, in characters. A longer one is not a title.
 const TITLE_MAX: usize = 80;
@@ -53,12 +68,70 @@ pub struct Split {
     pub blocks: Vec<Vec<Move>>,
     pub memory: Vec<Vec<Note>>,
     pub asks: Vec<(String, String)>,
+    pub proposals: Vec<Proposal>,
+}
+
+/// A Rivet asking the person to add an integration. The window fills in what its library knows
+/// about a name it has; nothing here is added until the person clicks Add Integration.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Proposal {
+    pub name: String,
+    /// An MCP server's address; empty when the name is one the library has.
+    pub address: String,
+    /// How the person gets in, as the Rivet said: `key`, `sign-in` or `none`.
+    pub kind: String,
+    /// One line, shown as the Rivet's own words.
+    pub why: String,
+    pub docs: String,
+    /// Why the block wasn't turned into a card, said to the person and the Rivet.
+    pub refused: Option<String>,
+}
+
+impl Proposal {
+    /// Reads a block's lines. A block that carries a secret, or asks to start a program on this
+    /// computer, is refused: a key only goes into the secure field, and a server on this
+    /// computer is only added from the Integrations page.
+    fn read(lines: &[&str]) -> Proposal {
+        let mut p = Proposal::default();
+        for line in lines.iter().take(LINES_MAX) {
+            let Some((k, v)) = line.split_once(':') else { continue };
+            let k = k.trim().to_lowercase();
+            let v: String = v.split_whitespace().collect::<Vec<_>>().join(" ");
+            if v.chars().any(char::is_control) {
+                continue;
+            }
+            match k.as_str() {
+                "token" | "key" | "secret" | "password" | "api_key" | "api key" => p.refused = Some("it had a key in it. Keys go only into the field Riveting shows".into()),
+                "command" | "args" | "env" => p.refused = Some("it asked to start a program on this computer. That's only added from Preferences, under Integrations".into()),
+                "name" => p.name = v.chars().take(60).collect(),
+                "address" | "url" => p.address = v,
+                "kind" | "auth" => p.kind = v.to_lowercase(),
+                "why" => p.why = v.chars().take(200).collect(),
+                "docs" => p.docs = v,
+                _ => {}
+            }
+        }
+        if p.refused.is_none() && lines.iter().any(|l| crate::keys::looks_like_key(l)) {
+            p.refused = Some("it had a key in it. Keys go only into the field Riveting shows".into());
+        }
+        if p.refused.is_none() && p.name.is_empty() {
+            p.refused = Some("it had no name".into());
+        }
+        if p.refused.is_none() && !p.address.is_empty() && !p.address.starts_with("https://") {
+            p.refused = Some("its address doesn't start with https://".into());
+        }
+        if !p.docs.starts_with("https://") {
+            p.docs.clear();
+        }
+        p
+    }
 }
 
 enum Open {
     Tasks(Vec<Move>),
     Memory(Vec<Note>),
     Ask(String, String),
+    Integration(String),
 }
 
 /// The name in a ```to NAME` fence, when the line is one.
@@ -72,6 +145,7 @@ pub fn split(raw: &str) -> Split {
     let mut blocks = Vec::new();
     let mut memory = Vec::new();
     let mut asks = Vec::new();
+    let mut proposals = Vec::new();
     let mut open: Option<Open> = None;
     let mut read = 0;
     for line in raw.split_inclusive('\n') {
@@ -85,6 +159,7 @@ pub fn split(raw: &str) -> Split {
                 open = Some(Open::Memory(Vec::new()));
                 read = 0;
             }
+            None if bare == INTEGRATION => open = Some(Open::Integration(String::new())),
             None if ask_fence(bare).is_some() => open = Some(Open::Ask(ask_fence(bare).unwrap_or_default(), String::new())),
             None => text.push_str(line),
             Some(_) if bare == CLOSE => match open.take() {
@@ -96,9 +171,11 @@ pub fn split(raw: &str) -> Split {
                         asks.push((name, body));
                     }
                 }
+                Some(Open::Integration(body)) if proposals.len() < PROPOSALS_MAX => proposals.push(Proposal::read(&body.lines().collect::<Vec<_>>())),
+                Some(Open::Integration(_)) => {}
                 None => {}
             },
-            Some(Open::Ask(_, body)) => body.push_str(line),
+            Some(Open::Ask(_, body)) | Some(Open::Integration(body)) => body.push_str(line),
             Some(_) if bare.is_empty() => {}
             Some(Open::Tasks(moves)) => {
                 read += 1;
@@ -124,7 +201,7 @@ pub fn split(raw: &str) -> Split {
         None if where_from(text) => "",
         _ => text,
     };
-    Split { text: text.to_string(), blocks, memory, asks }
+    Split { text: text.to_string(), blocks, memory, asks, proposals }
 }
 
 /// A heading some engines start a reply with, saying where the message came from, because the
@@ -141,7 +218,7 @@ fn where_from(line: &str) -> bool {
 fn parse(line: &str) -> Option<Move> {
     let (head, title) = line.split_once(':')?;
     let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-    if title.is_empty() || title.chars().count() > TITLE_MAX || title.chars().any(char::is_control) {
+    if title.is_empty() || title.chars().count() > TITLE_MAX || title.chars().any(char::is_control) || crate::keys::looks_like_key(&title) {
         return None;
     }
     let head = head.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -246,6 +323,24 @@ mod tests {
         let other = split("```sh\nrm -rf ~\n```\n");
         assert!(other.blocks.is_empty(), "only a tasks block is read");
         assert!(other.text.contains("rm -rf"), "and any other block stays in the room as text");
+    }
+
+    #[test]
+    fn an_integration_block_is_hidden_and_read_as_a_request() {
+        let s = split("Linear would help here.\n```integration\nname: Linear\naddress: https://mcp.linear.app/mcp\nkind: Sign-in\nwhy: To read the launch issues.\ndocs: javascript:alert(1)\n```\n");
+        assert_eq!(s.text, "Linear would help here.");
+        assert_eq!(s.proposals, [Proposal { name: "Linear".into(), address: "https://mcp.linear.app/mcp".into(), kind: "sign-in".into(), why: "To read the launch issues.".into(), docs: String::new(), refused: None }]);
+        let with_key = split("```integration\nname: GitHub\ntoken: abc\n```\n");
+        assert!(with_key.proposals[0].refused.as_deref().unwrap().contains("key"), "a block with a key in it is no card");
+        let shaped = split("```integration\nname: GitHub\nwhy: use ghp_ab12CD34ef56GH78ij90KL12mn34OP56qr78\n```\n");
+        assert!(shaped.proposals[0].refused.is_some(), "nor one with something shaped like a key");
+        let local = split("```integration\nname: Files\ncommand: npx server-filesystem /\n```\n");
+        assert!(local.proposals[0].refused.as_deref().unwrap().contains("program on this computer"));
+        let plain = split("```integration\nname: Mine\naddress: http://example.org/mcp\n```\n");
+        assert!(plain.proposals[0].refused.as_deref().unwrap().contains("https://"));
+        let many = split(&"```integration\nname: X\n```\n".repeat(4));
+        assert_eq!(many.proposals.len(), PROPOSALS_MAX);
+        assert!(split("```tasks\nworking: ghp_ab12CD34ef56GH78ij90KL12mn34OP56qr78\n```").blocks[0].is_empty(), "a card's title is never a key");
     }
 
     #[test]

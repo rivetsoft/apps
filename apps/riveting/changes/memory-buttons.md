@@ -1,0 +1,1 @@
+- In a Rivet's Memory view, the Pin, Forget and Open in Rivet Notes buttons stay clear of the details beside it.

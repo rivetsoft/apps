@@ -38,6 +38,9 @@ pub struct State {
     pairing: Option<Receiver<Result<String, String>>>,
     /// For screenshots: what the last sync said.
     sample_last: Option<Result<String, String>>,
+    /// Change Address…, for a server that moved.
+    address: rivet_cloud_client::ui::address::Address,
+    pair_device: rivet_cloud_client::ui::address::PairCode,
 }
 
 impl State {
@@ -54,6 +57,8 @@ impl State {
             browsers: vec![Browser { name: "Firefox".into(), kind: Kind::Firefox, root: home.join(".mozilla/firefox"), profile: None }, Browser { name: "Chromium".into(), kind: Kind::Chromium, root: home.join(".config/chromium"), profile: None }],
             looked: Some(Instant::now()),
             asked: Some(Instant::now()),
+            address: rivet_cloud_client::ui::address::Address::sample().unwrap_or_default(),
+            pair_device: rivet_cloud_client::ui::address::PairCode::sample().unwrap_or_default(),
             // RIVET_BOOKMARKS_CLOUD=none shows a computer that isn't paired yet.
             server: Some(match std::env::var("RIVET_BOOKMARKS_CLOUD").as_deref() {
                 Ok("none") => None,
@@ -655,6 +660,10 @@ impl BookmarksApp {
             return;
         };
         ui.label(egui::RichText::new(format!("Paired with {url}")).color(weak));
+        if let Some(new) = self.ps.address.show(ui, &url) {
+            self.ps.server = Some(Some(new));
+        }
+        self.ps.pair_device.show(ui, &url);
         if ui.checkbox(&mut self.s.sync, "Sync bookmarks").changed() {
             self.save_settings();
             if self.s.sync {

@@ -212,7 +212,8 @@ impl App {
             }
         };
         egui::ScrollArea::vertical().id_salt(("memory", conv.key())).auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_max_width(760.0);
+            // At most 760 wide, and never wider than what shows, so the buttons stay clear of the details.
+            ui.set_max_width(ui.available_width().min(760.0));
             ui.label(RichText::new(heading).font(ui_font(18.0)).color(ui.visuals().strong_text_color()));
             ui.add(egui::Label::new(RichText::new(hint).size(13.0).color(ui.visuals().weak_text_color())).wrap());
             ui.add_space(14.0);

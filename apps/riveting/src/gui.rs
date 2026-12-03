@@ -22,7 +22,7 @@ use rivet_look::{ink, toolbar, windows};
 use rivet_engine::{Protocol, Token, TokenAsk};
 
 use crate::add::Draft;
-use crate::desk::{Conv, Desk, Line, LineState, PERSON, Rivet, RoomEdit, Task, TaskState};
+use crate::desk::{Conv, Desk, Line, LineState, NewRivet, PERSON, Rivet, RoomEdit, Section, Task, TaskState};
 use crate::face::Faces;
 use crate::markdown;
 use crate::memory::{Memories, Whose};
@@ -135,6 +135,10 @@ pub struct App {
     /// The board shows the cards of this conversation only, by key.
     board_filter: Option<String>,
     show_archived: bool,
+    /// A section's name being typed in the sidebar.
+    section_edit: Option<SectionEdit>,
+    /// Screenshots only: the right-click menu of this Rivet, drawn open.
+    shot_menu: Option<String>,
     /// Where the memory files are, and each memory the window shows as last read.
     pub(crate) memories: Memories,
     pub(crate) shown: HashMap<Whose, Shown>,
@@ -274,6 +278,8 @@ impl App {
             open_asides: HashSet::new(),
             board_filter: None,
             show_archived: false,
+            section_edit: None,
+            shot_menu: None,
             memories,
             shown: HashMap::new(),
             notes_app,
@@ -381,6 +387,11 @@ impl App {
         }
         if checking && matches!(scene.as_str(), "handoff" | "paused") {
             app.sample_handoff(&scene);
+        }
+        // Test hook: RIVET_RIVETING_VIEW=sections lays the sidebar out with pins and three
+        // sections, sections-folded folds one of them, and sections-menu opens Kai's menu.
+        if checking && scene.starts_with("sections") {
+            app.sample_sections(&scene);
         }
         if scene == "archived" {
             app.settings.desk.archive("kai");
@@ -687,8 +698,8 @@ impl App {
             let mut job = team::job_for(r, &providers, stream, None, &settings::data_dir())?;
             if let Some(tools) = crate::integrations_view::tools_for(&integrations, &r.id, socket.as_deref()) {
                 job.tools.push(tools);
-                job.system = crate::integrations_view::system_line(&integrations, &r.id);
             }
+            job.system = crate::integrations_view::system_line(&integrations, &r.id);
             Ok(job)
         }
     }
@@ -737,7 +748,7 @@ impl App {
 
     /// Sends what is in the open conversation's composer. Each Rivet answers on its own
     /// thread; this only queues the turn.
-    fn send(&mut self) {
+    pub(crate) fn send(&mut self) {
         let Some(conv) = self.open.clone() else { return };
         let key = conv.key();
         let text = self.composers.get(&key).map(|t| t.trim().to_string()).unwrap_or_default();
@@ -745,6 +756,12 @@ impl App {
         if (text.is_empty() && waiting.is_empty()) || self.checking {
             return;
         }
+        // A key pasted into a message would be in the chat for good: offer the secure field first.
+        if rivet_team::keys::looks_like_key(&text) && !std::mem::take(&mut self.integrations.key_ok) {
+            self.integrations.key_warn = Some(key);
+            return;
+        }
+        self.integrations.key_warn = None;
         if self.settings.on_cloud {
             if self.cloud_send(&conv, text, waiting) {
                 self.composers.remove(&key);
@@ -793,6 +810,7 @@ impl App {
                 Notice::Token(rivet, ask) => self.ask_token(rivet, ask),
                 Notice::Missing(rivet, engine) => self.form = Some(Form::new(rivet, FormKind::Install(engine))),
                 Notice::Refused(name, detail) => self.note = Some(format!("{name} asked to run {detail}. Rivets can't run commands yet, so it didn't run.")),
+                Notice::Integration(rivet, conv, proposal) => self.integrations.propose(rivet, conv, proposal),
             }
         }
         if changed {
@@ -964,6 +982,7 @@ impl eframe::App for App {
         self.delete_memory_window(&ctx);
         self.form_window(&ctx);
         self.pair_window(&ctx);
+        self.shot_menu(&ctx);
         if self.crash.as_mut().is_some_and(|n| n.show(&ctx)) {
             self.crash = None;
         }
@@ -1021,7 +1040,30 @@ fn last_at(desk: &Desk, conv: &Conv) -> u64 {
 }
 
 /// What a sidebar row shows for a conversation.
+/// A section's name as it is typed in the sidebar: a new section (no id), which takes the Rivet
+/// it was made for, if any, or one being renamed.
+struct SectionEdit {
+    id: Option<String>,
+    rivet: Option<String>,
+    name: String,
+    error: Option<String>,
+    focus: bool,
+}
+
+/// Where a Rivet's row is in the sidebar, for dragging it somewhere else.
+#[derive(Clone, PartialEq)]
+enum Group {
+    Pinned,
+    Section(String),
+    Unsorted,
+}
+
+/// A Rivet being dragged in the sidebar, by id.
+struct DragRivet(String);
+
 struct Row {
+    /// The group and place of a Rivet's row that can be dragged.
+    place: Option<(Group, usize)>,
     conv: Conv,
     name: String,
     title: String,
@@ -1278,22 +1320,279 @@ impl App {
 
     /// A section heading in the sidebar, with a button at its right when there is one.
     fn heading(&mut self, ui: &mut egui::Ui, text: &str, i: usize, button: Option<(&str, &str, bool)>) -> bool {
+        let buttons: Vec<(&str, &str, &str, bool)> = button.into_iter().map(|(icon, tip, enabled)| (icon, "+", tip, enabled)).collect();
+        self.heading_with(ui, text, i, &buttons).is_some()
+    }
+
+    /// A sidebar heading with buttons at its right, the first rightmost. Returns which was clicked.
+    fn heading_with(&mut self, ui: &mut egui::Ui, text: &str, i: usize, buttons: &[(&str, &str, &str, bool)]) -> Option<usize> {
         let v = ui.visuals().clone();
-        let mut clicked = false;
+        let mut clicked = None;
         ui.horizontal(|ui| {
             if theme::retro() {
                 ink::tag_heading(ui, text, 12.0, rivet_look::style::drawn(ui.ctx()).bold(i), i);
             } else {
                 ui.label(RichText::new(text).size(12.0).color(v.weak_text_color()).strong());
             }
-            if let Some((icon, tip, enabled)) = button {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for (n, (icon, fallback, tip, enabled)) in buttons.iter().enumerate() {
                     let tex = self.icon(ui.ctx(), icon);
-                    clicked = toolbar::icon_button(ui, tex.as_ref(), "+", tip, enabled, false, true, Vec2::splat(24.0)).clicked();
-                });
-            }
+                    if toolbar::icon_button(ui, tex.as_ref(), fallback, tip, *enabled, false, true, Vec2::splat(24.0)).clicked() {
+                        clicked = Some(n);
+                    }
+                }
+            });
         });
         clicked
+    }
+
+    /// The Rivets in the sidebar: the pinned ones under Pinned, then each section under its
+    /// heading, then the rest with no heading. With no pins and no sections that is the plain list.
+    fn rivet_rows(&mut self, ui: &mut egui::Ui, side_fill: Color32) {
+        let v = ui.visuals().clone();
+        let desk = &self.settings.desk;
+        let row_of = |r: &Rivet, group: Group, i: usize| {
+            let conv = Conv::Chat(r.id.clone());
+            Row { place: Some((group, i)), name: r.name.clone(), title: r.title.clone(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces: vec![r.face.color], dim: false, conv }
+        };
+        let pinned: Vec<Row> = desk.pinned().into_iter().enumerate().map(|(i, r)| row_of(r, Group::Pinned, i)).collect();
+        let sections: Vec<(Section, Vec<Row>)> = desk.layout.sections.iter().map(|s| (s.clone(), desk.in_section(&s.id).into_iter().enumerate().map(|(i, r)| row_of(r, Group::Section(s.id.clone()), i)).collect())).collect();
+        let unsorted: Vec<Row> = desk.unsorted().into_iter().enumerate().map(|(i, r)| row_of(r, Group::Unsorted, i)).collect();
+        if !pinned.is_empty() {
+            let resp = ui.add(egui::Label::new(RichText::new("Pinned").size(12.0).color(v.weak_text_color())).sense(Sense::hover()));
+            if let Some(d) = resp.dnd_release_payload::<DragRivet>() {
+                self.drop_rivet(&d.0, Group::Pinned, usize::MAX);
+            }
+            for row in pinned {
+                self.row(ui, row, side_fill);
+            }
+        }
+        for (s, rows) in sections {
+            if self.section_edit.as_ref().is_some_and(|e| e.id.as_deref() == Some(&s.id)) {
+                self.section_field(ui);
+            } else {
+                self.section_heading(ui, &s, rows.len());
+            }
+            if !s.collapsed {
+                if rows.is_empty() {
+                    ui.add(egui::Label::new(RichText::new("Drag a Rivet here, or right-click one and pick Move to Section.").size(12.0).color(v.weak_text_color())).wrap());
+                }
+                for row in rows {
+                    self.row(ui, row, side_fill);
+                }
+            }
+        }
+        if self.section_edit.as_ref().is_some_and(|e| e.id.is_none()) {
+            self.section_field(ui);
+        }
+        if !unsorted.is_empty() && (!self.settings.desk.layout.sections.is_empty() || !self.settings.desk.layout.pinned.is_empty()) {
+            ui.add_space(4.0);
+            ui.separator();
+        }
+        for row in unsorted {
+            self.row(ui, row, side_fill);
+        }
+    }
+
+    /// A section's heading: its name, which folds and unfolds it, and its menu on right-click.
+    fn section_heading(&mut self, ui: &mut egui::Ui, s: &Section, count: usize) {
+        let v = ui.visuals().clone();
+        ui.add_space(6.0);
+        let label = if s.collapsed && count > 0 { format!("{} ({count})", s.name) } else { s.name.clone() };
+        let resp = disclosure(ui, !s.collapsed, RichText::new(label).size(12.0).strong(), v.weak_text_color());
+        let resp = resp.role(Role::Button, s.name.clone()).expanded(!s.collapsed).on_hover_text(if s.collapsed { "Show its Rivets" } else { "Hide its Rivets" });
+        if resp.clicked() && self.settings.desk.collapse(&s.id, !s.collapsed) {
+            self.save();
+        }
+        if let Some(d) = resp.dnd_release_payload::<DragRivet>() {
+            self.drop_rivet(&d.0, Group::Section(s.id.clone()), usize::MAX);
+        }
+        resp.context_menu(|ui| self.section_menu(ui, &s.id));
+    }
+
+    fn section_menu(&mut self, ui: &mut egui::Ui, id: &str) {
+        let sections = &self.settings.desk.layout.sections;
+        let Some(i) = sections.iter().position(|s| s.id == id) else { return };
+        let last = sections.len() - 1;
+        if ui.button("Rename…").clicked() {
+            self.section_edit = Some(SectionEdit { id: Some(id.to_string()), rivet: None, name: sections[i].name.clone(), error: None, focus: true });
+            ui.close();
+        }
+        if ui.add_enabled(i > 0, egui::Button::new("Move Up")).clicked() {
+            self.settings.desk.move_section(id, i - 1);
+            self.save();
+            ui.close();
+        }
+        if ui.add_enabled(i < last, egui::Button::new("Move Down")).clicked() {
+            self.settings.desk.move_section(id, i + 1);
+            self.save();
+            ui.close();
+        }
+        ui.separator();
+        if ui.button("Delete Section").on_hover_text("Its Rivets move below the sections. No Rivet is deleted.").clicked() {
+            self.settings.desk.delete_section(id);
+            self.save();
+            ui.close();
+        }
+    }
+
+    /// The field a section's name is typed in. Enter keeps it and Escape leaves it as it was.
+    fn section_field(&mut self, ui: &mut egui::Ui) {
+        let v = ui.visuals().clone();
+        let Some(edit) = self.section_edit.as_mut() else { return };
+        ui.add_space(6.0);
+        let resp = ui.add(egui::TextEdit::singleline(&mut edit.name).hint_text("Section name").desired_width(f32::INFINITY).background_color(v.widgets.inactive.weak_bg_fill)).accessible_name("Section name");
+        if std::mem::take(&mut edit.focus) {
+            resp.request_focus();
+        }
+        if let Some(e) = &edit.error {
+            ui.add(egui::Label::new(RichText::new(e).size(12.0).color(theme::status(ui.ctx()).danger)).wrap());
+        }
+        let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if escape || (resp.lost_focus() && !enter) {
+            self.section_edit = None;
+            return;
+        }
+        if !enter {
+            return;
+        }
+        let Some(edit) = self.section_edit.take() else { return };
+        let desk = &mut self.settings.desk;
+        let done = match &edit.id {
+            Some(id) => desk.rename_section(id, &edit.name),
+            None => desk.add_section(&edit.name).map(|id| {
+                if let Some(r) = &edit.rivet {
+                    desk.put_in_section(r, Some(&id), usize::MAX);
+                }
+            }),
+        };
+        match done {
+            Ok(()) => self.save(),
+            Err(e) => self.section_edit = Some(SectionEdit { error: Some(e), focus: true, ..edit }),
+        }
+    }
+
+    /// A Rivet dropped on a group, before the row that was at `at` in it.
+    fn drop_rivet(&mut self, id: &str, group: Group, at: usize) {
+        let desk = &mut self.settings.desk;
+        let shown: Vec<String> = match &group {
+            Group::Pinned => desk.pinned().iter().map(|r| r.id.clone()).collect(),
+            Group::Section(s) => desk.in_section(s).iter().map(|r| r.id.clone()).collect(),
+            Group::Unsorted => Vec::new(),
+        };
+        let at = match shown.iter().position(|r| r == id) {
+            Some(from) if from < at => at - 1,
+            _ => at,
+        };
+        let others: Vec<&String> = shown.iter().filter(|r| *r != id).collect();
+        let before = others.get(at).map(|r| r.to_string());
+        let changed = match &group {
+            Group::Pinned => {
+                let list: Vec<&String> = desk.layout.pinned.iter().filter(|r| *r != id).collect();
+                let i = before.and_then(|b| list.iter().position(|r| **r == b)).unwrap_or(list.len());
+                desk.pin(id, i)
+            }
+            Group::Section(s) => {
+                let list: Vec<String> = desk.layout.sections.iter().find(|x| &x.id == s).map(|x| x.rivets.iter().filter(|r| *r != id).cloned().collect()).unwrap_or_default();
+                let i = before.and_then(|b| list.iter().position(|r| *r == b)).unwrap_or(list.len());
+                desk.put_in_section(id, Some(s), i)
+            }
+            Group::Unsorted => desk.put_in_section(id, None, 0),
+        };
+        if changed {
+            self.save();
+        }
+    }
+
+    /// A Rivet's right-click menu in the sidebar.
+    fn rivet_menu(&mut self, ui: &mut egui::Ui, id: &str) {
+        let desk = &self.settings.desk;
+        let pinned = desk.is_pinned(id);
+        let current = desk.section_of(id).map(|s| s.id.clone());
+        let sections: Vec<(String, String)> = desk.layout.sections.iter().map(|s| (s.id.clone(), s.name.clone())).collect();
+        if ui.button(if pinned { "Unpin" } else { "Pin" }).clicked() {
+            let desk = &mut self.settings.desk;
+            if pinned {
+                desk.unpin(id)
+            } else {
+                desk.pin(id, usize::MAX)
+            };
+            self.save();
+            ui.close();
+        }
+        ui.menu_button("Move to Section", |ui| {
+            for (sid, name) in &sections {
+                if ui.add(egui::Button::selectable(current.as_ref() == Some(sid) && !pinned, name.as_str())).clicked() {
+                    self.settings.desk.put_in_section(id, Some(sid), usize::MAX);
+                    self.save();
+                    ui.close();
+                }
+            }
+            if current.is_some() && ui.button("No Section").clicked() {
+                self.settings.desk.put_in_section(id, None, 0);
+                self.save();
+                ui.close();
+            }
+            if !sections.is_empty() {
+                ui.separator();
+            }
+            if ui.button("New Section…").clicked() {
+                self.section_edit = Some(SectionEdit { id: None, rivet: Some(id.to_string()), name: String::new(), error: None, focus: true });
+                ui.close();
+            }
+        });
+        ui.separator();
+        if ui.button("Show Details").clicked() {
+            self.show_details(id);
+            ui.close();
+        }
+        ui.separator();
+        if ui.button("Archive…").clicked() {
+            self.ask_archive(id.to_string());
+            ui.close();
+        }
+    }
+
+    /// Sample pins and sections for screenshots: more Rivets, two pinned, and General, Dev and
+    /// Clients, with Dev folded for sections-folded and Kai's menu open for sections-menu.
+    fn sample_sections(&mut self, scene: &str) {
+        let desk = &mut self.settings.desk;
+        for (name, title) in [("Rex", "Builds"), ("Juno", "Acme account"), ("Pia", "Reviews"), ("Lou", "Reading list")] {
+            let _ = desk.add(NewRivet { name: name.into(), title: title.into(), soul: String::new(), model: String::new() });
+        }
+        desk.pin("nova", 0);
+        desk.pin("ada", 1);
+        for (name, rivets) in [("General", &["kai"][..]), ("Dev", &["milo", "rex"][..]), ("Clients", &["juno", "pia"][..])] {
+            if let Ok(id) = desk.add_section(name) {
+                for r in rivets {
+                    desk.put_in_section(r, Some(&id), usize::MAX);
+                }
+            }
+        }
+        if scene == "sections-folded" {
+            desk.collapse("dev", true);
+        }
+        if scene == "sections-menu" {
+            self.shot_menu = Some("kai".into());
+        }
+    }
+
+    /// Screenshots only: a Rivet's menu drawn open beside its row, as a right-click opens it.
+    fn shot_menu(&mut self, ctx: &egui::Context) {
+        let Some(id) = self.shot_menu.clone() else { return };
+        let Some(rect) = ctx.data(|d| d.get_temp::<Rect>(egui::Id::unique(("riveting-row", id.as_str())))) else {
+            ctx.request_repaint();
+            return;
+        };
+        egui::Area::new(egui::Id::unique("riveting-shot-menu")).order(egui::Order::Foreground).fixed_pos(rect.center()).show(ctx, |ui| {
+            egui::Frame::menu(ui.style()).show(ui, |ui| {
+                ui.set_min_width(150.0);
+                ui.style_mut().visuals.button_frame = false;
+                self.rivet_menu(ui, &id);
+            });
+        });
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui, side_fill: Color32) {
@@ -1302,23 +1601,15 @@ impl App {
         ui.add_space(12.0);
         egui::ScrollArea::vertical().id_salt("sidebar").max_height((ui.available_height() - 40.0).max(40.0)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
-            if self.heading(ui, "Rivets", 0, Some(("list-add-symbolic", "Add a Rivet (Ctrl+N)", true))) {
-                self.add = Some(Draft::new(&self.settings.desk));
+            match self.heading_with(ui, "Rivets", 0, &[("list-add-symbolic", "+", "Add a Rivet (Ctrl+N)", true), ("folder-new-symbolic", "▤", "New Section", true)]) {
+                Some(0) => self.add = Some(Draft::new(&self.settings.desk)),
+                Some(_) => self.section_edit = Some(SectionEdit { id: None, rivet: None, name: String::new(), error: None, focus: true }),
+                None => {}
             }
-            let desk = &self.settings.desk;
-            let rows: Vec<Row> = desk
-                .visible()
-                .map(|r| {
-                    let conv = Conv::Chat(r.id.clone());
-                    Row { name: r.name.clone(), title: r.title.clone(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces: vec![r.face.color], dim: false, conv }
-                })
-                .collect();
-            if rows.is_empty() {
+            if self.settings.desk.visible().next().is_none() {
                 ui.add(egui::Label::new(RichText::new("No Rivets yet. Add one to start a chat.").size(12.5).color(v.weak_text_color())).wrap());
             }
-            for row in rows {
-                self.row(ui, row, side_fill);
-            }
+            self.rivet_rows(ui, side_fill);
             ui.add_space(14.0);
             let rooms_ok = self.settings.desk.visible().count() >= 2;
             if self.heading(ui, "Rooms", 1, Some(("list-add-symbolic", if rooms_ok { "New Room (Ctrl+Shift+N)" } else { "A room needs two Rivets or more" }, rooms_ok))) {
@@ -1333,7 +1624,7 @@ impl App {
                     let members = desk.members(&room.id);
                     let mut faces: Vec<[u8; 3]> = desk.lead(&room.id).into_iter().chain(members.iter().copied()).map(|r| r.face.color).collect();
                     faces.dedup();
-                    Row { name: room.name.clone(), title: String::new(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces, dim: false, conv }
+                    Row { place: None, name: room.name.clone(), title: String::new(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces, dim: false, conv }
                 })
                 .collect();
             if rooms.is_empty() {
@@ -1342,7 +1633,7 @@ impl App {
             for row in rooms {
                 self.row(ui, row, side_fill);
             }
-            let archived: Vec<Row> = self.settings.desk.archived().map(|r| Row { conv: Conv::Chat(r.id.clone()), name: r.name.clone(), title: r.title.clone(), preview: String::new(), at: 0, unread: 0, writing: false, faces: vec![r.face.color], dim: true }).collect();
+            let archived: Vec<Row> = self.settings.desk.archived().map(|r| Row { place: None, conv: Conv::Chat(r.id.clone()), name: r.name.clone(), title: r.title.clone(), preview: String::new(), at: 0, unread: 0, writing: false, faces: vec![r.face.color], dim: true }).collect();
             if archived.is_empty() {
                 return;
             }
@@ -1423,8 +1714,23 @@ impl App {
         let v = ui.visuals().clone();
         let selected = self.open.as_ref() == Some(&row.conv) && self.view != View::Tasks;
         let h = if row.dim { 40.0 } else { 54.0 };
-        let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
+        let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), if row.place.is_some() { Sense::click_and_drag() } else { Sense::click() });
         let p = ui.painter_at(r.expand(4.0));
+        if let (Some((group, i)), Conv::Chat(id)) = (&row.place, &row.conv) {
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("riveting-row", id.as_str())), r));
+            resp.dnd_set_drag_payload(DragRivet(id.clone()));
+            if resp.dragged() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            }
+            let below = ui.ctx().pointer_hover_pos().is_some_and(|pos| pos.y > r.center().y);
+            if resp.dnd_hover_payload::<DragRivet>().is_some_and(|d| &d.0 != id) {
+                let y = if below { r.bottom() + 2.0 } else { r.top() - 2.0 };
+                p.hline(r.x_range(), y, Stroke::new(2.0, v.selection.bg_fill));
+            }
+            if let Some(d) = resp.dnd_release_payload::<DragRivet>() {
+                self.drop_rivet(&d.0, group.clone(), i + below as usize);
+            }
+        }
         let fg = if selected {
             theme::paint_selected(&p, r, corner(r_md()), &v, side_fill, false)
         } else {
@@ -1509,17 +1815,7 @@ impl App {
                     ui.close();
                 }
             }
-            Conv::Chat(id) => {
-                if ui.button("Show Details").clicked() {
-                    self.show_details(id);
-                    ui.close();
-                }
-                ui.separator();
-                if ui.button("Archive…").clicked() {
-                    self.ask_archive(id.clone());
-                    ui.close();
-                }
-            }
+            Conv::Chat(id) => self.rivet_menu(ui, id),
             Conv::Room(id) => {
                 if ui.button("Room Settings…").clicked() {
                     self.open_room_window(Some(id.clone()));
