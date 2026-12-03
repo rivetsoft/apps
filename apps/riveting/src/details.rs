@@ -161,6 +161,7 @@ impl App {
             });
         };
         let mut soul_at = None;
+        let mut routines_for = None;
         let mut face_pick = None;
         egui::ScrollArea::vertical().id_salt("riveting-details").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
@@ -257,6 +258,7 @@ impl App {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let default = provider_view::default_label(&self.settings.providers, &status);
+                let routines = self.routines_count(&r.id);
                 let model = row(ui, "Provider", &provider_view::short(&d.edit.model, &self.settings.providers, &status), false);
                 egui::Popup::menu(&model).show(|ui| {
                     ui.set_min_width(220.0);
@@ -279,6 +281,10 @@ impl App {
                     } else {
                         d.open_soul();
                     }
+                }
+                ui.separator();
+                if row(ui, "Routines", &routines, routines == "None").on_hover_text("Instructions this Rivet runs on a schedule").clicked() {
+                    routines_for = Some(r.id.clone());
                 }
                 soul.rect
             });
@@ -405,5 +411,8 @@ impl App {
             self.ask_archive(r.id.clone());
         }
         self.details = d;
+        if routines_for.is_some() {
+            self.show_routines(routines_for);
+        }
     }
 }
