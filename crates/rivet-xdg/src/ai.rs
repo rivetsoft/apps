@@ -1,7 +1,7 @@
 //! Folders kept from AI. A synced item that AI can't see (a Notes vault, a calendar) has a
 //! marker file in its folder, written by the app that syncs it after each pass, so programs that
-//! hand folders to AI on this computer (a Rivet's computer and its shared folder) can tell
-//! without asking each app or the server.
+//! hand folders to AI on this computer (a Rivet's computer and its shared folder, Riveting's
+//! engines) can tell without asking each app or the server.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -13,14 +13,44 @@ pub const MARKER: &str = ".rivet-ai-off";
 const DEPTH: usize = 4;
 const ENTRIES: usize = 4000;
 
-/// Marks `dir` as kept from AI, or takes the mark away. Does nothing when it is already so.
+/// Marks `dir` as kept from AI, or takes the mark away, and keeps the list [marked] reads,
+/// dropping folders whose marker has gone. Apps call it after each sync, so the list mends itself.
 pub fn mark(dir: &Path, off: bool) -> std::io::Result<()> {
     let marker = dir.join(MARKER);
     match (off, marker.exists()) {
-        (true, false) => std::fs::write(&marker, "AI providers can't read this folder: it is turned off for AI in Rivet.\n"),
-        (false, true) => std::fs::remove_file(&marker),
-        _ => Ok(()),
+        (true, false) => std::fs::write(&marker, "AI providers can't read this folder: it is turned off for AI in Rivet.\n")?,
+        (false, true) => std::fs::remove_file(&marker)?,
+        _ => {}
     }
+    let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let mut list = listed();
+    list.retain(|d| *d != dir && is_marked(d));
+    if off {
+        list.push(dir);
+    }
+    let file = list_file();
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tmp = file.with_extension(format!("new-{}-{}", std::process::id(), WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    std::fs::write(&tmp, list.iter().map(|d| format!("{}\n", d.display())).collect::<String>())?;
+    std::fs::rename(tmp, file)
+}
+
+/// Where the folders marked on this computer are listed, one a line, so a program that starts AI
+/// (Riveting) can keep it from all of them without searching the disk.
+fn list_file() -> PathBuf {
+    crate::places::state_home().join("rivet").join("ai-off")
+}
+
+fn listed() -> Vec<PathBuf> {
+    std::fs::read_to_string(list_file()).unwrap_or_default().lines().filter(|l| !l.is_empty()).map(PathBuf::from).collect()
+}
+
+/// The folders on this computer kept from AI: those listed whose marker is still there.
+pub fn marked() -> Vec<PathBuf> {
+    listed().into_iter().filter(|d| is_marked(d)).collect()
 }
 
 /// Whether a folder is marked itself.
