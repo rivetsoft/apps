@@ -1158,3 +1158,27 @@ leaves the rest signed in.
 The server starts you with a Personal calendar and a Contacts address book. Each is a folder of
 plain files on the server, the same layout Rivet Calendar uses on a computer, and a deleted one is
 kept in the server's trash for 30 days. The phone app's Calendar tab shows the next two weeks.
+
+### AI access: which vaults, calendars and groups AI can read
+
+Rivet Cloud decides what AI can read, one switch per item and one per app. Your Rivets and the AI
+agents you let in (through Rivet Cloud's agent sign-in) read only vaults, calendars, address books
+and bookmark groups whose switch is on. Everything starts hidden from AI: an item follows its
+app's switch until you set its own, and the app's switch is off until you turn it on.
+
+- In Rivet Notes, the Vaults page in Preferences has AI can read it under each vault that syncs
+  with Rivet Cloud (`gui/prefs.rs`, "AI can read it"). Rivet Cloud on the same page has Allow AI
+  providers to access my data (`rivet-cloud-client` `ui/ai.rs`). Turning the app's switch on or
+  off sets every vault, including ones synced later; then single vaults can be turned the other
+  way.
+- The Rivet memories vault is the exception: your Rivets always read it, since it's how they
+  remember, and AI agents never do. Its switch shows on and can't be changed.
+- In Rivet Calendar, a Rivet Cloud calendar's menu and its Calendar window have AI can read it,
+  and the window has the app's switch (`app.rs`). Calendars someone shares with you follow their
+  owner's switch.
+- In Rivet Bookmarks, with sync on, a group's menu has AI can read it, and Rivet Cloud in
+  Preferences has the app's switch (`gui.rs`, `prefs.rs`).
+- On the computer, each app marks the folder of a synced vault or calendar that AI can't read. A
+  Rivet's computer won't start with a shared folder that is marked, or that holds a marked
+  folder a few levels down, and Riveting's Computer section names the folder
+  (`computer_view.rs`). Turn AI on for it, or share another folder.
