@@ -102,7 +102,12 @@ The status bar shows the mode and the `:` line. Copies go to the clipboard too.
 cargo build --release -p rivet-edit
 ./target/release/rivet-edit [FOLDER] [FILE...]
 ./target/release/rivet-edit --install-desktop-entry   # add it to the app launcher
+./target/release/rivet-edit mcp                    # tools for AI assistants, no window
 ```
+
+`rivet-edit mcp` is a tool server for AI assistants (MCP, over standard input and output): open a
+text file, replace exact text in it, and save a whole file. An edit is saved as it's made. It
+opens no window, so it works with no display. To open a file called `mcp`, use `rivet-edit ./mcp`.
 
 Screenshots come from a demo project: `utilities/rivet-dev edit-screenshots`. Changes are in the
 [changelog](CHANGELOG.md).

@@ -47,6 +47,12 @@ jobs:
       - name: Test
         run: cargo test --locked --workspace --exclude softcore --exclude softcore-settings
 
+      # The web app's color maths is JavaScript; this holds it to what rivet-look makes for the
+      # same choices (tests/web/look-vectors.json, which the tests above keep current) and checks
+      # that text meets WCAG AA in every palette.
+      - name: Rivet Cloud's web colors match rivet-look
+        run: node apps/rivet-cloud/tests/web/look-math.mjs
+
       # Common mistakes Rust's linter knows about; any warning fails the check.
       - name: Lint (clippy)
         run: cargo clippy --workspace --exclude softcore --exclude softcore-settings --all-targets --locked -- -D warnings
@@ -165,6 +171,12 @@ jobs:
       - name: Check the fonts
         working-directory: ${{ runner.temp }}
         run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/fonts.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
+      # Preferences, Look: palettes, an accent and surface, following a computer's desktop, the
+      # look reaching the person's other devices, and text at WCAG AA in every view.
+      - name: Check the look
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/look.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
 
       - name: Check Home and the bar
         working-directory: ${{ runner.temp }}

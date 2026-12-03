@@ -142,8 +142,11 @@ pub fn usage() -> String {
 Rivet Files {version}: a classic Linux file manager
 
 Usage: rivet [OPTIONS] [FOLDER]
+       rivet mcp
 
 With no FOLDER, Rivet opens the last place you were. A path, ~, or a file:// URL opens that folder.
+`rivet mcp` gives AI assistants tools to list, move, copy, trash and open files, over standard
+input and output (MCP), with no window. To open a folder called mcp, use rivet ./mcp.
 
 Options:
   -h, --help                  Show this help and exit
@@ -245,6 +248,7 @@ mod tests {
             "--file-picker",
             "--portal",
             "--pick",
+            "rivet mcp",
         ] {
             assert!(help.contains(flag), "help omits {flag}");
         }
@@ -275,6 +279,7 @@ mod tests {
             "--file-picker",
             "--portal",
             "--pick",
+            "rivet mcp",
         ] {
             assert!(readme.contains(flag), "README omits {flag}");
         }

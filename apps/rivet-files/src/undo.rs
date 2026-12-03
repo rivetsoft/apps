@@ -121,6 +121,7 @@ mod tests {
     fn trash_then_undo_restores() {
         use crate::fsops::spawn_op_role;
         use std::sync::atomic::Ordering;
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let root = std::env::temp_dir().join(format!("rivet-undo-trash-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("home")).unwrap();

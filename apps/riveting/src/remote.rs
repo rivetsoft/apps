@@ -121,6 +121,10 @@ pub(crate) struct Cloud {
 impl Cloud {
     pub fn new(checking: bool) -> Cloud {
         let (tx, rx) = channel();
+        // This desktop's colors, for the web app's "Follow your desktop" (only while paired).
+        if !checking {
+            rivet_cloud_client::desktop::keep_sending();
+        }
         Cloud {
             server: if checking { None } else { Server::saved() },
             address: if checking { rivet_cloud_client::ui::address::Address::sample().unwrap_or_default() } else { Default::default() },
