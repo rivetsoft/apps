@@ -64,6 +64,8 @@ pub enum View {
     Memory,
     /// Every file attached in a conversation or made by a Rivet.
     Files,
+    /// Every Rivet's routines, and the webhooks while they run on Rivet Cloud.
+    Routines,
 }
 
 /// New Room, or Room Settings for the room `id`, while it's open.
@@ -191,6 +193,7 @@ pub struct App {
     pub(crate) cloud: crate::remote::Cloud,
     /// What the Rivets can reach outside Riveting, and the changes waiting to be allowed.
     pub(crate) integrations: crate::integrations_view::Integrations,
+    pub(crate) routines: crate::routines_view::Routines,
     /// Screenshot runs: how far down Preferences starts, in points.
     pub(crate) prefs_scroll: Option<f32>,
     pub(crate) ctx: egui::Context,
@@ -265,6 +268,7 @@ impl App {
                 "tasks" => View::Tasks,
                 "memory" => View::Memory,
                 "files" => View::Files,
+                "routines" => View::Routines,
                 _ => View::Chat,
             },
             add: None,
@@ -332,6 +336,8 @@ impl App {
                 let ctx = cc.egui_ctx.clone();
                 crate::integrations_view::Integrations::load(move || ctx.request_repaint())
             },
+            // Screenshot runs show sample routines; otherwise they're this computer's.
+            routines: if checking { crate::routines_view::Routines::sample(SAMPLE_NOW as i64, &scene) } else { crate::routines_view::Routines::load(&settings::data_dir()) },
             react: None,
             prefs_scroll: None,
             react_search: String::new(),
@@ -466,6 +472,20 @@ impl App {
             "archive" => app.archive = app.selected.clone().map(|id| (id, windows::WinState::new(82, Vec2::new(400.0, 160.0)))),
             "delete" => app.delete = app.selected.clone().map(|id| (id, windows::WinState::new(86, Vec2::new(400.0, 170.0)))),
             "new-room" => app.open_room_window(None),
+            // Routine scenes: Nova's chat with a run and a suggestion, the editor reviewing the
+            // suggestion, and a new webhook's address shown once.
+            "routine-chat" => app.sample_routine_run(),
+            "routine-editor" => {
+                app.view = View::Routines;
+                app.open_routine_editor(None, Some("nova".into()));
+                if let Some(i) = app.routines.proposals.iter().position(|p| p.rivet == "nova") {
+                    app.review_sample(i);
+                }
+            }
+            "routine-secret" => {
+                app.view = View::Routines;
+                app.routines.secret = Some((serde_json::json!({ "path": "/hooks/7f3e/c9d0e1f2/kQ8vX2mN4pR7tY1wZ5bH3jL6", "auth": "signature", "secret": "whsec_4f9a1c7e2b8d6035" }), windows::WinState::new(93, Vec2::new(460.0, 260.0))));
+            }
             "room-settings" => app.open_room_window(room_id),
             "delete-room" => app.delete_room = room_id.map(|id| (id, windows::WinState::new(87, Vec2::new(400.0, 160.0)))),
             // Test hook: computer is Nova's details with its computer on and a folder shared,
@@ -739,7 +759,7 @@ impl App {
     }
 
     /// How each Rivet's turn runs, from the settings as they are now.
-    fn pick(&self) -> impl Fn(&Rivet) -> Result<Job, String> + 'static {
+    pub(crate) fn pick(&self) -> impl Fn(&Rivet) -> Result<Job, String> + 'static {
         let (providers, stream) = (self.settings.providers.clone(), self.settings.stream_replies);
         let (integrations, socket) = (self.integrations.list.clone(), self.integrations.socket.clone());
         move |r: &Rivet| {
@@ -846,11 +866,17 @@ impl App {
     fn poll(&mut self) {
         self.integrations_poll();
         self.cloud_poll();
+        self.routines_tick();
         if self.settings.on_cloud {
             return;
         }
         let pick = self.pick();
         let notices = self.team.poll(&mut self.settings.desk, &pick);
+        self.notices(notices);
+    }
+
+    /// What the engine threads said, carried out: a reply that ended is saved.
+    pub(crate) fn notices(&mut self, notices: Vec<Notice>) {
         let mut changed = false;
         for n in notices {
             match n {
@@ -859,6 +885,11 @@ impl App {
                 Notice::Missing(rivet, engine) => self.form = Some(Form::new(rivet, FormKind::Install(engine))),
                 Notice::Refused(name, detail) => self.note = Some(format!("{name} asked to run {detail}. Rivets can't run commands yet, so it didn't run.")),
                 Notice::Integration(rivet, conv, proposal) => self.integrations.propose(rivet, conv, proposal),
+                Notice::Routine(rivet, conv, ask) => self.routine_proposed(rivet, conv, ask),
+                Notice::Ran { key, ok, detail, .. } => {
+                    changed = true;
+                    self.routine_ran(&key, ok, &detail);
+                }
             }
         }
         if changed {
@@ -949,8 +980,8 @@ impl App {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
             ctx.memory_mut(|m| m.request_focus(egui::Id::unique(SEARCH_FIELD)));
         }
-        for (key, view) in [(egui::Key::Num1, View::Chat), (egui::Key::Num2, View::Tasks), (egui::Key::Num3, View::Memory), (egui::Key::Num4, View::Files)] {
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) && (matches!(view, View::Tasks | View::Files) || self.open.is_some()) {
+        for (key, view) in [(egui::Key::Num1, View::Chat), (egui::Key::Num2, View::Tasks), (egui::Key::Num3, View::Memory), (egui::Key::Num4, View::Files), (egui::Key::Num5, View::Routines)] {
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) && (matches!(view, View::Tasks | View::Files | View::Routines) || self.open.is_some()) {
                 self.view = view;
             }
         }
@@ -1016,6 +1047,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 16, bottom: 12 })).show(ui, |ui| match (self.view, self.open.clone()) {
             (View::Tasks, _) => self.board(ui),
             (View::Files, _) => self.files_view(ui),
+            (View::Routines, _) => self.routines_view(ui),
             (View::Memory, Some(conv)) => {
                 self.conv_header(ui);
                 self.conv_memory(ui, &conv)
@@ -1035,6 +1067,7 @@ impl eframe::App for App {
         self.delete_memory_window(&ctx);
         self.form_window(&ctx);
         self.pair_window(&ctx);
+        self.routine_windows(&ctx);
         self.shot_menu(&ctx);
         if self.crash.as_mut().is_some_and(|n| n.show(&ctx)) {
             self.crash = None;
@@ -1336,6 +1369,12 @@ impl App {
         };
         self.open_conv(conv.clone());
         self.view = View::Chat;
+        self.found = Some((conv.key(), line));
+        self.scroll_found = true;
+    }
+
+    /// Marks line `line` of `conv` and scrolls to it, as a search hit is.
+    pub(crate) fn reveal_line(&mut self, conv: &Conv, line: usize) {
         self.found = Some((conv.key(), line));
         self.scroll_found = true;
     }
@@ -1705,13 +1744,19 @@ impl App {
     /// Files, each named with its shortcut in its tooltip. The open one is drawn selected.
     fn views_nav(&mut self, ui: &mut egui::Ui) {
         let open = self.open.is_some();
-        let views = [(View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)"), (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"), (View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"), (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)")];
+        let views = [
+            (View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)"),
+            (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"),
+            (View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"),
+            (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)"),
+            (View::Routines, "rivet-routines-symbolic", "R", "Routines (Ctrl+5)"),
+        ];
         let gap = 4.0;
         let w = ((ui.available_width() - gap * (views.len() - 1) as f32) / views.len() as f32).max(28.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             for (view, icon, fallback, tip) in views {
-                let enabled = matches!(view, View::Tasks | View::Files) || open;
+                let enabled = matches!(view, View::Tasks | View::Files | View::Routines) || open;
                 let sel = self.view == view;
                 let tex = self.icon(ui.ctx(), icon);
                 let resp = toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, sel, !sel, Vec2::new(w, 30.0));
@@ -2030,6 +2075,10 @@ impl App {
                         self.aside(ui, &conv, i, line);
                         continue;
                     }
+                    if let Some(key) = &line.run {
+                        self.run_line(ui, &line.text, key);
+                        continue;
+                    }
                     let color = if line.state == LineState::Note { ui.visuals().weak_text_color() } else { theme::status(ui.ctx()).danger };
                     let mut undo = false;
                     ui.horizontal(|ui| {
@@ -2064,6 +2113,7 @@ impl App {
             }
             self.needs_you(ui, &conv);
             self.integration_asks(ui, &conv);
+            self.routine_cards(ui, &conv);
             ui.add_space(12.0);
             if jump {
                 ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
