@@ -169,6 +169,10 @@ impl NotesApp {
         }
         let mut s = if checking { Settings::default() } else { Settings::load() };
         // Test hooks for checks.
+        // Test hook: RIVET_NOTES_CLOUD=ai lists Work, Journal and Rivet memories as vaults too.
+        if checking && std::env::var("RIVET_NOTES_CLOUD").as_deref() == Ok("ai") {
+            s.vaults.extend(["/home/you/Notes/Work".into(), "/home/you/Notes/Journal".into(), vault::rivet_memories()]);
+        }
         if let Ok(v) = std::env::var("RIVET_NOTES_BROWSE") {
             s.layout = match v.as_str() {
                 "tags" => crate::layout::Layout::tabs(Browse::Tags),
