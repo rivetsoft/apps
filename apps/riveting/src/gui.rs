@@ -3011,6 +3011,13 @@ impl App {
 
     /// One task: its title, and the Rivet doing it with that Rivet's face. A sticker in Retro.
     fn card(&mut self, ui: &mut egui::Ui, t: &Task, w: f32) {
+        let color = self.settings.desk.by_name(&t.rivet).map(|x| x.face.color);
+        self.card_with(ui, t, w, color);
+    }
+
+    /// The same card with its Rivet's face color given, for a board whose Rivets aren't this
+    /// person's own (a room shared with them), or None for a person's face.
+    pub(crate) fn card_with(&mut self, ui: &mut egui::Ui, t: &Task, w: f32, color: Option<[u8; 3]>) {
         let v = ui.visuals().clone();
         let retro = theme::retro();
         let pad = 12.0;
@@ -3030,8 +3037,10 @@ impl App {
         }
         p.galley(r.min + Vec2::splat(pad), title, v.strong_text_color());
         let row_y = r.bottom() - pad - 22.0;
-        match self.settings.desk.by_name(&t.rivet).map(|x| x.face.color) {
+        match color {
             Some(c) => self.faces.small(ui, Rect::from_min_size(Pos2::new(r.left() + pad, row_y), Vec2::splat(22.0)), c),
+            // A card for any of a shared room's Rivets has no one's face.
+            None if t.rivet.is_empty() => {}
             None => person_face(ui, Rect::from_min_size(Pos2::new(r.left() + pad, row_y), Vec2::splat(22.0)), &self.me()),
         }
         ui.painter().text(Pos2::new(r.left() + pad + 30.0, row_y + 11.0), Align2::LEFT_CENTER, &t.rivet, ui_font(12.5), v.text_color());
