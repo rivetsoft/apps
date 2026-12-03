@@ -4,8 +4,8 @@
 //!
 //! What was last synced is the vault's journal, in .rivet/sync.json (a folder Notes and the
 //! server leave out): for each file, the server's version and the bytes' fingerprint. A note
-//! changed both here and elsewhere is merged by the server when the two changed different lines;
-//! otherwise both copies are kept: the server's stays as the note and this one's is saved beside
+//! changed both here and elsewhere is merged by the server whenever nothing would be lost (the
+//! rules are `rivet-merge`'s); when the same lines changed two ways both copies are kept: the server's stays as the note and this one's is saved beside
 //! it as "Note (conflict, Laptop, 2026-12-01).md". A file removed on another device goes to this
 //! computer's Trash. Nothing is ever lost silently. A vault whose switch has never been on has no
 //! journal and nothing here touches it.
@@ -48,6 +48,9 @@ pub struct Journal {
     pub ended: bool,
     version: i64,
     files: BTreeMap<String, Entry>,
+    /// For each file the server has: the device that last changed it there and when (seconds),
+    /// as the server said, so a conflict can say whose text the note holds.
+    pub from: BTreeMap<String, (String, i64)>,
 }
 
 fn journal_path(root: &Path) -> PathBuf {
@@ -67,12 +70,13 @@ pub fn journal(root: &Path) -> Option<Journal> {
         ended: v["ended"].as_bool().unwrap_or(false),
         version: v["version"].as_i64().unwrap_or(0),
         files,
+        from: v["from"].as_object().into_iter().flatten().filter_map(|(p, e)| Some((p.clone(), (e[0].as_str()?.to_string(), e[1].as_i64()?)))).collect(),
     })
 }
 
 fn save_journal(root: &Path, j: &Journal) -> Result<(), String> {
     let files: serde_json::Map<String, Value> = j.files.iter().map(|(p, e)| (p.clone(), json!([e.version, e.fp, e.mtime.to_string(), e.size]))).collect();
-    let text = json!({ "on": j.on, "server": j.server, "vault": j.vault, "share": j.share, "by": j.by, "read_only": j.read_only, "ended": j.ended, "version": j.version, "files": files }).to_string();
+    let text = json!({ "on": j.on, "server": j.server, "vault": j.vault, "share": j.share, "by": j.by, "read_only": j.read_only, "ended": j.ended, "version": j.version, "files": files, "from": j.from }).to_string();
     let p = journal_path(root);
     std::fs::create_dir_all(p.parent().expect("a folder")).map_err(|e| e.to_string())?;
     let tmp = p.with_extension("tmp");
@@ -226,18 +230,7 @@ fn enc(s: &str) -> String {
 /// Where this device's copy goes when both changed: beside the note, named for the device and
 /// the day.
 fn conflict_path(rel: &str, device: &str, taken: &dyn Fn(&str) -> bool) -> String {
-    let (dir, name) = rel.rsplit_once('/').map_or(("", rel), |(d, n)| (d, n));
-    let (stem, ext) = name.rsplit_once('.').filter(|(s, _)| !s.is_empty()).map_or((name, String::new()), |(s, e)| (s, format!(".{e}")));
-    let day = chrono::Local::now().format("%Y-%m-%d");
-    let device = device.replace(['/', '\\'], "-");
-    (1..)
-        .map(|n| {
-            let more = if n == 1 { String::new() } else { format!(" {n}") };
-            let file = format!("{stem} (conflict, {device}, {day}{more}){ext}");
-            if dir.is_empty() { file } else { format!("{dir}/{file}") }
-        })
-        .find(|p| !taken(p))
-        .expect("a free name")
+    rivet_merge::copy::name(rel, device, &chrono::Local::now().format("%Y-%m-%d").to_string(), taken)
 }
 
 /// What one pass did.
@@ -264,7 +257,7 @@ impl Pass {
             s.push_str(&format!(" Merged changes from another device into {}.", n(self.merged, "note", "notes")));
         }
         if !self.conflicts.is_empty() {
-            s.push_str(&format!(" Kept both copies of {}: yours is saved beside it as a conflict copy.", n(self.conflicts.len(), "note changed on another device too", "notes changed on other devices too")));
+            s.push_str(&format!(" Kept both versions of {}. Choose what to keep from the cloud icon.", n(self.conflicts.len(), "note changed on another device too", "notes changed on other devices too")));
         }
         s
     }
@@ -340,6 +333,13 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
     (j.read_only, j.ended) = (back["read_only"].as_bool().unwrap_or(false), false);
     let read_only = j.read_only;
     let remote: HashMap<String, (i64, bool)> = back["files"].as_array().into_iter().flatten().filter_map(|f| Some((f["path"].as_str()?.to_string(), (f["version"].as_i64()?, f["deleted"].as_bool().unwrap_or(false))))).collect();
+    for f in back["files"].as_array().into_iter().flatten() {
+        let Some(path) = f["path"].as_str() else { continue };
+        match (f["deleted"].as_bool().unwrap_or(false), f["device"].as_str(), f["modified"].as_i64()) {
+            (false, Some(device), Some(at)) if !device.is_empty() => j.from.insert(path.to_string(), (device.to_string(), at)),
+            _ => j.from.remove(path),
+        };
+    }
     let paths: BTreeSet<String> = here.keys().chain(j.files.keys()).chain(remote.keys()).cloned().collect();
     let file_url = |rel: &str, base_v: i64| format!("{base}/file?path={}&base={base_v}", enc(rel));
     let mut extra: Vec<String> = Vec::new();
@@ -872,13 +872,22 @@ impl Ui {
         let (vault, at, text) = last.iter().find_map(|(v, (at, r))| {
             let key = (v.clone(), at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
             match r {
-                Ok(t) if t.contains("conflict copy") && !self.told.contains(&key) => Some((key.0, key.1, t.clone())),
+                Ok(t) if t.contains("Kept both versions") && !self.told.contains(&key) => Some((key.0, key.1, t.clone())),
                 _ => None,
             }
         })?;
         drop(last);
         self.told.insert((vault, at));
         Some(text)
+    }
+
+    /// This computer's name on the server, to tell its own version of a note from another
+    /// device's. Empty while it isn't paired.
+    pub fn device(&self) -> String {
+        if self.sample.is_some() {
+            return self.pair_name.clone();
+        }
+        self.paired.as_ref().map(|p| p.1.clone()).unwrap_or_default()
     }
 
     pub fn kick(&self) {
@@ -889,9 +898,10 @@ impl Ui {
 
     /// How the open vault syncs, for the status bar's cloud icon. None, so nothing shows, while
     /// this computer isn't paired or no vault syncs.
-    pub fn sync_status(&mut self, vault: &Path, vaults: &[PathBuf], conflicts: Vec<rivet_cloud_client::status::Conflict>) -> Option<rivet_cloud_client::status::Status> {
+    pub fn sync_status(&mut self, vault: &Path, vaults: &[PathBuf], conflicts: Vec<rivet_cloud_client::status::Conflict>, obvious: usize) -> Option<rivet_cloud_client::status::Status> {
         if self.sample.is_some() {
-            return self.status_sample.clone();
+            // The sample vault's own conflict copies, when it has any, in place of the made-up one.
+            return self.status_sample.clone().map(|s| if conflicts.is_empty() { s } else { rivet_cloud_client::status::Status { conflicts, obvious, ..s } });
         }
         if self.glanced.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
             self.glanced = Some(std::time::Instant::now());
@@ -903,7 +913,7 @@ impl Ui {
         }
         let (server, device) = self.paired.clone()?;
         let on = self.syncs(vault);
-        let s = rivet_cloud_client::status::Status { server, device, on, what: "This vault".into(), conflicts, ..Default::default() };
+        let s = rivet_cloud_client::status::Status { server, device, on, what: "This vault".into(), conflicts, obvious, ..Default::default() };
         if !on {
             return Some(s);
         }
@@ -1054,27 +1064,27 @@ mod tests {
         assert_eq!(read(&b, "Inbox.md"), "# Inbox\n- [x] Call the bank\n");
 
         // Both change one note: the first to sync keeps the note, the other's goes beside it.
-        put(&a, "Plans/Q1 goals.md", b"# Q1\nShip notes sync\nThen the merge\n");
+        put(&a, "Plans/Q1 goals.md", b"# Q1\nShip notes sync soon\n");
         put(&b, "Plans/Q1 goals.md", b"# Q1\nShip notes sync by Friday\n");
         sync_vault(&a, &laptop, "Laptop").unwrap();
         let pass = sync_vault(&b, &desk, "Desk").unwrap();
         assert_eq!(pass.conflicts.len(), 1, "{pass:?}");
-        assert!(pass.sentence().contains("Kept both copies of 1 note"), "{}", pass.sentence());
+        assert!(pass.sentence().contains("Kept both versions of 1 note"), "{}", pass.sentence());
         let copy = &pass.conflicts[0];
         assert!(copy.starts_with("Plans/Q1 goals (conflict, Desk, ") && copy.ends_with(").md"), "{copy}");
-        assert_eq!(read(&b, "Plans/Q1 goals.md"), "# Q1\nShip notes sync\nThen the merge\n");
+        assert_eq!(read(&b, "Plans/Q1 goals.md"), "# Q1\nShip notes sync soon\n");
         assert_eq!(read(&b, copy), "# Q1\nShip notes sync by Friday\n");
         sync_vault(&a, &laptop, "Laptop").unwrap();
         assert_eq!(read(&a, copy), "# Q1\nShip notes sync by Friday\n", "the copy reaches every device");
 
         // Both change one note on different lines: the server merges them, with no copy.
-        put(&a, "Plans/Q1 goals.md", b"# Q1 goals\nShip notes sync\nThen the merge\n");
-        put(&b, "Plans/Q1 goals.md", b"# Q1\nShip notes sync\nThen the merge\nThen settings\n");
+        put(&a, "Plans/Q1 goals.md", b"# Q1 goals\nShip notes sync soon\n");
+        put(&b, "Plans/Q1 goals.md", b"# Q1\nShip notes sync soon\nThen settings\n");
         sync_vault(&a, &laptop, "Laptop").unwrap();
         let pass = sync_vault(&b, &desk, "Desk").unwrap();
         assert_eq!((pass.merged, pass.conflicts.len()), (1, 0), "{pass:?}");
         assert_eq!(pass.sentence(), "Sent 1 change. Merged changes from another device into 1 note.");
-        let both = "# Q1 goals\nShip notes sync\nThen the merge\nThen settings\n";
+        let both = "# Q1 goals\nShip notes sync soon\nThen settings\n";
         assert_eq!(read(&b, "Plans/Q1 goals.md"), both);
         assert_eq!(sync_vault(&a, &laptop, "Laptop").unwrap().got, 1);
         assert_eq!(read(&a, "Plans/Q1 goals.md"), both);
@@ -1110,6 +1120,108 @@ mod tests {
         turn_off(&a).unwrap();
         assert!(sync_vault(&a, &laptop, "Laptop").is_err());
         assert_eq!(files(&a).len(), 3);
+        laptop.forget().unwrap();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// Two computers that were apart and come back, through a live server (RIVET_CLOUD_E2E_URL and
+    /// RIVET_CLOUD_E2E_TOKEN, as above): what each changed is merged whenever nothing would be
+    /// lost, a vault whose journal is gone joins again without a copy of every note that differs,
+    /// and only the same line changed two ways leaves a conflict copy.
+    #[test]
+    #[ignore]
+    fn computers_that_were_apart_come_back_without_needless_copies() {
+        let (Ok(url), Ok(token)) = (std::env::var("RIVET_CLOUD_E2E_URL"), std::env::var("RIVET_CLOUD_E2E_TOKEN")) else { return };
+        let tmp = std::env::temp_dir().join(format!("rivet-notes-e2e-apart-{}", std::process::id()));
+        unsafe {
+            std::env::set_var("XDG_DATA_HOME", tmp.join("data"));
+            std::env::set_var("XDG_CONFIG_HOME", tmp.join("config"));
+        }
+        let desk = Server::with_token(&url, &token).unwrap();
+        let code = desk.call("POST", "/api/v1/pairings", Some(json!({ "kind": "computer" }))).unwrap()["code"].as_str().unwrap().to_string();
+        let laptop = Server::pair(&url, &code, "Laptop").unwrap();
+        let vault = format!("Apart {}", std::process::id());
+        let (a, b) = (tmp.join("laptop").join(&vault), tmp.join("desk").join(&vault));
+        let put = |root: &Path, rel: &str, text: &str| {
+            std::fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(root.join(rel), text).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let read = |root: &Path, rel: &str| std::fs::read_to_string(root.join(rel)).unwrap_or_default();
+        let both = |pass: &Pass| (pass.merged, pass.conflicts.len());
+        put(&a, "2026-08-17.md", "# Monday\n- [ ] Call the bank\n");
+        put(&a, "2026-08-28.md", "# Friday\nQuiet day\n");
+        put(&a, "test.md", "one\ntwo\n");
+        std::fs::create_dir_all(&b).unwrap();
+        turn_on(&a, &laptop).unwrap();
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        turn_on(&b, &desk).unwrap();
+        assert_eq!(sync_vault(&b, &desk, "Desk").unwrap().got, 3);
+
+        // Apart, each adds to the end of one note and changes neighboring lines of another.
+        put(&a, "2026-08-17.md", "# Monday\n- [ ] Call the bank\n- [ ] Buy stamps\n");
+        put(&b, "2026-08-17.md", "# Monday\n- [ ] Call the bank\n- [ ] Water the plants\n");
+        put(&a, "test.md", "ONE\ntwo\n");
+        put(&b, "test.md", "one\nTWO\n");
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        let pass = sync_vault(&b, &desk, "Desk").unwrap();
+        assert_eq!(both(&pass), (2, 0), "{pass:?}");
+        assert_eq!(read(&b, "2026-08-17.md"), "# Monday\n- [ ] Call the bank\n- [ ] Buy stamps\n- [ ] Water the plants\n");
+        assert_eq!(read(&b, "test.md"), "ONE\nTWO\n");
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert_eq!(read(&a, "test.md"), "ONE\nTWO\n");
+
+        // The desk loses its journal (sync set up again) while it is behind on one note, differs
+        // from another only in line endings, and has added to a third.
+        put(&a, "2026-08-17.md", "# Monday\n- [x] Call the bank\n- [ ] Buy stamps\n- [ ] Water the plants\n");
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        put(&b, "2026-08-28.md", "# Friday\r\nQuiet day\r\n");
+        put(&b, "test.md", "ONE\nTWO\nthree\n");
+        std::fs::remove_file(b.join(".rivet/sync.json")).unwrap();
+        turn_on(&b, &desk).unwrap();
+        let pass = sync_vault(&b, &desk, "Desk").unwrap();
+        assert!(pass.conflicts.is_empty(), "{pass:?}");
+        assert_eq!(read(&b, "2026-08-17.md"), "# Monday\n- [x] Call the bank\n- [ ] Buy stamps\n- [ ] Water the plants\n", "the desk was behind, and caught up");
+        assert_eq!(read(&b, "2026-08-28.md"), "# Friday\nQuiet day\n");
+        assert_eq!(read(&b, "test.md"), "ONE\nTWO\nthree\n");
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert_eq!(read(&a, "test.md"), "ONE\nTWO\nthree\n", "what the desk added reached the laptop");
+        assert_eq!(files(&b).len(), 3, "no copies");
+        assert_eq!(journal(&a).unwrap().from.get("test.md").map(|f| f.0.as_str()), Some("Desk"), "the laptop knows which device the note's text is from");
+
+        // The same line changed two ways is still kept as two copies.
+        put(&a, "test.md", "ONE\nTWO\nthree, said the laptop\n");
+        put(&b, "test.md", "ONE\nTWO\nthree, said the desk\n");
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        let pass = sync_vault(&b, &desk, "Desk").unwrap();
+        assert_eq!(both(&pass), (0, 1), "{pass:?}");
+        let copy = pass.conflicts[0].clone();
+        assert_eq!(rivet_merge::copy::parse(&copy).map(|c| (c.note, c.device)), Some(("test.md".to_string(), "Desk".to_string())));
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert!(a.join(&copy).exists(), "the copy reached the laptop");
+
+        // The desk resolves it by keeping its own version: the copy goes from both computers,
+        // and the laptop's note takes the desk's text, its own going to the Trash there.
+        let found = crate::conflicts::find(&b, files(&b).into_keys(), &[]);
+        assert_eq!(found.len(), 1);
+        let (undo, _) = crate::conflicts::resolve(&found[0], &crate::conflicts::Keep::Copy).unwrap();
+        sync_vault(&b, &desk, "Desk").unwrap();
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert_eq!(read(&a, "test.md"), "ONE\nTWO\nthree, said the desk\n");
+        assert!(!a.join(&copy).exists() && files(&a).len() == 3, "the copy is gone from the laptop too");
+        // Undo on the desk puts both versions back, on both computers.
+        undo.undo().unwrap();
+        sync_vault(&b, &desk, "Desk").unwrap();
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        assert_eq!((read(&a, "test.md").as_str(), read(&a, &copy).as_str()), ("ONE\nTWO\nthree, said the laptop\n", "ONE\nTWO\nthree, said the desk\n"));
+        // The laptop resolves it the other way, and the desk follows.
+        let found = crate::conflicts::find(&a, files(&a).into_keys(), &[]);
+        crate::conflicts::resolve(&found[0], &crate::conflicts::Keep::Note).unwrap();
+        sync_vault(&a, &laptop, "Laptop").unwrap();
+        sync_vault(&b, &desk, "Desk").unwrap();
+        assert_eq!(read(&b, "test.md"), "ONE\nTWO\nthree, said the laptop\n");
+        assert!(!b.join(&copy).exists());
+        assert_eq!(sync_vault(&a, &laptop, "Laptop").unwrap().sentence(), "Up to date.");
         laptop.forget().unwrap();
         let _ = std::fs::remove_dir_all(&tmp);
     }
