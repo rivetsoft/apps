@@ -20,6 +20,7 @@ mod integrations_view;
 mod markdown;
 mod memory_view;
 mod model_picker;
+mod offer_view;
 mod pair_view;
 mod prefs;
 mod profile;
@@ -183,6 +184,10 @@ fn say(args: &[String]) -> ExitCode {
                 team::Notice::Missing(..) | team::Notice::Ran { .. } => {}
                 team::Notice::Routine(rivet, _, a) => eprintln!("[{} suggested a routine, {}. Only you can add it, in Riveting's window.]", desk.rivet(&rivet).map_or("A Rivet", |r| r.name.as_str()), a.name),
                 team::Notice::Integration(rivet, _, p) => eprintln!("[{} asked to add {} as an integration. Only you can add it, in Riveting's window.]", desk.rivet(&rivet).map_or("A Rivet", |r| r.name.as_str()), p.name),
+                team::Notice::Offer(rivet, _, id) => {
+                    let name = desk.offers.iter().find(|o| o.id == id).map_or(String::new(), |o| o.new.name.clone());
+                    eprintln!("[{} suggested a new Rivet, {name}. Only you can make it, in Riveting's window.]", desk.rivet(&rivet).map_or("A Rivet", |r| r.name.as_str()));
+                }
             }
         }
     }

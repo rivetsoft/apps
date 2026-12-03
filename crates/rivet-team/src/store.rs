@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::desk::{Aside, Conv, Desk, Face, Layout, Line, LineState, Noted, Replies, Rivet, Room, Section, Side, Task, TaskState};
+use crate::desk::{Aside, Conv, Desk, Face, Layout, Line, LineState, NewRivet, Noted, Offer, Replies, Rivet, Room, Section, Side, Task, TaskState};
 
 /// The Rivets' file in the data folder. Not `rivets`, which is the folder each Rivet's engine
 /// starts in (`rivets/ID`).
@@ -20,6 +20,8 @@ pub const COMPUTERS: &str = "computers.conf";
 /// The sidebar's pinned Rivets and sections: `pinned=ID` a line in their order, then
 /// `section=ID`, its name, 1 when it is folded, and its Rivets, apart by [`SEP`].
 pub const LAYOUT: &str = "layout";
+/// New Rivets other Rivets suggested, waiting for the person: `offer=` a line ([`offer_record`]).
+pub const OFFERS: &str = "offers";
 
 pub const SEP: char = '\u{1f}';
 /// Stands for a line break inside a said line, so a message keeps its paragraphs, lists and code
@@ -74,6 +76,9 @@ pub fn read_data(desk: &mut Desk, mut old: Old, data: &Path) -> Option<String> {
     if let Ok(text) = std::fs::read_to_string(data.join(LAYOUT)) {
         desk.set_layout(parse_layout(&text));
     }
+    if let Ok(text) = std::fs::read_to_string(data.join(OFFERS)) {
+        desk.offers = text.lines().filter_map(|l| l.strip_prefix("offer=")).filter_map(parse_offer).filter(|o| desk.rivet(&o.from).is_some()).collect();
+    }
     if let Ok(text) = std::fs::read_to_string(data.join("seen")) {
         desk.seen = text.lines().filter_map(|l| l.rsplit_once('=')).filter_map(|(k, v)| Some((k.to_string(), v.trim().parse().ok()?))).collect::<BTreeMap<_, _>>();
     }
@@ -100,6 +105,7 @@ pub fn write_data(desk: &Desk, data: &Path) -> std::io::Result<()> {
     }
     put(&data.join("tasks"), &tasks_text(desk))?;
     put(&data.join(LAYOUT), &layout_text(&desk.layout))?;
+    put(&data.join(OFFERS), &desk.offers.iter().map(|o| format!("offer={}\n", offer_record(o))).collect::<String>())?;
     put(&data.join("seen"), &desk.seen.iter().map(|(k, v)| format!("{k}={v}\n")).collect::<String>())?;
     match std::fs::remove_file(data.join("room")) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
@@ -313,6 +319,21 @@ pub fn parse_rivet(v: &str) -> Option<(Rivet, bool)> {
     Some((rivet, p[6] == "1"))
 }
 
+/// id, the Rivet who suggested it, the conversation, the new Rivet's name, title, soul and model,
+/// what it's asked first and why.
+pub fn offer_record(o: &Offer) -> String {
+    join(&[&o.id, &o.from, &o.conv, &o.new.name, &o.new.title, &o.new.soul, &o.new.model, &keep_breaks(&o.first), &o.why])
+}
+
+pub fn parse_offer(v: &str) -> Option<Offer> {
+    let p: Vec<&str> = v.split(SEP).collect();
+    if p.len() < 9 || !safe(p[0]) || p[3].is_empty() {
+        return None;
+    }
+    let new = NewRivet { name: p[3].into(), title: p[4].into(), soul: p[5].into(), model: p[6].into() };
+    Some(Offer { id: p[0].into(), from: p[1].into(), conv: p[2].into(), new, first: p[7].replace(NL, "\n"), why: p[8].into() })
+}
+
 /// title, Rivet, column, and the conversation it came from (not in builds before chats).
 pub fn parse_task(v: &str) -> Option<Task> {
     let p: Vec<&str> = v.split(SEP).collect();
@@ -336,6 +357,21 @@ mod line_tests {
         assert_eq!(lines_of(&lines_text(&lines)), lines);
         let old = lines_of("line=Nova\u{1f}Hi\n");
         assert_eq!(old[0], Line::said("Nova", "Hi"), "a line from an older build still reads");
+    }
+
+    #[test]
+    fn a_suggested_rivet_waits_across_a_restart() {
+        let data = std::env::temp_dir().join(format!("rivet-team-offers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let mut desk = Desk::sample();
+        let s = crate::board::Suggestion { new: NewRivet { name: "Juno".into(), title: "Reviews".into(), soul: "Careful.".into(), model: String::new() }, first: "Read the reviews.\nThen tell Nova.".into(), why: "Nobody reads reviews.".into(), refused: None };
+        desk.offer("nova", &Conv::Chat("nova".into()), &s).unwrap();
+        write_data(&desk, &data).unwrap();
+        let mut back = Desk::empty();
+        read_data(&mut back, Old::default(), &data);
+        assert_eq!(back.offers, desk.offers);
+        assert_eq!(back.offers[0].first, "Read the reviews.\nThen tell Nova.");
+        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]

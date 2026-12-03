@@ -87,6 +87,12 @@ pub fn is_on(root: &Path) -> bool {
 /// Turns sync on for a vault: the server gets a vault of the same name (or this one joins the
 /// one already there), and the next pass sends and takes everything.
 pub fn turn_on(root: &Path, server: &Server) -> Result<String, String> {
+    // Riveting's memory folder would land on the server as an ordinary vault named after it, a
+    // copy the Rivets there never read and AI access treats like any vault. The memories reach
+    // the server with the Rivets.
+    if crate::vault::is_rivet_memories(root) {
+        return Err("Your Rivets' memories go to Rivet Cloud with your Rivets: use Move My Rivets in Riveting.".into());
+    }
     if let Some(mut j) = journal(root).filter(|j| j.share.is_some() && server.same(&j.server)) {
         j.on = true;
         save_journal(root, &j)?;
@@ -1065,6 +1071,14 @@ mod tests {
         assert_eq!(read(&b, "Soup.md"), "# Soup\nOnions\nGarlic\n");
         sam.forget().unwrap();
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn rivet_memories_dont_sync_as_a_vault_of_their_own() {
+        let server = Server::with_token("https://cloud.example.com", "").unwrap();
+        let err = turn_on(&crate::vault::rivet_memories(), &server).unwrap_err();
+        assert!(err.contains("Move My Rivets"), "{err}");
+        assert!(journal(&crate::vault::rivet_memories()).is_none_or(|j| !j.on), "nothing is turned on");
     }
 
     /// An AI agent's edit through the server's MCP endpoint reaches a vault on a computer like

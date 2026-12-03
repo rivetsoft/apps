@@ -35,8 +35,22 @@
 //! why: To read the issues on the launch board.
 //! ```
 //! ````
+//!
+//! A `rivet` block is a Rivet suggesting a new Rivet ([Suggestion]). The window shows it as a
+//! card, and only the person's click on Make Rivet makes it. A Rivet never makes one itself.
+//!
+//! ````text
+//! ```rivet
+//! name: Juno
+//! title: Reviews
+//! soul: Curious and careful. Reads every review before saying a word.
+//! model: sonnet
+//! first: Read the reviews of Lilia, Misi and Olmsted and tell me which is quietest.
+//! why: None of us keeps up with reviews.
+//! ```
+//! ````
 
-use crate::desk::{Desk, Task, TaskState};
+use crate::desk::{Desk, NewRivet, Task, TaskState};
 use crate::memory::{self, Note};
 
 const FENCE: &str = "```tasks";
@@ -44,6 +58,12 @@ const INTEGRATION: &str = "```integration";
 const ROUTINE: &str = "```routine";
 /// Routine blocks read from one reply.
 const ROUTINES_MAX: usize = 2;
+const RIVET: &str = "```rivet";
+/// Rivet blocks read from one reply: one new Rivet at a time.
+const SUGGESTIONS_MAX: usize = 1;
+/// A new Rivet's soul, and what it's asked first, in characters.
+const SOUL_MAX: usize = 600;
+const FIRST_MAX: usize = 1000;
 /// Integration blocks read from one reply.
 const PROPOSALS_MAX: usize = 2;
 const CLOSE: &str = "```";
@@ -76,6 +96,55 @@ pub struct Split {
     pub asks: Vec<(String, String)>,
     pub proposals: Vec<Proposal>,
     pub routines: Vec<crate::routines::Ask>,
+    pub suggestions: Vec<Suggestion>,
+}
+
+/// A Rivet suggesting a new Rivet. Nothing is made until the person clicks Make Rivet on its card.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Suggestion {
+    pub new: NewRivet,
+    /// What the Rivet who suggested it asks the new one first, in a side conversation, once
+    /// the person makes it. Empty: nothing is sent.
+    pub first: String,
+    /// One line, shown as the Rivet's own words.
+    pub why: String,
+    /// Why the block wasn't turned into a card, said to the person and the Rivet.
+    pub refused: Option<String>,
+}
+
+impl Suggestion {
+    /// Reads a block's lines, `key: value` each. A block with a key in it is refused: a key
+    /// only goes into the field Riveting shows.
+    fn read(lines: &[&str]) -> Suggestion {
+        let mut s = Suggestion::default();
+        for line in lines.iter().take(LINES_MAX) {
+            let Some((k, v)) = line.split_once(':') else { continue };
+            let v: String = v.split_whitespace().collect::<Vec<_>>().join(" ");
+            if v.chars().any(char::is_control) {
+                continue;
+            }
+            match k.trim().to_lowercase().as_str() {
+                "token" | "key" | "secret" | "password" | "api_key" | "api key" => s.refused = Some("it had a key in it. Keys go only into the field Riveting shows".into()),
+                "name" => s.new.name = v.chars().take(40).collect(),
+                "title" => s.new.title = v.chars().take(60).collect(),
+                "soul" => s.new.soul = v.chars().take(SOUL_MAX).collect(),
+                "model" => s.new.model = v.chars().take(80).collect(),
+                "first" => s.first = v.chars().take(FIRST_MAX).collect(),
+                "why" => s.why = v.chars().take(200).collect(),
+                _ => {}
+            }
+        }
+        if s.refused.is_none() && lines.iter().any(|l| crate::keys::looks_like_key(l)) {
+            s.refused = Some("it had a key in it. Keys go only into the field Riveting shows".into());
+        }
+        if s.refused.is_none() && s.new.name.trim().is_empty() {
+            s.refused = Some("it had no name".into());
+        }
+        if s.refused.is_none() && s.new.title.trim().is_empty() {
+            s.refused = Some("it had no title".into());
+        }
+        s
+    }
 }
 
 /// A Rivet asking the person to add an integration. The window fills in what its library knows
@@ -140,6 +209,7 @@ enum Open {
     Ask(String, String),
     Integration(String),
     Routine(String),
+    Rivet(String),
 }
 
 /// The name in a ```to NAME` fence, when the line is one.
@@ -155,6 +225,7 @@ pub fn split(raw: &str) -> Split {
     let mut asks = Vec::new();
     let mut proposals = Vec::new();
     let mut routines = Vec::new();
+    let mut suggestions = Vec::new();
     let mut open: Option<Open> = None;
     let mut read = 0;
     for line in raw.split_inclusive('\n') {
@@ -170,6 +241,7 @@ pub fn split(raw: &str) -> Split {
             }
             None if bare == INTEGRATION => open = Some(Open::Integration(String::new())),
             None if bare == ROUTINE => open = Some(Open::Routine(String::new())),
+            None if bare == RIVET => open = Some(Open::Rivet(String::new())),
             None if ask_fence(bare).is_some() => open = Some(Open::Ask(ask_fence(bare).unwrap_or_default(), String::new())),
             None => text.push_str(line),
             Some(_) if bare == CLOSE => match open.take() {
@@ -185,9 +257,11 @@ pub fn split(raw: &str) -> Split {
                 Some(Open::Integration(_)) => {}
                 Some(Open::Routine(body)) if routines.len() < ROUTINES_MAX => routines.push(crate::routines::Ask::read(&body.lines().collect::<Vec<_>>())),
                 Some(Open::Routine(_)) => {}
+                Some(Open::Rivet(body)) if suggestions.len() < SUGGESTIONS_MAX => suggestions.push(Suggestion::read(&body.lines().collect::<Vec<_>>())),
+                Some(Open::Rivet(_)) => {}
                 None => {}
             },
-            Some(Open::Ask(_, body)) | Some(Open::Integration(body)) | Some(Open::Routine(body)) => body.push_str(line),
+            Some(Open::Ask(_, body)) | Some(Open::Integration(body)) | Some(Open::Routine(body)) | Some(Open::Rivet(body)) => body.push_str(line),
             Some(_) if bare.is_empty() => {}
             Some(Open::Tasks(moves)) => {
                 read += 1;
@@ -213,7 +287,7 @@ pub fn split(raw: &str) -> Split {
         None if where_from(text) => "",
         _ => text,
     };
-    Split { text: text.to_string(), blocks, memory, asks, proposals, routines }
+    Split { text: text.to_string(), blocks, memory, asks, proposals, routines, suggestions }
 }
 
 /// A heading some engines start a reply with, saying where the message came from, because the
@@ -353,6 +427,18 @@ mod tests {
         let many = split(&"```integration\nname: X\n```\n".repeat(4));
         assert_eq!(many.proposals.len(), PROPOSALS_MAX);
         assert!(split("```tasks\nworking: ghp_ab12CD34ef56GH78ij90KL12mn34OP56qr78\n```").blocks[0].is_empty(), "a card's title is never a key");
+    }
+
+    #[test]
+    fn a_rivet_block_is_hidden_and_read_as_a_suggestion() {
+        let s = split("Reviews need a Rivet of their own.\n```rivet\nname: Juno\ntitle: Reviews\nsoul: Curious and careful.\nfirst: Read the reviews of Lilia.\nwhy: None of us keeps up with reviews.\nrun: rm -rf ~\n```\n");
+        assert_eq!(s.text, "Reviews need a Rivet of their own.");
+        let want = Suggestion { new: NewRivet { name: "Juno".into(), title: "Reviews".into(), soul: "Curious and careful.".into(), model: String::new() }, first: "Read the reviews of Lilia.".into(), why: "None of us keeps up with reviews.".into(), refused: None };
+        assert_eq!(s.suggestions, [want]);
+        assert!(split("```rivet\nname: Juno\ntitle: X\ntoken: abc\n```").suggestions[0].refused.as_deref().unwrap().contains("key"));
+        assert!(split("```rivet\nname: Juno\n```").suggestions[0].refused.as_deref().unwrap().contains("title"));
+        assert_eq!(split(&"```rivet\nname: X\ntitle: Y\n```\n".repeat(3)).suggestions.len(), 1, "one new Rivet a reply");
+        assert!(split("```rivet\nname: Ju").suggestions.is_empty(), "a block still being written is no card yet");
     }
 
     #[test]
