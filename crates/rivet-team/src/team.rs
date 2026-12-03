@@ -111,6 +111,9 @@ pub struct Team {
     unkept: HashMap<String, Vec<(Scope, String)>>,
     /// Runs that ended since the last poll, as [`Notice::Ran`].
     ran: Vec<Notice>,
+    /// The picture face each Rivet was last shown, by Rivet id, so a new one goes with its next
+    /// turn once. Faces stay out of what a Rivet is told every turn (see `system_for`).
+    shown: HashMap<String, String>,
 }
 
 /// How a Rivet's turn is run: its engine and reply mode, and its folders. The text and who it
@@ -148,7 +151,7 @@ impl Team {
     /// A team keeping memory in `memory`, calling `wake` after each engine update.
     pub fn new(memory: Memories, wake: Option<crate::Wake>) -> Team {
         let (tx, rx) = channel();
-        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: HashMap::new(), paused: HashSet::new(), limit: HOPS, memory, unkept: HashMap::new(), ran: Vec::new() }
+        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: HashMap::new(), paused: HashSet::new(), limit: HOPS, memory, unkept: HashMap::new(), shown: HashMap::new(), ran: Vec::new() }
     }
 
     /// True while a Rivet answers or waits to.
@@ -291,6 +294,18 @@ impl Team {
                 _ => desk.prompt_with(&r.id, &ask.conv, sees.then_some(&mut job.pictures)),
             };
             job.text = format!("{}{}", self.memory.brief(&r.id, &r.name, room_of(desk, &ask.conv), &unkept), said);
+            // A picture face the Rivet hasn't seen goes with this turn, once, so it knows what
+            // it looks like.
+            if sees
+                && !r.face.picture.is_empty()
+                && self.shown.get(&r.id) != Some(&r.face.picture)
+                && job.pictures.len() < crate::desk::PICTURES_MAX
+                && let Some(picture) = desk.picture_file(&r.id).and_then(|f| rivet_engine::Picture::read(&f))
+            {
+                job.pictures.push(picture);
+                job.text = format!("{} chose a picture as your face in Riveting. It's sent with this message. Don't bring it up unless asked.\n\n{}", desk.you(), job.text);
+                self.shown.insert(r.id.clone(), r.face.picture.clone());
+            }
             // What the pick added (an app's line about the Rivet's integrations) follows who
             // the Rivet is.
             job.system = desk.system_for(&r.id) + &job.system;
@@ -548,30 +563,47 @@ impl Team {
                 }
             }
             Conv::Chat(chat) => {
-                let from_name = desk.rivet(&ask.rivet).map(|r| r.name.clone()).unwrap_or_default();
                 for (name, body) in asks {
-                    let Some(to) = desk.other_named(name, &ask.rivet).map(|r| (r.id.clone(), r.name.clone())) else {
-                        desk.push(&ask.conv, Line { state: LineState::Failed, ..Line::said("", format!("{from_name} messaged {name}, but no Rivet is named {name}.")).now() });
-                        continue;
-                    };
-                    if !self.hop(desk, &ask.origin) {
+                    if !self.message(desk, ask, chat, &ask.conv, name, body) {
                         break;
                     }
-                    let id = Side::id_for(chat, &ask.rivet, &to.0);
-                    if desk.side(&id).is_none() {
-                        desk.sides.push(Side { id: id.clone(), chat: chat.clone(), from: ask.rivet.clone(), to: to.0.clone(), lines: Vec::new() });
-                    }
-                    let side = Conv::Side(id.clone());
-                    let from = desk.lines(&side).len();
-                    desk.push(&side, Line::said(&from_name, body.clone()).now());
-                    desk.push(&ask.conv, Line { aside: Some(Aside { side: id, from }), ..Line::note(format!("{from_name} messaged {}", to.1)).now() });
-                    self.ask(Ask { rivet: to.0, conv: side, origin: ask.origin.clone(), why: Why::Asked });
                 }
             }
             Conv::Side(id) => {
-                let Some(s) = desk.side(id) else { return };
-                let back = Ask { rivet: s.from.clone(), conv: Conv::Chat(s.chat.clone()), origin: ask.origin.clone(), why: Why::Answered(id.clone(), line) };
-                self.ask(back);
+                let Some(s) = desk.side(id).cloned() else { return };
+                // A lead asked here may hand parts to the Rivets it leads first, and answer once
+                // they have. Anyone else, and a lead that handed nothing on, answers now.
+                let mut handed = false;
+                if ask.rivet == s.to {
+                    for (name, body) in asks {
+                        let to = desk.other_named(name, &ask.rivet).map(|r| r.id.clone());
+                        if !to.as_ref().is_some_and(|t| desk.hands_to(&ask.rivet, t)) {
+                            let from_name = desk.rivet(&ask.rivet).map(|r| r.name.clone()).unwrap_or_default();
+                            desk.push(&ask.conv, Line { state: LineState::Failed, ..Line::said("", format!("{from_name} messaged {name}, but from here a Rivet can only hand work to a Rivet it leads.")).now() });
+                            continue;
+                        }
+                        if !self.message(desk, ask, &s.chat, &Conv::Chat(s.chat.clone()), name, body) {
+                            break;
+                        }
+                        handed = true;
+                    }
+                }
+                if handed {
+                    return;
+                }
+                // The Rivet that was asked answered: a card a lead gave it for this is done.
+                if let (Some(asked), Some(by)) = (desk.rivet(&s.to).map(|r| r.name.clone()), desk.rivet(&s.from).map(|r| r.name.clone()))
+                    && ask.rivet == s.to
+                    && desk.hands_to(&s.from, &s.to)
+                    && let Some(q) = s.lines[..line.min(s.lines.len())].iter().rev().find(|l| l.speaker == by)
+                {
+                    let title = card_title(&q.text);
+                    for t in desk.tasks.iter_mut().filter(|t| t.rivet == asked && t.title == title && t.state != crate::desk::TaskState::Done) {
+                        t.state = crate::desk::TaskState::Done;
+                    }
+                }
+                let conv = desk.parent_side(&s).map_or(Conv::Chat(s.chat.clone()), |p| Conv::Side(p.id.clone()));
+                self.ask(Ask { rivet: s.from.clone(), conv, origin: ask.origin.clone(), why: Why::Answered(id.clone(), line) });
             }
         }
     }
@@ -597,6 +629,33 @@ impl Team {
         desk.push(&chat, Line { aside: Some(Aside { side: id, from: at }), ..Line::note(format!("{} messaged {}", f.name, t.name)).now() });
         self.ask(Ask { rivet: to.to_string(), conv: side, origin: chat, why: Why::Asked });
         self.start(desk, pick);
+    }
+
+    /// The Rivet answering `ask` messages the one named `name` in a side conversation shown in
+    /// `chat`'s chat, with a line in `shown` saying so. A lead's message to a Rivet it leads also
+    /// puts a card on the board. False once the conversation has had its hand-offs.
+    fn message(&mut self, desk: &mut Desk, ask: &Ask, chat: &str, shown: &Conv, name: &str, body: &str) -> bool {
+        let from_name = desk.rivet(&ask.rivet).map(|r| r.name.clone()).unwrap_or_default();
+        let Some(to) = desk.other_named(name, &ask.rivet).map(|r| (r.id.clone(), r.name.clone())) else {
+            desk.push(shown, Line { state: LineState::Failed, ..Line::said("", format!("{from_name} messaged {name}, but no Rivet is named {name}.")).now() });
+            return true;
+        };
+        if !self.hop(desk, &ask.origin) {
+            return false;
+        }
+        let id = Side::id_for(chat, &ask.rivet, &to.0);
+        if desk.side(&id).is_none() {
+            desk.sides.push(Side { id: id.clone(), chat: chat.to_string(), from: ask.rivet.clone(), to: to.0.clone(), lines: Vec::new() });
+        }
+        let side = Conv::Side(id.clone());
+        let from = desk.lines(&side).len();
+        desk.push(&side, Line::said(&from_name, body).now());
+        desk.push(shown, Line { aside: Some(Aside { side: id, from }), ..Line::note(format!("{from_name} messaged {}", to.1)).now() });
+        if desk.hands_to(&ask.rivet, &to.0) {
+            desk.apply(&from_name, &ask.origin.key(), &[board::Move::Give { rivet: to.1.clone(), title: card_title(body) }]);
+        }
+        self.ask(Ask { rivet: to.0, conv: side, origin: ask.origin.clone(), why: Why::Asked });
+        true
     }
 
     /// Ends every turn started from this chat or room (every turn, with None), including one
@@ -653,6 +712,11 @@ impl Team {
             t.close(Instant::now() + QUIT_WAIT);
         }
     }
+}
+
+/// A card's title for a message a lead handed on: its first line, cut at a word.
+fn card_title(body: &str) -> String {
+    crate::desk::short(body.lines().find(|l| !l.trim().is_empty()).unwrap_or_default().trim().trim_start_matches('@'), 70)
 }
 
 impl Drop for Team {
@@ -996,6 +1060,52 @@ let x = 1;
     }
 
     #[test]
+    fn the_overall_lead_hands_parts_to_team_leads_who_split_them_and_the_board_follows() {
+        let nova = "Kai's team takes the cake.\n```to Kai\nPick up the cake for Saturday.\n```\u{1e}The cake is sorted: Milo has it.";
+        let kai = "Milo, can you?\n```to Milo\nCollect the cake from Ess-a-Bagel.\n```\u{1e}Milo picked it up.";
+        let mut room = Room::new(&[("Nova", nova), ("Kai", kai), ("Milo", "Got it, picked up.")], "talk");
+        room.desk.tasks.clear();
+        let errands = room.desk.add_section("Errands").unwrap();
+        room.desk.put_in_section("kai", Some(&errands), 0);
+        room.desk.put_in_section("milo", Some(&errands), 1);
+        assert!(room.desk.set_team_lead(&errands, Some("kai")));
+        assert!(!room.desk.set_team_lead(&errands, Some("ada")), "a lead is on its team");
+        assert!(room.desk.set_overall(Some("nova")));
+        assert!(room.desk.system_for("nova").contains("You lead every team: Errands (led by Kai; with Milo)"));
+        assert!(room.desk.system_for("kai").contains("You lead the team Errands (Milo)"));
+        assert!(room.desk.system_for("milo").contains("You're on the team Errands, led by Kai."));
+        let c = chat("nova");
+        let from = room.lines(&c).len();
+        let top = Conv::Side(Side::id_for("nova", "nova", "kai"));
+        let top_from = room.lines(&top).len();
+        room.send_to(&c, "Sort out the cake.");
+        room.settle();
+        let notes: Vec<String> = room.lines(&c)[from..].iter().filter(|l| l.aside.is_some()).map(|l| l.text.clone()).collect();
+        assert_eq!(notes, ["Nova messaged Kai", "Kai messaged Milo"], "every hand-off shows in the person's chat once");
+        assert_eq!(room.after(&top, top_from).last().map(|(s, t)| (s.as_str(), t.as_str())), Some(("Kai", "Milo picked it up.")), "Kai answers Nova once Milo has");
+        assert_eq!(room.lines(&c).last().map(|l| l.text.as_str()), Some("The cake is sorted: Milo has it."), "and Nova tells the person");
+        let nested = Conv::Side(Side::id_for("nova", "kai", "milo"));
+        assert_eq!(room.after(&nested, 0)[..2], [("Kai".to_string(), "Collect the cake from Ess-a-Bagel.".to_string()), ("Milo".to_string(), "Got it, picked up.".to_string())]);
+        let cards: Vec<(&str, &str, crate::desk::TaskState)> = room.desk.tasks.iter().map(|t| (t.rivet.as_str(), t.title.as_str(), t.state)).collect();
+        assert!(cards.contains(&("Kai", "Pick up the cake for Saturday.", crate::desk::TaskState::Done)), "{cards:?}");
+        assert!(cards.contains(&("Milo", "Collect the cake from Ess-a-Bagel.", crate::desk::TaskState::Done)), "{cards:?}");
+        assert!(room.desk.tasks.iter().all(|t| t.conv == c.key()), "the cards are filed under the chat the person wrote in");
+    }
+
+    #[test]
+    fn a_rivet_that_leads_no_one_cant_hand_work_on_from_a_side_conversation() {
+        let nova = "```to Kai\nAsk Ada.\n```";
+        let kai = "```to Ada\nWrite something.\n```";
+        let mut room = Room::new(&[("Nova", nova), ("Kai", kai)], "talk");
+        let c = chat("nova");
+        room.send_to(&c, "Go.");
+        room.settle();
+        let top = Conv::Side(Side::id_for("nova", "nova", "kai"));
+        assert!(room.lines(&top).iter().any(|l| l.text == "Kai messaged Ada, but from here a Rivet can only hand work to a Rivet it leads."), "{:?}", room.lines(&top));
+        assert!(room.desk.side(&Side::id_for("nova", "kai", "ada")).is_none());
+    }
+
+    #[test]
     fn a_message_to_no_rivet_is_said_in_the_chat() {
         let mut room = Room::new(&[("Nova", "Asking.\n```to Davis\nHello?\n```")], "talk");
         room.send_to(&chat("nova"), "Go.");
@@ -1119,6 +1229,36 @@ let x = 1;
         let prompt = room.desk.prompt_with("nova", &conv, Some(&mut pictures));
         assert_eq!(pictures.len(), crate::desk::PICTURES_MAX, "a turn carries a few pictures at most");
         assert_eq!(prompt.matches("You can't open it here").count(), 10 - crate::desk::PICTURES_MAX, "and names the rest");
+    }
+
+    #[test]
+    fn a_rivet_sees_its_picture_face_once_and_never_hears_about_its_drawing() {
+        let mut room = Room::new(&[], "talk");
+        let root = room.fakes["nova"].dir.join("files");
+        room.desk.files = root.clone();
+        let conv = chat("nova");
+        let fakes = &room.fakes;
+        room.team.send_with(&mut room.desk, &conv, Line::said(PERSON, "Hi"), &|r: &Rivet| job(fakes, r)).unwrap();
+        room.settle();
+        assert!(!room.fakes["nova"].log().contains("as your face"), "a drawing is only in the window");
+
+        assert_eq!(room.desk.set_picture("nova", b"GIF89a"), Err("A face has to be a PNG picture.".into()));
+        room.desk.set_picture("nova", b"\x89PNG\r\n\x1a\nface").unwrap();
+        assert_eq!(room.desk.rivet("nova").unwrap().face.picture, crate::desk::picture_stamp(b"\x89PNG\r\n\x1a\nface"));
+        let fakes = &room.fakes;
+        room.team.send_with(&mut room.desk, &conv, Line::said(PERSON, "Look"), &|r: &Rivet| job(fakes, r)).unwrap();
+        room.settle();
+        let fakes = &room.fakes;
+        room.team.send_with(&mut room.desk, &conv, Line::said(PERSON, "Again"), &|r: &Rivet| job(fakes, r)).unwrap();
+        room.settle();
+        let log = room.fakes["nova"].log();
+        assert_eq!(log.matches("chose a picture as your face in Riveting").count(), 1, "the picture goes once: {log}");
+        assert!(log.contains(r#""data": "iVBORw0KGgpmYWNl""#), "with the picture itself: {log}");
+
+        let file = room.desk.picture_file("nova").unwrap();
+        assert!(file.exists() && file.starts_with(root.parent().unwrap()));
+        assert!(room.desk.clear_picture("nova") && !file.exists() && room.desk.rivet("nova").unwrap().face.picture.is_empty(), "back to the drawing");
+        assert!(room.desk.picture_file("../x").is_none());
     }
 
     const REMEMBER: &str = "Noted.\n```memory\nme: Sam is vegetarian.\nroom: Dinner is at Lilia at 7.\n```";
