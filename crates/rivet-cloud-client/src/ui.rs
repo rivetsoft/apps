@@ -2,6 +2,7 @@
 //! computer when it isn't paired yet, then the app's Sync settings switch and how its last pass
 //! went. The app draws the card's heading and frame its own way.
 
+pub mod ai;
 pub mod sync_status;
 
 use crate::Server;
@@ -61,8 +62,10 @@ impl Card {
             }
             Some(Some(url)) => {
                 ui.label(format!("Paired with {url}"));
-                if let Some(new) = self.address.show(ui, &url) {
-                    self.server = Some(Some(new));
+                match self.address.show(ui, &url) {
+                    Some(address::Change::Server(new)) => self.server = Some(Some(new)),
+                    Some(address::Change::Forgotten) => self.server = Some(None),
+                    None => {}
                 }
                 self.pair_device.show(ui, &url);
                 let mut on = self.on.unwrap_or(false);

@@ -39,6 +39,8 @@ pub struct Calendar {
     pub feed: Option<String>,
     /// The account it syncs with, when it's on a server.
     pub account: Option<String>,
+    /// Its server says AI can't read it (the folder is marked).
+    pub ai_off: bool,
     /// Shared, so a copy of the calendars (as one thread hands another) copies no events.
     pub items: Vec<std::sync::Arc<Item>>,
 }
@@ -386,7 +388,8 @@ fn read_calendar_shell(dir: &Path) -> Calendar {
     let read_only = dir.join(".read-only").exists() || std::fs::metadata(dir).is_ok_and(|m| m.permissions().readonly());
     let feed = crate::feed::of(dir).map(|f| f.url);
     let account = crate::caldav::link(dir).map(|l| l.account);
-    Calendar { name: meta("displayname").unwrap_or_else(|| id.clone()), color: meta("color").as_deref().and_then(parse_color), id, dir: dir.to_path_buf(), read_only, feed, account, items: Vec::new() }
+    let ai_off = account.is_some() && rivet_xdg::ai::is_marked(dir);
+    Calendar { name: meta("displayname").unwrap_or_else(|| id.clone()), color: meta("color").as_deref().and_then(parse_color), id, dir: dir.to_path_buf(), read_only, feed, account, ai_off, items: Vec::new() }
 }
 
 /// How long a `Watch` goes between looks at every file, for files written over in place.

@@ -22,6 +22,8 @@ pub type Fields = BTreeMap<String, (String, String)>;
 /// Every record, by id.
 pub type Records = BTreeMap<String, Fields>;
 
+/// The fields a device may send for a group. A group's `ai` field isn't one: only Rivet Cloud
+/// writes it, when the person turns AI on or off for the group, and devices take it from there.
 pub const GROUP_FIELDS: &[&str] = &["name", "icon", "order", "deleted"];
 pub const LINK_FIELDS: &[&str] = &["group", "name", "url", "note", "tags", "icon", "favorite", "order", "deleted"];
 
@@ -187,7 +189,7 @@ pub fn apply(records: &mut Records, changes: &[Change]) -> usize {
 /// keep their pictures from this computer. A link whose group is gone goes in a Bookmarks group.
 pub fn build(records: &Records, here: &Book) -> Book {
     let get = |f: &Fields, k: &str| f.get(k).map(|(v, _)| v.clone()).unwrap_or_default();
-    let mut groups: Vec<(String, Group)> = records.iter().filter(|(r, f)| r.starts_with("g:") && !deleted(f)).map(|(r, f)| (get(f, "order"), Group { id: r[2..].to_string(), name: get(f, "name"), icon: get(f, "icon"), links: Vec::new() })).collect();
+    let mut groups: Vec<(String, Group)> = records.iter().filter(|(r, f)| r.starts_with("g:") && !deleted(f)).map(|(r, f)| (get(f, "order"), Group { id: r[2..].to_string(), name: get(f, "name"), icon: get(f, "icon"), ai: get(f, "ai"), links: Vec::new() })).collect();
     groups.sort_by(|a, b| (&a.0, &a.1.id).cmp(&(&b.0, &b.1.id)));
     let mut groups: Vec<Group> = groups.into_iter().map(|(_, g)| g).collect();
     let local_icons: BTreeMap<&str, &str> = here.links().filter(|(_, _, l)| local_icon(&l.icon)).map(|(_, _, l)| (l.id.as_str(), l.icon.as_str())).collect();
@@ -351,5 +353,17 @@ mod tests {
         assert_eq!(Clock::parse(&one).unwrap().ms, 5000);
         assert!(Clock::parse("12.3.x").is_none());
         assert!(allowed("l:abc-1", "url") && !allowed("l:abc", "colour") && !allowed("x:abc", "name") && !allowed("g:../x", "name"));
+    }
+
+    #[test]
+    fn a_groups_ai_switch_comes_only_from_the_server_and_stays_in_the_file() {
+        assert!(!allowed("g:abc", "ai"), "a device can't send it");
+        let mut server = Records::new();
+        let field = |v: &str| (v.to_string(), "0000000001000.0000.server".to_string());
+        server.insert("g:work".into(), [("name".to_string(), field("Work")), ("order".to_string(), field("000000")), ("ai".to_string(), field("yes"))].into_iter().collect());
+        let built = build(&server, &Book::default());
+        assert_eq!(built.groups[0].ai, "yes");
+        assert_eq!(Book::parse(&built.text()).groups[0].ai, "yes", "kept in the file");
+        assert!(!values(&built)["g:work"].contains_key("ai"), "never sent back");
     }
 }

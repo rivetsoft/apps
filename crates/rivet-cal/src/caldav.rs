@@ -186,7 +186,7 @@ fn href_key(s: &str) -> String {
 
 const PRINCIPAL: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:current-user-principal/><c:calendar-home-set/></d:prop></d:propfind>"#;
 const HOME: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-home-set/></d:prop></d:propfind>"#;
-const LIST: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop><d:resourcetype/><d:displayname/><a:calendar-color/><c:supported-calendar-component-set/><d:current-user-privilege-set/></d:prop></d:propfind>"#;
+const LIST: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/" xmlns:r="https://rivetsoft.github.io/ns/sync/"><d:prop><d:resourcetype/><d:displayname/><a:calendar-color/><c:supported-calendar-component-set/><d:current-user-privilege-set/><r:ai-access/></d:prop></d:propfind>"#;
 const ETAGS: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>"#;
 
 /// A calendar on the server.
@@ -197,6 +197,8 @@ pub struct Remote {
     pub color: Option<[u8; 3]>,
     /// Shared with the account to see but not change.
     pub read_only: bool,
+    /// Whether AI can read it, as a Rivet Cloud server says; None from other servers.
+    pub ai: Option<bool>,
 }
 
 pub(crate) fn multistatus(r: &Resp, what: &str) -> Result<Node, String> {
@@ -255,12 +257,23 @@ pub fn discover(url: &str, login: &Login) -> Result<Vec<Remote>, String> {
         // A calendar shared to read: the server lists what may be done with it, and no write is there.
         let privileges: Vec<&str> = r.all("privilege").iter().flat_map(|p| p.children.iter().map(|c| c.name.as_str())).collect();
         let read_only = !privileges.is_empty() && !privileges.iter().any(|p| matches!(*p, "all" | "write" | "write-content" | "bind"));
-        out.push(Remote { url: if url.ends_with('/') { url } else { format!("{url}/") }, name, color: r.text_of("calendar-color").and_then(|c| crate::store::parse_color(&c)), read_only });
+        let ai = ai_access(r);
+        out.push(Remote { url: if url.ends_with('/') { url } else { format!("{url}/") }, name, color: r.text_of("calendar-color").and_then(|c| crate::store::parse_color(&c)), read_only, ai });
     }
     if out.is_empty() {
         return Err("The server has no calendars for this account.".into());
     }
     Ok(out)
+}
+
+/// Whether AI can read a collection, as a Rivet Cloud server answers a PROPFIND; None from a
+/// server that doesn't say.
+fn ai_access(r: &Node) -> Option<bool> {
+    match r.text_of("ai-access")?.trim() {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
 }
 
 /// A calendar folder's link to the server: where, and each file's state when last synced.
@@ -635,7 +648,7 @@ fn google_calendars(login: &Login) -> Result<(String, Vec<Remote>), String> {
             }
             let name = c["summaryOverride"].as_str().or(c["summary"].as_str()).unwrap_or(id).to_string();
             let role = c["accessRole"].as_str().unwrap_or("");
-            out.push(Remote { url: format!("https://apidata.googleusercontent.com/caldav/v2/{}/events/", crate::oauth::encode(id)), name, color: c["backgroundColor"].as_str().and_then(crate::store::parse_color), read_only: role != "owner" && role != "writer" });
+            out.push(Remote { url: format!("https://apidata.googleusercontent.com/caldav/v2/{}/events/", crate::oauth::encode(id)), name, color: c["backgroundColor"].as_str().and_then(crate::store::parse_color), read_only: role != "owner" && role != "writer", ai: None });
         }
         match v["nextPageToken"].as_str() {
             Some(t) if !t.is_empty() => page = t.to_string(),
@@ -677,6 +690,9 @@ fn make_calendars(root: &Path, id: &str, found: &[Remote]) -> Result<Vec<PathBuf
         save_link(&dir, &Link { account: id.to_string(), url: r.url.clone(), items: HashMap::new() }).map_err(|e| e.to_string())?;
         if r.read_only {
             let _ = std::fs::write(dir.join(".read-only"), "");
+        }
+        if let Some(ai) = r.ai {
+            let _ = rivet_xdg::ai::mark(&dir, !ai);
         }
         dirs.push(dir);
     }
@@ -764,11 +780,43 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
 /// reached, nothing changes.
 fn follow_shares(root: &Path, acct: &Account) {
     let Ok(found) = login_for(acct).and_then(|login| discover(&acct.url, &login)) else { return };
+    mark_from(root, &acct.id, &found);
     let (new, ended) = shares_changed(root, &acct.id, &found);
     for d in ended {
         let _ = rivet_xdg::trash::trash(&d);
     }
     let _ = make_calendars(root, &acct.id, &new);
+}
+
+/// Marks the folders of an account's calendars that the server says AI can't read, and unmarks
+/// those it says AI can, so a Rivet's computer won't be given a hidden one.
+fn mark_from(root: &Path, id: &str, found: &[Remote]) {
+    for d in std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()) {
+        let Some(l) = link(&d).filter(|l| l.account == id) else { continue };
+        if let Some(ai) = found.iter().find(|r| same_href(&r.url, &l.url)).and_then(|r| r.ai) {
+            let _ = rivet_xdg::ai::mark(&d, !ai);
+        }
+    }
+}
+
+/// A Rivet Cloud calendar's name on the server, for its AI switch: the last part of its
+/// address. None for another server's calendar and one shared with this person, whose switch is
+/// its owner's.
+pub fn cloud_id(l: &Link, accounts: &[Account]) -> Option<String> {
+    if is_share(&l.url) || !accounts.iter().any(|a| a.cloud && a.id == l.account) {
+        return None;
+    }
+    l.url.trim_end_matches('/').rsplit('/').next().map(rivet_xdg::places::percent_decode).filter(|s| !s.is_empty())
+}
+
+/// Marks this person's Rivet Cloud calendars as a server's AI access answer says.
+pub fn mark_cloud(root: &Path, access: &rivet_cloud_client::ai::Access) {
+    let accounts = accounts();
+    for d in std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()) {
+        if let Some(hidden) = link(&d).and_then(|l| cloud_id(&l, &accounts)).and_then(|id| access.hidden("calendar", &id)) {
+            let _ = rivet_xdg::ai::mark(&d, hidden);
+        }
+    }
 }
 
 /// Whether a Rivet Cloud calendar is someone else's, shared with this person.
@@ -810,6 +858,34 @@ pub fn sign_in_again(id: &str, cancel: &std::sync::atomic::AtomicBool) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rivet_cloud_calendar_hidden_from_ai_is_marked() {
+        let body = r#"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:r="https://rivetsoft.github.io/ns/sync/"><d:response><d:href>/dav/calendars/sam/work/</d:href><d:propstat><d:prop><r:ai-access>off</r:ai-access></d:prop></d:propstat></d:response><d:response><d:href>/dav/calendars/sam/home/</d:href><d:propstat><d:prop><r:ai-access>on</r:ai-access></d:prop></d:propstat></d:response><d:response><d:href>/other/</d:href><d:propstat><d:prop><r:ai-access/></d:prop></d:propstat></d:response></d:multistatus>"#;
+        let said: Vec<Option<bool>> = xml::parse(body).all("response").iter().map(|r| ai_access(r)).collect();
+        assert_eq!(said, [Some(false), Some(true), None]);
+        let root = std::env::temp_dir().join(format!("rivet-cal-ai-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let at = |path: &str| format!("https://cloud.example.org/dav/calendars/{path}/");
+        for (name, path) in [("work", "sam/work"), ("home", "sam/home"), ("shared", "@s1")] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+            save_link(&root.join(name), &Link { account: "rc".into(), url: at(path), ..Link::default() }).unwrap();
+        }
+        rivet_xdg::ai::mark(&root.join("home"), true).unwrap();
+        let remote = |path: &str, ai| Remote { url: at(path), name: path.into(), color: None, read_only: false, ai };
+        mark_from(&root, "rc", &[remote("sam/work", Some(false)), remote("sam/home", Some(true)), remote("@s1", Some(false))]);
+        assert!(rivet_xdg::ai::is_marked(&root.join("work")));
+        assert!(!rivet_xdg::ai::is_marked(&root.join("home")));
+        assert!(rivet_xdg::ai::is_marked(&root.join("shared")), "a shared calendar follows its owner's switch");
+        let store = crate::Store::open(&root);
+        assert_eq!(store.calendars.iter().filter(|c| c.ai_off).map(|c| c.id.as_str()).collect::<Vec<_>>(), ["shared", "work"]);
+        assert!(store.calendars.iter().all(|c| c.items.is_empty()), "the marker isn't an event");
+        let accounts = [Account { id: "rc".into(), cloud: true, ..Account::default() }];
+        assert_eq!(cloud_id(&link(&root.join("work")).unwrap(), &accounts).as_deref(), Some("work"));
+        assert_eq!(cloud_id(&link(&root.join("shared")).unwrap(), &accounts), None, "its switch is its owner's");
+        assert_eq!(cloud_id(&link(&root.join("work")).unwrap(), &[Account { id: "rc".into(), ..Account::default() }]), None, "another server has no switch");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_rivet_cloud_calendar_follows_its_server_to_a_new_address() {
@@ -892,7 +968,7 @@ mod tests {
     fn a_share_started_gets_a_folder_and_one_ended_goes() {
         let root = std::env::temp_dir().join(format!("rivet-cal-shares-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let remote = |path: &str, read_only| Remote { url: format!("https://cloud.example.org/dav/calendars/{path}/"), name: path.into(), color: None, read_only };
+        let remote = |path: &str, read_only| Remote { url: format!("https://cloud.example.org/dav/calendars/{path}/"), name: path.into(), color: None, read_only, ai: None };
         let dirs = make_calendars(&root, "rc", &[remote("personal", false), remote("@s1", true)]).unwrap();
         assert!(dirs[1].join(".read-only").exists(), "shared to read");
         // Another account's calendars are left to it.

@@ -1,0 +1,1 @@
+- A column you center stays centered when you click it or its window takes the focus, even when every column fits on the screen.

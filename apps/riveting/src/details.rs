@@ -1,29 +1,58 @@
-//! The open Rivet's details, in a sidebar on the right of its chat: its face, name and title,
-//! provider, replies and soul, its computer, its integrations, and archiving it. Every change is saved at once.
-//! Preferences keeps what isn't one Rivet's.
+//! The open Rivet's details, in a sidebar on the right of its chat: its face, its name and title
+//! (edited where they show), its provider, replies and soul as rows that open a menu or an
+//! editor, its computer, its integrations, and under Advanced, archiving it. Every change is saved
+//! at once. Preferences keeps what isn't one Rivet's.
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::r_md;
+use rivet_look::theme::{self, r_md};
 use rivet_team::desk::FACE_COLORS;
 
 use crate::desk::{Conv, Edit, Replies, Rivet};
-use crate::gui::App;
+use crate::gui::{App, disclosure};
 use crate::provider_view;
+
+/// The name or the title, while it's edited where it shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Inline {
+    Name,
+    Title,
+}
 
 /// What is typed for the Rivet `id`, kept between frames.
 pub struct Details {
     id: Option<String>,
     edit: Edit,
     error: String,
-    computer: crate::computer_view::ComputerUi,
+    pub(crate) computer: crate::computer_view::ComputerUi,
     /// Scroll to the Computer section once (a screenshot hook).
     pub(crate) to_computer: bool,
+    /// The name or title being edited in place, what's typed, and whether it still needs the focus.
+    pub(crate) inline: Option<Inline>,
+    draft: String,
+    focus: bool,
+    /// The Soul editor is open, with what's typed in it.
+    pub(crate) soul_open: bool,
+    soul: String,
+    /// Advanced is unfolded.
+    pub(crate) advanced: bool,
 }
 
 impl Default for Details {
     fn default() -> Self {
-        Details { id: None, edit: Edit { name: String::new(), title: String::new(), soul: String::new(), model: String::new(), replies: Replies::Default }, error: String::new(), computer: Default::default(), to_computer: false }
+        Details {
+            id: None,
+            edit: Edit { name: String::new(), title: String::new(), soul: String::new(), model: String::new(), replies: Replies::Default },
+            error: String::new(),
+            computer: Default::default(),
+            to_computer: false,
+            inline: None,
+            draft: String::new(),
+            focus: false,
+            soul_open: false,
+            soul: String::new(),
+            advanced: false,
+        }
     }
 }
 
@@ -35,6 +64,22 @@ impl Details {
             self.edit.model = model.to_string();
         }
     }
+
+    /// Starts editing the name or the title in place (also a screenshot hook).
+    pub(crate) fn start_inline(&mut self, which: Inline) {
+        self.draft = match which {
+            Inline::Name => self.edit.name.clone(),
+            Inline::Title => self.edit.title.clone(),
+        };
+        self.inline = Some(which);
+        self.focus = true;
+    }
+
+    /// Opens the Soul editor with the soul as it's saved (also a screenshot hook).
+    pub(crate) fn open_soul(&mut self) {
+        self.soul = self.edit.soul.clone();
+        self.soul_open = true;
+    }
 }
 
 /// How wide the sidebar is.
@@ -43,6 +88,27 @@ pub const WIDTH: f32 = 320.0;
 /// Whether the window is wide enough for the details beside the chat.
 pub fn fits(ctx: &egui::Context) -> bool {
     ctx.content_rect().width() >= 960.0
+}
+
+/// A row with its name at the left and its value at the right, which opens something on a click.
+fn row(ui: &mut egui::Ui, key: &str, value: &str, empty: bool) -> egui::Response {
+    let v = ui.visuals().clone();
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 36.0), Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(r.shrink2(Vec2::new(-4.0, 1.0)), theme::r_sm(), v.widgets.hovered.weak_bg_fill);
+    }
+    let p = ui.painter();
+    let k = p.layout_no_wrap(key.to_string(), egui::FontId::proportional(13.5), v.weak_text_color());
+    let kw = k.size().x;
+    p.galley(Pos2::new(r.left() + 2.0, r.center().y - k.size().y / 2.0), k, v.weak_text_color());
+    // The caret at the right, and the value before it, cut to the room left.
+    let c = Pos2::new(r.right() - 8.0, r.center().y);
+    p.add(egui::Shape::convex_polygon(vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)], v.weak_text_color(), Stroke::NONE));
+    let room = (r.width() - kw - 40.0).max(20.0);
+    let color = if empty { v.weak_text_color() } else { v.strong_text_color() };
+    let g = egui::WidgetText::from(RichText::new(value).size(13.5).color(color)).into_galley(ui, Some(egui::TextWrapMode::Truncate), room, egui::TextStyle::Body);
+    ui.painter().galley(Pos2::new(r.right() - 20.0 - g.size().x, r.center().y - g.size().y / 2.0), g, color);
+    resp.role(Role::Button, format!("{key}: {value}"))
 }
 
 impl App {
@@ -62,9 +128,19 @@ impl App {
         let Some(r) = self.details_rivet() else { return };
         let mut d = std::mem::take(&mut self.details);
         if d.id.as_deref() != Some(r.id.as_str()) {
-            d = Details { id: Some(r.id.clone()), edit: Edit { name: r.name.clone(), title: r.title.clone(), soul: r.soul.clone(), model: r.model.clone(), replies: r.replies }, to_computer: d.to_computer, ..Details::default() };
+            let keep = Details { to_computer: d.to_computer, inline: d.inline, soul_open: d.soul_open, advanced: d.advanced, computer: if d.id.is_none() { d.computer } else { Default::default() }, ..Details::default() };
+            d = Details { id: Some(r.id.clone()), edit: Edit { name: r.name.clone(), title: r.title.clone(), soul: r.soul.clone(), model: r.model.clone(), replies: r.replies }, ..keep };
+            // Hooks set before the first frame start from the Rivet as it is.
+            if let Some(which) = d.inline {
+                d.start_inline(which);
+            }
+            if d.soul_open {
+                d.open_soul();
+            }
         }
         let weak = ui.visuals().weak_text_color();
+        let danger = theme::status(ui.ctx()).danger;
+        let retro = theme::retro();
         let status = self.provider_status();
         let mut typed = false;
         let mut archive = false;
@@ -72,9 +148,6 @@ impl App {
         let computer_ui = d.computer.clone();
         let to_computer = std::mem::take(&mut d.to_computer);
         let mut color = None;
-        let label = |ui: &mut egui::Ui, text: &str| {
-            ui.label(RichText::new(text).size(12.0).color(weak));
-        };
         // A group of fields on a faint card, with its name above it.
         let group = |ui: &mut egui::Ui, title: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
             ui.add_space(14.0);
@@ -87,6 +160,7 @@ impl App {
                 add(ui);
             });
         };
+        let mut soul_at = None;
         egui::ScrollArea::vertical().id_salt("riveting-details").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             ui.vertical_centered(|ui| {
@@ -94,9 +168,49 @@ impl App {
                 let (fr, _) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
                 self.faces.card(ui, fr.shrink(2.0), &r.face.pose, r.face.color);
                 ui.add_space(4.0);
-                ui.label(RichText::new(&r.name).size(18.0).strong());
-                if !r.title.is_empty() {
-                    ui.label(RichText::new(&r.title).color(weak));
+                // The name and the title: a click edits either where it shows. Enter or leaving
+                // the field keeps it, Escape puts it back.
+                for (which, text, size, empty, tip) in [(Inline::Name, r.name.as_str(), 18.0, "Name", "Rename"), (Inline::Title, r.title.as_str(), 14.0, "Add a title", "Change the title")] {
+                    if d.inline == Some(which) {
+                        let field = ui.add(egui::TextEdit::singleline(&mut d.draft).font(egui::FontId::proportional(size)).align(egui::Align2::CENTER_CENTER).hint_text(empty).char_limit(if which == Inline::Name { 40 } else { 60 }).desired_width(ui.available_width() - 16.0)).accessible_name(tip);
+                        if std::mem::take(&mut d.focus) {
+                            field.request_focus();
+                        }
+                        let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+                        if escape {
+                            d.inline = None;
+                        } else if field.lost_focus() || enter {
+                            d.inline = None;
+                            let text = d.draft.trim().to_string();
+                            let slot = if which == Inline::Name { &mut d.edit.name } else { &mut d.edit.title };
+                            if *slot != text && (!text.is_empty() || which == Inline::Title) {
+                                *slot = text;
+                                typed = true;
+                            }
+                        }
+                        continue;
+                    }
+                    let shown = if text.is_empty() { empty } else { text };
+                    if text.is_empty() && which == Inline::Name {
+                        continue;
+                    }
+                    let rich = if which == Inline::Name { RichText::new(shown).size(size).strong() } else { RichText::new(shown).size(size).color(weak) };
+                    let rich = if text.is_empty() { rich.italics() } else { rich };
+                    let resp = ui.add(egui::Label::new(rich).sense(Sense::click()).truncate()).on_hover_text(tip).on_hover_cursor(egui::CursorIcon::Text);
+                    if resp.hovered() {
+                        let rr = resp.rect;
+                        ui.painter().rect_filled(rr.expand2(Vec2::new(6.0, 1.0)), theme::r_sm(), ui.visuals().widgets.hovered.weak_bg_fill.gamma_multiply(0.6));
+                        // A dotted line under the words says they can be changed.
+                        let y = rr.bottom() + 1.0;
+                        let mut x = rr.left();
+                        while x < rr.right() {
+                            ui.painter().hline(x..=(x + 2.0).min(rr.right()), y, Stroke::new(1.0, weak));
+                            x += 4.0;
+                        }
+                    }
+                    if resp.clicked() {
+                        d.start_inline(which);
+                    }
                 }
                 ui.add_space(4.0);
                 // The face's colors, the one in use ringed.
@@ -118,31 +232,47 @@ impl App {
                     }
                 }
             });
-            group(ui, "Who", &mut |ui| {
-                for (name, text, h) in [("Name", &mut d.edit.name, "What you call this Rivet"), ("Title", &mut d.edit.title, "What this Rivet does")] {
-                    label(ui, name);
-                    typed |= ui.add(egui::TextEdit::singleline(text).hint_text(h).desired_width(f32::INFINITY)).accessible_name(name).changed();
-                }
-            });
-            group(ui, "How it answers", &mut |ui| {
-                let w = ui.available_width();
-                label(ui, "Provider");
+            if !d.error.is_empty() {
+                ui.label(RichText::new(&d.error).color(danger));
+            }
+            // Provider, Replies and Soul: a row each, the value at the right.
+            ui.add_space(12.0);
+            let v = ui.visuals().clone();
+            let stroke = if retro { Stroke::new(1.5, theme::retro_line(&v)) } else { v.widgets.noninteractive.bg_stroke };
+            let shadow = ui.painter().add(egui::Shape::Noop);
+            let card = egui::Frame::NONE.fill(v.faint_bg_color).stroke(stroke).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 0.0;
                 let default = provider_view::default_label(&self.settings.providers, &status);
-                typed |= provider_view::picker(ui, "details-rivet", &mut d.edit.model, &self.settings.providers, &status, Some(&default), w);
-                label(ui, "Replies");
-                egui::ComboBox::from_id_salt("riveting-details-replies").selected_text(d.edit.replies.label()).width(w).show_ui(ui, |ui| {
+                let model = row(ui, "Provider", &provider_view::short(&d.edit.model), false);
+                egui::Popup::menu(&model).show(|ui| {
+                    ui.set_min_width(220.0);
+                    typed |= provider_view::menu(ui, &mut d.edit.model, &self.settings.providers, &status, &default);
+                });
+                ui.separator();
+                let replies = row(ui, "Replies", d.edit.replies.label(), false);
+                egui::Popup::menu(&replies).show(|ui| {
+                    ui.set_min_width(200.0);
                     for choice in Replies::ALL {
                         typed |= ui.selectable_value(&mut d.edit.replies, choice, choice.label()).changed();
                     }
                 });
+                ui.separator();
+                let first = d.edit.soul.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
+                let soul = row(ui, "Soul", if first.is_empty() { "Not set" } else { &first }, first.is_empty());
+                if soul.clicked() {
+                    if d.soul_open {
+                        d.soul_open = false;
+                    } else {
+                        d.open_soul();
+                    }
+                }
+                soul.rect
             });
-            if !d.error.is_empty() {
-                ui.label(RichText::new(&d.error).color(rivet_look::theme::status(ui.ctx()).danger));
+            if retro {
+                ui.painter().set(shadow, egui::Shape::rect_filled(card.response.rect.translate(Vec2::splat(3.0)), r_md(), theme::retro_ink(&v)));
             }
-            group(ui, "Soul", &mut |ui| {
-                typed |= ui.add(egui::TextEdit::multiline(&mut d.edit.soul).hint_text("How this Rivet thinks and talks").desired_rows(9).desired_width(f32::INFINITY)).accessible_name("Soul").changed();
-                ui.add(egui::Label::new(RichText::new("This Rivet reads it, with its title, before every answer.").small().color(weak)).wrap());
-            });
+            soul_at = Some((card.inner, card.response.rect));
             if !self.settings.on_cloud {
                 if to_computer {
                     ui.scroll_to_cursor(Some(egui::Align::Min));
@@ -154,13 +284,83 @@ impl App {
             if !self.settings.on_cloud {
                 group(ui, "Integrations", &mut |ui| self.integrations_section(ui, &r.id));
             }
-            ui.add_space(16.0);
-            ui.separator();
-            let tip = format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name);
-            let resp = ui.add(egui::Button::new(RichText::new(format!("Archive {}…", r.name)).color(weak)).frame(false)).on_hover_text(tip);
-            archive = resp.clicked();
-            ui.add_space(8.0);
+            // Advanced, folded: the danger zone, a box in the negative color with an item for
+            // each action that's hard to take back, which more can join.
+            ui.add_space(18.0);
+            let resp = disclosure(ui, d.advanced, RichText::new("Advanced").size(12.5).strong(), weak).role(Role::Button, "Advanced").expanded(d.advanced);
+            let opened = resp.clicked() && !d.advanced;
+            if resp.clicked() {
+                d.advanced = !d.advanced;
+            }
+            if d.advanced {
+                ui.add_space(4.0);
+                let shadow = ui.painter().add(egui::Shape::Noop);
+                let items = [("Archive this Rivet", format!("{} leaves the sidebar. Its chat and memory are kept, and you can restore it.", r.name), "Archive Rivet…")];
+                let zone = egui::Frame::NONE.fill(v.faint_bg_color).stroke(Stroke::new(if retro { 2.0 } else { 1.0 }, danger)).corner_radius(r_md()).inner_margin(12).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    for (k, (title, what, button)) in items.iter().enumerate() {
+                        if k > 0 {
+                            ui.separator();
+                        }
+                        ui.label(RichText::new(*title).strong().color(ui.visuals().strong_text_color()));
+                        ui.add(egui::Label::new(RichText::new(what).size(12.5).color(weak)).wrap());
+                        ui.add_space(4.0);
+                        let b = ui.add(egui::Button::new(RichText::new(*button).color(danger)).fill(Color32::TRANSPARENT).stroke(Stroke::new(if retro { 1.5 } else { 1.0 }, danger)));
+                        archive |= b.clicked();
+                    }
+                });
+                if retro {
+                    ui.painter().set(shadow, egui::Shape::rect_filled(zone.response.rect.translate(Vec2::splat(3.0)), r_md(), theme::retro_ink(&v)));
+                }
+                if opened {
+                    zone.response.scroll_to_me(Some(egui::Align::Max));
+                }
+            }
+            ui.add_space(12.0);
         });
+        // The Soul editor, over the details under its row, until Save or Cancel.
+        if d.soul_open
+            && let Some((row_rect, card)) = soul_at
+        {
+            let at = Pos2::new(card.left(), row_rect.bottom() + 4.0);
+            let mut done = None;
+            egui::Area::new(egui::Id::unique("riveting-soul")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
+                let v = ui.visuals().clone();
+                let frame = egui::Frame::popup(ui.style());
+                let frame = if retro { frame.stroke(Stroke::new(2.0, theme::retro_line(&v))).shadow(egui::epaint::Shadow { offset: [5, 5], blur: 0, spread: 0, color: theme::retro_ink(&v) }) } else { frame };
+                frame.show(ui, |ui| {
+                    ui.set_width(card.width());
+                    ui.label(RichText::new("Soul").strong().color(v.strong_text_color()));
+                    let field = ui.add(egui::TextEdit::multiline(&mut d.soul).hint_text("How this Rivet thinks and talks").desired_rows(9).desired_width(f32::INFINITY)).accessible_name("Soul");
+                    if !field.has_focus() && d.soul == d.edit.soul && !ui.memory(|m| m.focused().is_some()) {
+                        field.request_focus();
+                    }
+                    ui.add(egui::Label::new(RichText::new("This Rivet reads it, with its title, before every answer.").small().color(weak)).wrap());
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("Save").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command) {
+                                done = Some(true);
+                            }
+                            if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                done = Some(false);
+                            }
+                        });
+                    });
+                });
+            });
+            match done {
+                Some(true) => {
+                    d.soul_open = false;
+                    if d.soul != d.edit.soul {
+                        d.edit.soul = d.soul.clone();
+                        typed = true;
+                    }
+                }
+                Some(false) => d.soul_open = false,
+                None => {}
+            }
+        }
         if let Some(c) = color
             && let Some(x) = self.settings.desk.rivets.iter_mut().find(|x| x.id == r.id)
         {
@@ -170,7 +370,10 @@ impl App {
         if typed {
             match self.settings.desk.edit(&r.id, d.edit.clone()) {
                 Ok(()) => d.error.clear(),
-                Err(e) => d.error = e,
+                Err(e) => {
+                    d.error = e;
+                    d.edit = Edit { name: r.name.clone(), title: r.title.clone(), soul: r.soul.clone(), model: r.model.clone(), replies: r.replies };
+                }
             }
             self.save();
         }

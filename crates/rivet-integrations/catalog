@@ -13,7 +13,8 @@
 # needs   cloud: shown, but only works with a Rivet Cloud server paired
 # address empty means the person types one in. An mcp_oauth server must let Riveting register
 #         itself (RFC 7591): the ignored test in src/signin.rs checks each one online
-# color   the tile's color, behind its first letters
+# color   the tile's color, behind its mark or first letters
+# icon    its service's mark: a file in icons/, named without .svg (see icons/NOTICE)
 
 [1password]
 name=1Password
@@ -24,6 +25,7 @@ engine=onepassword
 key=Service account token
 key_help=Make a service account on 1Password.com with read access to your Rivets vault only.
 color=#0572ec
+icon=1password
 
 [composio]
 name=Composio
@@ -55,6 +57,7 @@ address=https://api.githubcopilot.com/mcp/
 key=Personal access token
 key_help=Make a fine-grained token on GitHub, in Settings under Developer settings, with only the access your Rivets need.
 color=#24292f
+icon=github
 
 [google-calendar]
 name=Google Calendar
@@ -64,6 +67,7 @@ auth=oauth
 app=google
 engine=account
 color=#1a73e8
+icon=googlecalendar
 
 [linear]
 name=Linear
@@ -73,6 +77,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.linear.app/mcp
 color=#5e6ad2
+icon=linear
 
 [notion]
 name=Notion
@@ -82,6 +87,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.notion.com/mcp
 color=#191919
+icon=notion
 
 [sentry]
 name=Sentry
@@ -91,6 +97,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.sentry.dev/mcp
 color=#362d59
+icon=sentry
 
 [stripe]
 name=Stripe
@@ -100,6 +107,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.stripe.com
 color=#635bff
+icon=stripe
 
 [figma]
 name=Figma
@@ -109,6 +117,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.figma.com/mcp
 color=#f24e1e
+icon=figma
 
 [vercel]
 name=Vercel
@@ -118,6 +127,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.vercel.com
 color=#000000
+icon=vercel
 
 [supabase]
 name=Supabase
@@ -127,6 +137,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.supabase.com/mcp
 color=#3ecf8e
+icon=supabase
 
 [cloudflare]
 name=Cloudflare
@@ -136,6 +147,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.cloudflare.com/mcp
 color=#f38020
+icon=cloudflare
 
 [neon]
 name=Neon
@@ -145,6 +157,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.neon.tech/mcp
 color=#00e599
+icon=neon
 
 [canva]
 name=Canva
@@ -163,6 +176,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.webflow.com/mcp
 color=#4353ff
+icon=webflow
 
 [wix]
 name=Wix
@@ -172,6 +186,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.wix.com/mcp
 color=#0c6efc
+icon=wix
 
 [paypal]
 name=PayPal
@@ -181,6 +196,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.paypal.com/mcp
 color=#003087
+icon=paypal
 
 [intercom]
 name=Intercom
@@ -190,6 +206,7 @@ auth=mcp_oauth
 engine=mcp
 address=https://mcp.intercom.com/mcp
 color=#286efa
+icon=intercom
 
 [monday]
 name=monday.com
@@ -210,6 +227,7 @@ address=https://huggingface.co/mcp
 key=Access token
 key_help=Make a read token on Hugging Face, in Settings under Access Tokens.
 color=#ff9d00
+icon=huggingface
 
 [rivet-cloud]
 name=Your Rivet Cloud
@@ -231,6 +249,7 @@ engine=mcp
 key=Token
 key_help=Leave it empty if the server doesn't need one.
 color=#555555
+icon=modelcontextprotocol
 
 [api]
 name=API with a key
@@ -249,3 +268,4 @@ about=A server Riveting starts as a command, such as one for a database or a bro
 auth=none
 engine=local-mcp
 color=#555555
+icon=modelcontextprotocol

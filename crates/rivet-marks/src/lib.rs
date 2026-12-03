@@ -82,6 +82,9 @@ pub struct Group {
     pub name: String,
     /// A character or two shown before the name (such as an emoji).
     pub icon: String,
+    /// Whether AI may read the group on Rivet Cloud: "yes", "no", or empty to follow the
+    /// Bookmarks switch there. Only the server changes it; a computer keeps what it was told.
+    pub ai: String,
     pub links: Vec<Link>,
 }
 
@@ -127,6 +130,7 @@ impl Book {
                 match k {
                     "icon" => g.icon = v.to_string(),
                     "id" => g.id = v.to_string(),
+                    "ai" => g.ai = v.to_string(),
                     _ => {}
                 }
                 continue;
@@ -154,6 +158,9 @@ impl Book {
             }
             if !g.icon.is_empty() {
                 out.push_str(&format!("icon={}\n", one_line(&g.icon)));
+            }
+            if !g.ai.is_empty() {
+                out.push_str(&format!("ai={}\n", one_line(&g.ai)));
             }
             for l in &g.links {
                 out.push_str(&format!("\nlink={}\n", one_line(&l.name)));
