@@ -315,6 +315,10 @@ enum Act {
     EditHook(String),
     Toggle(String),
     OpenLine(String, usize),
+    /// A routine's runs, open in the Routines view showing its Rivet's routines.
+    Runs(String, String),
+    /// The Routines view, showing every Rivet's.
+    All,
 }
 
 impl App {
@@ -520,6 +524,11 @@ impl App {
             }
             Act::Toggle(key) => {
                 self.routines.open = if self.routines.open.as_deref() == Some(key.as_str()) { None } else { Some(key) };
+            }
+            Act::All => self.show_routines(None),
+            Act::Runs(rivet, key) => {
+                self.routines.open = Some(key);
+                self.show_routines(Some(rivet));
             }
             Act::OpenLine(rivet, line) => {
                 let conv = Conv::Chat(rivet);
@@ -1101,12 +1110,83 @@ impl App {
         }
     }
 
-    /// The details' Routines row: how many this Rivet has.
-    pub(crate) fn routines_count(&self, rivet: &str) -> String {
-        match self.routines.book.for_rivet(rivet).count() {
-            0 => "None".into(),
-            1 => "1 routine".into(),
-            n => format!("{n} routines"),
+    /// The Routines group in a Rivet's details: each of its routines with its schedule and next
+    /// run, a switch that pauses it, a click that opens its runs and a right-click for the rest,
+    /// then Add a Routine and See All Routines.
+    pub(crate) fn routines_section(&mut self, ui: &mut egui::Ui, rivet: &str) {
+        let v = ui.visuals().clone();
+        let weak = v.weak_text_color();
+        let now = self.now() as i64;
+        let list: Vec<routines::Routine> = self.routines.book.for_rivet(rivet).cloned().collect();
+        let mut acts = Vec::new();
+        if list.is_empty() {
+            ui.add(egui::Label::new(RichText::new("None yet. A routine is an instruction this Rivet runs on a schedule, such as every weekday at 9:00.").size(12.5).color(weak)).wrap());
+        }
+        for (k, r) in list.iter().enumerate() {
+            if k > 0 {
+                ui.separator();
+            }
+            let top = ui.cursor().min;
+            let width = ui.available_width();
+            let slot = ui.painter().add(egui::Shape::Noop);
+            let mut on = !r.paused;
+            let mut switched = false;
+            let text = ui.horizontal(|ui| {
+                let text = ui
+                    .allocate_ui_with_layout(Vec2::new(width - 46.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        ui.add(egui::Label::new(RichText::new(&r.name).size(13.5).strong().color(if r.paused { weak } else { v.strong_text_color() })).truncate().selectable(false));
+                        let next = match (r.paused, r.next) {
+                            (true, _) => "Paused".to_string(),
+                            (false, Some(n)) => format!("Next: {}", when(n, now)),
+                            (false, None) => "It ran once".to_string(),
+                        };
+                        ui.add(egui::Label::new(RichText::new(r.schedule.words()).size(12.0).color(weak)).truncate().selectable(false));
+                        ui.add(egui::Label::new(RichText::new(next).size(12.0).color(weak)).truncate().selectable(false));
+                    })
+                    .response
+                    .rect;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    switched = rivet_look::widgets::switch(ui, &mut on, true, &format!("Run {} on its schedule", r.name)).on_hover_text(if on { "On: it runs on its schedule. Turn off to pause it." } else { "Paused: turn on to run it on its schedule again." }).changed();
+                });
+                text
+            });
+            let rect = egui::Rect::from_min_max(top, egui::pos2(text.inner.right(), text.response.rect.bottom()));
+            let resp = ui.interact(rect, ui.scope_id().with(("routine-side", &r.id)), Sense::click()).on_hover_text("Show its runs. Right-click to run, edit or delete it.").role(Role::Button, format!("{}: runs", r.name));
+            if resp.hovered() {
+                ui.painter().set(slot, egui::Shape::rect_filled(rect.expand2(Vec2::new(4.0, 2.0)), theme::r_sm(), v.widgets.hovered.weak_bg_fill));
+            }
+            if resp.clicked() {
+                acts.push(Act::Runs(rivet.to_string(), r.key()));
+            }
+            resp.context_menu(|ui| {
+                if ui.button("Run Now").clicked() {
+                    acts.push(Act::RunNow(r.id.clone()));
+                }
+                if ui.button("Edit…").clicked() {
+                    acts.push(Act::Edit(r.id.clone()));
+                }
+                if ui.button("Delete…").clicked() {
+                    acts.push(Act::Ask(Confirm::DeleteRoutine(r.id.clone())));
+                }
+            });
+            if switched {
+                acts.push(Act::Pause(r.id.clone(), !on));
+            }
+        }
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if ui.button("Add a Routine").clicked() {
+                acts.push(Act::New(Some(rivet.to_string())));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.link(RichText::new("See All Routines").size(12.5)).on_hover_text("Every Rivet's routines, and webhooks").clicked() {
+                    acts.push(Act::All);
+                }
+            });
+        });
+        for a in acts {
+            self.act(a);
         }
     }
 
