@@ -57,6 +57,12 @@ impl Entry {
         self.address.is_empty() && self.needs != "cloud" && self.engine == "mcp"
     }
 
+    /// What its key is called inside a sentence: "the access token", "the API key". Words
+    /// written in capitals, such as API, keep them.
+    pub fn key_in_sentence(&self) -> String {
+        self.key.split(' ').map(|w| if w.chars().filter(char::is_ascii_uppercase).count() > 1 { w.to_string() } else { w.to_lowercase() }).collect::<Vec<_>>().join(" ")
+    }
+
     /// Up to two letters for its tile.
     pub fn letters(&self) -> String {
         let words: Vec<&str> = self.name.split_whitespace().filter(|w| w.chars().next().is_some_and(char::is_alphanumeric)).collect();
@@ -178,5 +184,6 @@ mod tests {
         assert_eq!((e("GitHub").letters(), e("Hugging Face").letters(), e("Your Rivet Cloud").letters()), ("Gi".into(), "HF".into(), "Cl".into()));
         assert_eq!(get("stripe").unwrap().rgb(), [0x63, 0x5b, 0xff]);
         assert!(get("stripe").unwrap().matches("payments") && get("stripe").unwrap().matches("FIN") && !get("stripe").unwrap().matches("issues"));
+        assert_eq!((get("composio").unwrap().key_in_sentence(), get("github").unwrap().key_in_sentence()), ("API key".to_string(), "personal access token".to_string()));
     }
 }

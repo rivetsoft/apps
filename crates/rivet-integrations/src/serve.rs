@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 
 use crate::account;
 use crate::ask::{self, Answer, Ask};
+use crate::composio;
 use crate::onepassword::{self, Held, Op};
 use crate::record::{Changes, Integration};
 use crate::remote::{Error, Remote};
@@ -75,7 +76,11 @@ impl Server {
             Some(path) => Box::new(move |a: &Ask| ask::ask(&path, a)),
             None => Box::new(|_: &Ask| Err("Riveting's window isn't open".to_string())),
         };
-        Server::with(rivet, all, secrets, Box::new(|i: &Integration, token| Remote::new(&i.name, &i.address, token)), asker)
+        let connect: Connect = Box::new(|i: &Integration, token| {
+            let remote = Remote::new(&i.name, &i.address, token);
+            if i.source == composio::SOURCE { remote.with_key_header(composio::KEY_HEADER) } else { remote }
+        });
+        Server::with(rivet, all, secrets, connect, asker)
     }
 
     pub fn with(rivet: &str, all: Vec<Integration>, secrets: Box<dyn Secrets>, connect: Connect, asker: Asker) -> Server {
@@ -165,6 +170,11 @@ impl Server {
             };
             if let Some(t) = &token {
                 self.remember(t, SCRUBBED);
+            }
+            // Composio's MCP server is a session's, made with the person's key the first time.
+            if self.items[i].integration.source == composio::SOURCE && self.items[i].integration.address.is_empty() {
+                let key = token.as_deref().ok_or_else(|| Error::Failed("Composio has no API key saved. The person can add it in Preferences, under Integrations.".into()))?;
+                self.items[i].integration.address = composio::session(key).map_err(Error::Failed)?;
             }
             let mut remote = (self.connect)(&self.items[i].integration, token);
             match remote.open() {
@@ -422,7 +432,11 @@ pub fn check(all: &[Integration], secrets: &dyn Secrets) -> HashMap<String, Resu
                 Ok(t) => t,
                 Err(e) => return (i.id.clone(), Err(e)),
             };
-            let mut remote = Remote::new(&i.name, &i.address, token);
+            let remote = if i.source == composio::SOURCE { composio::remote(&i.name, token) } else { Ok(Remote::new(&i.name, &i.address, token)) };
+            let mut remote = match remote {
+                Ok(r) => r,
+                Err(e) => return (i.id.clone(), Err(e)),
+            };
             let counted = remote.open().and_then(|_| remote.tools()).map(|tools| {
                 let reads = tools.iter().filter(|t| t.get("annotations").and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool) == Some(true)).count();
                 (tools.len(), reads)

@@ -23,6 +23,7 @@
 pub mod account;
 pub mod ask;
 pub mod catalog;
+pub mod composio;
 pub mod onepassword;
 pub mod record;
 pub mod remote;
@@ -43,6 +44,9 @@ pub fn system_line(list: &[Integration], rivet: &str) -> String {
     let mut out = String::new();
     if !names.is_empty() {
         out.push_str(&format!("\nYou can use these integrations through their tools: {}. Use them when a task needs them. A tool that changes something can wait for the person to allow it, so say what you are about to change before you do.", names.join(", ")));
+    }
+    if list.iter().any(|i| i.source == crate::composio::SOURCE && i.for_rivet(rivet) && i.served()) {
+        out.push_str("\nWith Composio, an app that isn't connected yet gives you a link to connect it: give the person that link, and carry on once they say it's connected.");
     }
     if list.iter().any(|i| i.source == onepassword::SOURCE && i.for_rivet(rivet)) {
         out.push_str("\nWith 1Password you work with op:// references, never values: list_items shows them, and run_with_secrets gives a command on your computer the values without you seeing them.");
