@@ -7,6 +7,7 @@
 #         (Riveting's request tool), activepieces (Activepieces on Rivet Cloud), onepassword
 #         (1Password through its op command, with a service account token as the key), composio
 #         (Composio's tool router on the person's own Composio account, with its API key as the key)
+# note    one sentence the person needs before adding it, shown under what it reaches
 # app     for oauth: the provider whose sign-in it uses, as rivet-accounts names it (google)
 # needs   cloud: shown, but only works with a Rivet Cloud server paired
 # address empty means the person types one in. An mcp_oauth server must let Riveting register
@@ -32,6 +33,16 @@ engine=composio
 key=API key
 key_help=Make one in Composio's dashboard, under Settings. Your Rivets' calls count against your own Composio plan.
 color=#6d28d9
+
+[activepieces]
+name=Activepieces
+category=Many apps
+about=Hundreds of apps through Activepieces on your Rivet Cloud server, each one connected there.
+auth=mcp_oauth
+engine=activepieces
+needs=cloud
+note=Apps that sign in, such as Gmail, need your own OAuth app there, set to the redirect URL Activepieces shows.
+color=#8142e3
 
 [github]
 name=GitHub

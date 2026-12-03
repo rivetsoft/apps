@@ -15,13 +15,13 @@ use std::sync::{Arc, Mutex};
 
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
 use rivet_accounts::{Provider, Service, SignIn};
-use rivet_integrations::account;
 use rivet_integrations::ask::{Answer, Ask, Listener, Pending};
 use rivet_integrations::catalog::{self, Auth, Entry, Ready};
 use rivet_integrations::onepassword::{self, Op};
 use rivet_integrations::secrets::{Keyring, Memory};
 use rivet_integrations::signin::Grant;
 use rivet_integrations::{Changes, Integration, Secrets, Who, record};
+use rivet_integrations::{account, activepieces};
 use rivet_look::theme::{self, r_md, r_sm};
 use rivet_team::board::Proposal;
 use rivet_team::desk::{Conv, Line};
@@ -187,7 +187,9 @@ impl Integrations {
     /// integration-1password-cli (its page without the 1Password CLI), integration-1password-added
     /// (its page once added), integration-from-1password (Hugging Face's page with From
     /// 1Password open), integration-google (Google Calendar's page, with a Google sign-in Rivet
-    /// Calendar made) or integration-google-added (its page once added).
+    /// Calendar made), integration-google-added (its page once added), or
+    /// integration-activepieces and integration-activepieces-added (Activepieces' page before and
+    /// after signing in, with RIVET_RIVETING_CLOUD=here for a server that runs it).
     pub fn sample(scene: &str) -> Integrations {
         let secrets = Memory::default();
         let _ = secrets.set("github", "sample-token-not-a-key");
@@ -215,6 +217,15 @@ impl Integrations {
             }
             "integration-signed-in" => me.page = Page::Added("linear".into()),
             "integration-composio" => me.page = Page::Entry("composio".into()),
+            "integration-activepieces" => me.page = Page::Entry("activepieces".into()),
+            "integration-activepieces-added" => {
+                let _ = me.secrets.set("activepieces", &Grant { access: "sample-access-not-a-token".into(), refresh: "sample-refresh".into(), ..Default::default() }.write());
+                me.list.push(Integration { id: "activepieces".into(), name: "Activepieces".into(), entry: "activepieces".into(), source: activepieces::SOURCE.into(), address: "https://automations.example.com/mcp".into(), ..Default::default() });
+                if let Ok(mut c) = me.checks.lock() {
+                    c.insert("activepieces".into(), Ok((31, 19)));
+                }
+                me.page = Page::Added("activepieces".into());
+            }
             "integration-composio-added" => {
                 me.list.push(Integration { id: "composio".into(), name: "Composio".into(), entry: "composio".into(), source: rivet_integrations::composio::SOURCE.into(), ..Default::default() });
                 let _ = me.secrets.set("composio", "sample-token-not-a-key");
@@ -986,6 +997,10 @@ impl App {
             }
             return;
         }
+        if e.engine == activepieces::SOURCE {
+            self.activepieces_part(ui, e);
+            return;
+        }
         if e.auth == Auth::McpOAuth {
             self.sign_in_part(ui, e, None);
             return;
@@ -1066,6 +1081,39 @@ impl App {
             }
         }
         self.waiting_part(ui, &e.id);
+    }
+
+    /// Where Activepieces is on the paired Rivet Cloud server, as the server says; it asks the
+    /// server when it hasn't yet.
+    fn activepieces_url(&mut self) -> Option<String> {
+        if self.cloud.integrations.is_none() && !self.cloud.reading_integrations && self.cloud.online == Some(true) {
+            self.cloud.read_integrations(&self.ctx);
+        }
+        self.cloud.integrations.as_ref()?.get("activepieces")?.get("url")?.as_str().and_then(activepieces::address)
+    }
+
+    /// Activepieces' entry: signing in to it on the paired server, and where apps are connected.
+    fn activepieces_part(&mut self, ui: &mut egui::Ui, e: &Entry) {
+        let weak = ui.visuals().weak_text_color();
+        let Some(url) = self.activepieces_url() else {
+            let text = if self.cloud.integrations.is_none() { "Asking your Rivet Cloud server about Activepieces…" } else { "Your Rivet Cloud server doesn't run Activepieces. Its owner can add it beside the server." };
+            ui.add(egui::Label::new(RichText::new(text).color(weak)).wrap());
+            return;
+        };
+        let at = Entry { address: activepieces::mcp_address(&url), ..e.clone() };
+        self.sign_in_part(ui, &at, None);
+        self.activepieces_apps(ui, e, &url);
+    }
+
+    /// Where Activepieces' apps are connected, and what one that signs in needs.
+    fn activepieces_apps(&mut self, ui: &mut egui::Ui, e: &Entry, url: &str) {
+        ui.add_space(14.0);
+        ui.label(RichText::new("Apps").size(12.0).strong().color(ui.visuals().weak_text_color()));
+        ui.add(egui::Label::new(format!("Your Rivets use the apps you connect in Activepieces. {}", e.note)).wrap());
+        ui.add_space(4.0);
+        if ui.button("Open Activepieces").on_hover_text(url).clicked() {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+        }
     }
 
     /// Sign In for an entry whose server has its own sign-in, or for an added integration
@@ -1333,6 +1381,11 @@ impl App {
             ui.label(if saved.is_some() { "Signed in. The sign-in is in your keyring, and no Rivet sees it." } else { "Not signed in." });
             ui.add_space(4.0);
             self.sign_in_part(ui, &e, Some(i));
+            if i.source == activepieces::SOURCE
+                && let Some(url) = self.activepieces_url()
+            {
+                self.activepieces_apps(ui, &e, &url);
+            }
         } else if !i.key_ref.is_empty() {
             section(ui, "Key");
             if picked_row(ui, &i.key_ref) {

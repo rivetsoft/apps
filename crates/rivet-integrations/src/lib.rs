@@ -15,12 +15,15 @@
 //! - [`onepassword`]: 1Password through its `op` command: a key read from a reference
 //!   (`op://Rivets/Stripe/credential`) when a call needs it, and the 1Password integration's own
 //!   tools, which work with references so no Rivet sees a value.
+//! - [`activepieces`]: Activepieces Community on the person's Rivet Cloud server, its apps
+//!   reached through its MCP server.
 //! - [`account`]: services reached through an account signed in with Rivetsoft's own OAuth app
 //!   (`rivet-accounts`), starting with Google Calendar, read only.
 //! - [`ask`]: how that server asks the window, over a socket only the person's own programs can
 //!   open.
 
 pub mod account;
+pub mod activepieces;
 pub mod ask;
 pub mod catalog;
 pub mod composio;
@@ -47,6 +50,9 @@ pub fn system_line(list: &[Integration], rivet: &str) -> String {
     }
     if list.iter().any(|i| i.source == crate::composio::SOURCE && i.for_rivet(rivet) && i.served()) {
         out.push_str("\nWith Composio, an app that isn't connected yet gives you a link to connect it: give the person that link, and carry on once they say it's connected.");
+    }
+    if list.iter().any(|i| i.source == crate::activepieces::SOURCE && i.for_rivet(rivet) && i.served()) {
+        out.push_str("\nWith Activepieces, the person connects each app in Activepieces itself. When an app you need isn't connected, tell them which one to connect there, and carry on once they say it is.");
     }
     if list.iter().any(|i| i.source == onepassword::SOURCE && i.for_rivet(rivet)) {
         out.push_str("\nWith 1Password you work with op:// references, never values: list_items shows them, and run_with_secrets gives a command on your computer the values without you seeing them.");
