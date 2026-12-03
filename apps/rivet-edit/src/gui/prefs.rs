@@ -154,7 +154,7 @@ impl EditApp {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 // ---- the pages
-                let side_fill = palette::mix(v.window_fill, v.panel_fill, 0.6);
+                let side_fill = windows::sidebar_fill(&v);
                 egui::Frame::NONE
                     .fill(side_fill)
                     .corner_radius(egui::CornerRadius { sw: r_lg(), ..Default::default() })

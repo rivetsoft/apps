@@ -1165,7 +1165,7 @@ impl RivetApp {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 // ---- the sidebar of pages
-                let side_fill = crate::palette::mix(v.window_fill, v.panel_fill, 0.6);
+                let side_fill = rivet_look::windows::sidebar_fill(&v);
                 egui::Frame::NONE
                     .fill(side_fill)
                     .corner_radius(egui::CornerRadius { sw: super::r_lg(), ..Default::default() })

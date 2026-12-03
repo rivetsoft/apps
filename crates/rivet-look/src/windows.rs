@@ -4,6 +4,7 @@
 use eframe::egui::{self, Align2, Color32, Id, Pos2, Rect, Sense, Stroke, Vec2};
 
 use crate::a11y::{Access, Role};
+use crate::palette::{luminance, mix};
 use crate::theme::paint_tex;
 
 pub struct WinState {
@@ -38,6 +39,55 @@ pub struct Shown {
 
 const HEADER_H: f32 = 36.0;
 
+/// The surface of an in-app window: on dark looks a step above the pop-up level (menus, cards),
+/// which is itself above the app's chrome and content, so a window over any of them reads as
+/// raised. Light looks are already near white there, and lean on the edge and the shadow;
+/// terminal mode stays flat.
+fn surface(v: &egui::Visuals) -> Color32 {
+    if !v.dark_mode || crate::theme::square() {
+        return v.window_fill;
+    }
+    let target = luminance(v.window_fill) + 0.035;
+    (0..=20).map(|i| mix(v.window_fill, v.text_color(), i as f32 / 100.0)).find(|c| luminance(*c) >= target).unwrap_or_else(|| mix(v.window_fill, v.text_color(), 0.2))
+}
+
+/// The fill of an in-app window's sidebar (the page list in Preferences): a step down from
+/// the window's surface, so the two read apart, while staying clear of the app's own chrome.
+/// Call it with the visuals inside the window.
+pub fn sidebar_fill(v: &egui::Visuals) -> Color32 {
+    if !v.dark_mode {
+        return mix(v.window_fill, v.panel_fill, 0.6);
+    }
+    let target = luminance(v.window_fill) - 0.03;
+    (0..=40).map(|i| mix(v.window_fill, v.extreme_bg_color, i as f32 / 100.0)).find(|c| luminance(*c) <= target).unwrap_or_else(|| mix(v.window_fill, v.extreme_bg_color, 0.4))
+}
+
+/// A light dim over the app while a window is open, painted first on the window's own layer so
+/// it falls under the window, and once per frame however many are open. The app still takes
+/// clicks: the windows don't block it. Terminal mode keeps its flat look, with no dim.
+fn dim_behind(ctx: &egui::Context, v: &egui::Visuals, window: Id) {
+    if crate::theme::square() {
+        return;
+    }
+    let pass = ctx.cumulative_pass_nr();
+    let key = Id::unique("rivet-window-dim");
+    if ctx.data(|d| d.get_temp::<u64>(key)) == Some(pass) {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(key, pass));
+    let alpha = if v.dark_mode { 56 } else { 22 };
+    ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, window)).rect_filled(ctx.content_rect(), 0.0, Color32::from_black_alpha(alpha));
+}
+
+/// The frame of a window above the app, for one drawn with egui's own `Window` rather than
+/// [`show`]: the raised surface, its edge and shadow, and the dim behind it. `window` is the
+/// window's id.
+pub fn frame(ctx: &egui::Context, window: Id) -> egui::Frame {
+    let style = ctx.global_style();
+    dim_behind(ctx, &style.visuals, window);
+    egui::Frame::window(&style).fill(surface(&style.visuals))
+}
+
 /// Draw one in-app window. `area` is where it may live (the app minus a margin).
 pub fn show<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Rect, min: Vec2, add: impl FnOnce(&mut egui::Ui) -> R) -> Shown {
     // Separate memory for the maximized state, so restoring brings back the old size.
@@ -49,8 +99,8 @@ pub fn show<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Re
     pos.y = pos.y.clamp(area.top(), (area.bottom() - HEADER_H).max(area.top()));
     st.pos = Some(pos);
 
-    let style = ctx.global_style();
-    let frame = egui::Frame::window(&style).inner_margin(egui::Margin::ZERO);
+    let body = surface(&ctx.global_style().visuals);
+    let frame = self::frame(ctx, id).inner_margin(egui::Margin::ZERO);
     let mut w = egui::Window::new(chrome.title.as_str()).id(id).title_bar(false).collapsible(false).movable(false).frame(frame).constrain_to(area);
     w = if st.maximized {
         w.fixed_rect(area).resizable(false)
@@ -67,6 +117,9 @@ pub fn show<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Re
     let shaded = st.shaded;
     let maximized = st.maximized;
     let r = w.show(ctx, |ui| {
+        // What the window draws inside (its sidebar, cards, fields) is measured from its own
+        // surface, not the pop-up level below it.
+        ui.visuals_mut().window_fill = body;
         ui.set_min_width(if maximized { area.width() } else { size.x.min(area.width()) });
         // ---- title bar
         let (hrect, hresp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEADER_H), Sense::DRAG);
