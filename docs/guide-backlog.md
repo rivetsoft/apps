@@ -935,7 +935,8 @@ confirmation.
 Each switch takes an app out of the ribbon in a wide window and out of the tabs on a phone. The
 switches are kept with your settings on the server, so turning Board off in a browser hides it on
 your phone too. Nothing is deleted: the app's data stays on the server, and the desktop apps keep
-syncing. A guest, who has no Rivet Cloud of their own, sees only Notes.
+syncing. A guest, who has no Rivet Cloud of their own, sees only Notes, and Rivets once someone
+shares a room with them.
 
 ### Riveting in the browser
 
@@ -1087,6 +1088,24 @@ access ends at once. The person it's shared with can leave it. When a share ends
 syncing the copy and leaves it on the computer, saying the vault is no longer shared. Removing
 someone ends everything they shared and everything shared with them; a guest keeps nothing on the
 server, so removing one is immediate. Activity says who shared with whom, never which vault.
+
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, Shares, Share a room, "Rivets in this room answer on your Claude and Grok sign-ins, so everyone you share it with uses your subscription when they write here."
+
+A room of Rivets can be shared the same way, to read or to read and write in. The room stays in
+the sharer's Rivet Cloud, and its Rivets run there on the sharer's provider sign-ins, so whatever
+someone else writes in it is answered on the sharer's Claude, Codex or Grok account, counts
+against the sharer's limits, and shows in that provider's records as the sharer's use. The form
+names the providers of the room's Rivets before anything is shared. A room shared to read costs
+nothing, since only a message makes a Rivet answer. A personal plan's terms may not allow other
+people to use it, so check them before sharing a room to write in.
+
+The person it's shared with finds it in Rivets under Shared with me, follows it live, and reads
+the sharer's lines under the sharer's name. Shared to read, the message box is off and says who
+shared it. Shared to write, their messages go in under their own name (with "(guest)" after it if
+a Rivet or the sharer already has that name), and the room's Rivets answer them as they answer the
+sharer. They never see the sharer's other rooms, chats with Rivets, side conversations between
+Rivets, a Rivet's own memory or settings. The room's memory and its board aren't shared yet, and
+Riveting on a computer doesn't list rooms shared with you yet.
 
 ### Where Rivet Cloud keeps things
 
