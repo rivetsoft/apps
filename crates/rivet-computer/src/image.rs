@@ -16,6 +16,9 @@ pub const VERSION: &str = include_str!("../image/version").trim_ascii();
 pub const VERSION_FILE: &str = "/etc/rivet-computer-version";
 /// Where the image is published, without its tag.
 pub const REPOSITORY: &str = "ghcr.io/rivetsoft/rivet-computer";
+/// The same contents for a virtual machine: run as root, it installs them, and running it again
+/// changes nothing.
+pub const BOOTSTRAP: &str = include_str!("../image/bootstrap.sh");
 
 /// A Rivet app in the image.
 #[derive(Clone, Debug, PartialEq, Eq)]
