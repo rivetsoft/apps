@@ -965,6 +965,41 @@ text on it, whichever reads.
 look is kept on the server for the person. Turning the switch on keeps what's showing on this
 device and stops sending or taking changes; turning it off takes the look of your other devices.
 
+"Light or dark", Schedule: "Light and dark at the times you set." The page turns light at Light
+from and dark at Dark from, by this device's clock, within a minute of the time. The times may
+cross midnight (dark from 22:00, light from 06:00). A palette or a followed desktop sets light or
+dark itself, so the row shows only with An Accent or From Your Computer.
+
+"Text size": Small, Default, Large, Larger. It scales the app's text only; rows and buttons grow
+to fit it. The browser's own zoom still works on top.
+
+"Font": Rivet's is the app's own (Inter in Modern, Space Grotesk in Retro); This Device's is the
+font the device uses for its own interface. "Notes' text" changes only the text of a note, read or
+edited: Mono suits notes with code or tables, Serif long reading.
+
+"Rows": "Lists, chat, Todos and Notes." Compact fits more on the screen; rows stay tall enough to
+tap.
+
+"Reading width": "How wide notes and a chat run in a wide window." It does nothing on a phone,
+where both already fill the screen.
+
+"Corners": "Square to round." The middle is each style's own corners. Circles (faces with a
+picture, round buttons) stay round.
+
+"Retro": Calm is "Quiet borders, with stickers kept for a few accents."; Loud is "Ink outlines,
+hard shadows and stickers everywhere.", the way Retro looked at first. The row shows only in Retro.
+
+"Chat": Flat is "Lines one under another, like a transcript.": no bubbles, and your own lines sit
+on the left beside a rule in the accent.
+
+"Rivets' faces": Initials is "Each Rivet's initial on its color.", in place of its picture or
+mascot pose, everywhere a face shows.
+
+"Behind Home": Plain, Rays or Dots, drawn faintly in the accent behind Home's tiles.
+
+"Reduce motion": "Off, motion follows this device's setting." On, "Nothing slides or fades here.",
+whatever the device says. It can turn motion off but not back on when the device asks for less.
+
 ### The web app's apps
 
 `apps/rivet-cloud/src/app/prefs.js`, Preferences, Apps, "Choose the apps that show here. It's the same on every device you use with Rivet Cloud."
