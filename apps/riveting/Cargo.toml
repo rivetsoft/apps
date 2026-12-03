@@ -20,6 +20,8 @@ rivet-engine = { path = "../../crates/rivet-engine" }
 # Riveting's core, shared with Rivet Cloud: Rivets, conversations, the board, memory and engines.
 rivet-team = { path = "../../crates/rivet-team" }
 rivet-integrations = { path = "../../crates/rivet-integrations" }
+# Google sign-ins shared with Rivet Calendar and Rivet Mail, for account integrations.
+rivet-accounts = { path = "../../crates/rivet-accounts" }
 # Plan usage for the toolbar, the same numbers Rivet Shell's AI item shows.
 rivet-usage = { path = "../../crates/rivet-usage" }
 # Thumbnails of attached pictures, the same ones Rivet Files makes.

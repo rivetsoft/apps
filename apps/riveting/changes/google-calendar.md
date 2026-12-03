@@ -1,0 +1,1 @@
+- **Google Calendar.** Add it from the library and sign in to Google in your browser, or use the Google account Rivet Calendar or Rivet Mail already signed in to. Your Rivets can then list your calendars and read their events, and nothing more: Riveting asks Google only to read them.
