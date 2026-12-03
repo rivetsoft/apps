@@ -29,6 +29,8 @@ pub struct Job {
     pub tools: Vec<rivet_engine::Tools>,
     /// Pictures attached in the lines `text` carries, for an engine that can see them.
     pub pictures: Vec<rivet_engine::Picture>,
+    /// What the engine's process is kept from on disk (rivet_engine::Confine).
+    pub confine: Option<rivet_engine::Confine>,
 }
 
 /// What a Rivet's thread reports.
@@ -179,6 +181,10 @@ impl Worker {
             },
         };
         let engine = engine.system(job.system.clone()).work_dir(job.dir.clone()).home(job.home.clone());
+        let engine = match &job.confine {
+            Some(c) => engine.confine(c.clone()),
+            None => engine,
+        };
         let engine = job.tools.iter().cloned().fold(engine, Engine::tools);
         let protocol = engine.protocol();
         let key = format!("{engine:?}");
@@ -335,6 +341,7 @@ pub(crate) mod tests {
                 home: self.dir.join("home"),
                 tools: Vec::new(),
                 pictures: Vec::new(),
+                confine: None,
             }
         }
     }
@@ -416,7 +423,7 @@ pub(crate) mod tests {
         let (tx, rx) = channel();
         let talk = Talk::spawn("nova".into(), tx, None);
         let dir = std::env::temp_dir().join(format!("riveting-missing-{}", std::process::id()));
-        talk.say(Job { text: "hi".into(), system: String::new(), engine: Some(Engine::grok().program("/no/such/riveting-grok").sign_in_from(dir.join("person"))), mode: ReplyMode::Wait, home: dir.join("home"), dir: dir.clone(), tools: Vec::new(), pictures: Vec::new() });
+        talk.say(Job { text: "hi".into(), system: String::new(), engine: Some(Engine::grok().program("/no/such/riveting-grok").sign_in_from(dir.join("person"))), mode: ReplyMode::Wait, home: dir.join("home"), dir: dir.clone(), tools: Vec::new(), pictures: Vec::new(), confine: None });
         assert_eq!(until_done(&rx), [Update::Missing(Some(Protocol::Grok))]);
         assert!(install_sentence(Some(Protocol::Grok)).contains("grok command"));
         let _ = std::fs::remove_dir_all(&dir);
