@@ -982,17 +982,34 @@ terminal. Whoever enters that code becomes the owner, so set the server up as so
 running. The code works for 30 minutes. After that, or after a restart, the server prints a new
 one. Five wrong codes in a row stop setup for 15 minutes.
 
+### AI access
+
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, AI access, "Your Rivets and the AI agents you let in read only what's turned on here."
+
+Nothing you sync is open to AI until you turn it on. Each vault, calendar, address book and
+bookmark group has its own switch, and each app has Allow AI providers to access my data, which
+every item without its own follows, including items you sync later. Turning the app's switch on or
+off sets all of that app's items to match; then you can turn one item the other way, such as a
+diary vault you never want AI to read. The same switches are in Rivet Notes (Preferences, Vaults),
+Rivet Calendar (each calendar's menu) and Rivet Bookmarks (each group's menu) once they sync.
+
+The switches hold for every way AI reaches your data: AI agents at /mcp, your Rivets on the
+server, and Rivets on a computer that use the Your Rivet Cloud integration. An item AI can't read
+isn't listed to it, and asking for it by name gets an answer saying it's hidden and where to turn
+it on, which the Rivet passes on to you. Each refusal is in Activity. A Rivet's computer can't
+share a folder that is hidden from AI, or holds one. Rivet memories is the one exception: your
+Rivets always read it, since it's how they remember, and AI agents never do.
+
 ### AI agents
 
-`apps/rivet-cloud/src/app/prefs.js`, Preferences, AI agents, "Agents such as Claude or ChatGPT can read and change your notes through this server's /mcp address. Each one asks you here first, and gets only what you tick."
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, AI access, "Agents such as Claude or ChatGPT reach what's turned on above through this server's /mcp address, each with only what you tick."
 
-Nothing can reach your data as an agent until you turn on Let AI agents use my data. Then add the
+An agent reaches only the vaults AI may read (see AI access). Add the
 server's address with /mcp at the end as a connector in the agent (in Claude, a custom connector;
 in Claude Code, `claude mcp add --transport http rivet https://your-server/mcp`). The agent sends
 you to this server's page in a browser paired as a computer, where you tick what it may do: read
 your notes, change them, or both. Nothing starts ticked. Approve sends you back to the agent,
-which is then listed under AI agents; Revoke there ends its access at once. Turning the switch off
-turns every agent away but keeps the list, so turning it on again lets them back in.
+which is then listed under AI agents; Revoke there ends its access at once.
 
 An agent's change is like another device's. Rivet Notes takes it on its next sync, a few seconds
 later while the window is open. If you changed the same note on a computer at the same time, the
