@@ -54,6 +54,10 @@ pub enum Notice {
     /// A Rivet, by id, suggested a new Rivet in this chat or room: a card waits there, by its
     /// id in `Desk::offers`. Only the person makes the Rivet.
     Offer(String, Conv, String),
+    /// A Rivet, by id, changed a Rivet's name, title or face, or asked to, in this chat or room:
+    /// the change, by its id in `Desk::changes`. A waiting one is a card only the person
+    /// applies; an applied one is done, and its line can be undone.
+    Change(String, Conv, String),
 }
 
 /// Why a Rivet answers.
@@ -114,6 +118,9 @@ pub struct Team {
     /// The picture face each Rivet was last shown, by Rivet id, so a new one goes with its next
     /// turn once. Faces stay out of what a Rivet is told every turn (see `system_for`).
     shown: HashMap<String, String>,
+    /// Makes a picture a Rivet asked for into a face's PNG. The window sets one that takes any
+    /// picture; [`crate::changes::png_as_is`] takes PNGs only.
+    pub picture: fn(&std::path::Path) -> Result<Vec<u8>, String>,
 }
 
 /// How a Rivet's turn is run: its engine and reply mode, and its folders. The text and who it
@@ -151,7 +158,7 @@ impl Team {
     /// A team keeping memory in `memory`, calling `wake` after each engine update.
     pub fn new(memory: Memories, wake: Option<crate::Wake>) -> Team {
         let (tx, rx) = channel();
-        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: HashMap::new(), paused: HashSet::new(), limit: HOPS, memory, unkept: HashMap::new(), shown: HashMap::new(), ran: Vec::new() }
+        Team { talks: HashMap::new(), tx, rx, wake, turns: HashMap::new(), queue: Vec::new(), hops: HashMap::new(), paused: HashSet::new(), limit: HOPS, memory, unkept: HashMap::new(), shown: HashMap::new(), ran: Vec::new(), picture: crate::changes::png_as_is }
     }
 
     /// True while a Rivet answers or waits to.
@@ -366,7 +373,7 @@ impl Team {
                 }
                 let notes = Self::show(desk, turn, &rivet, &speaker, &self.memory, &mut self.unkept);
                 out.extend(notes.into_iter().map(|(c, i)| Notice::Ended(c, i)));
-                let board::Split { asks, proposals, routines, suggestions, .. } = board::split(&turn.raw);
+                let board::Split { asks, proposals, routines, suggestions, changes, .. } = board::split(&turn.raw);
                 let origin = turn.ask.origin.clone();
                 for s in &suggestions {
                     let mut s = s.clone();
@@ -386,6 +393,26 @@ impl Team {
                         Err(why) => {
                             let what = if s.new.name.is_empty() { "a new Rivet".to_string() } else { format!("a new Rivet, {}", s.new.name) };
                             desk.push(&origin, Line::note(format!("{speaker} suggested {what}, but Riveting didn't show it{why}")).now());
+                        }
+                    }
+                    let last = desk.lines(&origin).len().saturating_sub(1);
+                    out.push(Notice::Ended(origin.clone(), last));
+                }
+                for a in &changes {
+                    let picture = match (&a.refused, a.picture.trim()) {
+                        (None, name) if !name.is_empty() => crate::changes::picture_source(desk, &rivet, &origin, name).and_then(|f| (self.picture)(&f)).map(Some),
+                        _ => Ok(None),
+                    };
+                    let made = match (&a.refused, picture) {
+                        (Some(why), _) => Err(why.clone()),
+                        (None, Err(why)) => Err(why),
+                        (None, Ok(png)) => desk.ask_change(&rivet, &origin, a, png),
+                    };
+                    match made {
+                        Ok(id) => out.push(Notice::Change(rivet.clone(), origin.clone(), id)),
+                        Err(why) => {
+                            let who = if a.rivet.trim().is_empty() || a.rivet.eq_ignore_ascii_case("me") { "itself".to_string() } else { a.rivet.clone() };
+                            desk.push(&origin, Line::note(format!("{speaker} asked to change {who}, but Riveting didn't, because {why}.")).now());
                         }
                     }
                     let last = desk.lines(&origin).len().saturating_sub(1);
@@ -413,7 +440,7 @@ impl Team {
                         None => out.push(Notice::Routine(rivet.clone(), origin.clone(), a.clone())),
                     }
                 }
-                let said = desk.lines(&conv).get(i).is_some_and(|l| !l.text.is_empty()) || turn.applied > 0 || turn.remembered > 0 || !asks.is_empty() || !proposals.is_empty() || !routines.is_empty() || !suggestions.is_empty();
+                let said = desk.lines(&conv).get(i).is_some_and(|l| !l.text.is_empty()) || turn.applied > 0 || turn.remembered > 0 || !asks.is_empty() || !proposals.is_empty() || !routines.is_empty() || !suggestions.is_empty() || !changes.is_empty();
                 if said {
                     let ask = turn.ask.clone();
                     self.end(desk, &rivet, LineState::Said, None);
@@ -1028,6 +1055,39 @@ let x = 1;
         assert!(said.iter().any(|t| t.starts_with("Nova tried to remember something that looks like a key")), "{said:?}");
         assert!(said.iter().any(|t| t == "Nova noted: Jordan plans the launch."), "the rest of the block is kept: {said:?}");
         assert!(!said.iter().any(|t| t.contains("ghp_ab12")), "the key is nowhere in the chat");
+    }
+
+    #[test]
+    fn a_change_block_is_a_card_by_default_and_applies_at_once_with_the_switch() {
+        let block = "Kai books things now.\n```change\nrivet: Kai\ntitle: Bookings\nwhy: Kai books the tables.\n```";
+        let mut room = Room::new(&[("Nova", block)], "talk");
+        let c = chat("nova");
+        room.send_to(&c, "Give Kai a better title.");
+        let seen = room.settle();
+        let id = seen.iter().find_map(|n| if let Notice::Change(r, conv, id) = n { (r == "nova" && *conv == c).then(|| id.clone()) } else { None }).expect("a card");
+        assert_eq!(room.desk.rivet("kai").unwrap().title, "Errands", "nothing changes until the person says so");
+        assert_eq!(room.desk.changes_in(&c).len(), 1);
+        assert_eq!(room.lines(&c).iter().rfind(|l| l.speaker == "Nova").map(|l| l.text.as_str()), Some("Kai books things now."), "the block is hidden");
+        room.desk.answer_change(&id, true).unwrap();
+        assert_eq!(room.desk.rivet("kai").unwrap().title, "Bookings");
+
+        let mut room = Room::new(&[("Nova", "Done.\n```change\nrivet: Kai\nname: Juno\n```")], "talk");
+        room.desk.rivets.iter_mut().find(|r| r.id == "nova").unwrap().may.others = true;
+        room.send_to(&c, "Give Kai a new name.");
+        let seen = room.settle();
+        assert!(seen.iter().any(|n| matches!(n, Notice::Change(..))));
+        assert_eq!(room.desk.rivet("kai").unwrap().name, "Juno", "with the switch on it applies at once");
+        assert!(room.desk.changes_in(&c).is_empty());
+        let line = room.lines(&c).iter().rev().find(|l| l.change.is_some()).unwrap().clone();
+        assert_eq!(line.text, "Nova renamed Kai to Juno.");
+        assert!(room.desk.system_for("kai").starts_with("You are Juno"), "the Rivet hears its new name");
+
+        let mut room = Room::new(&[("Nova", "Me too.\n```change\nallow: own, others\ntitle: Boss\n```")], "talk");
+        room.send_to(&c, "Can you give yourself more say?");
+        room.settle();
+        assert!(room.lines(&c).iter().any(|l| l.text == "Nova asked to change itself, but Riveting didn't, because only you choose what a Rivet may change."), "{:?}", room.lines(&c));
+        assert_eq!(room.desk.rivet("nova").unwrap().may, crate::changes::Allow::default(), "a Rivet never turns a switch on");
+        assert_eq!(room.desk.rivet("nova").unwrap().title, "Travel");
     }
 
     #[test]

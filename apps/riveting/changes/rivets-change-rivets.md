@@ -1,0 +1,2 @@
+- A Rivet can change a Rivet's name, title or face, its own or another's, picking a new drawing and color or making a picture from the chat its face. Each change waits as a card showing the Rivet before and after, and only Apply Change makes it.
+- Two switches under Advanced in a Rivet's details, both off to start, let its changes to itself or to other Rivets happen at once. Each one leaves a line in the chat with Undo. On a team, a Rivet changes only its own team's Rivets this way, and no Rivet can turn its own switches on.

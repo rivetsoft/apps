@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::changes::{Change, Look, State};
 use crate::desk::{Aside, Conv, Desk, Face, Layout, Line, LineState, NewRivet, Noted, Offer, Replies, Rivet, Room, Section, Side, Task, TaskState};
 
 /// The Rivets' file in the data folder. Not `rivets`, which is the folder each Rivet's engine
@@ -24,6 +25,9 @@ pub const COMPUTERS: &str = "computers.conf";
 pub const LAYOUT: &str = "layout";
 /// New Rivets other Rivets suggested, waiting for the person: `offer=` a line ([`offer_record`]).
 pub const OFFERS: &str = "offers";
+/// Rivets' changes to Rivets' names, titles and faces, waiting or kept for Undo: `change=` a
+/// line ([`change_record`]).
+pub const CHANGES: &str = "changes";
 
 pub const SEP: char = '\u{1f}';
 /// Stands for a line break inside a said line, so a message keeps its paragraphs, lists and code
@@ -81,6 +85,9 @@ pub fn read_data(desk: &mut Desk, mut old: Old, data: &Path) -> Option<String> {
     if let Ok(text) = std::fs::read_to_string(data.join(OFFERS)) {
         desk.offers = text.lines().filter_map(|l| l.strip_prefix("offer=")).filter_map(parse_offer).filter(|o| desk.rivet(&o.from).is_some()).collect();
     }
+    if let Ok(text) = std::fs::read_to_string(data.join(CHANGES)) {
+        desk.changes = text.lines().filter_map(|l| l.strip_prefix("change=")).filter_map(parse_change).filter(|c| desk.rivet(&c.rivet).is_some()).collect();
+    }
     if let Ok(text) = std::fs::read_to_string(data.join("seen")) {
         desk.seen = text.lines().filter_map(|l| l.rsplit_once('=')).filter_map(|(k, v)| Some((k.to_string(), v.trim().parse().ok()?))).collect::<BTreeMap<_, _>>();
     }
@@ -108,6 +115,7 @@ pub fn write_data(desk: &Desk, data: &Path) -> std::io::Result<()> {
     put(&data.join("tasks"), &tasks_text(desk))?;
     put(&data.join(LAYOUT), &layout_text(&desk.layout))?;
     put(&data.join(OFFERS), &desk.offers.iter().map(|o| format!("offer={}\n", offer_record(o))).collect::<String>())?;
+    put(&data.join(CHANGES), &desk.changes.iter().map(|c| format!("change={}\n", change_record(c))).collect::<String>())?;
     put(&data.join("seen"), &desk.seen.iter().map(|(k, v)| format!("{k}={v}\n")).collect::<String>())?;
     match std::fs::remove_file(data.join("room")) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
@@ -211,8 +219,8 @@ pub fn lines_text(lines: &[Line]) -> String {
         let reply = line.reply.map(|r| r.to_string()).unwrap_or_default();
         let (whose, kept, undone) = line.noted.as_ref().map(|n| (n.whose.clone(), n.text.clone(), if n.undone { "1" } else { "0" })).unwrap_or_default();
         let (reactions, files) = (line.reactions.join(" "), line.files.join("/"));
-        let run = line.run.clone().unwrap_or_default();
-        out.push_str(&format!("line={}\n", join(&[&line.speaker, &text, &reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from, &reply, &reactions, &files, &whose, &kept, undone, &run])));
+        let (run, change) = (line.run.clone().unwrap_or_default(), line.change.clone().unwrap_or_default());
+        out.push_str(&format!("line={}\n", join(&[&line.speaker, &text, &reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from, &reply, &reactions, &files, &whose, &kept, undone, &run, &change])));
     }
     out
 }
@@ -271,7 +279,8 @@ pub fn join(parts: &[&str]) -> String {
 
 /// speaker, text, reasoning, seconds, when, the side conversation a note points at and where
 /// in it, the line replied to, the reactions (by spaces), the files (by slashes), and a noted
-/// line's memory, text and whether it was undone, and the routine or webhook a run line starts.
+/// line's memory, text and whether it was undone, the routine or webhook a run line starts, and
+/// the change a change line made.
 /// The first build wrote only the first two.
 pub fn parse_line(v: &str) -> Option<Line> {
     let mut p = v.split(SEP);
@@ -295,15 +304,17 @@ pub fn parse_line(v: &str) -> Option<Line> {
         line.noted = Some(Noted { whose: whose.to_string(), text: kept.to_string(), undone: undone == "1" });
     }
     line.run = p.next().filter(|r| !r.is_empty()).map(str::to_string);
+    line.change = p.next().filter(|c| safe(c)).map(str::to_string);
     Some(line)
 }
 
-/// id, name, title, soul, model, color, lead, archived, pose, replies, picture. The lead mark is
-/// from builds before rooms of their own, and is written as 0.
+/// id, name, title, soul, model, color, lead, archived, pose, replies, picture, and what its
+/// changes may do without a card. The lead mark is from builds before rooms of their own, and
+/// is written as 0.
 pub fn rivet_record(r: &Rivet) -> String {
     let [a, b, c] = r.face.color;
     let color = format!("{a:02x}{b:02x}{c:02x}");
-    join(&[&r.id, &r.name, &r.title, &r.soul, &r.model, &color, "0", if r.archived { "1" } else { "0" }, &r.face.pose, r.replies.name(), &r.face.picture])
+    join(&[&r.id, &r.name, &r.title, &r.soul, &r.model, &color, "0", if r.archived { "1" } else { "0" }, &r.face.pose, r.replies.name(), &r.face.picture, &r.may.record()])
 }
 
 /// A Rivet, and whether an older build marked it the lead.
@@ -325,6 +336,7 @@ pub fn parse_rivet(v: &str) -> Option<(Rivet, bool)> {
         archived: p[7] == "1",
         replies: Replies::parse(p.get(9).unwrap_or(&"")),
         computer: rivet_computer::Settings::default(),
+        may: crate::changes::Allow::parse(p.get(11).unwrap_or(&"")),
     };
     Some((rivet, p[6] == "1"))
 }
@@ -342,6 +354,32 @@ pub fn parse_offer(v: &str) -> Option<Offer> {
     }
     let new = NewRivet { name: p[3].into(), title: p[4].into(), soul: p[5].into(), model: p[6].into() };
     Some(Offer { id: p[0].into(), from: p[1].into(), conv: p[2].into(), new, first: p[7].replace(NL, "\n"), why: p[8].into() })
+}
+
+/// id, who asked, the Rivet changed, the conversation, its state and why, then the name, title,
+/// pose, color and picture before and after.
+pub fn change_record(c: &Change) -> String {
+    let look = |l: &Look| {
+        let [a, b, x] = l.face.color;
+        [l.name.clone(), l.title.clone(), l.face.pose.clone(), format!("{a:02x}{b:02x}{x:02x}"), l.face.picture.clone()]
+    };
+    let (before, after) = (look(&c.before), look(&c.after));
+    let mut parts: Vec<&str> = vec![&c.id, &c.from, &c.rivet, &c.conv, c.state.name(), &c.why];
+    parts.extend(before.iter().chain(after.iter()).map(String::as_str));
+    join(&parts)
+}
+
+pub fn parse_change(v: &str) -> Option<Change> {
+    let p: Vec<&str> = v.split(SEP).collect();
+    if p.len() < 16 || !safe(p[0]) {
+        return None;
+    }
+    let look = |q: &[&str]| -> Option<Look> {
+        let color = u32::from_str_radix(q[3], 16).ok()?;
+        let picture = if q[4].len() == 16 && q[4].bytes().all(|b| b.is_ascii_hexdigit()) { q[4].to_string() } else { String::new() };
+        Some(Look { name: q[0].into(), title: q[1].into(), face: Face { pose: q[2].into(), color: [(color >> 16) as u8, (color >> 8) as u8, color as u8], picture } })
+    };
+    Some(Change { id: p[0].into(), from: p[1].into(), rivet: p[2].into(), conv: p[3].into(), state: State::parse(p[4])?, why: p[5].into(), before: look(&p[6..11])?, after: look(&p[11..16])? })
 }
 
 /// title, Rivet, column, and the conversation it came from (not in builds before chats).
@@ -392,6 +430,29 @@ mod line_tests {
         read_data(&mut back, Old::default(), &data);
         assert_eq!(back.offers, desk.offers);
         assert_eq!(back.offers[0].first, "Read the reviews.\nThen tell Nova.");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn changes_and_what_a_rivet_may_change_are_kept() {
+        let data = std::env::temp_dir().join(format!("rivet-team-changes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let mut desk = Desk::sample();
+        desk.rivets[0].may = crate::changes::Allow { own: true, others: false };
+        let chat = Conv::Chat("nova".into());
+        let ask = crate::changes::Ask { rivet: "Kai".into(), name: "Juno".into(), why: "Shorter.".into(), ..Default::default() };
+        desk.ask_change("nova", &chat, &ask, None).unwrap();
+        let own = crate::changes::Ask { title: "Trips".into(), ..Default::default() };
+        desk.ask_change("nova", &chat, &own, None).unwrap();
+        write_data(&desk, &data).unwrap();
+        let mut back = Desk::empty();
+        read_data(&mut back, Old::default(), &data);
+        assert_eq!(back.changes, desk.changes);
+        assert_eq!(back.rivets, desk.rivets, "the switches are kept with the Rivet");
+        assert_eq!(back.lines(&chat), desk.lines(&chat), "a change line keeps its change");
+        assert_eq!(crate::changes::Allow::parse(&crate::changes::Allow { own: true, others: true }.record()), crate::changes::Allow { own: true, others: true });
+        let old = rivet_record(&desk.rivets[1]);
+        assert_eq!(parse_rivet(old.rsplit_once(SEP).unwrap().0).unwrap().0.may, crate::changes::Allow::default(), "a record from before the switches");
         let _ = std::fs::remove_dir_all(&data);
     }
 

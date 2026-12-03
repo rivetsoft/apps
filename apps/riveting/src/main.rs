@@ -9,6 +9,7 @@
 //! What each Rivet and each room remember is [`memory`], plain Markdown files.
 
 mod add;
+mod change_view;
 mod cloud_view;
 mod computer_view;
 mod details;
@@ -152,10 +153,12 @@ fn say(args: &[String]) -> ExitCode {
             (None, None) => return fail("no Rivets yet. Open Riveting and add one"),
         },
     };
-    let pick = |r: &desk::Rivet| team::job_for(r, &settings.providers, settings.stream_replies, model.as_deref(), &settings::data_dir()).map(|mut job| {
-        job.confine = kept_from_ai();
-        job
-    });
+    let pick = |r: &desk::Rivet| {
+        team::job_for(r, &settings.providers, settings.stream_replies, model.as_deref(), &settings::data_dir()).map(|mut job| {
+            job.confine = kept_from_ai();
+            job
+        })
+    };
     let mut room = team::Team::new(memories, None);
     room.limit = hops;
     let from = desk.lines(&conv).len();
@@ -185,6 +188,12 @@ fn say(args: &[String]) -> ExitCode {
                 team::Notice::Missing(..) | team::Notice::Ran { .. } => {}
                 team::Notice::Routine(rivet, _, a) => eprintln!("[{} suggested a routine, {}. Only you can add it, in Riveting's window.]", desk.rivet(&rivet).map_or("A Rivet", |r| r.name.as_str()), a.name),
                 team::Notice::Integration(rivet, _, p) => eprintln!("[{} asked to add {} as an integration. Only you can add it, in Riveting's window.]", desk.rivet(&rivet).map_or("A Rivet", |r| r.name.as_str()), p.name),
+                team::Notice::Change(rivet, _, id) => {
+                    let Some(c) = desk.change(&id) else { continue };
+                    if c.state == rivet_team::changes::State::Waiting {
+                        eprintln!("[{} wants to {}. Only you can apply it, in Riveting's window.]", desk.rivet(&rivet).map_or("A Rivet", |r| r.name.as_str()), rivet_team::changes::describe(c, rivet_team::changes::Words::Asks));
+                    }
+                }
                 team::Notice::Offer(rivet, _, id) => {
                     let name = desk.offers.iter().find(|o| o.id == id).map_or(String::new(), |o| o.new.name.clone());
                     eprintln!("[{} suggested a new Rivet, {name}. Only you can make it, in Riveting's window.]", desk.rivet(&rivet).map_or("A Rivet", |r| r.name.as_str()));
