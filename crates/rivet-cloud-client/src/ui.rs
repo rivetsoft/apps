@@ -2,6 +2,7 @@
 //! computer when it isn't paired yet, then the app's Sync settings switch and how its last pass
 //! went. The app draws the card's heading and frame its own way.
 
+pub mod ai;
 pub mod sync_status;
 
 use crate::Server;

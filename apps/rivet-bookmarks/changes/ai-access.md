@@ -1,0 +1,1 @@
+- **Choose which groups AI can read.** With sync on, a group's menu has AI can read it, and a group AI can't read is tagged Hidden from AI. Rivet Cloud in Preferences has Allow AI providers to access my data, which sets every group at once. Groups are hidden from AI until you turn them on.

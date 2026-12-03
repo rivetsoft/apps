@@ -483,12 +483,17 @@ impl App {
                 }
             }
             "details" => app.show_details("nova"),
-            "computer" => {
+            // Test hook: computer-hidden is the same with a shared folder that is hidden from AI.
+            "computer" | "computer-hidden" => {
+                let path: PathBuf = if scene == "computer" { "/home/you/Projects/trip".into() } else { "/home/you/Notes/Work".into() };
                 if let Some(r) = app.settings.desk.rivets.iter_mut().find(|r| r.id == "nova") {
-                    r.computer = rivet_computer::Settings { on: true, shared: Some(rivet_computer::Shared { path: "/home/you/Projects/trip".into(), writable: true }), ..Default::default() };
+                    r.computer = rivet_computer::Settings { on: true, shared: Some(rivet_computer::Shared { path: path.clone(), writable: true }), ..Default::default() };
                 }
                 app.show_details("nova");
                 app.details.to_computer = true;
+                if scene == "computer-hidden" {
+                    app.details.computer.sample_hidden(&path);
+                }
             }
             // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|integrations|about
             // opens that page. The integration scenes open Preferences at Integrations.

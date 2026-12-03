@@ -14,6 +14,7 @@
 //! that names an old address as this server's, and writes the new one on its next pass
 //! (`Server::same`, `Server::rebase`), so nothing is paired or sent again.
 
+pub mod ai;
 pub mod settings;
 pub mod status;
 #[cfg(feature = "ui")]

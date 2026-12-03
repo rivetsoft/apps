@@ -98,6 +98,11 @@ impl Runtime {
     }
 }
 
+/// Why a folder can't be shared: it is, or holds, `folder`, which is hidden from AI.
+pub fn hidden_from_ai(folder: &Path) -> String {
+    format!("{} is hidden from AI, so it can't be shared with a Rivet's computer. Turn AI on for it, or share another folder.", folder.display())
+}
+
 /// A Rivet's computer settings. Off by default, and then nothing changes for that Rivet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -128,6 +133,15 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Refuses a shared folder that is kept from AI, or holds one: the Rivet would read it
+    /// through its computer. The error is a sentence naming the folder.
+    pub fn check_shared(&self) -> Result<(), String> {
+        match self.shared.as_ref().and_then(|s| rivet_xdg::ai::kept_from_ai(&s.path)) {
+            Some(off) => Err(hidden_from_ai(&off)),
+            None => Ok(()),
+        }
+    }
+
     /// on, cpus, memory, disk, network, host, shared folder, writable: one record, the fields
     /// joined by a unit separator.
     pub fn record(&self) -> String {
@@ -248,6 +262,10 @@ impl Computer {
 
     /// Makes the computer if it isn't there, and starts it if it sleeps.
     pub fn wake(&self) -> Result<(), String> {
+        if let Err(e) = self.settings.check_shared() {
+            let _ = self.sleep();
+            return Err(e);
+        }
         let start = || self.runtime.text(&["start", &self.name()]).map(|_| ()).map_err(|e| format!("This Rivet's computer couldn't start. {}", last_line(&e)));
         let state = self.state();
         if state != State::None && self.runtime.text(&["inspect", "--type", "container", "--format", "{{index .Config.Labels \"rivet.computer.settings\"}}", &self.name()]).ok().as_deref() != Some(self.made_from().as_str()) {
@@ -544,6 +562,26 @@ mod tests {
 
     fn podman() -> Runtime {
         Runtime { kind: Kind::Podman, program: "podman".into() }
+    }
+
+    #[test]
+    fn a_computer_wont_start_with_a_folder_hidden_from_ai() {
+        let root = std::env::temp_dir().join(format!("rivet-computer-ai-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let vault = root.join("Notes/Work");
+        std::fs::create_dir_all(&vault).unwrap();
+        rivet_xdg::ai::mark(&vault, true).unwrap();
+        let none = Runtime { kind: Kind::Podman, program: "rivet-no-such-runtime".into() };
+        for shared in [root.clone(), vault.join("Plans")] {
+            let c = Computer::new(none.clone(), "ada", Settings { on: true, shared: Some(Shared { path: shared, writable: false }), ..Settings::default() });
+            let e = c.wake().unwrap_err();
+            assert_eq!(e, format!("{} is hidden from AI, so it can't be shared with a Rivet's computer. Turn AI on for it, or share another folder.", vault.display()));
+        }
+        rivet_xdg::ai::mark(&vault, false).unwrap();
+        let c = Computer::new(none, "ada", Settings { on: true, shared: Some(Shared { path: root.clone(), writable: false }), ..Settings::default() });
+        assert!(c.settings.check_shared().is_ok());
+        assert!(!c.wake().unwrap_err().contains("hidden from AI"), "with AI on, it goes on to start");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
