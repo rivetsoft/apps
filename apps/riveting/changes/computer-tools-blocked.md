@@ -1,0 +1,2 @@
+- **Choose which of a computer's tools a Rivet gets.** In a Rivet's details, under Integrations, its computer lists its tools grouped by app: each has a switch, and each app has one switch for all of its tools. A tool switched off isn't offered to the Rivet, and a call to it is refused. Every tool starts on, and the list shows without starting the computer.
+- A folder shared with a Rivet's computer can't be Riveting's own folder, and when it holds Riveting's settings, they're covered inside the computer, so a Rivet can't change what it's allowed.
