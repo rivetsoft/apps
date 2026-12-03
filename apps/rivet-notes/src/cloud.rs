@@ -90,7 +90,7 @@ pub fn turn_on(root: &Path, server: &Server) -> Result<String, String> {
     // Riveting's memory folder would land on the server as an ordinary vault named after it, a
     // copy the Rivets there never read and AI access treats like any vault. The memories reach
     // the server with the Rivets.
-    if crate::vault::is_rivet_memories(root) {
+    if crate::vault::is_local_rivet_memories(root) {
         return Err("Your Rivets' memories go to Rivet Cloud with your Rivets: use Move My Rivets in Riveting.".into());
     }
     if let Some(mut j) = journal(root).filter(|j| j.share.is_some() && server.same(&j.server)) {
@@ -104,6 +104,25 @@ pub fn turn_on(root: &Path, server: &Server) -> Result<String, String> {
     (j.on, j.server, j.vault) = (true, server.url.clone(), name.clone());
     save_journal(root, &j)?;
     Ok(format!("{name} syncs with Rivet Cloud now."))
+}
+
+/// Makes Notes' folder for the Rivet memories on a server and turns its sync on, so the next pass
+/// takes every memory. The vault is there on the server while the Rivets run there.
+pub fn join_memories(root: &Path, server: &str) -> Result<(), String> {
+    std::fs::create_dir_all(root).map_err(|e| format!("Couldn't make a folder for {}: {e}", crate::vault::RIVET_MEMORIES))?;
+    let mut j = journal(root).filter(|j| j.server == server && j.vault == crate::vault::RIVET_MEMORIES).unwrap_or_default();
+    (j.on, j.server, j.vault) = (true, server.to_string(), crate::vault::RIVET_MEMORIES.to_string());
+    save_journal(root, &j)
+}
+
+/// Where the person's Rivets run, as a look at the server found it: Some(None) when this computer
+/// isn't paired, None when the server couldn't be reached.
+type RivetsLook = Option<Option<(bool, String)>>;
+
+/// Whether the person's Rivets run on the server: it lists Rivet memories only then.
+fn rivets_there(server: &Server) -> Result<bool, String> {
+    let got = server.call("GET", "/api/v1/notes", None)?;
+    Ok(got["vaults"].as_array().into_iter().flatten().any(|v| v["memories"].as_bool() == Some(true)))
 }
 
 /// A vault shared with this person, as the server lists it.
@@ -606,6 +625,11 @@ pub struct Ui {
     paired: Option<(String, String)>,
     /// When `on` and `paired` were last looked at for the status bar.
     glanced: Option<std::time::Instant>,
+    /// Whether the person's Rivets run on the paired server, and its address: None while this
+    /// computer isn't paired or the server hasn't said.
+    rivets: Option<(bool, String)>,
+    rivets_rx: Option<Receiver<RivetsLook>>,
+    rivets_looked: Option<std::time::Instant>,
 }
 
 impl Ui {
@@ -628,7 +652,7 @@ impl Ui {
                 "conflict" => Some((true, Pass { sent: 1, got: 1, conflicts: vec![format!("Plans/Q1 goals (conflict, Latitude, {day}).md")], ..Pass::default() }.sentence())),
                 _ => Some((false, String::new())),
             },
-            ai: rivet_cloud_client::ai::Shared::sample(rivet_cloud_client::ai::Access::sample("notes", true, &[("Notes", true, false), ("Work", true, false), ("Journal", false, false), ("memory", false, true)])),
+            ai: rivet_cloud_client::ai::Shared::sample(rivet_cloud_client::ai::Access::sample("notes", true, &[("Notes", true, false), ("Work", true, false), ("Journal", false, false), ("Rivet memories", false, true)])),
             ..Default::default()
         }
     }
@@ -640,6 +664,9 @@ impl Ui {
 
     /// A vault's name on the server: the one its sync was turned on with, else its folder's.
     pub fn vault_id(&self, vault: &Path) -> String {
+        if crate::vault::is_rivet_memories(vault) {
+            return crate::vault::RIVET_MEMORIES.into();
+        }
         self.names.get(vault).cloned().unwrap_or_else(|| vault.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
     }
 
@@ -730,6 +757,36 @@ impl Ui {
             });
             self.shared_rx = Some(rx);
         }
+    }
+
+    /// Where the person's Rivets run, looked at every 30 seconds: on the paired server (true, with
+    /// its address), or not there. None while this computer isn't paired or the server can't be
+    /// reached and hasn't said before.
+    pub fn rivets_on_server(&mut self, ctx: &eframe::egui::Context) -> Option<(bool, String)> {
+        if let Some(rx) = &self.rivets_rx
+            && let Ok(got) = rx.try_recv()
+        {
+            self.rivets_rx = None;
+            // A server that couldn't be reached leaves what it last said.
+            if let Some(now) = got {
+                self.rivets = now;
+            }
+        }
+        if self.sample.is_none() && self.rivets_rx.is_none() && self.rivets_looked.is_none_or(|t| t.elapsed() > Duration::from_secs(30)) {
+            self.rivets_looked = Some(std::time::Instant::now());
+            let (tx, rx) = channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let got = match Server::saved() {
+                    None => Some(None),
+                    Some(s) => rivets_there(&s).ok().map(|on| Some((on, s.url.clone()))),
+                };
+                let _ = tx.send(got);
+                ctx.request_repaint();
+            });
+            self.rivets_rx = Some(rx);
+        }
+        self.rivets.clone()
     }
 
     pub fn look_again(&mut self) {
@@ -1071,6 +1128,17 @@ mod tests {
         assert_eq!(read(&b, "Soup.md"), "# Soup\nOnions\nGarlic\n");
         sam.forget().unwrap();
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn rivet_memories_on_a_server_sync_into_notes_own_folder() {
+        let root = std::env::temp_dir().join(format!("rivet-notes-memories-{}", std::process::id())).join(crate::vault::RIVET_MEMORIES);
+        join_memories(&root, "https://cloud.example.com").unwrap();
+        let j = journal(&root).unwrap();
+        assert!(j.on && j.server == "https://cloud.example.com" && j.vault == crate::vault::RIVET_MEMORIES && j.share.is_none(), "{j:?}");
+        join_memories(&root, "https://cloud.example.com").unwrap();
+        assert!(journal(&root).unwrap().on, "joining again keeps it on");
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
     }
 
     #[test]

@@ -381,10 +381,29 @@ pub fn rivet_memories() -> PathBuf {
     rivet_xdg::places::data_home().join("riveting/memory")
 }
 
-/// Whether a vault is Riveting's memory folder, as typed or as Notes keeps it (with links resolved).
+/// Where Notes keeps Rivet memories while the Rivets run on Rivet Cloud: synced with the server's.
+pub fn rivet_memories_synced() -> PathBuf {
+    rivet_xdg::places::data_home().join("rivet-notes").join(RIVET_MEMORIES)
+}
+
+/// Whether a path is this folder, as typed or as Notes keeps it (with links resolved).
+fn same_folder(p: &Path, folder: &Path) -> bool {
+    p == folder || std::fs::canonicalize(folder).is_ok_and(|c| c == p)
+}
+
+/// Whether a vault is Riveting's memory folder on this computer.
+pub fn is_local_rivet_memories(p: &Path) -> bool {
+    same_folder(p, &rivet_memories())
+}
+
+/// Whether a vault is Notes' synced copy of the Rivet memories on Rivet Cloud.
+pub fn is_synced_rivet_memories(p: &Path) -> bool {
+    same_folder(p, &rivet_memories_synced())
+}
+
+/// Whether a vault is Rivet memories, on this computer or synced from Rivet Cloud.
 pub fn is_rivet_memories(p: &Path) -> bool {
-    let m = rivet_memories();
-    p == m || std::fs::canonicalize(&m).is_ok_and(|c| c == p)
+    is_local_rivet_memories(p) || is_synced_rivet_memories(p)
 }
 
 /// A vault's name as Notes shows it: the folder's name, or Rivet memories for Riveting's folder.
@@ -441,6 +460,8 @@ mod tests {
     #[test]
     fn rivet_memories_have_their_own_name() {
         assert_eq!(vault_name(&rivet_memories()), RIVET_MEMORIES);
+        assert_eq!(vault_name(&rivet_memories_synced()), RIVET_MEMORIES);
+        assert!(is_rivet_memories(&rivet_memories_synced()) && !is_local_rivet_memories(&rivet_memories_synced()));
         assert_eq!(vault_name(Path::new("/home/sam/Notes/Work")), "Work");
     }
 
