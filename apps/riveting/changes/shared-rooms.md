@@ -1,0 +1,1 @@
+- Once this computer is paired with Rivet Cloud, rooms other people share with you are listed under Shared with you. In a room shared to talk in, you can write to its Rivets. A room shared to read says who shared it, and its message field stays turned off.

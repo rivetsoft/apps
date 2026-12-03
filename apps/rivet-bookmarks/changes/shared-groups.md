@@ -1,0 +1,1 @@
+- With sync on, groups other people share with you on Rivet Cloud are listed after your own, named with who shared them. A group shared to read is marked Read only. In a group shared to edit, you can add, change and remove links.
