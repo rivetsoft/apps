@@ -142,6 +142,8 @@ pub struct App {
     /// Where the memory files are, and each memory the window shows as last read.
     pub(crate) memories: Memories,
     pub(crate) shown: HashMap<Whose, Shown>,
+    /// The Memory view shows the shared memory rather than the conversation's own.
+    pub(crate) memory_shared: bool,
     /// Rivet Notes, when it is installed: the memory editors offer to open their file in it.
     pub(crate) notes_app: Option<PathBuf>,
     /// Delete a Rivet's memory, by id, while that confirmation is open.
@@ -284,6 +286,8 @@ impl App {
             shot_menu: None,
             memories,
             shown: HashMap::new(),
+            // Test hook: RIVET_RIVETING_MEMORY=shared opens the Memory view at the shared memory.
+            memory_shared: hook("RIVET_RIVETING_MEMORY").as_deref() == Some("shared"),
             notes_app,
             delete_memory: None,
             clock: if checking { SAMPLE_NOW } else { 0 },
@@ -2435,11 +2439,7 @@ impl App {
         }
         let Some(n) = self.settings.desk.lines(conv).get(i).and_then(|l| l.noted.clone()) else { return };
         if let Some(whose) = Whose::parse(&n.whose) {
-            let name = match &whose {
-                Whose::Rivet(id) => self.settings.desk.rivet(id).map(|r| r.name.clone()),
-                Whose::Room(id) => self.settings.desk.room(id).map(|r| r.name.clone()),
-            }
-            .unwrap_or_default();
+            let name = self.settings.desk.memory_name(&whose).unwrap_or_default();
             let mut memory = self.memories.read(&whose);
             if memory.forget(&n.text) && !self.checking {
                 let _ = self.memories.write(&whose, &rivet_team::memory::title(&whose, &name), &memory);

@@ -187,6 +187,7 @@ impl App {
                                     ui.add_space(14.0);
                                     let whose = crate::memory::Whose::Rivet(r.id.clone());
                                     section(ui, &format!("What {} remembers", r.name), &mut |ui| self.memory_editor(ui, &whose, &r.name));
+                                    self.reads_shared(ui, &r.id);
                                     if rivet_look::widgets::danger_button(ui, "Delete Memory…").clicked() {
                                         delete_memory = true;
                                     }

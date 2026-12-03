@@ -211,7 +211,7 @@ fn line_of(v: &Value) -> Line {
 fn base_of(desk: &Desk, memories: &rivet_team::memory::Memories) -> Base {
     let rivets = desk.rivets.iter().map(|r| (r.id.clone(), rivet_json(r))).collect();
     let rooms = desk.rooms.iter().map(|r| (r.id.clone(), json!({ "name": r.name, "members": r.members, "lead": r.lead }))).collect();
-    let whose = desk.rivets.iter().map(|r| Whose::Rivet(r.id.clone())).chain(desk.rooms.iter().map(|r| Whose::Room(r.id.clone())));
+    let whose = desk.rivets.iter().map(|r| Whose::Rivet(r.id.clone())).chain(desk.rooms.iter().map(|r| Whose::Room(r.id.clone()))).chain([Whose::Shared]);
     let memory = whose.filter_map(|w| std::fs::read_to_string(memories.path(&w)).ok().map(|t| (w.key(), t))).collect();
     Base { rivets, rooms, memory, layout: desk.layout.clone(), whole: (desk.rivets.clone(), desk.rooms.clone()) }
 }
@@ -256,6 +256,7 @@ fn changes(base: &Base, now: &Base) -> Vec<(&'static str, String, Option<Value>)
     let gone = |key: &str| match Whose::parse(key) {
         Some(Whose::Rivet(id)) => !now.rivets.contains_key(&id),
         Some(Whose::Room(id)) => !now.rooms.contains_key(&id),
+        Some(Whose::Shared) => false,
         None => true,
     };
     calls.extend(base.memory.keys().filter(|k| !now.memory.contains_key(*k) && !gone(k)).map(|k| ("PUT", format!("/api/v1/riveting/memory/{k}"), Some(json!({ "text": "" })))));
