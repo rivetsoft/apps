@@ -149,8 +149,6 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
             }
             v.window_corner_radius = CornerRadius::same(r_lg());
             v.menu_corner_radius = CornerRadius::same(r_md());
-            // No outlines: pop-ups stand out by their raised surface and shadow.
-            v.window_stroke = Stroke::NONE;
             if let Some(p) = pal.filter(|p| p.is_dark() == dark) {
                 let bg = p.window_bg.or(p.view_bg).unwrap_or(v.panel_fill);
                 let fg = p.window_fg.or(p.view_fg).unwrap_or(if dark { Color32::from_gray(225) } else { Color32::from_gray(30) });
@@ -183,9 +181,16 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                     v.error_fg_color = d;
                 }
             }
+            // In-app windows (Preferences, About) and pop-ups sit above the app: their surface is
+            // kept a clear step from both the app's chrome and its content, however close a
+            // palette puts its own levels, with a hairline edge and a soft shadow under it.
+            let fg = v.text_color();
+            v.window_fill = raised(v.window_fill, [v.panel_fill, v.extreme_bg_color], fg, dark);
+            v.window_stroke = Stroke::new(1.0, mix(v.window_fill, fg, if dark { 0.16 } else { 0.18 }));
+            let shade = |y: i8, blur: u8, alpha: u8| egui::Shadow { offset: [0, y], blur, spread: 0, color: Color32::from_black_alpha(alpha) };
+            (v.window_shadow, v.popup_shadow) = if dark { (shade(10, 32, 170), shade(4, 16, 120)) } else { (shade(8, 28, 64), shade(3, 12, 40)) };
             // Checkbox and radio wells and slider rails are drawn in bg_fill. Keep them a clear
             // step from the pop-up surface they mostly sit on, or an unticked box disappears.
-            let fg = v.text_color();
             v.widgets.inactive.bg_fill = mix(v.window_fill, fg, 0.16);
             v.widgets.hovered.bg_fill = mix(v.window_fill, fg, 0.24);
             if look.terminal {
@@ -270,6 +275,14 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
             }
         });
     }
+}
+
+/// The surface of a window above the app: `fill` moved toward the text (dark) or white (light)
+/// until it stands a clear step above every surface in `below`.
+fn raised(fill: Color32, below: [Color32; 2], fg: Color32, dark: bool) -> Color32 {
+    let top = below.iter().map(|c| palette::luminance(*c)).fold(0.0, f32::max);
+    let (toward, target) = if dark { (fg, top + 0.05) } else { (Color32::WHITE, (top + 0.03).min(0.985)) };
+    (0..=30).map(|i| mix(fill, toward, i as f32 / 100.0)).find(|c| palette::luminance(*c) >= target).unwrap_or_else(|| mix(fill, toward, 0.3))
 }
 
 /// Paint a texture fitted (aspect kept) and centred in `rect`, tinted.
