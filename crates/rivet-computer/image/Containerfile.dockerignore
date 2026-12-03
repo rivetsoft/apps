@@ -1,0 +1,3 @@
+# What the image's build never needs, so a local build doesn't send it (BuildKit reads this file).
+target
+.git

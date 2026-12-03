@@ -71,7 +71,7 @@ function rivetingScreen() {
 function rvSide() {
   const views = [["chat", "chat", "Chat", !!S.conv], ["board", "board", "Board", !guest() || !!sharedShows("board")], ["routines", "clock", "Routines", !guest()], ["memory", "brain", "Memory", !!whoseOf() || !!sharedShows("memory")]];
   let h = '<aside class="pane side rv-side"><nav class="rv-views" aria-label="Views">';
-  for (const [id, icon, label, on] of views) h += '<button class="btn ghost icon" data-act="rv-view" data-view="' + id + '" title="' + label + '" aria-label="' + label + '"' + (on ? "" : " disabled") + ' aria-current="' + (RV.view === id) + '">' + I(icon) + "</button>";
+  for (const [id, icon, label, on] of views) h += '<button class="btn ghost icon" data-act="rv-view" data-view="' + id + '" title="' + (id === "routines" ? "Routines: every Rivet's, and webhooks" : label) + '" aria-label="' + label + '"' + (on ? "" : " disabled") + ' aria-current="' + (RV.view === id) + '">' + I(icon) + "</button>";
   h += '</nav><div class="scroll" id="roster">';
   if (!S.ov) return h + '<div class="empty"><div class="spin"></div></div></div></aside>';
   if (guest()) return h + (S.shared.length ? rvShared() : '<p class="rv-none">Rooms people share with you show here.</p>') + "</div></aside>";
@@ -380,7 +380,7 @@ function rvHeader(search) {
   const members = room ? (room.members || []).map(rivetBy).filter(Boolean) : shared ? shared.members || [] : [];
   const faces = r ? face(r) : members.length ? '<span class="faces">' + members.slice(0, 4).map((m) => face(m, true)).join("") + "</span>" : "";
   let tools = "";
-  if (search) tools += '<label class="rv-search">' + I("search", "sm") + '<input class="input" id="rv-search" type="search" placeholder="Search this chat" aria-label="Search this chat" value="' + esc(RV.query) + '"></label>';
+  if (search) tools += searchBox("rv-search", "Search this chat", RV.query, "rv-search");
   if (room && computer()) tools += '<button class="btn ghost icon" data-act="rv-room-settings" title="Room Settings" aria-label="Room Settings">' + I("cog") + "</button>";
   // Beside the chat the details show and hide; in a narrower window they open over it.
   const beside = fitsDetails();
@@ -655,9 +655,10 @@ function rvDetails(r, sheet) {
     '<div class="rv-props">' +
     prop("rv-provider", "Provider", esc(rvModelName(r.model)), "menu") +
     prop("rv-replies", "Replies", esc((REPLIES.find(([v]) => v === (r.replies || "")) || REPLIES[0])[1]), "menu") +
+    (r.computer ? prop("rv-computer", "Computer", r.computer.on ? (r.computer.running ? "Running" : "On") : "Off", "menu") : "") +
     '<div class="rv-soul-at">' + prop("rv-soul", "Soul", soul ? esc(soul) : '<span class="muted">Not set</span>', "dialog") + (RV.soul && can ? rvSoulPop() : "") + "</div>" +
-    '<button class="rv-prop" data-act="rt-for" data-rivet="' + esc(r.id) + '" title="Open this Rivet' + "'" + 's routines"><span class="rv-prop-k">Routines</span><span class="rv-prop-v ell">' + rtCount(r.id) + "</span>" + I("next", "sm") + "</button>" +
     "</div>" +
+    rtSide(r) +
     (can ? rvAdvanced(r) : '<p class="hint">Change this Rivet from a paired computer.</p>') +
     "</div></div></aside>"
   );
@@ -722,6 +723,22 @@ function providerMenu(el, r) {
   }
   const b = el.getBoundingClientRect();
   rvMenu(b.right - 240, b.bottom + 4, items);
+}
+
+// A Rivet's own computer, on a server whose owner set computers up: on or off, and whether it
+// reaches the internet. It runs beside the server and holds none of the person's files.
+function computerMenu(el, r) {
+  const b = el.getBoundingClientRect();
+  const c = r.computer;
+  const gb = +(c.memory_mb / 1024).toFixed(1);
+  const set = (change) => saveRivet(r.id, { computer: change });
+  rvMenu(b.right - 260, b.bottom + 4, [
+    { label: "Its own Linux computer on this server, with " + gb + " GB of memory" },
+    { text: "On", checked: c.on, go: () => set({ on: true }) },
+    { text: "Off", checked: !c.on, go: () => set({ on: false }) },
+    "-",
+    { text: "Internet", checked: c.network, off: !c.on, go: () => set({ network: !c.network }) },
+  ]);
 }
 
 function repliesMenu(el, r) {
@@ -969,6 +986,7 @@ async function rvClick(act, el) {
   }
   if (act === "rv-provider" && r) return providerMenu(el, r);
   if (act === "rv-replies" && r) return repliesMenu(el, r);
+  if (act === "rv-computer" && r) return computerMenu(el, r);
   if (act === "rv-soul" && r) {
     RV.edit.soul = r.soul || "";
     RV.soul = true;

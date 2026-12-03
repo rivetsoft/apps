@@ -10,6 +10,7 @@ mod quick;
 mod todos;
 mod prefs;
 mod read;
+mod resolve;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -157,6 +158,14 @@ pub struct NotesApp {
     memories_offer: Option<PathBuf>,
     /// Rivet Cloud: pairing, and syncing the vaults whose switch is on.
     pub(crate) cloud: crate::cloud::Ui,
+    /// The vault's conflict copies, found on each scan.
+    conflicts: Vec<crate::conflicts::Conflict>,
+    /// A note and its copy side by side, in place of the note, while the person chooses.
+    comparing: Option<crate::conflicts::Compare>,
+    /// What the last resolution did, shown with Undo for a few seconds.
+    resolved: Option<resolve::Notice>,
+    /// The window's clock as of the last frame, in seconds.
+    clock: f64,
 }
 
 const SAVE_AFTER: f64 = 1.0;
@@ -279,6 +288,10 @@ impl NotesApp {
             },
             // Test hook: RIVET_NOTES_MEMORIES=offer asks to add Rivet memories as a vault; any value
             // shows Add Rivet Memories on the Vaults page.
+            conflicts: Vec::new(),
+            comparing: None,
+            resolved: None,
+            clock: 0.0,
             memories_offer: if checking { std::env::var("RIVET_NOTES_MEMORIES").ok().filter(|v| v == "offer").map(|_| vault::rivet_memories()) } else { None },
             cloud: if checking {
                 crate::cloud::Ui::sample()
@@ -380,6 +393,7 @@ impl NotesApp {
             app.todo_page = true;
             app.s.todo_board = k == "board";
         }
+        app.resolve_hook();
         // Test hook for checks: RIVET_NOTES_RETITLE with RIVET_NOTES_WRITE renames the open note
         // as if its title had been typed in the heading (only on a throwaway vault).
         if let Ok(t) = std::env::var("RIVET_NOTES_RETITLE")
@@ -441,6 +455,7 @@ impl NotesApp {
         self.notes = vault::scan(v);
         self.folders = vault::folders(v);
         self.notes_gen += 1;
+        self.find_conflicts();
     }
 
     fn vault_name(&self) -> String {
@@ -552,6 +567,7 @@ impl NotesApp {
 
     fn open_note(&mut self, p: &Path) {
         self.todo_page = false;
+        self.comparing = None;
         self.task_pop = None;
         if self.doc.as_ref().is_some_and(|d| d.path == p) {
             return;
