@@ -780,7 +780,7 @@ mod tests {
         let id = desk.rivets[0].id.clone();
         assert!(job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools.is_empty(), "no computer, no tools");
         assert!(desk.system_for(&id).contains("You have no computer of your own here"));
-        desk.rivets[0].computer = rivet_computer::Settings { on: true, network: false, memory_mb: 4096, ..Default::default() };
+        desk.rivets[0].computer = rivet_computer::Settings { on: true, network: false, memory_mb: 4096, blocked: vec!["run".into(), "files_trash".into()], ..Default::default() };
         let servers = job_for(&desk.rivets[0], &Providers { default: "claude".into(), ..Default::default() }, true, None, &data).unwrap().tools;
         let [tools] = servers.as_slice() else { panic!("the computer is its one tool server: {servers:?}") };
         assert_eq!((tools.name.as_str(), tools.args[0].as_str(), tools.args[1].as_str()), ("computer", "computer-mcp", id.as_str()));
