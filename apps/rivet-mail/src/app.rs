@@ -522,6 +522,10 @@ impl MailApp {
                 let subject = crate::sample::SAMPLES.iter().find(|x| x.name == &s[7..]).map(|x| x.subject).unwrap_or_default();
                 // The list shows a subject without its Re: and Fwd:.
                 self.select(self.convs.iter().find(|c| !c.subject.is_empty() && subject.ends_with(c.subject.as_str())).map(|c| c.key));
+                // Checks: RIVET_MAIL_SHOW=reply opens a reply to the sample, quoting it.
+                if std::env::var("RIVET_MAIL_SHOW").is_ok_and(|v| v.split(',').any(|v| v == "reply")) {
+                    self.reply_to(None, false);
+                }
             }
             _ => self.select(pick(self, "Lunch")),
         }
@@ -2177,8 +2181,10 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
     let v = ui.visuals().clone();
     let retro = rivet_look::style::retro(ui.ctx());
     ui.set_max_width(ui.available_width().min(TEXT_WIDTH));
-    let dim = |i: usize| doc.signature.iter().any(|r| r.contains(&i));
+    let footer = |i: usize| doc.footer.is_some_and(|f| i >= f);
+    let dim = |i: usize| footer(i) || doc.signature.iter().any(|r| r.contains(&i));
     let shown = |img: &rivet_mailbox::html::Image| if show || !img.remote { pictures.get(&img.src).cloned().flatten() } else { None };
+    let held = |img: &rivet_mailbox::html::Image| img.remote && !show;
     // A picture's width on screen: the sender's width, never wider than the picture or the room.
     let picture_width = |ui: &egui::Ui, img: &rivet_mailbox::html::Image, t: &egui::TextureHandle| {
         let natural = t.size()[0] as f32;
@@ -2208,17 +2214,15 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
             i += 1;
             continue;
         }
-        let space = match prev {
-            None => 0.0,
-            Some(_) if matches!(b.kind, Kind::Heading(_)) => 16.0,
-            Some(_) if gap => 12.0,
-            Some(p) if matches!((&p.kind, &b.kind), (Kind::Item(..), Kind::Item(..))) => 4.0,
-            Some(p) if p.tight && b.tight => 2.0,
-            Some(_) => 10.0,
-        };
-        gap = false;
-        let top = ui.cursor().top();
-        ui.add_space(space);
+        // A held-back picture that isn't a link and says nothing about itself leaves no room.
+        if let Kind::Image(n) = b.kind
+            && held(&doc.images[n])
+            && doc.images[n].link.is_none()
+            && held_words(&doc.images[n]).is_none()
+        {
+            i += 1;
+            continue;
+        }
         let indent = b.quote as f32 * 14.0;
         // A run of blocks drawn as one row: buttons side by side, small pictures side by side.
         let buttons = |k: usize| doc.blocks.get(k).is_some_and(is_button) && doc.blocks[k].quote == b.quote;
@@ -2230,17 +2234,33 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
         };
         let run_of = |f: &dyn Fn(usize) -> bool| (i..doc.blocks.len()).take_while(|&k| f(k)).count();
         let (buttons_n, icons_n) = (run_of(&buttons), run_of(&icon));
+        let space = match prev {
+            None => 0.0,
+            Some(_) if doc.footer == Some(i) => 22.0,
+            Some(_) if matches!(b.kind, Kind::Heading(_)) => 16.0,
+            Some(p) if buttons_n > 0 || is_button(p) => 16.0,
+            Some(_) if gap => 12.0,
+            Some(p) if matches!((&p.kind, &b.kind), (Kind::Item(..), Kind::Item(..))) => 4.0,
+            Some(p) if p.is_line() && b.is_line() => 2.0,
+            Some(p) if p.tight && b.tight && (matches!(p.kind, Kind::Image(_)) || matches!(b.kind, Kind::Image(_))) => 6.0,
+            Some(_) => 10.0,
+        };
+        gap = false;
+        let top = ui.cursor().top();
+        ui.add_space(space);
         let r = ui.horizontal(|ui| {
             ui.add_space(indent);
             ui.vertical(|ui| {
                 if buttons_n > 0 {
                     ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().button_padding = Vec2::new(18.0, 8.0);
+                        ui.spacing_mut().item_spacing.x = 10.0;
                         for blk in &doc.blocks[i..i + buttons_n] {
                             let s = &blk.spans;
                             let text: String = s.iter().map(|s| s.text.as_str()).collect();
                             let url = s.iter().find_map(|s| s.link.clone()).unwrap_or_default();
                             let stroke = egui::Stroke::new(if retro { 1.5 } else { 1.0 }, if retro { retro_line(&v) } else { accent });
-                            let btn = egui::Button::new(egui::RichText::new(text.trim()).color(accent).strong()).fill(mix(v.panel_fill, accent, 0.10)).stroke(stroke).corner_radius(corner(retro, r_sm())).min_size(Vec2::new(0.0, 28.0));
+                            let btn = egui::Button::new(egui::RichText::new(text.trim()).color(accent).strong()).fill(mix(v.panel_fill, accent, 0.10)).stroke(stroke).corner_radius(corner(retro, r_sm())).min_size(Vec2::new(0.0, 36.0));
                             let resp = ui.add(btn).on_hover_text(&url);
                             if resp.clicked() {
                                 open_link(&url);
@@ -2251,9 +2271,17 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
                 }
                 if icons_n > 1 {
                     ui.horizontal_wrapped(|ui| {
+                        let mut words = false;
                         for k in i..i + icons_n {
                             let Kind::Image(n) = doc.blocks[k].kind else { continue };
                             let img = &doc.images[n];
+                            // Held back, a row of icons is a row of their names, set apart by dots.
+                            if shown(img).is_none() && img.link.is_some() {
+                                if words {
+                                    ui.label(egui::RichText::new("·").color(v.weak_text_color()));
+                                }
+                                words = true;
+                            }
                             match shown(img) {
                                 Some(t) => {
                                     let w = picture_width(ui, img, &t);
@@ -2265,7 +2293,7 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
                                     }
                                 }
                                 None if img.link.is_some() => {
-                                    draw_spans(ui, &doc.blocks[k].spans, "", 0.0, SpanLook { size: None, mono: false, quote: false, dim: false, accent, visuals: &v });
+                                    draw_spans(ui, &doc.blocks[k].spans, "", 0.0, SpanLook { size: Some(13.0), mono: false, quote: false, dim: false, accent, visuals: &v });
                                 }
                                 None => {}
                             }
@@ -2293,9 +2321,15 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
                             }
                             // A picture that is the link (a button made of an image) stays clickable
                             // while the picture is held back.
-                            None if img.remote && !show => {
+                            None if held(img) => {
                                 if img.link.is_some() {
                                     draw_spans(ui, &b.spans, "", 0.0, SpanLook { size: None, mono: false, quote: b.quote > 0, dim: dim(i), accent, visuals: &v });
+                                } else if let Some(words) = held_words(img) {
+                                    // Where the picture would be, a quiet note of what it shows.
+                                    let stroke = egui::Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.18));
+                                    egui::Frame::NONE.stroke(stroke).corner_radius(corner(retro, r_sm())).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
+                                        ui.add(egui::Label::new(egui::RichText::new(words).size(12.5).italics().color(v.weak_text_color())).wrap());
+                                    });
                                 }
                             }
                             None => {
@@ -2316,7 +2350,8 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
                             Kind::Heading(1) => (Some(20.0), String::new(), 0.0),
                             Kind::Heading(2) => (Some(17.5), String::new(), 0.0),
                             Kind::Heading(_) => (Some(15.5), String::new(), 0.0),
-                            Kind::Item(d, m) => (None, format!("{m}  "), (*d as f32 - 1.0).max(0.0) * 16.0),
+                            Kind::Item(d, m) => (if footer(i) { Some(12.5) } else { None }, format!("{m}  "), (*d as f32 - 1.0).max(0.0) * 16.0),
+                            _ if footer(i) => (Some(12.5), String::new(), 0.0),
                             _ => (None, String::new(), 0.0),
                         };
                         draw_spans(ui, &b.spans, &prefix, nest, SpanLook { size, mono: false, quote: b.quote > 0, dim: dim(i), accent, visuals: &v });
@@ -2338,6 +2373,13 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
         prev = Some(&doc.blocks[i + n - 1]);
         i += n;
     }
+}
+
+/// A picture's words, when they say what it shows rather than give its file name.
+fn held_words(img: &rivet_mailbox::html::Image) -> Option<&str> {
+    let alt = img.alt.trim();
+    let lower = alt.to_ascii_lowercase();
+    (!alt.is_empty() && alt != img.src && ![".png", ".jpg", ".jpeg", ".gif", ".webp"].iter().any(|e| lower.ends_with(e))).then_some(alt)
 }
 
 /// A link the sender drew as a button, short enough to draw as one.

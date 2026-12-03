@@ -347,7 +347,7 @@ impl MailApp {
                                             ui.selectable_value(&mut self.s.reply_window, true, "In a window of their own");
                                         });
                                         ui.add_space(4.0);
-                                        hint(ui, "Pop Out and Pop In on a reply move it between the two while you write.");
+                                        hint(ui, "The Pop out and Pop in buttons on a reply move it between the two while you write.");
                                     });
                                 }
                                 Page::Notifications => {

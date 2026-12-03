@@ -1,0 +1,3 @@
+- A reply to a newsletter or other HTML mail quotes the message as it reads: plain paragraphs wrapped to a comfortable width, with no picture or tracking addresses, no unsubscribe footer, and a link's address only when it's short and real.
+- Newsletters read more like the original: pictures held back leave no empty space, and one that says what it shows (a countdown, a banner) leaves a quiet note of it in its place. Buttons get room around them, a row of social icons reads as names set apart by dots, and the footer about why the mail was sent is smaller and dimmer.
+- Pop out and Pop in on a reply are icon buttons, named in their tooltips.
