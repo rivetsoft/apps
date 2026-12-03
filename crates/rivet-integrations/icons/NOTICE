@@ -1,0 +1,33 @@
+The SVG files in this folder are brand marks from Simple Icons 16.39.0
+(https://simpleicons.org, https://github.com/simple-icons/simple-icons), copied
+unchanged. Simple Icons publishes its SVG files under CC0 1.0 Universal.
+
+Each mark is a trademark of its owner. Rivet shows it only to identify that
+owner's service in the integrations library, and the use implies no
+endorsement by or affiliation with the owner.
+
+File                      Mark                    Owner
+1password.svg             1Password               AgileBits Inc.
+cloudflare.svg            Cloudflare              Cloudflare, Inc.
+figma.svg                 Figma                   Figma, Inc.
+github.svg                GitHub                  GitHub, Inc.
+googlecalendar.svg        Google Calendar         Google LLC
+huggingface.svg           Hugging Face            Hugging Face, Inc.
+intercom.svg              Intercom                Intercom, Inc.
+linear.svg                Linear                  Linear Orbit, Inc.
+modelcontextprotocol.svg  Model Context Protocol  The Model Context Protocol project
+neon.svg                  Neon                    Neon, Inc.
+notion.svg                Notion                  Notion Labs, Inc.
+paypal.svg                PayPal                  PayPal, Inc.
+sentry.svg                Sentry                  Functional Software, Inc.
+stripe.svg                Stripe                  Stripe, Inc.
+supabase.svg              Supabase                Supabase, Inc.
+vercel.svg                Vercel                  Vercel Inc.
+webflow.svg               Webflow                 Webflow, Inc.
+wix.svg                   Wix                     Wix.com Ltd.
+
+Entries with no mark here keep a tile with their first letters: Composio and
+Activepieces (no mark in Simple Icons and no published terms for using theirs),
+Canva (its trademark guidelines need a written license), monday.com (its press
+kit allows only the full colored logo with its wordmark), Your Rivet Cloud
+(Rivet's own, drawn in full color elsewhere) and the bring-your-own API entry.
