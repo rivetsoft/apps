@@ -235,7 +235,7 @@ fn base_of(desk: &Desk, memories: &rivet_team::memory::Memories) -> Base {
 /// A Rivet's settings as the server takes them.
 fn rivet_json(r: &Rivet) -> Value {
     let [a, b, c] = r.face.color;
-    json!({ "name": r.name, "title": r.title, "soul": r.soul, "model": r.model, "replies": r.replies.name(), "archived": r.archived, "face": { "pose": r.face.pose, "color": format!("#{a:02x}{b:02x}{c:02x}") } })
+    json!({ "name": r.name, "title": r.title, "soul": r.soul, "model": r.model, "replies": r.replies.name(), "archived": r.archived, "face": { "pose": r.face.pose, "color": format!("#{a:02x}{b:02x}{c:02x}"), "picture": r.face.picture } })
 }
 
 /// The requests that make the server's Rivets, rooms and memories what the window has:
@@ -348,7 +348,7 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// What Move My Rivets carries: the same files the server takes, from the data folder.
-const MOVED: &[&str] = &["rivets.conf", "computers.conf", "chats", "rooms", "sides", "tasks", "seen", "layout", "memory", "files", "rivets"];
+const MOVED: &[&str] = &["rivets.conf", "computers.conf", "chats", "rooms", "sides", "tasks", "seen", "layout", "memory", "files", "rivets", "offers", "faces"];
 
 fn pack(data: &Path) -> Result<Value, String> {
     fn walk(root: &Path, dir: &Path, out: &mut Vec<Value>) -> std::io::Result<()> {
@@ -689,10 +689,26 @@ impl App {
         }
         let Some(server) = self.cloud.server.clone() else { return };
         let calls = changes(&base, &now);
+        // A changed picture face goes as a file of its own once its Rivet is there: the file
+        // when there is one, or a request to take it off.
+        let picture = |b: &Base, id: &str| b.rivets.get(id).and_then(|r| r["face"]["picture"].as_str().map(str::to_string)).unwrap_or_default();
+        let faces: Vec<(String, Option<PathBuf>)> = now.rivets.keys().filter(|id| picture(&base, id) != picture(&now, id)).map(|id| (id.clone(), self.settings.desk.picture_file(id).filter(|_| !picture(&now, id).is_empty()))).collect();
         self.cloud.base = Some(now);
         self.cloud.changed_at = None;
         self.cloud.pushing = true;
-        self.cloud.run(&self.ctx, move || Done::Pushed(calls.into_iter().try_for_each(|(method, path, body)| server.call(method, &path, body).map(drop))));
+        self.cloud.run(&self.ctx, move || {
+            Done::Pushed(calls.into_iter().try_for_each(|(method, path, body)| server.call(method, &path, body).map(drop)).and_then(|()| {
+                faces.into_iter().try_for_each(|(id, file)| {
+                    let path = format!("/api/v1/riveting/rivets/{id}/face");
+                    let Some(file) = file else { return server.call("DELETE", &path, None).map(drop) };
+                    let png = std::fs::read(&file).map_err(|e| format!("The face couldn't be read: {e}"))?;
+                    match server.send("PUT", &path, Some(&png))? {
+                        (204, _) => Ok(()),
+                        (status, v) => Err(v["error"].as_str().map(str::to_string).unwrap_or_else(|| format!("The face wasn't sent: the server answered {status}."))),
+                    }
+                })
+            }))
+        });
     }
 
     /// One event from the server. Returns whether a line was finished, for the cache.
@@ -1033,7 +1049,8 @@ mod tests {
     fn what_moves_comes_back_the_same() {
         let dir = folder("pack");
         let data = dir.join("riveting");
-        let desk = Desk::sample();
+        let mut desk = Desk { files: data.join("files"), ..Desk::sample() };
+        desk.set_picture("nova", b"\x89PNG\r\n\x1a\nface").unwrap();
         rivet_team::store::write_data(&desk, &data).unwrap();
         std::fs::create_dir_all(data.join("memory")).unwrap();
         std::fs::write(data.join("memory/note.md"), "Sam likes Lilia.\n").unwrap();
@@ -1044,6 +1061,8 @@ mod tests {
         assert_eq!(back.rivets.len(), desk.rivets.len());
         assert_eq!(back.rooms.len(), desk.rooms.len());
         assert_eq!(std::fs::read_to_string(dir.join("back/memory/note.md")).unwrap(), "Sam likes Lilia.\n");
+        assert_eq!(back.rivet("nova").unwrap().face, desk.rivet("nova").unwrap().face);
+        assert!(dir.join("back/faces/nova.png").is_file(), "a picture face moves with its Rivet");
         std::fs::create_dir_all(dir.join("back/files/chat-nova")).unwrap();
         std::fs::write(dir.join("back/files/chat-nova/cake.png"), "downloaded").unwrap();
         unpack(&packed, &dir.join("back")).unwrap();

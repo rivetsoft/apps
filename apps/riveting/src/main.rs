@@ -31,6 +31,7 @@ mod search;
 mod server_say;
 mod settings;
 mod shared_view;
+mod team_view;
 mod usage;
 
 // Riveting's core is the rivet-team crate, which Rivet Cloud's server runs too. Its modules are
