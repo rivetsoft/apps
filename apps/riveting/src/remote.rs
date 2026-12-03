@@ -47,6 +47,10 @@ pub(crate) enum Done {
     SharedLines(String, Result<Value, String>),
     /// A message sent in a shared room, by its share, with its text to give back if it didn't go.
     SharedSent(String, String, Vec<PathBuf>, Result<(), String>),
+    /// A shared room's board or memory (`what`), by its share.
+    SharedExtra(String, &'static str, Result<Value, String>),
+    /// A card added to a shared room's board, by its share, or why it wasn't.
+    SharedCard(String, Result<(), String>),
     /// The server's routines, webhooks and suggested routines.
     Routines(Result<Value, String>),
     /// A routine was saved on the server, or why not.
@@ -547,7 +551,7 @@ impl App {
                         p.busy = false;
                     }
                 }
-                d @ (Done::SharedRooms(_) | Done::SharedLines(..) | Done::SharedSent(..)) => self.shared_done(d),
+                d @ (Done::SharedRooms(_) | Done::SharedLines(..) | Done::SharedSent(..) | Done::SharedExtra(..) | Done::SharedCard(..)) => self.shared_done(d),
                 d @ (Done::Routines(_) | Done::RoutineSaved(_) | Done::HookSaved(_)) => self.routines_done(d),
                 Done::Integrations(result) => {
                     self.cloud.reading_integrations = false;
