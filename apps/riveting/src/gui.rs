@@ -472,7 +472,9 @@ impl App {
             }
             // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|integrations|about
             // opens that page. The integration scenes open Preferences at Integrations.
-            "integrations" | "integration-key" | "integration-added" | "integration-signin" | "integration-signed-in" | "integration-1password" | "integration-1password-cli" | "integration-1password-added" | "integration-from-1password" => app.open_prefs(Page::Integrations),
+            "integrations" | "integration-key" | "integration-added" | "integration-signin" | "integration-signed-in" | "integration-1password" | "integration-1password-cli" | "integration-1password-added" | "integration-from-1password" | "integration-google" | "integration-google-added" => {
+                app.open_prefs(Page::Integrations)
+            }
             "prefs" => app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default())),
             _ => {}
         }

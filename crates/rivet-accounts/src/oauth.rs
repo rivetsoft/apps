@@ -37,6 +37,8 @@ pub enum Service {
     Calendar,
     /// Rivet Mail: reading mail over IMAP and sending it over SMTP, and the address signed in as.
     Mail,
+    /// Riveting's integrations: reading calendars for a Rivet, and the address signed in as.
+    Rivets,
 }
 
 impl Service {
@@ -44,6 +46,7 @@ impl Service {
         match self {
             Service::Calendar => "calendar",
             Service::Mail => "mail",
+            Service::Rivets => "rivets",
         }
     }
 
@@ -51,6 +54,7 @@ impl Service {
         match k {
             "calendar" => Some(Service::Calendar),
             "mail" => Some(Service::Mail),
+            "rivets" => Some(Service::Rivets),
             _ => None,
         }
     }
@@ -60,6 +64,7 @@ impl Service {
         match self {
             Service::Calendar => "Rivet Calendar",
             Service::Mail => "Rivet Mail",
+            Service::Rivets => "Riveting",
         }
     }
 
@@ -71,6 +76,8 @@ impl Service {
             (Service::Calendar, Provider::Microsoft) => "offline_access Calendars.ReadWrite User.Read",
             (Service::Mail, Provider::Google) => "openid email https://mail.google.com/",
             (Service::Mail, Provider::Microsoft) => "offline_access openid email https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send",
+            (Service::Rivets, Provider::Google) => "openid email https://www.googleapis.com/auth/calendar.readonly",
+            (Service::Rivets, Provider::Microsoft) => "offline_access openid email Calendars.Read User.Read",
         }
     }
 }

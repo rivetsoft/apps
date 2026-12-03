@@ -4275,6 +4275,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "eframe",
+ "rivet-accounts",
  "rivet-cloud-client",
  "rivet-computer",
  "rivet-engine",
