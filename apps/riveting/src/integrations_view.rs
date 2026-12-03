@@ -214,6 +214,15 @@ impl Integrations {
                 me.signing = Some(Signing { entry: "linear".into(), again: None, name: "Linear".into(), address: "https://mcp.linear.app/mcp".into(), cancel: Arc::default(), done: Arc::default() });
             }
             "integration-signed-in" => me.page = Page::Added("linear".into()),
+            "integration-composio" => me.page = Page::Entry("composio".into()),
+            "integration-composio-added" => {
+                me.list.push(Integration { id: "composio".into(), name: "Composio".into(), entry: "composio".into(), source: rivet_integrations::composio::SOURCE.into(), ..Default::default() });
+                let _ = me.secrets.set("composio", "sample-token-not-a-key");
+                if let Ok(mut c) = me.checks.lock() {
+                    c.insert("composio".into(), Ok((7, 2)));
+                }
+                me.page = Page::Added("composio".into());
+            }
             "integration-added" => me.page = Page::Added("github".into()),
             "integration-card" => {
                 me.list.retain(|i| i.id != "linear");
@@ -1002,7 +1011,7 @@ impl App {
         if self.integrations.key_ref.is_empty() {
             let beside = !is_op && self.integrations.onepassword().is_some();
             ui.horizontal(|ui| {
-                let field = ui.add(egui::TextEdit::singleline(&mut self.integrations.key).id(egui::Id::unique(KEY_FIELD)).password(true).hint_text(format!("Paste the {}", e.key.to_lowercase())).desired_width(if beside { w - 128.0 } else { w })).accessible_name(&e.key);
+                let field = ui.add(egui::TextEdit::singleline(&mut self.integrations.key).id(egui::Id::unique(KEY_FIELD)).password(true).hint_text(format!("Paste the {}", e.key_in_sentence())).desired_width(if beside { w - 128.0 } else { w })).accessible_name(&e.key);
                 enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if beside {
                     self.op_button(ui, Pick::Entry);

@@ -30,6 +30,9 @@ pub struct Remote {
     name: String,
     address: String,
     token: Option<String>,
+    /// The header the token goes in as itself, for a server that takes a key that way;
+    /// None sends it as `Authorization: Bearer`.
+    key_header: Option<&'static str>,
     session: Option<String>,
     next: u64,
     /// Every request goes through this, so tests can answer without a server.
@@ -40,6 +43,7 @@ pub struct Remote {
 pub struct Request {
     pub address: String,
     pub token: Option<String>,
+    pub key_header: Option<&'static str>,
     pub session: Option<String>,
     pub body: Value,
 }
@@ -59,7 +63,12 @@ impl Remote {
     }
 
     pub fn with_sender(name: &str, address: &str, token: Option<String>, send: Sender) -> Remote {
-        Remote { name: name.to_string(), address: address.to_string(), token, session: None, next: 1, send }
+        Remote { name: name.to_string(), address: address.to_string(), token, key_header: None, session: None, next: 1, send }
+    }
+
+    /// The same, sending its token in `header` as it is, such as Composio's `x-api-key`.
+    pub fn with_key_header(self, header: &'static str) -> Remote {
+        Remote { key_header: Some(header), ..self }
     }
 
     /// Opens the session: `initialize`, then `notifications/initialized`.
@@ -120,7 +129,7 @@ impl Remote {
     }
 
     fn post(&self, body: Value) -> Result<Response, Error> {
-        let request = Request { address: self.address.clone(), token: self.token.clone(), session: self.session.clone(), body };
+        let request = Request { address: self.address.clone(), token: self.token.clone(), key_header: self.key_header, session: self.session.clone(), body };
         (self.send)(&request).map_err(|e| if e.contains("timed out") { Error::Failed(format!("{} didn't answer in a minute.", self.name)) } else { Error::Failed(format!("{} can't be reached: {e}", self.name)) })
     }
 
@@ -171,8 +180,10 @@ fn quoted(s: &str) -> String {
 /// curl's standard input.
 pub fn curl(r: &Request) -> Result<Response, String> {
     let mut config = format!("url = {}\nrequest = \"POST\"\nheader = \"Content-Type: application/json\"\nheader = \"Accept: application/json, text/event-stream\"\nheader = \"MCP-Protocol-Version: {VERSION}\"\n", quoted(&r.address));
-    if let Some(t) = &r.token {
-        config.push_str(&format!("header = {}\n", quoted(&format!("Authorization: Bearer {t}"))));
+    match (&r.token, r.key_header) {
+        (Some(t), Some(h)) => config.push_str(&format!("header = {}\n", quoted(&format!("{h}: {t}")))),
+        (Some(t), None) => config.push_str(&format!("header = {}\n", quoted(&format!("Authorization: Bearer {t}")))),
+        (None, _) => {}
     }
     if let Some(s) = &r.session {
         config.push_str(&format!("header = {}\n", quoted(&format!("Mcp-Session-Id: {s}"))));
