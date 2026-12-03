@@ -12,8 +12,10 @@ use std::time::{Duration, SystemTime};
 pub enum Pressed {
     SyncNow,
     Preferences,
-    /// Open the conflict copy at this place in `Status::conflicts`.
-    Open(usize),
+    /// Resolve the conflict at this place in `Status::conflicts`.
+    Resolve(usize),
+    /// Settle every conflict that can be with nothing lost.
+    ResolveAll,
 }
 
 /// The state's color: the problem one in the warning color, syncing in the accent, the rest
@@ -142,14 +144,23 @@ fn popover(ui: &mut egui::Ui, s: &Status, state: State, now: SystemTime, prefere
     }
     for (i, c) in s.conflicts.iter().enumerate() {
         ui.horizontal(|ui| {
-            let open = c.path.is_some();
-            let room = ui.available_width() - if open { 56.0 } else { 0.0 };
-            ui.add_sized([room, 20.0], egui::Label::new(&c.name).truncate()).on_hover_text(&c.name);
-            if open && ui.button("Open").clicked() {
-                *pressed = Some(Pressed::Open(i));
-                ui.close();
-            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if c.path.is_some() && ui.button("Resolve").clicked() {
+                    *pressed = Some(Pressed::Resolve(i));
+                    ui.close();
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let name = ui.add(egui::Label::new(&c.name).truncate());
+                    if !c.detail.is_empty() {
+                        name.on_hover_text(&c.detail);
+                    }
+                });
+            });
         });
+    }
+    if s.obvious > 0 && ui.button("Resolve All").on_hover_text(if s.obvious == s.conflicts.len() { "Nothing would be lost in any of them.".to_string() } else { format!("Settles the {} where nothing would be lost.", s.obvious) }).clicked() {
+        *pressed = Some(Pressed::ResolveAll);
+        ui.close();
     }
     ui.separator();
     egui::Grid::new("rivet-cloud-status").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {

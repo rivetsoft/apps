@@ -170,7 +170,7 @@ impl NotesApp {
             self.page_rect = page;
             // The Todos page has its own width; a note its own or the default.
             let todos_shown = self.todo_page && self.s.super_todos;
-            let centered = if todos_shown { self.s.todo_centered } else { self.doc.as_ref().is_some_and(|d| self.s.centered_for(&d.path)) };
+            let centered = if todos_shown { self.s.todo_centered } else { self.comparing.is_none() && self.doc.as_ref().is_some_and(|d| self.s.centered_for(&d.path)) };
             let col = if centered {
                 let w = page.width().min(super::peek::CENTERED_WIDTH * fonts::scale().max(1.0));
                 Rect::from_min_max(Pos2::new(page.center().x - w / 2.0, page.top()), Pos2::new(page.center().x + w / 2.0, page.bottom()))
@@ -182,7 +182,10 @@ impl NotesApp {
                 self.welcome(&mut child);
             } else if self.todo_page && self.s.super_todos {
                 self.todos_page(&mut child);
+            } else if self.comparing.is_some() {
+                self.resolve_view(&mut child);
             } else if self.doc.is_some() {
+                self.conflict_banner(&mut child);
                 self.editor(&mut child);
             } else {
                 let c = r.center();
@@ -204,6 +207,7 @@ impl NotesApp {
                 self.note_msg = None;
             }
         }
+        self.resolved_notice(ctx);
         self.reading_view(ctx);
         self.quick_panel(ctx);
         self.prompts(ctx);
@@ -395,19 +399,20 @@ impl NotesApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // The open vault's sync with Rivet Cloud.
                 if let Some(vault) = self.vault.clone() {
-                    let conflicts = self.notes.iter().filter(|n| n.rel.contains(" (conflict, ")).map(|n| rivet_cloud_client::status::Conflict { name: n.rel.clone(), path: Some(n.path.clone()) }).collect();
-                    if let Some(s) = self.cloud.sync_status(&vault, &self.s.vaults, conflicts) {
+                    let (conflicts, obvious) = self.conflict_rows();
+                    if let Some(s) = self.cloud.sync_status(&vault, &self.s.vaults, conflicts, obvious) {
                         match rivet_cloud_client::ui::sync_status::show(ui, &s) {
                             Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => self.cloud.kick(),
                             Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => {
                                 self.prefs_open = true;
                                 self.prefs_page = super::prefs::Page::Vaults;
                             }
-                            Some(rivet_cloud_client::ui::sync_status::Pressed::Open(i)) => {
-                                if let Some(p) = s.conflicts.get(i).and_then(|c| c.path.clone()).filter(|p| p.is_absolute()) {
-                                    self.open_note(&p);
+                            Some(rivet_cloud_client::ui::sync_status::Pressed::Resolve(i)) => {
+                                if let Some(p) = s.conflicts.get(i).and_then(|c| c.path.clone()) {
+                                    self.start_resolve(&p);
                                 }
                             }
+                            Some(rivet_cloud_client::ui::sync_status::Pressed::ResolveAll) => self.resolve_all(ui.input(|i| i.time)),
                             None => {}
                         }
                     }
