@@ -106,7 +106,7 @@ made for each other, and each works without the other.
 
 ## Install
 
-[Rivet Welcome](../rivet-welcome/README.md) and [rivetctl](../rivetctl/README.md) install
+[Rivet Manager](../rivet-manager/README.md) and [rivetctl](../rivetctl/README.md) install
 Softcore and put it on the login screen. Or download `softcore-VERSION-x86_64-linux.tar.gz`
 from [Softcore's releases](https://rivetsoft.github.io/releases/?app=softcore), then:
 

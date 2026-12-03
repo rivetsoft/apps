@@ -1,6 +1,6 @@
 //! What can be installed: the Rivet apps this program knows about, plus any new one that shows
 //! up in the releases (a tag `NAME-vX.Y.Z` with a Linux archive for this computer), so a new
-//! app is installable here the day it's released, before Rivet Welcome itself knows its name.
+//! app is installable here the day it's released, before Rivet Manager itself knows its name.
 
 use crate::channel::Channel;
 use crate::releases::{Asset, Release, Version};
@@ -13,7 +13,7 @@ pub enum Kind {
     /// Part of the desktop, started by the compositor (Rivet Shell): "Open" opens its settings.
     Shell,
     /// This program.
-    Welcome,
+    Manager,
     /// A program for the terminal, with no window (rivetfetch): nothing to open.
     Command,
     /// A Wayland compositor (Softcore): chosen on the login screen, so installing it also lists
@@ -43,6 +43,19 @@ pub struct Entry {
     /// Held, but its nightly edge builds go out (EDGE_WHILE_HELD=1 in utilities/lib/apps.sh):
     /// offered to people on the Edge channel only.
     pub edge_while_held: bool,
+    /// Its name before a rename (Rivet Manager was rivet-welcome): an install from then is found
+    /// and updated, and its old releases aren't taken for another app.
+    pub was: Option<&'static str>,
+}
+
+impl Entry {
+    /// Whether a name someone typed is this app's: its id, program, archive name or title, now
+    /// or before a rename.
+    pub fn named(&self, name: &str) -> bool {
+        let n = name.trim().to_lowercase();
+        let before = self.was.is_some_and(|w| n == w || w.strip_prefix("rivet-") == Some(n.as_str()) || n == w.replace('-', " "));
+        before || self.id == n || self.bin == n || self.dist == n || self.title.to_lowercase() == n
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -72,10 +85,11 @@ fn entry(
         icon: Some(icon),
         held: false,
         edge_while_held: false,
+        was: None,
     }
 }
 
-/// The apps Rivet Welcome knows by name, in the order they're shown.
+/// The apps Rivet Manager knows by name, in the order they're shown.
 pub fn known() -> Vec<Entry> {
     vec![
         entry(
@@ -287,7 +301,7 @@ pub fn known() -> Vec<Entry> {
             Kind::Command,
             include_str!("../../../apps/rivet-fetch/data/rivet-fetch.svg"),
         ),
-        // The terminal's Rivet Welcome: installs and updates the apps, and serves them over MCP.
+        // The terminal's Rivet Manager: installs and updates the apps, and serves them over MCP.
         Entry {
             held: true,
             edge_while_held: true,
@@ -325,16 +339,22 @@ pub fn known() -> Vec<Entry> {
             Kind::Compositor,
             include_str!("../../../apps/softcore/data/softcore.svg"),
         ),
-        entry(
-            "welcome",
-            "Rivet Welcome",
-            "rivet-welcome",
-            "rivet-welcome",
-            "rivet-welcome-v",
-            "This app: installs and updates the others, and tells you when there's something new.",
-            Kind::Welcome,
-            include_str!("../../../apps/rivet-welcome/data/rivet-welcome.svg"),
-        ),
+        // Rivet Welcome before it was renamed. Its releases from then are rivet-welcome-vX.Y.Z, and each
+        // Rivet Manager release has one of those too, for a Rivet Welcome to update itself into
+        // Rivet Manager (docs/releasing.md).
+        Entry {
+            was: Some("rivet-welcome"),
+            ..entry(
+                "manager",
+                "Rivet Manager",
+                "rivet-manager",
+                "rivet-manager",
+                "rivet-manager-v",
+                "This app: installs and updates the others, and tells you when there's something new.",
+                Kind::Manager,
+                include_str!("../../../apps/rivet-manager/data/rivet-manager.svg"),
+            )
+        },
     ]
 }
 
@@ -467,7 +487,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
         let Some(v) = tag_version(prefix, &r.tag) else {
             continue;
         };
-        if stem.is_empty() || out.iter().any(|e| e.tag_prefix == prefix) {
+        if stem.is_empty() || out.iter().any(|e| e.tag_prefix == prefix || e.was == Some(stem)) {
             continue;
         }
         // The release's name without its version: "Rivet Clock 0.1.0" → "Rivet Clock".
@@ -491,6 +511,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
             icon: None,
             held: false,
             edge_while_held: false,
+            was: None,
         };
         if archive(&e, r).is_some() {
             out.push(e);
@@ -519,7 +540,7 @@ mod tests {
     #[test]
     fn latest_is_the_newest_installable() {
         let list = parse(include_str!(
-            "../../../apps/rivet-welcome/data/demo-releases.json"
+            "../../../apps/rivet-manager/data/demo-releases.json"
         ))
         .unwrap();
         let k = known();
@@ -621,22 +642,22 @@ mod tests {
     #[test]
     fn stable_releases_come_first() {
         let ftp = entry_of("ftp");
-        let welcome = entry_of("welcome");
+        let manager = entry_of("manager");
         let list = vec![
             release(
-                "rivet-welcome-v0.5.0-beta.1",
+                "rivet-manager-v0.5.0-beta.1",
                 true,
-                &["rivet-welcome-0.5.0-beta.1-ARCH-linux.tar.gz"],
+                &["rivet-manager-0.5.0-beta.1-ARCH-linux.tar.gz"],
             ),
             release(
-                "rivet-welcome-v0.4.0",
+                "rivet-manager-v0.4.0",
                 false,
-                &["rivet-welcome-0.4.0-ARCH-linux.tar.gz"],
+                &["rivet-manager-0.4.0-ARCH-linux.tar.gz"],
             ),
             release(
-                "rivet-welcome-v0.3.1",
+                "rivet-manager-v0.3.1",
                 true,
-                &["rivet-welcome-0.3.1-ARCH-linux.tar.gz"],
+                &["rivet-manager-0.3.1-ARCH-linux.tar.gz"],
             ),
             release(
                 "rivet-ftp-v0.4.2",
@@ -652,13 +673,28 @@ mod tests {
             release("rivet-ftp-v0.5.0", true, &[]),
         ];
         let v = |e: &Entry, c| latest(e, &list, c).map(|(_, v)| v.to_string());
-        assert_eq!(v(&welcome, Channel::Stable).as_deref(), Some("0.4.0"));
-        assert_eq!(v(&welcome, Channel::Pre).as_deref(), Some("0.5.0-beta.1"));
+        assert_eq!(v(&manager, Channel::Stable).as_deref(), Some("0.4.0"));
+        assert_eq!(v(&manager, Channel::Pre).as_deref(), Some("0.5.0-beta.1"));
         // No full release yet: its newest alpha either way.
         assert_eq!(v(&ftp, Channel::Stable).as_deref(), Some("0.4.2"));
         assert_eq!(v(&ftp, Channel::Pre).as_deref(), Some("0.4.2"));
         // No edge build: the newest release.
-        assert_eq!(v(&welcome, Channel::Edge).as_deref(), Some("0.5.0-beta.1"));
+        assert_eq!(v(&manager, Channel::Edge).as_deref(), Some("0.5.0-beta.1"));
+    }
+
+    #[test]
+    fn rivet_welcome_is_rivet_manager_by_its_old_names() {
+        let manager = entry_of("manager");
+        for n in ["manager", "rivet-manager", "Rivet Manager", "welcome", "rivet-welcome", "Rivet Welcome"] {
+            assert!(manager.named(n), "{n}");
+        }
+        assert!(!entry_of("notes").named("welcome"));
+        // Its old releases, and the ones made for a Rivet Welcome to update into Rivet Manager,
+        // are never taken for another app.
+        let list = vec![release("rivet-welcome-v0.5.0", true, &["rivet-welcome-0.5.0-ARCH-linux.tar.gz"])];
+        let all = discovered(&list, true);
+        assert!(!all.iter().any(|e| e.id == "rivet-welcome"), "{all:?}");
+        assert_eq!(latest(&manager, &list, Channel::Pre).map(|(_, v)| v.to_string()), None, "Rivet Manager updates from its own releases");
     }
 
     #[test]
@@ -732,7 +768,7 @@ mod tests {
             let e = k
                 .iter()
                 .find(|e| e.id == id)
-                .unwrap_or_else(|| panic!("{id} is released but Rivet Welcome doesn't list it"));
+                .unwrap_or_else(|| panic!("{id} is released but Rivet Manager doesn't list it"));
             let (prefix, bin, dist) = match id {
                 "files" => (
                     "v".to_string(),
@@ -803,7 +839,7 @@ mod tests {
     #[test]
     fn new_apps_are_found() {
         let mut list = parse(include_str!(
-            "../../../apps/rivet-welcome/data/demo-releases.json"
+            "../../../apps/rivet-manager/data/demo-releases.json"
         ))
         .unwrap();
         let mut r = list[1].clone();

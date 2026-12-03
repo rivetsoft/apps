@@ -30,7 +30,7 @@ cd rivet-color-0.1.0-x86_64-linux
 ./install.sh          # rivet-color in ~/.local/bin, and Rivet Color in your app launcher
 ```
 
-[Rivet Welcome](../rivet-welcome/README.md) can install and update it for you too. The program
+[Rivet Manager](../rivet-manager/README.md) can install and update it for you too. The program
 is linked against glibc 2.31, so it doesn't need a recent system.
 
 ## Picking

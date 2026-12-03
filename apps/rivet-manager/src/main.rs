@@ -1,4 +1,4 @@
-//! Rivet Welcome: installs and updates the Rivet apps from their GitHub releases, and keeps a
+//! Rivet Manager: installs and updates the Rivet apps from their GitHub releases, and keeps a
 //! tray icon that looks for new ones.
 
 mod gui;
@@ -13,35 +13,37 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const HELP: &str = "Rivet Welcome: install and update the Rivet apps
+const HELP: &str = "Rivet Manager: install and update the Rivet apps
 
 Usage:
-  rivet-welcome                     Open the window (and the tray, when it's on)
-  rivet-welcome --tray              Only the tray icon: it looks for updates when it starts
+  rivet-manager                     Open the window (and the tray, when it's on)
+  rivet-manager --tray              Only the tray icon: it looks for updates when it starts
                                     and every few hours, and opens the window when clicked
-  rivet-welcome check               Look for updates and list them (exits 2 when there are some)
-  rivet-welcome list                Every app, with what's installed and what's released
-  rivet-welcome install APP...      Install or update apps by name (files, notes, edit, …)
-  rivet-welcome update              Install every update
-  rivet-welcome remove APP...       Remove apps it installed (their settings and files stay)
-  rivet-welcome --install-desktop-entry
-                                    Add Rivet Welcome to the app launcher (for this user)
-  rivet-welcome -h, --help          This help
-  rivet-welcome -V, --version       The version
+  rivet-manager check               Look for updates and list them (exits 2 when there are some)
+  rivet-manager list                Every app, with what's installed and what's released
+  rivet-manager install APP...      Install or update apps by name (files, notes, edit, …)
+  rivet-manager update              Install every update
+  rivet-manager remove APP...       Remove apps it installed (their settings and files stay)
+  rivet-manager --install-desktop-entry
+                                    Add Rivet Manager to the app launcher (for this user)
+  rivet-manager -h, --help          This help
+  rivet-manager -V, --version       The version
+
+rivet-welcome, its name before it was Rivet Manager, runs it too.
 
 Apps are installed for you alone (no password): programs in ~/.local/bin, and the apps in
 your launcher, from the archives on https://github.com/rivetsoft/apps/releases.";
 
-/// The window's name on the session bus: a second `rivet-welcome` asks it to come forward.
-const WINDOW_NAME: &str = "io.github.ulinaaron.RivetWelcome";
-const WINDOW_PATH: &str = "/io/github/ulinaaron/RivetWelcome";
+/// The window's name on the session bus: a second `rivet-manager` asks it to come forward.
+const WINDOW_NAME: &str = "io.github.ulinaaron.RivetManager";
+const WINDOW_PATH: &str = "/io/github/ulinaaron/RivetManager";
 
 struct Raise(
     Arc<AtomicBool>,
     Arc<std::sync::Mutex<Option<eframe::egui::Context>>>,
 );
 
-#[zbus::interface(name = "io.github.ulinaaron.RivetWelcome1")]
+#[zbus::interface(name = "io.github.ulinaaron.RivetManager1")]
 impl Raise {
     fn show(&self) {
         self.0.store(true, Ordering::Relaxed);
@@ -53,19 +55,51 @@ impl Raise {
     }
 }
 
+/// Rivet Welcome's files become Rivet Manager's, once: its folders move (rivet-install leaves
+/// links at the old names for an older rivetctl), and its launcher entry and the tray's sign-in
+/// entry are replaced by Rivet Manager's. Nothing happens on a computer that never had it.
+fn take_over() {
+    rivet_install::paths::migrate();
+    if rivet_xdg::places::data_home().join("applications/rivet-welcome.desktop").exists() {
+        if let Err(e) = install_desktop_entry() {
+            eprintln!("rivet-manager: {e}");
+        }
+    } else if rivet_install::paths::old_tray_autostart().exists()
+        && let Err(e) = settings::set_autostart(settings::Settings::load().tray)
+    {
+        eprintln!("rivet-manager: {e}");
+    }
+}
+
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
     let exe = local::this_exe().ok_or("couldn't find this program")?;
     let data = rivet_xdg::places::data_home();
-    let entry = data.join("applications/rivet-welcome.desktop");
-    let icon = data.join("icons/hicolor/scalable/apps/rivet-welcome.svg");
-    let text = include_str!("../data/rivet-welcome.desktop")
-        .replace("Exec=rivet-welcome", &format!("Exec=\"{}\"", exe.display()));
+    let entry = data.join("applications/rivet-manager.desktop");
+    let icon = data.join("icons/hicolor/scalable/apps/rivet-manager.svg");
+    let text = include_str!("../data/rivet-manager.desktop")
+        .replace("Exec=rivet-manager", &format!("Exec=\"{}\"", exe.display()));
     for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON_SVG)] {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
         std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+    }
+    // Rivet Welcome's entry and icon, from before the rename, go.
+    for old in ["applications/rivet-welcome.desktop", "icons/hicolor/scalable/apps/rivet-welcome.svg"] {
+        let _ = std::fs::remove_file(data.join(old));
+    }
+    // Installed in ~/.local/bin, rivet-welcome there runs it too, so scripts and shortcuts from
+    // before the rename keep working. It replaces Rivet Welcome's own program.
+    if exe.parent() == Some(local::bin_home().as_path())
+        && let Some(name) = exe.file_name()
+    {
+        let alias = local::bin_home().join("rivet-welcome");
+        let beside = local::bin_home().join(".rivet-welcome.rivet-manager-new");
+        let _ = std::fs::remove_file(&beside);
+        std::os::unix::fs::symlink(name, &beside)
+            .and_then(|()| std::fs::rename(&beside, &alias))
+            .map_err(|e| format!("couldn't make {}: {e}", alias.display()))?;
     }
     // The tray starts this copy at sign-in from now on.
     if settings::Settings::load().tray {
@@ -84,7 +118,7 @@ fn releases_now() -> Vec<releases::Release> {
     match releases::check() {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("rivet-welcome: {e}");
+            eprintln!("rivet-manager: {e}");
             releases::load_cached().map(|(l, _)| l).unwrap_or_default()
         }
     }
@@ -136,7 +170,7 @@ fn cli_check() -> ExitCode {
     let list = match releases::check() {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("rivet-welcome: {e}");
+            eprintln!("rivet-manager: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -169,15 +203,10 @@ fn cli_install(names: &[String]) -> ExitCode {
         let mut out = Vec::new();
         for n in names {
             let n = n.to_lowercase();
-            match rows.iter().find(|r| {
-                r.entry.id == n
-                    || r.entry.bin == n
-                    || r.entry.dist == n
-                    || r.entry.title.to_lowercase() == n
-            }) {
+            match rows.iter().find(|r| r.entry.named(&n)) {
                 Some(r) => out.push(r),
                 None => {
-                    eprintln!("rivet-welcome: no app called {n} (see rivet-welcome list)");
+                    eprintln!("rivet-manager: no app called {n} (see rivet-manager list)");
                     return ExitCode::FAILURE;
                 }
             }
@@ -244,7 +273,7 @@ fn cli_install(names: &[String]) -> ExitCode {
 
 fn cli_remove(names: &[String]) -> ExitCode {
     if names.is_empty() {
-        eprintln!("rivet-welcome: remove which app? (see rivet-welcome list)");
+        eprintln!("rivet-manager: remove which app? (see rivet-manager list)");
         return ExitCode::FAILURE;
     }
     let mut failed = false;
@@ -253,9 +282,9 @@ fn cli_remove(names: &[String]) -> ExitCode {
         let Some(e) =
             catalog::with_discovered(&releases::load_cached().map(|(l, _)| l).unwrap_or_default())
                 .into_iter()
-                .find(|e| e.id == n || e.bin == n || e.dist == n)
+                .find(|e| e.named(&n))
         else {
-            eprintln!("rivet-welcome: no app called {n} (see rivet-welcome list)");
+            eprintln!("rivet-manager: no app called {n} (see rivet-manager list)");
             failed = true;
             continue;
         };
@@ -285,9 +314,9 @@ fn cli_remove(names: &[String]) -> ExitCode {
 
 fn main() -> ExitCode {
     rivet_install::set_host(rivet_install::Host {
-        title: "Rivet Welcome",
+        title: "Rivet Manager",
         version: env!("CARGO_PKG_VERSION"),
-        app: "welcome",
+        app: "manager",
     });
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
@@ -297,13 +326,16 @@ fn main() -> ExitCode {
             screenshot = Some(PathBuf::from(args.remove(i)));
         }
     }
+    if screenshot.is_none() && !matches!(args.first().map(String::as_str), Some("-h" | "--help" | "help" | "-V" | "--version" | "version")) {
+        take_over();
+    }
     match args.first().map(String::as_str) {
         Some("-h" | "--help" | "help") => {
             println!("{HELP}");
             return ExitCode::SUCCESS;
         }
         Some("-V" | "--version" | "version") => {
-            println!("rivet-welcome {}", env!("CARGO_PKG_VERSION"));
+            println!("rivet-manager {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
         Some("--install-desktop-entry") => {
@@ -313,7 +345,7 @@ fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
-                    eprintln!("rivet-welcome: {e}");
+                    eprintln!("rivet-manager: {e}");
                     ExitCode::FAILURE
                 }
             };
@@ -323,7 +355,7 @@ fn main() -> ExitCode {
         Some("list") => return cli_list(),
         Some("install") => {
             if args.len() < 2 {
-                eprintln!("rivet-welcome: install which app? (see rivet-welcome list)");
+                eprintln!("rivet-manager: install which app? (see rivet-manager list)");
                 return ExitCode::FAILURE;
             }
             return cli_install(&args[1..]);
@@ -331,7 +363,7 @@ fn main() -> ExitCode {
         Some("update") => return cli_install(&[]),
         Some("remove") => return cli_remove(&args[1..]),
         Some(other) => {
-            eprintln!("rivet-welcome: unknown option {other} (see --help)");
+            eprintln!("rivet-manager: unknown option {other} (see --help)");
             return ExitCode::FAILURE;
         }
         None => {}
@@ -343,7 +375,7 @@ fn main() -> ExitCode {
             Some([w.parse().ok()?, h.parse().ok()?])
         });
         rivet_kit::headless::run(size.unwrap_or([1000.0, 720.0]), move |cc| {
-            Box::new(gui::WelcomeApp::new(cc, screenshot, raise))
+            Box::new(gui::ManagerApp::new(cc, screenshot, raise))
         });
         return ExitCode::SUCCESS;
     }
@@ -368,16 +400,16 @@ fn main() -> ExitCode {
         let _ = conn.call_method(
             Some(WINDOW_NAME),
             WINDOW_PATH,
-            Some("io.github.ulinaaron.RivetWelcome1"),
+            Some("io.github.ulinaaron.RivetManager1"),
             "Show",
             &(),
         );
-        println!("Rivet Welcome is already open.");
+        println!("Rivet Manager is already open.");
         return ExitCode::SUCCESS;
     }
     let mut viewport = eframe::egui::ViewportBuilder::default()
-        .with_title("Rivet Welcome")
-        .with_app_id("rivet-welcome")
+        .with_title("Rivet Manager")
+        .with_app_id("rivet-manager")
         .with_inner_size([1000.0, 720.0])
         .with_min_inner_size([520.0, 380.0]);
     if let Some(img) = rivet_look::icons::render_svg(gui::ICON_SVG.as_bytes(), 128) {
@@ -398,18 +430,18 @@ fn main() -> ExitCode {
         ..Default::default()
     };
     match eframe::run_native(
-        "Rivet Welcome",
+        "Rivet Manager",
         options,
         Box::new(move |cc| {
             if let Ok(mut c) = ctx_slot.lock() {
                 *c = Some(cc.egui_ctx.clone());
             }
-            Ok(Box::new(gui::WelcomeApp::new(cc, None, raise)))
+            Ok(Box::new(gui::ManagerApp::new(cc, None, raise)))
         }),
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rivet-welcome: couldn't open the window: {e}");
+            eprintln!("rivet-manager: couldn't open the window: {e}");
             ExitCode::FAILURE
         }
     }

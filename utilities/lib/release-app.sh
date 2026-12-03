@@ -23,12 +23,31 @@ ARCH=$(uname -m)
 NAME="$DIST_NAME-$VERSION-$ARCH-linux"
 TAG="$TAG_PREFIX$VERSION"
 APPIMAGE="$(echo "$TITLE" | tr ' ' _)-$VERSION-$ARCH.AppImage"
+BRIDGE="$OLD_NAME-$VERSION-$ARCH-linux"
+BRIDGE_TAG="$OLD_NAME-v$VERSION"
 
 if [ -n "$(git status --porcelain)" ]; then
     echo "Commit your changes first (the release is built from the current commit)." >&2
     exit 1
 fi
 . ./utilities/lib/publish.sh
+
+# The release under the old name's tag (rivet-welcome-vX.Y.Z), with only the archive, for an app
+# that was renamed: a Rivet Welcome finds it as its own update, and its install.sh puts Rivet
+# Manager in place with rivet-welcome running it. Never the latest, and a pre-release while Rivet
+# Manager's are. Its tag is made here, and the Release workflow passes over it.
+bridge_release() {
+    [ -n "$OLD_NAME" ] || return 0
+    if [ -n "$STABLE" ]; then BRIDGE_PRE=--prerelease=false; else BRIDGE_PRE=--prerelease; fi
+    if gh release view "$BRIDGE_TAG" >/dev/null 2>&1; then
+        echo "GitHub already has the $BRIDGE_TAG release."
+        return 0
+    fi
+    gh release create "$BRIDGE_TAG" "dist/$BRIDGE.tar.gz" "dist/$BRIDGE.tar.gz.sha256" \
+        --target "$HEAD_COMMIT" ${1:-} "$BRIDGE_PRE" --latest=false \
+        --title "Rivet Welcome $VERSION is $TITLE" \
+        --notes "Rivet Welcome is now $TITLE. This download is for Rivet Welcome to update itself: it installs $BIN, and rivet-welcome keeps working as another name for it. To install $TITLE yourself, use the $TAG release."
+}
 # Publishing: take in GitHub's newer commits first (merged, never rebased: see publish.sh).
 if [ "$1" = "--publish" ]; then
     sync_with_github
@@ -41,7 +60,7 @@ HEAD_COMMIT=$(git rev-parse HEAD)
 check_tag || { echo "Run utilities/rivet-dev bump $APP_ID, then this again." >&2; exit 1; }
 NOTES="dist/notes-$DIST_NAME-$VERSION.md"
 if [ -n "$RESUME" ]; then
-    if [ ! -f "dist/$NAME.tar.gz" ] || [ ! -f "dist/$APPIMAGE" ] || [ ! -f "$NOTES" ]; then
+    if [ ! -f "dist/$NAME.tar.gz" ] || [ ! -f "dist/$APPIMAGE" ] || [ ! -f "$NOTES" ] || { [ -n "$OLD_NAME" ] && [ ! -f "dist/$BRIDGE.tar.gz" ]; }; then
         echo "$TAG is already made, but its files aren't in dist/ any more." >&2
         echo "Rebuild them from the tag (git checkout $TAG; utilities/rivet-dev release $APP_ID; git checkout main), then run this again." >&2
         exit 1
@@ -68,6 +87,15 @@ cp "$APP/data/$DESKTOP" "$APP/data/$DIST_NAME.svg" "$APP/README.md" "$APP/CHANGE
 sed "s/@BIN@/$BIN/g; s/@TITLE@/$TITLE/g; s/@LAUNCHER@/$LAUNCHER/g" utilities/lib/install-app.sh > "$STAGE/install.sh"
 chmod +x "$STAGE/install.sh"
 tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
+# The same download under the name the app had before (OLD_NAME: rivet-welcome), for a release of
+# its own under the old tag, so Rivet Welcome finds it and updates itself into Rivet Manager.
+if [ -n "$OLD_NAME" ]; then
+    rm -rf "dist/$BRIDGE"
+    cp -R "$STAGE" "dist/$BRIDGE"
+    tar -C dist -czf "dist/$BRIDGE.tar.gz" "$BRIDGE"
+    rm -rf "dist/$BRIDGE"
+    (cd dist && sha256sum "$BRIDGE.tar.gz" > "$BRIDGE.tar.gz.sha256")
+fi
 rm -rf "$STAGE"
 (cd dist && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
 # The same program as one AppImage file (nothing to install).
@@ -114,6 +142,7 @@ if [ "$1" = "--draft" ]; then
         gh release create "$TAG" "dist/$NAME.tar.gz" "dist/$NAME.tar.gz.sha256" "dist/$APPIMAGE" "dist/$APPIMAGE.sha256" \
             --verify-tag --draft --title "$TITLE $VERSION" --notes-file "$NOTES" "$PRE"
     fi
+    bridge_release --draft
     gh release view "$TAG" --json url -q .url
 fi
 if [ "$1" = "--publish" ]; then
@@ -126,5 +155,6 @@ if [ "$1" = "--publish" ]; then
         gh release create "$TAG" "dist/$NAME.tar.gz" "dist/$NAME.tar.gz.sha256" "dist/$APPIMAGE" "dist/$APPIMAGE.sha256" \
             --title "$TITLE $VERSION" --notes-file "$NOTES" "$PRE" --latest=false
     fi
+    bridge_release
     gh release view "$TAG" --json url -q .url
 fi

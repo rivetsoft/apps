@@ -84,6 +84,14 @@ pub fn is_on(root: &Path) -> bool {
     journal(root).is_some_and(|j| j.on)
 }
 
+/// The vaults a pass syncs: each whose own switch is on, while the app's switch is.
+fn to_sync(all: bool, vaults: Vec<PathBuf>) -> Vec<PathBuf> {
+    if !all {
+        return Vec::new();
+    }
+    vaults.into_iter().filter(|v| is_on(v)).collect()
+}
+
 /// Turns sync on for a vault: the server gets a vault of the same name (or this one joins the
 /// one already there), and the next pass sends and takes everything.
 pub fn turn_on(root: &Path, server: &Server) -> Result<String, String> {
@@ -512,9 +520,9 @@ impl Syncer {
             .name("notes-sync".into())
             .spawn(move || {
                 loop {
-                    // The app's switch (Rivet Cloud's, so Rivet Welcome can turn it) over each vault's.
+                    // The app's switch (Rivet Cloud's, so Rivet Manager can turn it) over each vault's.
                     let all = rivet_cloud_client::apps::claim(rivet_cloud_client::apps::NOTES.id, true);
-                    let vaults: Vec<PathBuf> = if all { crate::settings::Settings::load().vaults.into_iter().filter(|v| is_on(v)).collect() } else { Vec::new() };
+                    let vaults = to_sync(all, crate::settings::Settings::load().vaults);
                     if !vaults.is_empty() {
                         let mut said: Result<String, String> = Ok(if vaults.len() == 1 { "Synced 1 vault.".into() } else { format!("Synced {} vaults.", vaults.len()) });
                         let server = Server::saved();
@@ -914,6 +922,29 @@ fn ago(at: SystemTime) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_app_switch_is_over_each_vaults_own() {
+        use rivet_cloud_client::apps::{NOTES, claim_in, set_in};
+        let tmp = std::env::temp_dir().join(format!("rivet-notes-switch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let (work, home, base) = (tmp.join("Work"), tmp.join("Home"), tmp.join("rivet-cloud"));
+        for (v, on) in [(&work, true), (&home, false)] {
+            std::fs::create_dir_all(v).unwrap();
+            save_journal(v, &Journal { on, server: "http://notes.example.org".into(), ..Journal::default() }).unwrap();
+        }
+        let vaults = || vec![work.clone(), home.clone()];
+
+        assert_eq!(to_sync(claim_in(&base, NOTES.id, true, false), vaults()), std::slice::from_ref(&work), "not paired: as before, and nothing written");
+        assert!(!base.exists());
+        assert_eq!(to_sync(claim_in(&base, NOTES.id, true, true), vaults()), std::slice::from_ref(&work), "paired: the switch starts on");
+        set_in(&base, NOTES.id, false).unwrap();
+        assert!(to_sync(claim_in(&base, NOTES.id, true, true), vaults()).is_empty(), "turned off in Rivet Manager: no vault syncs");
+        assert!(is_on(&work), "and each vault keeps its own switch");
+        set_in(&base, NOTES.id, true).unwrap();
+        assert_eq!(to_sync(claim_in(&base, NOTES.id, true, true), vaults()), std::slice::from_ref(&work), "back on: the vaults that were on");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn the_ai_marker_never_syncs() {

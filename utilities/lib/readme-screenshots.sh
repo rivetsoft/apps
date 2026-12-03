@@ -29,7 +29,7 @@ matugen image "$WALL" -m dark -c "$T/desk/matugen/config.toml" -q
 # The apps' launcher entries and icons, and nothing else, so the dock and the launcher show the
 # Rivet apps installed and no other program on this computer.
 mkdir -p "$T/share/applications" "$T/share/icons/hicolor/scalable/apps"
-for a in files notes edit terminal ftp snip vice calendar color welcome; do cp "apps/rivet-$a/data/rivet-$a.desktop" "$T/share/applications/"; done
+for a in files notes edit terminal ftp snip vice calendar color manager; do cp "apps/rivet-$a/data/rivet-$a.desktop" "$T/share/applications/"; done
 cp apps/rivet-shell/data/rivet-shell-settings.desktop "$T/share/applications/"
 cp apps/*/data/*.svg "$T/share/icons/hicolor/scalable/apps/"
 printf '[Icon Theme]\nName=Hicolor\nDirectories=scalable/apps\n\n[scalable/apps]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\n' > "$T/share/icons/hicolor/index.theme"
