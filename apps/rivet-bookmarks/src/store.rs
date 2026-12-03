@@ -169,12 +169,14 @@ pub fn sample() -> Book {
         groups: vec![
             Group {
                 id: String::new(),
+                ai: String::new(),
                 name: "Daily".into(),
                 icon: "☀".into(),
                 links: vec![l("Mail", "https://mail.example.org", "", &["personal"]), l("Calendar", "https://calendar.example.org", "", &["personal"]), l("News", "https://news.example.org", "Morning headlines", &[]), l("Weather", "https://weather.example.org", "", &[])],
             },
             Group {
                 id: String::new(),
+                ai: String::new(),
                 name: "Work".into(),
                 icon: "🔧".into(),
                 links: vec![
@@ -187,11 +189,18 @@ pub fn sample() -> Book {
             },
             Group {
                 id: String::new(),
+                ai: String::new(),
                 name: "Projects".into(),
                 icon: "💻".into(),
                 links: vec![l("Rivet Apps", "https://github.com/rivetsoft/apps", "The apps and shared crates", &["code"]), l("Rivet website", "https://rivetsoft.github.io", "", &["code"]), l("Crates", "https://crates.io", "", &[])],
             },
-            Group { id: String::new(), name: "Watch and listen".into(), icon: "🎬".into(), links: vec![l("Music", "https://music.example.net", "", &["music"]), l("Films", "https://films.example.net", "", &["media"]), l("Podcasts", "https://podcasts.example.net", "", &["media"])] },
+            Group {
+                id: String::new(),
+                ai: String::new(),
+                name: "Watch and listen".into(),
+                icon: "🎬".into(),
+                links: vec![l("Music", "https://music.example.net", "", &["music"]), l("Films", "https://films.example.net", "", &["media"]), l("Podcasts", "https://podcasts.example.net", "", &["media"])],
+            },
         ],
     }
 }
@@ -233,7 +242,7 @@ mod tests {
 
     #[test]
     fn values_stay_on_their_line() {
-        let b = Book { groups: vec![Group { id: String::new(), name: "A [b]\nc".into(), icon: String::new(), links: vec![Link { name: "x\ny".into(), url: "https://e.x".into(), tags: vec!["a,b".into()], ..Default::default() }] }] };
+        let b = Book { groups: vec![Group { id: String::new(), ai: String::new(), name: "A [b]\nc".into(), icon: String::new(), links: vec![Link { name: "x\ny".into(), url: "https://e.x".into(), tags: vec!["a,b".into()], ..Default::default() }] }] };
         let p = Book::parse(&b.text());
         assert_eq!(p.groups[0].name, "A b c");
         assert_eq!(p.groups[0].links[0].name, "x y");

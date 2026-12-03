@@ -3888,6 +3888,7 @@ dependencies = [
 name = "rivet-computer"
 version = "0.1.0"
 dependencies = [
+ "rivet-xdg",
  "serde_json",
 ]
 

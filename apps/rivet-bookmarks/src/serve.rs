@@ -278,7 +278,7 @@ pub fn run(port: u16) -> Result<(), String> {
     let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("couldn't use port {port}: {e} (is the start page running already?)"))?;
     eprintln!("rivet-bookmarks: the start page is at http://127.0.0.1:{port}/");
     // With sync on, the page shows what changed on other devices even with the window closed.
-    let _sync = crate::cloud::Syncer::start(|| {});
+    let _sync = crate::cloud::Syncer::start(|| {}, None);
     serve(listener);
     Ok(())
 }

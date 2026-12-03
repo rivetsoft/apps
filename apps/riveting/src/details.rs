@@ -24,7 +24,7 @@ pub struct Details {
     id: Option<String>,
     edit: Edit,
     error: String,
-    computer: crate::computer_view::ComputerUi,
+    pub(crate) computer: crate::computer_view::ComputerUi,
     /// Scroll to the Computer section once (a screenshot hook).
     pub(crate) to_computer: bool,
     /// The name or title being edited in place, what's typed, and whether it still needs the focus.
@@ -128,7 +128,7 @@ impl App {
         let Some(r) = self.details_rivet() else { return };
         let mut d = std::mem::take(&mut self.details);
         if d.id.as_deref() != Some(r.id.as_str()) {
-            let keep = Details { to_computer: d.to_computer, inline: d.inline, soul_open: d.soul_open, advanced: d.advanced, ..Details::default() };
+            let keep = Details { to_computer: d.to_computer, inline: d.inline, soul_open: d.soul_open, advanced: d.advanced, computer: if d.id.is_none() { d.computer } else { Default::default() }, ..Details::default() };
             d = Details { id: Some(r.id.clone()), edit: Edit { name: r.name.clone(), title: r.title.clone(), soul: r.soul.clone(), model: r.model.clone(), replies: r.replies }, ..keep };
             // Hooks set before the first frame start from the Rivet as it is.
             if let Some(which) = d.inline {
