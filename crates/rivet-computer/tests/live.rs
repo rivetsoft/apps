@@ -5,7 +5,7 @@
 use std::net::TcpListener;
 use std::time::Duration;
 
-use rivet_computer::{Computer, Runtime, Settings, Shared};
+use rivet_computer::{Computer, Image, Runtime, Settings, Shared};
 
 const T: Duration = Duration::from_secs(120);
 
@@ -143,7 +143,7 @@ fn a_servers_computers_are_listed_by_its_tag_and_a_desktops_are_not_among_them()
     assert_eq!(run(&mine, "echo server > whose.txt").0, Some(0));
     assert_eq!(run(&desktop, "echo desktop > whose.txt; cat whose.txt"), (Some(0), "desktop\n".to_string()));
     assert_eq!(run(&mine, "cat whose.txt"), (Some(0), "server\n".to_string()), "the same Rivet id on a server and a desktop is two computers");
-    let made = local.create(&rivet_computer::Spec { server: server.into(), rivet: "live-tag".into(), settings: mine.settings.clone() }).unwrap();
+    let made = local.create(&rivet_computer::Spec { server: server.into(), rivet: "live-tag".into(), settings: mine.settings.clone(), image: rivet_computer::Image::when_here() }).unwrap();
     assert_eq!((Some(made.id.clone()), made.state), (mine.id(), State::Awake), "asking again finds the one that's there");
     mine.sleep().unwrap();
     let tagged = local.list_tagged(server).unwrap();
@@ -152,6 +152,29 @@ fn a_servers_computers_are_listed_by_its_tag_and_a_desktops_are_not_among_them()
     local.delete(&made.id).unwrap();
     assert!(local.list_tagged(server).unwrap().is_empty(), "nothing tagged is left");
     desktop.remove().unwrap();
+}
+
+/// Needs the image with the Rivet apps built here, named in RIVET_COMPUTER_LIVE_IMAGE:
+/// `podman build -f crates/rivet-computer/image/Containerfile -t rivet-computer:test .`
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn a_computer_without_the_rivet_apps_is_made_again_once_from_the_rivet_image_and_keeps_its_home() {
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let plain = computer("live-version", Settings::default()).with_image(Image::Plain);
+    assert_eq!(run(&plain, "echo kept > notes.txt; test -e /etc/rivet-computer-version; echo $?"), (Some(0), "1\n".to_string()));
+    assert!(plain.apps().is_empty());
+    plain.sleep().unwrap();
+    let rivet = plain.with_image(Image::Rivet { name: built, pull: false });
+    assert!(!rivet.apps().is_empty(), "the image is here, so its apps are known before it wakes");
+    let (code, out) = run(&rivet, "cat notes.txt /etc/rivet-computer-version && command -v rivet-notes && touch /root/made-once");
+    assert_eq!(code, Some(0), "{out}");
+    assert_eq!(out, format!("kept\n{}\n/usr/local/bin/rivet-notes\n", rivet_computer::image::VERSION));
+    rivet.sleep().unwrap();
+    assert_eq!(run(&rivet, "cat /root/made-once && echo same"), (Some(0), "same\n".to_string()), "a computer on the right version isn't made again");
+    rivet.remove().unwrap();
 }
 
 #[test]

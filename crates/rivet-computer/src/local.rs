@@ -7,6 +7,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use crate::image::Image;
 use crate::provider::{Made, Provider, Spec, Tagged};
 use crate::{HOME, IMAGE, MISSING, OUTPUT_LIMIT, Ran, SEP, SHARED, State, last_line, tail};
 
@@ -99,9 +100,13 @@ impl Runtime {
         if out.status.success() { Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
     }
 
+    fn has(&self, image: &str) -> bool {
+        self.quiet(&["image", "inspect", image])
+    }
+
     /// Builds [IMAGE] when this desktop doesn't have it yet.
     pub fn ensure_image(&self) -> Result<(), String> {
-        if self.quiet(&["image", "inspect", IMAGE]) {
+        if self.has(IMAGE) {
             return Ok(());
         }
         let dir = std::env::temp_dir().join(format!("rivet-computer-build-{}", std::process::id()));
@@ -136,8 +141,36 @@ impl Local {
         format!("{id}-home")
     }
 
-    /// How the container is made: its limits, its volume, its network and the shared folder.
-    pub fn create_args(&self, spec: &Spec) -> Vec<String> {
+    /// The image a computer for `image` is made from here, pulling or building it when needed:
+    /// the Rivet image when it's here, or when it may be pulled and the pull works, else the
+    /// plain [IMAGE], built here. A pull that fails is said in the log.
+    pub fn image(&self, image: &Image) -> Result<String, String> {
+        if let Image::Rivet { name, pull } = image {
+            if self.runtime.has(name) {
+                return Ok(name.clone());
+            }
+            if *pull {
+                match self.runtime.text(&["pull", "--quiet", name]) {
+                    Ok(_) => return Ok(name.clone()),
+                    Err(e) => eprintln!("rivet-computer: {name} couldn't be pulled, so computers are made from the plain image, without the Rivet apps. {}", last_line(&e)),
+                }
+            }
+        }
+        self.runtime.ensure_image()?;
+        Ok(IMAGE.to_string())
+    }
+
+    /// Makes the container from `image`, with its home folder's volume as it is.
+    fn make(&self, spec: &Spec, image: &str) -> Result<Made, String> {
+        let args = self.create_args(spec, image);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        self.runtime.text(&args).map_err(|e| format!("This Rivet's computer couldn't be made. {}", last_line(&e)))?;
+        Ok(Made { id: Local::id(&spec.server, &spec.rivet), state: State::Asleep })
+    }
+
+    /// How the container is made from `image`: its limits, its volume, its network and the
+    /// shared folder.
+    pub fn create_args(&self, spec: &Spec, image: &str) -> Vec<String> {
         let s = &spec.settings;
         let id = Local::id(&spec.server, &spec.rivet);
         let mut a: Vec<String> = vec!["create".into(), "--name".into(), id.clone(), "--hostname".into(), spec.rivet.clone(), "--label".into(), format!("rivet.computer={}", spec.rivet), "--label".into(), format!("rivet.computer.settings={}", made_from(spec)), "--init".into()];
@@ -164,7 +197,7 @@ impl Local {
             };
             a.extend(["-v".into(), format!("{}:{SHARED}:{mode}", shared.path.display())]);
         }
-        a.extend([IMAGE.into(), "sleep".into(), "infinity".into()]);
+        a.extend([image.into(), "sleep".into(), "infinity".into()]);
         a
     }
 
@@ -208,13 +241,24 @@ impl Provider for Local {
         }
         if state == State::None {
             self.runtime.text(&["--version"])?;
-            self.runtime.ensure_image()?;
-            let args = self.create_args(spec);
-            let args: Vec<&str> = args.iter().map(String::as_str).collect();
-            self.runtime.text(&args).map_err(|e| format!("This Rivet's computer couldn't be made. {}", last_line(&e)))?;
-            state = State::Asleep;
+            let image = self.image(&spec.image)?;
+            return self.make(spec, &image);
         }
         Ok(Made { id, state })
+    }
+
+    fn reprovision(&self, id: &str, spec: &Spec) -> Result<Made, String> {
+        let image = self.image(&spec.image)?;
+        let made_from = self.runtime.text(&["inspect", "--type", "container", "--format", "{{.Image}}", id]).ok();
+        if made_from.is_some() && made_from == self.runtime.text(&["image", "inspect", "--format", "{{.Id}}", &image]).ok() {
+            return Ok(Made { id: id.to_string(), state: self.status(id) });
+        }
+        self.runtime.text(&["rm", "-f", id]).map_err(|e| format!("Your computer couldn't be made again with the Rivet apps at version {}. {}", crate::image::VERSION, last_line(&e)))?;
+        self.make(spec, &image)
+    }
+
+    fn has_rivet_apps(&self, spec: &Spec) -> bool {
+        matches!(&spec.image, Image::Rivet { name, .. } if self.runtime.has(name))
     }
 
     fn start(&self, id: &str) -> Result<(), String> {
@@ -346,12 +390,12 @@ mod tests {
     }
 
     fn spec(rivet: &str, settings: Settings) -> Spec {
-        Spec { server: String::new(), rivet: rivet.into(), settings }
+        Spec { server: String::new(), rivet: rivet.into(), settings, image: Image::when_here() }
     }
 
     #[test]
     fn a_computer_gets_limits_its_own_volume_and_no_folder_of_the_desktop() {
-        let a = Local::new(podman()).create_args(&spec("ada", Settings { on: true, ..Settings::default() })).join(" ");
+        let a = Local::new(podman()).create_args(&spec("ada", Settings { on: true, ..Settings::default() }), IMAGE).join(" ");
         for want in ["--name rivet-computer-ada", "--memory 2048m", "--memory-swap 2048m", "--cpus 2", "--pids-limit 1024", "--security-opt no-new-privileges", "-v rivet-computer-ada-home:/home/rivet:Z", "--network pasta:--no-map-gw"] {
             assert!(a.contains(want), "{want} in {a}");
         }
@@ -361,11 +405,11 @@ mod tests {
 
     #[test]
     fn the_network_and_the_shared_folder_follow_the_settings() {
-        let args = |s: Settings| Local::new(podman()).create_args(&spec("kai", s)).join(" ");
+        let args = |s: Settings| Local::new(podman()).create_args(&spec("kai", s), IMAGE).join(" ");
         assert!(args(Settings { network: false, ..Settings::default() }).contains("--network none"));
         assert!(args(Settings { host: true, ..Settings::default() }).contains("--network pasta:--no-map-gw,--map-host-loopback,169.254.1.2"));
         assert!(args(Settings { shared: Some(Shared { path: "/home/a/site".into(), writable: false }), ..Settings::default() }).contains("-v /home/a/site:/home/rivet/Shared:ro,z"));
-        let docker = Local::new(Runtime::new(Kind::Docker, "docker")).create_args(&spec("kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() }));
+        let docker = Local::new(Runtime::new(Kind::Docker, "docker")).create_args(&spec("kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() }), IMAGE);
         let a = docker.join(" ");
         assert!(a.contains("-v /home/a/site:/home/rivet/Shared:rw") && a.contains("-v rivet-computer-kai-home:/home/rivet ") && a.contains("--network bridge") && a.contains("--add-host host.docker.internal:host-gateway"), "{a}");
     }
@@ -373,13 +417,90 @@ mod tests {
     #[test]
     fn a_servers_computer_carries_its_tag_and_a_desktops_carries_none() {
         let local = Local::new(podman());
-        let desktop = local.create_args(&spec("ada", Settings::default())).join(" ");
+        let desktop = local.create_args(&spec("ada", Settings::default()), IMAGE).join(" ");
         assert!(desktop.contains("--name rivet-computer-ada ") && !desktop.contains("rivet.computer.server"), "{desktop}");
         let server = Spec { server: "home".into(), ..spec("ada", Settings::default()) };
-        let a = local.create_args(&server).join(" ");
+        let a = local.create_args(&server, IMAGE).join(" ");
         for want in ["--name rivet-computer-home.ada ", "--hostname ada ", "--label rivet.computer=ada ", "--label rivet.computer.server=home ", "-v rivet-computer-home.ada-home:/home/rivet:Z"] {
             assert!(a.contains(want), "{want} in {a}");
         }
         assert_eq!(local.id_for(&server).as_deref(), Some("rivet-computer-home.ada"));
+    }
+
+    /// A stand-in for Podman: a script that writes down each command and answers as told. The
+    /// images in `here` are on this machine, a pull works when `pulls`, and the container
+    /// is there (made from the plain image) when `made`. Returns it and its list of commands.
+    fn stand_in(name: &str, here: &[&str], pulls: bool, made: bool) -> (Local, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("rivet-computer-podman-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let calls = dir.join("calls");
+        let here: String = here.iter().map(|i| format!("  'image inspect {i}') exit 0 ;;\n")).collect();
+        let script = format!(
+            "#!/bin/sh\necho \"$*\" >> '{}'\ncase \"$*\" in\n  'image inspect --format {{{{.Id}}}} {IMAGE}') echo plain ;;\n  'image inspect --format {{{{.Id}}}} '*) echo rivet ;;\n{here}  'image inspect '*) exit 1 ;;\n  'pull '*) exit {} ;;\n  'inspect --type container --format {{{{.Image}}}} '*) echo plain ;;\n  'inspect '*) [ {} = 1 ] && echo false || exit 1 ;;\nesac\nexit 0\n",
+            calls.display(),
+            if pulls { 0 } else { 1 },
+            u8::from(made)
+        );
+        let program = dir.join("podman");
+        std::fs::write(&program, script).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (Local::new(Runtime::new(Kind::Podman, &program.to_string_lossy())), calls)
+    }
+
+    fn commands(calls: &Path) -> Vec<String> {
+        std::fs::read_to_string(calls).unwrap_or_default().lines().map(str::to_string).collect()
+    }
+
+    fn made_from(calls: &Path) -> Option<String> {
+        commands(calls).iter().find(|c| c.starts_with("create ")).map(|c| c.trim_end_matches(" sleep infinity").rsplit(' ').next().unwrap_or_default().to_string())
+    }
+
+    #[test]
+    fn a_desktop_never_pulls_and_uses_the_rivet_image_only_when_it_has_it() {
+        let rivet = crate::image::published();
+        let (local, calls) = stand_in("desktop-plain", &[], false, false);
+        local.create(&spec("ada", Settings::default())).unwrap();
+        assert_eq!(made_from(&calls).as_deref(), Some(IMAGE), "the plain image, as before");
+        assert!(commands(&calls).iter().any(|c| c.starts_with("build -t localhost/rivet-computer:1")) && !commands(&calls).iter().any(|c| c.starts_with("pull")), "{:?}", commands(&calls));
+        assert!(!local.has_rivet_apps(&spec("ada", Settings::default())));
+        let (local, calls) = stand_in("desktop-rivet", &[&rivet], false, false);
+        local.create(&spec("ada", Settings::default())).unwrap();
+        assert_eq!(made_from(&calls), Some(rivet.clone()), "the Rivet image the person already has");
+        assert!(local.has_rivet_apps(&spec("ada", Settings::default())));
+        assert!(!commands(&calls).iter().any(|c| c.starts_with("pull") || c.starts_with("build")));
+    }
+
+    #[test]
+    fn a_server_pulls_the_rivet_image_and_falls_back_to_the_plain_one() {
+        let server = |image: Image| Spec { server: "home".into(), image, ..spec("ada", Settings::default()) };
+        let (local, calls) = stand_in("server-pull", &[], true, false);
+        local.create(&server(Image::pulled(Some("registry.example/computer:7")))).unwrap();
+        assert_eq!(made_from(&calls).as_deref(), Some("registry.example/computer:7"));
+        assert!(commands(&calls).contains(&"pull --quiet registry.example/computer:7".to_string()));
+        let (local, calls) = stand_in("server-offline", &[], false, false);
+        local.create(&server(Image::pulled(None))).unwrap();
+        assert_eq!(made_from(&calls).as_deref(), Some(IMAGE), "a pull that fails falls back to building the plain image");
+        assert!(commands(&calls).contains(&format!("pull --quiet {}", crate::image::published())));
+        let (local, calls) = stand_in("plain", &[], true, false);
+        local.create(&server(Image::Plain)).unwrap();
+        assert_eq!(made_from(&calls).as_deref(), Some(IMAGE));
+        assert!(!commands(&calls).iter().any(|c| c.starts_with("pull")));
+    }
+
+    #[test]
+    fn reprovisioning_makes_the_container_again_only_for_another_image_and_keeps_the_volume() {
+        let rivet = crate::image::published();
+        let id = Local::id("", "ada");
+        let (local, calls) = stand_in("same", &[], false, true);
+        assert_eq!(local.reprovision(&id, &spec("ada", Settings::default())).unwrap(), Made { id: id.clone(), state: State::Asleep });
+        assert!(!commands(&calls).iter().any(|c| c.starts_with("rm") || c.starts_with("create")), "a desktop without the Rivet image keeps its plain computer as it is: {:?}", commands(&calls));
+        let (local, calls) = stand_in("other", &[&rivet], false, true);
+        assert_eq!(local.reprovision(&id, &spec("ada", Settings::default())).unwrap(), Made { id: id.clone(), state: State::Asleep });
+        let done = commands(&calls);
+        assert!(done.contains(&format!("rm -f {id}")) && !done.iter().any(|c| c.starts_with("volume rm")), "{done:?}");
+        assert_eq!(made_from(&calls), Some(rivet));
+        assert!(done.iter().find(|c| c.starts_with("create ")).unwrap().contains(&format!("-v {id}-home:/home/rivet:Z")), "made again with the same home folder");
     }
 }
