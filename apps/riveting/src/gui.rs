@@ -116,7 +116,8 @@ pub struct App {
     pub(crate) selected: Option<String>,
     pub(crate) view: View,
     pub(crate) add: Option<Draft>,
-    pub(crate) archive: Option<(String, windows::WinState)>,
+    /// The Rivet to archive, and whether the details' Destroy this Rivet asked, which names it so.
+    pub(crate) archive: Option<(String, windows::WinState, bool)>,
     delete: Option<(String, windows::WinState)>,
     room_win: Option<RoomDraft>,
     delete_room: Option<(String, windows::WinState)>,
@@ -229,7 +230,7 @@ impl App {
         let hook = |name: &str| std::env::var(name).ok().filter(|_| checking);
         let mut settings = if checking { Settings::default() } else { Settings::load() };
         // Test hook: RIVET_RIVETING_VIEW picks the scene: chat (the default), room, tasks,
-        // memory, empty, add, archive, archived, delete, delete-memory, prefs, new-room,
+        // memory, empty, add, archive, destroy (the same asked from the details), archived, delete, delete-memory, prefs, new-room,
         // room-settings, delete-room, streaming, token, install, handoff, paused, shared or
         // shared-edit. shared opens a room someone shares to read, shared-edit one to talk in. streaming,
         // token and install draw a Rivet answering in its chat from sample pieces, handoff the
@@ -514,7 +515,8 @@ impl App {
         let room_id = room.and_then(|c| if let Conv::Room(id) = c { Some(id) } else { None });
         match scene.as_str() {
             "delete-memory" => app.delete_memory = app.selected.clone().map(|id| (id, windows::WinState::new(85, Vec2::new(380.0, 150.0)))),
-            "archive" => app.archive = app.selected.clone().map(|id| (id, windows::WinState::new(82, Vec2::new(400.0, 160.0)))),
+            "archive" => app.archive = app.selected.clone().map(|id| (id, windows::WinState::new(82, Vec2::new(400.0, 160.0)), false)),
+            "destroy" => app.archive = app.selected.clone().map(|id| (id, windows::WinState::new(82, Vec2::new(400.0, 160.0)), true)),
             "delete" => app.delete = app.selected.clone().map(|id| (id, windows::WinState::new(86, Vec2::new(400.0, 170.0)))),
             "new-room" => app.open_room_window(None),
             // Routine scenes: Nova's chat with a run and a suggestion, the editor reviewing the
@@ -623,8 +625,8 @@ impl App {
         self.app_icon.clone()
     }
 
-    pub(crate) fn ask_archive(&mut self, id: String) {
-        self.archive = Some((id, windows::WinState::new(82, Vec2::new(400.0, 160.0))));
+    pub(crate) fn ask_archive(&mut self, id: String, destroy: bool) {
+        self.archive = Some((id, windows::WinState::new(82, Vec2::new(400.0, 160.0)), destroy));
     }
 
     /// Opens a chat or a room in the middle, on its conversation.
@@ -1709,7 +1711,7 @@ impl App {
         }
         ui.separator();
         if ui.button("Archive…").clicked() {
-            self.ask_archive(id.to_string());
+            self.ask_archive(id.to_string(), false);
             ui.close();
         }
     }
@@ -1868,7 +1870,7 @@ impl App {
                 let Some(r) = self.settings.desk.rivet(&id).cloned() else { return };
                 if !r.archived {
                     if self.tool(ui, "mail-archive-symbolic", "⬇", &format!("Archive {}…", r.name), true, false) {
-                        self.ask_archive(r.id.clone());
+                        self.ask_archive(r.id.clone(), false);
                     }
                     return;
                 }
@@ -3226,7 +3228,7 @@ impl App {
     }
 
     fn archive_window(&mut self, ctx: &egui::Context) {
-        let Some((id, mut win)) = self.archive.take() else { return };
+        let Some((id, mut win, destroy)) = self.archive.take() else { return };
         let Some(name) = self.settings.desk.rivets.iter().find(|r| r.id == id && !r.archived).map(|r| r.name.clone()) else { return };
         let mut body = format!("{name} leaves the sidebar. Its chat and memory are kept, and you can restore it.");
         for (room, next) in self.settings.desk.leads(&id) {
@@ -3235,14 +3237,14 @@ impl App {
                 None => body.push_str(&format!(" {room} has no one else to lead it.")),
             }
         }
-        let chrome = windows::Chrome { title: format!("Archive {name}?"), icon: None, close: self.icon(ctx, "window-close-symbolic"), flush: false };
+        let chrome = windows::Chrome { title: if destroy { format!("Destroy {name}?") } else { format!("Archive {name}?") }, icon: None, close: self.icon(ctx, "window-close-symbolic"), flush: false };
         let mut go = false;
         let mut keep = false;
         let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(360.0, 140.0), |ui| {
             ui.add(egui::Label::new(body).wrap());
             ui.add_space(12.0);
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if rivet_look::widgets::danger_button(ui, "Archive").clicked() {
+                if rivet_look::widgets::danger_button(ui, if destroy { "Destroy Rivet" } else { "Archive" }).clicked() {
                     go = true;
                 }
                 if ui.button("Keep").clicked() {
@@ -3262,7 +3264,7 @@ impl App {
             return;
         }
         if shown.open && !keep {
-            self.archive = Some((id, win));
+            self.archive = Some((id, win, destroy));
         }
     }
 
