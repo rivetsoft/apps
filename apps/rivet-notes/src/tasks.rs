@@ -161,6 +161,25 @@ pub fn write_line(line: &str, mark: char, tags: &[String], due: Option<NaiveDate
     s
 }
 
+/// `line` made a super todo: a todo carrying `tag`, first among its tags. A todo keeps its box,
+/// words, other tags, due date and priority; any other line becomes a todo with its words.
+pub fn make_super(line: &str, tag: &str) -> String {
+    match parse_line(0, line) {
+        Some(mut it) => {
+            if !it.tags.iter().any(|t| t.eq_ignore_ascii_case(tag)) {
+                it.tags.insert(0, tag.to_string());
+            }
+            write_line(line, it.mark(), &it.tags, it.due, it.priority)
+        }
+        None => {
+            let indent = &line[..line.len() - line.trim_start().len()];
+            let t = line.trim_start();
+            let t = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")).unwrap_or(t);
+            format!("{indent}- [ ] {} #{tag}", t.trim_end()).replacen("[ ]  #", "[ ] #", 1)
+        }
+    }
+}
+
 /// Back to a plain todo: no todo tags, due date or priority (its words, other tags and box stay).
 pub fn downgrade(it: &mut Item, triggers: &[String]) {
     it.tags.retain(|t| !triggers.iter().any(|g| g.eq_ignore_ascii_case(t)));
