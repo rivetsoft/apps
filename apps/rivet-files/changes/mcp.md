@@ -1,0 +1,1 @@
+- **Tools for AI assistants.** `rivet mcp` lets an assistant, such as a Rivet on its own computer, list a folder, move, copy and rename files, move them to the trash, and open a file with an app, with no window open.
