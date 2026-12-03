@@ -54,7 +54,7 @@ impl Entry {
 
     /// The person types the address in.
     pub fn asks_address(&self) -> bool {
-        self.address.is_empty() && self.needs != "cloud"
+        self.address.is_empty() && self.needs != "cloud" && self.engine == "mcp"
     }
 
     /// Up to two letters for its tile.
@@ -169,7 +169,7 @@ mod tests {
         assert_eq!(get("rivet-cloud").unwrap().ready(false), Ready::NeedsCloud);
         assert_eq!(get("rivet-cloud").unwrap().ready(true), Ready::Yes);
         assert_eq!(get("github").unwrap().ready(false), Ready::Yes);
-        assert!(get("mcp").unwrap().asks_address() && !get("rivet-cloud").unwrap().asks_address());
+        assert!(get("mcp").unwrap().asks_address() && !get("rivet-cloud").unwrap().asks_address() && !get("1password").unwrap().asks_address());
     }
 
     #[test]

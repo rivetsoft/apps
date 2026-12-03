@@ -7,8 +7,15 @@
 //!
 //! One connection per computer, shared by every app: `~/.config/rivet-cloud/connection` holds the
 //! server's address and this device's id and name.
+//!
+//! A server that moves to a new address keeps its pairings: `Server::change_address` checks that
+//! the new address is the same server with this device's token, then moves the connection and
+//! the token there and keeps the old addresses as `was`. Each app's own sync code takes a journal
+//! that names an old address as this server's, and writes the new one on its next pass
+//! (`Server::same`, `Server::rebase`), so nothing is paired or sent again.
 
 pub mod settings;
+pub mod status;
 #[cfg(feature = "ui")]
 pub mod ui;
 
@@ -30,12 +37,14 @@ pub struct Server {
     pub url: String,
     pub device: String,
     pub device_name: String,
+    /// The addresses this server had before it moved, newest first.
+    pub was: Vec<String>,
     token: String,
 }
 
 impl std::fmt::Debug for Server {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Server").field("url", &self.url).field("device", &self.device).field("device_name", &self.device_name).finish_non_exhaustive()
+        f.debug_struct("Server").field("url", &self.url).field("device", &self.device).field("device_name", &self.device_name).field("was", &self.was).finish_non_exhaustive()
     }
 }
 
@@ -56,9 +65,46 @@ pub fn address(typed: &str) -> Result<String, String> {
     Ok(if t.starts_with("https://") || t.starts_with("http://") { t.to_string() } else { format!("https://{t}") })
 }
 
-/// Runs curl with the token in its config, and the reply's status after the body.
-fn curl(token: Option<&str>, args: &[&str]) -> Result<(u16, Value), String> {
-    let mut child = Command::new("curl").args(["-sS", "-K", "-", "-w", "\n%{http_code}", "--max-time", "120"]).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| "Reaching a server needs curl. Install curl.".to_string())?;
+/// The address a server's answers send requests on to, when they do (a 301 to a new host, or
+/// http to https), noted with the address it came from: `old new`.
+fn redirect_file() -> PathBuf {
+    rivet_xdg::places::config_home().join("rivet-cloud/moved")
+}
+
+/// The address of the server this computer is paired with, read without the keyring, so a
+/// window can show it while it draws.
+pub fn saved_address() -> Option<String> {
+    Server::read(&std::fs::read_to_string(file()).ok()?).map(|s| s.url)
+}
+
+/// The new address a server at `url` has been sending requests on to, if it has. Read from a
+/// small file, without the keyring, so a window can ask while it draws.
+pub fn redirected(url: &str) -> Option<String> {
+    let text = std::fs::read_to_string(redirect_file()).ok()?;
+    let (from, to) = text.trim().split_once(' ')?;
+    (from == url && to != url).then(|| to.to_string())
+}
+
+/// What a request to a server that sends it on says, in place of following it: the person
+/// chooses the new address, so a token never goes somewhere they didn't pick.
+fn moved_error(new: &str) -> String {
+    format!("Rivet Cloud answers at {new} now. Use the new address in Rivet Cloud Preferences.")
+}
+
+/// The server's new address from where one request was sent on to: the redirect without the
+/// part of the request after the server's address. None when it can't be told apart.
+fn base_of(requested: &str, base: &str, redirect: &str) -> Option<String> {
+    let rest = requested.strip_prefix(base)?;
+    let path = rest.split('?').next().unwrap_or(rest);
+    let redirect = redirect.split('?').next().unwrap_or(redirect);
+    let new = redirect.strip_suffix(path)?.trim_end_matches('/');
+    (new.starts_with("https://") || new.starts_with("http://")).then(|| new.to_string()).filter(|n| n != base)
+}
+
+/// Runs curl with the token in its config: the reply's status, its body, and where it sends the
+/// request on to, if it does.
+fn curl(token: Option<&str>, args: &[&str]) -> Result<(u16, Value, Option<String>), String> {
+    let mut child = Command::new("curl").args(["-sS", "-K", "-", "-w", "\n%{http_code} %{redirect_url}", "--max-time", "120"]).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| "Reaching a server needs curl. Install curl.".to_string())?;
     let config = token.map(|t| format!("header = \"Authorization: Bearer {t}\"\n")).unwrap_or_default();
     child.stdin.take().expect("a pipe").write_all(config.as_bytes()).map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
@@ -67,9 +113,11 @@ fn curl(token: Option<&str>, args: &[&str]) -> Result<(u16, Value), String> {
         return Err(format!("The server can't be reached: {}", err.trim().trim_start_matches("curl: ")));
     }
     let text = String::from_utf8_lossy(&out.stdout);
-    let (body, code) = text.rsplit_once('\n').unwrap_or(("", &text));
-    let code = code.trim().parse().map_err(|_| "That address didn't answer like a Rivet Cloud server.".to_string())?;
-    Ok((code, serde_json::from_str(body).unwrap_or(Value::Null)))
+    let (body, tail) = text.rsplit_once('\n').unwrap_or(("", &text));
+    let (code, to) = tail.trim().split_once(' ').unwrap_or((tail.trim(), ""));
+    let code: u16 = code.trim().parse().map_err(|_| "That address didn't answer like a Rivet Cloud server.".to_string())?;
+    let to = (300..400).contains(&code).then(|| to.trim().to_string()).filter(|t| !t.is_empty());
+    Ok((code, serde_json::from_str(body).unwrap_or(Value::Null), to))
 }
 
 /// A request's body for curl, from JSON. Big bodies go through a file, since a command line
@@ -119,11 +167,88 @@ impl Private for std::fs::OpenOptions {
 impl Server {
     /// The server this computer is paired with, if it is.
     pub fn saved() -> Option<Server> {
-        let text = std::fs::read_to_string(file()).ok()?;
+        let mut s = Server::read(&std::fs::read_to_string(file()).ok()?)?;
+        s.token = rivet_xdg::keyring::lookup(&attrs(&s.url))?;
+        Some(s)
+    }
+
+    /// The connection file's lines, without the token.
+    fn read(text: &str) -> Option<Server> {
         let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=')).map(str::to_string);
-        let url = get("url")?;
-        let token = rivet_xdg::keyring::lookup(&attrs(&url))?;
-        Some(Server { device: get("device").unwrap_or_default(), device_name: get("name").unwrap_or_default(), url, token })
+        let was = text.lines().filter_map(|l| l.strip_prefix("was=")).map(str::to_string).collect();
+        Some(Server { url: get("url")?, device: get("device").unwrap_or_default(), device_name: get("name").unwrap_or_default(), was, token: String::new() })
+    }
+
+    fn text(&self) -> String {
+        let was: String = self.was.iter().map(|w| format!("was={w}\n")).collect();
+        format!("url={}\ndevice={}\nname={}\n{was}", self.url, self.device, self.device_name)
+    }
+
+    /// Whether an address a journal kept is this server's, now or before it moved.
+    pub fn same(&self, url: &str) -> bool {
+        let url = url.trim_end_matches('/');
+        url == self.url || self.was.iter().any(|w| w == url)
+    }
+
+    /// An address on one of this server's old addresses, moved to its address now. None when
+    /// it's already on the new one, or on another server.
+    pub fn rebase(&self, url: &str) -> Option<String> {
+        self.was.iter().find_map(|w| {
+            let rest = url.strip_prefix(w.as_str())?;
+            (rest.is_empty() || rest.starts_with('/') || rest.starts_with('?')).then(|| format!("{}{rest}", self.url))
+        })
+    }
+
+    /// The new address this server's answers have been sending requests on to, if they have
+    /// since it last moved.
+    pub fn redirected(&self) -> Option<String> {
+        redirected(&self.url)
+    }
+
+    /// Notes where this server's answers send requests on to, and gives the error that says so.
+    fn note_redirect(&self, requested: &str, to: &str) -> String {
+        match base_of(requested, &self.url, to) {
+            Some(new) => {
+                let _ = std::fs::create_dir_all(redirect_file().parent().expect("a folder"));
+                let _ = std::fs::write(redirect_file(), format!("{} {new}\n", self.url));
+                moved_error(&new)
+            }
+            None => format!("The server sent this request on to {to}. Check its address in Rivet Cloud Preferences."),
+        }
+    }
+
+    /// The server moved: checks that `typed` is this same server and that this device's token
+    /// works there, then moves the connection and the token to it. Nothing is paired or sent
+    /// again; each app's sync takes the new address on its next pass.
+    pub fn change_address(&self, typed: &str) -> Result<Server, String> {
+        let url = address(typed)?;
+        if url == self.url {
+            return Err("That's the address this computer uses already.".into());
+        }
+        let (status, me, to) = curl(Some(&self.token), &[&format!("{url}/api/v1/me")]).map_err(|e| if e.starts_with("The server can't be reached") { format!("Nothing answered at {url}. Check the address.") } else { e })?;
+        same_server(&self.device, status, &me, to.as_deref())?;
+        let mut was = vec![self.url.clone()];
+        was.extend(self.was.iter().filter(|w| **w != url && **w != self.url).cloned());
+        let moved = Server { url, was, ..self.clone() };
+        moved.relocate(&self.url, &Desktop, &file())?;
+        let _ = std::fs::remove_file(redirect_file());
+        Ok(moved)
+    }
+
+    /// Keeps the token under the new address, writes the connection, then lets go of the old
+    /// address's token. When the connection can't be written, the old one stays as it was.
+    fn relocate(&self, old: &str, keys: &dyn Keys, path: &std::path::Path) -> Result<(), String> {
+        keys.store(&format!("Rivet Cloud at {}", self.url), &attrs(&self.url), &self.token)?;
+        let tmp = path.with_extension("rivet-tmp");
+        let wrote = std::fs::create_dir_all(path.parent().expect("a folder")).and_then(|_| std::fs::write(&tmp, self.text())).and_then(|_| std::fs::rename(&tmp, path));
+        if let Err(e) = wrote {
+            keys.clear(&attrs(&self.url));
+            return Err(format!("Couldn't save the connection: {e}"));
+        }
+        if old != self.url {
+            keys.clear(&attrs(old));
+        }
+        Ok(())
     }
 
     /// This device's token, for an app that makes its own requests through curl (Rivet
@@ -135,7 +260,7 @@ impl Server {
 
     /// A server and token given directly, as `riveting say --server` takes them.
     pub fn with_token(url: &str, token: &str) -> Result<Server, String> {
-        Ok(Server { url: address(url)?, device: String::new(), device_name: String::new(), token: token.trim().to_string() })
+        Ok(Server { url: address(url)?, device: String::new(), device_name: String::new(), was: Vec::new(), token: token.trim().to_string() })
     }
 
     /// Pairs this computer with a code a paired device showed, keeps the token in the keyring
@@ -151,19 +276,25 @@ impl Server {
         args.extend(body.args.iter().map(String::as_str));
         let path = format!("{url}/api/v1/pair");
         args.push(&path);
-        let (status, reply) = curl(None, &args)?;
+        let (status, reply, to) = curl(None, &args)?;
+        if let Some(to) = to {
+            return Err(match base_of(&path, &url, &to) {
+                Some(new) => format!("That address sends requests on to {new}. Type that address instead."),
+                None => format!("That address sends requests on to {to}. Type the server's address."),
+            });
+        }
         if status >= 400 {
             return Err(reply["error"].as_str().map(str::to_string).unwrap_or_else(|| format!("The server answered {status}.")));
         }
         let token = reply["token"].as_str().ok_or("That address didn't answer like a Rivet Cloud server.")?.to_string();
-        let server = Server { url, device: reply["device"]["id"].as_str().unwrap_or_default().to_string(), device_name: reply["device"]["name"].as_str().unwrap_or_default().to_string(), token };
+        let server = Server { url, device: reply["device"]["id"].as_str().unwrap_or_default().to_string(), device_name: reply["device"]["name"].as_str().unwrap_or_default().to_string(), was: Vec::new(), token };
         if let Some(old) = Server::saved().filter(|o| o.url != server.url) {
             rivet_xdg::keyring::clear(&attrs(&old.url));
         }
         rivet_xdg::keyring::store(&format!("Rivet Cloud at {}", server.url), &attrs(&server.url), &server.token)?;
         let f = file();
         std::fs::create_dir_all(f.parent().expect("a folder")).map_err(|e| e.to_string())?;
-        std::fs::write(&f, format!("url={}\ndevice={}\nname={}\n", server.url, server.device, server.device_name)).map_err(|e| format!("Couldn't save the connection: {e}"))?;
+        std::fs::write(&f, server.text()).map_err(|e| format!("Couldn't save the connection: {e}"))?;
         Ok(server)
     }
 
@@ -188,7 +319,10 @@ impl Server {
         let mut args: Vec<&str> = vec!["-X", method];
         args.extend(body.args.iter().map(String::as_str));
         args.push(&url);
-        let (status, reply) = curl(Some(&self.token), &args)?;
+        let (status, reply, to) = curl(Some(&self.token), &args)?;
+        if let Some(to) = to {
+            return Err(self.note_redirect(&url, &to));
+        }
         match status {
             s if s < 400 => Ok(reply),
             401 => Err("This computer isn't paired with the server any more. Pair it again.".into()),
@@ -212,11 +346,13 @@ impl Server {
             file = Some(Body { args: Vec::new(), file: Some(f) });
         }
         args.push(url);
+        let requested = args.last().cloned().unwrap_or_default();
         let r = curl(Some(&self.token), &args.iter().map(String::as_str).collect::<Vec<_>>());
         drop(file);
         match r? {
-            (401, _) => Err("This computer isn't paired with the server any more. Pair it again.".into()),
-            other => Ok(other),
+            (_, _, Some(to)) => Err(self.note_redirect(&requested, &to)),
+            (401, _, _) => Err("This computer isn't paired with the server any more. Pair it again.".into()),
+            (status, answer, None) => Ok((status, answer)),
         }
     }
 
@@ -231,12 +367,13 @@ impl Server {
         let out = tmp.display().to_string();
         let r = curl(Some(&self.token), &["-o", &out, &url]);
         match r {
-            Ok((200, _)) => std::fs::rename(&tmp, to).map_err(|e| e.to_string()),
+            Ok((200, _, _)) => std::fs::rename(&tmp, to).map_err(|e| e.to_string()),
             other => {
                 let _ = std::fs::remove_file(&tmp);
                 match other {
-                    Ok((401, _)) => Err("This computer isn't paired with the server any more. Pair it again.".into()),
-                    Ok((s, _)) => Err(format!("The server answered {s}.")),
+                    Ok((_, _, Some(moved))) => Err(self.note_redirect(&url, &moved)),
+                    Ok((401, _, _)) => Err("This computer isn't paired with the server any more. Pair it again.".into()),
+                    Ok((s, _, _)) => Err(format!("The server answered {s}.")),
                     Err(e) => Err(e),
                 }
             }
@@ -314,6 +451,41 @@ impl Server {
     }
 }
 
+/// Whether an address's answer to this device's token says it's the same server: it knows the
+/// token, as the same device.
+fn same_server(device: &str, status: u16, me: &Value, to: Option<&str>) -> Result<(), String> {
+    if let Some(to) = to {
+        return Err(format!("That address sends requests on to {to}. Type the address it goes to."));
+    }
+    match status {
+        401 => Err("The server at that address doesn't know this computer, so it's another server. Check the address.".into()),
+        s if s >= 400 => Err(format!("That address answered {s}, so it isn't this computer's Rivet Cloud server.")),
+        _ => match me["device"]["id"].as_str() {
+            Some(id) if device.is_empty() || id == device => Ok(()),
+            Some(_) => Err("That's another Rivet Cloud server: it knows this computer as a different device. Check the address.".into()),
+            None => Err("That address didn't answer like a Rivet Cloud server.".into()),
+        },
+    }
+}
+
+/// The keyring, or a stand-in in the tests.
+trait Keys {
+    fn store(&self, label: &str, attrs: &[(&str, &str)], secret: &str) -> Result<(), String>;
+    fn clear(&self, attrs: &[(&str, &str)]);
+}
+
+struct Desktop;
+
+impl Keys for Desktop {
+    fn store(&self, label: &str, attrs: &[(&str, &str)], secret: &str) -> Result<(), String> {
+        rivet_xdg::keyring::store(label, attrs, secret)
+    }
+
+    fn clear(&self, attrs: &[(&str, &str)]) {
+        rivet_xdg::keyring::clear(attrs)
+    }
+}
+
 /// What the event stream heard.
 #[derive(Debug)]
 pub enum Heard {
@@ -376,6 +548,65 @@ mod tests {
         assert!(Server::saved().is_none());
         assert!(saved.call("GET", "/api/v1/me", None).is_err(), "the server forgot it too");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A keyring in memory: attributes to secret.
+    #[derive(Default)]
+    struct Memory(std::cell::RefCell<std::collections::BTreeMap<Vec<(String, String)>, String>>);
+
+    impl Keys for Memory {
+        fn store(&self, _: &str, attrs: &[(&str, &str)], secret: &str) -> Result<(), String> {
+            self.0.borrow_mut().insert(attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), secret.into());
+            Ok(())
+        }
+        fn clear(&self, attrs: &[(&str, &str)]) {
+            self.0.borrow_mut().remove(&attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>());
+        }
+    }
+
+    fn key(url: &str) -> Vec<(String, String)> {
+        attrs(url).iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn a_move_takes_the_token_and_keeps_the_old_address() {
+        let dir = std::env::temp_dir().join(format!("rivet-cloud-move-{}", std::process::id()));
+        let path = dir.join("connection");
+        let keys = Memory::default();
+        let old = Server { url: "http://old.example.org".into(), device: "d1".into(), device_name: "Latitude".into(), was: Vec::new(), token: "tok".into() };
+        keys.store("", &attrs(&old.url), "tok").unwrap();
+        let moved = Server { url: "https://cloud.example.org".into(), was: vec![old.url.clone()], ..old.clone() };
+        moved.relocate(&old.url, &keys, &path).unwrap();
+        let held = keys.0.borrow().clone();
+        assert_eq!(held.get(&key("https://cloud.example.org")).map(String::as_str), Some("tok"), "the token is kept under the new address");
+        assert!(!held.contains_key(&key("http://old.example.org")), "and not under the old one");
+        let back = Server::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!((back.url.as_str(), back.device.as_str(), back.device_name.as_str(), back.was.clone()), ("https://cloud.example.org", "d1", "Latitude", vec!["http://old.example.org".to_string()]));
+        assert!(back.same("http://old.example.org/") && back.same("https://cloud.example.org") && !back.same("https://other.example.org"));
+        assert_eq!(back.rebase("http://old.example.org/dav/calendars/sam/work/").as_deref(), Some("https://cloud.example.org/dav/calendars/sam/work/"));
+        assert_eq!(back.rebase("http://old.example.org.evil/dav"), None, "only the old address itself");
+        assert_eq!(back.rebase("https://cloud.example.org/dav"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_the_same_server_is_taken() {
+        let me = json!({ "device": { "id": "d1", "name": "Latitude" } });
+        assert_eq!(same_server("d1", 200, &me, None), Ok(()));
+        assert!(same_server("d2", 200, &me, None).unwrap_err().contains("another Rivet Cloud server"));
+        assert!(same_server("d1", 401, &Value::Null, None).unwrap_err().contains("doesn't know this computer"));
+        assert!(same_server("d1", 404, &Value::Null, None).unwrap_err().contains("isn't this computer's"));
+        assert!(same_server("d1", 200, &json!({ "hello": 1 }), None).unwrap_err().contains("didn't answer like"));
+        assert!(same_server("d1", 301, &Value::Null, Some("https://new.example.org/api/v1/me")).unwrap_err().contains("sends requests on"));
+    }
+
+    #[test]
+    fn a_redirect_gives_the_new_address() {
+        let old = "http://cloud.example.org";
+        assert_eq!(base_of("http://cloud.example.org/api/v1/me", old, "https://cloud.example.org/api/v1/me").as_deref(), Some("https://cloud.example.org"));
+        assert_eq!(base_of("http://cloud.example.org/api/v1/notes/x/changes?since=4", old, "https://new.example.net/cloud/api/v1/notes/x/changes?since=4").as_deref(), Some("https://new.example.net/cloud"));
+        assert_eq!(base_of("http://cloud.example.org/api/v1/me", old, "https://cloud.example.org/login"), None, "a sign-in page isn't a new address");
+        assert!(moved_error("https://cloud.example.org").contains("Use the new address"));
     }
 
     #[test]

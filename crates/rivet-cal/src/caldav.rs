@@ -136,7 +136,7 @@ pub fn shared_sign_in(a: &Account, list: &[signins::SignIn]) -> Option<signins::
 /// How an account's requests sign in: its password, or a current token.
 pub fn login_for(a: &Account) -> Result<Login, String> {
     if a.cloud {
-        let server = rivet_cloud_client::Server::saved().filter(|s| a.url.starts_with(&s.url)).ok_or(CLOUD_UNPAIRED)?;
+        let server = rivet_cloud_client::Server::saved().filter(|s| a.url.starts_with(&s.url) || s.rebase(&a.url).is_some()).ok_or(CLOUD_UNPAIRED)?;
         return Ok(Login { token: server.token().to_string(), ..Default::default() });
     }
     let Some(p) = a.provider else {
@@ -320,10 +320,49 @@ fn local_name(href: &str) -> String {
     if safe.to_ascii_lowercase().ends_with(".ics") { safe } else { format!("{safe}.ics") }
 }
 
+/// A Rivet Cloud calendar's link on one of its server's old addresses, moved to the new one:
+/// the calendar and each event's address. Whether anything moved.
+fn rebase_link(l: &mut Link, server: &rivet_cloud_client::Server) -> bool {
+    let Some(url) = server.rebase(&l.url) else { return false };
+    l.url = url;
+    for (href, _, _) in l.items.values_mut() {
+        if let Some(h) = server.rebase(href) {
+            *href = h;
+        }
+    }
+    true
+}
+
+/// A Rivet Cloud calendar whose server moved takes the new address, its account too, so it
+/// syncs on with nothing sent again.
+fn follow_move(dir: &Path, l: &mut Link) -> Result<(), String> {
+    let Some(server) = rivet_cloud_client::Server::saved() else { return Ok(()) };
+    if !rebase_link(l, &server) {
+        return Ok(());
+    }
+    save_link(dir, l).map_err(|e| e.to_string())?;
+    let mut list = accounts();
+    let mut moved = false;
+    for a in list.iter_mut().filter(|a| a.cloud) {
+        if let Some(u) = server.rebase(&a.url) {
+            a.url = u;
+            moved = true;
+        }
+    }
+    if moved {
+        save_accounts(&list).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Sync one calendar folder with its calendar on the server.
 pub fn sync(dir: &Path) -> Result<Synced, String> {
     let mut l = link(dir).ok_or("This calendar isn't on a server.")?;
-    let acct = accounts().into_iter().find(|a| a.id == l.account).ok_or("Its account is gone: add it again.")?;
+    let mut acct = accounts().into_iter().find(|a| a.id == l.account).ok_or("Its account is gone: add it again.")?;
+    if acct.cloud {
+        follow_move(dir, &mut l)?;
+        acct = accounts().into_iter().find(|a| a.id == l.account).ok_or("Its account is gone: add it again.")?;
+    }
     let login = login_for(&acct)?;
     let busy = dir.join(".rivet-sync-busy");
     if std::fs::metadata(&busy).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() > 300) {
@@ -522,7 +561,7 @@ pub fn pair_cloud(url: &str, code: &str, device: &str) -> Result<(), String> {
 /// `/dav`, signed in to as this computer, and a folder for each (empty until it's synced).
 pub fn add_cloud(root: &Path) -> Result<Vec<PathBuf>, String> {
     let server = rivet_cloud_client::Server::saved().ok_or("This computer isn't paired with a Rivet Cloud server.")?;
-    if accounts().iter().any(|a| a.cloud && a.url.starts_with(&server.url)) {
+    if accounts().iter().any(|a| a.cloud && (a.url.starts_with(&server.url) || server.rebase(&a.url).is_some())) {
         return Err("That Rivet Cloud server is already one of your accounts.".into());
     }
     let url = format!("{}/dav/", server.url);
@@ -657,6 +696,23 @@ pub fn remove_account(root: &Path, id: &str) -> Result<(), String> {
     save_accounts(&list).map_err(|e| e.to_string())
 }
 
+/// How many changes made here in a calendar folder the next sync sends: events added, changed
+/// or deleted since the last one.
+pub fn unsent(dir: &Path) -> usize {
+    let Some(l) = link(dir) else { return 0 };
+    let mut here = std::collections::HashSet::new();
+    let mut n = 0;
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "ics")) {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Ok(text) = std::fs::read_to_string(e.path()) else { continue };
+        if l.items.get(&name).is_none_or(|(_, _, h)| *h != hash(&text)) {
+            n += 1;
+        }
+        here.insert(name);
+    }
+    n + l.items.keys().filter(|f| !here.contains(*f)).count()
+}
+
 /// One calendar that couldn't be synced, with the account it belongs to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SyncFailure {
@@ -717,6 +773,22 @@ pub fn sign_in_again(id: &str, cancel: &std::sync::atomic::AtomicBool) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rivet_cloud_calendar_follows_its_server_to_a_new_address() {
+        let mut server = rivet_cloud_client::Server::with_token("https://cloud.example.org", "t").unwrap();
+        server.was = vec!["http://cloud.example.org:8080".into()];
+        let mut l = Link { account: "rc".into(), url: "http://cloud.example.org:8080/dav/calendars/sam/work/".into(), items: HashMap::new() };
+        l.items.insert("a.ics".into(), ("http://cloud.example.org:8080/dav/calendars/sam/work/a.ics".into(), "e1".into(), "h1".into()));
+        l.items.insert("b.ics".into(), ("/dav/calendars/sam/work/b.ics".into(), "e2".into(), "h2".into()));
+        assert!(rebase_link(&mut l, &server));
+        assert_eq!(l.url, "https://cloud.example.org/dav/calendars/sam/work/");
+        assert_eq!(l.items["a.ics"], ("https://cloud.example.org/dav/calendars/sam/work/a.ics".to_string(), "e1".to_string(), "h1".to_string()), "each event keeps its tag, so nothing is sent again");
+        assert_eq!(l.items["b.ics"].0, "/dav/calendars/sam/work/b.ics");
+        assert!(!rebase_link(&mut l, &server), "already on the new address");
+        let mut other = Link { url: "https://caldav.example.net/sam/".into(), ..Link::default() };
+        assert!(!rebase_link(&mut other, &server), "another server's calendar stays as it is");
+    }
 
     #[test]
     fn a_rivet_cloud_account_is_kept_with_its_kind_and_no_password() {

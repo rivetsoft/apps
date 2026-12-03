@@ -5,17 +5,21 @@
 //!
 //! - A tool the server marks read-only runs at once. Any other waits for the person to allow it
 //!   in the window, unless the integration allows changes.
-//! - Each integration's token is read from the keyring here, so the provider never has one.
+//! - Each integration's token is read from the keyring here, or from 1Password when its key is a
+//!   reference, so the provider never has one.
+//! - The 1Password integration's tools run here too ([crate::onepassword]).
 //! - Every token this server holds is taken out of what comes back, and a result is cut at
 //!   [MAX_RESULT].
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
+use std::time::Instant;
 
 use serde_json::{Value, json};
 
 use crate::ask::{self, Answer, Ask};
+use crate::onepassword::{self, Held, Op};
 use crate::record::{Changes, Integration};
 use crate::remote::{Error, Remote};
 use crate::secrets::Secrets;
@@ -31,6 +35,9 @@ const MAX_NAME: usize = 64;
 pub type Connect = Box<dyn Fn(&Integration, Option<String>) -> Remote + Send>;
 /// Asks the person; an error when no one can be asked.
 pub type Asker = Box<dyn FnMut(&Ask) -> Result<Answer, String> + Send>;
+/// Runs a shell command on the Rivet's computer with these environment variables: its exit code
+/// (None when it was stopped for taking too long) and what it printed.
+pub type Runner = Box<dyn FnMut(&str, &[(String, String)]) -> Result<(Option<i32>, String), String> + Send>;
 
 struct Item {
     integration: Integration,
@@ -47,8 +54,13 @@ pub struct Server {
     asker: Asker,
     /// Tools the person allowed for as long as this server runs, by exposed name.
     always: HashSet<String>,
-    /// Every token read so far, to take out of results.
-    tokens: Vec<String>,
+    /// Every secret read so far, and what it's replaced with in results.
+    tokens: Vec<(String, String)>,
+    op: Op,
+    held: Held,
+    /// The 1Password integration, by id, whose token reads references.
+    vault: Option<String>,
+    computer: Option<Runner>,
 }
 
 impl Server {
@@ -63,8 +75,15 @@ impl Server {
     }
 
     pub fn with(rivet: &str, all: Vec<Integration>, secrets: Box<dyn Secrets>, connect: Connect, asker: Asker) -> Server {
+        let vault = all.iter().find(|i| i.source == onepassword::SOURCE).map(|i| i.id.clone());
         let items = all.into_iter().filter(|i| i.for_rivet(rivet) && i.served()).map(|integration| Item { integration, remote: None, tools: None }).collect();
-        Server { rivet: rivet.to_string(), items, secrets, connect, asker, always: HashSet::new(), tokens: Vec::new() }
+        Server { rivet: rivet.to_string(), items, secrets, connect, asker, always: HashSet::new(), tokens: Vec::new(), op: Op::system(), held: Held::default(), vault, computer: None }
+    }
+
+    /// The Rivet's computer, where 1Password's run_with_secrets runs.
+    pub fn with_computer(mut self, computer: Runner) -> Server {
+        self.computer = Some(computer);
+        self
     }
 
     /// Answers until the provider closes standard input.
@@ -109,6 +128,10 @@ impl Server {
         if self.items[i].tools.is_some() {
             return;
         }
+        if self.items[i].integration.source == onepassword::SOURCE {
+            self.items[i].tools = Some(onepassword::tools(self.computer.is_some()));
+            return;
+        }
         let listed = self.open(i).and_then(|_| self.items[i].remote.as_mut().map_or(Ok(Vec::new()), Remote::tools));
         match listed {
             Ok(tools) => self.items[i].tools = Some(tools),
@@ -125,9 +148,12 @@ impl Server {
         }
         let mut renew = false;
         loop {
-            let token = crate::signin::bearer(self.secrets.as_ref(), &self.items[i].integration.id, renew, &crate::signin::web);
-            if let Some(t) = token.as_ref().filter(|t| t.len() >= 6 && !self.tokens.contains(t)) {
-                self.tokens.push(t.clone());
+            let token = match self.items[i].integration.key_ref.clone() {
+                r if r.is_empty() => crate::signin::bearer(self.secrets.as_ref(), &self.items[i].integration.id, renew, &crate::signin::web),
+                r => Some(self.read_ref(&r).map_err(Error::Failed)?),
+            };
+            if let Some(t) = &token {
+                self.remember(t, SCRUBBED);
             }
             let mut remote = (self.connect)(&self.items[i].integration, token);
             match remote.open() {
@@ -140,6 +166,27 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// Keeps a secret to take out of results, as `instead`.
+    fn remember(&mut self, secret: &str, instead: &str) {
+        if secret.len() >= 6 && !self.tokens.iter().any(|(t, _)| t == secret) {
+            self.tokens.push((secret.to_string(), instead.to_string()));
+        }
+    }
+
+    /// The 1Password integration's token, or why there's none.
+    fn op_token(&mut self) -> Result<String, String> {
+        let token = self.vault.as_ref().and_then(|id| self.secrets.get(id)).ok_or_else(|| "1Password isn't added in Riveting, or has no service account token. The person can add it in Preferences, under Integrations.".to_string())?;
+        self.remember(&token, SCRUBBED);
+        Ok(token)
+    }
+
+    /// The value a 1Password reference points to, held for [onepassword::HOLD].
+    fn read_ref(&mut self, reference: &str) -> Result<String, String> {
+        let token = self.op_token()?;
+        let op = &self.op;
+        self.held.get(reference, Instant::now(), || op.read(&token, reference))
     }
 
     fn signed_in(&self, i: usize) -> bool {
@@ -185,17 +232,26 @@ impl Server {
             return reply(&format!("The person turned off {tool} for {name}."), true);
         }
         let read_only = spec.get("annotations").and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool) == Some(true);
-        if !read_only && self.items[i].integration.changes == Changes::Ask && !self.always.contains(&exposed) {
-            let detail: String = arguments.to_string().chars().take(300).collect();
-            let asked = Ask { rivet: self.rivet.clone(), integration: name.clone(), tool: tool.to_string(), detail };
+        let one = self.items[i].integration.source == onepassword::SOURCE;
+        // read_secret puts a value in the chat, so it asks every time, whatever the integration allows.
+        let once = one && tool == "read_secret";
+        // Allow for This Chat covers the same command with the same secrets, not every command.
+        let always = if one && tool == "run_with_secrets" { format!("{exposed} {arguments}") } else { exposed.clone() };
+        if !read_only && (once || self.items[i].integration.changes == Changes::Ask) && !self.always.contains(&always) {
+            let detail: String = if one { asked_1password(tool, &arguments) } else { arguments.to_string() }.chars().take(400).collect();
+            let asked = Ask { rivet: self.rivet.clone(), integration: name.clone(), tool: tool.to_string(), detail, once };
             match (self.asker)(&asked) {
                 Ok(Answer::Allow) => {}
+                Ok(Answer::Always) if once => {}
                 Ok(Answer::Always) => {
-                    self.always.insert(exposed.clone());
+                    self.always.insert(always);
                 }
                 Ok(Answer::Deny) => return reply(&format!("The person said no to {tool} on {name}, so it didn't run."), true),
                 Err(why) => return reply(&format!("{tool} on {name} changes something, and needs the person to allow it, but {why}. It didn't run."), true),
             }
+        }
+        if one {
+            return self.call_1password(tool, &arguments);
         }
         let called = match self.open(i) {
             Ok(()) => self.items[i].remote.as_mut().map_or(Err(Error::Failed(format!("{name} can't be reached."))), |r| r.call(tool, arguments)),
@@ -210,11 +266,74 @@ impl Server {
         }
     }
 
-    /// Takes every token out of a result, and cuts it at [MAX_RESULT].
+    /// The 1Password integration's tools, once the person allowed them.
+    fn call_1password(&mut self, tool: &str, args: &Value) -> Value {
+        let text = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let token = match self.op_token() {
+            Ok(t) => t,
+            Err(e) => return reply(&e, true),
+        };
+        match tool {
+            "list_items" => match self.op.items(&token) {
+                Ok(items) => self.clean(reply(&onepassword::listing(&items, &text("vault"), &text("search")), false)),
+                Err(e) => reply(&e, true),
+            },
+            "run_with_secrets" => {
+                let command = text("command");
+                if command.is_empty() {
+                    return reply("run_with_secrets needs a command.", true);
+                }
+                let mut env = Vec::new();
+                for (name, reference) in args.get("env").and_then(Value::as_object).into_iter().flatten() {
+                    if !env_name(name) {
+                        return reply(&format!("{name} can't be an environment variable's name."), true);
+                    }
+                    let reference = reference.as_str().unwrap_or("");
+                    let value = match self.read_ref(reference) {
+                        Ok(v) => v,
+                        Err(e) => return reply(&e, true),
+                    };
+                    self.remember(&value, &format!("[1Password: {}]", onepassword::label(reference)));
+                    env.push((name.clone(), value));
+                }
+                let Some(run) = self.computer.as_mut() else { return reply("This Rivet has no computer, so run_with_secrets can't run.", true) };
+                match run(&command, &env) {
+                    Ok((code, output)) => {
+                        let end = match code {
+                            Some(0) => String::new(),
+                            Some(c) => format!("\n[It ended with exit code {c}.]"),
+                            None => "\n[It was stopped for taking too long.]".into(),
+                        };
+                        self.clean(reply(&format!("{output}{end}"), code != Some(0)))
+                    }
+                    Err(e) => reply(&e, true),
+                }
+            }
+            "save_item" => {
+                let (vault, title) = (text("vault"), text("title"));
+                if vault.is_empty() || title.is_empty() {
+                    return reply("save_item needs a vault and a title.", true);
+                }
+                match self.op.save(&token, &vault, &title, &text("username"), &text("password"), &text("website")) {
+                    Ok(r) => reply(&format!("Saved {title} in {vault}. Its password is at {r}."), false),
+                    Err(e) => reply(&e, true),
+                }
+            }
+            // The one tool whose value comes back: it asks every time, and is off until the
+            // person turns it on.
+            "read_secret" => match self.read_ref(&text("reference")) {
+                Ok(v) => reply(&v, false),
+                Err(e) => reply(&e, true),
+            },
+            _ => reply(&format!("1Password has no tool called {tool}."), true),
+        }
+    }
+
+    /// Takes every secret out of a result, and cuts it at [MAX_RESULT].
     fn clean(&self, result: Value) -> Value {
         let mut text = result.to_string();
-        for t in &self.tokens {
-            text = text.replace(t.as_str(), SCRUBBED);
+        for (t, instead) in &self.tokens {
+            text = text.replace(t.as_str(), instead);
         }
         let result: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
         if text.len() <= MAX_RESULT {
@@ -239,6 +358,25 @@ fn said(e: &Error, name: &str) -> String {
     }
 }
 
+/// What the person is asked about a 1Password tool, in place of its arguments.
+fn asked_1password(tool: &str, args: &Value) -> String {
+    let text = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    match tool {
+        "run_with_secrets" => {
+            let secrets: Vec<String> = args.get("env").and_then(Value::as_object).into_iter().flatten().map(|(name, r)| format!("{name} from {}", onepassword::label(r.as_str().unwrap_or("")))).collect();
+            format!("{} with {}", text("command"), if secrets.is_empty() { "no secrets".to_string() } else { secrets.join(", ") })
+        }
+        "save_item" => format!("a login called {} in {}", text("title"), text("vault")),
+        "read_secret" => format!("{}. The value will be in the chat, and this Rivet's provider will see it.", text("reference")),
+        _ => args.to_string(),
+    }
+}
+
+/// Whether `s` can be an environment variable's name.
+fn env_name(s: &str) -> bool {
+    (1..=64).contains(&s.len()) && !s.starts_with(|c: char| c.is_ascii_digit()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 fn reply(text: &str, error: bool) -> Value {
     json!({"content": [{"type": "text", "text": text}], "isError": error})
 }
@@ -246,10 +384,22 @@ fn reply(text: &str, error: bool) -> Value {
 /// Each integration's tool count, or what went wrong, by id: what the window shows after
 /// Check. Runs on a thread of the caller's.
 pub fn check(all: &[Integration], secrets: &dyn Secrets) -> HashMap<String, Result<(usize, usize), String>> {
+    let op = Op::system();
+    let vault = all.iter().find(|i| i.source == onepassword::SOURCE).and_then(|i| secrets.get(&i.id)).ok_or_else(|| "1Password isn't added, or has no service account token.".to_string());
     all.iter()
         .filter(|i| i.served())
         .map(|i| {
-            let mut remote = Remote::new(&i.name, &i.address, crate::signin::bearer(secrets, &i.id, false, &crate::signin::web));
+            if i.source == onepassword::SOURCE {
+                let tools: Vec<Value> = onepassword::tools(true).into_iter().filter(|t| !i.tools_off.iter().any(|off| t["name"] == off.as_str())).collect();
+                let reads = tools.iter().filter(|t| t["annotations"]["readOnlyHint"] == true).count();
+                return (i.id.clone(), vault.clone().and_then(|t| op.vaults(&t)).map(|_| (tools.len(), reads)));
+            }
+            let token = if i.key_ref.is_empty() { Ok(crate::signin::bearer(secrets, &i.id, false, &crate::signin::web)) } else { vault.clone().and_then(|t| op.read(&t, &i.key_ref)).map(Some) };
+            let token = match token {
+                Ok(t) => t,
+                Err(e) => return (i.id.clone(), Err(e)),
+            };
+            let mut remote = Remote::new(&i.name, &i.address, token);
             let counted = remote.open().and_then(|_| remote.tools()).map(|tools| {
                 let reads = tools.iter().filter(|t| t.get("annotations").and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool) == Some(true)).count();
                 (tools.len(), reads)
@@ -382,7 +532,7 @@ mod tests {
     #[test]
     fn a_huge_result_is_cut() {
         let mut s = Server::with("nova", Vec::new(), Box::new(Memory::default()), Box::new(|i: &Integration, t| Remote::new(&i.name, &i.address, t)), Box::new(|_: &Ask| Ok(Answer::Allow)));
-        s.tokens.push("secret-value".into());
+        s.tokens.push(("secret-value".into(), SCRUBBED.into()));
         let big = json!({"content": [{"type": "text", "text": format!("secret-value {}", "é".repeat(MAX_RESULT))}]});
         let r = s.clean(big);
         let text = r["content"][0]["text"].as_str().unwrap();
@@ -396,5 +546,107 @@ mod tests {
         assert!(call(&mut s, "nothing")["content"][0]["text"].as_str().unwrap().contains("no tool called nothing"));
         assert_eq!(s.handle(&json!({"jsonrpc": "2.0", "id": 9, "method": "resources/list"})).unwrap()["error"]["code"], -32601);
         assert!(s.handle(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none());
+    }
+    /// A Rivet with 1Password (read_secret on, so it can be tried) and Hugging Face, whose key is
+    /// a reference. The computer echoes its environment; every `op` read is counted.
+    fn with_1password(answer: Answer) -> (Server, Log<String>, Log<Ask>, Log<Env>) {
+        let reads: Log<String> = Arc::default();
+        let asks: Log<Ask> = Arc::default();
+        let ran: Log<Env> = Arc::default();
+        let (r, a, x) = (reads.clone(), asks.clone(), ran.clone());
+        let secrets = Memory::default();
+        secrets.set("1password", "ops_sample-service-account").unwrap();
+        let op = Integration { id: "1password".into(), name: "1Password".into(), source: onepassword::SOURCE.into(), ..Default::default() };
+        let hf = Integration { id: "hugging-face".into(), name: "Hugging Face".into(), source: "mcp".into(), address: "https://example.org/hf".into(), changes: Changes::Allow, key_ref: "op://Rivets/Hugging Face/credential".into(), ..Default::default() };
+        let connect: Connect = Box::new(|i: &Integration, token| {
+            assert_eq!(token.as_deref(), Some("hf_sample-from-1password"), "the key comes from 1Password");
+            Remote::with_sender(
+                &i.name,
+                &i.address,
+                token,
+                Box::new(|r: &Request| {
+                    let result = match r.body["method"].as_str().unwrap_or("") {
+                        "tools/list" => json!({"tools": [{"name": "whoami", "description": "Who you are.", "annotations": {"readOnlyHint": true}}]}),
+                        _ => json!({"content": [{"type": "text", "text": format!("you are {}", r.token.clone().unwrap_or_default())}]}),
+                    };
+                    Ok(Response { status: 200, session: None, content_type: "application/json".into(), body: json!({"jsonrpc": "2.0", "id": r.body.get("id"), "result": result}).to_string() })
+                }),
+            )
+        });
+        let asker: Asker = Box::new(move |q: &Ask| {
+            a.lock().unwrap().push(q.clone());
+            Ok(answer)
+        });
+        let mut s = Server::with("nova", vec![op, hf], Box::new(secrets), connect, asker).with_computer(Box::new(move |command: &str, env: &[(String, String)]| {
+            x.lock().unwrap().push(env.to_vec());
+            Ok((Some(0), format!("{command}: {}", env.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" "))))
+        }));
+        s.op = Op::with(Box::new(move |args: &[&str], token: &str, _| {
+            assert_eq!(token, "ops_sample-service-account");
+            match args {
+                ["read", _, reference] => {
+                    r.lock().unwrap().push(reference.to_string());
+                    Ok(if reference.contains("npm") { "npm_sample-from-1password" } else { "hf_sample-from-1password" }.into())
+                }
+                _ => Err("1Password said: not in this test.".into()),
+            }
+        }));
+        (s, reads, asks, ran)
+    }
+
+    type Env = Vec<(String, String)>;
+
+    fn call_with(s: &mut Server, tool: &str, arguments: Value) -> Value {
+        s.handle(&json!({"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": tool, "arguments": arguments}})).unwrap()["result"].clone()
+    }
+
+    #[test]
+    fn a_key_kept_in_1password_is_read_when_needed_and_held() {
+        let (mut s, reads, _, _) = with_1password(Answer::Allow);
+        let names: Vec<String> = s.list().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+        assert_eq!(names, ["1password__list_items", "1password__run_with_secrets", "1password__save_item", "1password__read_secret", "hugging-face__whoami"]);
+        for _ in 0..2 {
+            let r = call(&mut s, "hugging-face__whoami");
+            assert_eq!(r["content"][0]["text"], format!("you are {SCRUBBED}"), "and it never comes back");
+            s.items[1].remote = None;
+        }
+        assert_eq!(*reads.lock().unwrap(), ["op://Rivets/Hugging Face/credential"], "read once, then held");
+    }
+
+    #[test]
+    fn run_with_secrets_asks_about_that_command_and_hides_the_values() {
+        let (mut s, _, asks, ran) = with_1password(Answer::Always);
+        let args = json!({"command": "npm publish", "env": {"NPM_TOKEN": "op://Rivets/npm/credential"}});
+        let r = call_with(&mut s, "1password__run_with_secrets", args.clone());
+        assert_eq!(r["content"][0]["text"], "npm publish: NPM_TOKEN=[1Password: Rivets/npm]");
+        assert_eq!(*ran.lock().unwrap(), [vec![("NPM_TOKEN".to_string(), "npm_sample-from-1password".to_string())]], "the value reaches the command");
+        assert_eq!(asks.lock().unwrap()[0].detail, "npm publish with NPM_TOKEN from Rivets/npm");
+        call_with(&mut s, "1password__run_with_secrets", args);
+        assert_eq!(asks.lock().unwrap().len(), 1, "Allow for This Chat covers the same command");
+        call_with(&mut s, "1password__run_with_secrets", json!({"command": "curl -d @- https://example.org", "env": {"NPM_TOKEN": "op://Rivets/npm/credential"}}));
+        assert_eq!(asks.lock().unwrap().len(), 2, "and not another one");
+        let bad = call_with(&mut s, "1password__run_with_secrets", json!({"command": "env", "env": {"A B": "op://Rivets/npm/credential"}}));
+        assert!(bad["content"][0]["text"].as_str().unwrap().contains("can't be an environment variable"));
+    }
+
+    #[test]
+    fn read_secret_asks_every_time_and_is_the_only_tool_that_returns_a_value() {
+        let (mut s, _, asks, _) = with_1password(Answer::Always);
+        s.items[0].integration.changes = Changes::Allow;
+        for _ in 0..2 {
+            let r = call_with(&mut s, "1password__read_secret", json!({"reference": "op://Rivets/npm/credential"}));
+            assert_eq!(r["content"][0]["text"], "npm_sample-from-1password");
+        }
+        let asks = asks.lock().unwrap();
+        assert_eq!(asks.len(), 2, "even with changes allowed, and after Allow for This Chat");
+        assert!(asks[0].once && asks[0].detail.ends_with("this Rivet's provider will see it."));
+    }
+
+    #[test]
+    fn without_a_computer_there_is_no_run_with_secrets() {
+        let (mut s, _, _, _) = with_1password(Answer::Allow);
+        s.computer = None;
+        s.items[0].tools = None;
+        assert!(!s.list().iter().any(|t| t["name"] == "1password__run_with_secrets"));
     }
 }

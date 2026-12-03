@@ -16,11 +16,13 @@ use std::sync::{Arc, Mutex};
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
 use rivet_integrations::ask::{Answer, Ask, Listener, Pending};
 use rivet_integrations::catalog::{self, Auth, Entry, Ready};
+use rivet_integrations::onepassword::{self, Op};
 use rivet_integrations::secrets::{Keyring, Memory};
 use rivet_integrations::signin::Grant;
 use rivet_integrations::{Changes, Integration, Secrets, Who, record};
 use rivet_look::theme::{self, r_md, r_sm};
-use rivet_team::desk::Conv;
+use rivet_team::board::Proposal;
+use rivet_team::desk::{Conv, Line};
 
 use crate::gui::App;
 
@@ -28,6 +30,26 @@ const KEY_FIELD: &str = "riveting-integration-key";
 
 /// What [rivet_integrations::serve::check] found, by integration id.
 type Checks = Arc<Mutex<HashMap<String, Result<(usize, usize), String>>>>;
+/// Something read from 1Password on a thread: None until it's back.
+type FromOp<T> = Arc<Mutex<Option<Result<T, String>>>>;
+
+/// The key field a From 1Password list is open under.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Pick {
+    /// The library entry being added.
+    Entry,
+    /// An added integration, by id.
+    Added(String),
+    /// A Rivet's card asking to add one, by the Rivet and the name it asked for.
+    Card(String, String),
+}
+
+/// The items From 1Password lists, names and references only.
+struct Picker {
+    at: Pick,
+    query: String,
+    found: FromOp<Vec<onepassword::Item>>,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 enum Page {
@@ -48,6 +70,17 @@ struct Signing {
     address: String,
     cancel: Arc<AtomicBool>,
     done: Arc<Mutex<Option<Result<Grant, String>>>>,
+}
+
+/// A Rivet asking to add an integration, waiting as a card in the conversation it asked in.
+pub(crate) struct Proposed {
+    rivet: String,
+    conv: Conv,
+    p: Proposal,
+    /// What's typed in the card's key field.
+    key: String,
+    /// The key's place in 1Password, when it's picked From 1Password instead.
+    key_ref: String,
 }
 
 pub struct Integrations {
@@ -72,6 +105,18 @@ pub struct Integrations {
     /// Set when the page's Open Rivet Cloud is clicked: Preferences turns to Rivet Cloud.
     pub(crate) to_cloud: bool,
     signing: Option<Signing>,
+    pub(crate) proposals: Vec<Proposed>,
+    /// The conversation whose message looked like a key, by key, and whether the person chose
+    /// Send Anyway for the next send.
+    pub(crate) key_warn: Option<String>,
+    pub(crate) key_ok: bool,
+    /// The entry page's key, picked From 1Password instead of typed.
+    key_ref: String,
+    picker: Option<Picker>,
+    /// Whether the 1Password CLI is installed.
+    op_installed: bool,
+    /// The vaults the 1Password integration's token reaches.
+    vaults: FromOp<Vec<String>>,
 }
 
 impl Integrations {
@@ -81,6 +126,7 @@ impl Integrations {
         let listener = Listener::bind(&socket, wake).map_err(|e| eprintln!("riveting: integrations can't ask before a change: {e}")).ok();
         let path = record::path();
         let mut me = Integrations::with(record::load(&path), Box::new(Keyring), Some(path));
+        me.op_installed = Op::installed();
         me.socket = listener.as_ref().map(|_| socket);
         me.listener = listener;
         me.check_all();
@@ -106,13 +152,25 @@ impl Integrations {
             removing: false,
             to_cloud: false,
             signing: None,
+            proposals: Vec::new(),
+            key_warn: None,
+            key_ok: false,
+            key_ref: String::new(),
+            picker: None,
+            op_installed: true,
+            vaults: Arc::default(),
         }
     }
 
     /// Sample integrations for screenshot runs. `scene` picks the page: integrations (the
     /// library), integration-key (Hugging Face's page with a key typed), integration-added
     /// (GitHub's page), integration-signin (Linear's page, waiting for the browser),
-    /// integration-signed-in (Linear's page once signed in) or ask (a card in Nova's chat).
+    /// integration-signed-in (Linear's page once signed in), ask (a card in Nova's chat),
+    /// integration-card (Nova asking to add Linear and Stripe), key-warning (a key typed in
+    /// Nova's chat), integration-1password (1Password's page with a token typed),
+    /// integration-1password-cli (its page without the 1Password CLI), integration-1password-added
+    /// (its page once added) or integration-from-1password (Hugging Face's page with From
+    /// 1Password open).
     pub fn sample(scene: &str) -> Integrations {
         let secrets = Memory::default();
         let _ = secrets.set("github", "sample-token-not-a-key");
@@ -140,7 +198,36 @@ impl Integrations {
             }
             "integration-signed-in" => me.page = Page::Added("linear".into()),
             "integration-added" => me.page = Page::Added("github".into()),
-            "ask" => me.asks.push(Pending::new(Ask { rivet: "nova".into(), integration: "GitHub".into(), tool: "create_issue".into(), detail: r#"{"repo":"rivetsoft/apps","title":"Board cards lose their order after a restart"}"#.into() }).0),
+            "integration-card" => {
+                me.list.retain(|i| i.id != "linear");
+                let nova = Conv::Chat("nova".into());
+                me.propose("nova".into(), nova.clone(), Proposal { name: "Linear".into(), kind: "sign-in".into(), why: "To read the launch issues and keep the board in step with them.".into(), ..Default::default() });
+                me.propose("nova".into(), nova, Proposal { name: "Stripe".into(), why: "To see which invoices from last month are still unpaid.".into(), ..Default::default() });
+            }
+            "key-warning" => me.key_warn = Some(Conv::Chat("nova".into()).key()),
+            "integration-1password" | "integration-1password-cli" => {
+                me.page = Page::Entry("1password".into());
+                me.op_installed = scene == "integration-1password";
+                me.key = "ops_sample-not-a-token".into();
+            }
+            "integration-1password-added" | "integration-from-1password" => {
+                let _ = me.secrets.set("1password", "ops_sample-not-a-token");
+                me.list.insert(0, Integration { id: "1password".into(), name: "1Password".into(), entry: "1password".into(), source: onepassword::SOURCE.into(), tools_off: onepassword::OFF_AT_FIRST.iter().map(|t| t.to_string()).collect(), ..Default::default() });
+                if let Ok(mut c) = me.checks.lock() {
+                    c.insert("1password".into(), Ok((2, 1)));
+                }
+                if let Ok(mut v) = me.vaults.lock() {
+                    *v = Some(Ok(vec!["Rivets".into()]));
+                }
+                if scene == "integration-1password-added" {
+                    me.page = Page::Added("1password".into());
+                } else {
+                    me.list.retain(|i| i.id != "hugging-face");
+                    me.page = Page::Entry("hugging-face".into());
+                    me.picker = Some(Picker { at: Pick::Entry, query: String::new(), found: Arc::new(Mutex::new(Some(Ok(sample_items())))) });
+                }
+            }
+            "ask" => me.asks.push(Pending::new(Ask { rivet: "nova".into(), integration: "GitHub".into(), tool: "create_issue".into(), detail: r#"{"repo":"rivetsoft/apps","title":"Board cards lose their order after a restart"}"#.into(), once: false }).0),
             _ => {}
         }
         me
@@ -159,13 +246,41 @@ impl Integrations {
         if self.path.is_none() {
             return;
         }
-        let (list, checks) = (self.list.clone(), self.checks.clone());
+        let (list, checks, vaults) = (self.list.clone(), self.checks.clone(), self.vaults.clone());
         std::thread::spawn(move || {
+            if let Some(op) = list.iter().find(|i| i.source == onepassword::SOURCE) {
+                let found = Keyring.get(&op.id).ok_or_else(|| "No service account token is saved.".to_string()).and_then(|t| Op::system().vaults(&t));
+                if let Ok(mut v) = vaults.lock() {
+                    *v = Some(found);
+                }
+            }
             let found = rivet_integrations::serve::check(&list, &Keyring);
             if let Ok(mut c) = checks.lock() {
                 *c = found;
             }
         });
+    }
+
+    /// The 1Password integration, when it's added.
+    fn onepassword(&self) -> Option<&Integration> {
+        self.list.iter().find(|i| i.source == onepassword::SOURCE)
+    }
+
+    /// Opens From 1Password under a key field, reading the items on a thread.
+    fn open_picker(&mut self, ctx: &egui::Context, at: Pick) {
+        let found: FromOp<Vec<onepassword::Item>> = Arc::default();
+        if self.path.is_some() {
+            let token = self.onepassword().and_then(|i| self.secrets.get(&i.id));
+            let (f, ctx) = (found.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                let got = token.ok_or_else(|| "1Password has no service account token saved. Add it on 1Password's page.".to_string()).and_then(|t| Op::system().items(&t));
+                if let Ok(mut x) = f.lock() {
+                    *x = Some(got);
+                }
+                ctx.request_repaint();
+            });
+        }
+        self.picker = Some(Picker { at, query: String::new(), found });
     }
 
     fn check(&self, id: &str) {
@@ -221,6 +336,22 @@ impl Integrations {
         Some(id)
     }
 
+    /// Keeps a Rivet's request to add an integration as a card. One it already has is dropped;
+    /// a repeat replaces the earlier card.
+    pub(crate) fn propose(&mut self, rivet: String, conv: Conv, p: Proposal) {
+        if self.existing(&p).is_some_and(|i| i.for_rivet(&rivet)) {
+            return;
+        }
+        self.proposals.retain(|x| !(x.rivet == rivet && x.p.name.eq_ignore_ascii_case(&p.name)));
+        self.proposals.push(Proposed { rivet, conv, p, key: String::new(), key_ref: String::new() });
+    }
+
+    /// The integration already added that a request names.
+    fn existing(&self, p: &Proposal) -> Option<&Integration> {
+        let entry = entry_for(p);
+        self.list.iter().find(|i| i.name.eq_ignore_ascii_case(&p.name) || (entry.id != "mcp" && i.entry == entry.id))
+    }
+
     /// Asks that arrived since the last frame.
     pub fn take_asks(&mut self) -> usize {
         let Some(l) = &self.listener else { return 0 };
@@ -232,24 +363,38 @@ impl Integrations {
 }
 
 /// The tool server for a Rivet's provider, when it has an integration this version serves:
-/// `riveting integration-mcp RIVET SOCKET STAMP`. The stamp changes with its integrations, so
-/// the provider starts again with the new list.
-pub fn tools_for(list: &[Integration], rivet: &str, socket: Option<&std::path::Path>) -> Option<rivet_engine::Tools> {
+/// `riveting integration-mcp RIVET SOCKET STAMP [COMPUTER]`. The stamp changes with its
+/// integrations, so the provider starts again with the new list. `computer` is the Rivet's
+/// computer's settings when it has one on, where 1Password's run_with_secrets runs.
+pub fn tools_for(list: &[Integration], rivet: &str, socket: Option<&std::path::Path>, computer: Option<String>) -> Option<rivet_engine::Tools> {
     if !list.iter().any(|i| i.for_rivet(rivet) && i.served()) {
         return None;
     }
     let program = std::env::current_exe().ok()?;
     let socket = socket.map_or("-".to_string(), |s| s.display().to_string());
-    Some(rivet_engine::Tools { name: rivet_integrations::NAME.into(), program, args: vec!["integration-mcp".into(), rivet.to_string(), socket, record::stamp(list, rivet)] })
+    let mut args = vec!["integration-mcp".into(), rivet.to_string(), socket, record::stamp(list, rivet)];
+    args.extend(computer);
+    Some(rivet_engine::Tools { name: rivet_integrations::NAME.into(), program, args })
 }
 
 /// What a Rivet is told about its integrations, after who it is.
 pub fn system_line(list: &[Integration], rivet: &str) -> String {
     let names: Vec<&str> = list.iter().filter(|i| i.for_rivet(rivet) && i.served()).map(|i| i.name.as_str()).collect();
-    if names.is_empty() {
-        return String::new();
+    let mut out = String::new();
+    if !names.is_empty() {
+        out.push_str(&format!("\nYou can use these integrations through their tools: {}. Use them when a task needs them. A tool that changes something can wait for the person to allow it, so say what you are about to change before you do.", names.join(", ")));
     }
-    format!("\nYou can use these integrations through their tools: {}. Use them when a task needs them. A tool that changes something can wait for the person to allow it, so say what you are about to change before you do.", names.join(", "))
+    if list.iter().any(|i| i.source == onepassword::SOURCE && i.for_rivet(rivet)) {
+        out.push_str("\nWith 1Password you work with op:// references, never values: list_items shows them, and run_with_secrets gives a command on your computer the values without you seeing them.");
+    }
+    out.push_str("\nWhen a task needs a service you can't reach, ask the person to add it as an integration: end your reply with a block like this, which they see as a card with Add Integration and Not Now.\n```integration\nname: Linear\naddress: https://mcp.linear.app/mcp\nkind: sign-in\nwhy: To read the issues on the launch board.\n```\n\"address\" is the service's MCP server and can be left out for a well-known service. \"kind\" is key, sign-in or none. Only the person adds it, by clicking Add Integration. Never ask for a key, token or password in the chat or put one in the block: the card has the only field for it.");
+    out
+}
+
+/// The library entry a request is for: the one with its name, whose address wins over the
+/// Rivet's so a familiar name can't point somewhere else, or the bring-your-own entry.
+fn entry_for(p: &Proposal) -> Entry {
+    catalog::all().into_iter().find(|e| e.id != "mcp" && e.name.eq_ignore_ascii_case(p.name.trim())).or_else(|| catalog::get("mcp")).unwrap_or_default()
 }
 
 /// An entry's tile: its color with its letters on it.
@@ -263,6 +408,27 @@ fn tile(ui: &mut egui::Ui, e: &Entry, size: f32) {
     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, e.letters(), egui::FontId::proportional(size * 0.4), ink);
 }
 
+/// Where a key is read from in 1Password, for a sentence: `Rivets/npm, credential`.
+fn ref_text(reference: &str) -> String {
+    format!("{}, {}", onepassword::label(reference), reference.rsplit('/').next().unwrap_or(""))
+}
+
+/// Items for screenshot runs of From 1Password.
+fn sample_items() -> Vec<onepassword::Item> {
+    let item = |title: &str, category: &str, fields: &[&str]| onepassword::Item { vault: "Rivets".into(), title: title.into(), category: category.into(), fields: fields.iter().map(|f| onepassword::Field { label: f.to_string(), reference: format!("op://Rivets/{title}/{f}") }).collect() };
+    vec![item("Hugging Face", "api credential", &["credential"]), item("npm", "api credential", &["credential"]), item("OpenAI", "api credential", &["credential"]), item("Stripe", "login", &["username", "password"])]
+}
+
+/// A key read from 1Password, in place of its field: where it's read from, and Use a Key
+/// Instead. True when that's clicked.
+fn picked_row(ui: &mut egui::Ui, reference: &str) -> bool {
+    ui.horizontal(|ui| {
+        ui.label(format!("From 1Password: {}", ref_text(reference)));
+        ui.link("Use a Key Instead").clicked()
+    })
+    .inner
+}
+
 /// The entry an integration was added from, or one made from the integration itself.
 fn entry_of(i: &Integration) -> Entry {
     catalog::get(&i.entry).map(|e| Entry { name: i.name.clone(), ..e }).unwrap_or_else(|| Entry { id: i.id.clone(), name: i.name.clone(), color: "#555555".into(), ..Default::default() })
@@ -272,6 +438,7 @@ impl App {
     /// Answers asks whose Rivet is gone, and says where a new one waits.
     pub(crate) fn integrations_poll(&mut self) {
         if let Some(id) = self.integrations.finish_sign_in() {
+            self.signed_in_from_card(&id);
             self.open_added(&id);
         }
         if self.integrations.take_asks() == 0 {
@@ -327,7 +494,7 @@ impl App {
                             if ui.add(egui::Button::new(RichText::new("Allow").color(on)).fill(accent)).clicked() {
                                 answered = Some((i, Answer::Allow));
                             }
-                            if ui.button("Allow for This Chat").on_hover_text(format!("Allow {} again without asking until {name} restarts", ask.tool)).clicked() {
+                            if !ask.once && ui.button("Allow for This Chat").on_hover_text(format!("Allow {} again without asking until {name} restarts", ask.tool)).clicked() {
                                 answered = Some((i, Answer::Always));
                             }
                             if ui.button("Don't Allow").clicked() {
@@ -344,12 +511,192 @@ impl App {
         if let Some((i, answer)) = answered {
             self.integrations.asks.remove(i).answer(answer);
         }
+        self.proposal_cards(ui, conv);
+        self.key_warning(ui, conv);
         if let Some(name) = settings_for {
             if let Some(id) = self.integrations.list.iter().find(|x| x.name == name).map(|x| x.id.clone()) {
                 self.open_added(&id);
             }
             self.open_integrations();
         }
+    }
+
+    /// The cards of Rivets asking to add an integration in this conversation. Adding happens only
+    /// on the person's click, and the Rivet reads in the conversation what they chose.
+    fn proposal_cards(&mut self, ui: &mut egui::Ui, conv: &Conv) {
+        let v = ui.visuals().clone();
+        let accent = v.selection.bg_fill;
+        let weak = v.weak_text_color();
+        let mut done: Option<(usize, String)> = None;
+        for idx in 0..self.integrations.proposals.len() {
+            if self.integrations.proposals[idx].conv != *conv {
+                continue;
+            }
+            let (rivet, p) = (self.integrations.proposals[idx].rivet.clone(), self.integrations.proposals[idx].p.clone());
+            let who = self.settings.desk.rivet(&rivet).map(|r| (r.name.clone(), r.face.color));
+            let name = who.as_ref().map_or("A Rivet".to_string(), |w| w.0.clone());
+            let e = entry_for(&p);
+            let known = e.id != "mcp";
+            let shown = if known { e.name.clone() } else { p.name.clone() };
+            let address = if known { e.address.clone() } else { p.address.clone() };
+            let off = self.integrations.existing(&p).cloned();
+            ui.add_space(12.0);
+            let frame = egui::Frame::NONE.fill(rivet_look::palette::mix(v.extreme_bg_color, accent, if v.dark_mode { 0.1 } else { 0.07 })).corner_radius(r_md()).stroke(Stroke::new(1.0, accent.gamma_multiply(0.6))).inner_margin(egui::Margin::symmetric(14, 10));
+            frame.show(ui, |ui| {
+                ui.set_width(ui.available_width().min(580.0));
+                ui.horizontal_top(|ui| {
+                    if let Some((_, color)) = &who {
+                        let (r, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
+                        self.faces.small(ui, r, *color);
+                    }
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 4.0;
+                        let on = theme::StatusColors::on(accent);
+                        if let Some(i) = &off {
+                            ui.label(RichText::new(format!("{name} asks to use {}", i.name)).strong().color(v.strong_text_color()));
+                            if !p.why.is_empty() {
+                                ui.add(egui::Label::new(RichText::new(format!("\u{201c}{}\u{201d}", p.why)).italics()).wrap());
+                            }
+                            ui.horizontal(|ui| {
+                                if ui.add(egui::Button::new(RichText::new("Allow").color(on)).fill(accent)).clicked() {
+                                    done = Some((idx, format!("You let {name} use {}.", i.name)));
+                                    let others: Vec<String> = self.settings.desk.visible().map(|r| r.id.clone()).collect();
+                                    if let Some(x) = self.integrations.list.iter_mut().find(|x| x.id == i.id) {
+                                        x.set_for(&rivet, true, &others);
+                                    }
+                                    self.integrations.save();
+                                }
+                                if ui.button("Not Now").clicked() {
+                                    done = Some((idx, format!("You chose Not Now for {name} using {}.", i.name)));
+                                }
+                            });
+                            return;
+                        }
+                        ui.label(RichText::new("Add an integration?").size(12.0).strong().color(accent));
+                        ui.horizontal(|ui| {
+                            tile(ui, &Entry { name: shown.clone(), ..e.clone() }, 30.0);
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 1.0;
+                                ui.label(RichText::new(format!("{name} asks to add {shown}")).strong().color(v.strong_text_color()));
+                                ui.label(RichText::new(if address.is_empty() { "No address given".to_string() } else { address.clone() }).small().monospace().color(weak));
+                            });
+                        });
+                        if !p.why.is_empty() {
+                            ui.add(egui::Label::new(RichText::new(format!("\u{201c}{}\u{201d}", p.why)).italics()).wrap());
+                        }
+                        if address.is_empty() && e.needs != "cloud" {
+                            ui.add(egui::Label::new(RichText::new(format!("{name} didn't say where {shown} is, so it can't be added from here.")).small().color(weak)).wrap());
+                            if ui.button("Not Now").clicked() {
+                                done = Some((idx, format!("You chose Not Now for {shown}.")));
+                            }
+                            return;
+                        }
+                        let sign_in = e.auth == Auth::McpOAuth || (!known && p.kind == "sign-in");
+                        let wants_key = !sign_in && (e.auth == Auth::ApiKey && (known || p.kind == "key"));
+                        if wants_key {
+                            let label = if known { e.key.clone() } else { "Token".to_string() };
+                            let at = Pick::Card(rivet.clone(), p.name.clone());
+                            if self.integrations.proposals[idx].key_ref.is_empty() {
+                                ui.horizontal(|ui| {
+                                    let key = &mut self.integrations.proposals[idx].key;
+                                    ui.add(egui::TextEdit::singleline(key).id(egui::Id::unique(("riveting-proposal-key", idx))).password(true).hint_text(format!("Paste the {}", label.to_lowercase())).desired_width(320.0)).accessible_name(label);
+                                    if e.engine != onepassword::SOURCE {
+                                        self.op_button(ui, at.clone());
+                                    }
+                                });
+                            } else if picked_row(ui, &self.integrations.proposals[idx].key_ref) {
+                                self.integrations.proposals[idx].key_ref.clear();
+                            }
+                            if let Some(r) = self.picker_part(ui, &at) {
+                                self.integrations.proposals[idx].key_ref = r;
+                                self.integrations.proposals[idx].key.clear();
+                            }
+                            if known && !e.key_help.is_empty() {
+                                ui.add(egui::Label::new(RichText::new(&e.key_help).small().color(weak)).wrap());
+                            }
+                        }
+                        ui.add(egui::Label::new(RichText::new(format!("Every Rivet can use it. The {} goes into your keyring, and {name} never sees it.", if sign_in { "sign-in" } else { "key" })).small().color(weak)).wrap());
+                        ui.horizontal(|ui| {
+                            let busy = self.integrations.signing.is_some();
+                            if sign_in {
+                                if ui.add_enabled(!busy, egui::Button::new(RichText::new(format!("Sign In with {shown}")).color(on)).fill(accent)).clicked() {
+                                    self.integrations.sign_in(ui.ctx(), &e.id, None, shown.clone(), address.clone());
+                                }
+                            } else {
+                                let ready = !wants_key || !self.integrations.proposals[idx].key.trim().is_empty() || !self.integrations.proposals[idx].key_ref.is_empty() || !known;
+                                if ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(on)).fill(accent)).clicked() {
+                                    self.integrations.key = std::mem::take(&mut self.integrations.proposals[idx].key);
+                                    self.integrations.key_ref = std::mem::take(&mut self.integrations.proposals[idx].key_ref);
+                                    self.integrations.error.clear();
+                                    let page = self.integrations.page.clone();
+                                    self.add_integration(&e, shown.clone(), address.clone());
+                                    self.integrations.page = page;
+                                    if self.integrations.error.is_empty() {
+                                        done = Some((idx, format!("You added {shown}. {name} and every other Rivet can use it.")));
+                                    }
+                                }
+                            }
+                            if ui.button("Not Now").clicked() {
+                                if let Some(s) = self.integrations.signing.as_ref().filter(|s| s.name == shown) {
+                                    s.cancel.store(true, Ordering::Relaxed);
+                                }
+                                done = Some((idx, format!("You chose Not Now for {shown}.")));
+                            }
+                        });
+                        if self.integrations.signing.as_ref().is_some_and(|s| s.name == shown) {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.label(RichText::new(format!("Sign in to {shown} in the browser window that opened.")).small());
+                            });
+                        }
+                        if !self.integrations.error.is_empty() {
+                            ui.label(RichText::new(&self.integrations.error).small().color(theme::status(ui.ctx()).danger));
+                        }
+                    });
+                });
+            });
+        }
+        if let Some((idx, said)) = done {
+            let p = self.integrations.proposals.remove(idx);
+            if self.settings.desk.push(&p.conv, Line::note(said).now()).is_some() {
+                self.save();
+            }
+        }
+    }
+
+    /// Offered in place of sending a message that looks like a key.
+    fn key_warning(&mut self, ui: &mut egui::Ui, conv: &Conv) {
+        if self.integrations.key_warn.as_deref() != Some(conv.key().as_str()) {
+            return;
+        }
+        let v = ui.visuals().clone();
+        let warn = theme::status(ui.ctx()).warning;
+        ui.add_space(12.0);
+        egui::Frame::NONE.fill(rivet_look::palette::mix(v.extreme_bg_color, warn, 0.08)).corner_radius(r_md()).stroke(Stroke::new(1.0, warn.gamma_multiply(0.6))).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+            ui.set_width(ui.available_width().min(580.0));
+            ui.label(RichText::new("This looks like a key. Add it as an integration instead?").strong());
+            ui.add(egui::Label::new(RichText::new("Sent in a message, it stays in the chat and the Rivet sees it.").small().color(v.weak_text_color())).wrap());
+            ui.horizontal(|ui| {
+                if ui.button("Add Integration").clicked() {
+                    self.integrations.key_warn = None;
+                    self.open_integrations();
+                }
+                if ui.button("Send Anyway").clicked() {
+                    self.integrations.key_ok = true;
+                    self.send();
+                }
+            });
+        });
+    }
+
+    /// Removes the cards a finished sign-in answered, and says so in their conversations.
+    fn signed_in_from_card(&mut self, id: &str) {
+        let Some(name) = self.integrations.list.iter().find(|i| i.id == id).map(|i| i.name.clone()) else { return };
+        let answered: Vec<Proposed> = self.integrations.proposals.extract_if(.., |p| entry_for(&p.p).name.eq_ignore_ascii_case(&name) || p.p.name.eq_ignore_ascii_case(&name)).collect();
+        for p in answered {
+            self.settings.desk.push(&p.conv, Line::note(format!("You signed in to {name}. Every Rivet can use it.")).now());
+        }
+        self.save();
     }
 
     /// Preferences, Integrations: the library, an entry's page, or an added integration's page.
@@ -424,6 +771,8 @@ impl App {
                             Some("Added")
                         } else if e.ready(cloud) == Ready::NeedsCloud {
                             Some("Needs Rivet Cloud")
+                        } else if e.engine == onepassword::SOURCE && !self.integrations.op_installed {
+                            Some("Needs the 1Password CLI")
                         } else {
                             None
                         };
@@ -503,6 +852,8 @@ impl App {
         n.name = if e.id == "mcp" { String::new() } else { e.name.clone() };
         n.address.clear();
         n.key.clear();
+        n.key_ref.clear();
+        n.picker = None;
         n.error.clear();
     }
 
@@ -510,6 +861,7 @@ impl App {
         let n = &mut self.integrations;
         n.page = Page::Added(id.to_string());
         n.key.clear();
+        n.picker = None;
         n.error.clear();
         n.removing = false;
     }
@@ -552,6 +904,10 @@ impl App {
             return;
         }
         let w = ui.available_width().min(460.0);
+        let is_op = e.engine == onepassword::SOURCE;
+        if is_op && !self.onepassword_steps(ui) {
+            return;
+        }
         let n = &mut self.integrations;
         if e.asks_address() {
             ui.label(RichText::new("Name").size(12.0).strong().color(weak));
@@ -560,16 +916,44 @@ impl App {
             ui.add(egui::TextEdit::singleline(&mut n.address).hint_text("https://example.org/mcp").desired_width(w)).accessible_name("Address");
         }
         ui.label(RichText::new(&e.key).size(12.0).strong().color(weak));
-        let field = ui.add(egui::TextEdit::singleline(&mut n.key).id(egui::Id::unique(KEY_FIELD)).password(true).hint_text(format!("Paste the {}", e.key.to_lowercase())).desired_width(w)).accessible_name(&e.key);
-        ui.add(egui::Label::new(RichText::new(&e.key_help).small().color(weak)).wrap());
+        let mut enter = false;
+        if self.integrations.key_ref.is_empty() {
+            let beside = !is_op && self.integrations.onepassword().is_some();
+            ui.horizontal(|ui| {
+                let field = ui.add(egui::TextEdit::singleline(&mut self.integrations.key).id(egui::Id::unique(KEY_FIELD)).password(true).hint_text(format!("Paste the {}", e.key.to_lowercase())).desired_width(if beside { w - 128.0 } else { w })).accessible_name(&e.key);
+                enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if beside {
+                    self.op_button(ui, Pick::Entry);
+                }
+            });
+        } else if picked_row(ui, &self.integrations.key_ref) {
+            self.integrations.key_ref.clear();
+        }
+        if let Some(r) = self.picker_part(ui, &Pick::Entry) {
+            self.integrations.key_ref = r;
+            self.integrations.key.clear();
+        }
+        let n = &mut self.integrations;
+        if !is_op {
+            ui.add(egui::Label::new(RichText::new(&e.key_help).small().color(weak)).wrap());
+        }
         ui.add_space(6.0);
-        ui.add(egui::Label::new(RichText::new("The key goes into your keyring. Rivets never see it, and it isn't in any chat.").small().color(weak)).wrap());
+        let kept = if !n.key_ref.is_empty() {
+            "Riveting reads the key from 1Password when a Rivet needs it. Rivets never see it, and it isn't in any chat."
+        } else if is_op {
+            "The token goes into your keyring. Rivets never see it, and it isn't in any chat."
+        } else {
+            "The key goes into your keyring. Rivets never see it, and it isn't in any chat."
+        };
+        ui.add(egui::Label::new(RichText::new(kept).small().color(weak)).wrap());
         ui.add(egui::Label::new(RichText::new("Every Rivet can use it. You can choose which ones once it's added.").small().color(weak)).wrap());
         if !n.error.is_empty() {
             ui.label(RichText::new(&n.error).color(theme::status(ui.ctx()).danger));
         }
         ui.add_space(8.0);
-        let address = if e.needs == "cloud" {
+        let address = if is_op {
+            String::new()
+        } else if e.needs == "cloud" {
             cloud.map(|s| format!("{}/mcp", s.url.trim_end_matches('/'))).unwrap_or_default()
         } else if e.asks_address() {
             n.address.trim().to_string()
@@ -577,9 +961,9 @@ impl App {
             e.address.clone()
         };
         let name = if e.asks_address() { n.name.trim().to_string() } else { e.name.clone() };
-        let ready = !address.is_empty() && !name.is_empty() && (e.id == "mcp" || !n.key.is_empty());
+        let ready = (is_op || !address.is_empty()) && !name.is_empty() && (e.id == "mcp" || !n.key.is_empty() || !n.key_ref.is_empty());
         let accent = ui.visuals().selection.bg_fill;
-        let add = ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(theme::StatusColors::on(accent))).fill(accent)).clicked() || (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && ready);
+        let add = ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(theme::StatusColors::on(accent))).fill(accent)).clicked() || (enter && ready);
         if add {
             self.add_integration(e, name.clone(), address.clone());
         }
@@ -641,7 +1025,8 @@ impl App {
     }
 
     fn add_integration(&mut self, e: &Entry, name: String, address: String) {
-        if !address.starts_with("https://") && !address.starts_with("http://") {
+        let is_op = e.engine == onepassword::SOURCE;
+        if !is_op && !address.starts_with("https://") && !address.starts_with("http://") {
             self.integrations.error = "The address starts with https:// (or http:// for one on this network).".into();
             return;
         }
@@ -654,17 +1039,114 @@ impl App {
             n.error = err;
             return;
         }
-        n.list.push(Integration { id: id.clone(), name, entry: e.id.clone(), source: e.engine.clone(), address, ..Default::default() });
+        let key_ref = std::mem::take(&mut n.key_ref);
+        let tools_off = if is_op { onepassword::OFF_AT_FIRST.iter().map(|t| t.to_string()).collect() } else { Vec::new() };
+        n.list.push(Integration { id: id.clone(), name, entry: e.id.clone(), source: e.engine.clone(), address, key_ref, tools_off, ..Default::default() });
         n.save();
         n.check(&id);
         self.open_added(&id);
+    }
+
+    /// 1Password's setup, before its token field. False when the CLI isn't installed, and then
+    /// the page ends with how to install it.
+    fn onepassword_steps(&mut self, ui: &mut egui::Ui) -> bool {
+        let weak = ui.visuals().weak_text_color();
+        let step = |ui: &mut egui::Ui, n: &str, text: &str, link: Option<(&str, &str)>| {
+            ui.horizontal_top(|ui| {
+                ui.label(RichText::new(n).strong());
+                ui.vertical(|ui| {
+                    ui.add(egui::Label::new(text).wrap());
+                    if let Some((words, url)) = link {
+                        ui.hyperlink_to(words, url);
+                    }
+                });
+            });
+            ui.add_space(4.0);
+        };
+        step(ui, "1.", "Make a vault called Rivets, and move in the items your Rivets may use.", Some(("Open 1Password.com", "https://start.1password.com/")));
+        step(ui, "2.", "Make a service account with read access to that vault only. Give it write access only if Rivets should save new logins.", Some(("How to make a service account", "https://developer.1password.com/docs/service-accounts/get-started/")));
+        step(ui, "3.", "Paste its token here.", None);
+        ui.add(egui::Label::new(RichText::new("Your Rivets use items by reference, so no Rivet sees a value unless you turn on Read a secret into the chat.").small().color(weak)).wrap());
+        ui.add_space(8.0);
+        if self.integrations.op_installed {
+            return true;
+        }
+        ui.add(egui::Label::new(RichText::new("Needs the 1Password CLI. Install it from 1Password's package repository, then open this page again.").color(theme::status(ui.ctx()).warning)).wrap());
+        ui.hyperlink_to("How to install the 1Password CLI", onepassword::INSTALL);
+        if ui.button("Check Again").clicked() {
+            self.integrations.op_installed = Op::installed();
+        }
+        false
+    }
+
+    /// From 1Password, beside a key field, when 1Password is added.
+    fn op_button(&mut self, ui: &mut egui::Ui, at: Pick) {
+        if self.integrations.onepassword().is_none() || self.integrations.picker.as_ref().is_some_and(|p| p.at == at) {
+            return;
+        }
+        if ui.button("From 1Password").on_hover_text("Use a key kept in 1Password. Riveting reads it when a Rivet needs it.").clicked() {
+            self.integrations.open_picker(ui.ctx(), at);
+        }
+    }
+
+    /// The From 1Password list under the key field `at`, while it's open: the items' names and
+    /// fields, never their values. The reference picked, once one is.
+    fn picker_part(&mut self, ui: &mut egui::Ui, at: &Pick) -> Option<String> {
+        let p = self.integrations.picker.as_mut().filter(|p| p.at == *at)?;
+        let v = ui.visuals().clone();
+        let found = p.found.lock().ok().and_then(|f| f.clone());
+        let (mut chosen, mut close) = (None, false);
+        ui.add_space(4.0);
+        egui::Frame::NONE.fill(v.faint_bg_color).stroke(Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color)).corner_radius(r_md()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+            ui.set_width(ui.available_width().min(460.0));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("From 1Password").strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| close = ui.button("Close").clicked());
+            });
+            match found {
+                None => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Reading your vaults…");
+                    });
+                }
+                Some(Err(e)) => {
+                    ui.add(egui::Label::new(RichText::new(e).color(theme::status(ui.ctx()).danger)).wrap());
+                }
+                Some(Ok(items)) => {
+                    ui.add(egui::TextEdit::singleline(&mut p.query).hint_text("Search your items").desired_width(f32::INFINITY)).accessible_name("Search your items");
+                    let q = p.query.trim().to_lowercase();
+                    let shown: Vec<&onepassword::Item> = items.iter().filter(|i| q.is_empty() || i.title.to_lowercase().contains(&q)).collect();
+                    egui::ScrollArea::vertical().max_height(170.0).auto_shrink([false, true]).show(ui, |ui| {
+                        for item in &shown {
+                            for f in &item.fields {
+                                ui.horizontal(|ui| {
+                                    if ui.selectable_label(false, format!("{}, {}", item.title, f.label)).clicked() {
+                                        chosen = Some(f.reference.clone());
+                                    }
+                                    ui.label(RichText::new(format!("{} vault", item.vault)).small().color(v.weak_text_color()));
+                                });
+                            }
+                        }
+                    });
+                    if shown.is_empty() {
+                        ui.add(egui::Label::new(RichText::new("No items match. Move the item into a vault your service account reaches.").small().color(v.weak_text_color())).wrap());
+                    }
+                }
+            }
+            ui.add(egui::Label::new(RichText::new("Only names are shown here. The value stays in 1Password until a Rivet's call needs it.").small().color(v.weak_text_color())).wrap());
+        });
+        if chosen.is_some() || close {
+            self.integrations.picker = None;
+        }
+        chosen
     }
 
     fn added_page(&mut self, ui: &mut egui::Ui, i: &Integration) {
         self.back(ui);
         let weak = ui.visuals().weak_text_color();
         let e = entry_of(i);
-        Self::integration_heading(ui, &e, &i.address);
+        Self::integration_heading(ui, &e, if i.address.is_empty() { &e.category } else { &i.address });
         let mut changed: Option<Integration> = None;
         let section = |ui: &mut egui::Ui, text: &str| {
             ui.add_space(14.0);
@@ -682,19 +1164,30 @@ impl App {
                 self.integrations.check(&i.id);
             }
         });
+        let is_op = i.source == onepassword::SOURCE;
+        if is_op {
+            self.onepassword_sections(ui, i, &mut changed);
+        }
         let saved = self.integrations.secrets.get(&i.id);
         if e.auth == Auth::McpOAuth || saved.as_deref().is_some_and(|s| Grant::read(s).is_some()) {
             section(ui, "Sign-in");
             ui.label(if saved.is_some() { "Signed in. The sign-in is in your keyring, and no Rivet sees it." } else { "Not signed in." });
             ui.add_space(4.0);
             self.sign_in_part(ui, &e, Some(i));
-        } else {
+        } else if !i.key_ref.is_empty() {
             section(ui, "Key");
+            if picked_row(ui, &i.key_ref) {
+                changed = Some(Integration { key_ref: String::new(), ..i.clone() });
+            }
+            ui.add(egui::Label::new(RichText::new("Riveting reads it when a Rivet needs it, and holds it for up to 10 minutes. No Rivet sees it.").small().color(weak)).wrap());
+        } else {
+            section(ui, if is_op { "Service account token" } else { "Key" });
             let has_key = saved.is_some();
             ui.label(if has_key { "Saved in your keyring. No Rivet sees it." } else { "No key saved." });
             let w = ui.available_width().min(460.0);
+            let beside = !is_op && self.integrations.onepassword().is_some();
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.integrations.key).id(egui::Id::unique(KEY_FIELD)).password(true).hint_text(if has_key { "Paste a new key to replace it" } else { "Paste the key" }).desired_width(w - 130.0)).accessible_name("Key");
+                ui.add(egui::TextEdit::singleline(&mut self.integrations.key).id(egui::Id::unique(KEY_FIELD)).password(true).hint_text(if has_key { "Paste a new key to replace it" } else { "Paste the key" }).desired_width(w - if beside { 250.0 } else { 130.0 })).accessible_name("Key");
                 if ui.add_enabled(!self.integrations.key.trim().is_empty(), egui::Button::new(if has_key { "Replace Key" } else { "Save Key" })).clicked() {
                     let key = std::mem::take(&mut self.integrations.key);
                     match self.integrations.secrets.set(&i.id, key.trim()) {
@@ -702,7 +1195,14 @@ impl App {
                         Err(e) => self.integrations.error = e,
                     }
                 }
+                if beside {
+                    self.op_button(ui, Pick::Added(i.id.clone()));
+                }
             });
+            if let Some(r) = self.picker_part(ui, &Pick::Added(i.id.clone())) {
+                self.integrations.secrets.clear(&i.id);
+                changed = Some(Integration { key_ref: r, ..i.clone() });
+            }
         }
         section(ui, "Who can use it");
         let mut who = i.who;
@@ -763,10 +1263,66 @@ impl App {
             self.integrations.removing = true;
         }
         if let Some(x) = changed {
+            let again = x.key_ref != i.key_ref;
             if let Some(slot) = self.integrations.list.iter_mut().find(|y| y.id == x.id) {
                 *slot = x;
             }
             self.integrations.save();
+            if again {
+                self.integrations.check(&i.id);
+            }
+        }
+    }
+
+    /// 1Password's page: the vaults its token reaches, and what Rivets may do with it.
+    fn onepassword_sections(&mut self, ui: &mut egui::Ui, i: &Integration, changed: &mut Option<Integration>) {
+        let weak = ui.visuals().weak_text_color();
+        let danger = theme::status(ui.ctx()).danger;
+        ui.add_space(14.0);
+        ui.label(RichText::new("Vaults").size(12.0).strong().color(weak));
+        if !self.integrations.op_installed {
+            ui.add(egui::Label::new(RichText::new("Needs the 1Password CLI. Install it from 1Password's package repository.").color(theme::status(ui.ctx()).warning)).wrap());
+            ui.hyperlink_to("How to install the 1Password CLI", onepassword::INSTALL);
+        }
+        let vaults = self.integrations.vaults.lock().ok().and_then(|v| v.clone());
+        match vaults {
+            None => {
+                ui.label("Checking…");
+            }
+            Some(Err(e)) => {
+                ui.add(egui::Label::new(RichText::new(e).color(danger)).wrap());
+            }
+            Some(Ok(v)) if v.is_empty() => {
+                ui.label("The token reaches no vault yet.");
+            }
+            Some(Ok(v)) if v.len() == 1 => {
+                ui.label(format!("The token reaches {}.", v[0]));
+            }
+            Some(Ok(v)) => {
+                ui.add(egui::Label::new(format!("The token reaches {} vaults: {}. Rivets can use every item in them.", v.len(), v.join(", "))).wrap());
+            }
+        }
+        ui.add_space(14.0);
+        ui.label(RichText::new("What Rivets can do").size(12.0).strong().color(weak));
+        ui.add(egui::Label::new(RichText::new("They can always list items and their references. A value is never listed.").small().color(weak)).wrap());
+        let choices = [
+            ("run_with_secrets", "Run commands with secrets", "On a Rivet's computer, with the values in the command's environment and taken out of what it prints. Asks you first, and needs the Rivet to have a computer."),
+            ("save_item", "Save new logins", "Needs a service account with write access to the vault. Asks you first."),
+            ("read_secret", "Read a secret into the chat", "The value is in the chat, and the Rivet's provider sees it. Asks you every time."),
+        ];
+        for (tool, label, help) in choices {
+            let mut on = !i.tools_off.iter().any(|t| t == tool);
+            if ui.checkbox(&mut on, label).changed() {
+                let x = changed.get_or_insert_with(|| i.clone());
+                x.tools_off.retain(|t| t != tool);
+                if !on {
+                    x.tools_off.push(tool.to_string());
+                }
+            }
+            ui.horizontal(|ui| {
+                ui.add_space(22.0);
+                ui.add(egui::Label::new(RichText::new(help).small().color(weak)).wrap());
+            });
         }
     }
 
@@ -802,11 +1358,12 @@ mod tests {
     #[test]
     fn a_rivet_gets_the_tool_server_only_with_an_integration_it_has() {
         let mut gh = Integration { id: "github".into(), name: "GitHub".into(), source: "mcp".into(), address: "https://example.org/mcp".into(), ..Default::default() };
-        let t = tools_for(std::slice::from_ref(&gh), "nova", None).unwrap();
+        let t = tools_for(std::slice::from_ref(&gh), "nova", None, None).unwrap();
         assert_eq!((t.name.as_str(), t.args[0].as_str(), t.args[1].as_str(), t.args[2].as_str()), ("integrations", "integration-mcp", "nova", "-"));
         assert!(system_line(std::slice::from_ref(&gh), "nova").contains("integrations through their tools: GitHub."));
         gh.who = Who::Rivets;
-        assert!(tools_for(std::slice::from_ref(&gh), "nova", None).is_none());
-        assert_eq!(system_line(&[gh], "nova"), "");
+        assert!(tools_for(std::slice::from_ref(&gh), "nova", None, None).is_none());
+        let line = system_line(&[gh], "nova");
+        assert!(!line.contains("through their tools") && line.contains("```integration\nname: Linear"), "with none of its own, a Rivet is still told how to ask for one");
     }
 }

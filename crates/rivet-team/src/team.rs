@@ -42,6 +42,9 @@ pub enum Notice {
     Missing(String, Option<Protocol>),
     /// A Rivet, by name, asked to run something and was told no.
     Refused(String, String),
+    /// A Rivet, by id, asks the person to add an integration, from the chat or room it was
+    /// answering in. Only the person adds it.
+    Integration(String, Conv, board::Proposal),
 }
 
 /// Why a Rivet answers.
@@ -298,8 +301,20 @@ impl Team {
                 }
                 let notes = Self::show(desk, turn, &rivet, &speaker, &self.memory, &mut self.unkept);
                 out.extend(notes.into_iter().map(|(c, i)| Notice::Ended(c, i)));
-                let asks = board::split(&turn.raw).asks;
-                let said = desk.lines(&conv).get(i).is_some_and(|l| !l.text.is_empty()) || turn.applied > 0 || turn.remembered > 0 || !asks.is_empty();
+                let board::Split { asks, proposals, .. } = board::split(&turn.raw);
+                let origin = turn.ask.origin.clone();
+                for p in &proposals {
+                    match &p.refused {
+                        Some(why) => {
+                            let what = if p.name.is_empty() { "an integration".to_string() } else { p.name.clone() };
+                            if let Some(j) = desk.push(&origin, Line::note(format!("{speaker} asked to add {what}, but Riveting didn't show it, because {why}.")).now()) {
+                                out.push(Notice::Ended(origin.clone(), j));
+                            }
+                        }
+                        None => out.push(Notice::Integration(rivet.clone(), origin.clone(), p.clone())),
+                    }
+                }
+                let said = desk.lines(&conv).get(i).is_some_and(|l| !l.text.is_empty()) || turn.applied > 0 || turn.remembered > 0 || !asks.is_empty() || !proposals.is_empty();
                 if said {
                     let ask = turn.ask.clone();
                     self.end(desk, &rivet, LineState::Said, None);
@@ -360,7 +375,15 @@ impl Team {
         let mut notes = Vec::new();
         let room = room_of(desk, &turn.ask.conv).map(|(a, b)| (a.to_string(), b.to_string()));
         for block in split.memory.iter().skip(turn.remembered) {
-            let (added, lost) = memory.apply(id, speaker, room.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), block);
+            // A line shaped like a key is never kept, and the chat says so, where the Rivet reads it.
+            let (secret, block): (Vec<&crate::memory::Note>, Vec<&crate::memory::Note>) = block.iter().partition(|n| matches!(n, crate::memory::Note::Keep(_, t) if crate::keys::looks_like_key(t)));
+            if !secret.is_empty()
+                && let Some(i) = desk.push(&origin, Line::note(format!("{speaker} tried to remember something that looks like a key, so it wasn't kept. Keys belong in Preferences, under Integrations.")).now())
+            {
+                notes.push((origin.clone(), i));
+            }
+            let block: Vec<crate::memory::Note> = block.into_iter().cloned().collect();
+            let (added, lost) = memory.apply(id, speaker, room.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), &block);
             for (whose, text) in added {
                 let where_ = if matches!(whose, crate::memory::Whose::Room(_)) { " for the room" } else { "" };
                 let note = Line { noted: Some(crate::desk::Noted { whose: whose.key(), text: text.clone(), undone: false }), ..Line::note(format!("{speaker} noted{where_}: {text}")).now() };
@@ -784,6 +807,23 @@ let x = 1;
         let asides = room.lines(&c)[from..].iter().filter(|l| l.aside.is_some()).count();
         assert_eq!(asides as u32, HOPS);
         assert_eq!(room.lines(&c).last().map(|l| l.text.clone()), Some(format!("Paused: the Rivets went back and forth {HOPS} times. Write again to carry on.")));
+    }
+
+    #[test]
+    fn a_request_for_an_integration_goes_to_the_window_and_a_key_is_never_remembered() {
+        let nova = "Linear would help.\n```integration\nname: Linear\nwhy: To read the launch issues.\n```\n```integration\nname: GitHub\ntoken: ghp_x\n```\n```memory\nme: Jordan's token is ghp_ab12CD34ef56GH78ij90KL12mn34OP56qr78\nme: Jordan plans the launch.\n```";
+        let mut room = Room::new(&[("Nova", nova)], "talk");
+        let c = chat("nova");
+        let from = room.lines(&c).len();
+        room.send_to(&c, "Check the launch board.");
+        let seen = room.settle();
+        let asked: Vec<&board::Proposal> = seen.iter().filter_map(|n| if let Notice::Integration(r, conv, p) = n { (r == "nova" && *conv == c).then_some(p) } else { None }).collect();
+        assert_eq!(asked.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Linear"], "the request with a key in it makes no card");
+        let said: Vec<String> = room.lines(&c)[from..].iter().map(|l| l.text.clone()).collect();
+        assert!(said.iter().any(|t| t == "Nova asked to add GitHub, but Riveting didn't show it, because it had a key in it. Keys go only into the field Riveting shows."), "{said:?}");
+        assert!(said.iter().any(|t| t.starts_with("Nova tried to remember something that looks like a key")), "{said:?}");
+        assert!(said.iter().any(|t| t == "Nova noted: Jordan plans the launch."), "the rest of the block is kept: {said:?}");
+        assert!(!said.iter().any(|t| t.contains("ghp_ab12")), "the key is nowhere in the chat");
     }
 
     #[test]

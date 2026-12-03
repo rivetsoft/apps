@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::desk::{Aside, Conv, Desk, Face, Line, LineState, Noted, Replies, Rivet, Room, Side, Task, TaskState};
+use crate::desk::{Aside, Conv, Desk, Face, Layout, Line, LineState, Noted, Replies, Rivet, Room, Section, Side, Task, TaskState};
 
 /// The Rivets' file in the data folder. Not `rivets`, which is the folder each Rivet's engine
 /// starts in (`rivets/ID`).
@@ -17,6 +17,9 @@ pub const RIVETS: &str = "rivets.conf";
 /// Each Rivet's computer settings, for the Rivets that have one turned on or set up:
 /// `computer=ID`, then the settings (`rivet_computer::Settings::record`).
 pub const COMPUTERS: &str = "computers.conf";
+/// The sidebar's pinned Rivets and sections: `pinned=ID` a line in their order, then
+/// `section=ID`, its name, 1 when it is folded, and its Rivets, apart by [`SEP`].
+pub const LAYOUT: &str = "layout";
 
 pub const SEP: char = '\u{1f}';
 /// Stands for a line break inside a said line, so a message keeps its paragraphs, lists and code
@@ -68,6 +71,9 @@ pub fn read_data(desk: &mut Desk, mut old: Old, data: &Path) -> Option<String> {
     let tasks = std::fs::read_to_string(data.join("tasks")).map(|t| t.lines().filter_map(|l| l.strip_prefix("task=")).filter_map(parse_task).collect()).unwrap_or(old.tasks);
     let room_key = migrated.as_ref().map(|id| Conv::Room(id.clone()).key()).unwrap_or_default();
     desk.tasks = tasks.into_iter().map(|t| if t.conv.is_empty() { Task { conv: room_key.clone(), ..t } } else { t }).collect();
+    if let Ok(text) = std::fs::read_to_string(data.join(LAYOUT)) {
+        desk.set_layout(parse_layout(&text));
+    }
     if let Ok(text) = std::fs::read_to_string(data.join("seen")) {
         desk.seen = text.lines().filter_map(|l| l.rsplit_once('=')).filter_map(|(k, v)| Some((k.to_string(), v.trim().parse().ok()?))).collect::<BTreeMap<_, _>>();
     }
@@ -93,11 +99,38 @@ pub fn write_data(desk: &Desk, data: &Path) -> std::io::Result<()> {
         write_dir(&data.join(dir), &files)?;
     }
     put(&data.join("tasks"), &tasks_text(desk))?;
+    put(&data.join(LAYOUT), &layout_text(&desk.layout))?;
     put(&data.join("seen"), &desk.seen.iter().map(|(k, v)| format!("{k}={v}\n")).collect::<String>())?;
     match std::fs::remove_file(data.join("room")) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
+}
+
+/// The layout's file.
+pub fn layout_text(layout: &Layout) -> String {
+    let pinned = layout.pinned.iter().map(|id| format!("pinned={id}\n"));
+    let sections = layout.sections.iter().map(|s| {
+        let mut parts = vec![s.id.as_str(), s.name.as_str(), if s.collapsed { "1" } else { "0" }];
+        parts.extend(s.rivets.iter().map(String::as_str));
+        format!("section={}\n", parts.join(&SEP.to_string()))
+    });
+    pinned.chain(sections).collect()
+}
+
+pub fn parse_layout(text: &str) -> Layout {
+    let mut layout = Layout::default();
+    for line in text.lines() {
+        if let Some(id) = line.strip_prefix("pinned=") {
+            layout.pinned.push(id.to_string());
+        } else if let Some(rest) = line.strip_prefix("section=") {
+            let mut parts = rest.split(SEP);
+            let (Some(id), Some(name)) = (parts.next(), parts.next()) else { continue };
+            let collapsed = parts.next() == Some("1");
+            layout.sections.push(Section { id: id.into(), name: name.into(), collapsed, rivets: parts.filter(|p| !p.is_empty()).map(str::to_string).collect() });
+        }
+    }
+    layout
 }
 
 /// The board's file: one card a line.
@@ -300,5 +333,30 @@ mod line_tests {
         assert_eq!(lines_of(&lines_text(&lines)), lines);
         let old = lines_of("line=Nova\u{1f}Hi\n");
         assert_eq!(old[0], Line::said("Nova", "Hi"), "a line from an older build still reads");
+    }
+
+    #[test]
+    fn the_sidebar_layout_is_kept_with_the_rivets() {
+        let data = std::env::temp_dir().join(format!("rivet-team-layout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let mut desk = Desk::sample();
+        desk.pin("kai", 0);
+        desk.pin("nova", 0);
+        let dev = desk.add_section("Dev").unwrap();
+        desk.add_section("Clients").unwrap();
+        desk.put_in_section("milo", Some(&dev), 0);
+        desk.collapse(&dev, true);
+        write_data(&desk, &data).unwrap();
+        let mut back = Desk::empty();
+        read_data(&mut back, Old::default(), &data);
+        assert_eq!(back.layout, desk.layout);
+        assert_eq!(back.layout.pinned, ["nova", "kai"], "pins keep the order they were put in");
+        assert!(back.layout.sections[0].collapsed, "a folded section stays folded");
+        let mut text = layout_text(&desk.layout);
+        text.push_str("pinned=gone\n");
+        let mut fresh = Desk::sample();
+        fresh.set_layout(parse_layout(&text));
+        assert_eq!(fresh.layout, desk.layout, "a Rivet that isn't there is left out");
+        let _ = std::fs::remove_dir_all(&data);
     }
 }

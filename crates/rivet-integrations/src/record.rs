@@ -12,6 +12,7 @@
 //! changes=ask
 //! tools_off=delete_repository
 //! added_by=
+//! key_ref=
 //! ```
 
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -19,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 /// The sources this version serves. An integration with another source is kept in the file
 /// but gives no tools.
-pub const SOURCES: &[&str] = &["mcp"];
+pub const SOURCES: &[&str] = &["mcp", crate::onepassword::SOURCE];
 
 /// Who an integration is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -59,6 +60,9 @@ pub struct Integration {
     pub tools_off: Vec<String>,
     /// The Rivet that asked for it, or empty when the person added it.
     pub added_by: String,
+    /// Where its key is read from in 1Password (`op://Rivets/Stripe/credential`), instead of the
+    /// keyring. A reference isn't a secret, so it can be in this file.
+    pub key_ref: String,
 }
 
 impl Integration {
@@ -72,7 +76,7 @@ impl Integration {
 
     /// Whether this version can serve its tools.
     pub fn served(&self) -> bool {
-        SOURCES.contains(&self.source.as_str()) && !self.address.is_empty()
+        SOURCES.contains(&self.source.as_str()) && (self.source == crate::onepassword::SOURCE || !self.address.is_empty())
     }
 
     /// Turns it on or off for one Rivet. Turning one off that is for every Rivet keeps it for
@@ -126,6 +130,7 @@ pub fn parse(text: &str) -> Vec<Integration> {
             "changes" => i.changes = if v == "allow" { Changes::Allow } else { Changes::Ask },
             "tools_off" => i.tools_off = list(v),
             "added_by" => i.added_by = v.to_string(),
+            "key_ref" => i.key_ref = v.to_string(),
             _ => {}
         }
     }
@@ -140,7 +145,7 @@ pub fn text(all: &[Integration]) -> String {
         let who = if i.who == Who::Rivets { "rivets" } else { "all" };
         let changes = if i.changes == Changes::Allow { "allow" } else { "ask" };
         out.push_str(&format!(
-            "\n[{}]\nname={}\nentry={}\nsource={}\naddress={}\nwho={who}\nrivets={}\nchanges={changes}\ntools_off={}\nadded_by={}\n",
+            "\n[{}]\nname={}\nentry={}\nsource={}\naddress={}\nwho={who}\nrivets={}\nchanges={changes}\ntools_off={}\nadded_by={}\nkey_ref={}\n",
             i.id,
             one_line(&i.name),
             one_line(&i.entry),
@@ -148,7 +153,8 @@ pub fn text(all: &[Integration]) -> String {
             one_line(&i.address),
             i.rivets.join(","),
             i.tools_off.join(","),
-            one_line(&i.added_by)
+            one_line(&i.added_by),
+            one_line(&i.key_ref)
         ));
     }
     out
@@ -216,7 +222,18 @@ mod tests {
 
     #[test]
     fn the_file_round_trips_and_skips_what_it_doesnt_know() {
-        let linear = Integration { id: "linear".into(), name: "Linear".into(), source: "mcp".into(), address: "https://mcp.linear.app/mcp".into(), who: Who::Rivets, rivets: vec!["nova".into(), "ada".into()], changes: Changes::Allow, added_by: "nova".into(), ..Default::default() };
+        let linear = Integration {
+            id: "linear".into(),
+            name: "Linear".into(),
+            source: "mcp".into(),
+            address: "https://mcp.linear.app/mcp".into(),
+            who: Who::Rivets,
+            rivets: vec!["nova".into(), "ada".into()],
+            changes: Changes::Allow,
+            added_by: "nova".into(),
+            key_ref: "op://Rivets/Linear/credential".into(),
+            ..Default::default()
+        };
         let all = vec![github(), linear];
         assert_eq!(parse(&text(&all)), all);
         let newer = format!("{}shade=teal\n[Bad Id]\nname=Nope\n[github]\nname=Twice\n", text(&all));

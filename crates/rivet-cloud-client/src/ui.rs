@@ -2,11 +2,15 @@
 //! computer when it isn't paired yet, then the app's Sync settings switch and how its last pass
 //! went. The app draws the card's heading and frame its own way.
 
+pub mod sync_status;
+
 use crate::Server;
 use crate::settings::{self, Syncer};
 use egui::RichText;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::SystemTime;
+
+pub mod address;
 
 #[derive(Default)]
 pub struct Card {
@@ -23,6 +27,9 @@ pub struct Card {
     error: Option<String>,
     /// For screenshots: no threads, and this line under the switch.
     sample: Option<String>,
+    /// Change Address…, for a server that moved, and Pair a Device….
+    address: address::Address,
+    pair_device: address::PairCode,
 }
 
 impl Card {
@@ -33,7 +40,7 @@ impl Card {
     /// For screenshots: "none" a computer not paired yet, "off" paired with the switch off,
     /// anything else paired and syncing.
     pub fn sample(mode: &str) -> Card {
-        Card { server: Some((mode != "none").then(|| "https://cloud.example.org".to_string())), pair_name: "Latitude".into(), on: Some(mode != "off" && mode != "none"), sample: Some("Up to date, 2 minutes ago.".into()), ..Card::default() }
+        Card { server: Some((mode != "none").then(|| "https://cloud.example.org".to_string())), pair_name: "Latitude".into(), on: Some(mode != "off" && mode != "none"), sample: Some("Up to date, 2 minutes ago.".into()), address: address::Address::sample().unwrap_or_default(), pair_device: address::PairCode::sample().unwrap_or_default(), ..Card::default() }
     }
 
     /// Draws the card for `app` (its settings folder's name, such as rivet-terminal).
@@ -54,6 +61,10 @@ impl Card {
             }
             Some(Some(url)) => {
                 ui.label(format!("Paired with {url}"));
+                if let Some(new) = self.address.show(ui, &url) {
+                    self.server = Some(Some(new));
+                }
+                self.pair_device.show(ui, &url);
                 let mut on = self.on.unwrap_or(false);
                 if ui.checkbox(&mut on, "Sync settings with Rivet Cloud").changed() && self.sample.is_none() {
                     let r = if on { settings::turn_on(app, &url) } else { settings::turn_off(app) };
@@ -67,7 +78,7 @@ impl Card {
                 if on {
                     let line = match (&self.sample, syncer.and_then(Syncer::last)) {
                         (Some(s), _) => Some((s.clone(), false)),
-                        (None, Some((at, Ok(s)))) => Some((format!("{} {}", s.trim_end_matches('.'), ago(at)), false)),
+                        (None, Some((at, Ok(s)))) => Some((format!("{} {}.", s.trim_end_matches('.'), crate::status::ago(at, SystemTime::now())), false)),
                         (None, Some((_, Err(e)))) => Some((e, true)),
                         (None, None) => None,
                     };
@@ -139,14 +150,5 @@ impl Card {
         if self.on.is_none() {
             self.on = Some(settings::is_on(app));
         }
-    }
-}
-
-fn ago(at: SystemTime) -> String {
-    match at.elapsed().map(|d| d.as_secs()).unwrap_or(0) {
-        0..60 => "just now.".into(),
-        s if s < 120 => "a minute ago.".into(),
-        s if s < 3600 => format!("{} minutes ago.", s / 60),
-        s => format!("{} hours ago.", s / 3600),
     }
 }

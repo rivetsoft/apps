@@ -10,7 +10,7 @@ use crate::gui::App;
 use crate::settings;
 use eframe::egui;
 use rivet_cloud_client::{Follow, Heard, Server};
-use rivet_team::desk::{Aside, Conv, Desk, Line, LineState, Rivet, Room};
+use rivet_team::desk::{Aside, Conv, Desk, Layout, Line, LineState, Rivet, Room};
 use rivet_team::memory::Whose;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,14 +44,16 @@ pub(crate) struct Base {
     rivets: BTreeMap<String, Value>,
     rooms: BTreeMap<String, Value>,
     memory: BTreeMap<String, String>,
+    /// The sidebar's pinned Rivets and sections.
+    layout: Layout,
     /// The Rivets and rooms themselves, to put back.
     whole: (Vec<Rivet>, Vec<Room>),
 }
 
-/// Rooms' lines change as Rivets answer, so only the settings and memories count.
+/// Rooms' lines change as Rivets answer, so only the settings, the layout and memories count.
 impl PartialEq for Base {
     fn eq(&self, other: &Base) -> bool {
-        (&self.rivets, &self.rooms, &self.memory) == (&other.rivets, &other.rooms, &other.memory)
+        (&self.rivets, &self.rooms, &self.memory, &self.layout) == (&other.rivets, &other.rooms, &other.memory, &other.layout)
     }
 }
 
@@ -81,6 +83,9 @@ pub(crate) struct Cloud {
     pushing: bool,
     /// A read from the server waits for the window's changes to go first.
     want_sync: bool,
+    /// Change Address…, for a server that moved.
+    pub(crate) address: rivet_cloud_client::ui::address::Address,
+    pub(crate) pair_device: rivet_cloud_client::ui::address::PairCode,
 }
 
 impl Cloud {
@@ -88,6 +93,8 @@ impl Cloud {
         let (tx, rx) = channel();
         Cloud {
             server: if checking { None } else { Server::saved() },
+            address: if checking { rivet_cloud_client::ui::address::Address::sample().unwrap_or_default() } else { Default::default() },
+            pair_device: if checking { rivet_cloud_client::ui::address::PairCode::sample().unwrap_or_default() } else { Default::default() },
             follow: None,
             online: None,
             down: None,
@@ -157,7 +164,7 @@ fn base_of(desk: &Desk, memories: &rivet_team::memory::Memories) -> Base {
     let rooms = desk.rooms.iter().map(|r| (r.id.clone(), json!({ "name": r.name, "members": r.members, "lead": r.lead }))).collect();
     let whose = desk.rivets.iter().map(|r| Whose::Rivet(r.id.clone())).chain(desk.rooms.iter().map(|r| Whose::Room(r.id.clone())));
     let memory = whose.filter_map(|w| std::fs::read_to_string(memories.path(&w)).ok().map(|t| (w.key(), t))).collect();
-    Base { rivets, rooms, memory, whole: (desk.rivets.clone(), desk.rooms.clone()) }
+    Base { rivets, rooms, memory, layout: desk.layout.clone(), whole: (desk.rivets.clone(), desk.rooms.clone()) }
 }
 
 /// A Rivet's settings as the server takes them.
@@ -189,6 +196,9 @@ fn changes(base: &Base, now: &Base) -> Vec<(&'static str, String, Option<Value>)
     }
     calls.extend(base.rooms.keys().filter(|id| !now.rooms.contains_key(*id)).map(|id| ("DELETE", format!("/api/v1/riveting/rooms/{id}"), None)));
     calls.extend(base.rivets.keys().filter(|id| !now.rivets.contains_key(*id)).map(|id| ("DELETE", format!("/api/v1/riveting/rivets/{id}"), None)));
+    if now.layout != base.layout {
+        calls.push(("PUT", "/api/v1/riveting/layout".to_string(), Some(now.layout.json())));
+    }
     for (key, text) in &now.memory {
         if base.memory.get(key) != Some(text) {
             calls.push(("PUT", format!("/api/v1/riveting/memory/{key}"), Some(json!({ "text": text }))));
@@ -263,7 +273,7 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// What Move My Rivets carries: the same files the server takes, from the data folder.
-const MOVED: &[&str] = &["rivets.conf", "computers.conf", "chats", "rooms", "sides", "tasks", "seen", "memory", "files", "rivets"];
+const MOVED: &[&str] = &["rivets.conf", "computers.conf", "chats", "rooms", "sides", "tasks", "seen", "layout", "memory", "files", "rivets"];
 
 fn pack(data: &Path) -> Result<Value, String> {
     fn walk(root: &Path, dir: &Path, out: &mut Vec<Value>) -> std::io::Result<()> {
@@ -390,6 +400,15 @@ impl App {
         }
         self.cloud.syncing = true;
         self.cloud.run(&self.ctx, move || Done::Providers(server.call("GET", "/api/v1/riveting", None).map(|v| (v["engines"].as_array().cloned().unwrap_or_default(), v["event"].as_u64().unwrap_or(0)))));
+    }
+
+    /// The server moved and this computer took its new address: follows it there.
+    pub(crate) fn server_moved(&mut self) {
+        self.cloud.server = Server::saved();
+        self.cloud.follow = None;
+        self.cloud.online = None;
+        self.cloud.down = None;
+        self.cloud_sync();
     }
 
     /// Forget This Server: stops following it and drops what it said.
@@ -549,6 +568,7 @@ impl App {
         if self.cloud.online != Some(true) {
             self.settings.desk.rivets = base.whole.0.clone();
             self.settings.desk.rooms = base.whole.1.clone();
+            self.settings.desk.layout = base.layout.clone();
             for (key, text) in &base.memory {
                 if let Some(w) = Whose::parse(key) {
                     let _ = rivet_team::store::put(&self.memories.path(&w), text);
@@ -658,7 +678,7 @@ impl App {
                 }
                 false
             }
-            ("rivets" | "rooms" | "reload", _) => {
+            ("rivets" | "rooms" | "layout" | "reload", _) => {
                 self.resync();
                 false
             }
@@ -796,14 +816,26 @@ impl App {
         if !self.settings.on_cloud {
             return false;
         }
+        use rivet_cloud_client::status::{State, UNREACHABLE};
         let weak = ui.visuals().weak_text_color();
-        let (text, off) = match self.cloud.online {
+        // The states and words every app's sync icon uses: syncing while it connects, offline
+        // with what that means here.
+        let (state, text) = match self.cloud.online {
             Some(true) => return false,
-            None => ("Connecting to Rivet Cloud…".to_string(), true),
-            Some(false) => (format!("Rivet Cloud can't be reached, so this shows your Rivets as you last saw them.{}", self.cloud.down.as_ref().filter(|d| d.contains("Pair")).map(|d| format!(" {d}")).unwrap_or_default()), true),
+            None => (State::Syncing, "Connecting to Rivet Cloud…".to_string()),
+            Some(false) => (State::Offline, format!("{UNREACHABLE} This shows your Rivets as you last saw them.{}", self.cloud.down.as_ref().filter(|d| d.contains("Pair")).map(|d| format!(" {d}")).unwrap_or_default())),
         };
-        ui.add(egui::Label::new(egui::RichText::new(text).size(12.5).color(weak)).wrap());
-        off
+        ui.horizontal(|ui| {
+            let ctx = ui.ctx().clone();
+            let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
+            let turn = (ctx.input(|i| i.time) as f32 * 0.9).fract();
+            rivet_cloud_client::ui::sync_status::paint(&ctx, ui.painter(), r, state, ui.visuals().extreme_bg_color, turn);
+            if state == State::Syncing {
+                ctx.request_repaint_after(std::time::Duration::from_millis(33));
+            }
+            ui.add(egui::Label::new(egui::RichText::new(text).size(12.5).color(weak)).wrap());
+        });
+        true
     }
 }
 
@@ -835,6 +867,14 @@ mod tests {
         let summary: Vec<(&str, &str)> = calls.iter().map(|(m, p, _)| (*m, p.as_str())).collect();
         assert_eq!(summary, vec![("PATCH", format!("/api/v1/riveting/rivets/{nova}").as_str()), ("DELETE", format!("/api/v1/riveting/rooms/{gone}").as_str())]);
         assert_eq!(calls[0].2.as_ref().unwrap()["name"], "Nova Ray");
+        let before = base_of(&desk, &mems);
+        desk.pin("kai", 0);
+        let dev = desk.add_section("Dev").unwrap();
+        desk.put_in_section("milo", Some(&dev), 0);
+        let calls = changes(&before, &base_of(&desk, &mems));
+        assert_eq!(calls.len(), 1, "the layout goes as one request");
+        assert_eq!((calls[0].0, calls[0].1.as_str()), ("PUT", "/api/v1/riveting/layout"));
+        assert_eq!(Layout::from_json(calls[0].2.as_ref().unwrap()), desk.layout);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
