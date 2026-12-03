@@ -487,7 +487,9 @@ impl App {
             | "integration-google"
             | "integration-google-added"
             | "integration-composio"
-            | "integration-composio-added" => app.open_prefs(Page::Integrations),
+            | "integration-composio-added"
+            | "integration-activepieces"
+            | "integration-activepieces-added" => app.open_prefs(Page::Integrations),
             "prefs" => {
                 app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default()));
                 // Test hook: RIVET_RIVETING_PREFS_SCROLL=POINTS starts the page scrolled down.
