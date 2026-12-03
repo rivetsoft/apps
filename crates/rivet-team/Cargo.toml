@@ -10,9 +10,12 @@ publish = false
 [features]
 default = ["team"]
 # The Rivets, their engines, computers and board. Without it only the memory files are built.
-team = ["dep:rivet-computer", "dep:rivet-engine", "dep:serde_json"]
+team = ["dep:rivet-computer", "dep:rivet-engine", "dep:serde_json", "dep:chrono", "dep:chrono-tz"]
 
 [dependencies]
 rivet-computer = { path = "../rivet-computer", optional = true }
 rivet-engine = { path = "../rivet-engine", optional = true }
 serde_json = { version = "1.0.154", optional = true }
+# Routines' times: the person's wall clock in their zone (chrono-tz, as rivet-cal uses).
+chrono = { version = "0.4.45", optional = true }
+chrono-tz = { version = "0.10.4", optional = true }
