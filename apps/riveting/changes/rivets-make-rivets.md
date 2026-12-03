@@ -1,0 +1,1 @@
+- A Rivet can suggest a new Rivet, with its name, title, soul and model. The suggestion is a card in the chat or room, and the Rivet is made only when you click Make Rivet. It then shows in the sidebar, and the Rivet who suggested it asks it what it wanted first.
