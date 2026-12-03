@@ -1,0 +1,1 @@
+- Checkbox items are called todos everywhere in Rivet Notes: the Todos page, the menus, the panel and its notifications.

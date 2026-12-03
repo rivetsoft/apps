@@ -219,7 +219,7 @@ fn board_view(ui: &mut egui::Ui, rows: &[&(PathBuf, String, Item)], triggers: &[
     ui.add_space(10.0);
     if none_at_all {
         ui.add_space(20.0);
-        ui.vertical_centered(|ui| ui.label(egui::RichText::new(format!("No todos yet. Tag a task with #{} to add it here", triggers.first().cloned().unwrap_or_else(|| "task".into()))).color(weak)));
+        ui.vertical_centered(|ui| ui.label(egui::RichText::new(format!("No todos yet. Tag a todo with #{} to add it here", triggers.first().cloned().unwrap_or_else(|| "task".into()))).color(weak)));
         return None;
     }
     let col_bg = palette::mix(v.extreme_bg_color, v.text_color(), 0.035);
@@ -317,7 +317,7 @@ fn board_view(ui: &mut egui::Ui, rows: &[&(PathBuf, String, Item)], triggers: &[
                         }
                     }
                     let resp = ui.interact(fr.response.rect, id, Sense::click_and_drag());
-                    let resp = resp.role(Role::Button, if it.title.is_empty() { "Task" } else { it.title.as_str() }).described("Opens its note. Left and Right move it a column, Space ticks it");
+                    let resp = resp.role(Role::Button, if it.title.is_empty() { "Todo" } else { it.title.as_str() }).described("Opens its note. Left and Right move it a column, Space ticks it");
                     if resp.hovered() && dragging.is_none() {
                         ui.painter().rect_stroke(fr.response.rect, r_md(), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(0.6)), egui::StrokeKind::Inside);
                     }
@@ -605,7 +605,7 @@ impl NotesApp {
                         }));
                     }
                     ui.add_space(4.0);
-                    let title = if it.title.is_empty() { "Task".to_string() } else { it.title.clone() };
+                    let title = if it.title.is_empty() { "Todo".to_string() } else { it.title.clone() };
                     let tw = ui.available_width() - 26.0;
                     ui.allocate_ui(Vec2::new(tw, 20.0), |ui| {
                         ui.add(egui::Label::new(egui::RichText::new(title).font(fonts::ui_font(14.5)).strong().color(v.strong_text_color())).truncate());
@@ -727,7 +727,7 @@ impl NotesApp {
                         close = true;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(egui::Button::new("Edit Text").corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0))).on_hover_text("Put the cursor at the end of the task's line").clicked() {
+                        if ui.add(egui::Button::new("Edit Text").corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0))).on_hover_text("Put the cursor at the end of the todo's line").clicked() {
                             edit_text = true;
                             close = true;
                         }
@@ -782,7 +782,7 @@ impl NotesApp {
         let Ok(text) = std::fs::read_to_string(path) else { return };
         // Only when the line is still the one shown.
         if tasks::line_of(&text, it.line).map(|l| l.trim_end_matches('\r')) != Some(it.raw.as_str()) {
-            self.note_msg = Some(("That task changed; showing it again.".into(), true));
+            self.note_msg = Some(("That todo changed; showing it again.".into(), true));
             self.rescan();
             return;
         }
@@ -918,7 +918,7 @@ impl NotesApp {
         if rows.is_empty() {
             ui.add_space(30.0);
             ui.vertical_centered(|ui| {
-                let msg = if all.is_empty() { format!("No todos yet. Tag a task with #{} to add it here", triggers.first().cloned().unwrap_or_else(|| "task".into())) } else { "Nothing matches".to_string() };
+                let msg = if all.is_empty() { format!("No todos yet. Tag a todo with #{} to add it here", triggers.first().cloned().unwrap_or_else(|| "task".into())) } else { "Nothing matches".to_string() };
                 ui.label(egui::RichText::new(msg).color(weak));
             });
         }
@@ -1021,7 +1021,7 @@ impl NotesApp {
                 job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
                 let g = p.layout_job(job);
                 p.galley(Pos2::new(x, rect.bottom() - 6.0 - g.size().y), g, weak);
-                let resp = resp.role(Role::Button, if it.title.is_empty() { "Task" } else { it.title.as_str() }).described(format!("{}{note}. Space ticks it", if it.done { "Done. " } else { "" })).on_hover_text(format!("Open {note}"));
+                let resp = resp.role(Role::Button, if it.title.is_empty() { "Todo" } else { it.title.as_str() }).described(format!("{}{note}. Space ticks it", if it.done { "Done. " } else { "" })).on_hover_text(format!("Open {note}"));
                 if resp.clicked() {
                     if on_box {
                         toggle = Some((path.clone(), it.clone()));

@@ -350,7 +350,7 @@ impl NotesApp {
                                     section(ui, "Super todos", &mut |ui| {
                                         ui.checkbox(&mut self.s.super_todos, egui::RichText::new("Super todos").strong());
                                         ui.add_space(2.0);
-                                        hint(ui, "A task (- [ ]) with a todo tag becomes a super todo: it gets a due date, priority and tags, and shows on the Todos page. Shift+Ctrl+T makes the line at the cursor one.");
+                                        hint(ui, "A todo (- [ ]) with a todo tag becomes a super todo: it gets a due date, priority and tags, and shows on the Todos page. Shift+Ctrl+T makes the line at the cursor one.");
                                         ui.add_space(10.0);
                                         ui.add_enabled_ui(self.s.super_todos, |ui| {
                                             grid(ui, "todo-grid", &mut |ui| {

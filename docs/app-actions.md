@@ -2,7 +2,7 @@
 
 **Status: a design, nothing built.** `rivetctl mcp` (layer 1) already lets an AI assistant
 install, update and remove the apps. This document is layer 2: an assistant doing things inside a
-running app, such as opening a folder in Rivet Files, adding a task in Rivet Notes or making an
+running app, such as opening a folder in Rivet Files, adding a todo in Rivet Notes or making an
 event in Rivet Calendar. It's written so the first app can adopt it without another design round.
 
 ## What we want
@@ -59,8 +59,8 @@ bridge forwards it untouched. D-Bus stays the transport and the place where iden
 ```json
 {
   "name": "notes.add_task",
-  "title": "Add a task",
-  "description": "Add a task to today's daily note in the open vault.",
+  "title": "Add a todo",
+  "description": "Add a todo to today's daily note in the open vault.",
   "input": { "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] },
   "output": { "type": "object", "properties": { "note": { "type": "string" } } },
   "effect": "change",
