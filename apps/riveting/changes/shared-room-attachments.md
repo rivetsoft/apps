@@ -1,0 +1,1 @@
+- In a room shared with you on Rivet Cloud, attachments show and open. Shared to talk in, you can attach files to a message with the attach button, or by dropping them on the window.
