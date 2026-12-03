@@ -151,7 +151,10 @@ fn say(args: &[String]) -> ExitCode {
             (None, None) => return fail("no Rivets yet. Open Riveting and add one"),
         },
     };
-    let pick = |r: &desk::Rivet| team::job_for(r, &settings.providers, settings.stream_replies, model.as_deref(), &settings::data_dir());
+    let pick = |r: &desk::Rivet| team::job_for(r, &settings.providers, settings.stream_replies, model.as_deref(), &settings::data_dir()).map(|mut job| {
+        job.confine = kept_from_ai();
+        job
+    });
     let mut room = team::Team::new(memories, None);
     room.limit = hops;
     let from = desk.lines(&conv).len();
@@ -246,6 +249,14 @@ fn fail(e: impl std::fmt::Display) -> ExitCode {
 }
 
 /// Where crash reports go, and the issue form they're shared on.
+/// What a Rivet's engine is kept from on this computer: the folders turned off for AI (a synced
+/// vault, calendar or group), when there are any and the system can confine; otherwise it starts
+/// as it always has.
+pub(crate) fn kept_from_ai() -> Option<rivet_engine::Confine> {
+    let hide = rivet_xdg::ai::marked();
+    (!hide.is_empty()).then(|| rivet_engine::Confine { hide, required: false, ..Default::default() })
+}
+
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Riveting", id: "riveting", state: "riveting", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
 /// `riveting computer-mcp RIVET SETTINGS`: the tool server a Rivet's engine starts for its

@@ -757,6 +757,7 @@ impl App {
         let (integrations, socket) = (self.integrations.list.clone(), self.integrations.socket.clone());
         move |r: &Rivet| {
             let mut job = team::job_for(r, &providers, stream, None, &settings::data_dir())?;
+            job.confine = crate::kept_from_ai();
             if let Some(tools) = crate::integrations_view::tools_for(&integrations, &r.id, socket.as_deref(), r.computer.on.then(|| r.computer.record())) {
                 job.tools.push(tools);
             }
