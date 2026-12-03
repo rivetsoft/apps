@@ -27,6 +27,9 @@ pub struct App {
     pub program: &'static str,
     /// Its name, for a sentence: "Rivet Notes".
     pub name: &'static str,
+    /// Whether it has a window, which it can draw to a picture without a screen
+    /// (`PROGRAM --screenshot FILE`). The list's `console` entries have none.
+    pub window: bool,
 }
 
 /// The entries of the list that start with `kind`, each the rest of its line.
@@ -44,7 +47,8 @@ pub fn apps() -> Vec<App> {
     entries("app")
         .filter_map(|e| {
             let mut p = e.splitn(4, ' ');
-            Some(App { dir: p.next()?, package: p.next()?, program: p.next()?, name: p.next()?.trim() })
+            let (dir, package, program, name) = (p.next()?, p.next()?, p.next()?, p.next()?.trim());
+            Some(App { dir, package, program, name, window: !entries("console").any(|c| c == program) })
         })
         .collect()
 }
@@ -248,7 +252,8 @@ say "This machine is a Rivet computer at version $version."
         assert!(!VERSION.is_empty() && VERSION.bytes().all(|b| b.is_ascii_digit()), "image/version holds one number: {VERSION:?}");
         assert!(packages().contains(&"ca-certificates") && packages().iter().all(|p| !p.contains(' ')));
         let apps = apps();
-        assert_eq!(apps[1], App { dir: "rivet-files", package: "rivet", program: "rivet", name: "Rivet Files" });
+        assert_eq!(apps[1], App { dir: "rivet-files", package: "rivet", program: "rivet", name: "Rivet Files", window: true });
+        assert!(apps.iter().any(|a| a.program == "rivetctl" && !a.window), "rivetctl runs in a terminal");
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         for a in &apps {
             assert!(root.join("apps").join(a.dir).join("Cargo.toml").is_file(), "apps/{} is an app", a.dir);
