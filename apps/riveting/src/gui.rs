@@ -230,6 +230,8 @@ impl App {
         // token and install draw a Rivet answering in its chat from sample pieces, handoff the
         // room's lead splitting the work with two Rivets answering, and paused the room after
         // too many hand-offs: no engine starts. archived shows Kai archived, its chat open.
+        // new-rivet shows Nova's card suggesting a new Rivet, new-rivet-made the same chat once
+        // Juno is made.
         let scene = hook("RIVET_RIVETING_VIEW").unwrap_or_else(|| "chat".into());
         if checking {
             // Test hook: RIVET_RIVETING_THEME=light|dark (dark by default), with the app's own
@@ -411,6 +413,12 @@ impl App {
             Some("soul") if checking => app.details.soul_open = true,
             Some("advanced") if checking => app.details.advanced = true,
             _ => {}
+        }
+        if scene == "new-rivet" || scene == "new-rivet-made" {
+            app.sample_offer();
+        }
+        if scene == "new-rivet-made" {
+            let _ = app.settings.desk.answer_offer("juno", true);
         }
         if scene == "archived" {
             app.settings.desk.archive("kai");
@@ -739,7 +747,7 @@ impl App {
     }
 
     /// How each Rivet's turn runs, from the settings as they are now.
-    fn pick(&self) -> impl Fn(&Rivet) -> Result<Job, String> + 'static {
+    pub(crate) fn pick(&self) -> impl Fn(&Rivet) -> Result<Job, String> + 'static {
         let (providers, stream) = (self.settings.providers.clone(), self.settings.stream_replies);
         let (integrations, socket) = (self.integrations.list.clone(), self.integrations.socket.clone());
         move |r: &Rivet| {
@@ -859,6 +867,7 @@ impl App {
                 Notice::Missing(rivet, engine) => self.form = Some(Form::new(rivet, FormKind::Install(engine))),
                 Notice::Refused(name, detail) => self.note = Some(format!("{name} asked to run {detail}. Rivets can't run commands yet, so it didn't run.")),
                 Notice::Integration(rivet, conv, proposal) => self.integrations.propose(rivet, conv, proposal),
+                Notice::Offer(..) => changed = true,
             }
         }
         if changed {
@@ -2064,6 +2073,7 @@ impl App {
             }
             self.needs_you(ui, &conv);
             self.integration_asks(ui, &conv);
+            self.offer_cards(ui, &conv);
             ui.add_space(12.0);
             if jump {
                 ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
@@ -2356,7 +2366,7 @@ impl App {
     }
 
     /// The provider and model a Rivet answers with, after the defaults: "Claude Sonnet 5.5".
-    fn answers_with(&self, r: &Rivet) -> String {
+    pub(crate) fn answers_with(&self, r: &Rivet) -> String {
         self.pick_of(r).map(|pick| provider_view::pick_label(&pick)).unwrap_or_default()
     }
 
