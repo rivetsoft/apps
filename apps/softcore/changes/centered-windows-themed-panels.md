@@ -1,0 +1,2 @@
+- The keys panel, the question before leaving, the chord list and the screenshot keys take the desktop's colors: headings and the main key in the accent, key caps tinted with it, in light and dark.
+- The keys panel groups the keys under headings (Focus, Windows and columns, Workspaces and displays, Screenshots, Apps and session) in three columns, and keys that do the same thing share a line.
