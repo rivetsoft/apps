@@ -40,7 +40,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Child;
 
-pub use confine::{Confine, available as confinable};
+pub use confine::{Confine, available as confinable, hides_sockets};
 pub use token::Token;
 
 use claude::Item;

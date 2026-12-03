@@ -437,11 +437,14 @@ pub struct Desk {
     /// Rivets' changes to Rivets' names, titles and faces: the cards waiting for the person,
     /// and the newest applied ones, for Undo.
     pub changes: Vec<crate::changes::Change>,
+    /// True where no Rivet can have a computer, whatever its settings say: a Rivet Cloud server
+    /// whose owner hasn't set computers up. Rivets are then told they have none. Not saved.
+    pub no_computers: bool,
 }
 
 impl Desk {
     pub fn empty() -> Desk {
-        Desk { rivets: Vec::new(), chats: BTreeMap::new(), rooms: Vec::new(), sides: Vec::new(), tasks: Vec::new(), seen: BTreeMap::new(), person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new(), offers: Vec::new(), changes: Vec::new() }
+        Desk { rivets: Vec::new(), chats: BTreeMap::new(), rooms: Vec::new(), sides: Vec::new(), tasks: Vec::new(), seen: BTreeMap::new(), person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new(), offers: Vec::new(), changes: Vec::new(), no_computers: false }
     }
 
     /// Sample data for screenshots and checks. The person has no name here; the window gives it
@@ -522,6 +525,7 @@ impl Desk {
             files: std::path::PathBuf::new(),
             offers: Vec::new(),
             changes: Vec::new(),
+            no_computers: false,
             seen,
         }
     }
@@ -1314,7 +1318,7 @@ impl Desk {
         }
         out.push_str(&self.teams_for(id));
         out.push_str("Write plain text or Markdown, short, in your own voice. You are a teammate, not a bot or an assistant.\n");
-        out.push_str(if r.computer.on {
+        out.push_str(if r.computer.on && !self.no_computers {
             "You have a computer of your own: a Linux container with a shell, files and, unless the person turned it off, the internet. Use its tools (run, read_file, write_file) when a task needs them. They work only inside that computer, never on the person's own. Say what you did in words.\n"
         } else {
             "You have no computer of your own here: no shell, no files, no web. Never write out a tool call. If something needs a computer, say what you would do.\n"
