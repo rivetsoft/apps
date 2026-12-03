@@ -7,7 +7,7 @@
 //! memory go with it.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::changes::{Change, Look, State};
 use crate::desk::{Aside, Conv, Desk, Face, Layout, Line, LineState, NewRivet, Noted, Offer, Replies, Rivet, Room, Section, Side, Task, TaskState};
@@ -18,6 +18,15 @@ pub const RIVETS: &str = "rivets.conf";
 /// Each Rivet's computer settings, for the Rivets that have one turned on or set up:
 /// `computer=ID`, then the settings (`rivet_computer::Settings::record`).
 pub const COMPUTERS: &str = "computers.conf";
+/// The folder of the tools each Rivet's computer listed last, one file a Rivet
+/// (`computer-tools/ID`, `rivet_computer::mcp::save_list`), for the switches that block them.
+/// The computer's tool server writes it whenever it lists the tools.
+pub const COMPUTER_TOOLS: &str = "computer-tools";
+
+/// Where a Rivet's computer's tools are saved in the data folder `data`.
+pub fn computer_tools(data: &Path, rivet: &str) -> PathBuf {
+    data.join(COMPUTER_TOOLS).join(rivet)
+}
 /// The sidebar's pinned Rivets and sections: `pinned=ID` a line in their order, then
 /// `section=ID`, its name, 1 when it is folded, and its Rivets, apart by [`SEP`]; then
 /// `lead=SECTION`, [`SEP`] and the Rivet leading that team, and `overall=ID` for the Rivet leading
