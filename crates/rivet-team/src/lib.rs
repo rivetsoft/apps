@@ -7,16 +7,29 @@
 //! Nothing here draws or knows a window. A caller that wants to hear when something changed
 //! passes a `Wake`, which the engine threads call after each update.
 
+//!
+//! Without the `team` feature only `memory` is built, for Rivet Notes, which reads and checks
+//! memory files and runs no Rivets.
+
+#[cfg(feature = "team")]
 pub mod board;
+#[cfg(feature = "team")]
 pub mod desk;
+#[cfg(feature = "team")]
 pub mod files;
+#[cfg(feature = "team")]
 pub mod keys;
 pub mod memory;
+#[cfg(feature = "team")]
 pub mod providers;
+#[cfg(feature = "team")]
 pub mod store;
+#[cfg(feature = "team")]
 pub mod talk;
+#[cfg(feature = "team")]
 pub mod team;
 
 /// Called from an engine's thread after it sends an update, so a window can redraw or a server
 /// can tell its clients.
+#[cfg(feature = "team")]
 pub type Wake = std::sync::Arc<dyn Fn() + Send + Sync>;
