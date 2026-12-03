@@ -22,7 +22,7 @@ use rivet_look::{ink, toolbar, windows};
 use rivet_engine::{Protocol, Token, TokenAsk};
 
 use crate::add::Draft;
-use crate::desk::{Conv, Desk, Line, LineState, NewRivet, PERSON, Rivet, RoomEdit, Section, Task, TaskState};
+use crate::desk::{Conv, Desk, Face, Line, LineState, NewRivet, PERSON, Rivet, RoomEdit, Section, Task, TaskState};
 use crate::face::Faces;
 use crate::markdown;
 use crate::memory::{Memories, Whose};
@@ -410,6 +410,14 @@ impl App {
         }
         if checking && scene.starts_with("shared") {
             app.sample_shared(&scene);
+        }
+        // Test hook: RIVET_RIVETING_PICTURE=FILE makes that picture Nova's face, cut as Choose a
+        // Picture… cuts it, kept in the sample's own folder.
+        if checking && let Some(file) = hook("RIVET_RIVETING_PICTURE") {
+            app.settings.desk.files = app.data().join("files");
+            if let Err(e) = crate::face::picture_face(std::path::Path::new(&file)).and_then(|png| app.settings.desk.set_picture("nova", &png)) {
+                eprintln!("RIVET_RIVETING_PICTURE: {e}");
+            }
         }
         // Test hook: RIVET_RIVETING_DETAILS=name|soul|advanced shows the open Rivet's details
         // with its name being edited in place, the Soul editor open, or Advanced unfolded.
@@ -1003,6 +1011,7 @@ impl eframe::App for App {
         if self.settings.desk.files != files {
             self.settings.desk.files = files;
         }
+        self.faces.know(&self.settings.desk);
         if self.settings.desk.person != self.settings.profile.address() {
             self.settings.desk.person = self.settings.profile.address();
         }
@@ -1139,7 +1148,7 @@ pub(crate) struct Row {
     pub(crate) at: u64,
     unread: usize,
     writing: bool,
-    pub(crate) faces: Vec<[u8; 3]>,
+    pub(crate) faces: Vec<Face>,
     dim: bool,
     /// A room someone shares with this person, by its share: it opens through Rivet Cloud.
     pub(crate) share: Option<String>,
@@ -1148,7 +1157,7 @@ pub(crate) struct Row {
 }
 
 impl Row {
-    pub(crate) fn shared(share: String, name: String, title: String, preview: String, at: u64, writing: bool, faces: Vec<[u8; 3]>) -> Row {
+    pub(crate) fn shared(share: String, name: String, title: String, preview: String, at: u64, writing: bool, faces: Vec<Face>) -> Row {
         Row { place: None, conv: Conv::Room(format!("share:{share}")), name, title, preview, at, unread: 0, writing, faces, dim: false, share: Some(share), tag: None }
     }
 }
@@ -1196,15 +1205,15 @@ impl App {
         let v = ui.visuals().clone();
         let Some(open) = self.open.clone() else { return };
         let desk = &self.settings.desk;
-        let mut faces: Vec<[u8; 3]> = Vec::new();
+        let mut faces: Vec<Face> = Vec::new();
         let (title, sub) = match &open {
             Conv::Chat(id) => {
-                faces = desk.rivet(id).map(|r| vec![r.face.color]).unwrap_or_default();
+                faces = desk.rivet(id).map(|r| vec![r.face.clone()]).unwrap_or_default();
                 (desk.title(&open), desk.rivet(id).map(|r| r.title.clone()).unwrap_or_default())
             }
             Conv::Room(id) => {
                 let members = desk.members(id);
-                faces = members.iter().take(4).map(|r| r.face.color).collect();
+                faces = members.iter().take(4).map(|r| r.face.clone()).collect();
                 let mut sub = if members.len() == 1 { "1 Rivet".to_string() } else { format!("{} Rivets", members.len()) };
                 if let Some(lead) = desk.lead(id) {
                     sub.push_str(&format!(" · led by {}", lead.name));
@@ -1224,7 +1233,7 @@ impl App {
                             let step = if faces.len() == 1 { 0.0 } else { 15.0 };
                             let (row, _) = ui.allocate_exact_size(Vec2::new(size + step * (faces.len() - 1) as f32, size), Sense::hover());
                             for (k, c) in faces.iter().enumerate() {
-                                self.faces.small(ui, Rect::from_min_size(Pos2::new(row.left() + step * k as f32, row.top()), Vec2::splat(size)), *c);
+                                self.faces.small_face(ui, Rect::from_min_size(Pos2::new(row.left() + step * k as f32, row.top()), Vec2::splat(size)), c);
                             }
                         }
                         ui.vertical(|ui| {
@@ -1419,7 +1428,7 @@ impl App {
                 at: last_at(desk, &conv),
                 unread: desk.unread(&conv),
                 writing: self.busy_in(&conv),
-                faces: vec![r.face.color],
+                faces: vec![r.face.clone()],
                 dim: false,
                 conv,
                 share: None,
@@ -1695,7 +1704,7 @@ impl App {
                 .map(|room| {
                     let conv = Conv::Room(room.id.clone());
                     let members = desk.members(&room.id);
-                    let mut faces: Vec<[u8; 3]> = desk.lead(&room.id).into_iter().chain(members.iter().copied()).map(|r| r.face.color).collect();
+                    let mut faces: Vec<Face> = desk.lead(&room.id).into_iter().chain(members.iter().copied()).map(|r| r.face.clone()).collect();
                     faces.dedup();
                     Row { place: None, name: room.name.clone(), title: String::new(), preview: preview(desk, &conv), at: last_at(desk, &conv), unread: desk.unread(&conv), writing: self.busy_in(&conv), faces, dim: false, conv, share: None, tag: None }
                 })
@@ -1715,7 +1724,7 @@ impl App {
                 }
             }
             let archived: Vec<Row> =
-                self.settings.desk.archived().map(|r| Row { place: None, conv: Conv::Chat(r.id.clone()), name: r.name.clone(), title: r.title.clone(), preview: String::new(), at: 0, unread: 0, writing: false, faces: vec![r.face.color], dim: true, share: None, tag: None }).collect();
+                self.settings.desk.archived().map(|r| Row { place: None, conv: Conv::Chat(r.id.clone()), name: r.name.clone(), title: r.title.clone(), preview: String::new(), at: 0, unread: 0, writing: false, faces: vec![r.face.clone()], dim: true, share: None, tag: None }).collect();
             if archived.is_empty() {
                 return;
             }
@@ -1829,11 +1838,11 @@ impl App {
         let top = r.top() + (h - face) / 2.0;
         match row.faces.as_slice() {
             [] => person_face(ui, Rect::from_min_size(Pos2::new(r.left() + 7.0, top), Vec2::splat(face)), &self.me()),
-            [one] => self.faces.small(ui, Rect::from_min_size(Pos2::new(r.left() + 7.0, top), Vec2::splat(face)), *one),
+            [one] => self.faces.small_face(ui, Rect::from_min_size(Pos2::new(r.left() + 7.0, top), Vec2::splat(face)), one),
             [a, b, ..] => {
                 let small = face * 0.72;
-                self.faces.small(ui, Rect::from_min_size(Pos2::new(r.left() + 7.0, top), Vec2::splat(small)), *a);
-                self.faces.small(ui, Rect::from_min_size(Pos2::new(r.left() + 7.0 + face - small, top + face - small), Vec2::splat(small)), *b);
+                self.faces.small_face(ui, Rect::from_min_size(Pos2::new(r.left() + 7.0, top), Vec2::splat(small)), a);
+                self.faces.small_face(ui, Rect::from_min_size(Pos2::new(r.left() + 7.0 + face - small, top + face - small), Vec2::splat(small)), b);
             }
         }
         let x = r.left() + face + 16.0;
@@ -2018,16 +2027,16 @@ impl App {
         if lines.is_empty() {
             // An empty conversation introduces who is in it, and what to say first.
             let desk = &self.settings.desk;
-            let (faces, name, sub, text): (Vec<[u8; 3]>, String, String, String) = match &conv {
+            let (faces, name, sub, text): (Vec<Face>, String, String, String) = match &conv {
                 Conv::Chat(id) => match desk.rivet(id) {
-                    Some(r) if r.archived => (vec![r.face.color], r.name.clone(), r.title.clone(), format!("You and {} have no messages.", r.name)),
-                    Some(r) => (vec![r.face.color], r.name.clone(), r.title.clone(), format!("Nothing here yet. Say what {} is for, and it takes it from there.", r.name)),
+                    Some(r) if r.archived => (vec![r.face.clone()], r.name.clone(), r.title.clone(), format!("You and {} have no messages.", r.name)),
+                    Some(r) => (vec![r.face.clone()], r.name.clone(), r.title.clone(), format!("Nothing here yet. Say what {} is for, and it takes it from there.", r.name)),
                     None => (Vec::new(), String::new(), String::new(), String::new()),
                 },
                 Conv::Room(id) => {
                     let members = desk.members(id);
                     let sub = desk.lead(id).map(|l| format!("Led by {}", l.name)).unwrap_or_default();
-                    (members.iter().take(4).map(|r| r.face.color).collect(), desk.title(&conv), sub, "Nothing here yet. Name a Rivet with @, or write @everyone and the lead will split it.".into())
+                    (members.iter().take(4).map(|r| r.face.clone()).collect(), desk.title(&conv), sub, "Nothing here yet. Name a Rivet with @, or write @everyone and the lead will split it.".into())
                 }
                 Conv::Side(_) => (Vec::new(), String::new(), String::new(), String::new()),
             };
@@ -2040,7 +2049,7 @@ impl App {
                     let step = size * 0.72;
                     let (row, _) = ui.allocate_exact_size(Vec2::new(size + step * (faces.len() - 1) as f32, size), Sense::hover());
                     for (k, c) in faces.iter().enumerate() {
-                        self.faces.small(ui, Rect::from_min_size(Pos2::new(row.left() + step * k as f32, row.top()), Vec2::splat(size)), *c);
+                        self.faces.small_face(ui, Rect::from_min_size(Pos2::new(row.left() + step * k as f32, row.top()), Vec2::splat(size)), c);
                     }
                     ui.add_space(10.0);
                 }
@@ -2167,7 +2176,7 @@ impl App {
                 if !follows {
                     let fr = Rect::from_min_size(fr.min, Vec2::splat(face));
                     match &rivet {
-                        Some(r) => self.faces.small(ui, fr, r.face.color),
+                        Some(r) => self.faces.small_face(ui, fr, &r.face),
                         None => person_face(ui, fr, &self.me()),
                     }
                 }
@@ -2321,7 +2330,7 @@ impl App {
         let warn = theme::status(ui.ctx()).warning;
         let retro = theme::retro();
         for t in asks {
-            let who = self.settings.desk.rivet(&t.rivet).or_else(|| self.settings.desk.by_name(&t.rivet)).map(|r| (r.name.clone(), r.face.color));
+            let who = self.settings.desk.rivet(&t.rivet).or_else(|| self.settings.desk.by_name(&t.rivet)).map(|r| (r.name.clone(), r.face.clone()));
             ui.add_space(12.0);
             let shadow = ui.painter().add(egui::Shape::Noop);
             let frame = egui::Frame::NONE.fill(mix(v.extreme_bg_color, warn, if v.dark_mode { 0.12 } else { 0.1 })).corner_radius(if retro { r_button() } else { r_md() }).inner_margin(egui::Margin::symmetric(14, 10));
@@ -2332,7 +2341,7 @@ impl App {
                 ui.horizontal(|ui| {
                     if let Some((_, color)) = &who {
                         let (r, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
-                        self.faces.small(ui, r, *color);
+                        self.faces.small_face(ui, r, color);
                     }
                     // The text wraps in the room the button leaves, so the button never covers it.
                     let button = ui.painter().layout_no_wrap("Open the Board".into(), egui::TextStyle::Button.resolve(ui.style()), v.text_color()).size().x + ui.spacing().button_padding.x * 2.0;
@@ -3074,8 +3083,8 @@ impl App {
         }
         p.galley(r.min + Vec2::splat(pad), title, v.strong_text_color());
         let row_y = r.bottom() - pad - 22.0;
-        match self.settings.desk.by_name(&t.rivet).map(|x| x.face.color) {
-            Some(c) => self.faces.small(ui, Rect::from_min_size(Pos2::new(r.left() + pad, row_y), Vec2::splat(22.0)), c),
+        match self.settings.desk.by_name(&t.rivet).map(|x| x.face.clone()) {
+            Some(c) => self.faces.small_face(ui, Rect::from_min_size(Pos2::new(r.left() + pad, row_y), Vec2::splat(22.0)), &c),
             None => person_face(ui, Rect::from_min_size(Pos2::new(r.left() + pad, row_y), Vec2::splat(22.0)), &self.me()),
         }
         ui.painter().text(Pos2::new(r.left() + pad + 30.0, row_y + 11.0), Align2::LEFT_CENTER, &t.rivet, ui_font(12.5), v.text_color());
