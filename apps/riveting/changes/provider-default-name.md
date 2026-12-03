@@ -1,0 +1,1 @@
+- A Rivet's Provider row names what the default comes to, such as "Default (Claude Sonnet 5.5)", instead of only "Default provider".
