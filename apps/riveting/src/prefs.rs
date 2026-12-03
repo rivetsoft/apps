@@ -153,7 +153,11 @@ impl App {
                 });
                 // ---- the page
                 ui.vertical(|ui| {
-                    egui::ScrollArea::vertical().id_salt(("riveting-prefs", page_now as u8)).auto_shrink([false, false]).show(ui, |ui| {
+                    let mut area = egui::ScrollArea::vertical().id_salt(("riveting-prefs", page_now as u8)).auto_shrink([false, false]);
+                    if let Some(y) = self.prefs_scroll.take() {
+                        area = area.vertical_scroll_offset(y);
+                    }
+                    area.show(ui, |ui| {
                         egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 22, top: 18, bottom: 22 }).show(ui, |ui| {
                             ui.set_width(ui.available_width().max(360.0));
                             ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);

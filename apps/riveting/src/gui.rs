@@ -189,6 +189,8 @@ pub struct App {
     pub(crate) cloud: crate::remote::Cloud,
     /// What the Rivets can reach outside Riveting, and the changes waiting to be allowed.
     pub(crate) integrations: crate::integrations_view::Integrations,
+    /// Screenshot runs: how far down Preferences starts, in points.
+    pub(crate) prefs_scroll: Option<f32>,
     pub(crate) ctx: egui::Context,
     /// Thumbnails for pictures in chips and the Files view.
     pub(crate) thumbs: rivet_media::thumbs::Thumbnailer,
@@ -326,6 +328,7 @@ impl App {
                 crate::integrations_view::Integrations::load(move || ctx.request_repaint())
             },
             react: None,
+            prefs_scroll: None,
             react_search: String::new(),
             bar: None,
             focus_bar: false,
@@ -475,7 +478,11 @@ impl App {
             "integrations" | "integration-key" | "integration-added" | "integration-signin" | "integration-signed-in" | "integration-1password" | "integration-1password-cli" | "integration-1password-added" | "integration-from-1password" | "integration-google" | "integration-google-added" => {
                 app.open_prefs(Page::Integrations)
             }
-            "prefs" => app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default())),
+            "prefs" => {
+                app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default()));
+                // Test hook: RIVET_RIVETING_PREFS_SCROLL=POINTS starts the page scrolled down.
+                app.prefs_scroll = hook("RIVET_RIVETING_PREFS_SCROLL").and_then(|s| s.parse().ok());
+            }
             _ => {}
         }
         app
@@ -701,7 +708,7 @@ impl App {
             if let Some(tools) = crate::integrations_view::tools_for(&integrations, &r.id, socket.as_deref(), r.computer.on.then(|| r.computer.record())) {
                 job.tools.push(tools);
             }
-            job.system = crate::integrations_view::system_line(&integrations, &r.id);
+            job.system = rivet_integrations::system_line(&integrations, &r.id);
             Ok(job)
         }
     }
