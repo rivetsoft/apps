@@ -91,11 +91,19 @@ pub(crate) fn groups(list: &[Listed]) -> Vec<(&str, Vec<&Listed>)> {
     out
 }
 
-/// `blocked` with `tools` allowed (`on`) or blocked. Names the list doesn't have stay as they are.
-pub(crate) fn switched(blocked: &[String], tools: &[&Listed], on: bool) -> Vec<String> {
-    let mut out: Vec<String> = blocked.iter().filter(|b| !tools.iter().any(|t| &t.name == *b)).cloned().collect();
-    if !on {
-        out.extend(tools.iter().map(|t| t.name.clone()));
+/// `blocked` after a switch is turned: one `tool` of a group, or the whole `group`. A group with
+/// every tool off is kept as its one entry ([`rivet_computer::Settings::whole`]), so a tool it
+/// gets later starts off too. Names the list doesn't have stay as they are.
+pub(crate) fn switched(blocked: &[String], group: &[&Listed], tool: Option<&Listed>, on: bool) -> Vec<String> {
+    let Some(first) = group.first() else { return blocked.to_vec() };
+    let mark = rivet_computer::Settings::whole(&first.name);
+    let was = rivet_computer::Settings { blocked: blocked.to_vec(), ..Default::default() };
+    let off: Vec<&Listed> = group.iter().copied().filter(|t| if tool.is_some_and(|one| one.name != t.name) { was.blocks(&t.name) } else { !on }).collect();
+    let mut out: Vec<String> = blocked.iter().filter(|b| **b != mark && !group.iter().any(|t| &t.name == *b)).cloned().collect();
+    if off.len() == group.len() {
+        out.push(mark);
+    } else {
+        out.extend(off.iter().map(|t| t.name.clone()));
     }
     out
 }
@@ -160,7 +168,7 @@ impl App {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let mut on = off == 0;
                     if switch(ui, &mut on, true, &format!("All of {app}")).on_hover_text(format!("Turn all of {app} on or off")).changed() {
-                        changed = Some(switched(&r.computer.blocked, &tools, on));
+                        changed = Some(switched(&r.computer.blocked, &tools, None, on));
                     }
                     if off > 0 && off < tools.len() {
                         ui.label(RichText::new(format!("{off} off")).small().color(weak));
@@ -170,7 +178,7 @@ impl App {
             if !tu.apps.contains(app) {
                 continue;
             }
-            for t in tools {
+            for t in &tools {
                 let name = label(t);
                 ui.horizontal(|ui| {
                     ui.add_space(18.0);
@@ -185,7 +193,7 @@ impl App {
                     });
                     let mut on = !r.computer.blocks(&t.name);
                     if switch(ui, &mut on, true, &name).changed() {
-                        changed = Some(switched(&r.computer.blocked, &[t], on));
+                        changed = Some(switched(&r.computer.blocked, &tools, Some(*t), on));
                     }
                 });
             }
@@ -206,9 +214,16 @@ mod tests {
         assert_eq!((label(&list[0]), label(&list[7]), label(&list[17])), ("Run".to_string(), "Write note".to_string(), "List events".to_string()));
         let kept = vec!["gone_tool".to_string(), "notes_search".to_string()];
         let notes = &g[1].1;
-        let off = switched(&kept, notes, false);
-        assert_eq!(off.len(), 6, "every Notes tool, once, and a name no longer listed stays: {off:?}");
-        assert_eq!(switched(&off, notes, true), ["gone_tool"]);
-        assert_eq!(switched(&[], &[notes[3]], false), ["notes_write_note"]);
+        let off = switched(&kept, notes, None, false);
+        assert_eq!(off, ["gone_tool", "notes_"], "all of Notes is one entry, and a name no longer listed stays");
+        let all_off = rivet_computer::Settings { blocked: off.clone(), ..Default::default() };
+        assert!(all_off.blocks("notes_a_tool_notes_gets_later"), "so a tool Notes gets later starts off");
+        assert_eq!(switched(&off, notes, None, true), ["gone_tool"]);
+        assert_eq!(switched(&[], notes, Some(notes[3]), false), ["notes_write_note"]);
+        let one_on = switched(&off, notes, Some(notes[3]), true);
+        assert_eq!(one_on.len(), 5, "one tool back on leaves the other four off by name: {one_on:?}");
+        assert!(!one_on.contains(&"notes_".to_string()) && !one_on.contains(&"notes_write_note".to_string()));
+        assert_eq!(switched(&one_on, notes, Some(notes[3]), false), off, "and the last one off makes it the whole group again");
+        assert_eq!(switched(&[], &g[0].1, None, false), [rivet_computer::OWN_TOOLS]);
     }
 }

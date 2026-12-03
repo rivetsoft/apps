@@ -265,7 +265,7 @@ fn call(computer: &Computer, params: &Value) -> Value {
 }
 
 /// The front of an app's tools' names: `notes` for rivet-notes.
-fn prefix(app: &App) -> &'static str {
+pub(crate) fn prefix(app: &App) -> &'static str {
     app.dir.strip_prefix("rivet-").unwrap_or(app.dir)
 }
 
@@ -693,6 +693,13 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&saved).unwrap(), before);
         assert!(fake.calls().iter().any(|x| x.starts_with("write_file") && x.contains(&saved.display().to_string())), "written in the computer: {:?}", fake.calls());
         assert_eq!(c.settings.blocked, ["run", "notes_write_note"]);
+
+        // With all of Rivet Notes off, a tool Notes has that the person never saw is off too.
+        let whole = Settings { on: true, blocked: vec!["notes_".into()], ..Settings::default() };
+        let c = Computer::at(with_apps("40"), "home", "ada", whole, None);
+        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), ["run", "read_file", "write_file", "screenshot", "files_list"]);
+        let r = ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "notes_search", "arguments": {}}})).unwrap();
+        assert_eq!(r["result"]["content"][0]["text"], blocked("notes_search"));
 
         // A listing that found no app's tools, as when the computer couldn't wake, keeps the
         // saved list; a plain computer saves its own three.

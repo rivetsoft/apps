@@ -115,6 +115,10 @@ pub fn write_data(desk: &Desk, data: &Path) -> std::io::Result<()> {
     } else {
         put(&data.join(COMPUTERS), &computers)?;
     }
+    // A deleted Rivet's saved tool list goes with it.
+    for gone in std::fs::read_dir(data.join(COMPUTER_TOOLS)).into_iter().flatten().flatten().filter(|f| desk.rivet(&f.file_name().to_string_lossy()).is_none()) {
+        std::fs::remove_file(gone.path())?;
+    }
     let chats: Vec<(String, String)> = desk.chats.iter().filter(|(_, l)| !l.is_empty()).map(|(id, l)| (id.clone(), lines_text(l))).collect();
     let rooms: Vec<(String, String)> = desk.rooms.iter().map(|r| (r.id.clone(), room_text(r))).collect();
     let sides: Vec<(String, String)> = desk.sides.iter().map(|s| (s.id.clone(), side_text(s))).collect();
@@ -425,6 +429,28 @@ mod line_tests {
         let old = rivet_record(&r).rsplit_once(SEP).unwrap().0.to_string();
         assert_eq!(parse_rivet(&old).unwrap().0.face, r.face, "a record from before pictures");
         assert_eq!(parse_rivet(&format!("{old}{SEP}../../etc")).unwrap().0.face.picture, "", "only a stamp is read");
+    }
+
+    #[test]
+    fn a_deleted_rivets_saved_tool_list_goes_with_it() {
+        let data = std::env::temp_dir().join(format!("rivet-team-tool-lists-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let mut desk = Desk::sample();
+        for id in ["nova", "ada"] {
+            std::fs::create_dir_all(data.join(COMPUTER_TOOLS)).unwrap();
+            std::fs::write(
+                computer_tools(&data, id),
+                "	run	Run a command.
+",
+            )
+            .unwrap();
+        }
+        write_data(&desk, &data).unwrap();
+        assert!(computer_tools(&data, "nova").exists() && computer_tools(&data, "ada").exists());
+        desk.delete("ada");
+        write_data(&desk, &data).unwrap();
+        assert!(computer_tools(&data, "nova").exists() && !computer_tools(&data, "ada").exists());
+        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]
