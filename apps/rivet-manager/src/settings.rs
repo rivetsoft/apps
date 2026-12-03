@@ -29,6 +29,8 @@ pub struct Settings {
     /// Look again every this many hours while signed in (0: only when the tray starts).
     pub check_hours: u32,
     pub channel: Channel,
+    /// The introduction was seen (finished or skipped), so it doesn't open again on its own.
+    pub intro_seen: bool,
 }
 
 impl Default for Settings {
@@ -43,6 +45,7 @@ impl Default for Settings {
             notify: true,
             check_hours: 6,
             channel: Channel::Stable,
+            intro_seen: false,
         }
     }
 }
@@ -87,6 +90,7 @@ impl Settings {
                 "tray" => s.tray = b,
                 "notify" => s.notify = b,
                 "check_hours" => s.check_hours = v.parse().unwrap_or(6),
+                "intro_seen" => s.intro_seen = b,
                 _ => {}
             }
         }
@@ -106,13 +110,14 @@ impl Settings {
         };
         let [r, g, b] = self.accent;
         let text = format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\ntray={}\nnotify={}\ncheck_hours={}\nchannel={}\n",
+            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\ntray={}\nnotify={}\ncheck_hours={}\nchannel={}\nintro_seen={}\n",
             self.follow_desktop_colors, rivet_look::style::override_name(self.style),
             self.text_size,
             self.tray,
             self.notify,
             self.check_hours,
-            self.channel.key()
+            self.channel.key(),
+            self.intro_seen
         );
         let p = path();
         if let Some(d) = p.parent() {
