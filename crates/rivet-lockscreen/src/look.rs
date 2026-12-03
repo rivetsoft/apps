@@ -15,7 +15,7 @@ use rivet_look::theme::Mode;
 pub const KEYS: &[&str] = &["theme", "accent", "secondary", "tertiary", "color_use", "text_size", "font", "clock_format", "lock_blur", "lock_power", "surface_dark", "surface_light", "surface_tint", "look", "style", "lock_modern", "lock_retro", "lock_date", "lock_user", "lock_battery", "lock_media", "lock_dim", "lock_note"];
 
 /// The usual surface grays, dark and light.
-pub const SURFACES: [[u8; 3]; 2] = [[0x30, 0x30, 0x30], [0xea, 0xea, 0xec]];
+pub const SURFACES: [[u8; 3]; 2] = rivet_look::theme::SURFACES;
 
 /// The desktop's Modern or Retro style (the desktop's choice is `rivet_look::style::desktop()`).
 pub use rivet_look::style::Style;
@@ -186,16 +186,8 @@ fn mode_name(m: Mode) -> &'static str {
 /// A surface color in a dark style or a light one: the chosen one (else the usual gray), with
 /// a little of the accent when tinted. None: the usual, untouched.
 pub fn surface(accent: [u8; 3], chosen: Option<[u8; 3]>, tint: bool, dark: bool) -> Option<Color32> {
-    if chosen.is_none() && !tint {
-        return None;
-    }
-    let [r, g, b] = chosen.unwrap_or(SURFACES[if dark { 0 } else { 1 }]);
-    let base = Color32::from_rgb(r, g, b);
-    if !tint {
-        return Some(base);
-    }
-    let [r, g, b] = accent;
-    Some(rivet_look::palette::mix(base, Color32::from_rgb(r, g, b), if dark { 0.12 } else { 0.07 }))
+    let c = |[r, g, b]: [u8; 3]| Color32::from_rgb(r, g, b);
+    rivet_look::palette::surface(c(accent), chosen.map(c), tint, dark)
 }
 
 impl Look {

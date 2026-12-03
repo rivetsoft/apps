@@ -66,6 +66,30 @@ pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()))
 }
 
+/// The secondary and tertiary colors made from an accent when none is chosen: the accent with
+/// less color in it, and its neighbor a sixth of the way round the wheel, a little deeper.
+/// Rivet Shell's Appearance page and Rivet Cloud's web app both make them here or from the same
+/// numbers (the web app's are checked against these in tests/web_look.rs).
+pub fn made_roles(accent: Color32) -> (Color32, Color32) {
+    use eframe::egui::ecolor::Hsva;
+    let hsva = Hsva::from(accent);
+    (Color32::from(Hsva { s: hsva.s * 0.4, ..hsva }), Color32::from(Hsva { h: (hsva.h + 1.0 / 6.0).fract(), s: hsva.s * 0.6, v: hsva.v * 0.85, ..hsva }))
+}
+
+/// A surface color in a dark look or a light one: the chosen one (else the usual gray), with a
+/// little of the accent when tinted. None: the usual, untouched.
+pub fn surface(accent: Color32, chosen: Option<Color32>, tint: bool, dark: bool) -> Option<Color32> {
+    if chosen.is_none() && !tint {
+        return None;
+    }
+    let [r, g, b] = crate::theme::SURFACES[if dark { 0 } else { 1 }];
+    let base = chosen.unwrap_or(Color32::from_rgb(r, g, b));
+    if !tint {
+        return Some(base);
+    }
+    Some(mix(base, accent, if dark { 0.12 } else { 0.07 }))
+}
+
 /// Does an app show the desktop's palette? When it follows the desktop's colours, and always
 /// when a palette was chosen in Rivet: that one is for every Rivet app.
 pub fn follows(pal: Option<&Palette>, follow_desktop_colors: bool) -> bool {

@@ -47,6 +47,12 @@ jobs:
       - name: Test
         run: cargo test --locked --workspace --exclude softcore --exclude softcore-settings
 
+      # The web app's color maths is JavaScript; this holds it to what rivet-look makes for the
+      # same choices (tests/web/look-vectors.json, which the tests above keep current) and checks
+      # that text meets WCAG AA in every palette.
+      - name: Rivet Cloud's web colors match rivet-look
+        run: node apps/rivet-cloud/tests/web/look-math.mjs
+
       # Common mistakes Rust's linter knows about; any warning fails the check.
       - name: Lint (clippy)
         run: cargo clippy --workspace --exclude softcore --exclude softcore-settings --all-targets --locked -- -D warnings

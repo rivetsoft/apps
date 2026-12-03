@@ -6,7 +6,7 @@
 //! `look=radius=14;opacity=0.92;fill=secondary;tint=0.3;highlight=tertiary;border=true;popups=attached`;
 //! a panel's sits in its own line as `look=radius:8,fill:primary`.
 
-use eframe::egui::{self, Color32, ecolor::Hsva};
+use eframe::egui::{self, Color32};
 use rivet_look::live::LiveLook;
 use rivet_look::palette::{luminance, mix};
 
@@ -240,13 +240,11 @@ impl Roles {
         let choice = s.choice();
         let primary = look.accent(&choice);
         let pal = rivet_look::palette::shown(look.palette(), choice.follow_desktop_colors);
-        let hsva = Hsva::from(primary);
         // With the shell's own style and accent, the two are the ones chosen or made from the
         // accent: never a theme file's, which may be left from colours used before.
         let (theme_secondary, theme_tertiary) = if s.own_colors() { s.own_roles() } else { (pal.and_then(|p| p.secondary), pal.and_then(|p| p.tertiary)) };
-        let secondary = theme_secondary.unwrap_or_else(|| Color32::from(Hsva { s: hsva.s * 0.4, ..hsva }));
-        let tertiary = theme_tertiary.unwrap_or_else(|| Color32::from(Hsva { h: (hsva.h + 1.0 / 6.0).fract(), s: hsva.s * 0.6, v: hsva.v * 0.85, ..hsva }));
-        Roles { primary, secondary, tertiary }
+        let made = rivet_look::palette::made_roles(primary);
+        Roles { primary, secondary: theme_secondary.unwrap_or(made.0), tertiary: theme_tertiary.unwrap_or(made.1) }
     }
 
     /// A part's colour, by how much the shell uses the secondary and tertiary.

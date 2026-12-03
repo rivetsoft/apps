@@ -4,7 +4,7 @@
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
 use rivet_look::palette;
-use rivet_look::theme::{ACCENTS, Mode, r_lg, r_md};
+use rivet_look::theme::{ACCENTS, Mode, SURFACES_DARK, SURFACES_LIGHT, r_lg, r_md};
 
 use super::panel_editor::segmented;
 use super::{SettingsApp, grid, hint, section};
@@ -321,11 +321,7 @@ fn role_pick(ui: &mut egui::Ui, salt: &str, slot: &mut Option<[u8; 3]>, made: Co
     chosen
 }
 
-/// Surface colours, most contrast first (None: the usual grey), for dark and for light.
 /// A matugen scheme as a choice shows it: "tonal-spot" as "Tonal Spot".
 fn scheme_name(t: &str) -> String {
     t.split('-').map(|w| { let mut c = w.chars(); c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default() }).collect::<Vec<_>>().join(" ")
 }
-
-const SURFACES_DARK: [(Option<[u8; 3]>, &str); 6] = [(Some([0x00, 0x00, 0x00]), "Black"), (Some([0x0c, 0x0c, 0x0c]), "Near Black"), (Some([0x17, 0x17, 0x17]), "Darker"), (Some([0x22, 0x22, 0x22]), "Dark"), (None, "Default"), (Some([0x3e, 0x3e, 0x3e]), "Soft")];
-const SURFACES_LIGHT: [(Option<[u8; 3]>, &str); 5] = [(Some([0xff, 0xff, 0xff]), "White"), (Some([0xf5, 0xf5, 0xf6]), "Bright"), (None, "Default"), (Some([0xdd, 0xdd, 0xe0]), "Dim"), (Some([0xce, 0xce, 0xd2]), "Gray")];

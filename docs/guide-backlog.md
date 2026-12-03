@@ -928,6 +928,32 @@ confirmation.
 
 ## Rivet Cloud
 
+### The web app's look
+
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, Look.
+
+"Follow NAME's Desktop": "The colors of that computer's desktop. They change here when its wallpaper does."
+A computer is listed once a Rivet app on it has sent its desktop's colors. Notes, Edit, Terminal,
+Bookmarks, Calendar and Riveting do, while one is open and the computer is paired with the server.
+The colors are the ones the desktop's theme writes for apps (matugen and tools like it), so it
+works under Rivet Shell, Softcore, niri, Hyprland, Sway, GNOME and others that write them; a
+desktop with no color files has nothing to send and isn't listed. Only colors leave the computer,
+never the wallpaper. The light or dark of the page follows the desktop's colors.
+
+"An Accent": Secondary and Tertiary start out made from the accent (the first swatch, From the
+accent) and can be any color. Surface is the color of bars and panels: the scale is the one in
+Rivet Shell's Appearance, kept separately for light and for dark, so the swatches change with
+Light or dark. With no surface chosen and no tint, the look keeps its own surfaces.
+
+Text is adjusted to stay readable (WCAG AA): on a low-contrast palette such as Solarized, the text
+is a little stronger than the palette's own, and a pale accent is deepened where it's used as text
+(links, tags). The accent itself, on buttons and switches, stays as chosen, with dark or light
+text on it, whichever reads.
+
+"Keep this device's look to itself": "Off, a change here shows on your other devices too." The
+look is kept on the server for the person. Turning the switch on keeps what's showing on this
+device and stops sending or taking changes; turning it off takes the look of your other devices.
+
 ### The web app's apps
 
 `apps/rivet-cloud/src/app/prefs.js`, Preferences, Apps, "Choose the apps that show here. It's the same on every device you use with Rivet Cloud."
