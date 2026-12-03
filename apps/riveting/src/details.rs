@@ -16,7 +16,7 @@ pub struct Details {
     id: Option<String>,
     edit: Edit,
     error: String,
-    computer: crate::computer_view::ComputerUi,
+    pub(crate) computer: crate::computer_view::ComputerUi,
     /// Scroll to the Computer section once (a screenshot hook).
     pub(crate) to_computer: bool,
 }
@@ -62,7 +62,7 @@ impl App {
         let Some(r) = self.details_rivet() else { return };
         let mut d = std::mem::take(&mut self.details);
         if d.id.as_deref() != Some(r.id.as_str()) {
-            d = Details { id: Some(r.id.clone()), edit: Edit { name: r.name.clone(), title: r.title.clone(), soul: r.soul.clone(), model: r.model.clone(), replies: r.replies }, to_computer: d.to_computer, ..Details::default() };
+            d = Details { id: Some(r.id.clone()), edit: Edit { name: r.name.clone(), title: r.title.clone(), soul: r.soul.clone(), model: r.model.clone(), replies: r.replies }, to_computer: d.to_computer, computer: if d.id.is_none() { d.computer } else { Default::default() }, ..Details::default() };
         }
         let weak = ui.visuals().weak_text_color();
         let status = self.provider_status();

@@ -77,6 +77,7 @@ pub fn calendars(login: &Login) -> Result<(String, Vec<Remote>), String> {
             name: c["name"].as_str().unwrap_or("Calendar").to_string(),
             color: c["hexColor"].as_str().and_then(crate::store::parse_color),
             read_only: c["canEdit"].as_bool() == Some(false),
+            ai: None,
         });
     }
     if out.is_empty() {

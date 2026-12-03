@@ -477,7 +477,7 @@ pub struct Syncer {
 }
 
 impl Syncer {
-    pub fn start(on_change: impl Fn() + Send + 'static) -> Syncer {
+    pub fn start(on_change: impl Fn() + Send + 'static, ai: rivet_cloud_client::ai::Shared) -> Syncer {
         let (kick, rx): (Sender<()>, Receiver<()>) = channel();
         let last: Last = Arc::default();
         let shared = last.clone();
@@ -513,6 +513,9 @@ impl Syncer {
                                 on_change();
                             }
                         }
+                        if let Some(s) = &server {
+                            mark_hidden(s, &ai);
+                        }
                     }
                     match rx.recv_timeout(EVERY) {
                         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
@@ -530,6 +533,30 @@ impl Syncer {
 
     pub fn kick(&self) {
         let _ = self.kick.send(());
+    }
+}
+
+/// This person's vaults that sync, with their names on the server.
+fn own_vaults() -> Vec<(PathBuf, String)> {
+    crate::settings::Settings::load().vaults.into_iter().filter_map(|v| journal(&v).filter(|j| j.on && j.share.is_none()).map(|j| (v, j.vault))).collect()
+}
+
+/// Asks the server which vaults AI can read; `Ui::live`'s `heard` marks the folders.
+fn mark_hidden(server: &Server, ai: &rivet_cloud_client::ai::Shared) {
+    if !own_vaults().is_empty()
+        && let Ok(access) = rivet_cloud_client::ai::get(server)
+    {
+        ai.put(access);
+    }
+}
+
+/// Marks the folders of this person's synced vaults that AI can't read, and unmarks the rest
+/// the server lists, so a Rivet's computer won't be given a hidden one.
+fn mark_vaults(access: &rivet_cloud_client::ai::Access) {
+    for (v, name) in own_vaults() {
+        if let Some(hidden) = access.hidden("notes", &name) {
+            let _ = rivet_xdg::ai::mark(&v, hidden);
+        }
     }
 }
 
@@ -565,6 +592,10 @@ pub struct Ui {
     pub pair_device: rivet_cloud_client::ui::address::PairCode,
     /// For screenshots: the status bar's cloud icon as RIVET_CLOUD_STATUS names it.
     status_sample: Option<rivet_cloud_client::status::Status>,
+    /// Which vaults AI can read, as the server last said.
+    pub ai: rivet_cloud_client::ai::Shared,
+    /// Each vault's name on the server, from its journal, looked at with `on`.
+    names: HashMap<PathBuf, String>,
     /// The pairing as the saved connection says, looked at with `on`.
     paired: Option<(String, String)>,
     /// When `on` and `paired` were last looked at for the status bar.
@@ -573,8 +604,9 @@ pub struct Ui {
 
 impl Ui {
     /// For screenshots. RIVET_NOTES_CLOUD=none shows a computer not paired yet, =synced the
-    /// vaults syncing, =conflict a pass that kept both copies of a note, and =shared vaults
-    /// others share with this person.
+    /// vaults syncing, =conflict a pass that kept both copies of a note, =shared vaults
+    /// others share with this person, and =ai the vaults syncing with AI on for some, off for
+    /// others, and the Rivet memories vault.
     pub fn sample() -> Ui {
         let mode = std::env::var("RIVET_NOTES_CLOUD").unwrap_or_default();
         let day = chrono::Local::now().format("%Y-%m-%d");
@@ -586,16 +618,28 @@ impl Ui {
             status_sample: rivet_cloud_client::status::Status::sample("This vault"),
             shared: Some(if mode == "shared" { vec![SharedVault { share: "1".into(), name: "Recipes".into(), by: "Sam".into(), read_only: true }, SharedVault { share: "2".into(), name: "Trip planning".into(), by: "Kim".into(), read_only: false }] } else { Vec::new() }),
             sample: match mode.as_str() {
-                "synced" | "shared" => Some((true, "Up to date.".into())),
+                "synced" | "shared" | "ai" => Some((true, "Up to date.".into())),
                 "conflict" => Some((true, Pass { sent: 1, got: 1, conflicts: vec![format!("Plans/Q1 goals (conflict, Latitude, {day}).md")], ..Pass::default() }.sentence())),
                 _ => Some((false, String::new())),
             },
+            ai: rivet_cloud_client::ai::Shared::sample(rivet_cloud_client::ai::Access::sample("notes", true, &[("Notes", true, false), ("Work", true, false), ("Journal", false, false), ("memory", false, true)])),
             ..Default::default()
         }
     }
 
-    pub fn live(on_change: impl Fn() + Send + Clone + 'static) -> Ui {
-        Ui { syncer: Some(Syncer::start(on_change.clone())), settings: Some(rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), on_change)), ..Default::default() }
+    pub fn live(on_change: impl Fn() + Send + Sync + Clone + 'static) -> Ui {
+        let ai = rivet_cloud_client::ai::Shared::new(Some(std::sync::Arc::new(on_change.clone())), Some(std::sync::Arc::new(mark_vaults)));
+        Ui { syncer: Some(Syncer::start(on_change.clone(), ai.clone())), settings: Some(rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), on_change)), ai, ..Default::default() }
+    }
+
+    /// A vault's name on the server: the one its sync was turned on with, else its folder's.
+    pub fn vault_id(&self, vault: &Path) -> String {
+        self.names.get(vault).cloned().unwrap_or_else(|| vault.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+    }
+
+    /// Whether AI can't read a vault that syncs: false when the server doesn't list it.
+    pub fn hidden(&self, vault: &Path) -> bool {
+        self.syncs(vault) && self.share_line(vault).is_none() && self.ai.access().and_then(|a| a.hidden("notes", &self.vault_id(vault))).unwrap_or(false)
     }
 
     /// Whether Notes' settings sync (the sample's vaults' switch, in screenshots).
@@ -667,7 +711,9 @@ impl Ui {
         if self.looked.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
             self.looked = Some(std::time::Instant::now());
             self.on = vaults.iter().map(|v| (v.clone(), is_on(v))).collect();
-            self.shares = vaults.iter().filter_map(|v| Some((v.clone(), journal(v).filter(|j| j.share.is_some())?))).collect();
+            let journals: Vec<(PathBuf, Journal)> = vaults.iter().filter_map(|v| Some((v.clone(), journal(v)?))).collect();
+            self.names = journals.iter().map(|(v, j)| (v.clone(), j.vault.clone())).collect();
+            self.shares = journals.into_iter().filter(|(_, j)| j.share.is_some()).collect();
         }
         if self.server.as_ref().is_some_and(Option::is_some) && self.shared.is_none() && self.shared_rx.is_none() {
             let (tx, rx) = channel();
@@ -779,6 +825,17 @@ fn ago(at: SystemTime) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ai_marker_never_syncs() {
+        let root = std::env::temp_dir().join(format!("rivet-notes-ai-marker-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("Plans.md"), "# Plans\n").unwrap();
+        rivet_xdg::ai::mark(&root, true).unwrap();
+        assert_eq!(files(&root).keys().collect::<Vec<_>>(), ["Plans.md"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_vault_follows_its_server_to_a_new_address() {

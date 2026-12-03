@@ -337,6 +337,10 @@ pub struct CalendarApp {
     cloud_sync: CloudSync,
     /// Checks: the sync status RIVET_CLOUD_STATUS names, for the toolbar's cloud icon.
     sync_sample: Option<rivet_cloud_client::status::Status>,
+    /// Which Rivet Cloud calendars AI can read, as the server said.
+    ai: rivet_cloud_client::ai::Shared,
+    /// Checks: the accounts shown in place of this computer's.
+    sample_accounts: Option<Vec<rivet_cal::caldav::Account>>,
     sync_soon: Option<f64>,
     /// An event to open once the window is up (`--event`).
     open_uid: Option<String>,
@@ -347,6 +351,17 @@ pub struct CalendarApp {
     shot: Option<rivet_kit::Shot>,
     /// Rivet's own symbols, for Retro's buttons.
     icons: IconTheme,
+}
+
+/// Which Rivet Cloud calendars AI can read: asked once now when there's a Rivet Cloud account,
+/// and each answer marks their folders.
+fn ai_live(root: &std::path::Path, ctx: &egui::Context) -> rivet_cloud_client::ai::Shared {
+    let (root, ctx) = (root.to_path_buf(), ctx.clone());
+    let ai = rivet_cloud_client::ai::Shared::new(Some(std::sync::Arc::new(move || ctx.request_repaint())), Some(std::sync::Arc::new(move |a: &rivet_cloud_client::ai::Access| rivet_cal::caldav::mark_cloud(&root, a))));
+    if rivet_cal::caldav::accounts().iter().any(|a| a.cloud) {
+        ai.refresh();
+    }
+    ai
 }
 
 fn account_who(id: &str) -> String {
@@ -441,6 +456,7 @@ impl CalendarApp {
         let root = if checking { sample_root() } else { s.root() };
         // Checks read their sample now; a window reads the calendars on a thread.
         let (store, loader) = if checking { (Store::open(&root), None) } else { (Store { root: root.clone(), calendars: Vec::new() }, Some(Loader::start(root.clone(), _cc.egui_ctx.clone()))) };
+        let ai = if checking { rivet_cloud_client::ai::Shared::sample(rivet_cloud_client::ai::Access::sample("calendar", false, &[("personal", true, false), ("work", false, false)])) } else { ai_live(&root, &_cc.egui_ctx) };
         let day = date.unwrap_or_else(|| Local::now().date_naive());
         // Checks: RIVET_CALENDAR_EDIT=1 opens the editor on the first event today.
         let open_uid = event.or_else(|| std::env::var_os("RIVET_CALENDAR_EDIT").filter(|_| checking).map(|_| String::new()));
@@ -475,6 +491,8 @@ impl CalendarApp {
             server_address: if checking { rivet_cloud_client::ui::address::Address::sample() } else { None },
             cloud_sync: CloudSync::default(),
             sync_sample: if checking { rivet_cloud_client::status::Status::sample("Calendars") } else { None },
+            ai,
+            sample_accounts: checking.then(Vec::new),
             sync_soon: None,
             open_uid,
             scrolled: false,
@@ -518,12 +536,39 @@ impl CalendarApp {
         if checking && std::env::var_os("RIVET_CALENDAR_SUBSCRIBE").is_some() {
             app.cal_edit = Some(CalEdit { dir: None, name: String::new(), color: COLORS[1], feed: Some(String::new()) });
         }
+        // Checks: RIVET_CALENDAR_AI=1 puts Personal and Work on a Rivet Cloud account, with AI
+        // on for Personal and off for Work; =window also opens Work's Calendar window.
+        if checking && let Ok(which) = std::env::var("RIVET_CALENDAR_AI") {
+            app.sample_accounts = Some(vec![rivet_cal::caldav::Account { id: "rivet-cloud".into(), url: "https://cloud.example.org/dav/".into(), name: "Rivet Cloud".into(), cloud: true, ..Default::default() }]);
+            for (name, path) in [("Personal", "personal"), ("Work", "work")] {
+                if let Some(c) = app.store.calendars.iter().find(|c| c.name == name) {
+                    let _ = std::fs::write(c.dir.join(".rivet-caldav"), format!("account=rivet-cloud\nurl=https://cloud.example.org/dav/calendars/you/{path}/\n"));
+                    let _ = rivet_xdg::ai::mark(&c.dir, path == "work");
+                }
+            }
+            app.store.reload();
+            if which == "window"
+                && let Some(c) = app.store.calendars.iter().find(|c| c.name == "Work")
+            {
+                app.cal_edit = Some(CalEdit { dir: Some(c.dir.clone()), name: c.name.clone(), color: c.color.unwrap_or(COLORS[1]), feed: None });
+            }
+        }
         // Checks: RIVET_CALENDAR_STATUS=several,signin,missing fills the status bar.
         if checking && let Ok(which) = std::env::var("RIVET_CALENDAR_STATUS") {
             app.s.follow_desktop_colors = false;
             app.notices = sample_status(&which);
         }
         app
+    }
+
+    /// The accounts: this computer's, or a check's sample.
+    fn accounts(&self) -> Vec<rivet_cal::caldav::Account> {
+        self.sample_accounts.clone().unwrap_or_else(rivet_cal::caldav::accounts)
+    }
+
+    /// A calendar's name on its Rivet Cloud server, for its AI switch; None for any other.
+    fn cloud_id(&self, dir: &std::path::Path) -> Option<String> {
+        rivet_cal::caldav::cloud_id(&rivet_cal::caldav::link(dir)?, &self.accounts())
     }
 
     /// Open the import dialog on an `.ics` file.
@@ -631,6 +676,9 @@ impl CalendarApp {
                 Done::Sync(problems, changed, waiting) => {
                     self.signing_in = None;
                     let accounts = rivet_cal::caldav::accounts();
+                    if accounts.iter().any(|a| a.cloud) {
+                        self.ai.refresh();
+                    }
                     let cloud_problem = problems.iter().find(|p| accounts.iter().any(|a| a.cloud && a.id == p.account)).map(|p| p.error.clone());
                     let now = std::time::SystemTime::now();
                     self.cloud_sync = CloudSync { since: None, synced: if cloud_problem.is_none() { Some(now) } else { self.cloud_sync.synced }, error: cloud_problem, waiting };
@@ -1282,7 +1330,8 @@ impl CalendarApp {
         let mut sync_now = false;
         let mut remove_account: Option<String> = None;
         let mut change_address = false;
-        let accounts = rivet_cal::caldav::accounts();
+        let accounts = self.accounts();
+        let ai = self.ai.clone();
         for (i, cal) in self.store.calendars.iter().enumerate() {
             let shown = !self.s.hidden.contains(&cal.id);
             let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
@@ -1314,6 +1363,12 @@ impl CalendarApp {
                 }
                 ui.painter().circle_filled(at + Vec2::new(-3.0, 3.0), 1.3, v.weak_text_color());
             }
+            if cal.ai_off {
+                // Hidden from AI: a small circle with a line through it at the end of its row.
+                let at = Pos2::new(r.right() - 12.0, r.center().y);
+                ui.painter().circle_stroke(at, 5.0, Stroke::new(1.3, v.weak_text_color()));
+                ui.painter().line_segment([at + Vec2::new(-3.5, 3.5), at + Vec2::new(3.5, -3.5)], Stroke::new(1.3, v.weak_text_color()));
+            }
             let tip = match (&cal.feed, &cal.account) {
                 (Some(url), _) => {
                     let when = rivet_cal::feed::fetched(&cal.dir).and_then(|t| t.elapsed().ok()).map(|a| ago(a.as_secs())).unwrap_or_else(|| "not yet".into());
@@ -1321,7 +1376,7 @@ impl CalendarApp {
                 }
                 (None, Some(id)) => {
                     let name = accounts.iter().find(|a| &a.id == id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone());
-                    format!("Synced with {name}")
+                    if cal.ai_off { format!("Synced with {name}\n{}", rivet_cloud_client::ui::ai::HIDDEN) } else { format!("Synced with {name}") }
                 }
                 _ => String::new(),
             };
@@ -1344,6 +1399,10 @@ impl CalendarApp {
                 if cal.account.is_some() && ui.button("Sync Now").clicked() {
                     sync_now = true;
                     ui.close();
+                }
+                if let Some(id) = rivet_cal::caldav::link(&cal.dir).and_then(|l| rivet_cal::caldav::cloud_id(&l, &accounts)) {
+                    rivet_cloud_client::ui::ai::item_switch(ui, &ai, "calendar", &id);
+                    rivet_cloud_client::ui::ai::error(ui, &ai);
                 }
                 ui.separator();
                 match &cal.account {
@@ -1948,6 +2007,8 @@ impl CalendarApp {
     }
 
     fn calendar_window(&mut self, ctx: &egui::Context, accent: Color32) {
+        let cloud = self.cal_edit.as_ref().and_then(|ce| ce.dir.as_deref()).and_then(|d| self.cloud_id(d));
+        let ai = self.ai.clone();
         let Some(ce) = self.cal_edit.as_mut() else { return };
         let title = match (&ce.dir, &ce.feed) {
             (Some(_), _) => "Calendar",
@@ -1981,6 +2042,11 @@ impl CalendarApp {
                     }
                 }
             });
+            if let Some(id) = &cloud {
+                ui.separator();
+                rivet_cloud_client::ui::ai::item_switch(ui, &ai, "calendar", id);
+                rivet_cloud_client::ui::ai::app_switch(ui, &ai, "calendar");
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = match (&ce.dir, &ce.feed) {
                     (Some(_), _) => "Save",

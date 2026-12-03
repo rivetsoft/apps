@@ -678,6 +678,9 @@ impl BookmarksApp {
         if !self.s.sync {
             return;
         }
+        ui.add_space(6.0);
+        rivet_cloud_client::ui::ai::app_switch(ui, &self.ai, "bookmarks");
+        ui.add_space(6.0);
         let last = match &self.syncer {
             Some(s) => s.last.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(at, r)| (Some(*at), r.clone())),
             None => self.ps.sample_last.clone().map(|r| (None, r)),

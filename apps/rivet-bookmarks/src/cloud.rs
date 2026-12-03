@@ -305,7 +305,8 @@ pub struct Syncer {
 }
 
 impl Syncer {
-    pub fn start(on_done: impl Fn() + Send + 'static) -> Syncer {
+    /// `ai` takes the server's AI access answer after each pass that worked.
+    pub fn start(on_done: impl Fn() + Send + 'static, ai: Option<rivet_cloud_client::ai::Shared>) -> Syncer {
         let (kick, rx): (Sender<()>, Receiver<()>) = channel();
         let last: Last = Arc::default();
         let shared = last.clone();
@@ -326,6 +327,12 @@ impl Syncer {
                             if r.is_ok() {
                                 p.synced = Some(SystemTime::now());
                             }
+                        }
+                        if r.is_ok()
+                            && let Some(ai) = &ai
+                            && let Some(Ok(access)) = Server::saved().map(|s| rivet_cloud_client::ai::get(&s))
+                        {
+                            ai.put(access);
                         }
                         *shared.lock().unwrap_or_else(|e| e.into_inner()) = Some((SystemTime::now(), r));
                         on_done();
