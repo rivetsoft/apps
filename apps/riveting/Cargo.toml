@@ -33,6 +33,7 @@ tiny-skia = "0.12"
 # A Rivet's own computer, and the tool server its engine starts for it (riveting computer-mcp).
 rivet-computer = { path = "../../crates/rivet-computer" }
 chrono = "0.4.45"
+chrono-tz = "0.10.4"
 # Reading Rivet Cloud's answers for say --server.
 serde_json = "1"
 rivet-cloud-client = { path = "../../crates/rivet-cloud-client", features = ["ui"] }

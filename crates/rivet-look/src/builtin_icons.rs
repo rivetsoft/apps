@@ -183,6 +183,7 @@ pub fn lookup(name: &str) -> Option<(&'static str, bool)> {
             // Riveting's views and its usage meter.
             "rivet-chat" | "chat" | "user-available" => "s:chat",
             "rivet-memory" | "accessories-dictionary" => "s:memory",
+            "rivet-routines" | "alarm" => "s:routines",
             "rivet-usage" | "power-meter" => "s:gauge",
             _ => return None,
         };
@@ -340,6 +341,7 @@ fn symbolic(key: &str) -> String {
         "s:back" => r##"<path d="M19 12H5M11 6l-6 6 6 6"/>"##,
         "s:chat" => r##"<path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>"##,
         "s:memory" => r##"<path d="M6 4h11a1 1 0 0 1 1 1v15H7a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM5 18a2 2 0 0 1 2-2h11M10 4v6l2-1.5 2 1.5V4"/>"##,
+        "s:routines" => r##"<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5M18.5 5.5l1.5 1.5"/>"##,
         "s:gauge" => r##"<path d="M4.5 18a8.5 8.5 0 1 1 15 0M12 16l3.5-4.5"/><circle cx="12" cy="16" r="1.2"/>"##,
         "s:forward" => r##"<path d="M5 12h14M13 6l6 6-6 6"/>"##,
         "s:up" => r##"<path d="M12 19V5M6 11l6-6 6 6"/>"##,
@@ -562,6 +564,7 @@ mod tests {
             "mail-message-new-symbolic",
             "rivet-chat-symbolic",
             "rivet-memory-symbolic",
+            "rivet-routines-symbolic",
             "rivet-usage-symbolic",
             "rivet-sliders-symbolic",
         ];

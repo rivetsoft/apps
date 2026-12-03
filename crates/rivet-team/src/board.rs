@@ -18,6 +18,9 @@
 //!
 //! A `memory` block is hidden and read the same way; its grammar is in [`crate::memory`].
 //!
+//! A `routine` block is a Rivet suggesting a routine ([`crate::routines::Ask`]). Like an
+//! integration, it is a card until the person saves it.
+//!
 //! A `to NAME` block is a Rivet messaging another from its chat with the person: what is in
 //! it goes to that Rivet in a side conversation, and the chat shows only that it was sent.
 //!
@@ -52,6 +55,9 @@ use crate::memory::{self, Note};
 
 const FENCE: &str = "```tasks";
 const INTEGRATION: &str = "```integration";
+const ROUTINE: &str = "```routine";
+/// Routine blocks read from one reply.
+const ROUTINES_MAX: usize = 2;
 const RIVET: &str = "```rivet";
 /// Rivet blocks read from one reply: one new Rivet at a time.
 const SUGGESTIONS_MAX: usize = 1;
@@ -89,6 +95,7 @@ pub struct Split {
     pub memory: Vec<Vec<Note>>,
     pub asks: Vec<(String, String)>,
     pub proposals: Vec<Proposal>,
+    pub routines: Vec<crate::routines::Ask>,
     pub suggestions: Vec<Suggestion>,
 }
 
@@ -201,6 +208,7 @@ enum Open {
     Memory(Vec<Note>),
     Ask(String, String),
     Integration(String),
+    Routine(String),
     Rivet(String),
 }
 
@@ -216,6 +224,7 @@ pub fn split(raw: &str) -> Split {
     let mut memory = Vec::new();
     let mut asks = Vec::new();
     let mut proposals = Vec::new();
+    let mut routines = Vec::new();
     let mut suggestions = Vec::new();
     let mut open: Option<Open> = None;
     let mut read = 0;
@@ -231,6 +240,7 @@ pub fn split(raw: &str) -> Split {
                 read = 0;
             }
             None if bare == INTEGRATION => open = Some(Open::Integration(String::new())),
+            None if bare == ROUTINE => open = Some(Open::Routine(String::new())),
             None if bare == RIVET => open = Some(Open::Rivet(String::new())),
             None if ask_fence(bare).is_some() => open = Some(Open::Ask(ask_fence(bare).unwrap_or_default(), String::new())),
             None => text.push_str(line),
@@ -245,11 +255,13 @@ pub fn split(raw: &str) -> Split {
                 }
                 Some(Open::Integration(body)) if proposals.len() < PROPOSALS_MAX => proposals.push(Proposal::read(&body.lines().collect::<Vec<_>>())),
                 Some(Open::Integration(_)) => {}
+                Some(Open::Routine(body)) if routines.len() < ROUTINES_MAX => routines.push(crate::routines::Ask::read(&body.lines().collect::<Vec<_>>())),
+                Some(Open::Routine(_)) => {}
                 Some(Open::Rivet(body)) if suggestions.len() < SUGGESTIONS_MAX => suggestions.push(Suggestion::read(&body.lines().collect::<Vec<_>>())),
                 Some(Open::Rivet(_)) => {}
                 None => {}
             },
-            Some(Open::Ask(_, body)) | Some(Open::Integration(body)) | Some(Open::Rivet(body)) => body.push_str(line),
+            Some(Open::Ask(_, body)) | Some(Open::Integration(body)) | Some(Open::Routine(body)) | Some(Open::Rivet(body)) => body.push_str(line),
             Some(_) if bare.is_empty() => {}
             Some(Open::Tasks(moves)) => {
                 read += 1;
@@ -275,7 +287,7 @@ pub fn split(raw: &str) -> Split {
         None if where_from(text) => "",
         _ => text,
     };
-    Split { text: text.to_string(), blocks, memory, asks, proposals, suggestions }
+    Split { text: text.to_string(), blocks, memory, asks, proposals, routines, suggestions }
 }
 
 /// A heading some engines start a reply with, saying where the message came from, because the
