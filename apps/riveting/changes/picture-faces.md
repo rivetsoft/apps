@@ -1,0 +1,1 @@
+- A Rivet's face can be a picture of yours. Click the face in the Rivet's details and choose a picture. Its middle is cut round and shows wherever the Rivet does. Use the Drawing puts the mascot drawing back. If the Rivet's provider can see pictures, it's shown its new face once.

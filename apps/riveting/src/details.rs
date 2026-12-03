@@ -161,12 +161,24 @@ impl App {
             });
         };
         let mut soul_at = None;
+        let mut face_pick = None;
         egui::ScrollArea::vertical().id_salt("riveting-details").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             ui.vertical_centered(|ui| {
                 ui.add_space(4.0);
-                let (fr, _) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
-                self.faces.card(ui, fr.shrink(2.0), &r.face.pose, r.face.color);
+                // A click on the face offers a picture in place of the drawing, or the drawing back.
+                let (fr, resp) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::click());
+                self.faces.card_face(ui, fr.shrink(2.0), &r.face);
+                let resp = resp.role(Role::Button, "Change the face").on_hover_text("Change the face").on_hover_cursor(egui::CursorIcon::PointingHand);
+                egui::Popup::menu(&resp).show(|ui| {
+                    ui.set_min_width(180.0);
+                    if ui.button("Choose a Picture…").clicked() {
+                        face_pick = Some(true);
+                    }
+                    if !r.face.picture.is_empty() && ui.button("Use the Drawing").clicked() {
+                        face_pick = Some(false);
+                    }
+                });
                 ui.add_space(4.0);
                 // The name and the title: a click edits either where it shows. Enter or leaving
                 // the field keeps it, Escape puts it back.
@@ -213,11 +225,12 @@ impl App {
                     }
                 }
                 ui.add_space(4.0);
-                // The face's colors, the one in use ringed.
+                // The face's colors, the one in use ringed. A picture has none.
+                let colors: &[[u8; 3]] = if r.face.picture.is_empty() { &FACE_COLORS } else { &[] };
                 let (gap, dot) = (8.0, 20.0);
-                let n = FACE_COLORS.len() as f32;
-                let (row, _) = ui.allocate_exact_size(Vec2::new(n * dot + (n - 1.0) * gap, dot + 4.0), Sense::hover());
-                for (k, c) in FACE_COLORS.into_iter().enumerate() {
+                let n = colors.len() as f32;
+                let (row, _) = ui.allocate_exact_size(if colors.is_empty() { Vec2::ZERO } else { Vec2::new(n * dot + (n - 1.0) * gap, dot + 4.0) }, Sense::hover());
+                for (k, &c) in colors.iter().enumerate() {
                     let rect = Rect::from_min_size(Pos2::new(row.left() + k as f32 * (dot + gap), row.top() + 2.0), Vec2::splat(dot));
                     let resp = ui.interact(rect, ui.scope_id().with(("face-color", k)), Sense::click());
                     let on = c == r.face.color;
@@ -360,6 +373,11 @@ impl App {
                 Some(false) => d.soul_open = false,
                 None => {}
             }
+        }
+        match face_pick {
+            Some(true) => self.choose_face(&r.id),
+            Some(false) if self.settings.desk.clear_picture(&r.id) => self.save(),
+            _ => {}
         }
         if let Some(c) = color
             && let Some(x) = self.settings.desk.rivets.iter_mut().find(|x| x.id == r.id)

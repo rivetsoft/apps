@@ -41,7 +41,7 @@ impl Draft {
         let colors: Vec<[u8; 3]> = desk.visible().map(|r| r.face.color).collect();
         let pose = POSES.into_iter().find(|p| !poses.contains(p)).unwrap_or(POSES[desk.rivets.len() % POSES.len()]).to_string();
         let color = FACE_COLORS.into_iter().find(|c| !colors.contains(c)).unwrap_or(FACE_COLORS[desk.rivets.len() % FACE_COLORS.len()]);
-        Draft { name: String::new(), title: String::new(), purpose: String::new(), model: String::new(), face: Face { pose, color }, role: None, error: String::new(), win: windows::WinState::new(81, Vec2::new(680.0, 540.0)) }
+        Draft { name: String::new(), title: String::new(), purpose: String::new(), model: String::new(), face: Face { pose, color, picture: String::new() }, role: None, error: String::new(), win: windows::WinState::new(81, Vec2::new(680.0, 540.0)) }
     }
 }
 

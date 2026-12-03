@@ -18,7 +18,9 @@ pub const RIVETS: &str = "rivets.conf";
 /// `computer=ID`, then the settings (`rivet_computer::Settings::record`).
 pub const COMPUTERS: &str = "computers.conf";
 /// The sidebar's pinned Rivets and sections: `pinned=ID` a line in their order, then
-/// `section=ID`, its name, 1 when it is folded, and its Rivets, apart by [`SEP`].
+/// `section=ID`, its name, 1 when it is folded, and its Rivets, apart by [`SEP`]; then
+/// `lead=SECTION`, [`SEP`] and the Rivet leading that team, and `overall=ID` for the Rivet leading
+/// every team. Builds before teams skip those lines and keep the sections.
 pub const LAYOUT: &str = "layout";
 /// New Rivets other Rivets suggested, waiting for the person: `offer=` a line ([`offer_record`]).
 pub const OFFERS: &str = "offers";
@@ -121,7 +123,9 @@ pub fn layout_text(layout: &Layout) -> String {
         parts.extend(s.rivets.iter().map(String::as_str));
         format!("section={}\n", parts.join(&SEP.to_string()))
     });
-    pinned.chain(sections).collect()
+    let leads = layout.sections.iter().filter_map(|s| Some(format!("lead={}{SEP}{}\n", s.id, s.lead.as_ref()?)));
+    let overall = layout.overall.iter().map(|o| format!("overall={o}\n"));
+    pinned.chain(sections).chain(leads).chain(overall).collect()
 }
 
 pub fn parse_layout(text: &str) -> Layout {
@@ -133,7 +137,13 @@ pub fn parse_layout(text: &str) -> Layout {
             let mut parts = rest.split(SEP);
             let (Some(id), Some(name)) = (parts.next(), parts.next()) else { continue };
             let collapsed = parts.next() == Some("1");
-            layout.sections.push(Section { id: id.into(), name: name.into(), collapsed, rivets: parts.filter(|p| !p.is_empty()).map(str::to_string).collect() });
+            layout.sections.push(Section { id: id.into(), name: name.into(), collapsed, rivets: parts.filter(|p| !p.is_empty()).map(str::to_string).collect(), lead: None });
+        } else if let Some((section, lead)) = line.strip_prefix("lead=").and_then(|r| r.split_once(SEP)) {
+            if let Some(s) = layout.sections.iter_mut().find(|s| s.id == section) {
+                s.lead = Some(lead.to_string()).filter(|l| !l.is_empty());
+            }
+        } else if let Some(id) = line.strip_prefix("overall=") {
+            layout.overall = Some(id.to_string()).filter(|o| !o.is_empty());
         }
     }
     layout
@@ -285,12 +295,12 @@ pub fn parse_line(v: &str) -> Option<Line> {
     Some(line)
 }
 
-/// id, name, title, soul, model, color, lead, archived, pose, replies. The lead mark is from
-/// builds before rooms of their own, and is written as 0.
+/// id, name, title, soul, model, color, lead, archived, pose, replies, picture. The lead mark is
+/// from builds before rooms of their own, and is written as 0.
 pub fn rivet_record(r: &Rivet) -> String {
     let [a, b, c] = r.face.color;
     let color = format!("{a:02x}{b:02x}{c:02x}");
-    join(&[&r.id, &r.name, &r.title, &r.soul, &r.model, &color, "0", if r.archived { "1" } else { "0" }, &r.face.pose, r.replies.name()])
+    join(&[&r.id, &r.name, &r.title, &r.soul, &r.model, &color, "0", if r.archived { "1" } else { "0" }, &r.face.pose, r.replies.name(), &r.face.picture])
 }
 
 /// A Rivet, and whether an older build marked it the lead.
@@ -308,7 +318,7 @@ pub fn parse_rivet(v: &str) -> Option<(Rivet, bool)> {
         title: p[2].to_string(),
         soul: p[3].to_string(),
         model: p[4].to_string(),
-        face: Face { pose, color: [(color >> 16) as u8, (color >> 8) as u8, color as u8] },
+        face: Face { pose, color: [(color >> 16) as u8, (color >> 8) as u8, color as u8], picture: p.get(10).filter(|s| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit())).unwrap_or(&"").to_string() },
         archived: p[7] == "1",
         replies: Replies::parse(p.get(9).unwrap_or(&"")),
         computer: rivet_computer::Settings::default(),
@@ -357,6 +367,17 @@ mod line_tests {
     }
 
     #[test]
+    fn a_picture_face_is_kept_and_a_record_without_one_still_reads() {
+        let mut r = Desk::sample().rivets.remove(0);
+        r.face.picture = "0123456789abcdef".into();
+        assert_eq!(parse_rivet(&rivet_record(&r)).unwrap().0.face, r.face);
+        r.face.picture.clear();
+        let old = rivet_record(&r).rsplit_once(SEP).unwrap().0.to_string();
+        assert_eq!(parse_rivet(&old).unwrap().0.face, r.face, "a record from before pictures");
+        assert_eq!(parse_rivet(&format!("{old}{SEP}../../etc")).unwrap().0.face.picture, "", "only a stamp is read");
+    }
+
+    #[test]
     fn a_suggested_rivet_waits_across_a_restart() {
         let data = std::env::temp_dir().join(format!("rivet-team-offers-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&data);
@@ -388,6 +409,16 @@ mod line_tests {
         assert_eq!(back.layout, desk.layout);
         assert_eq!(back.layout.pinned, ["nova", "kai"], "pins keep the order they were put in");
         assert!(back.layout.sections[0].collapsed, "a folded section stays folded");
+        let mut teams = back.clone();
+        teams.set_team_lead(&dev, Some("milo"));
+        teams.set_overall(Some("nova"));
+        write_data(&teams, &data).unwrap();
+        let mut again = Desk::empty();
+        read_data(&mut again, Old::default(), &data);
+        assert_eq!((again.layout.sections[0].lead.as_deref(), again.layout.overall.as_deref()), (Some("milo"), Some("nova")), "a team keeps its lead");
+        assert_eq!(Layout::from_json(&teams.layout.json()), teams.layout);
+        let old: String = layout_text(&teams.layout).lines().filter(|l| l.starts_with("pinned=") || l.starts_with("section=")).map(|l| format!("{l}\n")).collect();
+        assert_eq!(parse_layout(&old).sections.len(), 2, "a layout from before teams still reads");
         let mut text = layout_text(&desk.layout);
         text.push_str("pinned=gone\n");
         let mut fresh = Desk::sample();
