@@ -6,7 +6,8 @@
 # engine  what runs its tools: mcp (an MCP server at address=), account (rivet-accounts), api
 #         (Riveting's request tool), activepieces (Activepieces on Rivet Cloud), onepassword
 #         (1Password through its op command, with a service account token as the key), composio
-#         (Composio's tool router on the person's own Composio account, with its API key as the key)
+#         (Composio's tool router on the person's own Composio account, with its API key as the key),
+#         local-mcp (an MCP server started as a command on the person's computer)
 # note    one sentence the person needs before adding it, shown under what it reaches
 # app     for oauth: the provider whose sign-in it uses, as rivet-accounts names it (google)
 # needs   cloud: shown, but only works with a Rivet Cloud server paired
@@ -229,4 +230,22 @@ auth=api_key
 engine=mcp
 key=Token
 key_help=Leave it empty if the server doesn't need one.
+color=#555555
+
+[api]
+name=API with a key
+category=Bring your own
+about=Any web API at an address, through one request tool that only reaches that address.
+auth=api_key
+engine=api
+key=API key
+key_help=Leave it empty if the API doesn't need one.
+color=#555555
+
+[local-mcp]
+name=MCP server on this computer
+category=Bring your own
+about=A server Riveting starts as a command, such as one for a database or a browser, with the values it needs.
+auth=none
+engine=local-mcp
 color=#555555
