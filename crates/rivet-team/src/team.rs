@@ -385,15 +385,23 @@ impl Team {
             let block: Vec<crate::memory::Note> = block.into_iter().cloned().collect();
             let (added, lost) = memory.apply(id, speaker, room.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), &block);
             for (whose, text) in added {
-                let where_ = if matches!(whose, crate::memory::Whose::Room(_)) { " for the room" } else { "" };
+                let where_ = match whose {
+                    crate::memory::Whose::Room(_) => " for the room",
+                    crate::memory::Whose::Shared => " for every Rivet",
+                    crate::memory::Whose::Rivet(_) => "",
+                };
                 let note = Line { noted: Some(crate::desk::Noted { whose: whose.key(), text: text.clone(), undone: false }), ..Line::note(format!("{speaker} noted{where_}: {text}")).now() };
                 if let Some(i) = desk.push(&origin, note) {
                     notes.push((origin.clone(), i));
                 }
             }
-            for scope in [Scope::Me, Scope::Room] {
+            for scope in [Scope::Me, Scope::Room, Scope::All] {
                 if lost.iter().any(|(s, _)| *s == scope) {
-                    let whose = if scope == Scope::Me { format!("{speaker}'s memory") } else { "The room's memory".into() };
+                    let whose = match scope {
+                        Scope::Me => format!("{speaker}'s memory"),
+                        Scope::Room => "The room's memory".into(),
+                        Scope::All => "The shared memory".into(),
+                    };
                     let note = Line::note(format!("{whose} is full, so a new line from {speaker} wasn't kept. {speaker} is asked to trim it on its next turn.")).now();
                     if let Some(i) = desk.push(&origin, note) {
                         notes.push((origin.clone(), i));

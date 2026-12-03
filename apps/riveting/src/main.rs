@@ -28,6 +28,7 @@ mod remote;
 mod search;
 mod server_say;
 mod settings;
+mod shared_view;
 mod usage;
 
 // Riveting's core is the rivet-team crate, which Rivet Cloud's server runs too. Its modules are
@@ -259,7 +260,7 @@ fn computer_mcp(args: &[String]) -> ExitCode {
 /// starts for its integrations (`rivet_integrations::serve`), asking the window at SOCKET (`-`
 /// for none) before a change. STAMP only makes the engine start again when the integrations
 /// change. COMPUTER is the Rivet's computer's settings, when it has one: 1Password's
-/// run_with_secrets runs there.
+/// run_with_secrets and MCP servers on this computer run there.
 fn integration_mcp(args: &[String]) -> ExitCode {
     let (Some(rivet), Some(socket)) = (args.first(), args.get(1)) else {
         return fail("integration-mcp needs a Rivet and the window's socket");
@@ -274,6 +275,8 @@ fn integration_mcp(args: &[String]) -> ExitCode {
         && let Some(runtime) = rivet_computer::Runtime::detect()
     {
         let computer = rivet_computer::Computer::new(runtime, rivet, settings);
+        let local = computer.clone();
+        server = server.with_spawn(Box::new(move |command: &str, env: &[(String, String)]| local.spawn(&["bash", "-lc", command], env)));
         server = server.with_computer(Box::new(move |command: &str, env: &[(String, String)]| computer.exec_with(&["bash", "-lc", command], None, env, std::time::Duration::from_secs(600)).map(|ran| (ran.code, ran.output))));
     }
     server.serve(std::io::stdin().lock(), std::io::stdout().lock());

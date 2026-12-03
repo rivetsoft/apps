@@ -1,0 +1,2 @@
+- Add any web API as an integration with its address and key. Rivets get one request tool that only reaches that address, and anything but reading asks you first.
+- Add an MCP server that runs on your computer, such as one for a database or a browser, with the values it needs. A Rivet with a computer runs it there.

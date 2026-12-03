@@ -664,12 +664,17 @@ fn make_account(root: &Path, mut acct: Account, found: &[Remote], keep: impl FnO
     acct.id = id.clone();
     list.push(acct);
     save_accounts(&list).map_err(|e| format!("Couldn't save the account: {e}"))?;
+    make_calendars(root, &id, found)
+}
+
+/// A folder for each of an account's calendars, linked to it on the server.
+fn make_calendars(root: &Path, id: &str, found: &[Remote]) -> Result<Vec<PathBuf>, String> {
     let mut store = crate::Store::open(root);
     let mut dirs = Vec::new();
     for (i, r) in found.iter().enumerate() {
         let color = r.color.unwrap_or([[0x72, 0x87, 0xfd], [0x40, 0xa0, 0x2b], [0xdf, 0x8e, 0x1d], [0x88, 0x39, 0xef]][i % 4]);
         let dir = store.create_calendar(&r.name, color).map_err(|e| format!("Couldn't make the calendar: {e}"))?;
-        save_link(&dir, &Link { account: id.clone(), url: r.url.clone(), items: HashMap::new() }).map_err(|e| e.to_string())?;
+        save_link(&dir, &Link { account: id.to_string(), url: r.url.clone(), items: HashMap::new() }).map_err(|e| e.to_string())?;
         if r.read_only {
             let _ = std::fs::write(dir.join(".read-only"), "");
         }
@@ -734,6 +739,9 @@ impl std::fmt::Display for SyncFailure {
 pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
     let mut total = Synced::default();
     let mut problems = Vec::new();
+    for acct in accounts().into_iter().filter(|a| a.cloud) {
+        follow_shares(root, &acct);
+    }
     for d in std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).filter(|d| link(d).is_some()) {
         match sync(&d) {
             Ok(s) => {
@@ -749,6 +757,32 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
         }
     }
     (total, problems)
+}
+
+/// A Rivet Cloud account's calendars shared with this person, kept up with: one shared since it was
+/// added gets a folder, and one whose share ended goes to the Trash. When the server can't be
+/// reached, nothing changes.
+fn follow_shares(root: &Path, acct: &Account) {
+    let Ok(found) = login_for(acct).and_then(|login| discover(&acct.url, &login)) else { return };
+    let (new, ended) = shares_changed(root, &acct.id, &found);
+    for d in ended {
+        let _ = rivet_xdg::trash::trash(&d);
+    }
+    let _ = make_calendars(root, &acct.id, &new);
+}
+
+/// Whether a Rivet Cloud calendar is someone else's, shared with this person.
+fn is_share(url: &str) -> bool {
+    path_of(url).contains("/calendars/@")
+}
+
+/// The account's shared calendars on the server with no folder here yet, and the folders of
+/// shared calendars the server no longer lists.
+fn shares_changed(root: &Path, id: &str, found: &[Remote]) -> (Vec<Remote>, Vec<PathBuf>) {
+    let linked: Vec<(PathBuf, Link)> = std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).filter_map(|d| link(&d).filter(|l| l.account == id).map(|l| (d, l))).collect();
+    let new = found.iter().filter(|r| is_share(&r.url) && !linked.iter().any(|(_, l)| same_href(&l.url, &r.url))).cloned().collect();
+    let ended = linked.into_iter().filter(|(_, l)| is_share(&l.url) && !found.iter().any(|r| same_href(&l.url, &r.url))).map(|(d, _)| d).collect();
+    (new, ended)
 }
 
 /// Sign in to an account again in the browser, and keep the new token in place of the old one.
@@ -852,6 +886,30 @@ mod tests {
         assert_eq!(sync(&cal).unwrap_err(), CLOUD_UNPAIRED);
         assert!(cal.is_dir());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_share_started_gets_a_folder_and_one_ended_goes() {
+        let root = std::env::temp_dir().join(format!("rivet-cal-shares-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let remote = |path: &str, read_only| Remote { url: format!("https://cloud.example.org/dav/calendars/{path}/"), name: path.into(), color: None, read_only };
+        let dirs = make_calendars(&root, "rc", &[remote("personal", false), remote("@s1", true)]).unwrap();
+        assert!(dirs[1].join(".read-only").exists(), "shared to read");
+        // Another account's calendars are left to it.
+        make_calendars(&root, "other", &[remote("@s9", false)]).unwrap();
+
+        // The server lists a new share and no longer lists the first; Personal is gone too, but it's the account's own.
+        let found = [remote("@s1", true), remote("@s2", false)];
+        let (new, ended) = shares_changed(&root, "rc", &found[1..]);
+        assert_eq!(new, vec![found[1].clone()]);
+        assert_eq!(ended, vec![dirs[1].clone()]);
+        let (new, ended) = shares_changed(&root, "rc", &found);
+        assert_eq!(new, vec![found[1].clone()]);
+        assert!(ended.is_empty(), "still shared: {ended:?}");
+        // The same share, its path written another way.
+        let (new, _) = shares_changed(&root, "rc", &[Remote { url: "https://cloud.example.org/dav/calendars/%40s1".into(), ..found[0].clone() }]);
+        assert!(new.is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

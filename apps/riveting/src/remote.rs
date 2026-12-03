@@ -41,6 +41,12 @@ pub(crate) enum Done {
     Pushed(Result<(), String>),
     /// The server's integrations and its library, as `/api/v1/integrations` gives them.
     Integrations(Result<Value, String>),
+    /// The rooms shared with this person.
+    SharedRooms(Result<Vec<Value>, String>),
+    /// A shared room's lines, by its share.
+    SharedLines(String, Result<Value, String>),
+    /// A message sent in a shared room, by its share, with its text to give back if it didn't go.
+    SharedSent(String, String, Result<(), String>),
 }
 
 /// What the window can change about the server's Rivets, as the server last had it: each
@@ -98,6 +104,8 @@ pub(crate) struct Cloud {
     /// The server's integrations as last read, and whether a read is under way.
     pub integrations: Option<Value>,
     pub reading_integrations: bool,
+    /// Rooms other people share with this person.
+    pub shared: crate::shared_view::SharedRooms,
 }
 
 impl Cloud {
@@ -127,6 +135,7 @@ impl Cloud {
             fetching: BTreeSet::new(),
             integrations: None,
             reading_integrations: false,
+            shared: Default::default(),
         }
     }
 
@@ -211,7 +220,7 @@ fn line_of(v: &Value) -> Line {
 fn base_of(desk: &Desk, memories: &rivet_team::memory::Memories) -> Base {
     let rivets = desk.rivets.iter().map(|r| (r.id.clone(), rivet_json(r))).collect();
     let rooms = desk.rooms.iter().map(|r| (r.id.clone(), json!({ "name": r.name, "members": r.members, "lead": r.lead }))).collect();
-    let whose = desk.rivets.iter().map(|r| Whose::Rivet(r.id.clone())).chain(desk.rooms.iter().map(|r| Whose::Room(r.id.clone())));
+    let whose = desk.rivets.iter().map(|r| Whose::Rivet(r.id.clone())).chain(desk.rooms.iter().map(|r| Whose::Room(r.id.clone()))).chain([Whose::Shared]);
     let memory = whose.filter_map(|w| std::fs::read_to_string(memories.path(&w)).ok().map(|t| (w.key(), t))).collect();
     Base { rivets, rooms, memory, layout: desk.layout.clone(), whole: (desk.rivets.clone(), desk.rooms.clone()) }
 }
@@ -256,6 +265,7 @@ fn changes(base: &Base, now: &Base) -> Vec<(&'static str, String, Option<Value>)
     let gone = |key: &str| match Whose::parse(key) {
         Some(Whose::Rivet(id)) => !now.rivets.contains_key(&id),
         Some(Whose::Room(id)) => !now.rooms.contains_key(&id),
+        Some(Whose::Shared) => false,
         None => true,
     };
     calls.extend(base.memory.keys().filter(|k| !now.memory.contains_key(*k) && !gone(k)).map(|k| ("PUT", format!("/api/v1/riveting/memory/{k}"), Some(json!({ "text": "" })))));
@@ -464,6 +474,8 @@ impl App {
     /// The server moved and this computer took its new address: follows it there.
     pub(crate) fn server_moved(&mut self) {
         self.cloud.server = Server::saved();
+        self.close_shared();
+        self.cloud.shared = Default::default();
         self.cloud.follow = None;
         self.cloud.online = None;
         self.cloud.down = None;
@@ -474,6 +486,8 @@ impl App {
     /// the Rivets on the server, the window goes back to this computer's own.
     pub(crate) fn server_forgotten(&mut self) {
         self.cloud.server = None;
+        self.close_shared();
+        self.cloud.shared = Default::default();
         self.cloud.follow = None;
         self.cloud.online = None;
         self.cloud.engines.clear();
@@ -485,6 +499,7 @@ impl App {
 
     /// What came back from the server since the last frame.
     pub(crate) fn cloud_poll(&mut self) {
+        self.shared_poll();
         while let Ok(done) = self.cloud.rx.try_recv() {
             match done {
                 Done::Synced(result) => {
@@ -524,6 +539,7 @@ impl App {
                         p.busy = false;
                     }
                 }
+                d @ (Done::SharedRooms(_) | Done::SharedLines(..) | Done::SharedSent(..)) => self.shared_done(d),
                 Done::Integrations(result) => {
                     self.cloud.reading_integrations = false;
                     match result {

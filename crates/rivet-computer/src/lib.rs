@@ -291,6 +291,28 @@ impl Computer {
         self.exec_with(argv, input, &[], limit)
     }
 
+    /// Starts a program inside the computer, waking it first, with these environment variables
+    /// passed by name as [Computer::exec_with] does, and its standard input and output piped.
+    /// It runs until it ends or the returned child is stopped, as a tool server does.
+    pub fn spawn(&self, argv: &[&str], env: &[(String, String)]) -> Result<std::process::Child, String> {
+        self.wake()?;
+        let name = self.name();
+        let mut args: Vec<&str> = vec!["exec", "-i", "-w", HOME];
+        for (k, _) in env {
+            args.extend(["-e", k.as_str()]);
+        }
+        args.push(name.as_str());
+        args.extend_from_slice(argv);
+        Command::new(&self.runtime.program)
+            .args(&args)
+            .envs(env.iter().map(|(k, v)| (k, v)))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { MISSING.to_string() } else { format!("{} couldn't be run: {e}", self.runtime.name()) })
+    }
+
     /// [Computer::exec] with environment variables set for that one program. Each value goes to
     /// the runtime in its own environment and is passed on by name (`-e NAME`), so it's never
     /// on a command line.

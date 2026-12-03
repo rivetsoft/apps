@@ -881,39 +881,42 @@ async fn delete_room(State(app): State<App>, headers: HeaderMap, UrlPath(id): Ur
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// A Rivet's or a room's memory: its lines in the file's order, with which are pinned, and how
-/// much of [`rivet_team::memory::FILE_MAX`] the file uses. Any device may read it.
+/// A Rivet's, a room's or the shared memory: its lines in the file's order, with which are
+/// pinned, how much of [`rivet_team::memory::FILE_MAX`] the file uses, and, for the shared one,
+/// the Rivets that read it (null for every Rivet). Any device may read it.
 async fn get_memory(State(app): State<App>, headers: HeaderMap, UrlPath(whose): UrlPath<String>) -> Result<Json<Value>, Error> {
     let (_, i) = instance(&app, &headers).await?;
     let whose = Whose::parse(&whose).ok_or(Error::NotFound)?;
     Ok(Json(
         i.call(move |p, _| {
-            let name = match &whose {
-                Whose::Rivet(id) => p.desk.rivet(id).map(|r| r.name.clone()),
-                Whose::Room(id) => p.desk.room(id).map(|r| r.name.clone()),
-            }
-            .ok_or(Error::NotFound)?;
+            let name = p.desk.memory_name(&whose).ok_or(Error::NotFound)?;
             let memory = Memories::at(p.data.join("memory")).read(&whose);
             let items: Vec<Value> = memory.items.iter().map(|it| json!({ "text": it.text, "pinned": it.pinned })).collect();
-            Ok(json!({ "items": items, "used": memory.text(&rivet_team::memory::title(&whose, &name)).len(), "max": rivet_team::memory::FILE_MAX }))
+            Ok(json!({ "items": items, "used": memory.text(&rivet_team::memory::title(&whose, &name)).len(), "max": rivet_team::memory::FILE_MAX, "readers": memory.readers }))
         })
         .await?,
     ))
 }
 
-/// A Rivet's or a room's memory as edited on a computer, in its file's own text.
+/// A memory as edited on a computer, in its file's own text. `readers` sets who reads the
+/// shared memory (null for every Rivet); without it, and with no readers in the text, the file's
+/// own are kept, so editing a line never changes who reads it.
 async fn put_memory(State(app): State<App>, headers: HeaderMap, UrlPath(whose): UrlPath<String>, Json(body): Json<Value>) -> Result<StatusCode, Error> {
     let (s, i) = instance(&app, &headers).await?;
     full(&s, "change a memory")?;
     let whose = Whose::parse(&whose).ok_or(Error::NotFound)?;
-    let memory = Memory::parse(&text(&body, "text"));
+    let mut memory = Memory::parse(&text(&body, "text"));
+    let readers = body.get("readers").map(|r| r.as_array().map(|ids| ids.iter().filter_map(Value::as_str).filter(|id| store::safe(id)).map(str::to_string).collect::<Vec<_>>()));
     i.call(move |p, _| {
-        let name = match &whose {
-            Whose::Rivet(id) => p.desk.rivet(id).map(|r| r.name.clone()),
-            Whose::Room(id) => p.desk.room(id).map(|r| r.name.clone()),
+        let name = p.desk.memory_name(&whose).ok_or(Error::NotFound)?;
+        let memories = Memories::at(p.data.join("memory"));
+        if whose == Whose::Shared {
+            memory.readers = match readers {
+                Some(r) => r,
+                None => memory.readers.or_else(|| memories.read(&whose).readers),
+            };
         }
-        .ok_or(Error::NotFound)?;
-        Memories::at(p.data.join("memory")).write(&whose, &rivet_team::memory::title(&whose, &name), &memory).map_err(Error::Internal)?;
+        memories.write(&whose, &rivet_team::memory::title(&whose, &name), &memory).map_err(Error::Internal)?;
         Ok(Value::Null)
     })
     .await?;
@@ -928,11 +931,7 @@ pub(crate) async fn with_memory(app: &App, headers: &HeaderMap, whose: Whose, f:
     full(&s, "change a memory")?;
     let (instance, device) = (s.instance.clone().ok_or(Error::NotFound)?, s.device.clone());
     i.call(move |p, _| {
-        let known = match &whose {
-            Whose::Rivet(id) => p.desk.rivet(id).is_some(),
-            Whose::Room(id) => p.desk.room(id).is_some(),
-        };
-        if !known {
+        if p.desk.memory_name(&whose).is_none() {
             return Err(Error::NotFound);
         }
         f(&instance, &device)
@@ -987,11 +986,7 @@ async fn undo_note(State(app): State<App>, headers: HeaderMap, UrlPath((conv, in
     i.call(move |p, _| {
         let noted = p.desk.lines(&conv).get(index).and_then(|l| l.noted.clone()).ok_or(Error::NotFound)?;
         if let Some(whose) = Whose::parse(&noted.whose) {
-            let name = match &whose {
-                Whose::Rivet(id) => p.desk.rivet(id).map(|r| r.name.clone()),
-                Whose::Room(id) => p.desk.room(id).map(|r| r.name.clone()),
-            }
-            .unwrap_or_default();
+            let name = p.desk.memory_name(&whose).unwrap_or_default();
             let mems = Memories::at(p.data.join("memory"));
             let mut memory = mems.read(&whose);
             if memory.forget(&noted.text) {
@@ -1945,6 +1940,13 @@ pub(crate) mod tests {
         assert_eq!(read["items"], json!([{ "text": "Sam is vegetarian.", "pinned": true }, { "text": "Aaron likes trains.", "pinned": false }]));
         assert!(read["used"].as_u64().unwrap() > 0 && read["max"] == 4096, "{read}");
         assert_eq!(call(&addr, "GET", "/api/v1/riveting/memory/rivet:nobody", &a, None).0, 404);
+        assert_eq!(read["readers"], Value::Null);
+        assert_eq!(call(&addr, "PUT", "/api/v1/riveting/memory/shared", &a, Some(json!({ "text": "## Remembered\n- The trip is in May.\n", "readers": [nova, "../bad"] }))).0, 204);
+        assert_eq!(call(&addr, "PUT", "/api/v1/riveting/memory/shared", &a, Some(json!({ "text": "## Remembered\n- The trip is in May.\n- Sam is vegetarian.\n" }))).0, 204);
+        let shared = call(&addr, "GET", "/api/v1/riveting/memory/shared", &a, None).2;
+        assert_eq!((shared["items"].as_array().unwrap().len(), shared["readers"].clone()), (2, json!([nova])), "editing a line keeps who reads it");
+        assert_eq!(call(&addr, "PUT", "/api/v1/riveting/memory/shared", &a, Some(json!({ "text": "- The trip is in May.\n", "readers": null }))).0, 204);
+        assert_eq!(call(&addr, "GET", "/api/v1/riveting/memory/shared", &a, None).2["readers"], Value::Null, "every Rivet again");
         assert_eq!(call(&addr, "PATCH", &format!("/api/v1/riveting/rivets/{nova}"), &a, Some(json!({ "replies": "wait" }))).0, 204);
         assert_eq!(overview()["rivets"][0]["replies"], "wait");
 

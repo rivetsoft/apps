@@ -120,7 +120,7 @@ impl App {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 // ---- the pages
-                let side_fill = palette::mix(v.window_fill, v.panel_fill, 0.6);
+                let side_fill = windows::sidebar_fill(&v);
                 egui::Frame::NONE.fill(side_fill).corner_radius(egui::CornerRadius { sw: r_lg(), ..Default::default() }).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 4 }).show(ui, |ui| {
                     ui.set_width(168.0);
                     ui.set_min_height(full_h - 10.0);
@@ -187,6 +187,7 @@ impl App {
                                     ui.add_space(14.0);
                                     let whose = crate::memory::Whose::Rivet(r.id.clone());
                                     section(ui, &format!("What {} remembers", r.name), &mut |ui| self.memory_editor(ui, &whose, &r.name));
+                                    self.reads_shared(ui, &r.id);
                                     if rivet_look::widgets::danger_button(ui, "Delete Memory…").clicked() {
                                         delete_memory = true;
                                     }

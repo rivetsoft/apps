@@ -10,7 +10,7 @@ use rivet_look::fonts::ui_font;
 use rivet_look::{theme, windows};
 
 use crate::gui::App;
-use crate::memory::{FILE_MAX, Kept, Memories, Memory, Whose, title};
+use crate::memory::{FILE_MAX, Kept, Memories, Memory, SHARED_TITLE, Whose, title};
 
 /// One memory as the window shows it: the file as last read, what is typed in each line's
 /// field and the add field, and the last error.
@@ -36,8 +36,10 @@ impl App {
     pub(crate) fn sample_memories() -> Memories {
         let mems = Memories::at(std::env::temp_dir().join(format!("riveting-sample-{}", std::process::id())).join("memory"));
         let item = |text: &str, pinned: bool| crate::memory::Item { text: text.into(), pinned };
-        let nova = Memory { items: vec![item("Rivet doesn't eat shellfish.", true), item("Lilia holds a table for 8 with a $50 deposit.", false), item("Rivet likes places a short walk from the G train.", false), item("Sam's dinner is Saturday at 7, for 8 people.", false)] };
-        let room = Memory { items: vec![item("Sam turns 30 on Saturday.", true), item("No gifts, no fuss.", false), item("The guest list is on the RSVP page Milo made.", false), item("Kai books, Ada writes, Nova keeps the plan.", false)] };
+        let nova = Memory { items: vec![item("Rivet doesn't eat shellfish.", true), item("Lilia holds a table for 8 with a $50 deposit.", false), item("Rivet likes places a short walk from the G train.", false), item("Sam's dinner is Saturday at 7, for 8 people.", false)], readers: None };
+        let room = Memory { items: vec![item("Sam turns 30 on Saturday.", true), item("No gifts, no fuss.", false), item("The guest list is on the RSVP page Milo made.", false), item("Kai books, Ada writes, Nova keeps the plan.", false)], readers: None };
+        let shared = Memory { items: vec![item("Rivet's GitHub handle is rivet-dev.", true), item("Rivet works from Brooklyn, on New York time.", false), item("Rivet writes in American English.", false)], readers: Some(vec!["nova".into(), "ada".into(), "milo".into()]) };
+        let _ = mems.write(&Whose::Shared, crate::memory::SHARED_TITLE, &shared);
         let _ = mems.write(&Whose::Rivet("nova".into()), "Nova's memory", &nova);
         let room_whose = Whose::Room("sams-birthday".into());
         let _ = mems.write(&room_whose, &title(&room_whose, "Sam's birthday"), &room);
@@ -116,11 +118,16 @@ impl App {
         let salt = match whose {
             Whose::Rivet(id) => format!("memory-{id}"),
             Whose::Room(id) => format!("memory-room-{id}"),
+            Whose::Shared => "memory-shared".into(),
         };
         let mut change: Option<Memory> = None;
         let mut editing = false;
         if memory.items.is_empty() {
-            let who = if matches!(whose, Whose::Room(_)) { "a Rivet in it" } else { name };
+            let who = match whose {
+                Whose::Room(_) => "a Rivet in it",
+                Whose::Shared => "a Rivet that reads it",
+                Whose::Rivet(_) => name,
+            };
             ui.add(egui::Label::new(RichText::new(format!("Nothing remembered yet. Add a line here, or {who} adds one while it works.")).color(weak)).wrap());
         }
         let order = memory.order();
@@ -198,28 +205,89 @@ impl App {
     }
 
     /// The Memory view of a conversation: the Rivet's own memory in its chat, or the room's,
-    /// which every Rivet in the room reads.
+    /// which every Rivet in the room reads, and beside it the shared memory.
     pub(crate) fn conv_memory(&mut self, ui: &mut egui::Ui, conv: &crate::desk::Conv) {
         let desk = &self.settings.desk;
-        let (whose, name, heading, hint) = match conv {
+        let (whose, name, tab, heading, hint) = match conv {
             crate::desk::Conv::Room(id) => {
                 let name = desk.room(id).map(|r| r.name.clone()).unwrap_or_default();
-                (Whose::Room(id.clone()), name, "Room memory".to_string(), "Every Rivet in the room reads this before it answers there, pinned and newest lines first.".to_string())
+                (Whose::Room(id.clone()), name, "Room".to_string(), "Room memory".to_string(), "Every Rivet in the room reads this before it answers there, pinned and newest lines first.".to_string())
             }
             crate::desk::Conv::Chat(id) | crate::desk::Conv::Side(id) => {
                 let name = desk.rivet(id).map(|r| r.name.clone()).unwrap_or_default();
-                (Whose::Rivet(id.clone()), name.clone(), format!("{name}'s memory"), format!("{name} reads this before every answer, pinned and newest lines first."))
+                (Whose::Rivet(id.clone()), name.clone(), name.clone(), format!("{name}'s memory"), format!("{name} reads this before every answer, pinned and newest lines first."))
             }
         };
+        let (whose, heading, hint) = if self.memory_shared { (Whose::Shared, SHARED_TITLE.to_string(), "The Rivets you choose read this before every answer, for what all of them should know.".to_string()) } else { (whose, heading, hint) };
         egui::ScrollArea::vertical().id_salt(("memory", conv.key())).auto_shrink([false, false]).show(ui, |ui| {
             // At most 760 wide, and never wider than what shows, so the buttons stay clear of the details.
             ui.set_max_width(ui.available_width().min(760.0));
+            ui.horizontal(|ui| {
+                if ui.selectable_label(!self.memory_shared, tab).on_hover_text("This conversation's own memory").clicked() {
+                    self.memory_shared = false;
+                }
+                if ui.selectable_label(self.memory_shared, "Shared").on_hover_text("The memory your Rivets share").clicked() {
+                    self.memory_shared = true;
+                }
+            });
+            ui.add_space(8.0);
             ui.label(RichText::new(heading).font(ui_font(18.0)).color(ui.visuals().strong_text_color()));
             ui.add(egui::Label::new(RichText::new(hint).size(13.0).color(ui.visuals().weak_text_color())).wrap());
             ui.add_space(14.0);
             ui.spacing_mut().item_spacing.y = 6.0;
+            if whose == Whose::Shared {
+                self.shared_readers(ui);
+                ui.add_space(10.0);
+            }
             self.memory_editor(ui, &whose, &name);
         });
+    }
+
+    /// Whether one Rivet reads the shared memory, for its Memory page.
+    pub(crate) fn reads_shared(&mut self, ui: &mut egui::Ui, rivet: &str) {
+        self.refresh(&Whose::Shared);
+        let memory = self.shown[&Whose::Shared].memory.clone();
+        let mut on = memory.read_by(rivet);
+        if ui.checkbox(&mut on, "Reads the shared memory").on_hover_text("What your Rivets share, in the Memory view's Shared tab").changed() {
+            let others: Vec<String> = self.settings.desk.visible().map(|r| r.id.clone()).collect();
+            let mut m = memory;
+            m.set_reader(rivet, on, &others);
+            self.put(&Whose::Shared, "", m);
+        }
+    }
+
+    /// Who reads the shared memory: every Rivet, or the ones chosen.
+    fn shared_readers(&mut self, ui: &mut egui::Ui) {
+        self.refresh(&Whose::Shared);
+        let memory = self.shown[&Whose::Shared].memory.clone();
+        ui.label(RichText::new("Who reads it").size(12.0).strong().color(ui.visuals().weak_text_color()));
+        let mut chosen = memory.readers.is_some();
+        let mut change: Option<Memory> = None;
+        if ui.radio_value(&mut chosen, false, "Every Rivet, and new ones").changed() | ui.radio_value(&mut chosen, true, "Chosen Rivets").changed() {
+            let mut m = memory.clone();
+            m.readers = chosen.then(|| self.settings.desk.visible().map(|r| r.id.clone()).collect());
+            change = Some(m);
+        }
+        if memory.readers.is_some() {
+            let rivets: Vec<(String, String, [u8; 3])> = self.settings.desk.visible().map(|r| (r.id.clone(), r.name.clone(), r.face.color)).collect();
+            for (id, name, color) in rivets {
+                ui.horizontal(|ui| {
+                    ui.add_space(22.0);
+                    let mut on = memory.read_by(&id);
+                    if ui.checkbox(&mut on, "").changed() {
+                        let mut m = change.clone().unwrap_or_else(|| memory.clone());
+                        m.set_reader(&id, on, &[]);
+                        change = Some(m);
+                    }
+                    let (r, _) = ui.allocate_exact_size(Vec2::splat(20.0), egui::Sense::hover());
+                    self.faces.small(ui, r, color);
+                    ui.label(name);
+                });
+            }
+        }
+        if let Some(m) = change {
+            self.put(&Whose::Shared, "", m);
+        }
     }
 
     /// Delete a Rivet's memory, after this confirmation.
