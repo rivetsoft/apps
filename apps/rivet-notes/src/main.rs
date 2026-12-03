@@ -8,6 +8,7 @@ mod format;
 mod layout;
 mod links;
 mod live;
+mod mcp;
 mod props;
 mod render;
 mod settings;
@@ -34,6 +35,8 @@ Usage:
                               Make a note and open it
   rivet-notes tags [FOLDER]   List the tags in a vault, with how many notes have each
   rivet-notes shell-plugin    Run as Rivet Shell's Notes plugin (the shell starts this)
+  rivet-notes mcp             Serve the vaults to AI assistants as tools, over standard
+                              input and output (MCP), with no window
   rivet-notes --install-desktop-entry
                               Add Rivet Notes to the app launcher (for this user)
   rivet-notes -h, --help      This help
@@ -109,6 +112,7 @@ fn main() -> ExitCode {
     };
     match args.first().map(String::as_str) {
         Some("shell-plugin") => return shell::run(),
+        Some("mcp") => return mcp::serve(),
         Some("new") => {
             let dir = vault_arg.as_deref().map(home_path).or_else(|| settings::Settings::load().vaults.into_iter().next());
             let Some(dir) = dir.filter(|d| d.is_dir()) else {

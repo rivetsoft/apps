@@ -3766,6 +3766,7 @@ dependencies = [
  "rivet-look",
  "rivet-media",
  "rivet-xdg",
+ "serde_json",
  "skrifa",
  "wayland-backend",
  "wayland-client",
