@@ -256,7 +256,8 @@ impl App {
             let ctx = cc.egui_ctx.clone();
             std::sync::Arc::new(move || ctx.request_repaint()) as rivet_team::Wake
         });
-        let team = Team::new(memories.clone(), wake);
+        let mut team = Team::new(memories.clone(), wake);
+        team.picture = crate::face::picture_face;
         let picked = std::sync::mpsc::channel();
         let mut app = App {
             settings,
@@ -430,7 +431,10 @@ impl App {
         match hook("RIVET_RIVETING_DETAILS").as_deref() {
             Some("name") if checking => app.details.inline = Some(crate::details::Inline::Name),
             Some("soul") if checking => app.details.soul_open = true,
-            Some("advanced") if checking => app.details.advanced = true,
+            Some("advanced") if checking => {
+                app.details.advanced = true;
+                app.details.to_advanced = true;
+            }
             _ => {}
         }
         if scene == "new-rivet" || scene == "new-rivet-made" {
@@ -438,6 +442,11 @@ impl App {
         }
         if scene == "new-rivet-made" {
             let _ = app.settings.desk.answer_offer("juno", true);
+        }
+        // Test hook: RIVET_RIVETING_VIEW=change shows Nova's card asking to rename Kai and give it a
+        // new face, and change-made the same made at once, with Nova's switch on.
+        if checking && (scene == "change" || scene == "change-made") {
+            app.sample_change(&scene);
         }
         if scene == "archived" {
             app.settings.desk.archive("kai");
@@ -912,7 +921,7 @@ impl App {
                     changed = true;
                     self.routine_ran(&key, ok, &detail);
                 }
-                Notice::Offer(..) => changed = true,
+                Notice::Offer(..) | Notice::Change(..) => changed = true,
             }
         }
         if changed {
@@ -2134,19 +2143,26 @@ impl App {
                     }
                     let color = if line.state == LineState::Note { ui.visuals().weak_text_color() } else { theme::status(ui.ctx()).danger };
                     let mut undo = false;
+                    let change = line.change.as_ref().and_then(|id| self.settings.desk.change(id)).map(|c| (c.id.clone(), c.state));
                     ui.horizontal(|ui| {
                         ui.add_space(48.0);
-                        let text = match &line.noted {
-                            Some(n) if n.undone => format!("{} (undone)", line.text),
+                        let text = match (&line.noted, &change) {
+                            (Some(n), _) if n.undone => format!("{} (undone)", line.text),
+                            (_, Some((_, rivet_team::changes::State::Undone))) => format!("{} (undone)", line.text),
                             _ => line.text.clone(),
                         };
                         ui.add(egui::Label::new(RichText::new(text).size(13.0).italics().color(color)).wrap());
                         if line.noted.as_ref().is_some_and(|n| !n.undone) {
                             undo = ui.small_button("Undo").on_hover_text("Take this back out of the memory").clicked();
                         }
+                        if let Some((_, rivet_team::changes::State::Applied)) = &change {
+                            undo = ui.small_button("Undo").on_hover_text("Put the Rivet back as it was").clicked();
+                        }
                     });
-                    if undo {
-                        self.undo_noted(&conv, i);
+                    match (&change, undo) {
+                        (Some((id, _)), true) => self.undo_change(id),
+                        (None, true) => self.undo_noted(&conv, i),
+                        _ => {}
                     }
                     continue;
                 }
@@ -2168,6 +2184,7 @@ impl App {
             self.integration_asks(ui, &conv);
             self.routine_cards(ui, &conv);
             self.offer_cards(ui, &conv);
+            self.change_cards(ui, &conv);
             ui.add_space(12.0);
             if jump {
                 ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
