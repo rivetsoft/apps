@@ -35,12 +35,6 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     echo 6 > /out/etc/rivet-computer-version
 
 FROM docker.io/library/debian:bookworm-slim
-# The web browser, in a layer of its own before the rest: it's the largest part of the image,
-# and a build that changes the packages below or the Rivet apps leaves this layer as it was, so
-# a machine that has it doesn't fetch it again.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends chromium \
- && rm -rf /var/lib/apt/lists/*
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core hicolor-icon-theme dbus-daemon libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgbm1 libwayland-client0 libwayland-server0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 xkb-data libseat1 libinput10 libpipewire-0.3-0 libpam0g tini \
  && rm -rf /var/lib/apt/lists/*
@@ -50,8 +44,18 @@ ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
 RUN useradd --uid 1000 --user-group --home-dir /home/rivet --shell /bin/bash rivet \
  && mkdir -p /home/rivet && chown rivet:rivet /home/rivet
 WORKDIR /home/rivet
+# The web browser, in a layer of its own after the other packages. GitHub's builds set REFRESH
+# to the week, so once a week this layer is built again and not taken from the build's cache:
+# it takes Debian's security fixes, for the browser and for the packages above. The Rivet apps'
+# layer below is linked, so a machine that has it doesn't fetch it again.
+ARG REFRESH=0
+RUN echo "$REFRESH" > /etc/rivet-computer-refreshed \
+ && apt-get update \
+ && apt-get upgrade -y \
+ && apt-get install -y --no-install-recommends chromium \
+ && rm -rf /var/lib/apt/lists/*
 # Everything of Rivet's is in this one layer, which is what bootstrap.sh takes from it.
-COPY --from=build /out/ /
+COPY --link --from=build /out/ /
 RUN ldconfig
 LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="6"
 # The first process: it passes signals on to the command and reaps what the Rivet's programs
