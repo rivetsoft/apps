@@ -45,7 +45,7 @@ app, or `--workspace` for everything.
 | `rivet-term` | The terminal: a shell in a pseudo-terminal, drawn as an egui widget. |
 | `rivet-connections` | Saved server connections, shared by Rivet FTP's window, its command line and plain `ssh`. |
 | `rivet-git` | Git with no interface, by running the `git` program. |
-| `rivet-cal` | Calendars with no interface: the `.ics` folders, reading and writing iCalendar without losing what isn't used, repeating events, the occurrences in a span of days, subscribed feeds, and CalDAV, Google (CalDAV with a browser sign-in), Microsoft (Graph) and Rivet Cloud (CalDAV signed in as the computer's pairing) accounts synced both ways, all through `curl`. |
+| `rivet-cal` | Calendars with no interface: the `.ics` folders, reading and writing iCalendar without losing what isn't used, repeating events, the occurrences in a span of days, subscribed feeds, and CalDAV, Google (CalDAV with a browser sign-in), Microsoft (Graph) and Rivet Cloud (CalDAV signed in as the computer's pairing) accounts synced both ways, all through `curl`. An event changed on both sides is merged field by field (`merge`, against the last synced version kept in the folder's `.rivet-synced`), and this computer's version becomes a conflict copy, a second event, when both changed the same field. |
 | `rivet-archive` | Archives with no interface, by running the system's archive tools: listing, extracting all or some, compressing. Used by Files, Vice and rivet-doc. |
 | `rivet-accounts` | Online accounts with no interface, shared by Calendar, Mail and Riveting: the Google and Microsoft browser sign-in (`oauth`, with Rivet's client IDs compiled in from `keys.env`), sign-ins one app makes and the other uses (`signins`, `~/.config/rivet-accounts/sign-ins`, tokens in the keyring), and HTTP through `curl` (`http`). |
 | `rivet-mailbox` | Mail with no interface: IMAP, SMTP and TLS (rustls), MIME read and written, HTML made into formatted text, conversations, the accounts and finding a provider's servers, and the plain-file cache with its sync. |
@@ -140,7 +140,8 @@ the crate. A piece that is still written as part of one app's window needs lifti
   event and its name and color in `displayname` and `color`, owned by `rivet-cal`. It's the
   layout vdirsyncer and khal use, so either can share the folders. A subscription's folder has
   `.rivet-feed`, a server calendar's (CalDAV, Google, Microsoft) `.rivet-caldav` (where it is on
-  the server, and each file's state at the last sync); accounts are in
+  the server, and each file's state at the last sync) and `.rivet-synced` (each file as it was
+  then, which a change on both sides is merged against); accounts are in
   `~/.config/rivet-calendar/accounts`, their passwords and sign-in tokens in the keyring. Rivet's
   own OAuth client IDs are compiled in from `RIVET_GOOGLE_CLIENT_ID`,
   `RIVET_GOOGLE_CLIENT_SECRET` and `RIVET_MICROSOFT_CLIENT_ID`, or from `keys.env` at the top

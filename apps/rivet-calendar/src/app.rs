@@ -222,7 +222,7 @@ enum Done {
     Note(Result<String, String>),
     /// What went wrong, whether anything changed, and how many changes to Rivet Cloud's
     /// calendars still wait to be sent.
-    Sync(Vec<rivet_cal::caldav::SyncFailure>, bool, usize),
+    Sync(Vec<rivet_cal::caldav::SyncFailure>, rivet_cal::caldav::Synced, usize),
 }
 
 /// The Rivet Cloud account's sync, for the toolbar's cloud icon.
@@ -621,7 +621,7 @@ impl CalendarApp {
                 let (done, problems) = rivet_cal::caldav::sync_all(&root);
                 let cloud: Vec<String> = rivet_cal::caldav::accounts().into_iter().filter(|a| a.cloud).map(|a| a.id).collect();
                 let waiting = std::fs::read_dir(&root).into_iter().flatten().flatten().map(|e| e.path()).filter(|d| rivet_cal::caldav::link(d).is_some_and(|l| cloud.contains(&l.account))).map(|d| rivet_cal::caldav::unsent(&d)).sum();
-                let _ = tx.send(Done::Sync(problems, done != rivet_cal::caldav::Synced::default(), waiting));
+                let _ = tx.send(Done::Sync(problems, done, waiting));
                 ctx.request_repaint();
             });
             self.job = Some((String::new(), rx));
@@ -673,7 +673,7 @@ impl CalendarApp {
                         self.fail(e);
                     }
                 }
-                Done::Sync(problems, changed, waiting) => {
+                Done::Sync(problems, done, waiting) => {
                     self.signing_in = None;
                     let accounts = rivet_cal::caldav::accounts();
                     if accounts.iter().any(|a| a.cloud) {
@@ -684,7 +684,12 @@ impl CalendarApp {
                     self.cloud_sync = CloudSync { since: None, synced: if cloud_problem.is_none() { Some(now) } else { self.cloud_sync.synced }, error: cloud_problem, waiting };
                     self.notices.retain(|n| n.account.is_empty());
                     if problems.is_empty() {
-                        self.note = changed.then(|| "Synced".into());
+                        // A copy made of this computer's version is said, as it's a second event to look at.
+                        self.note = match done.copies {
+                            0 => (done != rivet_cal::caldav::Synced::default()).then(|| "Synced".into()),
+                            1 => Some("Synced. 1 event changed in two places: this computer's version is kept as a copy.".into()),
+                            n => Some(format!("Synced. {n} events changed in two places: this computer's versions are kept as copies.")),
+                        };
                     } else {
                         self.note = None;
                         self.notices.extend(notices::from_sync(&problems, &rivet_cal::caldav::accounts()));
