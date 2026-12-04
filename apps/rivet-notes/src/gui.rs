@@ -1322,19 +1322,6 @@ impl eframe::App for NotesApp {
                 Err(e) => (e, true),
             });
         }
-        if let Some(rx) = &self.cloud.pairing
-            && let Ok(r) = rx.try_recv()
-        {
-            self.cloud.pairing = None;
-            self.note_msg = Some(match r {
-                Ok(url) => {
-                    self.cloud.server = Some(Some(url.clone()));
-                    self.cloud.pair_code.clear();
-                    (format!("Paired with {url}."), false)
-                }
-                Err(e) => (e, true),
-            });
-        }
         if let Some(t) = self.cloud.news() {
             self.note_msg = Some((t, false));
         }
