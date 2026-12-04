@@ -2,8 +2,11 @@
 //! the server is a calendar folder here like any other; `.rivet-caldav` in it says where on the
 //! server it is and, for each of its files, the server's version of it (its ETag) and what the
 //! file was when they last matched. A sync brings down what changed on the server, sends up what
-//! changed here (new, changed and deleted events), and when both changed the same event, the
-//! server's is kept.
+//! changed here (new, changed and deleted events), and when both changed the same event, merges
+//! the two (`merge`): a change to one field here and to another there both stay, and when both
+//! changed the same field the server's is kept and this computer's version becomes a second
+//! event, named as a conflict copy. `.rivet-synced` in the folder holds each file as it was
+//! when the two last matched, which is what says who changed what.
 //!
 //! Google accounts are CalDAV too, signed in to in the browser (`oauth`); Microsoft's calendars
 //! aren't on CalDAV, and are synced through Microsoft Graph instead (`graph`), with the same
@@ -327,6 +330,37 @@ pub struct Synced {
     pub down: usize,
     pub up: usize,
     pub removed: usize,
+    /// Events changed on both sides whose changes were put together.
+    pub merged: usize,
+    /// Events both sides changed the same field of: this computer's version, kept as a second
+    /// event.
+    pub copies: usize,
+}
+
+/// A file as it was when this computer and the server last matched: what a change on both
+/// sides is merged against. Kept beside the events, in a folder calendar programs don't read.
+fn base_path(dir: &Path, file: &str) -> PathBuf {
+    dir.join(".rivet-synced").join(file)
+}
+
+pub(crate) fn base(dir: &Path, file: &str) -> Option<String> {
+    std::fs::read_to_string(base_path(dir, file)).ok()
+}
+
+pub(crate) fn keep_base(dir: &Path, file: &str, text: &str) {
+    let path = base_path(dir, file);
+    let _ = std::fs::create_dir_all(dir.join(".rivet-synced"));
+    let _ = std::fs::write(path, text);
+}
+
+pub(crate) fn drop_base(dir: &Path, file: &str) {
+    let _ = std::fs::remove_file(base_path(dir, file));
+}
+
+/// This computer's name and today, which name a conflict copy.
+pub(crate) fn copy_named() -> (String, String) {
+    let device = ["/etc/hostname", "/proc/sys/kernel/hostname"].iter().find_map(|p| std::fs::read_to_string(p).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())).unwrap_or_default();
+    (device, chrono::Local::now().format("%Y-%m-%d").to_string())
 }
 
 /// The file name a server's event is kept under here.
@@ -406,7 +440,7 @@ pub fn sync(dir: &Path) -> Result<Synced, String> {
     result
 }
 
-fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Synced, String> {
+pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Synced, String> {
     let mut done = Synced::default();
     let depth1 = [("Depth", "1"), ("Content-Type", "application/xml; charset=utf-8")];
     // ---- what the server has: href → ETag
@@ -425,14 +459,17 @@ fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Synced, String>
     let by_href: HashMap<String, String> = l.items.iter().map(|(f, (h, _, _))| (href_key(h), f.clone())).collect();
     let on_server: std::collections::HashSet<String> = remote.iter().map(|(h, _)| href_key(h)).collect();
     let mut fetch: Vec<(String, String)> = Vec::new(); // (href, file)
+    let mut clash: Vec<(String, String)> = Vec::new(); // (href, file): changed on both sides
     for (href, etag) in &remote {
         match by_href.get(&href_key(href)).cloned() {
             Some(file) => {
                 let (_, old_etag, old_hash) = l.items.get(&file).cloned().unwrap_or_default();
                 let here = local.get(&file);
                 if *etag != old_etag || here.is_none() && etag.is_empty() {
-                    // Changed on the server: brought down (the server's wins over a change here).
-                    if here.is_some() || etag != &old_etag {
+                    // Changed on the server: brought down, or merged with a change made here.
+                    if here.is_some_and(|text| hash(text) != old_hash) {
+                        clash.push((href.clone(), file));
+                    } else if here.is_some() || etag != &old_etag {
                         fetch.push((href.clone(), file));
                     }
                 } else if let Some(text) = here {
@@ -445,23 +482,29 @@ fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Synced, String>
                     let r = request("DELETE", href, login, &[("If-Match", etag)], None)?;
                     if r.ok() || r.status == 404 || r.status == 410 {
                         l.items.remove(&file);
+                        drop_base(dir, &file);
                         done.removed += 1;
                     } else if r.status == 412 {
                         fetch.push((href.clone(), file));
                     }
                 }
             }
-            None => fetch.push((href.clone(), local_name(href))),
+            // New on the server. A file of that name already here that was never synced is
+            // this computer's event of the same name: the two are merged, not written over.
+            None => {
+                let file = local_name(href);
+                if local.contains_key(&file) && !l.items.contains_key(&file) { clash.push((href.clone(), file)) } else { fetch.push((href.clone(), file)) }
+            }
         }
     }
     // Gone from the server: gone here, unless changed here since (then it goes back up).
     let gone: Vec<String> = l.items.iter().filter(|(_, (h, _, _))| !on_server.contains(&href_key(h))).map(|(f, _)| f.clone()).collect();
     for file in gone {
         let (_, _, old_hash) = l.items.remove(&file).unwrap_or_default();
+        drop_base(dir, &file);
         match local.get(&file) {
             Some(text) if hash(text) != old_hash => {
-                let href = absolute(&l.url, &format!("{}{}", path_of(&l.url), rivet_xdg::places::percent_encode_path(Path::new(&file))));
-                put(dir, l, login, &file, &href, text, None)?;
+                put(dir, l, login, &file, &href_for(l, &file), text, None)?;
                 done.up += 1;
             }
             Some(_) => {
@@ -472,16 +515,55 @@ fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Synced, String>
         }
     }
     // New here: sent up.
-    let fetching: std::collections::HashSet<String> = fetch.iter().map(|(_, f)| f.clone()).collect();
+    let fetching: std::collections::HashSet<String> = fetch.iter().chain(&clash).map(|(_, f)| f.clone()).collect();
     for (file, text) in &local {
         if !l.items.contains_key(file) && !fetching.contains(file) {
-            let href = absolute(&l.url, &format!("{}{}", path_of(&l.url), rivet_xdg::places::percent_encode_path(Path::new(file))));
-            put(dir, l, login, file, &href, text, None)?;
+            put(dir, l, login, file, &href_for(l, file), text, None)?;
             done.up += 1;
         }
     }
     done.down += download(dir, l, login, &fetch)?;
+    settle(dir, l, login, &clash, &local, &mut done)?;
     Ok(done)
+}
+
+/// Where a file made here goes on the server.
+fn href_for(l: &Link, file: &str) -> String {
+    absolute(&l.url, &format!("{}{}", path_of(&l.url), rivet_xdg::places::percent_encode_path(Path::new(file))))
+}
+
+/// Events changed here and on the server since they last matched: each pair merged
+/// (`merge`). A result holding something the server's doesn't is sent back over the version
+/// it was merged with, and when both changed the same field, this computer's version goes up
+/// as a second event. The copy is written before anything of this computer's is written over.
+fn settle(dir: &Path, l: &mut Link, login: &Login, clash: &[(String, String)], local: &HashMap<String, String>, done: &mut Synced) -> Result<(), String> {
+    let (device, day) = copy_named();
+    for chunk in clash.chunks(40) {
+        for (href, file, etag, there) in texts(l, login, chunk)? {
+            let Some(here) = local.get(&file) else { continue };
+            let m = crate::merge::merge(base(dir, &file).as_deref(), here, &there, &device, &day);
+            if let Some((name, text)) = &m.copy {
+                crate::store::write_atomic(&dir.join(name), text).map_err(|e| e.to_string())?;
+                done.copies += 1;
+            }
+            crate::store::write_atomic(&dir.join(&file), &m.text).map_err(|e| e.to_string())?;
+            // The server's is what both have, until it takes the merged one.
+            keep_base(dir, &file, &there);
+            l.items.insert(file.clone(), (href.clone(), etag.clone(), hash(&there)));
+            if m.text == there {
+                done.down += 1;
+            } else {
+                put(dir, l, login, &file, &href, &m.text, Some(&etag))?;
+                done.up += 1;
+                done.merged += 1;
+            }
+            if let Some((name, text)) = &m.copy {
+                put(dir, l, login, name, &href_for(l, name), text, None)?;
+                done.up += 1;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Send a file up: as new (`If-None-Match: *`) or over the server's version it was based on.
@@ -504,7 +586,7 @@ fn put(dir: &Path, l: &mut Link, login: &Login, file: &str, href: &str, text: &s
         None => etag_of(href, login).unwrap_or_default(),
     };
     l.items.insert(file.to_string(), (href.to_string(), etag, hash(text)));
-    let _ = dir;
+    keep_base(dir, file, text);
     Ok(())
 }
 
@@ -513,41 +595,52 @@ fn etag_of(href: &str, login: &Login) -> Option<String> {
     xml::parse(&r.body).text_of("getetag")
 }
 
-/// Bring events down, many to a request (calendar-multiget), else one at a time.
+/// Bring events down.
 fn download(dir: &Path, l: &mut Link, login: &Login, want: &[(String, String)]) -> Result<usize, String> {
     let mut n = 0;
     for chunk in want.chunks(40) {
-        let hrefs: String = chunk.iter().map(|(h, _)| format!("<d:href>{}</d:href>", xml::escape(&path_of(h)))).collect();
-        let body = format!(r#"<?xml version="1.0" encoding="utf-8"?><c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop>{hrefs}</c:calendar-multiget>"#);
-        let r = request("REPORT", &l.url, login, &[("Depth", "1"), ("Content-Type", "application/xml; charset=utf-8")], Some(&body))?;
-        let mut got: Vec<(String, String, String)> = Vec::new(); // (href, etag, text)
-        if r.status == 207 {
-            for resp in xml::parse(&r.body).all("response") {
-                if let (Some(h), Some(t)) = (resp.text_of("href"), resp.text_of("calendar-data")) {
-                    got.push((absolute(&l.url, &h), resp.text_of("getetag").unwrap_or_default(), t));
-                }
-            }
-        }
-        for (href, file) in chunk {
-            let found = got.iter().find(|(h, _, _)| same_href(h, href)).cloned();
-            let (etag, text) = match found {
-                Some((_, e, t)) => (e, t),
-                None => {
-                    let g = request("GET", href, login, &[], None)?;
-                    if !g.ok() {
-                        continue;
-                    }
-                    (g.header("ETag").unwrap_or_default().to_string(), g.body)
-                }
-            };
-            // Line ends as the format has them.
-            let text = if text.contains("\r\n") { text } else { text.replace('\n', "\r\n") };
-            crate::store::write_atomic(&dir.join(file), &text).map_err(|e| e.to_string())?;
-            l.items.insert(file.clone(), (href.clone(), etag, hash(&text)));
+        for (href, file, etag, text) in texts(l, login, chunk)? {
+            crate::store::write_atomic(&dir.join(&file), &text).map_err(|e| e.to_string())?;
+            keep_base(dir, &file, &text);
+            l.items.insert(file, (href, etag, hash(&text)));
             n += 1;
         }
     }
     Ok(n)
+}
+
+/// Up to 40 events as the server has them, in one request (calendar-multiget), else one at a
+/// time: each one's href, file, ETag and text. One the server no longer has is left out.
+fn texts(l: &Link, login: &Login, chunk: &[(String, String)]) -> Result<Vec<(String, String, String, String)>, String> {
+    let mut out = Vec::new();
+    let hrefs: String = chunk.iter().map(|(h, _)| format!("<d:href>{}</d:href>", xml::escape(&path_of(h)))).collect();
+    let body = format!(r#"<?xml version="1.0" encoding="utf-8"?><c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop>{hrefs}</c:calendar-multiget>"#);
+    let r = request("REPORT", &l.url, login, &[("Depth", "1"), ("Content-Type", "application/xml; charset=utf-8")], Some(&body))?;
+    let mut got: Vec<(String, String, String)> = Vec::new(); // (href, etag, text)
+    if r.status == 207 {
+        for resp in xml::parse(&r.body).all("response") {
+            if let (Some(h), Some(t)) = (resp.text_of("href"), resp.text_of("calendar-data")) {
+                got.push((absolute(&l.url, &h), resp.text_of("getetag").unwrap_or_default(), t));
+            }
+        }
+    }
+    for (href, file) in chunk {
+        let found = got.iter().find(|(h, _, _)| same_href(h, href)).cloned();
+        let (etag, text) = match found {
+            Some((_, e, t)) => (e, t),
+            None => {
+                let g = request("GET", href, login, &[], None)?;
+                if !g.ok() {
+                    continue;
+                }
+                (g.header("ETag").unwrap_or_default().to_string(), g.body)
+            }
+        };
+        // Line ends as the format has them.
+        let text = if text.contains("\r\n") { text } else { text.replace('\n', "\r\n") };
+        out.push((href.clone(), file.clone(), etag, text));
+    }
+    Ok(out)
 }
 
 /// Add a CalDAV account: find its calendars, keep its password in the keyring, and make a folder
@@ -778,6 +871,8 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
                 total.down += s.down;
                 total.up += s.up;
                 total.removed += s.removed;
+                total.merged += s.merged;
+                total.copies += s.copies;
             }
             Err(e) => {
                 let name = std::fs::read_to_string(d.join("displayname")).unwrap_or_default();

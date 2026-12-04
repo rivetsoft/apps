@@ -24,6 +24,7 @@ mod memory_view;
 mod model_picker;
 mod offer_view;
 mod pair_view;
+mod pictures;
 mod prefs;
 mod profile;
 mod provider_view;
