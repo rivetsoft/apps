@@ -207,6 +207,9 @@ pub struct Computer {
     pub(crate) app_tools: Arc<Mutex<Option<Vec<serde_json::Value>>>>,
     /// Where [mcp] saves the tools it lists ([mcp::Listed]), if anywhere.
     pub(crate) listed: Option<PathBuf>,
+    /// Where [mcp] leaves what the Rivet sends into its conversation ([mcp::SEND]), and the
+    /// biggest file it takes, in bytes. None: the Rivet has no such tool.
+    pub(crate) outbox: Option<(PathBuf, u64)>,
 }
 
 impl Computer {
@@ -222,7 +225,7 @@ impl Computer {
     pub fn at(provider: Arc<dyn Provider>, server: &str, rivet: &str, settings: Settings, id: Option<String>) -> Computer {
         let spec = Spec { server: server.to_string(), rivet: rivet.to_string(), settings, image: Image::when_here() };
         let id = id.or_else(|| provider.id_for(&spec));
-        Computer { provider, server: spec.server, rivet: spec.rivet, settings: spec.settings, image: spec.image, id: Arc::new(Mutex::new(id)), checked: Arc::default(), app_tools: Arc::default(), listed: None }
+        Computer { provider, server: spec.server, rivet: spec.rivet, settings: spec.settings, image: spec.image, id: Arc::new(Mutex::new(id)), checked: Arc::default(), app_tools: Arc::default(), listed: None, outbox: None }
     }
 
     /// The same Rivet's computer, made from another image: its next tool call checks its version.
@@ -234,6 +237,14 @@ impl Computer {
     /// nowhere.
     pub fn listing_to(self, path: Option<PathBuf>) -> Computer {
         Computer { listed: path, ..self }
+    }
+
+    /// The same Rivet's computer, whose Rivet can send files into the conversation it's answering
+    /// ([mcp::SEND]): each is copied out of the computer into the folder `outbox` on this machine,
+    /// `max` bytes at most, for the program that runs the conversation to take ([mcp::sent]).
+    /// The Rivet never names the folder or the conversation.
+    pub fn sending_to(self, outbox: Option<(PathBuf, u64)>) -> Computer {
+        Computer { outbox, ..self }
     }
 
     /// The same Rivet's computer with other settings: the next wake makes it again from them.

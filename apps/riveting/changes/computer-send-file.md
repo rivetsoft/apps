@@ -1,0 +1,1 @@
+- **Rivets send pictures and files from their computers (early).** Ask a Rivet with a computer for a screenshot or a file it made, and it arrives in the chat or room with its reply, as an attachment you can open. Each file can be up to 25 MB, and a reply carries up to 10. Send file has its own switch among the computer's tools, under Shell and files.
