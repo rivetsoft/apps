@@ -254,7 +254,7 @@ impl Provider for Fake {
 
     fn list_tagged(&self, server: &str) -> Result<Vec<Tagged>, String> {
         let inner = self.called("list", server)?;
-        Ok(inner.computers.iter().filter(|(_, c)| c.spec.server == server).map(|(id, c)| Tagged { id: id.clone(), rivet: c.spec.rivet.clone(), state: if c.running { State::Awake } else { State::Asleep } }).collect())
+        Ok(inner.computers.iter().filter(|(_, c)| c.spec.server == server).map(|(id, c)| Tagged { id: id.clone(), rivet: c.spec.rivet.clone(), state: if c.running { State::Awake } else { State::Asleep }, stopped_at: None }).collect())
     }
 }
 
@@ -285,7 +285,7 @@ mod tests {
         let kai = fake.create(&spec("home", "kai")).unwrap().id;
         fake.create(&spec("other", "nova")).unwrap();
         fake.start(&kai).unwrap();
-        assert_eq!(fake.list_tagged("home").unwrap(), [Tagged { id: ada.clone(), rivet: "ada".into(), state: State::Asleep }, Tagged { id: kai.clone(), rivet: "kai".into(), state: State::Awake }]);
+        assert_eq!(fake.list_tagged("home").unwrap(), [Tagged { id: ada.clone(), rivet: "ada".into(), state: State::Asleep, stopped_at: None }, Tagged { id: kai.clone(), rivet: "kai".into(), state: State::Awake, stopped_at: None }]);
         fake.delete(&ada).unwrap();
         fake.delete(&ada).unwrap();
         assert_eq!(fake.list_tagged("home").unwrap().len(), 1);

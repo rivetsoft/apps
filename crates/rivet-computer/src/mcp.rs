@@ -202,6 +202,10 @@ pub fn load_list(path: &Path) -> Option<Vec<Listed>> {
     Some(list.collect())
 }
 
+/// What follows a Rivet's id in the name of the file that keeps its computer's apps' tools whole,
+/// schemas included, so listing them again needs no computer awake.
+pub const KEPT: &str = ".json";
+
 /// Saves the list for [load_list], replacing the file whole.
 pub fn save_list(path: &Path, list: &[Listed]) -> Result<(), String> {
     let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
@@ -305,6 +309,11 @@ fn app_tools(computer: &Computer) -> Vec<Value> {
     if let Some(found) = computer.app_tools.lock().ok().and_then(|t| t.clone()) {
         return found;
     }
+    // The apps' tools are the image's, so what a computer on this image said once is still
+    // true: listing them again wakes nothing.
+    if let Some(kept) = kept_tools(computer) {
+        return kept;
+    }
     let Ok(id) = computer.woken() else { return Vec::new() };
     let found: Vec<Value> = std::thread::scope(|s| {
         let asked: Vec<_> = apps.iter().map(|a| s.spawn(|| listed(computer, &id, a).unwrap_or_default())).collect();
@@ -313,7 +322,38 @@ fn app_tools(computer: &Computer) -> Vec<Value> {
     if let Ok(mut t) = computer.app_tools.lock() {
         *t = Some(found.clone());
     }
+    if let Some(path) = computer.listed.as_deref().map(kept_path)
+        && !found.is_empty()
+    {
+        let tmp = path.with_extension("json.tmp");
+        let text = json!({"image": image_key(computer), "tools": found}).to_string();
+        let _ = path.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &path));
+    }
     found
+}
+
+/// Whether listing this computer's tools needs it awake: true only for a computer with the
+/// Rivet apps whose tools were never found on this image. The program running the computer
+/// asks before it gives a listing a turn at one.
+pub fn listing_wakes(computer: &Computer) -> bool {
+    !tooled(computer).is_empty() && computer.app_tools.lock().ok().and_then(|t| t.clone()).is_none() && kept_tools(computer).is_none()
+}
+
+/// What names the image the apps' tools were found on: the list's version and the image.
+fn image_key(computer: &Computer) -> String {
+    format!("{} {:?}", crate::image::VERSION, computer.image)
+}
+
+/// Where the apps' tools are kept whole, beside the list for the switches ([save_list]).
+fn kept_path(listed: &Path) -> std::path::PathBuf {
+    std::path::PathBuf::from(format!("{}{KEPT}", listed.display()))
+}
+
+/// The apps' tools as they were found on this image, or None when they never were.
+fn kept_tools(computer: &Computer) -> Option<Vec<Value>> {
+    let kept: Value = serde_json::from_str(&std::fs::read_to_string(kept_path(computer.listed.as_deref()?)).ok()?).ok()?;
+    (kept.get("image")?.as_str()? == image_key(computer)).then(|| kept.get("tools")?.as_array().cloned())?
 }
 
 /// An app's tools, named for it, or None when it has no tool server or it didn't answer.
@@ -598,6 +638,38 @@ mod tests {
         c.wake().unwrap();
         ask(&c, json!({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})).unwrap();
         assert_eq!(mcp_runs(&fake), apps * 2, "and asked again after it wakes");
+    }
+
+    #[test]
+    fn tools_found_once_are_listed_again_without_waking_the_computer() {
+        let dir = std::env::temp_dir().join(format!("rivet-computer-kept-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let saved = dir.join("computer-tools/ada");
+        let on = || Settings { on: true, ..Settings::default() };
+        let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+        let first = Computer::at(with_apps("40"), "home", "ada", on(), None).listing_to(Some(saved.clone()));
+        assert!(listing_wakes(&first), "never found: the first listing wakes it");
+        let found = ask(&first, list.clone()).unwrap();
+        assert_eq!(names(&found).len(), 7);
+        assert!(!listing_wakes(&first));
+
+        // Another tool server for the same Rivet, as after the engine starts again: nothing is made or run.
+        let fake = with_apps("40");
+        let again = Computer::at(fake.clone(), "home", "ada", on(), None).listing_to(Some(saved.clone()));
+        assert!(!listing_wakes(&again));
+        assert_eq!(ask(&again, list.clone()).unwrap()["result"], found["result"], "the same tools, schemas and all");
+        assert!(fake.calls().is_empty() && fake.computers().is_empty(), "{:?}", fake.calls());
+        // A real call still wakes it and reaches the app.
+        let r = ask(&again, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "notes_search", "arguments": {}}})).unwrap();
+        assert!(r.get("result").is_some() && mcp_runs(&fake) == 1, "{r}");
+
+        // Another image's tools are asked for again, and so are a Rivet's with nothing kept.
+        let other = again.with_image(crate::Image::Rivet { name: "example.org/another:2".into(), pull: false });
+        assert!(listing_wakes(&other));
+        assert!(listing_wakes(&Computer::at(with_apps("40"), "home", "kai", on(), None).listing_to(Some(dir.join("computer-tools/kai")))));
+        let plain = Computer::at(std::sync::Arc::new(crate::fake::Fake::default()), "home", "ada", on(), None).with_image(crate::Image::Plain);
+        assert!(!listing_wakes(&plain), "a computer without the apps has nothing to find");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
