@@ -1,0 +1,21 @@
+#!/bin/sh
+# apt-get, apt and sudo for the plain user a Rivet's programs run as: this says why they can't
+# install anything and what works instead. Root, which sets the computer up, gets the real one,
+# and so does a question that changes nothing, like apt list.
+name=${0##*/}
+real=/usr/bin/$name
+home="Install into your home folder instead: pip install for a Python package, npm install -g for a Node one, or put a program in ~/.local/bin, which is on your path."
+if [ "$name" = sudo ]; then
+    [ -x "$real" ] && exec "$real" "$@"
+    echo "There's no sudo in your computer: your programs run as the user rivet, which can't become root. Run the command without it. $home" >&2
+    exit 1
+fi
+if [ -x "$real" ]; then
+    [ "$(id -u)" = 0 ] && exec "$real" "$@"
+    case "${1:-}" in
+    install | reinstall | remove | purge | autoremove | autopurge | update | upgrade | full-upgrade | dist-upgrade | build-dep | "") ;;
+    *) exec "$real" "$@" ;;
+    esac
+fi
+echo "$name can't change system packages in your computer: your programs run as the user rivet, and system packages come with the computer's image. $home If only a system package will do, tell the person which one." >&2
+exit 100

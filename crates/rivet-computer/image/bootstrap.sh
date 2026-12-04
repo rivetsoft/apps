@@ -45,6 +45,8 @@ apt-get install -y --no-install-recommends $packages
 if [ -n "$browser" ] && ! apt-get install -y --no-install-recommends "$browser"; then
     say "There's no $browser package for this system, so this computer has no web browser."
 fi
+# The plain user the Rivet's programs run as, which a provider may have made already.
+id -u rivet >/dev/null 2>&1 || useradd --uid 1000 --user-group --home-dir /home/rivet --shell /bin/bash rivet || useradd --user-group --home-dir /home/rivet --shell /bin/bash rivet
 
 arch=$(dpkg --print-architecture)
 case "$arch" in
@@ -110,13 +112,26 @@ fi
 for program in $programs; do
     install -m 755 "$work/root/usr/local/bin/$program" /usr/local/bin/
 done
-mkdir -p /usr/local/share /usr/local/lib /home/rivet
+mkdir -p /usr/local/share /usr/local/lib /home/rivet /run/rivet-computer
+# The rest of the image's programs: what tells the Rivet why apt-get and sudo aren't for it.
+cp -R "$work/root/usr/local/bin/." /usr/local/bin/
 cp -R "$work/root/usr/local/share/." /usr/local/share/
 cp -R "$work/root/usr/local/lib/." /usr/local/lib/
-# Settings for programs that aren't Rivet's own: the browser's policies.
-if [ -d "$work/root/etc/chromium" ]; then
-    mkdir -p /etc/chromium
-    cp -R "$work/root/etc/chromium/." /etc/chromium/
+# Settings: the browser's policies, the path to what the Rivet installs in its home folder, and
+# the screen session's folder, which is made again each time the machine starts.
+for dir in chromium profile.d tmpfiles.d; do
+    if [ -d "$work/root/etc/$dir" ]; then
+        mkdir -p "/etc/$dir"
+        cp -R "$work/root/etc/$dir/." "/etc/$dir/"
+    fi
+done
+chown rivet: /run/rivet-computer
+chmod 700 /run/rivet-computer
+# A home folder kept from when programs here ran as root is handed to the user: only what isn't
+# the user's yet, and the folder itself last, so a run that stopped partway picks up from there.
+if [ "$(stat -c %U /home/rivet)" != rivet ]; then
+    find /home/rivet -xdev -mindepth 1 ! -user rivet -exec chown -h rivet: {} +
+    chown rivet: /home/rivet
 fi
 ldconfig
 # Written last, so a run that stops partway is run again in full.

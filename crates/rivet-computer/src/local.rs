@@ -8,10 +8,13 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use crate::image::Image;
-use crate::provider::{Made, Provider, Spec, Tagged};
+use crate::provider::{Made, Provider, SETTLE, Spec, Tagged, USER, USER_IDS};
 use crate::{HOME, IMAGE, MISSING, OUTPUT_LIMIT, Ran, SEP, SHARED, State, last_line, tail};
 
 const CONTAINERFILE: &str = include_str!("../Containerfile");
+/// The two files the plain image shares with the one that has the Rivet apps, by the names its
+/// Containerfile copies them under.
+const SHARED_FILES: [(&str, &str); 2] = [("rivet-computer.sh", include_str!("../image/files/etc/profile.d/rivet-computer.sh")), ("apt-get", include_str!("../image/files/usr/local/bin/apt-get"))];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -113,6 +116,9 @@ impl Runtime {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let file = dir.join("Containerfile");
         std::fs::write(&file, CONTAINERFILE).map_err(|e| e.to_string())?;
+        for (name, text) in SHARED_FILES {
+            std::fs::write(dir.join(name), text).map_err(|e| e.to_string())?;
+        }
         let built = self.text(&["build", "-t", IMAGE, "-f", &file.to_string_lossy(), &dir.to_string_lossy()]);
         let _ = std::fs::remove_dir_all(&dir);
         built.map(|_| ()).map_err(|e| format!("The Rivet computer image couldn't be built. {}", last_line(&e)))
@@ -162,7 +168,7 @@ impl Local {
 
     /// Makes the container from `image`, with its home folder's volume as it is.
     fn make(&self, spec: &Spec, image: &str) -> Result<Made, String> {
-        let args = self.create_args(spec, image, !self.has_init(image));
+        let args = self.create_args(spec, image, !self.has_init(image), self.runtime.kind == Kind::Podman && self.runtime.rootless() == Some(true));
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         self.runtime.text(&args).map_err(|e| said(&e))?;
         Ok(Made { id: Local::id(&spec.server, &spec.rivet), state: State::Asleep })
@@ -178,8 +184,11 @@ impl Local {
     }
 
     /// How the container is made from `image`: its limits, its volume, its network and the
-    /// shared folder. With `init`, the runtime puts its own init program first in it.
-    pub fn create_args(&self, spec: &Spec, image: &str, init: bool) -> Vec<String> {
+    /// shared folder. With `init`, the runtime puts its own init program first in it. With
+    /// `keep_id`, for a Podman without root, the user in the computer is the person who runs
+    /// Podman: a home folder kept from before is already that user's, with nothing to change,
+    /// and files in the shared folder stay the person's own.
+    pub fn create_args(&self, spec: &Spec, image: &str, init: bool, keep_id: bool) -> Vec<String> {
         let s = &spec.settings;
         let id = Local::id(&spec.server, &spec.rivet);
         let mut a: Vec<String> = vec!["create".into(), "--name".into(), id.clone(), "--hostname".into(), spec.rivet.clone(), "--label".into(), format!("rivet.computer={}", spec.rivet), "--label".into(), format!("rivet.computer.settings={}", made_from(spec))];
@@ -190,10 +199,18 @@ impl Local {
             a.extend(["--label".into(), format!("rivet.computer.server={}", spec.server)]);
         }
         a.extend(["--memory".into(), format!("{}m", s.memory_mb), "--memory-swap".into(), format!("{}m", s.memory_mb), "--cpus".into(), format!("{}", s.cpus), "--pids-limit".into(), "1024".into()]);
-        for cap in ["NET_RAW", "MKNOD", "AUDIT_WRITE", "SYS_CHROOT"] {
+        // SYS_CHROOT stays in the container's set, and only there: no program in the computer
+        // holds it, since they run as a plain user that can't gain a capability. What it
+        // allows is the chroot call inside a user namespace that user made, which is how the
+        // web browser's own sandbox shuts a page in.
+        for cap in ["NET_RAW", "MKNOD", "AUDIT_WRITE"] {
             a.extend(["--cap-drop".into(), cap.into()]);
         }
         a.extend(["--security-opt".into(), "no-new-privileges".into()]);
+        if keep_id {
+            let (uid, gid) = USER_IDS.split_once(':').unwrap_or_default();
+            a.extend([format!("--userns=keep-id:uid={uid},gid={gid}"), "--passwd-entry".into(), format!("{USER}:*:$UID:$GID:{USER}:{HOME}:/bin/bash")]);
+        }
         let home = if self.runtime.kind == Kind::Podman { ":Z" } else { "" };
         a.extend(["-v".into(), format!("{}:{HOME}{home}", Local::volume(&id))]);
         a.extend(["--network".into(), self.network(spec)]);
@@ -294,6 +311,8 @@ pub(crate) fn finish(mut child: Child, input: Option<&[u8]>, limit: Duration) ->
 fn made_from(spec: &Spec) -> String {
     let s = &spec.settings;
     let mut label = crate::Settings { blocked: Vec::new(), ..s.clone() }.record().replace(SEP, ",");
+    // A computer made when programs in it ran as root has no such mark, so it's made again.
+    label.push_str(",user");
     for inside in s.shared.iter().flat_map(|shared| covered(&shared.path, &crate::riveting_folders())) {
         label.push_str(&format!(",{inside}"));
     }
@@ -349,7 +368,8 @@ impl Provider for Local {
     }
 
     fn start(&self, id: &str) -> Result<(), String> {
-        self.runtime.text(&["start", id]).map(|_| ()).map_err(|e| said(&e))
+        self.runtime.text(&["start", id]).map_err(|e| said(&e))?;
+        self.runtime.text(&["exec", "--user", "0:0", id, "sh", "-c", SETTLE]).map(|_| ()).map_err(|e| format!("The computer's home folder couldn't be handed to the user its programs run as. {}", last_line(&e)))
     }
 
     fn stop(&self, id: &str) -> Result<(), String> {
@@ -367,7 +387,7 @@ impl Provider for Local {
     fn exec(&self, id: &str, argv: &[&str], input: Option<&[u8]>, env: &[(String, String)], limit: Duration) -> Result<Ran, String> {
         let secs = limit.as_secs().max(1).to_string();
         let name = id.to_string();
-        let mut args: Vec<&str> = vec!["exec", "-i", "-w", HOME];
+        let mut args: Vec<&str> = vec!["exec", "-i", "--user", USER_IDS, "-w", HOME];
         for (k, _) in env {
             args.extend(["-e", k.as_str()]);
         }
@@ -403,7 +423,7 @@ impl Provider for Local {
     }
 
     fn spawn(&self, id: &str, argv: &[&str], env: &[(String, String)]) -> Result<Child, String> {
-        let mut args: Vec<&str> = vec!["exec", "-i", "-w", HOME];
+        let mut args: Vec<&str> = vec!["exec", "-i", "--user", USER_IDS, "-w", HOME];
         for (k, _) in env {
             args.extend(["-e", k.as_str()]);
         }
@@ -413,7 +433,7 @@ impl Provider for Local {
     }
 
     fn shell_command(&self, id: &str) -> Vec<String> {
-        vec![self.runtime.program.to_string_lossy().to_string(), "exec".into(), "-it".into(), "-w".into(), HOME.into(), id.into(), "bash".into(), "-l".into()]
+        vec![self.runtime.program.to_string_lossy().to_string(), "exec".into(), "-it".into(), "--user".into(), USER_IDS.into(), "-w".into(), HOME.into(), id.into(), "bash".into(), "-l".into()]
     }
 
     fn copy_out(&self, id: &str, file: &str, to: &Path) -> Result<(), String> {
@@ -441,7 +461,7 @@ mod tests {
 
     #[test]
     fn a_computer_gets_limits_its_own_volume_and_no_folder_of_the_desktop() {
-        let a = Local::new(podman()).create_args(&spec("ada", Settings { on: true, ..Settings::default() }), IMAGE, true).join(" ");
+        let a = Local::new(podman()).create_args(&spec("ada", Settings { on: true, ..Settings::default() }), IMAGE, true, false).join(" ");
         for want in ["--name rivet-computer-ada", "--memory 2048m", "--memory-swap 2048m", "--cpus 2", "--pids-limit 1024", "--security-opt no-new-privileges", "-v rivet-computer-ada-home:/home/rivet:Z", "--network pasta:--no-map-gw"] {
             assert!(a.contains(want), "{want} in {a}");
         }
@@ -450,12 +470,32 @@ mod tests {
     }
 
     #[test]
+    fn a_rivets_programs_run_as_the_plain_user_and_only_setting_up_runs_as_root() {
+        let (local, calls) = stand_in("user", &[], false, true);
+        let id = Local::id("", "ada");
+        local.start(&id).unwrap();
+        local.exec(&id, &["id", "-u"], None, &[], Duration::from_secs(5)).unwrap();
+        let done = commands(&calls);
+        assert_eq!(done[0], format!("start {id}"));
+        assert!(done[1].starts_with(&format!("exec --user 0:0 {id} sh -c id -u rivet")) && done[1].contains("-path /home/rivet/Shared -prune") && done[1].ends_with("chown 1000:1000 /home/rivet"), "each start hands the home folder over as root, the shared folder left alone: {done:?}");
+        assert_eq!(done[2], format!("exec -i --user 1000:1000 -w /home/rivet {id} timeout -k 5 5 id -u"), "the Rivet's own program");
+        assert!(local.shell_command(&id).join(" ").ends_with(&format!("exec -it --user 1000:1000 -w /home/rivet {id} bash -l")), "the person's terminal is the same user");
+        let args = |keep_id: bool| local.create_args(&spec("ada", Settings::default()), IMAGE, true, keep_id).join(" ");
+        assert!(args(true).contains("--userns=keep-id:uid=1000,gid=1000 --passwd-entry rivet:*:$UID:$GID:rivet:/home/rivet:/bin/bash"), "without root, the user is the person who runs Podman: {}", args(true));
+        assert!(!args(false).contains("--userns") && !args(false).contains("--passwd-entry"), "{}", args(false));
+        for a in [args(true), args(false)] {
+            assert!(["NET_RAW", "MKNOD", "AUDIT_WRITE"].iter().all(|cap| a.contains(&format!("--cap-drop {cap}"))) && !a.contains("SYS_CHROOT") && !a.contains("--cap-add") && !a.contains("--privileged") && a.contains("--security-opt no-new-privileges"), "nothing is added for the user: {a}");
+            assert!(a.contains("--label rivet.computer.settings=") && a.contains(",user "), "a computer made before, whose programs ran as root, is made again: {a}");
+        }
+    }
+
+    #[test]
     fn the_network_and_the_shared_folder_follow_the_settings() {
-        let args = |s: Settings| Local::new(podman()).create_args(&spec("kai", s), IMAGE, true).join(" ");
+        let args = |s: Settings| Local::new(podman()).create_args(&spec("kai", s), IMAGE, true, false).join(" ");
         assert!(args(Settings { network: false, ..Settings::default() }).contains("--network none"));
         assert!(args(Settings { host: true, ..Settings::default() }).contains("--network pasta:--no-map-gw,--map-host-loopback,169.254.1.2"));
         assert!(args(Settings { shared: Some(Shared { path: "/home/a/site".into(), writable: false }), ..Settings::default() }).contains("-v /home/a/site:/home/rivet/Shared:ro,z"));
-        let docker = Local::new(Runtime::new(Kind::Docker, "docker")).create_args(&spec("kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() }), IMAGE, true);
+        let docker = Local::new(Runtime::new(Kind::Docker, "docker")).create_args(&spec("kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() }), IMAGE, true, false);
         let a = docker.join(" ");
         assert!(a.contains("-v /home/a/site:/home/rivet/Shared:rw") && a.contains("-v rivet-computer-kai-home:/home/rivet ") && a.contains("--network bridge") && a.contains("--add-host host.docker.internal:host-gateway"), "{a}");
     }
@@ -474,17 +514,17 @@ mod tests {
         let s = Settings { on: true, ..Settings::default() };
         let blocking = Settings { blocked: vec!["run".into()], ..s.clone() };
         assert_eq!(super::made_from(&spec("ada", blocking.clone())), super::made_from(&spec("ada", s)));
-        let a = Local::new(podman()).create_args(&spec("ada", blocking), IMAGE, true).join(" ");
+        let a = Local::new(podman()).create_args(&spec("ada", blocking), IMAGE, true, false).join(" ");
         assert!(!a.contains(",run"), "the label leaves the blocked tools out: {a}");
     }
 
     #[test]
     fn a_servers_computer_carries_its_tag_and_a_desktops_carries_none() {
         let local = Local::new(podman());
-        let desktop = local.create_args(&spec("ada", Settings::default()), IMAGE, true).join(" ");
+        let desktop = local.create_args(&spec("ada", Settings::default()), IMAGE, true, false).join(" ");
         assert!(desktop.contains("--name rivet-computer-ada ") && !desktop.contains("rivet.computer.server"), "{desktop}");
         let server = Spec { server: "home".into(), ..spec("ada", Settings::default()) };
-        let a = local.create_args(&server, IMAGE, true).join(" ");
+        let a = local.create_args(&server, IMAGE, true, false).join(" ");
         for want in ["--name rivet-computer-home.ada ", "--hostname ada ", "--label rivet.computer=ada ", "--label rivet.computer.server=home ", "-v rivet-computer-home.ada-home:/home/rivet:Z"] {
             assert!(a.contains(want), "{want} in {a}");
         }

@@ -3,18 +3,19 @@
 //!
 //! One small program, the keeper (`browser serve`), starts Chromium and holds the pipe, so every
 //! browser tool reaches the same browser: each `rivet-computer-session browser VERB` asks the
-//! keeper over a socket in the session's folder, which only root in the computer can open, and
-//! prints its answer as one line of JSON. While the screen runs, Chromium is a window on it, so
+//! keeper over a socket in the session's folder, which only the Rivet's user in the computer
+//! can open, and prints its answer as one line of JSON. While the screen runs, Chromium is a window on it, so
 //! a person watching sees what the Rivet does and can take over; without the screen it runs
 //! with no window. When the screen starts or stops, the next call starts Chromium again the
 //! other way and opens the same pages. Chromium's entry in the dock and launcher asks the
 //! keeper too (`browser show`), so a person never starts a second browser the tools can't see.
 //!
-//! Chromium runs with --no-sandbox here. Its own sandbox needs to make namespaces and to
-//! chroot, which a Rivet's computer doesn't allow any program (the container drops that
-//! capability, and Chromium refuses to run as root with its sandbox on). The computer is the
-//! boundary instead: a page that broke out of Chromium would be where the Rivet's own commands
-//! already are, with the Rivet's files and nothing of the person's.
+//! Chromium always runs inside its own sandbox here, and is never started with --no-sandbox.
+//! That sandbox makes a user namespace and then chroots inside it, which the plain user a
+//! Rivet's programs run as may do in a computer (the container keeps the chroot call for that,
+//! and the user holds no capability outside a namespace it made). Where the sandbox can't come
+//! up (root, a machine that forbids user namespaces, a container that refuses the chroot)
+//! there is no browser: the keeper stops Chromium and the tools say [UNSAFE].
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -51,11 +52,11 @@ const LARGEST: u64 = 2 * 1024 * 1024 * 1024;
 /// Where pictures of a page are saved, from the home folder.
 const PICTURE: &str = ".cache/rivet-computer/page.png";
 /// Chromium's flags in a Rivet's computer, besides the ones that say where it draws.
-/// --no-sandbox: see the top of this file. The rest keep it small and quiet: no first-run
-/// pages, no keyring to ask, nothing fetched in the background, and a JavaScript heap of at
-/// most 512 MB a page, so one page can't take the whole computer's memory.
-const FLAGS: [&str; 10] = [
-    "--no-sandbox",
+/// They keep it small and quiet: no first-run pages, no keyring to ask, nothing fetched in the
+/// background, and a JavaScript heap of at most 512 MB a page, so one page can't take the whole
+/// computer's memory. Nothing here turns its sandbox off, and nothing may: see the top of
+/// this file.
+const FLAGS: [&str; 9] = [
     "--remote-debugging-pipe",
     "--no-first-run",
     "--no-default-browser-check",
@@ -66,6 +67,37 @@ const FLAGS: [&str; 10] = [
     "--renderer-process-limit=4",
     "--js-flags=--max-old-space-size=512",
 ];
+
+/// What the browser tools say on a computer where Chromium's sandbox can't start.
+pub const UNSAFE: &str = "The web browser can't run safely on this computer: its sandbox couldn't start here, and it never runs without one. Tell the person.";
+
+/// Whether what Chromium printed says its sandbox couldn't come up.
+fn sandbox_failed(log: &str) -> bool {
+    let log = log.to_ascii_lowercase();
+    ["no usable sandbox", "sys_chroot", "without --no-sandbox", "zygote", "namespace sandbox", "sandbox_linux", "credentials.cc"].iter().any(|mark| log.contains(mark))
+}
+
+/// Whether the Chromium started as `browser` put its helpers in a user namespace of their own,
+/// which is its sandbox's first layer: every page runs under a zygote that is in one. None
+/// while no such helper has started yet.
+fn in_a_namespace(browser: u32) -> Option<bool> {
+    let ours = std::fs::read_link("/proc/self/ns/user").ok()?;
+    let mut found = None;
+    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
+        let dir = entry.path();
+        let Ok(line) = std::fs::read(dir.join("cmdline")) else { continue };
+        let line = String::from_utf8_lossy(&line).replace('\0', " ");
+        let parent = std::fs::read_to_string(dir.join("stat")).ok().and_then(|s| s.rsplit_once(") ")?.1.split(' ').nth(1)?.parse::<u32>().ok());
+        if parent != Some(browser) || !line.contains("--type=zygote") || line.contains("--no-zygote-sandbox") {
+            continue;
+        }
+        match std::fs::read_link(dir.join("ns/user")) {
+            Ok(theirs) if theirs != ours => found = Some(true),
+            _ => return Some(false),
+        }
+    }
+    found
+}
 
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/home/rivet".into())
@@ -89,7 +121,7 @@ pub fn command(words: &[&str]) -> Result<Option<Value>, String> {
     }
     let args = match *verb {
         "show" => json!({"url": rest.first()}),
-        "status" | "stop" => json!({}),
+        "status" | "stop" | "sandbox" => json!({}),
         _ => {
             let mut text = String::new();
             std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).map_err(|e| e.to_string())?;
@@ -248,7 +280,7 @@ impl Keeper {
                 return Ok(json!({"stopped": was}));
             }
             "status" => return Ok(json!({"running": self.chrome.is_some(), "window": self.chrome.as_ref().is_some_and(|c| !c.headless)})),
-            "show" | "open" | "read" | "click" | "fill" | "back" | "tabs" | "switch_tab" | "close_tab" | "picture" | "download" => {}
+            "show" | "open" | "read" | "click" | "fill" | "back" | "tabs" | "switch_tab" | "close_tab" | "picture" | "download" | "sandbox" => {}
             other => return Err(format!("The browser has no {other}.")),
         }
         let screen = session::running();
@@ -281,6 +313,7 @@ impl Keeper {
         let out = match verb {
             _ if lost => Err(CRASHED.into()),
             "show" => c.show(args["url"].as_str(), started),
+            "sandbox" => c.sandbox(),
             _ => c.verb(verb, args),
         };
         let out = out.map_err(|e| {
@@ -341,6 +374,10 @@ struct Chrome {
 
 impl Chrome {
     fn start(screen: Option<&Session>) -> Result<Chrome, String> {
+        // Chromium refuses its sandbox to root, and there is no browser without it.
+        if unsafe { libc::getuid() } == 0 {
+            return Err(UNSAFE.into());
+        }
         let home = home();
         let profile = home.join(".config/chromium");
         let downloads = home.join("Downloads");
@@ -378,9 +415,42 @@ impl Chrome {
         if ready.is_err() || chrome.order.is_empty() {
             chrome.close();
             let said = std::fs::read_to_string(session::dir().join("chromium.log")).unwrap_or_default();
+            if sandbox_failed(&said) {
+                return Err(UNSAFE.into());
+            }
             return Err(format!("The browser couldn't start. It said: {}", said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("nothing").trim()));
         }
+        // It answered, so its helpers are up: they must be in a namespace of their own, or
+        // this Chromium came up without its sandbox and is stopped before it opens a page.
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut sandboxed = in_a_namespace(chrome.child.id());
+        while sandboxed.is_none() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(100));
+            sandboxed = in_a_namespace(chrome.child.id());
+        }
+        if sandboxed != Some(true) {
+            chrome.close();
+            return Err(UNSAFE.into());
+        }
         Ok(chrome)
+    }
+
+    /// What Chromium's own chrome://sandbox page says, for checks: which of its sandbox's layers
+    /// are on. Read in a tab of its own, which is closed again.
+    fn sandbox(&mut self) -> Result<Value, String> {
+        let made = self.cdp.call("Target.createTarget", json!({"url": "chrome://sandbox", "background": true}), None, QUICK)?;
+        let id = made["targetId"].as_str().unwrap_or_default().to_string();
+        let got = self.cdp.call("Target.attachToTarget", json!({"targetId": id, "flatten": true}), None, QUICK)?;
+        let session = got["sessionId"].as_str().unwrap_or_default().to_string();
+        let until = Instant::now() + QUICK;
+        let mut text = String::new();
+        while !text.contains("sandboxed") && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(200));
+            let read = self.cdp.call("Runtime.evaluate", json!({"expression": "document.body ? document.body.innerText : ''", "returnByValue": true}), Some(&session), QUICK);
+            text = read.ok().and_then(|r| r["result"]["value"].as_str().map(str::to_string)).unwrap_or_default();
+        }
+        let _ = self.cdp.call("Target.closeTarget", json!({"targetId": id}), None, QUICK);
+        Ok(json!({"say": text}))
     }
 
     fn close(&mut self) {
@@ -986,6 +1056,21 @@ fn unbase64(text: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chromium_never_gets_a_flag_that_turns_its_sandbox_off_and_a_sandbox_that_fails_is_known() {
+        assert!(FLAGS.iter().all(|f| !f.contains("sandbox") && !f.contains("disable-seccomp") && !f.contains("single-process") && !f.contains("no-zygote")), "{FLAGS:?}");
+        for said in [
+            "Check failed: sys_chroot(\"/proc/self/fdinfo/\") == 0",
+            "[489:489:1204/043836.845747:FATAL:content/browser/zygote_host/zygote_host_impl_linux.cc:254] Failed to receive hello message from zygote",
+            "[551:551:1204/043837.776772:ERROR:content/browser/zygote_host/zygote_host_impl_linux.cc:130] No usable sandbox! If this is a Debian system, please install the chromium-sandbox package to solve this problem.",
+            "[12:12:1204/043835.1:ERROR:content/browser/zygote_host/zygote_host_impl_linux.cc:101] Running as root without --no-sandbox is not supported. See https://crbug.com/638180.",
+        ] {
+            assert!(sandbox_failed(said), "{said}");
+        }
+        assert!(!sandbox_failed("[1:1:1204/0.1:ERROR:ui/ozone/platform/wayland/common/drm_render_node_path_finder.cc:40] drmGetDevices2() has not found any devices") && !sandbox_failed(""));
+        assert!(UNSAFE.starts_with("The web browser can't run safely on this computer"));
+    }
 
     #[test]
     fn addresses_are_http_https_or_files_and_a_bare_name_gets_https() {

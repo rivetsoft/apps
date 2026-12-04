@@ -144,7 +144,9 @@ pub fn handle(computer: &Computer, message: &Value, used: &Mutex<Instant>) -> Op
 /// What the Rivet is told about its computer.
 fn about(computer: &Computer) -> String {
     let s = &computer.settings;
-    let mut text = format!("Your own computer: a Debian Linux container, where you are root, with your home folder at {HOME}. It keeps your files and what you install. ");
+    let mut text = format!(
+        "Your own computer: a Debian Linux container, where you are the user rivet, with your home folder at {HOME}. It keeps your files and what you install there. You aren't root and there's no sudo, so apt-get can't add system packages: install into your home folder instead, with pip install, npm install -g, or a program put in ~/.local/bin, which is on your path. "
+    );
     let apps: Vec<String> = computer.apps().iter().map(|a| if a.name == a.program { a.program.to_string() } else { format!("{} ({})", a.program, a.name) }).collect();
     if !apps.is_empty() && computer.has_screen() {
         text.push_str(&format!(
@@ -160,7 +162,7 @@ fn about(computer: &Computer) -> String {
     if computer.has_browser() && s.blocks(BROWSER_TOOLS[0]) && BROWSER_TOOLS.iter().all(|t| s.blocks(t)) {
         text.push_str("It has a web browser, but the person turned your web browser tools off, so leave it alone. ");
     } else if computer.has_browser() {
-        text.push_str("It has a web browser, Chromium. Use the browser tools for the web: browser_open opens a page and gives its text with a number on each link, button and field, browser_click and browser_fill use those numbers, and browser_download saves a file in your home folder. They work without the screen. While the screen is running the browser is a window on it, where a person watching sees the pages you open, and the screen tools work in that window for what the browser tools can't do. Sign in to a site only with an account the person gave you for it. ");
+        text.push_str("It has a web browser, Chromium. Use the browser tools for the web: browser_open opens a page and gives its text with a number on each link, button and field, browser_click and browser_fill use those numbers, and browser_download saves a file in your home folder. They work without the screen. While the screen is running the browser is a window on it, where a person watching sees the pages you open, and the screen tools work in that window for what the browser tools can't do. Sign in to a site only with an account the person gave you for it. The browser runs only inside its own sandbox: on a computer where that can't start, the browser tools say the browser can't run safely there, and then there is no browser to use, so tell the person. ");
     }
     text.push_str(match (s.network, s.host) {
         (false, _) if computer.has_browser() => "It has no network, so the browser opens only pages inside your computer. ",
@@ -317,7 +319,7 @@ pub fn save_list(path: &Path, list: &[Listed]) -> Result<(), String> {
 
 fn base_tools() -> Vec<Value> {
     vec![
-        json!({"name": "run", "description": "Run a bash command in your computer, in your home folder, and get what it printed and its exit status.", "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "timeout_secs": {"type": "integer", "description": format!("Seconds before it's stopped: {LIMIT} unless set, at most {MAX_LIMIT}.")}}, "required": ["command"]}}),
+        json!({"name": "run", "description": "Run a bash command in your computer, in your home folder, and get what it printed and its exit status. It runs as a plain user, so install programs into your home folder (pip install, npm install -g, ~/.local/bin), not with apt-get or sudo.", "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "timeout_secs": {"type": "integer", "description": format!("Seconds before it's stopped: {LIMIT} unless set, at most {MAX_LIMIT}.")}}, "required": ["command"]}}),
         json!({"name": "read_file", "description": "Read a text file in your computer. A relative path is from your home folder.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}),
         json!({"name": "write_file", "description": "Write a text file in your computer, making its folders. A relative path is from your home folder. Replaces the file if it's there.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}}),
     ]
