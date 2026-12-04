@@ -50,9 +50,14 @@ fn its_files_are_listed_while_awake_and_copied_out_asleep() {
     let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, ["site/index.html", "notes.md"], "newest first, hidden left out");
     assert_eq!(files[0].size, 3);
+    let out = std::env::temp_dir().join(format!("rivet-computer-live-{}", std::process::id()));
+    assert_eq!(std::fs::read_to_string(c.copy_out("site/index.html", &out).unwrap()).unwrap(), "hi\n", "copied out while it runs");
+    c.sleep().unwrap();
+    assert_eq!(run(&c, "ln -s /etc/passwd link && cat notes.md").1.trim(), "old", "it sleeps and wakes straight after a copy");
+    assert!(c.copy_out("link", &out).is_err() && c.copy_out("site", &out).is_err(), "only a plain file leaves a running computer");
+    let _ = std::fs::remove_dir_all(&out);
     c.sleep().unwrap();
     assert!(c.files().is_err(), "an asleep computer isn't woken to be listed");
-    let out = std::env::temp_dir().join(format!("rivet-computer-live-{}", std::process::id()));
     let copy = c.copy_out("site/index.html", &out).unwrap();
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), "hi\n");
     let _ = std::fs::remove_dir_all(&out);
@@ -171,6 +176,55 @@ fn a_servers_computers_are_listed_by_its_tag_and_a_desktops_are_not_among_them()
 /// `podman build -f crates/rivet-computer/image/Containerfile -t rivet-computer:test .`
 #[test]
 #[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn programs_run_as_a_plain_user_and_an_older_computers_home_is_handed_over() {
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let runtime = Runtime::detect().expect("Podman or Docker");
+    let c = computer("live-user", Settings::default()).with_image(Image::Rivet { name: built.clone(), pull: false });
+    // A home folder as an older computer left it, when programs in it ran as root.
+    let volume = format!("rivet-computer-live-user-home:/home/rivet{}", if runtime.name() == "Podman" { ":Z" } else { "" });
+    let old = std::process::Command::new(&runtime.program)
+        .args(["run", "--rm", "--user", "0:0", "-v", &volume, &built, "sh", "-c", "mkdir -p ~/old/deep && echo kept > ~/old/deep/note.txt && chmod 600 ~/old/deep/note.txt && ln -s nowhere ~/old/link && chown -hR 0:0 /home/rivet && stat -c %u /home/rivet/old/deep/note.txt"])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&old.stdout).trim(), "0", "{}", String::from_utf8_lossy(&old.stderr));
+
+    let (code, out) = run(&c, "id -u; id -un; id -gn; grep CapEff /proc/self/status; stat -c '%U %a' /run/rivet-computer");
+    assert_eq!((code, out.as_str()), (Some(0), "1000\nrivet\nrivet\nCapEff:\t0000000000000000\nrivet 700\n"), "a plain user with no capability, and the session's folder is its own");
+    let (code, out) = run(&c, "stat -c %U ~ ~/old ~/old/deep/note.txt ~/old/link | sort -u; cat ~/old/deep/note.txt; echo more >> ~/old/deep/note.txt && touch ~/old/new && stat -c '%U:%G %a' ~/old/new");
+    assert_eq!((code, out.as_str()), (Some(0), "rivet\nkept\nrivet:rivet 644\n"), "the older home folder is the user's now, to read and to write");
+    if runtime.rootless() == Some(true) {
+        use std::os::unix::fs::MetadataExt;
+        let on_disk = c.home_on_disk().expect("the volume's folder").join("old/new");
+        let me = std::fs::metadata(std::env::var("HOME").unwrap()).unwrap().uid();
+        assert_eq!(std::fs::metadata(&on_disk).unwrap().uid(), me, "without root, the user in the computer is the person who runs Podman");
+    }
+
+    // Nothing gets it root, and the tools that would need it say what to do instead.
+    let (code, out) = run(&c, "apt-get install -y cowsay");
+    assert!(code == Some(100) && out.contains("apt-get can't change system packages in your computer") && out.contains("pip install"), "{code:?} {out}");
+    let (code, out) = run(&c, "sudo apt-get install -y cowsay");
+    assert!(code == Some(1) && out.starts_with("There's no sudo in your computer"), "{code:?} {out}");
+    assert_eq!(run(&c, "apt list --installed 2>/dev/null | grep -c '^python3/'").1.trim(), "1", "a question that changes nothing still works");
+    assert_ne!(run(&c, "touch /usr/local/bin/x /etc/x 2>&1; su -c id 2>&1 </dev/null; echo done").1.matches("Permission denied").count(), 0);
+    assert_eq!(run(&c, "ls /usr/local/bin/x /etc/x 2>/dev/null | wc -l").1.trim(), "0");
+
+    // What it installs goes in its home folder and is on its path: a small Python package with
+    // a command, installed offline as pip install --user does from the network.
+    let package = "mkdir -p ~/pkg/hello_rivet && cd ~/pkg && printf '[project]\\nname = \"hello-rivet\"\\nversion = \"1.0\"\\n[project.scripts]\\nhello-rivet = \"hello_rivet:main\"\\n[build-system]\\nrequires = [\"setuptools\"]\\nbuild-backend = \"setuptools.build_meta\"\\n' > pyproject.toml && printf 'def main():\\n    print(\"hello from rivet\")\\n' > hello_rivet/__init__.py && pip install --user --no-index --no-build-isolation . 2>&1 | tail -n 1";
+    let (code, out) = run(&c, package);
+    assert!(code == Some(0) && out.contains("Successfully installed hello-rivet-1.0"), "{code:?} {out}");
+    assert_eq!(run(&c, "command -v hello-rivet && hello-rivet"), (Some(0), "/home/rivet/.local/bin/hello-rivet\nhello from rivet\n".to_string()));
+    // It outlasts a sleep, and the screen and its apps run as the same user.
+    c.sleep().unwrap();
+    assert_eq!(run(&c, "hello-rivet && rivet-computer-session windows >/dev/null && ps -o user= -C softcore,rivet-shell | sort -u"), (Some(0), "hello from rivet\nrivet\n".to_string()));
+    c.remove().unwrap();
+}
+
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
 fn a_computer_without_the_rivet_apps_is_made_again_once_from_the_rivet_image_and_keeps_its_home() {
     let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
         eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
@@ -182,11 +236,11 @@ fn a_computer_without_the_rivet_apps_is_made_again_once_from_the_rivet_image_and
     plain.sleep().unwrap();
     let rivet = plain.with_image(Image::Rivet { name: built, pull: false });
     assert!(!rivet.apps().is_empty(), "the image is here, so its apps are known before it wakes");
-    let (code, out) = run(&rivet, "cat notes.txt /etc/rivet-computer-version && command -v rivet-notes && touch /root/made-once");
+    let (code, out) = run(&rivet, "cat notes.txt /etc/rivet-computer-version && command -v rivet-notes && touch /tmp/made-once");
     assert_eq!(code, Some(0), "{out}");
     assert_eq!(out, format!("kept\n{}\n/usr/local/bin/rivet-notes\n", rivet_computer::image::VERSION));
     rivet.sleep().unwrap();
-    assert_eq!(run(&rivet, "cat /root/made-once && echo same"), (Some(0), "same\n".to_string()), "a computer on the right version isn't made again");
+    assert_eq!(run(&rivet, "cat /tmp/made-once && echo same"), (Some(0), "same\n".to_string()), "a computer on the right version isn't made again");
     rivet.remove().unwrap();
 }
 
@@ -353,6 +407,232 @@ fn the_screen_starts_on_the_first_screen_tool_and_clicks_and_keys_change_it() {
     assert!(!running(&c), "the screen is gone after the computer sleeps");
     assert!(run(&c, "rivet-computer-session status").1.contains("\"running\":false"));
     c.remove().unwrap();
+}
+
+/// A small site inside the computer, on 127.0.0.1:8000: a page of links, a form whose answers
+/// the next page shows, a file to download, and a page that counts visits with a cookie.
+const SITE: &str = r#"mkdir -p ~/site && cd ~/site
+cat > index.html <<'EOF'
+<!doctype html><meta charset=utf-8><title>Rivet test site</title>
+<h1>Rivet test site</h1><p>A page served inside the computer.</p>
+<ul><li><a href="form.html">The order form</a></li><li><a href="data.csv" download>The price list</a></li><li><a href="visits.html" target="_blank">Visits</a></li></ul>
+<button onclick="document.getElementById('out').textContent='The button was pressed.'">Press me</button><p id=out></p>
+EOF
+cat > form.html <<'EOF'
+<!doctype html><meta charset=utf-8><title>Order form</title><h1>Order form</h1>
+<form action="result.html" method="get">
+<label>Name <input name="name"></label>
+<label>Size <select name="size"><option>Small</option><option>Medium</option><option>Large</option></select></label>
+<label><input type="checkbox" name="gift" value="yes"> Gift wrap</label>
+<input type="submit" value="Place order"></form>
+EOF
+cat > result.html <<'EOF'
+<!doctype html><meta charset=utf-8><title>Order placed</title><h1>Order placed</h1><p id=q></p>
+<script>document.getElementById('q').textContent='You sent: '+location.search.slice(1);</script>
+EOF
+cat > visits.html <<'EOF'
+<!doctype html><meta charset=utf-8><title>Visits</title><p id=n></p>
+<script>const n=1+Number((document.cookie.match(/visits=(\d+)/)||[0,0])[1]);document.cookie='visits='+n+';max-age=86400';document.getElementById('n').textContent='Visit '+n;</script>
+EOF
+printf 'item,price\nrivet,0.10\nbolt,0.25\n' > data.csv
+(setsid python3 -m http.server 8000 --bind 127.0.0.1 >/dev/null 2>&1 &)
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null http://127.0.0.1:8000/ && break; sleep 0.3; done; echo served"#;
+
+/// The web browser, driven by its tools in a real computer: with no screen first, then as a
+/// window on the screen. Needs the image with the Rivet apps and the browser, named in
+/// RIVET_COMPUTER_LIVE_IMAGE. RIVET_COMPUTER_LIVE_SHOT_BROWSER keeps the screen's picture.
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn the_browser_reads_follows_fills_and_downloads_and_is_a_window_once_the_screen_runs() {
+    use serde_json::{Value, json};
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let c = computer("live-browser", Settings::default()).with_image(Image::Rivet { name: built, pull: false });
+    assert!(c.has_browser());
+    let used = std::sync::Mutex::new(std::time::Instant::now());
+    let call = |name: &str, arguments: Value| rivet_computer::mcp::handle(&c, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}), &used).unwrap()["result"].clone();
+    let text = |r: &Value| r["content"].as_array().unwrap().iter().filter_map(|i| i["text"].as_str()).collect::<String>();
+    let running = |program: &str| run(&c, &format!("pgrep -x {program} >/dev/null && echo yes || echo no")).1.trim() == "yes";
+    let names: Vec<String> = rivet_computer::mcp::handle(&c, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), &used).unwrap()["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+    for t in rivet_computer::mcp::BROWSER_TOOLS {
+        assert!(names.contains(&t.to_string()), "{t} in {names:?}");
+    }
+    assert!(run(&c, SITE).1.ends_with("served\n"));
+    assert!(!running("chromium") && !running("softcore"), "listing the tools starts neither the browser nor the screen");
+
+    // With no screen: open, read, follow a numbered link, fill a form and send it, go back.
+    let began = std::time::Instant::now();
+    let home = call("browser_open", json!({"url": "127.0.0.1:8000"}));
+    eprintln!("first browser call, the browser started included: {:.1} s", began.elapsed().as_secs_f64());
+    assert_eq!(home["isError"], false, "{home}");
+    assert!(text(&home).starts_with("Tab 1 of 1: Rivet test site\nAddress: http://127.0.0.1:8000/\n") && text(&home).contains("- The order form [1]\n- The price list [2]") && text(&home).contains("[4: button \"Press me\"]"), "{}", text(&home));
+    assert!(running("chromium") && !running("softcore"), "the browser tools need no screen");
+    let pressed = call("browser_click", json!({"number": 4}));
+    assert!(text(&pressed).starts_with("Clicked number 4 \"Press me\".") && text(&pressed).contains("The button was pressed."), "{}", text(&pressed));
+    let form = call("browser_click", json!({"number": 1}));
+    assert!(text(&form).contains("Tab 1 of 1: Order form") && text(&form).contains("[1: text field \"Name\", empty]") && text(&form).contains("[2: choice \"Size\", holds \"Small\"; options: Small | Medium | Large]"), "{}", text(&form));
+    assert_eq!(text(&call("browser_fill", json!({"number": 1, "text": "Ada"}))), "Put 3 characters in number 1.");
+    assert_eq!(text(&call("browser_fill", json!({"number": 2, "text": "large"}))), "Number 2 now holds \"Large\".");
+    assert!(text(&call("browser_fill", json!({"number": 2, "text": "huge"}))).starts_with("Number 2 has no choice like that. Its choices: Small | Medium | Large."));
+    let sent = call("browser_fill", json!({"number": 3, "text": "on", "submit": true}));
+    assert!(text(&sent).starts_with("Number 3 now holds \"on\". Sent its form.") && text(&sent).contains("Address: http://127.0.0.1:8000/result.html?name=Ada&size=Large&gift=yes") && text(&sent).contains("You sent: name=Ada&size=Large&gift=yes"), "{}", text(&sent));
+    assert!(text(&call("browser_back", json!({}))).starts_with("Went back.\n\nTab 1 of 1: Order form"));
+    let stale = call("browser_click", json!({"number": 77}));
+    assert_eq!((stale["isError"].as_bool(), text(&stale).starts_with("There's no number 77 on the page now.")), (Some(true), true));
+
+    // Downloads land in the home folder and nowhere else.
+    assert_eq!(text(&call("browser_download", json!({"url": "http://127.0.0.1:8000/data.csv"}))), "Saved 32 bytes in your home folder as Downloads/data.csv.");
+    assert_eq!(text(&call("browser_download", json!({"url": "http://127.0.0.1:8000/data.csv", "to": "site-copy/prices.csv"}))), "Saved 32 bytes in your home folder as site-copy/prices.csv.");
+    assert_eq!(run(&c, "cat Downloads/data.csv site-copy/prices.csv | sort -u | wc -l").1.trim(), "3");
+    for outside in ["/etc/rivet-download", "../rivet-download", "/tmp/rivet-download"] {
+        let refused = call("browser_download", json!({"url": "http://127.0.0.1:8000/data.csv", "to": outside}));
+        assert_eq!((refused["isError"].as_bool(), text(&refused).as_str()), (Some(true), "Downloads are saved only in your home folder. Give a place inside it."), "{outside}");
+    }
+    assert_eq!(run(&c, "ls /etc/rivet-download /rivet-download /tmp/rivet-download 2>/dev/null | wc -l").1.trim(), "0");
+    call("browser_open", json!({"url": "127.0.0.1:8000"}));
+    let clicked = call("browser_click", json!({"number": 2}));
+    assert!(text(&clicked).contains("A download finished: it's in your home folder as Downloads/data (1).csv."), "a link that downloads saves there too: {}", text(&clicked));
+    let picture = call("browser_picture", json!({}));
+    assert_eq!(picture["content"][0]["mimeType"], "image/png", "{picture}");
+    assert!(unbase64(picture["content"][0]["data"].as_str().unwrap()).len() > 2_000 && text(&picture).starts_with("The page Rivet test site at http://127.0.0.1:8000/, "), "{}", text(&picture));
+    assert!(c.files().unwrap().iter().all(|f| !f.path.contains("page.png")), "the picture is hidden from the Rivet's files");
+
+    // The browser is driven over a pipe: it listens on no port, and neither does its keeper.
+    let listening = run(&c, "awk 'NR>1 && $4==\"0A\" {print $2}' /proc/net/tcp /proc/net/tcp6 2>/dev/null").1;
+    assert_eq!(listening.trim(), "0100007F:1F40", "only the test's own site listens, on 127.0.0.1:8000: {listening}");
+    let flags = run(&c, "for p in $(pgrep -x chromium); do tr '\\0' ' ' < /proc/$p/cmdline; echo; done").1;
+    assert!(flags.contains("--remote-debugging-pipe") && flags.contains("--type=renderer") && !flags.contains("--no-sandbox") && !flags.contains("--disable-setuid-sandbox") && !flags.contains("--disable-seccomp"), "{flags}");
+
+    // Chromium's own sandbox is on, by its own account, and nothing else in the computer can
+    // use the call that sandbox needs: the Rivet's user holds no capability, so it can chroot
+    // only inside a user namespace it made itself, where it reaches nothing new.
+    let sandbox = run(&c, "rivet-computer-session browser sandbox | jq -r .say").1;
+    for want in ["Layer 1 Sandbox\tNamespace", "PID namespaces\tYes", "Network namespaces\tYes", "Seccomp-BPF sandbox\tYes", "You are adequately sandboxed."] {
+        assert!(sandbox.contains(want), "{want} in: {sandbox}");
+    }
+    let (code, out) = run(&c, "grep CapEff /proc/self/status; /usr/sbin/chroot / true");
+    assert!(code != Some(0) && out.starts_with("CapEff:\t0000000000000000\n") && out.contains("Operation not permitted"), "{code:?} {out}");
+    let renderer = run(&c, "p=$(pgrep -f -- '--type=renderer' | head -n 1); grep -E '^(Seccomp|NoNewPrivs):' /proc/$p/status | tr -s '\\t\\n' ' '; [ \"$(readlink /proc/$p/ns/user)\" != \"$(readlink /proc/self/ns/user)\" ] && [ \"$(readlink /proc/$p/ns/pid)\" != \"$(readlink /proc/self/ns/pid)\" ] && [ \"$(readlink /proc/$p/ns/net)\" != \"$(readlink /proc/self/ns/net)\" ] && echo apart").1;
+    assert_eq!(renderer.trim(), "NoNewPrivs: 1 Seccomp: 2 apart", "a page's process is filtered and in namespaces of its own");
+    assert_eq!(run(&c, "stat -c '%a %U' /run/rivet-computer /run/rivet-computer/browser.sock | tr '\\n' ' '").1.trim(), "700 rivet 755 rivet", "the keeper's socket is in a folder only the Rivet's user opens");
+
+    // Its policies are the image's: no sign-in, no reporting, DNS only the computer's own.
+    let policies = run(&c, "cat /etc/chromium/policies/managed/rivet-computer.json").1;
+    assert!(policies.contains("\"BrowserSignin\": 0") && policies.contains("\"DnsOverHttpsMode\": \"off\""), "{policies}");
+    assert!(run(&c, "ls ~/.config/chromium/Default >/dev/null && echo there").1.contains("there"), "the profile is in the home folder");
+
+    // Once the screen runs, the same pages are in a window on it, which the screen tools see.
+    assert_eq!(call("list_windows", json!({}))["isError"], false);
+    assert!(running("softcore"));
+    let again = call("browser_read", json!({}));
+    assert!(text(&again).starts_with("Tab 1 of 1: Rivet test site"), "the page came along: {}", text(&again));
+    let list = call("list_windows", json!({}));
+    let window = list["structuredContent"]["windows"].as_array().unwrap().iter().find(|w| w["app"] == "chromium").cloned().unwrap_or_else(|| panic!("{list}"));
+    assert_eq!(window["title"], "Rivet test site - Chromium");
+    let form = call("browser_click", json!({"number": 1}));
+    assert!(text(&form).contains("Order form"), "{}", text(&form));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(text(&call("list_windows", json!({}))).contains("Order form - Chromium (chromium)"), "what the tool did is what the window shows");
+    let shot = call("screen", json!({}));
+    let png = unbase64(shot["content"][0]["data"].as_str().unwrap());
+    assert!(png.starts_with(b"\x89PNG") && png.len() > 10_000);
+    if let Ok(path) = std::env::var("RIVET_COMPUTER_LIVE_SHOT_BROWSER") {
+        std::fs::write(path, &png).unwrap();
+    }
+    // The screen tools work in its window: the address bar takes typing.
+    assert_eq!(text(&call("key", json!({"keys": "ctrl+l"}))), "Pressed ctrl+l.");
+    call("type", json!({"text": "127.0.0.1:8000/result.html?typed=by-hand\n"}));
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(text(&call("browser_read", json!({}))).contains("You sent: typed=by-hand"), "the browser tools read what was typed in the window");
+    let opened = call("open_app", json!({"program": "chromium", "open": "http://127.0.0.1:8000/visits.html"}));
+    assert!(text(&opened).starts_with("Opened Chromium: Window "), "{opened}");
+    assert!(text(&call("browser_tabs", json!({}))).contains("Tab 2, the current one: Visits"), "open_app's address is a new tab in the same browser");
+    // One screen and one browser: Chromium's helpers all carry --type=, and Rivet Shell's own
+    // `softcore msg` is no second screen.
+    assert_eq!(run(&c, "pgrep -fc '^softcore --headless'; for p in $(pgrep -x chromium); do grep -qa -e --type= /proc/$p/cmdline || echo $p; done | wc -l").1.split_whitespace().collect::<Vec<_>>(), ["1", "1"]);
+
+    // Take Over pauses the browser tools with the screen tools.
+    c.take_over(true).unwrap();
+    let paused = call("browser_read", json!({}));
+    assert_eq!((text(&paused).as_str(), paused["isError"].as_bool()), (rivet_computer::mcp::TAKEN, Some(true)));
+    c.take_over(false).unwrap();
+    assert!(text(&call("browser_read", json!({}))).contains("Visit 1"));
+
+    // Cookies are in the profile, on the home volume, so they outlast a sleep. Closing the last
+    // tab closes the browser, which writes them out.
+    assert!(text(&call("browser_close_tab", json!({"tab": 2}))).starts_with("Closed tab 2. 1 tab is left"));
+    assert_eq!(text(&call("browser_close_tab", json!({"tab": 1}))), "Closed tab 1, the last one, so the browser closed. browser_open starts it again.");
+    c.sleep().unwrap();
+    assert!(run(&c, "cd ~/site && (setsid python3 -m http.server 8000 --bind 127.0.0.1 >/dev/null 2>&1 &) ; sleep 1; echo up").1.contains("up"));
+    assert!(!running("chromium"), "the browser doesn't start with the computer");
+    assert!(text(&call("browser_open", json!({"url": "127.0.0.1:8000/visits.html"}))).contains("Visit 2"), "the cookie outlasted the sleep");
+    c.remove().unwrap();
+}
+
+/// With the computer's internet off, the browser reaches nothing outside it, by name or by
+/// number, and still opens a page inside it.
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn with_the_internet_off_the_browser_reaches_nothing_outside_the_computer() {
+    use serde_json::{Value, json};
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let c = computer("live-browser-offline", Settings { network: false, ..Settings::default() }).with_image(Image::Rivet { name: built, pull: false });
+    let used = std::sync::Mutex::new(std::time::Instant::now());
+    let call = |name: &str, arguments: Value| rivet_computer::mcp::handle(&c, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}), &used).unwrap()["result"].clone();
+    let text = |r: &Value| r["content"].as_array().unwrap().iter().filter_map(|i| i["text"].as_str()).collect::<String>();
+    assert_eq!(run(&c, "ls /sys/class/net | tr '\\n' ' '").1.trim(), "lo", "the computer has no way out for any program");
+    // By name, by number (which needs no DNS, so no DNS over HTTPS either), and a DNS-over-HTTPS
+    // server itself.
+    for address in ["https://example.com", "http://1.1.1.1", "https://1.1.1.1/dns-query?name=example.com", "https://dns.google/resolve?name=example.com"] {
+        let r = call("browser_open", json!({"url": address}));
+        assert_eq!(r["isError"], true, "{address}: {r}");
+        assert!(text(&r).contains("couldn't be opened") && text(&r).ends_with("Your computer has no network, so only pages inside it open."), "{address}: {}", text(&r));
+    }
+    let r = call("browser_download", json!({"url": "https://example.com/file.zip"}));
+    assert!(r["isError"] == true && text(&r).contains("couldn't be downloaded"), "{r}");
+    assert!(run(&c, SITE).1.ends_with("served\n"));
+    assert!(text(&call("browser_open", json!({"url": "127.0.0.1:8000"}))).starts_with("Tab 1 of 1: Rivet test site"), "a page inside the computer still opens");
+    c.remove().unwrap();
+}
+
+/// A computer where Chromium's sandbox can't come up: one made as [Local] makes it, but with the
+/// chroot call taken away, as computers were before the browser needed it. The browser doesn't
+/// run there at all, and says why. Root, which Chromium refuses its sandbox, gets the same.
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn where_its_sandbox_cant_start_the_browser_says_it_cant_run_safely_and_stays_closed() {
+    use rivet_computer::{Local, Provider, Spec};
+    const UNSAFE: &str = "The web browser can't run safely on this computer: its sandbox couldn't start here, and it never runs without one. Tell the person.";
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let runtime = Runtime::detect().expect("Podman or Docker");
+    let local = Local::new(runtime.clone());
+    let spec = Spec { server: String::new(), rivet: "live-unsafe".into(), settings: Settings { on: true, ..Settings::default() }, image: Image::Rivet { name: built.clone(), pull: false } };
+    let id = local.id_for(&spec).unwrap();
+    local.delete(&id).unwrap();
+    let mut args = local.create_args(&spec, &built, false, runtime.rootless() == Some(true));
+    args.splice(1..1, ["--cap-drop".to_string(), "SYS_CHROOT".to_string()]);
+    let made = std::process::Command::new(&runtime.program).args(&args).output().unwrap();
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    local.start(&id).unwrap();
+    let open = |local: &Local| local.exec(&id, &["rivet-computer-session", "browser", "open"], Some(br#"{"url": "http://127.0.0.1:8000"}"#), &[], T).unwrap();
+    let started = std::time::Instant::now();
+    let ran = open(&local);
+    assert!(ran.code != Some(0) && ran.output.trim() == UNSAFE, "{:?} {}", ran.code, ran.output);
+    eprintln!("the browser said it can't run safely after {:.1} s", started.elapsed().as_secs_f32());
+    assert_eq!(open(&local).output.trim(), UNSAFE, "and again, each time it's asked");
+    assert_eq!(local.exec(&id, &["sh", "-c", "pgrep -c chromium; cat /run/rivet-computer/*.log | grep -c no-sandbox"], None, &[], T).unwrap().output.lines().collect::<Vec<_>>(), ["0", "0"], "no Chromium is left running, and none was started without its sandbox");
+    // As root, which Chromium gives no sandbox: the keeper doesn't start it at all.
+    let root = std::process::Command::new(&runtime.program).args(["exec", "--user", "0:0", "-e", "RIVET_COMPUTER_SESSION_DIR=/tmp/root-session", &id, "sh", "-c", "echo '{\"url\": \"http://127.0.0.1:8000\"}' | rivet-computer-session browser open; pgrep -c chromium"]).output().unwrap();
+    assert_eq!(format!("{}{}", String::from_utf8_lossy(&root.stderr), String::from_utf8_lossy(&root.stdout)).trim(), format!("{UNSAFE}\n0"));
+    local.delete(&id).unwrap();
 }
 
 /// The live view the way a computer at Boat carries it, into a real computer. A stand-in for

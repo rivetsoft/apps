@@ -55,6 +55,16 @@ pub(crate) fn sample_list() -> Vec<Listed> {
         t("Screen", "scroll", "Turn the mouse wheel at a place on your screen."),
         t("Screen", "drag", "Hold the left button down at one place on your screen, move to another, and let go."),
         t("Screen", "run_in_terminal", "Run a bash command in a new Rivet Terminal window on your screen, where a person watching sees it, and get what it printed and its exit status."),
+        t("Web browser", "browser_open", "Open a web page in your browser and get its text: its title and address, then what it says, with a number after each link and on each button and field."),
+        t("Web browser", "browser_read", "Read the page in the current tab as text again, or the next part of a long page."),
+        t("Web browser", "browser_click", "Follow a link or press a button by its number on the page, and get the page it leads to."),
+        t("Web browser", "browser_fill", "Put text in a field by its number on the page, replacing what it holds."),
+        t("Web browser", "browser_back", "Go back to the page before this one in the current tab."),
+        t("Web browser", "browser_tabs", "The tabs open in your browser: each one's number, title and address, and which is the current one."),
+        t("Web browser", "browser_switch_tab", "Make another tab the current one, by its number from browser_tabs, and get its page."),
+        t("Web browser", "browser_close_tab", "Close a tab by its number from browser_tabs, which frees its memory."),
+        t("Web browser", "browser_picture", "A picture of the page in the current tab, as the browser draws it."),
+        t("Web browser", "browser_download", "Save what's at an address as a file in your home folder, signed in as your browser is."),
         t("Rivet Notes", "notes_list_vaults", "The vaults Rivet Notes knows, latest first, with each one's folder and how many notes it has."),
         t("Rivet Notes", "notes_search", "Find notes in a vault by words in their title, path or text, by tag, or both."),
         t("Rivet Notes", "notes_open_note", "A note's Markdown as written, frontmatter included, with its title, tags and todos (each with its line number)."),
@@ -221,12 +231,19 @@ mod tests {
     fn tools_are_grouped_by_app_and_switched_by_name() {
         let list = sample_list();
         let g = groups(&list);
-        assert_eq!(g.iter().map(|(a, t)| (*a, t.len())).collect::<Vec<_>>(), [(OWN, 4), ("Screen", 10), ("Rivet Notes", 5), ("Rivet Files", 5), ("Rivet Edit", 3), ("Rivet Calendar", 3), ("Rivet Bookmarks", 3)]);
-        assert_eq!((label(&list[0]), label(&list[17]), label(&list[27])), ("Run".to_string(), "Write note".to_string(), "List events".to_string()));
+        assert_eq!(g.iter().map(|(a, t)| (*a, t.len())).collect::<Vec<_>>(), [(OWN, 4), ("Screen", 10), ("Web browser", 10), ("Rivet Notes", 5), ("Rivet Files", 5), ("Rivet Edit", 3), ("Rivet Calendar", 3), ("Rivet Bookmarks", 3)]);
+        assert_eq!((label(&list[0]), label(&list[27]), label(&list[37])), ("Run".to_string(), "Write note".to_string(), "List events".to_string()));
+        assert_eq!((label(&list[14]), label(&list[20])), ("Open".to_string(), "Switch tab".to_string()), "a browser tool's name is said without the browser in front");
+        assert!(list.iter().filter(|t| t.app == rivet_computer::mcp::BROWSER_APP).map(|t| t.name.as_str()).eq(rivet_computer::mcp::BROWSER_TOOLS), "the sample has every browser tool");
         assert_eq!((label(&list[5]), label(&list[13])), ("List windows".to_string(), "Run in terminal".to_string()), "a screen tool's name is whole");
         assert!(list.iter().filter(|t| t.app == rivet_computer::mcp::SCREEN_APP).map(|t| t.name.as_str()).eq(rivet_computer::mcp::SCREEN_TOOLS), "the sample has every screen tool");
         let kept = vec!["gone_tool".to_string(), "notes_search".to_string()];
-        let notes = &g[2].1;
+        let notes = &g[3].1;
+        let browser = switched(&[], &g[2].1, None, false);
+        assert_eq!(browser, [rivet_computer::BROWSER_GROUP], "all of the web browser off is one entry");
+        let all_off = rivet_computer::Settings { blocked: browser.clone(), ..Default::default() };
+        assert!(all_off.blocks("browser_open") && all_off.blocks("browser_a_tool_it_gets_later") && !all_off.blocks("click") && !all_off.blocks("run"));
+        assert_eq!(switched(&browser, &g[2].1, Some(g[2].1[9]), true).len(), 9, "one back on leaves the other nine off by name");
         let off = switched(&kept, notes, None, false);
         assert_eq!(off, ["gone_tool", "notes_"], "all of Notes is one entry, and a name no longer listed stays");
         let all_off = rivet_computer::Settings { blocked: off.clone(), ..Default::default() };

@@ -31,18 +31,29 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
       cp "apps/$dir"/data/*.svg /out/usr/local/share/icons/hicolor/scalable/apps/; \
       if [ -d "apps/$dir/data/icons" ]; then cp -r "apps/$dir/data/icons/." /out/usr/local/share/icons/; fi; \
     done; \
-    echo 5 > /out/etc/rivet-computer-version
+    cp -r crates/rivet-computer/image/files/. /out/; \
+    echo 6 > /out/etc/rivet-computer-version
 
 FROM docker.io/library/debian:bookworm-slim
+# The web browser, in a layer of its own before the rest: it's the largest part of the image,
+# and a build that changes the packages below or the Rivet apps leaves this layer as it was, so
+# a machine that has it doesn't fetch it again.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends chromium \
+ && rm -rf /var/lib/apt/lists/*
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core hicolor-icon-theme dbus-daemon libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgbm1 libwayland-client0 libwayland-server0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 xkb-data libseat1 libinput10 libpipewire-0.3-0 libpam0g tini \
  && rm -rf /var/lib/apt/lists/*
 ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
+# The plain user the Rivet's programs run as. The container's first process stays root, which
+# hands a home folder kept from before to this user when the computer starts.
+RUN useradd --uid 1000 --user-group --home-dir /home/rivet --shell /bin/bash rivet \
+ && mkdir -p /home/rivet && chown rivet:rivet /home/rivet
 WORKDIR /home/rivet
 # Everything of Rivet's is in this one layer, which is what bootstrap.sh takes from it.
 COPY --from=build /out/ /
 RUN ldconfig
-LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="5"
+LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="6"
 # The first process: it passes signals on to the command and reaps what the Rivet's programs
 # leave behind, so the machine that runs the container needs no init program of its own.
 ENTRYPOINT ["/usr/bin/tini", "--"]

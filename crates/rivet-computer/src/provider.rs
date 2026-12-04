@@ -54,6 +54,18 @@ pub fn cant_update(provider: &str) -> String {
     format!("Your computer has the Rivet apps from another version, and {provider} can't update them to version {VERSION}. Tell the person.")
 }
 
+/// The plain user a Rivet's programs run as in its computer, and its numbers there. It holds no
+/// capability and can't become root, so system packages come from the image.
+pub const USER: &str = "rivet";
+pub const USER_IDS: &str = "1000:1000";
+
+/// What a provider runs as root each time a computer starts, before any of the Rivet's programs:
+/// the user is there, the folder the screen session keeps its files in is the user's, and so is
+/// the home folder. A home folder a computer made before this kept as root is handed over once:
+/// only what isn't the user's yet is changed and the folder itself comes last, so a run that
+/// stopped partway picks up where it left off, and the shared folder is never touched.
+pub const SETTLE: &str = r#"id -u rivet >/dev/null 2>&1 || useradd --uid 1000 --user-group --home-dir /home/rivet --shell /bin/bash rivet || exit 1; mkdir -p /home/rivet /run/rivet-computer && chown 1000:1000 /run/rivet-computer && chmod 700 /run/rivet-computer || exit 1; [ "$(stat -c %u:%g /home/rivet)" = 1000:1000 ] && exit 0; find /home/rivet -xdev -mindepth 1 -path /home/rivet/Shared -prune -o ! -user 1000 -exec chown -h 1000:1000 {} + && chown 1000:1000 /home/rivet"#;
+
 /// What [crate::Computer::pipe] answers for a computer that isn't awake.
 pub const ASLEEP: &str = "The computer is asleep.";
 

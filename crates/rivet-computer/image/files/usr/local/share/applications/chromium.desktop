@@ -1,0 +1,15 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Chromium
+GenericName=Web Browser
+Comment=Browse the web
+# Started through the keeper of a Rivet computer's browser, so a window opened here is the same
+# browser the Rivet's browser tools drive. It takes the place of the package's own entry.
+Exec=rivet-computer-session browser show %U
+Icon=chromium
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=chromium
+Keywords=browser;web;internet;

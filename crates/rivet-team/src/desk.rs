@@ -1329,11 +1329,14 @@ impl Desk {
         }
         out.push_str(&self.teams_for(id));
         out.push_str("Write plain text or Markdown, short, in your own voice. You are a teammate, not a bot or an assistant.\n");
-        out.push_str(if r.computer.on && !self.no_computers {
-            "You have a computer of your own: a Linux container with a shell, files and, unless the person turned it off, the internet. Use its tools (run, read_file, write_file) when a task needs them. They work only inside that computer, never on the person's own. Say what you did in words.\n"
+        if r.computer.on && !self.no_computers {
+            out.push_str("You have a computer of your own: a Linux container with a shell, files and, unless the person turned it off, the internet. Use its tools (run, read_file, write_file) when a task needs them. They work only inside that computer, never on the person's own. Say what you did in words.\n");
+            // The computer may be one without a browser (the plain image), which only its tool
+            // list shows, so the browser is spoken of by the tools the Rivet finds there.
+            out.push_str(if r.computer.blocks("browser_open") && r.computer.blocks("browser_read") { "The person turned your computer's web browser tools off, so don't use its web browser.\n" } else { "When your computer's tools include a web browser (browser_open, browser_read, browser_click and the rest), use them for anything on the web: they give a page as text with numbered links and fields, and work without the screen. Use the screen tools in the browser's window only for what they can't do, such as dragging or a page that draws itself as a picture.\n" });
         } else {
-            "You have no computer of your own here: no shell, no files, no web. Never write out a tool call. If something needs a computer, say what you would do.\n"
-        });
+            out.push_str("You have no computer of your own here: no shell, no files, no web. Never write out a tool call. If something needs a computer, say what you would do.\n");
+        }
         // Only where it's true: the computer is on, the person didn't block the tool, and this
         // program takes what the tool sends.
         if r.computer.on && !self.no_computers && !r.computer.blocks(rivet_computer::mcp::SEND) && self.outbox(id).is_some() {
