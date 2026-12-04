@@ -206,6 +206,12 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/memories.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
 
+      # Changing a Rivet's details and routines from a browser paired as a phone, wide and narrow,
+      # kept after a reload; Advanced stays with a computer, and a guest changes nothing.
+      - name: Check changing a Rivet from a browser
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/edits.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
       # Two clients on one note: what one changes shows in the other in place, typing is never
       # replaced, and a note renamed, moved or deleted elsewhere is followed.
       - name: Check that an open note follows changes
