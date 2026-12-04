@@ -376,7 +376,7 @@ impl LightBox {
                 ui.painter().rect_filled(card, card_r, v.extreme_bg_color);
                 ui.painter().rect_filled(card, card_r, code_bg);
                 if rivet_look::style::retro(ui.ctx()) {
-                    ui.painter().rect_stroke(card, card_r, Stroke::new(1.5, rivet_look::theme::retro_line(&v)), egui::StrokeKind::Inside);
+                    ui.painter().rect_stroke(card, card_r, Stroke::new(1.5, rivet_look::theme::retro_frame(&v)), egui::StrokeKind::Inside);
                 }
                 let _ = ui.interact(card, egui::Id::unique("quick-text"), Sense::click());
                 let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(card.shrink(18.0)));

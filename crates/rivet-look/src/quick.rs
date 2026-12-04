@@ -77,7 +77,7 @@ impl QuickPanel {
         let mut frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(8)).corner_radius(if retro { r_button() } else { r_lg() });
         if retro {
             let v = &ctx.global_style().visuals;
-            frame = frame.stroke(egui::Stroke::new(1.5, crate::theme::retro_line(v)));
+            frame = frame.stroke(egui::Stroke::new(1.5, crate::theme::retro_frame(v)));
         }
         let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, Vec2::new(0.0, top));
         let backdrop = Color32::from_black_alpha(if ctx.global_style().visuals.dark_mode { 90 } else { 50 });

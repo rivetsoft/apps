@@ -1339,7 +1339,7 @@ impl TermApp {
             if retro {
                 // Retro: a solid card outlined in ink, with a hard shadow.
                 p.rect_filled(card.translate(Vec2::splat(4.0)), r_button(), retro_ink(&v));
-                p.rect(card, r_button(), v.extreme_bg_color, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                p.rect(card, r_button(), v.extreme_bg_color, Stroke::new(1.5, rivet_look::theme::retro_frame(&v)), egui::StrokeKind::Inside);
             } else {
                 let shadow = egui::epaint::Shadow { offset: [0, 5], blur: 16, spread: 0, color: Color32::from_black_alpha(70) };
                 p.add(shadow.as_shape(card, r_md()));
