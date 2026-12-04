@@ -1,0 +1,2 @@
+- A Rivet's computer starts on a desktop whose Podman has no init program (catatonit): the computer image brings its own. Computers made before are made again from the new image on their next use, keeping their home folders; programs installed outside the home folder need installing again.
+- When its computer can't start, a Rivet is told so plainly and to tell you, with what Podman or Docker said after it.
