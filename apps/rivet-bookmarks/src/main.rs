@@ -245,7 +245,6 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
 
     /// A link opens through the desktop's default handler: `xdg-open` with the address, which
     /// picks the browser from mimeapps.list. A stand-in `xdg-open` on PATH records what it's given.
@@ -255,8 +254,12 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let log = dir.join("log");
         let fake = dir.join("xdg-open");
-        std::fs::write(&fake, format!("#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{}'\n", log.display())).unwrap();
-        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Written by a shell, not by this process: a test on another thread that starts a program
+        // while this one holds the file open for writing would make running it fail as busy.
+        let text = format!("#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{}'\n", log.display());
+        let mut writer = std::process::Command::new("sh").args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"]).arg(&fake).stdin(std::process::Stdio::piped()).spawn().unwrap();
+        std::io::Write::write_all(&mut writer.stdin.take().unwrap(), text.as_bytes()).unwrap();
+        assert!(writer.wait().unwrap().success());
         let path = std::env::var("PATH").unwrap_or_default();
         // Safe here: no other test in this program reads PATH or starts a program by name.
         unsafe { std::env::set_var("PATH", format!("{}:{path}", dir.display())) };
