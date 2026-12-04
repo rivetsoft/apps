@@ -240,7 +240,7 @@ impl LiveLook {
         let pal = if self.has_own() { self.own_palette(ctx, c.mode) } else { palette::shown(self.palette.as_ref(), c.follow_desktop_colors) }.cloned();
         let pal = pal.as_ref();
         let style = crate::style::current(self.style);
-        let key = format!("{:?}{accent:?}{pal:?}{size}{style:?}{}", c.mode, crate::a11y::generation());
+        let key = format!("{:?}{accent:?}{pal:?}{size}{style:?}{:?}{}", c.mode, crate::style::strength(), crate::a11y::generation());
         if self.key.as_ref() == Some(&key) {
             return;
         }

@@ -2472,7 +2472,7 @@ impl App {
             ui.add_space(12.0);
             let shadow = ui.painter().add(egui::Shape::Noop);
             let frame = egui::Frame::NONE.fill(mix(v.extreme_bg_color, warn, if v.dark_mode { 0.12 } else { 0.1 })).corner_radius(if retro { r_button() } else { r_md() }).inner_margin(egui::Margin::symmetric(14, 10));
-            let frame = if retro { frame.stroke(Stroke::new(1.5, theme::retro_line(&v))) } else { frame.stroke(Stroke::new(1.0, warn.gamma_multiply(0.5))) };
+            let frame = if retro { frame.stroke(Stroke::new(1.5, theme::retro_frame(&v))) } else { frame.stroke(Stroke::new(1.0, warn.gamma_multiply(0.5))) };
             let mut open = false;
             let shown = frame.show(ui, |ui| {
                 ui.set_width(ui.available_width().min(580.0));
@@ -3243,7 +3243,7 @@ impl App {
         let p = ui.painter();
         let fill = mix(v.window_fill, v.extreme_bg_color, 0.25);
         if retro {
-            ink::sticker(p, r, &ink::Sticker { fill, ink: theme::retro_line(&v), shadow: theme::retro_ink(&v), radius: r_button() as f32, tilt: 0.0, lift: 3.0, line: 1.5 });
+            ink::sticker(p, r, &ink::Sticker { fill, ink: theme::retro_frame(&v), shadow: theme::retro_ink(&v), radius: r_button() as f32, tilt: 0.0, lift: 3.0, line: 1.5 });
         } else {
             p.rect(r, r_md(), fill, v.widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
         }
@@ -3494,7 +3494,7 @@ pub(crate) fn bubble(ui: &mut egui::Ui, mine: bool, first: bool, max_w: f32, add
             cr.nw = 4;
         }
     }
-    let stroke = if retro { Stroke::new(1.5, theme::retro_line(&v)) } else { Stroke::NONE };
+    let stroke = if retro { Stroke::new(1.5, theme::retro_frame(&v)) } else { Stroke::NONE };
     let shadow = ui.painter().add(egui::Shape::Noop);
     let r = ui
         .scope(|ui| {
@@ -3700,7 +3700,7 @@ pub(crate) fn person_face(ui: &egui::Ui, r: Rect, me: &(String, [u8; 3])) {
     let p = ui.painter();
     let fill = Color32::from_rgb(me.1[0], me.1[1], me.1[2]);
     if theme::retro() {
-        ink::sticker(p, r, &ink::Sticker { fill, ink: theme::retro_line(v), shadow: theme::retro_ink(v), radius: r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
+        ink::sticker(p, r, &ink::Sticker { fill, ink: theme::retro_frame(v), shadow: theme::retro_ink(v), radius: r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
     } else {
         p.rect_filled(r, theme::r_sm(), fill);
     }

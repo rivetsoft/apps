@@ -135,7 +135,7 @@ impl FtpApp {
                             // stickers outlined in ink with a hard shadow, with room left for it.
                             let shown = std::cell::Cell::new(0);
                             let card = egui::Frame::NONE.fill(card_fill).corner_radius(r_md());
-                            let card = if retro { card.corner_radius(r_button()).stroke(Stroke::new(1.5, retro_line(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { card };
+                            let card = if retro { card.corner_radius(r_button()).stroke(Stroke::new(1.5, rivet_look::theme::retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { card };
                             let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
                                 if retro {
                                     let i = shown.replace(shown.get() + 1);
