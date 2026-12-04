@@ -124,7 +124,7 @@ pub fn ensure(idle: u64) -> Result<(Session, Option<f64>), String> {
     started.map(|s| (s, Some(began.elapsed().as_secs_f64())))
 }
 
-fn touch_dir() -> Result<(), String> {
+pub(crate) fn touch_dir() -> Result<(), String> {
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir()).map_err(|e| format!("The screen couldn't start: {} can't be made ({e}).", dir().display()))
 }
 
@@ -200,7 +200,10 @@ pub fn serve(idle: u64) -> Result<(), String> {
     // nobody does between a Rivet's calls.
     let config = dir().join("config");
     std::fs::create_dir_all(config.join("rivet-shell")).map_err(|e| e.to_string())?;
-    std::fs::write(config.join("rivet-shell/settings"), "idle_on=false\n").map_err(|e| e.to_string())?;
+    // The dock's pinned apps are the shell's own, with the web browser after them when the
+    // computer has one.
+    let dock = if which(crate::browser::PROGRAM) { format!("dock_apps=rivet-files,rivet-terminal,rivet-edit,rivet-notes,{}\n", crate::browser::APP_ID) } else { String::new() };
+    std::fs::write(config.join("rivet-shell/settings"), format!("idle_on=false\n{dock}")).map_err(|e| e.to_string())?;
     let shell = format!("env XDG_CONFIG_HOME={} rivet-shell", quote(&config.to_string_lossy()));
     let (w, h) = SIZE;
     let softcore = ["softcore", "--headless", "--size", &format!("{w}x{h}"), "--spawn", &shell];
@@ -271,7 +274,7 @@ pub fn serve(idle: u64) -> Result<(), String> {
     Ok(())
 }
 
-fn which(program: &str) -> bool {
+pub(crate) fn which(program: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file()))
 }
 

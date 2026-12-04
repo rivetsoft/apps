@@ -15,6 +15,12 @@
 //! sleeps, so a Rivet that only uses the other tools never runs it. While a person has taken
 //! over the screen ([Computer::take_over]), every screen tool answers that and does nothing.
 //!
+//! The image has a web browser too, Chromium, which the browser tools ([BROWSER_TOOLS]) drive
+//! through the same program: a page read as text with its links, buttons and fields numbered,
+//! and those numbers clicked and filled. It starts on the first browser tool, as a window on the
+//! screen when the screen is running and with no window when it isn't, so the tools need no
+//! screen. They wait with the screen tools while a person has taken over.
+//!
 //! The person can block any of these tools ([crate::Settings::blocked]): a blocked tool isn't
 //! listed, and a call to it is refused. Each time the tools are listed, the whole list is saved
 //! ([Listed]), so the person's switches show without waking the computer.
@@ -58,8 +64,14 @@ const SCREEN_LIMIT: u64 = 90;
 const SCREEN_SHOT: &str = ".cache/rivet-computer/screen.png";
 /// The group the screen tools are listed in for the person's switches ([Listed::app]).
 pub const SCREEN_APP: &str = "Screen";
-/// What every screen tool says while a person has the screen.
-pub const TAKEN: &str = "The person has taken over your screen. Wait until they hand it back before using the screen tools; your other tools still work.";
+/// What every screen tool and browser tool says while a person has the screen.
+pub const TAKEN: &str = "The person has taken over your screen. Wait until they hand it back before using the screen or web browser tools; your other tools still work.";
+/// The tools that drive the web browser, offered only by a computer that has one.
+pub const BROWSER_TOOLS: [&str; 10] = ["browser_open", "browser_read", "browser_click", "browser_fill", "browser_back", "browser_tabs", "browser_switch_tab", "browser_close_tab", "browser_picture", "browser_download"];
+/// The group the browser tools are listed in for the person's switches ([Listed::app]).
+pub const BROWSER_APP: &str = "Web browser";
+/// How long a browser tool may take, starting the browser and loading a page included.
+const BROWSER_LIMIT: u64 = 120;
 
 /// Answers the engine until it closes standard input, then puts the computer to sleep.
 pub fn serve(computer: Computer, input: impl BufRead, mut output: impl Write) {
@@ -145,7 +157,13 @@ fn about(computer: &Computer) -> String {
             apps.join(", ")
         ));
     }
+    if computer.has_browser() && s.blocks(BROWSER_TOOLS[0]) && BROWSER_TOOLS.iter().all(|t| s.blocks(t)) {
+        text.push_str("It has a web browser, but the person turned your web browser tools off, so leave it alone. ");
+    } else if computer.has_browser() {
+        text.push_str("It has a web browser, Chromium. Use the browser tools for the web: browser_open opens a page and gives its text with a number on each link, button and field, browser_click and browser_fill use those numbers, and browser_download saves a file in your home folder. They work without the screen. While the screen is running the browser is a window on it, where a person watching sees the pages you open, and the screen tools work in that window for what the browser tools can't do. Sign in to a site only with an account the person gave you for it. ");
+    }
     text.push_str(match (s.network, s.host) {
+        (false, _) if computer.has_browser() => "It has no network, so the browser opens only pages inside your computer. ",
         (false, _) => "It has no network. ",
         (true, false) => "It has the internet. ",
         (true, true) => "It has the internet, and programs running on the person's computer answer at host.containers.internal (host.docker.internal under Docker). ",
@@ -185,10 +203,37 @@ fn all_tools(computer: &Computer) -> Vec<Value> {
     }
     tools.push(json!({"name": "screenshot", "description": format!("Draw a Rivet app's window to a picture, as it looks with nothing else on the screen. Most apps draw their own sample data; {} draw what open names instead.", OPENS.join(", ")), "inputSchema": {"type": "object", "properties": {"program": {"type": "string", "enum": windows}, "open": {"type": "string", "description": "A file or folder in your computer for the app to open: a vault for rivet-notes, a file or folder for rivet-edit, a folder for rivet. A relative path is from your home folder."}}, "required": ["program"]}}));
     if computer.has_screen() {
-        tools.extend(screen_tools(&windows));
+        let mut opens = windows.clone();
+        opens.extend(shown_browser(computer));
+        tools.extend(screen_tools(&opens));
+    }
+    if computer.has_browser() {
+        tools.extend(browser_tools());
     }
     tools.extend(app_tools(computer));
     tools
+}
+
+/// The browser's program, for open_app, unless the person turned every browser tool off.
+fn shown_browser(computer: &Computer) -> Option<&'static str> {
+    crate::image::browser().filter(|_| computer.has_browser() && !BROWSER_TOOLS.iter().all(|t| computer.settings.blocks(t))).map(|b| b.program)
+}
+
+/// The browser tools, in [BROWSER_TOOLS]' order.
+fn browser_tools() -> Vec<Value> {
+    let number = |what: &str| json!({"type": "integer", "description": what});
+    vec![
+        json!({"name": "browser_open", "description": "Open a web page in your browser and get its text: its title and address, then what it says, with a number after each link and on each button and field. The browser starts if it isn't running.", "inputSchema": {"type": "object", "properties": {"url": {"type": "string", "description": "An http or https address, or a file in your computer. A bare site name gets https."}, "new_tab": {"type": "boolean", "description": "Open it in a new tab and keep the current page; false unless set."}}, "required": ["url"]}}),
+        json!({"name": "browser_read", "description": "Read the page in the current tab as text again, or the next part of a long page.", "inputSchema": {"type": "object", "properties": {"start": number("The character to read from, as the end of the last part said; 1 unless set.")}}}),
+        json!({"name": "browser_click", "description": "Follow a link or press a button by its number on the page, and get the page it leads to.", "inputSchema": {"type": "object", "properties": {"number": number("The number from the page's text.")}, "required": ["number"]}}),
+        json!({"name": "browser_fill", "description": "Put text in a field by its number on the page, replacing what it holds. For a choice, give the option to pick; for a checkbox, on or off.", "inputSchema": {"type": "object", "properties": {"number": number("The field's number from the page's text."), "text": {"type": "string"}, "submit": {"type": "boolean", "description": "Send the field's form afterwards, as Enter would, and get the page it leads to; false unless set."}}, "required": ["number", "text"]}}),
+        json!({"name": "browser_back", "description": "Go back to the page before this one in the current tab.", "inputSchema": {"type": "object", "properties": {}}}),
+        json!({"name": "browser_tabs", "description": "The tabs open in your browser: each one's number, title and address, and which is the current one.", "inputSchema": {"type": "object", "properties": {}}}),
+        json!({"name": "browser_switch_tab", "description": "Make another tab the current one, by its number from browser_tabs, and get its page.", "inputSchema": {"type": "object", "properties": {"tab": number("The tab's number.")}, "required": ["tab"]}}),
+        json!({"name": "browser_close_tab", "description": "Close a tab by its number from browser_tabs, which frees its memory. Closing the last one closes the browser.", "inputSchema": {"type": "object", "properties": {"tab": number("The tab's number.")}, "required": ["tab"]}}),
+        json!({"name": "browser_picture", "description": "A picture of the page in the current tab, as the browser draws it.", "inputSchema": {"type": "object", "properties": {"whole_page": {"type": "boolean", "description": "The whole page from the top, up to 6000 pixels tall, instead of the part in view; false unless set."}}}}),
+        json!({"name": "browser_download", "description": "Save what's at an address as a file in your home folder, signed in as your browser is. It goes in Downloads under its own name unless to says where.", "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "to": {"type": "string", "description": "Where to save it, inside your home folder: a file, or a folder ending in /. Replaces a file that's there."}, "timeout_secs": {"type": "integer", "description": format!("Seconds to wait for it: {LIMIT} unless set, at most {MAX_LIMIT}.")}}, "required": ["url"]}}),
+    ]
 }
 
 /// The screen tools, in [SCREEN_TOOLS]' order. `windows` are the programs open_app opens.
@@ -198,7 +243,7 @@ fn screen_tools(windows: &[&str]) -> Vec<Value> {
         json!({"name": "screen", "description": "A picture of your screen, 1280×800: the desktop in your computer with the windows open on it. Places in it are what click, scroll and drag take.", "inputSchema": {"type": "object", "properties": {}}}),
         json!({"name": "list_windows", "description": "The windows on your screen: each one's number, title and app, which one is focused, and where it is in the screen picture.", "inputSchema": {"type": "object", "properties": {}}}),
         json!({"name": "focus_window", "description": "Focus a window by its number from list_windows, which brings it into view.", "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}}),
-        json!({"name": "open_app", "description": "Open a Rivet app in a window on your screen and say where the window is.", "inputSchema": {"type": "object", "properties": {"program": {"type": "string", "enum": windows}, "open": {"type": "string", "description": "A file or folder for it to open, such as a vault for rivet-notes. A relative path is from your home folder."}}, "required": ["program"]}}),
+        json!({"name": "open_app", "description": "Open an app in a window on your screen and say where the window is.", "inputSchema": {"type": "object", "properties": {"program": {"type": "string", "enum": windows}, "open": {"type": "string", "description": "A file or folder for it to open, such as a vault for rivet-notes, or an address for the web browser. A relative path is from your home folder."}}, "required": ["program"]}}),
         json!({"name": "click", "description": "Click at a place on your screen.", "inputSchema": {"type": "object", "properties": {"x": place("From the left"), "y": place("From the top"), "button": {"type": "string", "enum": ["left", "right", "middle"], "description": "left unless set."}, "count": {"type": "integer", "description": "2 for a double click, 3 for a triple; 1 unless set."}}, "required": ["x", "y"]}}),
         json!({"name": "type", "description": "Type text into the focused window, as if on a keyboard. Click a text field first.", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}),
         json!({"name": "key", "description": "Press keys in the focused window: combinations split by spaces, like ctrl+s, alt+Left, shift+Tab, Return or Escape.", "inputSchema": {"type": "object", "properties": {"keys": {"type": "string"}}, "required": ["keys"]}}),
@@ -231,6 +276,7 @@ fn listing(computer: &Computer, tool: &Value) -> Option<Listed> {
     let app = match app_tool(computer, &name) {
         Some((a, _)) => a.name.to_string(),
         None if SCREEN_TOOLS.contains(&name.as_str()) => SCREEN_APP.to_string(),
+        None if BROWSER_TOOLS.contains(&name.as_str()) => BROWSER_APP.to_string(),
         None => String::new(),
     };
     let about = tool.get("description").and_then(Value::as_str).unwrap_or("");
@@ -300,6 +346,7 @@ fn call(computer: &Computer, params: &Value) -> Value {
         },
         "screenshot" if !computer.apps().is_empty() => return screenshot(computer, &args),
         name if SCREEN_TOOLS.contains(&name) && computer.has_screen() => return on_screen(computer, name, &args),
+        name if BROWSER_TOOLS.contains(&name) && computer.has_browser() => return on_browser(computer, name, &args),
         other => return reply(&format!("There's no tool called {other} here."), true),
     };
     let ran = match ran {
@@ -574,7 +621,8 @@ fn window_fields(w: &Value) -> Value {
 /// A screen tool's call.
 fn on_screen(computer: &Computer, name: &str, args: &Value) -> Value {
     let int = |k: &str| args.get(k).and_then(Value::as_i64);
-    let windows: Vec<&str> = crate::image::apps().iter().filter(|a| a.window).map(|a| a.program).collect();
+    let mut windows: Vec<&str> = crate::image::apps().iter().filter(|a| a.window).map(|a| a.program).collect();
+    windows.extend(shown_browser(computer));
     let need = |keys: &[&str]| -> Result<Vec<String>, String> { keys.iter().map(|k| int(k).map(|v| v.to_string()).ok_or_else(|| format!("{name} needs {}, whole numbers of pixels in the screen picture.", keys.join(" and ")))).collect() };
     let call = |args: &[&str], input: Option<&[u8]>, limit: u64| on_session(computer, args, input, limit);
     let result: Result<Value, String> = (|| match name {
@@ -601,7 +649,9 @@ fn on_screen(computer: &Computer, name: &str, args: &Value) -> Value {
         }
         "open_app" => {
             let program = args.get("program").and_then(Value::as_str).unwrap_or("");
-            let app = crate::image::apps().into_iter().find(|a| a.program == program && a.window).ok_or_else(|| format!("There's no app with a window called {program} here. Pick one of {}.", windows.join(", ")))?;
+            let browser = shown_browser(computer).filter(|b| *b == program).and(crate::image::browser());
+            let app = crate::image::apps().into_iter().find(|a| a.program == program && a.window).map(|a| (a.program, a.name)).or(browser.map(|b| (b.program, b.name))).ok_or_else(|| format!("There's no app with a window called {program} here. Pick one of {}.", windows.join(", ")))?;
+            let app = App { dir: "", package: "", program: app.0, name: app.1, window: true };
             let open = args.get("open").and_then(Value::as_str).map(str::trim).filter(|o| !o.is_empty());
             if open.is_some_and(|o| o.starts_with('-')) {
                 return Err("open is a file or folder, not an option. Put ./ in front of a name that starts with -.".into());
@@ -687,6 +737,48 @@ fn on_screen(computer: &Computer, name: &str, args: &Value) -> Value {
         other => Err(format!("There's no tool called {other} here.")),
     })();
     result.unwrap_or_else(|e| reply(&e, true))
+}
+
+/// A browser tool's call: run by `rivet-computer-session browser` in the computer, which starts
+/// the browser first when it isn't running. Its answer is what the Rivet reads, as the computer
+/// wrote it; a picture is copied out and passed back with it.
+fn on_browser(computer: &Computer, name: &str, args: &Value) -> Value {
+    if computer.taken_over() {
+        return reply(TAKEN, true);
+    }
+    let verb = name.strip_prefix("browser_").unwrap_or(name);
+    if verb == "download" && over(computer).is_some() {
+        return reply(&full(computer), true);
+    }
+    let id = match computer.woken() {
+        Ok(id) => id,
+        Err(e) => return reply(&e, true),
+    };
+    let wait = if verb == "download" { args.get("timeout_secs").and_then(Value::as_u64).unwrap_or(LIMIT).clamp(1, MAX_LIMIT) } else { 0 };
+    let input = args.to_string();
+    let ran = match computer.provider().exec(&id, &[crate::image::SESSION_PROGRAM, "browser", verb], Some(input.as_bytes()), &[], Duration::from_secs(BROWSER_LIMIT + wait)) {
+        Ok(ran) => ran,
+        Err(e) => return reply(&e, true),
+    };
+    if ran.code.is_none() {
+        return reply(&format!("Your browser took longer than {} seconds to answer, so the tool was stopped. Try again; if it happens again, close tabs with browser_close_tab.", BROWSER_LIMIT + wait), true);
+    }
+    let line = last_line(&ran.output);
+    if ran.code != Some(0) {
+        let offline = if !computer.settings.network && line.contains("net::ERR_") { " Your computer has no network, so only pages inside it open." } else { "" };
+        return reply(&format!("{line}{offline}"), true);
+    }
+    let Ok(answer) = serde_json::from_str::<Value>(&line) else { return reply(&format!("Your browser gave an answer that couldn't be read: {line}"), true) };
+    let mut said = answer["say"].as_str().unwrap_or_default().to_string();
+    if over(computer).is_some() {
+        said.push_str(&format!("\n[{}]", full(computer)));
+    }
+    let Some(file) = answer["file"].as_str() else { return reply(&said, false) };
+    match picture(computer, &id, file, answer["bytes"].as_u64().unwrap_or(0)) {
+        Ok(Some((png, w, h))) => json!({"content": [{"type": "image", "data": base64(&png), "mimeType": "image/png"}, {"type": "text", "text": format!("{said}, {w}×{h}.")}], "isError": false}),
+        Ok(None) => reply("The page's picture wasn't a PNG. Try again.", true),
+        Err(e) => reply(&format!("{e} Take it without whole_page, or read the page with browser_read."), true),
+    }
 }
 
 /// What a screen tool says first when its call started the screen.
@@ -853,10 +945,10 @@ mod tests {
         let fake = with_apps("40");
         let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
         let list = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
-        let want: Vec<&str> = ["run", "read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).chain(["notes_search", "notes_write_note", "files_list"]).collect();
+        let want: Vec<&str> = ["run", "read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).chain(BROWSER_TOOLS).chain(["notes_search", "notes_write_note", "files_list"]).collect();
         assert_eq!(names(&list), want, "Edit, rivetctl and the apps with no tool server are left out, and so is a name that can't be a tool's");
         let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools[14]["description"], "Rivet Notes: search things");
+        assert_eq!(tools[14 + BROWSER_TOOLS.len()]["description"], "Rivet Notes: search things");
         assert_eq!(tools[3]["inputSchema"]["properties"]["program"]["enum"], json!(["rivet-notes", "rivet", "rivet-edit", "rivet-calendar", "rivet-bookmarks", "rivet-terminal"]), "rivetctl has no window");
         let apps = crate::image::apps().iter().filter(|a| a.window).count();
         assert_eq!(mcp_runs(&fake), apps, "each app with a window is asked once, and rivetctl never");
@@ -879,7 +971,7 @@ mod tests {
         let first = Computer::at(with_apps("40"), "home", "ada", on(), None).listing_to(Some(saved.clone()));
         assert!(listing_wakes(&first), "never found: the first listing wakes it");
         let found = ask(&first, list.clone()).unwrap();
-        assert_eq!(names(&found).len(), 7 + SCREEN_TOOLS.len());
+        assert_eq!(names(&found).len(), 7 + SCREEN_TOOLS.len() + BROWSER_TOOLS.len());
         assert!(!listing_wakes(&first));
 
         // Another tool server for the same Rivet, as after the engine starts again: nothing is made or run.
@@ -1090,11 +1182,17 @@ mod tests {
         let fake = with_apps("40");
         let blocking = Settings { on: true, blocked: vec!["run".into(), "notes_write_note".into()], ..Settings::default() };
         let c = Computer::at(fake.clone(), "home", "ada", blocking, None).listing_to(Some(saved.clone()));
-        let want: Vec<&str> = ["read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).chain(["notes_search", "files_list"]).collect();
+        let want: Vec<&str> = ["read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).chain(BROWSER_TOOLS).chain(["notes_search", "files_list"]).collect();
         assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), want);
         let list = load_list(&saved).expect("saved as it was listed");
         let shown: Vec<(&str, &str)> = list.iter().map(|t| (t.app.as_str(), t.name.as_str())).collect();
-        let want: Vec<(&str, &str)> = ["run", "read_file", "write_file", "screenshot"].into_iter().map(|t| ("", t)).chain(SCREEN_TOOLS.map(|t| (SCREEN_APP, t))).chain([("Rivet Notes", "notes_search"), ("Rivet Notes", "notes_write_note"), ("Rivet Files", "files_list")]).collect();
+        let want: Vec<(&str, &str)> = ["run", "read_file", "write_file", "screenshot"]
+            .into_iter()
+            .map(|t| ("", t))
+            .chain(SCREEN_TOOLS.map(|t| (SCREEN_APP, t)))
+            .chain(BROWSER_TOOLS.map(|t| (BROWSER_APP, t)))
+            .chain([("Rivet Notes", "notes_search"), ("Rivet Notes", "notes_write_note"), ("Rivet Files", "files_list")])
+            .collect();
         assert_eq!(shown, want, "blocked tools are saved too, so they can be allowed again");
         assert_eq!(list.iter().find(|t| t.name == "notes_search").unwrap().about, "search things");
         assert_eq!(list[0].about, "Run a bash command in your computer, in your home folder, and get what it printed and its exit status.");
@@ -1118,7 +1216,7 @@ mod tests {
         // With all of Rivet Notes off, a tool Notes has that the person never saw is off too.
         let whole = Settings { on: true, blocked: vec!["notes_".into()], ..Settings::default() };
         let c = Computer::at(with_apps("40"), "home", "ada", whole, None);
-        let want: Vec<&str> = ["run", "read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).chain(["files_list"]).collect();
+        let want: Vec<&str> = ["run", "read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).chain(BROWSER_TOOLS).chain(["files_list"]).collect();
         assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), want);
         let r = ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "notes_search", "arguments": {}}})).unwrap();
         assert_eq!(r["result"]["content"][0]["text"], blocked("notes_search"));
@@ -1126,7 +1224,7 @@ mod tests {
         // With the screen off as a group, every screen tool is off and nothing else.
         let screen_off = Settings { on: true, blocked: vec![crate::SCREEN_GROUP.into()], ..Settings::default() };
         let c = Computer::at(with_apps("40"), "home", "ada", screen_off, None);
-        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), ["run", "read_file", "write_file", "screenshot", "notes_search", "notes_write_note", "files_list"]);
+        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), ["run", "read_file", "write_file", "screenshot"].into_iter().chain(BROWSER_TOOLS).chain(["notes_search", "notes_write_note", "files_list"]).collect::<Vec<_>>());
         let r = ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "click", "arguments": {"x": 1, "y": 1}}})).unwrap();
         assert_eq!(r["result"]["content"][0]["text"], blocked("click"));
 
@@ -1135,7 +1233,7 @@ mod tests {
         let silent = std::sync::Arc::new(crate::fake::Fake::scripted(|_, _| crate::Ran { code: Some(127), output: "not found".into() }));
         let c = Computer::at(silent, "home", "ada", Settings { on: true, ..Settings::default() }, None).listing_to(Some(saved.clone()));
         ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
-        assert_eq!(load_list(&saved).unwrap().len(), 7 + SCREEN_TOOLS.len());
+        assert_eq!(load_list(&saved).unwrap().len(), 7 + SCREEN_TOOLS.len() + BROWSER_TOOLS.len());
         ask(&c.with_image(crate::Image::Plain), json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
         assert_eq!(load_list(&saved).unwrap().iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["run", "read_file", "write_file"]);
         assert!(load_list(&dir.join("computer-tools/kai")).is_none(), "a computer that never listed its tools has no list");
@@ -1156,6 +1254,106 @@ mod tests {
         let r = ask(&c, json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "run", "arguments": {"command": "ls"}}})).unwrap();
         assert_eq!(r["result"]["isError"], true);
         assert_eq!(r["result"]["content"][0]["text"], "Your computer couldn't start. Tell the person that their server's owner needs to look at it. Fake said: container-init binary not found on the host");
+    }
+
+    fn with_browser() -> std::sync::Arc<crate::fake::Fake> {
+        let fake = crate::fake::Fake::scripted(move |argv, input| {
+            let given: Value = serde_json::from_slice(input.unwrap_or_default()).unwrap_or(Value::Null);
+            let say = |v: Value| crate::Ran { code: Some(0), output: format!("{v}\n") };
+            match argv {
+                ["rivet-computer-session", "browser", "open"] if given["url"] == "https://nowhere.example" => crate::Ran { code: Some(1), output: "https://nowhere.example couldn't be opened: no site was found by that name (net::ERR_NAME_NOT_RESOLVED).\n".into() },
+                ["rivet-computer-session", "browser", "open"] => say(json!({"say": format!("Tab 1 of 1: Example\nAddress: {}\n\nMore information [1]", given["url"].as_str().unwrap_or_default())})),
+                ["rivet-computer-session", "browser", "picture"] => say(json!({"say": "The page Example at https://example.com/", "file": ".cache/rivet-computer/page.png", "bytes": 33})),
+                ["rivet-computer-session", "browser", "download"] => say(json!({"say": format!("Saved 2.0 KB in your home folder as Downloads/a.csv. (waited {})", given["timeout_secs"])})),
+                ["rivet-computer-session", "browser", verb] => say(json!({"say": format!("did {verb} with {given}")})),
+                ["rivet-computer-session", ..] => say(json!({"window": {"id": 7, "title": "New Tab - Chromium", "app_id": "chromium", "is_focused": true, "on_screen": {"x": 15, "y": 63, "width": 616, "height": 656}}, "started": null})),
+                ["rivet-notes", "mcp"] => app_server("rivet-notes", &["search"], input),
+                [_, "mcp"] => crate::Ran { code: Some(127), output: "not found".into() },
+                ["du", ..] => crate::Ran { code: Some(0), output: "12\t/home/rivet\n".into() },
+                _ => crate::Ran { code: Some(0), output: String::new() },
+            }
+        })
+        .writing(|argv| if argv.get(2) == Some(&"picture") { vec![(".cache/rivet-computer/page.png".to_string(), png(1280, 800))] } else { Vec::new() });
+        std::sync::Arc::new(fake)
+    }
+
+    #[test]
+    fn the_browser_tools_are_a_group_of_their_own_and_run_in_the_computer() {
+        let dir = std::env::temp_dir().join(format!("rivet-computer-browser-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let saved = dir.join("computer-tools/ada");
+        let fake = with_browser();
+        let c = Computer::at(fake.clone(), "home", "browser-ada", Settings { on: true, ..Settings::default() }, None).listing_to(Some(saved.clone()));
+        let call = |c: &Computer, name: &str, arguments: Value| ask(c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})).unwrap()["result"].clone();
+        let listed = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
+        let want: Vec<&str> = ["run", "read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).chain(BROWSER_TOOLS).chain(["notes_search"]).collect();
+        assert_eq!(names(&listed), want, "after the screen's, before the apps'");
+        let group: Vec<String> = load_list(&saved).unwrap().into_iter().filter(|t| t.app == BROWSER_APP).map(|t| t.name).collect();
+        assert_eq!(group, BROWSER_TOOLS, "the switches show them as Web browser");
+        assert!(BROWSER_TOOLS.iter().all(|t| Settings::whole(t) == crate::BROWSER_GROUP) && Settings::whole("browser_something_new") == crate::BROWSER_GROUP);
+        let open_app = listed["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "open_app").unwrap().clone();
+        assert!(open_app["inputSchema"]["properties"]["program"]["enum"].as_array().unwrap().contains(&json!("chromium")), "open_app opens the browser too");
+
+        let r = call(&c, "browser_open", json!({"url": "https://example.com"}));
+        assert_eq!((r["content"][0]["text"].as_str(), r["isError"].as_bool()), (Some("Tab 1 of 1: Example\nAddress: https://example.com\n\nMore information [1]"), Some(false)));
+        assert!(fake.calls().iter().any(|x| x.ends_with(" rivet-computer-session browser open")), "run by the session program in the computer: {:?}", fake.calls());
+        assert_eq!(call(&c, "browser_fill", json!({"number": 3, "text": "rivets", "submit": true}))["content"][0]["text"], format!("did fill with {}", json!({"number": 3, "text": "rivets", "submit": true})));
+        let r = call(&c, "browser_open", json!({"url": "https://nowhere.example"}));
+        assert_eq!((r["content"][0]["text"].as_str(), r["isError"].as_bool()), (Some("https://nowhere.example couldn't be opened: no site was found by that name (net::ERR_NAME_NOT_RESOLVED)."), Some(true)));
+        let r = call(&c, "browser_picture", json!({}));
+        assert_eq!((r["content"][0]["type"].as_str(), r["content"][0]["mimeType"].as_str()), (Some("image"), Some("image/png")));
+        assert_eq!(r["content"][1]["text"], "The page Example at https://example.com/, 1280×800.");
+        assert_eq!(call(&c, "browser_download", json!({"url": "https://example.com/a.csv", "timeout_secs": 9000}))["content"][0]["text"], "Saved 2.0 KB in your home folder as Downloads/a.csv. (waited 9000)");
+        let r = call(&c, "open_app", json!({"program": "chromium", "open": "https://example.com"}));
+        assert_eq!(r["content"][0]["text"], "Opened Chromium: Window 7, New Tab - Chromium (chromium), focused, at x 15, y 63, 616×656.");
+        assert!(fake.calls().iter().any(|x| x.ends_with(" rivet-computer-session open chromium https://example.com")), "{:?}", fake.calls());
+        let about = about(&c);
+        assert!(about.contains("It has a web browser, Chromium.") && about.contains("browser_open"), "{about}");
+
+        // With no network, a page that didn't open says why once more.
+        let offline = Computer::at(fake.clone(), "home", "browser-ada", Settings { on: true, network: false, ..Settings::default() }, None);
+        assert_eq!(call(&offline, "browser_open", json!({"url": "https://nowhere.example"}))["content"][0]["text"], "https://nowhere.example couldn't be opened: no site was found by that name (net::ERR_NAME_NOT_RESOLVED). Your computer has no network, so only pages inside it open.");
+        assert!(super::about(&offline).contains("It has no network, so the browser opens only pages inside your computer."));
+
+        // The whole group off: none is listed, each is refused, open_app doesn't offer the
+        // browser, and the Rivet is told. One tool off leaves the rest.
+        let off = Computer::at(fake.clone(), "home", "browser-ada", Settings { on: true, blocked: vec![crate::BROWSER_GROUP.into()], ..Settings::default() }, None);
+        let listed = ask(&off, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
+        assert!(names(&listed).iter().all(|n| !n.starts_with("browser_")), "{:?}", names(&listed));
+        let open_app = listed["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "open_app").unwrap().clone();
+        assert!(!open_app["inputSchema"]["properties"]["program"]["enum"].as_array().unwrap().contains(&json!("chromium")));
+        let ran = fake.calls().len();
+        assert_eq!(call(&off, "browser_open", json!({"url": "https://example.com"}))["content"][0]["text"], blocked("browser_open"));
+        assert!(call(&off, "open_app", json!({"program": "chromium"}))["content"][0]["text"].as_str().unwrap().starts_with("There's no app with a window called chromium here."));
+        assert_eq!(fake.calls().len(), ran, "nothing ran in the computer");
+        assert!(super::about(&off).contains("the person turned your web browser tools off") && !super::about(&off).contains("browser_open"));
+        let one = Computer::at(fake.clone(), "home", "browser-ada", Settings { on: true, blocked: vec!["browser_download".into()], ..Settings::default() }, None);
+        let left: Vec<String> = names(&ask(&one, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()).into_iter().filter(|n| n.starts_with("browser_")).collect();
+        assert_eq!(left, BROWSER_TOOLS[..9]);
+
+        // The plain image has no browser.
+        let plain = Computer::at(fake.clone(), "home", "browser-ada", Settings { on: true, ..Settings::default() }, None).with_image(crate::Image::Plain);
+        assert!(names(&ask(&plain, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()).iter().all(|n| !n.starts_with("browser_")));
+        assert!(call(&plain, "browser_open", json!({"url": "https://example.com"}))["content"][0]["text"].as_str().unwrap().contains("no tool called browser_open"));
+        assert!(!super::about(&plain).contains("browser"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn while_a_person_has_taken_over_the_screen_the_browser_tools_wait_too() {
+        let fake = with_browser();
+        let c = Computer::at(fake.clone(), "home", "browser-taken", Settings { on: true, ..Settings::default() }, None);
+        let call = |name: &str, arguments: Value| ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})).unwrap()["result"].clone();
+        c.take_over(true).unwrap();
+        for name in BROWSER_TOOLS {
+            let r = call(name, json!({"url": "https://example.com", "number": 1, "text": "x", "tab": 1}));
+            assert_eq!((r["content"][0]["text"].as_str(), r["isError"].as_bool()), (Some(TAKEN), Some(true)), "{name}");
+        }
+        assert!(TAKEN.contains("screen or web browser tools"));
+        assert!(screen_runs(&fake).is_empty(), "nothing ran in the computer: {:?}", fake.calls());
+        assert_eq!(call("run", json!({"command": "ls"}))["isError"], false, "the other tools still work");
+        c.take_over(false).unwrap();
+        assert_eq!(call("browser_back", json!({}))["content"][0]["text"], "did back with {}");
     }
 
     #[test]

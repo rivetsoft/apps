@@ -1,6 +1,6 @@
 #!/bin/sh
 # Makes a fresh Debian (12 or later) or Ubuntu (24.04 or later) machine into a Rivet computer at
-# version 5: the same packages and Rivet apps as the container image, and the same
+# version 6: the same packages and Rivet apps as the container image, and the same
 # /etc/rivet-computer-version. Made from contents and version beside it by
 # `RIVET_COMPUTER_REGENERATE=1 cargo test -p rivet-computer image`: change those, not this file.
 #
@@ -12,11 +12,12 @@
 # name another registry and image.
 set -eu
 
-version=5
+version=6
 registry=${RIVET_COMPUTER_REGISTRY:-https://ghcr.io}
 repository=${RIVET_COMPUTER_REPOSITORY:-rivetsoft/rivet-computer}
 programs="rivet-notes rivet rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl softcore rivet-shell rivet-computer-session"
 packages="ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core hicolor-icon-theme dbus-daemon libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgbm1 libwayland-client0 libwayland-server0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 xkb-data libseat1 libinput10 libpipewire-0.3-0 libpam0g"
+browser="chromium"
 
 say() { printf 'rivet-computer: %s\n' "$*" >&2; }
 
@@ -39,6 +40,11 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 # shellcheck disable=SC2086
 apt-get install -y --no-install-recommends $packages
+# The web browser comes from the system's own archive, which keeps it patched. A system with no
+# package by that name goes without, and the browser tools say the computer has no web browser.
+if [ -n "$browser" ] && ! apt-get install -y --no-install-recommends "$browser"; then
+    say "There's no $browser package for this system, so this computer has no web browser."
+fi
 
 arch=$(dpkg --print-architecture)
 case "$arch" in
@@ -107,6 +113,11 @@ done
 mkdir -p /usr/local/share /usr/local/lib /home/rivet
 cp -R "$work/root/usr/local/share/." /usr/local/share/
 cp -R "$work/root/usr/local/lib/." /usr/local/lib/
+# Settings for programs that aren't Rivet's own: the browser's policies.
+if [ -d "$work/root/etc/chromium" ]; then
+    mkdir -p /etc/chromium
+    cp -R "$work/root/etc/chromium/." /etc/chromium/
+fi
 ldconfig
 # Written last, so a run that stops partway is run again in full.
 cp "$work/root/etc/rivet-computer-version" /etc/rivet-computer-version

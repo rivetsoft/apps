@@ -786,6 +786,10 @@ mod tests {
         assert_eq!((tools.name.as_str(), tools.args[0].as_str(), tools.args[1].as_str()), ("computer", "computer-mcp", id.as_str()));
         assert_eq!(rivet_computer::Settings::parse(&tools.args[2]), desk.rivets[0].computer);
         assert!(desk.system_for(&id).contains("computer of your own") && !desk.system_for(&id).contains("no computer of your own here"));
+        assert!(desk.system_for(&id).contains("When your computer's tools include a web browser (browser_open,"), "a Rivet with a computer is told how to use its browser");
+        desk.rivets[0].computer.blocked.push(rivet_computer::BROWSER_GROUP.into());
+        assert!(desk.system_for(&id).contains("The person turned your computer's web browser tools off") && !desk.system_for(&id).contains("browser_open"), "and told the truth when the person turned it off");
+        desk.rivets[0].computer.blocked.pop();
         crate::store::write_data(&desk, &data).unwrap();
         let mut back = Desk::empty();
         crate::store::read_data(&mut back, crate::store::Old::default(), &data);
