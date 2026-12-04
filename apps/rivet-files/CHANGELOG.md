@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
 
 - Buttons in Preferences, the filter bar and the network view use Title Case (Make Default, Turn Off, Search Subfolders), message dialogs close with Close instead of OK, and hints and messages read as plain sentences. About now says what Rivet Files does, and the gray accent is spelled Gray.
 
@@ -27,6 +27,9 @@
   Each toolbar button is read by the name in its tooltip.
 - **Zoom in Preview**: the wheel or a pinch zooms a picture, a double-click goes between fitting
   and 100%, and a zoomed picture can be dragged around.
+- Preferences and the other windows inside Rivet Files stand out from the app behind them in every color scheme.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
+- **Tools for AI assistants.** `rivet mcp` lets an assistant list a folder, move, copy and rename files, move them to the trash, and open a file with an app, with no window open.
 
 ## 0.11.1
 
