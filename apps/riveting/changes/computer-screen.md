@@ -1,0 +1,1 @@
+- A Rivet's computer has a screen (early): the Rivet can open the Rivet apps there and click, type, scroll and drag in them. Its tools have their own Screen group in the computer's tool switches, so one switch turns them all off.

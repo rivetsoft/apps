@@ -275,8 +275,8 @@ fn unbase64(text: &str) -> Vec<u8> {
 /// The screen: the first screen tool starts it, and nothing before does; apps open in it, and
 /// clicks and keys change what it shows; a person taking over pauses the tools; and it's gone
 /// after the computer sleeps. Needs the image with the Rivet apps, named in
-/// RIVET_COMPUTER_LIVE_IMAGE, as above. With RIVET_COMPUTER_LIVE_SHOT set, the last screen
-/// picture is saved there.
+/// RIVET_COMPUTER_LIVE_IMAGE, as above. With RIVET_COMPUTER_LIVE_SHOT set, a screen picture
+/// with Notes and Terminal open is saved there.
 #[test]
 #[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
 fn the_screen_starts_on_the_first_screen_tool_and_clicks_and_keys_change_it() {
@@ -328,9 +328,6 @@ fn the_screen_starts_on_the_first_screen_tool_and_clicks_and_keys_change_it() {
     let after = picture(&after_shot);
     assert!(after.starts_with(b"\x89PNG") && after.len() > 10_000, "a picture, not an empty one");
     assert_ne!(before, after, "the click and the typing changed what the screen shows");
-    if let Ok(path) = std::env::var("RIVET_COMPUTER_LIVE_SHOT") {
-        std::fs::write(path, &after).unwrap();
-    }
 
     let second = call("open_app", json!({"program": "rivet-notes", "open": "Notes"}));
     assert!(text(&second).starts_with("Opened Rivet Notes"), "{second}");
@@ -342,6 +339,9 @@ fn the_screen_starts_on_the_first_screen_tool_and_clicks_and_keys_change_it() {
     let ran = call("run_in_terminal", json!({"command": "echo terminal-$((6*7))", "timeout_secs": 60}));
     assert!(text(&ran).contains("terminal-42") && text(&ran).contains("in Rivet Terminal, window"), "{ran}");
     assert!(call("list_windows", json!({}))["structuredContent"]["windows"].as_array().unwrap().iter().any(|w| w["app"] == "rivet-terminal"), "its window is on the screen");
+    if let Ok(path) = std::env::var("RIVET_COMPUTER_LIVE_SHOT") {
+        std::fs::write(path, picture(&call("screen", json!({})))).unwrap();
+    }
 
     c.take_over(true).unwrap();
     let paused = call("click", json!({"x": 10, "y": 10}));
@@ -353,5 +353,65 @@ fn the_screen_starts_on_the_first_screen_tool_and_clicks_and_keys_change_it() {
     c.sleep().unwrap();
     assert!(!running(&c), "the screen is gone after the computer sleeps");
     assert!(run(&c, "rivet-computer-session status").1.contains("\"running\":false"));
+    c.remove().unwrap();
+}
+
+/// Scrolling and dragging change what an app holds, read back from the file Rivet Edit saves
+/// rather than from pictures, which a blinking cursor changes on its own. Needs the image with the
+/// Rivet apps, named in RIVET_COMPUTER_LIVE_IMAGE, as above.
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn scrolling_and_dragging_in_rivet_edit_land_where_they_should() {
+    use serde_json::{Value, json};
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let c = computer("live-scroll", Settings { network: false, ..Settings::default() }).with_image(Image::Rivet { name: built, pull: false });
+    let used = std::sync::Mutex::new(std::time::Instant::now());
+    let call = |name: &str, arguments: Value| {
+        let r = rivet_computer::mcp::handle(&c, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}), &used).unwrap()["result"].clone();
+        assert_eq!(r["isError"], false, "{name}: {r}");
+        r
+    };
+    let original: Vec<String> = (1..=200).map(|i| format!("line {i:03} alpha beta gamma delta")).collect();
+    call("write_file", json!({"path": "long.txt", "content": original.join("
+") + "
+"}));
+    let opened = call("open_app", json!({"program": "rivet-edit", "open": "long.txt"}));
+    let list = call("list_windows", json!({}));
+    let edit = list["structuredContent"]["windows"].as_array().unwrap().iter().find(|w| w["app"] == "rivet-edit").unwrap_or_else(|| panic!("{opened} {list}")).clone();
+    let (x, y) = (edit["on_screen"]["x"].as_i64().unwrap(), edit["on_screen"]["y"].as_i64().unwrap());
+    let lines = || run(&c, "cat long.txt").1.lines().map(str::to_string).collect::<Vec<_>>();
+    let marked = |mark: &str| lines().iter().position(|l| l.ends_with(mark)).map(|i| i + 1);
+    // A place in the text, a few lines below its top.
+    let (tx, ty) = (x + 200, y + 177);
+    let mark = |m: &str| {
+        call("click", json!({"x": tx, "y": ty}));
+        call("key", json!({"keys": "End"}));
+        call("type", json!({"text": m}));
+        call("key", json!({"keys": "ctrl+s"}));
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    mark(" MARK-A");
+    let a = marked(" MARK-A").expect("the first mark was saved");
+    call("scroll", json!({"x": x + 300, "y": y + 300, "down": 10}));
+    std::thread::sleep(Duration::from_millis(500));
+    mark(" MARK-B");
+    let b = marked(" MARK-B").expect("the second mark was saved");
+    assert!(b >= a + 10, "scrolling down moved the same place to a later line: A on line {a}, B on line {b}");
+
+    // Drag across the middle of the line two below, and type over what it selected.
+    call("drag", json!({"from_x": x + 300, "from_y": ty + 32, "to_x": x + 150, "to_y": ty + 32}));
+    call("type", json!({"text": "Z"}));
+    call("key", json!({"keys": "ctrl+s"}));
+    std::thread::sleep(Duration::from_millis(500));
+    let now = lines();
+    assert_eq!(now.len(), original.len(), "{now:?}");
+    let changed: Vec<(usize, &String)> = now.iter().enumerate().filter(|(i, l)| **l != original[*i] && !l.ends_with(" MARK-A") && !l.ends_with(" MARK-B")).collect();
+    assert_eq!(changed.len(), 1, "one line changed by the drag: {changed:?}");
+    let (i, line) = changed[0];
+    assert!(line.contains('Z') && line.len() + 5 < original[i].len(), "the dragged text was replaced by Z: {line:?} was {:?}", original[i]);
+    assert!(i + 1 > b, "on a line below the second mark: line {} after {b}", i + 1);
     c.remove().unwrap();
 }

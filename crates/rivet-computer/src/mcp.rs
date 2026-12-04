@@ -56,6 +56,8 @@ pub const SCREEN_TOOLS: [&str; 10] = ["screen", "list_windows", "focus_window", 
 const SCREEN_LIMIT: u64 = 90;
 /// Where the screen's picture is saved, from the home folder.
 const SCREEN_SHOT: &str = ".cache/rivet-computer/screen.png";
+/// The group the screen tools are listed in for the person's switches ([Listed::app]).
+pub const SCREEN_APP: &str = "Screen";
 /// What every screen tool says while a person has the screen.
 pub const TAKEN: &str = "The person has taken over your screen. Wait until they hand it back before using the screen tools; your other tools still work.";
 
@@ -212,7 +214,8 @@ fn screen_tools(windows: &[&str]) -> Vec<Value> {
 /// One of a computer's tools as the person's switches show it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
-    /// The app it belongs to (`Rivet Notes`), or empty for the computer's own tools.
+    /// The app it belongs to (`Rivet Notes`), [SCREEN_APP] for a screen tool, or empty for the
+    /// computer's own tools.
     pub app: String,
     /// Its name as the engine sees it, and as [crate::Settings::blocked] holds it.
     pub name: String,
@@ -225,7 +228,11 @@ const ABOUT_MAX: usize = 160;
 
 fn listing(computer: &Computer, tool: &Value) -> Option<Listed> {
     let name = tool.get("name")?.as_str()?.to_string();
-    let app = app_tool(computer, &name).map(|(a, _)| a.name.to_string()).unwrap_or_default();
+    let app = match app_tool(computer, &name) {
+        Some((a, _)) => a.name.to_string(),
+        None if SCREEN_TOOLS.contains(&name.as_str()) => SCREEN_APP.to_string(),
+        None => String::new(),
+    };
     let about = tool.get("description").and_then(Value::as_str).unwrap_or("");
     let about = about.strip_prefix(&format!("{app}: ")).unwrap_or(about);
     let first = about.split_inclusive(". ").next().unwrap_or("").lines().next().unwrap_or("").trim();
@@ -1015,7 +1022,7 @@ mod tests {
         assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), want);
         let list = load_list(&saved).expect("saved as it was listed");
         let shown: Vec<(&str, &str)> = list.iter().map(|t| (t.app.as_str(), t.name.as_str())).collect();
-        let want: Vec<(&str, &str)> = ["run", "read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).map(|t| ("", t)).chain([("Rivet Notes", "notes_search"), ("Rivet Notes", "notes_write_note"), ("Rivet Files", "files_list")]).collect();
+        let want: Vec<(&str, &str)> = ["run", "read_file", "write_file", "screenshot"].into_iter().map(|t| ("", t)).chain(SCREEN_TOOLS.map(|t| (SCREEN_APP, t))).chain([("Rivet Notes", "notes_search"), ("Rivet Notes", "notes_write_note"), ("Rivet Files", "files_list")]).collect();
         assert_eq!(shown, want, "blocked tools are saved too, so they can be allowed again");
         assert_eq!(list.iter().find(|t| t.name == "notes_search").unwrap().about, "search things");
         assert_eq!(list[0].about, "Run a bash command in your computer, in your home folder, and get what it printed and its exit status.");
@@ -1043,6 +1050,13 @@ mod tests {
         assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), want);
         let r = ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "notes_search", "arguments": {}}})).unwrap();
         assert_eq!(r["result"]["content"][0]["text"], blocked("notes_search"));
+
+        // With the screen off as a group, every screen tool is off and nothing else.
+        let screen_off = Settings { on: true, blocked: vec![crate::SCREEN_GROUP.into()], ..Settings::default() };
+        let c = Computer::at(with_apps("40"), "home", "ada", screen_off, None);
+        assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()), ["run", "read_file", "write_file", "screenshot", "notes_search", "notes_write_note", "files_list"]);
+        let r = ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "click", "arguments": {"x": 1, "y": 1}}})).unwrap();
+        assert_eq!(r["result"]["content"][0]["text"], blocked("click"));
 
         // A listing that found no app's tools, as when the computer couldn't wake, keeps the
         // saved list; a plain computer saves its own three.
