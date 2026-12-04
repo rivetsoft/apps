@@ -11,6 +11,7 @@
 mod input;
 mod keys;
 mod session;
+mod view;
 
 use std::io::Read;
 use std::process::ExitCode;
@@ -39,6 +40,8 @@ Each command starts the session first when it isn't running, and prints one line
   key COMBO...                Press keys: ctrl+s, alt+Left, Return
   terminal [--timeout SECS]   Run the bash command on standard input in a Rivet Terminal window
                               and print what it printed, then a line of JSON
+  view                        The live view, until standard input ends: frames of what changed
+                              on standard output, a person's input as JSON lines on standard input
 
 Places are pixels of the screen picture. The session stops after 5 minutes unused
 (serve --idle SECS sets it), and with the computer.";
@@ -90,6 +93,10 @@ fn run(words: &[&str]) -> Result<Option<Value>, String> {
         _ => {}
     }
     let (s, started) = session::ensure(session::IDLE)?;
+    if *command == "view" {
+        view::view(&s, started)?;
+        return Ok(None);
+    }
     let mut out = match *command {
         "start" => json!({}),
         "screen" => {

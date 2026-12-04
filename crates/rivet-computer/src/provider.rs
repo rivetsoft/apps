@@ -40,7 +40,9 @@ pub struct Tagged {
     pub state: State,
 }
 
-const NOT_HERE: &str = "That isn't available for this computer yet.";
+/// What a provider says for something it can't do, such as [Provider::spawn] at one that can't
+/// stream.
+pub const NOT_HERE: &str = "That isn't available for this computer yet.";
 
 /// What a Rivet is told when its computer has the Rivet apps from another version and
 /// `provider` can't make it again.
