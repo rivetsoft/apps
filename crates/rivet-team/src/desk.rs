@@ -786,6 +786,17 @@ impl Desk {
         Some(data.join("faces").join(format!("{id}.png")))
     }
 
+    /// Where Rivet `id`'s computer leaves the files the Rivet sends into the conversation it's
+    /// answering ([crate::files::outbox]). None before the window or the server sets the folders:
+    /// then nothing a Rivet sends is taken, and it isn't told it can send.
+    pub fn outbox(&self, id: &str) -> Option<std::path::PathBuf> {
+        if !crate::store::safe(id) {
+            return None;
+        }
+        let data = self.files.parent().filter(|_| !self.files.as_os_str().is_empty())?;
+        Some(crate::files::outbox(data, id))
+    }
+
     /// Makes a PNG Rivet `id`'s face. A file that isn't a PNG, or is bigger than
     /// [PICTURE_MAX], is refused with why.
     pub fn set_picture(&mut self, id: &str, png: &[u8]) -> Result<(), String> {
@@ -1323,6 +1334,11 @@ impl Desk {
         } else {
             "You have no computer of your own here: no shell, no files, no web. Never write out a tool call. If something needs a computer, say what you would do.\n"
         });
+        // Only where it's true: the computer is on, the person didn't block the tool, and this
+        // program takes what the tool sends.
+        if r.computer.on && !self.no_computers && !r.computer.blocks(rivet_computer::mcp::SEND) && self.outbox(id).is_some() {
+            out.push_str(&format!("To send {you} a file or a picture from your computer, such as a screenshot, use its send_file tool: it shows in the conversation with your reply. When asked to send or show one, send it instead of describing it.\n"));
+        }
         out.push_str(&format!("You talk with {you} in a chat of your own, and with other Rivets in rooms {you} makes. Each message starts by saying where it is from: your chat, a room, or a side conversation.\n"));
         out.push_str(&format!("In your chat with {you}, when you need another Rivet, end your reply with a block like this, which {you} sees only as a line saying you messaged it:\n```to Kai\nWhich places have a table for 8 at 7 on Saturday?\n```\nThat Rivet answers you, not {you}, and you then carry on in your chat. Don't ask {you} to pass messages on.\n"));
         out.push_str("In a room, write @Name only when you want that Rivet in the room to answer next. It answers in the room. Don't @ a Rivet to thank it or to say it's done.\n");

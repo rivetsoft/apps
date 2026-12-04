@@ -694,6 +694,8 @@ impl App {
     /// both on Nova's last answer. RIVET_RIVETING_PICTURE=SETTING has a picture waiting in Nova's
     /// composer, with Nova answering with that provider or model ("codex", "claude").
     /// RIVET_RIVETING_PASTED=1 has a pasted picture waiting there, saved as a paste is.
+    /// RIVET_RIVETING_SENT=FILE ends the chat with Nova sending a picture of its computer's
+    /// screen, the PNG in FILE (or the sample picture when it can't be read), and a file.
     fn sample_files(&mut self) {
         let hook = |name: &str| std::env::var(name).ok();
         let data = self.data();
@@ -713,6 +715,14 @@ impl App {
         desk.push(&chat, Line { at: at + 60, reply: Some(asked), files: vec!["Lilia menu.pdf".into(), "guest list.txt".into()], ..Line::said(PERSON, "Yes, hold it. Here's the menu and who's coming.") });
         let answer = desk.push(&chat, Line { at: at + 120, secs: 4, ..Line::said("Nova", "Held for 7. Two of the eight don't eat meat, so I asked Lilia for the set menu with a vegetarian main.") });
         desk.push(&chat, Line { at: at + 120, noted: Some(rivet_team::desk::Noted { whose: "rivet:nova".into(), text: "Sam's dinner is at Lilia, Saturday at 7.".into(), undone: false }), ..Line::note("Nova noted: Sam's dinner is at Lilia, Saturday at 7.") });
+        if let Some(file) = hook("RIVET_RIVETING_SENT") {
+            if std::fs::copy(&file, dir.join("screen.png")).is_err() {
+                let _ = rivet_kit::save_png(&dir.join("screen.png"), &sample_cake());
+            }
+            let _ = std::fs::write(dir.join("shortlist.md"), "# Saturday\n\n1. Lilia, 7:00, table for 8\n2. Misi, 7:30, bar seats only\n3. Olmsted, 6:45, garden table\n");
+            desk.push(&chat, Line { at: at + 300, ..Line::said(PERSON, "Send me a screenshot of your screen, and the shortlist.") });
+            desk.push(&chat, Line { at: at + 360, secs: 9, files: vec!["screen.png".into(), "shortlist.md".into()], ..Line::said("Nova", "Here's my screen, and the shortlist as a file.") });
+        }
         let key = chat.key();
         if hook("RIVET_RIVETING_REPLYING").is_some()
             && let Some(i) = answer
