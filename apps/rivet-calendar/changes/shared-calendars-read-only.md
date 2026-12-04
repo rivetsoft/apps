@@ -1,1 +1,0 @@
-- **Calendars shared to read stay read only.** A calendar someone shared with you only to read, on Rivet Cloud or another CalDAV server, is added read only, so a change can't be made here and then refused by the server.
