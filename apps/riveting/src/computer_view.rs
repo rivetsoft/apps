@@ -150,7 +150,7 @@ impl App {
             });
         }
         ui.add_space(4.0);
-        hint(ui, &format!("Changes apply the next time {} uses its computer. Its home folder stays; programs it installed elsewhere need installing again.", r.name));
+        hint(ui, &format!("Changes apply the next time {} uses its computer. Its home folder stays, with what it installed there.", r.name));
         ui.add_space(8.0);
         let made = matches!(state, Some(State::Awake | State::Asleep));
         ui.horizontal(|ui| {

@@ -1,0 +1,2 @@
+- A Rivet's computer has a web browser (early): Chromium, which the Rivet uses to open pages, read them as text, follow links, fill forms and download files into its home folder. It starts the first time it's used, and is a window on the computer's screen while that's running. Its tools have their own Web browser group in the computer's tool switches, so one switch turns them all off. It needs the computer image with the Rivet apps at version 6.
+- With a computer's internet off, its browser opens only pages inside the computer.

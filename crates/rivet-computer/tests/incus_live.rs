@@ -48,10 +48,15 @@ fn a_computer_in_incus_is_made_used_stopped_started_and_removed_within_its_limit
     let server = server("a");
     let c = Computer::at(incus.clone(), &server, "live.ada", small(), None).with_image(Image::Plain);
     let began = Instant::now();
-    let (code, out) = run(&c, "id -u && pwd && grep ^PRETTY /etc/os-release");
+    let (code, out) = run(&c, "id -u && id -un && pwd && grep ^PRETTY /etc/os-release");
     println!("made and ran in {:?}: {}", began.elapsed(), out.replace('\n', " | "));
     assert_eq!(code, Some(0));
-    assert!(out.starts_with("0\n/home/rivet"), "{out}");
+    assert!(out.starts_with("1000\nrivet\n/home/rivet"), "a Rivet's programs run as the plain user: {out}");
+    // That user holds no capability, owns its home folder and the session's folder, and can't
+    // chroot, except inside a user namespace it made, which is what the browser's sandbox needs.
+    let (_, user) = run(&c, "grep CapEff /proc/self/status; stat -c %U ~; stat -c '%U %a' /run/rivet-computer; touch ~/mine && stat -c %U ~/mine; /usr/sbin/chroot / true 2>&1 | grep -c 'Operation not permitted'; unshare -Ur /usr/sbin/chroot / true; echo \"in its own namespace: $?\"");
+    println!("the user: {}", user.replace('\n', " | "));
+    assert_eq!(user.lines().collect::<Vec<_>>(), ["CapEff:\t0000000000000000", "rivet", "rivet 700", "rivet", "1", "in its own namespace: 0"], "{user}");
     let (_, map) = run(&c, "cat /proc/self/uid_map");
     println!("uid_map: {map}");
     let first: Vec<&str> = map.split_whitespace().collect();
@@ -185,11 +190,12 @@ fn a_virtual_machine_is_made_used_stopped_started_and_removed() {
     let server = server("e");
     let c = Computer::at(vm.clone(), &server, "live.ada", Settings { on: true, memory_mb: 1024, cpus: 1, disk_gb: 8, ..Settings::default() }, None).with_image(Image::Plain);
     let began = Instant::now();
-    let (code, out) = run(&c, "systemd-detect-virt; nproc; awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo; pwd");
+    let (code, out) = run(&c, "systemd-detect-virt; nproc; awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo; pwd; id -un; unshare -Ur /usr/sbin/chroot / true; echo \"in its own namespace: $?\"");
     println!("virtual machine made and ran in {:?}: {}", began.elapsed(), out.replace('\n', " | "));
     assert_eq!(code, Some(0));
     let lines: Vec<&str> = out.lines().collect();
-    assert_eq!((lines[0], lines[1], lines[3]), ("kvm", "1", "/home/rivet"));
+    assert_eq!((lines[0], lines[1], lines[3], lines[4]), ("kvm", "1", "/home/rivet", "rivet"));
+    println!("a user namespace of the user's own, with chroot in it: {}", lines[5]);
     assert!(lines[2].parse::<u32>().unwrap() <= 1024, "{out}");
     c.write_file("kept.txt", b"kept", Duration::from_secs(30)).unwrap();
     c.sleep().unwrap();

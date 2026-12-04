@@ -1,0 +1,2 @@
+- **A Rivet is a plain user in its computer, not root.** Its commands, the apps, the screen and the browser run as the user `rivet`, and so does Open Terminal. A Rivet installs into its home folder (`pip install`, `npm install -g`, or a program in `~/.local/bin`); `apt-get install` and `sudo` no longer work there and say what to do instead.
+- A computer made before is made again on its next use and keeps its home folder. With Podman, the files a Rivet makes in a shared folder are yours, as before. This needs Podman 4.3 or later.

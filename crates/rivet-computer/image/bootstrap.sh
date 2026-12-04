@@ -1,6 +1,6 @@
 #!/bin/sh
 # Makes a fresh Debian (12 or later) or Ubuntu (24.04 or later) machine into a Rivet computer at
-# version 5: the same packages and Rivet apps as the container image, and the same
+# version 6: the same packages and Rivet apps as the container image, and the same
 # /etc/rivet-computer-version. Made from contents and version beside it by
 # `RIVET_COMPUTER_REGENERATE=1 cargo test -p rivet-computer image`: change those, not this file.
 #
@@ -12,11 +12,12 @@
 # name another registry and image.
 set -eu
 
-version=5
+version=6
 registry=${RIVET_COMPUTER_REGISTRY:-https://ghcr.io}
 repository=${RIVET_COMPUTER_REPOSITORY:-rivetsoft/rivet-computer}
 programs="rivet-notes rivet rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl softcore rivet-shell rivet-computer-session"
 packages="ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core hicolor-icon-theme dbus-daemon libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgbm1 libwayland-client0 libwayland-server0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 xkb-data libseat1 libinput10 libpipewire-0.3-0 libpam0g"
+browser="chromium"
 
 say() { printf 'rivet-computer: %s\n' "$*" >&2; }
 
@@ -39,6 +40,13 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 # shellcheck disable=SC2086
 apt-get install -y --no-install-recommends $packages
+# The web browser comes from the system's own archive, which keeps it patched. A system with no
+# package by that name goes without, and the browser tools say the computer has no web browser.
+if [ -n "$browser" ] && ! apt-get install -y --no-install-recommends "$browser"; then
+    say "There's no $browser package for this system, so this computer has no web browser."
+fi
+# The plain user the Rivet's programs run as, which a provider may have made already.
+id -u rivet >/dev/null 2>&1 || useradd --uid 1000 --user-group --home-dir /home/rivet --shell /bin/bash rivet || useradd --user-group --home-dir /home/rivet --shell /bin/bash rivet
 
 arch=$(dpkg --print-architecture)
 case "$arch" in
@@ -104,9 +112,27 @@ fi
 for program in $programs; do
     install -m 755 "$work/root/usr/local/bin/$program" /usr/local/bin/
 done
-mkdir -p /usr/local/share /usr/local/lib /home/rivet
+mkdir -p /usr/local/share /usr/local/lib /home/rivet /run/rivet-computer
+# The rest of the image's programs: what tells the Rivet why apt-get and sudo aren't for it.
+cp -R "$work/root/usr/local/bin/." /usr/local/bin/
 cp -R "$work/root/usr/local/share/." /usr/local/share/
 cp -R "$work/root/usr/local/lib/." /usr/local/lib/
+# Settings: the browser's policies, the path to what the Rivet installs in its home folder, and
+# the screen session's folder, which is made again each time the machine starts.
+for dir in chromium profile.d tmpfiles.d; do
+    if [ -d "$work/root/etc/$dir" ]; then
+        mkdir -p "/etc/$dir"
+        cp -R "$work/root/etc/$dir/." "/etc/$dir/"
+    fi
+done
+chown rivet: /run/rivet-computer
+chmod 700 /run/rivet-computer
+# A home folder kept from when programs here ran as root is handed to the user: only what isn't
+# the user's yet, and the folder itself last, so a run that stopped partway picks up from there.
+if [ "$(stat -c %U /home/rivet)" != rivet ]; then
+    find /home/rivet -xdev -mindepth 1 ! -user rivet -exec chown -h rivet: {} +
+    chown rivet: /home/rivet
+fi
 ldconfig
 # Written last, so a run that stops partway is run again in full.
 cp "$work/root/etc/rivet-computer-version" /etc/rivet-computer-version

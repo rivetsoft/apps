@@ -27,7 +27,7 @@ use serde_json::Value;
 use crate::boat::{registry_env, sh_quote};
 use crate::image::{self, Image};
 use crate::local::finish;
-use crate::provider::{Made, Provider, Spec, Tagged};
+use crate::provider::{Made, Provider, SETTLE, Spec, Tagged, USER_IDS};
 use crate::{HOME, Ran, SEP, State, last_line};
 
 /// The instance's config keys that tag it with its server, its Rivet and its settings.
@@ -342,20 +342,53 @@ impl Incus {
         Ok(())
     }
 
-    /// How a program runs in the instance: as root in its home folder, which in an unprivileged
-    /// container is no one on the machine, with nothing else of the caller's environment.
+    /// How a Rivet's program runs in the instance: as the plain user in its home folder, with
+    /// nothing else of the caller's environment.
     pub fn exec_args(&self, id: &str, interactive: bool, command: &[String]) -> Vec<String> {
+        self.args_as(id, interactive, false, command)
+    }
+
+    /// How setting the instance up runs in it: as its root, which in an unprivileged container
+    /// is no one on the machine. Never a Rivet's own program.
+    pub fn root_args(&self, id: &str, command: &[String]) -> Vec<String> {
+        self.args_as(id, false, true, command)
+    }
+
+    fn args_as(&self, id: &str, interactive: bool, root: bool, command: &[String]) -> Vec<String> {
         let mut a = self.base(&["exec"]);
         a.push(self.on(id));
         a = self.with_project(a);
-        a.extend([(if interactive { "-t" } else { "-T" }).into(), "--cwd".into(), HOME.into(), "--env".into(), format!("HOME={HOME}"), "--".into()]);
+        a.extend([(if interactive { "-t" } else { "-T" }).into(), "--cwd".into(), HOME.into(), "--env".into(), format!("HOME={HOME}")]);
+        if !root {
+            let (uid, gid) = USER_IDS.split_once(':').unwrap_or_default();
+            a.extend(["--user".into(), uid.into(), "--group".into(), gid.into()]);
+        }
+        a.push("--".into());
         a.extend_from_slice(command);
         a
     }
 
-    /// Writes `env` to a file only root in the instance can read, which the program's shell reads
-    /// and removes before it runs, so no value is ever on a command line. Returns the file.
-    fn env_file(&self, id: &str, env: &[(String, String)]) -> Result<Option<String>, String> {
+    /// Runs a program in the instance as the plain user, or as root to set the instance up.
+    fn run(&self, id: &str, root: bool, argv: &[&str], input: Option<&[u8]>, env: &[(String, String)], limit: Duration) -> Result<Ran, String> {
+        let file = self.env_file(id, root, env)?;
+        let mut command: Vec<String> = vec!["timeout".into(), "-k".into(), "5".into(), limit.as_secs().max(1).to_string()];
+        command.extend(argv.iter().map(|s| s.to_string()));
+        let args = self.args_as(id, false, root, &Incus::with_env(file, command));
+        let child = self.command().args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(Incus::missing)?;
+        finish(child, input, limit)
+    }
+
+    /// Makes the plain user and hands it the home folder and the screen session's folder, as
+    /// root ([SETTLE]). Each start runs it, and it changes nothing once it's done.
+    fn settle(&self, id: &str) -> Result<(), String> {
+        let ran = self.run(id, true, &["sh", "-c", SETTLE], None, &[], Duration::from_secs(600))?;
+        if ran.code == Some(0) { Ok(()) } else { Err(format!("This Rivet's computer in Incus couldn't be set up for the user its programs run as: {}. Tell the person.", last_line(&ran.output))) }
+    }
+
+    /// Writes `env` to a file only the program's user in the instance can read, which the
+    /// program's shell reads and removes before it runs, so no value is ever on a command line.
+    /// Returns the file.
+    fn env_file(&self, id: &str, root: bool, env: &[(String, String)]) -> Result<Option<String>, String> {
         let env: Vec<_> = env.iter().filter(|(k, _)| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).collect();
         if env.is_empty() {
             return Ok(None);
@@ -363,7 +396,7 @@ impl Incus {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
         let file = format!("/tmp/.rivet-env-{}-{nanos}", std::process::id());
         let text: String = env.iter().map(|(k, v)| format!("export {k}={}\n", sh_quote(v))).collect();
-        let args = self.exec_args(id, false, &["sh".into(), "-c".into(), r#"umask 077 && cat > "$0""#.into(), file.clone()]);
+        let args = self.args_as(id, false, root, &["sh".into(), "-c".into(), r#"umask 077 && cat > "$0""#.into(), file.clone()]);
         let child = self.command().args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(Incus::missing)?;
         let ran = finish(child, Some(text.as_bytes()), Duration::from_secs(30))?;
         if ran.code == Some(0) { Ok(Some(file)) } else { Err(format!("The program couldn't be given its settings. {}", last_line(&ran.output))) }
@@ -468,7 +501,7 @@ impl Provider for Incus {
         if let Some(nic) = &nic {
             toggle("remove", nic).map_err(|e| format!("Your computer couldn't reach the internet to get the Rivet apps. {}", last_line(&e)))?;
         }
-        let ran = self.exec(id, &["sh", "-c", WAIT_THEN_SH], Some(image::BOOTSTRAP.as_bytes()), &registry_env(name), BOOTSTRAP_MAX);
+        let ran = self.run(id, true, &["sh", "-c", WAIT_THEN_SH], Some(image::BOOTSTRAP.as_bytes()), &registry_env(name), BOOTSTRAP_MAX);
         if let Some(nic) = &nic {
             toggle("add", nic).map_err(|e| format!("Your computer's internet couldn't be turned off again after getting the Rivet apps. {}", last_line(&e)))?;
         }
@@ -489,7 +522,10 @@ impl Provider for Incus {
         {
             return Err(format!("This Rivet's computer couldn't start in Incus. {}", last_line(&e)));
         }
-        if self.vm { self.wait_for_agent(id) } else { Ok(()) }
+        if self.vm {
+            self.wait_for_agent(id)?;
+        }
+        self.settle(id)
     }
 
     fn stop(&self, id: &str) -> Result<(), String> {
@@ -509,12 +545,7 @@ impl Provider for Incus {
     }
 
     fn exec(&self, id: &str, argv: &[&str], input: Option<&[u8]>, env: &[(String, String)], limit: Duration) -> Result<Ran, String> {
-        let file = self.env_file(id, env)?;
-        let mut command: Vec<String> = vec!["timeout".into(), "-k".into(), "5".into(), limit.as_secs().max(1).to_string()];
-        command.extend(argv.iter().map(|s| s.to_string()));
-        let args = self.exec_args(id, false, &Incus::with_env(file, command));
-        let child = self.command().args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(Incus::missing)?;
-        finish(child, input, limit)
+        self.run(id, false, argv, input, env, limit)
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {
@@ -547,7 +578,7 @@ impl Provider for Incus {
     }
 
     fn spawn(&self, id: &str, argv: &[&str], env: &[(String, String)]) -> Result<Child, String> {
-        let file = self.env_file(id, env)?;
+        let file = self.env_file(id, false, env)?;
         let args = self.exec_args(id, false, &Incus::with_env(file, argv.iter().map(|s| s.to_string()).collect()));
         self.command().args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(Incus::missing)
     }
@@ -660,11 +691,12 @@ mod tests {
     fn programs_run_in_the_home_folder_and_the_command_lines_say_where() {
         let id = Incus::id("s1", "i.ada");
         let r = remote();
-        assert_eq!(line(&r.exec_args(&id, false, &["ls".into(), "-l".into()])), format!("exec rivet:{id} --project rivet-computers -T --cwd /home/rivet --env HOME=/home/rivet -- ls -l"));
+        assert_eq!(line(&r.exec_args(&id, false, &["ls".into(), "-l".into()])), format!("exec rivet:{id} --project rivet-computers -T --cwd /home/rivet --env HOME=/home/rivet --user 1000 --group 1000 -- ls -l"), "a Rivet's program runs as the plain user");
+        assert_eq!(line(&r.root_args(&id, &["sh".into(), "-s".into()])), format!("exec rivet:{id} --project rivet-computers -T --cwd /home/rivet --env HOME=/home/rivet -- sh -s"), "setting the computer up runs as root");
         let wrapped = Incus::with_env(Some("/tmp/.rivet-env-1".into()), vec!["printenv".into(), "TOKEN".into()]);
         assert_eq!(wrapped, ["sh", "-c", r#". "$0" && rm -f "$0" && exec "$@""#, "/tmp/.rivet-env-1", "printenv", "TOKEN"]);
         assert_eq!(Incus::with_env(None, vec!["true".into()]), ["true"]);
-        assert_eq!(r.shell_command(&id), ["env", "INCUS_CONF=/data/incus", "incus", "exec", &format!("rivet:{id}"), "--project", "rivet-computers", "-t", "--cwd", "/home/rivet", "--env", "HOME=/home/rivet", "--", "bash", "-l"]);
+        assert_eq!(r.shell_command(&id), ["env", "INCUS_CONF=/data/incus", "incus", "exec", &format!("rivet:{id}"), "--project", "rivet-computers", "-t", "--cwd", "/home/rivet", "--env", "HOME=/home/rivet", "--user", "1000", "--group", "1000", "--", "bash", "-l"]);
         assert_eq!(r.api("/1.0/instances?recursion=1"), "rivet:/1.0/instances?recursion=1&project=rivet-computers");
         assert_eq!(r.api("/1.0/projects"), "rivet:/1.0/projects?project=rivet-computers");
     }
@@ -764,6 +796,7 @@ exit 0
         let run = done.iter().position(|c| c.starts_with("exec ")).unwrap();
         assert!(done[run - 1].starts_with(&format!("config device remove rivet:{id} eth0")) && done[run + 1].starts_with(&format!("config device add rivet:{id} eth0 none")), "{done:?}");
         assert!(done[run].contains("-- timeout -k 5 1200 sh -c") && done[run].contains("exec sh -s"), "{}", done[run]);
+        assert!(!done[run].contains("--user"), "the Rivet apps are installed as root, not as the Rivet's user: {}", done[run]);
         assert_eq!(std::fs::read_to_string(dir.join("stdin")).unwrap(), image::BOOTSTRAP);
         std::fs::write(dir.join("exec-code"), "1").unwrap();
         std::fs::write(dir.join("exec-out"), "rivet-computer: There's no Rivet computer image for riscv64.").unwrap();
@@ -784,6 +817,7 @@ exit 0
         let done = calls(&dir);
         assert!(!done.iter().any(|c| c.contains("s3cret")), "{done:?}");
         assert!(done[0].contains(r#"-- sh -c umask 077 && cat > "$0" /tmp/.rivet-env-"#), "{done:?}");
+        assert!(done.iter().all(|c| c.contains(" --user 1000 --group 1000 -- ")), "the file is the plain user's, who reads it: {done:?}");
         assert!(done[1].contains(r#"-- sh -c . "$0" && rm -f "$0" && exec "$@" /tmp/.rivet-env-"#) && done[1].ends_with("timeout -k 5 5 printenv TOKEN"), "{done:?}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -810,7 +844,12 @@ exit 0
         std::fs::write(dir.join("start-fails"), "").unwrap();
         incus.start("rivet-a").unwrap();
         incus.stop("rivet-a").unwrap();
-        assert_eq!(calls(&dir), ["start rivet:rivet-a --project rivet-computers", "stop rivet:rivet-a --timeout=10 --project rivet-computers"]);
+        let done = calls(&dir);
+        assert_eq!((done.len(), done[0].as_str(), done[2].as_str()), (3, "start rivet:rivet-a --project rivet-computers", "stop rivet:rivet-a --timeout=10 --project rivet-computers"));
+        assert!(
+            done[1].starts_with("exec rivet:rivet-a --project rivet-computers -T --cwd /home/rivet --env HOME=/home/rivet -- timeout -k 5 600 sh -c id -u rivet") && done[1].contains("-path /home/rivet/Shared -prune") && !done[1].contains("--user 1000"),
+            "each start hands the home folder to the plain user, as root: {done:?}"
+        );
         assert_eq!(incus.status("rivet-a"), State::None, "nothing made");
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -6,6 +6,9 @@
 # writes Containerfile and bootstrap.sh again, and a plain `cargo test` fails while either is stale.
 # Change this list, then bump the number in version, so computers made before are made again.
 #
+# The files/ folder beside this list is copied over the image's root as it is: settings for
+# programs in the list that aren't Rivet's own, such as the browser's policies.
+#
 # One entry a line:
 #   package NAME                   a Debian package, installed with apt (the same name on Ubuntu)
 #   app DIR PACKAGE PROGRAM NAME   a Rivet app: its folder under apps/, its cargo package, its
@@ -21,6 +24,12 @@
 #   library FILE                   a shared library copied from the build stage into
 #                                  /usr/local/lib, for one that Debian 12 and Ubuntu 24.04 have
 #                                  only in an older version
+#   browser PACKAGE PROGRAM NAME   the web browser, from a Debian package, with the program that
+#                                  starts it and its name. The container image installs it with
+#                                  the other packages. A virtual machine installs it on its own
+#                                  and goes without when its system has no package by that name
+#                                  (Ubuntu has Chromium only as a snap), and the browser tools
+#                                  then say the computer has no web browser
 #   init PACKAGE PROGRAM           the container's first process, from a Debian package: it starts
 #                                  the command, passes signals on to it and reaps what the Rivet's
 #                                  programs leave behind, so the machine that runs the container
@@ -72,6 +81,13 @@ package libseat1
 package libinput10
 package libpipewire-0.3-0
 package libpam0g
+
+# The web browser: Debian's own Chromium, which Debian's security archive keeps patched. Its
+# policies (files/etc/chromium/policies/managed) turn off sign-in, sync, reporting and what it
+# would fetch from Google by itself, and its entry in the dock and launcher
+# (files/usr/local/share/applications) starts it through rivet-computer-session, so the browser
+# a person opens on the screen is the one the browser tools drive.
+browser chromium chromium Chromium
 
 app rivet-notes rivet-notes rivet-notes Rivet Notes
 app rivet-files rivet rivet Rivet Files
