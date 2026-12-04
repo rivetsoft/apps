@@ -13,6 +13,9 @@ use std::time::SystemTime;
 /// How the app draws a titled card, so the page's cards match its other pages'.
 pub type Section<'a> = &'a dyn Fn(&mut egui::Ui, &str, &mut dyn FnMut(&mut egui::Ui));
 
+/// The app's own switches for what it syncs, given the server's address as shown.
+pub type Data<'a> = &'a mut dyn FnMut(&mut egui::Ui, &str);
+
 /// The page's icon in Preferences' list of pages, as icon names to try in order.
 pub const ICONS: &[&str] = &["weather-overcast-symbolic", "network-server-symbolic"];
 
@@ -88,8 +91,8 @@ impl Page {
     }
 
     /// Draws the page. `data` draws the app's own switches for what it syncs, first on the
-    /// Sync card.
-    pub fn show(&mut self, ui: &mut egui::Ui, section: Section, app: &App, mut data: Option<&mut dyn FnMut(&mut egui::Ui)>) -> Option<Did> {
+    /// Sync card, and is given the server's address as shown.
+    pub fn show(&mut self, ui: &mut egui::Ui, section: Section, app: &App, mut data: Option<Data>) -> Option<Did> {
         let v = ui.visuals().clone();
         let weak = v.weak_text_color();
         if self.sample.is_none() {
@@ -130,7 +133,7 @@ impl Page {
                 ui.add(egui::Label::new(RichText::new(e).small().color(v.error_fg_color)).wrap());
             }
             if let Some(data) = data.as_mut() {
-                data(ui);
+                data(ui, shown(&url));
             }
             if let Some(what) = app.settings {
                 let mut on = self.sample.unwrap_or_else(|| settings::is_on(app.id));
