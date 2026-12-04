@@ -939,6 +939,17 @@ confirmation.
 
 ## Rivet Cloud
 
+### Home's sections
+
+`apps/rivet-cloud/src/app/home.js`, Home, the ⋯ button beside the greeting (Home Options), "Each
+section shows": "Up to 3 items", "Up to 5 items", "Up to 8 items".
+One count for every section, 5 until you choose another. In a wide window the sections sit in rows
+of three and every one is the same height, set by the count, so a section with tall rows (Todos,
+with its add line at the foot) may show fewer than the count; its header opens the app with the
+rest. Bookmarks shows rows of tiles: 1, 2 or 4. On a phone the sections stack and each shows up to
+the count. The count is part of your look, so it follows you to your other devices, and a device
+with Keep this device's look to itself has its own.
+
 ### The web app's look
 
 `apps/rivet-cloud/src/app/prefs.js`, Preferences, Look.
