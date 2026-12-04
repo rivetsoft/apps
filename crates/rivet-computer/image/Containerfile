@@ -31,7 +31,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
       cp "apps/$dir"/data/*.svg /out/usr/local/share/icons/hicolor/scalable/apps/; \
       if [ -d "apps/$dir/data/icons" ]; then cp -r "apps/$dir/data/icons/." /out/usr/local/share/icons/; fi; \
     done; \
-    echo 2 > /out/etc/rivet-computer-version
+    echo 3 > /out/etc/rivet-computer-version
 
 FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update \
@@ -42,5 +42,5 @@ WORKDIR /home/rivet
 # Everything of Rivet's is in this one layer, which is what bootstrap.sh takes from it.
 COPY --from=build /out/ /
 RUN ldconfig
-LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="2"
+LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="3"
 CMD ["sleep", "infinity"]
