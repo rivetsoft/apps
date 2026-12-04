@@ -2,16 +2,15 @@
 
 ## Unreleased
 
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - The connection menu's Copy SSH Command is spelled like the other menu items.
 - Retry on a failed transfer stays one word, instead of wrapping to "Retr / y".
 
-- In the Retro style, the panes, the transfer list, the saved connections, tabs, text fields and
-  the boxes in dialogs have square 4 px corners, ink outlines and hard shadows, and Preferences
-  headings are tags, like the rest of the desktop.
-- **Modern or Retro**: FTP follows the desktop's style, chosen in Rivet Shell's settings, and
-  Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
+- **Modern or Retro**: Rivet FTP follows the desktop's style, chosen in Rivet Shell's settings, and
+  Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws the panes,
+  the transfer list, the saved connections, tabs, text fields, menus and dialogs with square 4 px
+  corners, quiet ink outlines and hard shadows, as on Rivet's website, with full ink for what you
+  choose, press or point at. Preferences headings sit on tags. For full ink everywhere, set Retro to
+  Loud on the Appearance page of Rivet Shell's settings.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.

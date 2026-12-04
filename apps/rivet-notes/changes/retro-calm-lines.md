@@ -1,1 +1,0 @@
-- **Retro is calmer.** Windows, cards and dividers get a quiet line, buttons and fields a line that still reads as something to press, and the full ink is kept for what you choose, press or point at. Hard shadows soften to match. To have every outline in full ink again, set Retro to Loud on the Appearance page of Rivet Shell's settings.

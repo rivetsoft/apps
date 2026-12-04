@@ -2,22 +2,23 @@
 
 ## Unreleased
 
-- **See how settings sync is going.** While Sync settings with Rivet Cloud is on, a cloud icon at the
-  right of the tab bar shows whether your settings are synced, waiting to be sent, can't reach the
-  server or have a problem. Click it for when they last synced, Sync Now and Rivet Cloud Preferences.
-- **Sync settings with Rivet Cloud**: on Preferences → Behavior, pair this computer with your own Rivet
-  Cloud server and turn on Sync settings with Rivet Cloud, and the look, font, color scheme, cursor and the rest follow you to every paired
-  computer. The shell to run and window sizes stay on each computer. Turning it on takes the settings already on the server.
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
+- Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.
+- **Rivet Cloud**: pair this computer with your own Rivet Cloud server on the Rivet Cloud page of
+  Preferences and turn on Sync settings, and the look, font, color scheme and cursor follow you to
+  every paired computer. The shell to run and window sizes stay on each computer. A cloud icon in
+  the tab bar shows how the last sync went, with Sync Now. If the server moves, Change Address…
+  keeps the pairing, and Forget This Server… works even when the old server is gone.
 - **Move a pane from the keyboard**: Ctrl+Alt+Shift+. and Ctrl+Alt+Shift+, swap the pane with the
   one after or before it, as dragging it by its grip does. Both are in the command list too.
-- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **Closing out of sight**: a window that's covered or on another workspace closes as soon as
   its program ends, and gives its memory back then, instead of waiting until it's shown again.
-- In the Retro style, panes, the find bar, a pane being dragged and Preferences now have square 4 px corners, ink outlines and hard shadows, like the rest of the desktop. The focused pane is outlined in the accent instead of dimming the others. Section names in Preferences sit on tags, beside Rivet's own symbols.
-- **Modern or Retro**: Terminal follows the desktop's style, chosen in Rivet Shell's settings, and
-  Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
+- **Modern or Retro**: Rivet Terminal follows the desktop's style, chosen in Rivet Shell's settings,
+  and Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws panes, the
+  find bar, the quick panel, menus and Preferences with square 4 px corners, quiet ink outlines and
+  hard shadows, as on Rivet's website, with full ink for what you choose, press or point at. The
+  focused pane is outlined in the accent instead of dimming the others, and section names in
+  Preferences sit on tags. For full ink everywhere, set Retro to Loud on the Appearance page of
+  Rivet Shell's settings.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
