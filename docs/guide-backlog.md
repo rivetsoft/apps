@@ -931,8 +931,9 @@ pass that isn't kept, the room says so, and on its next turn the Rivet is told w
 lost and asked to forget some first. Engines' own memory stays off, so this is the only memory a
 Rivet has.
 
-Preferences → Memory shows the selected Rivet's memory, and the Memory view beside Room and
-Tasks shows the room's. Both let you edit a line in place, pin it, forget it or add one, and
+Preferences → Memory shows the selected Rivet's memory. A Rivet's details list its first few
+memories, and a line there, See All Memories, Menu → Memories or Ctrl+3 opens the Memory view; a
+room's opens from the button beside Room Settings. Routines open the same ways (Ctrl+5). Both let you edit a line in place, pin it, forget it or add one, and
 open the file in Rivet Notes when Notes is installed (the memory folder opens as a vault).
 Archiving a Rivet keeps its memory. Delete Memory, on its Memory page, deletes it after a
 confirmation.
