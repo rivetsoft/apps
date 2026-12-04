@@ -1,0 +1,1 @@
+- The cloud icon's popover reads right while sync is off: "Turn it on for your calendars in Rivet Cloud Preferences."

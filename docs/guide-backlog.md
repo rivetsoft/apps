@@ -726,10 +726,10 @@ the change. Turning sync off stops it; nothing is deleted here or on the server.
 
 ### Sync settings with Rivet Cloud
 
-From `rivet-cloud-client/src/ui.rs` (Rivet Edit's Window page, Rivet Terminal's Behavior page) and
-`gui/prefs.rs` (Notes' Vaults page), "Keeps this app's look, fonts and keys the same on every paired
-computer, while window sizes and folders stay on each one. Turning it on takes the settings already
-on the server."
+From `rivet-cloud-client/src/ui/page.rs` (the Rivet Cloud page of Rivet Edit's and Rivet Terminal's
+Preferences, Sync settings) and `gui/prefs.rs` (Notes' Vaults page), "Keeps Edit's look, fonts and
+keys the same on every paired computer. Turning it on takes the settings already on the server."
+Window sizes, open folders and anything else about one computer stay on each one.
 
 Each app's switch is its own: turning it on in Rivet Terminal doesn't sync Rivet Edit. An app lists
 the settings that make sense on another computer and sends only those. Rivet Terminal keeps the

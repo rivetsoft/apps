@@ -660,7 +660,7 @@ impl Ui {
             pair_name: "Latitude".into(),
             address: rivet_cloud_client::ui::address::Address::sample().unwrap_or_default(),
             pair_device: rivet_cloud_client::ui::address::PairCode::sample().unwrap_or_default(),
-            status_sample: rivet_cloud_client::status::Status::sample("This vault"),
+            status_sample: rivet_cloud_client::status::Status::sample("this vault"),
             shared: Some(if mode == "shared" { vec![SharedVault { share: "1".into(), name: "Recipes".into(), by: "Sam".into(), read_only: true }, SharedVault { share: "2".into(), name: "Trip planning".into(), by: "Kim".into(), read_only: false }] } else { Vec::new() }),
             sample: match mode.as_str() {
                 "synced" | "shared" | "ai" => Some((true, "Up to date.".into())),
@@ -913,7 +913,7 @@ impl Ui {
         }
         let (server, device) = self.paired.clone()?;
         let on = self.syncs(vault);
-        let s = rivet_cloud_client::status::Status { server, device, on, what: "This vault".into(), conflicts, obvious, ..Default::default() };
+        let s = rivet_cloud_client::status::Status { server, device, on, what: "this vault".into(), conflicts, obvious, ..Default::default() };
         if !on {
             return Some(s);
         }

@@ -71,7 +71,7 @@ pub struct Status {
     pub device: String,
     /// Whether this syncs: false shows the Off state.
     pub on: bool,
-    /// What doesn't sync when it's off, as the start of a sentence: "This vault".
+    /// What to turn sync on for when it's off, as the middle of a sentence: "this vault".
     pub what: String,
     /// When the pass under way started.
     pub syncing: Option<SystemTime>,
@@ -227,8 +227,8 @@ impl Status {
     pub fn lines(&self, state: State, now: SystemTime) -> Vec<(String, Tone)> {
         let mut out = Vec::new();
         if state == State::Off {
-            let what = if self.what.is_empty() { "This" } else { &self.what };
-            out.push((format!("{what} doesn't sync. Turn it on in Rivet Cloud Preferences."), Tone::Plain));
+            let what = if self.what.is_empty() { String::new() } else { format!(" for {}", self.what) };
+            out.push((format!("Turn it on{what} in Rivet Cloud Preferences."), Tone::Plain));
             return out;
         }
         out.push((self.last(now), Tone::Plain));
@@ -300,7 +300,7 @@ mod tests {
     #[test]
     fn each_state_comes_from_the_status() {
         let n = SystemTime::now();
-        let s = |name| Status::sample_of(name, "This vault").state_at(n);
+        let s = |name| Status::sample_of(name, "this vault").state_at(n);
         assert_eq!(s("synced"), Some(State::Synced));
         assert_eq!(s("syncing"), Some(State::Syncing));
         assert_eq!(s("waiting"), Some(State::Waiting));
@@ -319,7 +319,7 @@ mod tests {
     fn the_words_for_each_state() {
         let n = SystemTime::now();
         let words = |name: &str| {
-            let s = Status::sample_of(name, "This vault");
+            let s = Status::sample_of(name, "this vault");
             let st = s.state_at(n).unwrap();
             (s.headline(st), s.tooltip(st, n), s.lines(st, n).into_iter().map(|(l, _)| l).collect::<Vec<_>>())
         };
@@ -333,7 +333,7 @@ mod tests {
         assert_eq!(words("problem").0, "Couldn't sync");
         assert!(words("problem").2.contains(&"This computer isn't paired with the server any more. Pair it again.".to_string()));
         assert_eq!(words("conflict").0, "1 conflict to resolve");
-        assert_eq!(words("off"), ("Sync is off".into(), "Sync is off".into(), vec!["This vault doesn't sync. Turn it on in Rivet Cloud Preferences.".to_string()]));
+        assert_eq!(words("off"), ("Sync is off".into(), "Sync is off".into(), vec!["Turn it on for this vault in Rivet Cloud Preferences.".to_string()]));
         assert_eq!(Status { waiting: 1, ..Status::sample_of("synced", "") }.headline(State::Waiting), "1 change waiting to send");
         assert_eq!(Status { synced: None, ..Status::sample_of("synced", "") }.last(n), "Not synced yet.");
     }

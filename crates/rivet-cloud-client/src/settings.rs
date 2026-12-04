@@ -308,12 +308,15 @@ impl Syncer {
         Syncer { kick, last, changed, progress }
     }
 
-    /// How settings sync is going, for the status icon; None while it's off or this computer
-    /// isn't paired, so nothing shows.
+    /// How settings sync is going, for the status icon: off while the switch is, and None while
+    /// this computer isn't paired, so nothing shows.
     pub fn status(&self) -> Option<crate::status::Status> {
         let g = held(&self.progress);
-        let (server, device) = g.paired.clone().filter(|_| g.on)?;
-        let s = crate::status::Status { server, device, on: true, what: "This app's settings".into(), syncing: g.since, waiting: g.waiting, ..Default::default() };
+        let (server, device) = g.paired.clone()?;
+        let s = crate::status::Status { server, device, on: g.on, what: "this app's settings".into(), syncing: g.since, waiting: g.waiting, ..Default::default() };
+        if !g.on {
+            return Some(s);
+        }
         Some(s.with_pass(self.last().as_ref(), g.synced))
     }
 
