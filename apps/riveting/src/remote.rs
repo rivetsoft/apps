@@ -24,7 +24,6 @@ pub(crate) enum Done {
     /// The Rivets as the server has them, read into the cache, and the event to follow from.
     Synced(Result<Box<(Desk, u64, BTreeSet<String>)>, String>),
     /// This computer was paired, or pairing failed.
-    Paired(Result<Server, String>),
     /// Move My Rivets or Bring Them Back finished.
     Moved(Result<bool, String>),
     /// The providers on the server, or a call that said nothing worth keeping.
@@ -98,7 +97,6 @@ pub(crate) struct Cloud {
     /// Something long under way, such as moving the Rivets, said in Preferences.
     pub working: Option<String>,
     syncing: bool,
-    pub(crate) pair: Option<crate::pair_view::PairDraft>,
     /// The server's Rivets as last read, and when the window's differed from them.
     base: Option<Base>,
     changed_at: Option<Instant>,
@@ -109,8 +107,8 @@ pub(crate) struct Cloud {
     /// Attachments asked for from the server since the last read, by where they go in the cache.
     pub(crate) fetching: BTreeSet<PathBuf>,
     /// Change Address…, for a server that moved.
-    pub(crate) address: rivet_cloud_client::ui::address::Address,
-    pub(crate) pair_device: rivet_cloud_client::ui::address::PairCode,
+    /// The Rivet Cloud page of Preferences.
+    pub(crate) page: rivet_cloud_client::ui::page::Page,
     /// The server's integrations as last read, and whether a read is under way.
     pub integrations: Option<Value>,
     pub reading_integrations: bool,
@@ -127,8 +125,7 @@ impl Cloud {
         }
         Cloud {
             server: if checking { None } else { Server::saved() },
-            address: if checking { rivet_cloud_client::ui::address::Address::sample().unwrap_or_default() } else { Default::default() },
-            pair_device: if checking { rivet_cloud_client::ui::address::PairCode::sample().unwrap_or_default() } else { Default::default() },
+            page: if checking { rivet_cloud_client::ui::page::Page::sample("none") } else { rivet_cloud_client::ui::page::Page::new() },
             follow: None,
             online: None,
             down: None,
@@ -140,7 +137,6 @@ impl Cloud {
             codes: BTreeMap::new(),
             working: None,
             syncing: false,
-            pair: None,
             base: None,
             changed_at: None,
             checked_at: None,
@@ -487,6 +483,19 @@ impl App {
         self.cloud.run(&self.ctx, move || Done::Providers(server.call("GET", "/api/v1/riveting", None).map(|v| (v["engines"].as_array().cloned().unwrap_or_default(), v["event"].as_u64().unwrap_or(0)))));
     }
 
+    /// Preferences paired this computer, took the server's new address or forgot the server.
+    pub(crate) fn server_changed(&mut self) {
+        match (self.cloud.server.is_some(), Server::saved()) {
+            (_, None) => self.server_forgotten(),
+            (true, Some(_)) => self.server_moved(),
+            (false, Some(server)) => {
+                self.cloud.server = Some(server);
+                self.cloud.follow = None;
+                self.cloud_sync();
+            }
+        }
+    }
+
     /// The server moved and this computer took its new address: follows it there.
     pub(crate) fn server_moved(&mut self) {
         self.cloud.server = Server::saved();
@@ -542,18 +551,6 @@ impl App {
                             self.cloud.online = Some(false);
                             self.cloud.down = Some(e);
                         }
-                    }
-                }
-                Done::Paired(Ok(server)) => {
-                    self.cloud.server = Some(server);
-                    self.cloud.pair = None;
-                    self.cloud.follow = None;
-                    self.cloud_sync();
-                }
-                Done::Paired(Err(e)) => {
-                    if let Some(p) = self.cloud.pair.as_mut() {
-                        p.error = Some(e);
-                        p.busy = false;
                     }
                 }
                 d @ (Done::SharedRooms(_) | Done::SharedLines(..) | Done::SharedSent(..) | Done::SharedExtra(..) | Done::SharedCard(..)) => self.shared_done(d),
@@ -974,9 +971,9 @@ impl App {
         if scene == "offline" {
             self.cloud.down = Some("The server can't be reached.".into());
         }
+        self.cloud.page = rivet_cloud_client::ui::page::Page::sample(if scene == "pair" { "none" } else { "" });
         if scene == "pair" {
             self.cloud.server = None;
-            self.cloud.pair = Some(crate::pair_view::PairDraft { address: "https://cloud.example.com".into(), code: "482913".into(), name: "Laptop".into(), ..crate::pair_view::PairDraft::new("") });
         }
         let models = |id: &str| -> Vec<Value> {
             let p = crate::providers::ALL.into_iter().find(|p| crate::providers::id(*p) == id).unwrap_or(rivet_engine::Protocol::Claude);

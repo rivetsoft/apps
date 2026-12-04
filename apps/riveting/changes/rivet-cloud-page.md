@@ -1,0 +1,1 @@
+- Preferences' Rivet Cloud page pairs this computer on the page itself, with the same form as every other Rivet app, in place of the separate Pair This Computer window. Forget This Server… is last on the page, after where the Rivets run, the providers and the integrations.
