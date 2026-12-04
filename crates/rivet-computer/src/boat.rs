@@ -18,18 +18,22 @@
 //!
 //! Programs run as the user `rivet` in [HOME], which [Boat::create] makes, so a tool call sees
 //! the same home folder as in a container.
+//!
+//! A program someone follows live, such as the view of a screen, crosses the same command call
+//! in both directions ([Line]), so watching a screen opens no port either.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
-use std::io::Write;
-use std::process::{Command, Stdio};
-use std::sync::{Mutex, MutexGuard};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::{Child, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 
 use crate::image::{self, Image};
-use crate::provider::{Made, Provider, Spec, Tagged};
+use crate::provider::{Made, PIPE_ENV, Piped, Provider, Spec, Stop, Tagged};
 use crate::{HOME, OUTPUT_LIMIT, Ran, State, last_line, tail};
 
 /// Boat's API.
@@ -38,6 +42,12 @@ pub const API: &str = "https://boat.dev/api/v1";
 pub const SERVER_LABEL: &str = "rivet.server";
 /// The label naming a computer's Rivet.
 pub const RIVET_LABEL: &str = "rivet.rivet";
+/// The label a copy carries, holding its Rivet, while a computer is made again without Boat's
+/// history ([Boat::remake_without_history]). It gets [RIVET_LABEL] only once it's checked, so
+/// until then nothing takes it for the Rivet's computer.
+pub const REMAKING_LABEL: &str = "rivet.remaking";
+/// What [Boat::remake_without_history] answers for a computer that isn't stopped yet.
+pub const NOT_STOPPED: &str = "The computer has to be stopped before it's made again, so the copy has all its files.";
 /// The sizes Rivet makes computers in, smallest first: small is 2 processors and 4 GB.
 pub const SIZES: [&str; 3] = ["small", "default", "large"];
 /// What a Rivet is told when Boat removed its computer's files.
@@ -58,6 +68,10 @@ pub const KEY_REFUSED: &str = "Boat didn't accept this server's key. The owner c
 /// The key's lifetime ran out.
 pub const KEY_EXPIRED: &str = "This server's Boat key has expired. The owner can make a new one and replace it in Preferences, under Computers.";
 const OPEN: &str = "Boat made a computer that's open to incoming connections, so Rivet Cloud removed it again. The owner can make a Boat key with the network.write action, as Preferences says under Computers.";
+const STOPPED: &str = "The computer stopped before the command ran. Try again.";
+const NO_CURL: &str = "Reaching Boat needs curl, which isn't installed on this server.";
+/// How long one of a followed program's short commands may take in the computer, in seconds.
+const SHORT: u64 = 15;
 const MAYBE_RAN: &str = "Boat lost touch with the computer while the command ran, so it may or may not have run. Check before running it again.";
 
 /// A Boat key as it was pasted, trimmed, when it looks like one: it starts with boat_ (or box_,
@@ -147,6 +161,8 @@ pub struct Boat {
     /// How long to wait for a computer to be ready, and how long between looks.
     patience: Duration,
     pause: Duration,
+    /// How long one streamed command runs before Boat ends it, in seconds.
+    stream: u64,
     /// Each computer's id by its server and Rivet, once known.
     ids: Mutex<HashMap<String, String>>,
     /// The Idempotency-Key of a create that hasn't been answered yet, by server and Rivet, so
@@ -202,6 +218,7 @@ impl Boat {
             ttl: 2 * 60 * 60,
             patience: Duration::from_secs(5 * 60),
             pause: Duration::from_secs(2),
+            stream: COMMAND_MAX,
             ids: Mutex::default(),
             pending: Mutex::default(),
             extended: Mutex::default(),
@@ -237,29 +254,19 @@ impl Boat {
         self
     }
 
+    /// How long a program someone follows live runs before it's started again, in seconds: at
+    /// most the [COMMAND_MAX] Boat allows one command, and shorter in tests.
+    pub fn stream_limit(mut self, seconds: u64) -> Boat {
+        self.stream = seconds.clamp(1, COMMAND_MAX);
+        self
+    }
+
     pub fn size_name(&self) -> &str {
         &self.size
     }
 
-    /// One request to Boat. Err is a sentence, when Boat couldn't be reached at all.
     fn call(&self, method: &str, path: &str, body: Option<&Value>, headers: &[(&str, String)], max: Duration) -> Result<Answer, String> {
-        let mut cfg = format!("url = {}\nrequest = {}\nsilent\nshow-error\nmax-time = {}\ndump-header = \"-\"\n", quoted(&format!("{}{path}", self.base)), quoted(method), max.as_secs().max(5));
-        cfg.push_str(&format!("header = {}\nheader = \"Accept: application/json\"\n", quoted(&format!("Authorization: Bearer {}", self.key))));
-        for (k, v) in headers {
-            cfg.push_str(&format!("header = {}\n", quoted(&format!("{k}: {v}"))));
-        }
-        if let Some(b) = body {
-            cfg.push_str(&format!("header = \"Content-Type: application/json\"\ndata-binary = {}\n", quoted(&b.to_string())));
-        }
-        let mut child = Command::new("curl").args(["-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| "Reaching Boat needs curl, which isn't installed on this server.".to_string())?;
-        // The key is in this config, so a failed write is never put into the error.
-        child.stdin.take().ok_or(UNREACHABLE)?.write_all(cfg.as_bytes()).map_err(|_| format!("{UNREACHABLE}. Try again in a few minutes."))?;
-        let out = child.wait_with_output().map_err(|_| format!("{UNREACHABLE}. Try again in a few minutes."))?;
-        if out.stdout.is_empty() {
-            let why = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("{UNREACHABLE} ({}). Try again in a few minutes.", why.trim().trim_start_matches("curl: ")));
-        }
-        Ok(parse(&String::from_utf8_lossy(&out.stdout)))
+        request(&self.base, &self.key, method, path, body, headers, max)
     }
 
     /// [Boat::call], trying once more after a 503 that asks for a short wait.
@@ -320,7 +327,122 @@ impl Boat {
         if !a.ok() {
             return Err(trouble(&a));
         }
-        Ok(a.body.get("sandboxes").and_then(Value::as_array).and_then(|l| l.iter().find(|s| state_of(s) != State::None)).cloned())
+        // Two carry a Rivet's labels only when making one again stopped between naming the
+        // copy and removing the old one: the copy, which Boat keeps no history for, is it.
+        let there: Vec<&Value> = a.body.get("sandboxes").and_then(Value::as_array).into_iter().flatten().filter(|s| state_of(s) != State::None).collect();
+        Ok(there.iter().find(|s| !keeps_history(s)).or(there.first()).map(|s| (*s).clone()))
+    }
+
+    /// Every computer at Boat with these labels, in any state but cancelled.
+    fn labeled(&self, labels: &[(&str, &str)]) -> Result<Vec<Value>, String> {
+        let wanted: String = labels.iter().map(|(k, v)| format!("label={}&", enc(&format!("{k}={v}")))).collect();
+        let mut out = Vec::new();
+        let mut cursor = String::new();
+        for _ in 0..50 {
+            let a = self.get(&format!("/sandboxes?{wanted}state={STATES}&limit=200{cursor}"))?;
+            if !a.ok() {
+                return Err(trouble(&a));
+            }
+            out.extend(a.body.get("sandboxes").and_then(Value::as_array).into_iter().flatten().filter(|s| state_of(s) != State::None).cloned());
+            match a.body.pointer("/pageInfo/nextCursor").and_then(Value::as_str) {
+                Some(next) if a.body.pointer("/pageInfo/hasMore").and_then(Value::as_bool).unwrap_or(false) => cursor = format!("&cursor={}", enc(next)),
+                _ => break,
+            }
+        }
+        Ok(out)
+    }
+
+    /// This server's computers that Boat still keeps a command history for: the ones made
+    /// before computers were made with monitoring off.
+    pub fn keeping_history(&self, server: &str) -> Result<Vec<Tagged>, String> {
+        Ok(self.labeled(&[(SERVER_LABEL, server)])?.iter().filter(|s| keeps_history(s)).filter_map(tagged).collect())
+    }
+
+    /// Makes a stopped computer again as one Boat keeps no history for, with everything on its
+    /// disk, the home folder included, and returns the new one's id. Boat can't turn monitoring
+    /// off for a computer that's there, but a fork takes `monitoring: false`, and its guide says
+    /// "A fork of a stopped sandbox has everything, because the stop took the last snapshot",
+    /// where one of a running sandbox can miss the last minute's writes. So only a stopped
+    /// computer is copied. The copy is closed to incoming connections and has none of the
+    /// account's secrets, like any computer made here, and `keepFiles` keeps the sign-ins the
+    /// Rivet made in its home folder, which a no-env fork would otherwise drop. It's checked,
+    /// then given the Rivet's labels, and only then is the old one removed. A fork is a start
+    /// at Boat.
+    ///
+    /// Written from Boat's documentation and checked against [crate::fake_boat] only.
+    pub fn remake_without_history(&self, id: &str) -> Result<String, String> {
+        let Some(old) = self.sandbox(id)? else { return Err("Boat has no such computer any more.".into()) };
+        if !keeps_history(&old) {
+            return Ok(id.to_string());
+        }
+        let label = |k: &str| old.pointer(&format!("/labels/{k}")).and_then(Value::as_str).unwrap_or("").to_string();
+        let (server, rivet) = (label(SERVER_LABEL), label(RIVET_LABEL));
+        if rivet.is_empty() {
+            return Err("That computer at Boat isn't a Rivet's.".into());
+        }
+        // Stopped last time after the copy was named: the copy is the computer already.
+        if let Some(copy) = self.find(&server, &rivet)?.filter(|c| !keeps_history(c)) {
+            self.delete(id)?;
+            return Ok(text(&copy, "id"));
+        }
+        if old.get("state").and_then(Value::as_str) != Some("archived") {
+            return Err(NOT_STOPPED.into());
+        }
+        // Copies left by a try that stopped before its copy was checked.
+        for left in self.labeled(&[(SERVER_LABEL, &server), (REMAKING_LABEL, &rivet)])? {
+            let _ = self.delete(&text(&left, "id"));
+        }
+        let body = json!({ "monitoring": false, "labels": { SERVER_LABEL: server, REMAKING_LABEL: rivet }, "noEnv": true, "keepFiles": true, "network": { "inbound": "boat-only" }, "ttlSeconds": self.ttl });
+        let idem = format!("rivet-remake-{}", random_hex(16));
+        let deadline = Instant::now() + self.patience;
+        let answer = loop {
+            let a = self.ask("POST", &format!("/sandboxes/{}/fork", enc(id)), Some(&body), &[("Idempotency-Key", idem.clone())], Duration::from_secs(60))?;
+            match (a.status, a.code()) {
+                (409, "idempotency_in_progress") if Instant::now() < deadline => std::thread::sleep(self.pause),
+                _ if a.ok() => break a,
+                (409, "snapshot_data_expired") => {
+                    lock(&self.expired).insert(id.to_string());
+                    return Err(EXPIRED.into());
+                }
+                _ => return Err(trouble(&a)),
+            }
+        };
+        let copy = answer.body.get("id").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| text(answer.body.get("sandbox").unwrap_or(&Value::Null), "id"));
+        if copy.is_empty() {
+            return Err("Boat answered without the copy's id. Try again.".into());
+        }
+        let checked = (|| {
+            self.wait_ready(&copy)?;
+            let made = self.sandbox(&copy)?.ok_or("Boat lost the copy.")?;
+            if made.pointer("/network/inbound").and_then(Value::as_str).is_some_and(|i| i != "boat-only") {
+                return Err(OPEN.to_string());
+            }
+            let home = self.command(&copy, "root", &format!("id -u {USER} >/dev/null && test -d {HOME}"), None, &[], Duration::from_secs(60))?;
+            if keeps_history(&made) || home.code != Some(0) {
+                return Err("Boat's copy of the computer didn't come out right, so the computer was left as it was. Try again later.".to_string());
+            }
+            // Removed meanwhile, as when its Rivet was deleted: the copy goes too.
+            if self.sandbox(id)?.is_none() {
+                return Err("The computer was removed while it was being made again.".to_string());
+            }
+            let named = self.ask("PATCH", &format!("/sandboxes/{}", enc(&copy)), Some(&json!({ "labels": { SERVER_LABEL: server, RIVET_LABEL: rivet } })), &[], Duration::from_secs(30))?;
+            if named.ok() { Ok(()) } else { Err(trouble(&named)) }
+        })();
+        if let Err(why) = checked {
+            let _ = self.delete(&copy);
+            return Err(why);
+        }
+        // From here the copy is the Rivet's computer. If the old one outlives this call, the
+        // next one removes it.
+        let _ = self.delete(id);
+        let _ = self.stop(&copy);
+        let internet = lock(&self.internet).remove(id);
+        self.forget(id);
+        self.remember(&server, &rivet, &copy);
+        if let Some(on) = internet {
+            lock(&self.internet).insert(copy.clone(), on);
+        }
+        Ok(copy)
     }
 
     /// Waits until Boat says the computer is ready for commands.
@@ -408,6 +530,13 @@ impl Boat {
             "name": name,
             "labels": { SERVER_LABEL: spec.server, RIVET_LABEL: spec.rivet },
             "noEnv": true,
+            // Boat's reference, for create's "monitoring": "Pass `false` for monitoring off. Boat
+            // keeps no command or process output, process list or CPU/RAM samples for this
+            // sandbox, and its history, processes and metrics calls answer 409 `monitoring_off`.
+            // Live output of a running command still works." So what a Rivet's commands print
+            // and what its screen shows while watched aren't kept at Boat. Nothing here calls
+            // history, processes or metrics.
+            "monitoring": false,
             "network": { "inbound": "boat-only" },
         });
         let deadline = Instant::now() + self.patience;
@@ -469,14 +598,11 @@ impl Boat {
         let deadline = Instant::now() + self.patience;
         let a = loop {
             let a = self.ask("POST", &path, Some(&body), &[], Duration::from_secs(seconds + 90))?;
-            let message = a.body.get("message").or_else(|| a.body.pointer("/error/details/message")).and_then(Value::as_str).unwrap_or("");
-            match (a.status, a.code()) {
-                _ if a.ok() => break a,
-                (409, "sandbox_starting") => {}
-                (502, "sandbox_direct_failed") if message == "sandbox_restoring" => {}
-                (502, "sandbox_direct_failed") => return Err(MAYBE_RAN.into()),
-                (409, "machine_not_running" | "sandbox_not_ready") => return Err("The computer stopped before the command ran. Try again.".into()),
-                _ => return Err(trouble(&a)),
+            if a.ok() {
+                break a;
+            }
+            if let Some(why) = not_run(&a) {
+                return Err(why);
             }
             if Instant::now() > deadline {
                 return Err("The computer is still starting at Boat. Try again in a minute.".into());
@@ -616,6 +742,66 @@ impl Provider for Boat {
         self.command(id, USER, &command, stdin, env, limit)
     }
 
+    /// The program as `rivet` in its home folder, carried over Boat's command call ([Line]).
+    fn pipe(&self, id: &str, argv: &[&str], env: &[(String, String)]) -> Result<Piped, String> {
+        let program = argv.iter().map(|a| sh_quote(a)).collect::<Vec<_>>().join(" ");
+        let mut vars = Map::new();
+        vars.insert("HOME".into(), json!(HOME));
+        vars.insert(PIPE_ENV.into(), json!("base64"));
+        for (k, v) in env {
+            vars.insert(k.clone(), json!(v));
+        }
+        let dir = format!("$HOME/.cache/rivet-computer/pipes/{}", random_hex(8));
+        // The pipe is opened for reading and writing, so the program never sees its input end
+        // between two writes, and the process id left beside it is the program's own. A folder
+        // left by a program that a stop of the computer ended is cleared away first.
+        let script = format!(
+            r#"d="{dir}"; cd "$HOME" && for o in "${{d%/*}}"/*; do kill -0 "$(cat "$o/pid" 2>/dev/null)" 2>/dev/null || rm -rf "$o"; done; mkdir -p "$d" && chmod 700 "$d" && {{ [ -p "$d/in" ] || mkfifo -m 600 "$d/in"; }} && echo $$ > "$d/pid" && exec 3<>"$d/in" && exec {program} <&3 3<&- 2>/dev/null"#
+        );
+        let start = json!({ "command": script, "user": USER, "timeoutSeconds": self.stream, "stream": true, "env": vars });
+        let line = Arc::new(Line { base: self.base.clone(), key: self.key.clone(), id: id.to_string(), dir, start, ttl: self.ttl, seconds: self.stream, closed: AtomicBool::new(false), curl: Mutex::new(None) });
+        let deadline = Instant::now() + self.patience;
+        let lines = loop {
+            match line.open()? {
+                Ok(lines) => break lines,
+                Err(a) => {
+                    if let Some(why) = not_run(&a) {
+                        return Err(why);
+                    }
+                }
+            }
+            if Instant::now() > deadline {
+                return Err("The computer is still starting at Boat. Try again in a minute.".into());
+            }
+            std::thread::sleep(self.pause);
+        };
+        self.extend(id);
+        let (tx, rx) = mpsc::channel::<Vec<u8>>();
+        {
+            let line = line.clone();
+            std::thread::spawn(move || {
+                while let Ok(mut batch) = rx.recv() {
+                    // What was written while the last batch was on its way goes as one command.
+                    while let Ok(more) = rx.try_recv() {
+                        batch.extend(more);
+                    }
+                    if line.closed.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    if !line.short(WRITE, Some(String::from_utf8_lossy(&batch).into_owned())) {
+                        line.end();
+                        break;
+                    }
+                }
+            });
+        }
+        let stop = {
+            let line = line.clone();
+            Stop::new(move || line.end())
+        };
+        Ok(Piped { input: Box::new(ToBoat { tx, held: Vec::new(), line: line.clone() }), output: Box::new(FromBoat { line, lines: Some(lines), text: String::new(), ready: Vec::new() }), stop })
+    }
+
     fn delete(&self, id: &str) -> Result<(), String> {
         let a = self.ask("DELETE", &format!("/sandboxes/{}", enc(id)), None, &[("X-Ascii-Confirm-Delete", id.to_string())], Duration::from_secs(60))?;
         if a.ok() || a.status == 404 {
@@ -627,27 +813,289 @@ impl Provider for Boat {
     }
 
     fn list_tagged(&self, server: &str) -> Result<Vec<Tagged>, String> {
-        let mut out = Vec::new();
-        let mut cursor = String::new();
-        for _ in 0..50 {
-            let a = self.get(&format!("/sandboxes?label={}&state={STATES}&limit=200{cursor}", enc(&format!("{SERVER_LABEL}={server}"))))?;
-            if !a.ok() {
-                return Err(trouble(&a));
+        Ok(self.labeled(&[(SERVER_LABEL, server)])?.iter().filter_map(tagged).collect())
+    }
+}
+
+/// Whether Boat keeps a command history for this computer. Its reference, for a sandbox's
+/// "monitoring": "False when the sandbox was created with monitoring off." One that doesn't
+/// say is taken to keep it, as Boat's default does.
+fn keeps_history(sandbox: &Value) -> bool {
+    sandbox.get("monitoring").and_then(Value::as_bool) != Some(false)
+}
+
+/// A computer at Boat that carries a Rivet's label.
+fn tagged(s: &Value) -> Option<Tagged> {
+    let rivet = s.pointer(&format!("/labels/{RIVET_LABEL}")).and_then(Value::as_str)?;
+    Some(Tagged { id: text(s, "id"), rivet: rivet.to_string(), state: state_of(s), stopped_at: s.get("stoppedAt").and_then(Value::as_str).and_then(unix_of) })
+}
+
+/// What Boat's answer to a command that didn't run means: None to ask again in a moment, else a
+/// sentence. Boat's reference names two of the codes with either prefix, so both are read.
+fn not_run(a: &Answer) -> Option<String> {
+    let message = a.body.get("message").or_else(|| a.body.pointer("/error/details/message")).and_then(Value::as_str).unwrap_or("");
+    match (a.status, a.code()) {
+        (409, "sandbox_starting" | "boat_starting") => None,
+        (502, "sandbox_direct_failed" | "boat_direct_failed") if message == "sandbox_restoring" => None,
+        (502, "sandbox_direct_failed" | "boat_direct_failed") => Some(MAYBE_RAN.into()),
+        (409, "machine_not_running" | "sandbox_not_ready") => Some(STOPPED.into()),
+        _ => Some(trouble(a)),
+    }
+}
+
+/// curl's config for one request to Boat. It holds the key, so it only ever goes to curl on its
+/// standard input.
+fn config(base: &str, key: &str, method: &str, path: &str, body: Option<&Value>, headers: &[(&str, String)], max: Duration) -> String {
+    let mut cfg = format!("url = {}\nrequest = {}\nsilent\nshow-error\nmax-time = {}\ndump-header = \"-\"\n", quoted(&format!("{base}{path}")), quoted(method), max.as_secs().max(5));
+    cfg.push_str(&format!("header = {}\n", quoted(&format!("Authorization: Bearer {key}"))));
+    for (k, v) in headers {
+        cfg.push_str(&format!("header = {}\n", quoted(&format!("{k}: {v}"))));
+    }
+    if let Some(b) = body {
+        cfg.push_str(&format!("header = \"Content-Type: application/json\"\ndata-binary = {}\n", quoted(&b.to_string())));
+    }
+    cfg
+}
+
+/// One request to Boat. Err is a sentence, when Boat couldn't be reached at all.
+fn request(base: &str, key: &str, method: &str, path: &str, body: Option<&Value>, headers: &[(&str, String)], max: Duration) -> Result<Answer, String> {
+    let mut cfg = config(base, key, method, path, body, headers, max);
+    cfg.push_str("header = \"Accept: application/json\"\n");
+    let mut child = Command::new("curl").args(["-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| NO_CURL.to_string())?;
+    // The key is in this config, so a failed write is never put into the error.
+    child.stdin.take().ok_or(UNREACHABLE)?.write_all(cfg.as_bytes()).map_err(|_| format!("{UNREACHABLE}. Try again in a few minutes."))?;
+    let out = child.wait_with_output().map_err(|_| format!("{UNREACHABLE}. Try again in a few minutes."))?;
+    if out.stdout.is_empty() {
+        let why = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("{UNREACHABLE} ({}). Try again in a few minutes.", why.trim().trim_start_matches("curl: ")));
+    }
+    Ok(parse(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Writes a batch of lines to a followed program's pipe, once the program is there to read it:
+/// it may be starting, or starting again.
+const WRITE: &str = r#"i=0; until kill -0 "$(cat "$d/pid" 2>/dev/null)" 2>/dev/null; do i=$((i+1)); [ "$i" -gt 25 ] && exit 1; sleep 0.2; done; cat > "$d/in""#;
+/// Stops a followed program and removes its pipe.
+const END: &str = r#"kill "$(cat "$d/pid" 2>/dev/null)" 2>/dev/null; rm -rf "$d""#;
+
+/// A program in a computer at Boat that someone follows live ([Provider::pipe]), such as the
+/// view of a screen. Boat has no pipe into a computer and no call that writes to a running
+/// program, so both directions cross its command call, and the computer still opens no port:
+///
+/// - Out: the program is one command sent with `stream: true`, which Boat answers with a line of
+///   JSON for each piece the program writes, as text. So the program is asked for text
+///   ([PIPE_ENV]), and each line of base64 becomes bytes again here. Boat ends a command after
+///   [COMMAND_MAX] seconds, and the program is then started again; its reader sees it start
+///   over and nothing else.
+/// - In: the program reads a named pipe in a folder of its own under the home folder, and each
+///   batch of lines is one short command whose standard input is written to that pipe. Boat
+///   keeps a command's text in its history but not its standard input, so what a person types
+///   isn't kept there. What the program writes is kept there, as every command's output is.
+/// - Ending: one short command stops the program by the process id it left beside the pipe,
+///   and the stream is closed. If that command doesn't reach Boat, a program that ends when
+///   nothing is written to it, as the view does, still ends, and Boat ends the command at its
+///   time limit at the latest.
+///
+/// None of these calls starts a stopped computer: Boat refuses them, and the reader sees the
+/// program's output end.
+///
+/// Written from Boat's documentation (docs.boat.dev, December 2026) and checked against
+/// [crate::fake_boat] only: none of this has run at Boat.
+struct Line {
+    base: String,
+    key: String,
+    id: String,
+    /// The program's folder in the computer, as the computer's shell reads it.
+    dir: String,
+    /// The command that starts the program.
+    start: Value,
+    ttl: u64,
+    seconds: u64,
+    closed: AtomicBool,
+    /// The curl that holds the stream open.
+    curl: Mutex<Option<Child>>,
+}
+
+impl Line {
+    fn commands(&self) -> String {
+        format!("/sandboxes/{}/commands", enc(&self.id))
+    }
+
+    /// Starts the program and opens the stream of what it writes. The inner Err is Boat's
+    /// refusal, the outer a sentence when Boat couldn't be reached.
+    fn open(&self) -> Result<Result<BufReader<ChildStdout>, Answer>, String> {
+        let unreachable = || format!("{UNREACHABLE}. Try again in a few minutes.");
+        let mut cfg = config(&self.base, &self.key, "POST", &self.commands(), Some(&self.start), &[], Duration::from_secs(self.seconds + 90));
+        cfg.push_str("header = \"Accept: application/x-ndjson, application/json\"\nno-buffer\n");
+        let mut child = Command::new("curl").args(["-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| NO_CURL.to_string())?;
+        // The key is in this config, so a failed write is never put into the error.
+        let wrote = child.stdin.take().is_some_and(|mut i| i.write_all(cfg.as_bytes()).is_ok());
+        let Some(out) = child.stdout.take().filter(|_| wrote) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(unreachable());
+        };
+        let mut lines = BufReader::new(out);
+        let mut a = head(&mut lines);
+        if a.ok() {
+            *lock(&self.curl) = Some(child);
+            return Ok(Ok(lines));
+        }
+        let mut rest = String::new();
+        let _ = lines.read_to_string(&mut rest);
+        let _ = child.wait();
+        if a.status == 0 {
+            return Err(unreachable());
+        }
+        a.body = serde_json::from_str(&rest).unwrap_or(Value::Null);
+        Ok(Err(a))
+    }
+
+    /// The program started again after Boat ended its command at the time limit. None when it
+    /// can't be, or the line was closed meanwhile.
+    fn again(&self) -> Option<BufReader<ChildStdout>> {
+        self.hang_up();
+        let lines = self.open().ok()?.ok()?;
+        if self.closed.load(Ordering::SeqCst) {
+            self.short(END, None);
+            self.hang_up();
+            return None;
+        }
+        // Being watched is being used, so Boat's own auto-stop moves back.
+        let _ = request(&self.base, &self.key, "PATCH", &format!("/sandboxes/{}", enc(&self.id)), Some(&json!({ "ttlSeconds": self.ttl })), &[], Duration::from_secs(30));
+        Some(lines)
+    }
+
+    fn hang_up(&self) {
+        if let Some(mut curl) = lock(&self.curl).take() {
+            let _ = curl.kill();
+            let _ = curl.wait();
+        }
+    }
+
+    /// One short command with `d` as the program's folder. True when it ran and succeeded.
+    fn short(&self, script: &str, stdin: Option<String>) -> bool {
+        let mut body = json!({ "command": format!("d=\"{}\"; {script}", self.dir), "user": USER, "timeoutSeconds": SHORT, "env": { "HOME": HOME } });
+        if let Some(input) = stdin {
+            body["stdin"] = json!(input);
+        }
+        request(&self.base, &self.key, "POST", &self.commands(), Some(&body), &[], Duration::from_secs(SHORT + 15)).is_ok_and(|a| a.ok() && a.body.get("exitCode").and_then(Value::as_i64) == Some(0))
+    }
+
+    /// Stops the program and closes the stream, once.
+    fn end(&self) {
+        if self.closed.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        self.short(END, None);
+        self.hang_up();
+    }
+}
+
+/// What a followed program writes, read from Boat's stream.
+struct FromBoat {
+    line: Arc<Line>,
+    lines: Option<BufReader<ChildStdout>>,
+    /// Output that hasn't reached the end of its line yet.
+    text: String,
+    ready: Vec<u8>,
+}
+
+impl Read for FromBoat {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            if !self.ready.is_empty() {
+                let n = buf.len().min(self.ready.len());
+                buf[..n].copy_from_slice(&self.ready[..n]);
+                self.ready.drain(..n);
+                return Ok(n);
             }
-            for s in a.body.get("sandboxes").and_then(Value::as_array).into_iter().flatten() {
-                let Some(rivet) = s.pointer(&format!("/labels/{RIVET_LABEL}")).and_then(Value::as_str) else { continue };
-                let state = state_of(s);
-                if state == State::None {
-                    continue;
+            let Some(lines) = self.lines.as_mut() else { return Ok(0) };
+            let mut frame = String::new();
+            if lines.read_line(&mut frame).unwrap_or(0) == 0 {
+                // The stream broke off without saying how the program ended, so it may still
+                // be running: it's stopped.
+                self.lines = None;
+                self.line.end();
+                continue;
+            }
+            let Ok(frame) = serde_json::from_str::<Value>(frame.trim()) else { continue };
+            match frame.get("type").and_then(Value::as_str) {
+                Some("stdout") => {
+                    self.text.push_str(frame.get("data").and_then(Value::as_str).unwrap_or(""));
+                    while let Some(end) = self.text.find('\n') {
+                        let line: String = self.text.drain(..=end).collect();
+                        if let Some(bytes) = unbase64(&line) {
+                            self.ready.extend(bytes);
+                        }
+                    }
                 }
-                out.push(Tagged { id: text(s, "id"), rivet: rivet.to_string(), state, stopped_at: s.get("stoppedAt").and_then(Value::as_str).and_then(unix_of) });
-            }
-            match a.body.pointer("/pageInfo/nextCursor").and_then(Value::as_str) {
-                Some(next) if a.body.pointer("/pageInfo/hasMore").and_then(Value::as_bool).unwrap_or(false) => cursor = format!("&cursor={}", enc(next)),
-                _ => break,
+                Some("exit") if frame.get("timedOut").and_then(Value::as_bool).unwrap_or(false) && !self.line.closed.load(Ordering::SeqCst) => {
+                    self.text.clear();
+                    self.lines = self.line.again();
+                    if self.lines.is_none() {
+                        self.line.end();
+                    }
+                }
+                Some("exit" | "error") => {
+                    self.lines = None;
+                    self.line.end();
+                }
+                _ => {}
             }
         }
-        Ok(out)
+    }
+}
+
+/// Lines for a followed program, sent on at each flush.
+struct ToBoat {
+    tx: mpsc::Sender<Vec<u8>>,
+    held: Vec<u8>,
+    line: Arc<Line>,
+}
+
+impl Write for ToBoat {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self.line.closed.load(Ordering::SeqCst) {
+            return Err(std::io::ErrorKind::BrokenPipe.into());
+        }
+        self.held.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.held.is_empty() {
+            return Ok(());
+        }
+        self.tx.send(std::mem::take(&mut self.held)).map_err(|_| std::io::ErrorKind::BrokenPipe.into())
+    }
+}
+
+/// The status and headers of an answer as curl writes them ahead of a body that's still
+/// coming, which is left unread. After a `100 Continue` the next block is the answer's.
+fn head(r: &mut impl BufRead) -> Answer {
+    let mut a = Answer::default();
+    loop {
+        let mut first = true;
+        a.headers.clear();
+        loop {
+            let mut line = String::new();
+            if r.read_line(&mut line).unwrap_or(0) == 0 {
+                return a;
+            }
+            let line = line.trim_end();
+            if line.is_empty() {
+                break;
+            }
+            if std::mem::take(&mut first) {
+                a.status = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            } else if let Some((k, v)) = line.split_once(':') {
+                a.headers.push((k.trim().to_string(), v.trim().to_string()));
+            }
+        }
+        if a.status != 100 {
+            return a;
+        }
     }
 }
 
@@ -725,11 +1173,26 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// Each byte's place in [B64], or 255.
+const UNB64: [u8; 256] = {
+    let mut t = [255u8; 256];
+    let mut i = 0;
+    while i < 64 {
+        t[B64[i] as usize] = i as u8;
+        i += 1;
+    }
+    t
+};
+
 pub(crate) fn unbase64(text: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let (mut n, mut bits) = (0u32, 0);
     for c in text.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=') {
-        n = n << 6 | B64.iter().position(|b| *b == c)? as u32;
+        let six = UNB64[c as usize];
+        if six == 255 {
+            return None;
+        }
+        n = n << 6 | six as u32;
         bits += 6;
         if bits >= 8 {
             bits -= 8;
@@ -852,6 +1315,87 @@ mod tests {
     }
 
     #[test]
+    fn a_computer_is_made_with_monitoring_off_and_ones_made_before_are_told_apart() {
+        let fake = FakeBoat::start(KEY);
+        let b = boat(&fake);
+        let new = b.make(&spec("i1.ada", Image::Plain)).unwrap();
+        let old = b.make(&spec("i1.kai", Image::Plain)).unwrap();
+        assert!(!fake.sandbox(&new.id).unwrap().monitoring, "create asked Boat to keep no history");
+        fake.made_with_monitoring(&old.id);
+        assert_eq!(b.keeping_history("s1").unwrap().iter().map(|t| t.rivet.clone()).collect::<Vec<_>>(), ["i1.kai"]);
+        assert!(b.keeping_history("s2").unwrap().is_empty(), "another server's computers aren't counted");
+    }
+
+    /// A computer made before monitoring was turned off, stopped, with files in its home.
+    fn old_computer(fake: &FakeBoat, b: &Arc<Boat>) -> String {
+        fake.polls(0);
+        let c = Computer::at(b.clone(), "s1", "i1.ada", Settings { on: true, ..Settings::default() }, None);
+        c.write_file("notes/plan.md", b"ship it", secs(5)).unwrap();
+        c.write_file(".netrc", b"machine example.com", secs(5)).unwrap();
+        let id = c.id().unwrap();
+        fake.made_with_monitoring(&id);
+        assert_eq!(b.remake_without_history(&id).unwrap_err(), NOT_STOPPED, "a running one is left alone, since its copy could miss files");
+        assert_eq!(fake.sandboxes().len(), 1);
+        b.stop(&id).unwrap();
+        id
+    }
+
+    #[test]
+    fn a_stopped_computer_is_made_again_without_history_and_keeps_its_home() {
+        let fake = FakeBoat::start(KEY);
+        let b = Arc::new(boat(&fake));
+        let old = old_computer(&fake, &b);
+        let copy = b.remake_without_history(&old).unwrap();
+        assert_ne!(copy, old);
+        assert!(fake.sandbox(&old).is_none(), "the old one is removed");
+        assert_eq!(fake.requests().iter().filter(|r| r.ends_with("/fork")).count(), 1, "one copy, which is one start");
+        let s = fake.sandbox(&copy).unwrap();
+        assert_eq!((s.monitoring, s.inbound.as_str(), s.no_env, s.ttl, s.starts), (false, "boat-only", true, Some(7200), 1));
+        assert_eq!((s.labels.get(SERVER_LABEL).map(String::as_str), s.labels.get(RIVET_LABEL).map(String::as_str), s.labels.len()), (Some("s1"), Some("i1.ada"), 2), "it carries the Rivet's labels and nothing else");
+        assert!(s.state.starts_with("archiv"), "and it's stopped again, so nothing bills");
+        assert_eq!(s.files.get("/home/rivet/notes/plan.md").map(Vec::as_slice), Some(&b"ship it"[..]));
+        assert!(s.files.contains_key("/home/rivet/.netrc"), "a sign-in the Rivet made in its home is kept too");
+        assert!(b.keeping_history("s1").unwrap().is_empty());
+        let c = Computer::at(b.clone(), "s1", "i1.ada", Settings { on: true, ..Settings::default() }, None);
+        assert_eq!(c.read_file("notes/plan.md", secs(5)).unwrap().output, "ship it", "the Rivet's computer is the copy now");
+        assert_eq!(c.id().unwrap(), copy);
+        assert_eq!(b.remake_without_history(&copy).unwrap(), copy, "one Boat keeps no history for is left as it is");
+        assert_eq!(fake.sandboxes().len(), 1);
+    }
+
+    #[test]
+    fn a_copy_that_comes_out_wrong_is_removed_and_the_computer_left_as_it_was() {
+        let fake = FakeBoat::start(KEY);
+        let b = Arc::new(boat(&fake));
+        let old = old_computer(&fake, &b);
+        fake.forks_keep_history();
+        assert!(b.remake_without_history(&old).unwrap_err().contains("left as it was"));
+        let there = fake.sandboxes();
+        assert_eq!(there.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), [old.as_str()], "the copy is gone and the old one stays");
+        assert_eq!(there[0].labels.get(RIVET_LABEL).map(String::as_str), Some("i1.ada"));
+        assert!(there[0].files.contains_key("/home/rivet/notes/plan.md"));
+        fake.expire(&old);
+        assert_eq!(b.remake_without_history(&old).unwrap_err(), EXPIRED, "one whose files Boat removed can't be copied");
+        assert_eq!(fake.sandboxes().len(), 1);
+    }
+
+    #[test]
+    fn a_remake_that_stopped_before_removing_the_old_computer_is_finished_next_time() {
+        let fake = FakeBoat::start(KEY);
+        let b = Arc::new(boat(&fake));
+        let old = old_computer(&fake, &b);
+        fake.fail_next("DELETE", &format!("/sandboxes/{old}"), 500, "internal_error");
+        let copy = b.remake_without_history(&old).unwrap();
+        assert_eq!(fake.sandboxes().len(), 2, "the old one outlived the call");
+        let c = Computer::at(b.clone(), "s1", "i1.ada", Settings { on: true, ..Settings::default() }, None);
+        assert_eq!(boat(&fake).create(&spec("i1.ada", Image::Plain)).unwrap().id, copy, "of the two, the Rivet's computer is the one without history");
+        assert_eq!(c.read_file("notes/plan.md", secs(5)).unwrap().output, "ship it");
+        assert_eq!(b.remake_without_history(&old).unwrap(), copy);
+        assert_eq!(fake.sandboxes().iter().map(|s| s.id.clone()).collect::<Vec<_>>(), [copy], "and the next try removes the old one without another copy");
+        assert_eq!(fake.requests().iter().filter(|r| r.ends_with("/fork")).count(), 1);
+    }
+
+    #[test]
     fn a_computer_runs_programs_keeps_files_sleeps_and_wakes_over_the_api() {
         let fake = FakeBoat::start(KEY);
         let b = Arc::new(boat(&fake));
@@ -946,6 +1490,194 @@ mod tests {
         let on = c.with_settings(Settings { on: true, ..Settings::default() });
         on.run("ls", secs(5)).unwrap();
         assert_eq!(fake.sandbox(&c.id().unwrap()).unwrap().mode, "open", "new settings change it on the next call");
+    }
+
+    /// A stand-in for a program someone follows, `view` on the path of the commands the fake
+    /// really runs from now on, in a home folder of its own under the folder returned. It
+    /// greets, sends bytes that aren't text and a message longer than one piece of the
+    /// stream, then answers each line it reads and writes it down in `said`.
+    fn followed(fake: &FakeBoat, name: &str) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("rivet-computer-boat-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let script = r#"#!/bin/sh
+say() { if [ "$RIVET_COMPUTER_PIPE" = base64 ]; then base64 -w0; echo; else cat; fi; }
+echo "began $$" >> "$HOME/said"
+printf 'hello\n' | say
+printf '\377\000\001bytes' | say
+head -c 5000 /dev/zero | tr '\000' x | say
+while IFS= read -r line; do
+  echo "$line" >> "$HOME/said"
+  printf 'heard %s\n' "$line" | say
+done
+"#;
+        std::fs::write(dir.join("bin/view"), script).unwrap();
+        std::fs::set_permissions(dir.join("bin/view"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let d = dir.clone();
+        fake.running(move |command, env| {
+            if !command.contains("/pipes/") {
+                return None;
+            }
+            let mut c = Command::new("sh");
+            c.arg("-c").arg(command).envs(env.iter().map(|(k, v)| (k, v))).env("HOME", d.join("home")).env("PATH", format!("{}:{}", d.join("bin").display(), std::env::var("PATH").unwrap_or_default()));
+            Some(c)
+        });
+        dir
+    }
+
+    fn take(out: &mut dyn Read, n: usize) -> Vec<u8> {
+        let mut b = vec![0; n];
+        out.read_exact(&mut b).unwrap();
+        b
+    }
+
+    /// The stand-in's greeting, read to its end.
+    fn greeted(out: &mut dyn Read) {
+        assert_eq!(take(out, 6), b"hello\n");
+        assert_eq!(take(out, 8), b"\xff\x00\x01bytes", "bytes that aren't text cross a stream that carries only text");
+        assert_eq!(take(out, 5000), vec![b'x'; 5000], "a message cut into pieces on the way is put together again");
+    }
+
+    /// The process id the program left beside its pipe.
+    fn pid(dir: &std::path::Path) -> String {
+        let pipes = dir.join("home/.cache/rivet-computer/pipes");
+        let one = std::fs::read_dir(&pipes).unwrap().flatten().next().expect("the program's folder").path();
+        std::fs::read_to_string(one.join("pid")).unwrap().trim().to_string()
+    }
+
+    fn alive(pid: &str) -> bool {
+        Command::new("kill").args(["-0", pid]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+    }
+
+    fn until(mut what: impl FnMut() -> bool) -> bool {
+        for _ in 0..200 {
+            if what() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    }
+
+    fn streams(fake: &FakeBoat) -> usize {
+        fake.requests().iter().filter(|r| r.starts_with("POST") && r.ends_with("/commands")).count()
+    }
+
+    #[test]
+    fn a_followed_program_crosses_boats_command_call_both_ways_and_ends_when_its_closed() {
+        let fake = FakeBoat::start(KEY);
+        let b = boat(&fake);
+        let id = b.create(&spec("i1.ada", Image::Plain)).unwrap().id;
+        let dir = followed(&fake, "pipe");
+        let before = streams(&fake);
+        let Piped { mut input, mut output, stop } = b.pipe(&id, &["view"], &[("WHO".to_string(), "ada".to_string())]).unwrap();
+        greeted(&mut output);
+        assert_eq!(streams(&fake), before + 1, "one command carries everything the program writes");
+        writeln!(input, "one").unwrap();
+        writeln!(input, "two \"quoted\" $HOME").unwrap();
+        input.flush().unwrap();
+        assert_eq!(take(&mut output, 35), b"heard one\nheard two \"quoted\" $HOME\n", "lines reach the program as they were written");
+        let said = std::fs::read_to_string(dir.join("home/said")).unwrap();
+        assert!(said.ends_with("one\ntwo \"quoted\" $HOME\n"), "{said}");
+        let program = pid(&dir);
+        assert!(alive(&program));
+        let mode = std::fs::metadata(dir.join("home/.cache/rivet-computer/pipes")).unwrap();
+        assert!(mode.is_dir());
+        drop(input);
+        drop(stop);
+        assert!(until(|| !alive(&program)), "closing it ends the program in the computer");
+        assert_eq!(std::fs::read_dir(dir.join("home/.cache/rivet-computer/pipes")).unwrap().count(), 0, "and removes its pipe");
+        assert_eq!(output.read(&mut [0; 16]).unwrap(), 0, "its reader sees the end");
+        assert_eq!(fake.sandbox(&id).unwrap().inbound, "boat-only", "the computer stays closed to incoming connections");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_followed_program_is_started_again_when_boat_ends_its_command() {
+        let fake = FakeBoat::start(KEY);
+        let b = boat(&fake).stream_limit(1);
+        let id = b.create(&spec("i1.ada", Image::Plain)).unwrap().id;
+        let dir = followed(&fake, "again");
+        let Piped { mut input, mut output, stop } = b.pipe(&id, &["view"], &[]).unwrap();
+        greeted(&mut output);
+        let first = pid(&dir);
+        greeted(&mut output);
+        assert!(until(|| !alive(&first)), "Boat ended the first at its time limit");
+        assert_ne!(pid(&dir), first, "and the program was started again");
+        assert!(fake.requests().contains(&format!("PATCH /sandboxes/{id}")), "being followed moves Boat's own auto-stop back");
+        writeln!(input, "still here").unwrap();
+        input.flush().unwrap();
+        let mut heard = Vec::new();
+        while !heard.ends_with(b"heard still here\n") {
+            heard.extend(take(&mut output, 1));
+        }
+        drop(input);
+        drop(stop);
+        assert!(until(|| !alive(&pid_or(&dir, &first))), "closed, nothing is left running");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The program's process id while its folder is there, else `gone`, a process known to
+    /// have ended.
+    fn pid_or(dir: &std::path::Path, gone: &str) -> String {
+        std::fs::read_dir(dir.join("home/.cache/rivet-computer/pipes")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()).and_then(|e| std::fs::read_to_string(e.path().join("pid")).ok()).map_or(gone.to_string(), |p| p.trim().to_string())
+    }
+
+    #[test]
+    fn a_stream_that_breaks_off_ends_the_program_it_left_running() {
+        let fake = FakeBoat::start(KEY);
+        let b = boat(&fake);
+        let id = b.create(&spec("i1.ada", Image::Plain)).unwrap().id;
+        let dir = followed(&fake, "dropped");
+        let Piped { mut input, mut output, stop: _stop } = b.pipe(&id, &["view"], &[]).unwrap();
+        greeted(&mut output);
+        let program = pid(&dir);
+        fake.drop_streams();
+        assert_eq!(output.read(&mut [0; 16]).unwrap(), 0, "the reader sees the end");
+        assert!(until(|| !alive(&program)), "the program Boat may have left running is stopped");
+        assert!(until(|| writeln!(input, "anyone").is_err()), "and writing to it fails");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_computer_stopped_under_a_followed_program_ends_it_and_nothing_wakes_it() {
+        let fake = FakeBoat::start(KEY);
+        let b = boat(&fake);
+        let id = b.create(&spec("i1.ada", Image::Plain)).unwrap().id;
+        let dir = followed(&fake, "stopped");
+        let Piped { mut input, mut output, stop } = b.pipe(&id, &["view"], &[]).unwrap();
+        greeted(&mut output);
+        let program = pid(&dir);
+        b.stop(&id).unwrap();
+        assert_eq!(output.read(&mut [0; 16]).unwrap(), 0, "the reader sees the end");
+        assert!(until(|| !alive(&program)));
+        assert!(until(|| writeln!(input, "anyone").is_err()), "writing to it fails");
+        drop(stop);
+        assert_eq!(b.pipe(&id, &["view"], &[]).err(), Some(STOPPED.to_string()), "a stopped computer isn't started to be followed");
+        let s = fake.sandbox(&id).unwrap();
+        assert_eq!(s.starts, 1, "nothing woke it: {:?}", fake.requests());
+        assert!(!fake.requests().iter().any(|r| r.ends_with("/resume")));
+        assert_ne!(b.status(&id), State::Awake);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_followed_program_boat_refuses_says_why() {
+        let fake = FakeBoat::start(KEY);
+        let b = boat(&fake);
+        let id = b.create(&spec("i1.ada", Image::Plain)).unwrap().id;
+        let dir = followed(&fake, "refused");
+        fake.fail_next("POST", "/commands", 403, "api_key_action_forbidden");
+        assert_eq!(b.pipe(&id, &["view"], &[]).err().unwrap(), "This server's Boat key isn't allowed to do that. The owner can make a key with the actions Preferences lists, under Computers.");
+        fake.fail_next("POST", "/commands", 409, "sandbox_starting");
+        let Piped { mut output, input: _input, stop } = b.pipe(&id, &["view"], &[]).unwrap();
+        greeted(&mut output);
+        let a = head(&mut std::io::Cursor::new(&b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\n\r\n{\"type\":\"started\"}\n"[..]));
+        assert_eq!((a.status, a.header("content-type")), (200, Some("application/x-ndjson")));
+        drop(stop);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

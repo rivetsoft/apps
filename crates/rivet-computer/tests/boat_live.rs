@@ -6,12 +6,64 @@
 //! It makes one small computer, closed to incoming connections, writes a file, runs a command,
 //! stops it, wakes it, reads the file back, removes it and checks nothing tagged is left. Then it
 //! says how long the computer ran and what that cost at most.
+//!
+//! In between it follows a program live, the way the view of a Rivet's screen is carried at
+//! Boat: bytes that aren't text out over Boat's streamed command, a line in through a short
+//! command, and the program stopped when it's closed. That part was written from Boat's
+//! documentation and a stand-in for its API, and this check is what proves it at Boat. It adds
+//! well under a minute of the same computer and no start.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rivet_computer::boat::Boat;
+use rivet_computer::provider::Piped;
 use rivet_computer::{Computer, Image, Provider, Settings, State};
+
+/// Follows a small program in the computer as the live view is followed, and says how long each
+/// direction took.
+fn followed(boat: &Boat, c: &Computer, id: &str) -> Result<(), String> {
+    use std::io::{Read, Write};
+    let program = r#"printf '\377\000ok' | base64 -w0; echo; while IFS= read -r l; do printf 'heard %s' "$l" | base64 -w0; echo; done"#;
+    let began = Instant::now();
+    let Piped { mut input, mut output, stop } = boat.pipe(id, &["sh", "-c", program], &[])?;
+    // Read on a thread, so a stream that never comes can't leave the computer running.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for n in [4, 10] {
+            let mut bytes = vec![0; n];
+            if output.read_exact(&mut bytes).is_err() || tx.send(bytes).is_err() {
+                return;
+            }
+        }
+        let mut end = [0; 1];
+        let _ = tx.send(vec![output.read(&mut end).unwrap_or(0) as u8]);
+    });
+    let wait = Duration::from_secs(60);
+    let first = rx.recv_timeout(wait).map_err(|_| "the followed program's output never came")?;
+    if first != b"\xff\x00ok" {
+        return Err(format!("bytes changed on the way out: {first:?}"));
+    }
+    println!("followed: bytes out, whole, after {:?}", began.elapsed());
+    let asked = Instant::now();
+    writeln!(input, "ping").and_then(|_| input.flush()).map_err(|e| e.to_string())?;
+    let heard = rx.recv_timeout(wait).map_err(|_| "the line written never reached the program")?;
+    if heard != b"heard ping" {
+        return Err(format!("the program heard something else: {heard:?}"));
+    }
+    println!("followed: a line in and its answer back in {:?}", asked.elapsed());
+    drop(input);
+    drop(stop);
+    if rx.recv_timeout(wait) != Ok(vec![0]) {
+        return Err("the stream stayed open after the program was closed".into());
+    }
+    let left = c.run("ls ~/.cache/rivet-computer/pipes 2>/dev/null | wc -l; pgrep -fc 'heard [%]s' || true", Duration::from_secs(60))?;
+    println!("followed: closed; pipes and programs left: {}", left.output.trim().replace('\n', " and "));
+    if left.output.split_whitespace().any(|n| n != "0") {
+        return Err("closing the followed program left something in the computer".into());
+    }
+    Ok(())
+}
 
 #[test]
 #[ignore = "needs a Boat key in RIVET_BOAT_LIVE_KEY, and bills that Boat account"]
@@ -35,6 +87,7 @@ fn a_computer_at_boat_is_made_used_stopped_woken_and_removed() {
         if inbound != "boat-only" {
             return Err("the computer is open to incoming connections".into());
         }
+        followed(&boat, &c, &id)?;
         c.write_file("live.txt", b"kept across a stop", Duration::from_secs(60))?;
         c.sleep()?;
         println!("stopped after {:?}", began.elapsed());
