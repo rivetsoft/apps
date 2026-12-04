@@ -185,11 +185,8 @@ struct AccountEdit {
     client_secret: String,
     /// Rivet Cloud, signed in to as this computer.
     cloud: bool,
-    /// The Rivet Cloud server this computer is paired with, when it is; else it's paired here
-    /// with a code.
-    paired: Option<String>,
-    code: String,
-    device: String,
+    /// The Rivet Cloud server this computer is paired with.
+    paired: String,
 }
 
 impl AccountEdit {
@@ -199,9 +196,8 @@ impl AccountEdit {
         AccountEdit { provider, own, ..Default::default() }
     }
 
-    fn cloud(paired: Option<String>) -> AccountEdit {
-        let device = std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).unwrap_or_default();
-        AccountEdit { cloud: true, paired, device, ..Default::default() }
+    fn cloud(paired: String) -> AccountEdit {
+        AccountEdit { cloud: true, paired, ..Default::default() }
     }
 }
 
@@ -512,13 +508,9 @@ impl CalendarApp {
         }
         // Checks: RIVET_CALENDAR_ACCOUNT=1 opens the add-account dialog for a CalDAV server;
         // =google and =microsoft for those, and =google-own with one's own client ID shown;
-        // =rivet-cloud as on a computer paired with a server, =rivet-cloud-pair as on one that isn't.
-        if checking && let Some(which) = std::env::var_os("RIVET_CALENDAR_ACCOUNT").filter(|w| w.to_string_lossy().starts_with("rivet-cloud")) {
-            let mut ae = AccountEdit::cloud((which == "rivet-cloud").then(|| "https://cloud.example.com".to_string()));
-            if ae.paired.is_none() {
-                (ae.url, ae.code, ae.device) = ("cloud.example.com".into(), "482 913".into(), "Laptop".into());
-            }
-            app.account_edit = Some(ae);
+        // =rivet-cloud as on a computer paired with a server.
+        if checking && std::env::var_os("RIVET_CALENDAR_ACCOUNT").is_some_and(|w| w == "rivet-cloud") {
+            app.account_edit = Some(AccountEdit::cloud("https://cloud.example.org".into()));
         } else if checking && let Some(which) = std::env::var_os("RIVET_CALENDAR_ACCOUNT") {
             let which = which.to_string_lossy();
             let provider = Provider::from_key(which.trim_end_matches("-own"));
@@ -566,7 +558,11 @@ impl CalendarApp {
         // not added yet), cloud-pair (not paired) or keyboard.
         if checking && let Ok(which) = std::env::var("RIVET_CALENDAR_PREFS") {
             app.open_prefs(prefs::Page::from_name(&which));
-            app.prefs.sample(which != "cloud-pair");
+            app.prefs.sample(match which.as_str() {
+                "cloud-pair" => "none",
+                "cloud-new" => "off",
+                _ => "",
+            });
             let cloud = rivet_cal::caldav::Account { id: "rivet-cloud".into(), url: "https://cloud.example.org/dav/".into(), name: "Rivet Cloud".into(), cloud: true, ..Default::default() };
             let link = |app: &mut CalendarApp, name: &str, account: &str, url: &str| {
                 if let Some(c) = app.store.calendars.iter().find(|c| c.name == name) {
@@ -1444,7 +1440,7 @@ impl CalendarApp {
                     Some(id) => {
                         if accounts.iter().any(|a| &a.id == id && a.cloud) {
                             let mut on = shot || rivet_cloud_client::apps::on(&rivet_cloud_client::apps::CALENDAR);
-                            if ui.checkbox(&mut on, "Sync with Rivet Cloud").on_hover_text("Every calendar of the Rivet Cloud account. Your other accounts keep syncing.").changed() && !shot {
+                            if ui.checkbox(&mut on, rivet_cloud_client::apps::CALENDAR.data.map_or("", |d| d.label)).on_hover_text("Every calendar of the Rivet Cloud account. Your other accounts keep syncing.").changed() && !shot {
                                 cloud_switch = Some(on);
                             }
                             if ui.button("Change Server Address…").clicked() {
@@ -2091,7 +2087,6 @@ impl CalendarApp {
             if let Some(id) = &cloud {
                 ui.separator();
                 rivet_cloud_client::ui::ai::item_switch(ui, &ai, "calendar", id);
-                rivet_cloud_client::ui::ai::app_switch(ui, &ai, "calendar");
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = match (&ce.dir, &ce.feed) {
@@ -2220,8 +2215,7 @@ impl CalendarApp {
         let chrome = windows::Chrome { title, icon: None, close: None, flush: false };
         // As tall as its fields: a server's four, a name alone, or a name and a client.
         let tall = match ae.provider {
-            _ if ae.cloud && ae.paired.is_some() => 200.0,
-            _ if ae.cloud => 255.0,
+            _ if ae.cloud => 200.0,
             None => 300.0,
             Some(p) if ae.own && p.builtin().is_some() => 290.0,
             Some(_) if ae.own => 260.0,
@@ -2236,28 +2230,11 @@ impl CalendarApp {
             };
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
             let ready = match ae.provider {
-                _ if ae.cloud => match &ae.paired {
-                    Some(url) => {
-                        ui.add(egui::Label::new(format!("Rivet Calendar adds the calendars on {url} and syncs them both ways, signed in as this computer. Your other calendars stay as they are.")).wrap());
-                        weak(ui, "Phones and other calendar apps use an app password, made on the server's page.");
-                        true
-                    }
-                    None => {
-                        egui::Grid::new("account-fields").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-                            ui.label("Server");
-                            ui.add(egui::TextEdit::singleline(&mut ae.url).hint_text("cloud.example.com").desired_width(260.0)).accessible_name("Server");
-                            ui.end_row();
-                            ui.label("Pairing code");
-                            ui.add(egui::TextEdit::singleline(&mut ae.code).hint_text("000 000").desired_width(260.0)).accessible_name("Pairing code");
-                            ui.end_row();
-                            ui.label("This computer");
-                            ui.add(egui::TextEdit::singleline(&mut ae.device).desired_width(260.0)).accessible_name("This computer");
-                            ui.end_row();
-                        });
-                        weak(ui, "This computer isn't paired with a Rivet Cloud server yet. On a device that is, open the server's page and choose Pair a Device, then Computer, for a code.");
-                        !ae.url.trim().is_empty() && !ae.code.trim().is_empty() && !ae.device.trim().is_empty()
-                    }
-                },
+                _ if ae.cloud => {
+                    ui.add(egui::Label::new(format!("Rivet Calendar adds the calendars on {} and syncs them both ways, signed in as this computer. Your other calendars stay as they are.", ae.paired)).wrap());
+                    weak(ui, "Phones and other calendar apps use an app password, made on the server's page.");
+                    true
+                }
                 None => {
                     egui::Grid::new("account-fields").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
                         ui.label("Server");
@@ -2313,7 +2290,6 @@ impl CalendarApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = match (ae.provider, busy) {
                     _ if ae.cloud && busy => "Adding…",
-                    _ if ae.cloud && ae.paired.is_none() => "Pair and Add",
                     _ if ae.cloud => "Add Account",
                     (None, true) => "Adding…",
                     (None, false) => "Add Account",
@@ -2351,13 +2327,7 @@ impl CalendarApp {
             let added = |d: Vec<PathBuf>| format!("Added {} calendar{}", d.len(), if d.len() == 1 { "" } else { "s" });
             match ae.provider {
                 _ if ae.cloud => {
-                    let (url, code, device, paired) = (ae.url.clone(), ae.code.clone(), ae.device.clone(), ae.paired.is_some());
-                    self.run(ctx, "Adding Rivet Cloud…", move || {
-                        if !paired {
-                            rivet_cal::caldav::pair_cloud(&url, &code, &device)?;
-                        }
-                        rivet_cal::caldav::add_cloud(&root).map(added)
-                    });
+                    self.run(ctx, "Adding Rivet Cloud…", move || rivet_cal::caldav::add_cloud(&root).map(added));
                 }
                 None => {
                     let (url, user, pass) = (ae.url.clone(), ae.user.clone(), ae.pass.clone());

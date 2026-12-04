@@ -11,9 +11,8 @@ use std::sync::mpsc::{Receiver, channel};
 
 pub mod address;
 
-/// Pairing this computer, drawn the same wherever it's offered: the form while it isn't paired,
-/// and once it is, the server's address with Change Address…, Forget This Server… and Pair a
-/// Device….
+/// Pairing this computer, for the page (`page::Page`): the form while it isn't paired, and once
+/// it is, what Change Address…, Forget This Server… and Pair a Device… keep.
 #[derive(Default)]
 pub struct Pairing {
     /// The paired server's address: None while looking (it's in the keyring), Some(None) when
@@ -49,39 +48,6 @@ impl Pairing {
     /// Whether it has looked yet.
     pub fn looked(&self) -> bool {
         self.server.is_some()
-    }
-
-    /// Draws it, with the hint under the form saying what pairing is for. Gives the paired
-    /// server's address once it's paired, after its actions, for the caller to draw what syncs.
-    pub fn show(&mut self, ui: &mut egui::Ui, id: &str, hint: &str) -> Option<String> {
-        let weak = ui.visuals().weak_text_color();
-        if !self.sample {
-            self.look(ui.ctx());
-        }
-        if let Some(e) = &self.error {
-            ui.add(egui::Label::new(RichText::new(e).small().color(ui.visuals().error_fg_color)).wrap());
-        }
-        match self.server.clone() {
-            None => {
-                ui.label(RichText::new("Looking…").color(weak));
-                None
-            }
-            Some(Some(url)) => {
-                ui.label(format!("Paired with {url}"));
-                match self.address.show(ui, &url) {
-                    Some(address::Change::Server(new)) => self.server = Some(Some(new)),
-                    Some(address::Change::Forgotten) => self.server = Some(None),
-                    None => {}
-                }
-                let url = self.server().map(str::to_string)?;
-                self.pair_device.show(ui, &url);
-                Some(url)
-            }
-            Some(None) => {
-                self.form(ui, id, hint);
-                None
-            }
-        }
     }
 
     /// The form that pairs this computer, with the hint under it saying where a code comes from.
