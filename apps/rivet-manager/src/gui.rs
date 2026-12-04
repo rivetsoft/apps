@@ -56,6 +56,8 @@ enum Act {
     /// Keep the app at the version it has, or let it update again.
     Keep(usize),
     LetUpdate(usize),
+    /// Take away the program from before the app was renamed (Rivet Welcome).
+    RemoveBefore(usize),
 }
 
 pub struct ManagerApp {
@@ -433,6 +435,18 @@ impl ManagerApp {
                             (format!("Couldn't remove {}: {e}", r.entry.title), true),
                         ),
                     };
+                    self.refresh_rows();
+                }
+            }
+            Act::RemoveBefore(i) => {
+                if let Some(r) = self.rows.get(i).cloned()
+                    && self.shot.is_none()
+                {
+                    let note = match local::remove_before(&r.entry) {
+                        Ok(()) => ("Rivet Welcome is removed. Its settings are Rivet Manager's now.".to_string(), false),
+                        Err(e) => (format!("Couldn't remove Rivet Welcome: {e}"), true),
+                    };
+                    self.notes.insert(r.entry.id.clone(), note);
                     self.refresh_rows();
                 }
             }
@@ -992,8 +1006,16 @@ impl ManagerApp {
                     }
                     let ours = row.installed.as_ref().is_some_and(|i| i.ours);
                     // The "more" menu: release notes, removing.
-                    if row.latest.is_some() || ours {
+                    if row.latest.is_some() || ours || row.is_manager() {
                         ui.menu_button(RichText::new("…").strong(), |ui| {
+                            // An older Rivet Welcome still here beside Rivet Manager.
+                            if row.is_manager()
+                                && local::leftover_before(&row.entry).is_some()
+                                && ui.button("Remove Rivet Welcome").clicked()
+                            {
+                                *act = Some(Act::RemoveBefore(i));
+                                ui.close();
+                            }
                             if row.latest.is_some() && ui.button("What's New").clicked() {
                                 *act = Some(Act::Notes(i));
                                 ui.close();

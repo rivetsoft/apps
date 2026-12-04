@@ -347,6 +347,42 @@ pub fn clear(e: &Entry) -> Result<(), String> {
     Ok(())
 }
 
+/// The program this app had under its name before a rename (Rivet Welcome's), when it's still
+/// in ~/.local/bin as a program of its own, beside this one and not as the link to it.
+pub fn leftover_before(e: &Entry) -> Option<PathBuf> {
+    let old = bin_home().join(e.was?);
+    let own = old.symlink_metadata().is_ok_and(|m| m.is_file());
+    (own && this_exe().as_deref() != Some(old.as_path())).then_some(old)
+}
+
+/// Takes that older program away, with the launcher entries that run it, its icon and, for
+/// Rivet Manager, the tray's old sign-in entry. The app itself and its settings stay.
+pub fn remove_before(e: &Entry) -> Result<(), String> {
+    let _lock = crate::install::lock(&e.id)?;
+    let Some(old) = leftover_before(e) else {
+        return Ok(());
+    };
+    let before = Entry {
+        bin: e.was.unwrap_or_default().into(),
+        dist: e.was.unwrap_or_default().into(),
+        ..e.clone()
+    };
+    let mut files = app_files(&before);
+    if e.kind == Kind::Manager {
+        files.push(crate::paths::old_tray_autostart());
+    }
+    std::fs::remove_file(&old).map_err(|err| format!("couldn't remove {}: {err}", old.display()))?;
+    for f in files {
+        let _ = std::fs::remove_file(f);
+    }
+    let _ = Command::new("update-desktop-database")
+        .arg(rivet_xdg::places::data_home().join("applications"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    Ok(())
+}
+
 /// Take the app off this computer: its program in ~/.local/bin, the launcher entries that run
 /// it, and its icons. Settings and documents stay.
 pub fn remove(e: &Entry) -> Result<(), String> {
@@ -391,6 +427,47 @@ pub fn remove(e: &Entry) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One test, since the folders are named by the environment, which every test shares.
+    #[test]
+    fn an_older_program_under_the_old_name_is_removed_and_a_link_is_left_alone() {
+        let home = std::env::temp_dir().join(format!("rivet-install-before-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let (bin, data, config) = (home.join("bin"), home.join("data"), home.join("config"));
+        for d in [bin.clone(), data.join("applications"), data.join("icons/hicolor/scalable/apps"), config.join("autostart"), home.join("cache")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        // SAFETY: no other test in this crate reads these folders while this one runs.
+        unsafe {
+            std::env::set_var("XDG_BIN_HOME", &bin);
+            std::env::set_var("XDG_DATA_HOME", &data);
+            std::env::set_var("XDG_CONFIG_HOME", &config);
+            std::env::set_var("XDG_CACHE_HOME", home.join("cache"));
+        }
+        let manager = crate::catalog::known().into_iter().find(|e| e.kind == Kind::Manager).unwrap();
+        assert_eq!(leftover_before(&manager), None, "nothing there");
+        std::fs::write(bin.join("rivet-manager"), "new").unwrap();
+        std::os::unix::fs::symlink("rivet-manager", bin.join("rivet-welcome")).unwrap();
+        assert_eq!(leftover_before(&manager), None, "the link that runs Rivet Manager isn't an older program");
+        remove_before(&manager).unwrap();
+        assert!(bin.join("rivet-welcome").symlink_metadata().is_ok());
+        std::fs::remove_file(bin.join("rivet-welcome")).unwrap();
+        std::fs::write(bin.join("rivet-welcome"), "old").unwrap();
+        let old_entry = data.join("applications/rivet-welcome.desktop");
+        std::fs::write(&old_entry, format!("[Desktop Entry]\nExec=\"{}\"\n", bin.join("rivet-welcome").display())).unwrap();
+        let new_entry = data.join("applications/rivet-manager.desktop");
+        std::fs::write(&new_entry, format!("[Desktop Entry]\nExec=\"{}\"\n", bin.join("rivet-manager").display())).unwrap();
+        let old_icon = data.join("icons/hicolor/scalable/apps/rivet-welcome.svg");
+        std::fs::write(&old_icon, "<svg/>").unwrap();
+        std::fs::write(crate::paths::old_tray_autostart(), "x").unwrap();
+        std::fs::write(crate::paths::tray_autostart(), "x").unwrap();
+        assert_eq!(leftover_before(&manager), Some(bin.join("rivet-welcome")));
+        remove_before(&manager).unwrap();
+        assert!(!bin.join("rivet-welcome").exists() && !old_entry.exists() && !old_icon.exists() && !crate::paths::old_tray_autostart().exists(), "Rivet Welcome's program, entry, icon and sign-in entry are gone");
+        assert!(bin.join("rivet-manager").exists() && new_entry.exists() && crate::paths::tray_autostart().exists(), "Rivet Manager's own stay");
+        assert_eq!(leftover_before(&manager), None);
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn where_installs_came_from() {
