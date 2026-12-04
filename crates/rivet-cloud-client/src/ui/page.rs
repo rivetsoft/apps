@@ -79,7 +79,45 @@ fn words(s: &Status, state: State, now: SystemTime) -> String {
     }
 }
 
+/// The status line: the cloud icon and how the sync is going, in a sentence. Gives the state it
+/// showed, and draws nothing before the app knows.
+pub fn status_line(ui: &mut egui::Ui, status: Option<&Status>) -> Option<State> {
+    let now = SystemTime::now();
+    let s = status?;
+    let state = s.state_at(now)?;
+    let ctx = ui.ctx().clone();
+    let v = ui.visuals().clone();
+    let (r, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+    let turn = (ctx.input(|i| i.time) as f32 * 0.9).fract();
+    super::sync_status::paint(&ctx, ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(16.0)), state, v.faint_bg_color, turn);
+    if state == State::Syncing {
+        ctx.request_repaint_after(std::time::Duration::from_millis(33));
+    }
+    let bad = state == State::Problem;
+    ui.add(egui::Label::new(RichText::new(words(s, state, now)).color(if bad { rivet_look::theme::status(&ctx).warning } else { v.weak_text_color() })).wrap());
+    Some(state)
+}
+
+/// The AI access switches: the app's, and one for each of its things the server lists. `id`
+/// keeps two apps' switches apart on one page.
+pub fn ai_switches(ui: &mut egui::Ui, id: &str, ai: &Ai) {
+    super::ai::app_switch(ui, ai.shared, ai.app);
+    let Some(access) = ai.shared.access() else { return };
+    egui::Grid::new(("cloud-ai", id)).num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
+        for (name, id) in ai.items.iter().filter(|(_, id)| access.item(ai.app, id).is_some()) {
+            ui.label(name);
+            ui.vertical(|ui| super::ai::item_switch(ui, ai.shared, ai.app, id));
+            ui.end_row();
+        }
+    });
+}
+
 impl Page {
+    /// The paired server's address as last looked at: None while looking or not paired.
+    pub fn server(&self) -> Option<&str> {
+        self.pairing.server()
+    }
+
     pub fn new() -> Page {
         Page { pairing: Pairing::new(), ..Page::default() }
     }
@@ -174,20 +212,8 @@ impl Page {
                 Some(on) => Some(Status::sample_of(if on { "synced" } else { "off" }, "")),
                 None => app.status.clone(),
             };
-            let now = SystemTime::now();
-            let state = status.as_ref().and_then(|s| s.state_at(now));
             ui.horizontal(|ui| {
-                if let (Some(s), Some(state)) = (&status, state) {
-                    let ctx = ui.ctx().clone();
-                    let (r, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
-                    let turn = (ctx.input(|i| i.time) as f32 * 0.9).fract();
-                    super::sync_status::paint(&ctx, ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(16.0)), state, v.faint_bg_color, turn);
-                    if state == State::Syncing {
-                        ctx.request_repaint_after(std::time::Duration::from_millis(33));
-                    }
-                    let bad = state == State::Problem;
-                    ui.add(egui::Label::new(RichText::new(words(s, state, now)).color(if bad { rivet_look::theme::status(&ctx).warning } else { weak })).wrap());
-                }
+                let state = status_line(ui, status.as_ref());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add_enabled(matches!(state, Some(s) if !matches!(s, State::Off | State::Syncing)), egui::Button::new("Sync Now")).clicked() {
                         did = Some(Did::Sync);
@@ -199,17 +225,7 @@ impl Page {
             section(ui, "Sync", &mut sync);
         }
         if let Some(ai) = &app.ai {
-            section(ui, "AI access", &mut |ui| {
-                super::ai::app_switch(ui, ai.shared, ai.app);
-                let Some(access) = ai.shared.access() else { return };
-                egui::Grid::new(("cloud-ai", app.id)).num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
-                    for (name, id) in ai.items.iter().filter(|(_, id)| access.item(ai.app, id).is_some()) {
-                        ui.label(name);
-                        ui.vertical(|ui| super::ai::item_switch(ui, ai.shared, ai.app, id));
-                        ui.end_row();
-                    }
-                });
-            });
+            section(ui, "AI access", &mut |ui| ai_switches(ui, app.id, ai));
         }
         if let Some(more) = more.as_mut() {
             more(ui);
