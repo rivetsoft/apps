@@ -43,6 +43,7 @@ jobs:
   repo:
     name: Build the pacman repository
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     container: archlinux:base-devel
     env:
       GH_TOKEN: ${{ github.token }}

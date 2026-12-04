@@ -39,6 +39,7 @@ jobs:
     if: (github.event_name == 'push' && !startsWith(github.ref_name, 'softcore-v') && !startsWith(github.ref_name, 'rivet-welcome-v')) || (github.event_name == 'workflow_dispatch' && inputs.app != 'softcore')
     # The same system the portable builds are checked on in ci.yml (glibc 2.35).
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -59,7 +60,8 @@ jobs:
           key: rivet-zig-0.15.1-zigbuild-0.24.1-xkb-jammy
 
       - name: Install packaging tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends binutils squashfs-tools curl ca-certificates xz-utils shared-mime-info librsvg2-bin libpam0g-dev libxkbcommon-dev
+        timeout-minutes: 10
+        run: sh utilities/lib/ci-apt.sh binutils squashfs-tools curl ca-certificates xz-utils shared-mime-info librsvg2-bin libpam0g-dev libxkbcommon-dev
 
       - name: Which app, and is the tag right
         id: app
@@ -144,6 +146,7 @@ jobs:
     name: Build and draft Softcore's release
     if: (github.event_name == 'push' && startsWith(github.ref_name, 'softcore-v')) || (github.event_name == 'workflow_dispatch' && inputs.app == 'softcore') || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -155,8 +158,9 @@ jobs:
       # file asks for), and what builds libdisplay-info, which the release carries inside the
       # program.
       - name: Install the compositor's libraries
+        timeout-minutes: 10
         run: >
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          sh utilities/lib/ci-apt.sh
           libseat-dev libsystemd-dev libinput-dev libudev-dev libgbm-dev libdrm-dev libxkbcommon-dev
           libegl-dev libwayland-dev libpipewire-0.3-dev libclang-dev pkg-config
           meson ninja-build hwdata binutils
