@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - **The toolbar fits a narrow window**: when the tools and Undo, Redo, Copy, Save and More
   don't fit on one row, the buttons move to a second row instead of being drawn over the
@@ -19,6 +19,7 @@
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
   With higher contrast or less motion asked for in the desktop's settings, edges and secondary
   text get stronger and animations stop.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
 
 ## 0.1.1
 
