@@ -14,7 +14,7 @@ use std::path::Path;
 use chrono::{DateTime, Datelike, Local, Months, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use serde_json::{Value, json};
 
-use crate::caldav::{Link, Login, Remote, Synced, hash, request};
+use crate::caldav::{Link, Login, Remote, Synced, base, copy_named, drop_base, hash, keep_base, request};
 use crate::event::{Event, When};
 use crate::oauth::encode;
 
@@ -354,18 +354,42 @@ fn to_ics(m: &Value, instances: &[Value]) -> Option<String> {
     Some(cal.write())
 }
 
-/// Bring one event down into `file`. Gone from Microsoft: gone here.
-fn download(dir: &Path, l: &mut Link, login: &Login, id: &str, file: &str) -> Result<(), String> {
+/// One event as Microsoft has it now.
+enum There {
+    Gone,
+    /// Not one Rivet can read (it has no start).
+    Unread,
+    /// Its text as a file here, and its version.
+    Event(String, String),
+}
+
+fn fetch(login: &Login, id: &str) -> Result<There, String> {
     let (status, m) = call("GET", &format!("{GRAPH}/me/events/{}?$select={EVENT}", encode(id)), login, None)?;
     if status == 404 {
-        let _ = std::fs::remove_file(dir.join(file));
-        l.items.remove(file);
-        return Ok(());
+        return Ok(There::Gone);
     }
     let instances = if m["type"].as_str() == Some("seriesMaster") { instances_of(id, login)? } else { Vec::new() };
-    let Some(text) = to_ics(&m, &instances) else { return Ok(()) };
-    crate::store::write_atomic(&dir.join(file), &text).map_err(|e| e.to_string())?;
-    l.items.insert(file.to_string(), (id.to_string(), version(m["changeKey"].as_str().unwrap_or(""), &instances), hash(&text)));
+    Ok(match to_ics(&m, &instances) {
+        Some(text) => There::Event(text, version(m["changeKey"].as_str().unwrap_or(""), &instances)),
+        None => There::Unread,
+    })
+}
+
+/// Bring one event down into `file`. Gone from Microsoft: gone here.
+fn download(dir: &Path, l: &mut Link, login: &Login, id: &str, file: &str) -> Result<(), String> {
+    match fetch(login, id)? {
+        There::Gone => {
+            let _ = std::fs::remove_file(dir.join(file));
+            drop_base(dir, file);
+            l.items.remove(file);
+        }
+        There::Unread => {}
+        There::Event(text, version) => {
+            crate::store::write_atomic(&dir.join(file), &text).map_err(|e| e.to_string())?;
+            keep_base(dir, file, &text);
+            l.items.insert(file.to_string(), (id.to_string(), version, hash(&text)));
+        }
+    }
     Ok(())
 }
 
@@ -455,6 +479,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
         .collect();
     let by_id: HashMap<String, String> = l.items.iter().map(|(f, (h, _, _))| (h.clone(), f.clone())).collect();
     let mut fetch: Vec<(String, String)> = Vec::new(); // (id, file)
+    let (device, day) = copy_named();
     for (id, ver) in &remote {
         let Some(file) = by_id.get(id).cloned() else {
             fetch.push((id.clone(), file_for(id)));
@@ -463,7 +488,43 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
         };
         let (_, old_ver, old_hash) = l.items.get(&file).cloned().unwrap_or_default();
         match local.get(&file) {
-            // Changed there: brought down (Microsoft's wins over a change here).
+            // Changed there and here: the two merged (`merge`). What the result has that
+            // Microsoft's doesn't is sent, and when both changed the same field, this
+            // computer's version goes up as a second event, written before anything of this
+            // computer's is written over.
+            Some(text) if *ver != old_ver && hash(text) != old_hash => {
+                let There::Event(there, version) = self::fetch(login, id)? else {
+                    // Gone or unreadable there meanwhile: left as it is for the next sync.
+                    continue;
+                };
+                let m = crate::merge::merge(base(dir, &file).as_deref(), text, &there, &device, &day);
+                if let Some((name, copy)) = &m.copy {
+                    crate::store::write_atomic(&dir.join(name), copy).map_err(|e| e.to_string())?;
+                    done.copies += 1;
+                }
+                crate::store::write_atomic(&dir.join(&file), &m.text).map_err(|e| e.to_string())?;
+                keep_base(dir, &file, &there);
+                l.items.insert(file.clone(), (id.clone(), version, hash(&there)));
+                if m.text == there {
+                    done.down += 1;
+                } else {
+                    match push(l, login, &m.text, Some(id)) {
+                        Err(e) if e == "gone" => {}
+                        r => {
+                            r?;
+                        }
+                    }
+                    fetch.push((id.clone(), file));
+                    done.up += 1;
+                    done.merged += 1;
+                }
+                if let Some((name, copy)) = m.copy {
+                    let id = push(l, login, &copy, None)?;
+                    fetch.push((id, name));
+                    done.up += 1;
+                }
+            }
+            // Changed there: brought down.
             _ if *ver != old_ver => {
                 fetch.push((id.clone(), file));
                 done.down += 1;
@@ -483,6 +544,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
             None => {
                 call("DELETE", &format!("{GRAPH}/me/events/{}", encode(id)), login, None)?;
                 l.items.remove(&file);
+                drop_base(dir, &file);
                 done.removed += 1;
             }
         }
@@ -492,6 +554,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
     let gone: Vec<String> = l.items.iter().filter(|(_, (h, _, _))| !there.contains(h)).map(|(f, _)| f.clone()).collect();
     for file in gone {
         let (_, _, old_hash) = l.items.remove(&file).unwrap_or_default();
+        drop_base(dir, &file);
         match local.get(&file) {
             Some(text) if hash(text) != old_hash => {
                 let id = push(l, login, text, None)?;
