@@ -596,17 +596,13 @@ impl App {
                         let files: Vec<&str> = line["files"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
                         if !files.is_empty() {
                             let dir = self.shared_files(&share);
-                            ui.horizontal_wrapped(|ui| {
-                                for name in files {
-                                    let path = dir.join(name);
-                                    if !path.is_file() {
-                                        self.shared_fetch(&share, name, &path);
-                                    }
-                                    if self.file_chip(ui, &path, name, "shared").clicked() {
-                                        let _ = crate::files_view::open(&path);
-                                    }
+                            let files: Vec<(std::path::PathBuf, String)> = files.into_iter().map(|name| (dir.join(name), name.to_string())).collect();
+                            for (path, name) in &files {
+                                if !path.is_file() {
+                                    self.shared_fetch(&share, name, path);
                                 }
-                            });
+                            }
+                            self.attachments(ui, &files, "shared");
                         }
                     });
                 });
