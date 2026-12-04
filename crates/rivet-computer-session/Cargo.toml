@@ -14,5 +14,9 @@ libc = "0.2"
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
+# The live view: pictures of what changed on the screen, through ext-image-copy-capture (staging).
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+# The live view's frames as PNGs; already in the lockfile through rivet-media.
+png = "0.18"
 # Key names, and the keys a keymap needs to type a text.
 xkbcommon = { version = "0.9", default-features = false }

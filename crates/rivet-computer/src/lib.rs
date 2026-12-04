@@ -262,6 +262,10 @@ impl Computer {
     /// person; no tool can. The mark is a file in this machine's runtime folder, which the
     /// computer can't reach, so the tool server sees it from another process too, and it's
     /// gone after a restart.
+    ///
+    /// The mark is a lease: it lasts [TAKE_OVER_LEASE] after the last `take_over(true)`, so the
+    /// program holding it calls it again while the person is there, and a program that ends
+    /// without handing back never leaves the Rivet waiting for long.
     pub fn take_over(&self, on: bool) -> Result<(), String> {
         let file = self.taken_over_file();
         if !on {
@@ -277,14 +281,16 @@ impl Computer {
         std::fs::write(&file, b"").map_err(|e| e.to_string())
     }
 
-    /// Whether a person has taken over this computer's screen.
+    /// Whether a person has taken over this computer's screen, within the lease.
     pub fn taken_over(&self) -> bool {
-        self.taken_over_file().exists()
+        std::fs::metadata(self.taken_over_file()).and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().unwrap_or_default() < TAKE_OVER_LEASE)
     }
 
+    /// Named by the server and the Rivet, which are known before the provider's id is, and which
+    /// no two computers share.
     fn taken_over_file(&self) -> PathBuf {
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join(format!("rivet-computer-{}", std::env::var("USER").unwrap_or_default())));
-        let name: String = self.name().chars().map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect();
+        let name: String = Local::id(&self.server, &self.rivet).chars().map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect();
         runtime.join("rivet-computer/taken-over").join(name)
     }
 
@@ -455,6 +461,9 @@ impl Computer {
         self.provider.home_on_disk(&self.id()?)
     }
 }
+
+/// How long a take-over lasts after it was last renewed ([Computer::take_over]).
+pub const TAKE_OVER_LEASE: Duration = Duration::from_secs(30);
 
 /// The most files [Computer::files] lists.
 pub const FILES_MAX: usize = 300;
@@ -762,6 +771,18 @@ mod tests {
         c.take_over(false).unwrap();
         assert!(!c.taken_over());
         assert!(fake.calls().is_empty(), "nothing is made or woken for it: {:?}", fake.calls());
+    }
+
+    #[test]
+    fn a_take_over_nobody_renews_ends_by_itself() {
+        let c = Computer::at(Arc::new(fake::Fake::new()), "home", "live-take-over-lease", Settings { on: true, ..Settings::default() }, None);
+        c.take_over(true).unwrap();
+        let mark = std::fs::OpenOptions::new().write(true).open(c.taken_over_file()).unwrap();
+        mark.set_modified(std::time::SystemTime::now() - TAKE_OVER_LEASE - Duration::from_secs(1)).unwrap();
+        assert!(!c.taken_over(), "a mark older than the lease no longer holds the screen");
+        c.take_over(true).unwrap();
+        assert!(c.taken_over(), "renewing it holds the screen again");
+        c.take_over(false).unwrap();
     }
 
     #[test]
