@@ -116,7 +116,10 @@ pub fn write_data(desk: &Desk, data: &Path) -> std::io::Result<()> {
         put(&data.join(COMPUTERS), &computers)?;
     }
     // A deleted Rivet's saved tool list goes with it.
-    for gone in std::fs::read_dir(data.join(COMPUTER_TOOLS)).into_iter().flatten().flatten().filter(|f| desk.rivet(&f.file_name().to_string_lossy()).is_none()) {
+    for gone in std::fs::read_dir(data.join(COMPUTER_TOOLS)).into_iter().flatten().flatten().filter(|f| {
+        let name = f.file_name().to_string_lossy().into_owned();
+        desk.rivet(name.strip_suffix(rivet_computer::mcp::KEPT).unwrap_or(&name)).is_none()
+    }) {
         std::fs::remove_file(gone.path())?;
     }
     let chats: Vec<(String, String)> = desk.chats.iter().filter(|(_, l)| !l.is_empty()).map(|(id, l)| (id.clone(), lines_text(l))).collect();
@@ -447,9 +450,13 @@ mod line_tests {
         }
         write_data(&desk, &data).unwrap();
         assert!(computer_tools(&data, "nova").exists() && computer_tools(&data, "ada").exists());
+        for id in ["nova", "ada"] {
+            std::fs::write(data.join(COMPUTER_TOOLS).join(format!("{id}{}", rivet_computer::mcp::KEPT)), "{}").unwrap();
+        }
         desk.delete("ada");
         write_data(&desk, &data).unwrap();
         assert!(computer_tools(&data, "nova").exists() && !computer_tools(&data, "ada").exists());
+        assert!(data.join(COMPUTER_TOOLS).join("nova.json").exists() && !data.join(COMPUTER_TOOLS).join("ada.json").exists(), "and the tools kept whole beside it");
         let _ = std::fs::remove_dir_all(&data);
     }
 

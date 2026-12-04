@@ -14,8 +14,9 @@
 //! Podman is used when it's installed (rootless on Fedora), else Docker. With neither, Rivets
 //! have no computers and the window says what to install.
 //!
-//! Where a computer runs is a [Provider]: [Local] is the containers above, and [Computer] does
-//! everything through one, so a computer somewhere else is another provider and nothing more.
+//! Where a computer runs is a [Provider]: [Local] is the containers above, [boat::Boat] a
+//! machine at Boat that a server's owner pays for, and [Computer] does everything through one,
+//! so a computer somewhere else is another provider and nothing more.
 //!
 //! What a computer is made from is an [Image]: the plain one above, or the image with the Rivet
 //! apps ([image]), which a desktop uses only once it has it and a server pulls.
@@ -25,7 +26,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+pub mod boat;
 pub mod fake;
+pub mod fake_boat;
 pub mod image;
 mod local;
 pub mod mcp;
