@@ -90,6 +90,7 @@ jobs:
           grep -q "^## $(app_version)\$" "$APP/CHANGELOG.md" || { echo "::error::$APP/CHANGELOG.md has no section for $(app_version)"; exit 1; }
           echo "id=$APP_ID" >> "$GITHUB_OUTPUT"
           echo "bin=$BIN" >> "$GITHUB_OUTPUT"
+          echo "dist=$DIST_NAME" >> "$GITHUB_OUTPUT"
           echo "title=$TITLE" >> "$GITHUB_OUTPUT"
           echo "version=$(app_version)" >> "$GITHUB_OUTPUT"
 
@@ -116,7 +117,7 @@ jobs:
           bin=${{ steps.app.outputs.bin }}
           home=$(mktemp -d)
           mkdir "$home/unpacked"
-          tar -xzf ./*-"$v"-x86_64-linux.tar.gz -C "$home/unpacked"
+          tar -xzf "./${{ steps.app.outputs.dist }}-$v-x86_64-linux.tar.gz" -C "$home/unpacked"
           (cd "$home"/unpacked/*/ && HOME=$home XDG_BIN_HOME=$home/bin XDG_DATA_HOME=$home/share sh ./install.sh)
           "$home/bin/$bin" --version | tee /dev/stderr | grep -q "$v"
           # Calendar and Mail sign in to Google with Rivet's client, built in from the repository's secrets.
