@@ -1,1 +1,1 @@
-- Preferences and the other windows inside Rivet Edit now stand out from the app behind them in every color scheme, including dark ones whose colors sit close together: each window is drawn on a raised surface with a fine edge and a soft shadow, and the app behind dims a little while it's open.
+- Preferences and the other windows inside Rivet Edit stand out from the app behind them in every color scheme.

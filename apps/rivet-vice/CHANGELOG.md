@@ -2,15 +2,13 @@
 
 ## Unreleased
 
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
-- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
-- In the Retro style, the list's rows and headings have square 4 px corners, chosen rows are
-  outlined in ink, and the box shown while dropping files is outlined in ink with a hard shadow,
-  like the rest of the desktop.
 - **The file picker works**: Open Archive shows archives in the desktop's own file picker, which
   didn't open before. With no file picker on the desktop, Vice shows one of its own.
-- **Modern or Retro**: Vice follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
+- **Modern or Retro**: Rivet Vice follows the desktop's style, chosen in Rivet Shell's settings.
+  Retro draws the list's rows and headings, the box shown while dropping files, the quick panel and
+  menus with square 4 px corners, quiet ink outlines and hard shadows, as on Rivet's website, with
+  full ink for what you choose, press or point at. For full ink everywhere, set Retro to Loud on the
+  Appearance page of Rivet Shell's settings.
 - **Looks like Rivet Files**: the toolbar has Rivet Files' icon buttons, each with a tooltip,
   and its location bar with a button for each folder. The list shows each file's type icon and
   a Type column, and selected rows look the way they do in Rivet Files. With no archive open,

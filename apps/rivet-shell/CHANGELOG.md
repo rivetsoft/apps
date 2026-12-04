@@ -4,19 +4,14 @@
 
 - On the lock screen, a long song title or artist no longer runs out of the media card or under its buttons: it ends in "…" at the card's edge, and pointing at the card shows all of it. Long names, notes and messages stay inside their cards too.
 - The group editor in Settings, Panels is calmer: Background and Text each have one swatch that opens the colors to pick from, Fade sits quietly beside Background, and the help is one short line.
-- **Borders** in Settings, Look: switches for outlines round panels and the dock, round popups and menus, and round windows in Softcore's Retro style. Panels and the dock have no outline again, in Retro too.
-- In the Retro style, a see-through panel no longer looks lower than its items: its shadow shows only below and beside it, not through it. The same goes for the dock.
+- **Borders** in Settings, Look: switches for outlines round panels and the dock, round popups and menus, and round windows in Softcore's Retro style. Panels and the dock start with no outline, in Retro too.
 - The group buttons in Settings, Panels look like the page's other buttons, with the chosen one in your accent color and readable text.
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **A search box in the HUD**: the Apps widget has a real search box with the keyboard as soon
   as the HUD opens. It has a clear button, and the arrow keys choose an app for Enter to open. Esc
   clears what you typed, then closes the HUD. In Retro it's an outlined sticker like the rest.
 - **Menus inside a plugin's menu.** A row of a plugin's menu can hold rows of its own: clicking it
-  shows them in the menu's place, with a row at the top to go back. The Bookmarks plugin uses it
-  for its groups.
-- **The Bookmarks plugin** (Settings, Plugins), with Rivet Bookmarks installed: your groups of
-  bookmarks on the panel and every link in the launcher under `@bookmarks`.
-- Clearer words in Settings: the panel note closes with Close, the lock screen hint points at the Appearance page, the light surface choice is Gray, and About no longer names protocols. A failed unlock says "Couldn't check the password. Try again.", and on a desktop it can't run on, Rivet Shell says which desktops it works on.
+  shows them in the menu's place, with a row at the top to go back.
+- **Clearer words in Settings**: the panel note closes with Close, the lock screen hint points at the Appearance page, the light surface choice is Gray, and About no longer names protocols. The colors can come from An Accent (was Style and Accent), the light and dark row is called Light or dark, a panel's Floating or Edge to Edge row is Shape, the workspaces item's look is Indicator and the power menu's is Menu layout. A failed unlock says "Couldn't check the password. Try again.", and on a desktop it can't run on, Rivet Shell says which desktops it works on.
 - **Open windows on Sway and mango**: on Sway the panel shows the focused window's title and the
   dock marks the apps with open windows. Close on a dock icon closes the app's windows on Sway
   and mango, as it already did on niri and Hyprland.
@@ -29,7 +24,6 @@
 - **Hyprland 0.57**: workspace buttons, Close on a dock icon, Log Out and turning the screens
   off work on Hyprland 0.57, which no longer accepts the older commands. Older Hyprland is
   unchanged.
-- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **Signing in to Hyprland on Arch**: a session whose program isn't installed, such as
   Hyprland's uwsm session without uwsm, is skipped, so the login screen starts the session you
   were using instead of one that can't start.
@@ -47,11 +41,7 @@
 - **Panels and dock follow their look straight away**: changing Corners, Opacity, Outline,
   Popups, Background, Tint, Highlight or Blur on the Appearance page, or the dock's own look,
   redraws the panels and the dock at once. Before, they kept the old look until something else
-  redrew them. In Retro the Outline switch shows that the ink outline is always on.
-- **Clearer colors in Retro Settings**: All Settings' tiles, its banner and each page's title
-  take clear colors from the theme, so a theme with a grayish secondary or tertiary color no
-  longer makes a group of tiles look gray. The Settings title is drawn plainly, without the
-  shadow that made it look doubled.
+  redrew them.
 
 - **Settings' file pickers work**: choosing a wallpaper, your picture or a launcher icon opens
   the desktop's own file picker, which didn't open for pictures before. With no file picker on
@@ -62,17 +52,13 @@
   on the desktop. The terminal chosen is the one Rivet Files' Open in Terminal and apps that run
   in a terminal open.
 - **Modern or Retro**: Settings → Appearance → Style picks the desktop's style for the shell and
-  every Rivet app. Retro gives panels, the dock, the launcher, quick settings and widgets ink
-  outlines and hard shadows, and puts the names of Settings' sections on tags. Running apps change
-  straight away, and each app can keep a style of its own in its Preferences.
-  In Retro, All Settings and each page's title sit on halftone stickers in the wallpaper's
-  colors, the pages' symbols come from Rivet's own icon set (as in Rivet Files and in quick
-  settings), buttons have 4 px corners, and the chosen page, selected rows and popups are solid
-  colors with ink outlines and hard shadows instead of see-through.
-- **Clearer names in Settings**: the colors can come from An Accent (was Style and Accent),
-  the light and dark row is called Light or dark, a panel's
-  Floating or Edge to Edge row is Shape, the workspaces item's look is Indicator and the power
-  menu's is Menu layout.
+  every Rivet app. Running apps change straight away, and each app can keep a style of its own in
+  its Preferences. Retro draws panels, the dock, the launcher, quick settings, widgets, popups and
+  buttons with square 4 px corners, quiet ink outlines and hard shadows, as on Rivet's website, with
+  full ink for what you choose, press or point at. In Settings, section names sit on tags, All
+  Settings and each page's title sit on halftone stickers in the wallpaper's colors, and the pages'
+  symbols come from Rivet's own icon set. Retro has Calm and Loud: Loud, on the Appearance page,
+  puts every outline in full ink.
 - **A new lock screen**: it looks like Rivet's apps now, with the time large in the corner and
   your picture, name and password field on one card, or everything in a panel down the right
   with the Sidebar layout. With the Retro style it has three layouts of its own, in the
@@ -85,12 +71,8 @@
   open ones within a few seconds. It's on the Applications page, on by default. If qt6ct already
   has colors of its own chosen, Use These Colors switches it to Rivet's and leaves the rest of
   its settings alone. Flatpak Qt apps keep their own colors.
-- **The login screen is its own program now**: Rivet Greeter. Rivet Shell still leaves your
-  wallpaper and look for it whenever they change, and the lock screen looks just as it did.
-  `rivet-shell greeter` keeps working for now by running `rivet-greeter` with the same words, so
-  greetd settings from 0.1.2 carry on once Rivet Greeter is installed; without it, it says how
-  to get it. Change `rivet-shell greeter` to `rivet-greeter` in `/etc/greetd/config.toml` (and
-  `--setup` is `sudo rivet-greeter --setup` now): a later release drops `rivet-shell greeter`.
+- **The login screen keeps working.** `rivet-shell greeter` is still greetd's login screen, as in
+  0.1.2, so greetd settings carry on after the update, and the lock screen looks as it did.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.

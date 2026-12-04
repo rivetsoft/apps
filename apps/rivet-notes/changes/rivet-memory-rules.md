@@ -1,2 +1,0 @@
-- In Rivet memories, a note says when your Rivets don't read it, and when a memory is too long for its Rivet to add to.
-- Properties you add to a memory note, such as tags, stay when a Rivet next writes to it.

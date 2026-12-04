@@ -1,2 +1,0 @@
-- **Rivet Cloud has its own page in Preferences.** Pairing, Sync vaults with a switch for each vault, Sync settings, how the last sync went with Sync Now, which vaults AI can read, and Forget This Server are together there, in the same order as in every other Rivet app. They were spread over the Vaults page before, which now lists your vaults with how each last synced.
-- On a computer another Rivet app already paired, the status bar shows a faint cloud until a vault's sync is turned on. Click it for Rivet Cloud Preferences.

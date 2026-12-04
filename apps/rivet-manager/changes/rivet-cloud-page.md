@@ -1,1 +1,0 @@
-- The Rivet Cloud tab reads like each app's own Rivet Cloud page: the same pairing form and server card, one status line per app in the same words ("Synced 2 minutes ago."), the same AI access switches, and Forget This Server… last.

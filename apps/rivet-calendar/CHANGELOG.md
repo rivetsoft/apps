@@ -2,31 +2,28 @@
 
 ## Unreleased
 
-- **See how your Rivet Cloud calendars sync at a glance.** With a Rivet Cloud account, a cloud icon at
-  the right of the toolbar shows whether its calendars are synced, syncing, have changes waiting to be
-  sent, can't reach the server or have a problem. Click it for when they last synced, the last error
-  and Sync Now.
-- **Rivet Cloud accounts.** Add a Rivet Cloud Account, in the calendars' + menu, keeps your
-  calendars on your own Rivet Cloud server, synced both ways. It signs in as this computer's
-  pairing with the server, so there's no password; a computer that isn't paired yet is paired there
-  with a code. Rivet Cloud is early software, and nothing changes until you add the account.
+- Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.
+- **Rivet Cloud accounts**: pair this computer with your own Rivet Cloud server on the Rivet Cloud
+  page of Preferences, or with Add a Rivet Cloud Account… in the + menu, and your calendars stay on
+  the server, synced both ways, with no password. Calendars shared with you arrive each time it
+  syncs. Sync calendars turns the account's sync off or on while your other accounts keep syncing,
+  and the same page chooses which calendars AI can read; they start hidden from AI. A cloud icon in
+  the toolbar shows how the last sync went, with Sync Now. If the server moves, Change Server
+  Address… keeps the pairing, and Forget This Server… works even when the old server is gone.
 - **Text fields stand out.** In Modern, the editor's fields have an outline, so they're easy to see on a light window.
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - **The month grid from the keyboard**: Tab lands on a day, the arrow keys move between days, and
   Enter opens that day's first event. Each event is a Tab stop too, and Enter opens it.
 - **Sync problems along the bottom.** When an account can't sync, its calendars share one line: what happened, the server's words beside it, and Sign In Again or Retry. Dismiss hides the line.
 - **Google accounts in builds from GitHub.** An account signed in to Google keeps working after an
   update installed from GitHub, including an edge build.
-- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **Import Events…** in the + menu beside Calendars adds the events of a calendar file (.ics)
   through the desktop's file picker.
-- **Modern or Retro**: Calendar follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
-- **Retro, all the way through**: in the Retro style, events in the week and day views are
-  solid, with square 4 px corners, ink outlines and hard shadows; today is a square sticker,
-  whole-day events and calendar colors get ink outlines, the arrows
-  use Rivet's own symbols, and Calendars and the agenda's days are headed by tags, like the
-  rest of the desktop.
+- **Modern or Retro**: Rivet Calendar follows the desktop's style, chosen in Rivet Shell's settings.
+  Retro draws events in the week and day views as solid blocks, and the quick panel, menus and
+  buttons, with square 4 px corners, quiet ink outlines and hard shadows, as on Rivet's website,
+  with full ink for what you choose, press or point at. Today is a square sticker, and Calendars and
+  the agenda's days are headed by tags. For full ink everywhere, set Retro to Loud on the Appearance
+  page of Rivet Shell's settings.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
