@@ -1,1 +1,0 @@
-- **Your desktop's colors on the web.** While this computer is paired with Rivet Cloud, Rivet Terminal sends the desktop's colors to your server when they change, so the web app and your phone can follow them (Preferences, Look, "Follow NAME's Desktop"). Only the colors are sent, and nothing is sent from a computer that isn't paired.
