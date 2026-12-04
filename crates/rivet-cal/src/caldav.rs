@@ -660,12 +660,6 @@ pub fn paired_cloud() -> Option<String> {
     rivet_cloud_client::Server::saved().map(|s| s.url)
 }
 
-/// Pairs this computer with a Rivet Cloud server, with a code a paired device shows. Every
-/// Rivet app on the computer shares the pairing.
-pub fn pair_cloud(url: &str, code: &str, device: &str) -> Result<(), String> {
-    rivet_cloud_client::Server::pair(url, code, device).map(|_| ())
-}
-
 /// Add the Rivet Cloud server this computer is paired with as an account: its calendars at
 /// `/dav`, signed in to as this computer, and a folder for each (empty until it's synced).
 pub fn add_cloud(root: &Path) -> Result<Vec<PathBuf>, String> {
