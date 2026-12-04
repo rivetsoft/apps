@@ -673,7 +673,6 @@ mod tests {
     /// standard input of the last program run, and answers the API from files in its folder. The
     /// instance is there once a `create` ran. Returns it and its folder.
     fn stand_in(name: &str) -> (Incus, PathBuf) {
-        use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("rivet-computer-incus-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -696,9 +695,12 @@ esac
 exit 0
 "#
         );
+        // Written by a shell, not by this process: a test on another thread that starts a program
+        // while this one holds the file open for writing would make running it fail as busy.
         let program = dir.join("incus");
-        std::fs::write(&program, script).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut writer = std::process::Command::new("sh").args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"]).arg(&program).stdin(std::process::Stdio::piped()).spawn().unwrap();
+        std::io::Write::write_all(&mut writer.stdin.take().unwrap(), script.as_bytes()).unwrap();
+        assert!(writer.wait().unwrap().success());
         std::fs::write(dir.join("projects.json"), r#"["/1.0/projects/rivet-computers"]"#).unwrap();
         std::fs::write(dir.join("project.json"), r#"{"name": "rivet-computers", "config": {"restricted": "true", "restricted.networks.access": "incusbr0"}}"#).unwrap();
         std::fs::write(dir.join("profile.json"), r#"{"devices": {"root": {"type": "disk", "path": "/", "pool": "default"}, "eth0": {"type": "nic", "network": "incusbr0", "security.acls": "rivet-computers"}}}"#).unwrap();
