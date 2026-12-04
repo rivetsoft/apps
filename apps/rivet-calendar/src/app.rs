@@ -21,6 +21,8 @@ use rivet_look::windows::{self, WinState};
 use crate::notices::{self, Fix, Notice};
 use crate::settings::{Settings, View};
 
+mod prefs;
+
 pub const ICON_SVG: &str = include_str!("../data/rivet-calendar.svg");
 
 /// Colours for calendars that have none, and to choose from for a new one.
@@ -351,6 +353,8 @@ pub struct CalendarApp {
     shot: Option<rivet_kit::Shot>,
     /// Rivet's own symbols, for Retro's buttons.
     icons: IconTheme,
+    /// Preferences, and the toolbar's menu.
+    prefs: prefs::Prefs,
 }
 
 /// Which Rivet Cloud calendars AI can read: asked once now when there's a Rivet Cloud account,
@@ -501,6 +505,7 @@ impl CalendarApp {
             chooser: Chooser::default(),
             shot: screenshot.map(rivet_kit::Shot::new),
             icons: IconTheme::new("hicolor"),
+            prefs: prefs::Prefs::new(),
         };
         if let Some(path) = open.filter(|o| !is_feed_address(o)) {
             app.ask_import(&path);
@@ -552,6 +557,44 @@ impl CalendarApp {
             {
                 app.cal_edit = Some(CalEdit { dir: Some(c.dir.clone()), name: c.name.clone(), color: c.color.unwrap_or(COLORS[1]), feed: None });
             }
+        }
+        // Checks: RIVET_CALENDAR_MENU=1 opens the toolbar's menu.
+        app.prefs.show_menu = checking && std::env::var_os("RIVET_CALENDAR_MENU").is_some();
+        // Checks: RIVET_CALENDAR_PREFS opens Preferences on a page: general, accounts (a Google,
+        // a CalDAV and a Rivet Cloud account, the first needing its sign-in again), cloud (paired,
+        // with Personal and Work on the Rivet Cloud account), cloud-new (paired, its calendars
+        // not added yet), cloud-pair (not paired) or keyboard.
+        if checking && let Ok(which) = std::env::var("RIVET_CALENDAR_PREFS") {
+            app.open_prefs(prefs::Page::from_name(&which));
+            app.prefs.sample(which != "cloud-pair");
+            let cloud = rivet_cal::caldav::Account { id: "rivet-cloud".into(), url: "https://cloud.example.org/dav/".into(), name: "Rivet Cloud".into(), cloud: true, ..Default::default() };
+            let link = |app: &mut CalendarApp, name: &str, account: &str, url: &str| {
+                if let Some(c) = app.store.calendars.iter().find(|c| c.name == name) {
+                    let _ = std::fs::write(c.dir.join(".rivet-caldav"), format!("account={account}\nurl={url}\n"));
+                }
+            };
+            match which.as_str() {
+                "accounts" => {
+                    app.sample_accounts = Some(vec![
+                        rivet_cal::caldav::Account { id: "google".into(), user: "sam@example.com".into(), name: "Sam".into(), provider: Some(Provider::Google), ..Default::default() },
+                        rivet_cal::caldav::Account { id: "caldav".into(), url: "https://nextcloud.example.org/remote.php/dav/".into(), user: "sam".into(), name: "Studio".into(), ..Default::default() },
+                        cloud,
+                    ]);
+                    link(&mut app, "Work", "google", "https://calendar.example.com/work/");
+                    link(&mut app, "Family", "caldav", "https://nextcloud.example.org/remote.php/dav/calendars/sam/family/");
+                    link(&mut app, "Personal", "rivet-cloud", "https://cloud.example.org/dav/calendars/you/personal/");
+                    app.notices = notices::from_sync(&[rivet_cal::caldav::SyncFailure { account: "google".into(), calendar: "Work".into(), error: "Google didn't sign in: invalid_grant".into() }], &app.accounts());
+                }
+                "cloud" => {
+                    app.sample_accounts = Some(vec![cloud]);
+                    link(&mut app, "Personal", "rivet-cloud", "https://cloud.example.org/dav/calendars/you/personal/");
+                    link(&mut app, "Work", "rivet-cloud", "https://cloud.example.org/dav/calendars/you/work/");
+                    app.ai = rivet_cloud_client::ai::Shared::sample(rivet_cloud_client::ai::Access::sample("calendar", true, &[("personal", true, false), ("work", false, false)]));
+                    app.sync_sample = app.sync_sample.take().or_else(|| Some(rivet_cloud_client::status::Status::sample_of("synced", "Calendars")));
+                }
+                _ => {}
+            }
+            app.store.reload();
         }
         // Checks: RIVET_CALENDAR_STATUS=several,signin,missing fills the status bar.
         if checking && let Ok(which) = std::env::var("RIVET_CALENDAR_STATUS") {
@@ -1021,6 +1064,13 @@ impl CalendarApp {
             }
             return;
         }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Comma)) {
+            self.open_prefs(prefs::Page::General);
+        }
+        // Preferences has the keys while it's open (Esc closes it).
+        if self.prefs.open {
+            return;
+        }
         let k = |key: Key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
         if k(Key::T) {
             self.day = Local::now().date_naive();
@@ -1126,6 +1176,7 @@ impl eframe::App for CalendarApp {
             View::Day => self.days(ui, accent, 1),
             View::Agenda => self.agenda(ui, accent),
         });
+        self.prefs_window(&ctx);
         self.editor_window(&ctx, accent);
         self.calendar_window(&ctx, accent);
         self.trash_window(&ctx);
@@ -1192,14 +1243,22 @@ impl CalendarApp {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let menu = rivet_look::toolbar::menu_button(ui, "Menu", |ui| self.menu(ui));
+                if self.prefs.show_menu {
+                    egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&menu));
+                }
                 // The Rivet Cloud account's sync.
                 if let Some(s) = self.cloud_status() {
-                    if rivet_cloud_client::ui::sync_status::show_with(ui, &s, false) == Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) {
-                        self.sync_soon = Some(0.0);
-                        ui.ctx().request_repaint();
+                    match rivet_cloud_client::ui::sync_status::show(ui, &s) {
+                        Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => {
+                            self.sync_soon = Some(0.0);
+                            ui.ctx().request_repaint();
+                        }
+                        Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => self.open_prefs(prefs::Page::Cloud),
+                        _ => {}
                     }
-                    ui.add_space(4.0);
                 }
+                ui.add_space(4.0);
                 let new = egui::Button::new(egui::RichText::new("New Event").color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
                 if ui.add(new).on_hover_text("N").clicked() {
                     self.new_event(self.day, None);
@@ -1286,40 +1345,8 @@ impl CalendarApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let plus = ui.small_button("+").on_hover_text("New Calendar or Subscription").role(Role::Button, "New calendar or subscription");
-                let color = COLORS[self.store.calendars.len() % COLORS.len()];
-                egui::Popup::menu(&plus).show(|ui| {
-                    if ui.button("New Calendar…").clicked() {
-                        self.cal_edit = Some(CalEdit { dir: None, name: String::new(), color, feed: None });
-                        ui.close();
-                    }
-                    if ui.button("Subscribe to a Feed…").clicked() {
-                        self.cal_edit = Some(CalEdit { dir: None, name: String::new(), color, feed: Some(String::new()) });
-                        ui.close();
-                    }
-                    if ui.button("Import Events…").clicked() {
-                        if self.shot.is_none() {
-                            self.chooser.ask((), Ask::open("Import Events").filter(Filter::calendars()).filter(Filter::all()).in_folder(Some(&rivet_xdg::places::home())));
-                        }
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button("Add a Google Account…").clicked() {
-                        self.account_edit = Some(AccountEdit::new(Some(Provider::Google)));
-                        ui.close();
-                    }
-                    if ui.button("Add a Microsoft Account…").clicked() {
-                        self.account_edit = Some(AccountEdit::new(Some(Provider::Microsoft)));
-                        ui.close();
-                    }
-                    if ui.button("Add a CalDAV Account…").clicked() {
-                        self.account_edit = Some(AccountEdit::new(None));
-                        ui.close();
-                    }
-                    if ui.button("Add a Rivet Cloud Account…").clicked() {
-                        self.account_edit = Some(AccountEdit::cloud(rivet_cal::caldav::paired_cloud()));
-                        ui.close();
-                    }
-                });
+                // A shortcut to what the toolbar's menu adds.
+                egui::Popup::menu(&plus).show(|ui| self.add_items(ui));
             });
         });
         ui.add_space(2.0);
