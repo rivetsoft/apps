@@ -210,7 +210,6 @@ fn new_settings_make_the_computer_again_and_keep_its_home() {
     bigger.remove().unwrap();
 }
 
-
 /// Needs the image with the Rivet apps built here, named in RIVET_COMPUTER_LIVE_IMAGE, as above.
 #[test]
 #[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
@@ -488,9 +487,12 @@ fn scrolling_and_dragging_in_rivet_edit_land_where_they_should() {
         r
     };
     let original: Vec<String> = (1..=200).map(|i| format!("line {i:03} alpha beta gamma delta")).collect();
-    call("write_file", json!({"path": "long.txt", "content": original.join("
+    call(
+        "write_file",
+        json!({"path": "long.txt", "content": original.join("
 ") + "
-"}));
+"}),
+    );
     let opened = call("open_app", json!({"program": "rivet-edit", "open": "long.txt"}));
     let list = call("list_windows", json!({}));
     let edit = list["structuredContent"]["windows"].as_array().unwrap().iter().find(|w| w["app"] == "rivet-edit").unwrap_or_else(|| panic!("{opened} {list}")).clone();
@@ -527,4 +529,65 @@ fn scrolling_and_dragging_in_rivet_edit_land_where_they_should() {
     assert!(line.contains('Z') && line.len() + 5 < original[i].len(), "the dragged text was replaced by Z: {line:?} was {:?}", original[i]);
     assert!(i + 1 > b, "on a line below the second mark: line {} after {b}", i + 1);
     c.remove().unwrap();
+}
+
+/// The real Podman, told to look for its init program where there is none, as on a machine that
+/// has no catatonit. The setting is in a file of this test's own, which only the program this
+/// returns reads, so nothing of the machine's own Podman changes.
+fn podman_without_an_init(dir: &std::path::Path) -> Runtime {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(dir).unwrap();
+    let conf = dir.join("containers.conf");
+    std::fs::write(&conf, format!("[containers]\ninit_path = \"{}\"\n", dir.join("none/catatonit").display())).unwrap();
+    let program = dir.join("podman");
+    std::fs::write(&program, format!("#!/bin/sh\nCONTAINERS_CONF_OVERRIDE='{}' exec podman \"$@\"\n", conf.display())).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    Runtime::new(rivet_computer::Kind::Podman, &program.to_string_lossy())
+}
+
+#[test]
+#[ignore = "needs Podman"]
+fn a_computer_starts_on_a_machine_with_no_init_program_and_one_that_cant_says_so() {
+    use std::process::Command;
+    if Runtime::detect().map(|r| r.kind) != Some(rivet_computer::Kind::Podman) {
+        eprintln!("skipped: this check needs Podman");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("rivet-computer-noinit-{}", std::process::id()));
+    let runtime = podman_without_an_init(&dir);
+    let said = |args: &[&str]| {
+        let out = Command::new(&runtime.program).args(args).output().unwrap();
+        (out.status.success(), String::from_utf8_lossy(&out.stdout).trim().to_string() + String::from_utf8_lossy(&out.stderr).trim())
+    };
+    let mut images = vec![Image::Plain];
+    if let Ok(name) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") {
+        images.push(Image::Rivet { name, pull: false });
+    }
+    for image in images {
+        let c = Computer::new(runtime.clone(), "live-noinit", Settings { on: true, ..Settings::default() }).with_image(image.clone());
+        c.remove().unwrap();
+        assert_eq!(run(&c, "cat /proc/1/comm"), (Some(0), "tini\n".to_string()), "{image:?} starts through its own init");
+        let (asked, why) = said(&["run", "--rm", "--init", rivet_computer::IMAGE, "true"]);
+        assert!(!asked && why.contains("init"), "this Podman has no init program of its own: {why}");
+        // A program left behind by its parent ends and is reaped, instead of staying as a zombie.
+        assert_eq!(run(&c, "(sleep 1 &) ; sleep 3; ps -eo stat= | grep -c '^Z'; true").1, "0\n");
+        let name = c.id().unwrap();
+        c.sleep().unwrap();
+        assert_eq!(said(&["inspect", "--format", "{{.State.ExitCode}}", &name]), (true, "143".to_string()), "it stopped when asked, not when killed");
+        assert_eq!(run(&c, "echo again").1, "again\n", "and wakes again");
+        assert_eq!(c.last_start(), Some(Ok(())));
+        c.remove().unwrap();
+    }
+    // An image with no init of its own is still given Podman's, and here there is none.
+    let bare = "localhost/rivet-computer-live-noinit:1";
+    std::fs::write(dir.join("Containerfile"), format!("FROM {}\nENTRYPOINT []\n", rivet_computer::IMAGE)).unwrap();
+    assert!(said(&["build", "-t", bare, "-f", &dir.join("Containerfile").to_string_lossy(), &dir.to_string_lossy()]).0);
+    let c = Computer::new(runtime.clone(), "live-noinit", Settings { on: true, ..Settings::default() }).with_image(Image::Rivet { name: bare.into(), pull: false });
+    let e = c.run("true", T).unwrap_err();
+    assert!(e.starts_with("Your computer couldn't start. Tell the person that it needs a look on their computer. Podman said: ") && e.contains("init"), "{e}");
+    assert!(c.last_start().is_some_and(|l| l.is_err_and(|l| l.starts_with("Podman said: "))));
+    assert!(c.wake().unwrap_err().starts_with("This Rivet's computer couldn't start. "));
+    c.remove().unwrap();
+    assert!(said(&["rmi", bare]).0);
+    let _ = std::fs::remove_dir_all(&dir);
 }
