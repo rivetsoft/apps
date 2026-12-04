@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - **A new home.** Softcore's source, releases and issues are now in
   [rivetsoft/apps](https://github.com/rivetsoft/apps), beside Rivet Shell and the Rivet apps, and
@@ -51,6 +51,13 @@
 - **Apps can set the wallpaper** through Rivet Shell, after you allow it.
 - **Every desktop portal goes somewhere on purpose.** The portal settings Softcore installs
   name a backend for each one, and the manual has a table of which and why.
+- A column you center stays centered when you click it or its window takes the focus, even when every column fits on the screen.
+- The keys panel, the question before leaving, the chord list and the screenshot keys take the desktop's colors: headings and the main key in the accent, key caps tinted with it, in light and dark.
+- The keys panel groups the keys under headings (Focus, Windows and columns, Workspaces and displays, Screenshots, Apps and session) in three columns, and keys that do the same thing share a line.
+- `softcore --headless` draws in software with Mesa's llvmpipe when there is no GPU, so it runs in a container with no /dev/dri. `SOFTCORE_SOFTWARE=1` draws in software even with a GPU.
+- Programs that capture the screen, such as wayvnc, are told what changed in each picture and get the next one when something has, so a VNC viewer keeps updating instead of showing the first picture only.
+- `softcore msg windows` says where each window is on its display, in pixels.
+- A virtual pointer, such as a remote desktop's, moves on the display it was made for, or the one the pointer is on, instead of always the first.
 
 ## 0.1.0
 
