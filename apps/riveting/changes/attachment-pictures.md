@@ -1,0 +1,2 @@
+- **Pictures in a chat show in place.** A picture attached to a message, yours or a Rivet's, shows under it large enough to read, where it was a small thumbnail before. Click it to see it full size, zoom in, and step through the message's other pictures.
+- **A file still arriving from Rivet Cloud shows its name alone**, where it said 0 bytes before. Its size shows once it's here.

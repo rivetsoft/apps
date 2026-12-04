@@ -108,6 +108,7 @@ pub fn text_of(path: &Path) -> Option<String> {
 /// "240 KB".
 pub fn size_text(bytes: u64) -> String {
     match bytes {
+        1 => "1 byte".into(),
         b if b < 1024 => format!("{b} bytes"),
         b if b < 1024 * 1024 => format!("{} KB", b.div_ceil(1024)),
         b => format!("{:.1} MB", b as f64 / (1024.0 * 1024.0)),
@@ -201,6 +202,13 @@ pub fn by_you(f: &Shared) -> bool {
 mod tests {
     use super::*;
     use crate::desk::Line;
+
+    #[test]
+    fn a_size_reads_in_the_unit_that_fits() {
+        // The web app's fileSize writes the same words for the same sizes.
+        let said: Vec<String> = [0, 1, 2, 1023, 1024, 1025, 48 * 1024, 1024 * 1024 - 1, 1024 * 1024, 1_400_000, 26 * 1024 * 1024].into_iter().map(size_text).collect();
+        assert_eq!(said, ["0 bytes", "1 byte", "2 bytes", "1023 bytes", "1 KB", "2 KB", "48 KB", "1024 KB", "1.0 MB", "1.3 MB", "26.0 MB"]);
+    }
 
     #[test]
     fn an_attachment_is_copied_into_its_conversation_and_listed() {
