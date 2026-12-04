@@ -437,7 +437,21 @@ impl Provider for Local {
     }
 
     fn copy_out(&self, id: &str, file: &str, to: &Path) -> Result<(), String> {
-        self.runtime.text(&["cp", &format!("{id}:{HOME}/{file}"), &to.to_string_lossy()]).map(|_| ())
+        let path = format!("{HOME}/{file}");
+        if self.status(id) != State::Awake {
+            return self.runtime.text(&["cp", &format!("{id}:{path}"), &to.to_string_lossy()]).map(|_| ());
+        }
+        // A running computer hands the file over itself, as its user. Podman's own copy out of
+        // a running computer whose user is mapped to the person's keeps hold of the computer's
+        // storage afterwards, and its next start then fails as busy.
+        let out = std::fs::File::create(to).map_err(|e| e.to_string())?;
+        let done = self.runtime.program().args(["exec", "--user", USER_IDS, id, "sh", "-c", r#"[ -f "$1" ] && [ ! -L "$1" ] && exec cat -- "$1""#, "sh", &path]).stdin(Stdio::null()).stdout(out).stderr(Stdio::piped()).output().map_err(|e| self.missing(e))?;
+        if done.status.success() {
+            return Ok(());
+        }
+        let _ = std::fs::remove_file(to);
+        let why = last_line(&String::from_utf8_lossy(&done.stderr));
+        Err(if why.is_empty() { "It isn't a plain file.".into() } else { why })
     }
 
     fn home_on_disk(&self, id: &str) -> Option<PathBuf> {

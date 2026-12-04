@@ -50,9 +50,14 @@ fn its_files_are_listed_while_awake_and_copied_out_asleep() {
     let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, ["site/index.html", "notes.md"], "newest first, hidden left out");
     assert_eq!(files[0].size, 3);
+    let out = std::env::temp_dir().join(format!("rivet-computer-live-{}", std::process::id()));
+    assert_eq!(std::fs::read_to_string(c.copy_out("site/index.html", &out).unwrap()).unwrap(), "hi\n", "copied out while it runs");
+    c.sleep().unwrap();
+    assert_eq!(run(&c, "ln -s /etc/passwd link && cat notes.md").1.trim(), "old", "it sleeps and wakes straight after a copy");
+    assert!(c.copy_out("link", &out).is_err() && c.copy_out("site", &out).is_err(), "only a plain file leaves a running computer");
+    let _ = std::fs::remove_dir_all(&out);
     c.sleep().unwrap();
     assert!(c.files().is_err(), "an asleep computer isn't woken to be listed");
-    let out = std::env::temp_dir().join(format!("rivet-computer-live-{}", std::process::id()));
     let copy = c.copy_out("site/index.html", &out).unwrap();
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), "hi\n");
     let _ = std::fs::remove_dir_all(&out);
