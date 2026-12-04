@@ -1,2 +1,0 @@
-- **Copy and paste in the launcher and the other pop-ups.** Ctrl+C, Ctrl+X, Ctrl+V and Shift+Insert work in their text fields, as in a window.
-- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.

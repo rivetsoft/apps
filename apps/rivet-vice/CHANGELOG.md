@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - **The file picker works**: Open Archive shows archives in the desktop's own file picker, which
   didn't open before. With no file picker on the desktop, Vice shows one of its own.
@@ -24,6 +24,9 @@
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
   With higher contrast or less motion asked for in the desktop's settings, edges and secondary
   text get stronger and animations stop. In the file list, the arrow keys select the row they reach and Enter opens a folder.
+- New Archive and the other windows inside Rivet Vice stand out from the app behind them in every color scheme.
+- **Copy and paste work in Rivet Vice's text fields.** Before, Ctrl+C and Ctrl+V did nothing there.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
 
 ## 0.1.1
 

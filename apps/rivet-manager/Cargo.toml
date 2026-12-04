@@ -1,6 +1,6 @@
 [package]
 name = "rivet-manager"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Install and update the Rivet apps from their GitHub releases, with a tray icon that checks for new ones"

@@ -1,1 +1,0 @@
-- **Tools for AI assistants.** `rivet-calendar mcp` lets an assistant list your events, add an event and change one, with no window open. A calendar its server keeps from AI is left out.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - **Modern or Retro**: Rivet Color follows the desktop's style, chosen in Rivet Shell's settings.
   Retro draws the big swatch, every swatch, the sliders, the contrast chips and menus with square 4
@@ -13,6 +13,8 @@
   With higher contrast or less motion asked for in the desktop's settings, edges and secondary
   text get stronger and animations stop.
   The Hue, Saturation and Lightness sliders also move with the arrow keys.
+- **Copying a color works.** Before, Rivet Color said Copied but nothing reached the clipboard when you copied from its window.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
 
 ## 0.1.1
 
