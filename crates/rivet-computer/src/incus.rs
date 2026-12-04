@@ -525,7 +525,13 @@ impl Provider for Incus {
         if self.vm {
             self.wait_for_agent(id)?;
         }
-        self.settle(id)
+        self.settle(id)?;
+        // The browser here is Debian's package, so Debian's newer one is looked for, at most
+        // once a day and without the start waiting for it.
+        if let Some(freshen) = image::freshen() {
+            let _ = self.run(id, true, &["sh", "-c", &freshen], None, &[], Duration::from_secs(30));
+        }
+        Ok(())
     }
 
     fn stop(&self, id: &str) -> Result<(), String> {
@@ -845,7 +851,8 @@ exit 0
         incus.start("rivet-a").unwrap();
         incus.stop("rivet-a").unwrap();
         let done = calls(&dir);
-        assert_eq!((done.len(), done[0].as_str(), done[2].as_str()), (3, "start rivet:rivet-a --project rivet-computers", "stop rivet:rivet-a --timeout=10 --project rivet-computers"));
+        assert_eq!((done.len(), done[0].as_str(), done[3].as_str()), (4, "start rivet:rivet-a --project rivet-computers", "stop rivet:rivet-a --timeout=10 --project rivet-computers"));
+        assert!(done[2].contains("-- timeout -k 5 30 sh -c command -v chromium") && done[2].contains("--only-upgrade chromium") && done[2].contains("nohup"), "then Debian's newer browser is looked for as root, without waiting: {done:?}");
         assert!(
             done[1].starts_with("exec rivet:rivet-a --project rivet-computers -T --cwd /home/rivet --env HOME=/home/rivet -- timeout -k 5 600 sh -c id -u rivet") && done[1].contains("-path /home/rivet/Shared -prune") && !done[1].contains("--user 1000"),
             "each start hands the home folder to the plain user, as root: {done:?}"

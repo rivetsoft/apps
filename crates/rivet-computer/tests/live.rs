@@ -267,6 +267,38 @@ fn new_settings_make_the_computer_again_and_keep_its_home() {
 /// Needs the image with the Rivet apps built here, named in RIVET_COMPUTER_LIVE_IMAGE, as above.
 #[test]
 #[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn a_sleeping_computer_is_made_again_from_a_newer_build_of_its_image_and_keeps_its_home() {
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let runtime = Runtime::detect().expect("Podman or Docker");
+    let did = |args: &[&str]| std::process::Command::new(&runtime.program).args(args).output().unwrap();
+    // The image under a name of its own, as a server pulls one, then a newer build under that name.
+    let name = "localhost/rivet-computer-live-refresh:1";
+    assert!(did(&["tag", &built, name]).status.success());
+    let c = computer("live-refresh", Settings::default()).with_image(Image::Rivet { name: name.into(), pull: true });
+    assert_eq!(run(&c, "echo kept > notes.txt; echo scratch > /tmp/scratch; cat /etc/rivet-computer-refreshed"), (Some(0), "0\n".to_string()));
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("live-refresh");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("Containerfile"), format!("FROM {built}\nRUN echo newer > /etc/rivet-computer-refreshed\n")).unwrap();
+    let build = did(&["build", "-q", "-t", name, &dir.to_string_lossy()]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    assert_eq!(run(&c, "cat /tmp/scratch /etc/rivet-computer-refreshed").1, "scratch\n0\n", "a computer that's awake is left as it is");
+    c.sleep().unwrap();
+    assert_eq!(run(&c, "cat notes.txt /etc/rivet-computer-refreshed; test -e /tmp/scratch; echo $?").1, "kept\nnewer\n1\n", "after a sleep it's the newer build, with its home folder");
+    c.sleep().unwrap();
+    assert_eq!(run(&c, "echo again > /tmp/scratch").0, Some(0));
+    c.sleep().unwrap();
+    assert_eq!(run(&c, "cat /tmp/scratch").1, "again\n", "and it isn't made again while the image stays the same");
+    c.remove().unwrap();
+    let _ = did(&["rmi", name]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Needs the image with the Rivet apps built here, named in RIVET_COMPUTER_LIVE_IMAGE, as above.
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
 fn the_rivet_apps_tools_are_listed_and_run_in_the_computer_and_a_screenshot_comes_back() {
     let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
         eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");

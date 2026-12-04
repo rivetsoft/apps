@@ -162,6 +162,13 @@ pub trait Provider: Debug + Send + Sync {
     /// its home folder.
     fn create(&self, spec: &Spec) -> Result<Made, String>;
 
+    /// Fetches the image computers are made from again, where one is pulled by its name, and says
+    /// whether a newer build of it came. A computer made from the older build is made again the
+    /// next time it wakes from sleep ([Provider::create]), keeping its home folder.
+    fn refresh(&self, _image: &Image) -> bool {
+        false
+    }
+
     /// Makes the computer again from the image `spec` names, keeping its home folder, when it
     /// has the Rivet apps from another version or none: a container is made again from the
     /// right image, a virtual machine is set up again. Changes nothing when it's already made
