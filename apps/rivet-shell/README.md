@@ -85,10 +85,12 @@ Start it with your session and bind a key to the launcher:
 Hyprland 0.57 ignores `hyprland.conf`. The line has to be in `hyprland.lua`, or the shell
 never starts. Earlier Hyprland still uses `hyprland.conf`.
 
-The lock screen can also be your login screen: [Rivet Greeter](../rivet-greeter/README.md) is
-the same screen as a greeter for greetd, over the wallpaper you chose last. Rivet Shell leaves
-your wallpaper and look for it whenever they change, once `sudo rivet-greeter --setup` has made
-the folder they go in. `rivet-shell greeter` still runs Rivet Greeter for now.
+The lock screen can also be your login screen, as a greeter for greetd, over the wallpaper you
+chose last. Run `sudo rivet-shell greeter --setup` once: it makes the shared folder each
+person's shell leaves its wallpaper and look in, and prints the line for
+`/etc/greetd/config.toml` (with cage). Rivet Shell leaves your wallpaper and look there whenever
+they change. When [Rivet Greeter](../rivet-greeter/README.md), the same login screen as a program
+of its own, is installed, `rivet-shell greeter` runs it instead.
 
 Or run it as a systemd service, which starts it with the session and again if it stops by
 accident. This works where the compositor starts systemd's graphical session (`niri-session`,

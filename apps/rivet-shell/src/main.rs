@@ -74,8 +74,9 @@ Usage:
   rivet-shell ai                    AI plan usage, as the panel's AI item reads it
   rivet-shell lock                  Lock the screen (the shell does this itself when idle
                                     and before sleep); --preview shows it without locking
-  rivet-shell greeter               The login screen moved to its own program: runs
-                                    rivet-greeter with the same words (rivet-greeter --help)
+  rivet-shell greeter               The login screen for greetd: runs rivet-greeter with the
+                                    same words when it's installed, else shows it from here;
+                                    sudo rivet-shell greeter --setup makes its shared folder
   rivet-shell msg COMMAND           Tell the running shell: launcher, control-center, calendar,
                                     power, network, bluetooth, ai, weather, sound, media,
                                     clipboard (each opens or closes it); clipboard N (copies

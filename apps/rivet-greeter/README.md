@@ -59,8 +59,9 @@ colors and keeps the picture left before.
 
 ## Coming from `rivet-shell greeter`
 
-Rivet Shell 0.1.2 was its own greeter. `rivet-shell greeter` still works for now: it runs
-`rivet-greeter` with the same words, or says how to get it when it isn't installed. The shared
+Rivet Shell 0.1.2 was its own greeter, and `rivet-shell greeter` still is: it runs
+`rivet-greeter` with the same words when it's installed, and the same login screen from Rivet
+Shell when it isn't. The shared
 folder and what's in it haven't changed, so wallpapers already left there show as before.
 `sudo rivet-greeter --setup` tells you when greetd's settings still name `rivet-shell greeter`.
 

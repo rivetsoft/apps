@@ -3,19 +3,17 @@
 //!
 //! greetd starts it in a compositor that shows one program (cage, Sway, Softcore's
 //! `--greeter`), as its own user. It lists the accounts that can sign in, shows whoever changed
-//! their wallpaper last, and signs in through greetd (greetd.rs), which starts the person's
+//! their wallpaper last, and signs in through greetd (rivet_lockscreen::greetd), which starts the person's
 //! session when this program leaves. What each person looks like on it comes from the shared
 //! folder their session fills (rivet_lockscreen::handoff): Rivet Shell does it by itself, and
 //! `rivet-greeter sync` does it from any other desktop (sync.rs).
 
-mod greetd;
 mod setup;
 mod sync;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use rivet_lockscreen::screen::{self, Mode, Screen};
 
 const HELP: &str = "\
 rivet-greeter: a login screen for greetd, in Rivet Shell's look
@@ -63,8 +61,7 @@ fn main() -> ExitCode {
 
 /// The login screen: sign in, and greetd starts the session when this leaves.
 fn greet() -> ExitCode {
-    let screen = Screen { mode: Mode::Greet, people: rivet_lockscreen::handoff::people(), sessions: rivet_lockscreen::handoff::sessions(), check: greetd::sign_in, on_locked: |_| {}, app_id: "rivet-greeter", title: "Rivet Greeter" };
-    match screen::run(screen) {
+    match rivet_lockscreen::greet("rivet-greeter", "Rivet Greeter") {
         Ok(code) => ExitCode::from(code),
         Err(e) => {
             eprintln!("rivet-greeter: {e}");

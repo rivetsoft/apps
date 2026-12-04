@@ -9,11 +9,15 @@
 //! - `handoff`: `/var/lib/rivet-greeter`, where each person's session leaves its wallpaper,
 //!   look, name, picture and session for the login screen, and the login screen finds them.
 //! - `shot`: the face drawn in memory and saved as a picture, for checks and screenshots.
+//! - `greetd`: signing in through greetd, and `greet`, the whole login screen, which Rivet
+//!   Greeter runs and `rivet-shell greeter` runs too when Rivet Greeter isn't installed, so a
+//!   login screen set up with Rivet Shell 0.1.2 keeps working.
 //!
 //! Checking the password is left to the program: PAM for the lock screen, greetd for the
 //! greeter.
 
 pub mod face;
+pub mod greetd;
 pub mod handoff;
 pub mod look;
 mod modern;
@@ -22,6 +26,12 @@ pub mod shot;
 
 pub use face::glyph;
 pub use look::{Layout, Look, Style};
+
+/// The login screen: sign in through greetd, which starts the session when this returns.
+/// `app_id` and `title` name the program showing it.
+pub fn greet(app_id: &'static str, title: &'static str) -> Result<u8, String> {
+    screen::run(screen::Screen { mode: screen::Mode::Greet, people: handoff::people(), sessions: handoff::sessions(), check: greetd::sign_in, on_locked: |_| {}, app_id, title })
+}
 
 use std::path::{Path, PathBuf};
 
