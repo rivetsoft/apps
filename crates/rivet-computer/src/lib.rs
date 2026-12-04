@@ -41,7 +41,8 @@ pub use provider::{Provider, Spec};
 
 /// The plain image, built on this machine: what a computer is made from when the image with the
 /// Rivet apps isn't here.
-pub const IMAGE: &str = "localhost/rivet-computer:1";
+/// Its tag goes up when the Containerfile beside this crate changes, so it's built again.
+pub const IMAGE: &str = "localhost/rivet-computer:2";
 /// The Rivet's home folder inside its computer, kept in its volume.
 pub const HOME: &str = "/home/rivet";
 /// Where the person's shared folder appears inside the computer.
@@ -191,6 +192,14 @@ pub struct Ran {
     pub output: String,
 }
 
+/// Why a computer isn't awake.
+enum Trouble {
+    /// A sentence already, for whoever asked.
+    Said(String),
+    /// It couldn't be made or started, with the runtime's own line.
+    Start(String),
+}
+
 /// One Rivet's computer, at the provider that runs it.
 #[derive(Clone, Debug)]
 pub struct Computer {
@@ -204,6 +213,8 @@ pub struct Computer {
     id: Arc<Mutex<Option<String>>>,
     /// Whether its version was checked since it last woke.
     checked: Arc<Mutex<bool>>,
+    /// How the last try to make or start it went ([Computer::last_start]).
+    last_start: Arc<Mutex<Option<Result<(), String>>>>,
     /// The Rivet apps' tools, as [mcp] found them since it last woke.
     pub(crate) app_tools: Arc<Mutex<Option<Vec<serde_json::Value>>>>,
     /// Where [mcp] saves the tools it lists ([mcp::Listed]), if anywhere.
@@ -223,7 +234,7 @@ impl Computer {
     pub fn at(provider: Arc<dyn Provider>, server: &str, rivet: &str, settings: Settings, id: Option<String>) -> Computer {
         let spec = Spec { server: server.to_string(), rivet: rivet.to_string(), settings, image: Image::when_here() };
         let id = id.or_else(|| provider.id_for(&spec));
-        Computer { provider, server: spec.server, rivet: spec.rivet, settings: spec.settings, image: spec.image, id: Arc::new(Mutex::new(id)), checked: Arc::default(), app_tools: Arc::default(), listed: None }
+        Computer { provider, server: spec.server, rivet: spec.rivet, settings: spec.settings, image: spec.image, id: Arc::new(Mutex::new(id)), checked: Arc::default(), last_start: Arc::default(), app_tools: Arc::default(), listed: None }
     }
 
     /// The same Rivet's computer, made from another image: its next tool call checks its version.
@@ -315,55 +326,92 @@ impl Computer {
 
     /// Makes the computer if it isn't there, and starts it if it sleeps. The first time after
     /// it wakes, checks its version too, and the apps' tools are found again. Returns its id.
+    /// Err is a sentence for the Rivet. When the computer couldn't be made or started, it says
+    /// so plainly and who needs to look, with the runtime's own line after it.
     pub(crate) fn woken(&self) -> Result<String, String> {
+        self.rouse().map_err(|trouble| match trouble {
+            Trouble::Said(e) => e,
+            Trouble::Start(line) => {
+                let who = if self.server.is_empty() { "Tell the person that it needs a look on their computer." } else { "Tell the person that their server's owner needs to look at it." };
+                format!("Your computer couldn't start. {who} {} said: {line}", self.provider.name())
+            }
+        })
+    }
+
+    fn rouse(&self) -> Result<String, Trouble> {
         if let Err(e) = self.settings.check_shared() {
             let _ = self.sleep();
-            return Err(e);
+            return Err(Trouble::Said(e));
         }
         let mut checked = self.checked.lock().unwrap_or_else(|e| e.into_inner());
-        let made = self.provider.create(&self.spec())?;
+        let made = self.provider.create(&self.spec()).map_err(|e| self.trouble(e))?;
         if let Ok(mut id) = self.id.lock() {
             *id = Some(made.id.clone());
         }
         if made.state != State::Awake {
-            self.provider.start(&made.id)?;
+            self.provider.start(&made.id).map_err(|e| self.trouble(e))?;
             *checked = false;
             if let Ok(mut tools) = self.app_tools.lock() {
                 *tools = None;
             }
         }
-        if !*checked {
-            let id = self.checked_version(&made.id)?;
-            *checked = true;
-            return Ok(id);
+        let id = if *checked { made.id } else { self.checked_version(&made.id)? };
+        *checked = true;
+        if let Ok(mut last) = self.last_start.lock() {
+            *last = Some(Ok(()));
         }
-        Ok(made.id)
+        Ok(id)
+    }
+
+    /// What a provider's failure to make or start this computer is: its runtime's own line,
+    /// which is kept, when the provider fails in its own words, else a sentence already. Having
+    /// no runtime at all is a sentence of its own.
+    fn trouble(&self, e: String) -> Trouble {
+        if !self.provider.fails_in_its_own_words() || e == MISSING {
+            return Trouble::Said(e);
+        }
+        if let Ok(mut last) = self.last_start.lock() {
+            *last = Some(Err(e.clone()));
+        }
+        Trouble::Start(e)
+    }
+
+    /// How the last try to make or start this computer went, at a provider that fails in its
+    /// runtime's own words: Err is what the runtime said, as "Podman said: …", until a start
+    /// works. None when nothing was tried yet.
+    pub fn last_start(&self) -> Option<Result<(), String>> {
+        let last = self.last_start.lock().ok()?.clone()?;
+        Some(last.map_err(|line| format!("{} said: {line}", self.provider.name())))
     }
 
     /// A computer meant to have the Rivet apps reads its [image::VERSION_FILE]. When it holds
     /// another version, or there's none, the provider makes the computer again from the right
     /// image, keeping its home folder. Returns its id, which a provider may have changed.
-    fn checked_version(&self, id: &str) -> Result<String, String> {
+    fn checked_version(&self, id: &str) -> Result<String, Trouble> {
         if self.image == Image::Plain {
             return Ok(id.to_string());
         }
-        let ran = self.provider.read_file(id, image::VERSION_FILE, Duration::from_secs(30))?;
+        let ran = self.provider.read_file(id, image::VERSION_FILE, Duration::from_secs(30)).map_err(Trouble::Said)?;
         if ran.code == Some(0) && ran.output.trim() == image::VERSION {
             return Ok(id.to_string());
         }
-        let made = self.provider.reprovision(id, &self.spec())?;
+        let made = self.provider.reprovision(id, &self.spec()).map_err(|e| self.trouble(e))?;
         if let Ok(mut id) = self.id.lock() {
             *id = Some(made.id.clone());
         }
         if made.state != State::Awake {
-            self.provider.start(&made.id)?;
+            self.provider.start(&made.id).map_err(|e| self.trouble(e))?;
         }
         Ok(made.id)
     }
 
-    /// Makes the computer if it isn't there, and starts it if it sleeps.
+    /// Makes the computer if it isn't there, and starts it if it sleeps. Err is a sentence for
+    /// the person.
     pub fn wake(&self) -> Result<(), String> {
-        self.woken().map(|_| ())
+        self.rouse().map(|_| ()).map_err(|trouble| match trouble {
+            Trouble::Said(e) => e,
+            Trouble::Start(line) => format!("This Rivet's computer couldn't start. {line}"),
+        })
     }
 
     /// Stops the computer. Its files and what was installed stay.
@@ -676,6 +724,35 @@ mod tests {
         assert_eq!(c.wake().unwrap_err(), "It couldn't start.");
         c.wake().unwrap();
         assert_eq!(fake.computers().len(), 1);
+    }
+
+    #[test]
+    fn a_computer_that_cant_start_says_so_plainly_with_the_runtimes_line_after() {
+        let line = r#"lookup init binary: exec: "catatonit": executable file not found in $PATH"#;
+        let fake = Arc::new(fake::Fake::new());
+        fake.fails_in_its_own_words();
+        let on = Settings { on: true, ..Settings::default() };
+        let server = Computer::at(fake.clone(), "home", "ada", on.clone(), None);
+        assert_eq!(server.last_start(), None, "nothing was tried yet");
+        fake.fail_next("create", line);
+        assert_eq!(server.run("ls", Duration::from_secs(5)).unwrap_err(), format!("Your computer couldn't start. Tell the person that their server's owner needs to look at it. Fake said: {line}"));
+        assert_eq!(server.last_start(), Some(Err(format!("Fake said: {line}"))));
+        fake.fail_next("start", line);
+        assert_eq!(server.wake().unwrap_err(), format!("This Rivet's computer couldn't start. {line}"), "a person who wakes it is told in their own words");
+        assert!(server.last_start().is_some_and(|l| l.is_err()), "it stays so until a start works");
+        server.wake().unwrap();
+        assert_eq!(server.last_start(), Some(Ok(())));
+        let desktop = Computer::at(fake.clone(), "", "kai", on.clone(), None);
+        fake.fail_next("start", line);
+        assert_eq!(desktop.read_file("a", Duration::from_secs(5)).unwrap_err(), format!("Your computer couldn't start. Tell the person that it needs a look on their computer. Fake said: {line}"));
+        // Having no runtime at all keeps its own sentence, and so does a provider that fails in sentences.
+        let none = Computer::at(fake.clone(), "", "mio", on.clone(), None);
+        fake.fail_next("create", MISSING);
+        assert_eq!((none.wake().unwrap_err().as_str(), none.last_start()), (MISSING, None));
+        let sentences = Arc::new(fake::Fake::new());
+        let c = Computer::at(sentences.clone(), "home", "ada", on, None);
+        sentences.fail_next("start", "Boat has no machine ready right now. Try again in a few minutes.");
+        assert_eq!((c.run("ls", Duration::from_secs(5)).unwrap_err().as_str(), c.last_start()), ("Boat has no machine ready right now. Try again in a few minutes.", None));
     }
 
     fn reprovisions(fake: &fake::Fake) -> usize {
