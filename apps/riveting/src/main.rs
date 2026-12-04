@@ -24,6 +24,7 @@ mod memory_view;
 mod model_picker;
 mod offer_view;
 mod pair_view;
+mod pictures;
 mod prefs;
 mod profile;
 mod provider_view;
@@ -139,6 +140,9 @@ fn say(args: &[String]) -> ExitCode {
         memories.migrate_room(id);
     }
     let mut desk = settings.desk.clone();
+    // As the window sets it, so attachments are read and what a Rivet sends from its computer
+    // is kept with the conversation.
+    desk.files = settings::data_dir().join("files");
     let conv = match (to, room_name) {
         (Some(name), _) => match desk.rivets.iter().find(|r| r.name.eq_ignore_ascii_case(name.trim_start_matches('@'))) {
             Some(r) => desk::Conv::Chat(r.id.clone()),
@@ -281,7 +285,10 @@ fn computer_mcp(args: &[String]) -> ExitCode {
         return fail(format!("{rivet:?} isn't a Rivet's id"));
     }
     let runtime = rivet_computer::Runtime::detect().unwrap_or(rivet_computer::Runtime::new(rivet_computer::Kind::Podman, "podman"));
-    let computer = rivet_computer::Computer::new(runtime, rivet, rivet_computer::Settings::parse(record)).listing_to(Some(rivet_team::store::computer_tools(&settings::data_dir(), rivet)));
+    // What the Rivet sends with send_file is left in its outbox in the data folder, where the
+    // window, which runs the conversation, takes it when the Rivet's turn ends.
+    let outbox = (rivet_team::files::outbox(&settings::data_dir(), rivet), rivet_computer::mcp::SEND_MAX);
+    let computer = rivet_computer::Computer::new(runtime, rivet, rivet_computer::Settings::parse(record)).listing_to(Some(rivet_team::store::computer_tools(&settings::data_dir(), rivet))).sending_to(Some(outbox));
     rivet_computer::mcp::serve(computer, std::io::stdin().lock(), std::io::stdout().lock());
     ExitCode::SUCCESS
 }

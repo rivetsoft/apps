@@ -8,10 +8,13 @@ use eframe::egui::{self, Pos2, Rect, RichText, Sense, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
 use rivet_look::theme::{self, r_md, r_sm};
+use rivet_look::{builtin_icons, highlight};
+use rivet_media::lightbox::{Event, Item, LightBox, Look, Opener};
 use rivet_team::desk::{Conv, PERSON};
 use rivet_team::files::{self, Kind, Shared};
 
 use crate::gui::App;
+use crate::pictures::Shown;
 
 /// A computer's files for the Files view: None until the first listing came back, then the
 /// files or why there are none.
@@ -235,23 +238,120 @@ impl App {
             self.add_pending(crate::shared_view::pending_key(&share), dropped);
         }
         self.thumbs.poll(ctx);
+        self.pictures.poll(ctx);
+        // A screenshot run draws a fixed number of frames, so it waits for its pictures.
+        if self.checking {
+            self.pictures.settle(ctx);
+        }
+    }
+
+    /// A message's attachments: its pictures in place, each opening in the light box on a click,
+    /// then its other files as chips that open them. A picture that isn't on this computer yet,
+    /// or can't be decoded, is a chip too.
+    pub(crate) fn attachments(&mut self, ui: &mut egui::Ui, files: &[(PathBuf, String)], salt: &str) {
+        let mut pictures = Vec::new();
+        let mut chips = Vec::new();
+        for (path, name) in files {
+            let meta = std::fs::metadata(path).ok().filter(|m| m.is_file());
+            let mtime = meta.as_ref().and_then(|m| m.modified().ok());
+            match if meta.is_some() && files::kind(name) == Kind::Picture { self.pictures.get(path, mtime) } else { Shown::Chip } {
+                Shown::Chip => chips.push((path, name, meta.map(|m| m.len()))),
+                Shown::Waiting(room) => pictures.push((path, name, mtime, None, room)),
+                Shown::Ready(texture, room) => pictures.push((path, name, mtime, Some(texture), room)),
+            }
+        }
+        // Your own lines are laid out from the right, and so are their rows here.
+        let row = if ui.layout().prefer_right_to_left() { egui::Layout::right_to_left(egui::Align::TOP) } else { egui::Layout::left_to_right(egui::Align::TOP) }.with_main_wrap(true);
+        ui.vertical(|ui| {
+            if !pictures.is_empty() {
+                ui.with_layout(row, |ui| {
+                    for (path, name, mtime, texture, room) in pictures {
+                        let (r, resp) = ui.allocate_exact_size(room, Sense::click());
+                        if ui.is_rect_visible(r) {
+                            let v = ui.visuals().clone();
+                            ui.painter().rect_filled(r, r_md(), v.faint_bg_color);
+                            match &texture {
+                                Some(t) => egui::Image::from_texture((t.id(), room)).corner_radius(r_md()).paint_at(ui, r),
+                                None => self.pictures.want(path, mtime, ui.ctx().pixels_per_point()),
+                            }
+                            let line = if theme::retro() { egui::Stroke::new(1.5, theme::retro_line(&v)) } else { v.widgets.noninteractive.bg_stroke };
+                            ui.painter().rect_stroke(r, r_md(), line, egui::StrokeKind::Inside);
+                        }
+                        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("Open {name}")).role(Role::Button, format!("Open {name}")).clicked() {
+                            self.view_pictures(files, path);
+                        }
+                    }
+                });
+            }
+            if !chips.is_empty() {
+                ui.with_layout(row, |ui| {
+                    for (path, name, size) in chips {
+                        if self.sized_chip(ui, path, name, size, salt).clicked() {
+                            let _ = open(path);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    /// Opens the light box on one of a message's pictures, with the message's other pictures to
+    /// step through.
+    pub(crate) fn view_pictures(&mut self, files: &[(PathBuf, String)], first: &Path) {
+        let items: Vec<Item> = files
+            .iter()
+            .filter(|(_, name)| files::kind(name) == Kind::Picture)
+            .filter_map(|(path, name)| {
+                let size = std::fs::metadata(path).ok().filter(|m| m.is_file())?.len();
+                Some(Item { path: path.clone(), name: name.clone(), mime: mime(name).to_string(), size, ready: true })
+            })
+            .collect();
+        let Some(at) = items.iter().position(|i| i.path == first) else { return };
+        // The composer stops taking keys while the light box has them.
+        self.ctx.memory_mut(|m| {
+            if let Some(id) = m.focused() {
+                m.surrender_focus(id);
+            }
+        });
+        self.viewer = Some(LightBox::new(items, at));
+    }
+
+    /// Draws the light box while a picture is open in it. Open hands the picture to the
+    /// desktop's app for it.
+    pub(crate) fn picture_viewer(&mut self, ctx: &egui::Context) {
+        let Some(viewer) = self.viewer.as_mut() else { return };
+        let v = ctx.global_style().visuals.clone();
+        let accent = v.selection.bg_fill;
+        let look = Look { accent, code_colors: highlight::colors(v.text_color(), v.extreme_bg_color, accent, builtin_icons::derive_secondary(accent), builtin_icons::derive_tertiary(accent)), code_bg: v.extreme_bg_color };
+        let events = viewer.show(ctx, &look, &Opener { label: "Open".into(), icon: None, choose: false });
+        let path = viewer.current().path.clone();
+        for event in events {
+            match event {
+                Event::Open => {
+                    let _ = open(&path);
+                }
+                Event::Close => self.viewer = None,
+                Event::Moved(_) | Event::ChooseApp => {}
+            }
+        }
     }
 
     /// A file as a chip: a thumbnail for a picture, else its kind's icon, the name and the size.
     /// Click opens it.
     pub(crate) fn file_chip(&mut self, ui: &mut egui::Ui, path: &Path, name: &str, salt: &str) -> egui::Response {
-        let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        let size = std::fs::metadata(path).ok().map(|m| m.len());
         self.sized_chip(ui, path, name, size, salt)
     }
 
     /// The same chip with its size given, for a file that may not be on this desktop (one in a
-    /// Rivet's computer), which shows its kind's icon instead of a thumbnail.
-    fn sized_chip(&mut self, ui: &mut egui::Ui, path: &Path, name: &str, size: u64, salt: &str) -> egui::Response {
+    /// Rivet's computer), which shows its kind's icon instead of a thumbnail. A file whose size
+    /// isn't known yet, one still coming from Rivet Cloud, shows its name alone.
+    fn sized_chip(&mut self, ui: &mut egui::Ui, path: &Path, name: &str, size: Option<u64>, salt: &str) -> egui::Response {
         let v = ui.visuals().clone();
         let picture = files::kind(name) == Kind::Picture && path.is_file();
         let thumb = if picture {
             let px = (64.0 * ui.ctx().pixels_per_point()) as u32;
-            self.thumbs.get(path, size, mime(name), std::fs::metadata(path).and_then(|m| m.modified()).ok(), px)
+            self.thumbs.get(path, size.unwrap_or(0), mime(name), std::fs::metadata(path).and_then(|m| m.modified()).ok(), px)
         } else {
             None
         };
@@ -278,8 +378,10 @@ impl App {
         let text_w = r.right() - x - 6.0;
         let name_g = ui.painter().layout(name.to_string(), ui_font(13.0), v.text_color(), text_w);
         let row = name_g.rows.first().map(|r| r.text()).unwrap_or_default();
-        ui.painter().text(Pos2::new(x, r.center().y - 7.0), egui::Align2::LEFT_CENTER, row, ui_font(13.0), v.text_color());
-        ui.painter().text(Pos2::new(x, r.center().y + 9.0), egui::Align2::LEFT_CENTER, files::size_text(size), ui_font(11.0), v.weak_text_color());
+        ui.painter().text(Pos2::new(x, r.center().y - if size.is_some() { 7.0 } else { 0.0 }), egui::Align2::LEFT_CENTER, row, ui_font(13.0), v.text_color());
+        if let Some(size) = size {
+            ui.painter().text(Pos2::new(x, r.center().y + 9.0), egui::Align2::LEFT_CENTER, files::size_text(size), ui_font(11.0), v.weak_text_color());
+        }
         let _ = salt;
         resp.on_hover_text(format!("Open {name}")).role(Role::Button, format!("Open {name}"))
     }
@@ -391,7 +493,7 @@ impl App {
                             let file_name = f.path.rsplit('/').next().unwrap_or(&f.path).to_string();
                             let computer = runtime.clone().zip(self.settings.desk.rivet(&id)).map(|(rt, r)| rivet_computer::Computer::new(rt, &id, r.computer.clone()));
                             ui.horizontal(|ui| {
-                                let chip = self.sized_chip(ui, Path::new(&f.path), &file_name, f.size, "computer");
+                                let chip = self.sized_chip(ui, Path::new(&f.path), &file_name, Some(f.size), "computer");
                                 ui.vertical(|ui| {
                                     ui.add_space(4.0);
                                     let folder = f.path.rsplit_once('/').map(|(d, _)| format!(" in {d}")).unwrap_or_default();

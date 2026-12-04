@@ -225,6 +225,9 @@ fn main() -> ExitCode {
         Some("sync") => {
             let (done, problems) = rivet_cal::caldav::sync_all(&settings::Settings::load().root());
             println!("{} down, {} up, {} removed", done.down, done.up, done.removed);
+            if done.merged + done.copies > 0 {
+                println!("{} changed in two places and merged, {} kept as conflict copies", done.merged, done.copies);
+            }
             for p in &problems {
                 eprintln!("{p}");
             }
