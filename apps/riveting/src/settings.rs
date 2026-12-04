@@ -178,7 +178,7 @@ impl Settings {
                     s.providers.off = v.split(',').map(str::trim).filter(|x| providers::ALL.iter().any(|p| providers::id(*p) == *x)).map(str::to_string).collect();
                     true
                 }
-                k if s.providers.read_models_off(k, v) => true,
+                k if s.providers.read_model_line(k, v) => true,
                 k if k.starts_with("model_") && providers::ALL.iter().any(|p| providers::id(*p) == &k[6..]) => {
                     if !v.is_empty() {
                         s.providers.models.insert(k[6..].to_string(), v.to_string());
@@ -244,7 +244,7 @@ impl Settings {
         for (id, model) in &self.providers.models {
             out.push_str(&format!("model_{id}={}\n", field(model)));
         }
-        out.push_str(&self.providers.models_off_lines());
+        out.push_str(&self.providers.model_lines());
         if !self.favorite_models.is_empty() {
             out.push_str(&format!("favorite_models={}\n", self.favorite_models.join(",")));
         }

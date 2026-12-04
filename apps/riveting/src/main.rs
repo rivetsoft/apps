@@ -32,6 +32,7 @@ mod remote;
 mod routines_view;
 mod search;
 mod server_say;
+mod service_view;
 mod settings;
 mod shared_view;
 mod team_view;

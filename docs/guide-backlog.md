@@ -1117,6 +1117,21 @@ own: Make a Link on a computer, name it after the browser, and set the link as i
 link is shown once, reads only, and stops working the moment it's revoked. Phones can see the list
 but not make or revoke links, as with app passwords.
 
+### OpenCode and OpenRouter
+
+`apps/riveting/src/prefs.rs`, Preferences, Providers, OpenCode, "You pay OpenRouter for what your Rivets use, at its prices. Nothing goes through Rivetsoft."
+`apps/rivet-cloud/src/app/prefs.js`, Preferences, Providers, OpenCode, the same line, "Your OpenRouter key is sealed on this server." and "No tools".
+
+OpenCode is a provider like Claude, Codex and Grok, for models they don't offer. It reaches
+them through OpenRouter with your own key, so there is an OpenRouter account and credit to set
+up first, and each answer is billed by OpenRouter at the model's price per million tokens read
+and written, which the list shows. Free models cost nothing and are usually slower or limited.
+The key is kept in the system keyring on a computer and sealed with the server's secret key on
+Rivet Cloud. Test asks OpenRouter about the key and spends nothing. A model that can't call
+tools can chat but can't use a Rivet's computer or integrations, so a Rivet that has either
+won't answer on it. OpenCode needs version 2.0 or later on a computer; Rivet Cloud installs a
+pinned version itself.
+
 ### Providers on the server
 
 `apps/rivet-cloud/src/app/prefs.js`, Preferences, Providers, "Your Rivets answer through Claude, Codex or Grok on this server. Install one and sign in to it before you move your Rivets here."

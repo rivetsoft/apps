@@ -39,7 +39,9 @@ impl SignIn {
             SignIn::NotInstalled => "Not installed".into(),
             SignIn::Account => format!("Signed in with your {name} account"),
             SignIn::EnvKey(var) => format!("API key from {var}"),
+            SignIn::SavedKey if p == Protocol::OpenCode => format!("{} key (saved)", rivet_engine::SERVICES[0].name),
             SignIn::SavedKey => "API key (saved)".into(),
+            SignIn::Needed if p == Protocol::OpenCode => format!("Needs your {} key", rivet_engine::SERVICES[0].name),
             SignIn::Needed => "Needs sign-in".into(),
         }
     }
@@ -52,7 +54,10 @@ impl SignIn {
                 Protocol::Claude => "Install Claude Code, then come back.".into(),
                 Protocol::Codex => "Install the Codex CLI, then come back.".into(),
                 Protocol::Grok => "Install Grok Build, then come back.".into(),
+                Protocol::OpenCode => format!("Install OpenCode {} or later, then come back.", rivet_engine::OPENCODE_SINCE),
             }),
+            // OpenCode's key form is right under this on the Providers page.
+            SignIn::Needed if p == Protocol::OpenCode => None,
             SignIn::Needed => Some(format!("Run {command} in a terminal and sign in, or paste an API key the first time a Rivet asks.")),
             _ => None,
         }
@@ -67,6 +72,8 @@ fn account_file(p: Protocol) -> PathBuf {
         Protocol::Claude => var(&["CLAUDE_SECURESTORAGE_CONFIG_DIR", "CLAUDE_CONFIG_DIR"]).unwrap_or(home.join(".claude")).join(".credentials.json"),
         Protocol::Codex => var(&["CODEX_HOME"]).unwrap_or(home.join(".codex")).join("auth.json"),
         Protocol::Grok => var(&["GROK_HOME"]).unwrap_or(home.join(".grok")).join("auth.json"),
+        // OpenCode has no account a Rivet uses: only a key for a model service.
+        Protocol::OpenCode => PathBuf::new(),
     }
 }
 
@@ -75,6 +82,7 @@ fn env_key(p: Protocol) -> &'static str {
         Protocol::Claude => "ANTHROPIC_API_KEY",
         Protocol::Codex => "OPENAI_API_KEY",
         Protocol::Grok => "XAI_API_KEY",
+        Protocol::OpenCode => rivet_engine::SERVICES[0].env,
     }
 }
 
@@ -105,8 +113,9 @@ pub trait Keys {
 /// The system keyring.
 pub struct Keyring;
 
+/// OpenCode's key is its model service's, so it's kept under the service's name too.
 fn attrs(p: Protocol) -> [(&'static str, &'static str); 3] {
-    [("service", "riveting"), ("provider", providers::id(p)), ("kind", "api-key")]
+    [("service", "riveting"), ("provider", if p == Protocol::OpenCode { "opencode-openrouter" } else { providers::id(p) }), ("kind", "api-key")]
 }
 
 impl Keys for Keyring {
@@ -114,7 +123,7 @@ impl Keys for Keyring {
         rivet_xdg::keyring::lookup(&attrs(p)).filter(|k| !k.is_empty())
     }
     fn save(&self, p: Protocol, key: &str) -> Result<(), String> {
-        rivet_xdg::keyring::store(&format!("Riveting: {} API key", providers::label(p)), &attrs(p), key).map_err(|_| "The key couldn't be saved in your keyring, so it's used for this session only.".to_string())
+        rivet_xdg::keyring::store(&format!("Riveting: {} API key", if p == Protocol::OpenCode { rivet_engine::SERVICES[0].name } else { providers::label(p) }), &attrs(p), key).map_err(|_| "The key couldn't be saved in your keyring, so it's used for this session only.".to_string())
     }
     fn forget(&self, p: Protocol) {
         rivet_xdg::keyring::clear(&attrs(p));
