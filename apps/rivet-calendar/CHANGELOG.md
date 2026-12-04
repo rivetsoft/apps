@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.
 - **Rivet Cloud accounts**: pair this computer with your own Rivet Cloud server on the Rivet Cloud
@@ -29,6 +29,13 @@
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
   With higher contrast or less motion asked for in the desktop's settings, edges and secondary
   text get stronger and animations stop.
+- **Calendars shared to read stay read only.** A calendar someone shared with you only to read, on Rivet Cloud or another CalDAV server, is added read only, so a change can't be made here and then refused by the server.
+- Preferences and the other windows inside Rivet Calendar stand out from the app behind them in every color scheme.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
+- **Your desktop's colors on the web.** While this computer is paired with Rivet Cloud, Rivet Calendar sends the desktop's colors to your server when they change, so the web app and your phone can follow them (Preferences, Look, "Follow NAME's Desktop"). Only the colors are sent, and nothing is sent from a computer that isn't paired.
+- **Tools for AI assistants.** `rivet-calendar mcp` lets an assistant list your events, add an event and change one, with no window open. A calendar its server keeps from AI is left out.
+- **A change made on two devices is no longer lost.** When an event changed here and on the server since the last sync, Calendar used to keep the server's version and drop yours. Now both changes stay when they're to different things, such as a new time here and a new place there. When both changed the same thing, the event keeps the server's and your version becomes a second event named for this computer and the day, like "Dentist (conflict, Laptop, 2026-12-04)", for you to keep or delete. This covers Rivet Cloud, CalDAV, Google and Microsoft accounts.
+- **A menu, and Preferences.** The toolbar has a menu button with everything the + beside Calendars adds (a calendar, a subscription, events from a file, an account of each kind), the views, Sync Now and Preferences (Ctrl+,). Preferences has General (light or dark, the day weeks start on, 14:00 or 2 PM times, the sidebar), Accounts (every account with how it's doing, Sign In Again, remove and add) and Keyboard.
 
 ## 0.1.1
 
