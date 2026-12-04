@@ -435,8 +435,8 @@ impl EditApp {
                                 }
                                 Page::Cloud => {
                                     let status = self.sync.as_ref().and_then(|s| s.status());
-                                    let app = rivet_cloud_client::ui::page::App { id: "rivet-edit", why: "Pair this computer with your Rivet Cloud server to keep Edit's settings the same on every computer.", settings: Some("Keeps Edit's look, fonts and keys the same on every paired computer."), status };
-                                    if self.cloud.show(ui, &section, &app) == Some(rivet_cloud_client::ui::page::Did::Sync)
+                                    let app = rivet_cloud_client::ui::page::App { id: "rivet-edit", why: "Pair this computer with your Rivet Cloud server to keep Edit's settings the same on every computer.", settings: Some("Keeps Edit's look, fonts and keys the same on every paired computer."), status, ai: None };
+                                    if self.cloud.show(ui, &section, &app, None) == Some(rivet_cloud_client::ui::page::Did::Sync)
                                         && let Some(s) = &self.sync
                                     {
                                         s.kick();

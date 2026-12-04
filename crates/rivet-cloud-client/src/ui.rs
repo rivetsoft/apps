@@ -91,13 +91,13 @@ impl Pairing {
         ui.add_enabled_ui(!pairing, |ui| {
             egui::Grid::new(("cloud-pair", id)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                 ui.label("Server");
-                ui.add(egui::TextEdit::singleline(&mut self.pair_url).hint_text("cloud.example.com").desired_width(240.0));
+                ui.add(egui::TextEdit::singleline(&mut self.pair_url).hint_text("cloud.example.com").desired_width(240.0)).accessible_name("Server");
                 ui.end_row();
                 ui.label("Pairing code");
-                ui.add(egui::TextEdit::singleline(&mut self.pair_code).hint_text("000 000").desired_width(240.0));
+                ui.add(egui::TextEdit::singleline(&mut self.pair_code).hint_text("000 000").desired_width(240.0)).accessible_name("Pairing code");
                 ui.end_row();
                 ui.label("This computer");
-                ui.add(egui::TextEdit::singleline(&mut self.pair_name).desired_width(240.0));
+                ui.add(egui::TextEdit::singleline(&mut self.pair_name).desired_width(240.0)).accessible_name("This computer");
                 ui.end_row();
             });
         });
