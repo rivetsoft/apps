@@ -171,6 +171,55 @@ fn a_servers_computers_are_listed_by_its_tag_and_a_desktops_are_not_among_them()
 /// `podman build -f crates/rivet-computer/image/Containerfile -t rivet-computer:test .`
 #[test]
 #[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn programs_run_as_a_plain_user_and_an_older_computers_home_is_handed_over() {
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let runtime = Runtime::detect().expect("Podman or Docker");
+    let c = computer("live-user", Settings::default()).with_image(Image::Rivet { name: built.clone(), pull: false });
+    // A home folder as an older computer left it, when programs in it ran as root.
+    let volume = format!("rivet-computer-live-user-home:/home/rivet{}", if runtime.name() == "Podman" { ":Z" } else { "" });
+    let old = std::process::Command::new(&runtime.program)
+        .args(["run", "--rm", "--user", "0:0", "-v", &volume, &built, "sh", "-c", "mkdir -p ~/old/deep && echo kept > ~/old/deep/note.txt && chmod 600 ~/old/deep/note.txt && ln -s nowhere ~/old/link && chown -hR 0:0 /home/rivet && stat -c %u /home/rivet/old/deep/note.txt"])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&old.stdout).trim(), "0", "{}", String::from_utf8_lossy(&old.stderr));
+
+    let (code, out) = run(&c, "id -u; id -un; id -gn; grep CapEff /proc/self/status; stat -c '%U %a' /run/rivet-computer");
+    assert_eq!((code, out.as_str()), (Some(0), "1000\nrivet\nrivet\nCapEff:\t0000000000000000\nrivet 700\n"), "a plain user with no capability, and the session's folder is its own");
+    let (code, out) = run(&c, "stat -c %U ~ ~/old ~/old/deep/note.txt ~/old/link | sort -u; cat ~/old/deep/note.txt; echo more >> ~/old/deep/note.txt && touch ~/old/new && stat -c '%U:%G %a' ~/old/new");
+    assert_eq!((code, out.as_str()), (Some(0), "rivet\nkept\nrivet:rivet 644\n"), "the older home folder is the user's now, to read and to write");
+    if runtime.rootless() == Some(true) {
+        use std::os::unix::fs::MetadataExt;
+        let on_disk = c.home_on_disk().expect("the volume's folder").join("old/new");
+        let me = std::fs::metadata(std::env::var("HOME").unwrap()).unwrap().uid();
+        assert_eq!(std::fs::metadata(&on_disk).unwrap().uid(), me, "without root, the user in the computer is the person who runs Podman");
+    }
+
+    // Nothing gets it root, and the tools that would need it say what to do instead.
+    let (code, out) = run(&c, "apt-get install -y cowsay");
+    assert!(code == Some(100) && out.contains("apt-get can't change system packages in your computer") && out.contains("pip install"), "{code:?} {out}");
+    let (code, out) = run(&c, "sudo apt-get install -y cowsay");
+    assert!(code == Some(1) && out.starts_with("There's no sudo in your computer"), "{code:?} {out}");
+    assert_eq!(run(&c, "apt list --installed 2>/dev/null | grep -c '^python3/'").1.trim(), "1", "a question that changes nothing still works");
+    assert_ne!(run(&c, "touch /usr/local/bin/x /etc/x 2>&1; su -c id 2>&1 </dev/null; echo done").1.matches("Permission denied").count(), 0);
+    assert_eq!(run(&c, "ls /usr/local/bin/x /etc/x 2>/dev/null | wc -l").1.trim(), "0");
+
+    // What it installs goes in its home folder and is on its path: a small Python package with
+    // a command, installed offline as pip install --user does from the network.
+    let package = "mkdir -p ~/pkg/hello_rivet && cd ~/pkg && printf '[project]\\nname = \"hello-rivet\"\\nversion = \"1.0\"\\n[project.scripts]\\nhello-rivet = \"hello_rivet:main\"\\n[build-system]\\nrequires = [\"setuptools\"]\\nbuild-backend = \"setuptools.build_meta\"\\n' > pyproject.toml && printf 'def main():\\n    print(\"hello from rivet\")\\n' > hello_rivet/__init__.py && pip install --user --no-index --no-build-isolation . 2>&1 | tail -n 1";
+    let (code, out) = run(&c, package);
+    assert!(code == Some(0) && out.contains("Successfully installed hello-rivet-1.0"), "{code:?} {out}");
+    assert_eq!(run(&c, "command -v hello-rivet && hello-rivet"), (Some(0), "/home/rivet/.local/bin/hello-rivet\nhello from rivet\n".to_string()));
+    // It outlasts a sleep, and the screen and its apps run as the same user.
+    c.sleep().unwrap();
+    assert_eq!(run(&c, "hello-rivet && rivet-computer-session windows >/dev/null && ps -o user= -C softcore,rivet-shell | sort -u"), (Some(0), "hello from rivet\nrivet\n".to_string()));
+    c.remove().unwrap();
+}
+
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
 fn a_computer_without_the_rivet_apps_is_made_again_once_from_the_rivet_image_and_keeps_its_home() {
     let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
         eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
@@ -182,11 +231,11 @@ fn a_computer_without_the_rivet_apps_is_made_again_once_from_the_rivet_image_and
     plain.sleep().unwrap();
     let rivet = plain.with_image(Image::Rivet { name: built, pull: false });
     assert!(!rivet.apps().is_empty(), "the image is here, so its apps are known before it wakes");
-    let (code, out) = run(&rivet, "cat notes.txt /etc/rivet-computer-version && command -v rivet-notes && touch /root/made-once");
+    let (code, out) = run(&rivet, "cat notes.txt /etc/rivet-computer-version && command -v rivet-notes && touch /tmp/made-once");
     assert_eq!(code, Some(0), "{out}");
     assert_eq!(out, format!("kept\n{}\n/usr/local/bin/rivet-notes\n", rivet_computer::image::VERSION));
     rivet.sleep().unwrap();
-    assert_eq!(run(&rivet, "cat /root/made-once && echo same"), (Some(0), "same\n".to_string()), "a computer on the right version isn't made again");
+    assert_eq!(run(&rivet, "cat /tmp/made-once && echo same"), (Some(0), "same\n".to_string()), "a computer on the right version isn't made again");
     rivet.remove().unwrap();
 }
 
@@ -448,8 +497,21 @@ fn the_browser_reads_follows_fills_and_downloads_and_is_a_window_once_the_screen
     // The browser is driven over a pipe: it listens on no port, and neither does its keeper.
     let listening = run(&c, "awk 'NR>1 && $4==\"0A\" {print $2}' /proc/net/tcp /proc/net/tcp6 2>/dev/null").1;
     assert_eq!(listening.trim(), "0100007F:1F40", "only the test's own site listens, on 127.0.0.1:8000: {listening}");
-    assert!(run(&c, "tr '\\0' ' ' < /proc/$(pgrep -x chromium | head -n 1)/cmdline").1.contains("--remote-debugging-pipe"));
-    assert_eq!(run(&c, "stat -c '%a %U' /run/rivet-computer /run/rivet-computer/browser.sock | tr '\\n' ' '").1.trim(), "700 root 755 root", "the keeper's socket is in a folder only root opens");
+    let flags = run(&c, "for p in $(pgrep -x chromium); do tr '\\0' ' ' < /proc/$p/cmdline; echo; done").1;
+    assert!(flags.contains("--remote-debugging-pipe") && flags.contains("--type=renderer") && !flags.contains("--no-sandbox") && !flags.contains("--disable-setuid-sandbox") && !flags.contains("--disable-seccomp"), "{flags}");
+
+    // Chromium's own sandbox is on, by its own account, and nothing else in the computer can
+    // use the call that sandbox needs: the Rivet's user holds no capability, so it can chroot
+    // only inside a user namespace it made itself, where it reaches nothing new.
+    let sandbox = run(&c, "rivet-computer-session browser sandbox | jq -r .say").1;
+    for want in ["Layer 1 Sandbox\tNamespace", "PID namespaces\tYes", "Network namespaces\tYes", "Seccomp-BPF sandbox\tYes", "You are adequately sandboxed."] {
+        assert!(sandbox.contains(want), "{want} in: {sandbox}");
+    }
+    let (code, out) = run(&c, "grep CapEff /proc/self/status; /usr/sbin/chroot / true");
+    assert!(code != Some(0) && out.starts_with("CapEff:\t0000000000000000\n") && out.contains("Operation not permitted"), "{code:?} {out}");
+    let renderer = run(&c, "p=$(pgrep -f -- '--type=renderer' | head -n 1); grep -E '^(Seccomp|NoNewPrivs):' /proc/$p/status | tr -s '\\t\\n' ' '; [ \"$(readlink /proc/$p/ns/user)\" != \"$(readlink /proc/self/ns/user)\" ] && [ \"$(readlink /proc/$p/ns/pid)\" != \"$(readlink /proc/self/ns/pid)\" ] && [ \"$(readlink /proc/$p/ns/net)\" != \"$(readlink /proc/self/ns/net)\" ] && echo apart").1;
+    assert_eq!(renderer.trim(), "NoNewPrivs: 1 Seccomp: 2 apart", "a page's process is filtered and in namespaces of its own");
+    assert_eq!(run(&c, "stat -c '%a %U' /run/rivet-computer /run/rivet-computer/browser.sock | tr '\\n' ' '").1.trim(), "700 rivet 755 rivet", "the keeper's socket is in a folder only the Rivet's user opens");
 
     // Its policies are the image's: no sign-in, no reporting, DNS only the computer's own.
     let policies = run(&c, "cat /etc/chromium/policies/managed/rivet-computer.json").1;
@@ -531,6 +593,41 @@ fn with_the_internet_off_the_browser_reaches_nothing_outside_the_computer() {
     assert!(run(&c, SITE).1.ends_with("served\n"));
     assert!(text(&call("browser_open", json!({"url": "127.0.0.1:8000"}))).starts_with("Tab 1 of 1: Rivet test site"), "a page inside the computer still opens");
     c.remove().unwrap();
+}
+
+/// A computer where Chromium's sandbox can't come up: one made as [Local] makes it, but with the
+/// chroot call taken away, as computers were before the browser needed it. The browser doesn't
+/// run there at all, and says why. Root, which Chromium refuses its sandbox, gets the same.
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn where_its_sandbox_cant_start_the_browser_says_it_cant_run_safely_and_stays_closed() {
+    use rivet_computer::{Local, Provider, Spec};
+    const UNSAFE: &str = "The web browser can't run safely on this computer: its sandbox couldn't start here, and it never runs without one. Tell the person.";
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let runtime = Runtime::detect().expect("Podman or Docker");
+    let local = Local::new(runtime.clone());
+    let spec = Spec { server: String::new(), rivet: "live-unsafe".into(), settings: Settings { on: true, ..Settings::default() }, image: Image::Rivet { name: built.clone(), pull: false } };
+    let id = local.id_for(&spec).unwrap();
+    local.delete(&id).unwrap();
+    let mut args = local.create_args(&spec, &built, false, runtime.rootless() == Some(true));
+    args.splice(1..1, ["--cap-drop".to_string(), "SYS_CHROOT".to_string()]);
+    let made = std::process::Command::new(&runtime.program).args(&args).output().unwrap();
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    local.start(&id).unwrap();
+    let open = |local: &Local| local.exec(&id, &["rivet-computer-session", "browser", "open"], Some(br#"{"url": "http://127.0.0.1:8000"}"#), &[], T).unwrap();
+    let started = std::time::Instant::now();
+    let ran = open(&local);
+    assert!(ran.code != Some(0) && ran.output.trim() == UNSAFE, "{:?} {}", ran.code, ran.output);
+    eprintln!("the browser said it can't run safely after {:.1} s", started.elapsed().as_secs_f32());
+    assert_eq!(open(&local).output.trim(), UNSAFE, "and again, each time it's asked");
+    assert_eq!(local.exec(&id, &["sh", "-c", "pgrep -c chromium; cat /run/rivet-computer/*.log | grep -c no-sandbox"], None, &[], T).unwrap().output.lines().collect::<Vec<_>>(), ["0", "0"], "no Chromium is left running, and none was started without its sandbox");
+    // As root, which Chromium gives no sandbox: the keeper doesn't start it at all.
+    let root = std::process::Command::new(&runtime.program).args(["exec", "--user", "0:0", "-e", "RIVET_COMPUTER_SESSION_DIR=/tmp/root-session", &id, "sh", "-c", "echo '{\"url\": \"http://127.0.0.1:8000\"}' | rivet-computer-session browser open; pgrep -c chromium"]).output().unwrap();
+    assert_eq!(format!("{}{}", String::from_utf8_lossy(&root.stderr), String::from_utf8_lossy(&root.stdout)).trim(), format!("{UNSAFE}\n0"));
+    local.delete(&id).unwrap();
 }
 
 /// The live view the way a computer at Boat carries it, into a real computer. A stand-in for

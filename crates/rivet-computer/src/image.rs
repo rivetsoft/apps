@@ -189,10 +189,14 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     echo {version} > /out/etc/rivet-computer-version
 
 FROM docker.io/library/debian:bookworm-slim
-RUN apt-get update \
- && apt-get install -y --no-install-recommends {packages} {init_package}{browser_package} \
+{browser_layer}RUN apt-get update \
+ && apt-get install -y --no-install-recommends {packages} {init_package} \
  && rm -rf /var/lib/apt/lists/*
 ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
+# The plain user the Rivet's programs run as. The container's first process stays root, which
+# hands a home folder kept from before to this user when the computer starts.
+RUN useradd --uid 1000 --user-group --home-dir /home/rivet --shell /bin/bash rivet \
+ && mkdir -p /home/rivet && chown rivet:rivet /home/rivet
 WORKDIR /home/rivet
 # Everything of Rivet's is in this one layer, which is what bootstrap.sh takes from it.
 COPY --from=build /out/ /
@@ -251,6 +255,8 @@ apt-get install -y --no-install-recommends $packages
 if [ -n "$browser" ] && ! apt-get install -y --no-install-recommends "$browser"; then
     say "There's no $browser package for this system, so this computer has no web browser."
 fi
+# The plain user the Rivet's programs run as, which a provider may have made already.
+id -u rivet >/dev/null 2>&1 || useradd --uid 1000 --user-group --home-dir /home/rivet --shell /bin/bash rivet || useradd --user-group --home-dir /home/rivet --shell /bin/bash rivet
 
 arch=$(dpkg --print-architecture)
 case "$arch" in
@@ -316,13 +322,26 @@ fi
 for program in $programs; do
     install -m 755 "$work/root/usr/local/bin/$program" /usr/local/bin/
 done
-mkdir -p /usr/local/share /usr/local/lib /home/rivet
+mkdir -p /usr/local/share /usr/local/lib /home/rivet /run/rivet-computer
+# The rest of the image's programs: what tells the Rivet why apt-get and sudo aren't for it.
+cp -R "$work/root/usr/local/bin/." /usr/local/bin/
 cp -R "$work/root/usr/local/share/." /usr/local/share/
 cp -R "$work/root/usr/local/lib/." /usr/local/lib/
-# Settings for programs that aren't Rivet's own: the browser's policies.
-if [ -d "$work/root/etc/chromium" ]; then
-    mkdir -p /etc/chromium
-    cp -R "$work/root/etc/chromium/." /etc/chromium/
+# Settings: the browser's policies, the path to what the Rivet installs in its home folder, and
+# the screen session's folder, which is made again each time the machine starts.
+for dir in chromium profile.d tmpfiles.d; do
+    if [ -d "$work/root/etc/$dir" ]; then
+        mkdir -p "/etc/$dir"
+        cp -R "$work/root/etc/$dir/." "/etc/$dir/"
+    fi
+done
+chown rivet: /run/rivet-computer
+chmod 700 /run/rivet-computer
+# A home folder kept from when programs here ran as root is handed to the user: only what isn't
+# the user's yet, and the folder itself last, so a run that stopped partway picks up from there.
+if [ "$(stat -c %U /home/rivet)" != rivet ]; then
+    find /home/rivet -xdev -mindepth 1 ! -user rivet -exec chown -h rivet: {} +
+    chown rivet: /home/rivet
 fi
 ldconfig
 # Written last, so a run that stops partway is run again in full.
@@ -339,7 +358,7 @@ say "This machine is a Rivet computer at version $version."
         template
             .replace("{init_package}", init_package)
             .replace("{init}", init)
-            .replace("{browser_package}", &browser().map(|b| format!(" {}", b.package)).unwrap_or_default())
+            .replace("{browser_layer}", &browser().map(|b| format!("# The web browser, in a layer of its own before the rest: it's the largest part of the image,\n# and a build that changes the packages below or the Rivet apps leaves this layer as it was, so\n# a machine that has it doesn't fetch it again.\nRUN apt-get update \\\n && apt-get install -y --no-install-recommends {} \\\n && rm -rf /var/lib/apt/lists/*\n", b.package)).unwrap_or_default())
             .replace("{browser}", browser().map_or("", |b| b.package))
             .replace("{version}", VERSION)
             .replace("{packages}", &packages().join(" "))

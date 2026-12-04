@@ -42,7 +42,7 @@ pub use provider::{Provider, Spec};
 /// The plain image, built on this machine: what a computer is made from when the image with the
 /// Rivet apps isn't here.
 /// Its tag goes up when the Containerfile beside this crate changes, so it's built again.
-pub const IMAGE: &str = "localhost/rivet-computer:2";
+pub const IMAGE: &str = "localhost/rivet-computer:3";
 /// The Rivet's home folder inside its computer, kept in its volume.
 pub const HOME: &str = "/home/rivet";
 /// Where the person's shared folder appears inside the computer.
