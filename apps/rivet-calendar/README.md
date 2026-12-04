@@ -21,7 +21,10 @@ calendar in Rivet Shell.
 - **CalDAV accounts.** Nextcloud, Fastmail, iCloud (with an app password), Radicale and other
   CalDAV servers, from + beside Calendars. Each of the server's calendars is a folder here like
   the others, synced both ways every 5 minutes and soon after a change. When an event changed on
-  both sides since the last sync, the server's version is kept. Passwords are in the keyring.
+  both sides since the last sync, both changes are kept: a new time here and a new place there
+  both stay, and when both changed the same thing, the event keeps the server's and this
+  computer's version becomes a second event named "(conflict, this computer, the day)", which
+  you keep or delete. Passwords are in the keyring.
 - **Google and Microsoft.** Sign in in the browser and their calendars sync the same way
   (Google over CalDAV, Outlook and Microsoft 365 over Microsoft Graph). Rivet signs in as its
   own registered app; anyone can use a client ID of their own instead

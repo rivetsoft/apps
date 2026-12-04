@@ -9,7 +9,10 @@ pub mod expand;
 pub mod feed;
 pub mod graph;
 pub mod ics;
+pub mod merge;
 pub mod store;
+#[cfg(test)]
+mod sync_tests;
 pub mod xml;
 
 pub use event::{Event, When};
