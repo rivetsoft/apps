@@ -53,6 +53,28 @@ pub fn cant_update(provider: &str) -> String {
     format!("Your computer has the Rivet apps from another version, and {provider} can't update them to version {VERSION}. Tell the person.")
 }
 
+/// How much of a file [read_out] asks for at a time, in bytes: as base64 it stays under what
+/// one call's output keeps ([crate::OUTPUT_LIMIT]).
+const PIECE: u64 = 18_000;
+
+/// Copies the file at `path` in a running computer to `to` on this machine through
+/// [Provider::exec] alone, a piece at a time as base64, for a provider with no quicker way.
+/// Slow for a big file: one call for each 18 KB.
+pub fn read_out<P: Provider + ?Sized>(provider: &P, id: &str, path: &str, to: &Path) -> Result<(), String> {
+    use std::io::Write;
+    let limit = Duration::from_secs(60);
+    let cant = |why: &str| format!("{path} couldn't be copied out of the computer: {why}");
+    let ran = provider.exec(id, &["stat", "-c", "%s", "--", path], None, &[], limit)?;
+    let size: u64 = ran.output.trim().parse().ok().filter(|_| ran.code == Some(0)).ok_or_else(|| cant(&crate::last_line(&ran.output)))?;
+    let mut out = std::fs::File::create(to).map_err(|e| cant(&e.to_string()))?;
+    for n in 0..size.div_ceil(PIECE) {
+        let ran = provider.exec(id, &["sh", "-c", r#"dd if="$1" bs="$2" skip="$3" count=1 2>/dev/null | base64 -w 0"#, "sh", path, &PIECE.to_string(), &n.to_string()], None, &[], limit)?;
+        let piece = crate::boat::unbase64(ran.output.trim()).filter(|p| ran.code == Some(0) && p.len() as u64 == PIECE.min(size - n * PIECE)).ok_or_else(|| cant("it changed or couldn't be read while it was copied."))?;
+        out.write_all(&piece).map_err(|e| cant(&e.to_string()))?;
+    }
+    Ok(())
+}
+
 pub trait Provider: Debug + Send + Sync {
     /// The provider's name, for a sentence: "Podman".
     fn name(&self) -> &'static str;
@@ -130,13 +152,74 @@ pub trait Provider: Debug + Send + Sync {
         Vec::new()
     }
 
-    /// Copies `file`, a path under the home folder, to `to` on this machine, running or not.
-    fn copy_out(&self, _id: &str, _file: &str, _to: &Path) -> Result<(), String> {
-        Err(NOT_HERE.into())
+    /// Copies `file`, a path under the home folder, to `to` on this machine. A provider with a
+    /// way of its own does it running or not; one without reads the file through
+    /// [Provider::exec] ([read_out]), which needs the computer running.
+    fn copy_out(&self, id: &str, file: &str, to: &Path) -> Result<(), String> {
+        read_out(self, id, &format!("{}/{file}", crate::HOME), to)
     }
 
     /// Where the home folder is on this machine, when it is.
     fn home_on_disk(&self, _id: &str) -> Option<PathBuf> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A provider that can only run programs, here on this machine, and counts them.
+    #[derive(Debug, Default)]
+    struct OnlyRuns(std::sync::atomic::AtomicUsize);
+
+    impl Provider for OnlyRuns {
+        fn name(&self) -> &'static str {
+            "Only runs"
+        }
+        fn create(&self, _spec: &Spec) -> Result<Made, String> {
+            Err(NOT_HERE.into())
+        }
+        fn start(&self, _id: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn stop(&self, _id: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn status(&self, _id: &str) -> State {
+            State::Awake
+        }
+        fn exec(&self, _id: &str, argv: &[&str], _input: Option<&[u8]>, _env: &[(String, String)], _limit: Duration) -> Result<Ran, String> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let out = std::process::Command::new(argv[0]).args(&argv[1..]).output().map_err(|e| e.to_string())?;
+            Ok(Ran { code: out.status.code(), output: crate::tail(&format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)), crate::OUTPUT_LIMIT) })
+        }
+        fn delete(&self, _id: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn list_tagged(&self, _server: &str) -> Result<Vec<Tagged>, String> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn a_provider_that_only_runs_programs_copies_a_file_out_in_pieces() {
+        let dir = std::env::temp_dir().join(format!("rivet-computer-read-out-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Every byte value, over more than two pieces and not a whole number of them.
+        let bytes: Vec<u8> = (0..PIECE * 2 + 4321).map(|n| (n * 7 % 256) as u8).collect();
+        let (from, to) = (dir.join("a file's name.bin"), dir.join("out.bin"));
+        std::fs::write(&from, &bytes).unwrap();
+        let p = OnlyRuns::default();
+        read_out(&p, "id", &from.to_string_lossy(), &to).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), bytes);
+        assert_eq!(p.0.load(std::sync::atomic::Ordering::Relaxed), 4, "its size, then three pieces");
+        std::fs::write(&from, b"").unwrap();
+        read_out(&p, "id", &from.to_string_lossy(), &to).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"", "an empty file is copied too");
+        let why = read_out(&p, "id", &dir.join("none").to_string_lossy(), &to).unwrap_err();
+        assert!(why.contains("couldn't be copied out of the computer") && why.contains("No such file"), "{why}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
