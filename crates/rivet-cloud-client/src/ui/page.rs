@@ -92,7 +92,23 @@ impl Page {
 
     /// Draws the page. `data` draws the app's own switches for what it syncs, first on the
     /// Sync card, and is given the server's address as shown.
-    pub fn show(&mut self, ui: &mut egui::Ui, section: Section, app: &App, mut data: Option<Data>) -> Option<Did> {
+    pub fn show(&mut self, ui: &mut egui::Ui, section: Section, app: &App, data: Option<Data>) -> Option<Did> {
+        self.draw(ui, section, app, data, None)
+    }
+
+    /// The same for an app with cards of its own, which `more` draws after the page's and before
+    /// Forget This Server…, paired or not.
+    pub fn show_with(&mut self, ui: &mut egui::Ui, section: Section, app: &App, data: Option<Data>, more: &mut dyn FnMut(&mut egui::Ui)) -> Option<Did> {
+        self.draw(ui, section, app, data, Some(more))
+    }
+
+    /// Whether Forget This Server… is waiting for the person to confirm, for an app that has
+    /// more to say about what forgetting leaves behind.
+    pub fn forgetting(&self) -> bool {
+        self.pairing.address.forgetting()
+    }
+
+    fn draw(&mut self, ui: &mut egui::Ui, section: Section, app: &App, mut data: Option<Data>, mut more: Option<&mut dyn FnMut(&mut egui::Ui)>) -> Option<Did> {
         let v = ui.visuals().clone();
         let weak = v.weak_text_color();
         if self.sample.is_none() {
@@ -112,6 +128,9 @@ impl Page {
                 }
                 self.pairing.form(ui, app.id, CODE);
             });
+            if let Some(more) = more.as_mut() {
+                more(ui);
+            }
             return None;
         };
         let mut did = None;
@@ -128,7 +147,9 @@ impl Page {
             }
             self.pairing.pair_device.show(ui, &url);
         });
-        section(ui, "Sync", &mut |ui| {
+        // An app that syncs nothing has no Sync card.
+        let syncs = data.is_some() || app.settings.is_some() || app.status.is_some();
+        let mut sync = |ui: &mut egui::Ui| {
             if let Some(e) = &self.error {
                 ui.add(egui::Label::new(RichText::new(e).small().color(v.error_fg_color)).wrap());
             }
@@ -173,7 +194,10 @@ impl Page {
                     }
                 });
             });
-        });
+        };
+        if syncs {
+            section(ui, "Sync", &mut sync);
+        }
         if let Some(ai) = &app.ai {
             section(ui, "AI access", &mut |ui| {
                 super::ai::app_switch(ui, ai.shared, ai.app);
@@ -186,6 +210,9 @@ impl Page {
                     }
                 });
             });
+        }
+        if let Some(more) = more.as_mut() {
+            more(ui);
         }
         self.pairing.address.forget_row(ui, &url);
         if self.pairing.server != was {

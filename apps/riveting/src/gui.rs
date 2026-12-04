@@ -706,7 +706,7 @@ impl App {
 
     /// Whether an in-app window is open over the conversation, so Esc is the window's.
     fn window_open(&self) -> bool {
-        self.add.is_some() || self.archive.is_some() || self.delete.is_some() || self.room_win.is_some() || self.delete_room.is_some() || self.prefs.is_some() || self.form.is_some() || self.delete_memory.is_some() || self.cloud.pair.is_some()
+        self.add.is_some() || self.archive.is_some() || self.delete.is_some() || self.room_win.is_some() || self.delete_room.is_some() || self.prefs.is_some() || self.form.is_some() || self.delete_memory.is_some()
     }
 
     fn open_room_window(&mut self, id: Option<String>) {
@@ -1203,7 +1203,6 @@ impl eframe::App for App {
         self.prefs_window(&ctx);
         self.delete_memory_window(&ctx);
         self.form_window(&ctx);
-        self.pair_window(&ctx);
         self.routine_windows(&ctx);
         self.shot_menu(&ctx);
         if self.crash.as_mut().is_some_and(|n| n.show(&ctx)) {
