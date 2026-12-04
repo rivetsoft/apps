@@ -1,2 +1,0 @@
-- **Copying a color works.** Before, Rivet Color said Copied but nothing reached the clipboard when you copied from its window.
-- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
