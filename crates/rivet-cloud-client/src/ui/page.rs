@@ -1,7 +1,7 @@
 //! The Rivet Cloud page of an app's Preferences, the same in every app and always in this
 //! order: the server (pairing this computer, or what it's paired with), what the app syncs with
-//! its status and Sync Now, and Forget This Server… last. The app says what it syncs; a part it
-//! has nothing for is left out.
+//! its status and Sync Now, which of its things AI can read, and Forget This Server… last. The
+//! app says what it syncs; a part it has nothing for is left out.
 
 use super::Pairing;
 use super::address::Change;
@@ -29,6 +29,17 @@ pub struct App<'a> {
     pub settings: Option<&'a str>,
     /// How its sync is going, for the status line; None before the app knows.
     pub status: Option<Status>,
+    /// Its AI access switches, for an app whose synced things AI can read, while any sync.
+    pub ai: Option<Ai<'a>>,
+}
+
+/// An app's AI access: the server's switches, and the app's synced things.
+pub struct Ai<'a> {
+    pub shared: &'a crate::ai::Shared,
+    /// The app's name in the server's switches: notes.
+    pub app: &'a str,
+    /// Each synced thing's name as the person knows it, and its name on the server.
+    pub items: &'a [(String, String)],
 }
 
 /// What the person did that the app follows.
@@ -76,7 +87,9 @@ impl Page {
         Page { pairing: Pairing::sample(mode != "none"), sample: Some(mode != "off" && mode != "none"), ..Page::default() }
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, section: Section, app: &App) -> Option<Did> {
+    /// Draws the page. `data` draws the app's own switches for what it syncs, first on the
+    /// Sync card.
+    pub fn show(&mut self, ui: &mut egui::Ui, section: Section, app: &App, mut data: Option<&mut dyn FnMut(&mut egui::Ui)>) -> Option<Did> {
         let v = ui.visuals().clone();
         let weak = v.weak_text_color();
         if self.sample.is_none() {
@@ -116,6 +129,9 @@ impl Page {
             if let Some(e) = &self.error {
                 ui.add(egui::Label::new(RichText::new(e).small().color(v.error_fg_color)).wrap());
             }
+            if let Some(data) = data.as_mut() {
+                data(ui);
+            }
             if let Some(what) = app.settings {
                 let mut on = self.sample.unwrap_or_else(|| settings::is_on(app.id));
                 if ui.checkbox(&mut on, "Sync settings").changed() && self.sample.is_none() {
@@ -125,6 +141,8 @@ impl Page {
                     }
                 }
                 ui.add(egui::Label::new(RichText::new(format!("{what} Turning it on takes the settings already on the server.")).small().color(weak)).wrap());
+            }
+            if data.is_some() || app.settings.is_some() {
                 ui.add_space(4.0);
                 ui.separator();
             }
@@ -153,6 +171,19 @@ impl Page {
                 });
             });
         });
+        if let Some(ai) = &app.ai {
+            section(ui, "AI access", &mut |ui| {
+                super::ai::app_switch(ui, ai.shared, ai.app);
+                let Some(access) = ai.shared.access() else { return };
+                egui::Grid::new(("cloud-ai", app.id)).num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
+                    for (name, id) in ai.items.iter().filter(|(_, id)| access.item(ai.app, id).is_some()) {
+                        ui.label(name);
+                        ui.vertical(|ui| super::ai::item_switch(ui, ai.shared, ai.app, id));
+                        ui.end_row();
+                    }
+                });
+            });
+        }
         self.pairing.address.forget_row(ui, &url);
         if self.pairing.server != was {
             did = Some(Did::Connection);
