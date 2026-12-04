@@ -4,11 +4,11 @@
 //! each app's Preferences turn, so the page never reads an app's own files.
 
 use std::sync::mpsc::{Receiver, channel};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use eframe::egui::{self, RichText};
 use rivet_cloud_client::apps::{self, App, Part};
-use rivet_cloud_client::ui::Pairing;
+use rivet_cloud_client::ui::page::{self, Page};
 use rivet_cloud_client::{Server, ai, settings, status};
 use rivet_look::fonts;
 use rivet_look::theme::status as colors;
@@ -17,7 +17,6 @@ use rivet_look::theme::status as colors;
 #[derive(Clone)]
 struct Me {
     person: String,
-    device: String,
 }
 
 /// For screenshots: each app's switches and last sync, made up.
@@ -26,7 +25,7 @@ struct Sample {
 }
 
 pub struct CloudPage {
-    pairing: Pairing,
+    page: Page,
     /// What the server said for this address, or why it couldn't be asked.
     me: Option<(String, Result<Me, String>)>,
     me_rx: Option<Receiver<(String, Result<Me, String>)>>,
@@ -43,7 +42,7 @@ pub struct CloudPage {
 impl CloudPage {
     pub fn new(ctx: &egui::Context) -> CloudPage {
         let c = ctx.clone();
-        CloudPage { pairing: Pairing::new(), me: None, me_rx: None, installed: None, installed_rx: None, ai: ai::Shared::new(Some(std::sync::Arc::new(move || c.request_repaint())), None), ai_for: None, error: None, sample: None }
+        CloudPage { page: Page::new(), me: None, me_rx: None, installed: None, installed_rx: None, ai: ai::Shared::new(Some(std::sync::Arc::new(move || c.request_repaint())), None), ai_for: None, error: None, sample: None }
     }
 
     /// For screenshots: RIVET_MANAGER_CLOUD=none a computer not paired, =bare paired with none
@@ -57,8 +56,8 @@ impl CloudPage {
         access.items.extend(more.items);
         access.apps.insert("bookmarks".into(), ai::Switch { on: false, set: false });
         CloudPage {
-            pairing: Pairing::sample(paired),
-            me: paired.then(|| ("https://cloud.example.org".to_string(), Ok(Me { person: "Sam Rivera".into(), device: "Latitude".into() }))),
+            page: Page::sample(&mode),
+            me: paired.then(|| ("https://cloud.example.org".to_string(), Ok(Me { person: "Sam Rivera".into() }))),
             me_rx: None,
             installed: Some(if mode == "bare" { Vec::new() } else { apps::ALL.to_vec() }),
             installed_rx: None,
@@ -111,7 +110,7 @@ impl CloudPage {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let Some(server) = Server::saved() else { return };
-            let r = server.call("GET", "/api/v1/me", None).map(|v| Me { person: v["person"]["name"].as_str().unwrap_or_default().to_string(), device: v["device"]["name"].as_str().unwrap_or_default().to_string() });
+            let r = server.call("GET", "/api/v1/me", None).map(|v| Me { person: v["person"]["name"].as_str().unwrap_or_default().to_string() });
             let _ = tx.send((server.url, r));
             ctx.request_repaint();
         });
@@ -119,9 +118,7 @@ impl CloudPage {
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
-        let weak = |t: &str| RichText::new(t).font(fonts::ui_font(12.0)).color(v.weak_text_color());
-        let url = self.pairing.server().map(str::to_string);
+        let url = self.page.server().map(str::to_string);
         self.look(ui.ctx(), url.as_deref());
         if self.sample.is_none() {
             // A switch turned in an app's Preferences shows here too.
@@ -134,50 +131,36 @@ impl CloudPage {
                 ui.add_space(pad);
                 ui.vertical(|ui| {
                     ui.set_width(w);
-                    let mut paired = None;
-                    super::section(ui, "Rivet Cloud", 0, |ui| {
-                        if !self.pairing.server().is_some() {
-                            ui.label(weak("Rivet Cloud is a server you host yourself. Pair this computer with it to keep your apps the same on every device."));
-                            ui.add_space(6.0);
-                        }
-                        paired = self.pairing.show(ui, "manager", "For a code, open the server's page on a device that's paired, then choose Pair a Device and Computer.");
-                        if let Some(url) = &paired {
-                            ui.add_space(6.0);
-                            self.connection(ui, url);
+                    let me = url.as_ref().map(|url| self.me.as_ref().filter(|(u, _)| u == url).map(|(_, r)| r.clone()));
+                    let asking = self.me_rx.is_some();
+                    let again = std::cell::Cell::new(false);
+                    // The page's cards, drawn as Manager's; the Server card also says whether the
+                    // server answers.
+                    let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
+                        super::section(ui, title, 0, |ui| {
+                            body(ui);
+                            if title == "Server"
+                                && let Some(me) = &me
+                            {
+                                ui.add_space(6.0);
+                                again.set(connection(ui, me.as_ref(), asking));
+                            }
+                        });
+                    };
+                    let app = page::App { id: "manager", why: "Rivet Cloud is a server you host yourself. Pair this computer with it to keep your apps the same on every device.", settings: None, status: None, ai: None };
+                    let mut page = std::mem::take(&mut self.page);
+                    page.show_with(ui, &section, &app, None, &mut |ui| {
+                        if let Some(url) = &url {
+                            self.apps(ui, url);
                         }
                     });
-                    let Some(url) = paired else { return };
-                    self.apps(ui, &url);
+                    self.page = page;
+                    if again.get() && self.sample.is_none() {
+                        self.ask_me(ui.ctx());
+                    }
                 });
             });
         });
-    }
-
-    /// Whether the server answers, and who it says this is.
-    fn connection(&mut self, ui: &mut egui::Ui, url: &str) {
-        let v = ui.visuals().clone();
-        let small = |t: String| RichText::new(t).font(fonts::ui_font(12.0));
-        let me = self.me.as_ref().filter(|(u, _)| u == url).map(|(_, r)| r.clone());
-        ui.horizontal_wrapped(|ui| match &me {
-            None => {
-                ui.add(egui::Spinner::new().size(12.0));
-                ui.label(small("Checking the server…".into()).color(v.weak_text_color()));
-            }
-            Some(Ok(m)) => {
-                ui.label(small("●".into()).color(colors(ui.ctx()).success));
-                let who = if m.person.is_empty() { "Connected".to_string() } else { format!("Connected as {}", m.person) };
-                let device = if m.device.is_empty() { String::new() } else { format!(", on this computer named {}", m.device) };
-                ui.label(small(format!("{who}{device}.")));
-            }
-            Some(Err(e)) => {
-                ui.label(small("●".into()).color(colors(ui.ctx()).danger));
-                let text = if status::unreachable(e) { format!("{} Apps send their changes when it's back.", status::UNREACHABLE) } else { e.clone() };
-                ui.add(egui::Label::new(small(text).color(colors(ui.ctx()).danger)).wrap());
-            }
-        });
-        if matches!(me, Some(Err(_))) && self.me_rx.is_none() && ui.button("Check Again").clicked() && self.sample.is_none() {
-            self.ask_me(ui.ctx());
-        }
     }
 
     /// Each installed app that syncs, with its switches.
@@ -203,6 +186,7 @@ impl CloudPage {
         for (i, app) in list.iter().enumerate() {
             super::section(ui, app.name, i + 1, |ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
+                let mut data_on = false;
                 if let Some(data) = app.data {
                     let switch = match &self.sample {
                         Some(s) => s.switches.iter().find(|(id, ..)| *id == app.id).and_then(|(_, d, _)| *d),
@@ -220,65 +204,71 @@ impl CloudPage {
                         }
                     }
                     ui.label(weak(data.what));
-                    if switch.unwrap_or(false) {
-                        self.last(ui, app, Part::Data);
-                    }
+                    data_on = switch.unwrap_or(false);
                     ui.add_space(6.0);
                 }
+                let mut settings_on = false;
                 if app.settings {
-                    let mut on = match &self.sample {
+                    settings_on = match &self.sample {
                         Some(s) => s.switches.iter().any(|(id, _, set)| *id == app.id && *set),
                         None => settings::is_on(app.id),
                     };
+                    let mut on = settings_on;
                     if ui.checkbox(&mut on, "Sync settings").changed() && self.sample.is_none() {
                         self.error = if on { settings::turn_on(app.id, url) } else { settings::turn_off(app.id) }.err();
                     }
                     ui.label(weak("Its look, fonts and keys. Turning it on takes the settings already on the server."));
-                    if on {
-                        self.last(ui, app, Part::Settings);
-                    }
                     ui.add_space(6.0);
                 }
-                if let Some(name) = app.ai {
-                    self.ai_switches(ui, app, name);
+                let status = self.status(app, data_on, settings_on);
+                ui.horizontal(|ui| page::status_line(ui, status.as_ref()));
+                if let Some(name) = app.ai.filter(|_| data_on) {
+                    ui.add_space(6.0);
+                    let items: Vec<(String, String)> = self.ai.access().and_then(|a| a.items.get(name).cloned()).unwrap_or_default().into_iter().map(|i| (i.name, i.id)).collect();
+                    page::ai_switches(ui, app.id, &page::Ai { shared: &self.ai, app: name, items: &items });
                 }
             });
         }
         ui.label(weak("Each app has these switches too. An app that's open takes a change at its next sync."));
+        ui.add_space(8.0);
     }
 
-    /// When the last sync was, or its error.
-    fn last(&self, ui: &mut egui::Ui, app: &App, part: Part) {
-        let v = ui.visuals().clone();
-        let small = |t: String| RichText::new(t).font(fonts::ui_font(12.0));
-        let now = SystemTime::now();
-        let last = match &self.sample {
-            Some(_) => Some(apps::Last { at: now - Duration::from_secs(if part == Part::Data { 150 } else { 40 * 60 }), result: Ok(if app.id == "rivet-notes" && part == Part::Data { "Synced 2 vaults.".into() } else { "Up to date.".into() }) }),
-            None => apps::last(app.id, part),
-        };
-        let line = match last {
-            None => small("Not synced yet.".into()).color(v.weak_text_color()),
-            Some(apps::Last { at, result: Ok(said) }) => small(format!("Last synced {}. {said}", status::ago(at, now))).color(v.weak_text_color()),
-            Some(apps::Last { result: Err(e), .. }) => small(format!("Couldn't sync: {e}")).color(v.error_fg_color),
-        };
-        ui.add(egui::Label::new(line).wrap());
-    }
-
-    /// The app's switch for AI, and one for each of its things the server lists.
-    fn ai_switches(&self, ui: &mut egui::Ui, app: &App, name: &str) {
-        rivet_cloud_client::ui::ai::app_switch(ui, &self.ai, name);
-        let items = self.ai.access().and_then(|a| a.items.get(name).cloned()).unwrap_or_default();
-        if items.is_empty() {
-            return;
+    /// How the app's sync is going, from what its passes noted: the same line its own
+    /// Preferences show.
+    fn status(&self, app: &App, data_on: bool, settings_on: bool) -> Option<status::Status> {
+        let on = data_on || settings_on;
+        if self.sample.is_some() {
+            return Some(status::Status::sample_of(if on { "synced" } else { "off" }, ""));
         }
-        ui.indent((app.id, "ai-items"), |ui| {
-            ui.visuals_mut().indent_has_left_vline = false;
-            for item in &items {
-                ui.horizontal(|ui| {
-                    ui.label(&item.name);
-                    rivet_cloud_client::ui::ai::item_switch(ui, &self.ai, name, &item.id);
-                });
+        let mut s = status::Status::for_pairing(on)?;
+        for (part, on) in [(Part::Data, data_on), (Part::Settings, settings_on)] {
+            if on && let Some(last) = apps::last(app.id, part) {
+                let synced = s.synced;
+                s = s.with_pass(Some(&(last.at, last.result)), synced);
             }
-        });
+        }
+        Some(s)
     }
+}
+
+/// Whether the server answers, and who it says this is. True when Check Again was pressed.
+fn connection(ui: &mut egui::Ui, me: Option<&Result<Me, String>>, asking: bool) -> bool {
+    let v = ui.visuals().clone();
+    let small = |t: String| RichText::new(t).font(fonts::ui_font(12.0));
+    ui.horizontal_wrapped(|ui| match me {
+        None => {
+            ui.add(egui::Spinner::new().size(12.0));
+            ui.label(small("Checking the server…".into()).color(v.weak_text_color()));
+        }
+        Some(Ok(m)) => {
+            ui.label(small("●".into()).color(colors(ui.ctx()).success));
+            ui.label(small(if m.person.is_empty() { "Connected.".to_string() } else { format!("Connected as {}.", m.person) }));
+        }
+        Some(Err(e)) => {
+            ui.label(small("●".into()).color(colors(ui.ctx()).danger));
+            let text = if status::unreachable(e) { format!("{} Apps send their changes when it's back.", status::UNREACHABLE) } else { e.clone() };
+            ui.add(egui::Label::new(small(text).color(colors(ui.ctx()).danger)).wrap());
+        }
+    });
+    matches!(me, Some(Err(_))) && !asking && ui.button("Check Again").clicked()
 }

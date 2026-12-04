@@ -1,9 +1,9 @@
-//! Preferences, Rivet Cloud: the server this computer is paired with, where the Rivets run,
+//! Preferences, Rivet Cloud: the page every Rivet app shows for the server this computer is
+//! paired with (`rivet_cloud_client::ui::page`), and on it where the Rivets run,
 //! Move My Rivets and Bring Them Back, and the providers on the server, which are installed and
 //! signed in to from here once the computer is paired, before the Rivets move.
 
 use crate::gui::App;
-use crate::pair_view::PairDraft;
 use eframe::egui;
 use egui::RichText;
 use serde_json::json;
@@ -28,7 +28,6 @@ impl App {
             ui.add_space(22.0);
         };
         ui.label(RichText::new("Rivet Cloud").size(20.0).strong());
-        hint(ui, "Run your Rivets on your own server, even while this computer sleeps.");
         ui.add_space(14.0);
 
         let server = self.cloud.server.clone();
@@ -36,67 +35,49 @@ impl App {
         let working = self.cloud.working.clone();
         let online = self.cloud.online == Some(true);
         let here = self.settings.desk.rivets.len();
-        let (mut pair, mut move_up, mut back, mut use_it) = (false, false, false, false);
-        let mut address = std::mem::take(&mut self.cloud.address);
-        let mut pair_device = std::mem::take(&mut self.cloud.pair_device);
-        let mut changed = None;
-        section(ui, "Server", &mut |ui| match &server {
-            Some(s) => {
-                ui.label(format!("Paired with {} as {}.", s.url, s.device_name));
-                ui.add_space(4.0);
-                changed = address.show(ui, &s.url);
-                if on_cloud && address.forgetting() {
-                    hint(ui, "Your Rivets run on this server. Forgetting it leaves them there, and the copy this computer kept when they moved stays in its riveting.moved folder.");
+        let (mut move_up, mut back, mut use_it) = (false, false, false);
+        let mut page = std::mem::take(&mut self.cloud.page);
+        let app = rivet_cloud_client::ui::page::App { id: "riveting", why: "Pair this computer with your Rivet Cloud server to run your Rivets there, even while this computer sleeps.", settings: None, status: None, ai: None };
+        let did = page.show_with(ui, &section, &app, None, &mut |ui| {
+            section(ui, "Where Rivets run", &mut |ui| {
+                if let Some(w) = &working {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(w);
+                    });
+                    return;
                 }
-                pair_device.show(ui, &s.url);
-            }
-            None => {
-                ui.label("This computer isn't paired with a server.");
+                if on_cloud {
+                    ui.label("On Rivet Cloud.");
+                    ui.add_space(6.0);
+                    back = ui.add_enabled(online, egui::Button::new("Bring Them Back")).clicked();
+                    ui.add_space(2.0);
+                    hint(ui, "Brings every Rivet, chat and memory back here, and the server keeps its copy aside.");
+                    return;
+                }
+                ui.label("On this computer.");
                 ui.add_space(6.0);
-                pair = ui.button("Pair This Computer…").clicked();
+                if here == 0 {
+                    use_it = ui.add_enabled(server.is_some(), egui::Button::new("Use the Server's Rivets")).clicked();
+                    ui.add_space(2.0);
+                    hint(ui, "This computer has no Rivets of its own, so the window shows the server's.");
+                } else {
+                    move_up = ui.add_enabled(server.is_some(), egui::Button::new("Move My Rivets")).clicked();
+                    ui.add_space(2.0);
+                    hint(ui, "Sends every Rivet, chat and memory to the server, and this computer keeps its copy aside.");
+                }
+            });
+            if server.is_some() {
+                self.providers_section(ui, &section, &hint);
+                self.cloud_integrations(ui, &section, &hint);
             }
         });
-        section(ui, "Where Rivets run", &mut |ui| {
-            if let Some(w) = &working {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(w);
-                });
-                return;
-            }
-            if on_cloud {
-                ui.label("On Rivet Cloud.");
-                ui.add_space(6.0);
-                back = ui.add_enabled(online, egui::Button::new("Bring Them Back")).clicked();
-                ui.add_space(2.0);
-                hint(ui, "Brings every Rivet, chat and memory back here, and the server keeps its copy aside.");
-                return;
-            }
-            ui.label("On this computer.");
-            ui.add_space(6.0);
-            if here == 0 {
-                use_it = ui.add_enabled(server.is_some(), egui::Button::new("Use the Server's Rivets")).clicked();
-                ui.add_space(2.0);
-                hint(ui, "This computer has no Rivets of its own, so the window shows the server's.");
-            } else {
-                move_up = ui.add_enabled(server.is_some(), egui::Button::new("Move My Rivets")).clicked();
-                ui.add_space(2.0);
-                hint(ui, "Sends every Rivet, chat and memory to the server, and this computer keeps its copy aside.");
-            }
-        });
-        if server.is_some() {
-            self.providers_section(ui, &section, &hint);
-            self.cloud_integrations(ui, &section, &hint);
+        if on_cloud && page.forgetting() {
+            hint(ui, "Your Rivets run on this server. Forgetting it leaves them there, and the copy this computer kept when they moved stays in its riveting.moved folder.");
         }
-        self.cloud.address = address;
-        self.cloud.pair_device = pair_device;
-        match changed {
-            Some(rivet_cloud_client::ui::address::Change::Server(_)) => self.server_moved(),
-            Some(rivet_cloud_client::ui::address::Change::Forgotten) => self.server_forgotten(),
-            None => {}
-        }
-        if pair {
-            self.cloud.pair = Some(PairDraft::new(""));
+        self.cloud.page = page;
+        if did == Some(rivet_cloud_client::ui::page::Did::Connection) {
+            self.server_changed();
         }
         if move_up {
             self.move_to_cloud();

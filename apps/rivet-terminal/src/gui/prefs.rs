@@ -1,5 +1,5 @@
 //! Preferences, drawn like the other Rivet apps': a sidebar of pages (Appearance, Terminal,
-//! Behavior, Keyboard, About) beside the chosen page's settings in titled cards.
+//! Behavior, Rivet Cloud, Keyboard, About) beside the chosen page's settings in titled cards.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::theme::{ACCENTS, Mode, paint_selected, paint_tex, r_button, r_lg, r_md, r_xs};
@@ -14,17 +14,19 @@ pub(crate) enum Page {
     Appearance,
     Terminal,
     Behavior,
+    Cloud,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 5] = [Page::Appearance, Page::Terminal, Page::Behavior, Page::Keyboard, Page::About];
+    const ALL: [Page; 6] = [Page::Appearance, Page::Terminal, Page::Behavior, Page::Cloud, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
             Page::Terminal => "Terminal",
             Page::Behavior => "Behavior",
+            Page::Cloud => "Rivet Cloud",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -34,11 +36,15 @@ impl Page {
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             Page::Terminal => &["utilities-terminal-symbolic", "terminal-symbolic"],
             Page::Behavior => &["preferences-system-symbolic", "emblem-system-symbolic"],
+            Page::Cloud => rivet_cloud_client::ui::page::ICONS,
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
     }
     pub(crate) fn from_name(s: &str) -> Page {
+        if s.eq_ignore_ascii_case("cloud") {
+            return Page::Cloud;
+        }
         Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(s)).unwrap_or_default()
     }
 }
@@ -325,7 +331,15 @@ impl TermApp {
                                         ui.checkbox(&mut self.s.confirm_close, "Ask before closing while a program is running");
                                         hint(ui, "Only when something other than the shell is running (an editor, a build, ssh…).");
                                     });
-                                    section(ui, "Rivet Cloud", &mut |ui| self.cloud.show(ui, "rivet-terminal", self.sync.as_ref()));
+                                }
+                                Page::Cloud => {
+                                    let status = self.sync.as_ref().and_then(|s| s.status());
+                                    let app = rivet_cloud_client::ui::page::App { id: "rivet-terminal", why: "Pair this computer with your Rivet Cloud server to keep Terminal's settings the same on every computer.", settings: Some("Keeps Terminal's look, fonts and keys the same on every paired computer."), status, ai: None };
+                                    if self.cloud.show(ui, &section, &app, None) == Some(rivet_cloud_client::ui::page::Did::Sync)
+                                        && let Some(s) = &self.sync
+                                    {
+                                        s.kick();
+                                    }
                                 }
                                 Page::Keyboard => {
                                     for (title, rows) in KEYS {

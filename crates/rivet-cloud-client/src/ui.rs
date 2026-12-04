@@ -1,15 +1,13 @@
-//! The Rivet Cloud card an app's Preferences shows, drawn the same in every app: pairing this
-//! computer when it isn't paired yet, then the app's Sync settings switch and how its last pass
-//! went. The app draws the card's heading and frame its own way.
+//! What an app shows of Rivet Cloud, drawn the same in every app: the Rivet Cloud page of its
+//! Preferences (`page`), the pairing form, the sync status icon and the AI access switches.
 
 pub mod ai;
+pub mod page;
 pub mod sync_status;
 
 use crate::Server;
-use crate::settings::{self, Syncer};
 use egui::RichText;
 use std::sync::mpsc::{Receiver, channel};
-use std::time::SystemTime;
 
 pub mod address;
 
@@ -80,34 +78,40 @@ impl Pairing {
                 Some(url)
             }
             Some(None) => {
-                let pairing = self.pairing.is_some();
-                ui.add_enabled_ui(!pairing, |ui| {
-                    egui::Grid::new(("cloud-pair", id)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                        ui.label("Server");
-                        ui.add(egui::TextEdit::singleline(&mut self.pair_url).hint_text("cloud.example.com").desired_width(240.0));
-                        ui.end_row();
-                        ui.label("Pairing code");
-                        ui.add(egui::TextEdit::singleline(&mut self.pair_code).hint_text("000 000").desired_width(240.0));
-                        ui.end_row();
-                        ui.label("This computer");
-                        ui.add(egui::TextEdit::singleline(&mut self.pair_name).desired_width(240.0));
-                        ui.end_row();
-                    });
-                });
-                ui.add(egui::Label::new(RichText::new(hint).small().color(weak)).wrap());
-                let ready = [&self.pair_url, &self.pair_code, &self.pair_name].iter().all(|s| !s.trim().is_empty());
-                if ui.add_enabled(ready && !pairing, egui::Button::new(if pairing { "Pairing…" } else { "Pair" })).clicked() && !self.sample {
-                    let (u, c, n) = (self.pair_url.clone(), self.pair_code.clone(), self.pair_name.clone());
-                    let (tx, rx) = channel();
-                    let ctx = ui.ctx().clone();
-                    std::thread::spawn(move || {
-                        let _ = tx.send(Server::pair(&u, &c, &n).map(|s| s.url));
-                        ctx.request_repaint();
-                    });
-                    self.pairing = Some(rx);
-                }
+                self.form(ui, id, hint);
                 None
             }
+        }
+    }
+
+    /// The form that pairs this computer, with the hint under it saying where a code comes from.
+    fn form(&mut self, ui: &mut egui::Ui, id: &str, hint: &str) {
+        let weak = ui.visuals().weak_text_color();
+        let pairing = self.pairing.is_some();
+        ui.add_enabled_ui(!pairing, |ui| {
+            egui::Grid::new(("cloud-pair", id)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                ui.label("Server");
+                ui.add(egui::TextEdit::singleline(&mut self.pair_url).hint_text("cloud.example.com").desired_width(240.0)).accessible_name("Server");
+                ui.end_row();
+                ui.label("Pairing code");
+                ui.add(egui::TextEdit::singleline(&mut self.pair_code).hint_text("000 000").desired_width(240.0)).accessible_name("Pairing code");
+                ui.end_row();
+                ui.label("This computer");
+                ui.add(egui::TextEdit::singleline(&mut self.pair_name).desired_width(240.0)).accessible_name("This computer");
+                ui.end_row();
+            });
+        });
+        ui.add(egui::Label::new(RichText::new(hint).small().color(weak)).wrap());
+        let ready = [&self.pair_url, &self.pair_code, &self.pair_name].iter().all(|s| !s.trim().is_empty());
+        if ui.add_enabled(ready && !pairing, egui::Button::new(if pairing { "Pairing…" } else { "Pair" })).clicked() && !self.sample {
+            let (u, c, n) = (self.pair_url.clone(), self.pair_code.clone(), self.pair_name.clone());
+            let (tx, rx) = channel();
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(Server::pair(&u, &c, &n).map(|s| s.url));
+                ctx.request_repaint();
+            });
+            self.pairing = Some(rx);
         }
     }
 
@@ -140,62 +144,6 @@ impl Pairing {
                 ctx.request_repaint();
             });
             self.looking = Some(rx);
-        }
-    }
-}
-
-#[derive(Default)]
-pub struct Card {
-    pairing: Pairing,
-    error: Option<String>,
-    /// For screenshots: the switch, and this line under it.
-    sample: Option<(bool, String)>,
-}
-
-impl Card {
-    pub fn new() -> Card {
-        Card { pairing: Pairing::new(), ..Card::default() }
-    }
-
-    /// For screenshots: "none" a computer not paired yet, "off" paired with the switch off,
-    /// anything else paired and syncing.
-    pub fn sample(mode: &str) -> Card {
-        Card { pairing: Pairing::sample(mode != "none"), sample: Some((mode != "off" && mode != "none", "Up to date, 2 minutes ago.".into())), ..Card::default() }
-    }
-
-    /// Draws the card for an app (its settings folder's name, such as rivet-terminal).
-    pub fn show(&mut self, ui: &mut egui::Ui, app: &str, syncer: Option<&Syncer>) {
-        let weak = ui.visuals().weak_text_color();
-        let hint = |ui: &mut egui::Ui, text: &str| {
-            ui.add(egui::Label::new(RichText::new(text).small().color(weak)).wrap());
-        };
-        let Some(url) = self.pairing.show(ui, app, "To sync settings, pair this computer: on a device that's paired, open the server's page and choose Pair a Device, then Computer, for a code.") else { return };
-        if let Some(e) = &self.error {
-            ui.add(egui::Label::new(RichText::new(e).small().color(ui.visuals().error_fg_color)).wrap());
-        }
-        // Read every frame (a file is there or not), so a change made in Rivet Manager shows here.
-        let mut on = match &self.sample {
-            Some((on, _)) => *on,
-            None => settings::is_on(app),
-        };
-        if ui.checkbox(&mut on, "Sync settings with Rivet Cloud").changed() && self.sample.is_none() {
-            let r = if on { settings::turn_on(app, &url) } else { settings::turn_off(app) };
-            self.error = r.err();
-            if let Some(s) = syncer.filter(|_| on) {
-                s.kick();
-            }
-        }
-        hint(ui, "Keeps this app's look, fonts and keys the same on every paired computer, while window sizes and folders stay on each one. Turning it on takes the settings already on the server.");
-        if on {
-            let line = match (&self.sample, syncer.and_then(Syncer::last)) {
-                (Some((_, s)), _) => Some((s.clone(), false)),
-                (None, Some((at, Ok(s)))) => Some((format!("{} {}.", s.trim_end_matches('.'), crate::status::ago(at, SystemTime::now())), false)),
-                (None, Some((_, Err(e)))) => Some((e, true)),
-                (None, None) => None,
-            };
-            if let Some((line, bad)) = line {
-                ui.add(egui::Label::new(RichText::new(line).small().color(if bad { ui.visuals().error_fg_color } else { weak })).wrap());
-            }
         }
     }
 }

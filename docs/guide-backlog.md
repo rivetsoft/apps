@@ -695,7 +695,7 @@ server for it, which can tell them the message was opened.
 
 ### Sync with Rivet Cloud
 
-From `gui/prefs.rs`, Vaults, Rivet Cloud, "Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both changes."
+From `gui/prefs.rs`, Preferences, Rivet Cloud, Sync vaults, "Keeps each vault turned on here the same on every paired device." A note changed on two devices before they sync keeps both changes.
 
 Each vault has its own switch, so a vault you don't turn on never leaves the computer. On the
 server a vault is known by its folder's name: turning it on for a folder called Notes on a second
@@ -726,10 +726,10 @@ the change. Turning sync off stops it; nothing is deleted here or on the server.
 
 ### Sync settings with Rivet Cloud
 
-From `rivet-cloud-client/src/ui.rs` (Rivet Edit's Window page, Rivet Terminal's Behavior page) and
-`gui/prefs.rs` (Notes' Vaults page), "Keeps this app's look, fonts and keys the same on every paired
-computer, while window sizes and folders stay on each one. Turning it on takes the settings already
-on the server."
+From `rivet-cloud-client/src/ui/page.rs` (the Rivet Cloud page of Rivet Edit's, Rivet Terminal's and
+Rivet Notes' Preferences, Sync settings), "Keeps Edit's look, fonts and
+keys the same on every paired computer. Turning it on takes the settings already on the server."
+Window sizes, open folders and anything else about one computer stay on each one.
 
 Each app's switch is its own: turning it on in Rivet Terminal doesn't sync Rivet Edit. An app lists
 the settings that make sense on another computer and sends only those. Rivet Terminal keeps the

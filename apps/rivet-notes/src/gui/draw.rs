@@ -405,7 +405,7 @@ impl NotesApp {
                             Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => self.cloud.kick(),
                             Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => {
                                 self.prefs_open = true;
-                                self.prefs_page = super::prefs::Page::Vaults;
+                                self.prefs_page = super::prefs::Page::Cloud;
                             }
                             Some(rivet_cloud_client::ui::sync_status::Pressed::Resolve(i)) => {
                                 if let Some(p) = s.conflicts.get(i).and_then(|c| c.path.clone()) {

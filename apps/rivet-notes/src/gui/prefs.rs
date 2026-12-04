@@ -18,12 +18,13 @@ pub(crate) enum Page {
     Sidebar,
     Vaults,
     Modules,
+    Cloud,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 7] = [Page::Appearance, Page::Editor, Page::Sidebar, Page::Vaults, Page::Modules, Page::Keyboard, Page::About];
+    const ALL: [Page; 8] = [Page::Appearance, Page::Editor, Page::Sidebar, Page::Vaults, Page::Modules, Page::Cloud, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
@@ -31,6 +32,7 @@ impl Page {
             Page::Sidebar => "Sidebar",
             Page::Vaults => "Vaults",
             Page::Modules => "Modules",
+            Page::Cloud => "Rivet Cloud",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -42,11 +44,15 @@ impl Page {
             Page::Sidebar => &["sidebar-show-symbolic", "view-sidebar-symbolic"],
             Page::Vaults => &["folder-symbolic", "folder-documents-symbolic"],
             Page::Modules => &["view-grid-symbolic", "application-x-addon-symbolic"],
+            Page::Cloud => rivet_cloud_client::ui::page::ICONS,
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic", "edit-find-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
     }
     pub(crate) fn from_name(n: &str) -> Page {
+        if n.eq_ignore_ascii_case("cloud") {
+            return Page::Cloud;
+        }
         Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(n)).unwrap_or(Page::Appearance)
     }
 }
@@ -83,13 +89,18 @@ impl NotesApp {
         let memories_on_server = self.shot.is_none() && self.cloud.rivets_on_server(ctx).is_some_and(|(on, _)| on);
         let can_add_memories = !self.s.vaults.iter().any(|v| crate::vault::is_rivet_memories(v)) && (memories_on_server || crate::vault::rivet_memories().is_dir() || (self.shot.is_some() && std::env::var_os("RIVET_NOTES_MEMORIES").is_some()));
         let mut add_memories = false;
-        // Rivet Cloud's part of the Vaults page: what it shows, and what was chosen there.
+        // The open vault's sync, for the Rivet Cloud page's status line.
+        let cloud_status = self.vault.clone().filter(|_| page_now == Page::Cloud).and_then(|v| {
+            let (conflicts, obvious) = self.conflict_rows();
+            self.cloud.sync_status(&v, &self.s.vaults, conflicts, obvious)
+        });
+        // Rivet Cloud's part of Preferences: what it shows, and what was chosen there.
         let mut cloud = std::mem::take(&mut self.cloud);
         cloud.refresh(&self.s.vaults, ctx);
         let mut toggle: Option<(PathBuf, bool)> = None;
-        let mut pair_now = false;
         let mut add_shared: Option<crate::cloud::SharedVault> = None;
         let mut settings_error: Option<String> = None;
+        let mut cloud_did = None;
         let vault_folders = self.folders.clone();
         let fonts_lists = if page_now == Page::Editor { Some(self.families.get_or_insert_with(|| (fonts::families(), fonts::mono_families())).clone()) } else { None };
         let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(600.0, 380.0), |ui| {
@@ -443,18 +454,11 @@ impl NotesApp {
                                                     }
                                                 });
                                             });
-                                            if cloud.server.as_ref().is_some_and(Option::is_some) {
-                                                let mut on = cloud.syncs(p);
-                                                let busy = cloud.turning.is_some();
-                                                if ui.add_enabled(!busy, egui::Checkbox::new(&mut on, "Sync with Rivet Cloud")).changed() {
-                                                    toggle = Some((p.clone(), on));
-                                                }
-                                                if on && let Some((line, bad)) = cloud.status(p) {
-                                                    ui.add(egui::Label::new(egui::RichText::new(line).small().color(if bad { v.error_fg_color } else { weak })).wrap());
-                                                }
-                                                if on && cloud.share_line(p).is_none() {
-                                                    rivet_cloud_client::ui::ai::item_switch(ui, &cloud.ai, "notes", &cloud.vault_id(p));
-                                                }
+                                            if cloud.server.as_ref().is_some_and(Option::is_some)
+                                                && cloud.syncs(p)
+                                                && let Some((line, bad)) = cloud.status(p)
+                                            {
+                                                ui.add(egui::Label::new(egui::RichText::new(line).small().color(if bad { v.error_fg_color } else { weak })).wrap());
                                             }
                                         }
                                         ui.add_space(12.0);
@@ -494,67 +498,44 @@ impl NotesApp {
                                             }
                                         });
                                     }
-                                    section(ui, "Rivet Cloud", &mut |ui| match cloud.server.clone() {
-                                        None => {
-                                            ui.label(egui::RichText::new("Looking…").color(weak));
-                                        }
-                                        Some(Some(url)) => {
-                                            ui.label(format!("Paired with {url}"));
-                                            match cloud.address.show(ui, &url) {
-                                                Some(rivet_cloud_client::ui::address::Change::Server(new)) => {
-                                                    cloud.server = Some(Some(new));
-                                                    cloud.kick();
-                                                }
-                                                Some(rivet_cloud_client::ui::address::Change::Forgotten) => cloud.server = Some(None),
-                                                None => {}
-                                            }
-                                            cloud.pair_device.show(ui, &url);
+                                }
+                                Page::Cloud => {
+                                    let vaults = self.s.vaults.clone();
+                                    // The vaults AI access lists: those that sync and are this person's own.
+                                    let items: Vec<(String, String)> = vaults.iter().filter(|p| cloud.syncs(p) && cloud.share_line(p).is_none()).map(|p| (crate::vault::vault_name(p), cloud.vault_id(p))).collect();
+                                    let ai = vaults.iter().any(|p| cloud.syncs(p)).then_some(rivet_cloud_client::ui::page::Ai { shared: &cloud.ai, app: "notes", items: &items });
+                                    let app = rivet_cloud_client::ui::page::App { id: "rivet-notes", why: "Pair this computer with your Rivet Cloud server to keep your vaults the same on every device.", settings: Some("Keeps Notes' look, fonts and editor choices the same on every paired computer."), status: cloud_status.clone(), ai };
+                                    let mut page = std::mem::take(&mut cloud.page);
+                                    let did = page.show(
+                                        ui,
+                                        &section,
+                                        &app,
+                                        Some(&mut |ui, _| {
                                             let mut all = cloud.vaults_on();
                                             if ui.checkbox(&mut all, "Sync vaults").changed()
                                                 && let Err(e) = cloud.turn_vaults(all)
                                             {
                                                 settings_error = Some(e);
                                             }
-                                            let hint = if all { "Turn on Sync with Rivet Cloud for a vault to keep it the same on every paired device. A note changed on two devices before they sync keeps both changes." } else { "No vault syncs while this is off. Each vault keeps its own switch for when it's on again." };
-                                            ui.add(egui::Label::new(egui::RichText::new(hint).small().color(weak)).wrap());
-                                            if vaults.iter().any(|p| cloud.syncs(p)) {
-                                                ui.add_space(8.0);
-                                                rivet_cloud_client::ui::ai::app_switch(ui, &cloud.ai, "notes");
-                                            }
-                                            ui.add_space(8.0);
-                                            let mut on = cloud.settings_on();
-                                            if ui.checkbox(&mut on, "Sync settings with Rivet Cloud").changed()
-                                                && let Err(e) = cloud.turn_settings(on, &url)
-                                            {
-                                                settings_error = Some(e);
-                                            }
-                                            ui.add(egui::Label::new(egui::RichText::new("Keeps Notes' look, fonts and editor choices the same on every paired computer, while vaults and panels stay on each one. Turning it on takes the settings already on the server.").small().color(weak)).wrap());
-                                            if on && let Some((line, bad)) = cloud.settings_status() {
-                                                ui.add(egui::Label::new(egui::RichText::new(line).small().color(if bad { v.error_fg_color } else { weak })).wrap());
-                                            }
-                                        }
-                                        Some(None) => {
-                                            let pairing = cloud.pairing.is_some();
-                                            ui.add_enabled_ui(!pairing, |ui| {
-                                                egui::Grid::new("cloud-pair").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                                                    ui.label("Server");
-                                                    ui.add(egui::TextEdit::singleline(&mut cloud.pair_url).hint_text("cloud.example.com").desired_width(260.0)).accessible_name("Server");
-                                                    ui.end_row();
-                                                    ui.label("Pairing code");
-                                                    ui.add(egui::TextEdit::singleline(&mut cloud.pair_code).hint_text("000 000").desired_width(260.0)).accessible_name("Pairing code");
-                                                    ui.end_row();
-                                                    ui.label("This computer");
-                                                    ui.add(egui::TextEdit::singleline(&mut cloud.pair_name).desired_width(260.0)).accessible_name("This computer");
-                                                    ui.end_row();
+                                            hint(ui, if all { "Keeps each vault turned on here the same on every paired device." } else { "No vault syncs while this is off. Each vault keeps its own switch for when it's on again." });
+                                            if all {
+                                                let busy = cloud.turning.is_some();
+                                                ui.indent("cloud-vaults", |ui| {
+                                                    ui.visuals_mut().indent_has_left_vline = false;
+                                                    for p in &vaults {
+                                                        let mut on = cloud.syncs(p);
+                                                        if ui.add_enabled(!busy, egui::Checkbox::new(&mut on, crate::vault::vault_name(p))).changed() {
+                                                            toggle = Some((p.clone(), on));
+                                                        }
+                                                    }
                                                 });
-                                            });
-                                            ui.add(egui::Label::new(egui::RichText::new("To sync your vaults, pair this computer: on a device that's paired, open the server's page and choose Pair a Device, then Computer, for a code.").small().color(weak)).wrap());
-                                            let ready = !cloud.pair_url.trim().is_empty() && !cloud.pair_code.trim().is_empty() && !cloud.pair_name.trim().is_empty();
-                                            if ui.add_enabled(ready && !pairing, egui::Button::new(if pairing { "Pairing…" } else { "Pair" })).clicked() {
-                                                pair_now = true;
                                             }
-                                        }
-                                    });
+                                            ui.add_space(4.0);
+                                        }),
+                                    );
+                                    drop(app);
+                                    cloud.page = page;
+                                    cloud_did = did;
                                 }
                                 Page::Keyboard => {
                                     for (group, keys) in KEYS {
@@ -614,15 +595,15 @@ impl NotesApp {
             self.note_msg = Some((e, true));
         }
         let live = self.shot.is_none();
-        if pair_now && live {
-            let (u, c, n) = (self.cloud.pair_url.clone(), self.cloud.pair_code.clone(), self.cloud.pair_name.clone());
-            let (tx, rx) = std::sync::mpsc::channel();
-            let ctx = ctx.clone();
-            std::thread::spawn(move || {
-                let _ = tx.send(rivet_cloud_client::Server::pair(&u, &c, &n).map(|s| s.url));
-                ctx.request_repaint();
-            });
-            self.cloud.pairing = Some(rx);
+        match cloud_did {
+            Some(rivet_cloud_client::ui::page::Did::Sync) => {
+                self.cloud.kick();
+                if let Some(s) = &self.cloud.settings {
+                    s.kick();
+                }
+            }
+            Some(rivet_cloud_client::ui::page::Did::Connection) => self.cloud.connection_changed(),
+            None => {}
         }
         if let Some((p, on)) = toggle
             && live

@@ -179,7 +179,7 @@ impl BookmarksApp {
             icons: IconTheme::new("hicolor"),
             syncer: live.then(|| crate::cloud::Syncer::start(move || synced.request_repaint(), Some(ai.clone()))),
             ai,
-            sync_sample: if live { None } else { rivet_cloud_client::status::Status::sample("Bookmarks") },
+            sync_sample: if live { None } else { rivet_cloud_client::status::Status::sample("your bookmarks") },
             shared: Vec::new(),
             shared_seen: None,
             sending: None,
