@@ -97,6 +97,19 @@ pub fn browser() -> Option<Browser> {
 /// The program in the computer that runs the screen and sends it clicks and keys.
 pub const SESSION_PROGRAM: &str = "rivet-computer-session";
 
+/// Where the image keeps the week its Debian packages and browser were last fetched in.
+pub const REFRESHED_FILE: &str = "/etc/rivet-computer-refreshed";
+
+/// What a provider whose computers take the browser from Debian's packages, not from the image,
+/// runs as root after a start: at most once a day, and without being waited for, it installs
+/// Debian's newer browser package when there is one. A computer with no network leaves it.
+pub fn freshen() -> Option<String> {
+    let package = browser()?.package;
+    Some(format!(
+        "command -v {package} >/dev/null 2>&1 || exit 0; s=/var/lib/rivet-computer-freshened; [ -n \"$(find \"$s\" -mtime -1 2>/dev/null)\" ] && exit 0; touch \"$s\"; (nohup sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --only-upgrade {package}' >/dev/null 2>&1 &); exit 0"
+    ))
+}
+
 /// The Debian packages the build stage compiles against.
 pub fn build_packages() -> Vec<&'static str> {
     entries("build").collect()
@@ -189,7 +202,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     echo {version} > /out/etc/rivet-computer-version
 
 FROM docker.io/library/debian:bookworm-slim
-{browser_layer}RUN apt-get update \
+RUN apt-get update \
  && apt-get install -y --no-install-recommends {packages} {init_package} \
  && rm -rf /var/lib/apt/lists/*
 ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
@@ -198,8 +211,8 @@ ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
 RUN useradd --uid 1000 --user-group --home-dir /home/rivet --shell /bin/bash rivet \
  && mkdir -p /home/rivet && chown rivet:rivet /home/rivet
 WORKDIR /home/rivet
-# Everything of Rivet's is in this one layer, which is what bootstrap.sh takes from it.
-COPY --from=build /out/ /
+{browser_layer}# Everything of Rivet's is in this one layer, which is what bootstrap.sh takes from it.
+COPY --link --from=build /out/ /
 RUN ldconfig
 LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="{version}"
 # The first process: it passes signals on to the command and reaps what the Rivet's programs
@@ -358,7 +371,7 @@ say "This machine is a Rivet computer at version $version."
         template
             .replace("{init_package}", init_package)
             .replace("{init}", init)
-            .replace("{browser_layer}", &browser().map(|b| format!("# The web browser, in a layer of its own before the rest: it's the largest part of the image,\n# and a build that changes the packages below or the Rivet apps leaves this layer as it was, so\n# a machine that has it doesn't fetch it again.\nRUN apt-get update \\\n && apt-get install -y --no-install-recommends {} \\\n && rm -rf /var/lib/apt/lists/*\n", b.package)).unwrap_or_default())
+            .replace("{browser_layer}", &browser().map(|b| format!("# The web browser, in a layer of its own after the other packages. GitHub's builds set REFRESH\n# to the week, so once a week this layer is built again and not taken from the build's cache:\n# it takes Debian's security fixes, for the browser and for the packages above. The Rivet apps'\n# layer below is linked, so a machine that has it doesn't fetch it again.\nARG REFRESH=0\nRUN echo \"$REFRESH\" > {} \\\n && apt-get update \\\n && apt-get upgrade -y \\\n && apt-get install -y --no-install-recommends {} \\\n && rm -rf /var/lib/apt/lists/*\n", REFRESHED_FILE, b.package)).unwrap_or_default())
             .replace("{browser}", browser().map_or("", |b| b.package))
             .replace("{version}", VERSION)
             .replace("{packages}", &packages().join(" "))
