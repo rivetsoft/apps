@@ -205,6 +205,10 @@ pub struct App {
     pub(crate) ctx: egui::Context,
     /// Thumbnails for pictures in chips and the Files view.
     pub(crate) thumbs: rivet_media::thumbs::Thumbnailer,
+    /// Pictures attached to messages, shown in place under them.
+    pub(crate) pictures: crate::pictures::Pictures,
+    /// The light box, while a picture attached to a message is open in it.
+    pub(crate) viewer: Option<rivet_media::lightbox::LightBox>,
     /// Files waiting in each composer, by conversation key, copied in when the message is sent.
     pub(crate) pending: HashMap<String, Vec<PathBuf>>,
     /// The line each composer replies to, by conversation key.
@@ -346,6 +350,8 @@ impl App {
             details_over: false,
             ctx: cc.egui_ctx.clone(),
             thumbs: rivet_media::thumbs::Thumbnailer::new(cc.egui_ctx.clone()),
+            pictures: crate::pictures::Pictures::new(cc.egui_ctx.clone()),
+            viewer: None,
             pending: HashMap::new(),
             replying: HashMap::new(),
             picked_tx: picked.0,
@@ -712,6 +718,8 @@ impl App {
     /// RIVET_RIVETING_PASTED=1 has a pasted picture waiting there, saved as a paste is.
     /// RIVET_RIVETING_SENT=FILE ends the chat with Nova sending a picture of its computer's
     /// screen, the PNG in FILE (or the sample picture when it can't be read), and a file.
+    /// RIVET_RIVETING_VIEWER=1 opens that picture in the light box, and
+    /// RIVET_RIVETING_SENT_BROKEN=1 sends a third file named as a picture that isn't one.
     fn sample_files(&mut self) {
         let hook = |name: &str| std::env::var(name).ok();
         let data = self.data();
@@ -737,7 +745,15 @@ impl App {
             }
             let _ = std::fs::write(dir.join("shortlist.md"), "# Saturday\n\n1. Lilia, 7:00, table for 8\n2. Misi, 7:30, bar seats only\n3. Olmsted, 6:45, garden table\n");
             desk.push(&chat, Line { at: at + 300, ..Line::said(PERSON, "Send me a screenshot of your screen, and the shortlist.") });
-            desk.push(&chat, Line { at: at + 360, secs: 9, files: vec!["screen.png".into(), "shortlist.md".into()], ..Line::said("Nova", "Here's my screen, and the shortlist as a file.") });
+            let mut files = vec!["screen.png".to_string(), "shortlist.md".to_string()];
+            if hook("RIVET_RIVETING_SENT_BROKEN").is_some() {
+                let _ = std::fs::write(dir.join("table plan.png"), b"not a picture");
+                files.push("table plan.png".into());
+            }
+            desk.push(&chat, Line { at: at + 360, secs: 9, files, ..Line::said("Nova", "Here's my screen, and the shortlist as a file.") });
+            if hook("RIVET_RIVETING_VIEWER").is_some() {
+                self.view_pictures(&[(dir.join("screen.png"), "screen.png".to_string())], &dir.join("screen.png"));
+            }
         }
         let key = chat.key();
         if hook("RIVET_RIVETING_REPLYING").is_some()
@@ -1112,6 +1128,8 @@ impl eframe::App for App {
         if self.busy() && !self.checking {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
+        // Before the window's own keys, so the light box takes the ones it uses.
+        self.picture_viewer(&ctx);
         self.keys(&ctx);
         self.take_files(&ctx);
         let files = self.data().join("files");
@@ -2531,17 +2549,13 @@ impl App {
     fn extras(&mut self, ui: &mut egui::Ui, conv: &Conv, i: usize, line: &Line) {
         if !line.files.is_empty() {
             let dir = rivet_team::files::folder(&self.data().join("files"), conv);
-            ui.horizontal_wrapped(|ui| {
-                for name in &line.files {
-                    let path = dir.join(name);
-                    if !path.is_file() {
-                        self.cloud_fetch(conv, name, &path);
-                    }
-                    if self.file_chip(ui, &path, name, "line").clicked() {
-                        let _ = crate::files_view::open(&path);
-                    }
+            let files: Vec<(PathBuf, String)> = line.files.iter().map(|name| (dir.join(name), name.clone())).collect();
+            for (path, name) in &files {
+                if !path.is_file() {
+                    self.cloud_fetch(conv, name, path);
                 }
-            });
+            }
+            self.attachments(ui, &files, "line");
         }
         if line.reactions.is_empty() {
             return;
