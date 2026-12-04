@@ -1,3 +1,0 @@
-- A note changed on two devices can be resolved in Notes. The sync popover lists each one with a Resolve button, and the note shows a banner. Resolve puts the two versions side by side with the parts that differ marked: keep one, keep both, or tick the parts to keep from each.
-- When the two versions are the same, or one has everything in the other, Resolve settles it at once, and Resolve All does that for every such note.
-- Nothing is lost by resolving: what isn't kept goes to the Trash, Undo puts both versions back, and the result syncs to your other devices.
