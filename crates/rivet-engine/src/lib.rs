@@ -13,7 +13,8 @@
 //! - A token ask is [`TokenAsk`]. The sentence is what the form shows. The value never
 //!   appears in an [`Event`], an error, or [`Token`]'s debug output.
 //!
-//! The three protocols are [`Protocol::Claude`], [`Protocol::Codex`], and [`Protocol::Grok`].
+//! The four protocols are [`Protocol::Claude`], [`Protocol::Codex`], [`Protocol::Grok`] and
+//! [`Protocol::OpenCode`], which reaches a model service with the person's own key ([`Service`]).
 //! A custom program that speaks one of them is [`Engine::program`]. Tests point that at a
 //! fake command. This crate never turns on a mode that accepts edits or skips the ask.
 //!
@@ -24,16 +25,17 @@
 //! A Rivet gets tool servers of its own with [`Engine::tools`], one call for each: its computer,
 //! whose tools run in that computer, and any other server the app runs for it. The engine is
 //! told to allow those servers' tools without asking. Every other tool stays refused, and
-//! claude, codex and grok keep their built-in tools off.
+//! claude, codex, grok and opencode keep their built-in tools off.
 //!
 //! Apps call this from a thread of their own. A frame never waits on it.
 
 mod claude;
-mod confine;
 mod codex;
+mod confine;
 mod grok;
 mod home;
 mod io;
+mod opencode;
 mod token;
 
 use std::ffi::{OsStr, OsString};
@@ -41,6 +43,7 @@ use std::path::{Path, PathBuf};
 use std::process::Child;
 
 pub use confine::{Confine, available as confinable, hides_sockets};
+pub use opencode::{SERVICES, SINCE as OPENCODE_SINCE, Service};
 pub use token::Token;
 
 use claude::Item;
@@ -53,6 +56,7 @@ pub enum Protocol {
     Claude,
     Codex,
     Grok,
+    OpenCode,
 }
 
 /// A picture sent with a turn, for an engine that can look at one ([Protocol::sees_pictures]):
@@ -86,17 +90,19 @@ impl Picture {
 }
 
 impl Protocol {
-    /// Whether a picture can go to this engine with a turn. Codex is told a picture's name only.
+    /// Whether a picture can go to this engine with a turn. Codex is told a picture's name only,
+    /// and so is OpenCode, whose models don't all take pictures.
     pub fn sees_pictures(self) -> bool {
         matches!(self, Protocol::Claude | Protocol::Grok)
     }
 
-    /// The name in a sentence: "Claude", "Codex", "Grok".
+    /// The name in a sentence: "Claude", "Codex", "Grok", "OpenCode".
     pub fn name(self) -> &'static str {
         match self {
             Protocol::Claude => "Claude",
             Protocol::Codex => "Codex",
             Protocol::Grok => "Grok",
+            Protocol::OpenCode => "OpenCode",
         }
     }
 
@@ -105,11 +111,14 @@ impl Protocol {
             Protocol::Claude => "claude",
             Protocol::Codex => "codex",
             Protocol::Grok => "grok",
+            Protocol::OpenCode => "opencode",
         }
     }
 
-    fn env_key(self) -> &'static str {
+    /// The variable a token goes in. OpenCode's is its model's service's.
+    fn env_key(self, model: Option<&str>) -> &'static str {
         match self {
+            Protocol::OpenCode => model.and_then(Service::of).unwrap_or(&SERVICES[0]).env,
             Protocol::Claude => "ANTHROPIC_API_KEY",
             Protocol::Codex => "OPENAI_API_KEY",
             Protocol::Grok => "XAI_API_KEY",
@@ -121,6 +130,7 @@ impl Protocol {
             Protocol::Claude => claude::Claude::args(model, effort, system, tools),
             Protocol::Codex => codex::Codex::args(),
             Protocol::Grok => grok::Grok::args(model, tools),
+            Protocol::OpenCode => opencode::OpenCode::args(),
         }
     }
 }
@@ -236,6 +246,7 @@ pub struct Session {
     effort: Option<String>,
     system: Option<String>,
     tools: Vec<Tools>,
+    service_url: Option<String>,
     child: Child,
     pipes: Pipes,
     kill: io::Kill,
@@ -252,6 +263,7 @@ enum Wire {
     Claude(claude::Claude),
     Codex(codex::Codex),
     Grok(grok::Grok),
+    OpenCode(opencode::OpenCode),
 }
 
 enum Pause {
@@ -274,6 +286,7 @@ impl Wire {
             Protocol::Claude => Wire::Claude(claude::Claude::new()),
             Protocol::Codex => Wire::Codex(codex::Codex::new()),
             Protocol::Grok => Wire::Grok(grok::Grok::new()),
+            Protocol::OpenCode => Wire::OpenCode(opencode::OpenCode::new()),
         }
     }
 
@@ -283,6 +296,7 @@ impl Wire {
             Wire::Claude(_) => Ok(()),
             Wire::Codex(c) => c.handshake(pipes, model, effort, system, engine),
             Wire::Grok(g) => g.handshake(pipes, work_dir.and_then(|p| p.to_str()).or(Some(".")), system, tools, token_in_env, engine),
+            Wire::OpenCode(o) => o.handshake(pipes, model, effort, work_dir, tools, engine),
         }
     }
 
@@ -291,6 +305,7 @@ impl Wire {
             Wire::Claude(c) => c.send(pipes, text, pictures),
             Wire::Codex(c) => c.send(pipes, text),
             Wire::Grok(g) => g.send(pipes, text, pictures),
+            Wire::OpenCode(o) => o.send(pipes, text),
         }
     }
 
@@ -299,6 +314,7 @@ impl Wire {
             Wire::Claude(c) => c.read(pipes, engine),
             Wire::Codex(c) => c.read(pipes, engine),
             Wire::Grok(g) => g.read(pipes, engine),
+            Wire::OpenCode(o) => o.read(pipes, engine),
         }
     }
 
@@ -307,6 +323,8 @@ impl Wire {
             Wire::Claude(c) => c.give(pipes, id, token),
             Wire::Codex(c) => c.give(pipes, id, token),
             Wire::Grok(g) => g.give(pipes, id, token),
+            // OpenCode asks for no token during a turn: its key is there from the start.
+            Wire::OpenCode(_) => Err(Error::Failed("That ask has already been answered.".into())),
         }
     }
 
@@ -315,6 +333,7 @@ impl Wire {
             Wire::Claude(c) => c.decide(pipes, id, allow),
             Wire::Codex(c) => c.decide(pipes, id, allow),
             Wire::Grok(g) => g.decide(pipes, id, allow),
+            Wire::OpenCode(o) => o.decide(pipes, id, allow),
         }
     }
 }
@@ -339,6 +358,13 @@ impl Tools {
     pub(crate) fn grok_rule(&self) -> String {
         format!("MCPTool({}__*)", self.name)
     }
+
+    /// The same for opencode, whose permission for a server's tool is `NAME_TOOL`, with any
+    /// character but letters, digits, `_` and `-` turned into `_`.
+    pub(crate) fn opencode_rule(&self) -> String {
+        let name: String = self.name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
+        format!("{name}_*")
+    }
 }
 
 /// The command to run, and which protocol it speaks. Holds no token.
@@ -354,11 +380,12 @@ pub struct Engine {
     sign_in: Option<PathBuf>,
     tools: Vec<Tools>,
     confine: Option<Confine>,
+    service_url: Option<String>,
 }
 
 impl Engine {
     pub fn new(protocol: Protocol) -> Self {
-        Self { protocol, program: protocol.program().into(), model: None, effort: None, system: None, work_dir: None, home: None, sign_in: None, tools: Vec::new(), confine: None }
+        Self { protocol, program: protocol.program().into(), model: None, effort: None, system: None, work_dir: None, home: None, sign_in: None, tools: Vec::new(), confine: None, service_url: None }
     }
 
     /// A tool server the engine starts for the Rivet, such as its computer. Call once for each
@@ -382,13 +409,18 @@ impl Engine {
         Self::new(Protocol::Grok)
     }
 
+    pub fn opencode() -> Self {
+        Self::new(Protocol::OpenCode)
+    }
+
     /// A program that speaks this protocol, instead of the command on `PATH`.
     pub fn program(mut self, program: impl AsRef<OsStr>) -> Self {
         self.program = program.as_ref().into();
         self
     }
 
-    /// The model that engine offers. Omitted, the command uses its own default.
+    /// The model that engine offers. Omitted, the command uses its own default. OpenCode has no
+    /// default: its model names the service too, `openrouter/z-ai/glm-5`.
     pub fn model(mut self, model: impl Into<String>) -> Self {
         self.model = Some(model.into());
         self
@@ -433,9 +465,16 @@ impl Engine {
 
     /// Where the person's own sign-in for this command is. By default `$CODEX_HOME` or
     /// `~/.codex`, `$GROK_HOME` or `~/.grok`, and `$CLAUDE_SECURESTORAGE_CONFIG_DIR`,
-    /// `$CLAUDE_CONFIG_DIR` or `~/.claude`.
+    /// `$CLAUDE_CONFIG_DIR` or `~/.claude`. OpenCode has none: its key is handed to `start`.
     pub fn sign_in_from(mut self, dir: impl Into<PathBuf>) -> Self {
         self.sign_in = Some(dir.into());
+        self
+    }
+
+    /// Where OpenCode finds its model service, in place of the service's own address: a proxy
+    /// the person runs, or a stand-in in checks. The key goes wherever this says.
+    pub fn service_at(mut self, url: impl Into<String>) -> Self {
+        self.service_url = Some(url.into());
         self
     }
 
@@ -444,8 +483,21 @@ impl Engine {
     }
 
     /// Whether the program can be started. Does not open a session and does not use the network.
+    /// An OpenCode older than [`OPENCODE_SINCE`] doesn't count: see [`Engine::version`].
     pub fn installed(&self) -> bool {
-        std::process::Command::new(&self.program).arg("--version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
+        match (self.protocol, self.version()) {
+            (_, None) => false,
+            (Protocol::OpenCode, Some(version)) => opencode::new_enough(&version),
+            _ => true,
+        }
+    }
+
+    /// What the program says its version is, when it can be started: the last word of what
+    /// `--version` prints, such as `2.4.4`. An OpenCode that answers here and isn't
+    /// [`Engine::installed`] is one from before 2.0, which a Rivet can't use.
+    pub fn version(&self) -> Option<String> {
+        let out = std::process::Command::new(&self.program).arg("--version").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok().filter(|o| o.status.success())?;
+        Some(String::from_utf8_lossy(&out.stdout).split_whitespace().last().unwrap_or_default().trim_start_matches('v').to_string())
     }
 
     /// Start the process. `token` is the child's environment for this process only, then dropped.
@@ -454,12 +506,15 @@ impl Engine {
         let name = self.protocol.name();
         let args = self.protocol.args(self.model.as_deref(), self.effort.as_deref(), self.system.as_deref(), &self.tools);
         let token_in_env = token.is_some();
+        if self.protocol == Protocol::OpenCode {
+            opencode::ready(self.model.as_deref(), token_in_env)?;
+        }
         let home = match (self.protocol, &self.home) {
             (protocol, Some(dir)) => Some(Home::new(protocol, dir, self.sign_in.as_deref())),
             (_, None) => return Err(Error::Failed(format!("{name} needs a folder of its own for this Rivet, so it didn't start."))),
         };
         let env = match &home {
-            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref(), &self.tools)?,
+            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref(), &self.tools, self.model.as_deref(), self.system.as_deref(), self.service_url.as_deref())?,
             None => Vec::new(),
         };
         let own: Vec<PathBuf> = [&self.work_dir, &self.home, &self.sign_in].into_iter().flatten().cloned().collect();
@@ -470,7 +525,7 @@ impl Engine {
         };
         let mut secret = token.map(|t| t.as_str().to_string());
         let kill = io::Kill::new();
-        let spawned = io::spawn(&self.program, &args, &env, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), rules.as_ref(), kill.clone());
+        let spawned = io::spawn(&self.program, &args, &env, secret.as_deref().map(|v| (self.protocol.env_key(self.model.as_deref()), v)), self.work_dir.as_deref(), rules.as_ref(), kill.clone());
         zero(&mut secret);
         let mut spawned = spawned.map_err(|e| map_start(e, name))?;
         let mut wire = Wire::fresh(self.protocol);
@@ -490,6 +545,7 @@ impl Engine {
             effort: self.effort.clone(),
             system: self.system.clone(),
             tools: self.tools.clone(),
+            service_url: self.service_url.clone(),
             child: spawned.child,
             pipes: spawned.pipes,
             kill: spawned.kill,
@@ -599,7 +655,10 @@ impl Session {
         let name = self.protocol.name();
         let tail = self.pipes.stderr_tail();
         if io::is_auth(&tail) {
-            let ask = claude::login_ask(name);
+            let ask = match self.model.as_deref().and_then(Service::of) {
+                Some(service) if self.protocol == Protocol::OpenCode => opencode::login_ask(service),
+                _ => claude::login_ask(name),
+            };
             self.paused = Some(Pause::Token(ask.clone()));
             return Error::NeedsToken(ask);
         }
@@ -686,7 +745,7 @@ impl Session {
         self.pipes.join_stderr();
         self.kill.reset();
         let env = match &self.home {
-            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref(), &self.tools)?,
+            Some(home) => home.prepare(self.protocol, &self.program, self.work_dir.as_deref(), &self.tools, self.model.as_deref(), self.system.as_deref(), self.service_url.as_deref())?,
             None => Vec::new(),
         };
         let rules = match &self.confine {
@@ -694,7 +753,7 @@ impl Session {
             None => None,
         };
         let mut secret = Some(token.as_str().to_string());
-        let spawned = io::spawn(&self.program, &self.args, &env, secret.as_deref().map(|v| (self.protocol.env_key(), v)), self.work_dir.as_deref(), rules.as_ref(), self.kill.clone());
+        let spawned = io::spawn(&self.program, &self.args, &env, secret.as_deref().map(|v| (self.protocol.env_key(self.model.as_deref()), v)), self.work_dir.as_deref(), rules.as_ref(), self.kill.clone());
         zero(&mut secret);
         let mut spawned = spawned.map_err(|e| map_start(e, self.protocol.name()))?;
         let mut wire = Wire::fresh(self.protocol);

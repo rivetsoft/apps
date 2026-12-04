@@ -101,7 +101,7 @@ Manager's Edge channel.
 | <img src="apps/rivet-mail/data/rivet-mail.svg" width="64" alt=""> | Rivet&nbsp;Mail | A mail client for Google, Microsoft and IMAP accounts. Early alpha. | [README](apps/rivet-mail/README.md) |
 | <img src="apps/rivet-bookmarks/data/rivet-bookmarks.svg" width="64" alt=""> | Rivet&nbsp;Bookmarks | Bookmarks in groups, and a start page drawn from them for your browser. Early alpha. | [README](apps/rivet-bookmarks/README.md) |
 | <img src="apps/rivetctl/data/rivetctl.svg" width="64" alt=""> | rivetctl | Installs and updates the apps from the terminal. | [README](apps/rivetctl/README.md) |
-| <img src="apps/riveting/data/riveting.svg" width="64" alt=""> | Riveting | A room and a task board for Rivets, assistants that answer through your own `claude`, `codex` or `grok` command. Early alpha. | [README](apps/riveting/README.md) |
+| <img src="apps/riveting/data/riveting.svg" width="64" alt=""> | Riveting | A room and a task board for Rivets, assistants that answer through your own `claude`, `codex`, `grok` or `opencode` command. Early alpha. | [README](apps/riveting/README.md) |
 
 ## How they fit together
 

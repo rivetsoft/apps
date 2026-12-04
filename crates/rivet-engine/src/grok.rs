@@ -211,24 +211,29 @@ impl Grok {
         if method.contains("token") {
             return Item::NeedsToken(TokenAsk { id, engine: engine.to_string(), sentence: claude::sentence(engine) });
         }
-        let call = v.get("params").and_then(|p| p.get("toolCall"));
-        let detail = call.and_then(|t| t.get("rawInput")).and_then(|r| io::as_str(r, "command").or_else(|| io::as_str(r, "path")).or_else(|| io::as_str(r, "file_path"))).or_else(|| call.and_then(|t| io::as_str(t, "title"))).unwrap_or("").to_string();
-        let kind = match call.and_then(|t| io::as_str(t, "kind")) {
-            Some("execute") => DecisionKind::Command,
-            Some("edit" | "delete" | "move") => DecisionKind::Write,
-            _ => DecisionKind::Other,
-        };
-        Item::NeedsDecision(DecisionAsk { id, kind, detail })
+        Item::NeedsDecision(decision(v, id))
     }
 }
 
-/// The option grok offered for saying no, by its kind.
-fn reject_option(v: &Value) -> Option<String> {
+/// What an ACP permission request asks to do: the command or path, and its kind.
+pub(crate) fn decision(v: &Value, id: String) -> DecisionAsk {
+    let call = v.get("params").and_then(|p| p.get("toolCall"));
+    let detail = call.and_then(|t| t.get("rawInput")).and_then(|r| io::as_str(r, "command").or_else(|| io::as_str(r, "path")).or_else(|| io::as_str(r, "file_path"))).or_else(|| call.and_then(|t| io::as_str(t, "title"))).unwrap_or("").to_string();
+    let kind = match call.and_then(|t| io::as_str(t, "kind")) {
+        Some("execute") => DecisionKind::Command,
+        Some("edit" | "delete" | "move") => DecisionKind::Write,
+        _ => DecisionKind::Other,
+    };
+    DecisionAsk { id, kind, detail }
+}
+
+/// The option the agent offered for saying no, by its kind.
+pub(crate) fn reject_option(v: &Value) -> Option<String> {
     let options = v.get("params").and_then(|p| p.get("options")).and_then(Value::as_array)?;
     options.iter().find(|o| io::as_str(o, "kind").is_some_and(|k| k.starts_with("reject"))).and_then(|o| io::as_str(o, "optionId")).map(str::to_string)
 }
 
-fn reject_line(id: &str, reject: Option<&str>) -> String {
+pub(crate) fn reject_line(id: &str, reject: Option<&str>) -> String {
     let outcome = match reject {
         Some(option) => json!({"outcome": "selected", "optionId": option}),
         None => json!({"outcome": "cancelled"}),

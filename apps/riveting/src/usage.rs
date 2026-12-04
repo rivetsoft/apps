@@ -12,9 +12,10 @@ use rivet_usage::{Provider, Quotas, State, Window, ago, name, until};
 
 use crate::gui::App;
 
-/// The providers Riveting offers, as rivet-usage names them, less the ones turned off.
+/// The providers Riveting offers that have a plan with limits, as rivet-usage names them, less the
+/// ones turned off. OpenCode has none: its model service is paid by the token.
 pub fn enabled(p: &rivet_team::providers::Providers) -> Vec<String> {
-    rivet_team::providers::ALL.into_iter().filter(|x| p.is_on(*x)).map(|x| rivet_team::providers::id(x).to_string()).collect()
+    rivet_team::providers::ALL.into_iter().filter(|x| *x != rivet_engine::Protocol::OpenCode && p.is_on(*x)).map(|x| rivet_team::providers::id(x).to_string()).collect()
 }
 
 /// Sample numbers for screenshot runs and checks.

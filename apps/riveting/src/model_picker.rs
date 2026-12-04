@@ -39,6 +39,7 @@ pub(crate) fn mark(p: Protocol) -> &'static str {
         Protocol::Claude => "rivet-provider-claude-symbolic",
         Protocol::Codex => "rivet-provider-codex-symbolic",
         Protocol::Grok => "rivet-provider-grok-symbolic",
+        Protocol::OpenCode => "rivet-provider-opencode-symbolic",
     }
 }
 
