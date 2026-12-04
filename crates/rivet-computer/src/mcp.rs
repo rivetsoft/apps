@@ -879,7 +879,7 @@ mod tests {
         let first = Computer::at(with_apps("40"), "home", "ada", on(), None).listing_to(Some(saved.clone()));
         assert!(listing_wakes(&first), "never found: the first listing wakes it");
         let found = ask(&first, list.clone()).unwrap();
-        assert_eq!(names(&found).len(), 7);
+        assert_eq!(names(&found).len(), 7 + SCREEN_TOOLS.len());
         assert!(!listing_wakes(&first));
 
         // Another tool server for the same Rivet, as after the engine starts again: nothing is made or run.
