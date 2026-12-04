@@ -5,6 +5,9 @@
 //! A computer made for the Rivet image gets the version file that image has
 //! ([Fake::image_version], [VERSION] at first), and reprovisioning makes it again from the
 //! image as it is then, keeping only its home folder, unless [Fake::cant_reprovision] was said.
+//!
+//! A program [Provider::spawn] starts in a fake computer is a program on this machine that
+//! [Fake::spawning] names, so a test can stand in for one that streams, as the live view does.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -19,6 +22,8 @@ pub type Script = Box<dyn Fn(&[&str], Option<&[u8]>) -> Ran + Send + Sync>;
 /// The files a program run in a fake computer writes, by its arguments: each a path (from the
 /// home folder when relative) and its bytes.
 pub type Writes = Box<dyn Fn(&[&str]) -> Vec<(String, Vec<u8>)> + Send + Sync>;
+/// The program on this machine that stands in for one started in a fake computer, by its arguments.
+pub type Spawns = Box<dyn Fn(&[&str]) -> std::process::Command + Send + Sync>;
 
 /// One computer a [Fake] holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +39,7 @@ pub struct Fake {
     inner: Mutex<Inner>,
     script: Option<Script>,
     writes: Option<Writes>,
+    spawns: Option<Spawns>,
 }
 
 #[derive(Default)]
@@ -61,13 +67,20 @@ impl Fake {
 
     /// A fake whose programs answer what `script` says, instead of printing their arguments.
     pub fn scripted(script: impl Fn(&[&str], Option<&[u8]>) -> Ran + Send + Sync + 'static) -> Fake {
-        Fake { inner: Mutex::default(), script: Some(Box::new(script)), writes: None }
+        Fake { inner: Mutex::default(), script: Some(Box::new(script)), writes: None, spawns: None }
     }
 
     /// This fake, with its programs also writing the files `writes` says, as a program that saves
     /// a picture does.
     pub fn writing(self, writes: impl Fn(&[&str]) -> Vec<(String, Vec<u8>)> + Send + Sync + 'static) -> Fake {
         Fake { writes: Some(Box::new(writes)), ..self }
+    }
+
+    /// This fake, starting the program `spawns` gives for each [Provider::spawn], with its
+    /// standard input and output piped. Without it, spawn isn't available, as at a provider
+    /// that can't stream.
+    pub fn spawning(self, spawns: impl Fn(&[&str]) -> std::process::Command + Send + Sync + 'static) -> Fake {
+        Fake { spawns: Some(Box::new(spawns)), ..self }
     }
 
     /// Every call so far, oldest first: "create ada", "start fake-1", "exec fake-1 ls -l".
@@ -245,6 +258,18 @@ impl Provider for Fake {
         let bytes = inner.computers.get(id).ok_or_else(|| gone(id))?.files.get(&full(file)).cloned().ok_or_else(|| format!("There's no {file} in the computer {id}."))?;
         drop(inner);
         std::fs::write(to, bytes).map_err(|e| e.to_string())
+    }
+
+    fn spawn(&self, id: &str, argv: &[&str], _env: &[(String, String)]) -> Result<std::process::Child, String> {
+        let inner = self.called("spawn", &format!("{id} {}", argv.join(" ")))?;
+        match inner.computers.get(id) {
+            None => return Err(gone(id)),
+            Some(c) if !c.running => return Err(format!("The computer {id} isn't running.")),
+            Some(_) => {}
+        }
+        drop(inner);
+        let spawns = self.spawns.as_ref().ok_or(crate::provider::NOT_HERE)?;
+        spawns(argv).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().map_err(|e| e.to_string())
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {

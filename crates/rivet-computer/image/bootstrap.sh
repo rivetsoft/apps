@@ -1,6 +1,6 @@
 #!/bin/sh
 # Makes a fresh Debian (12 or later) or Ubuntu (24.04 or later) machine into a Rivet computer at
-# version 2: the same packages and Rivet apps as the container image, and the same
+# version 3: the same packages and Rivet apps as the container image, and the same
 # /etc/rivet-computer-version. Made from contents and version beside it by
 # `RIVET_COMPUTER_REGENERATE=1 cargo test -p rivet-computer image`: change those, not this file.
 #
@@ -12,7 +12,7 @@
 # name another registry and image.
 set -eu
 
-version=2
+version=3
 registry=${RIVET_COMPUTER_REGISTRY:-https://ghcr.io}
 repository=${RIVET_COMPUTER_REPOSITORY:-rivetsoft/rivet-computer}
 programs="rivet-notes rivet rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl softcore rivet-shell rivet-computer-session"
