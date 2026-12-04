@@ -1,0 +1,2 @@
+- **Retro is calmer.** Windows, cards and dividers get a quiet line, buttons and fields a line that still reads as something to press, and the full ink is kept for what you choose, press or point at. Hard shadows soften to match. Every Rivet app follows.
+- **Retro has Calm and Loud.** On the Appearance page, Loud puts every outline back in full ink, the way Retro looked before.

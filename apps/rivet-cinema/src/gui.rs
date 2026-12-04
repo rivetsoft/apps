@@ -1689,7 +1689,7 @@ fn retro_box(modern: egui::Frame, ctx: &egui::Context, v: &egui::Visuals) -> egu
     if !rivet_look::style::retro(ctx) {
         return modern;
     }
-    modern.fill(v.panel_fill).corner_radius(r_button()).stroke(egui::Stroke::new(1.5, retro_line(v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(v) })
+    modern.fill(v.panel_fill).corner_radius(r_button()).stroke(egui::Stroke::new(1.5, rivet_look::theme::retro_frame(v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(v) })
 }
 
 impl eframe::App for PlayApp {

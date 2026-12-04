@@ -63,7 +63,7 @@ pub fn icon_button(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, fallba
 pub fn location_frame(v: &egui::Visuals, plain: Option<Stroke>) -> egui::Frame {
     if crate::theme::retro() {
         // Retro: a solid bar, ink outline, hard shadow, the 4 px corner. Never the soft shadow.
-        let stroke = plain.unwrap_or_else(|| Stroke::new(1.5, crate::theme::retro_line(v)));
+        let stroke = plain.unwrap_or_else(|| Stroke::new(1.5, crate::theme::retro_frame(v)));
         let fill = match plain {
             Some(_) => v.extreme_bg_color,
             None => mix(v.window_fill, v.text_color(), 0.04),

@@ -1497,7 +1497,6 @@ mod tests {
     /// greets, sends bytes that aren't text and a message longer than one piece of the
     /// stream, then answers each line it reads and writes it down in `said`.
     fn followed(fake: &FakeBoat, name: &str) -> std::path::PathBuf {
-        use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("rivet-computer-boat-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("bin")).unwrap();
@@ -1513,8 +1512,7 @@ while IFS= read -r line; do
   printf 'heard %s\n' "$line" | say
 done
 "#;
-        std::fs::write(dir.join("bin/view"), script).unwrap();
-        std::fs::set_permissions(dir.join("bin/view"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::fake::program(&dir.join("bin/view"), script);
         let d = dir.clone();
         fake.running(move |command, env| {
             if !command.contains("/pipes/") {

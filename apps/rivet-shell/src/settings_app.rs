@@ -737,7 +737,7 @@ impl SettingsApp {
     /// along its right side and the page's symbol from Rivet's own icon set.
     fn retro_header(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
-        let (line, shade) = (rivet_look::theme::retro_line(&v), rivet_look::theme::retro_ink(&v));
+        let (line, shade) = (rivet_look::theme::retro_strong(&v), rivet_look::theme::retro_ink(&v));
         let fill = rivet_look::style::drawn(ui.ctx()).bold(Page::in_order().iter().position(|p| *p == self.page).unwrap_or(0));
         let on = rivet_look::ink::on(fill);
         let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 84.0), Sense::hover());
@@ -886,9 +886,22 @@ impl SettingsApp {
                     self.note = Some(format!("Couldn't save the style: {e}"));
                 }
                 ui.end_row();
+                if style == rivet_look::style::Style::Retro {
+                    ui.label("Retro");
+                    let mut strength = rivet_look::style::strength();
+                    let was = strength;
+                    panel_editor::segmented(ui, &mut strength, &rivet_look::style::Strength::ALL.map(|s| (s, s.label())));
+                    if strength != was && live && let Err(e) = rivet_look::style::set_strength(strength) {
+                        self.note = Some(format!("Couldn't save the style: {e}"));
+                    }
+                    ui.end_row();
+                }
             });
             ui.add_space(8.0);
-            hint(ui, "Retro draws the shell and every Rivet app with ink outlines, hard shadows and headings on tags.");
+            hint(ui, match rivet_look::style::strength() {
+                rivet_look::style::Strength::Calm => "Retro draws the shell and every Rivet app with quiet outlines, hard shadows and headings on tags.",
+                rivet_look::style::Strength::Loud => "Retro draws the shell and every Rivet app with ink outlines, hard shadows and headings on tags.",
+            });
         });
         self.colors_section(ui);
         section(ui, "Color use", &mut |ui| {
