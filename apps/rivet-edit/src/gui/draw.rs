@@ -897,7 +897,7 @@ impl EditApp {
             }
             Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => {
                 self.prefs_open = true;
-                self.prefs_page = super::prefs::Page::Window;
+                self.prefs_page = super::prefs::Page::Cloud;
             }
             _ => {}
         }
