@@ -106,6 +106,14 @@ pub trait Provider: Debug + Send + Sync {
 
     fn start(&self, id: &str) -> Result<(), String>;
 
+    /// Whether what [Provider::create], [Provider::reprovision] and [Provider::start] fail with
+    /// is the runtime's own line, which means nothing to a Rivet or a person by itself, rather
+    /// than a sentence. [crate::Computer] then says that the computer couldn't start and who
+    /// needs to look, puts the line after, and keeps it ([crate::Computer::last_start]).
+    fn fails_in_its_own_words(&self) -> bool {
+        false
+    }
+
     /// Stops the computer. Its files and what was installed stay.
     fn stop(&self, id: &str) -> Result<(), String>;
 

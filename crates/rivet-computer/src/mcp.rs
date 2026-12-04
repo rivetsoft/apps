@@ -1468,6 +1468,17 @@ mod tests {
     }
 
     #[test]
+    fn a_call_to_a_computer_that_cant_start_is_answered_in_plain_words() {
+        let fake = std::sync::Arc::new(crate::fake::Fake::new());
+        fake.fails_in_its_own_words();
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
+        fake.fail_next("create", "container-init binary not found on the host");
+        let r = ask(&c, json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "run", "arguments": {"command": "ls"}}})).unwrap();
+        assert_eq!(r["result"]["isError"], true);
+        assert_eq!(r["result"]["content"][0]["text"], "Your computer couldn't start. Tell the person that their server's owner needs to look at it. Fake said: container-init binary not found on the host");
+    }
+
+    #[test]
     fn a_call_without_a_runtime_fails_in_words() {
         let c = nowhere();
         let r = ask(&c, json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "run", "arguments": {"command": "ls"}}})).unwrap();

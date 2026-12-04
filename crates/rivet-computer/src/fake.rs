@@ -52,6 +52,7 @@ struct Inner {
     /// The version the Rivet image has now. None until [Fake::image_version] is said: [VERSION].
     version: Option<String>,
     cant_reprovision: bool,
+    own_words: bool,
 }
 
 impl std::fmt::Debug for Fake {
@@ -108,6 +109,12 @@ impl Fake {
     /// From now on, this fake can't reprovision a computer, as a provider that has no way to.
     pub fn cant_reprovision(&self) {
         self.lock().cant_reprovision = true;
+    }
+
+    /// From now on, what this fake fails with is taken as a runtime's own line, as Podman's is
+    /// ([Provider::fails_in_its_own_words]).
+    pub fn fails_in_its_own_words(&self) {
+        self.lock().own_words = true;
     }
 
     pub fn computer(&self, id: &str) -> Option<FakeComputer> {
@@ -197,6 +204,10 @@ impl Provider for Fake {
 
     fn has_rivet_apps(&self, spec: &Spec) -> bool {
         matches!(spec.image, Image::Rivet { .. })
+    }
+
+    fn fails_in_its_own_words(&self) -> bool {
+        self.lock().own_words
     }
 
     fn start(&self, id: &str) -> Result<(), String> {
