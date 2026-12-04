@@ -510,7 +510,7 @@ impl NotesApp {
                                         ui,
                                         &section,
                                         &app,
-                                        Some(&mut |ui| {
+                                        Some(&mut |ui, _| {
                                             let mut all = cloud.vaults_on();
                                             if ui.checkbox(&mut all, "Sync vaults").changed()
                                                 && let Err(e) = cloud.turn_vaults(all)

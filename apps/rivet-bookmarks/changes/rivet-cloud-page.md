@@ -1,0 +1,2 @@
+- Preferences' Rivet Cloud page is the same one the other apps show: the server, what syncs with how it's going and Sync Now, which groups AI can read, and Forget This Server… last.
+- On a paired computer with sync off, the status bar shows a faint cloud that opens Rivet Cloud Preferences.
