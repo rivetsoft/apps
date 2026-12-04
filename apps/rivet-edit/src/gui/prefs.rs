@@ -1,5 +1,5 @@
 //! Preferences, drawn like the other Rivet apps': a sidebar of pages (Appearance, Editor,
-//! Window, Keyboard, About) beside the chosen page's settings in titled cards.
+//! Window, Rivet Cloud, Keyboard, About) beside the chosen page's settings in titled cards.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
@@ -14,17 +14,19 @@ pub(crate) enum Page {
     Appearance,
     Editor,
     Window,
+    Cloud,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 5] = [Page::Appearance, Page::Editor, Page::Window, Page::Keyboard, Page::About];
+    const ALL: [Page; 6] = [Page::Appearance, Page::Editor, Page::Window, Page::Cloud, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
             Page::Editor => "Editor",
             Page::Window => "Window",
+            Page::Cloud => "Rivet Cloud",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -34,12 +36,16 @@ impl Page {
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic", "preferences-desktop-theme"],
             Page::Editor => &["accessories-text-editor-symbolic", "text-editor-symbolic", "document-edit-symbolic", "text-x-generic-symbolic"],
             Page::Window => &["preferences-system-windows-symbolic", "view-dual-symbolic", "window-new-symbolic", "view-grid-symbolic"],
+            Page::Cloud => rivet_cloud_client::ui::page::ICONS,
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
     }
-    /// From a test hook's word (`editor`, `keyboard`…).
+    /// From a test hook's word (`editor`, `keyboard`, `cloud`…).
     pub(crate) fn from_name(s: &str) -> Page {
+        if s.eq_ignore_ascii_case("cloud") {
+            return Page::Cloud;
+        }
         Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(s)).unwrap_or_default()
     }
 }
@@ -426,7 +432,15 @@ impl EditApp {
                                             }
                                         });
                                     });
-                                    section(ui, "Rivet Cloud", &mut |ui| self.cloud.show(ui, "rivet-edit", self.sync.as_ref()));
+                                }
+                                Page::Cloud => {
+                                    let status = self.sync.as_ref().and_then(|s| s.status());
+                                    let app = rivet_cloud_client::ui::page::App { id: "rivet-edit", why: "Pair this computer with your Rivet Cloud server to keep Edit's settings the same on every computer.", settings: Some("Keeps Edit's look, fonts and keys the same on every paired computer."), status };
+                                    if self.cloud.show(ui, &section, &app) == Some(rivet_cloud_client::ui::page::Did::Sync)
+                                        && let Some(s) = &self.sync
+                                    {
+                                        s.kick();
+                                    }
                                 }
                                 Page::Keyboard => {
                                     for (title, rows) in KEYS {

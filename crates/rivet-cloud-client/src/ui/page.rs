@@ -1,0 +1,185 @@
+//! The Rivet Cloud page of an app's Preferences, the same in every app and always in this
+//! order: the server (pairing this computer, or what it's paired with), what the app syncs with
+//! its status and Sync Now, and Forget This Server… last. The app says what it syncs; a part it
+//! has nothing for is left out.
+
+use super::Pairing;
+use super::address::Change;
+use crate::settings;
+use crate::status::{State, Status, UNREACHABLE};
+use egui::{Rect, RichText, Sense, Vec2};
+use std::time::SystemTime;
+
+/// How the app draws a titled card, so the page's cards match its other pages'.
+pub type Section<'a> = &'a dyn Fn(&mut egui::Ui, &str, &mut dyn FnMut(&mut egui::Ui));
+
+/// The page's icon in Preferences' list of pages, as icon names to try in order.
+pub const ICONS: &[&str] = &["weather-overcast-symbolic", "network-server-symbolic"];
+
+/// Where a pairing code comes from, under the form.
+const CODE: &str = "For a code, open the server's page on a paired device and choose Pair a Device, then Computer.";
+
+/// What an app shows on the page.
+pub struct App<'a> {
+    /// Its settings folder's name, which names its switches: rivet-edit.
+    pub id: &'a str,
+    /// What pairing gives this app, as the one sentence a computer that isn't paired shows.
+    pub why: &'a str,
+    /// What settings sync keeps the same, as a sentence, for an app that syncs its settings.
+    pub settings: Option<&'a str>,
+    /// How its sync is going, for the status line; None before the app knows.
+    pub status: Option<Status>,
+}
+
+/// What the person did that the app follows.
+#[derive(Debug, PartialEq)]
+pub enum Did {
+    /// Sync now: Sync Now was pressed, or a switch was turned on.
+    Sync,
+    /// This computer was paired, its server moved, or the server was forgotten.
+    Connection,
+}
+
+#[derive(Default)]
+pub struct Page {
+    pairing: Pairing,
+    error: Option<String>,
+    /// For screenshots: whether the switches are on.
+    sample: Option<bool>,
+}
+
+/// The address as shown: without https://.
+fn shown(url: &str) -> &str {
+    url.strip_prefix("https://").unwrap_or(url)
+}
+
+/// The status line's words.
+fn words(s: &Status, state: State, now: SystemTime) -> String {
+    match state {
+        State::Off => "Sync is off.".into(),
+        State::Synced => s.last(now),
+        State::Syncing => "Syncing…".into(),
+        State::Offline => UNREACHABLE.into(),
+        State::Problem => s.error.clone().unwrap_or_else(|| format!("{}.", s.headline(state))),
+        State::Waiting => format!("{}.", s.headline(state)),
+    }
+}
+
+impl Page {
+    pub fn new() -> Page {
+        Page { pairing: Pairing::new(), ..Page::default() }
+    }
+
+    /// For screenshots: "none" a computer not paired yet, "off" paired with the switches off,
+    /// anything else paired and syncing.
+    pub fn sample(mode: &str) -> Page {
+        Page { pairing: Pairing::sample(mode != "none"), sample: Some(mode != "off" && mode != "none"), ..Page::default() }
+    }
+
+    pub fn show(&mut self, ui: &mut egui::Ui, section: Section, app: &App) -> Option<Did> {
+        let v = ui.visuals().clone();
+        let weak = v.weak_text_color();
+        if self.sample.is_none() {
+            self.pairing.look(ui.ctx());
+        }
+        let was = self.pairing.server.clone();
+        let Some(server) = self.pairing.server.clone() else {
+            ui.label(RichText::new("Looking…").color(weak));
+            return None;
+        };
+        let Some(url) = server else {
+            ui.add(egui::Label::new(app.why).wrap());
+            ui.add_space(6.0);
+            section(ui, "Server", &mut |ui| {
+                if let Some(e) = &self.pairing.error {
+                    ui.add(egui::Label::new(RichText::new(e).small().color(v.error_fg_color)).wrap());
+                }
+                self.pairing.form(ui, app.id, CODE);
+            });
+            return None;
+        };
+        let mut did = None;
+        section(ui, "Server", &mut |ui| {
+            let name = match self.sample {
+                Some(_) => "Latitude".to_string(),
+                None => Status::paired().map(|(_, name)| name).unwrap_or_default(),
+            };
+            ui.label(if name.is_empty() { format!("Paired with {}.", shown(&url)) } else { format!("Paired with {} as {name}.", shown(&url)) });
+            match self.pairing.address.show_without_forget(ui, &url) {
+                Some(Change::Server(new)) => self.pairing.server = Some(Some(new)),
+                Some(Change::Forgotten) => self.pairing.server = Some(None),
+                None => {}
+            }
+            self.pairing.pair_device.show(ui, &url);
+        });
+        section(ui, "Sync", &mut |ui| {
+            if let Some(e) = &self.error {
+                ui.add(egui::Label::new(RichText::new(e).small().color(v.error_fg_color)).wrap());
+            }
+            if let Some(what) = app.settings {
+                let mut on = self.sample.unwrap_or_else(|| settings::is_on(app.id));
+                if ui.checkbox(&mut on, "Sync settings").changed() && self.sample.is_none() {
+                    self.error = if on { settings::turn_on(app.id, &url) } else { settings::turn_off(app.id) }.err();
+                    if on {
+                        did = Some(Did::Sync);
+                    }
+                }
+                ui.add(egui::Label::new(RichText::new(format!("{what} Turning it on takes the settings already on the server.")).small().color(weak)).wrap());
+                ui.add_space(4.0);
+                ui.separator();
+            }
+            let status = match self.sample {
+                Some(on) => Some(Status::sample_of(if on { "synced" } else { "off" }, "")),
+                None => app.status.clone(),
+            };
+            let now = SystemTime::now();
+            let state = status.as_ref().and_then(|s| s.state_at(now));
+            ui.horizontal(|ui| {
+                if let (Some(s), Some(state)) = (&status, state) {
+                    let ctx = ui.ctx().clone();
+                    let (r, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+                    let turn = (ctx.input(|i| i.time) as f32 * 0.9).fract();
+                    super::sync_status::paint(&ctx, ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(16.0)), state, v.faint_bg_color, turn);
+                    if state == State::Syncing {
+                        ctx.request_repaint_after(std::time::Duration::from_millis(33));
+                    }
+                    let bad = state == State::Problem;
+                    ui.add(egui::Label::new(RichText::new(words(s, state, now)).color(if bad { rivet_look::theme::status(&ctx).warning } else { weak })).wrap());
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add_enabled(matches!(state, Some(s) if !matches!(s, State::Off | State::Syncing)), egui::Button::new("Sync Now")).clicked() {
+                        did = Some(Did::Sync);
+                    }
+                });
+            });
+        });
+        self.pairing.address.forget_row(ui, &url);
+        if self.pairing.server != was {
+            did = Some(Did::Connection);
+        }
+        did
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_status_line_says_each_state_in_a_sentence() {
+        let now = SystemTime::now();
+        let say = |name| {
+            let s = Status::sample_of(name, "this vault");
+            words(&s, s.state_at(now).unwrap(), now)
+        };
+        assert_eq!(say("synced"), "Synced 2 minutes ago.");
+        assert_eq!(say("off"), "Sync is off.");
+        assert_eq!(say("syncing"), "Syncing…");
+        assert_eq!(say("waiting"), "3 changes waiting to send.");
+        assert_eq!(say("offline"), "Rivet Cloud can't be reached.");
+        assert_eq!(say("problem"), "This computer isn't paired with the server any more. Pair it again.");
+        assert_eq!(say("conflict"), "1 conflict to resolve.");
+        assert_eq!(shown("https://cloud.example.org"), "cloud.example.org");
+        assert_eq!(shown("http://192.168.1.20:7710"), "http://192.168.1.20:7710");
+    }
+}
