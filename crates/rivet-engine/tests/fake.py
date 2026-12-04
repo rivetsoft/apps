@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for claude, codex, or grok. Speaks the line protocol the crate expects.
+"""A stand-in for claude, codex, grok, or opencode. Speaks the line protocol the crate expects.
 Never writes a token value. The scenario and the protocol are the first two arguments
 after this file; the crate's own flags follow and are only logged."""
 
@@ -32,8 +32,9 @@ log("argv=%s" % " ".join(sys.argv[3:]))
 log("env:ANTHROPIC_API_KEY=%s" % env_flag("ANTHROPIC_API_KEY"))
 log("env:OPENAI_API_KEY=%s" % env_flag("OPENAI_API_KEY"))
 log("env:XAI_API_KEY=%s" % env_flag("XAI_API_KEY"))
+log("env:OPENROUTER_API_KEY=%s" % env_flag("OPENROUTER_API_KEY"))
 for name in sorted(os.environ):
-    if name.startswith(("GROK_", "CLAUDE_")) or name in ("CODEX_HOME", "DISABLE_AUTOUPDATER"):
+    if name.startswith(("GROK_", "CLAUDE_", "OPENCODE_")) or name in ("CODEX_HOME", "DISABLE_AUTOUPDATER", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"):
         log("env:%s=%s" % (name, os.environ[name]))
 home = os.environ.get("GROK_HOME") or os.environ.get("CODEX_HOME") or os.environ.get("CLAUDE_CONFIG_DIR")
 if home:
@@ -49,6 +50,11 @@ if home:
         with open(auth, "w", encoding="utf-8") as fh:
             fh.write("sample-renewed-sign-in")
         log("renewed")
+
+if "--version" in sys.argv[3:]:
+    # What each command prints for its version; "old" is an opencode from before 2.0.
+    print("opencode v1.19.6" if scenario == "old" else "opencode v2.4.4")
+    sys.exit(0)
 
 if "inspect" in sys.argv[3:]:
     # What grok inspect --json says it would load: plugins installed for Claude, by name.
@@ -259,6 +265,57 @@ if protocol == "grok":
             grok_chunks(text, mid)
             if scenario != "talk":
                 break
+    sys.exit(0)
+
+if protocol == "opencode":
+    # What opencode acp is to the crate: ACP, with its settings read from the folder it was given.
+    settings = {}
+    try:
+        with open(os.path.join(os.environ.get("XDG_CONFIG_HOME", ""), "opencode", "opencode.json"), encoding="utf-8") as fh:
+            settings = json.load(fh)
+    except (OSError, ValueError):
+        pass
+    log("settings-model=%s agent=%s" % (settings.get("model"), settings.get("default_agent")))
+    model = settings.get("model")
+    prompts = 0
+    while True:
+        msg = read()
+        if msg is None:
+            break
+        method = msg.get("method")
+        mid = msg.get("id")
+        params = msg.get("params") or {}
+        if method == "initialize":
+            emit({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "authMethods": [{"id": "opencode-login"}]}})
+        elif method == "session/new":
+            log("session-cwd=%s" % params.get("cwd"))
+            for s in params.get("mcpServers") or []:
+                log("mcp=%s:%s env=%s" % (s.get("name"), s.get("command"), ",".join("%s=%s" % (e.get("name"), "blank" if e.get("value") == "" else "set") for e in s.get("env") or [])))
+            current = "openrouter/other/model" if scenario == "other-model" else model
+            emit({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "ses_test", "configOptions": [{"id": "model", "currentValue": current, "options": [{"value": current}]}, {"id": "effort", "currentValue": "default", "options": [{"value": "low"}, {"value": "high"}, {"value": "default"}]}]}})
+        elif method == "session/set_config_option":
+            log("set %s=%s" % (params.get("configId"), params.get("value")))
+            if scenario == "other-model" and params.get("configId") == "model":
+                emit({"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "Invalid params: model not found"}})
+            else:
+                emit({"jsonrpc": "2.0", "id": mid, "result": {"configOptions": []}})
+        elif method == "session/prompt":
+            text_in = (params.get("prompt") or [{}])[0].get("text", "")
+            log("prompt=%s" % text_in.replace("\n", " | ").replace("\u200b", "<zw>"))
+            prompts += 1
+            if scenario in ("401", "402", "429", "500") and prompts == 1:
+                data = {"service": "session", "status": int(scenario)}
+                emit({"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": "Authentication required: provider authentication required", "data": {}} if scenario == "401" else {"code": -32603, "message": "Internal error", "data": data}})
+                continue
+            text = "Hello" if prompts == 1 else "Again"
+            if scenario == "permission" and prompts == 1:
+                emit({"jsonrpc": "2.0", "id": 1, "method": "session/request_permission", "params": {"toolCall": {"kind": "execute", "title": "rm notes.txt", "rawInput": {"command": "rm notes.txt"}}, "options": [{"optionId": "once", "kind": "allow_once"}, {"optionId": "reject", "kind": "reject_once"}]}})
+                answer = read() or {}
+                raw = json.dumps(answer)
+                log("answer=%s" % raw)
+                text = "ran" if '"once"' in raw else "not run"
+            emit({"jsonrpc": "2.0", "method": "session/update", "params": {"update": {"sessionUpdate": "usage_update", "used": 14, "cost": {"amount": 0.0001, "currency": "USD"}}}})
+            grok_chunks(text, mid)
     sys.exit(0)
 
 sys.exit(2)
