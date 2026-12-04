@@ -240,6 +240,53 @@ fn said(error: &str) -> String {
     line.strip_prefix("Error: ").unwrap_or(&line).to_string()
 }
 
+/// Waits for a program started with its standard streams piped: writes `input` to it, and
+/// gives what it printed, or no exit code when it ran past `limit` and was stopped.
+pub(crate) fn finish(mut child: Child, input: Option<&[u8]>, limit: Duration) -> Result<Ran, String> {
+    let mut stdin = child.stdin.take();
+    let bytes = input.map(<[u8]>::to_vec).unwrap_or_default();
+    let writer = std::thread::spawn(move || {
+        if let Some(s) = stdin.as_mut() {
+            let _ = s.write_all(&bytes);
+        }
+    });
+    let (tx, rx) = mpsc::channel();
+    let mut out = child.stdout.take();
+    let mut err = child.stderr.take();
+    std::thread::spawn(move || {
+        let err_reader = std::thread::spawn(move || {
+            let mut e = Vec::new();
+            if let Some(s) = err.as_mut() {
+                let _ = s.read_to_end(&mut e);
+            }
+            e
+        });
+        let mut o = Vec::new();
+        if let Some(s) = out.as_mut() {
+            let _ = s.read_to_end(&mut o);
+        }
+        let _ = tx.send((o, err_reader.join().unwrap_or_default()));
+    });
+    let waited = rx.recv_timeout(limit + Duration::from_secs(15));
+    let _ = writer.join();
+    let Ok((o, e)) = waited else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Ok(Ran { code: None, output: String::new() });
+    };
+    let status = child.wait().map_err(|e| e.to_string())?;
+    let code = status.code().filter(|c| *c != 124 && *c != 137);
+    let mut text = String::from_utf8_lossy(&o).to_string();
+    let e = String::from_utf8_lossy(&e);
+    if !e.trim().is_empty() {
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(&e);
+    }
+    Ok(Ran { code, output: tail(&text, OUTPUT_LIMIT) })
+}
+
 /// The settings a container is made with, as a label: when they change, the next wake makes
 /// the container again. The home folder's volume stays.
 /// The blocked tools are left out: blocking one never makes the container again. A folder
@@ -326,49 +373,8 @@ impl Provider for Local {
         }
         args.extend([name.as_str(), "timeout", "-k", "5", &secs]);
         args.extend_from_slice(argv);
-        let mut child = self.runtime.program().args(&args).envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| self.missing(e))?;
-        let mut stdin = child.stdin.take();
-        let bytes = input.map(<[u8]>::to_vec).unwrap_or_default();
-        let writer = std::thread::spawn(move || {
-            if let Some(s) = stdin.as_mut() {
-                let _ = s.write_all(&bytes);
-            }
-        });
-        let (tx, rx) = mpsc::channel();
-        let mut out = child.stdout.take();
-        let mut err = child.stderr.take();
-        std::thread::spawn(move || {
-            let err_reader = std::thread::spawn(move || {
-                let mut e = Vec::new();
-                if let Some(s) = err.as_mut() {
-                    let _ = s.read_to_end(&mut e);
-                }
-                e
-            });
-            let mut o = Vec::new();
-            if let Some(s) = out.as_mut() {
-                let _ = s.read_to_end(&mut o);
-            }
-            let _ = tx.send((o, err_reader.join().unwrap_or_default()));
-        });
-        let waited = rx.recv_timeout(limit + Duration::from_secs(15));
-        let _ = writer.join();
-        let Ok((o, e)) = waited else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Ok(Ran { code: None, output: String::new() });
-        };
-        let status = child.wait().map_err(|e| e.to_string())?;
-        let code = status.code().filter(|c| *c != 124 && *c != 137);
-        let mut text = String::from_utf8_lossy(&o).to_string();
-        let e = String::from_utf8_lossy(&e);
-        if !e.trim().is_empty() {
-            if !text.is_empty() && !text.ends_with('\n') {
-                text.push('\n');
-            }
-            text.push_str(&e);
-        }
-        Ok(Ran { code, output: tail(&text, OUTPUT_LIMIT) })
+        let child = self.runtime.program().args(&args).envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| self.missing(e))?;
+        finish(child, input, limit)
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {
