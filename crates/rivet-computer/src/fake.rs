@@ -61,6 +61,17 @@ impl std::fmt::Debug for Fake {
     }
 }
 
+/// Writes a program for a test to run, such as a stand-in for a command.
+///
+/// A shell writes it, not this process: while a file is open for writing here, a test on another
+/// thread that starts a program takes a copy of that open file with it, and running the new file
+/// then fails as busy ("Text file busy") until that other program has started.
+pub fn program(path: &std::path::Path, text: &str) {
+    let mut writer = std::process::Command::new("sh").args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"]).arg(path).stdin(std::process::Stdio::piped()).spawn().expect("sh runs");
+    std::io::Write::write_all(&mut writer.stdin.take().expect("its input is piped"), text.as_bytes()).expect("the program is written");
+    assert!(writer.wait().expect("sh ends").success(), "{} couldn't be written", path.display());
+}
+
 impl Fake {
     pub fn new() -> Fake {
         Fake::default()

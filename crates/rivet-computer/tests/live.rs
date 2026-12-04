@@ -535,13 +535,11 @@ fn scrolling_and_dragging_in_rivet_edit_land_where_they_should() {
 /// has no catatonit. The setting is in a file of this test's own, which only the program this
 /// returns reads, so nothing of the machine's own Podman changes.
 fn podman_without_an_init(dir: &std::path::Path) -> Runtime {
-    use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(dir).unwrap();
     let conf = dir.join("containers.conf");
     std::fs::write(&conf, format!("[containers]\ninit_path = \"{}\"\n", dir.join("none/catatonit").display())).unwrap();
     let program = dir.join("podman");
-    std::fs::write(&program, format!("#!/bin/sh\nCONTAINERS_CONF_OVERRIDE='{}' exec podman \"$@\"\n", conf.display())).unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    rivet_computer::fake::program(&program, &format!("#!/bin/sh\nCONTAINERS_CONF_OVERRIDE='{}' exec podman \"$@\"\n", conf.display()));
     Runtime::new(rivet_computer::Kind::Podman, &program.to_string_lossy())
 }
 
