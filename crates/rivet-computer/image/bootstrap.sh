@@ -1,6 +1,6 @@
 #!/bin/sh
 # Makes a fresh Debian (12 or later) or Ubuntu (24.04 or later) machine into a Rivet computer at
-# version 1: the same packages and Rivet apps as the container image, and the same
+# version 2: the same packages and Rivet apps as the container image, and the same
 # /etc/rivet-computer-version. Made from contents and version beside it by
 # `RIVET_COMPUTER_REGENERATE=1 cargo test -p rivet-computer image`: change those, not this file.
 #
@@ -12,11 +12,11 @@
 # name another registry and image.
 set -eu
 
-version=1
+version=2
 registry=${RIVET_COMPUTER_REGISTRY:-https://ghcr.io}
 repository=${RIVET_COMPUTER_REPOSITORY:-rivetsoft/rivet-computer}
-programs="rivet-notes rivet rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl"
-packages="ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core"
+programs="rivet-notes rivet rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl softcore rivet-shell rivet-computer-session"
+packages="ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core hicolor-icon-theme dbus-daemon libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgbm1 libwayland-client0 libwayland-server0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 xkb-data libseat1 libinput10 libpipewire-0.3-0 libpam0g"
 
 say() { printf 'rivet-computer: %s\n' "$*" >&2; }
 
@@ -77,7 +77,7 @@ if [ "$(jq -r '.architecture' "$work/config.json")" != "$arch" ]; then
     exit 1
 fi
 
-# Rivet's own files are all in the image's last layer; the layers before it are Debian's.
+# Rivet's own files are all in one layer, near the end; the layers before it are Debian's.
 found=""
 for layer in $(jq -r '.layers[].digest' "$work/manifest.json" | tac); do
     get "blobs/$layer" "*/*" "$work/layer"
@@ -104,8 +104,10 @@ fi
 for program in $programs; do
     install -m 755 "$work/root/usr/local/bin/$program" /usr/local/bin/
 done
-mkdir -p /usr/local/share /home/rivet
+mkdir -p /usr/local/share /usr/local/lib /home/rivet
 cp -R "$work/root/usr/local/share/." /usr/local/share/
+cp -R "$work/root/usr/local/lib/." /usr/local/lib/
+ldconfig
 # Written last, so a run that stops partway is run again in full.
 cp "$work/root/etc/rivet-computer-version" /etc/rivet-computer-version
 say "This machine is a Rivet computer at version $version."
