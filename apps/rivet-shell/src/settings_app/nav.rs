@@ -179,7 +179,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
     let v = ui.visuals().clone();
     let retro = rivet_look::style::retro(ui.ctx());
     let drawn = rivet_look::style::drawn(ui.ctx());
-    let (edge, shade) = (rivet_look::theme::retro_line(&v), rivet_look::theme::retro_ink(&v));
+    let (edge, shade) = (rivet_look::theme::retro_strong(&v), rivet_look::theme::retro_ink(&v));
     let mut picked = None;
     egui::ScrollArea::vertical().id_salt("shell-overview").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
