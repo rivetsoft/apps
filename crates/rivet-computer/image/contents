@@ -21,6 +21,11 @@
 #   library FILE                   a shared library copied from the build stage into
 #                                  /usr/local/lib, for one that Debian 12 and Ubuntu 24.04 have
 #                                  only in an older version
+#   init PACKAGE PROGRAM           the container's first process, from a Debian package: it starts
+#                                  the command, passes signals on to it and reaps what the Rivet's
+#                                  programs leave behind, so the machine that runs the container
+#                                  needs no init program of its own. In the container image only:
+#                                  a virtual machine has its own
 
 # The plain computer's tools (crates/rivet-computer/Containerfile).
 package ca-certificates
@@ -37,6 +42,9 @@ package unzip
 package xz-utils
 package file
 package jq
+
+# The container's first process. The plain computer's Containerfile names the same one.
+init tini /usr/bin/tini
 
 # What the Rivet apps read: the desktop's file types, and fonts through fontconfig's tools.
 package shared-mime-info
