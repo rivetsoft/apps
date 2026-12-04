@@ -30,6 +30,7 @@ mod provider_view;
 mod remote;
 mod routines_view;
 mod search;
+mod server_computer_view;
 mod server_say;
 mod service_view;
 mod settings;
