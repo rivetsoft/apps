@@ -56,6 +56,38 @@ pub fn apps() -> Vec<App> {
         .collect()
 }
 
+/// A program of the screen: the headless session a Rivet's screen tools drive.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionProgram {
+    /// Its folder in the repository: apps/softcore.
+    pub dir: &'static str,
+    pub package: &'static str,
+    pub program: &'static str,
+}
+
+/// The programs of the screen, in the list's order. Empty for an image without one.
+pub fn session() -> Vec<SessionProgram> {
+    entries("session")
+        .filter_map(|e| {
+            let mut p = e.split_whitespace();
+            Some(SessionProgram { dir: p.next()?, package: p.next()?, program: p.next()? })
+        })
+        .collect()
+}
+
+/// The program in the computer that runs the screen and sends it clicks and keys.
+pub const SESSION_PROGRAM: &str = "rivet-computer-session";
+
+/// The Debian packages the build stage compiles against.
+pub fn build_packages() -> Vec<&'static str> {
+    entries("build").collect()
+}
+
+/// Shared libraries the image carries itself, in /usr/local/lib.
+pub fn libraries() -> Vec<&'static str> {
+    entries("library").collect()
+}
+
 /// The published image at [VERSION]: ghcr.io/rivetsoft/rivet-computer:1.
 pub fn published() -> String {
     format!("{REPOSITORY}:{VERSION}")
@@ -103,6 +135,12 @@ mod tests {
 # sign-in goes in: the engines stay outside the computer and reach it only through its tools.
 
 FROM docker.io/library/rust:1-slim-bookworm AS build
+# What the compositor is compiled against. Debian 12 has no libdisplay-info, so it comes from
+# bookworm-backports, and the image carries the library itself (/usr/local/lib).
+RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/sources.list.d/backports.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends {build} \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
 # The cache mounts keep crates and compiled dependencies between builds on the same machine.
@@ -110,8 +148,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     set -e; \
     cargo build --release --locked {cargo}; \
-    mkdir -p /out/usr/local/bin /out/usr/local/share/applications /out/usr/local/share/icons/hicolor/scalable/apps /out/etc; \
-    for program in {programs}; do install -m 755 "target/release/$program" /out/usr/local/bin/; done; \
+    mkdir -p /out/usr/local/bin /out/usr/local/lib /out/usr/local/share/applications /out/usr/local/share/icons/hicolor/scalable/apps /out/etc; \
+    for program in {programs}; do install -s -m 755 "target/release/$program" /out/usr/local/bin/; done; \
+    for library in {libraries}; do cp -L "$(find /usr/lib -name "$library" | head -n 1)" /out/usr/local/lib/; done; \
     for dir in {dirs}; do \
       cp "apps/$dir"/data/*.desktop /out/usr/local/share/applications/; \
       cp "apps/$dir"/data/*.svg /out/usr/local/share/icons/hicolor/scalable/apps/; \
@@ -125,8 +164,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
 WORKDIR /home/rivet
-# Everything of Rivet's is in this one layer, the last, which is what bootstrap.sh takes from it.
+# Everything of Rivet's is in this one layer, which is what bootstrap.sh takes from it.
 COPY --from=build /out/ /
+RUN ldconfig
 LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="{version}"
 CMD ["sleep", "infinity"]
 "#;
@@ -210,7 +250,7 @@ if [ "$(jq -r '.architecture' "$work/config.json")" != "$arch" ]; then
     exit 1
 fi
 
-# Rivet's own files are all in the image's last layer; the layers before it are Debian's.
+# Rivet's own files are all in one layer, near the end; the layers before it are Debian's.
 found=""
 for layer in $(jq -r '.layers[].digest' "$work/manifest.json" | tac); do
     get "blobs/$layer" "*/*" "$work/layer"
@@ -237,8 +277,10 @@ fi
 for program in $programs; do
     install -m 755 "$work/root/usr/local/bin/$program" /usr/local/bin/
 done
-mkdir -p /usr/local/share /home/rivet
+mkdir -p /usr/local/share /usr/local/lib /home/rivet
 cp -R "$work/root/usr/local/share/." /usr/local/share/
+cp -R "$work/root/usr/local/lib/." /usr/local/lib/
+ldconfig
 # Written last, so a run that stops partway is run again in full.
 cp "$work/root/etc/rivet-computer-version" /etc/rivet-computer-version
 say "This machine is a Rivet computer at version $version."
@@ -246,8 +288,17 @@ say "This machine is a Rivet computer at version $version."
 
     fn render(template: &str) -> String {
         let apps = apps();
-        let join = |f: fn(&App) -> &'static str| apps.iter().map(f).collect::<Vec<_>>().join(" ");
-        template.replace("{version}", VERSION).replace("{packages}", &packages().join(" ")).replace("{cargo}", &apps.iter().map(|a| format!("-p {}", a.package)).collect::<Vec<_>>().join(" ")).replace("{programs}", &join(|a| a.program)).replace("{dirs}", &join(|a| a.dir))
+        let session = session();
+        let cargo: Vec<&str> = apps.iter().map(|a| a.package).chain(session.iter().map(|s| s.package)).collect();
+        let programs: Vec<&str> = apps.iter().map(|a| a.program).chain(session.iter().map(|s| s.program)).collect();
+        template
+            .replace("{version}", VERSION)
+            .replace("{packages}", &packages().join(" "))
+            .replace("{build}", &build_packages().join(" "))
+            .replace("{libraries}", &libraries().join(" "))
+            .replace("{cargo}", &cargo.iter().map(|p| format!("-p {p}")).collect::<Vec<_>>().join(" "))
+            .replace("{programs}", &programs.join(" "))
+            .replace("{dirs}", &apps.iter().map(|a| a.dir).collect::<Vec<_>>().join(" "))
     }
 
     #[test]
@@ -261,6 +312,13 @@ say "This machine is a Rivet computer at version $version."
         for a in &apps {
             assert!(root.join("apps").join(a.dir).join("Cargo.toml").is_file(), "apps/{} is an app", a.dir);
         }
+        let session = session();
+        assert!(session.iter().any(|s| s.program == SESSION_PROGRAM) && session.iter().any(|s| s.program == "softcore"), "{session:?}");
+        for s in &session {
+            assert!(root.join(s.dir).join("Cargo.toml").is_file(), "{} is a package", s.dir);
+            assert!(apps.iter().all(|a| a.program != s.program), "{} isn't offered as an app", s.program);
+        }
+        assert!(build_packages().contains(&"libdisplay-info-dev/bookworm-backports") && libraries() == ["libdisplay-info.so.2"]);
         assert_eq!(published(), format!("ghcr.io/rivetsoft/rivet-computer:{VERSION}"));
         assert_eq!(Image::pulled(Some(" ")), Image::Rivet { name: published(), pull: true });
         assert_eq!(Image::pulled(Some("registry.example/rivet-computer:7")), Image::Rivet { name: "registry.example/rivet-computer:7".into(), pull: true });
@@ -271,6 +329,9 @@ say "This machine is a Rivet computer at version $version."
         let workflow = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/rivet-computer-image.yml")).unwrap();
         for a in apps() {
             assert!(workflow.contains(&format!("      - apps/{}/**\n", a.dir)), "the workflow's paths name apps/{}", a.dir);
+        }
+        for s in session().iter().filter(|s| s.dir.starts_with("apps/")) {
+            assert!(workflow.contains(&format!("      - {}/**\n", s.dir)), "the workflow's paths name {}", s.dir);
         }
     }
 
