@@ -27,7 +27,10 @@ OpenCode runs as the other providers do: one process per Rivet, in the Rivet's o
 OpenCode's own tools turned off so the only tools are the Rivet's, none of your OpenCode
 settings, plugins or sign-ins, and walled off from the rest of your files. Three things differ:
 
-- OpenCode starts a helper of its own that listens on this computer only (127.0.0.1).
+- OpenCode starts a helper of its own that listens on this computer only (127.0.0.1). Everything
+  the helper knows is behind a random password OpenCode makes for each run and gives to that
+  Rivet's OpenCode alone, not to the Rivet's tools or anything else, and the rest of the
+  walling-off is the same as for the other providers.
 - A picture attached to a message isn't sent to the model. The Rivet is told the picture's name,
   as with Codex.
 - A Rivet's OpenCode conversation lasts as long as its process. After Riveting restarts, the

@@ -16,7 +16,10 @@
 //!   free hosted models when no key is set, which is a service the person never chose.
 //!
 //! `opencode acp` runs a private server of its own and talks to it over a port on 127.0.0.1. That
-//! port asks for a password made for the process, which nothing outside it is given.
+//! port's API asks for a random password OpenCode makes for each run and hands to its helper
+//! alone; the tool servers it starts have it blanked. Any other address on the port answers with
+//! the empty shell of OpenCode's web page. `tests/opencode_real.rs` checks all of this against
+//! the real command.
 //!
 //! A message that starts with `/` would run one of OpenCode's commands (`/review`, `/init`), so it is
 //! sent with a zero-width space in front.
@@ -110,15 +113,19 @@ pub(crate) fn config(model: &str, system: Option<&str>, tools: &[Tools], service
     })
 }
 
+/// Where OpenCode hands its helper the password it makes for each run.
+const HELPER_PASSWORDS: [&str; 2] = ["OPENCODE_SERVER_PASSWORD", "OPENCODE_PASSWORD"];
+
 /// What a tool server OpenCode starts is given in place of OpenCode's own environment: the
-/// person's folders again, since OpenCode's point at the Rivet's, and no key.
+/// person's folders again, since OpenCode's point at the Rivet's, and no key: neither the model
+/// service's nor the password OpenCode makes for its own helper.
 fn server_env() -> Vec<Value> {
     let home = std::env::home_dir();
     let mut env: Vec<Value> = [("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share"), ("XDG_CACHE_HOME", ".cache"), ("XDG_STATE_HOME", ".local/state")]
         .into_iter()
         .filter_map(|(var, default)| std::env::var_os(var).filter(|v| !v.is_empty()).map(std::path::PathBuf::from).or_else(|| home.as_ref().map(|h| h.join(default))).map(|dir| json!({"name": var, "value": dir})))
         .collect();
-    env.extend(SERVICES.iter().map(|s| json!({"name": s.env, "value": ""})));
+    env.extend(SERVICES.iter().map(|s| s.env).chain(HELPER_PASSWORDS).map(|name| json!({"name": name, "value": ""})));
     env
 }
 
