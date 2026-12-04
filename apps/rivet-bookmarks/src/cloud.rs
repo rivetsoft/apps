@@ -358,7 +358,7 @@ impl Syncer {
         let s = rivet_cloud_client::status::Status::for_pairing(true).filter(|_| on)?;
         let p = self.progress.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let last = self.last.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        Some(rivet_cloud_client::status::Status { what: "Bookmarks".into(), syncing: p.since, waiting: p.waiting, ..s }.with_pass(last.as_ref(), p.synced))
+        Some(rivet_cloud_client::status::Status { what: "your bookmarks".into(), syncing: p.since, waiting: p.waiting, ..s }.with_pass(last.as_ref(), p.synced))
     }
 
     pub fn kick(&self) {

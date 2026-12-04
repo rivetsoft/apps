@@ -1,0 +1,2 @@
+- **Rivet Cloud has its own page in Preferences.** Pairing, the Sync settings switch, how the last sync went with Sync Now, and Forget This Server are together there, in the same order as in every other Rivet app. They were at the end of the Window page before.
+- On a computer another Rivet app already paired, the status bar shows a faint cloud until Edit's own sync is turned on. Click it for Rivet Cloud Preferences.

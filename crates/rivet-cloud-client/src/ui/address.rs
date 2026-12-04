@@ -87,6 +87,47 @@ impl Address {
     /// Draws the actions under the connection's address, `current`: Change Address…, and
     /// Forget This Server… in every state, so a server that's gone never leaves the person stuck.
     pub fn show(&mut self, ui: &mut egui::Ui, current: &str) -> Option<Change> {
+        self.draw(ui, current, true)
+    }
+
+    /// The same without Forget This Server…, for a page that draws it last, with `forget_row`.
+    pub fn show_without_forget(&mut self, ui: &mut egui::Ui, current: &str) -> Option<Change> {
+        self.draw(ui, current, false)
+    }
+
+    /// Forget This Server… on its own, and its question once pressed.
+    pub fn forget_row(&mut self, ui: &mut egui::Ui, current: &str) {
+        let busy = self.busy.is_some();
+        if self.forgetting {
+            self.confirm(ui, current, busy);
+        } else {
+            self.forget_button(ui, busy);
+        }
+    }
+
+    /// The question Forget This Server… asks.
+    fn confirm(&mut self, ui: &mut egui::Ui, current: &str, busy: bool) {
+        let v = ui.visuals().clone();
+        let line = |ui: &mut egui::Ui, text: &str, color| {
+            ui.add(egui::Label::new(RichText::new(text).small().color(color)).wrap());
+        };
+        ui.label(RichText::new("Forget This Server").strong());
+        line(ui, &format!("This computer stops syncing with {current}. What's already on it stays, and so does the server's copy."), v.weak_text_color());
+        if let Some(e) = &self.error {
+            line(ui, e, v.error_fg_color);
+        }
+        ui.horizontal(|ui| {
+            let label = if busy { "Forgetting…" } else { "Forget Server" };
+            if ui.add_enabled(!busy, egui::Button::new(RichText::new(label).color(v.error_fg_color))).clicked() {
+                self.forget(ui.ctx(), current);
+            }
+            if ui.add_enabled(!busy, egui::Button::new("Keep It")).clicked() {
+                (self.forgetting, self.error) = (false, None);
+            }
+        });
+    }
+
+    fn draw(&mut self, ui: &mut egui::Ui, current: &str, forget: bool) -> Option<Change> {
         let v = ui.visuals().clone();
         let weak = v.weak_text_color();
         let warning = rivet_look::theme::status(ui.ctx()).warning;
@@ -119,21 +160,8 @@ impl Address {
         if change == Some(Change::Forgotten) {
             return change;
         }
-        if self.forgetting {
-            ui.label(RichText::new("Forget This Server").strong());
-            line(ui, &format!("This computer stops syncing with {current}. What's already on it stays, and so does the server's copy."), weak);
-            if let Some(e) = &self.error {
-                line(ui, e, v.error_fg_color);
-            }
-            ui.horizontal(|ui| {
-                let label = if busy { "Forgetting…" } else { "Forget Server" };
-                if ui.add_enabled(!busy, egui::Button::new(RichText::new(label).color(v.error_fg_color))).clicked() {
-                    self.forget(ui.ctx(), current);
-                }
-                if ui.add_enabled(!busy, egui::Button::new("Keep It")).clicked() {
-                    (self.forgetting, self.error) = (false, None);
-                }
-            });
+        if self.forgetting && forget {
+            self.confirm(ui, current, busy);
             return change;
         }
         if plain(current) {
@@ -155,7 +183,7 @@ impl Address {
             if let Some(url) = &self.done {
                 line(ui, &format!("This computer now uses {url}. Each app takes the new address the next time it syncs."), weak);
             }
-            if let Some(e) = &self.error {
+            if let Some(e) = self.error.as_ref().filter(|_| !self.forgetting) {
                 line(ui, e, v.error_fg_color);
             }
             self.pair_again(ui, current, busy);
@@ -163,7 +191,9 @@ impl Address {
                 if ui.add_enabled(!busy, egui::Button::new("Change Address…")).clicked() {
                     *self = Address { open: true, typed: current.to_string(), sample: self.sample.take(), ..Address::default() };
                 }
-                self.forget_button(ui, busy);
+                if forget {
+                    self.forget_button(ui, busy);
+                }
             });
             return change;
         }
@@ -190,7 +220,9 @@ impl Address {
             if ui.add_enabled(!busy, egui::Button::new("Cancel")).clicked() {
                 (self.open, self.error, self.unknown) = (false, None, None);
             }
-            self.forget_button(ui, busy);
+            if forget {
+                self.forget_button(ui, busy);
+            }
         });
         change
     }
