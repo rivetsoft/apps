@@ -355,6 +355,184 @@ fn the_screen_starts_on_the_first_screen_tool_and_clicks_and_keys_change_it() {
     c.remove().unwrap();
 }
 
+/// A small site inside the computer, on 127.0.0.1:8000: a page of links, a form whose answers
+/// the next page shows, a file to download, and a page that counts visits with a cookie.
+const SITE: &str = r#"mkdir -p ~/site && cd ~/site
+cat > index.html <<'EOF'
+<!doctype html><meta charset=utf-8><title>Rivet test site</title>
+<h1>Rivet test site</h1><p>A page served inside the computer.</p>
+<ul><li><a href="form.html">The order form</a></li><li><a href="data.csv" download>The price list</a></li><li><a href="visits.html" target="_blank">Visits</a></li></ul>
+<button onclick="document.getElementById('out').textContent='The button was pressed.'">Press me</button><p id=out></p>
+EOF
+cat > form.html <<'EOF'
+<!doctype html><meta charset=utf-8><title>Order form</title><h1>Order form</h1>
+<form action="result.html" method="get">
+<label>Name <input name="name"></label>
+<label>Size <select name="size"><option>Small</option><option>Medium</option><option>Large</option></select></label>
+<label><input type="checkbox" name="gift" value="yes"> Gift wrap</label>
+<input type="submit" value="Place order"></form>
+EOF
+cat > result.html <<'EOF'
+<!doctype html><meta charset=utf-8><title>Order placed</title><h1>Order placed</h1><p id=q></p>
+<script>document.getElementById('q').textContent='You sent: '+location.search.slice(1);</script>
+EOF
+cat > visits.html <<'EOF'
+<!doctype html><meta charset=utf-8><title>Visits</title><p id=n></p>
+<script>const n=1+Number((document.cookie.match(/visits=(\d+)/)||[0,0])[1]);document.cookie='visits='+n+';max-age=86400';document.getElementById('n').textContent='Visit '+n;</script>
+EOF
+printf 'item,price\nrivet,0.10\nbolt,0.25\n' > data.csv
+(setsid python3 -m http.server 8000 --bind 127.0.0.1 >/dev/null 2>&1 &)
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null http://127.0.0.1:8000/ && break; sleep 0.3; done; echo served"#;
+
+/// The web browser, driven by its tools in a real computer: with no screen first, then as a
+/// window on the screen. Needs the image with the Rivet apps and the browser, named in
+/// RIVET_COMPUTER_LIVE_IMAGE. RIVET_COMPUTER_LIVE_SHOT_BROWSER keeps the screen's picture.
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn the_browser_reads_follows_fills_and_downloads_and_is_a_window_once_the_screen_runs() {
+    use serde_json::{Value, json};
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let c = computer("live-browser", Settings::default()).with_image(Image::Rivet { name: built, pull: false });
+    assert!(c.has_browser());
+    let used = std::sync::Mutex::new(std::time::Instant::now());
+    let call = |name: &str, arguments: Value| rivet_computer::mcp::handle(&c, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}), &used).unwrap()["result"].clone();
+    let text = |r: &Value| r["content"].as_array().unwrap().iter().filter_map(|i| i["text"].as_str()).collect::<String>();
+    let running = |program: &str| run(&c, &format!("pgrep -x {program} >/dev/null && echo yes || echo no")).1.trim() == "yes";
+    let names: Vec<String> = rivet_computer::mcp::handle(&c, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), &used).unwrap()["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+    for t in rivet_computer::mcp::BROWSER_TOOLS {
+        assert!(names.contains(&t.to_string()), "{t} in {names:?}");
+    }
+    assert!(run(&c, SITE).1.ends_with("served\n"));
+    assert!(!running("chromium") && !running("softcore"), "listing the tools starts neither the browser nor the screen");
+
+    // With no screen: open, read, follow a numbered link, fill a form and send it, go back.
+    let began = std::time::Instant::now();
+    let home = call("browser_open", json!({"url": "127.0.0.1:8000"}));
+    eprintln!("first browser call, the browser started included: {:.1} s", began.elapsed().as_secs_f64());
+    assert_eq!(home["isError"], false, "{home}");
+    assert!(text(&home).starts_with("Tab 1 of 1: Rivet test site\nAddress: http://127.0.0.1:8000/\n") && text(&home).contains("- The order form [1]\n- The price list [2]") && text(&home).contains("[4: button \"Press me\"]"), "{}", text(&home));
+    assert!(running("chromium") && !running("softcore"), "the browser tools need no screen");
+    let pressed = call("browser_click", json!({"number": 4}));
+    assert!(text(&pressed).starts_with("Clicked number 4 \"Press me\".") && text(&pressed).contains("The button was pressed."), "{}", text(&pressed));
+    let form = call("browser_click", json!({"number": 1}));
+    assert!(text(&form).contains("Tab 1 of 1: Order form") && text(&form).contains("[1: text field \"Name\", empty]") && text(&form).contains("[2: choice \"Size\", holds \"Small\"; options: Small | Medium | Large]"), "{}", text(&form));
+    assert_eq!(text(&call("browser_fill", json!({"number": 1, "text": "Ada"}))), "Put 3 characters in number 1.");
+    assert_eq!(text(&call("browser_fill", json!({"number": 2, "text": "large"}))), "Number 2 now holds \"Large\".");
+    assert!(text(&call("browser_fill", json!({"number": 2, "text": "huge"}))).starts_with("Number 2 has no choice like that. Its choices: Small | Medium | Large."));
+    let sent = call("browser_fill", json!({"number": 3, "text": "on", "submit": true}));
+    assert!(text(&sent).starts_with("Number 3 now holds \"on\". Sent its form.") && text(&sent).contains("Address: http://127.0.0.1:8000/result.html?name=Ada&size=Large&gift=yes") && text(&sent).contains("You sent: name=Ada&size=Large&gift=yes"), "{}", text(&sent));
+    assert!(text(&call("browser_back", json!({}))).starts_with("Went back.\n\nTab 1 of 1: Order form"));
+    let stale = call("browser_click", json!({"number": 77}));
+    assert_eq!((stale["isError"].as_bool(), text(&stale).starts_with("There's no number 77 on the page now.")), (Some(true), true));
+
+    // Downloads land in the home folder and nowhere else.
+    assert_eq!(text(&call("browser_download", json!({"url": "http://127.0.0.1:8000/data.csv"}))), "Saved 32 bytes in your home folder as Downloads/data.csv.");
+    assert_eq!(text(&call("browser_download", json!({"url": "http://127.0.0.1:8000/data.csv", "to": "site-copy/prices.csv"}))), "Saved 32 bytes in your home folder as site-copy/prices.csv.");
+    assert_eq!(run(&c, "cat Downloads/data.csv site-copy/prices.csv | sort -u | wc -l").1.trim(), "3");
+    for outside in ["/etc/rivet-download", "../rivet-download", "/tmp/rivet-download"] {
+        let refused = call("browser_download", json!({"url": "http://127.0.0.1:8000/data.csv", "to": outside}));
+        assert_eq!((refused["isError"].as_bool(), text(&refused).as_str()), (Some(true), "Downloads are saved only in your home folder. Give a place inside it."), "{outside}");
+    }
+    assert_eq!(run(&c, "ls /etc/rivet-download /rivet-download /tmp/rivet-download 2>/dev/null | wc -l").1.trim(), "0");
+    call("browser_open", json!({"url": "127.0.0.1:8000"}));
+    let clicked = call("browser_click", json!({"number": 2}));
+    assert!(text(&clicked).contains("A download finished: it's in your home folder as Downloads/data (1).csv."), "a link that downloads saves there too: {}", text(&clicked));
+    let picture = call("browser_picture", json!({}));
+    assert_eq!(picture["content"][0]["mimeType"], "image/png", "{picture}");
+    assert!(unbase64(picture["content"][0]["data"].as_str().unwrap()).len() > 2_000 && text(&picture).starts_with("The page Rivet test site at http://127.0.0.1:8000/, "), "{}", text(&picture));
+    assert!(c.files().unwrap().iter().all(|f| !f.path.contains("page.png")), "the picture is hidden from the Rivet's files");
+
+    // The browser is driven over a pipe: it listens on no port, and neither does its keeper.
+    let listening = run(&c, "awk 'NR>1 && $4==\"0A\" {print $2}' /proc/net/tcp /proc/net/tcp6 2>/dev/null").1;
+    assert_eq!(listening.trim(), "0100007F:1F40", "only the test's own site listens, on 127.0.0.1:8000: {listening}");
+    assert!(run(&c, "tr '\\0' ' ' < /proc/$(pgrep -x chromium | head -n 1)/cmdline").1.contains("--remote-debugging-pipe"));
+    assert_eq!(run(&c, "stat -c '%a %U' /run/rivet-computer /run/rivet-computer/browser.sock | tr '\\n' ' '").1.trim(), "700 root 755 root", "the keeper's socket is in a folder only root opens");
+
+    // Its policies are the image's: no sign-in, no reporting, DNS only the computer's own.
+    let policies = run(&c, "cat /etc/chromium/policies/managed/rivet-computer.json").1;
+    assert!(policies.contains("\"BrowserSignin\": 0") && policies.contains("\"DnsOverHttpsMode\": \"off\""), "{policies}");
+    assert!(run(&c, "ls ~/.config/chromium/Default >/dev/null && echo there").1.contains("there"), "the profile is in the home folder");
+
+    // Once the screen runs, the same pages are in a window on it, which the screen tools see.
+    assert_eq!(call("list_windows", json!({}))["isError"], false);
+    assert!(running("softcore"));
+    let again = call("browser_read", json!({}));
+    assert!(text(&again).starts_with("Tab 1 of 1: Rivet test site"), "the page came along: {}", text(&again));
+    let list = call("list_windows", json!({}));
+    let window = list["structuredContent"]["windows"].as_array().unwrap().iter().find(|w| w["app"] == "chromium").cloned().unwrap_or_else(|| panic!("{list}"));
+    assert_eq!(window["title"], "Rivet test site - Chromium");
+    let form = call("browser_click", json!({"number": 1}));
+    assert!(text(&form).contains("Order form"), "{}", text(&form));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(text(&call("list_windows", json!({}))).contains("Order form - Chromium (chromium)"), "what the tool did is what the window shows");
+    let shot = call("screen", json!({}));
+    let png = unbase64(shot["content"][0]["data"].as_str().unwrap());
+    assert!(png.starts_with(b"\x89PNG") && png.len() > 10_000);
+    if let Ok(path) = std::env::var("RIVET_COMPUTER_LIVE_SHOT_BROWSER") {
+        std::fs::write(path, &png).unwrap();
+    }
+    // The screen tools work in its window: the address bar takes typing.
+    assert_eq!(text(&call("key", json!({"keys": "ctrl+l"}))), "Pressed ctrl+l.");
+    call("type", json!({"text": "127.0.0.1:8000/result.html?typed=by-hand\n"}));
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(text(&call("browser_read", json!({}))).contains("You sent: typed=by-hand"), "the browser tools read what was typed in the window");
+    let opened = call("open_app", json!({"program": "chromium", "open": "http://127.0.0.1:8000/visits.html"}));
+    assert!(text(&opened).starts_with("Opened Chromium: Window "), "{opened}");
+    assert!(text(&call("browser_tabs", json!({}))).contains("Tab 2, the current one: Visits"), "open_app's address is a new tab in the same browser");
+    // One screen and one browser: Chromium's helpers all carry --type=, and Rivet Shell's own
+    // `softcore msg` is no second screen.
+    assert_eq!(run(&c, "pgrep -fc '^softcore --headless'; for p in $(pgrep -x chromium); do grep -qa -e --type= /proc/$p/cmdline || echo $p; done | wc -l").1.split_whitespace().collect::<Vec<_>>(), ["1", "1"]);
+
+    // Take Over pauses the browser tools with the screen tools.
+    c.take_over(true).unwrap();
+    let paused = call("browser_read", json!({}));
+    assert_eq!((text(&paused).as_str(), paused["isError"].as_bool()), (rivet_computer::mcp::TAKEN, Some(true)));
+    c.take_over(false).unwrap();
+    assert!(text(&call("browser_read", json!({}))).contains("Visit 1"));
+
+    // Cookies are in the profile, on the home volume, so they outlast a sleep. Closing the last
+    // tab closes the browser, which writes them out.
+    assert!(text(&call("browser_close_tab", json!({"tab": 2}))).starts_with("Closed tab 2. 1 tab is left"));
+    assert_eq!(text(&call("browser_close_tab", json!({"tab": 1}))), "Closed tab 1, the last one, so the browser closed. browser_open starts it again.");
+    c.sleep().unwrap();
+    assert!(run(&c, "cd ~/site && (setsid python3 -m http.server 8000 --bind 127.0.0.1 >/dev/null 2>&1 &) ; sleep 1; echo up").1.contains("up"));
+    assert!(!running("chromium"), "the browser doesn't start with the computer");
+    assert!(text(&call("browser_open", json!({"url": "127.0.0.1:8000/visits.html"}))).contains("Visit 2"), "the cookie outlasted the sleep");
+    c.remove().unwrap();
+}
+
+/// With the computer's internet off, the browser reaches nothing outside it, by name or by
+/// number, and still opens a page inside it.
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn with_the_internet_off_the_browser_reaches_nothing_outside_the_computer() {
+    use serde_json::{Value, json};
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let c = computer("live-browser-offline", Settings { network: false, ..Settings::default() }).with_image(Image::Rivet { name: built, pull: false });
+    let used = std::sync::Mutex::new(std::time::Instant::now());
+    let call = |name: &str, arguments: Value| rivet_computer::mcp::handle(&c, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}), &used).unwrap()["result"].clone();
+    let text = |r: &Value| r["content"].as_array().unwrap().iter().filter_map(|i| i["text"].as_str()).collect::<String>();
+    assert_eq!(run(&c, "ls /sys/class/net | tr '\\n' ' '").1.trim(), "lo", "the computer has no way out for any program");
+    // By name, by number (which needs no DNS, so no DNS over HTTPS either), and a DNS-over-HTTPS
+    // server itself.
+    for address in ["https://example.com", "http://1.1.1.1", "https://1.1.1.1/dns-query?name=example.com", "https://dns.google/resolve?name=example.com"] {
+        let r = call("browser_open", json!({"url": address}));
+        assert_eq!(r["isError"], true, "{address}: {r}");
+        assert!(text(&r).contains("couldn't be opened") && text(&r).ends_with("Your computer has no network, so only pages inside it open."), "{address}: {}", text(&r));
+    }
+    let r = call("browser_download", json!({"url": "https://example.com/file.zip"}));
+    assert!(r["isError"] == true && text(&r).contains("couldn't be downloaded"), "{r}");
+    assert!(run(&c, SITE).1.ends_with("served\n"));
+    assert!(text(&call("browser_open", json!({"url": "127.0.0.1:8000"}))).starts_with("Tab 1 of 1: Rivet test site"), "a page inside the computer still opens");
+    c.remove().unwrap();
+}
+
 /// The live view the way a computer at Boat carries it, into a real computer. A stand-in for
 /// Boat's API answers the commands and runs the view's in this container, so the view program,
 /// its lines of base64, the named pipe its input comes through and the command that stops it are

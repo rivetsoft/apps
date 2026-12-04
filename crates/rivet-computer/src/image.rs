@@ -75,6 +75,25 @@ pub fn session() -> Vec<SessionProgram> {
         .collect()
 }
 
+/// The web browser in the image.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Browser {
+    /// Its Debian package.
+    pub package: &'static str,
+    /// The program that starts it, which is also what open_app calls it.
+    pub program: &'static str,
+    /// Its name, for a sentence: "Chromium".
+    pub name: &'static str,
+}
+
+/// The web browser, when the image has one.
+pub fn browser() -> Option<Browser> {
+    entries("browser").find_map(|e| {
+        let mut p = e.splitn(3, ' ');
+        Some(Browser { package: p.next()?, program: p.next()?, name: p.next()?.trim() })
+    })
+}
+
 /// The program in the computer that runs the screen and sends it clicks and keys.
 pub const SESSION_PROGRAM: &str = "rivet-computer-session";
 
@@ -166,11 +185,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
       cp "apps/$dir"/data/*.svg /out/usr/local/share/icons/hicolor/scalable/apps/; \
       if [ -d "apps/$dir/data/icons" ]; then cp -r "apps/$dir/data/icons/." /out/usr/local/share/icons/; fi; \
     done; \
+    cp -r crates/rivet-computer/image/files/. /out/; \
     echo {version} > /out/etc/rivet-computer-version
 
 FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends {packages} {init_package} \
+ && apt-get install -y --no-install-recommends {packages} {init_package}{browser_package} \
  && rm -rf /var/lib/apt/lists/*
 ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
 WORKDIR /home/rivet
@@ -203,6 +223,7 @@ registry=${RIVET_COMPUTER_REGISTRY:-https://ghcr.io}
 repository=${RIVET_COMPUTER_REPOSITORY:-rivetsoft/rivet-computer}
 programs="{programs}"
 packages="{packages}"
+browser="{browser}"
 
 say() { printf 'rivet-computer: %s\n' "$*" >&2; }
 
@@ -225,6 +246,11 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 # shellcheck disable=SC2086
 apt-get install -y --no-install-recommends $packages
+# The web browser comes from the system's own archive, which keeps it patched. A system with no
+# package by that name goes without, and the browser tools say the computer has no web browser.
+if [ -n "$browser" ] && ! apt-get install -y --no-install-recommends "$browser"; then
+    say "There's no $browser package for this system, so this computer has no web browser."
+fi
 
 arch=$(dpkg --print-architecture)
 case "$arch" in
@@ -293,6 +319,11 @@ done
 mkdir -p /usr/local/share /usr/local/lib /home/rivet
 cp -R "$work/root/usr/local/share/." /usr/local/share/
 cp -R "$work/root/usr/local/lib/." /usr/local/lib/
+# Settings for programs that aren't Rivet's own: the browser's policies.
+if [ -d "$work/root/etc/chromium" ]; then
+    mkdir -p /etc/chromium
+    cp -R "$work/root/etc/chromium/." /etc/chromium/
+fi
 ldconfig
 # Written last, so a run that stops partway is run again in full.
 cp "$work/root/etc/rivet-computer-version" /etc/rivet-computer-version
@@ -308,6 +339,8 @@ say "This machine is a Rivet computer at version $version."
         template
             .replace("{init_package}", init_package)
             .replace("{init}", init)
+            .replace("{browser_package}", &browser().map(|b| format!(" {}", b.package)).unwrap_or_default())
+            .replace("{browser}", browser().map_or("", |b| b.package))
             .replace("{version}", VERSION)
             .replace("{packages}", &packages().join(" "))
             .replace("{build}", &build_packages().join(" "))
@@ -336,6 +369,13 @@ say "This machine is a Rivet computer at version $version."
         }
         assert!(build_packages().contains(&"libdisplay-info-dev/bookworm-backports") && libraries() == ["libdisplay-info.so.2"]);
         assert_eq!(init(), Some(("tini", "/usr/bin/tini")));
+        assert_eq!(browser(), Some(Browser { package: "chromium", program: "chromium", name: "Chromium" }));
+        let files = Path::new(env!("CARGO_MANIFEST_DIR")).join("image/files");
+        let policies: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(files.join("etc/chromium/policies/managed/rivet-computer.json")).unwrap()).expect("the browser's policies are JSON");
+        assert!(policies["BrowserSignin"] == 0 && policies["SyncDisabled"] == true && policies["MetricsReportingEnabled"] == false && policies["DnsOverHttpsMode"] == "off", "no sign-in, sync, reporting or DNS of its own");
+        assert_eq!(policies["DownloadDirectory"], format!("{}/Downloads", crate::HOME));
+        let entry = std::fs::read_to_string(files.join("usr/local/share/applications/chromium.desktop")).unwrap();
+        assert!(entry.contains(&format!("Exec={SESSION_PROGRAM} browser show %U")), "the dock starts the browser the tools drive");
         let plain = include_str!("../Containerfile");
         assert!(plain.contains(" tini ") && plain.contains(r#"ENTRYPOINT ["/usr/bin/tini", "--"]"#), "the plain image starts through the same init");
         assert_eq!(published(), format!("ghcr.io/rivetsoft/rivet-computer:{VERSION}"));

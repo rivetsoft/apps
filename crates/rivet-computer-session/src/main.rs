@@ -8,6 +8,8 @@
 //! the compositor's virtual pointer and keyboard ([input]); windows, focus, starting apps and
 //! pictures through Softcore's own socket.
 
+mod browser;
+mod cdp;
 mod input;
 mod keys;
 mod session;
@@ -42,6 +44,10 @@ Each command starts the session first when it isn't running, and prints one line
                               and print what it printed, then a line of JSON
   view                        The live view, until standard input ends: frames of what changed
                               on standard output, a person's input as JSON lines on standard input
+  browser VERB                The web browser, with or without the screen: open, read, click,
+                              fill, back, tabs, switch_tab, close_tab, picture or download, with
+                              what it takes as JSON on standard input; show [ADDRESS] puts it on
+                              the screen; status and stop
 
 Places are pixels of the screen picture. The session stops after 5 minutes unused
 (serve --idle SECS sets it), and with the computer.";
@@ -89,6 +95,8 @@ fn run(words: &[&str]) -> Result<Option<Value>, String> {
             return Ok(None);
         }
         "stop" => return Ok(Some(json!({"stopped": session::stop()}))),
+        // The browser runs with or without the screen, so its commands don't start it.
+        "browser" => return browser::command(rest),
         "status" => return Ok(Some(json!({"running": session::running().is_some(), "size": session::SIZE}))),
         _ => {}
     }
@@ -120,8 +128,24 @@ fn run(words: &[&str]) -> Result<Option<Value>, String> {
             if rest.is_empty() {
                 return Err("open needs a program.".into());
             }
-            let line = rest.iter().map(|w| quote(w)).collect::<Vec<_>>().join(" ");
-            let found = opened(&s, &line, Duration::from_secs(20))?;
+            let found = if rest[0] == browser::PROGRAM {
+                // The browser is started by its keeper, which the browser tools drive it through.
+                // When it's open already its window is focused, with the address in a new tab.
+                let before = windows(&s).into_iter().find(|w| w["app_id"] == browser::APP_ID);
+                let line = ["rivet-computer-session", "browser", "show"].iter().chain(rest.get(1)).map(|w| quote(w)).collect::<Vec<_>>().join(" ");
+                match before.as_ref().and_then(|w| w["id"].as_i64()) {
+                    Some(id) => {
+                        ask(&s.softcore, &["action", "spawn", &line]).map_err(|e| format!("It couldn't be started: {e}."))?;
+                        let _ = ask(&s.softcore, &["action", "focus-window", "--id", &id.to_string()]);
+                        std::thread::sleep(Duration::from_millis(400));
+                        window(&s, id)
+                    }
+                    None => opened(&s, &line, Duration::from_secs(30))?,
+                }
+            } else {
+                let line = rest.iter().map(|w| quote(w)).collect::<Vec<_>>().join(" ");
+                opened(&s, &line, Duration::from_secs(20))?
+            };
             json!({"window": found})
         }
         "click" | "hover" | "scroll" => {

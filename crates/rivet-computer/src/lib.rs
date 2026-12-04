@@ -85,6 +85,9 @@ pub const OWN_TOOLS: &str = "-own";
 /// The entry in [Settings::blocked] that blocks all of the screen tools ([mcp::SCREEN_TOOLS]),
 /// ones the screen gets later included.
 pub const SCREEN_GROUP: &str = "-screen";
+/// The entry in [Settings::blocked] that blocks all of the web browser's tools
+/// ([mcp::BROWSER_TOOLS]), ones the browser gets later included. It's the front of their names.
+pub const BROWSER_GROUP: &str = "browser_";
 
 /// A folder of the person's that the Rivet sees at [SHARED].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,6 +128,9 @@ impl Settings {
     pub fn whole(tool: &str) -> String {
         if mcp::SCREEN_TOOLS.contains(&tool) {
             return SCREEN_GROUP.to_string();
+        }
+        if tool.starts_with(BROWSER_GROUP) {
+            return BROWSER_GROUP.to_string();
         }
         let apps = image::apps();
         let app = apps.iter().map(mcp::prefix).find(|p| tool.strip_prefix(p).is_some_and(|rest| rest.starts_with('_')));
@@ -266,6 +272,12 @@ impl Computer {
     /// comes with the image with the Rivet apps. Known without making or waking it.
     pub fn has_screen(&self) -> bool {
         !image::session().is_empty() && self.provider.has_rivet_apps(&self.spec())
+    }
+
+    /// Whether this computer has a web browser, which comes with the screen in the image with
+    /// the Rivet apps. Known without making or waking it.
+    pub fn has_browser(&self) -> bool {
+        image::browser().is_some() && self.has_screen()
     }
 
     /// Take Over: a person drives this computer's screen, and the Rivet's screen tools wait
