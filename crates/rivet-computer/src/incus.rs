@@ -695,12 +695,8 @@ esac
 exit 0
 "#
         );
-        // Written by a shell, not by this process: a test on another thread that starts a program
-        // while this one holds the file open for writing would make running it fail as busy.
         let program = dir.join("incus");
-        let mut writer = std::process::Command::new("sh").args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"]).arg(&program).stdin(std::process::Stdio::piped()).spawn().unwrap();
-        std::io::Write::write_all(&mut writer.stdin.take().unwrap(), script.as_bytes()).unwrap();
-        assert!(writer.wait().unwrap().success());
+        crate::fake::program(&program, &script);
         std::fs::write(dir.join("projects.json"), r#"["/1.0/projects/rivet-computers"]"#).unwrap();
         std::fs::write(dir.join("project.json"), r#"{"name": "rivet-computers", "config": {"restricted": "true", "restricted.networks.access": "incusbr0"}}"#).unwrap();
         std::fs::write(dir.join("profile.json"), r#"{"devices": {"root": {"type": "disk", "path": "/", "pool": "default"}, "eth0": {"type": "nic", "network": "incusbr0", "security.acls": "rivet-computers"}}}"#).unwrap();
