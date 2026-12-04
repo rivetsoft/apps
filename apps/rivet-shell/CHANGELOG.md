@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - On the lock screen, a long song title or artist no longer runs out of the media card or under its buttons: it ends in "…" at the card's edge, and pointing at the card shows all of it. Long names, notes and messages stay inside their cards too.
 - The group editor in Settings, Panels is calmer: Background and Text each have one swatch that opens the colors to pick from, Fade sits quietly beside Background, and the help is one short line.
@@ -90,6 +90,10 @@
 - **Floating windows in quick settings**: under Softcore, the Floating Windows switch floats the
   windows of the workspace you are on or puts them back in columns, and shows which one it is
   as you move between workspaces.
+- The plugin window in Settings stands out from the page behind it in every color scheme, with a raised surface, a fine edge and a soft shadow.
+- The Notes plugin calls checkbox items todos in its panel menu and its settings.
+- **Copy and paste in the launcher and the other pop-ups.** Ctrl+C, Ctrl+X, Ctrl+V and Shift+Insert work in their text fields, as in a window.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
 
 ## 0.1.2
 
