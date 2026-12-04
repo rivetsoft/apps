@@ -341,12 +341,29 @@ impl Provider for Local {
             self.runtime.text(&["rm", "-f", &id]).map_err(|e| format!("This Rivet's computer couldn't be made again with its new settings. {}", last_line(&e)))?;
             state = self.status(&id);
         }
+        // A newer build of the image came since this computer was made, with Debian's fixes for
+        // its packages and its browser: asleep, it's made again from it. Its home folder stays.
+        if state == State::Asleep
+            && let Image::Rivet { name, pull: true } = &spec.image
+            && let (Some(made_from), Some(now)) = (self.runtime.text(&["inspect", "--type", "container", "--format", "{{.Image}}", &id]).ok(), self.runtime.text(&["image", "inspect", "--format", "{{.Id}}", name]).ok())
+            && made_from != now
+        {
+            self.runtime.text(&["rm", "-f", &id]).map_err(|e| format!("This Rivet's computer couldn't be made again from the newer image. {}", last_line(&e)))?;
+            state = State::None;
+        }
         if state == State::None {
             self.runtime.text(&["--version"])?;
             let image = self.image(&spec.image)?;
             return self.make(spec, &image);
         }
         Ok(Made { id, state })
+    }
+
+    fn refresh(&self, image: &Image) -> bool {
+        let Image::Rivet { name, pull: true } = image else { return false };
+        let id = || self.runtime.text(&["image", "inspect", "--format", "{{.Id}}", name]).ok();
+        let Some(before) = id() else { return false };
+        self.runtime.text(&["pull", "--quiet", name]).is_ok() && id().is_some_and(|now| now != before)
     }
 
     fn reprovision(&self, id: &str, spec: &Spec) -> Result<Made, String> {
@@ -616,6 +633,24 @@ mod tests {
         local.create(&server("registry.example/without:1")).unwrap();
         assert!(created(&calls).contains(" --init "), "{}", created(&calls));
         assert!(local.fails_in_its_own_words());
+    }
+
+    #[test]
+    fn a_pulled_image_is_fetched_again_and_a_sleeping_computer_is_made_again_from_a_newer_build() {
+        let (local, calls) = stand_in("refresh-desktop", &[&crate::image::published()], true, true);
+        assert!(!local.refresh(&Image::Rivet { name: crate::image::published(), pull: false }) && !local.refresh(&Image::Plain));
+        assert!(!commands(&calls).iter().any(|c| c.starts_with("pull")), "an image this machine built or was given is never fetched: {:?}", commands(&calls));
+        let name = "registry.example/computer:7";
+        let (local, calls) = stand_in("refresh-server", &[name], true, true);
+        assert!(!local.refresh(&Image::pulled(Some(name))), "the build this machine has came back");
+        assert!(commands(&calls).contains(&format!("pull --quiet {name}")));
+        // The stand-in's computer is asleep and was made from another build than the image is now.
+        let id = Local::id("home", "ada");
+        local.create(&Spec { server: "home".into(), image: Image::pulled(Some(name)), ..spec("ada", Settings::default()) }).unwrap();
+        let done = commands(&calls);
+        assert!(done.contains(&format!("rm -f {id}")) && !done.iter().any(|c| c.starts_with("volume rm")), "{done:?}");
+        assert!(done.iter().find(|c| c.starts_with("create ")).unwrap().contains(&format!("-v {id}-home:/home/rivet:Z")), "made again with the same home folder");
+        assert_eq!(made_from(&calls).as_deref(), Some(name));
     }
 
     #[test]

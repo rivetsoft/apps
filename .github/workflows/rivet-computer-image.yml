@@ -8,6 +8,11 @@ name: Rivet computer image
 # :sha-<short commit>; never :latest. Rivet Cloud pulls :<version>, and bootstrap.sh takes the
 # apps from it. Without the variable, and on pull requests that change the image, it is built and
 # checked, then dropped.
+#
+# Once a week it is built from main on a schedule too. Every build passes the week as REFRESH, so
+# the first build of a week fetches Debian's packages and the web browser again and not from the
+# cache, security fixes included, and publishes them under the same :<version>. Rivet Cloud
+# fetches that tag again once a day and makes a sleeping computer again from the newer build.
 
 on:
   push:
@@ -34,6 +39,8 @@ on:
       - crates/rivet-computer/image/**
       - .github/workflows/rivet-computer-image.yml
   workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1"
 
 permissions:
   contents: read
@@ -44,7 +51,7 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/rivetsoft/rivet-computer
-  PUBLISH: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.RIVET_COMPUTER_PUBLISH == '1' }}
+  PUBLISH: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' && vars.RIVET_COMPUTER_PUBLISH == '1' }}
 
 jobs:
   build:
@@ -74,6 +81,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: The week, which the packages and the browser are fetched again for
+        id: week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
       # Each architecture builds natively on its own runner and is pushed by digest alone; the
       # publish job below puts the two under one set of tags.
       - name: Build
@@ -84,6 +95,7 @@ jobs:
           file: crates/rivet-computer/image/Containerfile
           platforms: linux/${{ matrix.arch }}
           labels: org.opencontainers.image.source=https://github.com/rivetsoft/apps
+          build-args: REFRESH=${{ steps.week.outputs.week }}
           cache-from: type=gha,scope=rivet-computer-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=rivet-computer-${{ matrix.arch }}
           outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=docker,name=rivet-computer:check' }}
@@ -98,6 +110,7 @@ jobs:
             docker run --rm rivet-computer:check "$program" --help > /dev/null
           done
           docker run --rm rivet-computer:check sh -c 'rivet-notes --screenshot /tmp/notes.png && test -s /tmp/notes.png'
+          test "$(docker run --rm rivet-computer:check cat /etc/rivet-computer-refreshed)" = "${{ steps.week.outputs.week }}"
           # The screen starts in software, with no GPU and no capabilities, and takes a picture.
           docker run --rm --cap-drop all --network none rivet-computer:check sh -c 'rivet-computer-session screen /tmp/screen.png && test -s /tmp/screen.png && rivet-computer-session stop'
 
@@ -118,7 +131,7 @@ jobs:
   publish:
     name: Publish :<version> and :edge
     needs: build
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.RIVET_COMPUTER_PUBLISH == '1'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' && vars.RIVET_COMPUTER_PUBLISH == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
