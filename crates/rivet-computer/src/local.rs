@@ -162,18 +162,30 @@ impl Local {
 
     /// Makes the container from `image`, with its home folder's volume as it is.
     fn make(&self, spec: &Spec, image: &str) -> Result<Made, String> {
-        let args = self.create_args(spec, image);
+        let args = self.create_args(spec, image, !self.has_init(image));
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        self.runtime.text(&args).map_err(|e| format!("This Rivet's computer couldn't be made. {}", last_line(&e)))?;
+        self.runtime.text(&args).map_err(|e| said(&e))?;
         Ok(Made { id: Local::id(&spec.server, &spec.rivet), state: State::Asleep })
     }
 
+    /// Whether `image` starts its command through an init program of its own, as the images
+    /// made here do. Only an image without one, such as one a server's owner names, is given the
+    /// runtime's, which the machine may not have.
+    fn has_init(&self, image: &str) -> bool {
+        let entrypoint = self.runtime.text(&["image", "inspect", "--format", "{{json .Config.Entrypoint}}", image]).unwrap_or_default();
+        let first = serde_json::from_str::<Vec<String>>(&entrypoint).ok().and_then(|e| e.into_iter().next()).unwrap_or_default();
+        ["tini", "catatonit", "dumb-init"].contains(&first.rsplit('/').next().unwrap_or_default())
+    }
+
     /// How the container is made from `image`: its limits, its volume, its network and the
-    /// shared folder.
-    pub fn create_args(&self, spec: &Spec, image: &str) -> Vec<String> {
+    /// shared folder. With `init`, the runtime puts its own init program first in it.
+    pub fn create_args(&self, spec: &Spec, image: &str, init: bool) -> Vec<String> {
         let s = &spec.settings;
         let id = Local::id(&spec.server, &spec.rivet);
-        let mut a: Vec<String> = vec!["create".into(), "--name".into(), id.clone(), "--hostname".into(), spec.rivet.clone(), "--label".into(), format!("rivet.computer={}", spec.rivet), "--label".into(), format!("rivet.computer.settings={}", made_from(spec)), "--init".into()];
+        let mut a: Vec<String> = vec!["create".into(), "--name".into(), id.clone(), "--hostname".into(), spec.rivet.clone(), "--label".into(), format!("rivet.computer={}", spec.rivet), "--label".into(), format!("rivet.computer.settings={}", made_from(spec))];
+        if init {
+            a.push("--init".into());
+        }
         if !spec.server.is_empty() {
             a.extend(["--label".into(), format!("rivet.computer.server={}", spec.server)]);
         }
@@ -220,6 +232,12 @@ impl Local {
     fn missing(&self, e: std::io::Error) -> String {
         if e.kind() == std::io::ErrorKind::NotFound { MISSING.to_string() } else { format!("{} couldn't be run: {e}", self.runtime.name()) }
     }
+}
+
+/// The runtime's own line for a failure: the last line it printed, without its "Error: ".
+fn said(error: &str) -> String {
+    let line = last_line(error);
+    line.strip_prefix("Error: ").unwrap_or(&line).to_string()
 }
 
 /// Waits for a program started with its standard streams piped: writes `input` to it, and
@@ -326,8 +344,12 @@ impl Provider for Local {
         matches!(&spec.image, Image::Rivet { name, .. } if self.runtime.has(name))
     }
 
+    fn fails_in_its_own_words(&self) -> bool {
+        true
+    }
+
     fn start(&self, id: &str) -> Result<(), String> {
-        self.runtime.text(&["start", id]).map(|_| ()).map_err(|e| format!("This Rivet's computer couldn't start. {}", last_line(&e)))
+        self.runtime.text(&["start", id]).map(|_| ()).map_err(|e| said(&e))
     }
 
     fn stop(&self, id: &str) -> Result<(), String> {
@@ -419,7 +441,7 @@ mod tests {
 
     #[test]
     fn a_computer_gets_limits_its_own_volume_and_no_folder_of_the_desktop() {
-        let a = Local::new(podman()).create_args(&spec("ada", Settings { on: true, ..Settings::default() }), IMAGE).join(" ");
+        let a = Local::new(podman()).create_args(&spec("ada", Settings { on: true, ..Settings::default() }), IMAGE, true).join(" ");
         for want in ["--name rivet-computer-ada", "--memory 2048m", "--memory-swap 2048m", "--cpus 2", "--pids-limit 1024", "--security-opt no-new-privileges", "-v rivet-computer-ada-home:/home/rivet:Z", "--network pasta:--no-map-gw"] {
             assert!(a.contains(want), "{want} in {a}");
         }
@@ -429,11 +451,11 @@ mod tests {
 
     #[test]
     fn the_network_and_the_shared_folder_follow_the_settings() {
-        let args = |s: Settings| Local::new(podman()).create_args(&spec("kai", s), IMAGE).join(" ");
+        let args = |s: Settings| Local::new(podman()).create_args(&spec("kai", s), IMAGE, true).join(" ");
         assert!(args(Settings { network: false, ..Settings::default() }).contains("--network none"));
         assert!(args(Settings { host: true, ..Settings::default() }).contains("--network pasta:--no-map-gw,--map-host-loopback,169.254.1.2"));
         assert!(args(Settings { shared: Some(Shared { path: "/home/a/site".into(), writable: false }), ..Settings::default() }).contains("-v /home/a/site:/home/rivet/Shared:ro,z"));
-        let docker = Local::new(Runtime::new(Kind::Docker, "docker")).create_args(&spec("kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() }), IMAGE);
+        let docker = Local::new(Runtime::new(Kind::Docker, "docker")).create_args(&spec("kai", Settings { host: true, shared: Some(Shared { path: "/home/a/site".into(), writable: true }), ..Settings::default() }), IMAGE, true);
         let a = docker.join(" ");
         assert!(a.contains("-v /home/a/site:/home/rivet/Shared:rw") && a.contains("-v rivet-computer-kai-home:/home/rivet ") && a.contains("--network bridge") && a.contains("--add-host host.docker.internal:host-gateway"), "{a}");
     }
@@ -452,17 +474,17 @@ mod tests {
         let s = Settings { on: true, ..Settings::default() };
         let blocking = Settings { blocked: vec!["run".into()], ..s.clone() };
         assert_eq!(super::made_from(&spec("ada", blocking.clone())), super::made_from(&spec("ada", s)));
-        let a = Local::new(podman()).create_args(&spec("ada", blocking), IMAGE).join(" ");
+        let a = Local::new(podman()).create_args(&spec("ada", blocking), IMAGE, true).join(" ");
         assert!(!a.contains(",run"), "the label leaves the blocked tools out: {a}");
     }
 
     #[test]
     fn a_servers_computer_carries_its_tag_and_a_desktops_carries_none() {
         let local = Local::new(podman());
-        let desktop = local.create_args(&spec("ada", Settings::default()), IMAGE).join(" ");
+        let desktop = local.create_args(&spec("ada", Settings::default()), IMAGE, true).join(" ");
         assert!(desktop.contains("--name rivet-computer-ada ") && !desktop.contains("rivet.computer.server"), "{desktop}");
         let server = Spec { server: "home".into(), ..spec("ada", Settings::default()) };
-        let a = local.create_args(&server, IMAGE).join(" ");
+        let a = local.create_args(&server, IMAGE, true).join(" ");
         for want in ["--name rivet-computer-home.ada ", "--hostname ada ", "--label rivet.computer=ada ", "--label rivet.computer.server=home ", "-v rivet-computer-home.ada-home:/home/rivet:Z"] {
             assert!(a.contains(want), "{want} in {a}");
         }
@@ -480,7 +502,7 @@ mod tests {
         let calls = dir.join("calls");
         let here: String = here.iter().map(|i| format!("  'image inspect {i}') exit 0 ;;\n")).collect();
         let script = format!(
-            "#!/bin/sh\necho \"$*\" >> '{}'\ncase \"$*\" in\n  'image inspect --format {{{{.Id}}}} {IMAGE}') echo plain ;;\n  'image inspect --format {{{{.Id}}}} '*) echo rivet ;;\n{here}  'image inspect '*) exit 1 ;;\n  'pull '*) exit {} ;;\n  'inspect --type container --format {{{{.Image}}}} '*) echo plain ;;\n  'inspect '*) [ {} = 1 ] && echo false || exit 1 ;;\nesac\nexit 0\n",
+            "#!/bin/sh\necho \"$*\" >> '{}'\ncase \"$*\" in\n  'image inspect --format {{{{json .Config.Entrypoint}}}} registry.example/with-init:1') echo '[\"/usr/bin/tini\",\"--\"]' ;;\n  'image inspect --format {{{{json .Config.Entrypoint}}}} '*) echo null ;;\n  'image inspect --format {{{{.Id}}}} {IMAGE}') echo plain ;;\n  'image inspect --format {{{{.Id}}}} '*) echo rivet ;;\n{here}  'image inspect '*) exit 1 ;;\n  'pull '*) exit {} ;;\n  'inspect --type container --format {{{{.Image}}}} '*) echo plain ;;\n  'inspect '*) [ {} = 1 ] && echo false || exit 1 ;;\nesac\nexit 0\n",
             calls.display(),
             if pulls { 0 } else { 1 },
             u8::from(made)
@@ -505,7 +527,7 @@ mod tests {
         let (local, calls) = stand_in("desktop-plain", &[], false, false);
         local.create(&spec("ada", Settings::default())).unwrap();
         assert_eq!(made_from(&calls).as_deref(), Some(IMAGE), "the plain image, as before");
-        assert!(commands(&calls).iter().any(|c| c.starts_with("build -t localhost/rivet-computer:1")) && !commands(&calls).iter().any(|c| c.starts_with("pull")), "{:?}", commands(&calls));
+        assert!(commands(&calls).iter().any(|c| c.starts_with(&format!("build -t {IMAGE}"))) && !commands(&calls).iter().any(|c| c.starts_with("pull")), "{:?}", commands(&calls));
         assert!(!local.has_rivet_apps(&spec("ada", Settings::default())));
         let (local, calls) = stand_in("desktop-rivet", &[&rivet], false, false);
         local.create(&spec("ada", Settings::default())).unwrap();
@@ -529,6 +551,19 @@ mod tests {
         local.create(&server(Image::Plain)).unwrap();
         assert_eq!(made_from(&calls).as_deref(), Some(IMAGE));
         assert!(!commands(&calls).iter().any(|c| c.starts_with("pull")));
+    }
+
+    #[test]
+    fn only_an_image_without_an_init_of_its_own_is_given_the_runtimes() {
+        let server = |image: &str| Spec { server: "home".into(), image: Image::pulled(Some(image)), ..spec("ada", Settings::default()) };
+        let created = |calls: &Path| commands(calls).into_iter().find(|c| c.starts_with("create ")).unwrap();
+        let (local, calls) = stand_in("own-init", &[], true, false);
+        local.create(&server("registry.example/with-init:1")).unwrap();
+        assert!(!created(&calls).contains("--init"), "the image starts through its own, so the machine needs none: {}", created(&calls));
+        let (local, calls) = stand_in("no-init", &[], true, false);
+        local.create(&server("registry.example/without:1")).unwrap();
+        assert!(created(&calls).contains(" --init "), "{}", created(&calls));
+        assert!(local.fails_in_its_own_words());
     }
 
     #[test]
