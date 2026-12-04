@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.
 - **Rivet Cloud**: pair this computer with your own Rivet Cloud server on the Rivet Cloud page of
@@ -40,6 +40,16 @@
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
   With higher contrast or less motion asked for in the desktop's settings, edges and secondary
   text get stronger and animations stop.
+- Preferences and the other windows inside Rivet Notes stand out from the app behind them in every color scheme.
+- **Choose which vaults AI can read.** For each vault that syncs with Rivet Cloud, the Vaults page in Preferences has AI can read it, and a vault AI can't read is tagged Hidden from AI. The Rivet Cloud page has Allow AI providers to access my data, which sets every vault at once. Vaults are hidden from AI until you turn them on. Your Rivets always read the Rivet memories vault, and AI agents never do.
+- Checkbox items are called todos everywhere in Rivet Notes: the Todos page, the menus, the panel and its notifications.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
+- **The text menu works on what you selected.** Copy and Cut in the right-click menu now copy the selected text, and Paste and Delete replace it, instead of the selection being dropped when you click the menu.
+- A note changed on two devices can be resolved in Notes. The sync popover lists each one with a Resolve button, and the note shows a banner. Resolve puts the two versions side by side with the parts that differ marked: keep one, keep both, or tick the parts to keep from each.
+- When the two versions are the same, or one has everything in the other, Resolve settles it at once, and Resolve All does that for every such note.
+- Nothing is lost by resolving: what isn't kept goes to the Trash, Undo puts both versions back, and the result syncs to your other devices.
+- **Your desktop's colors on the web.** While this computer is paired with Rivet Cloud, Rivet Notes sends the desktop's colors to your server when they change, so the web app and your phone can follow them (Preferences, Look, "Follow NAME's Desktop"). Only the colors are sent, and nothing is sent from a computer that isn't paired.
+- **Tools for AI assistants.** `rivet-notes mcp` lets an assistant list your vaults, search them by words or tag, read and write notes, and check or uncheck todos, with no window open.
 
 ## 0.4.2
 
