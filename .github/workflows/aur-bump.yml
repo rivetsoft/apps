@@ -13,6 +13,7 @@ jobs:
     # Only Rivet Files' releases (tags vX.Y.Z); rivet-ftp-v… and rivet-notes-v… aren't on the AUR.
     if: startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
