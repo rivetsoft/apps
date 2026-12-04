@@ -71,8 +71,9 @@ pub struct Ui {
     look: Option<Look>,
     /// Whether the desktop asked for dark when last looked.
     dark: bool,
-    /// The desktop's style (Modern or Retro) when last looked.
+    /// The desktop's style (Modern or Retro) when last looked, and how strong its Retro is.
     style: Style,
+    strength: rivet_look::style::Strength,
     /// The list of a chord's next keys, as last painted.
     chord: Option<(crate::chord::View, MemoryRenderBuffer, (i32, i32))>,
     /// The note shown while a screenshot is chosen, as last painted.
@@ -100,7 +101,7 @@ fn rgb(c: Color32) -> [u8; 3] {
 
 impl Ui {
     pub fn new() -> Ui {
-        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), chord: None, shot: None, switcher: None, look_count: 0 }
+        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), chord: None, shot: None, switcher: None, look_count: 0 }
     }
 
     pub fn show(&mut self, panel: Panel) {
@@ -139,10 +140,11 @@ impl Ui {
     pub fn check_look(&mut self) -> bool {
         let new = LiveLook::new();
         let dark = rivet_look::palette::prefers_dark();
-        let style = rivet_look::style::desktop();
-        if new.palette() == self.live.palette() && dark == self.dark && style == self.style {
+        let (style, strength) = (rivet_look::style::desktop(), rivet_look::style::strength());
+        if new.palette() == self.live.palette() && dark == self.dark && style == self.style && strength == self.strength {
             return false;
         }
+        self.strength = strength;
         self.live = new;
         self.dark = dark;
         self.style = style;
@@ -181,7 +183,7 @@ impl Ui {
         // the palette's hue), over a hard shadow with a little of the accent in it.
         let ink = (self.style == Style::Retro).then(|| {
             let mix = rivet_look::palette::mix;
-            let line = theme::retro_line(&v);
+            let line = theme::retro_frame(&v);
             let shade = if v.dark_mode { mix(Color32::BLACK, accent, 0.12) } else { mix(rivet_look::ink::INK, accent, 0.18) };
             Ink { line: rgb(line), shade: rgb(shade), radius: c.radius.unwrap_or(theme::r_button() as i32) }
         });
@@ -355,7 +357,7 @@ impl Ui {
             live.frame(ui.ctx(), &ch, false);
             let v = ui.visuals().clone();
             // The outline takes a little of the accent, so the panel reads as the desktop's own.
-            let edge = if theme::retro() { egui::Stroke::new(2.0, theme::retro_line(&v)) } else { egui::Stroke::new(v.window_stroke.width.max(1.0), rivet_look::palette::mix(v.window_stroke.color, v.selection.bg_fill, 0.35)) };
+            let edge = if theme::retro() { egui::Stroke::new(2.0, theme::retro_frame(&v)) } else { egui::Stroke::new(v.window_stroke.width.max(1.0), rivet_look::palette::mix(v.window_stroke.color, v.selection.bg_fill, 0.35)) };
             egui::Frame::new().fill(v.window_fill).stroke(edge).corner_radius(theme::r_lg()).inner_margin(20.0).show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 if let Some(body) = body.take() {

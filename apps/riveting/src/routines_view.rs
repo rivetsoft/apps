@@ -269,7 +269,7 @@ fn chip(ui: &mut egui::Ui, text: &str, color: Color32) {
     let fill = rivet_look::palette::mix(v.extreme_bg_color, color, if v.dark_mode { 0.18 } else { 0.12 });
     ui.painter().rect_filled(r, r.height() / 2.0, fill);
     if theme::retro() {
-        ui.painter().rect_stroke(r, r.height() / 2.0, Stroke::new(1.0, theme::retro_line(&v)), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(r, r.height() / 2.0, Stroke::new(1.0, theme::retro_frame(&v)), egui::StrokeKind::Inside);
     }
     ui.painter().galley(r.center() - g.size() / 2.0, g, color);
 }
@@ -291,7 +291,7 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let v = ui.visuals().clone();
     let retro = theme::retro();
     let shadow = ui.painter().add(egui::Shape::Noop);
-    let stroke = if retro { Stroke::new(1.5, theme::retro_line(&v)) } else { v.widgets.noninteractive.bg_stroke };
+    let stroke = if retro { Stroke::new(1.5, theme::retro_frame(&v)) } else { v.widgets.noninteractive.bg_stroke };
     let out = egui::Frame::NONE.fill(v.faint_bg_color).stroke(stroke).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         add(ui)

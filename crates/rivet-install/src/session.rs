@@ -339,8 +339,11 @@ mod tests {
         }
         let bin = home.join(".local/bin/softcore");
         std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
-        std::fs::write(&bin, "#!/bin/sh\necho \"softcore 9.9.9 $*\"\n").unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Written by a shell, not by this process: a test on another thread that starts a program
+        // while this one holds the file open for writing would make running it fail as busy.
+        let mut writer = std::process::Command::new("sh").args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"]).arg(&bin).stdin(std::process::Stdio::piped()).spawn().unwrap();
+        std::io::Write::write_all(&mut writer.stdin.take().unwrap(), b"#!/bin/sh\necho \"softcore 9.9.9 $*\"\n").unwrap();
+        assert!(writer.wait().unwrap().success());
         let out = run();
         assert_eq!(
             String::from_utf8_lossy(&out.stdout),

@@ -4,7 +4,7 @@
 
 use eframe::egui::{self, Color32, Key, Pos2, Sense, Stroke, Vec2};
 use rivet_connections::Connection;
-use rivet_look::theme::{r_button, r_md, retro_ink, retro_line, selected_tile};
+use rivet_look::theme::{r_button, r_md, retro_frame, retro_ink, selected_tile};
 use super::draw::corner;
 
 use eframe::egui::accesskit::Role;
@@ -71,7 +71,7 @@ impl FtpApp {
         let elevated = rivet_look::palette::mix(v.window_fill, v.text_color(), 0.04);
         let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) };
         // Retro: outlined in ink with a hard shadow.
-        let (shadow, line) = if retro { (egui::Shadow { offset: [3, 3], blur: 0, spread: 0, color: retro_ink(&v) }, Stroke::new(1.5, retro_line(&v))) } else { (shadow, Stroke::NONE) };
+        let (shadow, line) = if retro { (egui::Shadow { offset: [3, 3], blur: 0, spread: 0, color: retro_ink(&v) }, Stroke::new(1.5, retro_frame(&v))) } else { (shadow, Stroke::NONE) };
         let w = ui.available_width().max(160.0);
         ui.allocate_ui_with_layout(Vec2::new(w, 32.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             egui::Frame::NONE.fill(elevated).shadow(shadow).stroke(line).corner_radius(corner(retro, r_md())).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {

@@ -103,6 +103,11 @@ pub fn status(ctx: &egui::Context) -> StatusColors {
 /// Set egui's light and dark styles from a look. A generated palette is made for one mode,
 /// so when there is one, the app follows that mode.
 pub fn apply(ctx: &egui::Context, look: &Look) {
+    apply_at(ctx, look, crate::style::strength());
+}
+
+/// `apply`, with Retro's strength given instead of read from the desktop's look file.
+fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) {
     ctx.set_theme(match (look.palette, look.mode) {
         (Some(p), _) => {
             if p.is_dark() {
@@ -225,14 +230,29 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
                 // so there it is pure black.
                 let line = retro_outline(v.text_color(), accent, dark);
                 let ink = if dark { Color32::BLACK } else { crate::ink::INK };
-                v.window_stroke = Stroke::new(2.0, line);
+                // Calm draws that ink in layers. Frames (windows, menus, cards, dividers) are the
+                // quietest, close to the web app's Retro outline. Controls at rest keep a line that
+                // stands 3:1 off every surface they sit on. The full ink is left for what is
+                // pointed at, pressed or chosen, and the hard shadows soften with the frames.
+                // Loud is the full ink everywhere.
+                let (frame, control, ink) = match strength {
+                    crate::style::Strength::Loud => (line, line, ink),
+                    crate::style::Strength::Calm => {
+                        let t = CALM;
+                        let under = [bg, v.extreme_bg_color, v.window_fill, v.faint_bg_color, if dark { mix(bg, Color32::WHITE, 0.06) } else { v.widgets.inactive.weak_bg_fill }];
+                        let control = (0..=20).map(|i| mix(bg, line, (t[1][dark as usize] + i as f32 * 0.05).min(1.0))).find(|c| under.iter().all(|s| contrast(*c, *s) >= 3.0)).unwrap_or(line);
+                        (mix(bg, line, t[0][dark as usize]), control, mix(bg, ink, t[2][dark as usize]))
+                    }
+                };
+                let loud = frame == line;
+                v.window_stroke = Stroke::new(2.0, frame);
                 v.window_corner_radius = CornerRadius::same(r_button());
                 v.menu_corner_radius = CornerRadius::same(r_button());
                 v.window_shadow = egui::Shadow { offset: [6, 6], blur: 0, spread: 0, color: ink };
                 v.popup_shadow = egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: ink };
-                v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, mix(bg, line, if dark { 0.6 } else { 0.45 }));
-                for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-                    w.bg_stroke = Stroke::new(1.5, line);
+                v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, if loud { mix(bg, line, if dark { 0.6 } else { 0.45 }) } else { frame });
+                for (w, c) in [(&mut v.widgets.inactive, control), (&mut v.widgets.hovered, line), (&mut v.widgets.active, line), (&mut v.widgets.open, control)] {
+                    w.bg_stroke = Stroke::new(1.5, c);
                     w.expansion = 0.0;
                     w.corner_radius = CornerRadius::same(r_button());
                 }
@@ -307,19 +327,51 @@ pub fn paint_tex(painter: &egui::Painter, tex: &egui::TextureHandle, rect: Rect,
 /// as a sticker and never as glass.
 pub fn selected_tile(v: &egui::Visuals, bg: Color32) -> (Color32, Stroke) {
     if RETRO.load(Ordering::Relaxed) {
-        return (mix(bg, v.selection.bg_fill, 0.5), Stroke::new(1.5, retro_line(v)));
+        return (mix(bg, v.selection.bg_fill, 0.5), Stroke::new(1.5, retro_strong(v)));
     }
     (mix(bg, v.selection.bg_fill, 0.30), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(0.65)))
 }
 
-/// Retro's hard shadows: the website's ink, or black on dark surfaces.
+/// Retro's hard shadows: the website's ink, or black on dark surfaces, softened when Retro is
+/// Calm so a shadow stays in step with the line above it.
 pub fn retro_ink(v: &egui::Visuals) -> Color32 {
+    if retro() {
+        return v.window_shadow.color;
+    }
     if v.dark_mode { Color32::BLACK } else { crate::ink::INK }
 }
 
-/// Retro's outlines: the line windows have, from `retro_outline`.
-pub fn retro_line(v: &egui::Visuals) -> Color32 {
+/// Retro's quietest line: round windows, menus, bars and cards, which only hold other things.
+pub fn retro_frame(v: &egui::Visuals) -> Color32 {
     v.window_stroke.color
+}
+
+/// Retro's line round a control at rest (a button, a field, a switch): at least 3:1 against
+/// the surfaces controls sit on, so it still reads as something to press.
+pub fn retro_line(v: &egui::Visuals) -> Color32 {
+    v.widgets.inactive.bg_stroke.color
+}
+
+/// Retro's full ink, from `retro_outline`: round what is chosen, pressed or pointed at.
+pub fn retro_strong(v: &egui::Visuals) -> Color32 {
+    v.widgets.active.bg_stroke.color
+}
+
+/// How much of the ink Calm's lines take, each for light then dark surfaces: frames, controls
+/// (the least, raised until it reads) and hard shadows.
+const CALM: [[f32; 2]; 3] = [[0.34, 0.3], [0.5, 0.5], [0.6, 0.7]];
+
+/// How far apart two colors are, as WCAG counts it: 1 (the same) to 21 (black on white).
+pub fn contrast(a: Color32, b: Color32) -> f32 {
+    let l = |c: Color32| {
+        let [r, g, b] = [c.r(), c.g(), c.b()].map(|x| {
+            let x = x as f32 / 255.0;
+            if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let (a, b) = (l(a), l(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
 /// Retro's outline color for text `fg` and `accent`: the text color made more intense, in the
@@ -379,5 +431,59 @@ impl egui::theme::StyleProvider<egui::widget_style::TextEditStyle> for Fields {
         // The focus outline is drawn inside the margin, so this one is too: no shift on focus.
         frame.inner_margin = frame.inner_margin - egui::Margin::same(1);
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::style::{Strength, Style};
+
+    fn visuals(dark: bool, accent: Color32, pal: Option<&Palette>, style: Style, strength: Strength) -> egui::Visuals {
+        let ctx = egui::Context::default();
+        apply_at(&ctx, &Look { mode: if dark { Mode::Dark } else { Mode::Light }, accent, palette: pal, terminal: false, style }, strength);
+        ctx.style_of(if dark { egui::Theme::Dark } else { egui::Theme::Light }).visuals.clone()
+    }
+
+    /// Every accent on the usual surfaces, and every scheme as a desktop palette.
+    fn looks() -> Vec<(bool, Color32, Option<Palette>)> {
+        let own = ACCENTS.iter().flat_map(|(c, _)| [true, false].map(|dark| (dark, Color32::from_rgb(c[0], c[1], c[2]), None)));
+        let schemes = crate::schemes::SCHEMES.iter().filter_map(|s| palette::from_css(&s.palette_css())).map(|p| (p.is_dark(), p.accent.unwrap_or(Color32::GRAY), Some(p)));
+        own.chain(schemes).collect()
+    }
+
+    #[test]
+    fn calm_retro_is_layered_and_its_controls_still_read() {
+        for (dark, accent, pal) in looks() {
+            let v = visuals(dark, accent, pal.as_ref(), Style::Retro, Strength::Calm);
+            let (frame, line, strong) = (retro_frame(&v), retro_line(&v), retro_strong(&v));
+            assert_eq!(strong, retro_outline(v.text_color(), accent, dark));
+            let bg = v.panel_fill;
+            // Quietest to strongest: frames, controls at rest, then the full ink.
+            assert!(contrast(frame, bg) < contrast(line, bg), "{accent:?} dark={dark}: a frame is quieter than a control");
+            assert!(contrast(line, bg) <= contrast(strong, bg), "{accent:?} dark={dark}: a control is no louder than the ink");
+            for under in [v.panel_fill, v.extreme_bg_color, v.window_fill, v.faint_bg_color, v.widgets.inactive.weak_bg_fill] {
+                assert!(contrast(line, under) >= 3.0, "{accent:?} dark={dark}: a control's line on {under:?} is {}", contrast(line, under));
+            }
+            assert_eq!(v.widgets.hovered.bg_stroke.color, strong);
+            assert_eq!(v.window_stroke.color, frame);
+        }
+    }
+
+    #[test]
+    fn loud_retro_is_the_full_ink_everywhere() {
+        for (dark, accent, pal) in looks() {
+            let v = visuals(dark, accent, pal.as_ref(), Style::Retro, Strength::Loud);
+            let ink = retro_outline(v.text_color(), accent, dark);
+            assert_eq!([retro_frame(&v), retro_line(&v), retro_strong(&v)], [ink; 3]);
+            assert_eq!(v.window_shadow.color, if dark { Color32::BLACK } else { crate::ink::INK });
+        }
+    }
+
+    #[test]
+    fn modern_never_looks_at_retros_strength() {
+        for (dark, accent, pal) in looks() {
+            assert_eq!(visuals(dark, accent, pal.as_ref(), Style::Modern, Strength::Calm), visuals(dark, accent, pal.as_ref(), Style::Modern, Strength::Loud));
+        }
     }
 }

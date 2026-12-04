@@ -881,7 +881,7 @@ impl ViewApp {
             }
             ui.add_space(4.0);
             let frame = egui::Frame::new().fill(card).corner_radius(r_md());
-            let frame = if retro { frame.corner_radius(r_button()).stroke(Stroke::new(1.5, retro_line(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { frame };
+            let frame = if retro { frame.corner_radius(r_button()).stroke(Stroke::new(1.5, rivet_look::theme::retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { frame };
             frame.inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
                 ui.set_width(ui.available_width() - if retro { 5.0 } else { 0.0 });
                 egui::Grid::new(title).num_columns(2).spacing(Vec2::new(12.0, 7.0)).show(ui, |ui| {

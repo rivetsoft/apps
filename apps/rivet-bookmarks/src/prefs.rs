@@ -5,12 +5,13 @@
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
-use rivet_look::theme::{ACCENTS, Mode, paint_tex, r_lg, r_md, r_sm, selected_tile};
+use rivet_look::palette;
+use rivet_look::prefs::{self, card, grid};
+use rivet_look::theme::{ACCENTS, Mode};
 use rivet_look::windows::WinState;
-use rivet_look::{palette, windows};
 
 use crate::browsers::{self, Browser, Kind};
 use crate::gui::BookmarksApp;
@@ -194,21 +195,6 @@ const KEYS: [(&str, &str); 9] = [
     ("Preferences", "Ctrl+,"),
 ];
 
-/// A group of settings on a card, under its title.
-fn card(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
-    ui.label(egui::RichText::new(title).strong().size(14.5));
-    ui.add_space(4.0);
-    egui::Frame::NONE.fill(ui.visuals().faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        body(ui);
-    });
-    ui.add_space(22.0);
-}
-
-fn grid(ui: &mut egui::Ui, id: &str, body: impl FnOnce(&mut egui::Ui)) {
-    egui::Grid::new(id).num_columns(2).spacing([24.0, 14.0]).min_col_width(120.0).show(ui, body);
-}
-
 impl BookmarksApp {
     /// Preferences, laid out like the other apps': a sidebar of pages on the left, the page's
     /// settings on cards on the right.
@@ -216,7 +202,6 @@ impl BookmarksApp {
         if !self.prefs_open {
             return;
         }
-        let chrome = windows::Chrome { title: "Preferences".into(), icon: None, close: None, flush: true };
         let px = (16.0 * ctx.pixels_per_point()).round() as u32;
         let tab_icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icons.texture(ctx, p.icons(), px)).collect();
         if self.app_icon.is_none() {
@@ -224,65 +209,14 @@ impl BookmarksApp {
             self.app_icon = rivet_look::icons::render_svg(crate::gui::ICON_SVG.as_bytes(), px).map(|img| ctx.load_texture("rivet-bookmarks-icon", img, egui::TextureOptions::LINEAR));
         }
         let page_now = self.prefs_page;
-        let mut pick: Option<Page> = None;
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab { label: p.label(), icon: icon.as_ref(), apart: *p == Page::About }).collect();
         let mut win = std::mem::replace(&mut self.prefs_win, WinState::new(73, Vec2::ZERO));
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(6.0), Vec2::new(560.0, 380.0), |ui| {
-            let v = ui.visuals().clone();
-            let full_h = ui.available_height();
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                let side_fill = windows::sidebar_fill(&v);
-                egui::Frame::NONE.fill(side_fill).corner_radius(egui::CornerRadius { sw: r_lg(), ..Default::default() }).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 4 }).show(ui, |ui| {
-                    ui.set_width(168.0);
-                    ui.set_min_height(full_h - 10.0);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        for (i, p) in Page::ALL.iter().enumerate() {
-                            if *p == Page::About {
-                                ui.add_space(10.0);
-                            }
-                            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
-                            let sel = *p == page_now;
-                            let resp = resp.role(Role::Tab, p.label()).selected(sel);
-                            if sel {
-                                let (fill, stroke) = selected_tile(&v, side_fill);
-                                ui.painter().rect_filled(r, r_sm(), fill);
-                                ui.painter().rect_stroke(r, r_sm(), stroke, egui::StrokeKind::Inside);
-                            } else if resp.hovered() {
-                                ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
-                            }
-                            let fg = if sel { v.strong_text_color() } else { v.text_color() };
-                            if let Some(t) = &tab_icons[i] {
-                                paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(r.left() + 20.0, r.center().y), Vec2::splat(16.0)), fg);
-                            }
-                            ui.painter().text(Pos2::new(r.left() + 40.0, r.center().y), egui::Align2::LEFT_CENTER, p.label(), ui_font(13.5), fg);
-                            if resp.clicked() {
-                                pick = Some(*p);
-                            }
-                        }
-                    });
-                });
-                ui.vertical(|ui| {
-                    egui::ScrollArea::vertical().id_salt(("bookmarks-prefs", page_now as u8)).auto_shrink([false, false]).show(ui, |ui| {
-                        egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 22, top: 18, bottom: 22 }).show(ui, |ui| {
-                            ui.set_width(ui.available_width().max(360.0));
-                            ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
-                            ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
-                            if page_now != Page::About {
-                                ui.label(egui::RichText::new(page_now.label()).size(20.0).strong());
-                                ui.add_space(14.0);
-                            }
-                            self.prefs_page(ui, ctx, page_now);
-                        });
-                    });
-                });
-            });
-        });
+        let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page_now).unwrap_or(0), page_now != Page::About, |ui| self.prefs_page(ui, ctx, page_now));
         self.prefs_win = win;
-        if let Some(p) = pick {
-            self.prefs_page = p;
+        if let Some(i) = shown.picked {
+            self.prefs_page = Page::ALL[i];
         }
-        if !shown.open || (ctx.input(|i| i.key_pressed(egui::Key::Escape)) && ctx.memory(|m| m.focused().is_none())) {
+        if !shown.open {
             self.prefs_open = false;
         }
     }
@@ -308,17 +242,7 @@ impl BookmarksApp {
             Page::Start => self.start_page(ui),
             Page::Browsers => self.browsers_page(ui),
             Page::Cloud => card(ui, "Pairing and sync", |ui| self.cloud_prefs(ui, ctx)),
-            Page::Keyboard => card(ui, "Keys", |ui| {
-                grid(ui, "bookmarks-keys", |ui| {
-                    for (what, k) in KEYS {
-                        ui.label(what);
-                        egui::Frame::NONE.fill(ui.visuals().extreme_bg_color).corner_radius(rivet_look::theme::r_xs()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
-                            ui.label(egui::RichText::new(k).monospace());
-                        });
-                        ui.end_row();
-                    }
-                });
-            }),
+            Page::Keyboard => card(ui, "Keys", |ui| prefs::keys(ui, "bookmarks-keys", &KEYS)),
             Page::About => {
                 let weak = ui.visuals().weak_text_color();
                 ui.vertical_centered(|ui| {
