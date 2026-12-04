@@ -42,6 +42,9 @@ package jq
 package shared-mime-info
 package fontconfig
 package fonts-dejavu-core
+# The icon theme every other theme falls back to: without its index, the apps' own icons in
+# /usr/local/share/icons aren't found, and the dock and launcher draw generic ones.
+package hicolor-icon-theme
 
 # The screen: Softcore drawing in software with Mesa's llvmpipe (no GPU), Rivet Shell, the
 # session bus they talk over, the keyboard's layouts, and the libraries the compositor links.

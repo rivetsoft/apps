@@ -77,6 +77,9 @@ pub struct Settings {
 /// The entry in [Settings::blocked] that blocks all of the computer's own tools (run, read_file,
 /// write_file, screenshot), ones it gets later included.
 pub const OWN_TOOLS: &str = "-own";
+/// The entry in [Settings::blocked] that blocks all of the screen tools ([mcp::SCREEN_TOOLS]),
+/// ones the screen gets later included.
+pub const SCREEN_GROUP: &str = "-screen";
 
 /// A folder of the person's that the Rivet sees at [SHARED].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,9 +114,13 @@ impl Settings {
         self.blocked.iter().any(|t| t == tool || *t == whole)
     }
 
-    /// The entry that blocks the whole group a tool is in: `notes_` for a Rivet Notes tool, and
-    /// [OWN_TOOLS] for one of the computer's own. With it, a tool the group gets later starts off.
+    /// The entry that blocks the whole group a tool is in: `notes_` for a Rivet Notes tool,
+    /// [SCREEN_GROUP] for a screen tool, and [OWN_TOOLS] for one of the computer's own. With it, a
+    /// tool the group gets later starts off.
     pub fn whole(tool: &str) -> String {
+        if mcp::SCREEN_TOOLS.contains(&tool) {
+            return SCREEN_GROUP.to_string();
+        }
         let apps = image::apps();
         let app = apps.iter().map(mcp::prefix).find(|p| tool.strip_prefix(p).is_some_and(|rest| rest.starts_with('_')));
         app.map(|p| format!("{p}_")).unwrap_or_else(|| OWN_TOOLS.to_string())
@@ -712,6 +719,11 @@ mod tests {
         assert_eq!((Settings::whole("notes_search"), Settings::whole("read_file"), Settings::whole("a_tool_of_no_app")), ("notes_".to_string(), OWN_TOOLS.to_string(), OWN_TOOLS.to_string()));
         assert!(whole.blocks("notes_a_tool_notes_gets_later") && whole.blocks("run") && whole.blocks("a_tool_the_computer_gets_later"), "a whole group off covers tools it hasn't seen");
         assert!(!whole.blocks("files_list"));
+        assert!(!whole.blocks("click") && !whole.blocks("screen"), "the screen tools are a group of their own, not the computer's own tools");
+        assert_eq!((Settings::whole("click"), Settings::whole("run_in_terminal")), (SCREEN_GROUP.to_string(), SCREEN_GROUP.to_string()));
+        let screen_off = Settings { blocked: vec![SCREEN_GROUP.into()], ..s.clone() };
+        assert_eq!(Settings::parse(&screen_off.record()), screen_off);
+        assert!(mcp::SCREEN_TOOLS.iter().all(|t| screen_off.blocks(t)) && !screen_off.blocks("run") && !screen_off.blocks("notes_search"), "the screen's switch covers every screen tool and nothing else");
         assert!(!Settings { blocked: vec!["notes_".into()], ..s.clone() }.blocks("notesearch"), "only a name that starts with the app and an underscore is the app's");
         assert_eq!(Settings::parse(&format!("{}{SEP}run,bad name,{}", s.record(), "x".repeat(65))).blocked, ["run"], "a name that can't be a tool's is dropped");
         assert_eq!(Settings::parse(""), Settings::default());
