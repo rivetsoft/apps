@@ -31,7 +31,9 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     echo "Commit your changes first: a release is made from main as it is on GitHub." >&2
     exit 1
 fi
-git fetch -q origin main --tags
+# --force: the rolling edge tags (rivet-notes-edge…) move every night, and without it git refuses
+# to update them here and the fetch fails, which would end this script with no word said.
+git fetch -q --force origin main --tags
 if ! git merge-base --is-ancestor HEAD origin/main; then
     echo "This commit isn't on GitHub's main. Merge the release pull request, then: git switch main && git pull" >&2
     exit 1

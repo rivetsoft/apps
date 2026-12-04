@@ -2,36 +2,37 @@
 
 ## Unreleased
 
+- Rivet Welcome is now Rivet Manager. Rivet Welcome updates itself into Rivet Manager and keeps its settings, the versions you kept and the tray; `rivet-welcome` still starts it.
+- Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.
+- **A Rivet Cloud page**, beside Apps, Doctor and Settings: pair this computer, change the server's
+  address or forget it, see whether the server answers and who you're signed in as, and for each
+  installed app that syncs, turn its sync on or off, see when it last synced and choose what AI can
+  read. It reads like each app's own Rivet Cloud page, in the same words and order.
 - **Doctor**, a new page beside Apps and Settings, lists each installed app's optional programs
   and libraries, such as ffmpeg, grim, libmpv or a keyring, with what each one adds. A missing
   one comes with the command that installs it on your system (Fedora, Debian and Ubuntu, Arch or
   openSUSE) and a Copy button. It also checks that `~/.local/bin` is on PATH, that Softcore is
   on the login screen, that Rivet Files still works as the Open and Save window, and that
-  something shows Rivet Welcome's tray icon, with a button where Rivet Welcome can fix it itself.
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
+  something shows Rivet Manager's tray icon, with a button where Rivet Manager can fix it itself.
 - Group and section headings use sentence case (Get more apps, Coming soon, Where apps go), and the Edge channel's note says nightly builds are early and can break.
-- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
-- In the Retro style, the app cards, the Settings cards and the Apps and Settings switch have
-  square 4 px corners, ink outlines and hard shadows, and the group headings are tags, like the
-  rest of the desktop.
 - **Keep This Version**, in an app's … menu, keeps the app at the version it has. Its card is
   marked Kept and still says when a newer version is out, but Update All, the tray's count and
-  its notifications leave it alone until you choose Allow Updates in the same menu. A version
-  kept with `rivetctl pin` shows the same way, and removing an app lets go of it.
-- On the Edge channel, rivetctl, Rivet Long Shot, Rivet Reader and Rivet Cinema are listed with
-  the other apps: they have no stable or alpha release yet, but their nightly edge builds are
-  out. Rivet Cinema needs libmpv from your system's packages to play.
-- **Modern or Retro**: Welcome follows the desktop's style, chosen in Rivet Shell's settings, and
-  Settings → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
+  its notifications leave it alone until you choose Allow Updates in the same menu. Removing an
+  app lets go of it.
+- On the Edge channel, apps with no stable or alpha release yet are listed with the others, from
+  their nightly edge builds.
+- **Modern or Retro**: Rivet Manager follows the desktop's style, chosen in Rivet Shell's settings,
+  and Settings → Style can keep it Modern or Retro on its own. Retro draws the app cards, the
+  Settings cards, the Apps and Settings switch, the quick panel and menus with square 4 px corners,
+  quiet ink outlines and hard shadows, as on Rivet's website, with full ink for what you choose,
+  press or point at. Group headings sit on tags. For full ink everywhere, set Retro to Loud on the
+  Appearance page of Rivet Shell's settings.
 - **Softcore, the compositor.** It's listed beside Rivet Shell under Desktop, and installs and
   updates like the apps. Installing it also puts it on the login screen, which asks for your
   password once. If that doesn't happen, its card says Softcore won't show at login yet and has
   Add to Login Screen to try again. Removing it takes it off the login screen too.
 - Rivet Shell and Softcore sit together at the top of the list, under Desktop, whatever their
   state.
-- An app given a channel of its own in rivetctl, the new terminal installer, keeps that channel
-  here too, and when rivetctl is installing an app, Rivet Welcome says so rather than waiting.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.

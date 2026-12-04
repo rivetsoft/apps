@@ -1,1 +1,0 @@
-- Sync settings with Rivet Cloud follows a change made in Rivet Manager's Rivet Cloud page while Preferences is open.

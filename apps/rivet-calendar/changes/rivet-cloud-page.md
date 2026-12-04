@@ -1,4 +1,0 @@
-- Preferences' Rivet Cloud page is the same one the other apps show: the server, Sync calendars with how the last sync went and Sync Now, which calendars AI can read, and Forget This Server… last.
-- Add a Rivet Cloud Account… on a computer that isn't paired opens that page to pair it, in place of a pairing form of its own.
-- "Allow AI providers to access my data" is on the Rivet Cloud page only, and no longer in Rename or Recolor.
-- The switch reads "Sync calendars" everywhere, as in Rivet Manager.

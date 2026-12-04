@@ -2,13 +2,11 @@
 
 ## Unreleased
 
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
-- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
-- **Modern or Retro**: Color follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
-- **Retro, all the way through**: in the Retro style, the big swatch and every swatch have
-  square 4 px corners, ink outlines and hard shadows, the sliders and contrast chips get ink
-  outlines, and the section headings are tags, like the rest of the desktop.
+- **Modern or Retro**: Rivet Color follows the desktop's style, chosen in Rivet Shell's settings.
+  Retro draws the big swatch, every swatch, the sliders, the contrast chips and menus with square 4
+  px corners, quiet ink outlines and hard shadows, as on Rivet's website, with full ink for what you
+  choose, press or point at. Section headings sit on tags. For full ink everywhere, set Retro to
+  Loud on the Appearance page of Rivet Shell's settings.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.

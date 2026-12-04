@@ -2,20 +2,18 @@
 
 ## Unreleased
 
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
-- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **The toolbar fits a narrow window**: when the tools and Undo, Redo, Copy, Save and More
   don't fit on one row, the buttons move to a second row instead of being drawn over the
   tools. In a narrower window the tools wrap too. The picture's size at the bottom is left out
   when it would run into the line thicknesses.
 - **The file picker works**: Open and Save As open the desktop's own file picker, which
   didn't open before. With no file picker on the desktop, Snip shows one of its own.
-- **Modern or Retro**: Snip follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
-- **Retro, all the way through**: in the Retro style, the chosen tool and line thickness, the
-  question asked before closing and the size shown while cropping are solid, with square 4 px
-  corners, ink outlines and hard shadows, and the picture sits on an ink edge with a hard
-  shadow, like the rest of the desktop.
+- **Modern or Retro**: Rivet Snip follows the desktop's style, chosen in Rivet Shell's settings.
+  Retro draws the chosen tool and line thickness, the question asked before closing, the size shown
+  while cropping and menus with square 4 px corners, quiet ink outlines and hard shadows, as on
+  Rivet's website, with full ink for what you choose, press or point at. The picture sits on an ink
+  edge with a hard shadow. For full ink everywhere, set Retro to Loud on the Appearance page of
+  Rivet Shell's settings.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.

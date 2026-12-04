@@ -1,1 +1,0 @@
-- **Choose which Rivet Cloud calendars AI can read.** A Rivet Cloud calendar's menu and its Calendar window have AI can read it, and a calendar AI can't read has a mark in the list. The Calendar window also has Allow AI providers to access my data, which sets every calendar at once. Calendars are hidden from AI until you turn them on.
