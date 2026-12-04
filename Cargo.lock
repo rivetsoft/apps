@@ -4119,7 +4119,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-manager"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "eframe",
  "rivet-cloud-client",
