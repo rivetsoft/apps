@@ -3848,6 +3848,7 @@ dependencies = [
  "axum",
  "chrono",
  "futures-util",
+ "image",
  "ring",
  "rivet-accounts",
  "rivet-cal",
