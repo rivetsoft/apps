@@ -38,6 +38,7 @@ fn rig(protocol: Protocol, scenario: &str) -> (Engine, Fake) {
         Protocol::Claude => "claude",
         Protocol::Codex => "codex",
         Protocol::Grok => "grok",
+        Protocol::OpenCode => "opencode",
     };
     let fake = fake(name, scenario);
     let engine = Engine::new(protocol).program(&fake.program).home(fake._dir.path().join("home")).sign_in_from(person(&fake));
@@ -664,4 +665,131 @@ fn a_confined_engine_and_what_it_starts_cant_read_a_hidden_folder() {
     assert_eq!(turn.text, "dd rr rr dd dd rr", "hidden vault, open vault, own folder, another vault, another person's, memories");
     // The same files, from a process that isn't confined.
     assert!(paths.iter().all(|p| std::fs::read(p).is_ok()));
+}
+
+/// An OpenCode engine against the fake, with a model of the one service.
+fn opencode(scenario: &str) -> (Engine, Fake) {
+    let (engine, fake) = rig(Protocol::OpenCode, scenario);
+    (engine.model("openrouter/z-ai/glm-5"), fake)
+}
+
+#[test]
+fn opencode_answers_with_the_key_in_its_environment_and_nothing_of_the_persons() {
+    let (engine, fake) = opencode("talk");
+    let home = fake._dir.path().join("home/opencode");
+    let work = fake._dir.path().join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let tools = Tools { name: "computer".into(), program: "/opt/riveting".into(), args: vec!["computer-mcp".into(), "ada".into()] };
+    let mut session = engine.system("You are Nova, the lead.").work_dir(&work).tools(tools).start(Some(Token::new(SECRET))).unwrap();
+    let Reply::Stream(mut stream) = session.send("Hi", ReplyMode::Stream).unwrap() else { panic!("a stream") };
+    let mut seen = Vec::new();
+    while let Some(event) = stream.next().unwrap() {
+        seen.push(event);
+    }
+    assert_eq!(seen, [Event::Reasoning("Looking".into()), Event::Text("Hel".into()), Event::Text("lo".into()), Event::Done]);
+    let Reply::Done(turn) = session.send("/review this", ReplyMode::Wait).unwrap() else { panic!("a whole reply") };
+    assert_eq!(turn.text, "Again");
+    drop(session);
+    let log = log_of(&fake);
+    assert!(log.contains("argv=acp\n"), "{log}");
+    assert!(log.contains("env:OPENROUTER_API_KEY=set"), "the key is in its environment: {log}");
+    for (var, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_STATE_HOME", "state")] {
+        assert!(log.contains(&format!("env:{var}={}\n", home.join(folder).display())), "{var} is the Rivet's own: {log}");
+        assert_eq!(mode(&home.join(folder)), 0o700);
+    }
+    for switch in ["OPENCODE_DB=:memory:", "OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_DISABLE_CLAUDE_CODE=1", "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1", "OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1", "OPENCODE_DISABLE_FREE_MODELS=1", "OPENCODE_DISABLE_MODELS_FETCH=1", "OPENCODE_DISABLE_AUTOUPDATE=1"] {
+        assert!(log.contains(&format!("env:{switch}\n")), "{switch}: {log}");
+    }
+    assert!(log.contains("settings-model=openrouter/z-ai/glm-5 agent=rivet"), "{log}");
+    assert!(log.contains(&format!("session-cwd={}\n", work.display())), "{log}");
+    assert!(
+        log.contains("mcp=computer:/opt/riveting env=XDG_CONFIG_HOME=set,XDG_DATA_HOME=set,XDG_CACHE_HOME=set,XDG_STATE_HOME=set,OPENROUTER_API_KEY=blank,OPENCODE_SERVER_PASSWORD=blank,OPENCODE_PASSWORD=blank"),
+        "its tool server gets the person's folders back, no key and not the helper's password: {log}"
+    );
+    assert!(log.contains("prompt=Hi\n") && log.contains("prompt=<zw>/review this\n"), "a message is never one of opencode's commands: {log}");
+    assert!(!log.contains("set model="), "the model its settings name is the one it starts on: {log}");
+    let settings = home.join("config/opencode/opencode.json");
+    assert_eq!(mode(&settings), 0o600);
+    let settings: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(settings).unwrap()).unwrap();
+    assert_eq!(settings["agents"]["rivet"]["system"], "You are Nova, the lead.");
+    assert_eq!(settings["permissions"], serde_json::json!([{"action": "*", "resource": "*", "effect": "deny"}, {"action": "computer_*", "resource": "*", "effect": "allow"}]));
+    assert_clean(&log);
+    // The key is in no file the Rivet's folder holds.
+    let mut stack = vec![fake._dir.path().join("home")];
+    while let Some(dir) = stack.pop() {
+        for e in std::fs::read_dir(&dir).unwrap().flatten() {
+            if e.path().is_dir() {
+                stack.push(e.path());
+            } else {
+                assert!(!std::fs::read(e.path()).unwrap().windows(SECRET.len()).any(|w| w == SECRET.as_bytes()), "the key is in {}", e.path().display());
+            }
+        }
+    }
+}
+
+#[test]
+fn opencode_asks_for_the_services_key_before_anything_starts() {
+    if rivet_engine::SERVICES[0].key_in_env() {
+        eprintln!("This computer's environment has an OpenRouter key, so the ask can't be checked.");
+        return;
+    }
+    let (engine, fake) = opencode("talk");
+    let Error::NeedsToken(ask) = must_err(engine.clone().start(None)) else { panic!("an ask") };
+    assert_eq!((ask.id.as_str(), ask.engine.as_str(), ask.sentence.as_str()), ("login", "OpenCode", "OpenCode needs your OpenRouter key, and it stays out of the chat."));
+    assert_eq!(log_of(&fake), "", "nothing ran");
+    let (engine, fake) = rig(Protocol::OpenCode, "talk");
+    assert!(matches!(must_err(engine.clone().start(Some(Token::new(SECRET)))), Error::Failed(why) if why == "OpenCode has no model picked. Turn one on in Preferences, under Providers."));
+    assert!(matches!(must_err(engine.model("opencode/big-pickle").start(Some(Token::new(SECRET)))), Error::Failed(why) if why == "OpenCode can't reach the model opencode/big-pickle yet. Pick another in Preferences."));
+    assert_eq!(log_of(&fake), "", "nothing ran");
+}
+
+#[test]
+fn opencode_is_refused_whatever_the_caller_decides() {
+    let (engine, fake) = opencode("permission");
+    let mut session = engine.start(Some(Token::new(SECRET))).unwrap();
+    let Error::NeedsDecision(ask) = must_err(session.send("Tidy up", ReplyMode::Wait)) else { panic!("a decision") };
+    assert_eq!((ask.kind, ask.detail.as_str()), (DecisionKind::Command, "rm notes.txt"));
+    session.decide(&ask.id, true).unwrap();
+    let Reply::Done(turn) = session.proceed(ReplyMode::Wait).unwrap() else { panic!("a whole reply") };
+    assert_eq!(turn.text, "not run");
+    assert!(log_of(&fake).contains(r#""optionId": "reject""#), "{}", log_of(&fake));
+}
+
+#[test]
+fn opencode_says_why_its_service_turned_a_message_away() {
+    for (scenario, sentence) in [
+        ("401", "OpenRouter didn't accept the key. Check it in Preferences, under Providers, then send the message again."),
+        ("402", "OpenRouter says the account is out of credit. Add credit there, then send the message again."),
+        ("429", "OpenRouter is turning requests away for now. Send the message again in a few minutes."),
+        ("500", "OpenCode stopped. Send the message again."),
+    ] {
+        let (engine, _fake) = opencode(scenario);
+        let mut session = engine.start(Some(Token::new(SECRET))).unwrap();
+        assert!(matches!(must_err(session.send("Hi", ReplyMode::Wait)), Error::Failed(why) if why == sentence), "{scenario}");
+        let Reply::Done(turn) = session.send("Hi again", ReplyMode::Wait).unwrap() else { panic!("a whole reply") };
+        assert_eq!(turn.text, "Again", "the engine is still there for the next message");
+    }
+}
+
+#[test]
+fn opencode_takes_a_reasoning_level_and_says_when_it_lacks_the_model() {
+    let (engine, fake) = opencode("talk");
+    drop(engine.effort("high").start(Some(Token::new(SECRET))).unwrap());
+    assert!(log_of(&fake).contains("set effort=high"), "{}", log_of(&fake));
+    let (engine, fake) = opencode("talk");
+    drop(engine.effort("max").start(Some(Token::new(SECRET))).unwrap());
+    assert!(!log_of(&fake).contains("set effort"), "a level the model doesn't have is left out: {}", log_of(&fake));
+    let (engine, _fake) = opencode("other-model");
+    assert!(matches!(must_err(engine.start(Some(Token::new(SECRET)))), Error::Failed(why) if why == "OpenCode doesn't offer the model openrouter/z-ai/glm-5. Pick another in Preferences."));
+}
+
+#[test]
+fn an_opencode_from_before_two_isnt_installed_and_says_its_version() {
+    let (engine, _fake) = rig(Protocol::OpenCode, "talk");
+    assert!(engine.installed());
+    assert_eq!(engine.version().as_deref(), Some("2.4.4"));
+    let (engine, _fake) = rig(Protocol::OpenCode, "old");
+    assert!(!engine.installed());
+    assert_eq!(engine.version().as_deref(), Some("1.19.6"));
+    assert_eq!(Engine::opencode().program("/no/such/opencode").version(), None);
 }

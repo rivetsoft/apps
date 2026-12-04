@@ -186,7 +186,9 @@ pub struct App {
     pub(crate) details_over: bool,
     status_at: Option<std::time::Instant>,
     /// Rivets given a saved key this session: when one asks again, the key didn't work.
-    tried_keys: HashSet<String>,
+    pub(crate) tried_keys: HashSet<String>,
+    /// OpenCode's model service on the Providers page: its list of models and the key test.
+    pub(crate) services: crate::service_view::ServiceView,
     /// What is typed in the toolbar's search, and the line a result opened, by conversation key.
     search: String,
     /// The pointer is over the search results, so they stay while the field lets go of focus.
@@ -376,6 +378,7 @@ impl App {
             status_at: None,
             picker: Default::default(),
             tried_keys: HashSet::new(),
+            services: if checking { crate::service_view::ServiceView::sample(&rivet_engine::SERVICES[0]) } else { Default::default() },
             // Test hook: RIVET_RIVETING_SEARCH=WORDS types them into the search.
             search: hook("RIVET_RIVETING_SEARCH").unwrap_or_default(),
             search_hover: false,
@@ -392,8 +395,13 @@ impl App {
         }
         if checking {
             // Sample providers: Claude signed in, Codex not installed, Grok with a saved key and
-            // turned off.
-            app.status = vec![(Protocol::Claude, SignIn::Account), (Protocol::Codex, SignIn::NotInstalled), (Protocol::Grok, SignIn::SavedKey)];
+            // turned off, OpenCode with its service's key saved and two of the sample models on.
+            app.status = vec![(Protocol::Claude, SignIn::Account), (Protocol::Codex, SignIn::NotInstalled), (Protocol::Grok, SignIn::SavedKey), (Protocol::OpenCode, SignIn::SavedKey)];
+            for id in ["openrouter/z-ai/glm-5.4", "openrouter/minimax/minimax-m4"] {
+                if let Some(m) = app.services.listed(id) {
+                    app.settings.providers.turn_on(Protocol::OpenCode, m.kept());
+                }
+            }
             app.status_at = Some(std::time::Instant::now());
             app.sample_files();
             app.settings.providers.models.insert("claude".into(), "sonnet".into());
@@ -874,6 +882,12 @@ impl App {
             job.confine = crate::kept_from_ai();
             if let Some(tools) = crate::integrations_view::tools_for(&integrations, &r.id, socket.as_deref(), r.computer.on.then(|| r.computer.record())) {
                 job.tools.push(tools);
+            }
+            // A model that can't call tools would leave the integrations unused without saying so.
+            if !job.tools.is_empty()
+                && let Some(why) = providers.cant_use_tools(&r.model, &r.name)
+            {
+                return Err(why);
             }
             job.system = rivet_integrations::system_line(&integrations, &r.id);
             Ok(job)

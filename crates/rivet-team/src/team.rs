@@ -132,6 +132,11 @@ pub type Pick<'a> = &'a dyn Fn(&Rivet) -> Result<Job, String>;
 /// (Riveting's, or an instance's on Rivet Cloud).
 pub fn job_for(r: &Rivet, providers: &Providers, stream: bool, model: Option<&str>, data: &std::path::Path) -> Result<Job, String> {
     let engine = providers.engine(model.unwrap_or(&r.model), &r.name)?;
+    if r.computer.on
+        && let Some(why) = providers.cant_use_tools(model.unwrap_or(&r.model), &r.name)
+    {
+        return Err(why);
+    }
     let mode = if r.replies.streams(stream) { ReplyMode::Stream } else { ReplyMode::Wait };
     Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r).into_iter().collect(), pictures: Vec::new(), confine: None })
 }

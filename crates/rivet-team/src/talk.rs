@@ -18,6 +18,7 @@ pub struct Job {
     /// Who the Rivet is (`Desk::system_for`).
     pub system: String,
     /// The engine for this Rivet's model. None: the first of claude, codex and grok installed.
+    /// OpenCode is never that fallback, since it needs a model picked.
     pub engine: Option<Engine>,
     pub mode: ReplyMode,
     /// Where the engine starts.
@@ -285,7 +286,8 @@ pub fn install_sentence(protocol: Option<Protocol>) -> String {
         Some(Protocol::Claude) => "Install Claude Code so the claude command works, then send the message again.".into(),
         Some(Protocol::Codex) => "Install the Codex CLI so the codex command works, then send the message again.".into(),
         Some(Protocol::Grok) => "Install Grok Build so the grok command works, then send the message again.".into(),
-        None => "Install Claude Code, the Codex CLI or Grok Build so the claude, codex or grok command works, then send the message again.".into(),
+        Some(Protocol::OpenCode) => "Install OpenCode so the opencode command works, then send the message again.".into(),
+        None => "Install Claude Code, the Codex CLI, Grok Build or OpenCode so the claude, codex, grok or opencode command works, then send the message again.".into(),
     }
 }
 

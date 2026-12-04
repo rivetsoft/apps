@@ -188,6 +188,12 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/picture.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
 
+      # OpenCode on the Providers page, with a stand-in for the command and a saved list of
+      # models: the key is saved and never comes back, and models are off until turned on.
+      - name: Check OpenCode on the Providers page
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/providers.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
       # A Rivet's memories in its details, and every way into the Memory and Routines views.
       - name: Check memories in a Rivet's details
         working-directory: ${{ runner.temp }}

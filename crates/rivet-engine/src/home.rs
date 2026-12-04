@@ -19,6 +19,14 @@
 //!
 //! When the person has signed out, the Rivet is signed out too.
 //!
+//! OpenCode has no folder setting of its own: it keeps its settings, sessions, cache and state in
+//! the desktop's four folders for those, so each is pointed at a folder in the Rivet's. It shares
+//! no sign-in at all. Its key is the person's key for a model service, handed to each start in
+//! the environment, and OpenCode's own sign-in store, which would be in the Rivet's folder, stays
+//! empty. Its settings are written here (`opencode.rs` says what's in them). Sessions are kept in
+//! memory only, and its switches for the person's project settings, Claude Code's instructions
+//! and skills, its free hosted models, its model list download and its updater are all set.
+//!
 //! Grok also reads Claude's and Cursor's MCP servers, hooks, skills and rules from the
 //! person's home folder. Its own switches turn those off, in the settings written here and in
 //! the environment, along with cross-session memory and the updater. Plugins installed for
@@ -101,6 +109,21 @@ const GROK_ENV: &[(&str, &str)] = &[
     ("GROK_CURSOR_HOOKS_ENABLED", "0"),
 ];
 
+/// Where an opencode Rivet's four folders are, under its own.
+const OPENCODE_DIRS: &[(&str, &str)] = &[("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_STATE_HOME", "state")];
+
+/// Environment for an opencode Rivet, beside its folders. Each is one of opencode's own switches.
+const OPENCODE_ENV: &[(&str, &str)] = &[
+    ("OPENCODE_DB", ":memory:"),
+    ("OPENCODE_DISABLE_PROJECT_CONFIG", "1"),
+    ("OPENCODE_DISABLE_CLAUDE_CODE", "1"),
+    ("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT", "1"),
+    ("OPENCODE_DISABLE_CLAUDE_CODE_SKILLS", "1"),
+    ("OPENCODE_DISABLE_FREE_MODELS", "1"),
+    ("OPENCODE_DISABLE_MODELS_FETCH", "1"),
+    ("OPENCODE_DISABLE_AUTOUPDATE", "1"),
+];
+
 /// Environment for a claude Rivet, beside `CLAUDE_CONFIG_DIR`. Each is one of claude's own switches.
 const CLAUDE_ENV: &[(&str, &str)] = &[("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"), ("CLAUDE_CODE_SKIP_PROMPT_HISTORY", "1"), ("DISABLE_AUTOUPDATER", "1")];
 
@@ -120,6 +143,8 @@ impl Home {
             Protocol::Claude => ("claude", &["CLAUDE_SECURESTORAGE_CONFIG_DIR", "CLAUDE_CONFIG_DIR"], ".claude"),
             Protocol::Codex => ("codex", &["CODEX_HOME"], ".codex"),
             Protocol::Grok => ("grok", &["GROK_HOME"], ".grok"),
+            // No sign-in is shared, so the person's folder is never looked at.
+            Protocol::OpenCode => ("opencode", &[], ".local/share/opencode"),
         };
         let person = person.map(Path::to_path_buf).or_else(|| vars.iter().find_map(|v| std::env::var_os(v).filter(|v| !v.is_empty())).map(PathBuf::from)).unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(default));
         Home { dir: rivet.join(folder), person }
@@ -128,7 +153,8 @@ impl Home {
     /// Makes the folder, writes the settings and points the engine at the person's sign-in.
     /// Returns the environment the engine runs with. Any failure stops the start: the engine
     /// never falls back to the person's own folder.
-    pub(crate) fn prepare(&self, protocol: Protocol, program: &OsStr, work_dir: Option<&Path>, tools: &[crate::Tools]) -> Result<Vec<(&'static str, OsString)>> {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn prepare(&self, protocol: Protocol, program: &OsStr, work_dir: Option<&Path>, tools: &[crate::Tools], model: Option<&str>, system: Option<&str>, service_url: Option<&str>) -> Result<Vec<(&'static str, OsString)>> {
         let name = protocol.name();
         let failed = |_| Error::Failed(format!("{name} couldn't get a folder of its own for this Rivet, so it didn't start."));
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.dir).map_err(failed)?;
@@ -142,6 +168,19 @@ impl Home {
             }
             let mut env = vec![("CLAUDE_CONFIG_DIR", self.dir.clone().into_os_string()), ("CLAUDE_SECURESTORAGE_CONFIG_DIR", self.person.clone().into_os_string())];
             env.extend(CLAUDE_ENV.iter().map(|(k, v)| (*k, OsString::from(v))));
+            return Ok(env);
+        }
+        if protocol == Protocol::OpenCode {
+            let mut env = Vec::new();
+            for (var, folder) in OPENCODE_DIRS {
+                let dir = self.dir.join(folder);
+                fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(failed)?;
+                env.push((*var, dir.into_os_string()));
+            }
+            env.extend(OPENCODE_ENV.iter().map(|(k, v)| (*k, OsString::from(v))));
+            let settings = self.dir.join("config/opencode");
+            fs::DirBuilder::new().recursive(true).mode(0o700).create(&settings).map_err(failed)?;
+            write_private(&settings.join("opencode.json"), crate::opencode::config(model.unwrap_or_default(), system, tools, service_url).to_string().as_bytes()).map_err(failed)?;
             return Ok(env);
         }
         let theirs = self.person.join("auth.json");

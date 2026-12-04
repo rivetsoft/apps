@@ -1,4 +1,7 @@
-//! Providers: Claude, Codex and Grok, the commands a Rivet answers through ([`rivet_engine`]).
+//! Providers: Claude, Codex, Grok and OpenCode, the commands a Rivet answers through
+//! ([`rivet_engine`]). OpenCode has no models of its own: it reaches a model service with the
+//! person's key, so its models are the ones the person turned on from that service's list
+//! ([`crate::services`]), and every other one is off.
 //! The person can turn one off, give each a default model, and pick a default provider. A
 //! Rivet's own setting is its `model`, which names a provider, a provider and a model
 //! (`claude:sonnet`), a bare model the provider is known from (`sonnet`, `gpt-5.5`), or nothing,
@@ -9,14 +12,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use rivet_engine::{Engine, Protocol};
 
 /// Every provider, in the order they're offered.
-pub const ALL: [Protocol; 3] = [Protocol::Claude, Protocol::Codex, Protocol::Grok];
+pub const ALL: [Protocol; 4] = [Protocol::Claude, Protocol::Codex, Protocol::Grok, Protocol::OpenCode];
 
-/// A provider's id in settings: `claude`, `codex` or `grok`.
+/// A provider's id in settings: `claude`, `codex`, `grok` or `opencode`.
 pub fn id(p: Protocol) -> &'static str {
     match p {
         Protocol::Claude => "claude",
         Protocol::Codex => "codex",
         Protocol::Grok => "grok",
+        Protocol::OpenCode => "opencode",
     }
 }
 
@@ -26,7 +30,14 @@ pub fn label(p: Protocol) -> &'static str {
         Protocol::Claude => "Claude",
         Protocol::Codex => "Codex",
         Protocol::Grok => "Grok",
+        Protocol::OpenCode => "OpenCode",
     }
+}
+
+/// Whether a provider's models are the ones the person turned on from a service's list, rather
+/// than a list of its own: OpenCode.
+pub fn picked(p: Protocol) -> bool {
+    catalog(p).is_empty()
 }
 
 /// A model a provider offers, as the pickers show it.
@@ -40,6 +51,23 @@ pub struct Model {
     pub older: bool,
     /// Whether its reasoning level can be set.
     pub reasoning: bool,
+    /// Whether it can call tools. One that can't answers in words only, so it isn't for a Rivet
+    /// with a computer or integrations.
+    pub tools: bool,
+}
+
+/// A model from a service's list, kept for as long as the program runs so the pickers can hold
+/// it as they hold the built-in ones. Each is kept once, and only the ones a person turned on
+/// come here, so this stays as small as their choices.
+pub fn kept(id: &str, name: &str, tools: bool, reasoning: bool) -> &'static Model {
+    static KEPT: std::sync::Mutex<Vec<&'static Model>> = std::sync::Mutex::new(Vec::new());
+    let mut all = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(m) = all.iter().find(|m| m.id == id && m.name == name && m.tools == tools && m.reasoning == reasoning) {
+        return m;
+    }
+    let m: &'static Model = Box::leak(Box::new(Model { id: id.to_string().leak(), name: name.to_string().leak(), older: false, reasoning, tools }));
+    all.push(m);
+    m
 }
 
 /// The reasoning levels a model that has them can be given, lowest first. Unset, the provider
@@ -60,7 +88,7 @@ pub fn effort_label(effort: &str) -> &'static str {
 /// name can still be typed.
 pub fn catalog(p: Protocol) -> &'static [Model] {
     const fn m(id: &'static str, name: &'static str, older: bool, reasoning: bool) -> Model {
-        Model { id, name, older, reasoning }
+        Model { id, name, older, reasoning, tools: true }
     }
     const CLAUDE: &[Model] =
         &[m("claude-fable-5-2", "Claude Fable 5.2", false, true), m("claude-opus-5-5", "Claude Opus 5.5", false, true), m("claude-sonnet-5-5", "Claude Sonnet 5.5", false, true), m("claude-haiku-5-5", "Claude Haiku 5.5", false, false), m("claude-fable-5-1", "Claude Fable 5.1", true, true)];
@@ -70,6 +98,7 @@ pub fn catalog(p: Protocol) -> &'static [Model] {
         Protocol::Claude => CLAUDE,
         Protocol::Codex => CODEX,
         Protocol::Grok => GROK,
+        Protocol::OpenCode => &[],
     }
 }
 
@@ -131,8 +160,10 @@ impl Pick {
             Protocol::Codex
         } else if lower.starts_with("grok") {
             Protocol::Grok
+        } else if rivet_engine::Service::of(&lower).is_some() {
+            Protocol::OpenCode
         } else {
-            return Err(format!("No provider offers {setting}. Pick Claude, Codex or Grok, or a model one of them offers."));
+            return Err(format!("No provider offers {setting}. Pick Claude, Codex, Grok or OpenCode, or a model one of them offers."));
         };
         let (model, effort) = split_effort(setting);
         Ok(Pick { provider: Some(provider), model, effort })
@@ -178,6 +209,9 @@ pub struct Providers {
     /// Models turned off, by provider id and model id. They're offered in no picker, and a Rivet
     /// set to one answers with its provider's default instead ([`fall_back`]).
     pub models_off: BTreeMap<String, BTreeSet<String>>,
+    /// The models turned on for a provider whose models are picked from a service's list
+    /// ([`picked`]), by provider id, in the order they were turned on.
+    pub added: BTreeMap<String, Vec<&'static Model>>,
 }
 
 impl Providers {
@@ -190,30 +224,72 @@ impl Providers {
         self.models.get(id(p)).map(String::as_str).unwrap_or_default()
     }
 
-    /// Whether a model is on. A model the list doesn't have, or none, is always on.
+    /// The models turned on from a service's list for a provider that takes them.
+    fn added(&self, p: Protocol) -> &[&'static Model] {
+        self.added.get(id(p)).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// The model a setting's model names for this person: one from the provider's own list
+    /// ([`find`]), or one they turned on from a service's.
+    pub fn find(&self, p: Protocol, model: &str) -> Option<&'static Model> {
+        find(p, model).or_else(|| self.added(p).iter().copied().find(|m| m.id == model.trim()))
+    }
+
+    /// A model's name for this person, as [`model_name`] says it, with the ones they turned on.
+    pub fn model_name(&self, p: Protocol, model: &str) -> String {
+        self.find(p, model).map(|m| m.name.to_string()).unwrap_or_else(|| model_name(p, model))
+    }
+
+    /// Whether a model is on. A model the list doesn't have, or none, is always on; where the
+    /// models are picked from a service's list, only the ones turned on are.
     pub fn model_on(&self, p: Protocol, model: &str) -> bool {
+        if picked(p) {
+            return model.trim().is_empty() || self.find(p, model).is_some();
+        }
         find(p, model).is_none_or(|m| !self.models_off.get(id(p)).is_some_and(|off| off.contains(m.id)))
     }
 
-    /// The models a provider's pickers offer: its list, less the ones turned off.
+    /// The models a provider's pickers offer: its list, less the ones turned off, or the ones
+    /// turned on from a service's list.
     pub fn offered(&self, p: Protocol) -> impl Iterator<Item = &'static Model> + '_ {
-        catalog(p).iter().filter(move |m| self.model_on(p, m.id))
+        catalog(p).iter().filter(move |m| self.model_on(p, m.id)).chain(self.added(p).iter().copied())
+    }
+
+    /// Turns on a model from a service's list, for a provider that takes them. The first one
+    /// turned on becomes the provider's default model, since it has none of its own.
+    pub fn turn_on(&mut self, p: Protocol, model: &'static Model) {
+        if !picked(p) || self.added(p).iter().any(|m| m.id == model.id) {
+            return;
+        }
+        self.added.entry(id(p).to_string()).or_default().push(model);
+        if self.model(p).is_empty() {
+            self.models.insert(id(p).to_string(), model.id.to_string());
+        }
+    }
+
+    /// Why a Rivet with tools can't answer on what a setting comes to, when its model can't call
+    /// them. None when it can, or when nothing resolves (which is said elsewhere).
+    pub fn cant_use_tools(&self, setting: &str, who: &str) -> Option<String> {
+        let pick = self.resolve(setting, who, &|_| true).ok()??;
+        let p = pick.provider?;
+        let m = self.find(p, &pick.model)?;
+        (!m.tools).then(|| format!("{who} has tools to use, and {} can't call tools. Pick another model for {who}.", m.name))
     }
 
     /// Why a model that's on can't be turned off, or None when it can: it's its provider's
     /// default model, the default for every Rivet, or the provider's last model on.
     pub fn locked(&self, p: Protocol, model: &str) -> Option<String> {
-        let m = find(p, model)?;
+        let m = self.find(p, model)?;
         if !self.model_on(p, m.id) {
             return None;
         }
-        if find(p, self.model(p)).is_some_and(|d| d.id == m.id) {
+        if !picked(p) && find(p, self.model(p)).is_some_and(|d| d.id == m.id) {
             return Some(format!("{} is {}'s default model. Pick another default to turn it off.", m.name, label(p)));
         }
-        if Pick::parse(&self.default).is_ok_and(|d| d.provider == Some(p) && d.known().is_some_and(|d| d.id == m.id)) {
+        if Pick::parse(&self.default).is_ok_and(|d| d.provider == Some(p) && self.find(p, &d.model).is_some_and(|d| d.id == m.id)) {
             return Some(format!("{} is the default for your Rivets. Pick another default to turn it off.", m.name));
         }
-        if self.offered(p).count() <= 1 {
+        if !picked(p) && self.offered(p).count() <= 1 {
             return Some(format!("{} needs at least one model on.", label(p)));
         }
         None
@@ -222,7 +298,29 @@ impl Providers {
     /// Turns one of a provider's models on or off. A model that's locked ([`Providers::locked`])
     /// stays on, and says why.
     pub fn set_model_on(&mut self, p: Protocol, model: &str, on: bool) -> Result<(), String> {
-        let Some(m) = find(p, model) else { return Err(format!("{} has no model called {}.", label(p), model.trim())) };
+        let Some(m) = self.find(p, model) else { return Err(format!("{} has no model called {}.", label(p), model.trim())) };
+        if picked(p) {
+            if on {
+                return Ok(());
+            }
+            if let Some(why) = self.locked(p, m.id) {
+                return Err(why);
+            }
+            let rest = self.added.entry(id(p).to_string()).or_default();
+            rest.retain(|x| x.id != m.id);
+            // The provider's default was this one: the next one on takes its place.
+            let next = rest.first().map(|x| x.id.to_string());
+            if rest.is_empty() {
+                self.added.remove(id(p));
+            }
+            if self.model(p) == m.id {
+                match next {
+                    Some(next) => self.models.insert(id(p).to_string(), next),
+                    None => self.models.remove(id(p)),
+                };
+            }
+            return Ok(());
+        }
         if on {
             if let Some(off) = self.models_off.get_mut(id(p)) {
                 off.remove(m.id);
@@ -242,19 +340,38 @@ impl Providers {
     /// The provider and model a setting names when that model is turned off.
     pub fn turned_off(&self, setting: &str) -> Option<(Protocol, &'static Model)> {
         let pick = Pick::parse(setting).ok()?;
-        let (p, m) = (pick.provider?, pick.known()?);
+        let p = pick.provider?;
+        if picked(p) {
+            // A model that was turned off is in no list now, so it goes by what it was called.
+            return (!self.model_on(p, &pick.model)).then(|| (p, kept(&pick.model, &pick.model, true, false)));
+        }
+        let m = pick.known()?;
         (!self.model_on(p, m.id)).then_some((p, m))
     }
 
     /// The models turned off as settings lines, `models_off_claude=claude-opus-5-5,...`, one per
-    /// provider with any off.
-    pub fn models_off_lines(&self) -> String {
-        self.models_off.iter().filter(|(_, off)| !off.is_empty()).map(|(p, off)| format!("models_off_{p}={}\n", off.iter().cloned().collect::<Vec<_>>().join(","))).collect()
+    /// provider with any off, then the ones turned on from a service's list,
+    /// `models_on_opencode=[{"id":...,"name":...}]`, which keeps what each is called and can do.
+    pub fn model_lines(&self) -> String {
+        let off: String = self.models_off.iter().filter(|(_, off)| !off.is_empty()).map(|(p, off)| format!("models_off_{p}={}\n", off.iter().cloned().collect::<Vec<_>>().join(","))).collect();
+        let on: String = self.added.iter().filter(|(_, on)| !on.is_empty()).map(|(p, on)| format!("models_on_{p}={}\n", serde_json::Value::from(on.iter().map(|m| serde_json::json!({"id": m.id, "name": m.name, "tools": m.tools, "reasoning": m.reasoning})).collect::<Vec<_>>()))).collect();
+        off + &on
     }
 
-    /// Reads one `models_off_<provider>` line; false for any other key. Models the list doesn't
-    /// have are dropped.
-    pub fn read_models_off(&mut self, key: &str, value: &str) -> bool {
+    /// Reads one `models_off_<provider>` or `models_on_<provider>` line; false for any other key.
+    /// Models the list doesn't have are dropped.
+    pub fn read_model_line(&mut self, key: &str, value: &str) -> bool {
+        if let Some(p) = key.strip_prefix("models_on_").and_then(|k| ALL.into_iter().find(|p| id(*p) == k && picked(*p))) {
+            let listed: Vec<serde_json::Value> = serde_json::from_str(value).unwrap_or_default();
+            let text = |m: &serde_json::Value, k: &str| m.get(k).and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+            let on: Vec<&'static Model> = listed.iter().filter_map(|m| text(m, "id").map(|i| kept(&i, &text(m, "name").unwrap_or(i.clone()), m["tools"].as_bool().unwrap_or(true), m["reasoning"].as_bool().unwrap_or(false)))).collect();
+            if on.is_empty() {
+                self.added.remove(id(p));
+            } else {
+                self.added.insert(id(p).to_string(), on);
+            }
+            return true;
+        }
         let Some(p) = key.strip_prefix("models_off_").and_then(|k| ALL.into_iter().find(|p| id(*p) == k)) else { return false };
         let off: BTreeSet<String> = value.split(',').filter_map(|m| find(p, m)).map(|m| m.id.to_string()).collect();
         if off.is_empty() {
@@ -274,13 +391,20 @@ impl Providers {
         if pick.provider.is_none() {
             pick = Pick::parse(&self.default)?;
         }
-        let Some(p) = pick.provider.or_else(|| ALL.into_iter().find(|p| self.is_on(*p) && installed(*p))) else {
+        // A provider with no model turned on can't be the one a Rivet falls to.
+        let Some(p) = pick.provider.or_else(|| ALL.into_iter().find(|p| self.is_on(*p) && installed(*p) && (!picked(*p) || self.offered(*p).next().is_some()))) else {
             return if ALL.into_iter().any(|p| self.is_on(p)) { Ok(None) } else { Err("Every provider is turned off. Turn one on in Preferences, under Providers.".into()) };
         };
         if !self.is_on(p) {
             return Err(format!("{who} uses {}, which is turned off. Turn it on in Preferences, under Providers, or pick another provider for {who}.", label(p)));
         }
         let (model, effort) = if pick.model.is_empty() || !self.model_on(p, &pick.model) { split_effort(self.model(p)) } else { (pick.model, pick.effort) };
+        if picked(p) && (model.is_empty() || !self.model_on(p, &model)) {
+            return match self.offered(p).next() {
+                Some(first) => Ok(Some(Pick { provider: Some(p), model: first.id.to_string(), effort: String::new() })),
+                None => Err(format!("{} has no model turned on. Turn one on in Preferences, under Providers.", label(p))),
+            };
+        }
         Ok(Some(Pick { provider: Some(p), model, effort }))
     }
 
@@ -288,7 +412,7 @@ impl Providers {
     /// on is installed, which the Rivet's thread reports as something to install.
     pub fn engine(&self, setting: &str, who: &str) -> Result<Option<Engine>, String> {
         let Some(pick) = self.resolve(setting, who, &|p| Engine::new(p).installed())? else { return Ok(None) };
-        let reasoning = pick.has_reasoning();
+        let reasoning = pick.provider.and_then(|p| self.find(p, &pick.model)).is_some_and(|m| m.reasoning);
         let engine = Engine::new(pick.provider.unwrap_or(Protocol::Claude));
         let engine = if pick.model.is_empty() { engine } else { engine.model(pick.model) };
         Ok(Some(if reasoning && !pick.effort.is_empty() { engine.effort(pick.effort) } else { engine }))
@@ -427,15 +551,15 @@ mod tests {
         let mut p = Providers::default();
         p.set_model_on(Protocol::Claude, "opus", false).unwrap();
         p.set_model_on(Protocol::Grok, "grok-4.5", false).unwrap();
-        let text = p.models_off_lines();
+        let text = p.model_lines();
         assert_eq!(text, "models_off_claude=claude-opus-5-5\nmodels_off_grok=grok-4.5\n");
         let mut back = Providers::default();
         for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
-            assert!(back.read_models_off(k, v));
+            assert!(back.read_model_line(k, v));
         }
         assert_eq!(back.models_off, p.models_off);
-        assert!(!back.read_models_off("model_claude", "sonnet"));
-        assert!(back.read_models_off("models_off_codex", "gpt-9,o4-mini"));
+        assert!(!back.read_model_line("model_claude", "sonnet"));
+        assert!(back.read_model_line("models_off_codex", "gpt-9,o4-mini"));
         assert_eq!(back.models_off["codex"], ["o4-mini".to_string()].into(), "models the list doesn't have are dropped");
     }
 
@@ -460,5 +584,48 @@ mod tests {
         p.set_model_on(Protocol::Claude, "claude-opus-5-5", true).unwrap();
         assert!(!fall_back(&mut desk, &p));
         assert_eq!(desk.rivet(&kai).unwrap().model, "claude", "turning it back on doesn't move Kai back");
+    }
+
+    #[test]
+    fn opencodes_models_are_the_ones_turned_on_from_its_services_list() {
+        let glm = kept("openrouter/z-ai/glm-5", "Z.ai: GLM 5", true, true);
+        let words = kept("openrouter/acme/words-only:free", "Acme: Words Only (free)", false, false);
+        let mut p = Providers::default();
+        let r = |p: &Providers, s: &str| p.resolve(s, "Nova", &all).map(|x| x.map(|x| x.setting()));
+        assert_eq!(p.offered(Protocol::OpenCode).count(), 0, "all off to begin with");
+        assert!(!p.model_on(Protocol::OpenCode, "openrouter/z-ai/glm-5"));
+        assert_eq!(r(&p, "opencode").unwrap_err(), "OpenCode has no model turned on. Turn one on in Preferences, under Providers.");
+        p.off = ["claude", "codex", "grok"].map(String::from).into();
+        assert_eq!(r(&p, ""), Ok(None), "with no model on it isn't what a Rivet falls to");
+        p.turn_on(Protocol::OpenCode, glm);
+        p.turn_on(Protocol::OpenCode, words);
+        p.turn_on(Protocol::OpenCode, glm);
+        assert_eq!(p.offered(Protocol::OpenCode).map(|m| m.name).collect::<Vec<_>>(), ["Z.ai: GLM 5", "Acme: Words Only (free)"]);
+        assert_eq!(p.model(Protocol::OpenCode), "openrouter/z-ai/glm-5", "the first one on is its default");
+        assert_eq!(r(&p, ""), Ok(Some("opencode:openrouter/z-ai/glm-5".into())));
+        assert_eq!(r(&p, "opencode:openrouter/acme/words-only:free"), Ok(Some("opencode:openrouter/acme/words-only:free".into())), "a colon in a model's name isn't a reasoning level");
+        assert_eq!(r(&p, "openrouter/z-ai/glm-5:high"), Ok(Some("opencode:openrouter/z-ai/glm-5:high".into())), "a service's model names OpenCode");
+        assert_eq!(r(&p, "opencode:openrouter/never/on"), Ok(Some("opencode:openrouter/z-ai/glm-5".into())), "a model that isn't on comes to the default");
+        assert_eq!(p.model_name(Protocol::OpenCode, "openrouter/z-ai/glm-5"), "Z.ai: GLM 5");
+        assert_eq!(p.cant_use_tools("opencode:openrouter/acme/words-only:free", "Nova").unwrap(), "Nova has tools to use, and Acme: Words Only (free) can't call tools. Pick another model for Nova.");
+        assert_eq!(p.cant_use_tools("opencode", "Nova"), None);
+        assert_eq!(p.cant_use_tools("claude:sonnet", "Nova"), None);
+
+        let text = p.model_lines();
+        assert_eq!(text, "models_on_opencode=[{\"id\":\"openrouter/z-ai/glm-5\",\"name\":\"Z.ai: GLM 5\",\"reasoning\":true,\"tools\":true},{\"id\":\"openrouter/acme/words-only:free\",\"name\":\"Acme: Words Only (free)\",\"reasoning\":false,\"tools\":false}]\n");
+        let mut back = Providers::default();
+        let (k, v) = text.trim_end().split_once('=').unwrap();
+        assert!(back.read_model_line(k, v));
+        assert_eq!(back.added, p.added);
+        assert!(!back.read_model_line("models_on_claude", "[]"), "only a provider whose models are picked has them");
+
+        p.default = "opencode:openrouter/acme/words-only:free".into();
+        assert_eq!(p.set_model_on(Protocol::OpenCode, "openrouter/acme/words-only:free", false).unwrap_err(), "Acme: Words Only (free) is the default for your Rivets. Pick another default to turn it off.");
+        p.default.clear();
+        p.set_model_on(Protocol::OpenCode, "openrouter/z-ai/glm-5", false).unwrap();
+        assert_eq!(p.model(Protocol::OpenCode), "openrouter/acme/words-only:free", "the next one on is the default now");
+        assert_eq!(p.turned_off("opencode:openrouter/z-ai/glm-5").map(|(_, m)| m.name), Some("openrouter/z-ai/glm-5"));
+        p.set_model_on(Protocol::OpenCode, "openrouter/acme/words-only:free", false).unwrap();
+        assert!(p.added.is_empty() && p.model(Protocol::OpenCode).is_empty(), "the last one can go too");
     }
 }

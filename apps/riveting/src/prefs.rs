@@ -71,7 +71,7 @@ pub struct Prefs {
     id: Option<String>,
     error: String,
     /// API keys typed on the Providers page, by provider, until they're saved.
-    keys: [String; 3],
+    keys: [String; providers::ALL.len()],
     /// Opens every provider's Models list on the next frame (a screenshot hook).
     open_models: bool,
 }
@@ -116,6 +116,8 @@ impl App {
         let open_models = std::mem::take(&mut pr.open_models);
         let mut forget: Option<Protocol> = None;
         let mut save_key: Option<(Protocol, String)> = None;
+        let mut service_switch: Option<(rivet_team::services::Listed, bool)> = None;
+        let mut test_key = false;
         let before = self.settings.clone();
         let pal = self.look.palette().cloned();
         let mut pick: Option<Page> = None;
@@ -250,6 +252,13 @@ impl App {
                                             }
                                             if on && let Some(next) = s.next(p) {
                                                 hint(ui, &next);
+                                                if p == Protocol::OpenCode && *s == SignIn::NotInstalled {
+                                                    ui.hyperlink_to("opencode.ai", "https://opencode.ai");
+                                                }
+                                            }
+                                            let service = providers::picked(p).then(|| &rivet_engine::SERVICES[0]);
+                                            if on && let Some(service) = service {
+                                                hint(ui, &format!("You pay {} for what your Rivets use, at its prices. Nothing goes through Rivetsoft.", service.name));
                                             }
                                             let using: Vec<String> = self.settings.desk.visible().filter(|r| uses(&self.settings.providers, &r.model, p)).map(|r| r.name.clone()).collect();
                                             if !using.is_empty() {
@@ -258,22 +267,41 @@ impl App {
                                             if !on {
                                                 return;
                                             }
+                                            if service.is_some() && self.settings.on_cloud {
+                                                hint(ui, "Your Rivets run on Rivet Cloud, so OpenCode's key and models are set in its web app, in Preferences.");
+                                                return;
+                                            }
                                             ui.add_space(6.0);
-                                            ui.horizontal(|ui| {
-                                                ui.label("Default model");
-                                                let own = self.settings.providers.model(p).to_string();
-                                                let shown = if own.is_empty() { format!("{}'s own", providers::label(p)) } else { providers::model_name(p, &own) };
-                                                egui::ComboBox::from_id_salt(("prefs-model", providers::id(p))).selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                                                    let mut pick = own.clone();
-                                                    ui.selectable_value(&mut pick, String::new(), format!("{}'s own", providers::label(p)));
-                                                    for m in self.settings.providers.offered(p) {
-                                                        ui.selectable_value(&mut pick, m.id.to_string(), m.name);
-                                                    }
-                                                    if pick != own {
-                                                        model_for = Some((p, pick));
+                                            let has_default = service.is_none() || self.settings.providers.offered(p).next().is_some();
+                                            if has_default {
+                                                ui.horizontal(|ui| {
+                                                    ui.label("Default model");
+                                                    let own = self.settings.providers.model(p).to_string();
+                                                    let shown = if own.is_empty() { format!("{}'s own", providers::label(p)) } else { self.settings.providers.model_name(p, &own) };
+                                                    egui::ComboBox::from_id_salt(("prefs-model", providers::id(p))).selected_text(shown).width(200.0).show_ui(ui, |ui| {
+                                                        let mut pick = own.clone();
+                                                        if service.is_none() {
+                                                            ui.selectable_value(&mut pick, String::new(), format!("{}'s own", providers::label(p)));
+                                                        }
+                                                        for m in self.settings.providers.offered(p) {
+                                                            ui.selectable_value(&mut pick, m.id.to_string(), m.name);
+                                                        }
+                                                        if pick != own {
+                                                            model_for = Some((p, pick));
+                                                        }
+                                                    });
+                                                });
+                                            }
+                                            // OpenCode's models are the ones turned on from its service's list.
+                                            if let Some(service) = service {
+                                                ui.add_space(4.0);
+                                                let lit = self.settings.providers.offered(p).count();
+                                                egui::CollapsingHeader::new(format!("Models · {lit} on")).id_salt(("prefs-models", providers::id(p))).open(open_models.then_some(true)).show(ui, |ui| {
+                                                    if let Some(flip) = self.services.models(ui, service, &self.settings.providers) {
+                                                        service_switch = Some(flip);
                                                     }
                                                 });
-                                            });
+                                            }
                                             // Each model with a switch: a model that's off is offered in no picker. On
                                             // Rivet Cloud the switches are the server's.
                                             let models: Vec<(&'static providers::Model, bool, Option<String>)> = if self.settings.on_cloud {
@@ -283,40 +311,67 @@ impl App {
                                             } else {
                                                 providers::catalog(p).iter().map(|m| (m, self.settings.providers.model_on(p, m.id), self.settings.providers.locked(p, m.id))).collect()
                                             };
-                                            if models.is_empty() {
+                                            if models.is_empty() && service.is_none() {
                                                 return;
                                             }
-                                            ui.add_space(4.0);
                                             let lit = models.iter().filter(|(_, on, _)| *on).count();
-                                            egui::CollapsingHeader::new(format!("Models · {lit} of {} on", models.len())).id_salt(("prefs-models", providers::id(p))).open(open_models.then_some(true)).show(ui, |ui| {
-                                                for (m, on, locked) in &models {
-                                                    let mut want = *on;
-                                                    let resp = ui.add_enabled(!*on || locked.is_none(), egui::Checkbox::new(&mut want, m.name));
-                                                    if let Some(why) = locked.as_deref().filter(|_| *on) {
-                                                        resp.on_disabled_hover_text(why);
-                                                    } else if want != *on {
-                                                        model_switch = Some((p, m.id, want));
+                                            if !models.is_empty() {
+                                                ui.add_space(4.0);
+                                            }
+                                            if !models.is_empty() {
+                                                egui::CollapsingHeader::new(format!("Models · {lit} of {} on", models.len())).id_salt(("prefs-models", providers::id(p))).open(open_models.then_some(true)).show(ui, |ui| {
+                                                    for (m, on, locked) in &models {
+                                                        let mut want = *on;
+                                                        let resp = ui.add_enabled(!*on || locked.is_none(), egui::Checkbox::new(&mut want, m.name));
+                                                        if let Some(why) = locked.as_deref().filter(|_| *on) {
+                                                            resp.on_disabled_hover_text(why);
+                                                        } else if want != *on {
+                                                            model_switch = Some((p, m.id, want));
+                                                        }
                                                     }
-                                                }
-                                                if self.settings.on_cloud {
-                                                    hint(ui, "Your Rivets run on Rivet Cloud, so these are the server's models.");
-                                                }
-                                            });
+                                                    if self.settings.on_cloud {
+                                                        hint(ui, "Your Rivets run on Rivet Cloud, so these are the server's models.");
+                                                    }
+                                                });
+                                            }
                                             match s {
                                                 SignIn::SavedKey => {
                                                     ui.add_space(4.0);
                                                     ui.horizontal(|ui| {
-                                                        hint(ui, "Your API key is in your system keyring.");
+                                                        hint(
+                                                            ui,
+                                                            &match service {
+                                                                Some(service) => format!("Your {} key is in your system keyring.", service.name),
+                                                                None => "Your API key is in your system keyring.".to_string(),
+                                                            },
+                                                        );
+                                                        if service.is_some() && ui.add_enabled(!self.services.testing(), egui::Button::new("Test")).on_hover_text("Ask the service whether the key works. Nothing is charged.").clicked() {
+                                                            test_key = true;
+                                                        }
                                                         if ui.button("Forget Key").clicked() {
                                                             forget = Some(p);
                                                         }
                                                     });
+                                                    if service.is_some()
+                                                        && let Some((said, worked)) = self.services.tested()
+                                                    {
+                                                        ui.add(egui::Label::new(RichText::new(said).small().color(if worked { st.success } else { st.danger })).wrap());
+                                                    }
                                                 }
                                                 SignIn::Needed => {
                                                     ui.add_space(6.0);
                                                     ui.horizontal(|ui| {
                                                         let k = &mut pr.keys[providers::ALL.iter().position(|x| *x == p).unwrap_or(0)];
-                                                        ui.add(egui::TextEdit::singleline(k).password(true).hint_text("Paste an API key").desired_width(220.0)).accessible_name(format!("{} API key", providers::label(p)));
+                                                        ui.add(
+                                                            egui::TextEdit::singleline(k)
+                                                                .password(true)
+                                                                .hint_text(match service {
+                                                                    Some(service) => format!("Paste your {} key", service.name),
+                                                                    None => "Paste an API key".to_string(),
+                                                                })
+                                                                .desired_width(220.0),
+                                                        )
+                                                        .accessible_name(format!("{} API key", service.map_or(providers::label(p), |s| s.name)));
                                                         if ui.add_enabled(!k.is_empty(), egui::Button::new("Save in Keyring")).clicked() {
                                                             save_key = Some((p, std::mem::take(k)));
                                                         }
@@ -454,8 +509,22 @@ impl App {
                 }
             }
         }
+        if let Some((m, on)) = service_switch {
+            let p = Protocol::OpenCode;
+            pr.error.clear();
+            if on {
+                self.settings.providers.turn_on(p, m.kept());
+            } else if let Err(e) = self.settings.providers.set_model_on(p, &m.id, false) {
+                pr.error = e;
+            }
+        }
+        if test_key && let Some(key) = self.keys.get(Protocol::OpenCode) {
+            self.services.test(&rivet_engine::SERVICES[0], key, ctx);
+        }
         if let Some(p) = forget {
             self.keys.forget(p);
+            self.services.key_changed();
+            self.tried_keys.clear();
             self.refresh_status();
         }
         if let Some((p, key)) = save_key {
@@ -465,6 +534,9 @@ impl App {
             }
             let mut bytes = key.into_bytes();
             bytes.fill(0);
+            // A new key is one no Rivet has tried, and one the last test wasn't about.
+            self.services.key_changed();
+            self.tried_keys.clear();
             self.refresh_status();
         }
         if let Some(p) = pick {
