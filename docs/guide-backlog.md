@@ -955,6 +955,17 @@ with Keep this device's look to itself has its own.
 
 `apps/rivet-cloud/src/app/prefs.js`, Preferences, Look.
 
+"Behind Home", Picture, "Your picture": "Kept on your server and shown only to you."
+Choosing Picture opens the file chooser; a PNG, JPEG or WebP file up to 16 MB and 50 megapixels is
+taken. The server keeps a smaller copy (at most 2560 pixels on the longer side, a JPEG of at most
+1 MB) and not the file itself, so where and when a photo was taken isn't kept. It counts toward
+your storage. It follows your look to your other devices; a device with Keep this device's look to
+itself can have a different picture, and the server keeps your newest three. Teammates each have
+their own, and a guest has none. Remove deletes it from the server and Home goes back to Plain.
+"Dim the picture" lays more of the page's color over it, from none to most of it. Words on Home
+are never drawn on the picture: sections keep their surfaces, so they read the same over any
+picture. It shows around and between the sections, most in a wide window.
+
 "Follow NAME's Desktop": "The colors of that computer's desktop. They change here when its wallpaper does."
 A computer is listed once a Rivet app on it has sent its desktop's colors. Notes, Edit, Terminal,
 Bookmarks, Calendar and Riveting do, while one is open and the computer is paired with the server.
