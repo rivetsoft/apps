@@ -13,6 +13,14 @@
 #   console PROGRAM                an app above that has no window, only a terminal interface,
 #                                  so it can't draw a screenshot, and a Rivet uses it through
 #                                  run, not through tools of its own
+#   session DIR PACKAGE PROGRAM    a program of the screen (the headless session the screen tools
+#                                  drive): its folder, its cargo package and its program. Built
+#                                  and installed like the apps, but not offered to a Rivet as one
+#   build NAME                     a Debian package the apps are compiled against, in the build
+#                                  stage only. NAME/bookworm-backports takes it from backports
+#   library FILE                   a shared library copied from the build stage into
+#                                  /usr/local/lib, for one that Debian 12 and Ubuntu 24.04 have
+#                                  only in an older version
 
 # The plain computer's tools (crates/rivet-computer/Containerfile).
 package ca-certificates
@@ -34,6 +42,28 @@ package jq
 package shared-mime-info
 package fontconfig
 package fonts-dejavu-core
+# The icon theme every other theme falls back to: without its index, the apps' own icons in
+# /usr/local/share/icons aren't found, and the dock and launcher draw generic ones.
+package hicolor-icon-theme
+
+# The screen: Softcore drawing in software with Mesa's llvmpipe (no GPU), Rivet Shell, the
+# session bus they talk over, the keyboard's layouts, and the libraries the compositor links.
+package dbus-daemon
+package libgl1-mesa-dri
+package libegl1
+package libegl-mesa0
+package libgles2
+package libgbm1
+package libwayland-client0
+package libwayland-server0
+package libwayland-egl1
+package libwayland-cursor0
+package libxkbcommon0
+package xkb-data
+package libseat1
+package libinput10
+package libpipewire-0.3-0
+package libpam0g
 
 app rivet-notes rivet-notes rivet-notes Rivet Notes
 app rivet-files rivet rivet Rivet Files
@@ -43,3 +73,23 @@ app rivet-bookmarks rivet-bookmarks rivet-bookmarks Rivet Bookmarks
 app rivet-terminal rivet-terminal rivet-terminal Rivet Terminal
 app rivetctl rivetctl rivetctl rivetctl
 console rivetctl
+
+session apps/softcore softcore softcore
+session apps/rivet-shell rivet-shell rivet-shell
+session crates/rivet-computer-session rivet-computer-session rivet-computer-session
+
+# What Softcore and Rivet Shell are compiled against.
+build pkg-config
+build libclang-dev
+build libseat-dev
+build libinput-dev
+build libudev-dev
+build libgbm-dev
+build libdrm-dev
+build libxkbcommon-dev
+build libegl-dev
+build libwayland-dev
+build libpipewire-0.3-dev
+build libpam0g-dev
+build libdisplay-info-dev/bookworm-backports
+library libdisplay-info.so.2

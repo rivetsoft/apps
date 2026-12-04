@@ -563,15 +563,16 @@ impl App {
                 }
             }
             // Test hook: computer-tools shows Nova's computer among its integrations, unfolded at
-            // Rivet Notes with two tools off; computer-tools-none before it listed its tools.
+            // its screen and Rivet Notes, with run, run_in_terminal and notes_write_note off;
+            // computer-tools-none before it listed its tools.
             "computer-tools" | "computer-tools-none" => {
                 if let Some(r) = app.settings.desk.rivets.iter_mut().find(|r| r.id == "nova") {
-                    r.computer = rivet_computer::Settings { on: true, blocked: vec!["run".into(), "notes_write_note".into()], ..Default::default() };
+                    r.computer = rivet_computer::Settings { on: true, blocked: vec!["run".into(), "run_in_terminal".into(), "notes_write_note".into()], ..Default::default() };
                 }
                 app.show_details("nova");
                 app.details.to_tools = true;
                 let list = (scene == "computer-tools").then(crate::computer_tools_view::sample_list);
-                app.details.tools.sample(list, &[crate::computer_tools_view::OWN, "Rivet Notes"]);
+                app.details.tools.sample(list, &[rivet_computer::mcp::SCREEN_APP, "Rivet Notes"]);
             }
             // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|integrations|about
             // opens that page. The integration scenes open Preferences at Integrations.

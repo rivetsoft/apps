@@ -80,6 +80,9 @@ pub struct Settings {
 /// The entry in [Settings::blocked] that blocks all of the computer's own tools (run, read_file,
 /// write_file, screenshot), ones it gets later included.
 pub const OWN_TOOLS: &str = "-own";
+/// The entry in [Settings::blocked] that blocks all of the screen tools ([mcp::SCREEN_TOOLS]),
+/// ones the screen gets later included.
+pub const SCREEN_GROUP: &str = "-screen";
 
 /// A folder of the person's that the Rivet sees at [SHARED].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,9 +117,13 @@ impl Settings {
         self.blocked.iter().any(|t| t == tool || *t == whole)
     }
 
-    /// The entry that blocks the whole group a tool is in: `notes_` for a Rivet Notes tool, and
-    /// [OWN_TOOLS] for one of the computer's own. With it, a tool the group gets later starts off.
+    /// The entry that blocks the whole group a tool is in: `notes_` for a Rivet Notes tool,
+    /// [SCREEN_GROUP] for a screen tool, and [OWN_TOOLS] for one of the computer's own. With it, a
+    /// tool the group gets later starts off.
     pub fn whole(tool: &str) -> String {
+        if mcp::SCREEN_TOOLS.contains(&tool) {
+            return SCREEN_GROUP.to_string();
+        }
         let apps = image::apps();
         let app = apps.iter().map(mcp::prefix).find(|p| tool.strip_prefix(p).is_some_and(|rest| rest.starts_with('_')));
         app.map(|p| format!("{p}_")).unwrap_or_else(|| OWN_TOOLS.to_string())
@@ -241,6 +248,43 @@ impl Computer {
     /// The Rivet apps this computer has, as far as it's known without making or waking it.
     pub fn apps(&self) -> Vec<image::App> {
         if self.provider.has_rivet_apps(&self.spec()) { image::apps() } else { Vec::new() }
+    }
+
+    /// Whether this computer has a screen: the headless desktop its screen tools drive, which
+    /// comes with the image with the Rivet apps. Known without making or waking it.
+    pub fn has_screen(&self) -> bool {
+        !image::session().is_empty() && self.provider.has_rivet_apps(&self.spec())
+    }
+
+    /// Take Over: a person drives this computer's screen, and the Rivet's screen tools wait
+    /// until they hand it back. Only the program that runs the computer calls this, for the
+    /// person; no tool can. The mark is a file in this machine's runtime folder, which the
+    /// computer can't reach, so the tool server sees it from another process too, and it's
+    /// gone after a restart.
+    pub fn take_over(&self, on: bool) -> Result<(), String> {
+        let file = self.taken_over_file();
+        if !on {
+            return match std::fs::remove_file(&file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+                _ => Ok(()),
+            };
+        }
+        if let Some(dir) = file.parent() {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&file, b"").map_err(|e| e.to_string())
+    }
+
+    /// Whether a person has taken over this computer's screen.
+    pub fn taken_over(&self) -> bool {
+        self.taken_over_file().exists()
+    }
+
+    fn taken_over_file(&self) -> PathBuf {
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join(format!("rivet-computer-{}", std::env::var("USER").unwrap_or_default())));
+        let name: String = self.name().chars().map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect();
+        runtime.join("rivet-computer/taken-over").join(name)
     }
 
     /// The provider's id for this computer. None until it's made, at a provider that picks
@@ -678,6 +722,11 @@ mod tests {
         assert_eq!((Settings::whole("notes_search"), Settings::whole("read_file"), Settings::whole("a_tool_of_no_app")), ("notes_".to_string(), OWN_TOOLS.to_string(), OWN_TOOLS.to_string()));
         assert!(whole.blocks("notes_a_tool_notes_gets_later") && whole.blocks("run") && whole.blocks("a_tool_the_computer_gets_later"), "a whole group off covers tools it hasn't seen");
         assert!(!whole.blocks("files_list"));
+        assert!(!whole.blocks("click") && !whole.blocks("screen"), "the screen tools are a group of their own, not the computer's own tools");
+        assert_eq!((Settings::whole("click"), Settings::whole("run_in_terminal")), (SCREEN_GROUP.to_string(), SCREEN_GROUP.to_string()));
+        let screen_off = Settings { blocked: vec![SCREEN_GROUP.into()], ..s.clone() };
+        assert_eq!(Settings::parse(&screen_off.record()), screen_off);
+        assert!(mcp::SCREEN_TOOLS.iter().all(|t| screen_off.blocks(t)) && !screen_off.blocks("run") && !screen_off.blocks("notes_search"), "the screen's switch covers every screen tool and nothing else");
         assert!(!Settings { blocked: vec!["notes_".into()], ..s.clone() }.blocks("notesearch"), "only a name that starts with the app and an underscore is the app's");
         assert_eq!(Settings::parse(&format!("{}{SEP}run,bad name,{}", s.record(), "x".repeat(65))).blocked, ["run"], "a name that can't be a tool's is dropped");
         assert_eq!(Settings::parse(""), Settings::default());
@@ -696,6 +745,22 @@ mod tests {
         for bad in ["", "/etc/passwd", "../../etc/passwd", "notes/../../x", "notes//x"] {
             assert!(c.copy_out(bad, &out).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_a_computer_with_the_rivet_apps_has_a_screen_and_a_person_can_take_it_over() {
+        let fake = Arc::new(fake::Fake::new());
+        let c = Computer::at(fake.clone(), "home", "live-take-over-test", Settings { on: true, ..Settings::default() }, None);
+        assert!(c.has_screen() && !c.with_image(Image::Plain).has_screen());
+        assert!(!c.taken_over());
+        c.take_over(true).unwrap();
+        assert!(c.taken_over() && c.clone().taken_over(), "every handle on the computer sees it");
+        let other = Computer::at(fake.clone(), "home", "live-take-over-other", Settings { on: true, ..Settings::default() }, None);
+        assert!(!other.taken_over(), "and no other computer");
+        c.take_over(false).unwrap();
+        c.take_over(false).unwrap();
+        assert!(!c.taken_over());
+        assert!(fake.calls().is_empty(), "nothing is made or woken for it: {:?}", fake.calls());
     }
 
     #[test]
