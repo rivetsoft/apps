@@ -1,4 +1,0 @@
-- `softcore --headless` draws in software with Mesa's llvmpipe when there is no GPU, so it runs in a container with no /dev/dri. `SOFTCORE_SOFTWARE=1` draws in software even with a GPU.
-- Programs that capture the screen, such as wayvnc, are told what changed in each picture and get the next one when something has, so a VNC viewer keeps updating instead of showing the first picture only.
-- `softcore msg windows` says where each window is on its display, in pixels.
-- A virtual pointer, such as a remote desktop's, moves on the display it was made for, or the one the pointer is on, instead of always the first.
