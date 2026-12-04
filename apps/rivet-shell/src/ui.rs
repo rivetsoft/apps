@@ -868,7 +868,7 @@ fn cast(p: &egui::Painter, r: Rect, radius: egui::CornerRadius, shadow: egui::Sh
 fn edge_of(ctx: &egui::Context, v: &egui::Visuals, alpha: f32) -> (egui::Shadow, Stroke) {
     if rivet_look::style::retro(ctx) {
         let ink = rivet_look::ink::INK;
-        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, rivet_look::theme::retro_line(v)));
+        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, rivet_look::theme::retro_frame(v)));
     }
     let shadow = egui::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
     (shadow, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08).gamma_multiply(alpha)))

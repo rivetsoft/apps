@@ -108,6 +108,8 @@ What "the same in every app" means in practice is a module of `rivet-look`:
 - `quick`: the quick panel (Ctrl+P: Quick Open, Quick Actions) and its fuzzy matching. Rivet
   Shell's launcher ranks with the same `fuzzy_score`.
 - `windows`: windows inside the app (Preferences, About): title bar, drag, resize.
+- `prefs`: Preferences' layout: the sidebar of pages, the cards, the Keyboard page's rows.
+  Calendar and Bookmarks draw theirs with it; the other apps still draw their own.
 - `widgets`, `tabdrag`: small drawn controls, and dragging tabs to reorder them.
 - `schemes`: color schemes for code and terminals. Edit, Terminal and the Shell's palette
   picker all read the one list, which is how Terminal has Edit's themes.

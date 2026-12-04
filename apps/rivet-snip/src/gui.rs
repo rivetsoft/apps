@@ -1170,7 +1170,7 @@ impl SnipApp {
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(r_lg());
         let frame = if rivet_look::style::retro(ctx) {
             let v = ctx.global_style().visuals.clone();
-            frame.corner_radius(r_button()).stroke(Stroke::new(1.5, retro_line(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) })
+            frame.corner_radius(r_button()).stroke(Stroke::new(1.5, rivet_look::theme::retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) })
         } else {
             frame
         };

@@ -549,7 +549,6 @@ mod tests {
     /// images in `here` are on this machine, a pull works when `pulls`, and the container
     /// is there (made from the plain image) when `made`. Returns it and its list of commands.
     fn stand_in(name: &str, here: &[&str], pulls: bool, made: bool) -> (Local, PathBuf) {
-        use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("rivet-computer-podman-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -562,8 +561,7 @@ mod tests {
             u8::from(made)
         );
         let program = dir.join("podman");
-        std::fs::write(&program, script).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::fake::program(&program, &script);
         (Local::new(Runtime::new(Kind::Podman, &program.to_string_lossy())), calls)
     }
 

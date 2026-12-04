@@ -1648,7 +1648,7 @@ impl MailApp {
                 let expanded = open.expanded.get(mi).copied().unwrap_or(true);
                 let frame = egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).stroke(v.widgets.noninteractive.bg_stroke);
                 // Retro: a sticker, outlined in ink with a hard shadow.
-                let frame = if retro { frame.corner_radius(r_button()).stroke(egui::Stroke::new(1.5, retro_line(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { frame };
+                let frame = if retro { frame.corner_radius(r_button()).stroke(egui::Stroke::new(1.5, rivet_look::theme::retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { frame };
                 let card = frame.inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let from = m.msg.from.first().cloned().unwrap_or_default();

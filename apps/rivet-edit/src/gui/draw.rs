@@ -69,7 +69,7 @@ impl EditApp {
         };
         let outline = |p: &egui::Painter, r: Rect| {
             if retro {
-                p.rect_stroke(r, card, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                p.rect_stroke(r, card, Stroke::new(1.5, rivet_look::theme::retro_frame(&v)), egui::StrokeKind::Inside);
             }
         };
         egui::CentralPanel::default().frame(main).show(ui, |ui| {
