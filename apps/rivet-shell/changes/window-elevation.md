@@ -1,1 +1,0 @@
-- The plugin window in Settings stands out from the page behind it in every color scheme, with a raised surface, a fine edge and a soft shadow.
