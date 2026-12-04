@@ -12,6 +12,10 @@
 //! "full" (send the whole screen, for a viewer that just came), and the person's input: "move",
 //! "down", "up", "click", "scroll", "type" and "key" ([act]).
 //!
+//! Where the computer's provider carries only text out of it, it sets RIVET_COMPUTER_PIPE to
+//! "base64": each message, its line and its bytes together, is then written as one line of
+//! base64, which the provider turns back into what's described above.
+//!
 //! Frames come from the compositor's ext-image-copy-capture, which holds a frame back until
 //! something on the screen changed and says what did, so a still screen costs nothing to watch.
 
@@ -19,7 +23,7 @@ use std::io::{BufRead, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -134,11 +138,37 @@ struct Screen {
 
 type Out = Arc<Mutex<std::io::Stdout>>;
 
-/// Writes one message. A viewer that's gone ends the view.
-fn send(out: &Out, mut head: Value, bytes: &[u8]) {
-    let mut o = out.lock().unwrap_or_else(|e| e.into_inner());
+/// Whether each message goes out as a line of base64, for a provider that carries only text.
+static TEXT: LazyLock<bool> = LazyLock::new(|| std::env::var("RIVET_COMPUTER_PIPE").is_ok_and(|v| v == "base64"));
+
+/// One message as it's written: its line of JSON, then its bytes.
+fn message(mut head: Value, bytes: &[u8]) -> Vec<u8> {
     head["bytes"] = json!(bytes.len());
-    if writeln!(o, "{head}").and_then(|_| o.write_all(bytes)).and_then(|_| o.flush()).is_err() {
+    let mut m = format!("{head}\n").into_bytes();
+    m.extend_from_slice(bytes);
+    m
+}
+
+pub fn base64(bytes: &[u8]) -> String {
+    const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | *chunk.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            out.push(if i <= chunk.len() { B64[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
+/// Writes one message. A viewer that's gone ends the view.
+fn send(out: &Out, head: Value, bytes: &[u8]) {
+    let mut m = message(head, bytes);
+    if *TEXT {
+        m = format!("{}\n", base64(&m)).into_bytes();
+    }
+    let mut o = out.lock().unwrap_or_else(|e| e.into_inner());
+    if o.write_all(&m).and_then(|_| o.flush()).is_err() {
         std::process::exit(0);
     }
 }
@@ -330,6 +360,18 @@ mod tests {
         let info = reader.next_frame(&mut buf).unwrap();
         assert_eq!((info.width, info.height), (1, 2));
         assert_eq!(&buf[..6], &[0, 255, 0, 255, 255, 255], "green over white, the right-hand column");
+    }
+
+    #[test]
+    fn a_message_is_its_line_then_its_bytes_and_one_line_of_base64_for_a_provider_that_carries_text() {
+        let m = message(json!({ "frame": 2, "x": 1 }), b"\x89PNG\x00\xff");
+        assert_eq!(m, b"{\"bytes\":6,\"frame\":2,\"x\":1}\n\x89PNG\x00\xff");
+        assert_eq!(message(json!({ "size": [1280, 800] }), &[]), b"{\"bytes\":0,\"size\":[1280,800]}\n");
+        for (bytes, text) in [(&b""[..], ""), (b"R", "Ug=="), (b"Ri", "Umk="), (b"Riv", "Uml2"), (b"Rivet", "Uml2ZXQ="), (b"\x00\xff\xfe", "AP/+")] {
+            assert_eq!(base64(bytes), text);
+        }
+        let line = base64(&m);
+        assert!(line.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b)), "nothing a line of text can't hold: {line}");
     }
 
     #[test]

@@ -395,6 +395,21 @@ impl Computer {
         self.provider.spawn(&self.woken()?, argv, env)
     }
 
+    /// [Computer::spawn] for a program someone follows live, wherever the computer runs
+    /// ([Provider::pipe]). Unlike a tool call it never makes or wakes the computer, since
+    /// looking at one mustn't start it: one that isn't awake answers [provider::ASLEEP].
+    pub fn pipe(&self, argv: &[&str], env: &[(String, String)]) -> Result<provider::Piped, String> {
+        let id = match self.id() {
+            Some(id) => Some(id).filter(|id| self.provider.status(id) == State::Awake),
+            None => self.provider.list_tagged(&self.server)?.into_iter().find(|t| t.rivet == self.rivet && t.state == State::Awake).map(|t| t.id),
+        };
+        let id = id.ok_or(provider::ASLEEP)?;
+        if let Ok(mut known) = self.id.lock() {
+            *known = Some(id.clone());
+        }
+        self.provider.pipe(&id, argv, env)
+    }
+
     /// [Computer::exec] with environment variables set for that one program. Each value goes to
     /// the provider apart from the command, so it's never on a command line.
     pub fn exec_with(&self, argv: &[&str], input: Option<&[u8]>, env: &[(String, String)], limit: Duration) -> Result<Ran, String> {
