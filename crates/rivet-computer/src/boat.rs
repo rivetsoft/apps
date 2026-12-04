@@ -652,7 +652,7 @@ impl Provider for Boat {
 }
 
 /// Where bootstrap.sh fetches the apps from, for an image other than the published one.
-fn registry_env(name: &str) -> Vec<(String, String)> {
+pub(crate) fn registry_env(name: &str) -> Vec<(String, String)> {
     if name == image::published() {
         return Vec::new();
     }
