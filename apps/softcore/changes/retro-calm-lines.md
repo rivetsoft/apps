@@ -1,0 +1,1 @@
+- **Retro window outlines are calmer.** In Retro, the line round each window is quieter, as in the Rivet apps. Set Retro to Loud on the Appearance page of Rivet Shell's settings for the full ink.

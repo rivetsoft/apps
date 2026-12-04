@@ -60,7 +60,8 @@ pub enum View {
     /// The open chat or room.
     Chat,
     Tasks,
-    /// The memory of the open chat's Rivet, or the open room's.
+    /// The memory of the open chat's Rivet, or the open room's, and the shared one, which shows
+    /// alone when no chat is open.
     Memory,
     /// Every file attached in a conversation or made by a Rivet.
     Files,
@@ -147,6 +148,8 @@ pub struct App {
     pub(crate) shown: HashMap<Whose, Shown>,
     /// The Memory view shows the shared memory rather than the conversation's own.
     pub(crate) memory_shared: bool,
+    /// The line the Memory view was opened on from a Rivet's details, until it has the focus.
+    pub(crate) memory_at: Option<(Whose, usize)>,
     /// Rivet Notes, when it is installed: the memory editors offer to open their file in it.
     pub(crate) notes_app: Option<PathBuf>,
     /// Delete a Rivet's memory, by id, while that confirmation is open.
@@ -255,6 +258,18 @@ impl App {
         // Screenshot runs show sample memories from a folder of their own. Test hook:
         // RIVET_RIVETING_NOTES=missing draws the editors as they are without Rivet Notes.
         let memories = if checking { App::sample_memories() } else { rivet_team::memory::Memories::at(settings.data_folder().join("memory")) };
+        // Test hook: RIVET_RIVETING_MEMORIES=none|one|many gives Nova no memories, one, or more
+        // than its details list.
+        if let Some(n) = hook("RIVET_RIVETING_MEMORIES") {
+            let whose = Whose::Rivet("nova".into());
+            let mut m = memories.read(&whose);
+            match n.as_str() {
+                "none" => m.items.clear(),
+                "one" => m.items.truncate(1),
+                _ => m.items.extend(["Jo is bringing the cake.", "The florist closes at 5 on Fridays.", "Sam's sister lands at JFK on Friday at 3."].map(|text| crate::memory::Item { text: text.into(), pinned: false })),
+            }
+            let _ = memories.write(&whose, "Nova's memory", &m);
+        }
         if let Some(id) = settings.migrated.clone().filter(|_| !checking) {
             memories.migrate_room(&id);
         }
@@ -303,6 +318,7 @@ impl App {
             shown: HashMap::new(),
             // Test hook: RIVET_RIVETING_MEMORY=shared opens the Memory view at the shared memory.
             memory_shared: hook("RIVET_RIVETING_MEMORY").as_deref() == Some("shared"),
+            memory_at: None,
             notes_app,
             delete_memory: None,
             clock: if checking { SAMPLE_NOW } else { 0 },
@@ -1073,9 +1089,14 @@ impl App {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
             ctx.memory_mut(|m| m.request_focus(egui::Id::unique(SEARCH_FIELD)));
         }
+        // Memory and Routines have no tab, and keep the shortcuts they had.
         for (key, view) in [(egui::Key::Num1, View::Chat), (egui::Key::Num2, View::Tasks), (egui::Key::Num3, View::Memory), (egui::Key::Num4, View::Files), (egui::Key::Num5, View::Routines)] {
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) && (matches!(view, View::Tasks | View::Files | View::Routines) || self.open.is_some()) {
-                self.view = view;
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) && (view != View::Chat || self.open.is_some()) {
+                match view {
+                    View::Memory => self.show_memory(None),
+                    View::Routines => self.show_routines(None),
+                    _ => self.view = view,
+                }
             }
         }
         let busy = self.open.as_ref().is_some_and(|c| self.busy_in(c));
@@ -1151,9 +1172,10 @@ impl eframe::App for App {
             (View::Routines, _) => self.routines_view(ui),
             (View::Memory, Some(conv)) => {
                 self.conv_header(ui);
-                self.conv_memory(ui, &conv)
+                self.conv_memory(ui, Some(&conv))
             }
             (_, None) if self.cloud.shared.open.is_some() => self.shared_room(ui),
+            (View::Memory, None) => self.conv_memory(ui, None),
             _ => {
                 self.conv_header(ui);
                 self.conversation(ui)
@@ -1292,6 +1314,15 @@ impl App {
                     ui.close();
                 }
                 ui.separator();
+                if ui.add(egui::Button::new("Routines").shortcut_text("Ctrl+5")).clicked() {
+                    self.show_routines(None);
+                    ui.close();
+                }
+                if ui.add(egui::Button::new("Memories").shortcut_text("Ctrl+3")).clicked() {
+                    self.show_memory(None);
+                    ui.close();
+                }
+                ui.separator();
                 if ui.add(egui::Button::new("Preferences…").shortcut_text("Ctrl+,")).clicked() {
                     self.open_prefs(Page::Providers);
                     ui.close();
@@ -1391,6 +1422,15 @@ impl App {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if self.tool(ui, "document-properties-symbolic", "i", "Room Settings", true, false) {
                         self.open_room_window(Some(id.clone()));
+                    }
+                    // A room has no details, so its memory opens from here, and closes again.
+                    let on = self.view == View::Memory;
+                    if self.tool(ui, "rivet-memory-symbolic", "M", "Room memory (Ctrl+3)", true, on) {
+                        if on {
+                            self.view = View::Chat;
+                        } else {
+                            self.show_memory(None);
+                        }
                     }
                 });
             }
@@ -1863,23 +1903,18 @@ impl App {
         self.sidebar_foot(ui);
     }
 
-    /// The views, a row of icon buttons across the top of the sidebar: Chat, Board, Memory and
-    /// Files, each named with its shortcut in its tooltip. The open one is drawn selected.
+    /// The views, a row of icon buttons across the top of the sidebar: Chat, Board and Files, each
+    /// named with its shortcut in its tooltip. The open one is drawn selected. Memory and Routines
+    /// open from a Rivet's details and from Menu.
     fn views_nav(&mut self, ui: &mut egui::Ui) {
         let open = self.open.is_some();
-        let views = [
-            (View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)"),
-            (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"),
-            (View::Memory, "rivet-memory-symbolic", "M", "Memory (Ctrl+3)"),
-            (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)"),
-            (View::Routines, "rivet-routines-symbolic", "R", "Routines: every Rivet's, and webhooks (Ctrl+5)"),
-        ];
+        let views = [(View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)"), (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"), (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)")];
         let gap = 4.0;
         let w = ((ui.available_width() - gap * (views.len() - 1) as f32) / views.len() as f32).max(28.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             for (view, icon, fallback, tip) in views {
-                let enabled = matches!(view, View::Tasks | View::Files | View::Routines) || open;
+                let enabled = view != View::Chat || open;
                 let sel = self.view == view;
                 let tex = self.icon(ui.ctx(), icon);
                 let resp = toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, sel, !sel, Vec2::new(w, 30.0));
@@ -2472,7 +2507,7 @@ impl App {
             ui.add_space(12.0);
             let shadow = ui.painter().add(egui::Shape::Noop);
             let frame = egui::Frame::NONE.fill(mix(v.extreme_bg_color, warn, if v.dark_mode { 0.12 } else { 0.1 })).corner_radius(if retro { r_button() } else { r_md() }).inner_margin(egui::Margin::symmetric(14, 10));
-            let frame = if retro { frame.stroke(Stroke::new(1.5, theme::retro_line(&v))) } else { frame.stroke(Stroke::new(1.0, warn.gamma_multiply(0.5))) };
+            let frame = if retro { frame.stroke(Stroke::new(1.5, theme::retro_frame(&v))) } else { frame.stroke(Stroke::new(1.0, warn.gamma_multiply(0.5))) };
             let mut open = false;
             let shown = frame.show(ui, |ui| {
                 ui.set_width(ui.available_width().min(580.0));
@@ -3243,7 +3278,7 @@ impl App {
         let p = ui.painter();
         let fill = mix(v.window_fill, v.extreme_bg_color, 0.25);
         if retro {
-            ink::sticker(p, r, &ink::Sticker { fill, ink: theme::retro_line(&v), shadow: theme::retro_ink(&v), radius: r_button() as f32, tilt: 0.0, lift: 3.0, line: 1.5 });
+            ink::sticker(p, r, &ink::Sticker { fill, ink: theme::retro_frame(&v), shadow: theme::retro_ink(&v), radius: r_button() as f32, tilt: 0.0, lift: 3.0, line: 1.5 });
         } else {
             p.rect(r, r_md(), fill, v.widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
         }
@@ -3494,7 +3529,7 @@ pub(crate) fn bubble(ui: &mut egui::Ui, mine: bool, first: bool, max_w: f32, add
             cr.nw = 4;
         }
     }
-    let stroke = if retro { Stroke::new(1.5, theme::retro_line(&v)) } else { Stroke::NONE };
+    let stroke = if retro { Stroke::new(1.5, theme::retro_frame(&v)) } else { Stroke::NONE };
     let shadow = ui.painter().add(egui::Shape::Noop);
     let r = ui
         .scope(|ui| {
@@ -3700,7 +3735,7 @@ pub(crate) fn person_face(ui: &egui::Ui, r: Rect, me: &(String, [u8; 3])) {
     let p = ui.painter();
     let fill = Color32::from_rgb(me.1[0], me.1[1], me.1[2]);
     if theme::retro() {
-        ink::sticker(p, r, &ink::Sticker { fill, ink: theme::retro_line(v), shadow: theme::retro_ink(v), radius: r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
+        ink::sticker(p, r, &ink::Sticker { fill, ink: theme::retro_frame(v), shadow: theme::retro_ink(v), radius: r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
     } else {
         p.rect_filled(r, theme::r_sm(), fill);
     }

@@ -159,7 +159,7 @@ impl Faces {
             p.circle_filled(c.center() + Vec2::splat(line + 0.5), c.width() / 2.0, theme::retro_ink(v));
         }
         p.image(t.id(), c, Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)), Color32::WHITE);
-        let ring = if theme::retro() { theme::retro_line(v) } else { v.widgets.noninteractive.bg_stroke.color };
+        let ring = if theme::retro() { theme::retro_frame(v) } else { v.widgets.noninteractive.bg_stroke.color };
         p.circle_stroke(c.center(), c.width() / 2.0 - line / 2.0, egui::Stroke::new(line, ring));
         true
     }
@@ -199,7 +199,7 @@ impl Faces {
         let p = ui.painter();
         let tile = mix(v.extreme_bg_color, v.panel_fill, 0.5);
         if theme::retro() {
-            ink::sticker(p, r, &ink::Sticker { fill: tile, ink: theme::retro_line(v), shadow: theme::retro_ink(v), radius: theme::r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
+            ink::sticker(p, r, &ink::Sticker { fill: tile, ink: theme::retro_frame(v), shadow: theme::retro_ink(v), radius: theme::r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
         } else {
             p.rect_filled(r, theme::r_sm(), tile);
         }

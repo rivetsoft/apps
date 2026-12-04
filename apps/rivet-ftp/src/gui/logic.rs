@@ -151,7 +151,7 @@ impl FtpApp {
         let pal = pal.cloned();
         rivet_look::a11y::setup(ctx, self.shot.is_none());
         let style = rivet_look::style::current(self.s.style);
-        let key = format!("{mode:?}{accent:?}{pal:?}{size}{style:?}{}", rivet_look::a11y::generation());
+        let key = format!("{mode:?}{accent:?}{pal:?}{size}{style:?}{:?}{}", rivet_look::style::strength(), rivet_look::a11y::generation());
         if self.look_key.as_ref() == Some(&key) {
             return;
         }

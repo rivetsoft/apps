@@ -1,6 +1,6 @@
 //! The open Rivet's details, in a sidebar on the right of its chat: its face, its name and title
 //! (edited where they show), its provider, replies and soul as rows that open a menu or an
-//! editor, its computer, its integrations, and under Advanced, archiving it. Every change is saved
+//! editor, its routines, its memories, its computer, its integrations, and under Advanced, archiving it. Every change is saved
 //! at once. Preferences keeps what isn't one Rivet's.
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
@@ -279,7 +279,7 @@ impl App {
             // Provider, Replies and Soul: a row each, the value at the right.
             ui.add_space(12.0);
             let v = ui.visuals().clone();
-            let stroke = if retro { Stroke::new(1.5, theme::retro_line(&v)) } else { v.widgets.noninteractive.bg_stroke };
+            let stroke = if retro { Stroke::new(1.5, theme::retro_frame(&v)) } else { v.widgets.noninteractive.bg_stroke };
             let shadow = ui.painter().add(egui::Shape::Noop);
             let card = egui::Frame::NONE.fill(v.faint_bg_color).stroke(stroke).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -316,6 +316,8 @@ impl App {
             }
             soul_at = Some((card.inner, card.response.rect));
             group(ui, "Routines", &mut |ui| self.routines_section(ui, &r.id));
+            let memories = self.memory_count(&r.id);
+            group(ui, &if memories == 0 { "Memories".to_string() } else { format!("Memories ({memories})") }, &mut |ui| self.memories_section(ui, &r.id, &r.name));
             if !self.settings.on_cloud {
                 if to_computer {
                     ui.scroll_to_cursor(Some(egui::Align::Min));
@@ -392,7 +394,7 @@ impl App {
             egui::Area::new(egui::Id::unique("riveting-soul")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
                 let v = ui.visuals().clone();
                 let frame = egui::Frame::popup(ui.style());
-                let frame = if retro { frame.stroke(Stroke::new(2.0, theme::retro_line(&v))).shadow(egui::epaint::Shadow { offset: [5, 5], blur: 0, spread: 0, color: theme::retro_ink(&v) }) } else { frame };
+                let frame = if retro { frame.stroke(Stroke::new(2.0, theme::retro_frame(&v))).shadow(egui::epaint::Shadow { offset: [5, 5], blur: 0, spread: 0, color: theme::retro_ink(&v) }) } else { frame };
                 frame.show(ui, |ui| {
                     ui.set_width(card.width());
                     ui.label(RichText::new("Soul").strong().color(v.strong_text_color()));

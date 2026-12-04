@@ -1767,7 +1767,7 @@ impl eframe::App for DocsApp {
         let middle = egui::Frame::new().fill(palette::mix(v.panel_fill, v.extreme_bg_color, 0.5)).corner_radius(r_md());
         // Retro: the pages sit in a box with square corners, an ink outline and a hard shadow,
         // clear of the window's edges so the shadow shows.
-        let middle = if rivet_look::style::retro(&ctx) { middle.corner_radius(r_button()).stroke(Stroke::new(1.5, retro_line(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }).outer_margin(egui::Margin { left: 0, top: 0, right: 6, bottom: 6 }) } else { middle };
+        let middle = if rivet_look::style::retro(&ctx) { middle.corner_radius(r_button()).stroke(Stroke::new(1.5, rivet_look::theme::retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }).outer_margin(egui::Margin { left: 0, top: 0, right: 6, bottom: 6 }) } else { middle };
         egui::CentralPanel::default().frame(middle).show(ui, |ui| self.pages_view(ui, accent));
         self.password_window(&ctx);
         self.properties_window(&ctx);

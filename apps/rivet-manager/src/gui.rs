@@ -17,7 +17,7 @@ use eframe::egui::{
 use rivet_look::a11y::Access;
 use rivet_look::icons::{self, IconTheme};
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{Mode, r_button, r_md, retro_ink, retro_line, status};
+use rivet_look::theme::{Mode, r_button, r_md, retro_frame, retro_ink, retro_line, retro_strong, status};
 use rivet_look::{fonts, palette};
 
 use crate::catalog::Kind;
@@ -664,11 +664,14 @@ impl ManagerApp {
     fn switch(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let retro = rivet_look::style::retro(ui.ctx());
-        // Retro: square corners and ink outlines on the bar and the view chosen.
-        let ink = if retro {
-            Stroke::new(1.5, retro_line(&v))
+        // Retro: square corners, an outline on the bar and the full ink on the view chosen.
+        let (ink, chosen) = if retro {
+            (
+                Stroke::new(1.5, retro_line(&v)),
+                Stroke::new(1.5, retro_strong(&v)),
+            )
         } else {
-            Stroke::NONE
+            (Stroke::NONE, Stroke::NONE)
         };
         egui::Frame::NONE
             .fill(palette::mix(v.panel_fill, v.text_color(), 0.06))
@@ -697,7 +700,7 @@ impl ManagerApp {
                                 } else {
                                     Color32::TRANSPARENT
                                 })
-                                .stroke(if on { ink } else { Stroke::NONE })
+                                .stroke(if on { chosen } else { Stroke::NONE })
                                 .corner_radius(r_button())
                                 .min_size(Vec2::new(72.0, 26.0));
                             let resp = ui.add(b).role(Role::Tab, label).selected(on);
@@ -1543,7 +1546,7 @@ fn command_line(ui: &mut egui::Ui, command: &str) {
             ))
             .corner_radius(r_button())
             .stroke(if retro {
-                Stroke::new(1.2, retro_line(&v))
+                Stroke::new(1.2, retro_frame(&v))
             } else {
                 Stroke::NONE
             })
@@ -1592,9 +1595,9 @@ fn tag(ui: &mut egui::Ui, text: &str, color: Color32) {
         v.strong_text_color(),
         if v.dark_mode { 0.35 } else { 0.25 },
     );
-    // Retro: outlined in ink, like a sticker.
+    // Retro: outlined, like a sticker.
     let line = if rivet_look::style::retro(ui.ctx()) {
-        Stroke::new(1.5, retro_line(v))
+        Stroke::new(1.5, retro_frame(v))
     } else {
         Stroke::NONE
     };
@@ -1623,9 +1626,9 @@ fn bar(ui: &mut egui::Ui, f: f32, accent: Color32, name: &str) {
     let mut done = r;
     done.set_width((r.width() * f.clamp(0.0, 1.0)).max(6.0));
     ui.painter().rect_filled(done, 3.0, accent);
-    // Retro: the bar is outlined in ink.
+    // Retro: the bar is outlined.
     if rivet_look::style::retro(ui.ctx()) {
-        let line = Stroke::new(1.5, retro_line(v));
+        let line = Stroke::new(1.5, retro_frame(v));
         ui.painter()
             .rect_stroke(r, 3.0, line, egui::StrokeKind::Outside);
     }
@@ -1671,7 +1674,7 @@ fn heading(ui: &mut egui::Ui, title: &str, i: usize) {
     );
 }
 
-/// A card: in Retro, a sticker outlined in ink with a hard shadow.
+/// A card: in Retro, a sticker with an outline and a hard shadow.
 fn card_frame(v: &egui::Visuals, fill: Color32, retro: bool) -> egui::Frame {
     let frame = egui::Frame::NONE.fill(fill).corner_radius(r_md());
     if !retro {
@@ -1679,7 +1682,7 @@ fn card_frame(v: &egui::Visuals, fill: Color32, retro: bool) -> egui::Frame {
     }
     frame
         .corner_radius(r_button())
-        .stroke(Stroke::new(1.5, retro_line(v)))
+        .stroke(Stroke::new(1.5, retro_frame(v)))
         .shadow(egui::Shadow {
             offset: [4, 4],
             blur: 0,

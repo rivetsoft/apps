@@ -188,6 +188,11 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/picture.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
 
+      # A Rivet's memories in its details, and every way into the Memory and Routines views.
+      - name: Check memories in a Rivet's details
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/memories.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
       # Two clients on one note: what one changes shows in the other in place, typing is never
       # replaced, and a note renamed, moved or deleted elsewhere is followed.
       - name: Check that an open note follows changes
