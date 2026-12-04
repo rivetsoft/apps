@@ -355,10 +355,13 @@ impl Syncer {
     /// How sync is going, for the status bar's cloud icon; None while it's off or this computer
     /// isn't paired, so nothing shows.
     pub fn status(&self, on: bool) -> Option<rivet_cloud_client::status::Status> {
-        let s = rivet_cloud_client::status::Status::for_pairing(true).filter(|_| on)?;
+        let s = rivet_cloud_client::status::Status { what: "your bookmarks".into(), ..rivet_cloud_client::status::Status::for_pairing(on)? };
+        if !on {
+            return Some(s);
+        }
         let p = self.progress.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let last = self.last.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        Some(rivet_cloud_client::status::Status { what: "Bookmarks".into(), syncing: p.since, waiting: p.waiting, ..s }.with_pass(last.as_ref(), p.synced))
+        Some(rivet_cloud_client::status::Status { syncing: p.since, waiting: p.waiting, ..s }.with_pass(last.as_ref(), p.synced))
     }
 
     pub fn kick(&self) {

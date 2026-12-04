@@ -609,10 +609,8 @@ pub struct Ui {
     /// The server this computer is paired with: None until looked at.
     pub server: Option<Option<String>>,
     server_rx: Option<Receiver<Option<String>>>,
-    pub pair_url: String,
-    pub pair_code: String,
-    pub pair_name: String,
-    pub pairing: Option<Receiver<Result<String, String>>>,
+    /// The Rivet Cloud page of Preferences.
+    pub page: rivet_cloud_client::ui::page::Page,
     /// Turning a vault's sync on, on its own thread.
     pub turning: Option<Receiver<Result<String, String>>>,
     /// Which vaults sync, looked at now and then (the journal is a file).
@@ -627,9 +625,6 @@ pub struct Ui {
     told: BTreeSet<(PathBuf, u128)>,
     /// For screenshots: vaults shown syncing, and what their last pass said.
     sample: Option<(bool, String)>,
-    /// Change Address…, for a server that moved.
-    pub address: rivet_cloud_client::ui::address::Address,
-    pub pair_device: rivet_cloud_client::ui::address::PairCode,
     /// For screenshots: the status bar's cloud icon as RIVET_CLOUD_STATUS names it.
     status_sample: Option<rivet_cloud_client::status::Status>,
     /// Which vaults AI can read, as the server last said.
@@ -657,10 +652,8 @@ impl Ui {
         let day = chrono::Local::now().format("%Y-%m-%d");
         Ui {
             server: Some((mode != "none").then(|| "https://cloud.example.org".to_string())),
-            pair_name: "Latitude".into(),
-            address: rivet_cloud_client::ui::address::Address::sample().unwrap_or_default(),
-            pair_device: rivet_cloud_client::ui::address::PairCode::sample().unwrap_or_default(),
-            status_sample: rivet_cloud_client::status::Status::sample("This vault"),
+            page: rivet_cloud_client::ui::page::Page::sample(&mode),
+            status_sample: rivet_cloud_client::status::Status::sample("this vault"),
             shared: Some(if mode == "shared" { vec![SharedVault { share: "1".into(), name: "Recipes".into(), by: "Sam".into(), read_only: true }, SharedVault { share: "2".into(), name: "Trip planning".into(), by: "Kim".into(), read_only: false }] } else { Vec::new() }),
             sample: match mode.as_str() {
                 "synced" | "shared" | "ai" => Some((true, "Up to date.".into())),
@@ -674,7 +667,7 @@ impl Ui {
 
     pub fn live(on_change: impl Fn() + Send + Sync + Clone + 'static) -> Ui {
         let ai = rivet_cloud_client::ai::Shared::new(Some(std::sync::Arc::new(on_change.clone())), Some(std::sync::Arc::new(mark_vaults)));
-        Ui { syncer: Some(Syncer::start(on_change.clone(), ai.clone())), settings: Some(rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), on_change)), ai, ..Default::default() }
+        Ui { syncer: Some(Syncer::start(on_change.clone(), ai.clone())), settings: Some(rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), on_change)), ai, page: rivet_cloud_client::ui::page::Page::new(), ..Default::default() }
     }
 
     /// A vault's name on the server: the one its sync was turned on with, else its folder's.
@@ -688,41 +681,6 @@ impl Ui {
     /// Whether AI can't read a vault that syncs: false when the server doesn't list it.
     pub fn hidden(&self, vault: &Path) -> bool {
         self.syncs(vault) && self.share_line(vault).is_none() && self.ai.access().and_then(|a| a.hidden("notes", &self.vault_id(vault))).unwrap_or(false)
-    }
-
-    /// Whether Notes' settings sync (the sample's vaults' switch, in screenshots).
-    pub fn settings_on(&self) -> bool {
-        match &self.sample {
-            Some((on, _)) => *on,
-            None => rivet_cloud_client::settings::is_on("rivet-notes"),
-        }
-    }
-
-    /// How the settings' last pass went, and whether it failed.
-    pub fn settings_status(&self) -> Option<(String, bool)> {
-        if self.sample.is_some() {
-            return Some(("Up to date, 2 minutes ago.".into(), false));
-        }
-        match self.settings.as_ref()?.last()? {
-            (at, Ok(s)) => Some((format!("{} {}", s.trim_end_matches('.'), ago(at)), false)),
-            (_, Err(e)) => Some((e, true)),
-        }
-    }
-
-    /// Turns settings sync on or off; an error is a sentence to show.
-    pub fn turn_settings(&self, on: bool, url: &str) -> Result<(), String> {
-        if self.sample.is_some() {
-            return Ok(());
-        }
-        if on {
-            rivet_cloud_client::settings::turn_on("rivet-notes", url)?;
-            if let Some(s) = &self.settings {
-                s.kick();
-            }
-            Ok(())
-        } else {
-            rivet_cloud_client::settings::turn_off("rivet-notes")
-        }
     }
 
     /// Whether a pass changed Notes' settings file, so the window reads it again.
@@ -802,6 +760,14 @@ impl Ui {
             self.rivets_rx = Some(rx);
         }
         self.rivets.clone()
+    }
+
+    /// After this computer was paired, its server moved or it was forgotten: looks for the
+    /// server again, and what's on it.
+    pub fn connection_changed(&mut self) {
+        (self.server, self.server_rx, self.rivets, self.rivets_looked, self.glanced) = (None, None, None, None, None);
+        self.look_again();
+        self.kick();
     }
 
     pub fn look_again(&mut self) {
@@ -885,7 +851,7 @@ impl Ui {
     /// device's. Empty while it isn't paired.
     pub fn device(&self) -> String {
         if self.sample.is_some() {
-            return self.pair_name.clone();
+            return "Latitude".into();
         }
         self.paired.as_ref().map(|p| p.1.clone()).unwrap_or_default()
     }
@@ -896,8 +862,8 @@ impl Ui {
         }
     }
 
-    /// How the open vault syncs, for the status bar's cloud icon. None, so nothing shows, while
-    /// this computer isn't paired or no vault syncs.
+    /// How the open vault syncs, for the status bar's cloud icon and the Rivet Cloud page: off
+    /// while it doesn't. None, so nothing shows, while this computer isn't paired.
     pub fn sync_status(&mut self, vault: &Path, vaults: &[PathBuf], conflicts: Vec<rivet_cloud_client::status::Conflict>, obvious: usize) -> Option<rivet_cloud_client::status::Status> {
         if self.sample.is_some() {
             // The sample vault's own conflict copies, when it has any, in place of the made-up one.
@@ -908,12 +874,9 @@ impl Ui {
             self.on = vaults.iter().map(|v| (v.clone(), is_on(v))).collect();
             self.paired = rivet_cloud_client::status::Status::paired();
         }
-        if !self.on.values().any(|on| *on) {
-            return None;
-        }
         let (server, device) = self.paired.clone()?;
         let on = self.syncs(vault);
-        let s = rivet_cloud_client::status::Status { server, device, on, what: "This vault".into(), conflicts, obvious, ..Default::default() };
+        let s = rivet_cloud_client::status::Status { server, device, on, what: "this vault".into(), conflicts, obvious, ..Default::default() };
         if !on {
             return Some(s);
         }

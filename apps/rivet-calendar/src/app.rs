@@ -494,7 +494,7 @@ impl CalendarApp {
             // Checks: RIVET_CLOUD_ADDRESS opens the Rivet Cloud address window that way.
             server_address: if checking { rivet_cloud_client::ui::address::Address::sample() } else { None },
             cloud_sync: CloudSync::default(),
-            sync_sample: if checking { rivet_cloud_client::status::Status::sample("Calendars") } else { None },
+            sync_sample: if checking { rivet_cloud_client::status::Status::sample("your calendars") } else { None },
             ai,
             sample_accounts: checking.then(Vec::new),
             sync_soon: None,
@@ -590,7 +590,7 @@ impl CalendarApp {
                     link(&mut app, "Personal", "rivet-cloud", "https://cloud.example.org/dav/calendars/you/personal/");
                     link(&mut app, "Work", "rivet-cloud", "https://cloud.example.org/dav/calendars/you/work/");
                     app.ai = rivet_cloud_client::ai::Shared::sample(rivet_cloud_client::ai::Access::sample("calendar", true, &[("personal", true, false), ("work", false, false)]));
-                    app.sync_sample = app.sync_sample.take().or_else(|| Some(rivet_cloud_client::status::Status::sample_of("synced", "Calendars")));
+                    app.sync_sample = app.sync_sample.take().or_else(|| Some(rivet_cloud_client::status::Status::sample_of("synced", "your calendars")));
                 }
                 _ => {}
             }
@@ -1208,7 +1208,7 @@ impl CalendarApp {
         }
         let c = &self.cloud_sync;
         let s = rivet_cloud_client::status::Status::for_pairing(true)?;
-        Some(rivet_cloud_client::status::Status { what: "Calendars".into(), syncing: c.since, synced: c.synced, error: c.error.clone(), waiting: c.waiting, ..s })
+        Some(rivet_cloud_client::status::Status { what: "your calendars".into(), syncing: c.since, synced: c.synced, error: c.error.clone(), waiting: c.waiting, ..s })
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, accent: Color32) {
