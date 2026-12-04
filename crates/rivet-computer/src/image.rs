@@ -88,6 +88,16 @@ pub fn libraries() -> Vec<&'static str> {
     entries("library").collect()
 }
 
+/// The container's first process, which the image brings itself: its Debian package and its
+/// program. A container made from the image starts its command through it, so the machine that
+/// runs the container needs no init program of its own.
+pub fn init() -> Option<(&'static str, &'static str)> {
+    entries("init").find_map(|e| {
+        let mut p = e.split_whitespace();
+        Some((p.next()?, p.next()?))
+    })
+}
+
 /// The published image at [VERSION]: ghcr.io/rivetsoft/rivet-computer:1.
 pub fn published() -> String {
     format!("{REPOSITORY}:{VERSION}")
@@ -160,7 +170,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends {packages} \
+ && apt-get install -y --no-install-recommends {packages} {init_package} \
  && rm -rf /var/lib/apt/lists/*
 ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
 WORKDIR /home/rivet
@@ -168,6 +178,9 @@ WORKDIR /home/rivet
 COPY --from=build /out/ /
 RUN ldconfig
 LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="{version}"
+# The first process: it passes signals on to the command and reaps what the Rivet's programs
+# leave behind, so the machine that runs the container needs no init program of its own.
+ENTRYPOINT ["{init}", "--"]
 CMD ["sleep", "infinity"]
 "#;
 
@@ -291,7 +304,10 @@ say "This machine is a Rivet computer at version $version."
         let session = session();
         let cargo: Vec<&str> = apps.iter().map(|a| a.package).chain(session.iter().map(|s| s.package)).collect();
         let programs: Vec<&str> = apps.iter().map(|a| a.program).chain(session.iter().map(|s| s.program)).collect();
+        let (init_package, init) = init().expect("image/contents names the container's init");
         template
+            .replace("{init_package}", init_package)
+            .replace("{init}", init)
             .replace("{version}", VERSION)
             .replace("{packages}", &packages().join(" "))
             .replace("{build}", &build_packages().join(" "))
@@ -319,6 +335,9 @@ say "This machine is a Rivet computer at version $version."
             assert!(apps.iter().all(|a| a.program != s.program), "{} isn't offered as an app", s.program);
         }
         assert!(build_packages().contains(&"libdisplay-info-dev/bookworm-backports") && libraries() == ["libdisplay-info.so.2"]);
+        assert_eq!(init(), Some(("tini", "/usr/bin/tini")));
+        let plain = include_str!("../Containerfile");
+        assert!(plain.contains(" tini ") && plain.contains(r#"ENTRYPOINT ["/usr/bin/tini", "--"]"#), "the plain image starts through the same init");
         assert_eq!(published(), format!("ghcr.io/rivetsoft/rivet-computer:{VERSION}"));
         assert_eq!(Image::pulled(Some(" ")), Image::Rivet { name: published(), pull: true });
         assert_eq!(Image::pulled(Some("registry.example/rivet-computer:7")), Image::Rivet { name: "registry.example/rivet-computer:7".into(), pull: true });
