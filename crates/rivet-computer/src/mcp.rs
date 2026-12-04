@@ -25,6 +25,13 @@
 //! listed, and a call to it is refused. Each time the tools are listed, the whole list is saved
 //! ([Listed]), so the person's switches show without waking the computer.
 //!
+//! `send_file` ([SEND]) puts a file from the computer, or a fresh picture of its screen, into
+//! the conversation the Rivet is answering. The tool server only copies the file out, through
+//! the provider, into a folder of its own on this machine ([crate::Computer::sending_to]). The
+//! program that runs the conversation empties that folder when the Rivet's turn starts and
+//! attaches what is in it to the Rivet's line when the turn ends ([sent], [clear_sent]), so
+//! which conversation it goes to is never something the Rivet says.
+//!
 //! The computer wakes on a tool call and sleeps after [IDLE] without one, and when the engine
 //! closes the server.
 
@@ -64,6 +71,29 @@ const SCREEN_LIMIT: u64 = 90;
 const SCREEN_SHOT: &str = ".cache/rivet-computer/screen.png";
 /// The group the screen tools are listed in for the person's switches ([Listed::app]).
 pub const SCREEN_APP: &str = "Screen";
+/// The tool that sends a file from the computer into the conversation the Rivet is answering.
+pub const SEND: &str = "send_file";
+/// The most files a Rivet sends with one reply.
+pub const SEND_FILES: usize = 10;
+/// The biggest file a Rivet sends where nothing else says, in bytes: what a person can attach
+/// to a message on a Rivet Cloud server whose owner set no size.
+pub const SEND_MAX: u64 = 25_000_000;
+/// What send_file's path is for a fresh picture of the screen.
+const SEND_SCREEN: &str = "screen";
+/// The name a sent picture of the screen gets.
+const SEND_SCREEN_NAME: &str = "screen.png";
+/// Where a file is copied inside the computer before it's copied out, from the home folder, so
+/// a file anywhere in the computer leaves it the same way.
+const SEND_STAGE: &str = ".cache/rivet-computer/send";
+/// Checks the file send_file was given and copies it to [SEND_STAGE]: its path, the most bytes
+/// it may be and the stage are its arguments. It prints `ok`, the size and the file's name on
+/// three lines, or one word for why not.
+const SEND_CHECK: &str = r#"p=$(realpath -e -- "$1" 2>/dev/null) || { echo missing; exit 0; }
+[ -f "$p" ] || { echo other; exit 0; }
+s=$(stat -c %s -- "$p") || exit 1
+[ "$s" -le "$2" ] || { echo "big $s"; exit 0; }
+rm -rf -- "$3" && mkdir -p -- "$3" && cp -- "$p" "$3/file" || exit 1
+printf 'ok\n%s\n%s\n' "$s" "${p##*/}""#;
 /// What every screen tool and browser tool says while a person has the screen.
 pub const TAKEN: &str = "The person has taken over your screen. Wait until they hand it back before using the screen or web browser tools; your other tools still work.";
 /// The tools that drive the web browser, offered only by a computer that has one.
@@ -173,6 +203,13 @@ fn about(computer: &Computer) -> String {
     if let Some(shared) = &s.shared {
         text.push_str(&format!("The person shared a folder with you at {SHARED}, {}. ", if shared.writable { "which you can change" } else { "to read only" }));
     }
+    if computer.outbox.is_some() && !s.blocks(SEND) {
+        text.push_str(if sends_screen(computer) {
+            "send_file puts a file from this computer, or a fresh picture of your screen, into the conversation you're answering, where it shows with your reply. "
+        } else {
+            "send_file puts a file from this computer into the conversation you're answering, where it shows with your reply. "
+        });
+    }
     text.push_str("Nothing else of the person's computer is here.");
     text
 }
@@ -199,6 +236,13 @@ fn tools(computer: &Computer) -> Vec<Value> {
 
 fn all_tools(computer: &Computer) -> Vec<Value> {
     let mut tools = base_tools();
+    if let Some((_, max)) = &computer.outbox {
+        let (what, path) = match sends_screen(computer) {
+            true => ("a picture or file", format!("A file in your computer, or {SEND_SCREEN} for a fresh picture of your screen. A relative path is from your home folder.")),
+            false => ("a file", "A file in your computer. A relative path is from your home folder.".to_string()),
+        };
+        tools.push(json!({"name": SEND, "description": format!("Send {what} from your computer into the conversation you're answering. It shows there with your reply: a picture as a picture, anything else as a file to download. Up to {} each, {SEND_FILES} a reply.", size_words(*max)), "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": path}}, "required": ["path"]}}));
+    }
     let windows: Vec<&str> = computer.apps().iter().filter(|a| a.window).map(|a| a.program).collect();
     if windows.is_empty() {
         return tools;
@@ -346,6 +390,7 @@ fn call(computer: &Computer, params: &Value) -> Value {
             }
             _ => return reply("write_file needs a path and its content.", true),
         },
+        SEND if computer.outbox.is_some() => return send(computer, &args),
         "screenshot" if !computer.apps().is_empty() => return screenshot(computer, &args),
         name if SCREEN_TOOLS.contains(&name) && computer.has_screen() => return on_screen(computer, name, &args),
         name if BROWSER_TOOLS.contains(&name) && computer.has_browser() => return on_browser(computer, name, &args),
@@ -572,6 +617,130 @@ fn picture(computer: &Computer, id: &str, file: &str, size: u64) -> Result<Optio
     let _ = std::fs::remove_file(&out);
     let png = copied.map_err(|e| format!("The picture couldn't be copied out of your computer: {e}"))?;
     Ok(png_size(&png).filter(|_| png.len() as u64 <= SHOT_MAX).map(|(w, h)| (png, w, h)))
+}
+
+/// Whether send_file can send a picture of the screen: there is one, and the person didn't
+/// block the tool that shows it.
+fn sends_screen(computer: &Computer) -> bool {
+    computer.has_screen() && !computer.settings.blocks("screen")
+}
+
+/// "240 KB".
+fn size_words(bytes: u64) -> String {
+    match bytes {
+        b if b < 1000 => format!("{b} bytes"),
+        b if b < 1_000_000 => format!("{} KB", b.div_ceil(1000)),
+        b if b % 1_000_000 == 0 => format!("{} MB", b / 1_000_000),
+        b => format!("{:.1} MB", b as f64 / 1_000_000.0),
+    }
+}
+
+/// The files a Rivet sent that wait in `outbox`, in the order it sent them. Each is in a
+/// numbered folder of its own, under the name it had in the computer.
+pub fn sent(outbox: &Path) -> Vec<std::path::PathBuf> {
+    let mut found: Vec<(u32, std::path::PathBuf)> = std::fs::read_dir(outbox)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let n: u32 = e.file_name().to_str()?.parse().ok()?;
+            let file = std::fs::read_dir(e.path()).ok()?.flatten().next()?.path();
+            std::fs::symlink_metadata(&file).ok()?.is_file().then_some((n, file))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|(_, f)| f).collect()
+}
+
+/// Empties `outbox`: when a Rivet's turn starts, so nothing left from a turn that was stopped
+/// goes with another, and once what was sent has been taken.
+pub fn clear_sent(outbox: &Path) {
+    let _ = std::fs::remove_dir_all(outbox);
+}
+
+/// A name a sent file is kept under on this machine: the one it had, without control
+/// characters, cut to 120, or "file".
+fn sent_name(name: &str) -> String {
+    let name: String = name.rsplit('/').next().unwrap_or_default().trim().chars().filter(|c| !c.is_control()).take(120).collect();
+    if name.is_empty() || name == "." || name == ".." { "file".into() } else { name }
+}
+
+/// Copies a file out of the computer into its outbox, for the conversation the Rivet is
+/// answering. The path is only ever looked up inside the computer.
+fn send(computer: &Computer, args: &Value) -> Value {
+    let Some((outbox, max)) = &computer.outbox else { return reply(&format!("There's no tool called {SEND} here."), true) };
+    let screen = sends_screen(computer);
+    let Some(path) = args.get("path").and_then(Value::as_str).map(str::trim).filter(|p| !p.is_empty()) else {
+        return reply(if screen { "send_file needs a path: a file in your computer, or screen for a picture of your screen." } else { "send_file needs a path: a file in your computer." }, true);
+    };
+    let result = (|| -> Result<String, String> {
+        let waiting = sent(outbox).len();
+        if waiting >= SEND_FILES {
+            return Err(format!("A reply carries {SEND_FILES} files at most, and this one has them. Send the rest with your next reply."));
+        }
+        let (file, name, size) = if path == SEND_SCREEN && !computer.has_screen() {
+            return Err("Your computer has no screen to take a picture of. Send a file by its path.".into());
+        } else if path == SEND_SCREEN && !screen {
+            return Err(blocked("screen"));
+        } else if path == SEND_SCREEN {
+            let (a, _) = on_session(computer, &["screen", SCREEN_SHOT], None, SCREEN_LIMIT)?;
+            (SCREEN_SHOT.to_string(), SEND_SCREEN_NAME.to_string(), a["bytes"].as_u64().unwrap_or(0))
+        } else {
+            let id = computer.woken()?;
+            let ran = computer.provider().exec(&id, &["sh", "-c", SEND_CHECK, "sh", path, &max.to_string(), SEND_STAGE], None, &[], Duration::from_secs(LIMIT))?;
+            let lines: Vec<&str> = ran.output.lines().collect();
+            match lines.as_slice() {
+                _ if ran.code.is_none() => return Err(format!("Copying {path} took longer than {LIMIT} seconds, so it was stopped.")),
+                [.., "ok", size, name] if ran.code == Some(0) => (format!("{SEND_STAGE}/file"), sent_name(name), size.parse().unwrap_or(0)),
+                [.., "missing"] => return Err(format!("There's no file at {path} in your computer. A relative path is from your home folder.")),
+                [.., "other"] => return Err(format!("{path} isn't a file. send_file sends one file at a time, so pack a folder into an archive first.")),
+                [.., big] if big.starts_with("big ") => return Err(too_big(path, big[4..].parse().unwrap_or(0), *max)),
+                _ => return Err(format!("{path} couldn't be read in your computer: {}", last_line(&ran.output))),
+            }
+        };
+        if size > *max {
+            return Err(too_big(&name, size, *max));
+        }
+        let id = computer.woken()?;
+        let cant = |e: String| format!("{name} couldn't be copied out of your computer: {e}");
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(outbox).map_err(|e| cant(e.to_string()))?;
+        static SENDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let new = outbox.join(format!(".new-{}-{}", std::process::id(), SENDS.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&new);
+        std::fs::create_dir(&new).map_err(|e| cant(e.to_string()))?;
+        // What came out is checked again here: a plain file, within the size, whatever the
+        // computer said about it.
+        let copied = computer.provider().copy_out(&id, &file, &new.join("file")).and_then(|_| std::fs::symlink_metadata(new.join("file")).map_err(|e| e.to_string()));
+        if file != SCREEN_SHOT {
+            let _ = computer.provider().exec(&id, &["rm", "-rf", "--", SEND_STAGE], None, &[], Duration::from_secs(30));
+        }
+        let kept = match copied {
+            Ok(meta) if !meta.is_file() => Err(cant("it isn't a file.".into())),
+            Ok(meta) if meta.len() > *max => Err(too_big(&name, meta.len(), *max)),
+            Ok(meta) => std::fs::rename(new.join("file"), new.join(&name)).map(|_| meta.len()).map_err(|e| cant(e.to_string())),
+            Err(e) => Err(cant(e)),
+        };
+        // Its place among the files sent is the first number free.
+        let placed = kept.and_then(|size| (waiting + 1..=SEND_FILES).find(|n| std::fs::rename(&new, outbox.join(format!("{n:02}"))).is_ok()).map(|n| (n, size)).ok_or_else(|| cant("its place was taken. Try again.".into())));
+        let (n, size) = placed.inspect_err(|_| {
+            let _ = std::fs::remove_dir_all(&new);
+        })?;
+        let what = if file == SCREEN_SHOT { format!("a picture of your screen, {name}") } else { name };
+        let left = match SEND_FILES - n {
+            0 => "It's the last this reply can carry.".to_string(),
+            1 => "1 more can go with this reply.".to_string(),
+            left => format!("{left} more can go with this reply."),
+        };
+        Ok(format!("Sent {what} ({}). It shows in the conversation with your reply, so say what it is in a few words. {left}", size_words(size)))
+    })();
+    match result {
+        Ok(text) => reply(&text, false),
+        Err(e) => reply(&e, true),
+    }
+}
+
+fn too_big(name: &str, size: u64, max: u64) -> String {
+    format!("{name} is {}, over the {} a file sent into a conversation can be.", size_words(size), size_words(max))
 }
 
 /// Runs `rivet-computer-session` in the computer, which starts the screen first when it isn't
@@ -1239,6 +1408,157 @@ mod tests {
         ask(&c.with_image(crate::Image::Plain), json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
         assert_eq!(load_list(&saved).unwrap().iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["run", "read_file", "write_file"]);
         assert!(load_list(&dir.join("computer-tools/kai")).is_none(), "a computer that never listed its tools has no list");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A fake computer with a screen and a few files for send_file: chart.png in the home
+    /// folder, /tmp/report.pdf outside it, big.bin over any size, grown.bin that says it's 10
+    /// bytes and is 2000, and the folder Documents.
+    fn with_files() -> std::sync::Arc<crate::fake::Fake> {
+        fn file(path: &str) -> Option<Vec<u8>> {
+            match path {
+                "chart.png" | "/home/rivet/chart.png" => Some(png(640, 480)),
+                "/tmp/report.pdf" => Some(b"%PDF-1.7 a report".to_vec()),
+                "grown.bin" => Some(vec![7; 2000]),
+                _ => None,
+            }
+        }
+        let fake = crate::fake::Fake::scripted(|argv, input| match argv {
+            ["rivet-notes", "mcp"] => app_server("rivet-notes", &["search"], input),
+            ["sh", "-c", SEND_CHECK, "sh", "big.bin", ..] => crate::Ran { code: Some(0), output: "big 30000000\n".into() },
+            ["sh", "-c", SEND_CHECK, "sh", "Documents", ..] => crate::Ran { code: Some(0), output: "other\n".into() },
+            ["sh", "-c", SEND_CHECK, "sh", "grown.bin", ..] => crate::Ran { code: Some(0), output: "ok\n10\ngrown.bin\n".into() },
+            ["sh", "-c", SEND_CHECK, "sh", path, ..] => match file(path) {
+                Some(bytes) => crate::Ran { code: Some(0), output: format!("ok\n{}\n{}\n", bytes.len(), path.rsplit('/').next().unwrap()) },
+                None => crate::Ran { code: Some(0), output: "missing\n".into() },
+            },
+            ["rivet-computer-session", "screen", _] => crate::Ran { code: Some(0), output: format!("{}\n", json!({"file": "/home/rivet/.cache/rivet-computer/screen.png", "bytes": 33, "started": null, "size": [1280, 800]})) },
+            [_, "mcp"] => crate::Ran { code: Some(127), output: "not found".into() },
+            _ => crate::Ran { code: Some(0), output: String::new() },
+        })
+        .writing(|argv| match argv {
+            ["sh", "-c", SEND_CHECK, "sh", path, ..] => file(path).map(|bytes| vec![(format!("{SEND_STAGE}/file"), bytes)]).unwrap_or_default(),
+            ["rivet-computer-session", "screen", _] => vec![(SCREEN_SHOT.to_string(), png(1280, 800))],
+            _ => Vec::new(),
+        });
+        std::sync::Arc::new(fake)
+    }
+
+    fn send_on(c: &Computer, path: &str) -> (String, bool) {
+        let r = ask(c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": SEND, "arguments": {"path": path}}})).unwrap();
+        (r["result"]["content"][0]["text"].as_str().unwrap_or_default().to_string(), r["result"]["isError"] == true)
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("rivet-computer-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_file_or_a_picture_of_the_screen_is_copied_out_for_the_conversation() {
+        let dir = scratch("send");
+        let outbox = dir.join("outbox/ada");
+        let fake = with_files();
+        let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None).sending_to(Some((outbox.clone(), 1000)));
+        let list = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
+        assert_eq!(names(&list)[..5], ["run", "read_file", "write_file", SEND, "screenshot"]);
+        let tool = &list["result"]["tools"][3];
+        assert_eq!(tool["description"], "Send a picture or file from your computer into the conversation you're answering. It shows there with your reply: a picture as a picture, anything else as a file to download. Up to 1 KB each, 10 a reply.");
+        assert!(tool["inputSchema"]["properties"]["path"]["description"].as_str().unwrap().contains("or screen for a fresh picture of your screen"));
+        assert!(about(&c).contains("send_file puts a file from this computer, or a fresh picture of your screen, into the conversation you're answering"));
+
+        assert_eq!(send_on(&c, "chart.png"), ("Sent chart.png (29 bytes). It shows in the conversation with your reply, so say what it is in a few words. 9 more can go with this reply.".to_string(), false));
+        let id = c.id().unwrap();
+        assert!(fake.calls().contains(&format!("exec {id} sh -c {SEND_CHECK} sh chart.png 1000 {SEND_STAGE}")), "checked and staged in the computer: {:?}", fake.calls());
+        assert!(fake.calls().contains(&format!("copy_out {id} {SEND_STAGE}/file")), "copied out through the provider");
+        assert!(fake.calls().contains(&format!("exec {id} rm -rf -- {SEND_STAGE}")), "and the staged copy is removed");
+        assert_eq!(send_on(&c, " /tmp/report.pdf "), ("Sent report.pdf (17 bytes). It shows in the conversation with your reply, so say what it is in a few words. 8 more can go with this reply.".to_string(), false), "a file anywhere in the computer");
+        assert_eq!(send_on(&c, "screen"), ("Sent a picture of your screen, screen.png (29 bytes). It shows in the conversation with your reply, so say what it is in a few words. 7 more can go with this reply.".to_string(), false));
+        assert!(fake.calls().contains(&format!("copy_out {id} {SCREEN_SHOT}")));
+        let waiting = sent(&outbox);
+        assert_eq!(waiting, [outbox.join("01/chart.png"), outbox.join("02/report.pdf"), outbox.join("03/screen.png")], "in the order sent");
+        assert_eq!(std::fs::read(&waiting[0]).unwrap(), png(640, 480));
+        assert_eq!(std::fs::read(&waiting[1]).unwrap(), b"%PDF-1.7 a report");
+        assert_eq!(std::fs::read(&waiting[2]).unwrap(), png(1280, 800));
+
+        // A path is only ever looked up in the computer: a file of this machine's isn't found
+        // there, and nothing of it is read or sent.
+        let mine = dir.join("the person's.txt");
+        std::fs::write(&mine, "the person's own").unwrap();
+        for path in [mine.display().to_string(), format!("../../../..{}", mine.display()), "/home/rivet/../../etc/shadow".to_string()] {
+            assert_eq!(send_on(&c, &path), (format!("There's no file at {path} in your computer. A relative path is from your home folder."), true));
+            assert!(fake.calls().contains(&format!("exec {id} sh -c {SEND_CHECK} sh {path} 1000 {SEND_STAGE}")), "asked in the computer");
+        }
+        assert_eq!(sent(&outbox).len(), 3);
+
+        // Too large, by what the computer says and by what came out; a folder; no path.
+        assert_eq!(send_on(&c, "big.bin"), ("big.bin is 30 MB, over the 1 KB a file sent into a conversation can be.".to_string(), true));
+        assert_eq!(send_on(&c, "grown.bin"), ("grown.bin is 2 KB, over the 1 KB a file sent into a conversation can be.".to_string(), true));
+        assert_eq!(send_on(&c, "Documents"), ("Documents isn't a file. send_file sends one file at a time, so pack a folder into an archive first.".to_string(), true));
+        assert_eq!(send_on(&c, " "), ("send_file needs a path: a file in your computer, or screen for a picture of your screen.".to_string(), true));
+        assert_eq!(sent(&outbox).len(), 3, "nothing refused is left waiting");
+        assert_eq!(std::fs::read_dir(&outbox).unwrap().count(), 3, "nor half copied");
+
+        // Ten a reply, until the program running the conversation takes them.
+        for n in 4..=SEND_FILES {
+            assert!(!send_on(&c, "chart.png").1, "file {n}");
+        }
+        assert_eq!(sent(&outbox).len(), SEND_FILES);
+        let copies = fake.calls().iter().filter(|x| x.starts_with("copy_out")).count();
+        assert_eq!(send_on(&c, "chart.png"), ("A reply carries 10 files at most, and this one has them. Send the rest with your next reply.".to_string(), true));
+        assert_eq!(fake.calls().iter().filter(|x| x.starts_with("copy_out")).count(), copies, "the eleventh is never copied out");
+        clear_sent(&outbox);
+        assert!(sent(&outbox).is_empty());
+        assert!(send_on(&c, "chart.png").0.ends_with("9 more can go with this reply."));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn send_file_is_off_when_the_person_blocks_it_and_missing_where_nothing_takes_what_it_sends() {
+        let dir = scratch("send-off");
+        let outbox = dir.join("outbox/ada");
+        let on = |blocked: &[&str]| Settings { on: true, blocked: blocked.iter().map(|b| b.to_string()).collect(), ..Settings::default() };
+        for off in [SEND, crate::OWN_TOOLS] {
+            let fake = with_files();
+            let c = Computer::at(fake.clone(), "home", "ada", on(&[off]), None).sending_to(Some((outbox.clone(), 1000)));
+            assert!(!names(&ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()).contains(&SEND.to_string()));
+            assert!(!about(&c).contains(SEND), "and the Rivet isn't told it can");
+            let ran = fake.calls().len();
+            assert_eq!(send_on(&c, "chart.png"), (blocked(SEND), true));
+            assert_eq!(fake.calls().len(), ran, "a blocked call reaches nothing in the computer: {:?}", fake.calls());
+        }
+        assert_eq!(Settings::whole(SEND), crate::OWN_TOOLS, "it's one of the computer's own tools, so it starts off when that group is off");
+
+        // Its switch is listed with the computer's own tools.
+        let saved = dir.join("computer-tools/ada");
+        let c = Computer::at(with_files(), "home", "ada", on(&[]), None).sending_to(Some((outbox.clone(), 1000))).listing_to(Some(saved.clone()));
+        ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
+        let list = load_list(&saved).unwrap();
+        let shown = list.iter().find(|t| t.name == SEND).unwrap();
+        assert_eq!((shown.app.as_str(), shown.about.as_str()), ("", "Send a picture or file from your computer into the conversation you're answering."));
+
+        // With the screen tool blocked, send_file sends no picture of the screen either.
+        let c = Computer::at(with_files(), "home", "ada", on(&["screen"]), None).sending_to(Some((outbox.clone(), 1000)));
+        assert_eq!(send_on(&c, "screen"), (blocked("screen"), true));
+        assert!(!about(&c).contains("picture of your screen"));
+        assert!(!send_on(&c, "chart.png").1, "a file still goes");
+
+        // A computer with no screen sends files, and says so of the screen.
+        clear_sent(&outbox);
+        let plain = Computer::at(with_files(), "home", "ada", on(&[]), None).with_image(crate::Image::Plain).sending_to(Some((outbox.clone(), 1000)));
+        let list = ask(&plain, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
+        assert_eq!(names(&list), ["run", "read_file", "write_file", SEND]);
+        assert!(list["result"]["tools"][3]["description"].as_str().unwrap().starts_with("Send a file from your computer into the conversation you're answering."));
+        assert_eq!(send_on(&plain, "screen"), ("Your computer has no screen to take a picture of. Send a file by its path.".to_string(), true));
+        assert!(!send_on(&plain, "/tmp/report.pdf").1);
+
+        // Where no program takes what's sent, there's no such tool.
+        let none = Computer::at(with_files(), "home", "ada", on(&[]), None);
+        assert!(!names(&ask(&none, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()).contains(&SEND.to_string()));
+        assert_eq!(send_on(&none, "chart.png"), ("There's no tool called send_file here.".to_string(), true));
+        assert!(!about(&none).contains(SEND));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

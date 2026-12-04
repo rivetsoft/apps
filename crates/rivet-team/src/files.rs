@@ -31,6 +31,22 @@ pub fn attach_bytes(root: &Path, conv: &Conv, name: &str, bytes: &[u8]) -> std::
     Ok(pick)
 }
 
+/// Where a Rivet's computer leaves the files the Rivet sends into the conversation it's
+/// answering (`rivet_computer::mcp::SEND`), in the data folder `data`. The tool server only
+/// writes there. The team empties it when the Rivet's turn starts and takes what's there when
+/// the turn ends, so a file goes to the conversation the turn is in and no other.
+pub fn outbox(data: &Path, rivet: &str) -> PathBuf {
+    data.join("outbox").join(rivet)
+}
+
+/// Attaches what a Rivet sent from its computer to the conversation its turn is in, and empties
+/// its outbox. Returns the names they're kept under, in the order sent.
+pub fn take_sent(root: &Path, outbox: &Path, conv: &Conv) -> Vec<String> {
+    let names = rivet_computer::mcp::sent(outbox).iter().take(rivet_computer::mcp::SEND_FILES).filter_map(|f| attach(root, conv, f).ok()).collect();
+    rivet_computer::mcp::clear_sent(outbox);
+    names
+}
+
 /// A name an attachment can be kept under: a plain file name, not hidden, or "file".
 pub fn clean_name(name: &str) -> String {
     let name = name.rsplit(['/', '\\']).next().unwrap_or_default().trim();
@@ -92,6 +108,7 @@ pub fn text_of(path: &Path) -> Option<String> {
 /// "240 KB".
 pub fn size_text(bytes: u64) -> String {
     match bytes {
+        1 => "1 byte".into(),
         b if b < 1024 => format!("{b} bytes"),
         b if b < 1024 * 1024 => format!("{} KB", b.div_ceil(1024)),
         b => format!("{:.1} MB", b as f64 / (1024.0 * 1024.0)),
@@ -185,6 +202,13 @@ pub fn by_you(f: &Shared) -> bool {
 mod tests {
     use super::*;
     use crate::desk::Line;
+
+    #[test]
+    fn a_size_reads_in_the_unit_that_fits() {
+        // The web app's fileSize writes the same words for the same sizes.
+        let said: Vec<String> = [0, 1, 2, 1023, 1024, 1025, 48 * 1024, 1024 * 1024 - 1, 1024 * 1024, 1_400_000, 26 * 1024 * 1024].into_iter().map(size_text).collect();
+        assert_eq!(said, ["0 bytes", "1 byte", "2 bytes", "1023 bytes", "1 KB", "2 KB", "48 KB", "1024 KB", "1.0 MB", "1.3 MB", "26.0 MB"]);
+    }
 
     #[test]
     fn an_attachment_is_copied_into_its_conversation_and_listed() {

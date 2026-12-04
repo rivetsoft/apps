@@ -317,6 +317,10 @@ impl Team {
             // the Rivet is.
             job.system = desk.system_for(&r.id) + &job.system;
             let Some(line) = desk.push(&ask.conv, Line { state: LineState::Working, ..Line::said(&r.name, "").now() }) else { continue };
+            // Nothing a turn that was stopped left behind goes with this one.
+            if let Some(outbox) = desk.outbox(&r.id) {
+                rivet_computer::mcp::clear_sent(&outbox);
+            }
             let (tx, wake) = (self.tx.clone(), self.wake.clone());
             self.talks.entry(r.id.clone()).or_insert_with(|| Talk::spawn(r.id.clone(), tx, wake)).say(job);
             self.turns.insert(r.id.clone(), Turn { ask, line, started: Instant::now(), raw: String::new(), applied: 0, remembered: 0, asking: false });
@@ -440,7 +444,8 @@ impl Team {
                         None => out.push(Notice::Routine(rivet.clone(), origin.clone(), a.clone())),
                     }
                 }
-                let said = desk.lines(&conv).get(i).is_some_and(|l| !l.text.is_empty()) || turn.applied > 0 || turn.remembered > 0 || !asks.is_empty() || !proposals.is_empty() || !routines.is_empty() || !suggestions.is_empty() || !changes.is_empty();
+                let sent = desk.outbox(&rivet).is_some_and(|outbox| !rivet_computer::mcp::sent(&outbox).is_empty());
+                let said = sent || desk.lines(&conv).get(i).is_some_and(|l| !l.text.is_empty()) || turn.applied > 0 || turn.remembered > 0 || !asks.is_empty() || !proposals.is_empty() || !routines.is_empty() || !suggestions.is_empty() || !changes.is_empty();
                 if said {
                     let ask = turn.ask.clone();
                     self.end(desk, &rivet, LineState::Said, None);
@@ -547,7 +552,11 @@ impl Team {
 
     fn end(&mut self, desk: &mut Desk, rivet: &str, state: LineState, text: Option<String>) {
         let Some(turn) = self.turns.remove(rivet) else { return };
+        // What the Rivet sent from its computer during the turn goes on its line, in the
+        // conversation the turn is in: the Rivet never says which.
+        let sent = desk.outbox(rivet).map(|outbox| crate::files::take_sent(&desk.files, &outbox, &turn.ask.conv)).unwrap_or_default();
         let Some(line) = desk.lines_mut(&turn.ask.conv).and_then(|l| l.get_mut(turn.line)) else { return };
+        line.files.extend(sent);
         line.state = state;
         if let Some(t) = text {
             line.text = t;
@@ -990,6 +999,63 @@ let x = 1;
         let mut back = Desk::empty();
         crate::store::read_data(&mut back, crate::store::Old::default(), &data);
         assert_eq!(back.lines(&chat("kai")).last().map(|l| l.text.as_str()), Some(list), "and read back unchanged");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn what_a_rivet_sends_from_its_computer_goes_on_its_line_in_the_conversation_its_turn_is_in() {
+        let data = std::env::temp_dir().join(format!("rivet-team-sent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let mut room = Room::new(&[("Kai", "Here's the chart."), ("Ada", "The draft is in the room.")], "talk");
+        room.desk.files = data.join("files");
+        // What the computer's tool server does for send_file: a file in a numbered folder.
+        let leave = |rivet: &str, n: u32, name: &str, bytes: &[u8]| {
+            let dir = crate::files::outbox(&data, rivet).join(format!("{n:02}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(name), bytes).unwrap();
+        };
+        let waiting = |rivet: &str| rivet_computer::mcp::sent(&crate::files::outbox(&data, rivet)).len();
+        leave("kai", 1, "old.png", b"left by a turn that was stopped");
+        room.send_to(&chat("kai"), "Send me the chart.");
+        assert_eq!(waiting("kai"), 0, "a new turn starts with nothing waiting");
+        leave("kai", 1, "chart.png", b"a chart");
+        leave("kai", 2, "numbers.csv", b"a,b\n");
+        leave("ada", 1, "draft.md", b"# Draft");
+        room.settle();
+        let last = room.lines(&chat("kai")).last().cloned().unwrap();
+        assert_eq!((last.text.as_str(), last.state, last.files.clone()), ("Here's the chart.", LineState::Said, vec!["chart.png".to_string(), "numbers.csv".to_string()]));
+        let kais = crate::files::folder(&room.desk.files, &chat("kai"));
+        assert_eq!(std::fs::read(kais.join("chart.png")).unwrap(), b"a chart");
+        assert_eq!(std::fs::read(kais.join("numbers.csv")).unwrap(), b"a,b\n");
+        assert!(!kais.join("old.png").exists() && !kais.join("draft.md").exists());
+        assert_eq!((waiting("kai"), waiting("ada")), (0, 1), "taken once; another Rivet's stays its own");
+
+        // In a room, it goes to the room, and what waited from before the turn doesn't.
+        room.send("@Ada where's the draft?");
+        assert_eq!(waiting("ada"), 0);
+        leave("ada", 1, "chart.png", b"Ada's chart");
+        room.settle();
+        let last = room.lines(&room_conv()).last().cloned().unwrap();
+        assert_eq!((last.speaker.as_str(), last.files.clone()), ("Ada", vec!["chart.png".to_string()]));
+        assert_eq!(std::fs::read(crate::files::folder(&room.desk.files, &room_conv()).join("chart.png")).unwrap(), b"Ada's chart");
+        assert!(!crate::files::folder(&room.desk.files, &chat("ada")).exists(), "and nowhere else");
+        assert_eq!(std::fs::read(kais.join("chart.png")).unwrap(), b"a chart");
+        let named: usize = [chat("kai"), chat("ada"), chat("nova"), room_conv()].iter().map(|c| room.lines(c).iter().map(|l| l.files.len()).sum::<usize>()).sum();
+        assert_eq!(named, 3, "three files in all, each on the line of the turn that sent it");
+
+        // A Rivet is told it can send only where that's true.
+        let tells = |desk: &Desk| desk.system_for("kai").contains("use its send_file tool");
+        assert!(!tells(&room.desk), "not without a computer");
+        room.desk.rivets.iter_mut().for_each(|r| r.computer.on = true);
+        assert!(tells(&room.desk));
+        assert!(room.desk.system_for("kai").contains("To send Jordan a file or a picture from your computer, such as a screenshot, use its send_file tool: it shows in the conversation with your reply. When asked to send or show one, send it instead of describing it.\n"));
+        for off in [rivet_computer::mcp::SEND, rivet_computer::OWN_TOOLS] {
+            let mut desk = room.desk.clone();
+            desk.rivets.iter_mut().for_each(|r| r.computer.blocked = vec![off.to_string()]);
+            assert!(!tells(&desk), "not with the tool switched off ({off})");
+        }
+        assert!(!tells(&Desk { no_computers: true, ..room.desk.clone() }), "not on a server with no computers");
+        assert!(!tells(&Desk { files: std::path::PathBuf::new(), ..room.desk.clone() }), "not where nothing takes what it sends");
         let _ = std::fs::remove_dir_all(&data);
     }
 
