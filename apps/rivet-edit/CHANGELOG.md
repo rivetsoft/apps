@@ -2,26 +2,20 @@
 
 ## Unreleased
 
-- **See how settings sync is going.** While Sync settings with Rivet Cloud is on, a cloud icon at the
-  right of the status bar shows whether your settings are synced, waiting to be sent, can't reach the
-  server or have a problem. Click it for when they last synced, Sync Now and Rivet Cloud Preferences.
-- **Sync settings with Rivet Cloud**: on Preferences → Window, pair this computer with your own Rivet
-  Cloud server and turn on Sync settings with Rivet Cloud, and the look, code font, color scheme, indenting, Vim keys and the rest follow you to every paired
-  computer. Recent folders and files stay on each computer. Turning it on takes the settings already on the server.
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
+- Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.
+- **Rivet Cloud**: pair this computer with your own Rivet Cloud server on the Rivet Cloud page of
+  Preferences and turn on Sync settings, and the look, code font, color scheme, indenting and Vim
+  keys follow you to every paired computer. Recent folders and files stay on each computer. A cloud
+  icon in the status bar shows how the last sync went, with Sync Now. If the server moves, Change
+  Address… keeps the pairing, and Forget This Server… works even when the old server is gone.
 - **Large files are quicker**: a file of 100,000 lines opens in a tenth of a second instead of
-  over half a second, uses a seventh of the memory, and typing, Enter and Backspace in it no
-  longer stall. Only the lines on screen are laid out and colored, so files up to 8 MB now get
-  colors too.
-- **Typing in a large file keeps up**: in a file of 100,000 lines a keystroke now takes about 3 ms
-  instead of 20, so typing, Enter and Backspace keep pace however fast you go. Word suggestions
-  no longer read through the whole file as you type. Two things the old text box did are not
-  back yet: a screen reader can't replace the whole text at once, and the Emacs-style keys that
-  only worked on macOS are gone.
+  over half a second and uses a seventh of the memory, and a keystroke in it takes about 3 ms
+  instead of 20, so typing, Enter and Backspace keep pace however fast you go. Only the lines on
+  screen are laid out and colored, so files up to 8 MB now get colors too. A screen reader can't
+  replace the whole text at once yet.
 - **A change from the keyboard**: Show Change, in the Git menu and the command list, opens the
   box a gutter mark opens on the change at the cursor, with its Revert button ready for the
   keyboard.
-- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **Folding**: the arrow beside a line number folds a function, block or list down to its first
   line, and the dots after that line open it again. Shift+Ctrl+[ and Shift+Ctrl+] fold and unfold
   at the cursor, Fold All and Unfold All are in the View menu, and Vim keys have zc, zo, za, zM
@@ -30,13 +24,15 @@
   statement and block around it, one step each time. Shrink Selection (Shift+Alt+Left) steps back.
 - **C++**: `.cpp`, `.cc`, `.hpp` and other C++ files get colors, folding and clangd. A `.h` file
   that uses C++ opens as C++.
-- In the Retro style, the code card, the Go to a file box, the sidebar, the find bar, the Git panel, suggestions and Preferences now have square 4 px corners, ink outlines and hard shadows, like the rest of the desktop. Section names sit on tags, and Preferences shows Rivet's own symbols.
 - **Open File, Open Folder and Save As use the desktop's file picker.** Typing a path is still
   there in the command palette: Open Folder by Path… and Open File by Path…. Save As… is in the
   File menu for any tab. With no file picker on the desktop, Edit shows one of its own.
-- **Modern or Retro**: Edit follows the desktop's style, chosen in Rivet Shell's settings, and
-  Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
+- **Modern or Retro**: Rivet Edit follows the desktop's style, chosen in Rivet Shell's settings, and
+  Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws the code card,
+  the sidebar, the find bar, the Git panel, the quick panel, suggestions, menus and Preferences with
+  square 4 px corners, quiet ink outlines and hard shadows, as on Rivet's website, with full ink for
+  what you choose, press or point at. Section names sit on tags, and Preferences shows Rivet's own
+  symbols. For full ink everywhere, set Retro to Loud on the Appearance page of Rivet Shell's settings.
 - **Suggestions from a language server that's still starting**: suggestions asked for while the
   server starts or loads the project arrive once it's ready, so a fresh Rust project gets
   rust-analyzer's list as you type. Servers that send part of a list are asked again as you

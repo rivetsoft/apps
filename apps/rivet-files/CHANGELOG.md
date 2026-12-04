@@ -2,23 +2,22 @@
 
 ## Unreleased
 
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - Buttons in Preferences, the filter bar and the network view use Title Case (Make Default, Turn Off, Search Subfolders), message dialogs close with Close instead of OK, and hints and messages read as plain sentences. About now says what Rivet Files does, and the gray accent is spelled Gray.
-- In the Retro style, the file area, the location bar and the tab strip have square 4 px corners, ink outlines and hard shadows, like the rest of the desktop.
-- In the Retro style, a tab being dragged has a hard shadow and no glow, and a window's close button is square, like the other buttons.
 
 - **Flexible spaces on the toolbar.** Add a Flexible Space in Preferences to push the buttons
   after it to the right; flexible spaces share the free width equally with the location bar.
 - **The desktop's default apps**: Open uses the apps your desktop ships as defaults, such as
-  GNOME's on Arch Linux, where they're kept only in `gnome-mimeapps.list`. Before, a folder
-  could open in Disk Usage Analyzer and a text file in a terminal editor.
+  GNOME's on Arch Linux. Before, a folder could open in Disk Usage Analyzer and a text file in a
+  terminal editor.
 - **Your terminal**: Open in Terminal opens the terminal chosen in Rivet Shell's Default Apps
-  page, or in xdg-terminals.list on other desktops. Always Open With saves the choice without
+  page, or the desktop's own choice elsewhere. Always Open With saves the choice without
   needing xdg-mime installed.
-- **Modern or Retro**: Files follows the desktop's style, chosen in Rivet Shell's settings, and
-  Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website, with 4 px corners on buttons and selected items in solid colors outlined in ink. The files
-  sit on an outlined card.
+- **Modern or Retro**: Rivet Files follows the desktop's style, chosen in Rivet Shell's settings, and
+  Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws the file area,
+  the location bar, the tab strip, buttons and menus with square 4 px corners, quiet ink outlines and
+  hard shadows, as on Rivet's website, with full ink for what you choose, press or point at. The files
+  sit on an outlined card. For full ink everywhere, set Retro to Loud on the Appearance page of Rivet
+  Shell's settings.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
@@ -28,8 +27,6 @@
   Each toolbar button is read by the name in its tooltip.
 - **Zoom in Preview**: the wheel or a pinch zooms a picture, a double-click goes between fitting
   and 100%, and a zoomed picture can be dragged around.
-- **Open in Rivet Long Shot**: with Rivet Long Shot installed, a picture's right-click menu opens it there.
-  When Rivet Long Shot opens pictures, it steps through the folder in the order Rivet Files shows it.
 
 ## 0.11.1
 

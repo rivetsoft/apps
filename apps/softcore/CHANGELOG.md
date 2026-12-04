@@ -7,18 +7,19 @@
   its next release comes from there. The program, its login screen session and its settings
   file stay where they were, so nothing changes on a computer that has it.
 - **Retro windows.** When the desktop's style is Retro (chosen in Rivet Shell's settings),
-  windows get the Retro apps' ink: an outline round the border, a hard shadow down and to the
+  windows get the Retro apps' ink: a quiet outline round the border, a hard shadow down and to the
   right, and Retro's small corners. The ink takes a little of the desktop's colors, so it still
   changes with the wallpaper, and the focused window's border keeps the accent or your gradient.
-  Windows without the focus are outlined in ink. Modern looks as it did.
+  Set Retro to Loud on the Appearance page of Rivet Shell's settings for full ink. Modern looks as
+  it did.
 - **Retro outline switch.** `retro_outline=false` leaves the ink outline off Retro windows and
   keeps their shadow and corners. Rivet Shell's Windows switch under Borders sets it.
 - **A window switcher.** Super+Tab moves through the windows on this workspace, and releasing Super switches to the one you landed on. Super+Shift+Tab goes the other way. Ctrl+Tab does the same for the windows of the app in front, and does nothing when that app has one window. Each picture is a preview of the window.
 - **Qt apps in Rivet's colors.** While Rivet Shell keeps a color scheme for Qt apps (it needs
   qt6ct), the apps Softcore starts, and the ones D-Bus and systemd start, are told to use it.
   A platform theme you set yourself, before Softcore or with `env.QT_QPA_PLATFORMTHEME=`, wins.
-- **A login screen host.** `softcore --greeter COMMAND` shows one program, such as Rivet
-  Greeter, and stops when it ends, so greetd can run its login screen under Softcore in place
+- **A login screen host.** `softcore --greeter COMMAND` shows one program, such as
+  `rivet-shell greeter`, and stops when it ends, so greetd can run its login screen under Softcore in place
   of cage. No session, portal or X11 programs start around it.
 - **Floating workspaces.** Set `layout=floating` to make windows float the way most desktops
   do, for everything, one display (`output.NAME=layout=floating`) or one workspace

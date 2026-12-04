@@ -2,44 +2,39 @@
 
 ## Unreleased
 
-- **See how a vault syncs at a glance.** While a vault syncs with Rivet Cloud, a cloud icon at the right
-  of the status bar shows whether the open vault is synced, syncing, has changes waiting to be sent, can't
-  reach the server or has a problem. Click it for when it last synced, what's waiting, the last error,
-  any conflict copies with a button to open each, Sync Now and Rivet Cloud Preferences.
-- **Rivet memories as a vault.** When Riveting is on this computer, Notes asks once whether to add
-  your Rivets' memories as a vault called Rivet memories; Don't Add is remembered, and Add Rivet
-  Memories on the Vaults page of Preferences adds it later. Each Rivet's and each room's memory is
-  a note there, and a Rivet reads what you change on its next turn. A line you write anywhere in
-  the file is a line the Rivet remembers, and lines under a Pinned heading stay pinned.
-  Properties you add to a memory note are skipped, and go when the Rivet next writes the file.
-  A memory you make longer than 4 KB keeps every line, but its Rivet adds nothing more to it
-  until you or the Rivet take lines out.
+- Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.
+- **Rivet Cloud**: pair this computer with your own Rivet Cloud server on the Rivet Cloud page of
+  Preferences, then turn on sync for a vault, or Sync vaults for all of them, and it stays the same
+  on every paired computer and in the server's phone app. Notes sync a few seconds after you save
+  and every few seconds while the window is open. A note changed on two devices is merged, even
+  when both added lines at the same place; only when both changed the same lines is yours kept
+  beside it as a conflict copy. A note removed on another device goes to this computer's Trash, and
+  a vault you don't turn on never leaves the computer. Sync settings carries Notes' look, fonts and
+  editor choices to every paired computer too. A cloud icon in the status bar shows how the open
+  vault last synced, with Sync Now. If the server moves, Change Address… keeps the pairing, and
+  Forget This Server… works even when the old server is gone.
+- **Rivet memories as a vault.** When Riveting is on this computer, or your Rivets are on Rivet
+  Cloud, Notes asks once whether to add your Rivets' memories as a vault called Rivet memories;
+  Don't Add is remembered, and Add Rivet Memories on the Vaults page of Preferences adds it later.
+  Each Rivet's and each room's memory is a note there, and a Rivet reads what you change on its
+  next turn. A line you write anywhere in the file is a line the Rivet remembers, lines under a
+  Pinned heading stay pinned, and properties you add, such as tags, stay when the Rivet next writes
+  the note. A memory you make longer than 4 KB keeps every line, but its Rivet adds nothing more to
+  it until you or the Rivet take lines out, and the note says so.
 - **Vaults shared with you.** When someone on your Rivet Cloud server shares a vault with you, it
   shows under Shared with me on the Vaults page of Preferences. Choose Add to Notes and it syncs
   like your own. In a vault shared to read, a note you change keeps the server's copy and saves
   yours beside it on this computer only. If they stop sharing, sync stops and your copy stays.
-- **Sync settings with Rivet Cloud**: on Preferences → Vaults, turn on Sync settings with Rivet Cloud
-  once the computer is paired, and Notes' look, fonts and editor choices follow you to every paired
-  computer. Vaults and the sidebar's panels stay on each computer. Turning it on takes the settings
-  already on the server.
-- **Sync vaults with Rivet Cloud.** Pair this computer with your own Rivet Cloud server on the
-  Vaults page of Preferences, then turn on Sync with Rivet Cloud for a vault, and it stays the same
-  on every paired computer and in the server's phone app. Notes sync a few seconds after you save
-  and every few seconds while the window is open. When a note changed on two devices before they
-  synced, the two are merged when they changed different lines. When they changed the same lines,
-  both copies are kept: the other device's stays as the note, and yours is saved beside it as
-  "Note (conflict, Laptop, date).md". A note removed on another device goes to this computer's
-  Trash. A vault you don't turn on never leaves the computer, and its folder doesn't change.
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
 - The View menu and the hamburger menu say Menu Bar, and the todo panel's buttons are Edit Text and Make Plain Todo.
 - **Tick todos from the keyboard**: on the Todos page, Space ticks the task that has the keyboard,
   and on the board Left and Right move its card to the next column.
-- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
 - **Open Folder as Vault** shows Rivet's own folder picker when the desktop has none, in place
   of a field to type the folder in.
-- **Modern or Retro**: Notes follows the desktop's style, chosen in Rivet Shell's settings, and
-  Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
+- **Modern or Retro**: Rivet Notes follows the desktop's style, chosen in Rivet Shell's settings, and
+  Preferences → Appearance → Style can keep it Modern or Retro on its own. Retro draws the quick panel,
+  Preferences, menus, buttons and selected items with square 4 px corners, quiet ink outlines and hard
+  shadows, as on Rivet's website, with full ink for what you choose, press or point at. For full ink
+  everywhere, set Retro to Loud on the Appearance page of Rivet Shell's settings.
 - **Screen readers and the keyboard**: Orca and other screen readers can read the window's
   buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
