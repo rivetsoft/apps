@@ -279,7 +279,7 @@ impl App {
             // Provider, Replies and Soul: a row each, the value at the right.
             ui.add_space(12.0);
             let v = ui.visuals().clone();
-            let stroke = if retro { Stroke::new(1.5, theme::retro_line(&v)) } else { v.widgets.noninteractive.bg_stroke };
+            let stroke = if retro { Stroke::new(1.5, theme::retro_frame(&v)) } else { v.widgets.noninteractive.bg_stroke };
             let shadow = ui.painter().add(egui::Shape::Noop);
             let card = egui::Frame::NONE.fill(v.faint_bg_color).stroke(stroke).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -392,7 +392,7 @@ impl App {
             egui::Area::new(egui::Id::unique("riveting-soul")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
                 let v = ui.visuals().clone();
                 let frame = egui::Frame::popup(ui.style());
-                let frame = if retro { frame.stroke(Stroke::new(2.0, theme::retro_line(&v))).shadow(egui::epaint::Shadow { offset: [5, 5], blur: 0, spread: 0, color: theme::retro_ink(&v) }) } else { frame };
+                let frame = if retro { frame.stroke(Stroke::new(2.0, theme::retro_frame(&v))).shadow(egui::epaint::Shadow { offset: [5, 5], blur: 0, spread: 0, color: theme::retro_ink(&v) }) } else { frame };
                 frame.show(ui, |ui| {
                     ui.set_width(card.width());
                     ui.label(RichText::new("Soul").strong().color(v.strong_text_color()));

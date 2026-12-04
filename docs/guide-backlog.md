@@ -1000,6 +1000,12 @@ picture, round buttons) stay round.
 "Retro": Calm is "Quiet borders, with stickers kept for a few accents."; Loud is "Ink outlines,
 hard shadows and stickers everywhere.", the way Retro looked at first. The row shows only in Retro.
 
+Rivet Shell's Appearance has the same row for the desktop (`settings_app.rs`, "Retro"): Calm draws
+windows, cards and dividers with a quiet line, controls with a line that stands 3:1 off what is
+under it, and keeps the full ink for what is chosen, pressed or pointed at; Loud is the full ink
+on every outline. It is the line `retro=calm|loud` in the desktop's look file, so every Rivet app
+and Softcore follow it.
+
 "Chat": Flat is "Lines one under another, like a transcript.": no bubbles, and your own lines sit
 on the left beside a rule in the accent.
 

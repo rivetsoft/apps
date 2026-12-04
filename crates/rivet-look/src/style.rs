@@ -69,13 +69,61 @@ pub fn parse_file(text: &str) -> Style {
     text.lines().filter_map(|l| l.split_once('=')).filter(|(k, _)| k.trim() == "style").find_map(|(_, v)| Style::parse(v)).unwrap_or_default()
 }
 
+/// How strong Retro's lines are. Calm keeps the full ink for what is chosen, pressed or
+/// pointed at and draws frames and controls in quieter lines; Loud outlines everything in the
+/// full ink, as Retro first did. The desktop's choice is the line `retro=calm|loud` in the look
+/// file (no line means Calm).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Strength {
+    #[default]
+    Calm,
+    Loud,
+}
+
+impl Strength {
+    pub const ALL: [Strength; 2] = [Strength::Calm, Strength::Loud];
+
+    /// Its word in the look file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Strength::Calm => "calm",
+            Strength::Loud => "loud",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Strength::Calm => "Calm",
+            Strength::Loud => "Loud",
+        }
+    }
+
+    pub fn parse(v: &str) -> Option<Strength> {
+        Strength::ALL.into_iter().find(|s| s.name().eq_ignore_ascii_case(v.trim()))
+    }
+}
+
+/// Retro's strength in a look file's text (Calm when it names none).
+pub fn parse_strength(text: &str) -> Strength {
+    text.lines().filter_map(|l| l.split_once('=')).filter(|(k, _)| k.trim() == "retro").find_map(|(_, v)| Strength::parse(v)).unwrap_or_default()
+}
+
 /// A look file's text with its style set: other lines are kept as they are.
 pub fn with_style(text: &str, style: Style) -> String {
-    let line = format!("style={}", style.name());
+    with_line(text, "style", style.name())
+}
+
+/// A look file's text with Retro's strength set: other lines are kept as they are.
+pub fn with_strength(text: &str, strength: Strength) -> String {
+    with_line(text, "retro", strength.name())
+}
+
+fn with_line(text: &str, key: &str, value: &str) -> String {
+    let line = format!("{key}={value}");
     let mut out: Vec<String> = Vec::new();
     let mut set = false;
     for l in text.lines() {
-        if l.split_once('=').is_some_and(|(k, _)| k.trim() == "style") {
+        if l.split_once('=').is_some_and(|(k, _)| k.trim() == key) {
             if !set {
                 out.push(line.clone());
                 set = true;
@@ -95,24 +143,37 @@ fn forced() -> Option<Style> {
     std::env::var("RIVET_STYLE").ok().and_then(|v| Style::parse(&v))
 }
 
-static DESKTOP: Mutex<Option<(Option<SystemTime>, Style)>> = Mutex::new(None);
+/// Retro's strength forced for checks and screenshots (`RIVET_RETRO=calm|loud`), if any.
+fn forced_strength() -> Option<Strength> {
+    std::env::var("RIVET_RETRO").ok().and_then(|v| Strength::parse(&v))
+}
 
-/// The desktop's style, read again whenever the file has changed.
-pub fn desktop() -> Style {
-    if let Some(s) = forced() {
-        return s;
-    }
+static DESKTOP: Mutex<Option<(Option<SystemTime>, Style, Strength)>> = Mutex::new(None);
+
+/// The look file's choices, read again whenever the file has changed.
+fn file() -> (Style, Strength) {
     let p = path();
     let t = std::fs::metadata(&p).and_then(|m| m.modified()).ok();
     let mut cached = DESKTOP.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((ct, s)) = *cached
+    if let Some((ct, s, r)) = *cached
         && ct == t
     {
-        return s;
+        return (s, r);
     }
-    let s = std::fs::read_to_string(&p).map(|t| parse_file(&t)).unwrap_or_default();
-    *cached = Some((t, s));
-    s
+    let text = std::fs::read_to_string(&p).unwrap_or_default();
+    let (s, r) = (parse_file(&text), parse_strength(&text));
+    *cached = Some((t, s, r));
+    (s, r)
+}
+
+/// The desktop's style.
+pub fn desktop() -> Style {
+    forced().unwrap_or_else(|| file().0)
+}
+
+/// How strong the desktop's Retro is.
+pub fn strength() -> Strength {
+    forced_strength().unwrap_or_else(|| file().1)
 }
 
 /// The style an app draws in: its own choice, else the desktop's.
@@ -122,9 +183,18 @@ pub fn current(app_override: Option<Style>) -> Style {
 
 /// Make `style` the desktop's, keeping the rest of the look file.
 pub fn set_desktop(style: Style) -> std::io::Result<()> {
+    save(|old| with_style(old, style))
+}
+
+/// Make `strength` the desktop's Retro strength, keeping the rest of the look file.
+pub fn set_strength(strength: Strength) -> std::io::Result<()> {
+    save(|old| with_strength(old, strength))
+}
+
+fn save(change: impl Fn(&str) -> String) -> std::io::Result<()> {
     let p = path();
     let old = std::fs::read_to_string(&p).unwrap_or_default();
-    let new = with_style(&old, style);
+    let new = change(&old);
     if new == old {
         return Ok(());
     }
@@ -246,6 +316,19 @@ mod tests {
         for s in Style::ALL {
             assert_eq!(parse_file(&with_style("x=y\n", s)), s);
         }
+    }
+
+    #[test]
+    fn retro_is_calm_unless_the_file_says_loud() {
+        assert_eq!(parse_strength(""), Strength::Calm);
+        assert_eq!(parse_strength("style=retro\n"), Strength::Calm);
+        assert_eq!(parse_strength("style=retro\n retro = Loud \n"), Strength::Loud);
+        assert_eq!(parse_strength("retro=louder\n"), Strength::Calm);
+        let t = with_strength("style=retro\nfuture=1\n", Strength::Loud);
+        assert_eq!(t, "style=retro\nfuture=1\nretro=loud\n");
+        assert_eq!(parse_file(&t), Style::Retro);
+        assert_eq!(with_style(&t, Style::Modern), "style=modern\nfuture=1\nretro=loud\n");
+        assert_eq!(with_strength(&t, Strength::Calm), "style=retro\nfuture=1\nretro=calm\n");
     }
 
     #[test]

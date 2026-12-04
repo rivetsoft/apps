@@ -9,7 +9,7 @@ use chrono::{Local, TimeZone};
 use eframe::egui::{self, Color32, Rect, Vec2};
 use rivet_look::chooser::Ask;
 use rivet_look::fonts::ui_font;
-use rivet_look::theme::{r_button, r_md, retro_ink, retro_line};
+use rivet_look::theme::{r_button, r_md, retro_frame, retro_ink};
 use rivet_mailbox::cache::{Action, Cache, DRAFT_ID, OnServer};
 use rivet_mailbox::compose::{self, Draft};
 use rivet_mailbox::imap::Role;
@@ -566,7 +566,7 @@ impl MailApp {
         let frame = if !inline {
             egui::Frame::NONE
         } else if retro {
-            egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_button()).stroke(egui::Stroke::new(1.5, retro_line(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }).inner_margin(egui::Margin::symmetric(16, 12))
+            egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_button()).stroke(egui::Stroke::new(1.5, retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }).inner_margin(egui::Margin::symmetric(16, 12))
         } else {
             egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).stroke(v.widgets.noninteractive.bg_stroke).inner_margin(egui::Margin::symmetric(16, 12))
         };
