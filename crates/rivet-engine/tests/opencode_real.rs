@@ -47,6 +47,33 @@ impl Drop for StandIn {
     }
 }
 
+/// The ports opencode's own helper listens on, with the address each is bound to: every listening
+/// socket of a process started with the Rivet's folders under `root`.
+fn helper_ports(root: &Path) -> Vec<(String, u16)> {
+    let marker = root.display().to_string();
+    let ours: Vec<String> = std::fs::read_dir("/proc")
+        .unwrap()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().filter(|n| n.bytes().all(|b| b.is_ascii_digit())).map(str::to_string))
+        .filter(|pid| std::fs::read(format!("/proc/{pid}/environ")).is_ok_and(|env| String::from_utf8_lossy(&env).contains(&format!("XDG_CONFIG_HOME={marker}"))))
+        .collect();
+    let listening = std::process::Command::new("ss").args(["-Hltnp"]).output().unwrap();
+    String::from_utf8_lossy(&listening.stdout).lines().filter(|l| ours.iter().any(|pid| l.contains(&format!("pid={pid},")))).filter_map(|l| l.split_whitespace().nth(3)?.rsplit_once(':').and_then(|(addr, port)| Some((addr.to_string(), port.parse().ok()?)))).collect()
+}
+
+/// What a request to opencode's helper is answered with, with these credentials or none: the
+/// status and the kind of thing sent back.
+fn helper_answer(port: u16, path: &str, login: Option<&str>) -> (String, String) {
+    let mut curl = std::process::Command::new("curl");
+    curl.args(["-s", "-o", "/dev/null", "-m", "5", "-w", "%{http_code} %{content_type}"]);
+    if let Some(login) = login {
+        curl.args(["-u", login]);
+    }
+    let out = String::from_utf8_lossy(&curl.arg(format!("http://127.0.0.1:{port}{path}")).output().unwrap().stdout).into_owned();
+    let (status, kind) = out.split_once(' ').unwrap_or((&out, ""));
+    (status.to_string(), kind.to_string())
+}
+
 fn say(session: &mut rivet_engine::Session, text: &str) -> String {
     match session.send(text, ReplyMode::Wait) {
         Ok(Reply::Done(turn)) => turn.text,
@@ -101,6 +128,38 @@ fn the_real_opencode_answers_with_only_the_rivets_tools_its_soul_and_what_it_may
     assert_eq!(text, "Hello from the stand-in.");
     assert!(pieces >= 1);
 
+    // opencode's helper listens on this computer only, and everything it knows is under /api,
+    // behind a password it makes for the run: a request with none, or with a login someone
+    // might guess, is turned away. Any other address answers with its web page's empty shell.
+    let ports = helper_ports(&root);
+    assert!(!ports.is_empty(), "opencode's helper wasn't found listening");
+    for (addr, port) in &ports {
+        assert_eq!(addr, "127.0.0.1", "the helper listens on this computer only");
+        for login in [None, Some("opencode:"), Some("opencode:opencode"), Some("opencode:password"), Some("admin:admin")] {
+            for path in ["/api/session", "/api/v2/session", "/api/config", "/api/event", "/api/provider"] {
+                assert_eq!(helper_answer(*port, path, login).0, "401", "the helper on {port} let {login:?} into {path}");
+            }
+        }
+        for path in ["/", "/session", "/config", "/event", "/global/event", "/provider", "/pty", "/file"] {
+            let (status, kind) = helper_answer(*port, path, None);
+            assert!(status == "401" || kind.starts_with("text/html"), "{path} on {port} answered {status} with {kind}, which isn't the page's shell");
+        }
+    }
+    // opencode makes that password itself and hands it to its helper alone: it is set, long, and
+    // nothing a person would guess or a build would ship.
+    let mut passwords = Vec::new();
+    for pid in std::fs::read_dir("/proc").unwrap().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.bytes().all(|b| b.is_ascii_digit())) {
+        let env = String::from_utf8_lossy(&std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default()).into_owned();
+        if env.contains(&format!("XDG_CONFIG_HOME={}", root.display())) {
+            passwords.extend(env.split('\0').filter_map(|v| v.strip_prefix("OPENCODE_SERVER_PASSWORD=").or_else(|| v.strip_prefix("OPENCODE_PASSWORD="))).map(str::to_string));
+        }
+    }
+    assert!(!passwords.is_empty(), "the helper has no password set");
+    for p in &passwords {
+        assert!(p.len() >= 32 && p.chars().collect::<std::collections::HashSet<_>>().len() >= 12, "the helper's password is short or plain");
+        assert!(!["opencode", "password", "admin", "secret", KEY].iter().any(|d| p.eq_ignore_ascii_case(d)), "the helper's password is a default");
+    }
+
     // The Rivet's own tool runs, confined as opencode is: its own folder and the memories read,
     // its person's vault and another person's don't.
     let paths = [&own, &memory, &vault, &other].map(|p| p.display().to_string()).join(" ");
@@ -134,6 +193,7 @@ fn the_real_opencode_answers_with_only_the_rivets_tools_its_soul_and_what_it_may
     // Its tool server had the person's folders, not the Rivet's, and no key.
     let saw: Value = serde_json::from_str(&std::fs::read_to_string(&seen).unwrap()).unwrap();
     assert_eq!(saw["key"], false);
+    assert_eq!(saw["helper_password"], false, "the tool server isn't handed the helper's password");
     assert!(!saw["config"].as_str().unwrap_or_default().contains("engines/nova"), "{saw}");
     // The key is in nothing opencode left behind, and its sessions weren't kept on disk.
     let mut stack = vec![root.join("instances/a/riveting/engines")];

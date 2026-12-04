@@ -9,7 +9,7 @@ import os
 import sys
 
 with open(sys.argv[1], "w", encoding="utf-8") as fh:
-    json.dump({"config": os.environ.get("XDG_CONFIG_HOME"), "data": os.environ.get("XDG_DATA_HOME"), "key": bool(os.environ.get("OPENROUTER_API_KEY"))}, fh)
+    json.dump({"config": os.environ.get("XDG_CONFIG_HOME"), "data": os.environ.get("XDG_DATA_HOME"), "key": bool(os.environ.get("OPENROUTER_API_KEY")), "helper_password": bool(os.environ.get("OPENCODE_SERVER_PASSWORD") or os.environ.get("OPENCODE_PASSWORD"))}, fh)
 
 
 def emit(obj):
