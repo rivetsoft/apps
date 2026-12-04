@@ -1,1 +1,0 @@
-- A short introduction with Rivet the mascot opens the first time: what Rivet Manager is for, installing and updating, the Doctor page and Rivet Cloud. Skip it any time, and open it again from Settings with Show the Introduction.

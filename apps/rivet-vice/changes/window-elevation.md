@@ -1,1 +1,0 @@
-- New Archive and the other windows inside Rivet Vice stand out from the app behind them in every color scheme.

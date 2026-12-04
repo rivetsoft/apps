@@ -1,1 +1,0 @@
-- Preferences and the other windows inside Rivet Calendar stand out from the app behind them in every color scheme.

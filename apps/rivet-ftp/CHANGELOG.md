@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - The connection menu's Copy SSH Command is spelled like the other menu items.
 - Retry on a failed transfer stays one word, instead of wrapping to "Retr / y".
@@ -20,6 +20,8 @@
   each file as you reach it.
 - **Zoom in Preview**: the wheel or a pinch zooms a picture, a double-click goes between fitting
   and 100%, and a zoomed picture can be dragged around.
+- Preferences and the other windows inside Rivet FTP stand out from the app behind them in every color scheme.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
 
 ## 0.4.2
 

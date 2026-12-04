@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Rivet Welcome is now Rivet Manager. Rivet Welcome updates itself into Rivet Manager and keeps its settings, the versions you kept and the tray; `rivet-welcome` still starts it.
 - Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.
@@ -45,6 +45,8 @@
   Alpha.
 - **No false "busy" message.** Installing, updating or removing an app right after the last job
   on it finished no longer sometimes says another Rivet Welcome is working on it.
+- A short introduction with Rivet the mascot opens the first time: what Rivet Manager is for, installing and updating, the Doctor page and Rivet Cloud. Skip it any time, and open it again from Settings with Show the Introduction.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
 
 ## 0.4.0
 
