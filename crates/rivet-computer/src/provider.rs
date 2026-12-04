@@ -9,6 +9,7 @@
 //! computers carry no server.
 
 use std::fmt::Debug;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::time::Duration;
@@ -51,6 +52,65 @@ pub const NOT_HERE: &str = "That isn't available for this computer yet.";
 /// `provider` can't make it again.
 pub fn cant_update(provider: &str) -> String {
     format!("Your computer has the Rivet apps from another version, and {provider} can't update them to version {VERSION}. Tell the person.")
+}
+
+/// What [crate::Computer::pipe] answers for a computer that isn't awake.
+pub const ASLEEP: &str = "The computer is asleep.";
+
+/// The variable a provider sets to "base64" for a program started with [Provider::pipe] when it
+/// can carry only text out of the computer. The program then writes each of its messages as one
+/// line of base64, and the provider gives the reader the bytes.
+pub const PIPE_ENV: &str = "RIVET_COMPUTER_PIPE";
+
+/// Ends a program started with [Provider::pipe] when it's dropped.
+pub struct Stop(Option<Box<dyn FnOnce() + Send>>);
+
+impl Stop {
+    pub fn new(end: impl FnOnce() + Send + 'static) -> Stop {
+        Stop(Some(Box::new(end)))
+    }
+}
+
+impl Drop for Stop {
+    fn drop(&mut self) {
+        if let Some(end) = self.0.take() {
+            end();
+        }
+    }
+}
+
+/// A program running in a computer for someone following it live, with what it reads and writes
+/// carried here however the provider carries it.
+pub struct Piped {
+    /// Lines for the program's standard input.
+    pub input: Box<dyn Write + Send>,
+    /// What the program writes to its standard output, as it writes it.
+    pub output: Box<dyn Read + Send>,
+    /// Ends the program when dropped. Drop [Piped::input] first.
+    pub stop: Stop,
+}
+
+impl Piped {
+    /// A child with its standard input and output piped. With its input closed it has three
+    /// seconds to end by itself, and is then stopped.
+    pub fn of(mut child: Child) -> Result<Piped, String> {
+        let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("The program started without its input and output.".into());
+        };
+        let stop = Stop::new(move || {
+            for _ in 0..30 {
+                if matches!(child.try_wait(), Ok(Some(_))) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        });
+        Ok(Piped { input: Box::new(stdin), output: Box::new(stdout), stop })
+    }
 }
 
 pub trait Provider: Debug + Send + Sync {
@@ -114,6 +174,14 @@ pub trait Provider: Debug + Send + Sync {
     /// until it ends or the child is stopped, as a tool server does.
     fn spawn(&self, _id: &str, _argv: &[&str], _env: &[(String, String)]) -> Result<Child, String> {
         Err(NOT_HERE.into())
+    }
+
+    /// [Provider::spawn] for a program someone follows live, such as the view of a screen: what it
+    /// writes arrives as it writes it and lines written to it reach it, until it ends or
+    /// [Piped::stop] is dropped. A provider with no pipe into the computer carries both another
+    /// way, and one that carries only text sets [PIPE_ENV] for the program.
+    fn pipe(&self, id: &str, argv: &[&str], env: &[(String, String)]) -> Result<Piped, String> {
+        Piped::of(self.spawn(id, argv, env)?)
     }
 
     /// A login shell in the computer, for a terminal: the program and its arguments. Empty

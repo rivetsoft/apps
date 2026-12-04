@@ -10,11 +10,23 @@
 //! really run: it reads and writes files for `cat` and the writes [crate::Provider::write_file]
 //! sends, runs bootstrap.sh by writing the version file, and answers anything else with its
 //! arguments, as [crate::fake::Fake] does.
+//!
+//! The one exception is [FakeBoat::running]: a test can have chosen commands really run on this
+//! machine, which is how a program someone follows live is checked. Such a command sent with
+//! `stream: true` is answered as Boat's reference says (`POST /sandboxes/{id}/commands`): an
+//! `application/x-ndjson` body, one line of JSON for each message, `started` first, a `stdout`
+//! line with its `data` as text for each piece of output as it's written, and last `exit` with
+//! `exitCode` and `timedOut`; the command is ended at its `timeoutSeconds`, and its `stdin` is
+//! the text it reads. The reference doesn't say what a stream does when its computer stops or
+//! the reader goes away, so the fake takes the harder case each time: a stopped computer's
+//! stream closes with no last line, and a reader that goes leaves the command running.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard, mpsc};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -45,6 +57,10 @@ pub struct Sandbox {
     polls: u32,
 }
 
+/// Chooses the commands that really run: given a command and its variables, the process to
+/// start for it, or None for the fake's own answer.
+type Runs = Arc<dyn Fn(&str, &[(String, String)]) -> Option<Command> + Send + Sync>;
+
 #[derive(Default)]
 struct World {
     key: String,
@@ -62,6 +78,12 @@ struct World {
     starts: u32,
     lose_create: bool,
     deleted: HashSet<String>,
+    runs: Option<Runs>,
+    /// Processes chosen to really run, until the connection that asked starts them.
+    chosen: HashMap<u64, Command>,
+    tickets: u64,
+    /// How many times every open stream was dropped.
+    drops: u64,
 }
 
 /// A fake Boat at [FakeBoat::url], taking only [FakeBoat::key]. It runs until the process ends.
@@ -156,6 +178,17 @@ impl FakeBoat {
         lock(&self.world).version = Some(v.to_string());
     }
 
+    /// From now on a command for which `runs` gives a process really runs on this machine, as
+    /// that process, and is answered as Boat answers a command: at once, or as a stream.
+    pub fn running(&self, runs: impl Fn(&str, &[(String, String)]) -> Option<Command> + Send + Sync + 'static) {
+        lock(&self.world).runs = Some(Arc::new(runs));
+    }
+
+    /// Every open stream breaks off with no last line, and its command keeps running.
+    pub fn drop_streams(&self) {
+        lock(&self.world).drops += 1;
+    }
+
     /// How many looks a starting or stopping computer takes to settle.
     pub fn polls(&self, n: u32) {
         lock(&self.world).polls = n;
@@ -192,12 +225,104 @@ fn serve(stream: TcpStream, world: &Mutex<World>) {
     }
     let body = String::from_utf8_lossy(&body).to_string();
     let Some((status, extra, answer)) = handle(world, &method, &target, &headers, &body) else { return };
+    // No status: the command was chosen to really run, which this connection now does.
+    if status == 0 {
+        let chosen = lock(world).chosen.remove(&answer["ticket"].as_u64().unwrap_or(0));
+        if let Some(command) = chosen {
+            really(out, world, command, &answer);
+        }
+        return;
+    }
+    send(&mut out, status, &extra, &answer);
+}
+
+fn send(out: &mut TcpStream, status: u16, extra: &[(String, String)], answer: &Value) {
     let text = answer.to_string();
     let mut head = format!("HTTP/1.1 {status} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nRateLimit-Policy: \"ip\";q=10000;w=60\r\nRateLimit: \"ip\";r=9999;t=60\r\n", if status < 400 { "OK" } else { "Error" }, text.len());
     for (k, v) in extra {
         head.push_str(&format!("{k}: {v}\r\n"));
     }
     let _ = out.write_all(format!("{head}\r\n{text}").as_bytes());
+}
+
+/// Runs a chosen command on this machine and answers as Boat does: with one answer when it has
+/// ended, or with `stream: true` a line for each piece of its output as it comes.
+fn really(mut out: TcpStream, world: &Mutex<World>, mut command: Command, how: &Value) {
+    let stream = how["stream"].as_bool().unwrap_or(false);
+    let limit = Duration::from_secs(how["timeoutSeconds"].as_u64().unwrap_or(30));
+    let id = how["sandbox"].as_str().unwrap_or("").to_string();
+    let input = how["stdin"].as_str().map(str::to_string);
+    command.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::null());
+    let Ok(mut child) = command.spawn() else {
+        return send(&mut out, 502, &[], &error(502, "sandbox_direct_failed", "The command couldn't start."));
+    };
+    if let (Some(mut stdin), Some(text)) = (child.stdin.take(), input) {
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(text.as_bytes());
+        });
+    }
+    let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    let mut stdout = child.stdout.take().expect("piped");
+    std::thread::spawn(move || {
+        let mut buf = vec![0; 65536];
+        while let Ok(n) = stdout.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            let _ = tx.send(buf[..n].to_vec());
+        }
+    });
+    // A command left running is still waited for, so it's gone once something stops it.
+    let leave = |mut child: Child| {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    };
+    if stream {
+        let _ = out.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\nRateLimit-Policy: \"ip\";q=10000;w=60\r\nRateLimit: \"ip\";r=9999;t=60\r\n\r\n");
+        let _ = writeln!(out, "{}", json!({ "type": "started", "commandId": "cmd_1" }));
+    }
+    let (began, drops) = (Instant::now(), lock(world).drops);
+    let mut all = Vec::new();
+    let timed_out = loop {
+        match rx.recv_timeout(Duration::from_millis(20)) {
+            // In pieces smaller than a line of the program's, as a stream is free to cut them.
+            Ok(chunk) if stream => {
+                for piece in chunk.chunks(700) {
+                    if writeln!(out, "{}", json!({ "type": "stdout", "data": String::from_utf8_lossy(piece) })).is_err() {
+                        return leave(child);
+                    }
+                }
+            }
+            Ok(chunk) => all.extend(chunk),
+            Err(mpsc::RecvTimeoutError::Disconnected) => break false,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if began.elapsed() >= limit {
+            break true;
+        }
+        let w = lock(world);
+        if stream && w.drops != drops {
+            return leave(child);
+        }
+        if !w.sandboxes.get(&id).is_some_and(|s| matches!(s.state.as_str(), "ready" | "idle" | "running")) {
+            // The machine is gone, and what ran on it with it.
+            let _ = child.kill();
+            let _ = child.wait();
+            return;
+        }
+    };
+    if timed_out {
+        let _ = child.kill();
+    }
+    let code = child.wait().ok().and_then(|s| s.code()).filter(|_| !timed_out);
+    if stream {
+        let _ = writeln!(out, "{}", json!({ "type": "exit", "commandId": "cmd_1", "exitCode": code, "success": code == Some(0), "timedOut": timed_out }));
+    } else {
+        let answer =
+            json!({ "ok": true, "type": "command.finished", "success": code == Some(0), "commandId": "cmd_1", "exitCode": code, "signal": null, "oomKilled": false, "stdout": String::from_utf8_lossy(&all), "stderr": "", "stdoutTruncated": false, "stderrTruncated": false, "timedOut": timed_out });
+        send(&mut out, 200, &[], &answer);
+    }
 }
 
 fn error(status: u16, code: &str, message: &str) -> Value {
@@ -458,16 +583,29 @@ fn sandbox_call(w: &mut World, method: &str, id: &str, rest: &[&str], headers: &
             reply(200, json!({ "ok": true, "type": "sandbox.network", "network": { "mode": s.mode, "inbound": s.inbound, "status": "enforced" } }))
         }
         ("POST", ["commands"]) => {
+            {
+                let s = w.sandboxes.get_mut(id).expect("checked");
+                if s.state == "provisioning" {
+                    s.state = "ready".into();
+                    s.polls = 0;
+                }
+                if !matches!(s.state.as_str(), "ready" | "idle" | "running") {
+                    return reply(409, error(409, "machine_not_running", "The sandbox has no machine."));
+                }
+            }
+            if let Some(runs) = w.runs.clone() {
+                let env: Vec<(String, String)> = body.get("env").and_then(Value::as_object).map(|m| m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
+                if let Some(command) = runs(body.get("command").and_then(Value::as_str).unwrap_or(""), &env) {
+                    w.tickets += 1;
+                    let ticket = w.tickets;
+                    w.chosen.insert(ticket, command);
+                    let stream = body.get("stream").and_then(Value::as_bool).unwrap_or(false) && !body.get("detached").and_then(Value::as_bool).unwrap_or(false);
+                    return reply(0, json!({ "ticket": ticket, "sandbox": id, "stream": stream, "timeoutSeconds": body.get("timeoutSeconds").and_then(Value::as_u64).unwrap_or(30), "stdin": body.get("stdin") }));
+                }
+            }
             let s = w.sandboxes.get_mut(id).expect("checked");
-            if s.state == "provisioning" {
-                s.state = "ready".into();
-                s.polls = 0;
-            }
-            if !matches!(s.state.as_str(), "ready" | "idle" | "running") {
-                return reply(409, error(409, "machine_not_running", "The sandbox has no machine."));
-            }
             let (code, stdout, stderr, timed_out) = run(s, body, &version);
-            reply(200, json!({ "ok": true, "type": "command.result", "success": code == Some(0), "commandId": "cmd_1", "exitCode": code, "signal": null, "oomKilled": false, "stdout": stdout, "stderr": stderr, "stdoutTruncated": false, "stderrTruncated": false, "timedOut": timed_out }))
+            reply(200, json!({ "ok": true, "type": "command.finished", "success": code == Some(0), "commandId": "cmd_1", "exitCode": code, "signal": null, "oomKilled": false, "stdout": stdout, "stderr": stderr, "stdoutTruncated": false, "stderrTruncated": false, "timedOut": timed_out }))
         }
         _ => reply(404, error(404, "not_found", "No such route.")),
     }

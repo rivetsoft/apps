@@ -356,6 +356,119 @@ fn the_screen_starts_on_the_first_screen_tool_and_clicks_and_keys_change_it() {
     c.remove().unwrap();
 }
 
+/// The live view the way a computer at Boat carries it, into a real computer. A stand-in for
+/// Boat's API answers the commands and runs the view's in this container, so the view program,
+/// its lines of base64, the named pipe its input comes through and the command that stops it are
+/// the real ones, and only Boat isn't: nothing here runs at Boat. Needs the image with the Rivet
+/// apps, named in RIVET_COMPUTER_LIVE_IMAGE, as above.
+#[test]
+#[ignore = "needs Podman or Docker, and RIVET_COMPUTER_LIVE_IMAGE"]
+fn the_live_view_crosses_a_stream_shaped_like_boats_into_a_real_computer_and_back() {
+    use rivet_computer::boat::Boat;
+    use rivet_computer::fake_boat::FakeBoat;
+    use rivet_computer::provider::Piped;
+    use rivet_computer::{Provider, Spec};
+    use serde_json::{Value, json};
+    use std::io::{BufRead, BufReader, Read, Write};
+    let Ok(built) = std::env::var("RIVET_COMPUTER_LIVE_IMAGE") else {
+        eprintln!("RIVET_COMPUTER_LIVE_IMAGE isn't set, so this was skipped.");
+        return;
+    };
+    let runtime = Runtime::detect().expect("Podman or Docker");
+    let c = computer("live-boat-view", Settings { network: false, ..Settings::default() }).with_image(Image::Rivet { name: built, pull: false });
+    assert_eq!(run(&c, "true").0, Some(0));
+    let container = c.id().unwrap();
+    let fake = FakeBoat::start("boat_live_view_0123456789");
+    fake.polls(0);
+    {
+        let (program, container) = (runtime.program.clone(), container.clone());
+        fake.running(move |command, env| {
+            if !command.contains("/pipes/") {
+                return None;
+            }
+            let mut p = std::process::Command::new(&program);
+            p.args(["exec", "-i", "-w", "/home/rivet"]);
+            for (k, v) in env {
+                p.arg("-e").arg(format!("{k}={v}"));
+            }
+            p.args([container.as_str(), "sh", "-c", command]);
+            Some(p)
+        });
+    }
+    let boat = Boat::new(&fake.key).at(&fake.url);
+    let id = boat.create(&Spec { server: "live".into(), rivet: "boat-view".into(), settings: Settings { on: true, ..Settings::default() }, image: Image::Plain }).unwrap().id;
+    let began = std::time::Instant::now();
+    let Piped { mut input, output, stop } = boat.pipe(&id, &["rivet-computer-session", "view"], &[]).unwrap();
+    let mut out = BufReader::new(output);
+    let mut next = move || -> (Value, Vec<u8>) {
+        let mut line = String::new();
+        assert!(out.read_line(&mut line).unwrap() > 0, "the view ended");
+        let head: Value = serde_json::from_str(line.trim()).unwrap_or_else(|e| panic!("{e}: {line}"));
+        let mut bytes = vec![0; head["bytes"].as_u64().unwrap() as usize];
+        out.read_exact(&mut bytes).unwrap();
+        (head, bytes)
+    };
+    let mut tell = |line: Value| writeln!(input, "{line}").and_then(|_| input.flush()).unwrap();
+    assert_eq!(next().0["size"], json!([1280, 800]));
+    let (head, png) = next();
+    assert_eq!(head["full"], true, "{head}");
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "a PNG arrives as the bytes it was");
+    assert_eq!((u32::from_be_bytes(png[16..20].try_into().unwrap()), u32::from_be_bytes(png[20..24].try_into().unwrap())), (1280, 800), "the whole screen");
+    eprintln!("the first whole frame came {:.1} s after the view was asked for, {} bytes", began.elapsed().as_secs_f64(), png.len());
+
+    // Lines written here reach the view through its pipe.
+    tell(json!({ "do": "dance" }));
+    let said = loop {
+        let (head, _) = next();
+        if let Some(why) = head["error"].as_str() {
+            break why.to_string();
+        }
+    };
+    assert_eq!(said, "The view doesn't know dance.");
+
+    // The Rivet opens a terminal, and what a person types through the view lands in it.
+    let used = std::sync::Mutex::new(std::time::Instant::now());
+    let opened = rivet_computer::mcp::handle(&c, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "open_app", "arguments": {"program": "rivet-terminal"}}}), &used).unwrap()["result"].clone();
+    assert!(opened["content"][0]["text"].as_str().unwrap_or_default().starts_with("Opened Rivet Terminal"), "{opened}");
+    loop {
+        let (head, png) = next();
+        if head["full"] == false && png.len() > 2000 {
+            break;
+        }
+    }
+    tell(json!({ "do": "type", "text": "echo boat-view > typed.txt" }));
+    tell(json!({ "do": "key", "keys": "Return" }));
+    let typed = (0..40).any(|_| {
+        std::thread::sleep(Duration::from_millis(250));
+        run(&c, "cat typed.txt 2>/dev/null").1.trim() == "boat-view"
+    });
+    assert!(typed, "the typing reached the terminal");
+    tell(json!({ "do": "full" }));
+    loop {
+        let (head, png) = next();
+        if head["full"] == true {
+            assert!(png.len() > 10_000);
+            break;
+        }
+    }
+
+    assert_eq!(run(&c, "pgrep -fc 'rivet-computer-session [v]iew'").1.trim(), "1", "one view program runs");
+    // The sockets in the listening state (0A), as the kernel lists them.
+    let listening = run(&c, "cat /proc/net/tcp /proc/net/tcp6 | awk '$4 == \"0A\"' | wc -l").1.trim().to_string();
+    eprintln!("sockets listening in the computer while it's watched: {listening}");
+    assert_eq!(listening, "0", "the computer opened no port");
+    drop(tell);
+    drop(input);
+    drop(stop);
+    let gone = (0..40).any(|_| {
+        std::thread::sleep(Duration::from_millis(250));
+        run(&c, "pgrep -fc 'rivet-computer-session [v]iew'").1.trim() == "0"
+    });
+    assert!(gone, "closing the view ends the program in the computer");
+    assert_eq!(run(&c, "ls .cache/rivet-computer/pipes | wc -l").1.trim(), "0", "and removes its pipe");
+    c.remove().unwrap();
+}
+
 /// Scrolling and dragging change what an app holds, read back from the file Rivet Edit saves
 /// rather than from pictures, which a blinking cursor changes on its own. Needs the image with the
 /// Rivet apps, named in RIVET_COMPUTER_LIVE_IMAGE, as above.
