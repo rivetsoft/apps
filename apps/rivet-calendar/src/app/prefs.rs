@@ -4,7 +4,7 @@
 //! shares (`rivet_cloud_client::ui`).
 
 use super::*;
-use rivet_cloud_client::ui::Pairing;
+use rivet_cloud_client::ui::page;
 use rivet_look::prefs;
 use rivet_look::theme::Mode;
 
@@ -34,7 +34,7 @@ impl Page {
         match self {
             Page::General => &["preferences-system-symbolic", "emblem-system-symbolic"],
             Page::Accounts => &["system-users-symbolic", "avatar-default-symbolic"],
-            Page::Cloud => &["weather-overcast-symbolic", "network-server-symbolic"],
+            Page::Cloud => page::ICONS,
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
         }
     }
@@ -53,24 +53,24 @@ impl Page {
 /// The keys, for the Keyboard page.
 const KEYS: [(&str, &str); 10] = [("New event", "N"), ("Go to today", "T"), ("Earlier", "Left or J"), ("Later", "Right or K"), ("Day", "D"), ("Week", "W"), ("Month", "M"), ("Agenda", "A"), ("Preferences", "Ctrl+,"), ("Close a window", "Esc")];
 
-/// Preferences: whether it's open, on which page, and pairing with Rivet Cloud.
+/// Preferences: whether it's open, on which page, and its Rivet Cloud page.
 pub struct Prefs {
     pub open: bool,
     pub page: Page,
     win: WinState,
-    pairing: Pairing,
+    cloud: page::Page,
     /// Checks: the toolbar's menu is opened (RIVET_CALENDAR_MENU).
     pub show_menu: bool,
 }
 
 impl Prefs {
     pub fn new() -> Prefs {
-        Prefs { open: false, page: Page::default(), win: WinState::new(48, Vec2::new(720.0, 540.0)), pairing: Pairing::new(), show_menu: false }
+        Prefs { open: false, page: Page::default(), win: WinState::new(48, Vec2::new(720.0, 540.0)), cloud: page::Page::new(), show_menu: false }
     }
 
-    /// For checks: the pairing as on a computer that's paired, or one that isn't.
-    pub fn sample(&mut self, paired: bool) {
-        self.pairing = Pairing::sample(paired);
+    /// For checks: the Rivet Cloud page as `page::Page::sample` takes it.
+    pub fn sample(&mut self, mode: &str) {
+        self.cloud = page::Page::sample(mode);
     }
 }
 
@@ -80,6 +80,15 @@ fn hint(ui: &mut egui::Ui, text: &str) {
 }
 
 impl CalendarApp {
+    /// Adding the Rivet Cloud account: its window on a paired computer, and Preferences' Rivet
+    /// Cloud page, which pairs it first, on one that isn't.
+    fn add_cloud_account(&mut self) {
+        match rivet_cal::caldav::paired_cloud() {
+            Some(url) => self.account_edit = Some(AccountEdit::cloud(url)),
+            None => self.open_prefs(Page::Cloud),
+        }
+    }
+
     pub(super) fn open_prefs(&mut self, page: Page) {
         self.prefs.open = true;
         self.prefs.page = page;
@@ -117,7 +126,7 @@ impl CalendarApp {
             ui.close();
         }
         if ui.button("Add a Rivet Cloud Account…").clicked() {
-            self.account_edit = Some(AccountEdit::cloud(rivet_cal::caldav::paired_cloud()));
+            self.add_cloud_account();
             ui.close();
         }
     }
@@ -281,7 +290,7 @@ impl CalendarApp {
                     self.account_edit = Some(AccountEdit::new(None));
                 }
                 if ui.button("Rivet Cloud…").role(Role::Button, "Add a Rivet Cloud account").clicked() {
-                    self.account_edit = Some(AccountEdit::cloud(rivet_cal::caldav::paired_cloud()));
+                    self.add_cloud_account();
                 }
             });
             hint(ui, "CalDAV is for Nextcloud, Fastmail, iCloud and other calendar servers.");
@@ -294,71 +303,52 @@ impl CalendarApp {
         }
     }
 
-    /// Rivet Cloud: pairing this computer, the switch that syncs its calendars, how the last
-    /// sync went, and which calendars AI can read.
+    /// Rivet Cloud: the page every app shows, with the switch that syncs the calendars, or Add
+    /// Its Calendars before the account is here.
     fn cloud_page(&mut self, ui: &mut egui::Ui) {
         let shot = self.shot.is_some();
-        let weak = ui.visuals().weak_text_color();
-        let accounts = self.accounts();
-        let account = accounts.iter().find(|a| a.cloud).cloned();
-        let mut paired = false;
+        let account = self.accounts().iter().any(|a| a.cloud);
+        let busy = self.job.is_some();
+        let was = shot || rivet_cloud_client::apps::on(&rivet_cloud_client::apps::CALENDAR);
+        let mut on = was;
         let mut add = false;
-        let mut sync_now = false;
-        let mut switch: Option<bool> = None;
-        let mut on = false;
-        prefs::card(ui, "Pairing and sync", |ui| {
-            let Some(_url) = self.prefs.pairing.show(ui, "calendar", "To sync calendars with Rivet Cloud, pair this computer: on a device that's paired, open the server's page and choose Pair a Device, then Computer, for a code.") else { return };
-            paired = true;
-            ui.add_space(4.0);
-            if account.is_none() {
-                ui.add(egui::Label::new("The server's calendars aren't in Calendar yet.").wrap());
-                add = ui.add_enabled(self.job.is_none(), egui::Button::new("Add Its Calendars")).clicked();
-                hint(ui, "Calendar adds them and syncs them both ways. Your other calendars stay as they are.");
-                return;
-            }
-            on = shot || rivet_cloud_client::apps::on(&rivet_cloud_client::apps::CALENDAR);
-            if ui.checkbox(&mut on, "Sync with Rivet Cloud").changed() && !shot {
-                switch = Some(on);
-            }
-            hint(ui, "Every calendar of the Rivet Cloud account. Your other accounts keep syncing.");
-            if !on {
-                return;
-            }
-            let Some(s) = self.cloud_status() else { return };
-            let Some(state) = s.state() else { return };
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                let now = std::time::SystemTime::now();
-                let (line, bad) = match (&s.error, state) {
-                    (Some(e), _) => (e.clone(), true),
-                    (None, rivet_cloud_client::status::State::Synced) => (s.last(now), false),
-                    (None, _) => (format!("{}. {}", s.headline(state).trim_end_matches('…'), s.last(now)), false),
-                };
-                ui.add(egui::Label::new(egui::RichText::new(line).color(if bad { ui.visuals().error_fg_color } else { weak })).wrap());
-                sync_now = ui.small_button("Sync Now").clicked();
-            });
-        });
-        if paired && account.is_some() && on {
-            prefs::card(ui, "AI access", |ui| {
-                rivet_cloud_client::ui::ai::app_switch(ui, &self.ai, "calendar");
-                let calendars: Vec<(usize, String, String)> = self.store.calendars.iter().enumerate().filter_map(|(i, c)| Some((i, c.name.clone(), self.cloud_id(&c.dir)?))).collect();
-                for (i, name, id) in calendars {
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
-                        ui.painter().rect_filled(r, r_xs(), self.color_of(i));
-                        ui.label(name);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| rivet_cloud_client::ui::ai::item_switch(ui, &self.ai, "calendar", &id));
-                    });
+        let ai = self.ai.clone();
+        let items: Vec<(String, String)> = self.store.calendars.iter().filter_map(|c| Some((c.name.clone(), self.cloud_id(&c.dir)?))).collect();
+        let app = page::App {
+            id: "rivet-calendar",
+            why: "Pair this computer with your Rivet Cloud server to keep your calendars the same on every device.",
+            settings: None,
+            status: self.cloud_status().filter(|_| account),
+            ai: (account && on).then_some(page::Ai { shared: &ai, app: "calendar", items: &items }),
+        };
+        let mut cloud = std::mem::take(&mut self.prefs.cloud);
+        let did = cloud.show(
+            ui,
+            &|ui, title, body| prefs::card(ui, title, |ui| body(ui)),
+            &app,
+            Some(&mut |ui, _| {
+                if !account {
+                    ui.add(egui::Label::new("The server's calendars aren't in Calendar yet.").wrap());
+                    add = ui.add_enabled(!busy, egui::Button::new("Add Its Calendars")).clicked();
+                    hint(ui, "Calendar adds them and syncs them both ways. Your other calendars stay as they are.");
+                    return;
                 }
-            });
+                ui.checkbox(&mut on, rivet_cloud_client::apps::CALENDAR.data.map_or("", |d| d.label));
+                hint(ui, "Every calendar of the Rivet Cloud account. Your other accounts keep syncing.");
+                ui.add_space(4.0);
+            }),
+        );
+        self.prefs.cloud = cloud;
+        if shot {
+            return;
         }
-        if add && !shot {
+        if add {
             let root = self.root.clone();
             let ctx = ui.ctx().clone();
             self.run(&ctx, "Adding Rivet Cloud…", move || rivet_cal::caldav::add_cloud(&root).map(|d| format!("Added {} calendar{}", d.len(), if d.len() == 1 { "" } else { "s" })));
         }
-        if let Some(on) = switch {
+        let mut sync_now = did.is_some();
+        if on != was {
             match rivet_cloud_client::apps::set(rivet_cloud_client::apps::CALENDAR.id, on) {
                 Ok(()) => sync_now |= on,
                 Err(e) => self.fail(e),
