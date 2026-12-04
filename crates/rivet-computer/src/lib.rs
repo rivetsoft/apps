@@ -30,6 +30,7 @@ pub mod boat;
 pub mod fake;
 pub mod fake_boat;
 pub mod image;
+pub mod incus;
 mod local;
 pub mod mcp;
 pub mod provider;
