@@ -1,1 +1,0 @@
-- **Tools for AI assistants.** `rivet-edit mcp` lets an assistant read a text file, replace exact text in it and save a whole file, with no window open. An edit is saved as it's made.

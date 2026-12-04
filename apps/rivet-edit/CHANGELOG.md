@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.
 - **Rivet Cloud**: pair this computer with your own Rivet Cloud server on the Rivet Cloud page of
@@ -61,6 +61,11 @@
   the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
   With higher contrast or less motion asked for in the desktop's settings, edges and secondary
   text get stronger and animations stop.
+- Preferences and the other windows inside Rivet Edit stand out from the app behind them in every color scheme.
+- **Right-click keeps your selection.** Cut and Copy in the editor's right-click menu work on what you selected, instead of being unavailable after the click moved the cursor.
+- **Right-click to copy and paste.** Text fields have Cut, Copy, Paste and Select All on a right click, and text you've selected has Copy.
+- **Your desktop's colors on the web.** While this computer is paired with Rivet Cloud, Rivet Edit sends the desktop's colors to your server when they change, so the web app and your phone can follow them (Preferences, Look, "Follow NAME's Desktop"). Only the colors are sent, and nothing is sent from a computer that isn't paired.
+- **Tools for AI assistants.** `rivet-edit mcp` lets an assistant read a text file, replace exact text in it and save a whole file, with no window open. An edit is saved as it's made.
 
 ## 0.3.2
 
