@@ -191,7 +191,7 @@ impl Local {
     pub fn create_args(&self, spec: &Spec, image: &str, init: bool, keep_id: bool) -> Vec<String> {
         let s = &spec.settings;
         let id = Local::id(&spec.server, &spec.rivet);
-        let mut a: Vec<String> = vec!["create".into(), "--name".into(), id.clone(), "--hostname".into(), spec.rivet.clone(), "--label".into(), format!("rivet.computer={}", spec.rivet), "--label".into(), format!("rivet.computer.settings={}", made_from(spec))];
+        let mut a: Vec<String> = vec!["create".into(), "--name".into(), id.clone(), "--hostname".into(), host_name(&spec.rivet), "--label".into(), format!("rivet.computer={}", spec.rivet), "--label".into(), format!("rivet.computer.settings={}", made_from(spec))];
         if init {
             a.push("--init".into());
         }
@@ -302,6 +302,24 @@ pub(crate) fn finish(mut child: Child, input: Option<&[u8]>, limit: Duration) ->
         text.push_str(&e);
     }
     Ok(Ran { code, output: tail(&text, OUTPUT_LIMIT) })
+}
+
+/// The computer's host name, which its terminal's prompt shows: the Rivet's own id, without the
+/// server's instance before it, in the letters, digits and hyphens a host name may have. A name
+/// that leaves nothing is "computer".
+fn host_name(rivet: &str) -> String {
+    let own = rivet.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+    let mut name = String::new();
+    for c in own.chars() {
+        if c.is_ascii_alphanumeric() {
+            name.push(c);
+        } else if !name.is_empty() && !name.ends_with('-') {
+            name.push('-');
+        }
+    }
+    name.truncate(63);
+    let name = name.trim_end_matches('-');
+    if name.is_empty() { "computer".into() } else { name.into() }
 }
 
 /// The settings a container is made with, as a label: when they change, the next wake makes
@@ -633,6 +651,19 @@ mod tests {
         local.create(&server("registry.example/without:1")).unwrap();
         assert!(created(&calls).contains(" --init "), "{}", created(&calls));
         assert!(local.fails_in_its_own_words());
+    }
+
+    #[test]
+    fn a_computers_host_name_is_the_rivets_own_name() {
+        for (rivet, host) in [("ada", "ada"), ("910bc8ccd4e796fbe4e34226140c3114.nova", "nova"), ("i1.Nova_2 !", "nova-2"), ("i1.zoë", "zo"), ("i1.日本", "computer"), ("i1.--", "computer"), ("", "computer")] {
+            assert_eq!(host_name(rivet), host, "{rivet}");
+        }
+        assert_eq!(host_name(&"a".repeat(80)).len(), 63);
+        let local = Local::new(podman());
+        let a = local.create_args(&Spec { server: "home".into(), ..spec("910bc8ccd4e796fbe4e34226140c3114.nova", Settings::default()) }, IMAGE, true, false).join(" ");
+        assert!(a.contains(" --hostname nova ") && a.contains("--label rivet.computer=910bc8ccd4e796fbe4e34226140c3114.nova "), "{a}");
+        // The mark a computer is made again for doesn't hold the host name, so no computer is made again for this.
+        assert!(!super::made_from(&spec("910bc8ccd4e796fbe4e34226140c3114.nova", Settings::default())).contains("nova"));
     }
 
     #[test]
