@@ -45,6 +45,16 @@ pub(crate) fn sample_list() -> Vec<Listed> {
         t("", "read_file", "Read a text file in your computer."),
         t("", "write_file", "Write a text file in your computer, making its folders."),
         t("", "screenshot", "Draw a Rivet app's window to a picture, as it looks with nothing else on the screen."),
+        t("Screen", "screen", "A picture of your screen, 1280×800: the desktop in your computer with the windows open on it."),
+        t("Screen", "list_windows", "The windows on your screen: each one's number, title and app, which one is focused, and where it is in the screen picture."),
+        t("Screen", "focus_window", "Focus a window by its number from list_windows, which brings it into view."),
+        t("Screen", "open_app", "Open a Rivet app in a window on your screen and say where the window is."),
+        t("Screen", "click", "Click at a place on your screen."),
+        t("Screen", "type", "Type text into the focused window, as if on a keyboard."),
+        t("Screen", "key", "Press keys in the focused window: combinations split by spaces, like ctrl+s, alt+Left, shift+Tab, Return or Escape."),
+        t("Screen", "scroll", "Turn the mouse wheel at a place on your screen."),
+        t("Screen", "drag", "Hold the left button down at one place on your screen, move to another, and let go."),
+        t("Screen", "run_in_terminal", "Run a bash command in a new Rivet Terminal window on your screen, where a person watching sees it, and get what it printed and its exit status."),
         t("Rivet Notes", "notes_list_vaults", "The vaults Rivet Notes knows, latest first, with each one's folder and how many notes it has."),
         t("Rivet Notes", "notes_search", "Find notes in a vault by words in their title, path or text, by tag, or both."),
         t("Rivet Notes", "notes_open_note", "A note's Markdown as written, frontmatter included, with its title, tags and todos (each with its line number)."),
@@ -70,9 +80,10 @@ pub(crate) fn sample_list() -> Vec<Listed> {
 /// The name of the group of the computer's own tools, which belong to no app.
 pub(crate) const OWN: &str = "Shell and files";
 
-/// A tool's name in words, without its app's part: `notes_write_note` is "Write note".
+/// A tool's name in words, without its app's part: `notes_write_note` is "Write note". The
+/// screen's tools have no app part: `list_windows` is "List windows".
 pub(crate) fn label(t: &Listed) -> String {
-    let own = t.name.split_once('_').filter(|_| !t.app.is_empty()).map_or(t.name.as_str(), |(_, rest)| rest);
+    let own = t.name.split_once('_').filter(|_| !t.app.is_empty() && t.app != rivet_computer::mcp::SCREEN_APP).map_or(t.name.as_str(), |(_, rest)| rest);
     let words = own.replace(['_', '-'], " ");
     let mut c = words.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
@@ -210,10 +221,12 @@ mod tests {
     fn tools_are_grouped_by_app_and_switched_by_name() {
         let list = sample_list();
         let g = groups(&list);
-        assert_eq!(g.iter().map(|(a, t)| (*a, t.len())).collect::<Vec<_>>(), [(OWN, 4), ("Rivet Notes", 5), ("Rivet Files", 5), ("Rivet Edit", 3), ("Rivet Calendar", 3), ("Rivet Bookmarks", 3)]);
-        assert_eq!((label(&list[0]), label(&list[7]), label(&list[17])), ("Run".to_string(), "Write note".to_string(), "List events".to_string()));
+        assert_eq!(g.iter().map(|(a, t)| (*a, t.len())).collect::<Vec<_>>(), [(OWN, 4), ("Screen", 10), ("Rivet Notes", 5), ("Rivet Files", 5), ("Rivet Edit", 3), ("Rivet Calendar", 3), ("Rivet Bookmarks", 3)]);
+        assert_eq!((label(&list[0]), label(&list[17]), label(&list[27])), ("Run".to_string(), "Write note".to_string(), "List events".to_string()));
+        assert_eq!((label(&list[5]), label(&list[13])), ("List windows".to_string(), "Run in terminal".to_string()), "a screen tool's name is whole");
+        assert!(list.iter().filter(|t| t.app == rivet_computer::mcp::SCREEN_APP).map(|t| t.name.as_str()).eq(rivet_computer::mcp::SCREEN_TOOLS), "the sample has every screen tool");
         let kept = vec!["gone_tool".to_string(), "notes_search".to_string()];
-        let notes = &g[1].1;
+        let notes = &g[2].1;
         let off = switched(&kept, notes, None, false);
         assert_eq!(off, ["gone_tool", "notes_"], "all of Notes is one entry, and a name no longer listed stays");
         let all_off = rivet_computer::Settings { blocked: off.clone(), ..Default::default() };
@@ -225,5 +238,10 @@ mod tests {
         assert!(!one_on.contains(&"notes_".to_string()) && !one_on.contains(&"notes_write_note".to_string()));
         assert_eq!(switched(&one_on, notes, Some(notes[3]), false), off, "and the last one off makes it the whole group again");
         assert_eq!(switched(&[], &g[0].1, None, false), [rivet_computer::OWN_TOOLS]);
+        let screen = switched(&[], &g[1].1, None, false);
+        assert_eq!(screen, [rivet_computer::SCREEN_GROUP], "all of the screen off is one entry");
+        let all_off = rivet_computer::Settings { blocked: screen.clone(), ..Default::default() };
+        assert!(all_off.blocks("click") && !all_off.blocks("run"), "and leaves the computer's own tools on");
+        assert_eq!(switched(&screen, &g[1].1, Some(g[1].1[4]), true).len(), 9, "one back on leaves the other nine off by name");
     }
 }
