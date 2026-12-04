@@ -20,6 +20,8 @@ calloop-wayland-source = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 chrono = "0.4.45"
 libc = "0.2.191"
+# greetd's messages.
+serde_json = "1"
 
 [dev-dependencies]
 # The tests build alone (eframe needs a windowing backend to compile).

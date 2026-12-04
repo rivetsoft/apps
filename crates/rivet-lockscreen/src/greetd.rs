@@ -22,7 +22,7 @@ fn send(sock: &mut UnixStream, msg: &serde_json::Value) -> Result<serde_json::Va
 pub fn sign_in(login: &str, password: &str, session: &[String]) -> Result<(), String> {
     let path = std::env::var("GREETD_SOCK").map_err(|_| "This isn't running as the login screen, so it can't sign anyone in.".to_string())?;
     sign_in_at(Path::new(&path), login, password, session)?;
-    rivet_lockscreen::handoff::remember(login, session);
+    crate::handoff::remember(login, session);
     Ok(())
 }
 
@@ -58,7 +58,7 @@ fn sign_in_at(path: &Path, login: &str, password: &str, session: &[String]) -> R
         let _ = send(&mut sock, &json!({ "type": "cancel_session" }));
         return Err("No session to start: install a Wayland desktop".into());
     }
-    let (cmd, env) = rivet_lockscreen::handoff::launch(session);
+    let (cmd, env) = crate::handoff::launch(session);
     let reply = send(&mut sock, &json!({ "type": "start_session", "cmd": cmd, "env": env }))?;
     if reply["type"].as_str() == Some("success") { Ok(()) } else { Err(reply["description"].as_str().unwrap_or("Couldn't start the session. Try again.").to_string()) }
 }
