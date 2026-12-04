@@ -542,7 +542,7 @@ fn tile(ui: &mut egui::Ui, e: &Entry, size: f32) {
     let v = ui.visuals().clone();
     let p = ui.painter();
     if theme::retro() {
-        rivet_look::ink::sticker(p, rect, &rivet_look::ink::Sticker { fill, ink: theme::retro_line(&v), shadow: theme::retro_ink(&v), radius: theme::r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
+        rivet_look::ink::sticker(p, rect, &rivet_look::ink::Sticker { fill, ink: theme::retro_frame(&v), shadow: theme::retro_ink(&v), radius: theme::r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
     } else if rivet_look::palette::luminance(fill) < 0.08 {
         p.rect(rect, r_sm(), fill, Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color), egui::StrokeKind::Inside);
     } else {
