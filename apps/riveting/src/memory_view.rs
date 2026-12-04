@@ -5,12 +5,23 @@
 use std::path::PathBuf;
 use std::time::{Instant, SystemTime};
 
-use eframe::egui::{self, RichText, Vec2};
+use eframe::egui::{self, RichText, Sense, Vec2};
+use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
 use rivet_look::{theme, windows};
 
-use crate::gui::App;
+use crate::gui::{App, View};
 use crate::memory::{FILE_MAX, Kept, Memories, Memory, SHARED_TITLE, Whose, title};
+
+/// How many of a Rivet's memories its details list.
+const SIDE_ROWS: usize = 4;
+
+/// The lines a Rivet's details list, pinned ones before the newest, and how many more there are.
+fn side_rows(memory: &Memory) -> (Vec<usize>, usize) {
+    let order = memory.order();
+    let more = order.len().saturating_sub(SIDE_ROWS);
+    (order.into_iter().take(SIDE_ROWS).collect(), more)
+}
 
 /// One memory as the window shows it: the file as last read, what is typed in each line's
 /// field and the add field, and the last error.
@@ -132,6 +143,7 @@ impl App {
         }
         let order = memory.order();
         let field_w = (ui.available_width() - 150.0).max(160.0);
+        let at = self.memory_at.take_if(|(w, _)| w == whose).map(|(_, i)| i);
         for (n, &i) in order.iter().enumerate() {
             let item = &memory.items[i];
             if n == 0 || item.pinned != memory.items[order[n - 1]].pinned {
@@ -143,6 +155,10 @@ impl App {
                 let Some(draft) = s.drafts.get_mut(i) else { return };
                 let resp = ui.add(egui::TextEdit::singleline(draft).id_salt((&salt, i)).desired_width(field_w).font(ui_font(13.5))).accessible_name("Memory line");
                 editing |= resp.has_focus();
+                if at == Some(i) {
+                    resp.request_focus();
+                    resp.scroll_to_me(Some(egui::Align::Center));
+                }
                 if resp.lost_focus() && draft.trim() != item.text {
                     let mut m = memory.clone();
                     let text = draft.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -204,32 +220,115 @@ impl App {
         }
     }
 
-    /// The Memory view of a conversation: the Rivet's own memory in its chat, or the room's,
-    /// which every Rivet in the room reads, and beside it the shared memory.
-    pub(crate) fn conv_memory(&mut self, ui: &mut egui::Ui, conv: &crate::desk::Conv) {
+    /// A Rivet's memories in its details: the first few lines, pinned ones before the newest, each
+    /// a row that opens the Memory view on that line, how many more there are, and See All
+    /// Memories.
+    pub(crate) fn memories_section(&mut self, ui: &mut egui::Ui, rivet: &str, name: &str) {
+        let whose = Whose::Rivet(rivet.to_string());
+        self.refresh(&whose);
+        let memory = self.shown[&whose].memory.clone();
+        let v = ui.visuals().clone();
+        let weak = v.weak_text_color();
+        let (rows, more) = side_rows(&memory);
+        let mut open = None;
+        let mut all = false;
+        if rows.is_empty() {
+            ui.add(egui::Label::new(RichText::new(format!("Nothing remembered yet. {name} adds a line while it works.")).size(12.5).color(weak)).wrap());
+        }
+        for (k, &i) in rows.iter().enumerate() {
+            if k > 0 {
+                ui.separator();
+            }
+            let item = &memory.items[i];
+            let top = ui.cursor().min;
+            let width = ui.available_width();
+            let slot = ui.painter().add(egui::Shape::Noop);
+            let text = ui
+                .allocate_ui_with_layout(Vec2::new(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    if item.pinned {
+                        ui.add(egui::Label::new(RichText::new("Pinned").size(11.0).strong().color(weak)).selectable(false));
+                    }
+                    // Two lines of it at most; the rest is in the Memory view.
+                    let mut job = egui::text::LayoutJob::simple(item.text.clone(), egui::FontId::proportional(13.0), v.text_color(), width);
+                    job.wrap.max_rows = 2;
+                    ui.add(egui::Label::new(job).wrap().selectable(false));
+                })
+                .response
+                .rect;
+            let rect = egui::Rect::from_min_max(top, egui::pos2(top.x + width, text.bottom()));
+            let resp = ui.interact(rect, ui.scope_id().with(("memory-side", i)), Sense::click()).on_hover_text(format!("Open this line in {name}'s memory")).role(Role::Button, item.text.clone());
+            if resp.hovered() {
+                ui.painter().set(slot, egui::Shape::rect_filled(rect.expand2(Vec2::new(4.0, 2.0)), theme::r_sm(), v.widgets.hovered.weak_bg_fill));
+            }
+            if resp.clicked() {
+                open = Some(i);
+            }
+        }
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if more > 0 {
+                ui.label(RichText::new(format!("{more} more")).size(12.0).color(weak));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                all = ui.link(RichText::new("See All Memories").size(12.5)).on_hover_text(format!("{name}'s whole memory, and the one your Rivets share")).clicked();
+            });
+        });
+        if all || open.is_some() {
+            self.show_memory(open.map(|i| (whose, i)));
+        }
+    }
+
+    /// How many lines a Rivet remembers, for its details.
+    pub(crate) fn memory_count(&mut self, rivet: &str) -> usize {
+        let whose = Whose::Rivet(rivet.to_string());
+        self.refresh(&whose);
+        self.shown[&whose].memory.items.len()
+    }
+
+    /// The Memory view, on the open conversation's own memory, or the shared one when no chat is
+    /// open. `at` is a line to bring into view and put the keyboard in.
+    pub(crate) fn show_memory(&mut self, at: Option<(Whose, usize)>) {
+        self.memory_shared = false;
+        self.memory_at = at;
+        self.view = View::Memory;
+    }
+
+    /// The Memory view: the open chat's Rivet's own memory, or the open room's, which every Rivet
+    /// in the room reads, and beside it the shared memory. With no chat open it's the shared one
+    /// alone.
+    pub(crate) fn conv_memory(&mut self, ui: &mut egui::Ui, conv: Option<&crate::desk::Conv>) {
         let desk = &self.settings.desk;
-        let (whose, name, tab, heading, hint) = match conv {
-            crate::desk::Conv::Room(id) => {
+        let own = match conv {
+            Some(crate::desk::Conv::Room(id)) => {
                 let name = desk.room(id).map(|r| r.name.clone()).unwrap_or_default();
-                (Whose::Room(id.clone()), name, "Room".to_string(), "Room memory".to_string(), "Every Rivet in the room reads this before it answers there, pinned and newest lines first.".to_string())
+                Some((Whose::Room(id.clone()), name, "Room".to_string(), "Room memory".to_string(), "Every Rivet in the room reads this before it answers there, pinned and newest lines first.".to_string()))
             }
-            crate::desk::Conv::Chat(id) | crate::desk::Conv::Side(id) => {
+            Some(crate::desk::Conv::Chat(id) | crate::desk::Conv::Side(id)) => {
                 let name = desk.rivet(id).map(|r| r.name.clone()).unwrap_or_default();
-                (Whose::Rivet(id.clone()), name.clone(), name.clone(), format!("{name}'s memory"), format!("{name} reads this before every answer, pinned and newest lines first."))
+                Some((Whose::Rivet(id.clone()), name.clone(), name.clone(), format!("{name}'s memory"), format!("{name} reads this before every answer, pinned and newest lines first.")))
             }
+            None => None,
         };
-        let (whose, heading, hint) = if self.memory_shared { (Whose::Shared, SHARED_TITLE.to_string(), "The Rivets you choose read this before every answer, for what all of them should know.".to_string()) } else { (whose, heading, hint) };
-        egui::ScrollArea::vertical().id_salt(("memory", conv.key())).auto_shrink([false, false]).show(ui, |ui| {
+        let shared = (Whose::Shared, String::new(), SHARED_TITLE.to_string(), "The Rivets you choose read this before every answer, for what all of them should know.".to_string());
+        let tab = own.as_ref().map(|o| o.2.clone());
+        let (whose, name, heading, hint) = match own {
+            Some((whose, name, _, heading, hint)) if !self.memory_shared => (whose, name, heading, hint),
+            _ => shared,
+        };
+        egui::ScrollArea::vertical().id_salt(("memory", conv.map(|c| c.key()))).auto_shrink([false, false]).show(ui, |ui| {
             // At most 760 wide, and never wider than what shows, so the buttons stay clear of the details.
             ui.set_max_width(ui.available_width().min(760.0));
-            ui.horizontal(|ui| {
-                if ui.selectable_label(!self.memory_shared, tab).on_hover_text("This conversation's own memory").clicked() {
-                    self.memory_shared = false;
-                }
-                if ui.selectable_label(self.memory_shared, "Shared").on_hover_text("The memory your Rivets share").clicked() {
-                    self.memory_shared = true;
-                }
-            });
+            if let Some(tab) = tab {
+                ui.horizontal(|ui| {
+                    if ui.selectable_label(!self.memory_shared, tab).on_hover_text("This conversation's own memory").clicked() {
+                        self.memory_shared = false;
+                    }
+                    if ui.selectable_label(self.memory_shared, "Shared").on_hover_text("The memory your Rivets share").clicked() {
+                        self.memory_shared = true;
+                    }
+                });
+            }
             ui.add_space(8.0);
             ui.label(RichText::new(heading).font(ui_font(18.0)).color(ui.visuals().strong_text_color()));
             ui.add(egui::Label::new(RichText::new(hint).size(13.0).color(ui.visuals().weak_text_color())).wrap());
@@ -327,4 +426,21 @@ impl App {
 /// Rivet Notes, when it is installed.
 pub fn notes_app() -> Option<PathBuf> {
     rivet_xdg::launch::rivet_program("rivet-notes")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::memory::Item;
+
+    #[test]
+    fn a_rivets_details_list_the_pinned_lines_then_the_newest_and_count_the_rest() {
+        let line = |text: &str, pinned: bool| Item { text: text.into(), pinned };
+        let mut memory = Memory { items: vec![line("first", false), line("kept", true), line("second", false)], ..Default::default() };
+        let texts = |m: &Memory| side_rows(m).0.iter().map(|&i| m.items[i].text.clone()).collect::<Vec<_>>();
+        assert_eq!((texts(&memory), side_rows(&memory).1), (vec!["kept".to_string(), "second".into(), "first".into()], 0));
+        memory.items.extend([line("third", false), line("fourth", false), line("fifth", false)]);
+        assert_eq!((texts(&memory), side_rows(&memory).1), (vec!["kept".to_string(), "fifth".into(), "fourth".into(), "third".into()], 2));
+        assert_eq!(side_rows(&Memory::default()), (vec![], 0));
+    }
 }

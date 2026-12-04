@@ -1,6 +1,6 @@
 //! The open Rivet's details, in a sidebar on the right of its chat: its face, its name and title
 //! (edited where they show), its provider, replies and soul as rows that open a menu or an
-//! editor, its computer, its integrations, and under Advanced, archiving it. Every change is saved
+//! editor, its routines, its memories, its computer, its integrations, and under Advanced, archiving it. Every change is saved
 //! at once. Preferences keeps what isn't one Rivet's.
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
@@ -316,6 +316,8 @@ impl App {
             }
             soul_at = Some((card.inner, card.response.rect));
             group(ui, "Routines", &mut |ui| self.routines_section(ui, &r.id));
+            let memories = self.memory_count(&r.id);
+            group(ui, &if memories == 0 { "Memories".to_string() } else { format!("Memories ({memories})") }, &mut |ui| self.memories_section(ui, &r.id, &r.name));
             if !self.settings.on_cloud {
                 if to_computer {
                     ui.scroll_to_cursor(Some(egui::Align::Min));

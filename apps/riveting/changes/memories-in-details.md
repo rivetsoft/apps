@@ -1,0 +1,2 @@
+- **A Rivet's memories are in its details.** The first few lines show there, pinned ones first, with how many there are. Click a line to open it in the Memory view, or See All Memories for the whole memory.
+- **Memory and Routines left the tabs above the Rivets list**, which now holds Chat, Board and Files. Both views open from any Rivet's details and from Menu, and Ctrl+3 and Ctrl+5 still open them. A room's memory opens from the button beside Room Settings. With no chat open, Memories shows the memory your Rivets share.
