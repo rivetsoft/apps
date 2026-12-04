@@ -42,6 +42,12 @@ pub const API: &str = "https://boat.dev/api/v1";
 pub const SERVER_LABEL: &str = "rivet.server";
 /// The label naming a computer's Rivet.
 pub const RIVET_LABEL: &str = "rivet.rivet";
+/// The label a copy carries, holding its Rivet, while a computer is made again without Boat's
+/// history ([Boat::remake_without_history]). It gets [RIVET_LABEL] only once it's checked, so
+/// until then nothing takes it for the Rivet's computer.
+pub const REMAKING_LABEL: &str = "rivet.remaking";
+/// What [Boat::remake_without_history] answers for a computer that isn't stopped yet.
+pub const NOT_STOPPED: &str = "The computer has to be stopped before it's made again, so the copy has all its files.";
 /// The sizes Rivet makes computers in, smallest first: small is 2 processors and 4 GB.
 pub const SIZES: [&str; 3] = ["small", "default", "large"];
 /// What a Rivet is told when Boat removed its computer's files.
@@ -321,7 +327,122 @@ impl Boat {
         if !a.ok() {
             return Err(trouble(&a));
         }
-        Ok(a.body.get("sandboxes").and_then(Value::as_array).and_then(|l| l.iter().find(|s| state_of(s) != State::None)).cloned())
+        // Two carry a Rivet's labels only when making one again stopped between naming the
+        // copy and removing the old one: the copy, which Boat keeps no history for, is it.
+        let there: Vec<&Value> = a.body.get("sandboxes").and_then(Value::as_array).into_iter().flatten().filter(|s| state_of(s) != State::None).collect();
+        Ok(there.iter().find(|s| !keeps_history(s)).or(there.first()).map(|s| (*s).clone()))
+    }
+
+    /// Every computer at Boat with these labels, in any state but cancelled.
+    fn labeled(&self, labels: &[(&str, &str)]) -> Result<Vec<Value>, String> {
+        let wanted: String = labels.iter().map(|(k, v)| format!("label={}&", enc(&format!("{k}={v}")))).collect();
+        let mut out = Vec::new();
+        let mut cursor = String::new();
+        for _ in 0..50 {
+            let a = self.get(&format!("/sandboxes?{wanted}state={STATES}&limit=200{cursor}"))?;
+            if !a.ok() {
+                return Err(trouble(&a));
+            }
+            out.extend(a.body.get("sandboxes").and_then(Value::as_array).into_iter().flatten().filter(|s| state_of(s) != State::None).cloned());
+            match a.body.pointer("/pageInfo/nextCursor").and_then(Value::as_str) {
+                Some(next) if a.body.pointer("/pageInfo/hasMore").and_then(Value::as_bool).unwrap_or(false) => cursor = format!("&cursor={}", enc(next)),
+                _ => break,
+            }
+        }
+        Ok(out)
+    }
+
+    /// This server's computers that Boat still keeps a command history for: the ones made
+    /// before computers were made with monitoring off.
+    pub fn keeping_history(&self, server: &str) -> Result<Vec<Tagged>, String> {
+        Ok(self.labeled(&[(SERVER_LABEL, server)])?.iter().filter(|s| keeps_history(s)).filter_map(tagged).collect())
+    }
+
+    /// Makes a stopped computer again as one Boat keeps no history for, with everything on its
+    /// disk, the home folder included, and returns the new one's id. Boat can't turn monitoring
+    /// off for a computer that's there, but a fork takes `monitoring: false`, and its guide says
+    /// "A fork of a stopped sandbox has everything, because the stop took the last snapshot",
+    /// where one of a running sandbox can miss the last minute's writes. So only a stopped
+    /// computer is copied. The copy is closed to incoming connections and has none of the
+    /// account's secrets, like any computer made here, and `keepFiles` keeps the sign-ins the
+    /// Rivet made in its home folder, which a no-env fork would otherwise drop. It's checked,
+    /// then given the Rivet's labels, and only then is the old one removed. A fork is a start
+    /// at Boat.
+    ///
+    /// Written from Boat's documentation and checked against [crate::fake_boat] only.
+    pub fn remake_without_history(&self, id: &str) -> Result<String, String> {
+        let Some(old) = self.sandbox(id)? else { return Err("Boat has no such computer any more.".into()) };
+        if !keeps_history(&old) {
+            return Ok(id.to_string());
+        }
+        let label = |k: &str| old.pointer(&format!("/labels/{k}")).and_then(Value::as_str).unwrap_or("").to_string();
+        let (server, rivet) = (label(SERVER_LABEL), label(RIVET_LABEL));
+        if rivet.is_empty() {
+            return Err("That computer at Boat isn't a Rivet's.".into());
+        }
+        // Stopped last time after the copy was named: the copy is the computer already.
+        if let Some(copy) = self.find(&server, &rivet)?.filter(|c| !keeps_history(c)) {
+            self.delete(id)?;
+            return Ok(text(&copy, "id"));
+        }
+        if old.get("state").and_then(Value::as_str) != Some("archived") {
+            return Err(NOT_STOPPED.into());
+        }
+        // Copies left by a try that stopped before its copy was checked.
+        for left in self.labeled(&[(SERVER_LABEL, &server), (REMAKING_LABEL, &rivet)])? {
+            let _ = self.delete(&text(&left, "id"));
+        }
+        let body = json!({ "monitoring": false, "labels": { SERVER_LABEL: server, REMAKING_LABEL: rivet }, "noEnv": true, "keepFiles": true, "network": { "inbound": "boat-only" }, "ttlSeconds": self.ttl });
+        let idem = format!("rivet-remake-{}", random_hex(16));
+        let deadline = Instant::now() + self.patience;
+        let answer = loop {
+            let a = self.ask("POST", &format!("/sandboxes/{}/fork", enc(id)), Some(&body), &[("Idempotency-Key", idem.clone())], Duration::from_secs(60))?;
+            match (a.status, a.code()) {
+                (409, "idempotency_in_progress") if Instant::now() < deadline => std::thread::sleep(self.pause),
+                _ if a.ok() => break a,
+                (409, "snapshot_data_expired") => {
+                    lock(&self.expired).insert(id.to_string());
+                    return Err(EXPIRED.into());
+                }
+                _ => return Err(trouble(&a)),
+            }
+        };
+        let copy = answer.body.get("id").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| text(answer.body.get("sandbox").unwrap_or(&Value::Null), "id"));
+        if copy.is_empty() {
+            return Err("Boat answered without the copy's id. Try again.".into());
+        }
+        let checked = (|| {
+            self.wait_ready(&copy)?;
+            let made = self.sandbox(&copy)?.ok_or("Boat lost the copy.")?;
+            if made.pointer("/network/inbound").and_then(Value::as_str).is_some_and(|i| i != "boat-only") {
+                return Err(OPEN.to_string());
+            }
+            let home = self.command(&copy, "root", &format!("id -u {USER} >/dev/null && test -d {HOME}"), None, &[], Duration::from_secs(60))?;
+            if keeps_history(&made) || home.code != Some(0) {
+                return Err("Boat's copy of the computer didn't come out right, so the computer was left as it was. Try again later.".to_string());
+            }
+            // Removed meanwhile, as when its Rivet was deleted: the copy goes too.
+            if self.sandbox(id)?.is_none() {
+                return Err("The computer was removed while it was being made again.".to_string());
+            }
+            let named = self.ask("PATCH", &format!("/sandboxes/{}", enc(&copy)), Some(&json!({ "labels": { SERVER_LABEL: server, RIVET_LABEL: rivet } })), &[], Duration::from_secs(30))?;
+            if named.ok() { Ok(()) } else { Err(trouble(&named)) }
+        })();
+        if let Err(why) = checked {
+            let _ = self.delete(&copy);
+            return Err(why);
+        }
+        // From here the copy is the Rivet's computer. If the old one outlives this call, the
+        // next one removes it.
+        let _ = self.delete(id);
+        let _ = self.stop(&copy);
+        let internet = lock(&self.internet).remove(id);
+        self.forget(id);
+        self.remember(&server, &rivet, &copy);
+        if let Some(on) = internet {
+            lock(&self.internet).insert(copy.clone(), on);
+        }
+        Ok(copy)
     }
 
     /// Waits until Boat says the computer is ready for commands.
@@ -409,6 +530,13 @@ impl Boat {
             "name": name,
             "labels": { SERVER_LABEL: spec.server, RIVET_LABEL: spec.rivet },
             "noEnv": true,
+            // Boat's reference, for create's "monitoring": "Pass `false` for monitoring off. Boat
+            // keeps no command or process output, process list or CPU/RAM samples for this
+            // sandbox, and its history, processes and metrics calls answer 409 `monitoring_off`.
+            // Live output of a running command still works." So what a Rivet's commands print
+            // and what its screen shows while watched aren't kept at Boat. Nothing here calls
+            // history, processes or metrics.
+            "monitoring": false,
             "network": { "inbound": "boat-only" },
         });
         let deadline = Instant::now() + self.patience;
@@ -685,28 +813,21 @@ impl Provider for Boat {
     }
 
     fn list_tagged(&self, server: &str) -> Result<Vec<Tagged>, String> {
-        let mut out = Vec::new();
-        let mut cursor = String::new();
-        for _ in 0..50 {
-            let a = self.get(&format!("/sandboxes?label={}&state={STATES}&limit=200{cursor}", enc(&format!("{SERVER_LABEL}={server}"))))?;
-            if !a.ok() {
-                return Err(trouble(&a));
-            }
-            for s in a.body.get("sandboxes").and_then(Value::as_array).into_iter().flatten() {
-                let Some(rivet) = s.pointer(&format!("/labels/{RIVET_LABEL}")).and_then(Value::as_str) else { continue };
-                let state = state_of(s);
-                if state == State::None {
-                    continue;
-                }
-                out.push(Tagged { id: text(s, "id"), rivet: rivet.to_string(), state, stopped_at: s.get("stoppedAt").and_then(Value::as_str).and_then(unix_of) });
-            }
-            match a.body.pointer("/pageInfo/nextCursor").and_then(Value::as_str) {
-                Some(next) if a.body.pointer("/pageInfo/hasMore").and_then(Value::as_bool).unwrap_or(false) => cursor = format!("&cursor={}", enc(next)),
-                _ => break,
-            }
-        }
-        Ok(out)
+        Ok(self.labeled(&[(SERVER_LABEL, server)])?.iter().filter_map(tagged).collect())
     }
+}
+
+/// Whether Boat keeps a command history for this computer. Its reference, for a sandbox's
+/// "monitoring": "False when the sandbox was created with monitoring off." One that doesn't
+/// say is taken to keep it, as Boat's default does.
+fn keeps_history(sandbox: &Value) -> bool {
+    sandbox.get("monitoring").and_then(Value::as_bool) != Some(false)
+}
+
+/// A computer at Boat that carries a Rivet's label.
+fn tagged(s: &Value) -> Option<Tagged> {
+    let rivet = s.pointer(&format!("/labels/{RIVET_LABEL}")).and_then(Value::as_str)?;
+    Some(Tagged { id: text(s, "id"), rivet: rivet.to_string(), state: state_of(s), stopped_at: s.get("stoppedAt").and_then(Value::as_str).and_then(unix_of) })
 }
 
 /// What Boat's answer to a command that didn't run means: None to ask again in a moment, else a
@@ -1191,6 +1312,87 @@ mod tests {
         assert_eq!(fresh.create(&spec("i1.ada", Image::Plain)).unwrap().id, made.id, "another start of the server finds it by its labels");
         assert_ne!(fresh.create(&spec("i1.kai", Image::Plain)).unwrap().id, made.id);
         assert_eq!(fake.sandboxes().len(), 2);
+    }
+
+    #[test]
+    fn a_computer_is_made_with_monitoring_off_and_ones_made_before_are_told_apart() {
+        let fake = FakeBoat::start(KEY);
+        let b = boat(&fake);
+        let new = b.make(&spec("i1.ada", Image::Plain)).unwrap();
+        let old = b.make(&spec("i1.kai", Image::Plain)).unwrap();
+        assert!(!fake.sandbox(&new.id).unwrap().monitoring, "create asked Boat to keep no history");
+        fake.made_with_monitoring(&old.id);
+        assert_eq!(b.keeping_history("s1").unwrap().iter().map(|t| t.rivet.clone()).collect::<Vec<_>>(), ["i1.kai"]);
+        assert!(b.keeping_history("s2").unwrap().is_empty(), "another server's computers aren't counted");
+    }
+
+    /// A computer made before monitoring was turned off, stopped, with files in its home.
+    fn old_computer(fake: &FakeBoat, b: &Arc<Boat>) -> String {
+        fake.polls(0);
+        let c = Computer::at(b.clone(), "s1", "i1.ada", Settings { on: true, ..Settings::default() }, None);
+        c.write_file("notes/plan.md", b"ship it", secs(5)).unwrap();
+        c.write_file(".netrc", b"machine example.com", secs(5)).unwrap();
+        let id = c.id().unwrap();
+        fake.made_with_monitoring(&id);
+        assert_eq!(b.remake_without_history(&id).unwrap_err(), NOT_STOPPED, "a running one is left alone, since its copy could miss files");
+        assert_eq!(fake.sandboxes().len(), 1);
+        b.stop(&id).unwrap();
+        id
+    }
+
+    #[test]
+    fn a_stopped_computer_is_made_again_without_history_and_keeps_its_home() {
+        let fake = FakeBoat::start(KEY);
+        let b = Arc::new(boat(&fake));
+        let old = old_computer(&fake, &b);
+        let copy = b.remake_without_history(&old).unwrap();
+        assert_ne!(copy, old);
+        assert!(fake.sandbox(&old).is_none(), "the old one is removed");
+        assert_eq!(fake.requests().iter().filter(|r| r.ends_with("/fork")).count(), 1, "one copy, which is one start");
+        let s = fake.sandbox(&copy).unwrap();
+        assert_eq!((s.monitoring, s.inbound.as_str(), s.no_env, s.ttl, s.starts), (false, "boat-only", true, Some(7200), 1));
+        assert_eq!((s.labels.get(SERVER_LABEL).map(String::as_str), s.labels.get(RIVET_LABEL).map(String::as_str), s.labels.len()), (Some("s1"), Some("i1.ada"), 2), "it carries the Rivet's labels and nothing else");
+        assert!(s.state.starts_with("archiv"), "and it's stopped again, so nothing bills");
+        assert_eq!(s.files.get("/home/rivet/notes/plan.md").map(Vec::as_slice), Some(&b"ship it"[..]));
+        assert!(s.files.contains_key("/home/rivet/.netrc"), "a sign-in the Rivet made in its home is kept too");
+        assert!(b.keeping_history("s1").unwrap().is_empty());
+        let c = Computer::at(b.clone(), "s1", "i1.ada", Settings { on: true, ..Settings::default() }, None);
+        assert_eq!(c.read_file("notes/plan.md", secs(5)).unwrap().output, "ship it", "the Rivet's computer is the copy now");
+        assert_eq!(c.id().unwrap(), copy);
+        assert_eq!(b.remake_without_history(&copy).unwrap(), copy, "one Boat keeps no history for is left as it is");
+        assert_eq!(fake.sandboxes().len(), 1);
+    }
+
+    #[test]
+    fn a_copy_that_comes_out_wrong_is_removed_and_the_computer_left_as_it_was() {
+        let fake = FakeBoat::start(KEY);
+        let b = Arc::new(boat(&fake));
+        let old = old_computer(&fake, &b);
+        fake.forks_keep_history();
+        assert!(b.remake_without_history(&old).unwrap_err().contains("left as it was"));
+        let there = fake.sandboxes();
+        assert_eq!(there.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), [old.as_str()], "the copy is gone and the old one stays");
+        assert_eq!(there[0].labels.get(RIVET_LABEL).map(String::as_str), Some("i1.ada"));
+        assert!(there[0].files.contains_key("/home/rivet/notes/plan.md"));
+        fake.expire(&old);
+        assert_eq!(b.remake_without_history(&old).unwrap_err(), EXPIRED, "one whose files Boat removed can't be copied");
+        assert_eq!(fake.sandboxes().len(), 1);
+    }
+
+    #[test]
+    fn a_remake_that_stopped_before_removing_the_old_computer_is_finished_next_time() {
+        let fake = FakeBoat::start(KEY);
+        let b = Arc::new(boat(&fake));
+        let old = old_computer(&fake, &b);
+        fake.fail_next("DELETE", &format!("/sandboxes/{old}"), 500, "internal_error");
+        let copy = b.remake_without_history(&old).unwrap();
+        assert_eq!(fake.sandboxes().len(), 2, "the old one outlived the call");
+        let c = Computer::at(b.clone(), "s1", "i1.ada", Settings { on: true, ..Settings::default() }, None);
+        assert_eq!(boat(&fake).create(&spec("i1.ada", Image::Plain)).unwrap().id, copy, "of the two, the Rivet's computer is the one without history");
+        assert_eq!(c.read_file("notes/plan.md", secs(5)).unwrap().output, "ship it");
+        assert_eq!(b.remake_without_history(&old).unwrap(), copy);
+        assert_eq!(fake.sandboxes().iter().map(|s| s.id.clone()).collect::<Vec<_>>(), [copy], "and the next try removes the old one without another copy");
+        assert_eq!(fake.requests().iter().filter(|r| r.ends_with("/fork")).count(), 1);
     }
 
     #[test]
