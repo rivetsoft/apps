@@ -178,12 +178,19 @@ impl Page {
                 None => Status::paired().map(|(_, name)| name).unwrap_or_default(),
             };
             ui.label(if name.is_empty() { format!("Paired with {}.", shown(&url)) } else { format!("Paired with {} as {name}.", shown(&url)) });
-            match self.pairing.address.show_without_forget(ui, &url) {
+            let pair = &mut self.pairing.pair_device;
+            let inline = pair.idle();
+            let mut draw_pair = |ui: &mut egui::Ui| pair.show(ui, &url);
+            let mut beside: Option<&mut dyn FnMut(&mut egui::Ui)> = if inline { Some(&mut draw_pair) } else { None };
+            let change = self.pairing.address.show_without_forget(ui, &url, &mut beside);
+            if beside.is_some() || !inline {
+                self.pairing.pair_device.show(ui, &url);
+            }
+            match change {
                 Some(Change::Server(new)) => self.pairing.server = Some(Some(new)),
                 Some(Change::Forgotten) => self.pairing.server = Some(None),
                 None => {}
             }
-            self.pairing.pair_device.show(ui, &url);
         });
         // An app that syncs nothing has no Sync card.
         let syncs = data.is_some() || app.settings.is_some() || app.status.is_some();

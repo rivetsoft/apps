@@ -87,12 +87,14 @@ impl Address {
     /// Draws the actions under the connection's address, `current`: Change Address…, and
     /// Forget This Server… in every state, so a server that's gone never leaves the person stuck.
     pub fn show(&mut self, ui: &mut egui::Ui, current: &str) -> Option<Change> {
-        self.draw(ui, current, true)
+        self.draw(ui, current, true, &mut None)
     }
 
     /// The same without Forget This Server…, for a page that draws it last, with `forget_row`.
-    pub fn show_without_forget(&mut self, ui: &mut egui::Ui, current: &str) -> Option<Change> {
-        self.draw(ui, current, false)
+    /// `beside` is drawn on Change Address…'s row when that row shows, and taken; it's left
+    /// for the caller to draw otherwise.
+    pub fn show_without_forget(&mut self, ui: &mut egui::Ui, current: &str, beside: &mut Option<&mut dyn FnMut(&mut egui::Ui)>) -> Option<Change> {
+        self.draw(ui, current, false, beside)
     }
 
     /// Forget This Server… on its own, and its question once pressed.
@@ -127,7 +129,7 @@ impl Address {
         });
     }
 
-    fn draw(&mut self, ui: &mut egui::Ui, current: &str, forget: bool) -> Option<Change> {
+    fn draw(&mut self, ui: &mut egui::Ui, current: &str, forget: bool, beside: &mut Option<&mut dyn FnMut(&mut egui::Ui)>) -> Option<Change> {
         let v = ui.visuals().clone();
         let weak = v.weak_text_color();
         let warning = rivet_look::theme::status(ui.ctx()).warning;
@@ -193,6 +195,9 @@ impl Address {
                 }
                 if forget {
                     self.forget_button(ui, busy);
+                }
+                if let Some(beside) = beside.take() {
+                    beside(ui);
                 }
             });
             return change;
@@ -340,6 +345,11 @@ impl PairCode {
             sample: true,
             ..PairCode::default()
         })
+    }
+
+    /// Whether it's only its button, which fits on a row with others.
+    pub fn idle(&self) -> bool {
+        !self.choosing && self.code.is_none() && self.error.is_none()
     }
 
     /// Draws the action for the server at `url`.
