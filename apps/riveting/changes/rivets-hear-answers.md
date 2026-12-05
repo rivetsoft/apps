@@ -1,0 +1,1 @@
+- A Rivet that suggested a new Rivet is told on its next turn whether you made it or said no, so it no longer tells you only you can make Rivets after you already did.

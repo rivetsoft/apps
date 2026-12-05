@@ -160,6 +160,9 @@ pub struct Line {
     /// On a note: a change to a Rivet's name, title or face was made here, by its id in
     /// [`Desk::changes`], which the person can undo.
     pub change: Option<String>,
+    /// On a note: what the conversation's Rivets are told of it on their next turn there, such
+    /// as the person's answer to a Rivet's card.
+    pub heard: Option<String>,
 }
 
 /// What a "Nova noted" line points at: the memory, by its key (`rivet:nova`, `room:dinner`), the
@@ -180,7 +183,7 @@ pub struct Aside {
 
 impl Line {
     pub fn said(speaker: impl Into<String>, text: impl Into<String>) -> Line {
-        Line { speaker: speaker.into(), text: text.into(), reasoning: String::new(), secs: 0, state: LineState::Said, at: 0, aside: None, reply: None, reactions: Vec::new(), files: Vec::new(), noted: None, run: None, change: None }
+        Line { speaker: speaker.into(), text: text.into(), reasoning: String::new(), secs: 0, state: LineState::Said, at: 0, aside: None, reply: None, reactions: Vec::new(), files: Vec::new(), noted: None, run: None, change: None, heard: None }
     }
 
     /// The same line, said now.
@@ -694,14 +697,17 @@ impl Desk {
             return Ok(None);
         };
         let speaker = self.rivet(&o.from).map(|r| r.name.clone()).unwrap_or_else(|| "A Rivet".into());
+        let you = self.you().to_string();
         if !make {
             self.offers.remove(at);
-            self.push(&conv, Line::note(format!("You said no to {speaker}'s suggestion, {}.", o.new.name)).now());
+            let heard = format!("{you} said no to {speaker}'s suggestion, a new Rivet named {}. Nothing was made.", o.new.name);
+            self.push(&conv, Line { heard: Some(heard), ..Line::note(format!("You said no to {speaker}'s suggestion, {}.", o.new.name)) }.now());
             return Ok(None);
         }
         let new = self.add(o.new.clone())?;
         self.offers.remove(at);
-        self.push(&conv, Line::note(format!("You made {}, as {speaker} suggested. It's in the sidebar.", o.new.name)).now());
+        let heard = format!("{you} clicked Make Rivet on {speaker}'s suggestion, so {} ({}) is made and is one of the Rivets now.", o.new.name, clean(&o.new.title));
+        self.push(&conv, Line { heard: Some(heard), ..Line::note(format!("You made {}, as {speaker} suggested. It's in the sidebar.", o.new.name)) }.now());
         Ok(Some(new))
     }
 
@@ -1244,6 +1250,10 @@ impl Desk {
         };
         let all = self.lines(conv);
         let who = |s: &str| if s == PERSON { you.to_string() } else { s.to_string() };
+        let since = all.iter().rposition(|l| l.state == LineState::Said && l.speaker == name).map_or(0, |i| i + 1);
+        for heard in all[since..].iter().filter_map(|l| l.heard.as_deref()) {
+            out.push_str(&format!("Riveting: {heard}\n"));
+        }
         for l in &new[new.len().saturating_sub(30)..] {
             let quoted = l.reply.and_then(|r| all.get(r)).map(|q| format!(" (replying to {}: \"{}\")", who(&q.speaker), short(&q.text, 80))).unwrap_or_default();
             out.push_str(&format!("{}{quoted}: {}\n", who(&l.speaker), l.text));

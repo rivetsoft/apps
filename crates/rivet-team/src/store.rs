@@ -235,8 +235,8 @@ pub fn lines_text(lines: &[Line]) -> String {
         let reply = line.reply.map(|r| r.to_string()).unwrap_or_default();
         let (whose, kept, undone) = line.noted.as_ref().map(|n| (n.whose.clone(), n.text.clone(), if n.undone { "1" } else { "0" })).unwrap_or_default();
         let (reactions, files) = (line.reactions.join(" "), line.files.join("/"));
-        let (run, change) = (line.run.clone().unwrap_or_default(), line.change.clone().unwrap_or_default());
-        out.push_str(&format!("line={}\n", join(&[&line.speaker, &text, &reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from, &reply, &reactions, &files, &whose, &kept, undone, &run, &change])));
+        let (run, change, heard) = (line.run.clone().unwrap_or_default(), line.change.clone().unwrap_or_default(), line.heard.clone().unwrap_or_default());
+        out.push_str(&format!("line={}\n", join(&[&line.speaker, &text, &reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from, &reply, &reactions, &files, &whose, &kept, undone, &run, &change, &heard])));
     }
     out
 }
@@ -296,7 +296,7 @@ pub fn join(parts: &[&str]) -> String {
 /// speaker, text, reasoning, seconds, when, the side conversation a note points at and where
 /// in it, the line replied to, the reactions (by spaces), the files (by slashes), and a noted
 /// line's memory, text and whether it was undone, the routine or webhook a run line starts, and
-/// the change a change line made.
+/// the change a change line made, and what the conversation's Rivets are told of a note.
 /// The first build wrote only the first two.
 pub fn parse_line(v: &str) -> Option<Line> {
     let mut p = v.split(SEP);
@@ -321,6 +321,7 @@ pub fn parse_line(v: &str) -> Option<Line> {
     }
     line.run = p.next().filter(|r| !r.is_empty()).map(str::to_string);
     line.change = p.next().filter(|c| safe(c)).map(str::to_string);
+    line.heard = p.next().filter(|h| !h.is_empty() && line.state == LineState::Note).map(str::to_string);
     Some(line)
 }
 

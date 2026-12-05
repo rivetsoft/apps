@@ -1195,6 +1195,31 @@ let x = 1;
     }
 
     #[test]
+    fn the_rivet_whose_card_was_answered_is_told_on_its_next_turn() {
+        let nova = "Reviews need someone.\n```rivet\nname: Juno\ntitle: Reviews\nwhy: None of us reads reviews.\n```";
+        let mut room = Room::new(&[("Nova", nova)], "talk");
+        let c = chat("nova");
+        room.send_to(&c, "Make me a Rivet for reviews.");
+        let seen = room.settle();
+        let id = seen.iter().find_map(|n| if let Notice::Offer(_, _, id) = n { Some(id.clone()) } else { None }).expect("a card");
+        room.desk.answer_offer(&id, false).unwrap();
+        assert!(room.desk.prompt_for("nova", &c).contains("said no to Nova's suggestion, a new Rivet named Juno. Nothing was made."));
+        room.send_to(&c, "Actually, yes.");
+        let seen = room.settle();
+        let id = seen.iter().find_map(|n| if let Notice::Offer(_, _, id) = n { Some(id.clone()) } else { None }).expect("a card again");
+        assert!(!room.desk.prompt_for("nova", &c).contains("said no"), "it's told once");
+        room.desk.answer_offer(&id, true).unwrap().expect("Make Rivet makes it");
+        let you = room.desk.you().to_string();
+        let told = format!("Riveting: {you} clicked Make Rivet on Nova's suggestion, so Juno (Reviews) is made and is one of the Rivets now.");
+        assert!(room.desk.prompt_for("nova", &c).contains(&told), "{}", room.desk.prompt_for("nova", &c));
+        let kept = crate::store::lines_of(&crate::store::lines_text(&room.lines(&c)));
+        assert_eq!(kept.iter().filter(|l| l.heard.is_some()).count(), 2, "what a Rivet is told is kept with the line");
+        room.send_to(&c, "Thanks!");
+        room.settle();
+        assert!(!room.desk.prompt_for("nova", &c).contains("Make Rivet"), "it's told once");
+    }
+
+    #[test]
     fn the_overall_lead_hands_parts_to_team_leads_who_split_them_and_the_board_follows() {
         let nova = "Kai's team takes the cake.\n```to Kai\nPick up the cake for Saturday.\n```\u{1e}The cake is sorted: Milo has it.";
         let kai = "Milo, can you?\n```to Milo\nCollect the cake from Ess-a-Bagel.\n```\u{1e}Milo picked it up.";
