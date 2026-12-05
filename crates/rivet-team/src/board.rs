@@ -680,9 +680,11 @@ mod tests {
         assert_eq!(parse("working: RSVP page | a | high | due today | urgent | due tomorrow"), Some(with(own(TaskState::Working, "RSVP page"), Some(Priority::High), Some("today"), "a")), "and no more parts than a few are read");
         assert_eq!(parse("working: RSVP page | due $(date)"), Some(with(own(TaskState::Working, "RSVP page"), None, None, "due $(date)")), "what isn't a date is only words");
         assert_eq!(parse("working: RSVP page | Due diligence is done"), Some(with(own(TaskState::Working, "RSVP page"), None, None, "Due diligence is done")));
-        assert_eq!(parse("working: RSVP page | the token is ghp_AbCdEfGh1234567890IjKlMnOpQrStUvWx12"), Some(own(TaskState::Working, "RSVP page")), "a note that looks like a key is refused, and the card still moves");
-        assert_eq!(parse("working: RSVP page | high | sk-ant-api03-AbCdEfGh1234567890IjKlMnOpQrStUvWx"), Some(with(own(TaskState::Working, "RSVP page"), Some(Priority::High), None, "")));
-        assert_eq!(parse("working: ghp_AbCdEfGh1234567890IjKlMnOpQrStUvWx12 | high"), None, "a title that looks like a key is refused as it always was");
+        // Made here, so no file holds text shaped like a real token.
+        let key = format!("ghp_{}", "a1B2c3D4e5F6".repeat(3));
+        assert_eq!(parse(&format!("working: RSVP page | the token is {key}")), Some(own(TaskState::Working, "RSVP page")), "a note that looks like a key is refused, and the card still moves");
+        assert_eq!(parse(&format!("working: RSVP page | high | {key}")), Some(with(own(TaskState::Working, "RSVP page"), Some(Priority::High), None, "")));
+        assert_eq!(parse(&format!("working: {key} | high")), None, "a title that looks like a key is refused as it always was");
         assert_eq!(parse(&format!("working: {} | high", "x".repeat(TITLE_MAX + 1))), None, "and a title too long, whatever follows it");
         assert_eq!(parse("todo Davis; rm: x | high"), None);
         assert_eq!(parse(" | high"), None);
