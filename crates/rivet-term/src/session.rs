@@ -1,5 +1,9 @@
 //! One shell (or program) in a pseudo-terminal: its screen and scrollback, kept up to date on
 //! a reader thread, and what it asks of the window (a title, the bell, the clipboard).
+//!
+//! The pseudo-terminal is this machine's own ([Session::spawn]), or somewhere else
+//! ([Session::remote]): a shell in another computer, whose output arrives as bytes from whatever
+//! carries it and is given to the session's [Feed], and whose input is handed back as [Out].
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -83,13 +87,59 @@ impl EventListener for Listener {
         // ChildExit and Exit both arrive for one program. The hook runs on the first, so a
         // window that isn't drawing doesn't take the pane out twice, or mistake two events
         // for two panes.
-        if ended && !self.ended.swap(true, Ordering::SeqCst) && let Some(hook) = &*self.on_exit.lock().unwrap_or_else(|e| e.into_inner()) {
+        if ended
+            && !self.ended.swap(true, Ordering::SeqCst)
+            && let Some(hook) = &*self.on_exit.lock().unwrap_or_else(|e| e.into_inner())
+        {
             hook();
         }
         if let Some(c) = &self.ctx {
             let vp = *self.viewport.lock().unwrap_or_else(|e| e.into_inner());
             c.request_repaint_of(vp);
         }
+    }
+}
+
+/// What a session whose pseudo-terminal is somewhere else hands to whoever carries it there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Out {
+    /// Bytes for the program, as if typed.
+    Input(Vec<u8>),
+    /// The screen's new size.
+    Resize(Size),
+}
+
+/// Where a session's typing and size go.
+enum Link {
+    /// This machine's pseudo-terminal, through its reader thread.
+    Pty(EventLoopSender),
+    /// Somewhere else, through whoever made the session.
+    Remote(Box<dyn Fn(Out) + Send>),
+}
+
+/// The way into a session made with [Session::remote]: the program's output, as it arrives, and
+/// its end. It can go to another thread, which is where output is read.
+pub struct Feed {
+    term: Arc<FairMutex<Term<Listener>>>,
+    parser: alacritty_terminal::vte::ansi::Processor,
+    listener: Listener,
+}
+
+impl Feed {
+    /// Takes what the program printed, in the order it printed it, and wakes the window.
+    pub fn feed(&mut self, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
+        self.parser.advance(&mut *self.term.lock(), bytes);
+        self.listener.send_event(Event::Wakeup);
+    }
+
+    /// The program ended, or what carried it did.
+    pub fn end(&mut self) {
+        // What a program held back for one whole redraw is shown, since no more is coming.
+        self.parser.stop_sync(&mut *self.term.lock());
+        self.listener.send_event(Event::Exit);
     }
 }
 
@@ -106,13 +156,14 @@ pub enum Notice {
 
 pub struct Session {
     pub term: Arc<FairMutex<Term<Listener>>>,
-    sender: EventLoopSender,
+    link: Link,
     rx: Receiver<Event>,
     pub size: Size,
     /// The program's own title (OSC 0/2), when it set one.
     pub title: Option<String>,
     pub exited: bool,
-    /// The program's process id, to find its current folder.
+    /// The program's process id, to find its current folder. 0 when the program isn't on this
+    /// machine ([Session::remote]).
     pub pid: u32,
     /// The last bell, by the window's clock (for a short flash).
     pub bell_at: Option<f64>,
@@ -131,12 +182,7 @@ impl Session {
         env.entry("TERM".into()).or_insert_with(|| "xterm-256color".into());
         env.entry("COLORTERM".into()).or_insert_with(|| "truecolor".into());
         env.entry("TERM_PROGRAM".into()).or_insert_with(|| "rivet-terminal".into());
-        let options = tty::Options {
-            shell: spawn.program.clone().map(|(p, a)| tty::Shell::new(p, a)),
-            working_directory: spawn.cwd.clone(),
-            drain_on_exit: true,
-            env,
-        };
+        let options = tty::Options { shell: spawn.program.clone().map(|(p, a)| tty::Shell::new(p, a)), working_directory: spawn.cwd.clone(), drain_on_exit: true, env };
         let pty = tty::new(&options, size.into(), 0).map_err(|e| format!("couldn't start the shell: {e}"))?;
         let pid = pty.child().id();
         let (tx, rx) = channel();
@@ -148,7 +194,24 @@ impl Session {
         let event_loop = EventLoop::new(term.clone(), listener, pty, true, false).map_err(|e| e.to_string())?;
         let sender = event_loop.channel();
         let reader = Some(event_loop.spawn());
-        Ok(Session { term, sender, rx, size, title: None, exited: false, pid, bell_at: None, viewport, ended, on_exit, reader })
+        Ok(Session { term, link: Link::Pty(sender), rx, size, title: None, exited: false, pid, bell_at: None, viewport, ended, on_exit, reader })
+    }
+
+    /// A session whose program runs somewhere else, such as a shell in another computer: no
+    /// pseudo-terminal is made here. What the program prints is given to the returned [Feed] by
+    /// whoever carries it, and `out` is called with what the session sends the program: typing,
+    /// the terminal's own answers, and each new size. `out` is called on the window's thread, so
+    /// it hands the work on instead of waiting. [Feed::end] is the program's end.
+    pub fn remote(scrollback: usize, size: Size, ctx: Option<egui::Context>, out: impl Fn(Out) + Send + 'static) -> (Session, Feed) {
+        let viewport = Arc::new(std::sync::Mutex::new(egui::ViewportId::ROOT));
+        let (tx, rx) = channel();
+        let ended = Arc::new(AtomicBool::new(false));
+        let on_exit = Arc::new(std::sync::Mutex::new(None));
+        let listener = Listener { tx, ctx, viewport: viewport.clone(), ended: ended.clone(), on_exit: on_exit.clone() };
+        let config = Config { scrolling_history: scrollback.clamp(100, MAX_SCROLLBACK), ..Default::default() };
+        let term = Arc::new(FairMutex::new(Term::new(config, &size, listener.clone())));
+        let feed = Feed { term: term.clone(), parser: Default::default(), listener };
+        (Session { term, link: Link::Remote(Box::new(out)), rx, size, title: None, exited: false, pid: 0, bell_at: None, viewport, ended, on_exit, reader: None }, feed)
     }
 
     /// Whether the program has ended, known as soon as it does (`exited` waits for [`Session::poll`]).
@@ -177,7 +240,12 @@ impl Session {
 
     /// Send bytes to the program, as if typed.
     pub fn write(&self, bytes: impl Into<Cow<'static, [u8]>>) {
-        let _ = self.sender.send(Msg::Input(bytes.into()));
+        match &self.link {
+            Link::Pty(sender) => {
+                let _ = sender.send(Msg::Input(bytes.into()));
+            }
+            Link::Remote(out) => out(Out::Input(bytes.into().into_owned())),
+        }
     }
 
     /// Fit the screen to a new size.
@@ -187,7 +255,12 @@ impl Session {
         }
         self.size = size;
         self.term.lock().resize(size);
-        let _ = self.sender.send(Msg::Resize(size.into()));
+        match &self.link {
+            Link::Pty(sender) => {
+                let _ = sender.send(Msg::Resize(size.into()));
+            }
+            Link::Remote(out) => out(Out::Resize(size)),
+        }
     }
 
     pub fn scroll(&self, s: Scroll) {
@@ -236,14 +309,25 @@ impl Session {
         out
     }
 
-    /// The program's current folder (Linux: from /proc).
+    /// The text on the screen now, a line at a time, without the blanks after each.
+    pub fn screen_text(&self) -> Vec<String> {
+        let term = self.term.lock();
+        let grid = term.grid();
+        (0..grid.screen_lines()).map(|l| (0..grid.columns()).map(|c| grid[alacritty_terminal::index::Line(l as i32)][alacritty_terminal::index::Column(c)].c).collect::<String>().trim_end().to_string()).collect()
+    }
+
+    /// The program's current folder (Linux: from /proc). None when the program isn't on this
+    /// machine.
     pub fn cwd(&self) -> Option<PathBuf> {
+        if self.pid == 0 {
+            return None;
+        }
         std::fs::read_link(format!("/proc/{}/cwd", self.pid)).ok()
     }
 
     /// Whether a program other than the shell is running in front (worth asking before closing).
     pub fn busy(&self) -> bool {
-        if self.exited {
+        if self.exited || self.pid == 0 {
             return false;
         }
         let Ok(stat) = std::fs::read_to_string(format!("/proc/{}/stat", self.pid)) else { return false };
@@ -254,6 +338,9 @@ impl Session {
 
     /// The name of what's running in front (the shell, or the program it started).
     pub fn foreground(&self) -> Option<String> {
+        if self.pid == 0 {
+            return None;
+        }
         // The terminal's foreground process group, read from the shell's stat line.
         let stat = std::fs::read_to_string(format!("/proc/{}/stat", self.pid)).ok()?;
         let rest = &stat[stat.rfind(')')? + 2..];
@@ -266,10 +353,14 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        let _ = self.sender.send(Msg::Shutdown);
-        // The shell gets a hangup, as when a terminal window closes.
-        unsafe {
-            libc::kill(self.pid as i32, libc::SIGHUP);
+        // A program somewhere else is ended by whoever carries it: there's no process here, and
+        // process id 0 would mean this program's own group.
+        if let Link::Pty(sender) = &self.link {
+            let _ = sender.send(Msg::Shutdown);
+            // The shell gets a hangup, as when a terminal window closes.
+            unsafe {
+                libc::kill(self.pid as i32, libc::SIGHUP);
+            }
         }
         // A long scrollback is freed in many small pieces that the allocator keeps for itself, so
         // the app would stay at its largest size after the pane is gone. Once the reader thread
@@ -313,5 +404,51 @@ mod tests {
             let _ = tx.send(());
         });
         assert!(rx.try_recv().is_ok());
+    }
+
+    #[test]
+    fn a_session_with_no_pseudo_terminal_here_is_fed_bytes_and_hands_back_typing_and_sizes() {
+        let size = Size { cols: 40, lines: 6, cell_w: 8, cell_h: 16 };
+        let colors = crate::TermColors::from_theme(egui::Color32::BLACK, egui::Color32::WHITE, egui::Color32::BLUE);
+        let (tx, rx) = channel();
+        let (mut session, mut feed) = Session::remote(1000, size, None, move |out| {
+            let _ = tx.send(out);
+        });
+        assert_eq!(session.pid, 0);
+        assert!(session.cwd().is_none() && !session.busy() && session.foreground().is_none(), "nothing of this machine's is asked about a program that isn't on it");
+
+        // Output arrives in pieces, an escape sequence split across two of them, from a thread.
+        let fed = std::thread::spawn(move || {
+            feed.feed(b"rivet@nova:~$ echo hi\r\nhi\r\n\x1b[1;3");
+            feed.feed(b"1mred\x1b[0m\x1b]0;nova\x07\x1b[6n");
+            feed
+        });
+        let mut feed = fed.join().unwrap();
+        assert_eq!(session.screen_text()[..3], ["rivet@nova:~$ echo hi", "hi", "red"]);
+        let notices = session.poll(0.0, &colors);
+        assert_eq!(notices, [Notice::Title("nova".into())]);
+        assert_eq!(rx.try_recv(), Ok(Out::Input(b"\x1b[3;4R".to_vec())), "the terminal's own answer (where the cursor is) goes back to the program");
+
+        // Typing and a new size are handed out, not written to anything here.
+        session.write(b"ls\r".to_vec());
+        assert_eq!(rx.try_recv(), Ok(Out::Input(b"ls\r".to_vec())));
+        let wider = Size { cols: 100, lines: 30, ..size };
+        session.resize(wider);
+        assert_eq!(rx.try_recv(), Ok(Out::Resize(wider)));
+        session.resize(wider);
+        assert!(rx.try_recv().is_err(), "the same size again says nothing");
+        assert_eq!(session.term.lock().grid().columns(), 100);
+
+        // The end is known at once, and to a window that polls.
+        let (done, was_done) = channel();
+        session.on_exit(move || {
+            let _ = done.send(());
+        });
+        assert!(!session.ended());
+        feed.end();
+        assert!(session.ended() && was_done.try_recv().is_ok());
+        assert_eq!(session.poll(0.0, &colors), [Notice::Exited]);
+        // Dropping it signals no process: this test is still here afterwards.
+        drop(session);
     }
 }

@@ -32,6 +32,8 @@ skrifa = "0.44"
 tiny-skia = "0.12"
 # A Rivet's own computer, and the tool server its engine starts for it (riveting computer-mcp).
 rivet-computer = { path = "../../crates/rivet-computer" }
+# The terminal Rivet Terminal draws, for a shell in a server Rivet's computer.
+rivet-term = { path = "../../crates/rivet-term" }
 chrono = "0.4.45"
 chrono-tz = "0.10.4"
 # Reading Rivet Cloud's answers for say --server.
