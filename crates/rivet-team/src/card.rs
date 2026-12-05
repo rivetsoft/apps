@@ -134,6 +134,23 @@ impl Due {
         ((day.year() - today.year()).abs() <= 10).then_some(Due { day, time })
     }
 
+    /// As a card shows it: "Today", "Tomorrow", "Yesterday", the weekday within the week ahead,
+    /// else the date, with its year when that isn't this one; and its time after it when it has one.
+    pub fn shown(&self, today: NaiveDate) -> String {
+        let day = match (self.day - today).num_days() {
+            0 => "Today".to_string(),
+            1 => "Tomorrow".to_string(),
+            -1 => "Yesterday".to_string(),
+            2..=6 => self.day.format("%A").to_string(),
+            _ if self.day.year() == today.year() => self.day.format("%b %-d").to_string(),
+            _ => self.day.format("%b %-d, %Y").to_string(),
+        };
+        match self.time {
+            Some(t) => format!("{day} {}", crate::routines::clock(t)),
+            None => day,
+        }
+    }
+
     /// As a Rivet is told it, in words [Due::from_words] reads back: "today", "tomorrow 14:00",
     /// "Dec 10", and with its year when that isn't this one.
     pub fn said(&self, today: NaiveDate) -> String {
@@ -178,6 +195,15 @@ impl Who {
         }
     }
 
+    /// Reads [Who::json] back.
+    pub fn from_json(v: &Value) -> Who {
+        match (v["who"].as_str(), v["name"].as_str()) {
+            (Some("person"), _) => Who::Person,
+            (Some("rivet"), Some(name)) if !name.is_empty() => Who::Rivet(name.to_string()),
+            _ => Who::Unknown,
+        }
+    }
+
     /// For the server's JSON: null when not known, else who ("person" or "rivet") and a Rivet's name.
     pub fn json(&self) -> Value {
         match self {
@@ -192,13 +218,60 @@ impl Who {
     }
 }
 
-/// One move of a card from a column to another. `at` is seconds since 1970, 0 when not known.
+/// What a step in a card's history was: a move between columns, or a change to the card
+/// where it sat. The person's changes are kept; a Rivet's are in its own words in the chat.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Change {
+    #[default]
+    Moved,
+    Title,
+    Notes,
+    /// The priority it was given.
+    Priority(Priority),
+    /// The due day it was given, or None when that was taken off.
+    Due(Option<Due>),
+    /// The Rivet it was given to, by name.
+    Rivet(String),
+}
+
+impl Change {
+    /// As the file and the server's JSON keep it: empty for a move, else "title", "notes",
+    /// "priority:high", "due:2026-12-10" or "rivet:Ada".
+    pub fn record(&self) -> String {
+        match self {
+            Change::Moved => String::new(),
+            Change::Title => "title".into(),
+            Change::Notes => "notes".into(),
+            Change::Priority(p) => format!("priority:{}", p.name()),
+            Change::Due(d) => format!("due:{}", d.map(|d| d.text()).unwrap_or_default()),
+            Change::Rivet(name) => format!("rivet:{}", name.replace(char::is_control, " ")),
+        }
+    }
+
+    /// Reads it back. Words a newer build wrote read as a move.
+    pub fn parse(s: &str) -> Change {
+        match s.split_once(':') {
+            Some(("priority", p)) => Priority::ALL.into_iter().find(|x| x.name() == p).map(Change::Priority).unwrap_or_default(),
+            Some(("due", "")) => Change::Due(None),
+            Some(("due", d)) => Due::parse(d).map(|d| Change::Due(Some(d))).unwrap_or_default(),
+            Some(("rivet", name)) if !name.is_empty() => Change::Rivet(name.to_string()),
+            _ if s == "title" => Change::Title,
+            _ if s == "notes" => Change::Notes,
+            _ => Change::Moved,
+        }
+    }
+}
+
+/// One step in a card's history: a move from a column to another, or a change ([Change]) in
+/// the column it was in, when `from` and `to` are the same. `at` is seconds since 1970, 0
+/// when not known.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
     pub from: TaskState,
     pub to: TaskState,
     pub by: Who,
     pub at: u64,
+    pub what: Change,
 }
 
 /// The time the board works with: the instant, and the day and time on the person's clock.
@@ -246,15 +319,25 @@ impl Task {
         if self.state == to {
             return false;
         }
-        self.history.push(Step { from: self.state, to, by, at });
-        let over = self.history.len().saturating_sub(HISTORY_MAX);
-        self.history.drain(..over);
+        self.remember(Step { from: self.state, to, by, at, what: Change::Moved });
         self.state = to;
         self.moved = at;
         if to != TaskState::NeedsYou {
             self.waiting.clear();
         }
         true
+    }
+
+    /// Adds a step to the history, which keeps the newest [HISTORY_MAX].
+    pub(crate) fn remember(&mut self, step: Step) {
+        self.history.push(step);
+        let over = self.history.len().saturating_sub(HISTORY_MAX);
+        self.history.drain(..over);
+    }
+
+    /// How long the card has been in its column at `now`, in seconds. None when that isn't known.
+    pub fn in_column(&self, now: u64) -> Option<u64> {
+        (self.moved != 0).then(|| now.saturating_sub(self.moved))
     }
 
     /// Adds a line to the notes, unless it is the last line already. Past [NOTES_MAX] the
@@ -288,7 +371,7 @@ impl Task {
     /// person's clock, and `line` is the place in `conv` the card came from.
     pub fn json(&self) -> Value {
         let time = |t: u64| if t == 0 { Value::Null } else { json!(t) };
-        let history: Vec<Value> = self.history.iter().map(|s| json!({ "from": s.from.name(), "to": s.to.name(), "by": s.by.json(), "at": time(s.at) })).collect();
+        let history: Vec<Value> = self.history.iter().map(|s| json!({ "from": s.from.name(), "to": s.to.name(), "by": s.by.json(), "at": time(s.at), "what": s.what.record() })).collect();
         json!({
             "title": self.title,
             "rivet": self.rivet,
@@ -308,12 +391,41 @@ impl Task {
         })
     }
 
+    /// Reads a card of the server's board ([Task::json]). A card needs its title and its
+    /// column; anything else it doesn't say, or says in a way that doesn't read, is left at
+    /// nothing, so a board from a server before the details is still a board.
+    pub fn from_json(v: &Value) -> Option<Task> {
+        let text = |key: &str| v[key].as_str().unwrap_or_default().to_string();
+        let history: Vec<Step> = v["history"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| Some(Step { from: TaskState::parse(s["from"].as_str()?)?, to: TaskState::parse(s["to"].as_str()?)?, by: Who::from_json(&s["by"]), at: s["at"].as_u64().unwrap_or(0), what: Change::parse(s["what"].as_str().unwrap_or_default()) }))
+            .collect();
+        Some(Task {
+            title: v["title"].as_str()?.to_string(),
+            rivet: text("rivet"),
+            state: TaskState::parse(v["state"].as_str()?)?,
+            conv: text("conv"),
+            id: Some(text("id")).filter(|id| safe_id(id)).unwrap_or_default(),
+            priority: Priority::ALL.into_iter().find(|p| p.name() == text("priority")).unwrap_or_default(),
+            due: v["due"].as_str().and_then(Due::parse),
+            notes: text("notes"),
+            by: Who::from_json(&v["by"]),
+            made: v["made"].as_u64().unwrap_or(0),
+            moved: v["moved"].as_u64().unwrap_or(0),
+            line: v["line"].as_u64().map(|l| l as usize),
+            waiting: text("waiting"),
+            history: history[history.len().saturating_sub(HISTORY_MAX)..].to_vec(),
+        })
+    }
+
     /// What the tasks file keeps after the four fields it has always had, in order: the id,
     /// priority, due day, who made it, when it was made and last moved, its line, what it waits
     /// for, its notes and its history.
     pub(crate) fn record_more(&self) -> Vec<String> {
         let number = |n: u64| if n == 0 { String::new() } else { n.to_string() };
-        let history: Vec<String> = self.history.iter().map(|s| [s.from.name().to_string(), s.to.name().to_string(), s.by.record(), number(s.at)].join(&PARTS.to_string())).collect();
+        let history: Vec<String> = self.history.iter().map(|s| [s.from.name().to_string(), s.to.name().to_string(), s.by.record(), number(s.at), s.what.record()].join(&PARTS.to_string())).collect();
         vec![
             self.id.clone(),
             self.priority.name().to_string(),
@@ -345,7 +457,7 @@ impl Task {
             .split(STEPS)
             .filter_map(|s| {
                 let p: Vec<&str> = s.split(PARTS).collect();
-                Some(Step { from: TaskState::parse(p.first()?)?, to: TaskState::parse(p.get(1)?)?, by: Who::parse(p.get(2).unwrap_or(&"")), at: p.get(3).and_then(|a| a.parse().ok()).unwrap_or(0) })
+                Some(Step { from: TaskState::parse(p.first()?)?, to: TaskState::parse(p.get(1)?)?, by: Who::parse(p.get(2).unwrap_or(&"")), at: p.get(3).and_then(|a| a.parse().ok()).unwrap_or(0), what: Change::parse(p.get(4).unwrap_or(&"")) })
             })
             .collect();
         self.history = steps[steps.len().saturating_sub(HISTORY_MAX)..].to_vec();
@@ -475,7 +587,7 @@ mod tests {
         }
         assert_eq!(card.history.len(), HISTORY_MAX, "kept to a length");
         assert_eq!(card.history[0].at, 105, "the oldest go first");
-        assert_eq!(card.history.last(), Some(&Step { from: TaskState::ToDo, to: TaskState::Working, by: Who::Rivet("Ada".into()), at: 124 }));
+        assert_eq!(card.history.last(), Some(&Step { from: TaskState::ToDo, to: TaskState::Working, by: Who::Rivet("Ada".into()), at: 124, what: Change::Moved }));
         assert_eq!(card.moved, 124);
         card.move_to(TaskState::NeedsYou, Who::Rivet("Ada".into()), 130);
         card.waiting = "Which card?".into();
@@ -496,6 +608,22 @@ mod tests {
         assert!(card.notes.chars().count() <= NOTES_MAX);
         assert!(card.notes.ends_with(&"x".repeat(NOTE_MAX - 4)) && card.notes.lines().last().unwrap().starts_with("39 "), "the newest stay");
         assert!(!card.notes.contains("Half the form"), "the oldest go");
+    }
+
+    #[test]
+    fn a_due_day_shows_in_the_words_people_use() {
+        // Saturday 5 December 2026.
+        let today = day(2026, 12, 5);
+        let shown = |y, m, d, time| due(y, m, d, time).unwrap().shown(today);
+        assert_eq!(shown(2026, 12, 5, None), "Today");
+        assert_eq!(shown(2026, 12, 5, Some((14, 0))), "Today 14:00");
+        assert_eq!(shown(2026, 12, 6, Some((9, 5))), "Tomorrow 9:05");
+        assert_eq!(shown(2026, 12, 4, None), "Yesterday");
+        assert_eq!(shown(2026, 12, 7, None), "Monday");
+        assert_eq!(shown(2026, 12, 11, None), "Friday", "the weekday through the sixth day ahead");
+        assert_eq!(shown(2026, 12, 12, None), "Dec 12", "a week ahead is a date, so it isn't taken for today's weekday");
+        assert_eq!(shown(2026, 12, 3, None), "Dec 3", "and so is a day past");
+        assert_eq!(shown(2027, 1, 2, Some((8, 0))), "Jan 2, 2027 8:00");
     }
 
     #[test]
@@ -538,7 +666,7 @@ mod tests {
         card.waiting = "Which card?".into();
         let v = card.json();
         assert_eq!((&v["priority"], &v["due"], &v["by"], &v["made"], &v["moved"], &v["line"], &v["waiting"]), (&json!("high"), &json!("2026-12-10 14:00"), &json!({ "who": "rivet", "name": "Nova" }), &json!(100), &json!(200), &json!(3), &json!("Which card?")));
-        assert_eq!(v["history"], json!([{ "from": "todo", "to": "needs", "by": { "who": "rivet", "name": "Ada" }, "at": 200 }]));
+        assert_eq!(v["history"], json!([{ "from": "todo", "to": "needs", "by": { "who": "rivet", "name": "Ada" }, "at": 200, "what": "" }]));
         assert_eq!((&v["state"], &v["column"]), (&json!("needs"), &json!("Needs you")));
     }
 
