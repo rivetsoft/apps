@@ -211,6 +211,8 @@ pub struct App {
     pub(crate) pictures: crate::pictures::Pictures,
     /// The light box, while a picture attached to a message is open in it.
     pub(crate) viewer: Option<rivet_media::lightbox::LightBox>,
+    /// A Rivet's computer screen being watched, over the whole window.
+    pub(crate) screen: Option<crate::screen_view::ScreenView>,
     /// Files waiting in each composer, by conversation key, copied in when the message is sent.
     pub(crate) pending: HashMap<String, Vec<PathBuf>>,
     /// The line each composer replies to, by conversation key.
@@ -354,6 +356,7 @@ impl App {
             thumbs: rivet_media::thumbs::Thumbnailer::new(cc.egui_ctx.clone()),
             pictures: crate::pictures::Pictures::new(cc.egui_ctx.clone()),
             viewer: None,
+            screen: None,
             pending: HashMap::new(),
             replying: HashMap::new(),
             picked_tx: picked.0,
@@ -591,6 +594,14 @@ impl App {
                 if scene == "computer-hidden" {
                     app.details.computer.sample_hidden(&path);
                 }
+            }
+            // Test hook: screen opens the viewer on Nova's computer screen. RIVET_RIVETING_SCREEN
+            // says who has it or what shows instead (watching by default, mine, elsewhere,
+            // starting, asleep, ended), and RIVET_RIVETING_SCREEN_FRAME=FILE is a PNG of the
+            // screen to show (a plain sample desktop without it).
+            "screen" if checking => {
+                let frame = hook("RIVET_RIVETING_SCREEN_FRAME").and_then(|f| std::fs::read(f).ok()).and_then(|b| rivet_kit::png_image(&b)).unwrap_or_else(crate::screen_view::sample_frame);
+                app.sample_screen(&hook("RIVET_RIVETING_SCREEN").unwrap_or_default(), frame);
             }
             // Test hook: computer-tools shows Nova's computer among its integrations, unfolded at
             // its screen and Rivet Notes, with run, run_in_terminal and notes_write_note off;
@@ -1149,6 +1160,13 @@ impl eframe::App for App {
         self.computers.want(self.settings.desk.rivets.iter().filter(|r| r.computer.on).map(|r| r.id.clone()).collect());
         if self.busy() && !self.checking {
             ctx.request_repaint_after(Duration::from_secs(1));
+        }
+        // A Rivet's screen takes the whole window, and the keys with it.
+        if self.screen_view(ui) {
+            if let Some(shot) = self.shot.as_mut() {
+                shot.step(&ctx);
+            }
+            return;
         }
         // Before the window's own keys, so the light box takes the ones it uses.
         self.picture_viewer(&ctx);

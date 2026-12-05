@@ -33,7 +33,7 @@
 //! which conversation it goes to is never something the Rivet says.
 //!
 //! The computer wakes on a tool call and sleeps after [IDLE] without one, and when the engine
-//! closes the server.
+//! closes the server. While a person watches its screen ([Computer::watching]) it's left awake.
 
 use std::io::{BufRead, Write};
 use std::os::unix::fs::DirBuilderExt;
@@ -113,7 +113,8 @@ pub fn serve(computer: Computer, input: impl BufRead, mut output: impl Write) {
             while !closed.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_secs(2));
                 let quiet = used.lock().map(|u| u.elapsed() > IDLE).unwrap_or(false);
-                if quiet && computer.state() == crate::State::Awake {
+                // A person watching its screen keeps it awake as a tool call does.
+                if quiet && !computer.watched() && computer.state() == crate::State::Awake {
                     let _ = computer.sleep();
                 }
             }
@@ -130,7 +131,9 @@ pub fn serve(computer: Computer, input: impl BufRead, mut output: impl Write) {
     }
     closed.store(true, Ordering::Relaxed);
     let _ = idle.join();
-    let _ = computer.sleep();
+    if !computer.watched() {
+        let _ = computer.sleep();
+    }
 }
 
 /// The reply to one message. None for a notification.

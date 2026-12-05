@@ -125,6 +125,15 @@ impl App {
         if let (Some(used), Some(hours)) = (all["hours_used"].as_f64(), all["hours"].as_f64()) {
             hint(ui, &format!("Your Rivets' computers have run {used} of {hours} hours this month."));
         }
+        ui.add_space(8.0);
+        // As the web app offers it: whenever the Rivet has a computer. The viewer says when it's
+        // asleep, and watching never wakes it.
+        if ui.add_enabled(!offline, egui::Button::new("Watch Screen")).clicked()
+            && !self.checking
+            && let Some(server) = self.cloud.server.clone()
+        {
+            self.watch_screen(r, Box::new(crate::screen::OnServer::new(server, &r.id, &r.name)));
+        }
         (c != r.computer).then_some(c)
     }
 }
