@@ -13,7 +13,7 @@ options=('!lto')
 _tag=rivet-fetch-v0.1.1
 _dir=apps-rivet-fetch-v0.1.1
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('cc6d546d07ec68d9fbe62538ab2bbcbb850cfb355947a04638083976bffc1869')
+sha256sums=('5f20b9c066f24d3b7762b2b0749806f5cb706856440ff2a1fffaaf3e1c571303')
 
 prepare() {
   cd "$_dir"

@@ -15,7 +15,7 @@ options=('!lto')
 _tag=v0.11.1
 _dir=apps-0.11.1
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('6971e8579fd3d39959b521740e8984773de1c406dfad08087a5733756b67c26c')
+sha256sums=('6c7241bc454139de901958158535be60dbdadeb0496d0cd0823413be12655f7b')
 
 prepare() {
   cd "$_dir"

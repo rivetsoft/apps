@@ -13,7 +13,7 @@ options=('!lto')
 _tag=rivet-terminal-v0.3.3
 _dir=apps-rivet-terminal-v0.3.3
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('0bb8d3df40e0e41f8b16f54d40b686923740b9dee9c708e13205906421c50fed')
+sha256sums=('2d6cfdc0b478b29b68804bb90164c894a44f7426c23e84d89474984a563e61d5')
 
 prepare() {
   cd "$_dir"

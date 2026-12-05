@@ -13,7 +13,7 @@ options=('!lto')
 _tag=rivet-vice-v0.1.1
 _dir=apps-rivet-vice-v0.1.1
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('5ebb08f2c791d862e83dc51c98699d2ef123f748168522124cd4afa71a6a9999')
+sha256sums=('d9b8b4e920ab57950caf74416b31ad22187a7523313f7ffc6cade565bded0036')
 
 prepare() {
   cd "$_dir"

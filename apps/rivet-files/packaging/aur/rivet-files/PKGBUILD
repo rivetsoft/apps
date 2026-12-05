@@ -10,7 +10,7 @@ depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libx
 makedepends=('cargo')
 conflicts=('rivet-files-bin')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('94ce2ca319dd65863a07dcda0861c3e51db51b200c22c7ca2ad4e3f1b4f9570c')
+sha256sums=('4fe757151f8417eb13897163a49ba0679730fbb5e181a66702b6abfb218aef4f')
 
 prepare() {
   cd "apps-${pkgver}"

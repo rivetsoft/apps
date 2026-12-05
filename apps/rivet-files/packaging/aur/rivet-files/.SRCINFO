@@ -18,6 +18,6 @@ pkgbase = rivet-files
 	makedepends = cargo
 	conflicts = rivet-files-bin
 	source = rivet-files-0.12.0.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/v0.12.0.tar.gz
-	sha256sums = 94ce2ca319dd65863a07dcda0861c3e51db51b200c22c7ca2ad4e3f1b4f9570c
+	sha256sums = 4fe757151f8417eb13897163a49ba0679730fbb5e181a66702b6abfb218aef4f
 
 pkgname = rivet-files

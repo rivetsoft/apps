@@ -14,7 +14,7 @@ options=('!lto')
 _tag=rivet-snip-v0.1.1
 _dir=apps-rivet-snip-v0.1.1
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('91ab5bb0b21380749298ba84e1743c3c5af271481ddda085f751547073b0a111')
+sha256sums=('0b974f1875e142be64813fdb9ff92797a8deba6954ea1badd2c5f0052fbb1b20')
 
 prepare() {
   cd "$_dir"
