@@ -176,6 +176,9 @@ pub enum Who {
     Person,
     /// A Rivet, by name.
     Rivet(String),
+    /// Someone a room is shared with, by the name they joined under. A build from before
+    /// guests were kept reads one as not known.
+    Guest(String),
 }
 
 impl Who {
@@ -184,12 +187,14 @@ impl Who {
             Who::Unknown => String::new(),
             Who::Person => "person".into(),
             Who::Rivet(name) => format!("rivet:{}", name.replace(char::is_control, " ")),
+            Who::Guest(name) => format!("guest:{}", name.replace(char::is_control, " ")),
         }
     }
 
     fn parse(s: &str) -> Who {
-        match s.strip_prefix("rivet:") {
-            Some(name) if !name.is_empty() => Who::Rivet(name.to_string()),
+        match s.split_once(':') {
+            Some(("rivet", name)) if !name.is_empty() => Who::Rivet(name.to_string()),
+            Some(("guest", name)) if !name.is_empty() => Who::Guest(name.to_string()),
             _ if s == "person" => Who::Person,
             _ => Who::Unknown,
         }
@@ -200,16 +205,19 @@ impl Who {
         match (v["who"].as_str(), v["name"].as_str()) {
             (Some("person"), _) => Who::Person,
             (Some("rivet"), Some(name)) if !name.is_empty() => Who::Rivet(name.to_string()),
+            (Some("guest"), Some(name)) if !name.is_empty() => Who::Guest(name.to_string()),
             _ => Who::Unknown,
         }
     }
 
-    /// For the server's JSON: null when not known, else who ("person" or "rivet") and a Rivet's name.
+    /// For the server's JSON: null when not known, else who ("person", "rivet" or "guest") and
+    /// a Rivet's or a guest's name.
     pub fn json(&self) -> Value {
         match self {
             Who::Unknown => Value::Null,
             Who::Person => json!({ "who": "person" }),
             Who::Rivet(name) => json!({ "who": "rivet", "name": name }),
+            Who::Guest(name) => json!({ "who": "guest", "name": name }),
         }
     }
 
@@ -668,6 +676,24 @@ mod tests {
         assert_eq!((&v["priority"], &v["due"], &v["by"], &v["made"], &v["moved"], &v["line"], &v["waiting"]), (&json!("high"), &json!("2026-12-10 14:00"), &json!({ "who": "rivet", "name": "Nova" }), &json!(100), &json!(200), &json!(3), &json!("Which card?")));
         assert_eq!(v["history"], json!([{ "from": "todo", "to": "needs", "by": { "who": "rivet", "name": "Ada" }, "at": 200, "what": "" }]));
         assert_eq!((&v["state"], &v["column"]), (&json!("needs"), &json!("Needs you")));
+    }
+
+    #[test]
+    fn a_guest_who_made_a_card_is_kept_and_an_older_build_reads_no_one() {
+        let mut card = Task { title: "Find a dinner place".into(), rivet: "Kai".into(), state: TaskState::ToDo, conv: "room:trip".into(), id: "abc123".into(), by: Who::Guest("Sam".into()), ..Task::default() };
+        card.move_to(TaskState::Working, Who::Guest("Sam\n(guest)".into()), 10);
+        let v = card.json();
+        assert_eq!(v["by"], json!({ "who": "guest", "name": "Sam" }));
+        assert_eq!(Task::from_json(&v).map(|t| t.by), Some(Who::Guest("Sam".into())));
+        let more = card.record_more();
+        assert_eq!(more[3], "guest:Sam");
+        let mut back = Task::default();
+        back.read_more(&more.iter().map(String::as_str).collect::<Vec<_>>());
+        assert_eq!((back.by, back.history[0].by.clone()), (Who::Guest("Sam".into()), Who::Guest("Sam (guest)".into())));
+        // What a build from before guests does with the same words: a name it has no kind for.
+        assert_eq!(Who::parse("visitor:Sam"), Who::Unknown);
+        assert_eq!(Who::from_json(&json!({ "who": "visitor", "name": "Sam" })), Who::Unknown);
+        assert!(!Who::Guest("Ada".into()).is_rivet("Ada"), "a guest with a Rivet's name is no Rivet");
     }
 
     #[test]

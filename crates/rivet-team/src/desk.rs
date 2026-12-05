@@ -466,16 +466,40 @@ pub struct Desk {
     /// The time the board goes by in place of this computer's: a test or a screenshot sets one,
     /// and so can a server that knows the person's time zone. Not saved.
     pub clock: Option<crate::card::Clock>,
+    /// The person's time zone by its IANA name, where the desk isn't on their own computer: a
+    /// server's own zone is its owner's, not theirs. None is this computer's. Not saved here.
+    pub zone: Option<String>,
 }
 
 impl Desk {
     /// The time now, as the board reads it: the one the desk was given, else this computer's.
     pub fn time(&self) -> crate::card::Clock {
-        self.clock.unwrap_or_else(crate::card::Clock::system)
+        self.clock.unwrap_or_else(|| self.clock_at(now()))
+    }
+
+    /// An instant on the person's clock: in their zone when the desk was given one, else in
+    /// this computer's.
+    pub fn clock_at(&self, at: u64) -> crate::card::Clock {
+        crate::card::Clock::in_zone(at, &self.zone.clone().unwrap_or_else(crate::routines::local_zone))
     }
 
     pub fn empty() -> Desk {
-        Desk { rivets: Vec::new(), chats: BTreeMap::new(), rooms: Vec::new(), sides: Vec::new(), tasks: Vec::new(), seen: BTreeMap::new(), person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new(), offers: Vec::new(), changes: Vec::new(), no_computers: false, clock: None }
+        Desk {
+            rivets: Vec::new(),
+            chats: BTreeMap::new(),
+            rooms: Vec::new(),
+            sides: Vec::new(),
+            tasks: Vec::new(),
+            seen: BTreeMap::new(),
+            person: String::new(),
+            layout: Layout::default(),
+            files: std::path::PathBuf::new(),
+            offers: Vec::new(),
+            changes: Vec::new(),
+            no_computers: false,
+            clock: None,
+            zone: None,
+        }
     }
 
     /// Sample data for screenshots and checks. The person has no name here; the window gives it
@@ -609,7 +633,7 @@ impl Desk {
                 ..Task::default()
             },
         ];
-        let mut desk = Desk { rivets: rivets.into(), chats, sides: vec![side], tasks, rooms: vec![room], person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new(), offers: Vec::new(), changes: Vec::new(), no_computers: false, clock: None, seen };
+        let mut desk = Desk { rivets: rivets.into(), chats, sides: vec![side], tasks, rooms: vec![room], person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new(), offers: Vec::new(), changes: Vec::new(), no_computers: false, clock: None, zone: None, seen };
         crate::card::give_ids(&mut desk.tasks);
         desk
     }

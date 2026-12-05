@@ -11,6 +11,7 @@
 mod add;
 mod board_view;
 mod change_view;
+mod cloud_board;
 mod cloud_view;
 mod computer_tools_view;
 mod computer_view;
