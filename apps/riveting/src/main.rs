@@ -29,6 +29,8 @@ mod profile;
 mod provider_view;
 mod remote;
 mod routines_view;
+mod screen;
+mod screen_view;
 mod search;
 mod server_computer_view;
 mod server_say;
