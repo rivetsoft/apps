@@ -128,11 +128,24 @@ impl App {
         ui.add_space(8.0);
         // As the web app offers it: whenever the Rivet has a computer. The viewer says when it's
         // asleep, and watching never wakes it.
-        if ui.add_enabled(!offline, egui::Button::new("Watch Screen")).clicked()
-            && !self.checking
+        // A terminal and the files are offered only where the server says this device may have
+        // them: a computer paired as a phone gets no terminal, and an older server offers neither.
+        let (mut watch, mut terminal, mut files) = (false, false, false);
+        ui.horizontal_wrapped(|ui| {
+            watch = ui.add_enabled(!offline, egui::Button::new("Watch Screen")).clicked();
+            terminal = all["terminal"] == true && ui.add_enabled(!offline, egui::Button::new("Open Terminal")).clicked();
+            files = crate::server_files::offered(&all).is_some() && ui.add_enabled(!offline, egui::Button::new("Show Files")).clicked();
+        });
+        if !self.checking
             && let Some(server) = self.cloud.server.clone()
         {
-            self.watch_screen(r, Box::new(crate::screen::OnServer::new(server, &r.id, &r.name)));
+            if watch {
+                self.watch_screen(r, Box::new(crate::screen::OnServer::new(server, &r.id, &r.name)));
+            } else if terminal {
+                self.open_server_terminal(r, server);
+            } else if files {
+                self.show_server_files(&r.id);
+            }
         }
         (c != r.computer).then_some(c)
     }

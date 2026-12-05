@@ -898,6 +898,16 @@ start. Other chats carry on. Chats, rooms, side conversations and the board are 
 `~/.local/share/riveting/` (`chats/`, `rooms/`, `sides/` and `tasks`), so they're there after a
 restart. The board shows every card, and a menu above it shows the cards from one chat or room.
 
+### A terminal and the files in a server Rivet's computer
+
+`apps/riveting/src/terminal.rs`, the bar: "A shell in Nova's computer. Nova keeps using the computer while this is open." `apps/riveting/src/server_files.rs`, the Files view's sections for server computers; `apps/riveting/src/server_computer_view.rs`, Open Terminal and Show Files.
+
+Open Terminal is for a Rivet whose computer is on Rivet Cloud. The shell runs in the Rivet's computer as its plain user, not as root, so system packages can't be installed from it. The Rivet isn't paused: both use the same home folder at once. Ctrl+Shift+C copies what's selected and Ctrl+Shift+V pastes; Ctrl+C and Ctrl+V go to the shell. The server closes the terminal when its window closes, 20 seconds after Riveting stops answering (a lost connection), and after 15 minutes with nothing typed; a program left running in front gets a hangup, as when a terminal window closes. Time with a terminal open counts toward the month's computer hours. Each open is in the server's activity log.
+
+Show Files opens the Files view at that Rivet's computer: its home folder, a folder at a time, without hidden files. A link shows as a link, and opens only when it leads somewhere in the home folder. Files open through a copy in the temporary folder, so saving in the app that opened one doesn't change the computer's file: use Add File to put a file back. Add File replaces a file of the same name. The biggest file either way is the server's attachment size. Nothing is deleted or moved from here yet.
+
+Open Terminal and Add File need Riveting paired as a computer. On a device the owner made a phone, the Computer section shows Watch Screen and Show Files only, and files are read-only.
+
 ### Riveting in a terminal
 
 `riveting say MESSAGE` runs a conversation the way the window does and prints each answer after the
@@ -1048,8 +1058,8 @@ computer, the same as on the server: a phone's browser can read the details and 
 change them. The details sidebar shows from 1240 pixels wide, since the chat needs the room; the
 button in the header hides it, and that choice is kept in the browser. The Provider list names each
 provider's models; a provider that isn't installed or signed in on the server says so beside its
-name, and is set up on the Providers page. Riveting's Files view has no counterpart yet, because the
-server doesn't hand out a Rivet's files, and the board's cards move only as the Rivets move them.
+name, and is set up on the Providers page. Riveting's Files view has no counterpart yet (the
+server hands out the files in a Rivet's computer, and only Riveting shows them so far), and the board's cards move only as the Rivets move them.
 
 ### The first-run guide
 

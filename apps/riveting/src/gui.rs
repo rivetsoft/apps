@@ -213,6 +213,10 @@ pub struct App {
     pub(crate) viewer: Option<rivet_media::lightbox::LightBox>,
     /// A Rivet's computer screen being watched, over the whole window.
     pub(crate) screen: Option<crate::screen_view::ScreenView>,
+    /// A terminal in a server Rivet's computer, over the whole window.
+    pub(crate) terminal: Option<crate::terminal::TerminalView>,
+    /// The folders shown of server Rivets' computers, for the Files view.
+    pub(crate) server_files: crate::server_files::ServerFiles,
     /// Files waiting in each composer, by conversation key, copied in when the message is sent.
     pub(crate) pending: HashMap<String, Vec<PathBuf>>,
     /// The line each composer replies to, by conversation key.
@@ -357,6 +361,8 @@ impl App {
             pictures: crate::pictures::Pictures::new(cc.egui_ctx.clone()),
             viewer: None,
             screen: None,
+            terminal: None,
+            server_files: Default::default(),
             pending: HashMap::new(),
             replying: HashMap::new(),
             picked_tx: picked.0,
@@ -425,6 +431,10 @@ impl App {
         // the server out of reach, or the pairing window open.
         if let Some(c) = hook("RIVET_RIVETING_CLOUD") {
             app.sample_cloud(&c);
+            // The Files view on a server then shows Nova's computer there, and Ada's asleep.
+            if checking && scene == "files" && c == "server" {
+                app.sample_server_files();
+            }
         }
         // Test hook: RIVET_RIVETING_MODELS_OFF=ID,ID turns those models off, here or on the
         // sample server. A Rivet set to one moves to its provider's default on the first frame.
@@ -595,6 +605,9 @@ impl App {
                     app.details.computer.sample_hidden(&path);
                 }
             }
+            // Test hook: terminal opens a terminal in Nova's computer on the server.
+            // RIVET_RIVETING_TERMINAL says what shows (open by default, starting, asleep, ended).
+            "terminal" if checking => app.sample_terminal(&hook("RIVET_RIVETING_TERMINAL").unwrap_or_default()),
             // Test hook: screen opens the viewer on Nova's computer screen. RIVET_RIVETING_SCREEN
             // says who has it or what shows instead (watching by default, mine, elsewhere,
             // starting, asleep, ended), and RIVET_RIVETING_SCREEN_FRAME=FILE is a PNG of the
@@ -1162,7 +1175,7 @@ impl eframe::App for App {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
         // A Rivet's screen takes the whole window, and the keys with it.
-        if self.screen_view(ui) {
+        if self.screen_view(ui) || self.terminal_view(ui) {
             if let Some(shot) = self.shot.as_mut() {
                 shot.step(&ctx);
             }

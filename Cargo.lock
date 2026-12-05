@@ -4315,6 +4315,7 @@ dependencies = [
  "rivet-look",
  "rivet-media",
  "rivet-team",
+ "rivet-term",
  "rivet-usage",
  "rivet-xdg",
  "serde_json",

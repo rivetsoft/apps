@@ -29,11 +29,13 @@ use std::time::Duration;
 pub mod boat;
 pub mod fake;
 pub mod fake_boat;
+pub mod files;
 pub mod image;
 pub mod incus;
 mod local;
 pub mod mcp;
 pub mod provider;
+pub mod terminal;
 pub mod view;
 
 pub use image::Image;

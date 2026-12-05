@@ -1046,7 +1046,7 @@ impl App {
         if scene == "server" {
             let tools: Vec<Value> = crate::computer_tools_view::sample_list().iter().map(|t| json!({ "app": t.app, "name": t.name, "about": t.about })).collect();
             let computer = |running: bool, failed: Value| json!({ "on": true, "memory_mb": 4096, "cpus": 2, "network": true, "running": running, "failed": failed, "where": "server", "tools": tools });
-            self.cloud.computers = json!({ "where": "server", "running": 1, "most": 2, "memory_mb": 4096, "cpus": 2, "hours_used": 6.5, "hours": 40 });
+            self.cloud.computers = json!({ "where": "server", "running": 1, "most": 2, "memory_mb": 4096, "cpus": 2, "hours_used": 6.5, "hours": 40, "terminal": true, "files": "write" });
             self.cloud.rivet_computers = [("nova".to_string(), computer(true, Value::Null)), ("ada".to_string(), computer(false, json!("The image couldn't be pulled.")))].into();
         }
         let models = |id: &str| -> Vec<Value> {
