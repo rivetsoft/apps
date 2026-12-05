@@ -325,6 +325,20 @@ impl App {
                 let mut picked = None;
                 group(ui, "Computer", &mut |ui| picked = self.computer_section(ui, &r, &computer_ui));
                 computer = picked;
+            } else if !self.cloud.computers.is_null() {
+                // A Rivet on the server has its computer there: its settings, then its tools.
+                if to_computer || to_tools {
+                    ui.scroll_to_cursor(Some(egui::Align::Min));
+                }
+                let mut picked = None;
+                group(ui, "Computer", &mut |ui| {
+                    picked = self.server_computer_section(ui, &r);
+                    tools_ui.given(self.server_computer_tools(&r.id));
+                    if let Some(blocked) = self.computer_tools_entry(ui, &r, &mut tools_ui, "Tools") {
+                        picked = Some(rivet_computer::Settings { blocked, ..picked.take().unwrap_or_else(|| r.computer.clone()) });
+                    }
+                });
+                computer = picked;
             }
             if !self.settings.on_cloud {
                 if to_tools {
@@ -333,7 +347,7 @@ impl App {
                 let mut blocked = None;
                 group(ui, "Integrations", &mut |ui| {
                     self.integrations_section(ui, &r.id);
-                    blocked = self.computer_tools_entry(ui, &r, &mut tools_ui);
+                    blocked = self.computer_tools_entry(ui, &r, &mut tools_ui, "Computer");
                 });
                 if let Some(blocked) = blocked {
                     computer = Some(rivet_computer::Settings { blocked, ..computer.take().unwrap_or_else(|| r.computer.clone()) });
