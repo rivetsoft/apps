@@ -99,11 +99,11 @@ impl App {
         desk.sides.extend(sides);
         let key = chat.key();
         desk.tasks = vec![
-            Task { title: "Send the invite and put up the RSVP page.".into(), rivet: "Ada".into(), state: TaskState::Done, conv: key.clone() },
-            Task { title: "Put up the RSVP page for Sam's party.".into(), rivet: "Milo".into(), state: TaskState::Done, conv: key.clone() },
-            Task { title: "Pick up the cake and the balloons on Saturday.".into(), rivet: "Kai".into(), state: TaskState::Working, conv: key.clone() },
-            Task { title: "Which bakery near Lilia has the best reviews?".into(), rivet: "Juno".into(), state: TaskState::Done, conv: key.clone() },
-            Task { title: "Book the table".into(), rivet: "Nova".into(), state: TaskState::NeedsYou, conv: key },
+            Task { title: "Send the invite and put up the RSVP page.".into(), rivet: "Ada".into(), state: TaskState::Done, conv: key.clone(), ..Task::default() },
+            Task { title: "Put up the RSVP page for Sam's party.".into(), rivet: "Milo".into(), state: TaskState::Done, conv: key.clone(), ..Task::default() },
+            Task { title: "Pick up the cake and the balloons on Saturday.".into(), rivet: "Kai".into(), state: TaskState::Working, conv: key.clone(), ..Task::default() },
+            Task { title: "Which bakery near Lilia has the best reviews?".into(), rivet: "Juno".into(), state: TaskState::Done, conv: key.clone(), ..Task::default() },
+            Task { title: "Book the table".into(), rivet: "Nova".into(), state: TaskState::NeedsYou, conv: key, ..Task::default() },
         ];
         self.open = Some(chat);
         if scene == "teams-menu" {

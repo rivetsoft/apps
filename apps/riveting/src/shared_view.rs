@@ -641,7 +641,8 @@ impl App {
             ui.label(RichText::new("Reading the board…").color(weak));
             return;
         };
-        let tasks: Vec<Task> = board["tasks"].as_array().into_iter().flatten().filter_map(|t| Some(Task { title: t["title"].as_str()?.to_string(), rivet: t["rivet"].as_str().unwrap_or_default().to_string(), state: TaskState::parse(t["state"].as_str()?)?, conv: String::new() })).collect();
+        let tasks: Vec<Task> =
+            board["tasks"].as_array().into_iter().flatten().filter_map(|t| Some(Task { title: t["title"].as_str()?.to_string(), rivet: t["rivet"].as_str().unwrap_or_default().to_string(), state: TaskState::parse(t["state"].as_str()?)?, conv: String::new(), ..Task::default() })).collect();
         if tasks.is_empty() {
             ui.label(RichText::new("No cards yet. They show here when a Rivet in the room puts one on the board.").color(weak));
             return;

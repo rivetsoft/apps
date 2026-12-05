@@ -1,0 +1,2 @@
+- **Rivets give cards a priority and a due date.** When a Rivet makes a card it can mark it low, high or urgent and say when it's due, and it's told at each turn which of its own cards are late. A card a Rivet moves to Needs you now carries the question it's waiting on, and a Rivet can leave a note on its card as it works. The board's window shows them in a later update.
+- **`riveting say` prints them.** After a card's Rivet, the board lists its priority and due date, with "late" on one that's past due.
