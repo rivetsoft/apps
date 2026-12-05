@@ -13,7 +13,7 @@ options=('!lto')
 _tag=rivet-notes-v0.4.2
 _dir=apps-rivet-notes-v0.4.2
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('38a67d26b9dabe3f9830ee9e4aa6f597b8de908acf383d941d4d620abb3aa550')
+sha256sums=('5afc157ad92f5d7fc05c786622f59e472df2a70462f3e59c4edf8eaf4856bc22')
 
 prepare() {
   cd "$_dir"

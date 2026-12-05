@@ -14,7 +14,7 @@ options=('!lto')
 _tag=rivet-color-v0.1.1
 _dir=apps-rivet-color-v0.1.1
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('1f8fd1029a9234d6c54c251712e469bb19759db7937e193b1086b12610912a5c')
+sha256sums=('9533004307f33501e1867305cdcdec1a8c8c98d18b4b444953b5a6b81cbaa841')
 
 prepare() {
   cd "$_dir"

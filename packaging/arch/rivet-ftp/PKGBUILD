@@ -13,7 +13,7 @@ options=('!lto')
 _tag=rivet-ftp-v0.4.2
 _dir=apps-rivet-ftp-v0.4.2
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('7e7cf6918727bcd5d6f751fe258224f7aa7957e55f2f8237303d1f730413c167')
+sha256sums=('e175aca840a66835a50c97735c30d1c438fd5870c97679c6739e2ab3451aae70')
 
 prepare() {
   cd "$_dir"

@@ -13,7 +13,7 @@ options=('!lto')
 _tag=rivet-calendar-v0.1.1
 _dir=apps-rivet-calendar-v0.1.1
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('2bd0a107c8240091b80348647773465403d89711ba33ef7495d7825615e9107d')
+sha256sums=('df8d7c41c530a7f28dbb163cc2988e90533fa110345323d23196ba562d4714f6')
 
 prepare() {
   cd "$_dir"

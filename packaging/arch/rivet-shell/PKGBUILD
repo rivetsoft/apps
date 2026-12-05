@@ -14,7 +14,7 @@ options=('!lto')
 _tag=rivet-shell-v0.1.2
 _dir=apps-rivet-shell-v0.1.2
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('10f71d49b9975be9ad19f671b737d8ea66e70849980fbf4cd814c9ff7f44abc3')
+sha256sums=('496406bb4049d73b73666682d192aa03c39272bec057b9db35814c21e5d19bb7')
 
 prepare() {
   cd "$_dir"

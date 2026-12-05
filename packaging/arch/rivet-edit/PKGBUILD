@@ -13,7 +13,7 @@ options=('!lto')
 _tag=rivet-edit-v0.3.2
 _dir=apps-rivet-edit-v0.3.2
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('0fb89ae51fc44f1b6f40246a75c10cd93de8165796efb00d51f16661e1e0f69c')
+sha256sums=('0c42d11aca98a1202575aba5482438e2a6b062109a5043254a48c16d805895f5')
 
 prepare() {
   cd "$_dir"
