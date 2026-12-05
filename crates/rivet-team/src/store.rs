@@ -600,7 +600,7 @@ mod line_tests {
 
     #[test]
     fn a_cards_details_are_kept_at_the_end_of_its_line() {
-        use crate::card::{Clock, Due, Priority, Step, Who};
+        use crate::card::{Change, Clock, Due, Priority, Step, Who};
         let data = board_dir("new-board");
         let mut desk = Desk { clock: Some(Clock::set(2026, 12, 5, 12, 0)), ..Desk::sample() };
         let noon = desk.time().at;
@@ -623,7 +623,7 @@ mod line_tests {
         assert_eq!(back.tasks, desk.tasks, "everything comes back");
         let t = &back.tasks[i];
         assert_eq!((t.priority, t.due.map(|d| d.text()), t.notes.as_str(), t.waiting.as_str(), t.line, t.made, t.moved), (Priority::Urgent, Some("2026-12-10 14:00".into()), "Use the draft.\nSam likes it short.", "Which card pays the deposit?", Some(4), noon, noon + 120));
-        assert_eq!(t.history, [Step { from: TaskState::ToDo, to: TaskState::Working, by: Who::Rivet("Ada".into()), at: noon + 60 }, Step { from: TaskState::Working, to: TaskState::NeedsYou, by: Who::Person, at: noon + 120 }]);
+        assert_eq!(t.history, [Step { from: TaskState::ToDo, to: TaskState::Working, by: Who::Rivet("Ada".into()), at: noon + 60, what: Change::Moved }, Step { from: TaskState::Working, to: TaskState::NeedsYou, by: Who::Person, at: noon + 120, what: Change::Moved }]);
         let cut = format!("task=Write the invite{SEP}Ada{SEP}todo{SEP}chat:ada{SEP}../../etc{SEP}loud{SEP}Dec 10{SEP}root{SEP}-4{SEP}soon{SEP}x{SEP}{SEP}{SEP}todo\u{1c}nowhere");
         let odd = parse_task(cut.strip_prefix("task=").unwrap()).unwrap();
         assert_eq!(odd, Task { title: "Write the invite".into(), rivet: "Ada".into(), state: TaskState::ToDo, conv: "chat:ada".into(), ..Task::default() }, "a field that doesn't read is left at nothing, and the card still loads");

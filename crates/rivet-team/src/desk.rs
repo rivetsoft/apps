@@ -540,26 +540,76 @@ impl Desk {
         seen.insert(nova_key.clone(), 4);
         seen.insert(Conv::Chat("ada".into()).key(), 2);
         seen.insert(room_key.clone(), 2);
-        let mut desk = Desk {
-            rivets: rivets.into(),
-            chats,
-            sides: vec![side],
-            tasks: vec![
-                Task { title: "Shortlist three places".into(), rivet: "Nova".into(), state: TaskState::Done, conv: room_key.clone(), ..Task::default() },
-                Task { title: "Write the invite".into(), rivet: "Ada".into(), state: TaskState::Done, conv: room_key.clone(), ..Task::default() },
-                Task { title: "RSVP page".into(), rivet: "Milo".into(), state: TaskState::Working, conv: room_key, ..Task::default() },
-                Task { title: "Book the table".into(), rivet: "Nova".into(), state: TaskState::NeedsYou, conv: nova_key, ..Task::default() },
-            ],
-            rooms: vec![room],
-            person: String::new(),
-            layout: Layout::default(),
-            files: std::path::PathBuf::new(),
-            offers: Vec::new(),
-            changes: Vec::new(),
-            no_computers: false,
-            clock: None,
-            seen,
-        };
+        // The board: cards with what the Rivets and the person put on them, one of them late,
+        // one asking, and one finished long enough ago to sit behind Show Older.
+        use crate::card::{Change, Due, Priority, Step, Who};
+        const DAY: u64 = 24 * 3600;
+        let nova = || Who::Rivet("Nova".into());
+        let moved = |from, to, by: Who, at| Step { from, to, by, at, what: Change::Moved };
+        let kai_key = Conv::Chat("kai".into()).key();
+        let tasks = vec![
+            Task { title: "Shortlist three places".into(), rivet: "Nova".into(), state: TaskState::Done, conv: room_key.clone(), by: nova(), made: T + 21 * 60, moved: T + 26 * 60, line: Some(1), history: vec![moved(TaskState::Working, TaskState::Done, nova(), T + 26 * 60)], ..Task::default() },
+            Task {
+                title: "Write the invite".into(),
+                rivet: "Ada".into(),
+                state: TaskState::Done,
+                conv: room_key.clone(),
+                by: nova(),
+                made: T + 21 * 60,
+                moved: T + 22 * 60,
+                line: Some(1),
+                history: vec![moved(TaskState::ToDo, TaskState::Done, Who::Rivet("Ada".into()), T + 22 * 60)],
+                ..Task::default()
+            },
+            Task { title: "RSVP page".into(), rivet: "Milo".into(), state: TaskState::Working, conv: room_key.clone(), priority: Priority::High, due: Due::parse("2026-11-29"), by: nova(), made: T + 21 * 60, moved: T + 23 * 60, line: Some(1), ..Task::default() },
+            Task {
+                title: "Book the table".into(),
+                rivet: "Nova".into(),
+                state: TaskState::NeedsYou,
+                conv: nova_key,
+                priority: Priority::Urgent,
+                due: Due::parse("2026-11-28 20:00"),
+                notes: "Lilia, Saturday at 7, for eight.\nMisi is full and Olmsted only seats six.".into(),
+                by: nova(),
+                made: T + 2 * 60,
+                moved: T + 3 * 60,
+                line: Some(3),
+                waiting: "Lilia has a long table for eight at 7. Should I hold it?".into(),
+                history: vec![
+                    moved(TaskState::ToDo, TaskState::Working, nova(), T + 2 * 60),
+                    Step { from: TaskState::Working, to: TaskState::Working, by: Who::Person, at: T + 2 * 60 + 30, what: Change::Priority(Priority::Urgent) },
+                    moved(TaskState::Working, TaskState::NeedsYou, nova(), T + 3 * 60),
+                ],
+                ..Task::default()
+            },
+            Task {
+                title: "Order the cake".into(),
+                rivet: "Kai".into(),
+                state: TaskState::ToDo,
+                conv: kai_key.clone(),
+                priority: Priority::High,
+                due: Due::parse("2026-11-27"),
+                notes: "Chocolate, no nuts. Jo is allergic.".into(),
+                by: Who::Person,
+                made: T - 2 * DAY,
+                moved: T - 2 * DAY,
+                ..Task::default()
+            },
+            Task { title: "Send the reminders".into(), rivet: "Kai".into(), state: TaskState::ToDo, conv: room_key.clone(), priority: Priority::Low, due: Due::parse("2026-12-04"), by: nova(), made: T + 24 * 60, moved: T + 24 * 60, line: Some(3), ..Task::default() },
+            Task { title: "Pick a playlist".into(), rivet: "Milo".into(), state: TaskState::ToDo, conv: room_key.clone(), by: Who::Person, made: T + 25 * 60, moved: T + 25 * 60, ..Task::default() },
+            Task {
+                title: "Ask Sam's sister about the date".into(),
+                rivet: "Kai".into(),
+                state: TaskState::Done,
+                conv: kai_key,
+                by: Who::Person,
+                made: T - 12 * DAY,
+                moved: T - 10 * DAY,
+                history: vec![moved(TaskState::ToDo, TaskState::Done, Who::Rivet("Kai".into()), T - 10 * DAY)],
+                ..Task::default()
+            },
+        ];
+        let mut desk = Desk { rivets: rivets.into(), chats, sides: vec![side], tasks, rooms: vec![room], person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new(), offers: Vec::new(), changes: Vec::new(), no_computers: false, clock: None, seen };
         crate::card::give_ids(&mut desk.tasks);
         desk
     }

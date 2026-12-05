@@ -9,6 +9,7 @@
 //! What each Rivet and each room remember is [`memory`], plain Markdown files.
 
 mod add;
+mod board_view;
 mod change_view;
 mod cloud_view;
 mod computer_tools_view;

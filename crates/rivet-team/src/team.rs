@@ -1291,6 +1291,58 @@ let x = 1;
     }
 
     #[test]
+    fn a_new_card_is_said_to_its_rivet_whose_block_then_moves_that_card() {
+        use crate::card::{Change, Due, Priority, Who};
+        use crate::cards::CardEdit;
+        // Kai has two open cards already and rewords the title, so only what it was just told
+        // says which card its block means.
+        let kai = "On it.\n```tasks\nworking: Getting balloons from the party shop | Calling them now\n```";
+        let mut room = Room::new(&[("Kai", kai)], "talk");
+        room.desk.clock = Some(crate::card::Clock::set(2026, 12, 5, 12, 0));
+        let before = room.desk.tasks.len();
+        assert_eq!(room.desk.tasks.iter().filter(|t| t.rivet == "Kai" && t.state != TaskState::Done).count(), 2);
+        let from = room.lines(&chat("kai")).len();
+        let new = CardEdit { title: "Pick up the balloons".into(), rivet: "Kai".into(), priority: Priority::High, due: Due::parse("2026-12-10"), notes: "Gold and white.".into() };
+        let fakes = &room.fakes;
+        let id = room.team.give_card(&mut room.desk, &new, &|r: &Rivet| job(fakes, r)).unwrap();
+        let card = room.desk.card(&id).unwrap().clone();
+        assert_eq!((card.state, card.by.clone(), card.conv.as_str(), card.line), (TaskState::ToDo, Who::Person, "chat:kai", Some(from)), "the card is the person's, from the line that told Kai");
+        let said = &room.lines(&chat("kai"))[from];
+        assert_eq!((said.speaker.as_str(), said.text.as_str()), (PERSON, "New card on the board for you: Pick up the balloons\nPriority: high\nDue: Dec 10\n\nGold and white."), "said in Kai's chat as the person's message");
+        room.settle();
+        assert!(room.fakes["kai"].log().contains("New card on the board for you: Pick up the balloons"), "Kai's turn starts with it: {}", room.fakes["kai"].log());
+        assert_eq!(room.desk.tasks.len(), before + 1, "Kai's block made no second card");
+        let card = room.desk.card(&id).unwrap();
+        assert_eq!((card.title.as_str(), card.state, card.notes.as_str()), ("Pick up the balloons", TaskState::Working, "Gold and white.\nCalling them now"), "it moved that card, which keeps its title");
+        assert_eq!(card.history.iter().map(|s| (s.by.clone(), s.to, s.what.clone())).collect::<Vec<_>>(), [(Who::Rivet("Kai".into()), TaskState::Working, Change::Moved)]);
+        assert_eq!(room.desk.tasks.iter().filter(|t| t.rivet == "Kai" && t.state == TaskState::ToDo).count(), 2, "and Kai's other cards stay where they were");
+
+        // Given to another Rivet, that Rivet is told, and its block moves the card too.
+        let ada = "Mine now.\n```tasks\nneeds you: Balloons | Gold or silver?\n```";
+        room.fakes.insert("ada".into(), Fake::with_reply("claude", "talk", Some(ada)));
+        room.desk.apply("Nova", "", &[board::Move::Give { rivet: "Ada".into(), title: "Fold the napkins".into() }, board::Move::Give { rivet: "Ada".into(), title: "Set the table".into() }]);
+        let fakes = &room.fakes;
+        assert_eq!(room.team.hand_card(&mut room.desk, &id, "Ada", &|r: &Rivet| job(fakes, r)), Ok(true));
+        assert_eq!(room.lines(&chat("ada")).iter().rfind(|l| l.speaker == PERSON).map(|l| l.text.lines().next().unwrap_or_default().to_string()), Some("This card on the board is yours now: Pick up the balloons".into()));
+        room.settle();
+        let card = room.desk.card(&id).unwrap();
+        assert_eq!((card.rivet.as_str(), card.state, card.waiting.as_str(), card.conv.as_str()), ("Ada", TaskState::NeedsYou, "Gold or silver?", "chat:kai"), "the card keeps where it came from");
+        assert!(card.history.iter().any(|s| s.by == Who::Person && s.what == Change::Rivet("Ada".into())), "the hand-over is the person's step: {:?}", card.history);
+    }
+
+    #[test]
+    fn a_new_card_for_an_archived_rivet_is_no_card() {
+        let mut desk = Desk::sample();
+        let mut team = Team::new(crate::memory::tests::scratch("team-new"), None);
+        let pick = |_: &Rivet| Err::<Job, String>("unused".into());
+        let before = desk.tasks.len();
+        desk.archive("kai");
+        let new = crate::cards::CardEdit { title: "Pick up the balloons".into(), rivet: "Kai".into(), ..Default::default() };
+        assert_eq!(team.give_card(&mut desk, &new, &pick), Err("Choose a Rivet for the card.".into()));
+        assert_eq!(desk.tasks.len(), before);
+    }
+
+    #[test]
     fn stop_ends_the_turns_of_one_conversation_and_drops_its_queue() {
         let mut room = Room::new(&[], "hold");
         room.send("@Ada @Milo go");
