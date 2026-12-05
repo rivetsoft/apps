@@ -244,6 +244,7 @@ fn line_of(v: &Value) -> Line {
         noted: v["noted"].as_object().map(|n| rivet_team::desk::Noted { whose: n["whose"].as_str().unwrap_or_default().into(), text: n["text"].as_str().unwrap_or_default().into(), undone: n["undone"] == true }),
         run: v["run"].as_str().map(str::to_string),
         change: v["change"].as_str().map(str::to_string),
+        heard: None,
     }
 }
 
