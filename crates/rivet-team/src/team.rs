@@ -505,7 +505,13 @@ impl Team {
         let split = board::split(&turn.raw);
         let origin = turn.ask.origin.clone();
         for moves in split.blocks.iter().skip(turn.applied) {
-            desk.apply(speaker, &origin.key(), moves);
+            // A card comes from the reply's own line when that is in the conversation the card is
+            // filed under, and from that conversation's newest line when the reply is in a side one.
+            if turn.ask.conv == origin {
+                desk.apply_at(speaker, &origin.key(), Some(turn.line), moves);
+            } else {
+                desk.apply(speaker, &origin.key(), moves);
+            }
         }
         turn.applied = split.blocks.len();
         let mut notes = Vec::new();
@@ -639,8 +645,9 @@ impl Team {
                     && let Some(q) = s.lines[..line.min(s.lines.len())].iter().rev().find(|l| l.speaker == by)
                 {
                     let title = card_title(&q.text);
+                    let at = desk.time().at;
                     for t in desk.tasks.iter_mut().filter(|t| t.rivet == asked && t.title == title && t.state != crate::desk::TaskState::Done) {
-                        t.state = crate::desk::TaskState::Done;
+                        t.move_to(crate::desk::TaskState::Done, crate::card::Who::Rivet(asked.clone()), at);
                     }
                 }
                 let conv = desk.parent_side(&s).map_or(Conv::Chat(s.chat.clone()), |p| Conv::Side(p.id.clone()));

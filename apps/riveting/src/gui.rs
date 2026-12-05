@@ -877,7 +877,7 @@ impl App {
         };
         desk.push(&conv, split);
         for (rivet, title, state) in [("Kai", "Book a table for 8", TaskState::Working), ("Ada", "Write the invite", TaskState::ToDo), ("Nova", "Keep the plan", TaskState::Working)] {
-            desk.tasks.push(Task { title: title.into(), rivet: rivet.into(), state, conv: room.clone() });
+            desk.tasks.push(Task { title: title.into(), rivet: rivet.into(), state, conv: room.clone(), ..Task::default() });
         }
         if scene == "handoff" {
             let i = desk.push(&conv, Line { state: LineState::Working, at, ..Line::said("Kai", "Lilia has a long table at 7. Holding it under Sam's name, and Misi") }).unwrap_or(0);
@@ -898,10 +898,10 @@ impl App {
         }
         desk.push(&conv, Line { at, ..Line::note(format!("Paused: the Rivets went back and forth {} times. Write to the room to carry on.", team::HOPS)) });
         desk.tasks = vec![
-            Task { title: "Book a table for 8".into(), rivet: "Kai".into(), state: TaskState::Done, conv: room.clone() },
-            Task { title: "Write the invite".into(), rivet: "Ada".into(), state: TaskState::Done, conv: room.clone() },
-            Task { title: "Pay the $50 deposit".into(), rivet: "Nova".into(), state: TaskState::NeedsYou, conv: room.clone() },
-            Task { title: "Keep the plan".into(), rivet: "Nova".into(), state: TaskState::Working, conv: room },
+            Task { title: "Book a table for 8".into(), rivet: "Kai".into(), state: TaskState::Done, conv: room.clone(), ..Task::default() },
+            Task { title: "Write the invite".into(), rivet: "Ada".into(), state: TaskState::Done, conv: room.clone(), ..Task::default() },
+            Task { title: "Pay the $50 deposit".into(), rivet: "Nova".into(), state: TaskState::NeedsYou, conv: room.clone(), ..Task::default() },
+            Task { title: "Keep the plan".into(), rivet: "Nova".into(), state: TaskState::Working, conv: room, ..Task::default() },
         ];
     }
 

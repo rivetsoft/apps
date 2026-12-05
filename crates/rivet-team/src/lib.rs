@@ -1,6 +1,6 @@
 //! Riveting with no window. The Riveting window and Rivet Cloud's server run the same code:
 //! the Rivets and their conversations (`desk`), how the room routes a message and hands work on
-//! (`team`), one engine per Rivet on its own thread (`talk`), the board's cards (`board`), each
+//! (`team`), one engine per Rivet on its own thread (`talk`), the board's cards (`board`, and what a card holds in `card`), each
 //! Rivet's and each room's memory (`memory`), the providers a Rivet answers through and the
 //! person's choices about them (`providers`), the models a service OpenCode reaches lists
 //! (`services`), the routines Rivets run on a schedule
@@ -15,6 +15,8 @@
 
 #[cfg(feature = "team")]
 pub mod board;
+#[cfg(feature = "team")]
+pub mod card;
 #[cfg(feature = "team")]
 pub mod changes;
 #[cfg(feature = "team")]

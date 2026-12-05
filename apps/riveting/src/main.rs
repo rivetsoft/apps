@@ -250,15 +250,28 @@ fn print_line(out: &mut impl Write, err: &mut impl Write, desk: &desk::Desk, con
     false
 }
 
-/// The board as text: each column with its cards, and who has each.
+/// The board as text: each column with its cards and who has each, and after that a card's
+/// priority and due date when it has them, with "late" on one past due.
 fn board_text(desk: &desk::Desk) -> String {
+    let clock = desk.time();
     let mut s = String::from("\nBoard:\n");
     if desk.tasks.is_empty() {
         s.push_str("  No tasks.\n");
     }
     for state in desk::TaskState::ALL {
         for t in desk.tasks.iter().filter(|t| t.state == state) {
-            s.push_str(&format!("  {}: {} ({})\n", state.label(), t.title, t.rivet));
+            let mut more: Vec<String> = Vec::new();
+            if t.priority != rivet_team::card::Priority::None {
+                more.push(t.priority.name().to_string());
+            }
+            if let Some(due) = t.due {
+                more.push(format!("due {}", due.said(clock.today())));
+            }
+            if t.late(clock.local) {
+                more.push("late".into());
+            }
+            let more = if more.is_empty() { String::new() } else { format!(" [{}]", more.join(", ")) };
+            s.push_str(&format!("  {}: {} ({}){more}\n", state.label(), t.title, t.rivet));
         }
     }
     s
@@ -444,5 +457,15 @@ mod tests {
         let done = text.find("Done: Shortlist three places (Nova)").unwrap();
         assert!(text.find("Needs you: Book the table (Nova)").unwrap() < done && working < done, "{text}");
         assert_eq!(board_text(&Desk::empty()), "\nBoard:\n  No tasks.\n");
+    }
+
+    #[test]
+    fn say_prints_a_cards_priority_and_due_date() {
+        use rivet_team::board::split;
+        let mut desk = Desk { clock: Some(rivet_team::card::Clock::set(2026, 12, 5, 12, 0)), ..Desk::empty() };
+        desk.add(crate::desk::NewRivet { name: "Ada".into(), title: "Invites".into(), ..Default::default() }).unwrap();
+        let block = "```tasks\ntodo Ada: Write the invite | high | due Dec 10\ntodo Ada: Send the save-the-date | due Dec 3\ntodo Ada: Order the cake | due tomorrow 14:00\ntodo Ada: Pick a font\n```\n";
+        desk.apply("Ada", "chat:ada", &split(block).blocks[0]);
+        assert_eq!(board_text(&desk), "\nBoard:\n  To do: Write the invite (Ada) [high, due Dec 10]\n  To do: Send the save-the-date (Ada) [due Dec 3, late]\n  To do: Order the cake (Ada) [due tomorrow 14:00]\n  To do: Pick a font (Ada)\n");
     }
 }
