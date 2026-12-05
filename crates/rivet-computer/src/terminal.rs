@@ -68,16 +68,17 @@ mod tests {
     use std::io::{BufReader, Write};
     use std::process::{Command, Stdio};
 
-    /// Whether this machine has the `python3` the program needs, as every computer does.
+    /// Whether this machine has the `python3` the program needs and the `bash` it runs, as every
+    /// computer does.
     pub(crate) fn has_python() -> bool {
-        Command::new("python3").arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+        ["python3", "bash"].iter().all(|p| Command::new(p).arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()))
     }
 
-    /// The program run here with `sh` as its shell, as text or as a provider that carries only
+    /// The program run here with a plain `bash` as its shell, as text or as a provider that carries only
     /// text asks for it.
     fn started(cols: u16, rows: u16, text_only: bool) -> std::process::Child {
         let mut c = Command::new("python3");
-        c.args(["-c", PROGRAM, &cols.to_string(), &rows.to_string(), "sh"]).env("PS1", "$ ").env_remove("ENV").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        c.args(["-c", PROGRAM, &cols.to_string(), &rows.to_string(), "bash", "--norc", "--noprofile"]).env("PS1", "$ ").env_remove("ENV").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         if text_only {
             c.env(crate::provider::PIPE_ENV, "base64");
         }
@@ -111,7 +112,7 @@ mod tests {
     #[test]
     fn a_shell_runs_in_a_real_pseudo_terminal_of_the_size_asked_and_follows_a_new_size() {
         if !has_python() {
-            eprintln!("skipped: no python3 on this machine");
+            eprintln!("skipped: no python3 or bash on this machine");
             return;
         }
         let mut child = started(90, 30, false);
@@ -139,7 +140,7 @@ mod tests {
     #[test]
     fn a_big_paste_goes_in_whole_and_text_only_carrying_gives_the_same_lines() {
         if !has_python() {
-            eprintln!("skipped: no python3 on this machine");
+            eprintln!("skipped: no python3 or bash on this machine");
             return;
         }
         let mut child = started(80, 24, true);
@@ -174,7 +175,7 @@ mod tests {
     #[test]
     fn the_shell_and_what_runs_in_it_end_when_the_viewer_goes() {
         if !has_python() {
-            eprintln!("skipped: no python3 on this machine");
+            eprintln!("skipped: no python3 or bash on this machine");
             return;
         }
         let mark = std::env::temp_dir().join(format!("rivet-computer-terminal-{}", std::process::id()));
