@@ -86,7 +86,7 @@ const FIRST_MAX: usize = 1000;
 const PROPOSALS_MAX: usize = 2;
 const CLOSE: &str = "```";
 /// A card's title, in characters. A longer one is not a title.
-const TITLE_MAX: usize = 80;
+pub const TITLE_MAX: usize = 80;
 /// One message to another Rivet, in characters. The rest is cut.
 const ASK_MAX: usize = 2000;
 /// Messages to other Rivets read from one reply.
@@ -443,12 +443,13 @@ impl Desk {
                 }
                 Move::Own { state, title } => {
                     // The card with this title, ignoring case and punctuation, open ones first so a
-                    // finished one isn't reopened by a repeat. Failing that, the Rivet's only open
-                    // card, which keeps its title: a Rivet rewords the title it was given.
+                    // finished one isn't reopened by a repeat. Failing that, the
+                    // card the person's message just told it of, or its only open card, which keeps
+                    // its title: a Rivet rewords the title it was given.
                     let key = loose(title);
                     let named = self.tasks.iter().enumerate().filter(|(_, t)| t.rivet == speaker && loose(&t.title) == key).min_by_key(|(_, t)| t.state == TaskState::Done).map(|(i, _)| i);
                     let open: Vec<usize> = self.tasks.iter().enumerate().filter(|(_, t)| t.rivet == speaker && t.state != TaskState::Done).map(|(i, _)| i).collect();
-                    let found = named.or(if open.len() == 1 { Some(open[0]) } else { None });
+                    let found = named.filter(|i| self.tasks[*i].state != TaskState::Done).or_else(|| crate::cards::told(self, speaker, conv, line)).or(named).or(if open.len() == 1 { Some(open[0]) } else { None });
                     let (i, moved) = match found {
                         Some(i) => (i, self.tasks[i].move_to(*state, by.clone(), clock.at)),
                         None => (self.add_card(title, speaker, *state, conv, by.clone(), line), true),
@@ -758,7 +759,7 @@ mod tests {
         assert_eq!(desk.apply("Milo", "", &moves("needs you: RSVP page | Which address should the form mail?")), 1);
         let t = card(&desk, "Milo", "RSVP page");
         assert_eq!((t.state, t.waiting.as_str(), t.notes.as_str(), t.moved), (TaskState::NeedsYou, "Which address should the form mail?", "", noon));
-        assert_eq!(t.history, [crate::card::Step { from: TaskState::Working, to: TaskState::NeedsYou, by: Who::Rivet("Milo".into()), at: noon }]);
+        assert_eq!(t.history, [crate::card::Step { from: TaskState::Working, to: TaskState::NeedsYou, by: Who::Rivet("Milo".into()), at: noon, what: crate::card::Change::Moved }]);
         assert_eq!(desk.apply("Milo", "", &moves("needs you: RSVP page | Which address, and which name?")), 1, "the question may change");
         assert_eq!(card(&desk, "Milo", "RSVP page").waiting, "Which address, and which name?");
         desk.clock = Some(Clock::set(2026, 12, 5, 13, 0));

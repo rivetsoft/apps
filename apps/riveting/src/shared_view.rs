@@ -641,8 +641,9 @@ impl App {
             ui.label(RichText::new("Reading the board…").color(weak));
             return;
         };
-        let tasks: Vec<Task> =
-            board["tasks"].as_array().into_iter().flatten().filter_map(|t| Some(Task { title: t["title"].as_str()?.to_string(), rivet: t["rivet"].as_str().unwrap_or_default().to_string(), state: TaskState::parse(t["state"].as_str()?)?, conv: String::new(), ..Task::default() })).collect();
+        // The cards as the server sends them: with their details when it has them.
+        let tasks: Vec<Task> = board["tasks"].as_array().into_iter().flatten().filter_map(Task::from_json).collect();
+        let now = self.settings.desk.time();
         if tasks.is_empty() {
             ui.label(RichText::new("No cards yet. They show here when a Rivet in the room puts one on the board.").color(weak));
             return;
@@ -663,7 +664,7 @@ impl App {
                         });
                         for t in here {
                             let face = members.iter().find(|m| m.0 == t.rivet).map(|m| Face { pose: String::new(), color: m.1, picture: String::new() });
-                            self.card_with(ui, t, w, face);
+                            self.card_with(ui, t, w, face, now);
                         }
                     });
                 }
