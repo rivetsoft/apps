@@ -1,6 +1,6 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 pkgname=rivet-files
-pkgver=0.11.1
+pkgver=0.12.0
 pkgrel=1
 pkgdesc='Classic Linux file manager, like Nemo, Thunar and Caja, written in Rust'
 arch=('x86_64' 'aarch64')
@@ -10,7 +10,7 @@ depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libx
 makedepends=('cargo')
 conflicts=('rivet-files-bin')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('6971e8579fd3d39959b521740e8984773de1c406dfad08087a5733756b67c26c')
+sha256sums=('94ce2ca319dd65863a07dcda0861c3e51db51b200c22c7ca2ad4e3f1b4f9570c')
 
 prepare() {
   cd "apps-${pkgver}"
