@@ -169,6 +169,12 @@ impl Server {
         self
     }
 
+    /// How Composio's API is reached, when it isn't at Composio's own address.
+    pub fn with_composio_api(mut self, api: ComposioApi) -> Server {
+        self.composio_api = api;
+        self
+    }
+
     /// Answers until the provider closes standard input.
     pub fn serve(&mut self, input: impl BufRead, mut output: impl Write) {
         for line in input.lines() {
