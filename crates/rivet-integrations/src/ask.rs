@@ -103,6 +103,42 @@ pub fn key(socket: &Path, id: &str) -> Option<String> {
     serde_json::from_str::<Value>(&line).ok()?.get("key")?.as_str().map(str::to_string)
 }
 
+/// What the listening end answers a request that is neither a key nor an ask: one JSON line
+/// in, one back. Rivet Cloud runs the apps connected under its own Composio key this way
+/// ([crate::serve::Server::with_apps_via]), so its key stays in the server's own process. It
+/// can ask the person through [Asking], as an ask from the tool server would.
+pub type Requests = std::sync::Arc<RequestFn>;
+pub type RequestFn = dyn Fn(&Value, &Asking) -> Value + Send + Sync;
+
+/// Asks the person from the listening end, as an ask arriving on the socket does.
+#[derive(Clone)]
+pub struct Asking {
+    tx: Sender<Pending>,
+    wake: std::sync::Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Asking {
+    /// The person's answer, or no when no one answers in [WAIT].
+    pub fn ask(&self, ask: Ask) -> Answer {
+        let (pending, rx) = Pending::new(ask);
+        if self.tx.send(pending).is_err() {
+            return Answer::Deny;
+        }
+        (self.wake)();
+        rx.recv_timeout(WAIT).unwrap_or(Answer::Deny)
+    }
+}
+
+/// Sends a request to the listening end and waits for its answer, which may wait on the person.
+pub fn request(socket: &Path, request: &Value) -> Result<Value, String> {
+    let mut stream = UnixStream::connect(socket).map_err(|_| "The server isn't answering".to_string())?;
+    stream.set_read_timeout(Some(WAIT + Duration::from_secs(60))).map_err(|e| e.to_string())?;
+    writeln!(stream, "{request}").map_err(|e| e.to_string())?;
+    let mut line = String::new();
+    BufReader::new(stream).take(16 * 1024 * 1024).read_line(&mut line).map_err(|_| "The server didn't answer".to_string())?;
+    serde_json::from_str(&line).map_err(|_| "The server didn't answer".to_string())
+}
+
 /// The window's end: asks arrive on [Listener::asks].
 pub struct Listener {
     path: PathBuf,
@@ -117,15 +153,20 @@ impl Listener {
 
     /// The same, answering requests for keys with `keys` too.
     pub fn bind_with(path: &Path, wake: impl Fn() + Send + Sync + 'static, keys: Option<Keys>) -> Result<Listener, String> {
+        Listener::bind_serving(path, wake, keys, None)
+    }
+
+    /// The same, answering other requests with `requests` too.
+    pub fn bind_serving(path: &Path, wake: impl Fn() + Send + Sync + 'static, keys: Option<Keys>, requests: Option<Requests>) -> Result<Listener, String> {
         let _ = std::fs::remove_file(path);
         let listener = UnixListener::bind(path).map_err(|e| e.to_string())?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
         let (tx, asks) = channel();
-        let wake = std::sync::Arc::new(wake);
+        let wake: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::new(wake);
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (tx, wake, keys) = (tx.clone(), wake.clone(), keys.clone());
-                std::thread::spawn(move || serve_one(stream, &tx, &*wake, keys.as_deref()));
+                let (tx, wake, keys, requests) = (tx.clone(), wake.clone(), keys.clone(), requests.clone());
+                std::thread::spawn(move || serve_one(stream, Asking { tx, wake }, keys.as_deref(), requests.as_deref()));
             }
         });
         Ok(Listener { path: path.to_path_buf(), asks })
@@ -138,10 +179,10 @@ impl Drop for Listener {
     }
 }
 
-fn serve_one(stream: UnixStream, tx: &Sender<Pending>, wake: &dyn Fn(), keys: Option<&KeyFn>) {
+fn serve_one(stream: UnixStream, asking: Asking, keys: Option<&KeyFn>, requests: Option<&RequestFn>) {
     let Ok(mut writer) = stream.try_clone() else { return };
     let mut line = String::new();
-    if BufReader::new(stream).take(64 * 1024).read_line(&mut line).is_err() {
+    if BufReader::new(stream).take(1024 * 1024).read_line(&mut line).is_err() {
         return;
     }
     let Ok(v) = serde_json::from_str::<Value>(&line) else { return };
@@ -149,13 +190,16 @@ fn serve_one(stream: UnixStream, tx: &Sender<Pending>, wake: &dyn Fn(), keys: Op
         let _ = writeln!(writer, "{}", json!({"key": keys.and_then(|k| k(id))}));
         return;
     }
-    let field = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").chars().take(400).collect::<String>();
-    let (pending, rx) = Pending::new(Ask { rivet: field("rivet"), integration: field("integration"), tool: field("tool"), detail: field("detail"), once: v.get("once").and_then(Value::as_bool).unwrap_or(false) });
-    if tx.send(pending).is_err() {
+    if v.get("apps").is_some() {
+        let answer = match requests {
+            Some(r) => r(&v, &asking),
+            None => json!({"error": "Nothing here answers that."}),
+        };
+        let _ = writeln!(writer, "{answer}");
         return;
     }
-    wake();
-    let answer = rx.recv_timeout(WAIT).unwrap_or(Answer::Deny);
+    let field = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").chars().take(400).collect::<String>();
+    let answer = asking.ask(Ask { rivet: field("rivet"), integration: field("integration"), tool: field("tool"), detail: field("detail"), once: v.get("once").and_then(Value::as_bool).unwrap_or(false) });
     let _ = writeln!(writer, "{}", answer.word());
 }
 
