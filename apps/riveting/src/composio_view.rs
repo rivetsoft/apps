@@ -220,11 +220,18 @@ impl Marks {
     }
 }
 
-/// A mark for screenshot runs: the library's own, in its color, for the apps it has one for.
+/// What an app's mark is drawn on: rivet-look's bright light surface, the same in both looks.
+fn plate() -> Color32 {
+    let [r, g, b] = theme::SURFACES_LIGHT.iter().find(|(_, name)| *name == "Bright").and_then(|(c, _)| *c).unwrap_or([0xff, 0xff, 0xff]);
+    Color32::from_rgb(r, g, b)
+}
+
+/// A mark for screenshot runs: the library's own, in its brand color, for the apps it has one
+/// for. GitHub's is black, as Composio's is, so the dark look shows a mark of one dark color.
 fn sample_mark(slug: &str) -> Option<String> {
     let e = catalog::all().into_iter().find(|e| composio::squash(&e.id) == slug || composio::squash(&e.icon) == slug)?;
     let svg = e.mark()?;
-    let color = if e.tile().fill == e.rgb() { e.color.clone() } else { "#888888".into() };
+    let color = if slug == "github" { "#181717".to_string() } else { e.color.clone() };
     Some(svg.replacen("<svg ", &format!("<svg fill=\"{color}\" "), 1))
 }
 
@@ -791,15 +798,18 @@ fn app_tile(ui: &mut egui::Ui, marks: &mut Marks, t: &Toolkit, size: f32, sample
 
 fn paint_app_tile(ui: &egui::Ui, marks: &mut Marks, t: &Toolkit, rect: egui::Rect, sample: bool) {
     let v = ui.visuals().clone();
-    let fill = v.extreme_bg_color;
+    let mark = rect.width() * 0.62;
+    let tex = marks.get(ui.ctx(), t, (mark * ui.ctx().pixels_per_point()).round() as u32, sample);
+    // A mark sits on a light plate in either look, since many are one dark color; letters keep
+    // the window's own surface until it loads.
+    let fill = if tex.is_some() { plate() } else { v.extreme_bg_color };
     let p = ui.painter();
     if theme::retro() {
         rivet_look::ink::sticker(p, rect, &rivet_look::ink::Sticker { fill, ink: theme::retro_frame(&v), shadow: theme::retro_ink(&v), radius: theme::r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
     } else {
         p.rect(rect, r_sm(), fill, Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color), egui::StrokeKind::Inside);
     }
-    let mark = rect.width() * 0.62;
-    match marks.get(ui.ctx(), t, (mark * ui.ctx().pixels_per_point()).round() as u32, sample) {
+    match tex {
         Some(tex) => theme::paint_tex(p, &tex, egui::Rect::from_center_size(rect.center(), Vec2::splat(mark)), Color32::WHITE),
         None => {
             let letters = Entry { name: t.name.clone(), ..Default::default() }.letters();
