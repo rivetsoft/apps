@@ -218,6 +218,29 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/live.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
 
+      # The board from a browser: a card's face, opening it wide and on a phone, New Card, changing,
+      # moving, giving and deleting, a change put back when refused, a guest, and an older server.
+      - name: Check the web app's board
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/board.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
+      # A Rivet's suggestion of a new Rivet answered from a browser paired as a computer and as a
+      # phone; a guest sees no card and makes nothing.
+      - name: Check answering a Rivet's suggestion
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/offers.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
+      # A note opened from the tree takes typing and saves it, with a mouse and with touch, and the
+      # editor's commands write what Rivet Notes writes.
+      - name: Check typing in a note
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/notes.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
+      # A note changed on two devices: the two versions marked, compared and resolved, with Undo.
+      - name: Check conflict copies
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/conflicts.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
   # Release artifacts are linked with Zig against glibc 2.31 and smoked on
   # Ubuntu 22.04 (glibc 2.35). A binary that picked up GLIBC_2.43 from a newer
   # host libm, or a library that won't link for that glibc, fails here: every
