@@ -8,7 +8,8 @@
 //! reference (docs.composio.dev) and reached through `curl` with the key on standard input: the
 //! list of apps, a session held to the apps chosen, a link that connects an app in the browser,
 //! and a person's connected accounts. The person is a parameter of every call, so a server with
-//! one key keeps each of its people apart.
+//! one key keeps each of its people apart. [triggers] is the part of it that sends a person's
+//! app events on to a server.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -17,6 +18,8 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 use crate::remote::{Remote, SECONDS};
+
+pub mod triggers;
 
 /// The source name in an integration's record.
 pub const SOURCE: &str = "composio";
@@ -1086,7 +1089,7 @@ pub(crate) mod tests {
         (Client::at(&base, "sample-not-a-key"), served)
     }
 
-    fn seen(method: &str, path: &str, body: Option<Value>) -> Seen {
+    pub(crate) fn seen(method: &str, path: &str, body: Option<Value>) -> Seen {
         Seen { method: method.into(), path: path.into(), key: Some("sample-not-a-key".into()), body }
     }
 
