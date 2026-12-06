@@ -428,21 +428,20 @@ pub fn remove(e: &Entry) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// One test, since the folders are named by the environment, which every test shares.
+    /// The folders are named by the environment, so this runs as a program of its own.
     #[test]
     fn an_older_program_under_the_old_name_is_removed_and_a_link_is_left_alone() {
         let home = std::env::temp_dir().join(format!("rivet-install-before-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        let (bin, data, config) = (home.join("bin"), home.join("data"), home.join("config"));
-        for d in [bin.clone(), data.join("applications"), data.join("icons/hicolor/scalable/apps"), config.join("autostart"), home.join("cache")] {
-            std::fs::create_dir_all(d).unwrap();
+        let (bin, data, config, cache) = (home.join("bin"), home.join("data"), home.join("config"), home.join("cache"));
+        if !crate::in_its_own_process("local::tests::an_older_program_under_the_old_name_is_removed_and_a_link_is_left_alone", &[("XDG_BIN_HOME", bin.as_os_str()), ("XDG_DATA_HOME", data.as_os_str()), ("XDG_CONFIG_HOME", config.as_os_str()), ("XDG_CACHE_HOME", cache.as_os_str())]) {
+            return;
         }
-        // SAFETY: no other test in this crate reads these folders while this one runs.
-        unsafe {
-            std::env::set_var("XDG_BIN_HOME", &bin);
-            std::env::set_var("XDG_DATA_HOME", &data);
-            std::env::set_var("XDG_CONFIG_HOME", &config);
-            std::env::set_var("XDG_CACHE_HOME", home.join("cache"));
+        // This process's own folders are the ones the first named.
+        let home = PathBuf::from(std::env::var_os("XDG_BIN_HOME").unwrap()).parent().unwrap().to_path_buf();
+        let (bin, data, config, cache) = (home.join("bin"), home.join("data"), home.join("config"), home.join("cache"));
+        let _ = std::fs::remove_dir_all(&home);
+        for d in [bin.clone(), data.join("applications"), data.join("icons/hicolor/scalable/apps"), config.join("autostart"), cache] {
+            std::fs::create_dir_all(d).unwrap();
         }
         let manager = crate::catalog::known().into_iter().find(|e| e.kind == Kind::Manager).unwrap();
         assert_eq!(leftover_before(&manager), None, "nothing there");
