@@ -820,7 +820,7 @@ fn paint_app_tile(ui: &egui::Ui, marks: &mut Marks, t: &Toolkit, rect: egui::Rec
 
 /// Whether the library shows Composio's app in place of this entry of ours.
 pub(super) fn covered(e: &Entry, lib: &Library) -> bool {
-    matches!(e.engine.as_str(), "mcp" | "account") && e.id != "mcp" && e.needs != "cloud" && (lib.find(&e.name).is_some() || lib.find(&e.id).is_some())
+    lib.covers(e)
 }
 
 impl App {

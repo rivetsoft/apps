@@ -762,6 +762,12 @@ impl Library {
         (!n.is_empty()).then(|| self.apps.iter().find(|t| squash(&t.name) == n || squash(&t.slug) == n)).flatten()
     }
 
+    /// Whether a library shows Composio's app in place of this entry of Rivet's own: an app
+    /// Composio has too, never the plain MCP server or what needs Rivet Cloud.
+    pub fn covers(&self, e: &crate::catalog::Entry) -> bool {
+        matches!(e.engine.as_str(), "mcp" | "account") && e.id != "mcp" && e.needs != "cloud" && (self.find(&e.name).is_some() || self.find(&e.id).is_some())
+    }
+
     /// The categories, each once in sentence case, the ones with the most apps first, with how
     /// many apps each has among `apps`.
     pub fn categories<'a>(apps: impl IntoIterator<Item = &'a Toolkit>) -> Vec<(String, usize)> {
