@@ -107,8 +107,9 @@ impl Server {
             None => Box::new(|_: &Ask| Err("Riveting's window isn't open".to_string())),
         };
         let connect: Connect = Box::new(|i: &Integration, token| {
+            let header = token.as_deref().map(composio::header).unwrap_or(composio::KEY_HEADER);
             let remote = Remote::new(&i.name, &i.address, token);
-            if i.source == composio::SOURCE { remote.with_key_header(composio::KEY_HEADER) } else { remote }
+            if i.source == composio::SOURCE { remote.with_key_header(header) } else { remote }
         });
         Server::with(rivet, all, secrets, connect, asker)
     }
