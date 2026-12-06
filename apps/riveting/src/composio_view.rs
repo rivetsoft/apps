@@ -5,14 +5,25 @@
 //! connected app is an integration of its own, with its account, its tools one switch each, and
 //! Disconnect. An app Composio can't sign in to by itself waits behind Show Apps That Need Setup,
 //! and its page says what it needs.
+//!
+//! The same screens show the apps of Rivets on a Rivet Cloud server ([Source::Server]): the data
+//! then comes from the server's API ([server]), which holds the owner's key, so this window holds
+//! none. Only what the server lets this device change is offered.
 
 use std::collections::HashSet;
-use std::time::Duration;
+use std::sync::mpsc::Sender;
+use std::time::{Duration, Instant};
 
+use rivet_cloud_client::Server;
 use rivet_integrations::composio::{self, Account, Library, SignIn, Status, Tool, Toolkit};
 use rivet_kit::mem::ByteCache;
+use serde_json::Value;
 
 use super::*;
+
+#[path = "composio_server.rs"]
+mod server;
+pub(super) use server::Overview;
 
 /// One row of app cards in the library, in points.
 const ROW: f32 = 86.0;
@@ -32,8 +43,97 @@ type MarksBack = Arc<Mutex<Vec<(MarkKey, Option<egui::ColorImage>)>>>;
 /// What the library list was filtered with: the search, the category, Show Apps That Need
 /// Setup, and how many apps and integrations there were.
 type ShownKey = (String, Option<String>, bool, usize, usize);
-/// A finished connect: the account it made, when one was needed, and the tools a Rivet gets.
-type Connected = (Option<Account>, Vec<String>);
+/// An app's tools as the server switched them, from a thread: the ones on, and whether only
+/// those are used.
+type Flags = Arc<Mutex<Option<(Vec<String>, bool)>>>;
+
+/// How often the server's overview is read again while the page shows it.
+const OVERVIEW_EVERY: Duration = Duration::from_secs(30);
+/// How many times the library is asked for again while the server is still reading it.
+const LIBRARY_TRIES: usize = 40;
+
+/// A finished connect.
+enum Connected {
+    /// On this computer: the account it made, when one was needed, and the tools a Rivet gets.
+    Here(Option<Account>, Vec<String>),
+    /// On the server: the app as it added it, and its account.
+    There(Box<Integration>, Option<Account>),
+}
+
+/// Where Composio's apps come from.
+pub(super) enum Source {
+    /// This computer's own Composio key, in the keyring.
+    Own,
+    /// The paired Rivet Cloud server the Rivets live on, which holds the key.
+    Server(Box<Remote>),
+}
+
+/// The server's side: what it last said, and the requests under way.
+pub(super) struct Remote {
+    server: Server,
+    /// None until it answers; Some(None) from a server without Composio's API.
+    said: Option<Option<Overview>>,
+    back: FromOp<Option<Overview>>,
+    reading: bool,
+    read_at: Option<Instant>,
+    /// Each app's tools as the server has them switched (the ones on, and whether only those are
+    /// used), as read with its tools, and as kept since with the window's changes.
+    flags: HashMap<String, Flags>,
+    switched: HashMap<String, (Vec<String>, bool)>,
+    /// The window's changes, sent in order on one thread, and what went wrong sending them.
+    send: Option<Sender<(String, Vec<Value>)>>,
+    failed: Arc<Mutex<Vec<String>>>,
+    /// The project key as the owner types it: sent once, then cleared.
+    pub(super) key: String,
+    pub(super) key_open: bool,
+    pub(super) key_sure: bool,
+    key_busy: Option<FromOp<()>>,
+}
+
+impl Remote {
+    fn new(server: Server) -> Remote {
+        Remote { server, said: None, back: Arc::default(), reading: false, read_at: None, flags: HashMap::new(), switched: HashMap::new(), send: None, failed: Arc::default(), key: String::new(), key_open: false, key_sure: false, key_busy: None }
+    }
+
+    /// Reads the overview on a thread.
+    fn read(&mut self, ctx: &egui::Context) {
+        if self.reading {
+            return;
+        }
+        self.reading = true;
+        self.read_at = Some(Instant::now());
+        let (server, back, ctx) = (self.server.clone(), self.back.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let got = server::read_overview(&server);
+            if let Ok(mut b) = back.lock() {
+                *b = Some(got);
+            }
+            ctx.request_repaint();
+        });
+    }
+
+    /// Sends changes to an app, after the ones before.
+    fn change(&mut self, ctx: &egui::Context, slug: &str, bodies: Vec<Value>) {
+        if self.send.is_none() {
+            let (tx, rx) = std::sync::mpsc::channel::<(String, Vec<Value>)>();
+            let (server, failed, ctx) = (self.server.clone(), self.failed.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                for (slug, bodies) in rx {
+                    if let Err(e) = server::change(&server, &slug, &bodies)
+                        && let Ok(mut f) = failed.lock()
+                    {
+                        f.push(e);
+                    }
+                    ctx.request_repaint();
+                }
+            });
+            self.send = Some(tx);
+        }
+        if let Some(tx) = &self.send {
+            let _ = tx.send((slug.to_string(), bodies));
+        }
+    }
+}
 
 /// A connect waiting on the browser, on a thread: the account it made, when one was needed, and
 /// the tools a Rivet starts with.
@@ -58,11 +158,13 @@ pub(super) struct Marks {
     asked: HashSet<MarkKey>,
     ask: Option<std::sync::mpsc::Sender<(String, String, u32)>>,
     back: MarksBack,
+    /// The server marks come from, for Rivets on one: it fetched them from Composio already.
+    via: Option<Server>,
 }
 
 impl Marks {
     fn new() -> Marks {
-        Marks { cache: ByteCache::new(MARKS_BUDGET), asked: HashSet::new(), ask: None, back: Arc::default() }
+        Marks { cache: ByteCache::new(MARKS_BUDGET), asked: HashSet::new(), ask: None, back: Arc::default(), via: None }
     }
 
     /// The mark of `t` at `px` pixels, or None until it's fetched (or when it has none). In
@@ -94,11 +196,15 @@ impl Marks {
         }
         if self.ask.is_none() {
             let (tx, rx) = std::sync::mpsc::channel::<(String, String, u32)>();
-            let (back, ctx) = (self.back.clone(), ctx.clone());
+            let (back, ctx, via) = (self.back.clone(), ctx.clone(), self.via.clone());
             std::thread::spawn(move || {
                 let dir = rivet_xdg::places::cache_home().join("riveting/composio-marks");
                 for (slug, logo, px) in rx {
-                    let image = composio::mark(&slug, &logo, &dir).ok().and_then(|b| rivet_look::icons::render_svg(&b, px));
+                    let bytes = match &via {
+                        Some(server) => server::mark(server, &slug, &dir),
+                        None => composio::mark(&slug, &logo, &dir),
+                    };
+                    let image = bytes.ok().and_then(|b| rivet_look::icons::render_svg(&b, px));
                     if let Ok(mut b) = back.lock() {
                         b.push(((slug, px), image));
                     }
@@ -126,9 +232,9 @@ fn sample_mark(slug: &str) -> Option<String> {
 pub(super) struct Composio {
     /// The app list, once read from disk or Composio.
     library: Arc<Mutex<Option<Arc<Library>>>>,
-    reading: Arc<AtomicBool>,
+    pub(super) reading: Arc<AtomicBool>,
     /// What went wrong reading it, shown above the list.
-    problem: Arc<Mutex<String>>,
+    pub(super) problem: Arc<Mutex<String>>,
     /// The person's connected accounts, for their names.
     accounts: FromOp<Vec<Account>>,
     pub(super) connecting: Option<Connecting>,
@@ -144,6 +250,7 @@ pub(super) struct Composio {
     /// The filtered list, by what it was filtered with.
     shown: Option<(ShownKey, Vec<usize>)>,
     pub(super) confirm: bool,
+    pub(super) source: Source,
 }
 
 impl Composio {
@@ -163,17 +270,78 @@ impl Composio {
             sample: false,
             shown: None,
             confirm: false,
+            source: Source::Own,
         }
+    }
+
+    /// Composio for Rivets on `server`, through its API.
+    pub(super) fn on(server: Server) -> Composio {
+        let mut c = Composio::new();
+        c.marks.via = Some(server.clone());
+        c.source = Source::Server(Box::new(Remote::new(server)));
+        c
     }
 
     pub(super) fn library(&self) -> Option<Arc<Library>> {
         self.library.lock().ok().and_then(|l| l.clone())
     }
 
+    pub(super) fn remote(&self) -> Option<&Remote> {
+        match &self.source {
+            Source::Server(r) => Some(r),
+            Source::Own => None,
+        }
+    }
+
+    pub(super) fn remote_mut(&mut self) -> Option<&mut Remote> {
+        match &mut self.source {
+            Source::Server(r) => Some(r),
+            Source::Own => None,
+        }
+    }
+
+    /// The address of the server the apps come from, or None for this computer's own.
+    pub(super) fn server_url(&self) -> Option<&str> {
+        self.remote().map(|r| r.server.url.as_str())
+    }
+
+    /// What the server says, when the apps come from one that has Composio's API.
+    pub(super) fn server_view(&self) -> Option<&Overview> {
+        self.remote()?.said.as_ref()?.as_ref()
+    }
+
+    /// The apps come from the server, and it has the API. A server without it leaves the page
+    /// as it is for this computer's own integrations.
+    pub(super) fn on_server(&self) -> bool {
+        self.server_view().is_some()
+    }
+
+    /// The server's connected app for `slug`, as the window has it.
+    pub(super) fn server_app(&self, slug: &str) -> Option<Integration> {
+        self.server_view()?.apps.iter().find(|i| i.entry == slug).cloned()
+    }
+
     /// The app a Rivet's request names, when the library has it.
     pub(super) fn named(&self, name: &str) -> Option<Toolkit> {
         self.library()?.find(name).cloned()
     }
+}
+
+/// Gives the server's connected apps their tools' switches, as last read or changed.
+fn switch_all(r: &mut Remote, tools: &HashMap<String, FromOp<Vec<Tool>>>) {
+    let Some(Some(o)) = &mut r.said else { return };
+    for (slug, (on, chosen)) in &r.switched {
+        let list = tools.get(slug).and_then(|f| f.lock().ok()?.clone()?.ok()).unwrap_or_default();
+        if let Some(i) = o.apps.iter_mut().find(|i| i.entry == *slug) {
+            *i = server::with_tools(i, &list, on, *chosen);
+        }
+    }
+}
+
+/// Overwrites a typed key before it's dropped, so its bytes don't stay in memory.
+fn zero(s: &mut String) {
+    let mut b = std::mem::take(s).into_bytes();
+    b.fill(0);
 }
 
 /// Seconds since 1970, for how old the kept list is.
@@ -209,12 +377,135 @@ fn schemes(s: &[String]) -> String {
 impl Integrations {
     /// The Composio integration with the person's own user id: where apps are connected.
     pub(super) fn composio_hub(&self) -> Option<&Integration> {
+        if self.composio.on_server() {
+            return None;
+        }
         self.list.iter().find(|i| i.source == composio::SOURCE && !i.account.is_empty())
+    }
+
+    /// Whether Composio's apps fill the library: from the server with its key, or from this
+    /// computer's own Composio.
+    pub(super) fn composio_apps_on(&self) -> bool {
+        match self.composio.server_view() {
+            Some(o) => o.key,
+            None => self.composio_hub().is_some(),
+        }
+    }
+
+    /// The connected apps the page shows: the server's, or this computer's.
+    pub(super) fn composio_added(&self) -> Vec<Integration> {
+        match self.composio.server_view() {
+            Some(o) => o.apps.clone(),
+            None => self.list.iter().filter(|i| i.source == composio::APP_SOURCE).cloned().collect(),
+        }
+    }
+
+    /// Takes the apps from `server` when the Rivets live on it, or from this computer, starting
+    /// again when that changes.
+    pub(super) fn composio_from(&mut self, server: Option<&Server>) {
+        if self.composio.sample || self.composio.server_url() == server.map(|s| s.url.as_str()) {
+            return;
+        }
+        self.composio = match server {
+            Some(s) => Composio::on(s.clone()),
+            None => Composio::new(),
+        };
+    }
+
+    /// Takes what the server's requests brought back, and reads its overview again when it's
+    /// old. Called each frame the page shows.
+    pub(super) fn composio_server_poll(&mut self, ctx: &egui::Context) {
+        if self.composio.sample {
+            return;
+        }
+        let mut reread_library = false;
+        let mut error = None;
+        let c = &mut self.composio;
+        let Source::Server(r) = &mut c.source else { return };
+        if let Some(got) = r.back.lock().ok().and_then(|mut b| b.take()) {
+            r.reading = false;
+            match got {
+                Ok(said) => {
+                    let had = r.said.as_ref().and_then(|s| s.as_ref()).map(|o| o.key);
+                    if let Some(o) = &said {
+                        if had != Some(o.key) {
+                            reread_library = true;
+                        }
+                        if let Ok(mut a) = c.accounts.lock() {
+                            *a = Some(Ok(o.accounts.clone()));
+                        }
+                    }
+                    r.said = Some(said);
+                    switch_all(r, &c.tools);
+                }
+                Err(e) => {
+                    if r.said.is_none() {
+                        // Not known yet: the page stays as it is until the server answers.
+                        r.read_at = Some(Instant::now());
+                    } else if let Ok(mut p) = c.problem.lock() {
+                        *p = e;
+                    }
+                }
+            }
+        }
+        // An app's tools as the server switched them, once read.
+        let arrived: Vec<(String, (Vec<String>, bool))> = r.flags.iter().filter_map(|(slug, f)| f.lock().ok()?.take().map(|x| (slug.clone(), x))).collect();
+        if !arrived.is_empty() {
+            r.switched.extend(arrived);
+            switch_all(r, &c.tools);
+        }
+        let failed: Vec<String> = r.failed.lock().map(|mut f| std::mem::take(&mut *f)).unwrap_or_default();
+        if let Some(e) = failed.into_iter().last() {
+            // What the server has wins: its overview and each app's switches are read again.
+            error = Some(e);
+            r.read_at = None;
+            r.flags.clear();
+            r.switched.clear();
+            c.tools.clear();
+        }
+        if let Some(done) = r.key_busy.as_ref().and_then(|d| d.lock().ok().and_then(|mut d| d.take())) {
+            r.key_busy = None;
+            match done {
+                Ok(()) => {
+                    r.key_open = false;
+                    r.key_sure = false;
+                    r.read_at = None;
+                    reread_library = true;
+                }
+                Err(e) => error = Some(e),
+            }
+        }
+        if !r.reading && r.read_at.is_none_or(|t| t.elapsed() > OVERVIEW_EVERY) {
+            r.read(ctx);
+        }
+        if reread_library {
+            if let Ok(mut l) = c.library.lock() {
+                *l = None;
+            }
+            c.shown = None;
+            c.tools.clear();
+            if let Ok(mut p) = c.problem.lock() {
+                p.clear();
+            }
+            if let Source::Server(r) = &mut c.source {
+                r.flags.clear();
+                r.switched.clear();
+            }
+        }
+        if let Some(e) = error {
+            self.error = e;
+        }
     }
 
     /// Reads the app list from disk, and from Composio when it's missing or a day old, on a
     /// thread. `again` reads Composio's even when the kept one is new.
     pub(super) fn read_library(&mut self, ctx: &egui::Context, again: bool) {
+        if let Some(o) = self.composio.server_view() {
+            if o.key {
+                self.read_server_library(ctx, again);
+            }
+            return;
+        }
         let c = &mut self.composio;
         if c.sample || c.reading.load(Ordering::Relaxed) {
             return;
@@ -269,6 +560,49 @@ impl Integrations {
         });
     }
 
+    /// The server's library on a thread, every app of it, asked for again while the server is
+    /// still reading it from Composio. The connected apps, which its list leaves out, are added
+    /// from the overview.
+    fn read_server_library(&mut self, ctx: &egui::Context, again: bool) {
+        let c = &mut self.composio;
+        if c.sample || c.reading.load(Ordering::Relaxed) || (!again && c.library().is_some()) {
+            return;
+        }
+        let Some(r) = c.remote() else { return };
+        let (server, items) = (r.server.clone(), c.server_view().map(|o| o.items.clone()).unwrap_or_default());
+        c.reading.store(true, Ordering::Relaxed);
+        let (library, reading, problem, ctx) = (c.library.clone(), c.reading.clone(), c.problem.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let mut tries = 0;
+            let got = loop {
+                match server::read_library(&server) {
+                    Ok((_, true)) if tries < LIBRARY_TRIES => {
+                        tries += 1;
+                        std::thread::sleep(Duration::from_secs(3));
+                    }
+                    Ok((_, true)) => break Err("Your Rivet Cloud server hasn't read Composio's apps yet. Try again in a minute.".to_string()),
+                    Ok((apps, false)) => break Ok(apps),
+                    Err(e) => break Err(e),
+                }
+            };
+            match got {
+                Ok(mut apps) => {
+                    apps.extend(items);
+                    if let Ok(mut l) = library.lock() {
+                        *l = Some(Arc::new(server::library_of(apps)));
+                    }
+                }
+                Err(e) => {
+                    if let Ok(mut p) = problem.lock() {
+                        *p = e;
+                    }
+                }
+            }
+            reading.store(false, Ordering::Relaxed);
+            ctx.request_repaint();
+        });
+    }
+
     /// Reads an app's tools on a thread, once per page visit.
     fn read_tools(&mut self, ctx: &egui::Context, slug: &str) {
         if self.composio.tools.contains_key(slug) || self.composio.sample {
@@ -276,6 +610,26 @@ impl Integrations {
         }
         let found: FromOp<Vec<Tool>> = Arc::default();
         self.composio.tools.insert(slug.to_string(), found.clone());
+        if let Some(r) = self.composio.remote_mut() {
+            let flags: Flags = Arc::default();
+            r.flags.insert(slug.to_string(), flags.clone());
+            let (server, slug, ctx) = (r.server.clone(), slug.to_string(), ctx.clone());
+            std::thread::spawn(move || {
+                // The tools first: their switches are worked out against them.
+                let (tools, switched) = match server::read_tools(&server, &slug) {
+                    Ok((t, on, chosen)) => (Ok(t), Some((on, chosen))),
+                    Err(e) => (Err(e), None),
+                };
+                if let Ok(mut f) = found.lock() {
+                    *f = Some(tools);
+                }
+                if let (Some(s), Ok(mut f)) = (switched, flags.lock()) {
+                    *f = Some(s);
+                }
+                ctx.request_repaint();
+            });
+            return;
+        }
         let Some(hub) = self.composio_hub().cloned() else { return };
         let (slug, ctx) = (slug.to_string(), ctx.clone());
         std::thread::spawn(move || {
@@ -291,6 +645,24 @@ impl Integrations {
     /// account to be connected, on a thread. An app that needs no account is added at once.
     pub(super) fn connect(&mut self, ctx: &egui::Context, t: &Toolkit) {
         self.error.clear();
+        if let Some(r) = self.composio.remote().filter(|_| self.composio.on_server()) {
+            let (cancel, done): (Arc<AtomicBool>, FromOp<Connected>) = (Arc::default(), Arc::default());
+            let (c, d, ctx, server, slug, name) = (cancel.clone(), done.clone(), ctx.clone(), r.server.clone(), t.slug.clone(), t.name.clone());
+            if !self.composio.sample {
+                std::thread::spawn(move || {
+                    let open = |url: &str| {
+                        let _ = rivet_xdg::launch::open_url(url);
+                    };
+                    let got = server::connect(&server, &slug, &name, &c, &open).map(|(i, a)| Connected::There(Box::new(i), a));
+                    if let Ok(mut x) = d.lock() {
+                        *x = Some(got);
+                    }
+                    ctx.request_repaint();
+                });
+            }
+            self.composio.connecting = Some(Connecting { slug: t.slug.clone(), name: t.name.clone(), cancel, done });
+            return;
+        }
         let Some(hub) = self.composio_hub().cloned() else { return };
         let (cancel, done): (Arc<AtomicBool>, FromOp<Connected>) = (Arc::default(), Arc::default());
         let (c, d, ctx2, app) = (cancel.clone(), done.clone(), ctx.clone(), t.clone());
@@ -330,7 +702,7 @@ impl Integrations {
                         account = Some(ended?);
                     }
                     let tools = if app.tools as usize > composio::MANY { composio::first_tools(&client.tools(&app.slug)?) } else { Vec::new() };
-                    Ok((account, tools))
+                    Ok(Connected::Here(account, tools))
                 })();
                 if let Ok(mut x) = d.lock() {
                     *x = Some(got);
@@ -346,7 +718,26 @@ impl Integrations {
         let got = self.composio.connecting.as_ref()?.done.lock().ok()?.take()?;
         let c = self.composio.connecting.take()?;
         let (account, tools_on) = match got {
-            Ok(x) => x,
+            Ok(Connected::Here(a, t)) => (a, t),
+            Ok(Connected::There(i, account)) => {
+                // The server added it: the window shows it at once, and reads the rest again.
+                let accounts = self.composio.accounts.clone();
+                if let Some(r) = self.composio.remote_mut()
+                    && let Some(Some(o)) = &mut r.said
+                {
+                    o.apps.retain(|x| x.entry != i.entry);
+                    o.accounts.retain(|a| a.id != i.entry);
+                    o.accounts.extend(account.clone());
+                    o.apps.push(*i.clone());
+                    if let Ok(mut all) = accounts.lock() {
+                        *all = Some(Ok(o.accounts.clone()));
+                    }
+                    r.read_at = None;
+                }
+                self.composio.shown = None;
+                self.page = Page::App(i.entry.clone());
+                return None;
+            }
             Err(e) => {
                 self.error = e;
                 return None;
@@ -364,6 +755,26 @@ impl Integrations {
         self.save();
         self.check(&id);
         Some(id)
+    }
+
+    /// Sends the window's change to a connected app on the server, and shows it at once.
+    pub(super) fn composio_change(&mut self, ctx: &egui::Context, before: &Integration, after: Integration) {
+        let bodies = server::changes(before, &after);
+        let tools = self.composio.tools.get(&after.entry).and_then(|f| f.lock().ok()?.clone()?.ok());
+        let sample = self.composio.sample;
+        let Some(r) = self.composio.remote_mut() else { return };
+        if let Some(t) = tools {
+            let on = t.iter().filter(|t| composio::tool_on(&after, &t.slug)).map(|t| t.slug.clone()).collect();
+            r.switched.insert(after.entry.clone(), (on, !after.tools_on.is_empty()));
+        }
+        if !bodies.is_empty() && !sample {
+            r.change(ctx, &after.entry, bodies);
+        }
+        if let Some(Some(o)) = &mut r.said
+            && let Some(slot) = o.apps.iter_mut().find(|x| x.entry == after.entry)
+        {
+            *slot = after;
+        }
     }
 
     /// The account an app is connected with, when Composio has said.
@@ -425,8 +836,10 @@ impl App {
     /// are on screen.
     pub(super) fn composio_apps(&mut self, ui: &mut egui::Ui, lib: &Arc<Library>, query: &str) {
         let weak = ui.visuals().weak_text_color();
-        // What's added already, through Composio or ours, isn't offered again.
-        let added: Vec<String> = self.integrations.list.iter().flat_map(|i| [composio::squash(&i.name), if i.source == composio::APP_SOURCE { i.entry.clone() } else { String::new() }]).filter(|s| !s.is_empty()).collect();
+        // What's added already, through Composio or ours, isn't offered again. The server's list
+        // leaves out its own integrations already.
+        let mine = if self.integrations.composio.on_server() { self.integrations.composio_added() } else { self.integrations.list.clone() };
+        let added: Vec<String> = mine.iter().flat_map(|i| [composio::squash(&i.name), if i.source == composio::APP_SOURCE { i.entry.clone() } else { String::new() }]).filter(|s| !s.is_empty()).collect();
         let c = &mut self.integrations.composio;
         let key = (query.trim().to_lowercase(), c.category.clone(), c.show_all, lib.apps.len(), added.len());
         if c.shown.as_ref().is_none_or(|(k, _)| *k != key) {
@@ -539,6 +952,14 @@ impl App {
     }
 
     pub(super) fn open_app(&mut self, slug: &str) {
+        if self.integrations.composio.on_server() {
+            let n = &mut self.integrations;
+            n.page = Page::App(slug.to_string());
+            n.error.clear();
+            n.composio.confirm = false;
+            n.composio.tool_query.clear();
+            return;
+        }
         if let Some(id) = self.integrations.list.iter().find(|i| i.source == composio::APP_SOURCE && i.entry == slug).map(|i| i.id.clone()) {
             self.open_added(&id);
             return;
@@ -558,6 +979,12 @@ impl App {
             self.integrations.page = Page::Library;
             return;
         };
+        // On a server, a connected app's page is this one's address.
+        let server = self.integrations.composio.server_view().map(|o| (o.can_key, o.can_change));
+        if let Some(i) = self.integrations.composio.server_app(slug) {
+            self.added_page(ui, &i);
+            return;
+        }
         if let Some(id) = self.integrations.list.iter().find(|i| i.source == composio::APP_SOURCE && i.entry == slug).map(|i| i.id.clone()) {
             self.open_added(&id);
             return;
@@ -587,6 +1014,17 @@ impl App {
                 SignIn::Own(s) => schemes(s),
                 _ => "details of its own".into(),
             };
+            if let Some((owner, _)) = server {
+                ui.add(egui::Label::new(RichText::new(format!("Composio can't sign in to {} for you yet.", t.name)).color(theme::status(ui.ctx()).warning)).wrap());
+                ui.add(egui::Label::new(RichText::new(if owner { format!("{} signs in with {how}. Add it under Auth Configs in Composio's dashboard, then come back.", t.name) } else { "The server's owner sets up its sign-in in Composio first.".to_string() }).small().color(weak)).wrap());
+                if owner {
+                    ui.add_space(6.0);
+                    if ui.button("Open Composio").on_hover_text(DASHBOARD).clicked() && !sample {
+                        let _ = rivet_xdg::launch::open_url(DASHBOARD);
+                    }
+                }
+                return;
+            }
             ui.add(egui::Label::new(RichText::new(format!("Composio can't sign in to {} for you. Set up its sign-in in your Composio project first.", t.name)).color(theme::status(ui.ctx()).warning)).wrap());
             ui.add(egui::Label::new(RichText::new(format!("{} signs in with {how}. In Composio's dashboard, add it under Auth Configs.", t.name)).small().color(weak)).wrap());
             ui.add_space(6.0);
@@ -611,6 +1049,10 @@ impl App {
             ui.add(egui::Label::new(RichText::new(&self.integrations.error).color(theme::status(ui.ctx()).danger)).wrap());
         }
         ui.add_space(8.0);
+        if server.is_some_and(|(_, change)| !change) {
+            ui.label(RichText::new("Your Rivet Cloud server doesn't let this computer connect apps.").color(weak));
+            return;
+        }
         let busy = self.integrations.composio.connecting.is_some();
         if ui.add_enabled(!busy, egui::Button::new(RichText::new(if none { "Add App" } else { "Connect" }).color(on)).fill(accent)).clicked() {
             let ctx = ui.ctx().clone();
@@ -725,6 +1167,9 @@ impl App {
 
     /// Disconnect, in place of Remove Integration for a connected app.
     pub(super) fn app_disconnect(&mut self, ui: &mut egui::Ui, i: &Integration) {
+        if self.integrations.composio.server_view().is_some_and(|o| !o.can_change) {
+            return;
+        }
         if let Some((id, done)) = &self.integrations.composio.disconnecting
             && *id == i.id
         {
@@ -739,6 +1184,18 @@ impl App {
                 Some(Ok(())) => {
                     self.integrations.composio.disconnecting = None;
                     let n = &mut self.integrations;
+                    if let Some(r) = n.composio.remote_mut()
+                        && let Some(Some(o)) = &mut r.said
+                    {
+                        o.apps.retain(|x| x.entry != i.entry);
+                        o.accounts.retain(|a| a.id != i.entry);
+                        r.switched.remove(&i.entry);
+                        r.read_at = None;
+                        n.composio.shown = None;
+                        n.composio.confirm = false;
+                        n.page = Page::Library;
+                        return;
+                    }
                     n.list.retain(|x| x.id != i.id);
                     n.composio.shown = None;
                     n.composio.confirm = false;
@@ -761,8 +1218,13 @@ impl App {
                     let done: FromOp<()> = Arc::default();
                     let (d, ctx, x, hub) = (done.clone(), ui.ctx().clone(), i.clone(), self.integrations.composio_hub().cloned());
                     let sample = self.integrations.composio.sample;
+                    let on_server = self.integrations.composio.remote().filter(|_| self.integrations.composio.on_server()).map(|r| r.server.clone());
                     std::thread::spawn(move || {
-                        let got = if x.account.is_empty() || sample {
+                        let got = if sample {
+                            Ok(())
+                        } else if let Some(server) = on_server {
+                            server::disconnect(&server, &x.entry)
+                        } else if x.account.is_empty() {
                             Ok(())
                         } else {
                             hub.ok_or_else(|| "Composio isn't added.".to_string()).and_then(|h| Keyring.get(&h.id).ok_or_else(|| "Composio has no API key saved.".to_string()).and_then(|k| composio::Client::new(&k).disconnect(&h.account, &x.account)))
@@ -781,6 +1243,135 @@ impl App {
         } else if rivet_look::widgets::danger_button(ui, &format!("{what}…")).clicked() {
             self.integrations.composio.confirm = true;
         }
+    }
+
+    /// Composio on the server the Rivets live on, above its apps in the library: the owner's key
+    /// row, when this device may change the key, or what to do while the server has none.
+    pub(super) fn server_composio(&mut self, ui: &mut egui::Ui, o: &Overview) {
+        let weak = ui.visuals().weak_text_color();
+        if !o.key {
+            ui.add_space(14.0);
+            ui.label(RichText::new("Apps through Composio").size(12.0).strong().color(weak));
+            let text = if o.can_key {
+                "Add your Composio project key, and everyone on your server can connect their own apps.".to_string()
+            } else {
+                let owner = if o.owner.is_empty() { "the server's owner".to_string() } else { o.owner.clone() };
+                format!("Ask {owner} to add a Composio key to your Rivet Cloud server. Then you can connect apps such as Gmail and Slack here.")
+            };
+            ui.add(egui::Label::new(text).wrap());
+            if !o.problem.is_empty() {
+                ui.add(egui::Label::new(RichText::new(&o.problem).small().color(theme::status(ui.ctx()).warning)).wrap());
+            }
+        }
+        if o.can_key {
+            self.server_key_row(ui, o);
+        }
+    }
+
+    /// The server's Composio project key: added once for everyone on it, replaced or removed
+    /// here. It goes to the server and is never shown or kept here.
+    fn server_key_row(&mut self, ui: &mut egui::Ui, o: &Overview) {
+        let v = ui.visuals().clone();
+        let (weak, status) = (v.weak_text_color(), theme::status(ui.ctx()));
+        let accent = v.selection.bg_fill;
+        let sample = self.integrations.composio.sample;
+        let ctx = ui.ctx().clone();
+        let Some(r) = self.integrations.composio.remote_mut() else { return };
+        ui.add_space(10.0);
+        egui::Frame::NONE.fill(v.faint_bg_color).stroke(Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color)).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 9)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 4.0;
+            let busy = r.key_busy.is_some();
+            if r.key_open {
+                ui.label(RichText::new("Composio project key").strong().color(v.strong_text_color()));
+                ui.add(egui::Label::new(RichText::new("Make it in Composio's developer dashboard, under Settings. Everyone on your server connects their apps under it.").small().color(weak)).wrap());
+                let mut send = false;
+                ui.horizontal(|ui| {
+                    let field = ui.add(egui::TextEdit::singleline(&mut r.key).password(true).hint_text("Paste the project API key").desired_width(ui.available_width().min(460.0) - 190.0)).accessible_name("Project API key");
+                    send = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    send |= ui.add_enabled(!busy && !r.key.trim().is_empty(), egui::Button::new(RichText::new("Save Key").color(theme::StatusColors::on(accent))).fill(accent)).clicked();
+                    if ui.add_enabled(!busy, egui::Button::new("Cancel")).clicked() {
+                        r.key_open = false;
+                        zero(&mut r.key);
+                    }
+                });
+                ui.add(egui::Label::new(RichText::new("Your server keeps it encrypted. Nobody there sees it, and no Rivet does.").small().color(weak)).wrap());
+                if send && !busy && !r.key.trim().is_empty() {
+                    let done: FromOp<()> = Arc::default();
+                    let mut key = std::mem::take(&mut r.key);
+                    let (d, server, ctx) = (done.clone(), r.server.clone(), ctx.clone());
+                    std::thread::spawn(move || {
+                        let got = if sample { Ok(()) } else { server::save_key(&server, &key) };
+                        zero(&mut key);
+                        if let Ok(mut x) = d.lock() {
+                            *x = Some(got);
+                        }
+                        ctx.request_repaint();
+                    });
+                    r.key_busy = Some(done);
+                }
+            } else if r.key_sure {
+                ui.label(RichText::new("Remove the Composio key?").strong().color(v.strong_text_color()));
+                ui.add(egui::Label::new(RichText::new("Nobody on your server can use their apps until a key is added again. The apps stay connected in your Composio project.").small().color(weak)).wrap());
+                ui.horizontal(|ui| {
+                    if ui.add_enabled_ui(!busy, |ui| rivet_look::widgets::danger_button(ui, "Remove Key")).inner.clicked() && !busy {
+                        let done: FromOp<()> = Arc::default();
+                        let (d, server, ctx) = (done.clone(), r.server.clone(), ctx.clone());
+                        std::thread::spawn(move || {
+                            let got = if sample { Ok(()) } else { server::remove_key(&server) };
+                            if let Ok(mut x) = d.lock() {
+                                *x = Some(got);
+                            }
+                            ctx.request_repaint();
+                        });
+                        r.key_busy = Some(done);
+                    }
+                    if ui.add_enabled(!busy, egui::Button::new("Keep It")).clicked() {
+                        r.key_sure = false;
+                    }
+                });
+            } else {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Composio project key").strong().color(v.strong_text_color()));
+                            if o.key {
+                                ui.label(RichText::new("Saved").small().color(status.success));
+                            }
+                        });
+                        let sub = if !o.sealing {
+                            "Your server can't keep keys, because RIVET_CLOUD_SECRET_KEY isn't set there.".to_string()
+                        } else if !o.key {
+                            "Only you can see this. Nobody else on your server types a key.".to_string()
+                        } else {
+                            match o.counts {
+                                Some((apps, ready)) => format!("{apps} apps, {ready} ready to connect"),
+                                None => "Reading Composio's apps…".to_string(),
+                            }
+                        };
+                        ui.add(egui::Label::new(RichText::new(sub).small().color(weak)).wrap());
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if o.key && rivet_look::widgets::danger_button(ui, "Remove…").clicked() {
+                            r.key_sure = true;
+                        }
+                        if o.sealing {
+                            let add = if o.key { egui::Button::new("Replace Key") } else { egui::Button::new(RichText::new("Add Key").color(theme::StatusColors::on(accent))).fill(accent) };
+                            if ui.add(add).clicked() {
+                                r.key_open = true;
+                            }
+                        }
+                    });
+                });
+            }
+            if busy {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new("Asking your server…").small().color(weak));
+                });
+            }
+        });
     }
 
     /// Composio's page with the person's own user id: their apps, and where to find more.
@@ -946,6 +1537,26 @@ impl Composio {
         }
         if let Ok(mut a) = c.accounts.lock() {
             *a = Some(Ok(vec![Account { id: "ca_sample_github".into(), toolkit: "github".into(), status: Status::Active, name: "sam-rivera".into(), disabled: false }]));
+        }
+        c
+    }
+
+    /// Screenshot runs on the sample server (RIVET_RIVETING_CLOUD=server): its library with
+    /// `apps` connected, or none while it has no key. `owner` is whether this device may change
+    /// the key.
+    pub(super) fn sample_server(key: bool, owner: bool, apps: Vec<Integration>) -> Composio {
+        let Ok(s) = Server::with_token("https://cloud.example.com", "") else { return Composio::sample() };
+        let mut c = Composio::on(s);
+        c.sample = true;
+        let accounts = vec![Account { id: "github".into(), toolkit: "github".into(), status: Status::Active, name: "sam-rivera".into(), disabled: false }, Account { id: "gmail".into(), toolkit: "gmail".into(), status: Status::Active, name: "sam@example.org".into(), disabled: false }];
+        if key && let Ok(mut l) = c.library.lock() {
+            *l = Some(Arc::new(sample_library()));
+        }
+        if let Ok(mut a) = c.accounts.lock() {
+            *a = Some(Ok(accounts.clone()));
+        }
+        if let Source::Server(r) = &mut c.source {
+            r.said = Some(Some(Overview { key, sealing: true, problem: String::new(), owner: "Sam Rivera".into(), can_key: owner, can_change: true, counts: key.then_some((20, 18)), apps, accounts, items: Vec::new() }));
         }
         c
     }

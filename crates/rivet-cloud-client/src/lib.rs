@@ -127,8 +127,14 @@ fn base_of(requested: &str, base: &str, redirect: &str) -> Option<String> {
 /// Runs curl with the token in its config: the reply's status, its body, and where it sends the
 /// request on to, if it does.
 fn curl(token: Option<&str>, args: &[&str]) -> Result<(u16, Value, Option<String>), String> {
+    curl_with(token, "", args)
+}
+
+/// The same, with `more` lines for curl's config, which goes to it on its standard input with
+/// the token, so nothing in them is on its command line.
+fn curl_with(token: Option<&str>, more: &str, args: &[&str]) -> Result<(u16, Value, Option<String>), String> {
     let mut child = Command::new("curl").args(["-sS", "-K", "-", "-w", "\n%{http_code} %{redirect_url}", "--max-time", "120"]).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| "Reaching a server needs curl. Install curl.".to_string())?;
-    let config = token.map(|t| format!("header = \"Authorization: Bearer {t}\"\n")).unwrap_or_default();
+    let config = token.map(|t| format!("header = \"Authorization: Bearer {t}\"\n")).unwrap_or_default() + more;
     child.stdin.take().expect("a pipe").write_all(config.as_bytes()).map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
@@ -141,6 +147,24 @@ fn curl(token: Option<&str>, args: &[&str]) -> Result<(u16, Value, Option<String
     let code: u16 = code.trim().parse().map_err(|_| "That address didn't answer like a Rivet Cloud server.".to_string())?;
     let to = (300..400).contains(&code).then(|| to.trim().to_string()).filter(|t| !t.is_empty());
     Ok((code, serde_json::from_str(body).unwrap_or(Value::Null), to))
+}
+
+/// A value in curl's config, in double quotes, with backslashes, quotes and line ends escaped.
+fn config_value(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// A request's body for curl, from JSON. Big bodies go through a file, since a command line
@@ -340,8 +364,21 @@ impl Server {
         args.extend(body.args.iter().map(String::as_str));
         args.push(&url);
         let (status, reply, to) = curl(Some(&self.token), &args)?;
+        self.answer(&url, status, reply, to)
+    }
+
+    /// One request whose body holds a secret, such as a key: the body goes to curl on its
+    /// standard input with the token, never on its command line or into a file.
+    pub fn call_private(&self, method: &str, path: &str, body: &Value) -> Result<Value, String> {
+        let url = format!("{}{path}", self.url);
+        let more = format!("data-binary = {}\n", config_value(&body.to_string()));
+        let (status, reply, to) = curl_with(Some(&self.token), &more, &["-X", method, "-H", "Content-Type: application/json", &url])?;
+        self.answer(&url, status, reply, to)
+    }
+
+    fn answer(&self, url: &str, status: u16, reply: Value, to: Option<String>) -> Result<Value, String> {
         if let Some(to) = to {
-            return Err(self.note_redirect(&url, &to));
+            return Err(self.note_redirect(url, &to));
         }
         match status {
             s if s < 400 => Ok(reply),
@@ -690,6 +727,41 @@ mod tests {
         assert_eq!(refusal(r#"{"error":"Ada's computer is off."}"#).as_deref(), Some("Ada's computer is off."));
         assert_eq!(refusal(r#"data: {"type":"state","state":"asleep"}"#), None, "an event isn't a refusal");
         assert_eq!(refusal(": still here"), None);
+    }
+
+    #[test]
+    fn a_private_body_arrives_whole_through_curls_config() {
+        use std::io::{BufRead, BufReader, Read};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let got = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut head, mut length) = (Vec::new(), 0);
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.trim_end().is_empty() {
+                    break;
+                }
+                if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap();
+                }
+                head.push(line.trim_end().to_string());
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            std::io::Write::write_all(&mut &stream, b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n").unwrap();
+            (head, String::from_utf8(body).unwrap())
+        });
+        let s = Server::with_token(&url, "token-for-a-check").unwrap();
+        let sent = json!({ "key": "a \"quoted\" \\ value\twith\nline ends" });
+        s.call_private("PUT", "/api/v1/composio/key", &sent).unwrap();
+        let (head, body) = got.join().unwrap();
+        assert_eq!(head[0], "PUT /api/v1/composio/key HTTP/1.1");
+        assert!(head.iter().any(|h| h.eq_ignore_ascii_case("content-type: application/json")), "{head:?}");
+        assert!(head.iter().any(|h| h == "Authorization: Bearer token-for-a-check"), "{head:?}");
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), sent);
     }
 
     #[test]
