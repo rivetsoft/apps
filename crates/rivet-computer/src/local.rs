@@ -112,7 +112,10 @@ impl Runtime {
         if self.has(IMAGE) {
             return Ok(());
         }
-        let dir = std::env::temp_dir().join(format!("rivet-computer-build-{}", std::process::id()));
+        // A folder of this build's own: two computers made at once would otherwise share one, and
+        // the first to finish would take it from under the other.
+        static BUILDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!("rivet-computer-build-{}-{}", std::process::id(), BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let file = dir.join("Containerfile");
         std::fs::write(&file, CONTAINERFILE).map_err(|e| e.to_string())?;
@@ -621,6 +624,27 @@ mod tests {
         assert_eq!(made_from(&calls), Some(rivet.clone()), "the Rivet image the person already has");
         assert!(local.has_rivet_apps(&spec("ada", Settings::default())));
         assert!(!commands(&calls).iter().any(|c| c.starts_with("pull") || c.starts_with("build")));
+    }
+
+    /// Each build has a folder of its own, so one finishing doesn't take the other's files.
+    #[test]
+    fn builds_at_the_same_time_dont_share_a_folder() {
+        let builders: Vec<_> = (0..8)
+            .map(|n| {
+                std::thread::spawn(move || {
+                    let (local, calls) = stand_in(&format!("together-{n}"), &[], false, false);
+                    for _ in 0..20 {
+                        local.runtime.ensure_image().unwrap();
+                    }
+                    commands(&calls).iter().filter(|c| c.starts_with("build ")).map(|c| c.rsplit(' ').next().unwrap_or_default().to_string()).collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let folders: Vec<String> = builders.into_iter().flat_map(|b| b.join().unwrap()).collect();
+        let mut once = folders.clone();
+        once.sort();
+        once.dedup();
+        assert_eq!((folders.len(), once.len()), (160, 160), "every build in a folder no other used");
     }
 
     #[test]
