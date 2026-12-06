@@ -346,6 +346,10 @@ impl Integrations {
     /// -connect-key (Composio's page on a Connect key, with switches for its own tools).
     /// ask-composio is Nova asking to create a GitHub issue through its app.
     fn sample_composio(&mut self, scene: &str) {
+        if let Some(kind) = scene.strip_prefix("integration-composio-server") {
+            self.sample_composio_server(kind.trim_start_matches('-'));
+            return;
+        }
         self.composio = Composio::sample();
         let connect_key = scene == "integration-composio-connect-key";
         let _ = self.secrets.set("composio", &if connect_key { format!("ck_{}", "sample") } else { "sample-not-a-key".to_string() });
@@ -399,6 +403,35 @@ impl Integrations {
             "integration-composio-connect-key" => self.page = Page::Added("composio".into()),
             "integration-composio-card" => self.propose("nova".into(), Conv::Chat("nova".into()), Proposal { name: "Google Calendar".into(), kind: "sign-in".into(), why: "To see when you're free before I book the venue tour.".into(), ..Default::default() }),
             "ask-composio" => self.asks.push(Pending::new(Ask { rivet: "nova".into(), integration: "GitHub".into(), tool: "GITHUB_CREATE_AN_ISSUE".into(), detail: r#"{"owner":"rivetsoft","repo":"apps","title":"Board cards lose their order after a restart"}"#.into(), once: false }).0),
+            _ => {}
+        }
+    }
+
+    /// Composio on the sample server, for RIVET_RIVETING_CLOUD=server: integration-composio-server
+    /// (its library, as a teammate), -server-key (the same as its owner, with the key's row),
+    /// -server-app (Slack's page with Connect), -server-tools (GitHub connected, at its tools),
+    /// -server-nokey (a server with no key, as a teammate) and -server-nokey-owner (the same as
+    /// its owner).
+    fn sample_composio_server(&mut self, kind: &str) {
+        let tools_on = ["GET_AN_ISSUE", "LIST_REPOSITORY_ISSUES", "SEARCH_ISSUES_AND_PULL_REQUESTS", "CREATE_AN_ISSUE", "UPDATE_AN_ISSUE", "CREATE_AN_ISSUE_COMMENT", "GET_A_PULL_REQUEST", "LIST_PULL_REQUESTS", "GET_REPOSITORY_CONTENT"].iter().map(|t| format!("GITHUB_{t}")).collect();
+        let app = |id: &str, name: &str, slug: &str, account: bool| Integration { id: id.into(), name: name.into(), entry: slug.into(), source: composio::APP_SOURCE.into(), account: if account { slug.into() } else { String::new() }, ..Default::default() };
+        let apps = vec![
+            Integration { tools_on, ..app("github", "GitHub", "github", true) },
+            Integration { who: Who::Rivets, rivets: vec!["ada".into()], ..app("gmail", "Gmail", "gmail", true) },
+            Integration { who: Who::Rivets, rivets: vec!["nova".into(), "kai".into()], ..app("hacker-news", "Hacker News", "hackernews", false) },
+        ];
+        let (key, owner) = match kind {
+            "nokey" => (false, false),
+            "nokey-owner" => (false, true),
+            "key" => (true, true),
+            _ => (true, false),
+        };
+        self.composio = Composio::sample_server(key, owner, if key { apps } else { Vec::new() });
+        self.composio.sample_tools("github");
+        self.list.retain(|i| !matches!(i.source.as_str(), composio::SOURCE | composio::APP_SOURCE));
+        match kind {
+            "app" => self.page = Page::App("slack".into()),
+            "tools" => self.page = Page::App("github".into()),
             _ => {}
         }
     }
@@ -960,6 +993,10 @@ impl App {
 
     /// Preferences, Integrations: the library, an entry's page, or an added integration's page.
     pub(crate) fn integrations_page(&mut self, ui: &mut egui::Ui) {
+        // Composio's apps come from the server while the Rivets live on one that has them.
+        let server = self.cloud.server.clone().filter(|_| self.settings.on_cloud);
+        self.integrations.composio_from(server.as_ref());
+        self.integrations.composio_server_poll(ui.ctx());
         match self.integrations.page.clone() {
             Page::Library => self.library(ui),
             Page::Entry(id) => match catalog::get(&id) {
@@ -984,7 +1021,21 @@ impl App {
         });
         ui.label(RichText::new("What your Rivets can reach outside Riveting. Keys stay in your keyring.").color(weak));
         let query = self.integrations.query.clone();
-        let added: Vec<Integration> = self.integrations.list.iter().filter(|i| entry_of(i).matches(&query) || i.name.to_lowercase().contains(&query.to_lowercase())).cloned().collect();
+        let server = self.integrations.composio.server_view().cloned();
+        // With Composio on the server, its apps there take the place of this computer's Composio.
+        let shows = |i: &Integration| entry_of(i).matches(&query) || i.name.to_lowercase().contains(&query.to_lowercase());
+        let added: Vec<Integration> = self.integrations.list.iter().filter(|i| (server.is_none() || !matches!(i.source.as_str(), composio::SOURCE | composio::APP_SOURCE)) && shows(i)).cloned().collect();
+        let on_server: Vec<Integration> = server.iter().flat_map(|o| o.apps.iter()).filter(|i| shows(i)).cloned().collect();
+        if !on_server.is_empty() {
+            ui.add_space(14.0);
+            ui.label(RichText::new("Connected on your Rivet Cloud server").size(12.0).strong().color(weak));
+            ui.add_space(2.0);
+            for i in on_server {
+                if self.added_row(ui, &i) {
+                    self.open_app(&i.entry);
+                }
+            }
+        }
         if !added.is_empty() {
             ui.add_space(14.0);
             ui.label(RichText::new("Added").size(12.0).strong().color(weak));
@@ -995,24 +1046,37 @@ impl App {
                 }
             }
         }
+        if let Some(o) = &server {
+            self.server_composio(ui, o);
+        }
         // With Composio on a person's own id, its apps fill the library, and an app it has
         // shows once, through Composio.
-        let apps = if self.integrations.composio_hub().is_some() {
+        let apps = if self.integrations.composio_apps_on() {
             let ctx = ui.ctx().clone();
             self.integrations.read_library(&ctx, false);
             self.integrations.composio.library()
         } else {
             None
         };
-        let entries: Vec<Entry> = catalog::all().into_iter().filter(|e| e.matches(&query) && apps.as_ref().is_none_or(|l| !composio_view::covered(e, l))).collect();
+        // Composio's own entry adds a key on this computer, which Rivets on the server don't use.
+        let entries: Vec<Entry> = catalog::all().into_iter().filter(|e| e.matches(&query) && apps.as_ref().is_none_or(|l| !composio_view::covered(e, l)) && (server.is_none() || e.engine != composio::SOURCE)).collect();
         if let Some(lib) = &apps {
             self.composio_apps(ui, lib, &query);
-        } else if self.integrations.composio_hub().is_some() {
+        } else if self.integrations.composio_apps_on() {
             ui.add_space(14.0);
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(RichText::new("Reading Composio's apps…").color(weak));
-            });
+            let problem = self.integrations.composio.problem.lock().map(|p| p.clone()).unwrap_or_default();
+            if self.integrations.composio.reading.load(Ordering::Relaxed) || problem.is_empty() {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new("Reading Composio's apps…").color(weak));
+                });
+            } else {
+                ui.add(egui::Label::new(RichText::new(problem).color(theme::status(ui.ctx()).warning)).wrap());
+                if ui.button("Try Again").clicked() {
+                    let ctx = ui.ctx().clone();
+                    self.integrations.read_library(&ctx, true);
+                }
+            }
         }
         if entries.is_empty() && self.integrations.list.is_empty() && apps.is_none() {
             ui.add_space(20.0);
@@ -1129,7 +1193,7 @@ impl App {
             });
         });
         ui.add_space(6.0);
-        ui.interact(resp.response.rect, ui.scope_id().with(("integration-added", &i.id)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+        ui.interact(resp.response.rect, ui.scope_id().with(("integration-added", &i.id, &i.source)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
     }
 
     fn who_text(&self, i: &Integration) -> String {
@@ -1682,6 +1746,11 @@ impl App {
             ui.add_space(14.0);
             ui.label(RichText::new(text).size(12.0).strong().color(weak));
         };
+        // An app on a server that doesn't let this device change it is shown as it is.
+        let on_server = app && self.integrations.composio.on_server();
+        if on_server && self.integrations.composio.server_view().is_some_and(|o| !o.can_change) {
+            ui.disable();
+        }
         if app {
             self.app_account(ui, i);
             section(ui, "Tools");
@@ -1837,7 +1906,12 @@ impl App {
         } else if rivet_look::widgets::danger_button(ui, "Remove Integration…").clicked() {
             self.integrations.removing = true;
         }
-        if let Some(x) = changed {
+        if on_server {
+            if let Some(x) = changed {
+                let ctx = ui.ctx().clone();
+                self.integrations.composio_change(&ctx, i, x);
+            }
+        } else if let Some(x) = changed {
             let again = x.key_ref != i.key_ref;
             if let Some(slot) = self.integrations.list.iter_mut().find(|y| y.id == x.id) {
                 *slot = x;

@@ -683,6 +683,19 @@ impl App {
                 app.open_prefs(Page::Integrations);
                 app.prefs_scroll = Some(300.0);
             }
+            // Test hook: integration-composio-server, -server-key, -server-app, -server-tools,
+            // -server-nokey and -server-nokey-owner are Composio through the sample server, with
+            // RIVET_RIVETING_CLOUD=server. The library starts at Composio's part, and -server-tools
+            // at GitHub's tools, unless RIVET_RIVETING_PREFS_SCROLL says otherwise.
+            s if s.starts_with("integration-composio-server") => {
+                app.open_prefs(Page::Integrations);
+                let start = match s {
+                    "integration-composio-server" | "integration-composio-server-key" => Some(240.0),
+                    "integration-composio-server-tools" => Some(300.0),
+                    _ => None,
+                };
+                app.prefs_scroll = hook("RIVET_RIVETING_PREFS_SCROLL").and_then(|s| s.parse().ok()).or(start);
+            }
             "integration-composio-rivet" => {
                 app.show_details("nova");
                 app.details.to_tools = true;
