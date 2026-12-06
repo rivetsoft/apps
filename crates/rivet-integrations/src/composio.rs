@@ -282,10 +282,11 @@ impl Client {
         Client { key: key.to_string(), base: API.to_string(), proto: "=https" }
     }
 
-    /// A client for a stand-in server on this computer.
-    #[cfg(test)]
-    pub(crate) fn at(base: &str, key: &str) -> Client {
-        Client { key: key.to_string(), base: base.to_string(), proto: "=http" }
+    /// A client for another address of Composio's API, such as a stand-in on this computer in
+    /// checks. Plain http is spoken only to this computer's own address.
+    pub fn at(base: &str, key: &str) -> Client {
+        let here = ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"].iter().any(|p| base.starts_with(p));
+        Client { key: key.to_string(), base: base.trim_end_matches('/').to_string(), proto: if here { "=http" } else { "=https" } }
     }
 
     /// One request, and the status and body that came back. The key and the body go to curl on
@@ -892,6 +893,13 @@ pub(crate) mod tests {
     #[test]
     fn a_connect_key_opens_composios_shared_server_and_asks_for_no_session() {
         assert_eq!(session(&connect_key()).as_deref(), Ok("https://connect.composio.dev/mcp"), "with nothing sent to Composio's API");
+    }
+
+    #[test]
+    fn plain_http_goes_only_to_this_computer() {
+        assert_eq!(Client::at("http://127.0.0.1:9/api/v3.1/", "sample-not-a-key").proto, "=http");
+        assert_eq!(Client::at("http://example.org/api/v3.1", "sample-not-a-key").proto, "=https", "anywhere else, curl refuses plain http");
+        assert_eq!(Client::at("http://127.0.0.1:9/api/v3.1/", "sample-not-a-key").base, "http://127.0.0.1:9/api/v3.1");
     }
 
     #[test]

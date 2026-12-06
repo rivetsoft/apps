@@ -13,7 +13,11 @@
 //!   needed, through [Spawn], and stopped when this server ends.
 //! - The apps connected through Composio share one Composio session, opened with only this
 //!   Rivet's apps when their tools are first needed and closed when this server ends. Each
-//!   app's tools are its own, with their own hints, so each is asked about on its own.
+//!   app's tools are its own, with their own hints, so each is asked about on its own. Where
+//!   the key isn't the person's (Rivet Cloud's, under its owner's key), the session is held
+//!   by whoever answers [Via] instead: the key, the session and the asks before a change are
+//!   all there, and this server only passes each list and call on ([Server::with_apps_via],
+//!   [Server::answer_apps]).
 //! - Through Composio's own tools (a Connect key's shared server), a call that runs an app's
 //!   actions asks about those actions by name, and Allow for This Chat covers those actions.
 //! - Every token this server holds is taken out of what comes back, and a result is cut at
@@ -55,12 +59,38 @@ pub type Runner = Box<dyn FnMut(&str, &[(String, String)]) -> Result<(Option<i32
 pub type Spawn = Box<dyn Fn(&str, &[(String, String)]) -> Result<std::process::Child, String> + Send>;
 /// Reaches Composio's API with a key.
 pub type ComposioApi = Box<dyn Fn(&str) -> composio::Client + Send>;
+/// Answers a request about the apps connected through Composio, where their session is held:
+/// see [Server::answer_apps].
+pub type Via = Box<dyn FnMut(&Value) -> Result<Value, String> + Send>;
 
 /// The Composio session this Rivet's apps share.
-struct Apps {
-    remote: Remote,
-    session: String,
-    key: String,
+enum Apps {
+    /// Held here, with the key.
+    Here { remote: Remote, session: String, key: String },
+    /// Held by whoever answers [Via].
+    Via,
+}
+
+/// The requests a tool server sends about its apps to the listening end of `socket`, as this
+/// Rivet's, with an id for this run of the server so the other end keeps one session for it.
+pub fn apps_over(socket: PathBuf, rivet: &str) -> Via {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let (rivet, run) = (rivet.to_string(), format!("{}-{since}", std::process::id()));
+    Box::new(move |request: &Value| {
+        let mut request = request.clone();
+        request["rivet"] = json!(rivet);
+        request["run"] = json!(run);
+        ask::request(&socket, &request)
+    })
+}
+
+/// How a server reaches an integration's MCP server, given its token.
+pub fn connect() -> Connect {
+    Box::new(|i: &Integration, token| {
+        let header = token.as_deref().map(composio::header).unwrap_or(composio::KEY_HEADER);
+        let remote = Remote::new(&i.name, &i.address, token);
+        if i.source == composio::SOURCE { remote.with_key_header(header) } else { remote }
+    })
 }
 
 /// Where an integration's tools come from once connected.
@@ -115,6 +145,7 @@ pub struct Server {
     hub: Option<Integration>,
     apps: Option<Apps>,
     composio_api: ComposioApi,
+    via: Option<Via>,
 }
 
 impl Server {
@@ -125,12 +156,7 @@ impl Server {
             Some(path) => Box::new(move |a: &Ask| ask::ask(&path, a)),
             None => Box::new(|_: &Ask| Err("Riveting's window isn't open".to_string())),
         };
-        let connect: Connect = Box::new(|i: &Integration, token| {
-            let header = token.as_deref().map(composio::header).unwrap_or(composio::KEY_HEADER);
-            let remote = Remote::new(&i.name, &i.address, token);
-            if i.source == composio::SOURCE { remote.with_key_header(header) } else { remote }
-        });
-        Server::with(rivet, all, secrets, connect, asker)
+        Server::with(rivet, all, secrets, connect(), asker)
     }
 
     pub fn with(rivet: &str, all: Vec<Integration>, secrets: Box<dyn Secrets>, connect: Connect, asker: Asker) -> Server {
@@ -154,6 +180,7 @@ impl Server {
             hub,
             apps: None,
             composio_api: Box::new(|key: &str| composio::Client::new(key)),
+            via: None,
         }
     }
 
@@ -167,6 +194,44 @@ impl Server {
     pub fn with_spawn(mut self, spawn: Spawn) -> Server {
         self.spawn = spawn;
         self
+    }
+
+    /// How Composio's API is reached, when it isn't at Composio's own address.
+    pub fn with_composio_api(mut self, api: ComposioApi) -> Server {
+        self.composio_api = api;
+        self
+    }
+
+    /// The apps connected through Composio served through `via`, which holds their session and
+    /// its key and asks the person before a change: their calls are passed on as they come.
+    pub fn with_apps_via(mut self, via: Via) -> Server {
+        self.via = Some(via);
+        self
+    }
+
+    /// Answers a request from a server made [with_apps_via](Server::with_apps_via): `tools`
+    /// gives each app's tools by its integration's id; `call` runs one, by the name the Rivet
+    /// sees, after asking the person as [Server::call] does. Only this server's apps answer, so
+    /// make it with the apps the Rivet was given and nothing else.
+    pub fn answer_apps(&mut self, request: &Value) -> Value {
+        match request.get("apps").and_then(Value::as_str) {
+            Some("tools") => match self.open_apps() {
+                Ok(()) => {
+                    let tools: serde_json::Map<String, Value> = self.items.iter().filter(|it| it.integration.source == composio::APP_SOURCE).map(|it| (it.integration.id.clone(), json!(it.tools.clone().unwrap_or_default()))).collect();
+                    json!({"tools": tools})
+                }
+                Err(e) => json!({"error": said(&e, "Composio")}),
+            },
+            Some("call") => {
+                let name = request.get("name").and_then(Value::as_str).unwrap_or("");
+                let app = name.split_once("__").is_some_and(|(id, _)| self.items.iter().any(|it| it.integration.id == id && it.integration.source == composio::APP_SOURCE));
+                if !app {
+                    return json!({"result": reply(&format!("There's no tool called {name} here."), true)});
+                }
+                json!({"result": self.call(&json!({"name": name, "arguments": request.get("arguments").cloned().unwrap_or(json!({}))}))})
+            }
+            _ => json!({"error": "Nothing here answers that."}),
+        }
     }
 
     /// Answers until the provider closes standard input.
@@ -298,6 +363,17 @@ impl Server {
         if self.apps.is_some() {
             return Ok(());
         }
+        if let Some(via) = self.via.as_mut() {
+            let got = via(&json!({"apps": "tools"})).map_err(Error::Failed)?;
+            if let Some(e) = got.get("error").and_then(Value::as_str) {
+                return Err(Error::Failed(e.to_string()));
+            }
+            for it in self.items.iter_mut().filter(|it| it.integration.source == composio::APP_SOURCE) {
+                it.tools = Some(got["tools"][&it.integration.id].as_array().cloned().unwrap_or_default());
+            }
+            self.apps = Some(Apps::Via);
+            return Ok(());
+        }
         let user = self.hub.as_ref().map(|h| h.account.clone()).unwrap_or_default();
         let key = self.composio_key().map_err(Error::Failed)?;
         let at: Vec<usize> = (0..self.items.len()).filter(|&i| self.items[i].integration.source == composio::APP_SOURCE).collect();
@@ -324,7 +400,7 @@ impl Server {
         for (n, &i) in at.iter().enumerate() {
             self.items[i].tools = Some(std::mem::take(&mut each[n]));
         }
-        self.apps = Some(Apps { remote, session: session.id, key });
+        self.apps = Some(Apps::Here { remote, session: session.id, key });
         Ok(())
     }
 
@@ -393,6 +469,17 @@ impl Server {
         let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
         let Some((id, tool)) = exposed.split_once("__") else { return reply(&format!("There's no tool called {exposed} here."), true) };
         let Some(i) = self.items.iter().position(|it| it.integration.id == id) else { return reply(&format!("There's no tool called {exposed} here."), true) };
+        // Where the apps' session is held, so are the asks: the call goes there as it is.
+        if self.items[i].integration.source == composio::APP_SOURCE
+            && let Some(via) = self.via.as_mut()
+        {
+            let answered = via(&json!({"apps": "call", "name": exposed, "arguments": arguments}));
+            return match answered {
+                Ok(r) if r.get("result").is_some_and(Value::is_object) => self.clean(r["result"].clone()),
+                Ok(r) => reply(r.get("error").and_then(Value::as_str).unwrap_or("The server didn't answer."), true),
+                Err(e) => reply(&e, true),
+            };
+        }
         self.load(i);
         let name = self.items[i].integration.name.clone();
         let Some(spec) = self.items[i].tools.iter().flatten().find(|t| t.get("name").and_then(Value::as_str).is_some_and(|n| exposed_tool(&self.items[i].integration, n) == tool)).cloned() else {
@@ -473,7 +560,10 @@ impl Server {
             };
         }
         if self.items[i].integration.source == composio::APP_SOURCE {
-            let called = self.open_apps().and_then(|_| self.apps.as_mut().map_or(Err(Error::Failed(format!("{name} can't be reached."))), |a| a.remote.call(tool, arguments)));
+            let called = self.open_apps().and_then(|_| match self.apps.as_mut() {
+                Some(Apps::Here { remote, .. }) => remote.call(tool, arguments),
+                _ => Err(Error::Failed(format!("{name} can't be reached."))),
+            });
             return match called {
                 Ok(result) => self.clean(result),
                 Err(e) => reply(&said(&e, &name), true),
@@ -579,8 +669,16 @@ impl Server {
 impl Drop for Server {
     /// Ends the Composio session, which wouldn't end by itself.
     fn drop(&mut self) {
-        if let Some(a) = self.apps.take() {
-            let _ = (self.composio_api)(&a.key).close(&a.session);
+        match self.apps.take() {
+            Some(Apps::Here { session, key, .. }) => {
+                let _ = (self.composio_api)(&key).close(&session);
+            }
+            Some(Apps::Via) => {
+                if let Some(via) = self.via.as_mut() {
+                    let _ = via(&json!({"apps": "done"}));
+                }
+            }
+            None => {}
         }
     }
 }
