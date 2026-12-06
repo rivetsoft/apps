@@ -22,12 +22,16 @@ use rivet_integrations::onepassword::{self, Op};
 use rivet_integrations::secrets::{Keyring, Memory};
 use rivet_integrations::signin::Grant;
 use rivet_integrations::{Changes, Integration, Secrets, Who, record};
-use rivet_integrations::{account, activepieces, api, local};
+use rivet_integrations::{account, activepieces, api, composio, local};
 use rivet_look::theme::{self, r_md, r_sm};
 use rivet_team::board::Proposal;
 use rivet_team::desk::{Conv, Line};
 
 use crate::gui::App;
+
+#[path = "composio_view.rs"]
+mod composio_view;
+use composio_view::Composio;
 
 const KEY_FIELD: &str = "riveting-integration-key";
 
@@ -70,6 +74,8 @@ enum Page {
     Entry(String),
     /// An added integration, by id.
     Added(String),
+    /// An app in Composio's library, by slug, before it's connected.
+    App(String),
 }
 
 /// A sign-in waiting on the browser, on a thread.
@@ -139,6 +145,10 @@ pub struct Integrations {
     /// The Google sign-ins already on this computer that can read calendars, for an account
     /// entry's page.
     signins: Vec<SignIn>,
+    /// Composio's apps, their marks, and connecting them.
+    composio: Composio,
+    /// The kind of key Composio has, read when its page opens.
+    hub_kind: Option<composio::Kind>,
 }
 
 impl Integrations {
@@ -186,6 +196,8 @@ impl Integrations {
             vaults: Arc::default(),
             account_signing: None,
             signins: Vec::new(),
+            composio: Composio::new(),
+            hub_kind: None,
         }
     }
 
@@ -319,10 +331,76 @@ impl Integrations {
                     me.picker = Some(Picker { at: Pick::Entry, query: String::new(), found: Arc::new(Mutex::new(Some(Ok(sample_items())))) });
                 }
             }
+            s if s.starts_with("integration-composio-") || s == "ask-composio" => me.sample_composio(s),
             "ask" => me.asks.push(Pending::new(Ask { rivet: "nova".into(), integration: "GitHub".into(), tool: "create_issue".into(), detail: r#"{"repo":"rivetsoft/apps","title":"Board cards lose their order after a restart"}"#.into(), once: false }).0),
             _ => {}
         }
         me
+    }
+
+    /// Composio's scenes for screenshot runs: integration-composio-library (its apps in the
+    /// library), -search (searched for "project"), -app (Slack's page with Connect),
+    /// -connecting (Notion's, waiting on the browser), -setup (an app that needs the person's
+    /// own setup), -connected and -tools (GitHub connected, with its account and tools),
+    /// -rivet (Nova's details with its apps), -card (Nova asking for Google Calendar), and
+    /// -connect-key (Composio's page on a Connect key, with switches for its own tools).
+    /// ask-composio is Nova asking to create a GitHub issue through its app.
+    fn sample_composio(&mut self, scene: &str) {
+        self.composio = Composio::sample();
+        let connect_key = scene == "integration-composio-connect-key";
+        let _ = self.secrets.set("composio", &if connect_key { format!("ck_{}", "sample") } else { "sample-not-a-key".to_string() });
+        let hub = Integration {
+            id: "composio".into(),
+            name: "Composio".into(),
+            entry: "composio".into(),
+            source: composio::SOURCE.into(),
+            account: if connect_key { String::new() } else { "rivet-0123456789abcdef0123".into() },
+            tools_off: if connect_key { composio::OFF_AT_FIRST.iter().map(|t| t.to_string()).collect() } else { Vec::new() },
+            ..Default::default()
+        };
+        let github = Integration {
+            id: "github".into(),
+            name: "GitHub".into(),
+            entry: "github".into(),
+            source: composio::APP_SOURCE.into(),
+            account: "ca_sample_github".into(),
+            tools_on: vec![
+                "GITHUB_GET_AN_ISSUE".into(),
+                "GITHUB_LIST_REPOSITORY_ISSUES".into(),
+                "GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS".into(),
+                "GITHUB_CREATE_AN_ISSUE".into(),
+                "GITHUB_UPDATE_AN_ISSUE".into(),
+                "GITHUB_CREATE_AN_ISSUE_COMMENT".into(),
+                "GITHUB_GET_A_PULL_REQUEST".into(),
+                "GITHUB_LIST_PULL_REQUESTS".into(),
+                "GITHUB_GET_REPOSITORY_CONTENT".into(),
+            ],
+            ..Default::default()
+        };
+        let gmail = Integration { id: "gmail".into(), name: "Gmail".into(), entry: "gmail".into(), source: composio::APP_SOURCE.into(), account: "ca_sample_gmail".into(), who: Who::Rivets, rivets: vec!["ada".into()], ..Default::default() };
+        let hn = Integration { id: "hacker-news".into(), name: "Hacker News".into(), entry: "hackernews".into(), source: composio::APP_SOURCE.into(), who: Who::Rivets, rivets: vec!["nova".into(), "kai".into()], ..Default::default() };
+        let linear = self.list.iter().find(|i| i.id == "linear").cloned();
+        self.list = if connect_key { vec![hub] } else { vec![hub, github, gmail, hn] };
+        self.list.extend(linear.filter(|_| !connect_key));
+        self.composio.sample_tools("github");
+        self.hub_kind = Some(composio::kind(&self.secrets.get("composio").unwrap_or_default()));
+        match scene {
+            "integration-composio-search" => self.query = "project".into(),
+            "integration-composio-app" => self.page = Page::App("slack".into()),
+            "integration-composio-connecting" => {
+                self.page = Page::App("notion".into());
+                self.composio.connecting = Some(composio_view::Connecting::sample("notion", "Notion"));
+            }
+            "integration-composio-setup" => {
+                self.composio.show_all = true;
+                self.page = Page::App("acme_crm".into());
+            }
+            "integration-composio-connected" | "integration-composio-tools" => self.page = Page::Added("github".into()),
+            "integration-composio-connect-key" => self.page = Page::Added("composio".into()),
+            "integration-composio-card" => self.propose("nova".into(), Conv::Chat("nova".into()), Proposal { name: "Google Calendar".into(), kind: "sign-in".into(), why: "To see when you're free before I book the venue tour.".into(), ..Default::default() }),
+            "ask-composio" => self.asks.push(Pending::new(Ask { rivet: "nova".into(), integration: "GitHub".into(), tool: "GITHUB_CREATE_AN_ISSUE".into(), detail: r#"{"owner":"rivetsoft","repo":"apps","title":"Board cards lose their order after a restart"}"#.into(), once: false }).0),
+            _ => {}
+        }
     }
 
     /// The environment's rows for an added MCP server on this computer: its names, with the
@@ -598,7 +676,7 @@ fn entry_of(i: &Integration) -> Entry {
 impl App {
     /// Answers asks whose Rivet is gone, and says where a new one waits.
     pub(crate) fn integrations_poll(&mut self) {
-        if let Some(id) = self.integrations.finish_sign_in().or_else(|| self.integrations.finish_account()) {
+        if let Some(id) = self.integrations.finish_sign_in().or_else(|| self.integrations.finish_account()).or_else(|| self.integrations.finish_connect()) {
             self.signed_in_from_card(&id);
             self.open_added(&id);
         }
@@ -650,7 +728,7 @@ impl App {
                             ui.add(egui::Label::new(RichText::new(&ask.detail).monospace().small().color(v.weak_text_color())).wrap());
                         }
                         ui.add_space(4.0);
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             let on = theme::StatusColors::on(accent);
                             if ui.add(egui::Button::new(RichText::new("Allow").color(on)).fill(accent)).clicked() {
                                 answered = Some((i, Answer::Allow));
@@ -701,6 +779,16 @@ impl App {
             let shown = if known { e.name.clone() } else { p.name.clone() };
             let address = if known { e.address.clone() } else { p.address.clone() };
             let off = self.integrations.existing(&p).cloned();
+            // An app Composio's library has is connected through it, with Connect on the card.
+            if off.is_none()
+                && let Some(t) = self.integrations.composio_hub().and_then(|_| self.integrations.composio.named(&p.name))
+            {
+                let ready = self.integrations.composio.library().is_some_and(|l| t.ready(&l.set_up));
+                if let Some(said) = self.app_card_in_chat(ui, &name, who.as_ref(), &p.why, &t, ready) {
+                    done = Some((idx, said));
+                }
+                continue;
+            }
             ui.add_space(12.0);
             let frame = egui::Frame::NONE.fill(rivet_look::palette::mix(v.extreme_bg_color, accent, if v.dark_mode { 0.1 } else { 0.07 })).corner_radius(r_md()).stroke(Stroke::new(1.0, accent.gamma_multiply(0.6))).inner_margin(egui::Margin::symmetric(14, 10));
             frame.show(ui, |ui| {
@@ -882,6 +970,7 @@ impl App {
                 Some(i) => self.added_page(ui, &i),
                 None => self.integrations.page = Page::Library,
             },
+            Page::App(slug) => self.app_page(ui, &slug),
         }
     }
 
@@ -906,30 +995,53 @@ impl App {
                 }
             }
         }
-        let entries: Vec<Entry> = catalog::all().into_iter().filter(|e| e.matches(&query)).collect();
-        if entries.is_empty() && self.integrations.list.is_empty() {
+        // With Composio on a person's own id, its apps fill the library, and an app it has
+        // shows once, through Composio.
+        let apps = if self.integrations.composio_hub().is_some() {
+            let ctx = ui.ctx().clone();
+            self.integrations.read_library(&ctx, false);
+            self.integrations.composio.library()
+        } else {
+            None
+        };
+        let entries: Vec<Entry> = catalog::all().into_iter().filter(|e| e.matches(&query) && apps.as_ref().is_none_or(|l| !composio_view::covered(e, l))).collect();
+        if let Some(lib) = &apps {
+            self.composio_apps(ui, lib, &query);
+        } else if self.integrations.composio_hub().is_some() {
+            ui.add_space(14.0);
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(RichText::new("Reading Composio's apps…").color(weak));
+            });
+        }
+        if entries.is_empty() && self.integrations.list.is_empty() && apps.is_none() {
             ui.add_space(20.0);
             ui.label(RichText::new("Nothing in the library matches that.").color(weak));
             return;
         }
+        if entries.is_empty() {
+            return;
+        }
         let cloud = self.cloud.server.is_some();
         ui.add_space(14.0);
-        ui.label(RichText::new("Library").size(12.0).strong().color(weak));
+        ui.label(RichText::new(if apps.is_some() { "More ways to connect" } else { "Library" }).size(12.0).strong().color(weak));
         ui.add_space(2.0);
-        ui.horizontal_wrapped(|ui| {
-            let mut pick = |ui: &mut egui::Ui, label: &str, value: Option<String>| {
-                if ui.selectable_label(self.integrations.category == value, label).clicked() {
-                    self.integrations.category = value;
+        if apps.is_none() {
+            ui.horizontal_wrapped(|ui| {
+                let mut pick = |ui: &mut egui::Ui, label: &str, value: Option<String>| {
+                    if ui.selectable_label(self.integrations.category == value, label).clicked() {
+                        self.integrations.category = value;
+                    }
+                };
+                pick(ui, "All", None);
+                for cat in catalog::categories(&catalog::all()) {
+                    pick(ui, &cat.clone(), Some(cat));
                 }
-            };
-            pick(ui, "All", None);
-            for cat in catalog::categories(&catalog::all()) {
-                pick(ui, &cat.clone(), Some(cat));
-            }
-        });
+            });
+        }
         ui.add_space(6.0);
         {
-            let category = self.integrations.category.clone();
+            let category = if apps.is_some() { None } else { self.integrations.category.clone() };
             let in_cat: Vec<&Entry> = entries.iter().filter(|e| category.as_ref().is_none_or(|c| *c == e.category)).collect();
             let per_row = if ui.available_width() >= 560.0 { 3 } else { 2 };
             let w = (ui.available_width() - 8.0 * (per_row - 1) as f32) / per_row as f32;
@@ -996,12 +1108,23 @@ impl App {
         let resp = egui::Frame::NONE.fill(v.faint_bg_color).stroke(Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color)).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 9)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                tile(ui, &e, 32.0);
+                match self.integrations.composio.library().and_then(|l| l.get(&i.entry).cloned()).filter(|_| i.source == composio::APP_SOURCE) {
+                    Some(t) => self.app_tile(ui, &t, 32.0),
+                    None => tile(ui, &e, 32.0),
+                }
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.label(RichText::new(&i.name).strong().color(v.strong_text_color()));
                     let changes = if i.changes == Changes::Ask { "changes ask first" } else { "changes run without asking" };
-                    ui.label(RichText::new(format!("{who} · {changes}")).small().color(v.weak_text_color()));
+                    let line = if i.source == composio::SOURCE && !i.account.is_empty() {
+                        match self.integrations.list.iter().filter(|x| x.source == composio::APP_SOURCE).count() {
+                            1 => "1 app connected".to_string(),
+                            n => format!("{n} apps connected"),
+                        }
+                    } else {
+                        format!("{who} · {changes}")
+                    };
+                    ui.label(RichText::new(line).small().color(v.weak_text_color()));
                 });
             });
         });
@@ -1042,6 +1165,9 @@ impl App {
         n.picker = None;
         n.error.clear();
         n.removing = false;
+        n.composio.confirm = false;
+        n.composio.tool_query.clear();
+        n.hub_kind = n.list.iter().find(|i| i.id == id && i.source == composio::SOURCE).and_then(|i| n.secrets.get(&i.id)).map(|k| composio::kind(&k));
     }
 
     fn back(&mut self, ui: &mut egui::Ui) {
@@ -1265,6 +1391,13 @@ impl App {
         let n = &mut self.integrations;
         let id = record::new_id(&name, &n.list);
         let key = std::mem::take(&mut n.key);
+        // Composio on a project key gets the person's own id, which puts its apps in the
+        // library; on a Connect key its sandbox starts off.
+        let (composio_user, composio_off) = match (e.engine == composio::SOURCE, composio::kind(&key)) {
+            (true, composio::Kind::Project) if !key.trim().is_empty() => (composio::new_user(), Vec::new()),
+            (true, _) => (String::new(), composio::OFF_AT_FIRST.iter().map(|t| t.to_string()).collect()),
+            _ => (String::new(), Vec::new()),
+        };
         if !key.trim().is_empty()
             && let Err(err) = n.secrets.set(&id, key.trim())
         {
@@ -1272,11 +1405,16 @@ impl App {
             return;
         }
         let key_ref = std::mem::take(&mut n.key_ref);
-        let tools_off = if is_op { onepassword::OFF_AT_FIRST.iter().map(|t| t.to_string()).collect() } else { Vec::new() };
+        let tools_off = if is_op { onepassword::OFF_AT_FIRST.iter().map(|t| t.to_string()).collect() } else { composio_off };
         let header = if e.engine == api::SOURCE { n.header.trim().to_string() } else { String::new() };
-        n.list.push(Integration { id: id.clone(), name, entry: e.id.clone(), source: e.engine.clone(), address, key_ref, tools_off, header, ..Default::default() });
+        let hub = !composio_user.is_empty();
+        n.list.push(Integration { id: id.clone(), name, entry: e.id.clone(), source: e.engine.clone(), address, key_ref, tools_off, header, account: composio_user, ..Default::default() });
         n.save();
         n.check(&id);
+        if hub {
+            n.page = Page::Library;
+            return;
+        }
         self.open_added(&id);
     }
 
@@ -1519,41 +1657,62 @@ impl App {
         self.back(ui);
         let weak = ui.visuals().weak_text_color();
         let e = entry_of(i);
-        Self::integration_heading(
-            ui,
-            &e,
-            if !i.command.is_empty() {
-                &i.command
-            } else if i.address.is_empty() {
-                &e.category
-            } else {
-                &i.address
-            },
-        );
+        let app = i.source == composio::APP_SOURCE;
+        let hub_apps = i.source == composio::SOURCE && !i.account.is_empty();
+        let toolkit = if app { self.integrations.composio.library().and_then(|l| l.get(&i.entry).cloned()) } else { None };
+        if let Some(t) = &toolkit {
+            self.app_heading(ui, t, &i.name);
+        } else {
+            Self::integration_heading(
+                ui,
+                &e,
+                if app {
+                    "Through Composio"
+                } else if !i.command.is_empty() {
+                    &i.command
+                } else if i.address.is_empty() {
+                    &e.category
+                } else {
+                    &i.address
+                },
+            );
+        }
         let mut changed: Option<Integration> = None;
         let section = |ui: &mut egui::Ui, text: &str| {
             ui.add_space(14.0);
             ui.label(RichText::new(text).size(12.0).strong().color(weak));
         };
-        section(ui, "Tools");
-        let check = self.integrations.checks.lock().ok().and_then(|c| c.get(&i.id).cloned());
-        ui.horizontal(|ui| {
-            match &check {
-                None => ui.label("Checking…"),
-                Some(Ok(_)) if i.source == api::SOURCE => ui.label("One tool, request: GET and HEAD read, other methods change"),
-                Some(Ok((all, reads))) => ui.label(format!("{all} tools: {reads} read, {} change", all - reads)),
-                Some(Err(e)) => ui.add(egui::Label::new(RichText::new(e).color(theme::status(ui.ctx()).danger)).wrap()),
-            };
-            if !self.checking && ui.button("Check Again").clicked() {
-                self.integrations.check(&i.id);
-            }
-        });
+        if app {
+            self.app_account(ui, i);
+            section(ui, "Tools");
+            self.app_tools(ui, i, &mut changed);
+        } else if hub_apps {
+            self.hub_apps(ui);
+        }
+        if !app && !hub_apps {
+            section(ui, "Tools");
+        }
+        let check = if app || hub_apps { None } else { self.integrations.checks.lock().ok().and_then(|c| c.get(&i.id).cloned()) };
+        if !app && !hub_apps {
+            ui.horizontal(|ui| {
+                match &check {
+                    None => ui.label("Checking…"),
+                    Some(Ok(_)) if i.source == api::SOURCE => ui.label("One tool, request: GET and HEAD read, other methods change"),
+                    Some(Ok((all, reads))) => ui.label(format!("{all} tools: {reads} read, {} change", all - reads)),
+                    Some(Err(e)) => ui.add(egui::Label::new(RichText::new(e).color(theme::status(ui.ctx()).danger)).wrap()),
+                };
+                if !self.checking && ui.button("Check Again").clicked() {
+                    self.integrations.check(&i.id);
+                }
+            });
+        }
         let is_op = i.source == onepassword::SOURCE;
         if is_op {
             self.onepassword_sections(ui, i, &mut changed);
         }
-        let saved = self.integrations.secrets.get(&i.id);
-        if i.source == local::SOURCE {
+        let saved = if app { None } else { self.integrations.secrets.get(&i.id) };
+        if app {
+        } else if i.source == local::SOURCE {
             self.local_sections(ui, i, &mut changed);
         } else if i.source == account::SOURCE {
             section(ui, "Account");
@@ -1603,52 +1762,59 @@ impl App {
                 let sent = if i.header.is_empty() { "Sent as a bearer token, only to this address.".to_string() } else { format!("Sent in the {} header, only to this address.", i.header) };
                 ui.add(egui::Label::new(RichText::new(sent).small().color(weak)).wrap());
             }
-        }
-        section(ui, "Who can use it");
-        let mut who = i.who;
-        if ui.radio_value(&mut who, Who::All, "Every Rivet, and new ones").changed() | ui.radio_value(&mut who, Who::Rivets, "Chosen Rivets").changed() {
-            let mut x = i.clone();
-            x.who = who;
-            if who == Who::Rivets && x.rivets.is_empty() {
-                x.rivets = self.settings.desk.visible().map(|r| r.id.clone()).collect();
-            }
-            changed = Some(x);
-        }
-        if i.who == Who::Rivets {
-            let rivets: Vec<(String, String, [u8; 3])> = self.settings.desk.visible().map(|r| (r.id.clone(), r.name.clone(), r.face.color)).collect();
-            for (id, name, color) in rivets {
-                ui.horizontal(|ui| {
-                    ui.add_space(22.0);
-                    let mut on = i.rivets.contains(&id);
-                    if ui.checkbox(&mut on, "").changed() {
-                        let mut x = changed.clone().unwrap_or_else(|| i.clone());
-                        x.set_for(&id, on, &[]);
-                        changed = Some(x);
-                    }
-                    let (r, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
-                    self.faces.small(ui, r, color);
-                    ui.label(name);
-                });
+            if i.source == composio::SOURCE && !hub_apps {
+                self.hub_own_tools(ui, i, &mut changed);
             }
         }
-        section(ui, "Changes");
-        if i.source == account::SOURCE {
-            ui.add(egui::Label::new(RichText::new("None: Rivets can only read it.").color(weak)).wrap());
-        } else {
-            let mut ask = i.changes == Changes::Ask;
-            if ui.checkbox(&mut ask, "Ask me before a change").changed() {
-                let mut x = changed.clone().unwrap_or_else(|| i.clone());
-                x.changes = if ask { Changes::Ask } else { Changes::Allow };
+        if !hub_apps {
+            section(ui, "Who can use it");
+            let mut who = i.who;
+            if ui.radio_value(&mut who, Who::All, "Every Rivet, and new ones").changed() | ui.radio_value(&mut who, Who::Rivets, "Chosen Rivets").changed() {
+                let mut x = i.clone();
+                x.who = who;
+                if who == Who::Rivets && x.rivets.is_empty() {
+                    x.rivets = self.settings.desk.visible().map(|r| r.id.clone()).collect();
+                }
                 changed = Some(x);
             }
-            ui.add(egui::Label::new(RichText::new(if ask { "Reading runs at once. A change waits for you in the Rivet's chat." } else { "Rivets make changes without asking you." }).small().color(weak)).wrap());
+            if i.who == Who::Rivets {
+                let rivets: Vec<(String, String, [u8; 3])> = self.settings.desk.visible().map(|r| (r.id.clone(), r.name.clone(), r.face.color)).collect();
+                for (id, name, color) in rivets {
+                    ui.horizontal(|ui| {
+                        ui.add_space(22.0);
+                        let mut on = i.rivets.contains(&id);
+                        if ui.checkbox(&mut on, "").changed() {
+                            let mut x = changed.clone().unwrap_or_else(|| i.clone());
+                            x.set_for(&id, on, &[]);
+                            changed = Some(x);
+                        }
+                        let (r, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
+                        self.faces.small(ui, r, color);
+                        ui.label(name);
+                    });
+                }
+            }
+            section(ui, "Changes");
+            if i.source == account::SOURCE {
+                ui.add(egui::Label::new(RichText::new("None: Rivets can only read it.").color(weak)).wrap());
+            } else {
+                let mut ask = i.changes == Changes::Ask;
+                if ui.checkbox(&mut ask, "Ask me before a change").changed() {
+                    let mut x = changed.clone().unwrap_or_else(|| i.clone());
+                    x.changes = if ask { Changes::Ask } else { Changes::Allow };
+                    changed = Some(x);
+                }
+                ui.add(egui::Label::new(RichText::new(if ask { "Reading runs at once. A change waits for you in the Rivet's chat." } else { "Rivets make changes without asking you." }).small().color(weak)).wrap());
+            }
         }
         if !self.integrations.error.is_empty() {
             ui.add_space(6.0);
             ui.label(RichText::new(&self.integrations.error).color(theme::status(ui.ctx()).danger));
         }
         ui.add_space(18.0);
-        if self.integrations.removing {
+        if app {
+            self.app_disconnect(ui, i);
+        } else if self.integrations.removing {
             ui.add(egui::Label::new(format!("Remove {}? Your Rivets lose its tools, and its key is cleared from your keyring.", i.name)).wrap());
             ui.horizontal(|ui| {
                 if rivet_look::widgets::danger_button(ui, "Remove Integration").clicked() {
@@ -1779,12 +1945,18 @@ impl App {
         }
         let others: Vec<String> = self.settings.desk.visible().map(|r| r.id.clone()).collect();
         let mut changed = false;
-        for i in self.integrations.list.iter_mut() {
+        // Composio with the person's own id gives no tools itself: its apps are listed instead.
+        for i in self.integrations.list.iter_mut().filter(|i| !(i.source == composio::SOURCE && !i.account.is_empty())) {
             let mut on = i.for_rivet(rivet);
-            if ui.checkbox(&mut on, &i.name).changed() {
-                i.set_for(rivet, on, &others);
-                changed = true;
-            }
+            ui.horizontal(|ui| {
+                if ui.checkbox(&mut on, &i.name).changed() {
+                    i.set_for(rivet, on, &others);
+                    changed = true;
+                }
+                if i.source == composio::APP_SOURCE {
+                    ui.label(RichText::new("through Composio").small().color(weak));
+                }
+            });
         }
         if changed {
             self.integrations.save();

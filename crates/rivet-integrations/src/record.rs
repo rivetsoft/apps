@@ -11,6 +11,7 @@
 //! rivets=
 //! changes=ask
 //! tools_off=delete_repository
+//! tools_on=
 //! added_by=
 //! key_ref=
 //! account=
@@ -24,7 +25,7 @@ use std::path::{Path, PathBuf};
 
 /// The sources this version serves. An integration with another source is kept in the file
 /// but gives no tools.
-pub const SOURCES: &[&str] = &["mcp", crate::onepassword::SOURCE, crate::account::SOURCE, crate::composio::SOURCE, crate::activepieces::SOURCE, crate::api::SOURCE, crate::local::SOURCE];
+pub const SOURCES: &[&str] = &["mcp", crate::onepassword::SOURCE, crate::account::SOURCE, crate::composio::SOURCE, crate::composio::APP_SOURCE, crate::activepieces::SOURCE, crate::api::SOURCE, crate::local::SOURCE];
 
 /// Who an integration is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -62,13 +63,17 @@ pub struct Integration {
     pub changes: Changes,
     /// Tools the person turned off, by the server's own names. They aren't listed.
     pub tools_off: Vec<String>,
+    /// For an app with more tools than a Rivet can be given at once ([crate::composio::MANY]),
+    /// the only ones it gets. Empty gives every tool but [Integration::tools_off].
+    pub tools_on: Vec<String>,
     /// The Rivet that asked for it, or empty when the person added it.
     pub added_by: String,
     /// Where its key is read from in 1Password (`op://Rivets/Stripe/credential`), instead of the
     /// keyring. A reference isn't a secret, so it can be in this file.
     pub key_ref: String,
     /// The sign-in it reads through (`google:me@example.org`), for an account integration. The
-    /// sign-in itself is `rivet-accounts`', with its token in the keyring.
+    /// sign-in itself is `rivet-accounts`', with its token in the keyring. For Composio, the
+    /// person's own user id there; for an app connected through Composio, its connected account.
     pub account: String,
     /// The header an API's key goes in (`X-API-Key`), for an [crate::api] integration; empty
     /// sends it as `Authorization: Bearer`.
@@ -91,7 +96,10 @@ impl Integration {
     /// Whether this version can serve its tools.
     pub fn served(&self) -> bool {
         match self.source.as_str() {
-            crate::onepassword::SOURCE | crate::composio::SOURCE => true,
+            crate::onepassword::SOURCE | crate::composio::APP_SOURCE => true,
+            // Composio with a person's own user id is where their apps are connected, and the
+            // apps are served one by one; without one it serves Composio's own tools, as before.
+            crate::composio::SOURCE => self.account.is_empty(),
             crate::account::SOURCE => !self.account.is_empty(),
             crate::local::SOURCE => !self.command.trim().is_empty(),
             s => SOURCES.contains(&s) && !self.address.is_empty(),
@@ -148,6 +156,7 @@ pub fn parse(text: &str) -> Vec<Integration> {
             "rivets" => i.rivets = list(v),
             "changes" => i.changes = if v == "allow" { Changes::Allow } else { Changes::Ask },
             "tools_off" => i.tools_off = list(v),
+            "tools_on" => i.tools_on = list(v),
             "added_by" => i.added_by = v.to_string(),
             "key_ref" => i.key_ref = v.to_string(),
             "account" => i.account = v.to_string(),
@@ -168,7 +177,7 @@ pub fn text(all: &[Integration]) -> String {
         let who = if i.who == Who::Rivets { "rivets" } else { "all" };
         let changes = if i.changes == Changes::Allow { "allow" } else { "ask" };
         out.push_str(&format!(
-            "\n[{}]\nname={}\nentry={}\nsource={}\naddress={}\nwho={who}\nrivets={}\nchanges={changes}\ntools_off={}\nadded_by={}\nkey_ref={}\naccount={}\nheader={}\ncommand={}\nenv={}\n",
+            "\n[{}]\nname={}\nentry={}\nsource={}\naddress={}\nwho={who}\nrivets={}\nchanges={changes}\ntools_off={}\ntools_on={}\nadded_by={}\nkey_ref={}\naccount={}\nheader={}\ncommand={}\nenv={}\n",
             i.id,
             one_line(&i.name),
             one_line(&i.entry),
@@ -176,6 +185,7 @@ pub fn text(all: &[Integration]) -> String {
             one_line(&i.address),
             i.rivets.join(","),
             i.tools_off.join(","),
+            i.tools_on.join(","),
             one_line(&i.added_by),
             one_line(&i.key_ref),
             one_line(&i.account),
@@ -231,7 +241,7 @@ pub fn to_json(i: &Integration) -> serde_json::Value {
     serde_json::json!({
         "id": i.id, "name": i.name, "entry": i.entry, "source": i.source, "address": i.address,
         "who": if i.who == Who::Rivets { "rivets" } else { "all" }, "rivets": i.rivets,
-        "changes": if i.changes == Changes::Allow { "allow" } else { "ask" }, "tools_off": i.tools_off,
+        "changes": if i.changes == Changes::Allow { "allow" } else { "ask" }, "tools_off": i.tools_off, "tools_on": i.tools_on,
         "added_by": i.added_by, "key_ref": i.key_ref, "account": i.account, "header": i.header, "command": i.command, "env": i.env,
     })
 }
@@ -251,6 +261,7 @@ pub fn from_json(v: &serde_json::Value) -> Option<Integration> {
         rivets: list("rivets"),
         changes: if s("changes") == "allow" { Changes::Allow } else { Changes::Ask },
         tools_off: list("tools_off"),
+        tools_on: list("tools_on"),
         added_by: s("added_by"),
         key_ref: s("key_ref"),
         account: s("account"),
@@ -298,9 +309,11 @@ mod tests {
         };
         let calendar = Integration { id: "google-calendar".into(), name: "Google Calendar".into(), source: "account".into(), account: "google:me@example.org".into(), ..Default::default() };
         let weather = Integration { id: "weather".into(), name: "Weather".into(), source: "api".into(), address: "https://weather.example.org/v1".into(), header: "X-API-Key".into(), ..Default::default() };
+        let gmail = Integration { id: "gmail".into(), name: "Gmail".into(), entry: "gmail".into(), source: crate::composio::APP_SOURCE.into(), account: "ca_sample".into(), tools_on: vec!["GMAIL_FETCH_EMAILS".into(), "GMAIL_SEND_EMAIL".into()], ..Default::default() };
         let postgres = Integration { id: "postgres".into(), name: "Postgres".into(), source: "local-mcp".into(), command: "npx -y @example/postgres-mcp".into(), env: vec!["DATABASE_URL".into(), "PGPASSWORD".into()], ..Default::default() };
         assert!(weather.served() && postgres.served() && !Integration { command: " ".into(), ..postgres.clone() }.served());
-        let all = vec![github(), linear, calendar, weather, postgres];
+        assert!(gmail.served());
+        let all = vec![github(), linear, calendar, weather, postgres, gmail];
         assert_eq!(parse(&text(&all)), all);
         let newer = format!("{}shade=teal\n[Bad Id]\nname=Nope\n[github]\nname=Twice\n", text(&all));
         assert_eq!(parse(&newer), all, "an unknown key, a bad id and a second [github] are skipped");

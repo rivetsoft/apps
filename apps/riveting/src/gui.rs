@@ -662,7 +662,28 @@ impl App {
             | "integration-api"
             | "integration-api-added"
             | "integration-local"
-            | "integration-local-added" => app.open_prefs(Page::Integrations),
+            | "integration-local-added"
+            | "integration-composio-library"
+            | "integration-composio-search"
+            | "integration-composio-app"
+            | "integration-composio-connecting"
+            | "integration-composio-setup"
+            | "integration-composio-connected"
+            | "integration-composio-connect-key" => {
+                app.open_prefs(Page::Integrations);
+                // Test hook: RIVET_RIVETING_PREFS_SCROLL=POINTS starts Composio's pages scrolled down.
+                app.prefs_scroll = hook("RIVET_RIVETING_PREFS_SCROLL").and_then(|s| s.parse().ok());
+            }
+            // Test hook: integration-composio-tools is GitHub's page through Composio scrolled to
+            // its tools; integration-composio-rivet shows Nova's details at its integrations.
+            "integration-composio-tools" => {
+                app.open_prefs(Page::Integrations);
+                app.prefs_scroll = Some(300.0);
+            }
+            "integration-composio-rivet" => {
+                app.show_details("nova");
+                app.details.to_tools = true;
+            }
             "prefs" => {
                 app.open_prefs(Page::from_name(&hook("RIVET_RIVETING_PREFS").unwrap_or_default()));
                 // Test hook: RIVET_RIVETING_MODELS=open opens every provider's Models list.
