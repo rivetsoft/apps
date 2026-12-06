@@ -1288,10 +1288,8 @@ mod tests {
 
     #[test]
     fn a_check_run_finds_only_whats_named_missing() {
-        // SAFETY: the only test that sets these, and no other test reads them.
-        unsafe {
-            std::env::set_var("RIVET_DOCTOR_MISSING", "grim,matugen,wl-clipboard,7-zip");
-            std::env::set_var("RIVET_DOCTOR_OS", "ubuntu");
+        if !crate::in_its_own_process("doctor::tests::a_check_run_finds_only_whats_named_missing", &[("RIVET_DOCTOR_MISSING", "grim,matugen,wl-clipboard,7-zip".as_ref()), ("RIVET_DOCTOR_OS", "ubuntu".as_ref())]) {
+            return;
         }
         let entry = |id: &str| {
             crate::catalog::known()
@@ -1313,10 +1311,6 @@ mod tests {
             })
             .collect();
         let r = run(&apps);
-        unsafe {
-            std::env::remove_var("RIVET_DOCTOR_MISSING");
-            std::env::remove_var("RIVET_DOCTOR_OS");
-        }
         assert_eq!(r.manager, Some(Manager::Apt));
         assert_eq!(r.count(Level::Problem), 0);
         assert_eq!(

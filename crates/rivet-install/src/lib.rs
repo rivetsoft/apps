@@ -63,3 +63,23 @@ pub fn agent() -> String {
         host().version
     )
 }
+
+/// For a test that needs the environment changed: the folders XDG names, or what a check run
+/// pretends is missing. The environment is one for the whole process and tests run side by
+/// side, so changing it here would move the folders under another test (a lock looked for in
+/// another cache folder, apps#319's run). The test runs itself again as a program of its own
+/// with the environment it wants.
+///
+/// False in the test as cargo started it, once the copy has run and passed; true in the copy,
+/// which then does the test's work.
+#[cfg(test)]
+pub(crate) fn in_its_own_process(test: &str, env: &[(&str, &std::ffi::OsStr)]) -> bool {
+    const MARK: &str = "RIVET_INSTALL_TEST_ALONE";
+    if std::env::var(MARK).is_ok_and(|t| t == test) {
+        return true;
+    }
+    let out = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", test, "--nocapture", "--test-threads=1"]).envs(env.iter().copied()).env(MARK, test).output().unwrap();
+    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success() && said.contains("1 passed"), "{test} on its own:\n{said}");
+    false
+}
