@@ -6,7 +6,7 @@
 # engine  what runs its tools: mcp (an MCP server at address=), account (rivet-accounts), api
 #         (Riveting's request tool), activepieces (Activepieces on Rivet Cloud), onepassword
 #         (1Password through its op command, with a service account token as the key), composio
-#         (Composio's tool router on the person's own Composio account, with its API key as the key),
+#         (Composio's tool router on the person's own Composio account, with either kind of its keys as the key),
 #         local-mcp (an MCP server started as a command on the person's computer)
 # note    one sentence the person needs before adding it, shown under what it reaches
 # app     for oauth: the provider whose sign-in it uses, as rivet-accounts names it (google)
@@ -34,7 +34,7 @@ about=Gmail, Slack, Notion and hundreds more through your own Composio account, 
 auth=api_key
 engine=composio
 key=API key
-key_help=Make one in Composio's dashboard, under Settings. Your Rivets' calls count against your own Composio plan.
+key_help=Copy one from Composio's dashboard: the key under AI Clients, or a project API key from Settings. Calls count against your own Composio plan.
 color=#6d28d9
 
 [activepieces]

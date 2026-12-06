@@ -1,6 +1,7 @@
-//! Composio, on the person's own account: their Composio API key opens a session on Composio's
-//! tool router, whose MCP server then gives a Rivet Composio's toolkits (Gmail, Slack, Notion and
-//! the rest), connecting each app the first time a Rivet needs it. No Rivetsoft account is
+//! Composio, on the person's own account: their Composio key opens Composio's tool router, whose
+//! MCP server then gives a Rivet Composio's toolkits (Gmail, Slack, Notion and the rest),
+//! connecting each app the first time a Rivet needs it. A project API key opens a session on
+//! Composio's API; a Connect key opens Composio's shared server ([`Kind`]). No Rivetsoft account is
 //! involved, and the calls count against the person's own Composio plan.
 //!
 //! [`Client`] is the rest of Composio's API that Riveting uses, written from Composio's own
@@ -20,17 +21,55 @@ use crate::remote::{Remote, SECONDS};
 pub const SOURCE: &str = "composio";
 /// Composio's API, version 3.1.
 const API: &str = "https://backend.composio.dev/api/v3.1";
-/// The header Composio takes the key in.
+/// The header Composio's API takes a project key in.
 pub const KEY_HEADER: &str = "x-api-key";
+/// The header Composio's shared server takes a Connect key in.
+pub const CONNECT_HEADER: &str = "x-consumer-api-key";
+/// Composio Connect: the one MCP server every Connect key reaches, with the apps its owner
+/// connected at Composio. <https://docs.composio.dev/docs/composio-connect>
+const CONNECT: &str = "https://connect.composio.dev/mcp";
+/// What a call that only a project key can make says when the key is a Connect key.
+const NEEDS_PROJECT_KEY: &str = "This needs a project API key, and the Composio key saved is a Connect key. Make a project API key in Composio's developer dashboard, under Settings, and add it.";
+
+/// The two kinds of key Composio gives out. They open different doors and share no connected
+/// apps: <https://docs.composio.dev/reference/authenticating-to-composio>
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// A Connect key, which a person copies from AI Clients in Composio's dashboard. It reaches
+    /// Composio's shared MCP server and nothing else.
+    Connect,
+    /// A project API key, from a project's settings in the developer dashboard. It reaches
+    /// Composio's API: sessions, the app list, connect links and connected accounts.
+    Project,
+}
+
+/// Which kind `key` is, told from how it starts: a Connect key starts `ck_`, and anything else
+/// is taken for a project key, so Composio itself answers for a key that is neither.
+pub fn kind(key: &str) -> Kind {
+    if key.trim_start().starts_with("ck_") { Kind::Connect } else { Kind::Project }
+}
+
+/// The header `key` goes in at its MCP server.
+pub fn header(key: &str) -> &'static str {
+    match kind(key) {
+        Kind::Connect => CONNECT_HEADER,
+        Kind::Project => KEY_HEADER,
+    }
+}
 /// Who the person is to Composio. Their own key is a project of theirs, so one name does, and
 /// the same name everywhere means an app connected from one computer is connected on the others
 /// and on Rivet Cloud too.
 pub const USER: &str = "rivet";
 
-/// Makes a session with `key` for [`USER`], open to every app, and gives back its MCP server's
-/// address. This is the one Composio integration of today; [`Client::open`] is a session for a
+/// The MCP server `key` opens. For a project key that is a new session for [`USER`], open to
+/// every app; for a Connect key it is Composio's shared server, which takes the key in
+/// [`CONNECT_HEADER`]. This is the one Composio integration of today; [`Client::open`] is a session for a
 /// person held to the apps chosen.
 pub fn session(key: &str) -> Result<String, String> {
+    // A Connect key has one server and no sessions to make.
+    if kind(key) == Kind::Connect {
+        return Ok(CONNECT.to_string());
+    }
     let (status, body) = Client::new(key).send("POST", "/tool_router/session", Some(&json!({ "user_id": USER })))?;
     address(status, &body)
 }
@@ -219,6 +258,10 @@ impl Client {
     /// One request, and the status and body that came back. The key and the body go to curl on
     /// its standard input, so neither is in a command line.
     fn send(&self, method: &str, path: &str, body: Option<&Value>) -> Result<(u16, String), String> {
+        // Composio's API answers a Connect key with a bare refusal, so say what is wrong here.
+        if kind(&self.key) == Kind::Connect {
+            return Err(NEEDS_PROJECT_KEY.into());
+        }
         let quoted = |s: &str| serde_json::to_string(s).unwrap_or_default();
         let mut config = format!("url = {}\nrequest = \"{method}\"\nheader = \"{KEY_HEADER}: {}\"\n", quoted(&format!("{}{path}", self.base)), self.key.replace(['"', '\\', '\n', '\r'], ""));
         if let Some(body) = body {
@@ -272,7 +315,9 @@ impl Client {
         Ok(self.pages(&format!("/toolkits?sort_by=usage&limit=1000&category={}", encoded(category)))?.iter().filter_map(toolkit).collect())
     }
 
-    /// The categories apps are filed under.
+    /// The categories apps are filed under, each once. Composio's list repeats them many times
+    /// over (66,193 items for 837 categories in December 2026), and its names are as their
+    /// authors wrote them, some without capitals ("developer tools").
     ///
     /// `GET /toolkits/categories`:
     /// <https://docs.composio.dev/reference/api-reference/toolkits/getToolkitsCategories>
@@ -280,7 +325,8 @@ impl Client {
         let (status, body) = self.send("GET", "/toolkits/categories", None)?;
         let v = answer(status, &body)?;
         let items = v["items"].as_array().ok_or("Composio sent an answer Riveting can't read.")?;
-        Ok(items.iter().filter_map(|c| Some(Category { id: c["id"].as_str()?.to_string(), name: c["name"].as_str()?.to_string() })).collect())
+        let mut seen = std::collections::HashSet::new();
+        Ok(items.iter().filter_map(|c| Some(Category { id: c["id"].as_str()?.to_string(), name: c["name"].as_str()?.to_string() })).filter(|c| seen.insert(c.id.clone())).collect())
     }
 
     /// A new session for `user` that reaches the apps in `toolkits` and no others. An app that
@@ -426,11 +472,12 @@ fn account(v: &Value) -> Option<Account> {
     Some(Account { id: v["id"].as_str().filter(|s| !s.is_empty())?.to_string(), toolkit: v["toolkit"]["slug"].as_str()?.to_string(), status: Status::read(v["status"].as_str().unwrap_or_default()), name, disabled: v["is_disabled"].as_bool().unwrap_or(false) })
 }
 
-/// A connection to the person's Composio tool router: a new session, then its MCP server.
+/// A connection to the person's Composio tool router, by whichever door their key opens.
 pub fn remote(name: &str, key: Option<String>) -> Result<Remote, String> {
     let key = key.ok_or("Composio has no API key saved. Add it in Preferences, under Integrations.")?;
     let address = session(&key)?;
-    Ok(Remote::new(name, &address, Some(key)).with_key_header(KEY_HEADER))
+    let header = header(&key);
+    Ok(Remote::new(name, &address, Some(key)).with_key_header(header))
 }
 
 #[cfg(test)]
@@ -464,18 +511,61 @@ mod tests {
         assert_eq!(seen.lock().unwrap().clone(), Some((Some("sample-not-a-key".to_string()), Some("x-api-key"))));
     }
 
+    /// A key of the Connect kind that is no one's.
+    fn connect_key() -> String {
+        format!("ck_{}", "sample")
+    }
+
+    #[test]
+    fn a_keys_kind_is_told_from_how_it_starts() {
+        assert_eq!((kind(&connect_key()), header(&connect_key())), (Kind::Connect, "x-consumer-api-key"));
+        assert_eq!((kind(&format!("ak_{}", "sample")), header("sample-not-a-key")), (Kind::Project, "x-api-key"), "anything else is a project key");
+        assert_eq!(kind(&format!(" {}", connect_key())), Kind::Connect, "a space pasted in front doesn't change it");
+    }
+
+    #[test]
+    fn a_connect_key_opens_composios_shared_server_and_asks_for_no_session() {
+        assert_eq!(session(&connect_key()).as_deref(), Ok("https://connect.composio.dev/mcp"), "with nothing sent to Composio's API");
+    }
+
+    #[test]
+    fn a_call_for_a_project_key_says_so_to_a_connect_key() {
+        let client = Client::at("http://127.0.0.1:9/api/v3.1", &connect_key());
+        let said = "This needs a project API key, and the Composio key saved is a Connect key. Make a project API key in Composio's developer dashboard, under Settings, and add it.";
+        assert_eq!(client.toolkits().unwrap_err(), said);
+        assert_eq!(client.open("ada", &["gmail".to_string()], Tools::Search).unwrap_err(), said);
+        assert_eq!(client.accounts("ada").unwrap_err(), said);
+    }
+
+    /// Composio's shared server, with a real Connect key: `COMPOSIO_API_KEY=... cargo test -p
+    /// rivet-integrations -- --ignored composio_connect`. It lists the tools and runs none.
+    #[test]
+    #[ignore = "needs a Connect key in COMPOSIO_API_KEY and the network"]
+    fn composio_connect_lists_its_tools_for_a_connect_key() {
+        let key = std::env::var("COMPOSIO_API_KEY").expect("set COMPOSIO_API_KEY to run this");
+        assert_eq!(kind(&key), Kind::Connect, "this check is for a Connect key");
+        let mut remote = remote("Composio", Some(key)).unwrap();
+        let hello = remote.open().unwrap();
+        println!("server: {} / protocol {}", hello["serverInfo"], hello["protocolVersion"]);
+        let tools = remote.tools().unwrap();
+        for t in &tools {
+            println!("{} {}", t["name"].as_str().unwrap_or(""), t.get("annotations").map(Value::to_string).unwrap_or_else(|| "(no annotations)".into()));
+        }
+        assert!(tools.iter().any(|t| t["name"] == "COMPOSIO_MULTI_EXECUTE_TOOL"));
+    }
+
     #[test]
     fn an_app_is_read_from_composios_list() {
         let item = json!({
             "slug": "gmail", "name": "Gmail", "type": "native", "app": "Gmail", "toolkit_type": "api",
             "auth_schemes": ["OAUTH2", "BEARER_TOKEN"], "composio_managed_auth_schemes": ["OAUTH2"], "is_local_toolkit": false, "no_auth": false, "auth_guide_url": null,
             "deprecated": {"toolkitId": "x"},
-            "meta": {"created_at": "2024-05-03T11:44:32.061Z", "updated_at": "2026-11-30T09:00:00.000Z", "description": "Gmail is Google's email service,\n with  search and labels.", "logo": "https://logos.composio.dev/api/gmail", "app_url": "https://mail.google.com", "categories": [{"id": "communication", "name": "Communication"}, {"id": "email", "name": "Email"}], "triggers_count": 2, "tools_count": 40, "version": "20261130_00"}
+            "meta": {"created_at": "2024-05-03T11:44:32.061Z", "updated_at": "2026-11-30T09:00:00.000Z", "description": "Gmail is Google's email service,\n with  search and labels.", "logo": "https://logos.composio.dev/api/gmail", "app_url": "https://mail.google.com", "categories": [{"id": "collaboration-&-communication", "name": "Collaboration & Communication"}, {"id": "email", "name": "email"}], "triggers_count": 2, "tools_count": 40, "version": "20261130_00"}
         });
         let t = toolkit(&item).unwrap();
         assert_eq!((t.slug.as_str(), t.name.as_str(), t.app.as_str(), t.tools), ("gmail", "Gmail", "Gmail", 40));
         assert_eq!(t.description, "Gmail is Google's email service, with search and labels.", "on one line");
-        assert_eq!((t.logo.as_str(), t.categories), ("https://logos.composio.dev/api/gmail", vec!["Communication".to_string(), "Email".to_string()]));
+        assert_eq!((t.logo.as_str(), t.categories), ("https://logos.composio.dev/api/gmail", vec!["Collaboration & Communication".to_string(), "email".to_string()]));
         assert_eq!(t.sign_in, SignIn::Composio(vec!["OAUTH2".into()]));
     }
 
@@ -606,8 +696,8 @@ mod tests {
 
     #[test]
     fn categories_are_asked_for_and_read() {
-        let (client, served) = stand_in(vec![(200, json!({"items": [{"name": "Developer Tools", "id": "developer-tools"}], "next_cursor": null, "total_pages": 1, "current_page": 1, "total_items": 1}))]);
-        assert_eq!(client.categories().unwrap(), [Category { id: "developer-tools".into(), name: "Developer Tools".into() }]);
+        let (client, served) = stand_in(vec![(200, json!({"items": [{"id": "developer-tools", "name": "developer tools"}, {"id": "crm", "name": "CRM"}, {"id": "developer-tools", "name": "developer tools"}], "next_cursor": null, "total_pages": 1, "current_page": 1, "total_items": 3}))]);
+        assert_eq!(client.categories().unwrap(), [Category { id: "developer-tools".into(), name: "developer tools".into() }, Category { id: "crm".into(), name: "CRM".into() }], "each once, though Composio repeats them");
         assert_eq!(served.join().unwrap(), [seen("GET", "/api/v3.1/toolkits/categories", None)]);
     }
 
@@ -666,14 +756,15 @@ mod tests {
         served.join().unwrap();
     }
 
-    /// Against Composio itself, with a real key: `COMPOSIO_API_KEY=... cargo test -p
-    /// rivet-integrations -- --ignored composio`. It reads, and what it makes (a session, and
-    /// the unfinished account a connect link starts) is for a person no one is, and is removed.
+    /// Against Composio's API, with a real project key: `COMPOSIO_PROJECT_API_KEY=... cargo test
+    /// -p rivet-integrations -- --ignored composio_itself`. It reads, and what it makes (a session, and
+    /// the unfinished account a connect link starts) is for a person no one is. The sessions are
+    /// closed; the unfinished account stays, since the check disconnects nothing.
     #[test]
-    #[ignore = "needs COMPOSIO_API_KEY and the network"]
+    #[ignore = "needs a project key in COMPOSIO_PROJECT_API_KEY and the network"]
     fn composio_itself_answers_as_its_reference_says() {
         const WHO: &str = "rivet-live-check";
-        let key = std::env::var("COMPOSIO_API_KEY").expect("set COMPOSIO_API_KEY to run this");
+        let key = std::env::var("COMPOSIO_PROJECT_API_KEY").expect("set COMPOSIO_PROJECT_API_KEY to run this");
         let client = Client::new(&key);
 
         let apps = client.toolkits().unwrap();
@@ -684,12 +775,12 @@ mod tests {
         assert!(apps.len() > 100 && !github.logo.is_empty() && !github.description.is_empty());
         let categories = client.categories().unwrap();
         println!("categories: {}", categories.len());
-        assert!(!categories.is_empty());
+        assert!(!categories.is_empty() && categories.len() < 5000, "each once");
 
         let search = client.open(WHO, &["github".to_string()], Tools::Search).unwrap();
         println!("search session tools: {:?}", search.tools);
         assert!(search.id.starts_with("trs_") && !search.tools.iter().any(|t| t == "COMPOSIO_MANAGE_CONNECTIONS"), "no tool that connects");
-        let direct = client.open(WHO, &["github".to_string()], Tools::Direct);
+        let direct = client.open(WHO, &["hackernews".to_string()], Tools::Direct);
         match &direct {
             Ok(s) => {
                 println!("direct session tools: {} (first: {:?}), any of Composio's own: {}", s.tools.len(), s.tools.iter().take(3).collect::<Vec<_>>(), s.tools.iter().any(|t| t.starts_with("COMPOSIO_")));
