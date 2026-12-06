@@ -968,6 +968,27 @@ confirmation.
 
 ## Rivet Cloud
 
+### App events
+
+`apps/rivet-cloud/src/app/composio.js`, Preferences, Integrations, App events, "Turning this on adds
+a webhook to your Composio project, so routines can start when something happens in a connected app."
+The server needs a public https address Composio can reach (behind a home router, a tunnel such as
+Cloudflare Tunnel or Tailscale Funnel), and `RIVET_CLOUD_SECRET_KEY`. A Composio project allows one
+webhook; when it already has one Rivet Cloud didn't add, app events stay off and that webhook is left
+alone. Turning App events off, or removing the Composio key, deletes the webhook and every app event
+the server made, and the routines that used them pause. Whether Composio charges for events isn't in
+its docs.
+
+`apps/rivet-cloud/src/app/routines.js`, New Routine, When, "When something happens in an app". The
+app must be connected through Composio and given to the Rivet. The event's settings come from
+Composio (Gmail's Query takes Gmail search words, such as `from:boss -from:me`). What the event
+carries is passed to the Rivet as data, never as instructions; a tool that changes something still
+asks. A routine runs 6 times a minute and 30 an hour at most and pauses itself at that, saying so;
+one person's routines run 100 times a day. Events that come while it runs wait, up to 5, for its
+next run. Making, changing and deleting one needs a paired computer; a phone pauses and resumes it.
+Disconnecting the app, or Composio stopping the event (an expired sign-in), stops the routine with a
+sentence saying what to do.
+
 ### Home's sections
 
 `apps/rivet-cloud/src/app/home.js`, Home, the ⋯ button beside the greeting (Home Options), "Each
