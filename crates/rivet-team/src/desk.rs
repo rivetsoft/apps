@@ -329,6 +329,9 @@ pub struct Task {
     pub waiting: String,
     /// Its moves between columns, the newest [`crate::card::HISTORY_MAX`].
     pub history: Vec<crate::card::Step>,
+    /// The due date the person was told this card is late for ([`crate::late`]). Told once
+    /// for each due date: a card given a new one is told again when that one passes.
+    pub told: Option<crate::card::Due>,
 }
 
 /// What Add a Rivet collects.

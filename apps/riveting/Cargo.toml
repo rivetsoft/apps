@@ -15,7 +15,7 @@ path = "src/main.rs"
 [dependencies]
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
-rivet-xdg = { path = "../../crates/rivet-xdg" }
+rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 rivet-engine = { path = "../../crates/rivet-engine" }
 # Riveting's core, shared with Rivet Cloud: Rivets, conversations, the board, memory and engines.
 rivet-team = { path = "../../crates/rivet-team" }

@@ -391,6 +391,13 @@ impl App {
                                         ui.add_space(2.0);
                                         hint(ui, "Off, each reply appears once it's finished. A Rivet can choose for itself in its details.");
                                     });
+                                    section(ui, "Notifications", &mut |ui| {
+                                        ui.checkbox(&mut self.settings.late_notes, "Tell me when a card is late");
+                                        if self.settings.on_cloud {
+                                            ui.add_space(2.0);
+                                            hint(ui, "Phones and browsers paired with Rivet Cloud have their own switch on its Devices page.");
+                                        }
+                                    });
                                 }
                                 Page::Profile => {
                                     ui.label(RichText::new("Profile").size(20.0).strong());

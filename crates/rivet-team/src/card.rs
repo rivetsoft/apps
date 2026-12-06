@@ -396,6 +396,7 @@ impl Task {
             "line": self.line,
             "waiting": self.waiting,
             "history": history,
+            "told": self.told.map(|d| d.text()),
         })
     }
 
@@ -425,12 +426,13 @@ impl Task {
             line: v["line"].as_u64().map(|l| l as usize),
             waiting: text("waiting"),
             history: history[history.len().saturating_sub(HISTORY_MAX)..].to_vec(),
+            told: v["told"].as_str().and_then(Due::parse),
         })
     }
 
     /// What the tasks file keeps after the four fields it has always had, in order: the id,
     /// priority, due day, who made it, when it was made and last moved, its line, what it waits
-    /// for, its notes and its history.
+    /// for, its notes, its history, and the due day the person was told it is late for.
     pub(crate) fn record_more(&self) -> Vec<String> {
         let number = |n: u64| if n == 0 { String::new() } else { n.to_string() };
         let history: Vec<String> = self.history.iter().map(|s| [s.from.name().to_string(), s.to.name().to_string(), s.by.record(), number(s.at), s.what.record()].join(&PARTS.to_string())).collect();
@@ -445,6 +447,7 @@ impl Task {
             self.waiting.clone(),
             crate::store::keep_breaks(&self.notes),
             history.join(&STEPS.to_string()),
+            self.told.map(|d| d.text()).unwrap_or_default(),
         ]
     }
 
@@ -469,6 +472,7 @@ impl Task {
             })
             .collect();
         self.history = steps[steps.len().saturating_sub(HISTORY_MAX)..].to_vec();
+        self.told = Due::parse(get(10));
     }
 }
 
@@ -662,7 +666,7 @@ mod tests {
         }
         assert_eq!(
             v,
-            json!({ "title": "Write the invite", "rivet": "Ada", "state": "todo", "column": "To do", "conv": "room:sams-birthday", "id": "abc123", "priority": "", "due": null, "notes": "", "by": null, "made": null, "moved": null, "line": null, "waiting": "", "history": [] }),
+            json!({ "title": "Write the invite", "rivet": "Ada", "state": "todo", "column": "To do", "conv": "room:sams-birthday", "id": "abc123", "priority": "", "due": null, "notes": "", "by": null, "made": null, "moved": null, "line": null, "waiting": "", "history": [], "told": null }),
             "a card from before says nothing it doesn't know"
         );
         card.priority = Priority::High;
