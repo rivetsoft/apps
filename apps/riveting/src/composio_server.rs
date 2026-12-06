@@ -206,7 +206,7 @@ fn path(slug: &str) -> String {
 }
 
 /// The overview, or None from a server without Composio's API, which the window then leaves out.
-pub(super) fn read_overview(server: &Server) -> Result<Option<Overview>, String> {
+pub(crate) fn read_overview(server: &Server) -> Result<Option<Overview>, String> {
     match server.send("GET", "/api/v1/composio", None)? {
         (200, v) if v.get("key").is_some() => Ok(Some(overview(&v))),
         (404 | 405, _) => Ok(None),

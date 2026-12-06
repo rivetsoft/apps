@@ -22,7 +22,7 @@ use serde_json::Value;
 use super::*;
 
 #[path = "composio_server.rs"]
-mod server;
+pub(crate) mod server;
 pub(super) use server::Overview;
 
 /// One row of app cards in the library, in points.

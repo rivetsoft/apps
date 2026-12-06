@@ -6,16 +6,22 @@
 //! routines in its data folder and starts each when it is due; one missed while the computer was
 //! off or Riveting was closed runs once when it opens. While they run on Rivet Cloud, the server
 //! runs them, and the window shows its list and sends changes there, so nothing runs twice.
+//! There, a routine can also start when something happens in an app (an app event), when the
+//! server's owner turned app events on; see [crate::app_events].
 
 use chrono::{Datelike, NaiveDate, NaiveTime, TimeZone, Timelike};
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
+use rivet_integrations::Integration;
+use rivet_integrations::composio::triggers::FieldKind;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::theme::{self, r_md};
 use rivet_look::windows;
 use rivet_team::desk::Conv;
 use rivet_team::routines::{self, Book, DAY_NAMES, Draft, EVERY_DAY, Outcome, Run, Schedule, WEEKDAYS};
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::app_events::{self, EventRoutine, Form, Kind, May};
 use crate::gui::{App, View};
 use crate::remote::Done;
 
@@ -61,6 +67,11 @@ pub(crate) struct Editor {
     days: [bool; 7],
     zone: String,
     zone_search: String,
+    /// It runs when something happens in an app rather than on a schedule.
+    pub(crate) on_event: bool,
+    /// The routine that starts with an app event being changed, by id.
+    event_id: Option<String>,
+    pub(crate) form: Form,
     error: String,
     saving: bool,
     win: windows::WinState,
@@ -81,6 +92,9 @@ impl Editor {
             days: [true, false, false, false, false, false, false],
             zone: routines::local_zone(),
             zone_search: String::new(),
+            on_event: false,
+            event_id: None,
+            form: Form::default(),
             error: String::new(),
             saving: false,
             win: windows::WinState::new(91, Vec2::new(480.0, 560.0)),
@@ -148,6 +162,7 @@ pub(crate) struct HookEditor {
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Confirm {
     DeleteRoutine(String),
+    DeleteEvent(String),
     DeleteHook(String),
     Revoke(String),
     NewAddress(String),
@@ -169,6 +184,17 @@ pub struct Routines {
     pub(crate) confirm: Option<(Confirm, windows::WinState)>,
     /// A webhook's address and secret, shown once after it's made or given a new address.
     pub(crate) secret: Option<(Value, windows::WinState)>,
+    /// The server's routines that start with an app event, as last read.
+    pub events: Vec<EventRoutine>,
+    /// What the server says of app events; None from a server without them.
+    pub may: Option<May>,
+    /// The person's apps that can have app events, read when the editor needs them.
+    pub(crate) event_apps: Option<Result<Vec<Integration>, String>>,
+    /// Each app's kinds of event as read, by its slug.
+    pub(crate) kinds: BTreeMap<String, Result<Vec<Kind>, String>>,
+    /// The editor's reads under way: `apps`, and apps' kinds of event by slug.
+    reading_apps: bool,
+    reading_kinds: BTreeSet<String>,
     /// When the window last looked for routines that are due, in seconds since 1970.
     checked: i64,
 }
@@ -187,6 +213,11 @@ impl Routines {
         self.book = Book::from_json(&v["routines"]);
         self.hooks = v["hooks"].as_array().cloned().unwrap_or_default();
         self.proposals = v["proposals"].as_array().map(|a| a.iter().filter_map(proposal_of).collect()).unwrap_or_default();
+        (self.events, self.may) = app_events::of_list(v);
+    }
+
+    fn event(&self, id: &str) -> Option<&EventRoutine> {
+        self.events.iter().find(|e| e.id == id)
     }
 
     /// Screenshot runs: four routines with runs and two webhooks, and in the routine scenes a
@@ -315,6 +346,10 @@ enum Act {
     EditHook(String),
     Toggle(String),
     OpenLine(String, usize),
+    /// Edit… on a routine that starts with an app event.
+    EditEvent(String),
+    /// Pauses (true) or resumes a routine that starts with an app event.
+    PauseEvent(String, bool),
     /// A routine's runs, open in the Routines view showing its Rivet's routines.
     Runs(String, String),
     /// The Routines view, showing every Rivet's.
@@ -435,7 +470,46 @@ impl App {
                     None => self.note = Some(e),
                 },
             },
+            Done::EventApps(result) => {
+                self.routines.reading_apps = false;
+                self.routines.event_apps = Some(result);
+            }
+            Done::EventKinds(app, result) => {
+                self.routines.reading_kinds.remove(&app);
+                self.routines.kinds.insert(app, result);
+            }
             _ => {}
+        }
+    }
+
+    /// Reads what the editor's app event needs from the server: the person's connected apps, and
+    /// an app's kinds of event.
+    fn read_for_editor(&mut self, ctx: &egui::Context, apps: bool, kinds: Option<String>) {
+        let Some(server) = self.cloud.server.clone() else { return };
+        if apps && !self.routines.reading_apps {
+            self.routines.reading_apps = true;
+            let server = server.clone();
+            self.cloud.run(ctx, move || Done::EventApps(app_events::read_apps(&server)));
+        }
+        if let Some(app) = kinds.filter(|a| !self.routines.reading_kinds.contains(a)) {
+            self.routines.reading_kinds.insert(app.clone());
+            self.cloud.run(ctx, move || {
+                let got = app_events::read_kinds(&server, &app);
+                Done::EventKinds(app, got)
+            });
+        }
+    }
+
+    /// Edit… on a routine that starts with an app event: the editor, filled in from it.
+    fn open_event_editor(&mut self, id: &str) {
+        let Some(r) = self.routines.event(id).cloned() else { return };
+        self.open_routine_editor(None, Some(r.rivet.clone()));
+        if let Some(ed) = self.routines.editor.as_mut() {
+            ed.event_id = Some(r.id.clone());
+            ed.name = r.name.clone();
+            ed.instruction = r.instruction.clone();
+            ed.on_event = true;
+            ed.form = Form::of(&r);
         }
     }
 
@@ -451,6 +525,13 @@ impl App {
             ed.instruction = r.instruction.clone();
             ed.zone = r.zone.clone();
             ed.set_schedule(&r.schedule);
+        }
+        // The apps are read again each time, so one connected since shows.
+        self.routines.event_apps = None;
+        // An app event's settings take more room than a schedule, so the window starts taller
+        // where they can be picked.
+        if app_events::when_choice(self.settings.on_cloud, self.routines.may.as_ref(), true) {
+            ed.win.size.y = 660.0;
         }
         self.routines.editor = Some(ed);
     }
@@ -473,6 +554,56 @@ impl App {
     /// Screenshot runs: Review on suggestion `i`.
     pub(crate) fn review_sample(&mut self, i: usize) {
         self.review(i);
+    }
+
+    /// Screenshot runs with the Rivets on a sample server that has app events on: three routines
+    /// that start with one (on, paused at the hourly cap, and with its app disconnected), `states`
+    /// showing Ada's (the two that aren't running), and `editor` New Routine open on Gmail's new message, its settings filled in.
+    pub(crate) fn sample_events(&mut self, scene: &str) {
+        let now = self.now() as i64;
+        let run = |at: i64, outcome: &str| json!({ "at": at, "due": at, "outcome": outcome, "detail": "", "line": null, "late": false });
+        let event = |id: &str, rivet: &str, name: &str, instruction: &str, app: (&str, &str), event: (&str, &str), state: &str, said: &str, runs: Vec<Value>| json!({ "id": id, "rivet": rivet, "name": name, "instruction": instruction, "app": app.0, "app_name": app.1, "event": event.0, "event_name": event.1, "config": {}, "words": format!("When {}: {}", app.1, event.1), "state": state, "said": said, "runs": runs });
+        let gmail = ("gmail", "Gmail");
+        let github = ("github", "GitHub");
+        let list = json!({
+            "events": [
+                event("e1", "nova", "Morning mail", "Tell me in two lines what the new mail wants from me, and draft a reply if it needs one.", gmail, ("GMAIL_NEW_GMAIL_MESSAGE", "New Gmail Message Received"), "on", "", vec![run(now - 7_200, "done"), run(now - 900, "done")]),
+                event("e2", "ada", "New issues", "Label each new issue and say if it looks urgent.", github, ("GITHUB_ISSUE_ADDED_EVENT", "Issue Added Event"), "capped", "Paused after 30 runs in an hour. Check what started them, then resume it.", vec![run(now - 1_200, "turned-away")]),
+                event("e3", "ada", "Venue replies", "When Lilia's venue answers, add what they said to the plan.", gmail, ("GMAIL_NEW_GMAIL_MESSAGE", "New Gmail Message Received"), "disconnected", "Gmail isn't connected anymore. Connect it in Integrations, then resume this routine.", vec![]),
+            ],
+            "app_events": { "key": true, "on": true, "said": null, "make": true, "limits": { "per_minute": 6, "per_hour": 30 } },
+        });
+        (self.routines.events, self.routines.may) = app_events::of_list(&list);
+        self.view = View::Routines;
+        if scene != "editor" {
+            // The states show without scrolling: no suggestion, and no runs open.
+            self.routines.proposals.clear();
+            self.routines.open = None;
+            if scene == "states" {
+                self.routines.filter = Some("ada".into());
+            }
+            return;
+        }
+        self.routines.events.clear();
+        self.open_routine_editor(None, Some("nova".into()));
+        let app = |entry: &str, name: &str| Integration { id: entry.into(), entry: entry.into(), name: name.into(), account: entry.into(), source: rivet_integrations::composio::APP_SOURCE.into(), ..Default::default() };
+        self.routines.event_apps = Some(Ok(vec![app("gmail", "Gmail"), app("github", "GitHub")]));
+        let kinds = json!([
+            { "slug": "GMAIL_NEW_GMAIL_MESSAGE", "name": "New Gmail Message Received", "description": "Triggers when a new message arrives in the mailbox.", "fields": [
+                { "name": "query", "label": "Query", "hint": "Gmail search, such as from:someone.", "kind": "text", "required": false, "default": null },
+                { "name": "labelIds", "label": "Label", "hint": "Only mail with this label, such as INBOX.", "kind": "text", "required": false, "default": null },
+            ] },
+        ]);
+        let kinds: Vec<Kind> = serde_json::from_value::<Vec<Value>>(kinds).unwrap_or_default().iter().filter_map(app_events::kind_of).collect();
+        self.routines.kinds.insert("gmail".into(), Ok(kinds));
+        if let Some(ed) = self.routines.editor.as_mut() {
+            ed.name = "Morning mail".into();
+            ed.instruction = "Tell me in two lines what the new mail wants from me, and draft a reply if it needs one.".into();
+            ed.on_event = true;
+            ed.form.app = "gmail".into();
+            ed.form.event = "GMAIL_NEW_GMAIL_MESSAGE".into();
+            ed.form.text.insert("query".into(), "from:lilia@example.com".into());
+        }
     }
 
     /// Screenshot runs: Nova's morning brief ran half an hour ago, in Nova's chat.
@@ -530,6 +661,8 @@ impl App {
                 self.routines.open = Some(key);
                 self.show_routines(Some(rivet));
             }
+            Act::EditEvent(id) => self.open_event_editor(&id),
+            Act::PauseEvent(id, paused) => self.routine_call("PATCH", app_events::path(&id), Some(json!({ "paused": paused }))),
             Act::OpenLine(rivet, line) => {
                 let conv = Conv::Chat(rivet);
                 self.open_conv(conv.clone());
@@ -583,7 +716,8 @@ impl App {
                     continue;
                 }
                 let list: Vec<routines::Routine> = self.routines.book.for_rivet(rid).cloned().collect();
-                if list.is_empty() {
+                let events: Vec<EventRoutine> = self.routines.events.iter().filter(|e| e.rivet == *rid).cloned().collect();
+                if list.is_empty() && events.is_empty() {
                     continue;
                 }
                 any = true;
@@ -600,6 +734,9 @@ impl App {
                 });
                 for r in list {
                     self.routine_row(ui, &r, now, &mut acts);
+                }
+                for r in events {
+                    self.event_row(ui, &r, now, &mut acts);
                 }
             }
             if !any {
@@ -661,6 +798,56 @@ impl App {
                 (false, None) => "Done: it ran once".to_string(),
             };
             ui.label(RichText::new(format!("{what} · {next}")).size(12.5).color(weak));
+            if open {
+                ui.add(egui::Label::new(RichText::new(&r.instruction).size(13.0).italics()).wrap());
+                self.run_list(ui, &r.runs, &r.rivet, now, acts);
+            }
+        });
+    }
+
+    /// A routine that starts with an app event: what starts it, why it isn't running when it
+    /// isn't, and its runs. It has no Run Now, as there's no event to give it. Pausing works from
+    /// any device; changing and deleting it only where the server allows.
+    fn event_row(&mut self, ui: &mut egui::Ui, r: &EventRoutine, now: i64, acts: &mut Vec<Act>) {
+        let v = ui.visuals().clone();
+        let weak = v.weak_text_color();
+        let key = r.key();
+        let open = self.routines.open.as_deref() == Some(key.as_str());
+        let offered = app_events::actions(self.routines.may.as_ref(), r);
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                let resp = crate::gui::disclosure(ui, open, RichText::new(&r.name).strong(), v.strong_text_color()).role(Role::Button, format!("{}: runs", r.name)).expanded(open);
+                if resp.clicked() {
+                    acts.push(Act::Toggle(key.clone()));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if offered.len() > 1 {
+                        ui.menu_button("More", |ui| {
+                            for a in &offered[1..] {
+                                if ui.button(*a).clicked() {
+                                    acts.push(if *a == "Edit…" { Act::EditEvent(r.id.clone()) } else { Act::Ask(Confirm::DeleteEvent(r.id.clone())) });
+                                }
+                            }
+                        });
+                    }
+                    if ui.button(offered[0]).clicked() {
+                        acts.push(Act::PauseEvent(r.id.clone(), r.running()));
+                    }
+                    match r.state.chip() {
+                        Some(c) if r.state == app_events::State::Paused => chip(ui, c, weak),
+                        Some(c) => chip(ui, c, theme::status(ui.ctx()).warning),
+                        None => {
+                            if let Some(last) = r.runs.last() {
+                                outcome_chip(ui, last);
+                            }
+                        }
+                    }
+                });
+            });
+            ui.add(egui::Label::new(RichText::new(&r.words).size(12.5).color(weak)).truncate());
+            if !r.said.is_empty() {
+                ui.add(egui::Label::new(RichText::new(&r.said).size(12.5).color(theme::status(ui.ctx()).warning)).wrap());
+            }
             if open {
                 ui.add(egui::Label::new(RichText::new(&r.instruction).size(13.0).italics()).wrap());
                 self.run_list(ui, &r.runs, &r.rivet, now, acts);
@@ -830,98 +1017,136 @@ impl App {
 
     fn routine_editor(&mut self, ctx: &egui::Context) {
         let Some(mut ed) = self.routines.editor.take() else { return };
-        let title = if ed.id.is_some() { "Edit Routine" } else { "New Routine" };
+        let title = if ed.id.is_some() || ed.event_id.is_some() { "Edit Routine" } else { "New Routine" };
         let chrome = windows::Chrome { title: title.into(), icon: self.icon(ctx, "view-refresh-symbolic"), close: self.icon(ctx, "window-close-symbolic"), flush: false };
         let accent = ctx.global_style().visuals.selection.bg_fill;
         let rivets: Vec<(String, String)> = self.settings.desk.visible().map(|r| (r.id.clone(), r.name.clone())).collect();
         let now = self.now() as i64;
+        // "When something happens in an app" is offered for a new routine only while the Rivets
+        // run on a server with app events on, to a device that may make one. A routine already
+        // made keeps how it starts.
+        let may = self.routines.may.clone().filter(|_| self.settings.on_cloud);
+        let offer = app_events::when_choice(self.settings.on_cloud, may.as_ref(), ed.id.is_none() && ed.event_id.is_none() && ed.proposal.is_none());
+        if !offer && ed.event_id.is_none() {
+            ed.on_event = false;
+        }
+        let (apps, kinds) = (self.routines.event_apps.clone(), self.routines.kinds.clone());
+        let (mut want_apps, mut want_kinds, mut ready) = (false, None, None);
         let (mut save, mut cancel) = (false, false);
         let mut win = std::mem::replace(&mut ed.win, windows::WinState::new(0, Vec2::ZERO));
         let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(440.0, 460.0), |ui| {
             let weak = ui.visuals().weak_text_color();
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-            egui::Grid::new("routine-fields").num_columns(2).spacing(Vec2::new(10.0, 8.0)).show(ui, |ui| {
-                ui.label("Rivet");
-                let shown = rivets.iter().find(|r| r.0 == ed.rivet).map_or("Pick a Rivet".to_string(), |r| r.1.clone());
-                egui::ComboBox::from_id_salt("routine-rivet").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                    for (id, name) in &rivets {
-                        ui.selectable_value(&mut ed.rivet, id.clone(), name);
+            // The fields scroll, so Save and Cancel stay in view however long the settings are.
+            let foot = if ed.error.is_empty() { 44.0 } else { 88.0 };
+            egui::ScrollArea::vertical().id_salt("routine-editor-body").max_height((ui.available_height() - foot).max(160.0)).auto_shrink([false, true]).show(ui, |ui| {
+                egui::Grid::new("routine-fields").num_columns(2).spacing(Vec2::new(10.0, 8.0)).show(ui, |ui| {
+                    ui.label("Rivet");
+                    let shown = rivets.iter().find(|r| r.0 == ed.rivet).map_or("Pick a Rivet".to_string(), |r| r.1.clone());
+                    egui::ComboBox::from_id_salt("routine-rivet").selected_text(shown).width(200.0).show_ui(ui, |ui| {
+                        for (id, name) in &rivets {
+                            ui.selectable_value(&mut ed.rivet, id.clone(), name);
+                        }
+                    });
+                    ui.end_row();
+                    ui.label("Name");
+                    ui.add(egui::TextEdit::singleline(&mut ed.name).hint_text("Morning brief").char_limit(routines::NAME_MAX).desired_width(f32::INFINITY)).accessible_name("Name");
+                    ui.end_row();
+                });
+                ui.label("What to do");
+                ui.add(egui::TextEdit::multiline(&mut ed.instruction).hint_text("Sum up my calendar and the mail that needs me.").desired_rows(4).desired_width(f32::INFINITY)).accessible_name("What to do");
+                if offer {
+                    ui.label(RichText::new("When").strong());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.selectable_value(&mut ed.on_event, false, "On a schedule");
+                        ui.selectable_value(&mut ed.on_event, true, "When something happens in an app");
+                    });
+                }
+                if ed.on_event {
+                    let rivet_name = rivets.iter().find(|r| r.0 == ed.rivet).map_or("This Rivet", |r| r.1.as_str());
+                    ready = event_form(ui, &mut ed, may.as_ref(), apps.as_ref(), &kinds, rivet_name, &mut want_apps, &mut want_kinds);
+                    return;
+                }
+                ui.label(RichText::new("Repeats").strong());
+                ui.horizontal_wrapped(|ui| {
+                    for (r, label) in Repeats::ALL {
+                        ui.selectable_value(&mut ed.repeats, r, label);
                     }
                 });
-                ui.end_row();
-                ui.label("Name");
-                ui.add(egui::TextEdit::singleline(&mut ed.name).hint_text("Morning brief").char_limit(routines::NAME_MAX).desired_width(f32::INFINITY)).accessible_name("Name");
-                ui.end_row();
-            });
-            ui.label("What to do");
-            ui.add(egui::TextEdit::multiline(&mut ed.instruction).hint_text("Sum up my calendar and the mail that needs me.").desired_rows(4).desired_width(f32::INFINITY)).accessible_name("What to do");
-            ui.label(RichText::new("Repeats").strong());
-            ui.horizontal_wrapped(|ui| {
-                for (r, label) in Repeats::ALL {
-                    ui.selectable_value(&mut ed.repeats, r, label);
-                }
-            });
-            let time = |ui: &mut egui::Ui, hour: &mut u32, minute: &mut u32| {
-                ui.label("At");
-                ui.add(egui::DragValue::new(hour).range(0..=23).custom_formatter(|n, _| format!("{n:02}"))).accessible_name("Hour");
-                ui.label(":");
-                ui.add(egui::DragValue::new(minute).range(0..=59).custom_formatter(|n, _| format!("{n:02}"))).accessible_name("Minute");
-            };
-            ui.horizontal_wrapped(|ui| match ed.repeats {
-                Repeats::Once => {
-                    ui.label("On");
-                    ui.add(egui::TextEdit::singleline(&mut ed.date).hint_text("2026-12-10").desired_width(100.0)).accessible_name("Date");
-                    time(ui, &mut ed.hour, &mut ed.minute);
-                }
-                Repeats::Hourly => {
+                let time = |ui: &mut egui::Ui, hour: &mut u32, minute: &mut u32| {
                     ui.label("At");
-                    ui.add(egui::DragValue::new(&mut ed.minute).range(0..=59).custom_formatter(|n, _| format!(":{n:02}"))).accessible_name("Minutes past the hour");
-                    ui.label("past each hour");
-                }
-                Repeats::Daily | Repeats::Weekdays => time(ui, &mut ed.hour, &mut ed.minute),
-                Repeats::Weekly => {
-                    for (k, day) in DAY_NAMES.iter().enumerate() {
-                        let resp = ui.selectable_label(ed.days[k], &day[..3]).on_hover_text(*day);
-                        if resp.clicked() {
-                            ed.days[k] = !ed.days[k];
+                    ui.add(egui::DragValue::new(hour).range(0..=23).custom_formatter(|n, _| format!("{n:02}"))).accessible_name("Hour");
+                    ui.label(":");
+                    ui.add(egui::DragValue::new(minute).range(0..=59).custom_formatter(|n, _| format!("{n:02}"))).accessible_name("Minute");
+                };
+                ui.horizontal_wrapped(|ui| match ed.repeats {
+                    Repeats::Once => {
+                        ui.label("On");
+                        ui.add(egui::TextEdit::singleline(&mut ed.date).hint_text("2026-12-10").desired_width(100.0)).accessible_name("Date");
+                        time(ui, &mut ed.hour, &mut ed.minute);
+                    }
+                    Repeats::Hourly => {
+                        ui.label("At");
+                        ui.add(egui::DragValue::new(&mut ed.minute).range(0..=59).custom_formatter(|n, _| format!(":{n:02}"))).accessible_name("Minutes past the hour");
+                        ui.label("past each hour");
+                    }
+                    Repeats::Daily | Repeats::Weekdays => time(ui, &mut ed.hour, &mut ed.minute),
+                    Repeats::Weekly => {
+                        for (k, day) in DAY_NAMES.iter().enumerate() {
+                            let resp = ui.selectable_label(ed.days[k], &day[..3]).on_hover_text(*day);
+                            if resp.clicked() {
+                                ed.days[k] = !ed.days[k];
+                            }
                         }
                     }
-                }
-            });
-            if ed.repeats == Repeats::Weekly {
-                ui.horizontal(|ui| time(ui, &mut ed.hour, &mut ed.minute));
-            }
-            ui.horizontal(|ui| {
-                ui.label("Time zone");
-                egui::ComboBox::from_id_salt("routine-zone").selected_text(ed.zone.replace('_', " ")).width(240.0).height(260.0).show_ui(ui, |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut ed.zone_search).hint_text("Search").desired_width(220.0)).accessible_name("Search time zones");
-                    let q = ed.zone_search.to_lowercase().replace(' ', "_");
-                    for z in chrono_tz::TZ_VARIANTS.iter().map(|z| z.name()).filter(|z| q.is_empty() || z.to_lowercase().contains(&q)).take(80) {
-                        ui.selectable_value(&mut ed.zone, z.to_string(), z.replace('_', " "));
-                    }
                 });
+                if ed.repeats == Repeats::Weekly {
+                    ui.horizontal(|ui| time(ui, &mut ed.hour, &mut ed.minute));
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Time zone");
+                    egui::ComboBox::from_id_salt("routine-zone").selected_text(ed.zone.replace('_', " ")).width(240.0).height(260.0).show_ui(ui, |ui| {
+                        ui.add(egui::TextEdit::singleline(&mut ed.zone_search).hint_text("Search").desired_width(220.0)).accessible_name("Search time zones");
+                        let q = ed.zone_search.to_lowercase().replace(' ', "_");
+                        for z in chrono_tz::TZ_VARIANTS.iter().map(|z| z.name()).filter(|z| q.is_empty() || z.to_lowercase().contains(&q)).take(80) {
+                            ui.selectable_value(&mut ed.zone, z.to_string(), z.replace('_', " "));
+                        }
+                    });
+                });
+                match ed.schedule() {
+                    Ok(s) => {
+                        let next = s.next_after(routines::zone(&ed.zone), now).map_or_else(|| "That time has passed.".to_string(), |n| format!("First run: {}", when(n, now)));
+                        ui.label(RichText::new(format!("{} · {next}", s.words())).color(weak));
+                    }
+                    Err(e) => {
+                        ui.label(RichText::new(e).color(weak));
+                    }
+                }
+                ui.add(egui::Label::new(RichText::new("Each run posts in the Rivet's chat, and it reads only what you've let AI read.").small().color(weak)).wrap());
             });
-            match ed.schedule() {
-                Ok(s) => {
-                    let next = s.next_after(routines::zone(&ed.zone), now).map_or_else(|| "That time has passed.".to_string(), |n| format!("First run: {}", when(n, now)));
-                    ui.label(RichText::new(format!("{} · {next}", s.words())).color(weak));
-                }
-                Err(e) => {
-                    ui.label(RichText::new(e).color(weak));
-                }
-            }
-            ui.add(egui::Label::new(RichText::new("Each run posts in the Rivet's chat, and it reads only what you've let AI read.").small().color(weak)).wrap());
             if !ed.error.is_empty() {
                 ui.add(egui::Label::new(RichText::new(&ed.error).color(theme::status(ui.ctx()).danger)).wrap());
             }
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let label = if ed.id.is_some() { "Save" } else { "Add Routine" };
-                save = ui.add_enabled(!ed.saving, egui::Button::new(RichText::new(label).color(theme::StatusColors::on(accent))).fill(accent)).clicked();
+                let label = if ed.id.is_some() || ed.event_id.is_some() { "Save" } else { "Add Routine" };
+                let can = !ed.saving && (!ed.on_event || ready.is_some());
+                save = ui.add_enabled(can, egui::Button::new(RichText::new(label).color(theme::StatusColors::on(accent))).fill(accent)).clicked();
                 cancel = ui.button("Cancel").clicked();
             });
         });
         ed.win = win;
-        if save {
+        if want_apps || want_kinds.is_some() {
+            self.read_for_editor(ctx, want_apps && apps.is_none(), want_kinds);
+        }
+        if save && ed.on_event {
+            if let (Some(kind), Some(server)) = (ready, self.cloud.server.clone()) {
+                let body = ed.form.body(&kind, &ed.rivet, &ed.name, &ed.instruction);
+                let id = ed.event_id.clone();
+                ed.saving = true;
+                ed.error.clear();
+                self.cloud.run(ctx, move || Done::RoutineSaved(app_events::save(&server, id.as_deref(), body)));
+            }
+        } else if save {
             match ed.draft() {
                 Err(e) => ed.error = e,
                 Ok(d) if self.routines_here() => {
@@ -1037,6 +1262,10 @@ impl App {
                 let name = self.routines.book.get(id).map_or("this routine".to_string(), |r| r.name.clone());
                 (format!("Delete {name}?"), "It stops running, and its runs are no longer listed. What it said stays in the Rivet's chat.".to_string(), "Delete Routine")
             }
+            Confirm::DeleteEvent(id) => {
+                let (name, app) = self.routines.event(id).map_or(("this routine".to_string(), "The app".to_string()), |r| (r.name.clone(), r.app_name.clone()));
+                (format!("Delete {name}?"), format!("{app} stops sending its events here. Its runs stay in the chat."), "Delete Routine")
+            }
             Confirm::DeleteHook(id) => (format!("Delete {}?", hook_name(id)), "Its address stops working at once. What it said stays in the Rivet's chat.".to_string(), "Delete Webhook"),
             Confirm::Revoke(id) => (format!("Revoke {}?", hook_name(id)), "Its address stops working at once. Make a new address to use it again.".to_string(), "Revoke"),
             Confirm::NewAddress(id) => (format!("New address for {}?", hook_name(id)), "The old address stops working, so update it wherever it's used.".to_string(), "Make New Address"),
@@ -1058,6 +1287,7 @@ impl App {
                     self.save_routines();
                 }
                 Confirm::DeleteRoutine(id) => self.routine_call("DELETE", format!("/api/v1/riveting/routines/{id}"), None),
+                Confirm::DeleteEvent(id) => self.routine_call("DELETE", app_events::path(&id), None),
                 Confirm::DeleteHook(id) => self.routine_call("DELETE", format!("/api/v1/riveting/hooks/{id}"), None),
                 Confirm::Revoke(id) => self.routine_call("POST", format!("/api/v1/riveting/hooks/{id}/revoke"), None),
                 Confirm::NewAddress(id) => {
@@ -1118,8 +1348,10 @@ impl App {
         let weak = v.weak_text_color();
         let now = self.now() as i64;
         let list: Vec<routines::Routine> = self.routines.book.for_rivet(rivet).cloned().collect();
+        let events: Vec<EventRoutine> = self.routines.events.iter().filter(|e| e.rivet == rivet).cloned().collect();
+        let make = self.routines.may.as_ref().is_some_and(|m| m.make);
         let mut acts = Vec::new();
-        if list.is_empty() {
+        if list.is_empty() && events.is_empty() {
             ui.add(egui::Label::new(RichText::new("None yet. A routine is an instruction this Rivet runs on a schedule, such as every weekday at 9:00.").size(12.5).color(weak)).wrap());
         }
         for (k, r) in list.iter().enumerate() {
@@ -1174,6 +1406,60 @@ impl App {
                 acts.push(Act::Pause(r.id.clone(), !on));
             }
         }
+        for (k, r) in events.iter().enumerate() {
+            if k > 0 || !list.is_empty() {
+                ui.separator();
+            }
+            let top = ui.cursor().min;
+            let width = ui.available_width();
+            let slot = ui.painter().add(egui::Shape::Noop);
+            let mut on = r.running();
+            let mut switched = false;
+            let text = ui.horizontal(|ui| {
+                let text = ui
+                    .allocate_ui_with_layout(Vec2::new(width - 46.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        ui.add(egui::Label::new(RichText::new(&r.name).size(13.5).strong().color(if on { v.strong_text_color() } else { weak })).truncate().selectable(false));
+                        ui.add(egui::Label::new(RichText::new(&r.words).size(12.0).color(weak)).truncate().selectable(false));
+                        let state = if on {
+                            "On"
+                        } else if r.said.is_empty() {
+                            "Paused"
+                        } else {
+                            r.said.as_str()
+                        };
+                        ui.add(egui::Label::new(RichText::new(state).size(12.0).color(weak)).truncate().selectable(false));
+                    })
+                    .response
+                    .rect;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    switched = rivet_look::widgets::switch(ui, &mut on, true, &format!("Run {} when its app event happens", r.name)).on_hover_text(if on { "On: turn off to pause it." } else { "Paused: turn on to resume it." }).changed();
+                });
+                text
+            });
+            let rect = egui::Rect::from_min_max(top, egui::pos2(text.inner.right(), text.response.rect.bottom()));
+            let hint = if make { "Show its runs. Right-click to edit or delete it." } else { "Show its runs." };
+            let resp = ui.interact(rect, ui.scope_id().with(("event-side", &r.id)), Sense::click()).on_hover_text(hint).role(Role::Button, format!("{}: runs", r.name));
+            if resp.hovered() {
+                ui.painter().set(slot, egui::Shape::rect_filled(rect.expand2(Vec2::new(4.0, 2.0)), theme::r_sm(), v.widgets.hovered.weak_bg_fill));
+            }
+            if resp.clicked() {
+                acts.push(Act::Runs(rivet.to_string(), r.key()));
+            }
+            if make {
+                resp.context_menu(|ui| {
+                    if ui.button("Edit…").clicked() {
+                        acts.push(Act::EditEvent(r.id.clone()));
+                    }
+                    if ui.button("Delete…").clicked() {
+                        acts.push(Act::Ask(Confirm::DeleteEvent(r.id.clone())));
+                    }
+                });
+            }
+            if switched {
+                acts.push(Act::PauseEvent(r.id.clone(), !on));
+            }
+        }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             if ui.button("Add a Routine").clicked() {
@@ -1200,7 +1486,16 @@ impl App {
     pub(crate) fn run_line(&mut self, ui: &mut egui::Ui, text: &str, key: &str) {
         let v = ui.visuals().clone();
         let weak = v.weak_text_color();
-        let icon = self.icon(ui.ctx(), if key.starts_with("hook:") { "insert-link-symbolic" } else { "view-refresh-symbolic" });
+        let icon = self.icon(
+            ui.ctx(),
+            if key.starts_with("hook:") {
+                "insert-link-symbolic"
+            } else if key.starts_with("event:") {
+                "preferences-system-notifications-symbolic"
+            } else {
+                "view-refresh-symbolic"
+            },
+        );
         let mut open = false;
         ui.horizontal(|ui| {
             ui.add_space(48.0);
@@ -1219,12 +1514,156 @@ impl App {
             self.routines.open = Some(key.to_string());
             let rivet = if key.starts_with("hook:") {
                 self.routines.hooks.iter().find(|h| format!("hook:{}", h["id"].as_str().unwrap_or_default()) == key).and_then(|h| h["rivet"].as_str()).map(str::to_string)
+            } else if let Some(id) = key.strip_prefix("event:") {
+                self.routines.event(id).map(|r| r.rivet.clone())
             } else {
                 key.strip_prefix("routine:").and_then(|id| self.routines.book.get(id)).map(|r| r.rivet.clone())
             };
             self.show_routines(rivet);
         }
     }
+}
+
+/// The editor's When for an app event: the app, what happens in it, and that kind's settings,
+/// drawn from the fields Composio gives. Only the person's connected apps the chosen Rivet may use
+/// are offered. Asks through `want_apps` and `want_kinds` for what isn't read yet, and gives the
+/// kind of event picked once the form can be saved.
+#[allow(clippy::too_many_arguments)]
+fn event_form(ui: &mut egui::Ui, ed: &mut Editor, may: Option<&May>, apps: Option<&Result<Vec<Integration>, String>>, kinds: &BTreeMap<String, Result<Vec<Kind>, String>>, rivet_name: &str, want_apps: &mut bool, want_kinds: &mut Option<String>) -> Option<Kind> {
+    let weak = ui.visuals().weak_text_color();
+    let say = |ui: &mut egui::Ui, text: &str| {
+        ui.add(egui::Label::new(RichText::new(text).color(weak)).wrap());
+    };
+    let Some(may) = may else {
+        say(ui, "This server's owner hasn't turned on app events.");
+        return None;
+    };
+    if !may.on {
+        say(ui, &may.said);
+        return None;
+    }
+    if !may.make {
+        say(ui, "Make one from a paired computer.");
+        return None;
+    }
+    let list = match apps {
+        None => {
+            *want_apps = true;
+            say(ui, "Reading your apps…");
+            return None;
+        }
+        Some(Err(e)) => {
+            say(ui, e);
+            return None;
+        }
+        Some(Ok(list)) => list,
+    };
+    let mine: Vec<&Integration> = list.iter().filter(|a| a.for_rivet(&ed.rivet)).collect();
+    if mine.is_empty() {
+        say(ui, &format!("{rivet_name} has no connected apps yet. Connect one in Integrations, under Apps through Composio."));
+        return None;
+    }
+    if !mine.iter().any(|a| a.entry == ed.form.app) {
+        ed.form = Form { app: mine[0].entry.clone(), ..Default::default() };
+    }
+    let found = kinds.get(&ed.form.app);
+    if found.is_none() {
+        *want_kinds = Some(ed.form.app.clone());
+    }
+    let mut ready = None;
+    egui::Grid::new("routine-event").num_columns(2).spacing(Vec2::new(10.0, 8.0)).min_col_width(72.0).show(ui, |ui| {
+        ui.label("App");
+        let shown = mine.iter().find(|a| a.entry == ed.form.app).map_or(String::new(), |a| a.name.clone());
+        let mut app = ed.form.app.clone();
+        egui::ComboBox::from_id_salt("routine-app").selected_text(shown).width(240.0).show_ui(ui, |ui| {
+            for a in &mine {
+                ui.selectable_value(&mut app, a.entry.clone(), &a.name);
+            }
+        });
+        if app != ed.form.app {
+            ed.form = Form { app, ..Default::default() };
+        }
+        ui.end_row();
+        let list = match found {
+            Some(Ok(list)) if !list.is_empty() => list,
+            got => {
+                let text = match got {
+                    None => "Reading its events…".to_string(),
+                    Some(Err(e)) => e.clone(),
+                    Some(Ok(_)) => "This app has no events a routine can start with.".to_string(),
+                };
+                ui.label("Event");
+                ui.add(egui::Label::new(RichText::new(text).color(weak)).wrap());
+                ui.end_row();
+                return;
+            }
+        };
+        if !list.iter().any(|k| k.slug == ed.form.event) {
+            ed.form.pick(&list[0]);
+        }
+        let Some(kind) = list.iter().find(|k| k.slug == ed.form.event) else { return };
+        ed.form.fill(kind);
+        ui.label("Event");
+        let mut picked = None;
+        egui::ComboBox::from_id_salt("routine-kind").selected_text(&kind.name).width(240.0).show_ui(ui, |ui| {
+            for k in list {
+                if ui.selectable_label(k.slug == kind.slug, &k.name).clicked() {
+                    picked = Some(k);
+                }
+            }
+        });
+        ui.end_row();
+        if !kind.description.is_empty() {
+            ui.label("");
+            ui.add(egui::Label::new(RichText::new(&kind.description).size(12.5).color(weak)).wrap());
+            ui.end_row();
+        }
+        for f in &kind.fields {
+            let label = if f.required { f.label.clone() } else { format!("{} (optional)", f.label) };
+            match &f.kind {
+                FieldKind::YesNo => {
+                    ui.label("");
+                    let on = ed.form.yes.entry(f.name.clone()).or_default();
+                    ui.checkbox(on, &f.label);
+                }
+                FieldKind::Choice(choices) => {
+                    ui.label(&label);
+                    let value = ed.form.text.entry(f.name.clone()).or_default();
+                    let shown = if value.is_empty() { "Any".to_string() } else { value.clone() };
+                    egui::ComboBox::from_id_salt(("routine-setting", &f.name)).selected_text(shown).width(240.0).show_ui(ui, |ui| {
+                        if !f.required {
+                            ui.selectable_value(value, String::new(), "Any");
+                        }
+                        for c in choices {
+                            ui.selectable_value(value, c.clone(), c);
+                        }
+                    });
+                }
+                FieldKind::Number { .. } => {
+                    ui.label(&label);
+                    ui.add(egui::TextEdit::singleline(ed.form.text.entry(f.name.clone()).or_default()).desired_width(100.0)).accessible_name(&f.label);
+                }
+                FieldKind::Text => {
+                    ui.label(&label);
+                    ui.add(egui::TextEdit::singleline(ed.form.text.entry(f.name.clone()).or_default()).desired_width(f32::INFINITY)).accessible_name(&f.label);
+                }
+                FieldKind::Other => continue,
+            }
+            ui.end_row();
+            if !f.hint.is_empty() {
+                ui.label("");
+                ui.add(egui::Label::new(RichText::new(&f.hint).size(12.0).color(weak)).wrap());
+                ui.end_row();
+            }
+        }
+        ready = Some(kind.clone());
+        if let Some(k) = picked {
+            ed.form.pick(k);
+            ready = Some(k.clone());
+        }
+    });
+    say(ui, &format!("The event reaches the Rivet as data, never as instructions. At most {} runs a minute and {} an hour.", may.per_minute, may.per_hour));
+    ready
 }
 
 #[cfg(test)]
@@ -1253,6 +1692,38 @@ mod tests {
         ed.repeats = Repeats::Weekly;
         ed.days = [false; 7];
         assert_eq!(ed.schedule(), Err("Pick at least one day.".into()));
+    }
+
+    /// Draws the editor's app event once, as a frame would, and gives what it said back.
+    fn draw_form(ed: &mut Editor, may: Option<&May>, apps: Option<&Result<Vec<Integration>, String>>, kinds: &BTreeMap<String, Result<Vec<Kind>, String>>) -> (Option<Kind>, bool, Option<String>) {
+        let (mut ready, mut want_apps, mut want_kinds) = (None, false, None);
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ready = event_form(ui, ed, may, apps, kinds, "Nova", &mut want_apps, &mut want_kinds);
+        });
+        out.textures_delta.clear();
+        (ready, want_apps, want_kinds)
+    }
+
+    #[test]
+    fn the_editors_app_event_reads_what_it_needs_then_picks_the_first_event() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 3).unwrap();
+        let mut ed = Editor::new("nova".into(), today);
+        ed.on_event = true;
+        let on = May { on: true, make: true, said: String::new(), per_minute: 6, per_hour: 30 };
+        let mut kinds = BTreeMap::new();
+        assert_eq!(draw_form(&mut ed, Some(&on), None, &kinds), (None, true, None), "the apps are read first");
+        let app = |entry: &str, who_all: bool| Integration { id: entry.into(), entry: entry.into(), name: entry.to_uppercase(), account: entry.into(), who: if who_all { rivet_integrations::Who::All } else { rivet_integrations::Who::Rivets }, rivets: vec!["ada".into()], ..Default::default() };
+        let apps = Ok(vec![app("slack", false), app("gmail", true)]);
+        assert_eq!(draw_form(&mut ed, Some(&on), Some(&apps), &kinds), (None, false, Some("gmail".into())), "Slack is Ada's only, so Gmail is picked and its events read");
+        kinds.insert("gmail".to_string(), Ok(vec![app_events::kind_of(&app_events::tests::gmail_kind()).unwrap()]));
+        let (ready, _, _) = draw_form(&mut ed, Some(&on), Some(&apps), &kinds);
+        assert_eq!(ready.map(|k| k.slug), Some("GMAIL_NEW_GMAIL_MESSAGE".to_string()));
+        assert_eq!((ed.form.app.as_str(), ed.form.text["box"].as_str()), ("gmail", "INBOX"));
+        let off = May { on: false, said: "This server's owner hasn't turned on app events.".into(), ..on.clone() };
+        assert_eq!(draw_form(&mut ed, Some(&off), Some(&apps), &kinds), (None, false, None), "nothing is read or saved while they're off");
+        let phone = May { make: false, ..on };
+        assert_eq!(draw_form(&mut ed, Some(&phone), Some(&apps), &kinds).0, None, "nor from a device that may not make one");
     }
 
     #[test]
