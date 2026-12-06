@@ -62,6 +62,8 @@ pub(crate) enum Done {
     RoutineSaved(Result<Value, String>),
     /// A webhook was saved or given a new address; a new one's secret comes once.
     HookSaved(Result<Value, String>),
+    /// A card was added, changed or deleted on the server, or wasn't.
+    Card(crate::cloud_board::CardDone),
 }
 
 /// What the window can change about the server's Rivets, as the server last had it: each
@@ -129,6 +131,8 @@ pub(crate) struct Cloud {
     /// When that was last read, and whether a read is under way.
     computers_read: Option<Instant>,
     reading_computers: bool,
+    /// What the server says this computer may do to cards on the board.
+    pub(crate) cards: crate::cloud_board::May,
 }
 
 impl Cloud {
@@ -155,6 +159,7 @@ impl Cloud {
             rivet_computers: BTreeMap::new(),
             computers_read: None,
             reading_computers: false,
+            cards: Default::default(),
             syncing: false,
             base: None,
             changed_at: None,
@@ -577,6 +582,8 @@ impl App {
                             self.settings.desk = Desk { person, files, ..desk };
                             self.cloud.busy = busy;
                             (self.cloud.computers, self.cloud.rivet_computers) = computers_of(&overview);
+                            self.cloud.cards = crate::cloud_board::May::of(&overview);
+                            self.send_zone(&overview);
                             self.cloud.computers_read = Some(Instant::now());
                             self.cloud.base = Some(self.base_now());
                             if let Some(server) = &self.cloud.server {
@@ -595,6 +602,7 @@ impl App {
                 }
                 d @ (Done::SharedRooms(_) | Done::SharedLines(..) | Done::SharedSent(..) | Done::SharedExtra(..) | Done::SharedCard(..)) => self.shared_done(d),
                 d @ (Done::Routines(_) | Done::RoutineSaved(_) | Done::HookSaved(_)) => self.routines_done(d),
+                Done::Card(done) => self.card_done(done),
                 Done::Integrations(result) => {
                     self.cloud.reading_integrations = false;
                     match result {
@@ -694,6 +702,20 @@ impl App {
             self.save();
         }
         self.cloud_push();
+    }
+
+    /// Tells a server that reads due days on the person's clock which zone this computer is in,
+    /// when it has another or none. A server from before the board's API isn't told.
+    fn send_zone(&mut self, overview: &Value) {
+        let zone = rivet_team::routines::local_zone();
+        if self.checking || overview.get("board").is_none() || overview["zone"] == zone.as_str() {
+            return;
+        }
+        let Some(server) = self.cloud.server.clone() else { return };
+        self.cloud.run(&self.ctx, move || {
+            let _ = server.call("PUT", "/api/v1/riveting/zone", Some(json!({ "zone": zone })));
+            Done::Fetched
+        });
     }
 
     /// The server's Rivets as the window has them now, for [`Base`].
@@ -836,6 +858,8 @@ impl App {
                 self.read_routines();
                 false
             }
+            // Cards changed, by a Rivet or on any device: the window's copy follows.
+            ("board", _) => crate::cloud_board::heard(&mut self.settings.desk, e),
             ("missing", _) => {
                 self.note = Some(e["sentence"].as_str().unwrap_or_default().to_string());
                 false
@@ -1046,6 +1070,7 @@ impl App {
         if scene == "server" {
             let tools: Vec<Value> = crate::computer_tools_view::sample_list().iter().map(|t| json!({ "app": t.app, "name": t.name, "about": t.about })).collect();
             let computer = |running: bool, failed: Value| json!({ "on": true, "memory_mb": 4096, "cpus": 2, "network": true, "running": running, "failed": failed, "where": "server", "tools": tools });
+            self.cloud.cards = crate::cloud_board::May::ALL;
             self.cloud.computers = json!({ "where": "server", "running": 1, "most": 2, "memory_mb": 4096, "cpus": 2, "hours_used": 6.5, "hours": 40, "terminal": true, "files": "write" });
             self.cloud.rivet_computers = [("nova".to_string(), computer(true, Value::Null)), ("ada".to_string(), computer(false, json!("The image couldn't be pulled.")))].into();
         }

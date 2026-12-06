@@ -536,6 +536,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn due_tomorrow_is_the_persons_tomorrow_where_the_desk_knows_their_zone() {
+        // 23:30 UTC on Saturday, December 5: Sunday afternoon in Auckland, Saturday in Los Angeles.
+        let at = Clock::set(2026, 12, 5, 23, 30).at;
+        for (zone, today, tomorrow) in [("Pacific/Auckland", "2026-12-06", "2026-12-07 09:00"), ("America/Los_Angeles", "2026-12-05", "2026-12-06 09:00"), ("UTC", "2026-12-05", "2026-12-06 09:00")] {
+            let mut desk = Desk { tasks: Vec::new(), zone: Some(zone.into()), ..Desk::sample() };
+            desk.clock = Some(desk.clock_at(at));
+            assert_eq!(desk.time().at, at);
+            assert_eq!(desk.apply("Nova", "chat:nova", &moves("todo Ada: Send the invite | due today\ntodo Ada: Order the cake | due tomorrow at 9am")), 2, "{zone}");
+            let due: Vec<String> = desk.tasks.iter().filter_map(|t| t.due.map(|d| d.text())).collect();
+            assert_eq!(due, [today, tomorrow], "{zone}");
+            assert!(desk.cards_said("Ada").contains("due today"), "{zone}: {}", desk.cards_said("Ada"));
+        }
+        // With no clock set, the desk reads the time in the zone it was given.
+        let desk = Desk { zone: Some("Pacific/Auckland".into()), ..Desk::sample() };
+        let now = desk.time();
+        assert_eq!(now.local, Clock::in_zone(now.at, "Pacific/Auckland").local);
+    }
+
+    #[test]
     fn the_block_is_hidden_and_read() {
         let raw = "I'll take the places. @Ada, the invite.\n```tasks\ntodo Ada: Write the invite\nworking: Shortlist three places\n```\n";
         let s = split(raw);

@@ -3,9 +3,10 @@
 //! with what the card holds and its history; and New Card, changes, moves and Delete, which are
 //! the person's own hand on the board.
 //!
-//! The person changes a card only on a desk of their own. While the Rivets run on Rivet Cloud
-//! the board is the server's, read from its copy: the cards and the panel show, an answer to a
-//! Needs you card is sent as any message is, and nothing that would change a card is drawn.
+//! On the person's own desk every change is made here. While the Rivets run on Rivet Cloud the
+//! board is the server's: a change goes to it (`crate::cloud_board`), and only what the server
+//! says this computer may do is drawn, which on a server from before the board's API is
+//! nothing that changes a card. An answer to a Needs you card is sent as any message is.
 
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
@@ -57,9 +58,9 @@ struct Panel {
 }
 
 pub(crate) struct NewCard {
-    edit: CardEdit,
+    pub(crate) edit: CardEdit,
     due: String,
-    error: String,
+    pub(crate) error: String,
     win: windows::WinState,
     focus: bool,
 }
@@ -91,7 +92,7 @@ fn warn_text(ui: &egui::Ui) -> Color32 {
 fn step_words(s: &Step) -> String {
     let who = match &s.by {
         Who::Person => "You".to_string(),
-        Who::Rivet(name) => name.clone(),
+        Who::Rivet(name) | Who::Guest(name) => name.clone(),
         Who::Unknown => "Someone".to_string(),
     };
     match &s.what {
@@ -151,12 +152,40 @@ fn due_field(due: Option<Due>, now: &Clock) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-impl App {
-    /// Whether the person can change cards: on their own desk, not the server's.
-    fn board_mine(&self) -> bool {
-        !self.settings.on_cloud
-    }
+/// A card's history in its panel, the newest step first, down to who made it.
+fn card_history(ui: &mut egui::Ui, t: &Task, clock: u64) {
+    let weak = ui.visuals().weak_text_color();
+    ui.label(RichText::new("History").strong());
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 5.0;
+        let row = |ui: &mut egui::Ui, text: String, at: u64| {
+            ui.horizontal_top(|ui| {
+                let at = if at == 0 { String::new() } else { when(at, clock) };
+                let room = ui.painter().layout_no_wrap(at.clone(), egui::FontId::proportional(12.0), weak).size().x + 10.0;
+                ui.scope(|ui| {
+                    ui.set_max_width((ui.available_width() - room).max(60.0));
+                    ui.add(egui::Label::new(RichText::new(text).size(13.0)).wrap());
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| ui.label(RichText::new(at).size(12.0).color(weak)));
+            });
+        };
+        for s in t.history.iter().rev() {
+            row(ui, step_words(s), s.at);
+        }
+        let made = match &t.by {
+            Who::Person => "You made the card".to_string(),
+            Who::Rivet(name) | Who::Guest(name) => format!("{name} made the card"),
+            Who::Unknown => String::new(),
+        };
+        if !made.is_empty() {
+            row(ui, made, t.made);
+        } else if t.history.is_empty() {
+            ui.label(RichText::new("This card is from before Riveting kept a history.").size(13.0).color(weak));
+        }
+    });
+}
 
+impl App {
     /// Whether a card's panel shows, and whether it takes the roster's place.
     pub(crate) fn card_panel_shown(&self, ctx: &egui::Context) -> (bool, bool) {
         let shown = self.view == View::Tasks && self.board.open.as_ref().is_some_and(|id| self.settings.desk.card(id).is_some());
@@ -191,7 +220,7 @@ impl App {
     }
 
     pub(crate) fn board(&mut self, ui: &mut egui::Ui) {
-        let mine = self.board_mine();
+        let may = self.board_may();
         let desk = &self.settings.desk;
         if desk.visible().next().is_none() && desk.tasks.is_empty() {
             Self::empty(ui, "No cards yet. Add a Rivet, and the work it takes on shows here.");
@@ -213,7 +242,7 @@ impl App {
             self.board.panel = Panel::default();
         }
         let mut new = false;
-        if convs.len() > 1 || rivets.len() > 1 || mine {
+        if convs.len() > 1 || rivets.len() > 1 || may.add {
             ui.horizontal(|ui| {
                 let filter = &mut self.board.filter;
                 if convs.len() > 1 {
@@ -236,7 +265,7 @@ impl App {
                         }
                     });
                 }
-                if mine && desk.visible().next().is_some() {
+                if may.add && desk.visible().next().is_some() {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let accent = ui.visuals().selection.bg_fill;
                         new = ui.add(egui::Button::new(RichText::new("New Card…").color(theme::StatusColors::on(accent))).fill(accent)).clicked();
@@ -246,7 +275,7 @@ impl App {
             ui.add_space(12.0);
         }
         if desk.tasks.is_empty() {
-            Self::empty(ui, if mine { "No cards yet. A Rivet adds one when it takes on work, and New Card gives one to a Rivet." } else { "No cards yet. A Rivet adds one when it takes on work." });
+            Self::empty(ui, if may.add { "No cards yet. A Rivet adds one when it takes on work, and New Card gives one to a Rivet." } else { "No cards yet. A Rivet adds one when it takes on work." });
             if new {
                 self.start_new_card();
             }
@@ -309,7 +338,7 @@ impl App {
                                 if resp.clicked() {
                                     opened = Some(t.id.clone());
                                 }
-                                if mine {
+                                if may.change {
                                     resp.dnd_set_drag_payload(DragCard(t.id.clone()));
                                     if resp.dragged() {
                                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -329,7 +358,7 @@ impl App {
                     });
                     // A card dragged over another column lights it, and lands in it when let go.
                     let r = column.response.rect;
-                    if mine && dragged_from.is_some_and(|from| from != *state) && pointer.is_some_and(|p| r.expand2(Vec2::new(gap / 2.0, 0.0)).contains(p)) {
+                    if may.change && dragged_from.is_some_and(|from| from != *state) && pointer.is_some_and(|p| r.expand2(Vec2::new(gap / 2.0, 0.0)).contains(p)) {
                         let accent = ui.visuals().selection.bg_fill;
                         ui.painter().rect_stroke(r.expand(6.0), if retro { r_button() } else { r_md() }, Stroke::new(2.0, accent), egui::StrokeKind::Outside);
                         if released && let Some(id) = &dragging {
@@ -494,11 +523,12 @@ impl App {
 
     /// The person moves a card to a column.
     fn move_card(&mut self, id: &str, to: TaskState) {
-        if self.checking || !self.board_mine() {
+        let Some(before) = self.settings.desk.card(id).filter(|t| t.state != to).cloned() else { return };
+        if !self.board_may().change || !self.cards_reachable() {
             return;
         }
         if self.settings.desk.move_card(id, to) {
-            self.save();
+            self.card_changed(before);
         }
     }
 
@@ -561,12 +591,13 @@ impl App {
 
     /// Keeps what the panel's fields hold on the card, each change a step in its history.
     fn commit_card(&mut self) {
-        if self.checking || !self.board_mine() {
+        if self.checking || !self.board_may().change {
             return;
         }
         let now = self.settings.desk.time();
         let p = &mut self.board.panel;
         let Some(t) = self.settings.desk.card(&p.id) else { return };
+        let before = t.clone();
         let due = if p.due.trim() == due_field(t.due, &now) {
             t.due
         } else {
@@ -579,30 +610,88 @@ impl App {
             }
         };
         let edit = CardEdit { title: p.title.clone(), due, notes: p.notes.clone(), ..p.seen.clone() };
-        let id = p.id.clone();
-        match self.settings.desk.edit_card(&id, &edit) {
+        self.edit_card(before, &edit);
+    }
+
+    /// Makes the person's change to a card's title, priority, due day or notes, and says in the
+    /// panel why when it can't be made.
+    fn edit_card(&mut self, before: Task, edit: &CardEdit) {
+        // Nothing to change is nothing to say, even while the server can't be reached.
+        if *edit == CardEdit::of(&before) || !self.cards_reachable() {
+            return;
+        }
+        match self.settings.desk.edit_card(&before.id, edit) {
             Ok(n) => {
                 self.board.panel.error.clear();
                 // Read the card back into the fields, so a title tidied on the way shows tidied.
                 self.board.panel.id.clear();
                 if n > 0 {
-                    self.save();
+                    self.card_changed(before);
                 }
             }
             Err(e) => self.board.panel.error = e,
         }
     }
 
+    /// Gives a card to another Rivet, who is told in its chat: by this computer's team on the
+    /// person's own desk, by the server on Rivet Cloud.
+    fn give_card(&mut self, before: Task, to: &str) {
+        if !self.cards_reachable() {
+            return;
+        }
+        let given = if self.settings.on_cloud {
+            self.settings.desk.give_to(&before.id, to)
+        } else {
+            let pick = self.pick();
+            self.team.hand_card(&mut self.settings.desk, &before.id, to, &pick)
+        };
+        if let Err(e) = &given {
+            self.board.panel.error = e.clone();
+        }
+        // On this desk the card is the Rivet's even when it couldn't be told, so it is kept.
+        self.card_changed(before);
+    }
+
+    /// What a Needs you card waits for, with a field to answer it when an answer can be sent:
+    /// `posts_in` is where it would go. Returns whether Send Answer was chosen.
+    fn card_asks(&mut self, ui: &mut egui::Ui, t: &Task, posts_in: Option<&str>) -> bool {
+        let v = ui.visuals().clone();
+        let retro = theme::retro();
+        let status = theme::status(ui.ctx());
+        let mut send = false;
+        let frame = egui::Frame::NONE.fill(mix(v.panel_fill, status.warning, if v.dark_mode { 0.14 } else { 0.12 })).corner_radius(if retro { r_button() } else { r_md() }).inner_margin(egui::Margin::symmetric(12, 10));
+        let frame = if retro { frame.stroke(Stroke::new(1.5, theme::retro_frame(&v))) } else { frame.stroke(Stroke::new(1.0, status.warning.gamma_multiply(0.5))) };
+        frame.show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.label(RichText::new(if t.waiting.is_empty() { format!("{} is waiting on you", t.rivet) } else { format!("{} asks", t.rivet) }).size(12.0).strong().color(warn_text(ui)));
+            if !t.waiting.is_empty() {
+                ui.add(egui::Label::new(RichText::new(&t.waiting).color(v.strong_text_color())).wrap());
+            }
+            if let Some(posts_in) = posts_in {
+                let field = ui.add(egui::TextEdit::multiline(&mut self.board.answer).desired_rows(2).desired_width(f32::INFINITY).hint_text(format!("Answer {}", t.rivet))).accessible_name(format!("Answer {}", t.rivet));
+                let enter = field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
+                ui.horizontal(|ui| {
+                    let accent = ui.visuals().selection.bg_fill;
+                    let ready = !self.board.answer.trim().is_empty();
+                    let b = egui::Button::new(RichText::new("Send Answer").color(theme::StatusColors::on(accent))).fill(accent);
+                    send = ui.add_enabled(ready, b).on_hover_text(format!("Posts in {posts_in} (Ctrl+Enter)")).clicked() || (enter && ready);
+                });
+            }
+        });
+        send
+    }
+
     /// The open card at the right of the board: what it holds, where it came from and its
-    /// history. On the person's own desk its fields change the card.
+    /// history. Its fields change the card where the person may change cards.
     pub(crate) fn card_panel(&mut self, ui: &mut egui::Ui) {
         let Some(t) = self.board.open.as_ref().and_then(|id| self.settings.desk.card(id)).cloned() else { return };
-        let mine = self.board_mine();
+        let may = self.board_may();
+        let mine = may.change;
         let now = self.settings.desk.time();
         let clock = self.now();
         let v = ui.visuals().clone();
         let weak = v.weak_text_color();
-        let retro = theme::retro();
         let status = theme::status(ui.ctx());
         // The fields start from the card, and follow it while the person isn't typing in them.
         let seen = CardEdit::of(&t);
@@ -659,26 +748,8 @@ impl App {
                 ui.add(egui::Label::new(RichText::new(&t.title).font(ui_font(17.0)).color(v.strong_text_color())).wrap());
             }
             if t.state == TaskState::NeedsYou {
-                let frame = egui::Frame::NONE.fill(mix(v.panel_fill, status.warning, if v.dark_mode { 0.14 } else { 0.12 })).corner_radius(if retro { r_button() } else { r_md() }).inner_margin(egui::Margin::symmetric(12, 10));
-                let frame = if retro { frame.stroke(Stroke::new(1.5, theme::retro_frame(&v))) } else { frame.stroke(Stroke::new(1.0, status.warning.gamma_multiply(0.5))) };
-                frame.show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    ui.label(RichText::new(if t.waiting.is_empty() { format!("{} is waiting on you", t.rivet) } else { format!("{} asks", t.rivet) }).size(12.0).strong().color(warn_text(ui)));
-                    if !t.waiting.is_empty() {
-                        ui.add(egui::Label::new(RichText::new(&t.waiting).color(v.strong_text_color())).wrap());
-                    }
-                    if answers {
-                        let field = ui.add(egui::TextEdit::multiline(&mut self.board.answer).desired_rows(2).desired_width(f32::INFINITY).hint_text(format!("Answer {}", t.rivet))).accessible_name(format!("Answer {}", t.rivet));
-                        let enter = field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
-                        ui.horizontal(|ui| {
-                            let accent = ui.visuals().selection.bg_fill;
-                            let ready = !self.board.answer.trim().is_empty();
-                            let b = egui::Button::new(RichText::new("Send Answer").color(theme::StatusColors::on(accent))).fill(accent);
-                            send = ui.add_enabled(ready, b).on_hover_text(format!("Posts in {} (Ctrl+Enter)", if matches!(conv, Some(Conv::Chat(_))) { format!("your chat with {conv_name}") } else { conv_name.clone() })).clicked() || (enter && ready);
-                        });
-                    }
-                });
+                let posts_in = if matches!(conv, Some(Conv::Chat(_))) { format!("your chat with {conv_name}") } else { conv_name.clone() };
+                send = self.card_asks(ui, &t, answers.then_some(posts_in.as_str()));
             }
             ui.add_space(2.0);
             egui::Grid::new("card-fields").num_columns(2).spacing(Vec2::new(14.0, 8.0)).min_col_width(64.0).show(ui, |ui| {
@@ -762,35 +833,8 @@ impl App {
                 }
             }
             ui.add_space(6.0);
-            ui.label(RichText::new("History").strong());
-            ui.scope(|ui| {
-                ui.spacing_mut().item_spacing.y = 5.0;
-                let row = |ui: &mut egui::Ui, text: String, at: u64| {
-                    ui.horizontal_top(|ui| {
-                        let at = if at == 0 { String::new() } else { when(at, clock) };
-                        let room = ui.painter().layout_no_wrap(at.clone(), egui::FontId::proportional(12.0), weak).size().x + 10.0;
-                        ui.scope(|ui| {
-                            ui.set_max_width((ui.available_width() - room).max(60.0));
-                            ui.add(egui::Label::new(RichText::new(text).size(13.0)).wrap());
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| ui.label(RichText::new(at).size(12.0).color(weak)));
-                    });
-                };
-                for s in t.history.iter().rev() {
-                    row(ui, step_words(s), s.at);
-                }
-                let made = match &t.by {
-                    Who::Person => "You made the card".to_string(),
-                    Who::Rivet(name) => format!("{name} made the card"),
-                    Who::Unknown => String::new(),
-                };
-                if !made.is_empty() {
-                    row(ui, made, t.made);
-                } else if t.history.is_empty() {
-                    ui.label(RichText::new("This card is from before Riveting kept a history.").size(13.0).color(weak));
-                }
-            });
-            if mine {
+            card_history(ui, &t, clock);
+            if may.delete {
                 ui.add_space(10.0);
                 delete = rivet_look::widgets::danger_button(ui, "Delete Card…").clicked();
             }
@@ -806,22 +850,11 @@ impl App {
         if to_state != t.state {
             self.move_card(&t.id, to_state);
         }
-        if to_priority != t.priority && mine && !self.checking {
-            let edit = CardEdit { priority: to_priority, ..seen.clone() };
-            match self.settings.desk.edit_card(&t.id, &edit) {
-                Ok(_) => self.save(),
-                Err(e) => self.board.panel.error = e,
-            }
+        if to_priority != t.priority && mine {
+            self.edit_card(t.clone(), &CardEdit { priority: to_priority, ..seen.clone() });
         }
-        if to_rivet != t.rivet && mine && !self.checking {
-            let pick = self.pick();
-            match self.team.hand_card(&mut self.settings.desk, &t.id, &to_rivet, &pick) {
-                Ok(_) => self.save(),
-                Err(e) => {
-                    self.board.panel.error = e;
-                    self.save();
-                }
-            }
+        if to_rivet != t.rivet && mine {
+            self.give_card(t.clone(), &to_rivet);
         }
         if send {
             self.answer_card(&t);
@@ -837,7 +870,7 @@ impl App {
     /// New Card: a title, the Rivet it's for, and what else the card should say.
     pub(crate) fn new_card_window(&mut self, ctx: &egui::Context) {
         let Some(mut d) = self.board.new.take() else { return };
-        if !self.board_mine() {
+        if !self.board_may().add {
             return;
         }
         let chrome = windows::Chrome { title: "New Card".into(), icon: self.icon(ctx, "list-add-symbolic"), close: self.icon(ctx, "window-close-symbolic"), flush: false };
@@ -890,10 +923,17 @@ impl App {
             });
         });
         d.win = win;
-        if submit && !self.checking {
+        if submit && self.cards_reachable() {
             let now = self.settings.desk.time();
-            let made = read_due(&d.due, &now).and_then(|due| {
-                d.edit.due = due;
+            let due = read_due(&d.due, &now).map(|due| d.edit.due = due);
+            // On Rivet Cloud the server makes the card and tells its Rivet; what was typed comes
+            // back here with why if it can't.
+            if due.is_ok() && self.settings.on_cloud {
+                d.error.clear();
+                self.cloud_add_card(d);
+                return;
+            }
+            let made = due.and_then(|()| {
                 let pick = self.pick();
                 self.team.give_card(&mut self.settings.desk, &d.edit, &pick)
             });
@@ -914,7 +954,7 @@ impl App {
 
     pub(crate) fn delete_card_window(&mut self, ctx: &egui::Context) {
         let Some((id, mut win)) = self.board.delete.take() else { return };
-        let Some(title) = self.settings.desk.card(&id).map(|t| t.title.clone()).filter(|_| self.board_mine()) else { return };
+        let Some(title) = self.settings.desk.card(&id).map(|t| t.title.clone()).filter(|_| self.board_may().delete) else { return };
         let chrome = windows::Chrome { title: "Delete this card?".into(), icon: None, close: self.icon(ctx, "window-close-symbolic"), flush: false };
         let mut go = false;
         let mut keep = false;
@@ -927,10 +967,14 @@ impl App {
             });
         });
         if go {
-            if !self.checking {
-                self.settings.desk.delete_card(&id);
+            if self.cards_reachable() {
                 self.board.open = None;
-                self.save();
+                if self.settings.on_cloud {
+                    self.cloud_delete_card(&id);
+                } else {
+                    self.settings.desk.delete_card(&id);
+                    self.save();
+                }
             }
             return;
         }
