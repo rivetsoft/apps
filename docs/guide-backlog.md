@@ -801,9 +801,21 @@ The engine is picked by the model, so the sentence doesn't mention it. A Rivet's
 
 ### Composio: which key
 
-`crates/rivet-integrations/catalog`, Composio's key, "Copy one from Composio's dashboard: the key under AI Clients, or a project API key from Settings. Calls count against your own Composio plan."
+`crates/rivet-integrations/catalog`, Composio's key, "A project API key, from Settings in Composio's dashboard, puts Composio's apps in this library to connect one by one. The key under AI Clients gives Rivets Composio's own server instead. Calls count against your Composio plan."
 
-Composio gives out two kinds of key, and Riveting tells them apart by how they start. The key under AI Clients (it starts `ck_`) reaches Composio's one shared server, the one Composio's dashboard offers to AI clients. A project API key (it starts `ak_`) is from a project in Composio's developer dashboard, and its apps are that project's, connected the first time a Rivet needs one. The two don't share connected apps, so an app connected under one key isn't connected under the other.
+Composio gives out two kinds of key, and Riveting tells them apart by how they start. The key under AI Clients (it starts `ck_`) reaches Composio's one shared server, the one Composio's dashboard offers to AI clients: Rivets find an app's actions there and run them, and each action asks first. A project API key (it starts `ak_`) is from a project in Composio's developer dashboard. With one, Composio's apps are in the library, and each app is connected from its page and given to the Rivets you choose. Riveting makes you a Composio user id of your own for it. The two don't share connected apps, so an app connected under one key isn't connected under the other.
+
+### Composio: apps that need setup
+
+`apps/riveting/src/composio_view.rs`, an app's page, "Composio can't sign in to {app} for you. Set up its sign-in in your Composio project first."
+
+Composio runs the sign-in itself for only some of its apps, and a few need no account at all. For the rest, Composio needs your own app or key for that service first: in Composio's dashboard, under Auth Configs, add one for the app, then click Check Again on its page in Riveting. The library hides these apps until you turn on Show Apps That Need Setup.
+
+### Composio: apps with many tools
+
+`apps/riveting/src/composio_view.rs`, a connected app's Tools, "It has too many tools to give a Rivet all of them, so only the ones you turn on are used."
+
+An app with more than 100 tools (GitHub has over 1300) starts with the ones Composio marks as its main tools, and you turn on any others one by one. An app with fewer starts with all of them on.
 
 ### Chats, side conversations and rooms
 

@@ -30,11 +30,11 @@ icon=1password
 [composio]
 name=Composio
 category=Many apps
-about=Gmail, Slack, Notion and hundreds more through your own Composio account, each connected the first time a Rivet needs it.
+about=Gmail, Slack, Notion and hundreds more apps through your own Composio account.
 auth=api_key
 engine=composio
 key=API key
-key_help=Copy one from Composio's dashboard: the key under AI Clients, or a project API key from Settings. Calls count against your own Composio plan.
+key_help=A project API key, from Settings in Composio's dashboard, puts Composio's apps in this library to connect one by one. The key under AI Clients gives Rivets Composio's own server instead. Calls count against your Composio plan.
 color=#6d28d9
 
 [activepieces]

@@ -11,6 +11,11 @@
 //!   integration's ([crate::account]) and an API's request tool ([crate::api]).
 //! - An MCP server on this computer ([crate::local]) is started here when its tools are first
 //!   needed, through [Spawn], and stopped when this server ends.
+//! - The apps connected through Composio share one Composio session, opened with only this
+//!   Rivet's apps when their tools are first needed and closed when this server ends. Each
+//!   app's tools are its own, with their own hints, so each is asked about on its own.
+//! - Through Composio's own tools (a Connect key's shared server), a call that runs an app's
+//!   actions asks about those actions by name, and Allow for This Chat covers those actions.
 //! - Every token this server holds is taken out of what comes back, and a result is cut at
 //!   [MAX_RESULT].
 
@@ -48,6 +53,15 @@ pub type Runner = Box<dyn FnMut(&str, &[(String, String)]) -> Result<(Option<i32
 /// Starts an MCP server on this computer's command with these environment variables, its
 /// standard input and output piped: on this computer, or in the Rivet's computer.
 pub type Spawn = Box<dyn Fn(&str, &[(String, String)]) -> Result<std::process::Child, String> + Send>;
+/// Reaches Composio's API with a key.
+pub type ComposioApi = Box<dyn Fn(&str) -> composio::Client + Send>;
+
+/// The Composio session this Rivet's apps share.
+struct Apps {
+    remote: Remote,
+    session: String,
+    key: String,
+}
 
 /// Where an integration's tools come from once connected.
 enum Link {
@@ -96,6 +110,11 @@ pub struct Server {
     spawn: Spawn,
     /// How an account integration reaches its service.
     get: account::Get,
+    /// The Composio integration the person's apps are connected under, with their user id
+    /// there.
+    hub: Option<Integration>,
+    apps: Option<Apps>,
+    composio_api: ComposioApi,
 }
 
 impl Server {
@@ -116,8 +135,26 @@ impl Server {
 
     pub fn with(rivet: &str, all: Vec<Integration>, secrets: Box<dyn Secrets>, connect: Connect, asker: Asker) -> Server {
         let vault = all.iter().find(|i| i.source == onepassword::SOURCE).map(|i| i.id.clone());
+        let hub = all.iter().find(|i| i.source == composio::SOURCE && !i.account.is_empty()).cloned();
         let items = all.into_iter().filter(|i| i.for_rivet(rivet) && i.served()).map(|integration| Item { integration, remote: None, tools: None }).collect();
-        Server { rivet: rivet.to_string(), items, secrets, connect, asker, always: HashSet::new(), tokens: Vec::new(), op: Op::system(), held: Held::default(), vault, computer: None, spawn: Box::new(local::spawn_here), get: account::get() }
+        Server {
+            rivet: rivet.to_string(),
+            items,
+            secrets,
+            connect,
+            asker,
+            always: HashSet::new(),
+            tokens: Vec::new(),
+            op: Op::system(),
+            held: Held::default(),
+            vault,
+            computer: None,
+            spawn: Box::new(local::spawn_here),
+            get: account::get(),
+            hub,
+            apps: None,
+            composio_api: Box::new(|key: &str| composio::Client::new(key)),
+        }
     }
 
     /// The Rivet's computer, where 1Password's run_with_secrets runs.
@@ -187,6 +224,12 @@ impl Server {
                 self.items[i].tools = Some(api::tools(&self.items[i].integration.address));
                 return;
             }
+            composio::APP_SOURCE => {
+                if let Err(e) = self.open_apps() {
+                    eprintln!("riveting: {}: {}", self.items[i].integration.name, said(&e, "Composio"));
+                }
+                return;
+            }
             _ => {}
         }
         let listed = self.open(i).and_then(|_| self.items[i].remote.as_mut().map_or(Ok(Vec::new()), Link::tools));
@@ -241,6 +284,50 @@ impl Server {
         }
     }
 
+    /// Composio's key, which the apps connected through it use.
+    fn composio_key(&mut self) -> Result<String, String> {
+        let hub = self.hub.clone().ok_or("Composio isn't added in Riveting. The person can add it in Preferences, under Integrations.")?;
+        let key = if hub.key_ref.is_empty() { self.secrets.get(&hub.id) } else { Some(self.read_ref(&hub.key_ref)?) };
+        let key = key.ok_or("Composio has no API key saved. The person can add it in Preferences, under Integrations.")?;
+        self.remember(&key, SCRUBBED);
+        Ok(key)
+    }
+
+    /// Opens the session this Rivet's Composio apps share, once, and gives each app its tools.
+    fn open_apps(&mut self) -> Result<(), Error> {
+        if self.apps.is_some() {
+            return Ok(());
+        }
+        let user = self.hub.as_ref().map(|h| h.account.clone()).unwrap_or_default();
+        let key = self.composio_key().map_err(Error::Failed)?;
+        let at: Vec<usize> = (0..self.items.len()).filter(|&i| self.items[i].integration.source == composio::APP_SOURCE).collect();
+        let uses: Vec<composio::Use> = at.iter().filter_map(|&i| composio::Use::of(&self.items[i].integration)).collect();
+        let client = (self.composio_api)(&key);
+        let session = client.open_apps(&user, &uses).map_err(Error::Failed)?;
+        let place = Integration { name: "Composio".into(), source: composio::SOURCE.into(), address: session.address.clone(), ..Default::default() };
+        let mut remote = (self.connect)(&place, Some(key.clone()));
+        let listed = remote.open().and_then(|_| remote.tools());
+        let tools = match listed {
+            Ok(t) => t,
+            Err(e) => {
+                let _ = client.close(&session.id);
+                return Err(e);
+            }
+        };
+        let slugs: Vec<&str> = uses.iter().map(|u| u.toolkit.as_str()).collect();
+        let mut each: Vec<Vec<Value>> = vec![Vec::new(); at.len()];
+        for t in tools {
+            if let Some(n) = t.get("name").and_then(Value::as_str).and_then(|n| composio::app_of(n, &slugs)) {
+                each[n].push(t);
+            }
+        }
+        for (n, &i) in at.iter().enumerate() {
+            self.items[i].tools = Some(std::mem::take(&mut each[n]));
+        }
+        self.apps = Some(Apps { remote, session: session.id, key });
+        Ok(())
+    }
+
     /// Keeps a secret to take out of results, as `instead`.
     fn remember(&mut self, secret: &str, instead: &str) {
         if secret.len() >= 6 && !self.tokens.iter().any(|(t, _)| t == secret) {
@@ -287,7 +374,7 @@ impl Server {
                 if item.integration.tools_off.iter().any(|t| t == name) {
                     continue;
                 }
-                let exposed = format!("{}__{name}", item.integration.id);
+                let exposed = format!("{}__{}", item.integration.id, exposed_tool(&item.integration, name));
                 if exposed.len() > MAX_NAME || !exposed.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
                     continue;
                 }
@@ -308,45 +395,63 @@ impl Server {
         let Some(i) = self.items.iter().position(|it| it.integration.id == id) else { return reply(&format!("There's no tool called {exposed} here."), true) };
         self.load(i);
         let name = self.items[i].integration.name.clone();
-        let Some(spec) = self.items[i].tools.iter().flatten().find(|t| t.get("name").and_then(Value::as_str) == Some(tool)).cloned() else {
+        let Some(spec) = self.items[i].tools.iter().flatten().find(|t| t.get("name").and_then(Value::as_str).is_some_and(|n| exposed_tool(&self.items[i].integration, n) == tool)).cloned() else {
             return reply(&format!("{name} has no tool called {tool} right now."), true);
         };
+        // The server's own name, which an app connected through Composio gives without its app's.
+        let full = spec.get("name").and_then(Value::as_str).unwrap_or(tool).to_string();
+        let tool = full.as_str();
         if self.items[i].integration.tools_off.iter().any(|t| t == tool) {
             return reply(&format!("The person turned off {tool} for {name}."), true);
         }
         let is_api = self.items[i].integration.source == api::SOURCE;
-        let read_only = if is_api { api::reads(&arguments) } else { spec.get("annotations").and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool) == Some(true) };
+        // Composio's own tools run an app's actions named in their arguments.
+        let hub = self.items[i].integration.source == composio::SOURCE;
+        let (actions, actions_read) = if hub { composio::actions(tool, &arguments) } else { (Vec::new(), false) };
+        let read_only = if is_api {
+            api::reads(&arguments)
+        } else if !actions.is_empty() {
+            actions_read
+        } else {
+            spec.get("annotations").and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool) == Some(true)
+        };
         let one = self.items[i].integration.source == onepassword::SOURCE;
         // read_secret puts a value in the chat, so it asks every time, whatever the integration allows.
         let once = one && tool == "read_secret";
-        // Allow for This Chat covers the same command with the same secrets, not every command.
-        // and for an API the same method on the same path.
-        let always = if one && tool == "run_with_secrets" {
-            format!("{exposed} {arguments}")
+        // Allow for This Chat covers the same command with the same secrets, not every command,
+        // for an API the same method on the same path, for Composio's run tool the same app
+        // actions, and for Composio's sandbox the same code.
+        let always: Vec<String> = if (one && tool == "run_with_secrets") || (hub && composio::SANDBOX.contains(&tool)) {
+            vec![format!("{exposed} {arguments}")]
         } else if is_api {
-            format!("{exposed} {} {}", api::method(&arguments), arguments.get("path").and_then(Value::as_str).unwrap_or(""))
+            vec![format!("{exposed} {} {}", api::method(&arguments), arguments.get("path").and_then(Value::as_str).unwrap_or(""))]
+        } else if !actions.is_empty() {
+            actions.iter().map(|(a, _)| format!("{exposed} {a}")).collect()
         } else {
-            exposed.clone()
+            vec![exposed.clone()]
         };
-        if !read_only && (once || self.items[i].integration.changes == Changes::Ask) && !self.always.contains(&always) {
+        if !read_only && (once || self.items[i].integration.changes == Changes::Ask) && !always.iter().all(|a| self.always.contains(a)) {
             let detail: String = if one {
                 asked_1password(tool, &arguments)
             } else if is_api {
                 api::asked(&self.items[i].integration, &arguments)
+            } else if !actions.is_empty() {
+                actions.iter().map(|(a, args)| if args.is_null() { a.clone() } else { format!("{a} {args}") }).collect::<Vec<_>>().join("\n")
             } else {
                 arguments.to_string()
             }
             .chars()
             .take(400)
             .collect();
-            let asked = Ask { rivet: self.rivet.clone(), integration: name.clone(), tool: tool.to_string(), detail, once };
+            let asking_about = if actions.is_empty() { tool.to_string() } else { actions.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>().join(", ") };
+            let asked = Ask { rivet: self.rivet.clone(), integration: name.clone(), tool: asking_about, detail, once };
             match (self.asker)(&asked) {
                 Ok(Answer::Allow) => {}
                 Ok(Answer::Always) if once => {}
                 Ok(Answer::Always) => {
-                    self.always.insert(always);
+                    self.always.extend(always);
                 }
-                Ok(Answer::Deny) => return reply(&format!("The person said no to {tool} on {name}, so it didn't run."), true),
+                Ok(Answer::Deny) => return reply(&format!("The person said no to {} on {name}, so it didn't run.", asked.tool), true),
                 Err(why) => return reply(&format!("{tool} on {name} changes something, and needs the person to allow it, but {why}. It didn't run."), true),
             }
         }
@@ -365,6 +470,13 @@ impl Server {
             return match account::call(&mut self.get, &integration, tool, &arguments) {
                 Ok(text) => self.clean(reply(&text, false)),
                 Err(e) => reply(&e, true),
+            };
+        }
+        if self.items[i].integration.source == composio::APP_SOURCE {
+            let called = self.open_apps().and_then(|_| self.apps.as_mut().map_or(Err(Error::Failed(format!("{name} can't be reached."))), |a| a.remote.call(tool, arguments)));
+            return match called {
+                Ok(result) => self.clean(result),
+                Err(e) => reply(&said(&e, &name), true),
             };
         }
         let called = match self.open(i) {
@@ -464,6 +576,21 @@ impl Server {
     }
 }
 
+impl Drop for Server {
+    /// Ends the Composio session, which wouldn't end by itself.
+    fn drop(&mut self) {
+        if let Some(a) = self.apps.take() {
+            let _ = (self.composio_api)(&a.key).close(&a.session);
+        }
+    }
+}
+
+/// The name a Rivet sees for an integration's tool, after the integration's id: an app
+/// connected through Composio leaves its app's name off the front.
+fn exposed_tool<'a>(i: &Integration, tool: &'a str) -> &'a str {
+    if i.source == composio::APP_SOURCE { composio::short(tool, &i.entry) } else { tool }
+}
+
 /// A sentence for what went wrong.
 fn said(e: &Error, name: &str) -> String {
     match e {
@@ -501,6 +628,7 @@ pub fn check(all: &[Integration], secrets: &dyn Secrets) -> HashMap<String, Resu
     let op = Op::system();
     let mut get = account::get();
     let vault = all.iter().find(|i| i.source == onepassword::SOURCE).and_then(|i| secrets.get(&i.id)).ok_or_else(|| "1Password isn't added, or has no service account token.".to_string());
+    let hub = all.iter().find(|i| i.source == composio::SOURCE && !i.account.is_empty()).cloned().ok_or_else(|| "Composio isn't added.".to_string());
     all.iter()
         .filter(|i| i.served())
         .map(|i| {
@@ -517,6 +645,14 @@ pub fn check(all: &[Integration], secrets: &dyn Secrets) -> HashMap<String, Resu
                 let env = local::env(secrets.get(&i.id).as_deref(), &i.env);
                 let listed = local::spawn_here(&i.command, &env).map_err(|e| format!("{} couldn't be started: {e}", i.name)).and_then(|c| Local::start(&i.name, c).and_then(|mut l| l.tools()).map_err(|e| said(&e, &i.name)));
                 return (i.id.clone(), listed.map(|tools| (tools.len(), tools.iter().filter(|t| t["annotations"]["readOnlyHint"] == true).count())));
+            }
+            if i.source == composio::APP_SOURCE {
+                let key = hub.clone().and_then(|h| if h.key_ref.is_empty() { secrets.get(&h.id).ok_or_else(|| "Composio has no API key saved.".to_string()) } else { vault.clone().and_then(|t| op.read(&t, &h.key_ref)) });
+                let listed = key.and_then(|k| composio::Client::new(&k).tools(&i.entry)).map(|tools| {
+                    let on: Vec<&composio::Tool> = tools.iter().filter(|t| composio::tool_on(i, &t.slug)).collect();
+                    (on.len(), on.iter().filter(|t| t.read).count())
+                });
+                return (i.id.clone(), listed);
             }
             if i.source == api::SOURCE {
                 let key = if i.key_ref.is_empty() { Ok(secrets.get(&i.id)) } else { vault.clone().and_then(|t| op.read(&t, &i.key_ref)).map(Some) };
@@ -826,6 +962,139 @@ mod tests {
         let r = call_with(&mut s, "postgres__query", json!({"sql": "select 1"}));
         assert_eq!(r["content"][0]["text"], format!("connected to {SCRUBBED}"));
         assert_eq!(*started.lock().unwrap(), ["sample-postgres-mcp"], "started once, with the record's command");
+    }
+
+    /// A Rivet with GitHub and Hacker News connected through Composio, and Gmail for another
+    /// Rivet only. Composio's API is a stand-in that makes one session and ends it; the
+    /// session's MCP server answers here, recording each call.
+    fn with_apps(answer: Answer) -> (Server, Log<String>, Log<Ask>, std::thread::JoinHandle<Vec<crate::composio::tests::Seen>>) {
+        let made = json!({"session_id": "trs_rivet", "mcp": {"type": "http", "url": "https://backend.composio.dev/tool_router/trs_rivet/mcp"}, "tool_router_tools": []});
+        let (client, served) = crate::composio::tests::stand_in(vec![(201, made), (200, json!({"deleted": true}))]);
+        let hub = Integration { id: "composio".into(), name: "Composio".into(), source: composio::SOURCE.into(), account: "rivet-sample-user".into(), ..Default::default() };
+        let app = |id: &str, name: &str| Integration { id: id.into(), name: name.into(), entry: id.into(), source: composio::APP_SOURCE.into(), ..Default::default() };
+        let github = Integration { account: "ca_github".into(), tools_off: vec!["GITHUB_DELETE_A_REPOSITORY".into()], ..app("github", "GitHub") };
+        let gmail = Integration { who: crate::Who::Rivets, rivets: vec!["ada".into()], ..app("gmail", "Gmail") };
+        let calls: Log<String> = Arc::default();
+        let asks: Log<Ask> = Arc::default();
+        let (log, seen) = (calls.clone(), asks.clone());
+        let connect: Connect = Box::new(move |i: &Integration, token| {
+            assert_eq!((i.address.as_str(), token.as_deref()), ("https://backend.composio.dev/tool_router/trs_rivet/mcp", Some("sample-not-a-key")));
+            let log = log.clone();
+            Remote::with_sender(
+                &i.name,
+                &i.address,
+                token,
+                Box::new(move |r: &Request| {
+                    let result = match r.body["method"].as_str().unwrap_or("") {
+                        "tools/list" => json!({"tools": [
+                            {"name": "GITHUB_GET_AN_ISSUE", "description": "Get an issue.", "annotations": {"readOnlyHint": true}},
+                            {"name": "GITHUB_CREATE_AN_ISSUE", "description": "Create an issue.", "annotations": {"readOnlyHint": false}},
+                            {"name": "HACKERNEWS_GET_TOP_STORIES", "description": "Top stories.", "annotations": {"readOnlyHint": true}}
+                        ]}),
+                        "tools/call" => {
+                            log.lock().unwrap().push(r.body["params"]["name"].as_str().unwrap_or("").to_string());
+                            json!({"content": [{"type": "text", "text": "done"}]})
+                        }
+                        _ => json!({}),
+                    };
+                    Ok(Response { status: 200, session: None, content_type: "application/json".into(), body: json!({"jsonrpc": "2.0", "id": r.body.get("id"), "result": result}).to_string() })
+                }),
+            )
+        });
+        let asker: Asker = Box::new(move |q: &Ask| {
+            seen.lock().unwrap().push(q.clone());
+            Ok(answer)
+        });
+        let secrets = Memory::default();
+        secrets.set("composio", "sample-not-a-key").unwrap();
+        let mut s = Server::with("nova", vec![hub, github, app("hackernews", "Hacker News"), gmail], Box::new(secrets), connect, asker);
+        s.composio_api = Box::new(move |_: &str| client.clone());
+        (s, calls, asks, served)
+    }
+
+    #[test]
+    fn a_rivets_composio_apps_share_one_session_with_only_its_apps() {
+        let (mut s, calls, asks, served) = with_apps(Answer::Deny);
+        let names: Vec<String> = s.list().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+        assert_eq!(names, ["github__GET_AN_ISSUE", "github__CREATE_AN_ISSUE", "hackernews__GET_TOP_STORIES"], "each app's own tools, its name left off the front");
+        assert_eq!(call(&mut s, "hackernews__GET_TOP_STORIES")["content"][0]["text"], "done");
+        assert!(asks.lock().unwrap().is_empty(), "a read runs at once");
+        assert!(call(&mut s, "github__CREATE_AN_ISSUE")["content"][0]["text"].as_str().unwrap().contains("said no"));
+        assert_eq!(asks.lock().unwrap()[0].tool, "GITHUB_CREATE_AN_ISSUE", "asked about that tool by its own name");
+        assert_eq!(asks.lock().unwrap()[0].integration, "GitHub");
+        assert_eq!(*calls.lock().unwrap(), ["HACKERNEWS_GET_TOP_STORIES"]);
+        drop(s);
+        let seen = served.join().unwrap();
+        let body = seen[0].body.clone().unwrap();
+        assert_eq!((body["user_id"].clone(), body["toolkits"].clone()), (json!("rivet-sample-user"), json!({"enable": ["github", "hackernews"]})), "Gmail is Ada's only");
+        assert_eq!((body["tools"].clone(), body["connected_accounts"].clone()), (json!({"github": {"disable": ["GITHUB_DELETE_A_REPOSITORY"]}}), json!({"github": ["ca_github"]})));
+        assert_eq!((seen[1].method.as_str(), seen[1].path.as_str()), ("DELETE", "/api/v3.1/tool_router/session/trs_rivet"), "the session ends with the server");
+    }
+
+    #[test]
+    fn allow_for_this_chat_covers_one_app_tool_not_the_others() {
+        let (mut s, calls, asks, _served) = with_apps(Answer::Always);
+        call(&mut s, "github__CREATE_AN_ISSUE");
+        call(&mut s, "github__CREATE_AN_ISSUE");
+        assert_eq!((asks.lock().unwrap().len(), calls.lock().unwrap().len()), (1, 2));
+    }
+
+    /// Composio's own tools, as a Connect key's shared server gives them.
+    fn with_connect_key() -> (Server, Log<String>, Log<Ask>) {
+        let calls: Log<String> = Arc::default();
+        let asks: Log<Ask> = Arc::default();
+        let (log, seen) = (calls.clone(), asks.clone());
+        let connect: Connect = Box::new(move |i: &Integration, token| {
+            let log = log.clone();
+            Remote::with_sender(
+                &i.name,
+                &i.address,
+                token,
+                Box::new(move |r: &Request| {
+                    let result = match r.body["method"].as_str().unwrap_or("") {
+                        "tools/list" => json!({"tools": [
+                            {"name": "COMPOSIO_SEARCH_TOOLS", "annotations": {"readOnlyHint": true}},
+                            {"name": "COMPOSIO_MULTI_EXECUTE_TOOL", "annotations": {"readOnlyHint": false, "destructiveHint": true}},
+                            {"name": "COMPOSIO_PROXY_EXECUTE", "annotations": {"readOnlyHint": false}},
+                            {"name": "COMPOSIO_REMOTE_WORKBENCH", "annotations": {"readOnlyHint": false}}
+                        ]}),
+                        "tools/call" => {
+                            log.lock().unwrap().push(r.body["params"]["arguments"].to_string());
+                            json!({"content": [{"type": "text", "text": "done"}]})
+                        }
+                        _ => json!({}),
+                    };
+                    Ok(Response { status: 200, session: None, content_type: "application/json".into(), body: json!({"jsonrpc": "2.0", "id": r.body.get("id"), "result": result}).to_string() })
+                }),
+            )
+        });
+        let asker: Asker = Box::new(move |q: &Ask| {
+            seen.lock().unwrap().push(q.clone());
+            Ok(Answer::Always)
+        });
+        let secrets = Memory::default();
+        secrets.set("composio", &format!("ck_{}", "sample")).unwrap();
+        let hub = Integration { id: "composio".into(), name: "Composio".into(), source: composio::SOURCE.into(), address: "https://connect.composio.dev/mcp".into(), ..Default::default() };
+        (Server::with("nova", vec![hub], Box::new(secrets), connect, asker), calls, asks)
+    }
+
+    #[test]
+    fn through_composios_own_tools_the_ask_names_the_app_actions_and_covers_only_them() {
+        let (mut s, calls, asks) = with_connect_key();
+        let run = |slug: &str| json!({"tools": [{"tool_slug": slug, "arguments": {"id": 1}}], "sync_response_to_workbench": false});
+        call_with(&mut s, "composio__COMPOSIO_MULTI_EXECUTE_TOOL", run("HACKERNEWS_GET_ITEM"));
+        let a = asks.lock().unwrap()[0].clone();
+        assert_eq!((a.integration.as_str(), a.tool.as_str(), a.detail.as_str()), ("Composio", "HACKERNEWS_GET_ITEM", r#"HACKERNEWS_GET_ITEM {"id":1}"#));
+        call_with(&mut s, "composio__COMPOSIO_MULTI_EXECUTE_TOOL", run("HACKERNEWS_GET_ITEM"));
+        assert_eq!(asks.lock().unwrap().len(), 1, "Allow for This Chat covers that action");
+        call_with(&mut s, "composio__COMPOSIO_MULTI_EXECUTE_TOOL", run("GMAIL_SEND_EMAIL"));
+        assert_eq!(asks.lock().unwrap().len(), 2, "and not another app's");
+        call_with(&mut s, "composio__COMPOSIO_PROXY_EXECUTE", json!({"toolkit_slug": "github", "endpoint": "/user", "method": "GET"}));
+        assert_eq!(asks.lock().unwrap().len(), 2, "a raw GET only reads");
+        call_with(&mut s, "composio__COMPOSIO_REMOTE_WORKBENCH", json!({"code_to_execute": "print(1)"}));
+        call_with(&mut s, "composio__COMPOSIO_REMOTE_WORKBENCH", json!({"code_to_execute": "print(2)"}));
+        assert_eq!(asks.lock().unwrap().len(), 4, "sandbox code is allowed only as it was");
+        assert_eq!(calls.lock().unwrap().len(), 6);
     }
 
     #[test]
