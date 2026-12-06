@@ -30,7 +30,7 @@ use rivet_team::desk::{Conv, Line};
 use crate::gui::App;
 
 #[path = "composio_view.rs"]
-mod composio_view;
+pub(crate) mod composio_view;
 use composio_view::Composio;
 
 const KEY_FIELD: &str = "riveting-integration-key";

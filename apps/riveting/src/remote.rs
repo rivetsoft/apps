@@ -62,6 +62,10 @@ pub(crate) enum Done {
     RoutineSaved(Result<Value, String>),
     /// A webhook was saved or given a new address; a new one's secret comes once.
     HookSaved(Result<Value, String>),
+    /// The person's apps that can start a routine with an app event, for the routine editor.
+    EventApps(Result<Vec<rivet_integrations::Integration>, String>),
+    /// An app's kinds of event, by its slug.
+    EventKinds(String, Result<Vec<crate::app_events::Kind>, String>),
     /// A card was added, changed or deleted on the server, or wasn't.
     Card(crate::cloud_board::CardDone),
 }
@@ -601,7 +605,7 @@ impl App {
                     }
                 }
                 d @ (Done::SharedRooms(_) | Done::SharedLines(..) | Done::SharedSent(..) | Done::SharedExtra(..) | Done::SharedCard(..)) => self.shared_done(d),
-                d @ (Done::Routines(_) | Done::RoutineSaved(_) | Done::HookSaved(_)) => self.routines_done(d),
+                d @ (Done::Routines(_) | Done::RoutineSaved(_) | Done::HookSaved(_) | Done::EventApps(_) | Done::EventKinds(..)) => self.routines_done(d),
                 Done::Card(done) => self.card_done(done),
                 Done::Integrations(result) => {
                     self.cloud.reading_integrations = false;

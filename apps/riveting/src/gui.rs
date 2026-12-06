@@ -440,6 +440,14 @@ impl App {
                 app.sample_server_files();
             }
         }
+        // Test hook: RIVET_RIVETING_EVENTS=list|states|editor, with RIVET_RIVETING_CLOUD=server,
+        // gives the sample server app events: list shows the Routines view with three routines that
+        // start with one (on, paused at the hourly cap, its app disconnected), states only Ada's,
+        // where the two that aren't running are, and editor opens New Routine
+        // with Gmail's new message chosen and its settings filled in.
+        if let Some(e) = hook("RIVET_RIVETING_EVENTS").filter(|_| app.settings.on_cloud) {
+            app.sample_events(&e);
+        }
         // Test hook: RIVET_RIVETING_MODELS_OFF=ID,ID turns those models off, here or on the
         // sample server. A Rivet set to one moves to its provider's default on the first frame.
         if checking && let Some(off) = hook("RIVET_RIVETING_MODELS_OFF") {
