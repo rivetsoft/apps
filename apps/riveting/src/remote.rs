@@ -859,7 +859,14 @@ impl App {
                 false
             }
             // Cards changed, by a Rivet or on any device: the window's copy follows.
-            ("board", _) => crate::cloud_board::heard(&mut self.settings.desk, e),
+            ("board", _) => {
+                let before = self.settings.desk.tasks.clone();
+                let changed = crate::cloud_board::heard(&mut self.settings.desk, e);
+                if changed {
+                    self.late_heard(&before);
+                }
+                changed
+            }
             ("missing", _) => {
                 self.note = Some(e["sentence"].as_str().unwrap_or_default().to_string());
                 false

@@ -31,6 +31,8 @@ pub struct Settings {
     pub text_size: f32,
     /// Replies appear as they're written. Off, each appears once it's finished.
     pub stream_replies: bool,
+    /// A notification when a card on the board turns late.
+    pub late_notes: bool,
     /// The default provider and model, each provider's default model, and providers turned off.
     pub providers: Providers,
     /// You: your name, what the Rivets call you, and your color.
@@ -56,6 +58,7 @@ impl Default for Settings {
             style: None,
             text_size: 0.0,
             stream_replies: true,
+            late_notes: true,
             providers: Providers::default(),
             profile: Profile::default(),
             desk: Desk::empty(),
@@ -166,6 +169,10 @@ impl Settings {
                     s.stream_replies = v != "false";
                     true
                 }
+                "late_notes" => {
+                    s.late_notes = v != "false";
+                    true
+                }
                 "default_model" => {
                     s.providers.default = Pick::parse(v).map(|p| p.setting()).unwrap_or_default();
                     true
@@ -239,6 +246,7 @@ impl Settings {
             self.stream_replies,
             field(&self.providers.default),
         );
+        out.push_str(&format!("late_notes={}\n", self.late_notes));
         out.push_str(&format!("rivets_run={}\n", if self.on_cloud { "cloud" } else { "here" }));
         out.push_str(&format!("providers_off={}\n", self.providers.off.iter().cloned().collect::<Vec<_>>().join(",")));
         for (id, model) in &self.providers.models {
@@ -293,6 +301,7 @@ mod tests {
         s.profile.name = "Jordan Lee".into();
         s.profile.call_me = "Jordan".into();
         s.stream_replies = false;
+        s.late_notes = false;
         s.desk = Desk::sample();
         let id = s.desk.add(NewRivet { name: "Ada Lane".into(), title: "Invites".into(), soul: "Keep it short.".into(), model: "left unused".into() }).unwrap();
         s.desk.archive(&id);
@@ -398,6 +407,7 @@ mod tests {
         assert_eq!(s.desk.rivets[0].face.pose, "solo");
         assert_eq!(s.desk.rivets[0].replies, Replies::Default);
         assert!(s.stream_replies);
+        assert!(s.late_notes, "late cards notify unless turned off");
         assert!(s.other.is_empty());
         assert_eq!(s.desk.tasks[0].state, TaskState::Working);
         let room = &s.desk.rooms[0];

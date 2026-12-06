@@ -21,6 +21,7 @@ mod face;
 mod files_view;
 mod gui;
 mod integrations_view;
+mod late_view;
 mod markdown;
 mod memory_view;
 mod model_picker;

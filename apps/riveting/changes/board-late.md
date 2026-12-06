@@ -1,0 +1,3 @@
+- **Late cards stand out.** A card past its due date has a Late tag beside its priority, and a screen reader hears "Late" with it. The Board button counts the late cards on the board as its filter shows it, and the count goes when none are late. A Done card is never late.
+- **Riveting tells you when a card turns late.** A notification comes once for each card, and again only when its due date moves and the new one passes. Click it to open the board at that card. If a card went late while Riveting was closed, you're told when it starts. Turn these off in Preferences, under Notifications.
+- **On Rivet Cloud the server keeps the time.** While your Rivets run on a server, the server notices a late card and this computer shows its notification from there, once.

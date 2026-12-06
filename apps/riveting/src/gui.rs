@@ -139,6 +139,8 @@ pub struct App {
     /// The board shows the cards of this conversation only, by key.
     /// The Board view: its filters, the open card and New Card.
     pub(crate) board: crate::board_view::Board,
+    /// Clicks on late-card notifications, for the next frame to open.
+    pub(crate) late_clicks: crate::late_view::Clicks,
     show_archived: bool,
     /// A section's name being typed in the sidebar.
     section_edit: Option<SectionEdit>,
@@ -320,6 +322,7 @@ impl App {
             open_reasoning: HashSet::new(),
             open_asides: HashSet::new(),
             board: Default::default(),
+            late_clicks: Default::default(),
             show_archived: false,
             section_edit: None,
             shot_menu: None,
@@ -1209,6 +1212,7 @@ impl eframe::App for App {
         self.look.set_style(self.settings.style);
         self.look.frame(&ctx, &c, !self.checking);
         self.poll();
+        self.late_cards(&ctx);
         self.fall_back();
         self.computers.want(self.settings.desk.rivets.iter().filter(|r| r.computer.on).map(|r| r.id.clone()).collect());
         if self.busy() && !self.checking {
@@ -2005,10 +2009,11 @@ impl App {
     }
 
     /// The views, a row of icon buttons across the top of the sidebar: Chat, Board and Files, each
-    /// named with its shortcut in its tooltip. The open one is drawn selected. Memory and Routines
-    /// open from a Rivet's details and from Menu.
+    /// named with its shortcut in its tooltip. The open one is drawn selected, and Board carries
+    /// how many cards are late. Memory and Routines open from a Rivet's details and from Menu.
     fn views_nav(&mut self, ui: &mut egui::Ui) {
         let open = self.open.is_some();
+        let late = self.late_shown();
         let views = [(View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)"), (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"), (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)")];
         let gap = 4.0;
         let w = ((ui.available_width() - gap * (views.len() - 1) as f32) / views.len() as f32).max(28.0);
@@ -2020,6 +2025,22 @@ impl App {
                 let tex = self.icon(ui.ctx(), icon);
                 let resp = toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, sel, !sel, Vec2::new(w, 30.0));
                 let resp = resp.on_disabled_hover_text(format!("{tip}: open a chat or room first"));
+                let resp = match late.filter(|_| view == View::Tasks) {
+                    Some(n) => {
+                        // A pill at the button's corner with the count in it, in the late tag's colors.
+                        let warn = theme::status(ui.ctx()).warning;
+                        let fg = crate::board_view::warn_text(ui);
+                        let p = ui.painter();
+                        let g = p.layout_no_wrap(n.min(99).to_string(), ui_font(11.0), fg);
+                        let w = (g.size().x + 10.0).max(18.0);
+                        let pill = Rect::from_min_size(Pos2::new(resp.rect.right() - w - 2.0, resp.rect.top() - 4.0), Vec2::new(w, 18.0));
+                        p.rect(pill, 9.0, mix(ui.visuals().window_fill, warn, 0.22), Stroke::new(1.0, warn), egui::StrokeKind::Inside);
+                        p.galley(pill.center() - g.size() / 2.0, g, fg);
+                        let cards = if n == 1 { "1 late card".to_string() } else { format!("{n} late cards") };
+                        resp.role(egui::accesskit::Role::Button, format!("Board, {cards}"))
+                    }
+                    None => resp,
+                };
                 if resp.clicked() {
                     self.view = view;
                 }
