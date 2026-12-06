@@ -241,6 +241,12 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/conflicts.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
 
+      # Composio under the owner's key, against a stand-in for Composio: the key, the library,
+      # an app connected and disconnected, its tools, a phone that changes nothing and a guest.
+      - name: Check Composio's apps on the Integrations page
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/composio.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
   # Release artifacts are linked with Zig against glibc 2.31 and smoked on
   # Ubuntu 22.04 (glibc 2.35). A binary that picked up GLIBC_2.43 from a newer
   # host libm, or a library that won't link for that glibc, fails here: every
