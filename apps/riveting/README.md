@@ -44,3 +44,14 @@ RIVET_ENGINE_OPENCODE=$(command -v opencode) OPENROUTER_API_KEY=YOUR_KEY \
   RIVET_ENGINE_LIVE_MODEL=openrouter/MAKER/MODEL \
   cargo test -p rivet-engine --test opencode_real live -- --ignored --nocapture
 ```
+
+To check the board against a real engine, which asks a Rivet once to give a card a priority and a
+due date and to raise a Needs you card with its question, and spends a little of your plan:
+
+```sh
+cargo test -p rivet-team --test board_real live -- --ignored --nocapture
+```
+
+It uses `claude`, `codex` or `grok`, the first one installed, with your own sign-in.
+`RIVET_TEAM_LIVE_ENGINE=codex` names one, and `RIVET_TEAM_LIVE_MODEL` a model. It prints what
+the engine wrote, and keeps nothing: the desk is a sample in memory.

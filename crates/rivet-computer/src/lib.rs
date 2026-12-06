@@ -29,11 +29,14 @@ use std::time::Duration;
 pub mod boat;
 pub mod fake;
 pub mod fake_boat;
+pub mod files;
 pub mod image;
 pub mod incus;
 mod local;
 pub mod mcp;
 pub mod provider;
+pub mod terminal;
+pub mod view;
 
 pub use image::Image;
 pub use local::{Kind, Local, Runtime};
@@ -301,7 +304,30 @@ impl Computer {
     /// program holding it calls it again while the person is there, and a program that ends
     /// without handing back never leaves the Rivet waiting for long.
     pub fn take_over(&self, on: bool) -> Result<(), String> {
-        let file = self.taken_over_file();
+        self.mark("taken-over", on)
+    }
+
+    /// Whether a person has taken over this computer's screen, within the lease.
+    pub fn taken_over(&self) -> bool {
+        self.marked("taken-over")
+    }
+
+    /// A person is watching this computer's screen on this machine, so the tool server leaves
+    /// it awake ([mcp::serve]) however long the Rivet has left it alone. A lease like
+    /// [Computer::take_over]: the program showing the screen calls it again while it shows it,
+    /// and one that ends without saying so keeps the computer awake for [TAKE_OVER_LEASE] at most.
+    pub fn watching(&self, on: bool) -> Result<(), String> {
+        self.mark("watched", on)
+    }
+
+    /// Whether a person is watching this computer's screen, within the lease.
+    pub fn watched(&self) -> bool {
+        self.marked("watched")
+    }
+
+    /// Leaves or removes a mark for this computer: a file in this machine's runtime folder.
+    fn mark(&self, what: &str, on: bool) -> Result<(), String> {
+        let file = self.mark_file(what);
         if !on {
             return match std::fs::remove_file(&file) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
@@ -315,17 +341,17 @@ impl Computer {
         std::fs::write(&file, b"").map_err(|e| e.to_string())
     }
 
-    /// Whether a person has taken over this computer's screen, within the lease.
-    pub fn taken_over(&self) -> bool {
-        std::fs::metadata(self.taken_over_file()).and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().unwrap_or_default() < TAKE_OVER_LEASE)
+    /// Whether a mark was left or renewed within [TAKE_OVER_LEASE].
+    fn marked(&self, what: &str) -> bool {
+        std::fs::metadata(self.mark_file(what)).and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().unwrap_or_default() < TAKE_OVER_LEASE)
     }
 
     /// Named by the server and the Rivet, which are known before the provider's id is, and which
     /// no two computers share.
-    fn taken_over_file(&self) -> PathBuf {
+    fn mark_file(&self, what: &str) -> PathBuf {
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join(format!("rivet-computer-{}", std::env::var("USER").unwrap_or_default())));
         let name: String = Local::id(&self.server, &self.rivet).chars().map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect();
-        runtime.join("rivet-computer/taken-over").join(name)
+        runtime.join("rivet-computer").join(what).join(name)
     }
 
     /// The provider's id for this computer. None until it's made, at a provider that picks
@@ -892,12 +918,27 @@ mod tests {
     fn a_take_over_nobody_renews_ends_by_itself() {
         let c = Computer::at(Arc::new(fake::Fake::new()), "home", "live-take-over-lease", Settings { on: true, ..Settings::default() }, None);
         c.take_over(true).unwrap();
-        let mark = std::fs::OpenOptions::new().write(true).open(c.taken_over_file()).unwrap();
+        let mark = std::fs::OpenOptions::new().write(true).open(c.mark_file("taken-over")).unwrap();
         mark.set_modified(std::time::SystemTime::now() - TAKE_OVER_LEASE - Duration::from_secs(1)).unwrap();
         assert!(!c.taken_over(), "a mark older than the lease no longer holds the screen");
         c.take_over(true).unwrap();
         assert!(c.taken_over(), "renewing it holds the screen again");
         c.take_over(false).unwrap();
+    }
+
+    #[test]
+    fn a_watched_computer_is_marked_apart_from_a_taken_over_one() {
+        let c = Computer::at(Arc::new(fake::Fake::new()), "home", "live-watched", Settings { on: true, ..Settings::default() }, None);
+        assert!(!c.watched());
+        c.watching(true).unwrap();
+        assert!(c.watched() && !c.taken_over(), "watching a screen doesn't take it");
+        let mark = std::fs::OpenOptions::new().write(true).open(c.mark_file("watched")).unwrap();
+        mark.set_modified(std::time::SystemTime::now() - TAKE_OVER_LEASE - Duration::from_secs(1)).unwrap();
+        assert!(!c.watched(), "a viewer that went without saying so stops counting");
+        c.watching(true).unwrap();
+        c.watching(false).unwrap();
+        c.watching(false).unwrap();
+        assert!(!c.watched());
     }
 
     #[test]

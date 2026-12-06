@@ -4315,6 +4315,7 @@ dependencies = [
  "rivet-look",
  "rivet-media",
  "rivet-team",
+ "rivet-term",
  "rivet-usage",
  "rivet-xdg",
  "serde_json",
@@ -4939,7 +4940,7 @@ dependencies = [
 
 [[package]]
 name = "softcore"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blocking",
  "eframe",

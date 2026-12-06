@@ -1,5 +1,5 @@
 //! The Computer section of a Rivet's page: its own computer on or off, its state and limits,
-//! the folder the person shares with it, and a terminal or its files. Anything that asks
+//! the folder the person shares with it, and its screen, a terminal or its files. Anything that asks
 //! Podman or Docker, or the folder picker, runs on a thread of its own.
 
 use std::path::PathBuf;
@@ -153,8 +153,14 @@ impl App {
         hint(ui, &format!("Changes apply the next time {} uses its computer. Its home folder stays, with what it installed there.", r.name));
         ui.add_space(8.0);
         let made = matches!(state, Some(State::Awake | State::Asleep));
-        ui.horizontal(|ui| {
+        let mut watch = None;
+        // Three buttons are wider than the details, so they wrap.
+        ui.horizontal_wrapped(|ui| {
             let computer = Computer::new(runtime, &r.id, c.clone());
+            // Watching never wakes or makes the computer: the viewer says when it's asleep.
+            if ui.button("Watch Screen").clicked() && !self.checking {
+                watch = Some(computer.clone());
+            }
             if ui.add_enabled(made, egui::Button::new("Open Terminal")).clicked() && !self.checking {
                 let (computer, note) = (computer.clone(), cu.note.clone());
                 std::thread::spawn(move || {
@@ -177,6 +183,9 @@ impl App {
                 });
             }
         });
+        if let Some(computer) = watch {
+            self.watch_screen(r, Box::new(crate::screen::Local::new(computer, &r.name)));
+        }
         if let Some(note) = cu.note.lock().ok().map(|n| n.clone()).filter(|n| !n.is_empty()) {
             ui.add_space(4.0);
             ui.label(RichText::new(note).color(rivet_look::theme::status(ui.ctx()).danger));

@@ -24,6 +24,7 @@ Usage:
   rivet-manager install APP...      Install or update apps by name (files, notes, edit, …)
   rivet-manager update              Install every update
   rivet-manager remove APP...       Remove apps it installed (their settings and files stay)
+  rivet-manager remove-welcome      Remove a Rivet Welcome still here from before the rename
   rivet-manager --install-desktop-entry
                                     Add Rivet Manager to the app launcher (for this user)
   rivet-manager -h, --help          This help
@@ -362,6 +363,25 @@ fn main() -> ExitCode {
         }
         Some("update") => return cli_install(&[]),
         Some("remove") => return cli_remove(&args[1..]),
+        Some("remove-welcome") => {
+            let Some(manager) = catalog::known().into_iter().find(|e| e.kind == catalog::Kind::Manager) else {
+                return ExitCode::FAILURE;
+            };
+            if local::leftover_before(&manager).is_none() {
+                println!("There's no Rivet Welcome here to remove.");
+                return ExitCode::SUCCESS;
+            }
+            return match local::remove_before(&manager) {
+                Ok(()) => {
+                    println!("Removed Rivet Welcome. Its settings are Rivet Manager's now.");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("Rivet Welcome: {e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         Some(other) => {
             eprintln!("rivet-manager: unknown option {other} (see --help)");
             return ExitCode::FAILURE;

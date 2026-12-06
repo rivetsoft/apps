@@ -59,7 +59,7 @@ pub fn mime(name: &str) -> &'static str {
 }
 
 /// Asks where to save a copy of a file and copies it there. None, or what went wrong.
-fn save_copy(from: &Path) -> Option<String> {
+pub(crate) fn save_copy(from: &Path) -> Option<String> {
     let name = from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     match rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::save("Save a Copy", &name), "") {
         Ok(to) if !to.is_empty() => std::fs::copy(from, &to[0]).err().map(|e| format!("{name} couldn't be saved: {e}.")),
@@ -346,7 +346,7 @@ impl App {
     /// The same chip with its size given, for a file that may not be on this desktop (one in a
     /// Rivet's computer), which shows its kind's icon instead of a thumbnail. A file whose size
     /// isn't known yet, one still coming from Rivet Cloud, shows its name alone.
-    fn sized_chip(&mut self, ui: &mut egui::Ui, path: &Path, name: &str, size: Option<u64>, salt: &str) -> egui::Response {
+    pub(crate) fn sized_chip(&mut self, ui: &mut egui::Ui, path: &Path, name: &str, size: Option<u64>, salt: &str) -> egui::Response {
         let v = ui.visuals().clone();
         let picture = files::kind(name) == Kind::Picture && path.is_file();
         let thumb = if picture {
@@ -397,7 +397,7 @@ impl App {
             .settings
             .desk
             .visible()
-            .filter(|r| r.computer.on && matches!(self.computers.state(&r.id), Some(rivet_computer::State::Awake | rivet_computer::State::Asleep)))
+            .filter(|r| !self.settings.on_cloud && r.computer.on && matches!(self.computers.state(&r.id), Some(rivet_computer::State::Awake | rivet_computer::State::Asleep)))
             .map(|r| (r.id.clone(), r.name.clone(), self.computers.state(&r.id), self.computer_files.lock().ok().and_then(|all| all.get(&r.id).and_then(|(_, l)| l.clone()))))
             .collect();
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(24, 18)).show(ui, |ui| {
@@ -409,7 +409,7 @@ impl App {
             });
             ui.label(RichText::new("What you attached in a chat or room, and what Rivets made in their own folders and computers.").size(12.5).color(v.weak_text_color()));
             ui.add_space(12.0);
-            if all.is_empty() && computers.is_empty() {
+            if all.is_empty() && computers.is_empty() && !self.has_server_files() {
                 ui.add_space(30.0);
                 ui.vertical_centered(|ui| {
                     ui.label(RichText::new("No files yet. Attach one in a chat with the paper clip, or drop it on the window.").color(v.weak_text_color()));
@@ -512,6 +512,7 @@ impl App {
                     });
                     ui.add_space(14.0);
                 }
+                self.server_files_sections(ui);
             });
         });
     }

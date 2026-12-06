@@ -111,11 +111,11 @@ jobs:
           app_select ${{ matrix.app }}
           cd dist/edge
           sha256sum -c ./*.sha256
-          v=$(ls ./*-linux.tar.gz | sed "s|^./$DIST_NAME-||; s|-$(uname -m)-linux.tar.gz$||")
+          v=$(ls ./"$DIST_NAME"-*-linux.tar.gz | sed "s|^./$DIST_NAME-||; s|-$(uname -m)-linux.tar.gz$||")
           case "$v" in *-edge.*) ;; *) echo "::error::$v isn't an edge version"; exit 1 ;; esac
           home=$(mktemp -d)
           mkdir "$home/unpacked"
-          tar -xzf ./*-linux.tar.gz -C "$home/unpacked"
+          tar -xzf ./"$DIST_NAME"-*-linux.tar.gz -C "$home/unpacked"
           (cd "$home"/unpacked/*/ && HOME=$home XDG_BIN_HOME=$home/bin XDG_DATA_HOME=$home/share sh ./install.sh)
           "$home/bin/$BIN" --version | tee /dev/stderr | grep -qF "$v"
           # Calendar and Mail sign in to Google with Rivet's client, built in from the repository's secrets.

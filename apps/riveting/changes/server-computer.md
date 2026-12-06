@@ -1,0 +1,1 @@
+- A Rivet that runs on Rivet Cloud shows its computer in its details: whether it's on, asleep or couldn't start, where it runs, its processors, memory and internet, and a switch for each of its tools. It shows when the server's owner has set computers up.

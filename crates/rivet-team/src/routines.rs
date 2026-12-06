@@ -172,7 +172,7 @@ impl Schedule {
     }
 }
 
-fn weekday_word(w: &str) -> Option<Weekday> {
+pub(crate) fn weekday_word(w: &str) -> Option<Weekday> {
     let w = w.strip_suffix('s').filter(|t| t.len() >= 3).unwrap_or(w);
     let i = DAY_NAMES.iter().position(|n| {
         let n = n.to_lowercase();
@@ -182,7 +182,7 @@ fn weekday_word(w: &str) -> Option<Weekday> {
 }
 
 /// A time of day: "9", "9:30", "09:30", "9am", "9:30 pm", "noon", "midnight".
-fn time_words(s: &str) -> Option<NaiveTime> {
+pub(crate) fn time_words(s: &str) -> Option<NaiveTime> {
     let s = s.replace([' ', '.'], "");
     match s.as_str() {
         "noon" | "midday" => return NaiveTime::from_hms_opt(12, 0, 0),
@@ -208,7 +208,7 @@ fn time_words(s: &str) -> Option<NaiveTime> {
 
 /// A date: "2026-12-10", "dec 10", "december 10 2026", "10 december". Without a year, the next
 /// time it comes from `today`.
-fn date_words(words: &[&str], today: NaiveDate) -> Option<NaiveDate> {
+pub(crate) fn date_words(words: &[&str], today: NaiveDate) -> Option<NaiveDate> {
     if let [one] = words {
         return NaiveDate::parse_from_str(one, "%Y-%m-%d").ok();
     }

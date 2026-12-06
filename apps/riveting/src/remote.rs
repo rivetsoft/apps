@@ -19,10 +19,16 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
+/// A read of the server: its Rivets, the event to follow from, the conversations a Rivet is
+/// answering in, and its overview.
+type Read = (Desk, u64, BTreeSet<String>, Value);
+
 /// What a request on its own thread brought back.
 pub(crate) enum Done {
     /// The Rivets as the server has them, read into the cache, and the event to follow from.
-    Synced(Result<Box<(Desk, u64, BTreeSet<String>)>, String>),
+    Synced(Result<Box<Read>, String>),
+    /// The server's overview, read again for what it says about the Rivets' computers.
+    Computers(Result<Value, String>),
     /// This computer was paired, or pairing failed.
     /// Move My Rivets or Bring Them Back finished.
     Moved(Result<bool, String>),
@@ -114,6 +120,15 @@ pub(crate) struct Cloud {
     pub reading_integrations: bool,
     /// Rooms other people share with this person.
     pub shared: crate::shared_view::SharedRooms,
+    /// What the server says about computers for Rivets (where they run and their limits): null
+    /// when its owner set none up.
+    pub computers: Value,
+    /// Each Rivet's computer as the server last said, by the Rivet's id: whether it runs, where,
+    /// why its last start failed and the tools it listed.
+    pub rivet_computers: BTreeMap<String, Value>,
+    /// When that was last read, and whether a read is under way.
+    computers_read: Option<Instant>,
+    reading_computers: bool,
 }
 
 impl Cloud {
@@ -136,6 +151,10 @@ impl Cloud {
             signing: BTreeMap::new(),
             codes: BTreeMap::new(),
             working: None,
+            computers: Value::Null,
+            rivet_computers: BTreeMap::new(),
+            computers_read: None,
+            reading_computers: false,
             syncing: false,
             base: None,
             changed_at: None,
@@ -225,12 +244,19 @@ fn line_of(v: &Value) -> Line {
         noted: v["noted"].as_object().map(|n| rivet_team::desk::Noted { whose: n["whose"].as_str().unwrap_or_default().into(), text: n["text"].as_str().unwrap_or_default().into(), undone: n["undone"] == true }),
         run: v["run"].as_str().map(str::to_string),
         change: v["change"].as_str().map(str::to_string),
+        heard: None,
     }
 }
 
 /// What the window can change about these Rivets, for [`Base`].
+#[cfg(test)]
 fn base_of(desk: &Desk, memories: &rivet_team::memory::Memories) -> Base {
-    let rivets = desk.rivets.iter().map(|r| (r.id.clone(), rivet_json(r))).collect();
+    base_with(desk, memories, false)
+}
+
+/// The same, with each Rivet's computer when the server has computers for Rivets.
+fn base_with(desk: &Desk, memories: &rivet_team::memory::Memories, computers: bool) -> Base {
+    let rivets = desk.rivets.iter().map(|r| (r.id.clone(), rivet_json(r, computers))).collect();
     let rooms = desk.rooms.iter().map(|r| (r.id.clone(), json!({ "name": r.name, "members": r.members, "lead": r.lead }))).collect();
     let whose = desk.rivets.iter().map(|r| Whose::Rivet(r.id.clone())).chain(desk.rooms.iter().map(|r| Whose::Room(r.id.clone()))).chain([Whose::Shared]);
     let memory = whose.filter_map(|w| std::fs::read_to_string(memories.path(&w)).ok().map(|t| (w.key(), t))).collect();
@@ -238,9 +264,21 @@ fn base_of(desk: &Desk, memories: &rivet_team::memory::Memories) -> Base {
 }
 
 /// A Rivet's settings as the server takes them.
-fn rivet_json(r: &Rivet) -> Value {
+fn rivet_json(r: &Rivet, computers: bool) -> Value {
     let [a, b, c] = r.face.color;
-    json!({ "name": r.name, "title": r.title, "soul": r.soul, "model": r.model, "replies": r.replies.name(), "archived": r.archived, "face": { "pose": r.face.pose, "color": format!("#{a:02x}{b:02x}{c:02x}"), "picture": r.face.picture }, "may": { "own": r.may.own, "others": r.may.others } })
+    let mut v =
+        json!({ "name": r.name, "title": r.title, "soul": r.soul, "model": r.model, "replies": r.replies.name(), "archived": r.archived, "face": { "pose": r.face.pose, "color": format!("#{a:02x}{b:02x}{c:02x}"), "picture": r.face.picture }, "may": { "own": r.may.own, "others": r.may.others } });
+    // A server with no computers refuses a change to one, so it's sent only to one that has them.
+    if computers {
+        v["computer"] = json!({ "on": r.computer.on, "memory_mb": r.computer.memory_mb, "cpus": r.computer.cpus, "network": r.computer.network, "blocked": r.computer.blocked });
+    }
+    v
+}
+
+/// What an overview says about computers: the server's own line, and each Rivet's by its id.
+fn computers_of(overview: &Value) -> (Value, BTreeMap<String, Value>) {
+    let rivets = overview["rivets"].as_array().into_iter().flatten().filter_map(|r| Some((r["id"].as_str()?.to_string(), r["computer"].clone()))).filter(|(_, c)| !c.is_null()).collect();
+    (overview["computers"].clone(), rivets)
 }
 
 /// The requests that make the server's Rivets, rooms and memories what the window has:
@@ -316,7 +354,7 @@ fn unpack(files: &Value, into: &Path) -> Result<Desk, String> {
     Ok(desk)
 }
 
-fn unbase64(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn unbase64(text: &str) -> Option<Vec<u8>> {
     let value = |c: u8| match c {
         b'A'..=b'Z' => Some(c - b'A'),
         b'a'..=b'z' => Some(c - b'a' + 26),
@@ -391,13 +429,13 @@ fn aside(data: &Path) -> PathBuf {
 
 /// Reads the Rivets from the server into a folder, with the event to follow from and the
 /// conversations a Rivet is answering in.
-fn read_server(server: &Server, into: &Path) -> Result<(Desk, u64, BTreeSet<String>), String> {
+fn read_server(server: &Server, into: &Path) -> Result<Read, String> {
     // The event to follow from is read first, so nothing that changes during the read is missed.
     let overview = server.call("GET", "/api/v1/riveting", None)?;
     let files = server.call("GET", "/api/v1/riveting/export?light=1", None)?;
     let desk = unpack(&files, into)?;
     let busy = overview["busy"].as_array().into_iter().flatten().filter_map(|c| c.as_str().map(str::to_string)).collect();
-    Ok((desk, overview["event"].as_u64().unwrap_or(0), busy))
+    Ok((desk, overview["event"].as_u64().unwrap_or(0), busy, overview))
 }
 
 /// Move My Rivets, from the data folder holding `count` Rivets: true once they run on the server.
@@ -534,10 +572,12 @@ impl App {
                             // Changed in the window while this was read: those go first.
                             self.cloud.want_sync = true;
                         }
-                        Ok((desk, last, busy)) if self.settings.on_cloud => {
+                        Ok((desk, last, busy, overview)) if self.settings.on_cloud => {
                             let (person, files) = (self.settings.desk.person.clone(), self.settings.desk.files.clone());
                             self.settings.desk = Desk { person, files, ..desk };
                             self.cloud.busy = busy;
+                            (self.cloud.computers, self.cloud.rivet_computers) = computers_of(&overview);
+                            self.cloud.computers_read = Some(Instant::now());
                             self.cloud.base = Some(self.base_now());
                             if let Some(server) = &self.cloud.server {
                                 let ctx = self.ctx.clone();
@@ -560,6 +600,20 @@ impl App {
                     match result {
                         Ok(v) => self.cloud.integrations = Some(v),
                         Err(e) => self.cloud.integrations = Some(json!({ "error": e })),
+                    }
+                }
+                Done::Computers(result) => {
+                    self.cloud.reading_computers = false;
+                    self.cloud.computers_read = Some(Instant::now());
+                    // Whether a computer runs is all that's taken: its settings come with the Rivets.
+                    if let (Ok(overview), true) = (result, self.settings.on_cloud) {
+                        let (server, rivets) = computers_of(&overview);
+                        if server.is_null() == self.cloud.computers.is_null() {
+                            (self.cloud.computers, self.cloud.rivet_computers) = (server, rivets);
+                        } else {
+                            // Its owner set computers up, or took them away: read everything again.
+                            self.resync();
+                        }
                     }
                 }
                 Done::Moved(result) => {
@@ -644,7 +698,20 @@ impl App {
 
     /// The server's Rivets as the window has them now, for [`Base`].
     fn base_now(&self) -> Base {
-        base_of(&self.settings.desk, &self.memories)
+        base_with(&self.settings.desk, &self.memories, !self.cloud.computers.is_null())
+    }
+
+    /// Reads what the server says about the Rivets' computers again when it was last read a
+    /// while ago: whether one runs changes without an event. Called while a computer is shown.
+    pub(crate) fn cloud_computers(&mut self) {
+        const EVERY: Duration = Duration::from_secs(5);
+        self.ctx.request_repaint_after(EVERY);
+        if self.checking || self.cloud.reading_computers || self.cloud.syncing || self.cloud.online != Some(true) || self.cloud.computers_read.is_some_and(|t| t.elapsed() < EVERY) {
+            return;
+        }
+        let Some(server) = self.cloud.server.clone() else { return };
+        self.cloud.reading_computers = true;
+        self.cloud.run(&self.ctx, move || Done::Computers(server.call("GET", "/api/v1/riveting", None)));
     }
 
     /// Takes the server's Rivets as they are shown now as the ones it has, as after a read.
@@ -975,6 +1042,13 @@ impl App {
         if scene == "pair" {
             self.cloud.server = None;
         }
+        // A server whose owner set computers up beside it: Nova's runs, Ada's couldn't start.
+        if scene == "server" {
+            let tools: Vec<Value> = crate::computer_tools_view::sample_list().iter().map(|t| json!({ "app": t.app, "name": t.name, "about": t.about })).collect();
+            let computer = |running: bool, failed: Value| json!({ "on": true, "memory_mb": 4096, "cpus": 2, "network": true, "running": running, "failed": failed, "where": "server", "tools": tools });
+            self.cloud.computers = json!({ "where": "server", "running": 1, "most": 2, "memory_mb": 4096, "cpus": 2, "hours_used": 6.5, "hours": 40, "terminal": true, "files": "write" });
+            self.cloud.rivet_computers = [("nova".to_string(), computer(true, Value::Null)), ("ada".to_string(), computer(false, json!("The image couldn't be pulled.")))].into();
+        }
         let models = |id: &str| -> Vec<Value> {
             let p = crate::providers::ALL.into_iter().find(|p| crate::providers::id(*p) == id).unwrap_or(rivet_engine::Protocol::Claude);
             crate::providers::catalog(p).iter().map(|m| json!({ "id": m.id, "name": m.name, "older": m.older, "reasoning": m.reasoning, "on": true, "locked": null })).collect()
@@ -1056,6 +1130,27 @@ mod tests {
     }
 
     #[test]
+    fn a_computer_is_sent_only_to_a_server_that_has_them() {
+        let dir = folder("computer");
+        let mems = rivet_team::memory::Memories::at(dir.join("memory"));
+        let mut desk = Desk::sample();
+        let (plain, with) = (base_of(&desk, &mems), base_with(&desk, &mems, true));
+        desk.rivets[0].computer.on = !desk.rivets[0].computer.on;
+        desk.rivets[0].computer.blocked = vec!["run".into()];
+        assert!(changes(&plain, &base_of(&desk, &mems)).is_empty(), "a server with no computers is sent nothing about one");
+        let calls = changes(&with, &base_with(&desk, &mems, true));
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        let (method, path, body) = &calls[0];
+        assert_eq!((*method, path.as_str()), ("PATCH", format!("/api/v1/riveting/rivets/{}", desk.rivets[0].id).as_str()));
+        let sent = &body.as_ref().unwrap()["computer"];
+        assert_eq!((sent["on"].as_bool(), &sent["blocked"]), (Some(desk.rivets[0].computer.on), &json!(["run"])));
+        let overview = json!({ "computers": { "where": "server" }, "rivets": [{ "id": "nova", "computer": { "running": true } }, { "id": "ada", "computer": null }] });
+        let (server, rivets) = computers_of(&overview);
+        assert_eq!((server["where"].as_str(), rivets.len(), rivets["nova"]["running"].as_bool()), (Some("server"), 1, Some(true)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn what_moves_comes_back_the_same() {
         let dir = folder("pack");
         let data = dir.join("riveting");
@@ -1105,7 +1200,7 @@ mod tests {
         assert!(kept.iter().any(|n| n.starts_with("riveting.moved-")), "{kept:?}");
         assert!(move_up(&server, &kept.iter().map(|n| dir.join(n)).next().unwrap(), desk.rivets.len()).is_err(), "a second move is refused");
 
-        let (cached, last, _) = read_server(&server, &dir.join("cache")).unwrap();
+        let (cached, last, _, _) = read_server(&server, &dir.join("cache")).unwrap();
         assert_eq!(cached.rivets.len(), desk.rivets.len());
         assert!(last > 0);
         assert!(!dir.join("cache/files").exists(), "the read cache leaves attachments on the server");
@@ -1129,7 +1224,7 @@ mod tests {
         // Changes made in the window reach the server.
         let cache = dir.join("cache");
         let mems = rivet_team::memory::Memories::at(cache.join("memory"));
-        let (mut shown, _, _) = read_server(&server, &cache).unwrap();
+        let (mut shown, _, _, _) = read_server(&server, &cache).unwrap();
         let base = base_of(&shown, &mems);
         let (first, second) = (shown.rivets[0].id.clone(), shown.rivets[1].id.clone());
         shown.edit(&first, rivet_team::desk::Edit { name: "Nova Ray".into(), title: "Trips".into(), soul: shown.rivets[0].soul.clone(), model: shown.rivets[0].model.clone(), replies: shown.rivets[0].replies }).unwrap();
@@ -1142,12 +1237,35 @@ mod tests {
         for (method, path, body) in calls {
             server.call(method, &path, body).unwrap();
         }
-        let (after, _, _) = read_server(&server, &dir.join("again")).unwrap();
+        let (mut after, _, _, overview) = read_server(&server, &dir.join("again")).unwrap();
         assert_eq!(after.rivet(&first).map(|r| (r.name.as_str(), r.title.as_str())), Some(("Nova Ray", "Trips")));
         assert!(after.rivet(&second).unwrap().archived);
         assert_eq!(after.room(&room).map(|r| r.lead.clone()), Some(Some(first.clone())));
         assert!(std::fs::read_to_string(rivet_team::memory::Memories::at(dir.join("again/memory")).path(&whose)).unwrap().contains("window seats"));
         assert!(changes(&base_of(&after, &rivet_team::memory::Memories::at(dir.join("again/memory"))), &base_of(&after, &rivet_team::memory::Memories::at(dir.join("again/memory")))).is_empty());
+
+        // On a server whose owner set computers up, a Rivet's computer is read and changed too.
+        let (server_says, theirs) = computers_of(&overview);
+        if !server_says.is_null() {
+            assert_eq!(theirs.get(&first).map(|c| c["on"].as_bool()), Some(Some(false)), "{theirs:?}");
+            let mems = rivet_team::memory::Memories::at(dir.join("again/memory"));
+            let base = base_with(&after, &mems, true);
+            let nova = after.rivets.iter_mut().find(|r| r.id == first).unwrap();
+            nova.computer.on = true;
+            nova.computer.network = false;
+            nova.computer.blocked = vec!["run".into()];
+            let calls = changes(&base, &base_with(&after, &mems, true));
+            assert_eq!(calls.len(), 1, "{calls:?}");
+            for (method, path, body) in calls {
+                server.call(method, &path, body).unwrap();
+            }
+            let (third, _, _, overview) = read_server(&server, &dir.join("third")).unwrap();
+            let c = &third.rivet(&first).unwrap().computer;
+            assert_eq!((c.on, c.network, c.blocked.as_slice()), (true, false, &["run".to_string()][..]), "the server's file brings the change back");
+            let said = &computers_of(&overview).1[&first];
+            assert_eq!((said["on"].as_bool(), said["network"].as_bool(), said["running"].as_bool(), said["where"].as_str()), (Some(true), Some(false), Some(false), server_says["where"].as_str()));
+            assert!(changes(&base_with(&third, &mems, true), &base_with(&third, &mems, true)).is_empty());
+        }
 
         assert_eq!(bring_down(&server, &data), Ok(false));
         let mut here = Desk::empty();

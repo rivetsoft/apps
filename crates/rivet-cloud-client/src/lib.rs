@@ -413,11 +413,28 @@ impl Server {
         let stop = Arc::new(AtomicBool::new(false));
         let child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
         let (server, stop2, child2) = (self.clone(), stop.clone(), child.clone());
-        std::thread::Builder::new().name("rivet-cloud-events".into()).spawn(move || server.listen(&path, last, &tx, &stop2, &child2, wake)).expect("a thread");
+        std::thread::Builder::new().name("rivet-cloud-events".into()).spawn(move || server.listen(&path, Some(last), &tx, &stop2, &child2, wake)).expect("a thread");
         Follow { rx, stop, child }
     }
 
-    fn listen(&self, path: &str, mut last: u64, tx: &Sender<Heard>, stop: &AtomicBool, child: &Mutex<Option<Child>>, wake: Option<Wake>) {
+    /// Follows an event stream that is opened once and ends for good, such as the view of a
+    /// Rivet's screen: when it ends it isn't opened again. It ends with one [Heard::Down], which
+    /// holds the server's sentence when the server refused the stream.
+    pub fn follow_once(&self, path: &str, wake: Option<Wake>) -> Follow {
+        let (tx, rx) = channel();
+        let path = path.to_string();
+        let stop = Arc::new(AtomicBool::new(false));
+        let child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
+        let (server, stop2, child2) = (self.clone(), stop.clone(), child.clone());
+        std::thread::Builder::new().name("rivet-cloud-stream".into()).spawn(move || server.listen(&path, None, &tx, &stop2, &child2, wake)).expect("a thread");
+        Follow { rx, stop, child }
+    }
+
+    /// Follows the stream at `path` from after `last`, opening it again when it drops. With no
+    /// `last` it's a stream opened once.
+    fn listen(&self, path: &str, last: Option<u64>, tx: &Sender<Heard>, stop: &AtomicBool, child: &Mutex<Option<Child>>, wake: Option<Wake>) {
+        let once = last.is_none();
+        let mut last = last.unwrap_or(0);
         let tell = |h: Heard| {
             let ok = tx.send(h).is_ok();
             if let Some(w) = &wake {
@@ -429,7 +446,9 @@ impl Server {
         while !stop.load(Ordering::Relaxed) {
             let header = format!("Last-Event-ID: {last}");
             let url = format!("{}{path}", self.url);
-            let spawned = Command::new("curl").args(["-sSN", "-K", "-", "-H", &header, "--fail", &url]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+            // A stream opened once reads the server's refusal, which --fail would drop.
+            let fail: &[&str] = if once { &[] } else { &["--fail"] };
+            let spawned = Command::new("curl").args(["-sSN", "-K", "-", "-H", &header]).args(fail).arg(&url).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
             let mut c = match spawned {
                 Ok(c) => c,
                 Err(_) => {
@@ -442,8 +461,16 @@ impl Server {
             *child.lock().unwrap_or_else(|e| e.into_inner()) = Some(c);
             let mut up = false;
             let mut id = None;
+            let mut refused = None;
             for line in BufReader::new(out).lines() {
                 let Ok(line) = line else { break };
+                if once
+                    && !up
+                    && let Some(why) = refusal(&line)
+                {
+                    refused = Some(why);
+                    break;
+                }
                 if !up {
                     up = true;
                     wait = Duration::from_secs(1);
@@ -468,13 +495,19 @@ impl Server {
                 let _ = c.kill();
                 let _ = c.wait();
             }
-            if stop.load(Ordering::Relaxed) || !tell(Heard::Down("Rivet Cloud isn't reachable.".into())) {
+            if stop.load(Ordering::Relaxed) || !tell(Heard::Down(refused.unwrap_or_else(|| "Rivet Cloud isn't reachable.".into()))) || once {
                 return;
             }
             std::thread::sleep(wait);
             wait = (wait * 2).min(Duration::from_secs(30));
         }
     }
+}
+
+/// What a server said instead of opening an event stream: its error's sentence, from the line
+/// of JSON a refusal is.
+fn refusal(line: &str) -> Option<String> {
+    serde_json::from_str::<Value>(line).ok()?["error"].as_str().map(str::to_string)
 }
 
 /// Whether an address's answer to this device's token says it's the same server: it knows the
@@ -650,6 +683,13 @@ mod tests {
         assert_eq!(base_of("http://cloud.example.org/api/v1/notes/x/changes?since=4", old, "https://new.example.net/cloud/api/v1/notes/x/changes?since=4").as_deref(), Some("https://new.example.net/cloud"));
         assert_eq!(base_of("http://cloud.example.org/api/v1/me", old, "https://cloud.example.org/login"), None, "a sign-in page isn't a new address");
         assert!(moved_error("https://cloud.example.org").contains("Use the new address"));
+    }
+
+    #[test]
+    fn a_refused_stream_gives_the_servers_sentence() {
+        assert_eq!(refusal(r#"{"error":"Ada's computer is off."}"#).as_deref(), Some("Ada's computer is off."));
+        assert_eq!(refusal(r#"data: {"type":"state","state":"asleep"}"#), None, "an event isn't a refusal");
+        assert_eq!(refusal(": still here"), None);
     }
 
     #[test]

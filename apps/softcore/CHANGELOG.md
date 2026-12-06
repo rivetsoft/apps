@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- **Apps draw on your graphics card.** Softcore now tells apps which graphics card it draws with, so their OpenGL, WebGL and video decoding run on it instead of falling back to the processor. Firefox gets hardware WebGL and WebRender again, so web pages that need WebGL, such as a video call's background blur, work, and X11 apps through Xwayland and video players find the card too.
+
 ## 0.2.0
 
 - **A new home.** Softcore's source, releases and issues are now in

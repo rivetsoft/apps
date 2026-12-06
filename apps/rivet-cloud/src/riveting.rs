@@ -780,7 +780,7 @@ impl Place {
     }
 
     fn board(&self) -> Value {
-        let tasks: Vec<Value> = self.desk.tasks.iter().map(|t| json!({ "title": t.title, "rivet": t.rivet, "state": t.state.name(), "column": t.state.label(), "conv": t.conv })).collect();
+        let tasks: Vec<Value> = self.desk.tasks.iter().map(rivet_team::desk::Task::json).collect();
         json!({ "tasks": tasks })
     }
 
@@ -1039,6 +1039,14 @@ async fn overview(State(app): State<App>, headers: HeaderMap) -> Result<Json<Val
     let limits = lock_cloud(&app.cloud).limits_of(&s.person)?;
     v["engines"] = allowed(engines_of(&app, &i), &limits);
     v["attachment_max"] = json!(app.rivetings.attachment_max);
+    // What this device may do with a Rivet's computer beyond watching its screen, so a window
+    // never offers what the server would refuse: a terminal and writing files take a paired
+    // computer, and a phone reads files.
+    if let Some(computers) = v["computers"].as_object_mut() {
+        let full = s.scope == Scope::Full;
+        computers.insert("terminal".into(), json!(full));
+        computers.insert("files".into(), json!(if full { "write" } else { "read" }));
+    }
     Ok(Json(v))
 }
 
@@ -1067,11 +1075,12 @@ async fn add_rivet(State(app): State<App>, headers: HeaderMap, Json(body): Json<
     Ok((StatusCode::CREATED, Json(v)).into_response())
 }
 
-/// The person's answer to a Rivet's suggestion, from any device: `make` true adds the Rivet,
-/// within the person's limit, and the Rivet who suggested it asks it what it wanted first.
+/// The person's answer to a Rivet's suggestion, from any of their devices, their phone too:
+/// `make` true adds the Rivet the card showed, within the person's limit, and the Rivet who
+/// suggested it asks it what it wanted first. The card is only ever shown to the person, so
+/// every device that sees it can answer it.
 async fn answer_offer(State(app): State<App>, headers: HeaderMap, UrlPath(id): UrlPath<String>, Json(body): Json<Value>) -> Result<StatusCode, Error> {
     let (s, i) = instance(&app, &headers).await?;
-    full(&s, "make a Rivet")?;
     let make = body["make"] == true;
     let (most, owner) = {
         let c = lock_cloud(&app.cloud);
@@ -1616,7 +1625,10 @@ async fn shared_card(State(app): State<App>, headers: HeaderMap, UrlPath(share):
         if !rivet.is_empty() && !p.desk.members(&room).iter().any(|r| r.name == rivet) {
             return Err(Error::BadRequest(format!("{rivet} isn't in this room. Choose one of its Rivets.")));
         }
-        p.desk.tasks.push(rivet_team::desk::Task { title, rivet, state: rivet_team::desk::TaskState::ToDo, conv: Conv::Room(room).key() });
+        // A guest is neither the person nor a Rivet, so the card doesn't say who made it.
+        let conv = Conv::Room(room);
+        let line = p.desk.lines(&conv).len().checked_sub(1);
+        p.desk.add_card(&title, &rivet, rivet_team::desk::TaskState::ToDo, &conv.key(), rivet_team::card::Who::Unknown, line);
         p.save();
         Ok(Value::Null)
     })
@@ -1731,7 +1743,7 @@ pub(crate) fn decoded(q: &Option<String>, key: &str) -> Option<String> {
 
 /// A file name for a header's `filename*`: letters, digits and a few marks as they are, the
 /// rest percent-encoded.
-fn encoded(name: &str) -> String {
+pub(crate) fn encoded(name: &str) -> String {
     name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
@@ -2527,6 +2539,47 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_phone_makes_the_rivet_its_card_suggests_and_no_guest_can() {
+        let (addr, code, data) = start_in("riveting-offer-phone");
+        let auth = owner(&addr, &code);
+        let a = [("Authorization", auth.as_str())];
+        fake_claude(&data, "Reviews need someone.\n```rivet\nname: Juno\ntitle: Reviews\nsoul: Careful.\nwhy: Nobody reads reviews.\n```");
+        let nova = rivet(&addr, &auth, "Nova");
+        let kai = rivet(&addr, &auth, "Kai");
+        let trip = room(&addr, &auth, "Trip", &[&nova, &kai]);
+        let p = call(&addr, "POST", "/api/v1/pairings", &a, Some(json!({ "kind": "phone" }))).2;
+        let phone = bearer(&call(&addr, "POST", "/api/v1/pair", &[], Some(json!({ "code": p["code"], "device": "Pixel" }))).2["token"]);
+        let ph = [("Authorization", phone.as_str())];
+        let mut events = follow(&addr, &auth, None);
+        assert_eq!(call(&addr, "POST", &format!("/api/v1/riveting/chats/chat:{nova}/messages"), &ph, Some(json!({ "text": "Make me a Rivet for reviews." }))).0, 202);
+        until(&mut events, |e| e["type"] == "offers" && e["offers"][0]["name"] == "Juno");
+
+        // Sam, a guest of Trip, and Lee, a teammate, can't answer Aaron's card, and never see it.
+        let invite = call(&addr, "POST", "/api/v1/shares", &a, Some(json!({ "kind": "room", "thing": trip, "access": "edit", "name": "Sam" }))).2;
+        let sam = bearer(&call(&addr, "POST", "/api/v1/join", &[], Some(json!({ "code": invite["code"], "name": "Sam", "device": "Phone" }))).2["token"]);
+        let team = call(&addr, "POST", "/api/v1/invites", &a, Some(json!({ "name": "Lee" }))).2;
+        let lee = bearer(&call(&addr, "POST", "/api/v1/join", &[], Some(json!({ "code": team["code"], "name": "Lee", "device": "Laptop" }))).2["token"]);
+        for (who, token) in [("guest", &sam), ("teammate", &lee)] {
+            let w = [("Authorization", token.as_str())];
+            let s = call(&addr, "POST", "/api/v1/riveting/offers/juno", &w, Some(json!({ "make": true }))).0;
+            assert!(matches!(s, 401 | 403 | 404), "{who}: {s}");
+            let (_, _, theirs) = call(&addr, "GET", "/api/v1/riveting", &w, None);
+            assert!(theirs["offers"].as_array().is_none_or(|o| o.is_empty()), "{who} sees no card: {theirs}");
+        }
+
+        // Aaron answers on his phone, and the Rivet the card showed is made.
+        let (s, _, why) = call(&addr, "POST", "/api/v1/riveting/offers/juno", &ph, Some(json!({ "make": true })));
+        assert_eq!(s, 204, "the owner's phone makes the Rivet its card offered: {why}");
+        let (_, _, overview) = call(&addr, "GET", "/api/v1/riveting", &ph, None);
+        let juno = overview["rivets"].as_array().unwrap().iter().find(|r| r["name"] == "Juno").cloned().expect("Juno is made");
+        assert_eq!((juno["title"].as_str(), juno["soul"].as_str()), (Some("Reviews"), Some("Careful.")));
+        assert_eq!(overview["offers"], json!([]));
+        let (_, _, lines) = call(&addr, "GET", &format!("/api/v1/riveting/chats/chat:{nova}/lines"), &ph, None);
+        assert!(lines["lines"].as_array().unwrap().iter().any(|l| l["line"]["text"] == "You made Juno, as Nova suggested. It's in the sidebar."), "{lines}");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
     fn a_model_turned_off_leaves_the_pickers_and_moves_its_rivets() {
         let (addr, code, data) = start_in("riveting-models-off");
         let auth = owner(&addr, &code);
@@ -3169,7 +3222,7 @@ pub(crate) mod tests {
         let (addr, code, data) = start_in("riveting-board");
         let auth = owner(&addr, &code);
         let a = [("Authorization", auth.as_str())];
-        fake_claude(&data, "On it.\n```tasks\nworking: Plan three days in Lisbon\ntodo Nova: Pick the May dates\n```");
+        fake_claude(&data, "On it.\n```tasks\nworking: Plan three days in Lisbon\ntodo Nova: Pick the May dates | high | due 2026-12-10 14:00 | Sam is away the second week\n```");
         let nova = call(&addr, "POST", "/api/v1/riveting/rivets", &a, Some(json!({ "name": "Nova", "title": "Travel", "model": "claude" }))).2;
         let conv = nova["conv"].as_str().unwrap().to_string();
         let mut events = follow(&addr, &auth, None);
@@ -3178,7 +3231,15 @@ pub(crate) mod tests {
         let (_, _, lines) = call(&addr, "GET", &format!("/api/v1/riveting/chats/{conv}/lines?from=1"), &a, None);
         assert_eq!(lines["lines"][0]["line"]["text"], "On it.", "the block is hidden from the chat");
         let (_, _, board) = call(&addr, "GET", "/api/v1/riveting/board", &a, None);
-        assert_eq!(board["tasks"], json!([{ "title": "Plan three days in Lisbon", "rivet": "Nova", "state": "working", "column": "Working", "conv": conv }, { "title": "Pick the May dates", "rivet": "Nova", "state": "todo", "column": "To do", "conv": conv }]), "{board}");
+        // The keys the board has always had, as an older Riveting and the web app read them.
+        let first: Vec<Value> = board["tasks"].as_array().unwrap().iter().map(|t| json!({ "title": t["title"], "rivet": t["rivet"], "state": t["state"], "column": t["column"], "conv": t["conv"] })).collect();
+        assert_eq!(json!(first), json!([{ "title": "Plan three days in Lisbon", "rivet": "Nova", "state": "working", "column": "Working", "conv": conv }, { "title": "Pick the May dates", "rivet": "Nova", "state": "todo", "column": "To do", "conv": conv }]), "{board}");
+        // And what a card holds beside them, added to each.
+        let card = &board["tasks"][1];
+        assert_eq!((&card["priority"], &card["due"], &card["notes"], &card["by"], &card["waiting"], &card["history"]), (&json!("high"), &json!("2026-12-10 14:00"), &json!("Sam is away the second week"), &json!({ "who": "rivet", "name": "Nova" }), &json!(""), &json!([])), "{card}");
+        assert!(card["id"].as_str().is_some_and(|id| id.len() == 10) && card["id"] != board["tasks"][0]["id"], "{card}");
+        assert!(card["made"].as_u64().is_some_and(|at| at > 0) && card["made"] == card["moved"] && card["line"].as_u64().is_some(), "{card}");
+        assert_eq!(card.as_object().unwrap().len(), 15, "{card}");
         let _ = std::fs::remove_dir_all(&data);
     }
 

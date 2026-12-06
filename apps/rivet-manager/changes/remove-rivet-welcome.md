@@ -1,0 +1,1 @@
+- When a Rivet Welcome from before the rename is still on the computer beside Rivet Manager, Rivet Manager's own row offers Remove Rivet Welcome in its … menu, and `rivet-manager remove-welcome` does it from a terminal. Its settings are Rivet Manager's already and stay.

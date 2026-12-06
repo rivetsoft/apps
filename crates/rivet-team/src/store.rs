@@ -88,6 +88,7 @@ pub fn read_data(desk: &mut Desk, mut old: Old, data: &Path) -> Option<String> {
     let tasks = std::fs::read_to_string(data.join("tasks")).map(|t| t.lines().filter_map(|l| l.strip_prefix("task=")).filter_map(parse_task).collect()).unwrap_or(old.tasks);
     let room_key = migrated.as_ref().map(|id| Conv::Room(id.clone()).key()).unwrap_or_default();
     desk.tasks = tasks.into_iter().map(|t| if t.conv.is_empty() { Task { conv: room_key.clone(), ..t } } else { t }).collect();
+    crate::card::give_ids(&mut desk.tasks);
     if let Ok(text) = std::fs::read_to_string(data.join(LAYOUT)) {
         desk.set_layout(parse_layout(&text));
     }
@@ -175,7 +176,15 @@ pub fn parse_layout(text: &str) -> Layout {
 
 /// The board's file: one card a line.
 pub fn tasks_text(desk: &Desk) -> String {
-    desk.tasks.iter().map(|t| format!("task={}\n", join(&[&t.title, &t.rivet, t.state.name(), &t.conv]))).collect()
+    desk.tasks
+        .iter()
+        .map(|t| {
+            let more = t.record_more();
+            let mut fields = vec![t.title.as_str(), t.rivet.as_str(), t.state.name(), t.conv.as_str()];
+            fields.extend(more.iter().map(String::as_str));
+            format!("task={}\n", join(&fields))
+        })
+        .collect()
 }
 
 /// An id as a file name: the ids are slugs, but the files can be edited by hand.
@@ -235,8 +244,8 @@ pub fn lines_text(lines: &[Line]) -> String {
         let reply = line.reply.map(|r| r.to_string()).unwrap_or_default();
         let (whose, kept, undone) = line.noted.as_ref().map(|n| (n.whose.clone(), n.text.clone(), if n.undone { "1" } else { "0" })).unwrap_or_default();
         let (reactions, files) = (line.reactions.join(" "), line.files.join("/"));
-        let (run, change) = (line.run.clone().unwrap_or_default(), line.change.clone().unwrap_or_default());
-        out.push_str(&format!("line={}\n", join(&[&line.speaker, &text, &reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from, &reply, &reactions, &files, &whose, &kept, undone, &run, &change])));
+        let (run, change, heard) = (line.run.clone().unwrap_or_default(), line.change.clone().unwrap_or_default(), line.heard.clone().unwrap_or_default());
+        out.push_str(&format!("line={}\n", join(&[&line.speaker, &text, &reasoning, &line.secs.to_string(), &line.at.to_string(), &side, &from, &reply, &reactions, &files, &whose, &kept, undone, &run, &change, &heard])));
     }
     out
 }
@@ -285,6 +294,11 @@ pub fn keep_breaks(s: &str) -> String {
     s.replace('\r', "").replace('\n', &NL.to_string())
 }
 
+/// A field written with [keep_breaks], with its line breaks again.
+pub fn breaks_back(s: &str) -> String {
+    s.replace(NL, "\n")
+}
+
 pub fn field(s: &str) -> String {
     s.replace(['\n', '\r', SEP], " ")
 }
@@ -296,7 +310,7 @@ pub fn join(parts: &[&str]) -> String {
 /// speaker, text, reasoning, seconds, when, the side conversation a note points at and where
 /// in it, the line replied to, the reactions (by spaces), the files (by slashes), and a noted
 /// line's memory, text and whether it was undone, the routine or webhook a run line starts, and
-/// the change a change line made.
+/// the change a change line made, and what the conversation's Rivets are told of a note.
 /// The first build wrote only the first two.
 pub fn parse_line(v: &str) -> Option<Line> {
     let mut p = v.split(SEP);
@@ -321,6 +335,7 @@ pub fn parse_line(v: &str) -> Option<Line> {
     }
     line.run = p.next().filter(|r| !r.is_empty()).map(str::to_string);
     line.change = p.next().filter(|c| safe(c)).map(str::to_string);
+    line.heard = p.next().filter(|h| !h.is_empty() && line.state == LineState::Note).map(str::to_string);
     Some(line)
 }
 
@@ -398,13 +413,18 @@ pub fn parse_change(v: &str) -> Option<Change> {
     Some(Change { id: p[0].into(), from: p[1].into(), rivet: p[2].into(), conv: p[3].into(), state: State::parse(p[4])?, why: p[5].into(), before: look(&p[6..11])?, after: look(&p[11..16])? })
 }
 
-/// title, Rivet, column, and the conversation it came from (not in builds before chats).
+/// title, Rivet, column, and the conversation it came from (not in builds before chats), then
+/// what a card holds beside them ([`Task::record_more`]), which a line from before has none of.
+/// A program from before reads the first four and writes only those back, so a board it saves
+/// keeps its cards, their columns and conversations, and loses the rest.
 pub fn parse_task(v: &str) -> Option<Task> {
     let p: Vec<&str> = v.split(SEP).collect();
     if p.len() < 3 {
         return None;
     }
-    Some(Task { title: p[0].to_string(), rivet: p[1].to_string(), state: TaskState::parse(p[2])?, conv: p.get(3).unwrap_or(&"").to_string() })
+    let mut task = Task { title: p[0].to_string(), rivet: p[1].to_string(), state: TaskState::parse(p[2])?, conv: p.get(3).unwrap_or(&"").to_string(), ..Task::default() };
+    task.read_more(p.get(4..).unwrap_or_default());
+    Some(task)
 }
 
 #[cfg(test)]
@@ -536,6 +556,104 @@ mod line_tests {
         let mut fresh = Desk::sample();
         fresh.set_layout(parse_layout(&text));
         assert_eq!(fresh.layout, desk.layout, "a Rivet that isn't there is left out");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// What a program from before the card's details does with the tasks file: it reads each
+    /// line's first four fields and writes those back.
+    fn old_program_saves(data: &Path) {
+        let text = std::fs::read_to_string(data.join("tasks")).unwrap();
+        let old: String = text.lines().filter_map(|l| l.strip_prefix("task=")).map(|v| format!("task={}\n", v.split(SEP).take(4).collect::<Vec<_>>().join(&SEP.to_string()))).collect();
+        std::fs::write(data.join("tasks"), old).unwrap();
+    }
+
+    fn board_dir(name: &str) -> std::path::PathBuf {
+        let data = std::env::temp_dir().join(format!("rivet-team-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(&data).unwrap();
+        data
+    }
+
+    fn load(data: &Path) -> Desk {
+        let mut desk = Desk::empty();
+        read_data(&mut desk, Old::default(), data);
+        desk
+    }
+
+    #[test]
+    fn a_board_from_before_loads_and_its_cards_get_ids_that_stay() {
+        let data = board_dir("old-board");
+        std::fs::write(data.join("tasks"), format!("task=RSVP page{SEP}Milo{SEP}working{SEP}room:sams-birthday\ntask=RSVP page{SEP}Milo{SEP}done{SEP}room:sams-birthday\ntask=Book the table{SEP}Nova{SEP}live\n")).unwrap();
+        let desk = load(&data);
+        let cards: Vec<(&str, &str, TaskState, &str)> = desk.tasks.iter().map(|t| (t.title.as_str(), t.rivet.as_str(), t.state, t.conv.as_str())).collect();
+        assert_eq!(cards, [("RSVP page", "Milo", TaskState::Working, "room:sams-birthday"), ("RSVP page", "Milo", TaskState::Done, "room:sams-birthday"), ("Book the table", "Nova", TaskState::Working, "")]);
+        let ids: Vec<String> = desk.tasks.iter().map(|t| t.id.clone()).collect();
+        assert!(ids.iter().all(|id| id.len() == 10) && ids[0] != ids[1], "each gets an id on its first load: {ids:?}");
+        for t in &desk.tasks {
+            assert_eq!((t.made, t.moved, t.line, t.priority, t.due, &t.by, t.history.len()), (0, 0, None, crate::card::Priority::None, None, &crate::card::Who::Unknown, 0), "and no age or anything else it never had");
+        }
+        assert_eq!(load(&data).tasks, desk.tasks, "loaded again before anything saved, the ids are the same");
+        write_data(&desk, &data).unwrap();
+        assert_eq!(load(&data).tasks, desk.tasks, "and once saved they are the file's");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_cards_details_are_kept_at_the_end_of_its_line() {
+        use crate::card::{Change, Clock, Due, Priority, Step, Who};
+        let data = board_dir("new-board");
+        let mut desk = Desk { clock: Some(Clock::set(2026, 12, 5, 12, 0)), ..Desk::sample() };
+        let noon = desk.time().at;
+        let i = desk.add_card("Write the invite", "Ada", TaskState::ToDo, "chat:ada", Who::Rivet("Nova".into()), Some(4));
+        let t = &mut desk.tasks[i];
+        t.priority = Priority::Urgent;
+        t.due = Due::parse("2026-12-10 14:00");
+        t.notes = "Use the draft.\nSam likes it short.".into();
+        t.move_to(TaskState::Working, Who::Rivet("Ada".into()), noon + 60);
+        t.move_to(TaskState::NeedsYou, Who::Person, noon + 120);
+        t.waiting = "Which card pays the deposit?".into();
+        let j = desk.add_card("Order the cake", "Kai", TaskState::ToDo, "chat:kai", Who::Person, None);
+        desk.tasks[j].due = Due::parse("2026-12-08");
+        write_data(&desk, &data).unwrap();
+        let text = std::fs::read_to_string(data.join("tasks")).unwrap();
+        let line = text.lines().find(|l| l.contains("Write the invite") && l.contains("chat:ada")).unwrap();
+        assert!(line.starts_with(&format!("task=Write the invite{SEP}Ada{SEP}needs{SEP}chat:ada{SEP}")), "the first four fields are where they always were: {line:?}");
+        assert_eq!(text.lines().count(), desk.tasks.len(), "one line a card, whatever its notes hold");
+        let back = load(&data);
+        assert_eq!(back.tasks, desk.tasks, "everything comes back");
+        let t = &back.tasks[i];
+        assert_eq!((t.priority, t.due.map(|d| d.text()), t.notes.as_str(), t.waiting.as_str(), t.line, t.made, t.moved), (Priority::Urgent, Some("2026-12-10 14:00".into()), "Use the draft.\nSam likes it short.", "Which card pays the deposit?", Some(4), noon, noon + 120));
+        assert_eq!(t.history, [Step { from: TaskState::ToDo, to: TaskState::Working, by: Who::Rivet("Ada".into()), at: noon + 60, what: Change::Moved }, Step { from: TaskState::Working, to: TaskState::NeedsYou, by: Who::Person, at: noon + 120, what: Change::Moved }]);
+        let cut = format!("task=Write the invite{SEP}Ada{SEP}todo{SEP}chat:ada{SEP}../../etc{SEP}loud{SEP}Dec 10{SEP}root{SEP}-4{SEP}soon{SEP}x{SEP}{SEP}{SEP}todo\u{1c}nowhere");
+        let odd = parse_task(cut.strip_prefix("task=").unwrap()).unwrap();
+        assert_eq!(odd, Task { title: "Write the invite".into(), rivet: "Ada".into(), state: TaskState::ToDo, conv: "chat:ada".into(), ..Task::default() }, "a field that doesn't read is left at nothing, and the card still loads");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_program_from_before_keeps_the_cards_and_drops_their_details() {
+        use crate::card::{Clock, Due, Priority, Who};
+        let data = board_dir("old-writer");
+        let mut desk = Desk { clock: Some(Clock::set(2026, 12, 5, 12, 0)), ..Desk::empty() };
+        let i = desk.add_card("Write the invite", "Ada", TaskState::ToDo, "chat:ada", Who::Rivet("Nova".into()), Some(4));
+        desk.tasks[i].priority = Priority::High;
+        desk.tasks[i].due = Due::parse("2026-12-10");
+        desk.tasks[i].notes = "Use the draft.".into();
+        desk.tasks[i].move_to(TaskState::NeedsYou, Who::Rivet("Ada".into()), 99);
+        desk.tasks[i].waiting = "Which card?".into();
+        desk.add_card("Order the cake", "Kai", TaskState::Working, "chat:kai", Who::Person, None);
+        write_data(&desk, &data).unwrap();
+        old_program_saves(&data);
+        let after = load(&data);
+        let cards: Vec<(&str, &str, TaskState, &str)> = after.tasks.iter().map(|t| (t.title.as_str(), t.rivet.as_str(), t.state, t.conv.as_str())).collect();
+        assert_eq!(cards, [("Write the invite", "Ada", TaskState::NeedsYou, "chat:ada"), ("Order the cake", "Kai", TaskState::Working, "chat:kai")], "every card, its Rivet, its column and its conversation are kept");
+        for t in &after.tasks {
+            let bare = Task { title: t.title.clone(), rivet: t.rivet.clone(), state: t.state, conv: t.conv.clone(), id: t.id.clone(), ..Task::default() };
+            assert_eq!(t, &bare, "priority, due day, notes, the question, who and when, the line and the history are lost");
+            assert_eq!(t.id.len(), 10, "and each card has an id again");
+        }
+        assert_ne!(after.tasks[0].id, desk.tasks[0].id, "a new id: the one it had went with the rest");
+        assert_eq!(load(&data).tasks, after.tasks, "which then stays");
         let _ = std::fs::remove_dir_all(&data);
     }
 }

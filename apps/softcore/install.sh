@@ -25,6 +25,19 @@ if [ "$1" = "--uninstall" ]; then
 fi
 [ -z "$1" ] || { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
+# Rivet Welcome before it became Rivet Manager (0.4 and older) runs an app's install.sh with no
+# terminal, from its downloads folder, and expects the program in ~/.local/bin. Softcore installs
+# for everyone, so that would put it in /usr/local/bin behind Welcome's back. It stops first,
+# saying what to do instead; Rivet Manager installs Softcore itself, without this script.
+case "$(pwd)" in
+    */rivet-welcome/downloads/*)
+        if [ ! -t 0 ]; then
+            echo "Update Rivet Welcome first: it becomes Rivet Manager, which installs Softcore." >&2
+            exit 1
+        fi
+        ;;
+esac
+
 # The release download: the program is already here.
 if [ -x ./softcore ] && [ ! -f Cargo.toml ]; then
     as_root ./softcore install --system

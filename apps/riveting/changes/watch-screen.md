@@ -1,0 +1,3 @@
+- **Watch a Rivet's screen in the window (early).** Watch Screen, under Computer in a Rivet's details, shows its computer's screen as it changes, for a computer on this desktop and for a server Rivet's on Rivet Cloud alike. An asleep computer stays asleep until you press Wake Computer.
+- **Take Over.** Take Over sends your pointer and keys to the Rivet's screen while its screen tools wait, and Hand Back gives it back. Closing the view hands it back too, and so does a window that hasn't been drawn for 20 seconds, such as one left minimized.
+- A computer on this desktop stays awake while its screen is watched, however long its Rivet has left it alone.

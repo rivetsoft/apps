@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use smithay::backend::allocator::Fourcc;
+use smithay::backend::allocator::format::FormatSet;
 use smithay::backend::allocator::gbm::GbmDevice;
+use smithay::backend::drm::DrmNode;
 use smithay::backend::egl::{EGLContext, EGLDevice, EGLDisplay};
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::gles::{GlesRenderbuffer, GlesRenderer};
@@ -16,6 +18,7 @@ use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::calloop::EventLoop;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::utils::Transform;
+use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder};
 
 use crate::render;
 use crate::state::State;
@@ -78,9 +81,39 @@ pub fn renderer_ready(state: &mut State, renderer: &mut GlesRenderer) {
     state.shaders = render::Shaders::compile(renderer);
     state.blur.programs = crate::blur::Programs::compile(renderer);
     let formats = renderer.dmabuf_formats();
-    if formats.iter().next().is_some() {
-        state.dmabuf_global = Some(state.dmabuf_state.create_global::<State>(&state.dh, formats));
+    if formats.iter().next().is_none() {
+        return;
     }
+    let node = render_node(renderer);
+    let global = match node.map(|n| dmabuf_feedback(n.dev_id(), formats.clone())) {
+        Some(Ok(feedback)) => {
+            tracing::info!("programs draw on {}", node.and_then(|n| n.dev_path()).map_or_else(|| "the GPU".to_string(), |p| p.display().to_string()));
+            state.dmabuf_state.create_global_with_default_feedback::<State>(&state.dh, &feedback)
+        }
+        failed => {
+            if let Some(Err(e)) = failed {
+                tracing::warn!("couldn't tell programs which GPU to draw on ({e}); they may draw in software");
+            }
+            state.dmabuf_state.create_global::<State>(&state.dh, formats)
+        }
+    };
+    state.dmabuf_global = Some(global);
+}
+
+/// The render node of the GPU the renderer draws with. Programs' OpenGL, Vulkan and video
+/// decoding open it to draw on the same GPU; without it Mesa falls back to llvmpipe.
+fn render_node(renderer: &GlesRenderer) -> Option<DrmNode> {
+    let device = EGLDevice::device_for_display(renderer.egl_context().display()).ok()?;
+    if device.is_software() {
+        return None;
+    }
+    device.try_get_render_node().ok().flatten()
+}
+
+/// What linux-dmabuf version 4 tells every program: the GPU to draw on, and the formats and
+/// modifiers it can read back.
+fn dmabuf_feedback(main_device: libc::dev_t, formats: FormatSet) -> std::io::Result<DmabufFeedback> {
+    DmabufFeedbackBuilder::new(main_device, formats).build()
 }
 
 /// The first frame, as soon as the loop runs. Every one after is asked for by
@@ -348,6 +381,15 @@ impl Headless {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smithay::backend::allocator::{Format, Modifier};
+
+    #[test]
+    fn dmabuf_feedback_names_the_gpu_programs_draw_on() {
+        let formats: FormatSet = [Format { code: Fourcc::Argb8888, modifier: Modifier::Linear }, Format { code: Fourcc::Xrgb8888, modifier: Modifier::Invalid }].into_iter().collect();
+        let first = dmabuf_feedback(libc::makedev(226, 128), formats.clone()).unwrap();
+        assert_eq!(first, dmabuf_feedback(libc::makedev(226, 128), formats.clone()).unwrap());
+        assert_ne!(first, dmabuf_feedback(libc::makedev(226, 129), formats).unwrap());
+    }
 
     #[test]
     fn render_nodes_are_the_render_ones_in_order() {

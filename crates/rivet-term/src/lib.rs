@@ -1,7 +1,8 @@
 //! The terminal shared by Rivet apps (Rivet Terminal, and later Rivet Edit's panel).
 //!
 //! * [`Session`]: one shell or program in a pseudo-terminal, its screen and scrollback kept up
-//!   to date on a reader thread (the emulation is `alacritty_terminal`'s);
+//!   to date on a reader thread (the emulation is `alacritty_terminal`'s), or one somewhere
+//!   else, fed its output as bytes ([`Session::remote`]);
 //! * [`view::show`]: draws a session as an egui widget and sends it the keyboard and mouse;
 //! * [`TermColors`]: its colours, from the app's theme or a shared colour scheme.
 //!
@@ -12,5 +13,5 @@ pub mod session;
 pub mod view;
 
 pub use colors::TermColors;
-pub use session::{MAX_SCROLLBACK, Notice, Session, Size, Spawn};
+pub use session::{Feed, MAX_SCROLLBACK, Notice, Out, Session, Size, Spawn};
 pub use view::{CursorStyle, Style};

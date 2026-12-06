@@ -35,6 +35,11 @@ impl ToolsUi {
     pub(crate) fn sample(&mut self, list: Option<Vec<Listed>>, apps: &[&str]) {
         *self = ToolsUi { open: true, apps: apps.iter().map(|a| a.to_string()).collect(), list: Some((Instant::now(), list)), fixed: true };
     }
+
+    /// The list as a server gave it for a Rivet's computer there, in place of the saved one.
+    pub(crate) fn given(&mut self, list: Option<Vec<Listed>>) {
+        self.list = Some((Instant::now(), list));
+    }
 }
 
 /// A saved list like the one a computer with the Rivet apps writes, for screenshots.
@@ -132,7 +137,7 @@ pub(crate) fn switched(blocked: &[String], group: &[&Listed], tool: Option<&List
 impl App {
     /// The computer's entry under a Rivet's integrations, when its computer is on. Returns the
     /// new list of blocked tools when the person turned a switch.
-    pub(crate) fn computer_tools_entry(&mut self, ui: &mut egui::Ui, r: &Rivet, tu: &mut ToolsUi) -> Option<Vec<String>> {
+    pub(crate) fn computer_tools_entry(&mut self, ui: &mut egui::Ui, r: &Rivet, tu: &mut ToolsUi, title: &str) -> Option<Vec<String>> {
         if !r.computer.on {
             return None;
         }
@@ -158,7 +163,7 @@ impl App {
         };
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            if disclosure(ui, tu.open, RichText::new("Computer"), strong).clicked() {
+            if disclosure(ui, tu.open, RichText::new(title), strong).clicked() {
                 tu.open = !tu.open;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

@@ -112,3 +112,10 @@ pub fn png_bytes(img: &egui::ColorImage) -> Result<Vec<u8>, String> {
     image::write_buffer_with_format(&mut out, &buf, w as u32, h as u32, image::ExtendedColorType::Rgba8, image::ImageFormat::Png).map_err(|e| e.to_string())?;
     Ok(out.into_inner())
 }
+
+/// The picture in the bytes of a PNG file, such as a part of a screen sent as it changes.
+pub fn png_image(bytes: &[u8]) -> Option<egui::ColorImage> {
+    let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?.into_rgba8();
+    let size = [img.width() as usize, img.height() as usize];
+    Some(egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()))
+}

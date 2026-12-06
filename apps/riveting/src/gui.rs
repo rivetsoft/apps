@@ -137,7 +137,8 @@ pub struct App {
     open_reasoning: HashSet<(String, usize)>,
     open_asides: HashSet<(String, usize)>,
     /// The board shows the cards of this conversation only, by key.
-    board_filter: Option<String>,
+    /// The Board view: its filters, the open card and New Card.
+    pub(crate) board: crate::board_view::Board,
     show_archived: bool,
     /// A section's name being typed in the sidebar.
     section_edit: Option<SectionEdit>,
@@ -211,6 +212,12 @@ pub struct App {
     pub(crate) pictures: crate::pictures::Pictures,
     /// The light box, while a picture attached to a message is open in it.
     pub(crate) viewer: Option<rivet_media::lightbox::LightBox>,
+    /// A Rivet's computer screen being watched, over the whole window.
+    pub(crate) screen: Option<crate::screen_view::ScreenView>,
+    /// A terminal in a server Rivet's computer, over the whole window.
+    pub(crate) terminal: Option<crate::terminal::TerminalView>,
+    /// The folders shown of server Rivets' computers, for the Files view.
+    pub(crate) server_files: crate::server_files::ServerFiles,
     /// Files waiting in each composer, by conversation key, copied in when the message is sent.
     pub(crate) pending: HashMap<String, Vec<PathBuf>>,
     /// The line each composer replies to, by conversation key.
@@ -312,7 +319,7 @@ impl App {
             form: None,
             open_reasoning: HashSet::new(),
             open_asides: HashSet::new(),
-            board_filter: None,
+            board: Default::default(),
             show_archived: false,
             section_edit: None,
             shot_menu: None,
@@ -354,6 +361,9 @@ impl App {
             thumbs: rivet_media::thumbs::Thumbnailer::new(cc.egui_ctx.clone()),
             pictures: crate::pictures::Pictures::new(cc.egui_ctx.clone()),
             viewer: None,
+            screen: None,
+            terminal: None,
+            server_files: Default::default(),
             pending: HashMap::new(),
             replying: HashMap::new(),
             picked_tx: picked.0,
@@ -422,6 +432,10 @@ impl App {
         // the server out of reach, or the pairing window open.
         if let Some(c) = hook("RIVET_RIVETING_CLOUD") {
             app.sample_cloud(&c);
+            // The Files view on a server then shows Nova's computer there, and Ada's asleep.
+            if checking && scene == "files" && c == "server" {
+                app.sample_server_files();
+            }
         }
         // Test hook: RIVET_RIVETING_MODELS_OFF=ID,ID turns those models off, here or on the
         // sample server. A Rivet set to one moves to its provider's default on the first frame.
@@ -493,6 +507,11 @@ impl App {
         // new face, and change-made the same made at once, with Nova's switch on.
         if checking && (scene == "change" || scene == "change-made") {
             app.sample_change(&scene);
+        }
+        // Test hooks: RIVET_RIVETING_CARD and RIVET_RIVETING_BOARD set the Board view up; see
+        // `sample_board`.
+        if checking {
+            app.sample_board(hook("RIVET_RIVETING_CARD"), hook("RIVET_RIVETING_BOARD"));
         }
         if scene == "archived" {
             app.settings.desk.archive("kai");
@@ -591,6 +610,17 @@ impl App {
                 if scene == "computer-hidden" {
                     app.details.computer.sample_hidden(&path);
                 }
+            }
+            // Test hook: terminal opens a terminal in Nova's computer on the server.
+            // RIVET_RIVETING_TERMINAL says what shows (open by default, starting, asleep, ended).
+            "terminal" if checking => app.sample_terminal(&hook("RIVET_RIVETING_TERMINAL").unwrap_or_default()),
+            // Test hook: screen opens the viewer on Nova's computer screen. RIVET_RIVETING_SCREEN
+            // says who has it or what shows instead (watching by default, mine, elsewhere,
+            // starting, asleep, ended), and RIVET_RIVETING_SCREEN_FRAME=FILE is a PNG of the
+            // screen to show (a plain sample desktop without it).
+            "screen" if checking => {
+                let frame = hook("RIVET_RIVETING_SCREEN_FRAME").and_then(|f| std::fs::read(f).ok()).and_then(|b| rivet_kit::png_image(&b)).unwrap_or_else(crate::screen_view::sample_frame);
+                app.sample_screen(&hook("RIVET_RIVETING_SCREEN").unwrap_or_default(), frame);
             }
             // Test hook: computer-tools shows Nova's computer among its integrations, unfolded at
             // its screen and Rivet Notes, with run, run_in_terminal and notes_write_note off;
@@ -714,7 +744,7 @@ impl App {
 
     /// Whether an in-app window is open over the conversation, so Esc is the window's.
     fn window_open(&self) -> bool {
-        self.add.is_some() || self.archive.is_some() || self.delete.is_some() || self.room_win.is_some() || self.delete_room.is_some() || self.prefs.is_some() || self.form.is_some() || self.delete_memory.is_some()
+        self.add.is_some() || self.archive.is_some() || self.delete.is_some() || self.room_win.is_some() || self.delete_room.is_some() || self.prefs.is_some() || self.form.is_some() || self.delete_memory.is_some() || self.board_window_open()
     }
 
     fn open_room_window(&mut self, id: Option<String>) {
@@ -853,7 +883,7 @@ impl App {
         };
         desk.push(&conv, split);
         for (rivet, title, state) in [("Kai", "Book a table for 8", TaskState::Working), ("Ada", "Write the invite", TaskState::ToDo), ("Nova", "Keep the plan", TaskState::Working)] {
-            desk.tasks.push(Task { title: title.into(), rivet: rivet.into(), state, conv: room.clone() });
+            desk.tasks.push(Task { title: title.into(), rivet: rivet.into(), state, conv: room.clone(), ..Task::default() });
         }
         if scene == "handoff" {
             let i = desk.push(&conv, Line { state: LineState::Working, at, ..Line::said("Kai", "Lilia has a long table at 7. Holding it under Sam's name, and Misi") }).unwrap_or(0);
@@ -874,10 +904,10 @@ impl App {
         }
         desk.push(&conv, Line { at, ..Line::note(format!("Paused: the Rivets went back and forth {} times. Write to the room to carry on.", team::HOPS)) });
         desk.tasks = vec![
-            Task { title: "Book a table for 8".into(), rivet: "Kai".into(), state: TaskState::Done, conv: room.clone() },
-            Task { title: "Write the invite".into(), rivet: "Ada".into(), state: TaskState::Done, conv: room.clone() },
-            Task { title: "Pay the $50 deposit".into(), rivet: "Nova".into(), state: TaskState::NeedsYou, conv: room.clone() },
-            Task { title: "Keep the plan".into(), rivet: "Nova".into(), state: TaskState::Working, conv: room },
+            Task { title: "Book a table for 8".into(), rivet: "Kai".into(), state: TaskState::Done, conv: room.clone(), ..Task::default() },
+            Task { title: "Write the invite".into(), rivet: "Ada".into(), state: TaskState::Done, conv: room.clone(), ..Task::default() },
+            Task { title: "Pay the $50 deposit".into(), rivet: "Nova".into(), state: TaskState::NeedsYou, conv: room.clone(), ..Task::default() },
+            Task { title: "Keep the plan".into(), rivet: "Nova".into(), state: TaskState::Working, conv: room, ..Task::default() },
         ];
     }
 
@@ -1150,9 +1180,17 @@ impl eframe::App for App {
         if self.busy() && !self.checking {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
+        // A Rivet's screen takes the whole window, and the keys with it.
+        if self.screen_view(ui) || self.terminal_view(ui) {
+            if let Some(shot) = self.shot.as_mut() {
+                shot.step(&ctx);
+            }
+            return;
+        }
         // Before the window's own keys, so the light box takes the ones it uses.
         self.picture_viewer(&ctx);
         self.keys(&ctx);
+        self.board_keys(&ctx);
         self.take_files(&ctx);
         let files = self.data().join("files");
         if self.settings.desk.files != files {
@@ -1182,11 +1220,17 @@ impl eframe::App for App {
         }
         let details = matches!(self.view, View::Chat | View::Memory) && self.details_rivet().is_some() && self.details_shown(&ctx);
         let narrow = !crate::details::fits(&ctx);
-        if !(details && narrow) {
+        // An open card's panel is at the right of the board, in the roster's place when the
+        // window has no room for both.
+        let (card, card_over) = self.card_panel_shown(&ctx);
+        if !(details && narrow) && !card_over {
             egui::Panel::left("riveting-roster").show_separator_line(false).resizable(false).exact_size(270.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 12, bottom: 10 })).show(ui, |ui| self.sidebar(ui, side_fill));
         }
         if details {
             egui::Panel::right("riveting-details").show_separator_line(false).resizable(false).exact_size(crate::details::WIDTH).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 16, right: 14, top: 14, bottom: 10 })).show(ui, |ui| self.details_panel(ui));
+        }
+        if card {
+            egui::Panel::right("riveting-card").show_separator_line(false).resizable(false).exact_size(crate::board_view::WIDTH).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 16, right: 14, top: 14, bottom: 10 })).show(ui, |ui| self.card_panel(ui));
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 16, bottom: 12 })).show(ui, |ui| match (self.view, self.open.clone()) {
             (View::Tasks, _) => self.board(ui),
@@ -1208,6 +1252,8 @@ impl eframe::App for App {
         self.delete_window(&ctx);
         self.room_window(&ctx);
         self.delete_room_window(&ctx);
+        self.new_card_window(&ctx);
+        self.delete_card_window(&ctx);
         self.prefs_window(&ctx);
         self.delete_memory_window(&ctx);
         self.form_window(&ctx);
@@ -2149,7 +2195,7 @@ impl App {
         });
     }
 
-    fn empty(ui: &mut egui::Ui, text: &str) {
+    pub(crate) fn empty(ui: &mut egui::Ui, text: &str) {
         ui.add_space(40.0);
         ui.vertical_centered(|ui| {
             ui.add(egui::Label::new(RichText::new(text).size(14.0).color(ui.visuals().weak_text_color())).wrap());
@@ -2551,7 +2597,7 @@ impl App {
                         ui.add(egui::Label::new(RichText::new(line).color(v.strong_text_color())).wrap());
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        open = ui.button("Open the Board").on_hover_text("See this card with the others").clicked();
+                        open = ui.button("Open the Board").on_hover_text("See this card on the board").clicked();
                     });
                 });
             });
@@ -2560,8 +2606,8 @@ impl App {
                 ui.painter().set(shadow, egui::Shape::rect_filled(shown.response.rect.translate(Vec2::splat(3.0)), r_button(), ink));
             }
             if open {
-                self.board_filter = Some(key.clone());
-                self.view = View::Tasks;
+                self.board.filter.conv = Some(key.clone());
+                self.open_card(&t.id);
             }
         }
     }
@@ -3206,117 +3252,6 @@ impl App {
         let pick = self.pick();
         self.team.forget(&mut self.settings.desk, &f.rivet, &pick);
         self.save();
-    }
-
-    fn board(&mut self, ui: &mut egui::Ui) {
-        let desk = &self.settings.desk;
-        if desk.tasks.is_empty() && desk.visible().next().is_none() {
-            Self::empty(ui, "No tasks yet. Add a Rivet, and the work it takes on shows here.");
-            return;
-        }
-        // The conversations that have cards, for the filter, by key and name.
-        let mut convs: Vec<(String, String)> = Vec::new();
-        for t in &desk.tasks {
-            if t.conv.is_empty() || convs.iter().any(|(k, _)| *k == t.conv) {
-                continue;
-            }
-            let name = Conv::parse(&t.conv).map(|c| desk.title(&c)).filter(|n| !n.is_empty());
-            if let Some(name) = name {
-                convs.push((t.conv.clone(), name));
-            }
-        }
-        if self.board_filter.as_ref().is_some_and(|f| !convs.iter().any(|(k, _)| k == f)) {
-            self.board_filter = None;
-        }
-        let tasks: Vec<Task> = desk.tasks.iter().filter(|t| self.board_filter.as_ref().is_none_or(|f| *f == t.conv)).cloned().collect();
-        if convs.len() > 1 {
-            let shown = self.board_filter.as_ref().and_then(|f| convs.iter().find(|(k, _)| k == f)).map(|(_, n)| n.clone()).unwrap_or_else(|| "Every conversation".into());
-            ui.horizontal(|ui| {
-                ui.label("Show cards from");
-                egui::ComboBox::from_id_salt("board-filter").selected_text(shown).width(220.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.board_filter, None, "Every conversation");
-                    for (k, n) in &convs {
-                        ui.selectable_value(&mut self.board_filter, Some(k.clone()), n);
-                    }
-                });
-            });
-            ui.add_space(12.0);
-        }
-        let gap = 16.0;
-        let cols = TaskState::ALL.len() as f32;
-        let w = ((ui.available_width() - gap * (cols - 1.0)) / cols).max(150.0);
-        let retro = theme::retro();
-        egui::ScrollArea::both().id_salt("board").auto_shrink([false, false]).show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                for (i, state) in TaskState::ALL.into_iter().enumerate() {
-                    let here: Vec<&Task> = tasks.iter().filter(|t| t.state == state).collect();
-                    ui.vertical(|ui| {
-                        ui.set_width(w);
-                        ui.spacing_mut().item_spacing.y = 10.0;
-                        ui.horizontal(|ui| {
-                            if retro {
-                                let fill = if state == TaskState::NeedsYou { theme::status(ui.ctx()).warning } else { rivet_look::style::drawn(ui.ctx()).bold(i) };
-                                ink::tag_heading(ui, state.label(), 12.0, fill, i);
-                            } else {
-                                ui.label(RichText::new(state.label()).font(ui_font(14.0)).color(ui.visuals().strong_text_color()));
-                            }
-                            ui.label(RichText::new(here.len().to_string()).size(12.0).color(ui.visuals().weak_text_color()));
-                        });
-                        if here.is_empty() {
-                            // An empty column keeps a card's place, so the columns line up.
-                            let (r, _) = ui.allocate_exact_size(Vec2::new(w, 56.0), Sense::hover());
-                            let weak = ui.visuals().weak_text_color();
-                            let edge = mix(ui.visuals().extreme_bg_color, weak, 0.35);
-                            let rad = if retro { r_button() } else { r_md() };
-                            ui.painter().rect_stroke(r.shrink(0.5), rad, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
-                            ui.painter().text(r.center(), Align2::CENTER_CENTER, "No tasks here", ui_font(12.5), weak);
-                        }
-                        for t in here {
-                            self.card(ui, t, w);
-                        }
-                    });
-                }
-            });
-        });
-    }
-
-    /// One task: its title, and the Rivet doing it with that Rivet's face. A sticker in Retro.
-    fn card(&mut self, ui: &mut egui::Ui, t: &Task, w: f32) {
-        let face = self.settings.desk.by_name(&t.rivet).map(|x| x.face.clone());
-        self.card_with(ui, t, w, face);
-    }
-
-    /// The same card with its Rivet's face given, for a board whose Rivets aren't this
-    /// person's own (a room shared with them), or None for a person's face.
-    pub(crate) fn card_with(&mut self, ui: &mut egui::Ui, t: &Task, w: f32, face: Option<Face>) {
-        let v = ui.visuals().clone();
-        let retro = theme::retro();
-        let pad = 12.0;
-        let title = ui.painter().layout(t.title.clone(), ui_font(14.0), v.strong_text_color(), w - 2.0 * pad);
-        let h = pad + title.size().y + 10.0 + 22.0 + pad;
-        let (r, resp) = ui.allocate_exact_size(Vec2::new(w - if retro { 4.0 } else { 0.0 }, h), Sense::hover());
-        let p = ui.painter();
-        let fill = mix(v.window_fill, v.extreme_bg_color, 0.25);
-        if retro {
-            ink::sticker(p, r, &ink::Sticker { fill, ink: theme::retro_frame(&v), shadow: theme::retro_ink(&v), radius: r_button() as f32, tilt: 0.0, lift: 3.0, line: 1.5 });
-        } else {
-            p.rect(r, r_md(), fill, v.widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
-        }
-        if t.state == TaskState::NeedsYou {
-            let warn = theme::status(ui.ctx()).warning;
-            p.line_segment([Pos2::new(r.left() + 1.5, r.top() + 8.0), Pos2::new(r.left() + 1.5, r.bottom() - 8.0)], Stroke::new(3.0, warn));
-        }
-        p.galley(r.min + Vec2::splat(pad), title, v.strong_text_color());
-        let row_y = r.bottom() - pad - 22.0;
-        match &face {
-            Some(c) => self.faces.small_face(ui, Rect::from_min_size(Pos2::new(r.left() + pad, row_y), Vec2::splat(22.0)), c),
-            // A card for any of a shared room's Rivets has no one's face.
-            None if t.rivet.is_empty() => {}
-            None => person_face(ui, Rect::from_min_size(Pos2::new(r.left() + pad, row_y), Vec2::splat(22.0)), &self.me()),
-        }
-        ui.painter().text(Pos2::new(r.left() + pad + 30.0, row_y + 11.0), Align2::LEFT_CENTER, &t.rivet, ui_font(12.5), v.text_color());
-        resp.role(egui::accesskit::Role::ListItem, format!("{}, {}, {}", t.title, t.rivet, t.state.label()));
     }
 
     fn archive_window(&mut self, ctx: &egui::Context) {

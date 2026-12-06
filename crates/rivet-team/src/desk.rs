@@ -160,6 +160,9 @@ pub struct Line {
     /// On a note: a change to a Rivet's name, title or face was made here, by its id in
     /// [`Desk::changes`], which the person can undo.
     pub change: Option<String>,
+    /// On a note: what the conversation's Rivets are told of it on their next turn there, such
+    /// as the person's answer to a Rivet's card.
+    pub heard: Option<String>,
 }
 
 /// What a "Nova noted" line points at: the memory, by its key (`rivet:nova`, `room:dinner`), the
@@ -180,7 +183,7 @@ pub struct Aside {
 
 impl Line {
     pub fn said(speaker: impl Into<String>, text: impl Into<String>) -> Line {
-        Line { speaker: speaker.into(), text: text.into(), reasoning: String::new(), secs: 0, state: LineState::Said, at: 0, aside: None, reply: None, reactions: Vec::new(), files: Vec::new(), noted: None, run: None, change: None }
+        Line { speaker: speaker.into(), text: text.into(), reasoning: String::new(), secs: 0, state: LineState::Said, at: 0, aside: None, reply: None, reactions: Vec::new(), files: Vec::new(), noted: None, run: None, change: None, heard: None }
     }
 
     /// The same line, said now.
@@ -257,8 +260,9 @@ impl Side {
 }
 
 /// Where a task is, one column each on the board.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TaskState {
+    #[default]
     ToDo,
     Working,
     NeedsYou,
@@ -299,13 +303,32 @@ impl TaskState {
 }
 
 /// A card. `conv` is the key ([`Conv::key`]) of the chat or room it came from, empty for cards
-/// from builds before chats.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// from builds before chats. What comes after `conv` is [`crate::card`]'s, and a card from
+/// before it has none of it but an id, which it gets when its file loads.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Task {
     pub title: String,
     pub rivet: String,
     pub state: TaskState,
     pub conv: String,
+    /// What names this card for as long as it lasts, whatever its title becomes.
+    pub id: String,
+    pub priority: crate::card::Priority,
+    pub due: Option<crate::card::Due>,
+    /// Lines of notes, the newest last.
+    pub notes: String,
+    /// Who made it.
+    pub by: crate::card::Who,
+    /// When it was made and when it last changed column, in seconds since 1970. 0: not known,
+    /// so the card shows no age.
+    pub made: u64,
+    pub moved: u64,
+    /// The place in `conv` it came from: the line that made it.
+    pub line: Option<usize>,
+    /// What a Needs you card is waiting for: the Rivet's question.
+    pub waiting: String,
+    /// Its moves between columns, the newest [`crate::card::HISTORY_MAX`].
+    pub history: Vec<crate::card::Step>,
 }
 
 /// What Add a Rivet collects.
@@ -440,11 +463,19 @@ pub struct Desk {
     /// True where no Rivet can have a computer, whatever its settings say: a Rivet Cloud server
     /// whose owner hasn't set computers up. Rivets are then told they have none. Not saved.
     pub no_computers: bool,
+    /// The time the board goes by in place of this computer's: a test or a screenshot sets one,
+    /// and so can a server that knows the person's time zone. Not saved.
+    pub clock: Option<crate::card::Clock>,
 }
 
 impl Desk {
+    /// The time now, as the board reads it: the one the desk was given, else this computer's.
+    pub fn time(&self) -> crate::card::Clock {
+        self.clock.unwrap_or_else(crate::card::Clock::system)
+    }
+
     pub fn empty() -> Desk {
-        Desk { rivets: Vec::new(), chats: BTreeMap::new(), rooms: Vec::new(), sides: Vec::new(), tasks: Vec::new(), seen: BTreeMap::new(), person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new(), offers: Vec::new(), changes: Vec::new(), no_computers: false }
+        Desk { rivets: Vec::new(), chats: BTreeMap::new(), rooms: Vec::new(), sides: Vec::new(), tasks: Vec::new(), seen: BTreeMap::new(), person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new(), offers: Vec::new(), changes: Vec::new(), no_computers: false, clock: None }
     }
 
     /// Sample data for screenshots and checks. The person has no name here; the window gives it
@@ -509,25 +540,78 @@ impl Desk {
         seen.insert(nova_key.clone(), 4);
         seen.insert(Conv::Chat("ada".into()).key(), 2);
         seen.insert(room_key.clone(), 2);
-        Desk {
-            rivets: rivets.into(),
-            chats,
-            sides: vec![side],
-            tasks: vec![
-                Task { title: "Shortlist three places".into(), rivet: "Nova".into(), state: TaskState::Done, conv: room_key.clone() },
-                Task { title: "Write the invite".into(), rivet: "Ada".into(), state: TaskState::Done, conv: room_key.clone() },
-                Task { title: "RSVP page".into(), rivet: "Milo".into(), state: TaskState::Working, conv: room_key },
-                Task { title: "Book the table".into(), rivet: "Nova".into(), state: TaskState::NeedsYou, conv: nova_key },
-            ],
-            rooms: vec![room],
-            person: String::new(),
-            layout: Layout::default(),
-            files: std::path::PathBuf::new(),
-            offers: Vec::new(),
-            changes: Vec::new(),
-            no_computers: false,
-            seen,
-        }
+        // The board: cards with what the Rivets and the person put on them, one of them late,
+        // one asking, and one finished long enough ago to sit behind Show Older.
+        use crate::card::{Change, Due, Priority, Step, Who};
+        const DAY: u64 = 24 * 3600;
+        let nova = || Who::Rivet("Nova".into());
+        let moved = |from, to, by: Who, at| Step { from, to, by, at, what: Change::Moved };
+        let kai_key = Conv::Chat("kai".into()).key();
+        let tasks = vec![
+            Task { title: "Shortlist three places".into(), rivet: "Nova".into(), state: TaskState::Done, conv: room_key.clone(), by: nova(), made: T + 21 * 60, moved: T + 26 * 60, line: Some(1), history: vec![moved(TaskState::Working, TaskState::Done, nova(), T + 26 * 60)], ..Task::default() },
+            Task {
+                title: "Write the invite".into(),
+                rivet: "Ada".into(),
+                state: TaskState::Done,
+                conv: room_key.clone(),
+                by: nova(),
+                made: T + 21 * 60,
+                moved: T + 22 * 60,
+                line: Some(1),
+                history: vec![moved(TaskState::ToDo, TaskState::Done, Who::Rivet("Ada".into()), T + 22 * 60)],
+                ..Task::default()
+            },
+            Task { title: "RSVP page".into(), rivet: "Milo".into(), state: TaskState::Working, conv: room_key.clone(), priority: Priority::High, due: Due::parse("2026-11-29"), by: nova(), made: T + 21 * 60, moved: T + 23 * 60, line: Some(1), ..Task::default() },
+            Task {
+                title: "Book the table".into(),
+                rivet: "Nova".into(),
+                state: TaskState::NeedsYou,
+                conv: nova_key,
+                priority: Priority::Urgent,
+                due: Due::parse("2026-11-28 20:00"),
+                notes: "Lilia, Saturday at 7, for eight.\nMisi is full and Olmsted only seats six.".into(),
+                by: nova(),
+                made: T + 2 * 60,
+                moved: T + 3 * 60,
+                line: Some(3),
+                waiting: "Lilia has a long table for eight at 7. Should I hold it?".into(),
+                history: vec![
+                    moved(TaskState::ToDo, TaskState::Working, nova(), T + 2 * 60),
+                    Step { from: TaskState::Working, to: TaskState::Working, by: Who::Person, at: T + 2 * 60 + 30, what: Change::Priority(Priority::Urgent) },
+                    moved(TaskState::Working, TaskState::NeedsYou, nova(), T + 3 * 60),
+                ],
+                ..Task::default()
+            },
+            Task {
+                title: "Order the cake".into(),
+                rivet: "Kai".into(),
+                state: TaskState::ToDo,
+                conv: kai_key.clone(),
+                priority: Priority::High,
+                due: Due::parse("2026-11-27"),
+                notes: "Chocolate, no nuts. Jo is allergic.".into(),
+                by: Who::Person,
+                made: T - 2 * DAY,
+                moved: T - 2 * DAY,
+                ..Task::default()
+            },
+            Task { title: "Send the reminders".into(), rivet: "Kai".into(), state: TaskState::ToDo, conv: room_key.clone(), priority: Priority::Low, due: Due::parse("2026-12-04"), by: nova(), made: T + 24 * 60, moved: T + 24 * 60, line: Some(3), ..Task::default() },
+            Task { title: "Pick a playlist".into(), rivet: "Milo".into(), state: TaskState::ToDo, conv: room_key.clone(), by: Who::Person, made: T + 25 * 60, moved: T + 25 * 60, ..Task::default() },
+            Task {
+                title: "Ask Sam's sister about the date".into(),
+                rivet: "Kai".into(),
+                state: TaskState::Done,
+                conv: kai_key,
+                by: Who::Person,
+                made: T - 12 * DAY,
+                moved: T - 10 * DAY,
+                history: vec![moved(TaskState::ToDo, TaskState::Done, Who::Rivet("Kai".into()), T - 10 * DAY)],
+                ..Task::default()
+            },
+        ];
+        let mut desk = Desk { rivets: rivets.into(), chats, sides: vec![side], tasks, rooms: vec![room], person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new(), offers: Vec::new(), changes: Vec::new(), no_computers: false, clock: None, seen };
+        crate::card::give_ids(&mut desk.tasks);
+        desk
     }
 
     pub fn visible(&self) -> impl Iterator<Item = &Rivet> {
@@ -694,14 +778,17 @@ impl Desk {
             return Ok(None);
         };
         let speaker = self.rivet(&o.from).map(|r| r.name.clone()).unwrap_or_else(|| "A Rivet".into());
+        let you = self.you().to_string();
         if !make {
             self.offers.remove(at);
-            self.push(&conv, Line::note(format!("You said no to {speaker}'s suggestion, {}.", o.new.name)).now());
+            let heard = format!("{you} said no to {speaker}'s suggestion, a new Rivet named {}. Nothing was made.", o.new.name);
+            self.push(&conv, Line { heard: Some(heard), ..Line::note(format!("You said no to {speaker}'s suggestion, {}.", o.new.name)) }.now());
             return Ok(None);
         }
         let new = self.add(o.new.clone())?;
         self.offers.remove(at);
-        self.push(&conv, Line::note(format!("You made {}, as {speaker} suggested. It's in the sidebar.", o.new.name)).now());
+        let heard = format!("{you} clicked Make Rivet on {speaker}'s suggestion, so {} ({}) is made and is one of the Rivets now.", o.new.name, clean(&o.new.title));
+        self.push(&conv, Line { heard: Some(heard), ..Line::note(format!("You made {}, as {speaker} suggested. It's in the sidebar.", o.new.name)) }.now());
         Ok(Some(new))
     }
 
@@ -737,8 +824,13 @@ impl Desk {
         for l in lines.flatten().filter(|l| l.speaker == old) {
             l.speaker = name.to_string();
         }
-        for t in self.tasks.iter_mut().filter(|t| t.rivet == old) {
-            t.rivet = name.to_string();
+        for t in self.tasks.iter_mut() {
+            if t.rivet == old {
+                t.rivet = name.to_string();
+            }
+            for by in std::iter::once(&mut t.by).chain(t.history.iter_mut().map(|s| &mut s.by)).filter(|by| by.is_rivet(&old)) {
+                *by = crate::card::Who::Rivet(name.to_string());
+            }
         }
     }
 
@@ -1244,6 +1336,10 @@ impl Desk {
         };
         let all = self.lines(conv);
         let who = |s: &str| if s == PERSON { you.to_string() } else { s.to_string() };
+        let since = all.iter().rposition(|l| l.state == LineState::Said && l.speaker == name).map_or(0, |i| i + 1);
+        for heard in all[since..].iter().filter_map(|l| l.heard.as_deref()) {
+            out.push_str(&format!("Riveting: {heard}\n"));
+        }
         for l in &new[new.len().saturating_sub(30)..] {
             let quoted = l.reply.and_then(|r| all.get(r)).map(|q| format!(" (replying to {}: \"{}\")", who(&q.speaker), short(&q.text, 80))).unwrap_or_default();
             out.push_str(&format!("{}{quoted}: {}\n", who(&l.speaker), l.text));
@@ -1270,6 +1366,7 @@ impl Desk {
         if !liked.is_empty() {
             out.push_str(&format!("{you} reacted to what you said: {}. Take it as light feedback; it isn't a message to answer.\n", liked.join("; ")));
         }
+        out.push_str(&self.cards_said(name));
         out.push_str(&match conv {
             Conv::Chat(_) => format!("\nAnswer {you}."),
             Conv::Room(_) => "\nAnswer what is meant for you, to the room.".into(),
@@ -1345,7 +1442,7 @@ impl Desk {
         out.push_str(&format!("You talk with {you} in a chat of your own, and with other Rivets in rooms {you} makes. Each message starts by saying where it is from: your chat, a room, or a side conversation.\n"));
         out.push_str(&format!("In your chat with {you}, when you need another Rivet, end your reply with a block like this, which {you} sees only as a line saying you messaged it:\n```to Kai\nWhich places have a table for 8 at 7 on Saturday?\n```\nThat Rivet answers you, not {you}, and you then carry on in your chat. Don't ask {you} to pass messages on.\n"));
         out.push_str("In a room, write @Name only when you want that Rivet in the room to answer next. It answers in the room. Don't @ a Rivet to thank it or to say it's done.\n");
-        out.push_str(&format!("There is a task board. To change it, end your reply with a block like this, which the conversation hides:\n```tasks\ntodo Ada: Write the invite\nworking: Shortlist three places\ndone: Shortlist three places\nneeds you: Book the table\n```\n\"todo NAME: TITLE\" gives a Rivet a card. \"working:\", \"done:\" and \"needs you:\" move your own card with that title, and make it if it isn't there. Move your card to working when you start it, to done when you finish, and to needs you when only {you} can decide. One line each, titles under 80 characters, nothing else in the block.\n"));
+        out.push_str(&format!("There is a task board. To change it, end your reply with a block like this, which the conversation hides:\n```tasks\ntodo Ada: Write the invite | high | due Dec 10\nworking: Shortlist three places\ndone: Shortlist three places\nneeds you: Book the table | Which card pays the deposit?\n```\n\"todo NAME: TITLE\" gives a Rivet a card. \"working:\", \"done:\" and \"needs you:\" move your own card with that title, and make it if it isn't there. Move your card to working when you start it, to done when you finish, and to needs you when only {you} can decide. After a title you may add parts, each after \" | \": a priority (low, high or urgent), a due date (\"due Dec 10\", \"due tomorrow 14:00\") and one short note. On a needs you line the note is your question for {you}, so always write it. Give a card a priority or a due date only when {you} named one or the work has a real deadline. One line each, titles under 80 characters, nothing else in the block.\n"));
         out.push_str(&format!("{you} can give you routines: an instruction you run on a schedule, which posts in your chat. When {you} asks for something to happen again or later, suggest one by ending your reply with a block like this, which {you} sees as a card to review:\n```routine\nname: Morning brief\nwhen: every weekday at 9:00\ndo: Sum up my calendar and unread mail.\n```\n\"when\" is one of: once on Dec 10 at 14:00, every hour, every hour at :15, every day at 18:30, every weekday at 9:00, every Monday and Thursday at 8:00. It isn't saved until {you} saves it, so never say it is set up.\n"));
         out.push_str(&format!("When a job needs a teammate none of the Rivets is right for, you can suggest a new Rivet. End your reply with a block like this, which {you} sees as a card. Only {you} can make the Rivet, and nothing is made until they do:\n```rivet\nname: Juno\ntitle: Reviews\nsoul: Curious and careful. Reads every review before saying a word.\nfirst: Read the reviews of Lilia, Misi and Olmsted and tell me which is quietest.\nwhy: None of us keeps up with reviews.\n```\n\"soul\" is its personality, its own and not a copy of yours. \"first\" is what you ask it once it's made, and its answer comes back to you. Add \"model:\" only when it needs a model other than the default. One a reply, and only when it would really help. When {you} says no, don't ask again.\n"));
         let applies = match (r.may.own, r.may.others) {
@@ -1506,7 +1603,7 @@ mod tests {
         assert!(desk.restore(&milo));
         assert_eq!(desk.visible().count(), 3);
         assert_eq!(desk.lead(&r).map(|r| r.id.as_str()), Some(ada.as_str()), "restoring doesn't take the lead back");
-        desk.tasks.push(Task { title: "Page".into(), rivet: "Milo".into(), state: TaskState::Working, conv: String::new() });
+        desk.tasks.push(Task { title: "Page".into(), rivet: "Milo".into(), state: TaskState::Working, conv: String::new(), ..Task::default() });
         assert_eq!(desk.delete(&milo).as_deref(), Some("Milo"));
         assert!(desk.rivet(&milo).is_none() && !desk.chats.contains_key(&milo) && desk.tasks.is_empty());
         assert!(!desk.rooms[0].members.contains(&milo));
