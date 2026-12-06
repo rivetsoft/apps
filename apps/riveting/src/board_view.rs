@@ -24,6 +24,8 @@ use crate::gui::{App, View, person_face, when};
 pub(crate) const WIDTH: f32 = crate::details::WIDTH;
 /// A window narrower than this shows a card's panel in the roster's place, as the details do.
 const ROOMY: f32 = 1240.0;
+/// The tag on a late card's face, beside its priority.
+const LATE: &str = "Late";
 /// What a due date's field says while it's empty, and what its error offers.
 const DUE_HINT: &str = "Dec 10, Friday, tomorrow 14:00";
 
@@ -83,7 +85,7 @@ fn due_words(t: &Task, now: &Clock) -> Option<(String, bool)> {
 }
 
 /// A color that reads as a warning on a card: the status color, pulled toward the text.
-fn warn_text(ui: &egui::Ui) -> Color32 {
+pub(crate) fn warn_text(ui: &egui::Ui) -> Color32 {
     let warn = theme::status(ui.ctx()).warning;
     if ui.visuals().dark_mode { mix(warn, Color32::WHITE, 0.2) } else { mix(warn, Color32::BLACK, 0.45) }
 }
@@ -418,7 +420,9 @@ impl App {
         let due = due_words(t, &a.now);
         let marks = t.priority != Priority::None || due.is_some();
         // The due day sits beside the priority, or under it on a card too narrow for both.
-        let tag_w = if t.priority == Priority::None { 0.0 } else { ui.painter().layout_no_wrap(t.priority.label().to_string(), ui_font(11.5), weak).size().x + 14.0 + 8.0 };
+        let late = due.as_ref().is_some_and(|(_, late)| *late);
+        let tag_w = |words: &str| ui.painter().layout_no_wrap(words.to_string(), ui_font(11.5), weak).size().x + 14.0 + 8.0;
+        let tag_w = if t.priority == Priority::None { 0.0 } else { tag_w(t.priority.label()) } + if late { tag_w(LATE) } else { 0.0 };
         let due_w = due.as_ref().map_or(0.0, |(words, _)| ui.painter().layout_no_wrap(words.clone(), ui_font(12.0), weak).size().x);
         let two_rows = tag_w > 0.0 && due_w > 0.0 && tag_w + due_w > inner;
         let marks_h = if two_rows { 20.0 + 4.0 + 16.0 } else { 20.0 };
@@ -478,6 +482,16 @@ impl App {
                 p.galley(Pos2::new(tag.left() + 7.0, tag.center().y - g.size().y / 2.0), g, fg);
                 x = tag.right() + 8.0;
             }
+            // A late card says so in a tag of its own, so the warning color isn't all that marks it.
+            if late {
+                let fg = warn_text(ui);
+                let g = p.layout_no_wrap(LATE.to_string(), ui_font(11.5), fg);
+                let tag = Rect::from_min_size(Pos2::new(x, row.top()), Vec2::new(g.size().x + 14.0, 20.0));
+                let edge = if retro { Stroke::new(1.5, theme::retro_frame(&v)) } else { Stroke::new(1.0, status.warning.gamma_multiply(0.7)) };
+                p.rect(tag, if retro { r_button() } else { theme::r_sm() }, status.warning.gamma_multiply(0.14), edge, egui::StrokeKind::Inside);
+                p.galley(Pos2::new(tag.left() + 7.0, tag.center().y - g.size().y / 2.0), g, fg);
+                x = tag.right() + 8.0;
+            }
             if let Some((words, late)) = &due {
                 let color = if *late { warn_text(ui) } else { v.text_color() };
                 let (x, mid) = if two_rows { (left, row.bottom() + 4.0 + 8.0) } else { (x, row.center().y) };
@@ -508,8 +522,8 @@ impl App {
         if t.priority != Priority::None {
             label.push_str(&format!(", {} priority", t.priority.label()));
         }
-        if let Some((words, _)) = &due {
-            label.push_str(&format!(", {words}"));
+        if let Some((words, late)) = &due {
+            label.push_str(&format!("{}, {words}", if *late { ", Late" } else { "" }));
         }
         if t.state == TaskState::NeedsYou && !t.waiting.is_empty() {
             label.push_str(&format!(", asks: {}", t.waiting));
