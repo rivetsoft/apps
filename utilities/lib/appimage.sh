@@ -45,6 +45,11 @@ if [ "$BUNDLE" = pdfium ]; then
 fi
 cp "$APP/data/$DESKTOP" "$APPDIR/$DESKTOP"
 cp "$APP/data/$DESKTOP" "$APPDIR/usr/share/applications/"
+# Plugins that come with the program (Rivet Shell), beside it, where the shell looks.
+if [ -d "$APP/data/plugins" ]; then
+    mkdir -p "$APPDIR/usr/share/rivet-shell/plugins"
+    cp -a "$APP/data/plugins/." "$APPDIR/usr/share/rivet-shell/plugins/"
+fi
 cp "$APP/data/$DIST_NAME.svg" "$APPDIR/$DIST_NAME.svg"
 # The icon in every size the app has (Rivet Files), else its SVG as the scalable one.
 if [ -d "$APP/data/icons/hicolor" ]; then

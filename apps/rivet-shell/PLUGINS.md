@@ -13,7 +13,8 @@ happens (Settings, Plugins, Hooks).
 
 | Folder | What |
 | --- | --- |
-| `PREFIX/share/rivet-shell/plugins/NAME/` (beside the program, and each of `$XDG_DATA_DIRS`) | Official: they come with the shell |
+| `PREFIX/share/rivet-shell/plugins/NAME/` (beside the program, when that isn't your own plugins folder, and each of `$XDG_DATA_DIRS`) | Official: they come with the shell |
+| `~/.local/share/rivet-shell/included/NAME/` | Official, for an install into `~/.local/bin`: the install puts them here, and the shell writes them on startup if they aren't there yet |
 | `~/.local/share/rivet-shell/plugins/NAME/` | Third-party: yours, or ones you installed (see Installing one) |
 | `$RIVET_SHELL_PLUGINS/NAME/` | While you write one |
 
@@ -250,6 +251,8 @@ hook.idle=[ "$RIVET_STAGE" = screen-off ] && openrgb --profile off
 Each is a shell line, run when its event happens.
 
 ## Examples
+
+`data/plugins/1password` (1Password) is a stream plugin in Python: items under `@1p`, and choosing one copies its password. It comes with the shell. A copy already in your plugins folder under that name doesn't show a second time, because the shell's own folder is looked in first.
 
 `data/plugins/disk` (Disk Space) is a stream plugin in bash, about fifty lines: free space on
 the panel, turning orange and red as the disk fills; a menu of every disk, which opens the one

@@ -102,6 +102,12 @@ write_pkgbuild() {
     icons="  install -Dm644 $APP/data/$DIST_NAME.svg \"\$pkgdir/usr/share/icons/hicolor/scalable/apps/$DIST_NAME.svg\""
     [ "$APP_ID" = files ] && icons="  mkdir -p \"\$pkgdir/usr/share/icons\"
   cp -a $APP/data/icons/hicolor \"\$pkgdir/usr/share/icons/\""
+    # Plugins that come with the program (Rivet Shell), where the shell looks.
+    plugins=
+    if [ -d "$APP/data/plugins" ]; then
+        plugins="  mkdir -p \"\$pkgdir/usr/share/rivet-shell/plugins\"
+  cp -a $APP/data/plugins/. \"\$pkgdir/usr/share/rivet-shell/plugins/\""
+    fi
     {
         echo "# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>"
         echo "# Written by utilities/rivet-dev arch-pkgbuild $APP_ID from utilities/lib/arch.sh: change it there."
@@ -143,6 +149,7 @@ package() {
   install -Dm755 "\${CARGO_TARGET_DIR:-target}/release/$BIN" "\$pkgdir/usr/bin/$BIN"
 $desktop
 $icons
+$plugins
   install -Dm644 $APP/README.md $APP/CHANGELOG.md -t "\$pkgdir/usr/share/doc/\$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "\$pkgdir/usr/share/licenses/\$pkgname"
 }

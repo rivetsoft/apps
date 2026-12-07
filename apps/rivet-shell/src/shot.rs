@@ -276,6 +276,14 @@ impl ShotApp {
             let at = s.panels[0].zones[2].len().saturating_sub(1);
             s.panels[0].zones[2].insert(at, "plugin:disk".into());
         }
+        // RIVET_SHELL_PLUGIN=apps: Notes, FTP and Edit on the panel (a picture of the plugins
+        // that come with the shell). Before the power button, as a person would place them.
+        if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("apps") {
+            let at = s.panels[0].zones[2].len().saturating_sub(1);
+            for id in ["plugin:edit", "plugin:ftp", "plugin:notes"] {
+                s.panels[0].zones[2].insert(at, id.into());
+            }
+        }
         // RIVET_SHELL_WIDGETS=0.5,0.5:1,1: the clock's and the system widget's dragged places (as
         // fractions of the room they move in; a part left empty stays in its usual place).
         if let Ok(w) = std::env::var("RIVET_SHELL_WIDGETS") {
@@ -510,6 +518,14 @@ impl ShotApp {
                     group("Projects", vec![row("h", "Rivet Apps", "github.com"), row("i", "Crates", "crates.io")]),
                 ];
                 vec![("bookmarks".to_string(), crate::plugins::Item { name: "Bookmarks".into(), icon: "bookmark-new-symbolic".into(), tooltip: "Bookmarks: 9 links".into(), menu, ..Default::default() })]
+            } else if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("apps") {
+                let row = |id: &str, label: &str, sub: &str| crate::plugins::MenuRow { id: id.into(), label: label.into(), sub: sub.into(), ..Default::default() };
+                let item = |name: &str, icon: &str, tip: &str, menu: Vec<crate::plugins::MenuRow>| crate::plugins::Item { name: name.into(), text: name.into(), icon: icon.into(), tooltip: tip.into(), menu, ..Default::default() };
+                vec![
+                    ("notes".into(), item("Notes", "rivet-notes", "3 open todos", vec![row("a", "Reply to Sam", "Today"), row("b", "Ship the shell", "Today"), row("new", "New Note", "")])),
+                    ("ftp".into(), item("FTP", "rivet-ftp", "2 connections", vec![row("work", "Work", "sftp"), row("photos", "Photos", "sftp")])),
+                    ("edit".into(), item("Edit", "rivet-edit", "3 recent folders", vec![row("apps", "apps", "~/src/apps"), row("site", "site", "~/src/site")])),
+                ]
             } else if on("RIVET_SHELL_PLUGIN") {
                 let row = |id: &str, label: &str, sub: &str| crate::plugins::MenuRow { id: id.into(), label: label.into(), sub: sub.into(), ..Default::default() };
                 vec![("disk".to_string(), crate::plugins::Item { name: "Disk Space".into(), text: "212 GB".into(), icon: "drive-harddisk".into(), tooltip: "212 GB free on /".into(), menu: vec![row("/", "/", "212 GB free of 476 GB"), row("/home", "/home", "640 GB free of 1.8 TB"), row("/boot", "/boot", "410 MB free of 1 GB")], ..Default::default() })]
