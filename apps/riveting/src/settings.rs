@@ -296,9 +296,18 @@ impl Settings {
     }
 
     pub fn write(&self, path: &Path, data: &Path) -> Result<(), String> {
-        rivet_team::store::write_data(&self.desk, data).map_err(|_| "Couldn't save the Rivets and conversations. Check that your Riveting data folder can be written to.".to_string())?;
-        put(path, &self.text()).map_err(|_| "Couldn't save the changes. Check that your settings folder can be written to.".to_string())
+        rivet_team::store::write_data(&self.desk, data).map_err(|e| failed("Couldn't save the Rivets and conversations. Check that your Riveting data folder can be written to.", data, &e))?;
+        put(path, &self.text()).map_err(|e| failed("Couldn't save the changes. Check that your settings folder can be written to.", path.parent().unwrap_or(path), &e))
     }
+}
+
+/// A save that failed: the whole error goes to the log, and the message ends with what failed,
+/// the file named from the folder it's in, so a report says which file and why.
+fn failed(what: &str, folder: &Path, e: &std::io::Error) -> String {
+    eprintln!("Riveting: {what} {e}");
+    let detail = e.to_string();
+    let prefix = format!("{}/", folder.display());
+    format!("{what} ({})", detail.strip_prefix(&prefix).unwrap_or(&detail))
 }
 
 #[cfg(test)]
@@ -306,6 +315,19 @@ mod tests {
     use super::*;
     use crate::desk::NewRivet;
     use crate::desk::{Conv, Line, LineState, Replies, TaskState};
+
+    #[test]
+    fn a_failed_save_says_which_file_and_why() {
+        let data = std::env::temp_dir().join(format!("riveting-failed-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("chats"), "a file where the folder goes").unwrap();
+        let mut s = Settings::default();
+        s.desk = Desk::sample();
+        let e = s.write(&data.join("settings"), &data).unwrap_err();
+        assert!(e.starts_with("Couldn't save the Rivets and conversations. Check that your Riveting data folder can be written to. (chats: "), "{e}");
+        let _ = std::fs::remove_dir_all(&data);
+    }
 
     fn scratch(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("riveting-settings-{tag}-{}", std::process::id()));
