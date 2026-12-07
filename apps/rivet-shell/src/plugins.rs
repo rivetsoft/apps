@@ -236,6 +236,7 @@ fn push_own(d: &mut Vec<(PathBuf, bool)>, path: PathBuf) {
 /// The plugins that ship with the shell: a `plugin.conf`, and any other file in the folder
 /// (Disk Space's script). Written out when an install didn't put them where the shell looks.
 const BUNDLED: &[(&str, &str, &[(&str, &str)])] = &[
+    ("1password", include_str!("../data/plugins/1password/plugin.conf"), &[("1password.py", include_str!("../data/plugins/1password/1password.py"))]),
     ("bookmarks", include_str!("../data/plugins/bookmarks/plugin.conf"), &[]),
     ("calendar", include_str!("../data/plugins/calendar/plugin.conf"), &[]),
     ("color", include_str!("../data/plugins/color/plugin.conf"), &[]),

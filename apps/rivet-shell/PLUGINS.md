@@ -252,6 +252,8 @@ Each is a shell line, run when its event happens.
 
 ## Examples
 
+`data/plugins/1password` (1Password) is a stream plugin in Python: items under `@1p`, and choosing one copies its password. It comes with the shell. A copy already in your plugins folder under that name doesn't show a second time, because the shell's own folder is looked in first.
+
 `data/plugins/disk` (Disk Space) is a stream plugin in bash, about fifty lines: free space on
 the panel, turning orange and red as the disk fills; a menu of every disk, which opens the one
 clicked; one notification when it's nearly full; and a refresh when the screen is unlocked.
