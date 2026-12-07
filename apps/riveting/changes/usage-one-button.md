@@ -1,0 +1,1 @@
+- **The usage meter is one button.** Its icon and percentage line up and light up together under the pointer.
