@@ -8,7 +8,7 @@ use rivet_computer::mcp::Listed;
 use serde_json::Value;
 
 use crate::desk::Rivet;
-use crate::gui::App;
+use crate::gui::{App, disclosure};
 
 const CPUS: [u32; 4] = [1, 2, 4, 8];
 const MEMORY_GB: [u32; 5] = [1, 2, 4, 8, 16];
@@ -82,60 +82,70 @@ impl App {
         if let Some(why) = failed {
             ui.add(egui::Label::new(RichText::new(format!("The server's owner needs to look at it. {why}")).small().color(danger)).wrap());
         }
-        ui.add_space(6.0);
-        if wher == "boat" {
-            // Boat's computers come in the one size the server's owner chose.
-            let (mb, cpus) = (said["memory_mb"].as_u64().or(all["memory_mb"].as_u64()).unwrap_or(0), said["cpus"].as_u64().or(all["cpus"].as_u64()).unwrap_or(0));
-            ui.label(format!("{cpus} processors and {} of memory", gb(mb as u32)));
-            hint(ui, &boat_line(&said));
-        } else {
-            let most_cpus = all["cpus"].as_u64().map_or(u32::MAX, |n| n as u32);
-            let most_mb = all["memory_mb"].as_u64().map_or(u32::MAX, |n| n as u32);
-            // What the server gives it now, which is its limit when the setting asks for more.
-            let cpus = c.cpus.min(most_cpus);
-            let memory_mb = c.memory_mb.min(most_mb);
-            ui.add_enabled_ui(!offline, |ui| {
-                egui::Grid::new("riveting-server-computer").num_columns(2).spacing([12.0, 10.0]).min_col_width(80.0).show(ui, |ui| {
-                    ui.label("Processors");
-                    egui::ComboBox::from_id_salt("riveting-server-computer-cpus").selected_text(cpus.to_string()).width(120.0).show_ui(ui, |ui| {
-                        for n in CPUS.into_iter().filter(|n| *n <= most_cpus) {
-                            if ui.selectable_label(cpus == n, n.to_string()).clicked() {
-                                c.cpus = n;
-                            }
-                        }
-                    });
-                    ui.end_row();
-                    ui.label("Memory");
-                    egui::ComboBox::from_id_salt("riveting-server-computer-memory").selected_text(gb(memory_mb)).width(120.0).show_ui(ui, |ui| {
-                        for gb in MEMORY_GB.into_iter().filter(|gb| gb * 1024 <= most_mb) {
-                            if ui.selectable_label(memory_mb == gb * 1024, format!("{gb} GB")).clicked() {
-                                c.memory_mb = gb * 1024;
-                            }
-                        }
-                    });
-                    ui.end_row();
-                });
-            });
-            hint(ui, "The server's owner sets the most a computer gets.");
-        }
-        ui.add_space(8.0);
-        ui.add_enabled(!offline, egui::Checkbox::new(&mut c.network, "Can use the internet"));
-        ui.add_space(4.0);
-        hint(ui, &format!("Changes apply the next time {} uses its computer. Its home folder stays, with what it installed there.", r.name));
-        if let (Some(used), Some(hours)) = (all["hours_used"].as_f64(), all["hours"].as_f64()) {
-            hint(ui, &format!("Your Rivets' computers have run {used} of {hours} hours this month."));
-        }
         ui.add_space(8.0);
         // As the web app offers it: whenever the Rivet has a computer. The viewer says when it's
         // asleep, and watching never wakes it.
         // A terminal and the files are offered only where the server says this device may have
         // them: a computer paired as a phone gets no terminal, and an older server offers neither.
         let (mut watch, mut terminal, mut files) = (false, false, false);
-        ui.horizontal_wrapped(|ui| {
-            watch = ui.add_enabled(!offline, egui::Button::new("Watch Screen")).clicked();
-            terminal = all["terminal"] == true && ui.add_enabled(!offline, egui::Button::new("Open Terminal")).clicked();
-            files = crate::server_files::offered(&all).is_some() && ui.add_enabled(!offline, egui::Button::new("Show Files")).clicked();
+        // One under the other and as wide as the section, since three side by side don't fit.
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            let wide = Vec2::new(ui.available_width(), 28.0);
+            watch = ui.add_enabled(!offline, egui::Button::new("Watch Screen").min_size(wide)).clicked();
+            terminal = all["terminal"] == true && ui.add_enabled(!offline, egui::Button::new("Open Terminal").min_size(wide)).clicked();
+            files = crate::server_files::offered(&all).is_some() && ui.add_enabled(!offline, egui::Button::new("Show Files").min_size(wide)).clicked();
         });
+        // Its size and network, folded away until wanted.
+        ui.add_space(6.0);
+        if disclosure(ui, self.computer_advanced, RichText::new("Advanced"), ui.visuals().strong_text_color()).clicked() {
+            self.computer_advanced = !self.computer_advanced;
+        }
+        if self.computer_advanced {
+            ui.add_space(6.0);
+            if wher == "boat" {
+                // Boat's computers come in the one size the server's owner chose.
+                let (mb, cpus) = (said["memory_mb"].as_u64().or(all["memory_mb"].as_u64()).unwrap_or(0), said["cpus"].as_u64().or(all["cpus"].as_u64()).unwrap_or(0));
+                ui.label(format!("{cpus} processors and {} of memory", gb(mb as u32)));
+                hint(ui, &boat_line(&said));
+            } else {
+                let most_cpus = all["cpus"].as_u64().map_or(u32::MAX, |n| n as u32);
+                let most_mb = all["memory_mb"].as_u64().map_or(u32::MAX, |n| n as u32);
+                // What the server gives it now, which is its limit when the setting asks for more.
+                let cpus = c.cpus.min(most_cpus);
+                let memory_mb = c.memory_mb.min(most_mb);
+                ui.add_enabled_ui(!offline, |ui| {
+                    egui::Grid::new("riveting-server-computer").num_columns(2).spacing([12.0, 10.0]).min_col_width(80.0).show(ui, |ui| {
+                        ui.label("Processors");
+                        egui::ComboBox::from_id_salt("riveting-server-computer-cpus").selected_text(cpus.to_string()).width(120.0).show_ui(ui, |ui| {
+                            for n in CPUS.into_iter().filter(|n| *n <= most_cpus) {
+                                if ui.selectable_label(cpus == n, n.to_string()).clicked() {
+                                    c.cpus = n;
+                                }
+                            }
+                        });
+                        ui.end_row();
+                        ui.label("Memory");
+                        egui::ComboBox::from_id_salt("riveting-server-computer-memory").selected_text(gb(memory_mb)).width(120.0).show_ui(ui, |ui| {
+                            for gb in MEMORY_GB.into_iter().filter(|gb| gb * 1024 <= most_mb) {
+                                if ui.selectable_label(memory_mb == gb * 1024, format!("{gb} GB")).clicked() {
+                                    c.memory_mb = gb * 1024;
+                                }
+                            }
+                        });
+                        ui.end_row();
+                    });
+                });
+                hint(ui, "The server's owner sets the most a computer gets.");
+            }
+            ui.add_space(8.0);
+            ui.add_enabled(!offline, egui::Checkbox::new(&mut c.network, "Can use the internet"));
+            ui.add_space(4.0);
+            hint(ui, &format!("Changes apply the next time {} uses its computer. Its home folder stays, with what it installed there.", r.name));
+            if let (Some(used), Some(hours)) = (all["hours_used"].as_f64(), all["hours"].as_f64()) {
+                hint(ui, &format!("Your Rivets' computers have run {used} of {hours} hours this month."));
+            }
+        }
         if !self.checking
             && let Some(server) = self.cloud.server.clone()
         {

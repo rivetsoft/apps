@@ -15,6 +15,7 @@
 
 #[cfg(feature = "team")]
 pub mod board;
+pub mod bots;
 #[cfg(feature = "team")]
 pub mod card;
 #[cfg(feature = "team")]

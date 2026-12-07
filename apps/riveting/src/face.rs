@@ -1,14 +1,13 @@
-//! Faces: Rivet the mascot, from the set in `docs/mascot`, with a palette shift per Rivet.
-//! No new character and no generated faces. The sidebar and the room show the pixel snap
-//! (`docs/mascot/pixel/rivet-pixel.svg`, written by `pixel.py` from the solo pose); the
-//! Rivet's own card shows the Rivet's pose from `docs/mascot/scenes-retro/bare/` (written by
-//! `retro.py`), drawn without the scene behind it.
+//! Faces: the drawn Rivets from the website (`rivet_team::bots`), in each Rivet's color. The
+//! sidebar, the chat and the room show the head and shoulders; the Rivet's own card shows its
+//! pose. Rivet Cloud's web app shows the same drawings.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Color32, Rect, TextureHandle, TextureOptions, Vec2};
-use rivet_look::{ink, palette::mix, theme};
+use rivet_look::{ink, theme};
+use rivet_team::bots;
 use rivet_team::desk::{Desk, Face};
 
 /// How wide a picture face is kept, in pixels: sharp on the 96-point card at 2x, small to sync.
@@ -48,52 +47,10 @@ pub fn picture_face(path: &Path) -> Result<Vec<u8>, String> {
     rivet_kit::png_bytes(&egui::ColorImage::new([out, out], pixels))
 }
 
-/// The pixel snap of the solo pose: 34 by 39 pixels on the site palette.
-const PIXEL: &str = include_str!("../../../docs/mascot/pixel/rivet-pixel.svg");
-
-/// The poses a Rivet can wear, by name, each from `docs/mascot/scenes-retro/bare/`.
-pub const POSES: [(&str, &str); 8] = [
-    // Leaning on Rivet's folder (the home page).
-    ("hello", include_str!("../../../docs/mascot/scenes-retro/bare/hello.svg")),
-    // Leaning on a page of notes, pencil at the ready (Rivet Notes).
-    ("notes", include_str!("../../../docs/mascot/scenes-retro/bare/notes.svg")),
-    // Reading up, glasses on (the docs).
-    ("docs", include_str!("../../../docs/mascot/scenes-retro/bare/docs.svg")),
-    // Popping up out of an open folder (Rivet Files).
-    ("files", include_str!("../../../docs/mascot/scenes-retro/bare/files.svg")),
-    // With something to tell (the blog).
-    ("blog", include_str!("../../../docs/mascot/scenes-retro/bare/blog.svg")),
-    // At the prompt (Rivet Terminal).
-    ("terminal", include_str!("../../../docs/mascot/scenes-retro/bare/terminal.svg")),
-    // Popping out of a parcel (Rivet Welcome).
-    ("welcome", include_str!("../../../docs/mascot/scenes-retro/bare/welcome.svg")),
-    // Alone, startled: the drawing the pixel snap comes from.
-    ("solo", include_str!("../../../docs/mascot/scenes-retro/bare/solo.svg")),
-];
-
-/// The drawing's paper and its shade, the two colors a shift replaces. Ink, white and pink
-/// stay, so every Rivet is still the mascot.
-const PAPER: &str = "#e9dee5";
-const SHADE: &str = "#b09aa2";
-
-fn hex(c: Color32) -> String {
-    format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b())
-}
-
-/// A drawing from the set with its paper shifted to `color`.
-pub fn tinted(svg: &str, color: [u8; 3]) -> String {
-    let paper = Color32::from_rgb(color[0], color[1], color[2]);
-    if hex(paper) == PAPER {
-        return svg.to_string();
-    }
-    let shade = mix(paper, ink::INK, 0.3);
-    svg.replace(PAPER, &hex(paper)).replace(SHADE, &hex(shade))
-}
-
 /// Faces drawn so far, by drawing, color and size.
 #[derive(Default)]
 pub struct Faces {
-    made: HashMap<(String, [u8; 3], u32), Option<TextureHandle>>,
+    made: HashMap<(String, [u8; 3], u32, bool), Option<TextureHandle>>,
     /// Picture faces drawn so far, round, by stamp.
     pictures: HashMap<String, Option<TextureHandle>>,
     /// Where each picture face is, by stamp (see [Faces::know]).
@@ -178,40 +135,29 @@ impl Faces {
         }
     }
 
-    fn get(&mut self, ctx: &egui::Context, which: &str, color: [u8; 3], px: u32) -> Option<TextureHandle> {
+    fn get(&mut self, ctx: &egui::Context, which: &str, color: [u8; 3], px: u32, dark: bool) -> Option<TextureHandle> {
         self.made
-            .entry((which.to_string(), color, px))
+            .entry((which.to_string(), color, px, dark))
             .or_insert_with(|| {
-                let (svg, filter) = match which {
-                    "pixel" => (PIXEL, TextureOptions::NEAREST),
-                    pose => (POSES.iter().find(|p| p.0 == pose).unwrap_or(&POSES[0]).1, TextureOptions::LINEAR),
-                };
-                let img = rivet_look::icons::render_svg(tinted(svg, color).as_bytes(), px)?;
-                Some(ctx.load_texture(format!("riveting-face-{which}-{color:?}-{px}"), img, filter))
+                let svg = if which == "face" { bots::FACE } else { bots::pose(which) };
+                let img = rivet_look::icons::render_svg(bots::tinted(svg, color, dark).as_bytes(), px)?;
+                Some(ctx.load_texture(format!("riveting-face-{which}-{color:?}-{px}-{dark}"), img, TextureOptions::LINEAR))
             })
             .clone()
     }
 
-    /// The small face, for the sidebar and the room: the pixel snap on a tile. In Retro the
-    /// tile is a sticker with an ink outline and a hard shadow.
+    /// The small face, for the sidebar, the chat and the room: the drawn Rivet's head, on
+    /// nothing, as the website shows it.
     pub fn small(&mut self, ui: &egui::Ui, r: Rect, color: [u8; 3]) {
-        let v = ui.visuals();
-        let p = ui.painter();
-        let tile = mix(v.extreme_bg_color, v.panel_fill, 0.5);
-        if theme::retro() {
-            ink::sticker(p, r, &ink::Sticker { fill: tile, ink: theme::retro_frame(v), shadow: theme::retro_ink(v), radius: theme::r_button() as f32, tilt: 0.0, lift: 2.0, line: 1.5 });
-        } else {
-            p.rect_filled(r, theme::r_sm(), tile);
-        }
-        // The snap is 34 by 39: drawn at a whole multiple, so its pixels stay square.
-        let px = (78.0 * ui.ctx().pixels_per_point()).round() as u32;
-        if let Some(t) = self.get(ui.ctx(), "pixel", color, px) {
-            theme::paint_tex(p, &t, Rect::from_center_size(r.center(), Vec2::splat(r.height() - 4.0)), Color32::WHITE);
+        let side = r.width().min(r.height());
+        let px = (side * ui.ctx().pixels_per_point()).round() as u32;
+        if let Some(t) = self.get(ui.ctx(), "face", color, px, ui.visuals().dark_mode) {
+            theme::paint_tex(ui.painter(), &t, Rect::from_center_size(r.center(), Vec2::splat(side)), Color32::WHITE);
         }
     }
 
-    /// The large face, for the Rivet's card in Preferences: the Rivet's pose on its own card,
-    /// so the ink outline reads on light and dark.
+    /// The large face, for the Rivet's card: its pose on a light card, so the ink outline reads
+    /// on light and dark.
     pub fn card(&mut self, ui: &egui::Ui, r: Rect, pose: &str, color: [u8; 3]) {
         let v = ui.visuals();
         let p = ui.painter();
@@ -221,32 +167,20 @@ impl Faces {
         } else {
             p.rect_filled(r, theme::r_md(), fill);
         }
-        let px = (r.width().max(r.height()) * ui.ctx().pixels_per_point()).round() as u32;
-        if let Some(t) = self.get(ui.ctx(), pose, color, px) {
-            theme::paint_tex(p, &t, Rect::from_center_size(r.center(), Vec2::splat(r.width().max(r.height()) - 8.0)), Color32::WHITE);
+        let side = r.width().min(r.height()) - 10.0;
+        let px = (side * ui.ctx().pixels_per_point()).round() as u32;
+        if let Some(t) = self.get(ui.ctx(), pose, color, px, false) {
+            theme::paint_tex(p, &t, Rect::from_center_size(r.center(), Vec2::splat(side)), Color32::WHITE);
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
-    fn a_shift_changes_the_paper_and_keeps_the_ink() {
-        let pink = tinted(PIXEL, [0xe0, 0x7a, 0xab]);
-        assert!(!pink.contains(PAPER));
-        assert!(pink.contains("#24121b"));
-        assert_eq!(tinted(PIXEL, [0xe9, 0xde, 0xe5]), PIXEL, "paper is the drawing as it is");
-    }
-
-    #[test]
-    fn every_pose_is_from_the_set_and_draws() {
-        for (name, svg) in POSES {
-            assert!(svg.contains("Rivet the mascot"), "{name}");
-            assert!(svg.contains(PAPER), "{name} has paper to shift");
-            assert!(rivet_look::icons::render_svg(svg.as_bytes(), 32).is_some(), "{name}");
+    fn every_drawing_draws() {
+        for (name, svg) in rivet_team::bots::POSES.iter().chain([&("face", rivet_team::bots::FACE)]) {
+            assert!(rivet_look::icons::render_svg(rivet_team::bots::tinted(svg, [0x40, 0xa3, 0xca], true).as_bytes(), 32).is_some(), "{name}");
         }
-        assert!(rivet_look::icons::render_svg(PIXEL.as_bytes(), 34).is_some());
     }
 }

@@ -864,8 +864,17 @@ impl Desk {
             return;
         }
         let lines = self.chats.values_mut().chain(self.rooms.iter_mut().map(|r| &mut r.lines)).chain(self.sides.iter_mut().map(|s| &mut s.lines));
-        for l in lines.flatten().filter(|l| l.speaker == old) {
-            l.speaker = name.to_string();
+        let noted = format!("{old} noted");
+        for l in lines.flatten() {
+            if l.speaker == old {
+                l.speaker = name.to_string();
+            }
+            // "Nova noted: …" names the Rivet in its words.
+            if l.noted.is_some()
+                && let Some(rest) = l.text.strip_prefix(&noted)
+            {
+                l.text = format!("{name} noted{rest}");
+            }
         }
         for t in self.tasks.iter_mut() {
             if t.rivet == old {
@@ -1682,11 +1691,14 @@ mod tests {
     #[test]
     fn renaming_carries_the_lines_and_cards() {
         let mut desk = Desk::sample();
+        let chat = Conv::Chat("nova".into());
+        desk.push(&chat, Line { noted: Some(Noted { whose: "rivet:nova".into(), text: "Sam is vegetarian.".into(), undone: false }), ..Line::note("Nova noted: Sam is vegetarian.") });
         desk.edit("nova", Edit { name: "Nova Lane".into(), title: "Travel".into(), soul: "Short.".into(), model: "m".into(), replies: Replies::Wait }).unwrap();
         assert!(desk.rooms[0].lines.iter().any(|l| l.speaker == "Nova Lane"));
         assert!(desk.lines(&Conv::Chat("nova".into())).iter().any(|l| l.speaker == "Nova Lane"));
         assert!(desk.sides[0].lines.iter().any(|l| l.speaker == "Nova Lane"));
         assert!(desk.tasks.iter().any(|t| t.rivet == "Nova Lane"));
+        assert!(desk.lines(&chat).iter().any(|l| l.text == "Nova Lane noted: Sam is vegetarian."), "a noted line names the Rivet as it's called now");
         assert_eq!(desk.rivet("nova").unwrap().replies, Replies::Wait);
         assert!(desk.edit("nova", Edit { name: "Ada".into(), title: "x".into(), soul: String::new(), model: String::new(), replies: Replies::Default }).is_err());
         assert!(desk.edit("nova", Edit { name: "Nova Lane".into(), title: " ".into(), soul: String::new(), model: String::new(), replies: Replies::Default }).is_err());

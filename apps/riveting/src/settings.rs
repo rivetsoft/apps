@@ -35,6 +35,10 @@ pub struct Settings {
     pub late_notes: bool,
     /// Your messages in a Rivet's chat take that Rivet's color instead of the accent.
     pub rivet_bubbles: bool,
+    /// The sidebar of Rivets and rooms shows, at the left.
+    pub show_sidebar: bool,
+    /// The open Rivet's details show, at the right, in a window wide enough for them.
+    pub show_details: bool,
     /// The default provider and model, each provider's default model, and providers turned off.
     pub providers: Providers,
     /// You: your name, what the Rivets call you, and your color.
@@ -62,6 +66,8 @@ impl Default for Settings {
             stream_replies: true,
             late_notes: true,
             rivet_bubbles: false,
+            show_sidebar: true,
+            show_details: true,
             providers: Providers::default(),
             profile: Profile::default(),
             desk: Desk::empty(),
@@ -180,6 +186,14 @@ impl Settings {
                     s.rivet_bubbles = v == "rivet";
                     true
                 }
+                "show_sidebar" => {
+                    s.show_sidebar = v != "false";
+                    true
+                }
+                "show_details" => {
+                    s.show_details = v != "false";
+                    true
+                }
                 "default_model" => {
                     s.providers.default = Pick::parse(v).map(|p| p.setting()).unwrap_or_default();
                     true
@@ -255,6 +269,7 @@ impl Settings {
         );
         out.push_str(&format!("late_notes={}\n", self.late_notes));
         out.push_str(&format!("bubbles={}\n", if self.rivet_bubbles { "rivet" } else { "accent" }));
+        out.push_str(&format!("show_sidebar={}\nshow_details={}\n", self.show_sidebar, self.show_details));
         out.push_str(&format!("rivets_run={}\n", if self.on_cloud { "cloud" } else { "here" }));
         out.push_str(&format!("providers_off={}\n", self.providers.off.iter().cloned().collect::<Vec<_>>().join(",")));
         for (id, model) in &self.providers.models {
@@ -311,6 +326,8 @@ mod tests {
         s.stream_replies = false;
         s.late_notes = false;
         s.rivet_bubbles = true;
+        s.show_sidebar = false;
+        s.show_details = false;
         s.desk = Desk::sample();
         let id = s.desk.add(NewRivet { name: "Ada Lane".into(), title: "Invites".into(), soul: "Keep it short.".into(), model: "left unused".into() }).unwrap();
         s.desk.archive(&id);

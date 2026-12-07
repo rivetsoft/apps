@@ -1,0 +1,7 @@
+- **A window like Rivet Files'.** The search sits in the middle of the toolbar, raised as Files' location bar is, and the sidebars and the toolbar are one surface with the chat set into it on rounded corners.
+- **Sidebars that hide.** Buttons at each end of the toolbar hide and show the sidebar and the open Rivet's details, and Riveting remembers them the next time it opens.
+- **The chat in the middle.** In a wide window the messages and the composer stay together in a column in the middle, and the Rivet's name and title sit in a pill at the top of the chat. Clicking it still shows and hides the details.
+- **The Rivets from the website.** Each Rivet is drawn as on the Riveting page, in its own color: its head in the sidebar and the chat, and its pose on its card.
+- **A tidier Computer section.** The switch, its state and Watch Screen, Open Terminal and Show Files come first. Processors, memory, the network and the shared folder are under Advanced, folded until you open it.
+- **Notes that wrap.** A long "noted" line wraps in the chat with Undo after it, and a model's name beside a message moves under it when there's no room beside it.
+- **Names after a rename.** A Rivet you rename is named that way in the lines saying what it noted, including ones from before.
