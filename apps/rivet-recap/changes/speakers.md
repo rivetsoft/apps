@@ -1,0 +1,1 @@
+- After a meeting, Recap separates who spoke on the call with pyannote segmentation 3.0 and CAM++ (Apache-2.0, not the VoxCeleb weights), downloaded the first time. It suggests a name from what was said. Nothing is named until you confirm.

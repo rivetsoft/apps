@@ -204,6 +204,21 @@ fn final_pass(dir: &Path) {
     saved.phase = "final".into();
     saved.progress = 1.0;
     saved.save(dir);
+    let s = Settings::load();
+    if s.separate_speakers {
+        let invitees = crate::meeting::Meeting::load(dir).map(|m| crate::people::split_names(&m.people)).unwrap_or_default();
+        match crate::speakers::separate(dir, &invitees, &s.your_name) {
+            Ok(_) => return,
+            Err(e) => {
+                let mut again = Saved::load(dir).unwrap_or(saved);
+                crate::people::apply(&mut again, &s.your_name, 4);
+                again.problem = e;
+                again.phase = "naming".into();
+                again.save(dir);
+                return;
+            }
+        }
+    }
     crate::note::publish(dir);
 }
 

@@ -28,3 +28,5 @@ eframe = { version = "0.37.0", default-features = false, features = ["accesskit"
 chrono = "0.4.45"
 # What the tray and the window say to each other, a JSON line at a time.
 serde_json = "1.0.154"
+# Speaker separation on this computer: pyannote segmentation and CAM++ embeddings.
+sherpa-onnx = "=2.0.3"

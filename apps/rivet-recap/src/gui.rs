@@ -72,6 +72,9 @@ pub struct RecapApp {
     record_after_notice: bool,
     /// A transcript drawn for checks, instead of one read from a meeting.
     sample_transcript: Option<crate::transcribe::Saved>,
+    /// The naming step, after speakers are found.
+    naming: bool,
+    naming_win: WinState,
 }
 
 impl RecapApp {
@@ -114,6 +117,8 @@ impl RecapApp {
             ps: if live { Default::default() } else { crate::prefs::State::sample() },
             record_after_notice: false,
             sample_transcript: None,
+            naming: false,
+            naming_win: WinState::new(84, Vec2::new(520.0, 460.0)),
         };
         if live {
             if app.s.tray && !crate::settings::autostart_path().exists() {
@@ -215,6 +220,10 @@ impl RecapApp {
             }
             "transcript" => {
                 self.sample_transcript = Some(crate::transcribe::sample());
+            }
+            "naming" => {
+                st.recording = None;
+                self.naming = true;
             }
             _ => {}
         }
@@ -583,6 +592,50 @@ impl RecapApp {
         }
     }
 
+    fn naming_window(&mut self, ctx: &egui::Context) {
+        if !self.naming {
+            return;
+        }
+        let chrome = windows::Chrome { title: "Who spoke?".into(), icon: None, close: None, flush: false };
+        let last = self.status().last.clone();
+        let mut recognize = self.s.voices;
+        let mut done = false;
+        let shown = windows::show(ctx, &mut self.naming_win, &chrome, ctx.content_rect().shrink(6.0), Vec2::new(480.0, 420.0), |ui| {
+            ui.add(egui::Label::new("Nothing is named until you confirm. A guess is only a suggestion.").wrap());
+            ui.add_space(8.0);
+            for (speaker, preview, guess, cue) in [("Speaker 1", "Let's start with the beta.", "Sam Ortiz", "Thanks, Sam."), ("Speaker 2", "I'll send the pricing today.", "Kit Lee", "Kit, can you send it?")] {
+                ui.label(egui::RichText::new(speaker).strong());
+                ui.label(egui::RichText::new(preview).color(ui.visuals().weak_text_color()));
+                ui.horizontal(|ui| {
+                    let _ = ui.button(guess);
+                    ui.label(egui::RichText::new(cue).small().color(ui.visuals().weak_text_color()));
+                });
+                ui.add_space(8.0);
+            }
+            ui.checkbox(&mut recognize, "Recognize these voices next time");
+            ui.add_space(8.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Use These Names").clicked() {
+                    if let Some(dir) = last.clone() {
+                        crate::speakers::confirm(&dir, &[("Speaker 1".into(), "Sam Ortiz".into()), ("Speaker 2".into(), "Kit Lee".into())]);
+                        crate::note::publish(&dir);
+                    }
+                    done = true;
+                }
+                if ui.button("Skip").clicked() {
+                    done = true;
+                }
+            });
+        });
+        if recognize != self.s.voices {
+            self.s.voices = recognize;
+            self.s.save();
+        }
+        if done || !shown.open {
+            self.naming = false;
+        }
+    }
+
     fn confirm_window(&mut self, ctx: &egui::Context) {
         let Some(i) = self.confirm_delete else { return };
         let Some(m) = self.meetings.get(i).cloned() else {
@@ -701,6 +754,7 @@ impl eframe::App for RecapApp {
         });
         self.notice_window(&ctx);
         self.confirm_window(&ctx);
+        self.naming_window(&ctx);
         self.prefs_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);

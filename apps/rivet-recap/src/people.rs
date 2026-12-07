@@ -21,8 +21,66 @@ pub const EMBEDDING_MODEL: &str = "iic/speech_campplus_sv_zh-cn_16k-common";
 #[allow(dead_code)]
 pub const EMBEDDING_LICENSE: &str = "Apache-2.0";
 
-/// A gap this long on the others' track starts the next speaker.
+/// A gap this long on the others' track starts the next speaker, when diarization isn't available.
 const GAP_MS: u64 = 8_000;
+
+/// One stretch a diarizer assigned to a speaker.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Span {
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub speaker: u32,
+}
+
+/// Put diarizer spans onto lines, by the middle of each line.
+pub fn assign(lines: &mut [Line], spans: &[Span]) {
+    for line in lines.iter_mut() {
+        let mid = line.start_ms / 2 + line.end_ms / 2;
+        if let Some(s) = spans.iter().find(|s| mid >= s.start_ms && mid < s.end_ms.max(s.start_ms + 1)) {
+            line.speaker = format!("Speaker {}", s.speaker + 1);
+        }
+    }
+}
+
+/// A suggested name, and the line that suggested it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Guess {
+    pub speaker: String,
+    pub name: String,
+    pub cue: String,
+}
+
+/// Suggest a name per speaker from what was said. "Thanks, Sam" names the previous speaker.
+/// "Sam, can you" names the next one. Nothing is applied until the person confirms.
+pub fn guess(lines: &[Line], candidates: &[String]) -> Vec<Guess> {
+    let mut out = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let Some(name) = candidates.iter().find(|c| mentions(&line.text, c)) else { continue };
+        let addressed = line.text.trim_start().to_lowercase().starts_with(&format!("{},", name.to_lowercase()));
+        let speaker = if addressed { lines.get(i + 1).map(|l| l.speaker.clone()) } else { lines[..i].iter().rev().find(|l| l.speaker != line.speaker && !l.speaker.is_empty()).map(|l| l.speaker.clone()) };
+        let Some(speaker) = speaker.filter(|s| !s.is_empty()) else { continue };
+        if out.iter().any(|g: &Guess| g.speaker == speaker) {
+            continue;
+        }
+        out.push(Guess { speaker, name: name.clone(), cue: line.text.clone() });
+    }
+    out
+}
+
+fn mentions(text: &str, name: &str) -> bool {
+    let Some(first) = name.split_whitespace().next().filter(|s| s.len() > 1) else { return false };
+    let first = first.to_lowercase();
+    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| w == first)
+}
+
+/// How many speakers to ask for: the invitees, minus you when you're listed.
+pub fn speaker_count(invitees: &[String], you: &str) -> Option<usize> {
+    if invitees.is_empty() {
+        return None;
+    }
+    let you_listed = !you.trim().is_empty() && invitees.iter().any(|n| n.eq_ignore_ascii_case(you.trim()));
+    Some(invitees.len().saturating_sub(usize::from(you_listed)).max(1))
+}
 
 /// Label the tracks. `speakers` is how many people, besides you, to look for. Zero leaves
 /// the others' track as one speaker.
@@ -181,6 +239,21 @@ mod tests {
         saved.you = vec![line(0, 1_000, "Friday works.")];
         apply(&mut saved, "Aaron", 1);
         assert_eq!(saved.you[0].speaker, "Aaron");
+    }
+
+    #[test]
+    fn a_cue_suggests_a_name_the_person_still_confirms() {
+        let lines = vec![line(0, 1_000, "Let's start."), line(2_000, 3_000, "Thanks, Sam."), line(12_000, 13_000, "I'll send it.")];
+        let mut lines = lines;
+        lines[0].speaker = "Speaker 1".into();
+        lines[1].speaker = "Speaker 2".into();
+        lines[2].speaker = "Speaker 1".into();
+        let g = guess(&lines, &["Sam Ortiz".into(), "Kit Lee".into()]);
+        assert_eq!(g.len(), 1);
+        assert_eq!(g[0].speaker, "Speaker 1");
+        assert_eq!(g[0].name, "Sam Ortiz");
+        assert!(g[0].cue.contains("Thanks, Sam"));
+        assert_eq!(speaker_count(&["Aaron".into(), "Sam Ortiz".into()], "Aaron"), Some(1));
     }
 
     #[test]
