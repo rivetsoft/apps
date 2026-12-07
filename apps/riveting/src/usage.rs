@@ -57,12 +57,24 @@ impl App {
             return;
         };
         let tip = format!("Usage: {} {} {:.0}% used", name(p.id), w.name, w.used);
+        // One button, the icon and the number side by side and centred together, so they line
+        // up and the pointer lights both.
         let pct = RichText::new(format!("{:.0}%", w.used)).size(12.0).color(if w.used >= 75.0 { level(ui, w.used) } else { ui.visuals().text_color() });
-        let label = ui.add(egui::Label::new(pct).sense(Sense::click()));
         let tex = self.icon(ui.ctx(), "rivet-usage-symbolic");
-        let resp = toolbar::icon_button(ui, tex.as_ref(), "%", &tip, true, self.usage_open, true, toolbar::BUTTON).role(Role::Button, "Usage").selected(self.usage_open);
-        let clicked = resp.clicked() || label.clicked();
-        if clicked {
+        let fg = if self.usage_open { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
+        let btn = match tex.as_ref() {
+            Some(t) => egui::Button::image_and_text(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg), pct),
+            None => egui::Button::new(pct),
+        };
+        let under = ui.painter().add(egui::Shape::Noop);
+        let resp = ui.add(btn.min_size(toolbar::BUTTON).frame_when_inactive(false)).tip(&tip).role(Role::Button, "Usage").selected(self.usage_open);
+        if self.usage_open {
+            let v = ui.visuals();
+            let (fill, stroke) = theme::selected_tile(v, v.panel_fill);
+            let r = resp.rect;
+            ui.painter().set(under, egui::Shape::Vec(vec![egui::Shape::rect_filled(r, theme::r_sm(), fill), egui::Shape::rect_stroke(r, theme::r_sm(), stroke, egui::StrokeKind::Inside)]));
+        }
+        if resp.clicked() {
             self.usage_open = !self.usage_open;
         }
         if !self.usage_open {
@@ -75,7 +87,7 @@ impl App {
                 usage_popover(ui, &q);
             })
         });
-        let outside = ui.input(|i| i.pointer.any_click()) && !area.response.contains_pointer() && !resp.contains_pointer() && !label.contains_pointer();
+        let outside = ui.input(|i| i.pointer.any_click()) && !area.response.contains_pointer() && !resp.contains_pointer();
         if outside || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.usage_open = false;
         }
