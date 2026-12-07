@@ -141,6 +141,8 @@ pub struct App {
     pub(crate) board: crate::board_view::Board,
     /// Clicks on late-card notifications, for the next frame to open.
     pub(crate) late_clicks: crate::late_view::Clicks,
+    /// Clicks on notifications that a reminder came due.
+    pub(crate) due_clicks: crate::late_view::Clicks,
     show_archived: bool,
     /// A section's name being typed in the sidebar.
     section_edit: Option<SectionEdit>,
@@ -323,6 +325,7 @@ impl App {
             open_asides: HashSet::new(),
             board: Default::default(),
             late_clicks: Default::default(),
+            due_clicks: Default::default(),
             show_archived: false,
             section_edit: None,
             shot_menu: None,
@@ -428,6 +431,8 @@ impl App {
             }
         }
         app.settings.desk.person = app.settings.profile.address();
+        // How the person tells the time, from this computer's locale; screenshots are 12-hour.
+        app.settings.desk.twelve = if checking { Some(true) } else { rivet_team::routines::local_twelve() };
         app.cloud_base();
         app.cloud_sync();
         // Test hook: RIVET_RIVETING_CLOUD=here|server|offline|pair draws Rivet Cloud with a
@@ -582,6 +587,8 @@ impl App {
             // Routine scenes: Nova's chat with a run and a suggestion, the editor reviewing the
             // suggestion, and a new webhook's address shown once.
             "routine-chat" => app.sample_routine_run(),
+            // Nova's chat with a reminder Nova set ten minutes ago, which has just come due.
+            "reminder-chat" => app.sample_reminder(),
             "routine-editor" => {
                 app.view = View::Routines;
                 app.open_routine_editor(None, Some("nova".into()));

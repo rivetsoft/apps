@@ -1,0 +1,3 @@
+- Rivets always know the date, the time and your time zone, so they never ask what time it is.
+- Ask a Rivet in its chat to remind you "in 10 minutes" or "tomorrow at 9" and the reminder is set right away, with a line in the chat saying when. It opens the reminder in Routines, where you can change or delete it. Routines that repeat still wait for you to save them.
+- When a reminder or any other one-time routine comes due, Riveting shows a notification. Click it to open that Rivet's chat.

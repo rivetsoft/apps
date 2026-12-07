@@ -709,15 +709,17 @@ impl App {
     }
 
     /// Tells a server that reads due days on the person's clock which zone this computer is in,
-    /// when it has another or none. A server from before the board's API isn't told.
+    /// and whether it tells the time in 12 or 24 hours, when it has another or none. A server
+    /// from before the board's API isn't told.
     fn send_zone(&mut self, overview: &Value) {
         let zone = rivet_team::routines::local_zone();
-        if self.checking || overview.get("board").is_none() || overview["zone"] == zone.as_str() {
+        let hours = self.settings.desk.twelve.map(|t| if t { 12 } else { 24 });
+        if self.checking || overview.get("board").is_none() || (overview["zone"] == zone.as_str() && (hours.is_none() || overview["hours"] == json!(hours))) {
             return;
         }
         let Some(server) = self.cloud.server.clone() else { return };
         self.cloud.run(&self.ctx, move || {
-            let _ = server.call("PUT", "/api/v1/riveting/zone", Some(json!({ "zone": zone })));
+            let _ = server.call("PUT", "/api/v1/riveting/zone", Some(json!({ "zone": zone, "hours": hours })));
             Done::Fetched
         });
     }
@@ -830,6 +832,12 @@ impl App {
                 let done = line.state != LineState::Working;
                 // A Rivet kept a note: its memory changed on the server, so read it again.
                 let noted = done && line.noted.is_some();
+                // A one-off on the server came due: its run line is new, and says "Reminder: NAME".
+                if i == len
+                    && let Some((rivet, note)) = crate::late_view::due_heard(&self.routines.book, &self.settings.desk, &line)
+                {
+                    self.tell_due(rivet, note);
+                }
                 if i == len {
                     self.settings.desk.push(&conv, line);
                 } else if let Some(l) = self.settings.desk.lines_mut(&conv).and_then(|l| l.get_mut(i)) {

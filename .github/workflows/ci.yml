@@ -230,6 +230,12 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/offers.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
 
+      # "Remind me in 10 minutes" from a phone and a computer: the browser's time zone and clock
+      # reach the server, the reminder is set with no card, and its line opens it in Routines.
+      - name: Check reminders set from a chat
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/reminders.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
       # A note opened from the tree takes typing and saves it, with a mouse and with touch, and the
       # editor's commands write what Rivet Notes writes.
       - name: Check typing in a note
