@@ -101,6 +101,11 @@ impl Form {
 
 const TOKEN_FIELD: &str = "riveting-token";
 const SEARCH_FIELD: &str = "riveting-search";
+/// The toolbar's search at its widest, as wide as Rivet Files' location bar is in a window of
+/// the same size.
+const SEARCH_WIDTH: f32 = 520.0;
+/// The chat at its widest: the lines and the composer, in the middle of a wider window.
+pub(crate) const CHAT_WIDTH: f32 = 760.0;
 
 /// When screenshot runs say it is: half an hour after the sample's first line.
 const SAMPLE_NOW: u64 = 1_795_888_800 + 30 * 60;
@@ -189,6 +194,8 @@ pub struct App {
     pub(crate) details_open: bool,
     /// In a window too narrow for the details beside the chat, whether they show in the roster's place.
     pub(crate) details_over: bool,
+    /// The Computer section's Advanced is unfolded: its size, network and shared folder.
+    pub(crate) computer_advanced: bool,
     status_at: Option<std::time::Instant>,
     /// Rivets given a saved key this session: when one asks again, the key didn't work.
     pub(crate) tried_keys: HashSet<String>,
@@ -366,6 +373,7 @@ impl App {
             details: Default::default(),
             details_open: true,
             details_over: false,
+            computer_advanced: false,
             ctx: cc.egui_ctx.clone(),
             thumbs: rivet_media::thumbs::Thumbnailer::new(cc.egui_ctx.clone()),
             pictures: crate::pictures::Pictures::new(cc.egui_ctx.clone()),
@@ -409,6 +417,15 @@ impl App {
             app.add = Some(Draft::new(&app.settings.desk));
         }
         // Test hook: RIVET_RIVETING_NOTE=TEXT shows TEXT as a problem in the status bar.
+        // Test hooks: RIVET_RIVETING_SIDEBAR=hidden hides the sidebar, and
+        // RIVET_RIVETING_DETAILS=hidden the open Rivet's details.
+        if hook("RIVET_RIVETING_SIDEBAR").as_deref() == Some("hidden") {
+            app.settings.show_sidebar = false;
+        }
+        if hook("RIVET_RIVETING_DETAILS").as_deref() == Some("hidden") {
+            app.settings.show_details = false;
+        }
+        app.details_open = app.settings.show_details;
         if let Some(n) = hook("RIVET_RIVETING_NOTE") {
             app.note = Some(n);
         }
@@ -621,6 +638,7 @@ impl App {
             }
             "details" => app.show_details("nova"),
             // Test hook: computer-hidden is the same with a shared folder that is hidden from AI.
+            // Both unfold the section's Advanced, unless RIVET_RIVETING_COMPUTER=folded.
             "computer" | "computer-hidden" => {
                 let path: PathBuf = if scene == "computer" { "/home/you/Projects/trip".into() } else { "/home/you/Notes/Work".into() };
                 if let Some(r) = app.settings.desk.rivets.iter_mut().find(|r| r.id == "nova") {
@@ -628,6 +646,7 @@ impl App {
                 }
                 app.show_details("nova");
                 app.details.to_computer = true;
+                app.computer_advanced = hook("RIVET_RIVETING_COMPUTER").as_deref() != Some("folded");
                 if scene == "computer-hidden" {
                     app.details.computer.sample_hidden(&path);
                 }
@@ -839,7 +858,9 @@ impl App {
         }
         desk.push(&chat, Line { at: at + 60, reply: Some(asked), files: vec!["Lilia menu.pdf".into(), "guest list.txt".into()], ..Line::said(PERSON, "Yes, hold it. Here's the menu and who's coming.") });
         let answer = desk.push(&chat, Line { at: at + 120, secs: 4, ..Line::said("Nova", "Held for 7. Two of the eight don't eat meat, so I asked Lilia for the set menu with a vegetarian main.") });
-        desk.push(&chat, Line { at: at + 120, noted: Some(rivet_team::desk::Noted { whose: "rivet:nova".into(), text: "Sam's dinner is at Lilia, Saturday at 7.".into(), undone: false }), ..Line::note("Nova noted: Sam's dinner is at Lilia, Saturday at 7.") });
+        // Test hook: RIVET_RIVETING_NOTED=TEXT is what Nova noted, to check a long one wraps.
+        let noted = std::env::var("RIVET_RIVETING_NOTED").ok().unwrap_or_else(|| "Sam's dinner is at Lilia, Saturday at 7.".into());
+        desk.push(&chat, Line { at: at + 120, noted: Some(rivet_team::desk::Noted { whose: "rivet:nova".into(), text: noted.clone(), undone: false }), ..Line::note(format!("Nova noted: {noted}")) });
         if let Some(file) = hook("RIVET_RIVETING_SENT") {
             if std::fs::copy(&file, dir.join("screen.png")).is_err() {
                 let _ = rivet_kit::save_png(&dir.join("screen.png"), &sample_cake());
@@ -1267,41 +1288,59 @@ impl eframe::App for App {
         }
         self.mark_read();
         let v = ctx.global_style().visuals.clone();
-        let side_fill = mix(v.window_fill, v.panel_fill, 0.6);
-        egui::Panel::top("riveting-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
+        // As in Rivet Files: the toolbar and the sidebars are one surface, and the chat sits in
+        // it on a lower one, its corners rounded where it meets them.
+        let chrome = v.panel_fill;
+        egui::Panel::top("riveting-toolbar").show_separator_line(false).frame(toolbar::frame(chrome)).show(ui, |ui| self.toolbar(ui));
         // The status bar is there only while a notice is, so the window has no bar to read past
         // the rest of the time.
         if self.note.is_some() {
-            egui::Panel::bottom("riveting-status").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 5, bottom: 6 })).show(ui, |ui| self.status_bar(ui));
+            egui::Panel::bottom("riveting-status").show_separator_line(false).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 5, bottom: 6 })).show(ui, |ui| self.status_bar(ui));
         }
         let details = matches!(self.view, View::Chat | View::Memory) && self.details_rivet().is_some() && self.details_shown(&ctx);
         let narrow = !crate::details::fits(&ctx);
         // An open card's panel is at the right of the board, in the roster's place when the
         // window has no room for both.
         let (card, card_over) = self.card_panel_shown(&ctx);
-        if !(details && narrow) && !card_over {
-            egui::Panel::left("riveting-roster").show_separator_line(false).resizable(false).exact_size(270.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 12, bottom: 10 })).show(ui, |ui| self.sidebar(ui, side_fill));
+        let roster = self.settings.show_sidebar && !(details && narrow) && !card_over;
+        if roster {
+            egui::Panel::left("riveting-roster").show_separator_line(false).resizable(false).exact_size(270.0).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 10 })).show(ui, |ui| self.sidebar(ui, chrome));
         }
         if details {
-            egui::Panel::right("riveting-details").show_separator_line(false).resizable(false).exact_size(crate::details::WIDTH).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 16, right: 14, top: 14, bottom: 10 })).show(ui, |ui| self.details_panel(ui));
+            egui::Panel::right("riveting-details").show_separator_line(false).resizable(false).exact_size(crate::details::WIDTH).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin { left: 14, right: 14, top: 6, bottom: 10 })).show(ui, |ui| self.details_panel(ui));
         }
         if card {
-            egui::Panel::right("riveting-card").show_separator_line(false).resizable(false).exact_size(crate::board_view::WIDTH).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 16, right: 14, top: 14, bottom: 10 })).show(ui, |ui| self.card_panel(ui));
+            egui::Panel::right("riveting-card").show_separator_line(false).resizable(false).exact_size(crate::board_view::WIDTH).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin { left: 14, right: 14, top: 6, bottom: 10 })).show(ui, |ui| self.card_panel(ui));
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 16, bottom: 12 })).show(ui, |ui| match (self.view, self.open.clone()) {
-            (View::Tasks, _) => self.board(ui),
-            (View::Files, _) => self.files_view(ui),
-            (View::Routines, _) => self.routines_view(ui),
-            (View::Memory, Some(conv)) => {
-                self.conv_header(ui);
-                self.conv_memory(ui, Some(&conv))
-            }
-            (_, None) if self.cloud.shared.open.is_some() => self.shared_room(ui),
-            (View::Memory, None) => self.conv_memory(ui, None),
-            _ => {
-                self.conv_header(ui);
-                self.conversation(ui)
-            }
+        let mut corner = egui::CornerRadius { nw: theme::r_lg(), ne: if details || card { theme::r_lg() } else { 0 }, sw: if self.note.is_some() { theme::r_lg() } else { 0 }, se: if self.note.is_some() && (details || card) { theme::r_lg() } else { 0 } };
+        let mut outer = egui::Frame::NONE.fill(chrome);
+        let mut inner = egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 22, right: 22, top: 12, bottom: 12 });
+        // Retro: the chat sits on a card with an outline and a hard shadow, clear of the
+        // window's edges so both show.
+        if theme::retro() {
+            corner = egui::CornerRadius::same(r_button());
+            outer = outer.inner_margin(egui::Margin { left: if roster { 0 } else { 10 }, top: 0, right: 10, bottom: 10 });
+            inner = inner.stroke(v.window_stroke).shadow(egui::Shadow { offset: [5, 5], ..v.window_shadow });
+        }
+        egui::CentralPanel::no_frame().frame(outer).show(ui, |ui| {
+            inner.corner_radius(corner).show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                match (self.view, self.open.clone()) {
+                    (View::Tasks, _) => self.board(ui),
+                    (View::Files, _) => self.files_view(ui),
+                    (View::Routines, _) => self.routines_view(ui),
+                    (View::Memory, Some(conv)) => {
+                        self.conv_header(ui);
+                        self.conv_memory(ui, Some(&conv))
+                    }
+                    (_, None) if self.cloud.shared.open.is_some() => self.shared_room(ui),
+                    (View::Memory, None) => self.conv_memory(ui, None),
+                    _ => {
+                        self.conv_header(ui);
+                        self.conversation(ui)
+                    }
+                }
+            });
         });
         self.add_window(&ctx);
         self.archive_window(&ctx);
@@ -1343,6 +1382,28 @@ impl eframe::App for App {
             }
         }
     }
+}
+
+/// A column at most `most` wide in the middle of `ui`, for the chat's lines and its composer, so
+/// a wide window keeps them together where they're read.
+pub(crate) fn column<R>(ui: &mut egui::Ui, most: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let w = ui.available_width().min(most);
+    let pad = ((ui.available_width() - w) / 2.0).floor();
+    let at = Rect::from_min_size(ui.cursor().min + Vec2::new(pad, 0.0), Vec2::new(w, ui.available_height().max(0.0)));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::top_down(egui::Align::Min)), add).inner
+}
+
+/// A line saying what a Rivet noted, naming the Rivet as it's called now: a line kept from
+/// before it was renamed still has the old name in its words.
+fn noted_text(desk: &Desk, line: &Line) -> String {
+    if let Some(n) = &line.noted
+        && let Some(r) = n.whose.strip_prefix("rivet:").and_then(|id| desk.rivet(id))
+        && let Some(at) = line.text.find(" noted")
+        && !line.text[..at].contains(':')
+    {
+        return format!("{}{}", r.name, &line.text[at..]);
+    }
+    line.text.clone()
 }
 
 fn corner(modern: u8) -> u8 {
@@ -1423,9 +1484,12 @@ impl App {
         toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, selected, true, toolbar::BUTTON).clicked()
     }
 
+    /// The toolbar, as Rivet Files': the menu and the sidebar's switch at the left, the search
+    /// in the middle of the window, and the details' switch at the right.
     fn toolbar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
+        let middle = ui.max_rect().center().x;
+        let row = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = toolbar::SPACING;
             let rooms_ok = self.settings.desk.visible().count() >= 2;
             toolbar::menu_button(ui, "Menu", |ui| {
                 if ui.add(egui::Button::new("Add a Rivet…").shortcut_text("Ctrl+N")).clicked() {
@@ -1459,12 +1523,42 @@ impl App {
                     ui.close();
                 }
             });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.search_field(ui));
+            let on = self.settings.show_sidebar;
+            if self.tool(ui, "sidebar-show-symbolic", "◧", if on { "Hide the sidebar" } else { "Show the sidebar" }, true, false) {
+                self.settings.show_sidebar = !on;
+                self.save();
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let has = matches!(self.view, View::Chat | View::Memory) && self.details_rivet().is_some();
+                let shown = has && self.details_shown(ui.ctx());
+                if self.tool(ui, "sidebar-show-right-symbolic", "◨", if shown { "Hide the details" } else { "Show the details" }, has, false) {
+                    self.toggle_details(ui.ctx());
+                }
+            });
         });
+        // The buttons at each side keep their room, and the search has the rest up to its widest.
+        let r = row.response.rect;
+        let room = (middle - r.left()).min(r.right() - middle) - (2.0 * toolbar::BUTTON.x + toolbar::SPACING + 24.0);
+        let w = (2.0 * room).clamp(140.0, SEARCH_WIDTH);
+        let at = Rect::from_center_size(Pos2::new(middle, r.center().y), Vec2::new(w, rivet_look::search::HEIGHT));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| self.search_field(ui, w));
     }
 
-    /// The open conversation's name at the top of the chat. A Rivet's name, with its arrow, shows
-    /// and hides its details; a room's has Room Settings beside it.
+    /// Shows or hides the open Rivet's details: beside the chat in a window wide enough, else in
+    /// the sidebar's place.
+    fn toggle_details(&mut self, ctx: &egui::Context) {
+        if crate::details::fits(ctx) {
+            self.details_open = !self.details_open;
+            self.settings.show_details = self.details_open;
+            self.save();
+        } else {
+            self.details_over = !self.details_over;
+        }
+    }
+
+    /// The open conversation's name at the top of the chat, in a raised pill in the middle: the
+    /// face, the name and the title. A Rivet's pill, with its arrow, shows and hides its details;
+    /// a room's has Room Settings and its memory at the right.
     fn conv_header(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let Some(open) = self.open.clone() else { return };
@@ -1486,92 +1580,102 @@ impl App {
             }
             Conv::Side(_) => (desk.title(&open), String::new()),
         };
+        let computer = match &open {
+            Conv::Chat(id) => self.settings.desk.rivet(id).filter(|r| r.computer.on).map(|r| match self.computers.state(id) {
+                Some(rivet_computer::State::Awake) => (theme::status(ui.ctx()).success, format!("{}'s computer is on", r.name)),
+                _ => (v.weak_text_color(), format!("{}'s computer is asleep, and starts when {} uses it", r.name, r.name)),
+            }),
+            _ => None,
+        };
         let toggles = matches!(open, Conv::Chat(_)) && self.details_rivet().is_some();
         let shown = self.details_shown(ui.ctx());
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let resp = ui
-                .scope(|ui| {
-                    ui.horizontal(|ui| {
-                        if !faces.is_empty() {
-                            let size = if faces.len() == 1 { 30.0 } else { 22.0 };
-                            let step = if faces.len() == 1 { 0.0 } else { 15.0 };
-                            let (row, _) = ui.allocate_exact_size(Vec2::new(size + step * (faces.len() - 1) as f32, size), Sense::hover());
-                            for (k, c) in faces.iter().enumerate() {
-                                self.faces.small_face(ui, Rect::from_min_size(Pos2::new(row.left() + step * k as f32, row.top()), Vec2::splat(size)), c);
-                            }
-                        }
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 0.0;
-                            ui.add(egui::Label::new(RichText::new(&title).font(ui_font(17.0)).color(v.strong_text_color())).truncate().selectable(false));
-                            if !sub.is_empty() {
-                                ui.add(egui::Label::new(RichText::new(&sub).size(12.0).color(v.weak_text_color())).truncate().selectable(false));
-                            }
-                        });
-                        if let Conv::Chat(id) = &open
-                            && let Some(r) = self.settings.desk.rivet(id).filter(|r| r.computer.on)
-                        {
-                            let (color, tip) = match self.computers.state(id) {
-                                Some(rivet_computer::State::Awake) => (theme::status(ui.ctx()).success, format!("{}'s computer is on", r.name)),
-                                _ => (v.weak_text_color(), format!("{}'s computer is asleep, and starts when {} uses it", r.name, r.name)),
-                            };
-                            let (dot, resp) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
-                            ui.painter().circle_filled(dot.center(), 4.0, color);
-                            resp.on_hover_text(tip);
-                        }
-                        if toggles {
-                            let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
-                            let c = r.center();
-                            let pts = if shown { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] } else { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] };
-                            ui.painter().add(egui::Shape::convex_polygon(pts, v.weak_text_color(), Stroke::NONE));
-                        }
-                    })
-                    .response
-                })
-                .inner;
-            if toggles {
-                let resp = ui.interact(resp.rect.expand(4.0), egui::Id::unique("riveting-conv-name"), Sense::click());
-                if resp.hovered() {
-                    ui.painter().rect_filled(resp.rect, corner(r_md()), v.widgets.hovered.weak_bg_fill.gamma_multiply(0.6));
-                }
-                let resp = resp.role(Role::Button, if shown { "Hide details" } else { "Show details" }).on_hover_text(if shown { "Hide details" } else { "Show details" });
-                if resp.clicked() && crate::details::fits(ui.ctx()) {
-                    self.details_open = !self.details_open;
-                } else if resp.clicked() {
-                    self.details_over = !self.details_over;
-                }
+        let (row, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::hover());
+        // What goes in the pill, measured first so it can sit in the middle.
+        let face = if faces.len() == 1 { 32.0 } else { 26.0 };
+        let step = if faces.len() > 1 { 17.0 } else { 0.0 };
+        let faces_w = if faces.is_empty() { 0.0 } else { face + step * (faces.len() - 1) as f32 + 10.0 };
+        let p = ui.painter().clone();
+        let most = (row.width() - 120.0).max(120.0);
+        let name = p.layout(title.clone(), ui_font(15.0), v.strong_text_color(), f32::INFINITY);
+        let under = (!sub.is_empty()).then(|| p.layout(sub.clone(), egui::FontId::proportional(12.0), v.weak_text_color(), f32::INFINITY));
+        let extra = if computer.is_some() { 14.0 } else { 0.0 } + if toggles { 16.0 } else { 0.0 };
+        let text_w = name.size().x.max(under.as_ref().map_or(0.0, |g| g.size().x)).min(most - faces_w - extra - 28.0);
+        let pill_w = 8.0 + faces_w + text_w + extra + 16.0;
+        let pill = Rect::from_center_size(Pos2::new(row.center().x, row.center().y), Vec2::new(pill_w, 42.0));
+        let resp = ui.interact(pill, egui::Id::unique("riveting-conv-name"), if toggles { Sense::click() } else { Sense::hover() });
+        let hovered = toggles && resp.hovered();
+        if theme::retro() {
+            let fill = if hovered { mix(v.window_fill, v.text_color(), 0.09) } else { mix(v.window_fill, v.text_color(), 0.04) };
+            ink::sticker(&p, pill, &ink::Sticker { fill, ink: theme::retro_frame(&v), shadow: theme::retro_ink(&v), radius: r_button() as f32, tilt: 0.0, lift: 3.0, line: 1.5 });
+        } else {
+            let fill = if hovered { mix(v.window_fill, v.text_color(), 0.09) } else { mix(v.window_fill, v.text_color(), 0.04) };
+            let radius = egui::CornerRadius::same((pill.height() / 2.0) as u8);
+            let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) };
+            p.add(shadow.as_shape(pill, radius));
+            p.rect_filled(pill, radius, fill);
+        }
+        let mut x = pill.left() + 8.0;
+        for (k, c) in faces.iter().enumerate() {
+            self.faces.small_face(ui, Rect::from_min_size(Pos2::new(x + step * k as f32, pill.center().y - face / 2.0), Vec2::splat(face)), c);
+        }
+        x += faces_w;
+        let clip = Rect::from_min_max(Pos2::new(x, pill.top()), Pos2::new(x + text_w, pill.bottom()));
+        let tp = p.with_clip_rect(clip);
+        match &under {
+            Some(u) => {
+                let top = pill.center().y - (name.size().y + u.size().y) / 2.0;
+                tp.galley(Pos2::new(x, top), name.clone(), v.strong_text_color());
+                tp.galley(Pos2::new(x, top + name.size().y), u.clone(), v.weak_text_color());
             }
-            if let Conv::Room(id) = &open {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if self.tool(ui, "document-properties-symbolic", "i", "Room Settings", true, false) {
-                        self.open_room_window(Some(id.clone()));
-                    }
-                    // A room has no details, so its memory opens from here, and closes again.
-                    let on = self.view == View::Memory;
-                    if self.tool(ui, "rivet-memory-symbolic", "M", "Room memory (Ctrl+3)", true, on) {
-                        if on {
-                            self.view = View::Chat;
-                        } else {
-                            self.show_memory(None);
-                        }
-                    }
-                });
+            None => tp.galley(Pos2::new(x, pill.center().y - name.size().y / 2.0), name.clone(), v.strong_text_color()),
+        }
+        x += text_w + 6.0;
+        if let Some((color, tip)) = &computer {
+            let dot = Rect::from_center_size(Pos2::new(x + 4.0, pill.center().y), Vec2::splat(12.0));
+            p.circle_filled(dot.center(), 4.0, *color);
+            ui.interact(dot, egui::Id::unique("riveting-conv-computer"), Sense::hover()).on_hover_text(tip);
+            x += 14.0;
+        }
+        if toggles {
+            let c = Pos2::new(x + 6.0, pill.center().y);
+            let pts = if shown { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] } else { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] };
+            p.add(egui::Shape::convex_polygon(pts, v.weak_text_color(), Stroke::NONE));
+            let tip = if shown { "Hide details" } else { "Show details" };
+            let resp = resp.role(Role::Button, format!("{title}. {tip}")).on_hover_text(tip);
+            if resp.clicked() {
+                self.toggle_details(ui.ctx());
             }
-        });
-        ui.add_space(4.0);
-        ui.separator();
-        ui.add_space(4.0);
+        } else {
+            let _ = resp.role(Role::Label, title.clone());
+        }
+        if let Conv::Room(id) = &open {
+            let at = Rect::from_min_max(Pos2::new(pill.right() + 8.0, row.top()), row.max);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+                if self.tool(ui, "document-properties-symbolic", "i", "Room Settings", true, false) {
+                    self.open_room_window(Some(id.clone()));
+                }
+                // A room has no details, so its memory opens from here, and closes again.
+                let on = self.view == View::Memory;
+                if self.tool(ui, "rivet-memory-symbolic", "M", "Room memory (Ctrl+3)", true, on) {
+                    if on {
+                        self.view = View::Chat;
+                    } else {
+                        self.show_memory(None);
+                    }
+                }
+            });
+        }
+        ui.add_space(6.0);
     }
 
     /// The toolbar's search, and its results under it while there's something typed.
-    fn search_field(&mut self, ui: &mut egui::Ui) {
+    fn search_field(&mut self, ui: &mut egui::Ui, w: f32) {
         let v = ui.visuals().clone();
-        let w = if ui.available_width() > 760.0 { 220.0 } else { 150.0 };
-        let id = egui::Id::unique(SEARCH_FIELD);
-        let field = egui::TextEdit::singleline(&mut self.search).id(id).hint_text("Search (Ctrl+F)").desired_width(w);
-        let resp = ui.add(field).accessible_name("Search conversations");
-        if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.search.clear();
+        let find = self.icon(ui.ctx(), "edit-find-symbolic");
+        let out = rivet_look::search::SearchBox::new(&mut self.search, SEARCH_FIELD, "Search (Ctrl+F)").width(w).icon(find.as_ref()).show(ui);
+        let resp = out.response.accessible_name("Search conversations");
+        // Esc empties the box first, and then lets go of it.
+        if resp.has_focus() && self.search.is_empty() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             resp.surrender_focus();
         }
         let query = self.search.trim().to_string();
@@ -1582,7 +1686,8 @@ impl App {
         let hits = crate::search::find(&self.settings.desk, &query, &you, 30);
         let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let mut chosen = enter.then(|| hits.first().cloned()).flatten();
-        let at = Pos2::new(resp.rect.left().min(ui.ctx().content_rect().right() - 388.0).max(8.0), resp.rect.bottom() + 6.0);
+        let boxed = ui.min_rect();
+        let at = Pos2::new((boxed.center().x - 190.0).min(ui.ctx().content_rect().right() - 388.0).max(8.0), boxed.bottom() + 6.0);
         let area = egui::Area::new(egui::Id::unique("riveting-search-results")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(8, 8)).show(ui, |ui| {
                 ui.set_width(380.0);
@@ -2290,38 +2395,40 @@ impl App {
             Conv::Chat(id) => self.settings.desk.rivet(id).filter(|r| r.archived).map(|r| (r.id.clone(), r.name.clone())),
             _ => None,
         };
-        egui::Panel::bottom("riveting-composer").show_separator_line(false).frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 0, top: 10, bottom: 0 })).show(ui, |ui| match &archived {
-            Some((id, name)) => {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{name} is archived. Restore it to write to it.")).color(ui.visuals().weak_text_color()));
-                    if ui.button("Restore").clicked() && self.settings.desk.restore(id) {
-                        self.save();
-                    }
-                });
-            }
-            None => {
-                if let Conv::Chat(id) = &conv
-                    && let Some((why, p)) = self.provider_off(id)
-                {
-                    let warn = theme::status(ui.ctx()).warning;
-                    egui::Frame::NONE.stroke(Stroke::new(1.0, warn)).corner_radius(corner(8)).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.add(egui::Label::new(why).wrap());
-                        ui.horizontal(|ui| {
-                            if ui.button(format!("Turn {} On", crate::providers::label(p))).clicked() {
-                                self.settings.providers.off.remove(crate::providers::id(p));
-                                self.save();
-                            }
-                            if ui.button("Choose Another Provider…").clicked() {
-                                self.show_details(id);
-                            }
-                        });
+        egui::Panel::bottom("riveting-composer").show_separator_line(false).frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 0, top: 10, bottom: 0 })).show(ui, |ui| {
+            column(ui, CHAT_WIDTH, |ui| match &archived {
+                Some((id, name)) => {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("{name} is archived. Restore it to write to it.")).color(ui.visuals().weak_text_color()));
+                        if ui.button("Restore").clicked() && self.settings.desk.restore(id) {
+                            self.save();
+                        }
                     });
-                    ui.add_space(8.0);
                 }
-                let off = self.cloud_status(ui);
-                ui.add_enabled_ui(!off, |ui| self.composer(ui, &conv));
-            }
+                None => {
+                    if let Conv::Chat(id) = &conv
+                        && let Some((why, p)) = self.provider_off(id)
+                    {
+                        let warn = theme::status(ui.ctx()).warning;
+                        egui::Frame::NONE.stroke(Stroke::new(1.0, warn)).corner_radius(corner(8)).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.add(egui::Label::new(why).wrap());
+                            ui.horizontal(|ui| {
+                                if ui.button(format!("Turn {} On", crate::providers::label(p))).clicked() {
+                                    self.settings.providers.off.remove(crate::providers::id(p));
+                                    self.save();
+                                }
+                                if ui.button("Choose Another Provider…").clicked() {
+                                    self.show_details(id);
+                                }
+                            });
+                        });
+                        ui.add_space(8.0);
+                    }
+                    let off = self.cloud_status(ui);
+                    ui.add_enabled_ui(!off, |ui| self.composer(ui, &conv));
+                }
+            })
         });
         let lines = self.settings.desk.lines(&conv).to_vec();
         if lines.is_empty() {
@@ -2367,78 +2474,85 @@ impl App {
         let now = self.now();
         let jump = std::mem::take(&mut self.jump);
         let out = egui::ScrollArea::vertical().id_salt(("conversation", key.clone())).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(760.0));
-            let mut shown_day = None;
-            for (i, line) in lines.iter().enumerate() {
-                if line.at > 0 && line.state != LineState::Working {
-                    let d = day(line.at, now);
-                    if shown_day.as_ref() != Some(&d) {
-                        day_rule(ui, &d);
-                        shown_day = Some(d);
+            column(ui, CHAT_WIDTH, |ui| {
+                let mut shown_day = None;
+                for (i, line) in lines.iter().enumerate() {
+                    if line.at > 0 && line.state != LineState::Working {
+                        let d = day(line.at, now);
+                        if shown_day.as_ref() != Some(&d) {
+                            day_rule(ui, &d);
+                            shown_day = Some(d);
+                        }
                     }
-                }
-                if line.speaker.is_empty() {
-                    ui.add_space(10.0);
-                    if line.aside.is_some() {
-                        self.aside(ui, &conv, i, line);
+                    if line.speaker.is_empty() {
+                        ui.add_space(10.0);
+                        if line.aside.is_some() {
+                            self.aside(ui, &conv, i, line);
+                            continue;
+                        }
+                        if let Some(key) = &line.run {
+                            self.run_line(ui, &line.text, key);
+                            continue;
+                        }
+                        let color = if line.state == LineState::Note { ui.visuals().weak_text_color() } else { theme::status(ui.ctx()).danger };
+                        let mut undo = false;
+                        let change = line.change.as_ref().and_then(|id| self.settings.desk.change(id)).map(|c| (c.id.clone(), c.state));
+                        let said = noted_text(&self.settings.desk, line);
+                        ui.horizontal(|ui| {
+                            ui.add_space(48.0);
+                            let text = match (&line.noted, &change) {
+                                (Some(n), _) if n.undone => format!("{said} (undone)"),
+                                (_, Some((_, rivet_team::changes::State::Undone))) => format!("{said} (undone)"),
+                                _ => said,
+                            };
+                            // The words wrap in the column, and Undo follows the last of them.
+                            ui.vertical(|ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.add(egui::Label::new(RichText::new(text).size(13.0).italics().color(color)).wrap());
+                                    if line.noted.as_ref().is_some_and(|n| !n.undone) {
+                                        undo = ui.small_button("Undo").on_hover_text("Take this back out of the memory").clicked();
+                                    }
+                                    if let Some((_, rivet_team::changes::State::Applied)) = &change {
+                                        undo = ui.small_button("Undo").on_hover_text("Put the Rivet back as it was").clicked();
+                                    }
+                                });
+                            });
+                        });
+                        match (&change, undo) {
+                            (Some((id, _)), true) => self.undo_change(id),
+                            (None, true) => self.undo_noted(&conv, i),
+                            _ => {}
+                        }
                         continue;
                     }
-                    if let Some(key) = &line.run {
-                        self.run_line(ui, &line.text, key);
-                        continue;
-                    }
-                    let color = if line.state == LineState::Note { ui.visuals().weak_text_color() } else { theme::status(ui.ctx()).danger };
-                    let mut undo = false;
-                    let change = line.change.as_ref().and_then(|id| self.settings.desk.change(id)).map(|c| (c.id.clone(), c.state));
-                    ui.horizontal(|ui| {
-                        ui.add_space(48.0);
-                        let text = match (&line.noted, &change) {
-                            (Some(n), _) if n.undone => format!("{} (undone)", line.text),
-                            (_, Some((_, rivet_team::changes::State::Undone))) => format!("{} (undone)", line.text),
-                            _ => line.text.clone(),
-                        };
-                        ui.add(egui::Label::new(RichText::new(text).size(13.0).italics().color(color)).wrap());
-                        if line.noted.as_ref().is_some_and(|n| !n.undone) {
-                            undo = ui.small_button("Undo").on_hover_text("Take this back out of the memory").clicked();
+                    let found = self.found.as_ref().is_some_and(|(k, l)| *k == key && *l == i);
+                    let slot = ui.painter().add(egui::Shape::Noop);
+                    let top = ui.cursor().top();
+                    let follows = !found && i > 0 && lines[i - 1].speaker == line.speaker && line.at.saturating_sub(lines[i - 1].at) < 600 && (line.at == 0 || day(lines[i - 1].at, now) == day(line.at, now));
+                    self.said(ui, &conv, i, line, follows, 36.0, asking.as_deref());
+                    if found {
+                        let r = Rect::from_x_y_ranges(ui.max_rect().x_range(), top - 4.0..=ui.cursor().top() + 2.0);
+                        let sel = ui.visuals().selection.bg_fill;
+                        ui.painter().set(slot, egui::Shape::rect_filled(r, r_md(), sel.gamma_multiply(0.18)));
+                        if std::mem::take(&mut self.scroll_found) {
+                            ui.scroll_to_rect(r, Some(egui::Align::Center));
                         }
-                        if let Some((_, rivet_team::changes::State::Applied)) = &change {
-                            undo = ui.small_button("Undo").on_hover_text("Put the Rivet back as it was").clicked();
-                        }
-                    });
-                    match (&change, undo) {
-                        (Some((id, _)), true) => self.undo_change(id),
-                        (None, true) => self.undo_noted(&conv, i),
-                        _ => {}
-                    }
-                    continue;
-                }
-                let found = self.found.as_ref().is_some_and(|(k, l)| *k == key && *l == i);
-                let slot = ui.painter().add(egui::Shape::Noop);
-                let top = ui.cursor().top();
-                let follows = !found && i > 0 && lines[i - 1].speaker == line.speaker && line.at.saturating_sub(lines[i - 1].at) < 600 && (line.at == 0 || day(lines[i - 1].at, now) == day(line.at, now));
-                self.said(ui, &conv, i, line, follows, 36.0, asking.as_deref());
-                if found {
-                    let r = Rect::from_x_y_ranges(ui.max_rect().x_range(), top - 4.0..=ui.cursor().top() + 2.0);
-                    let sel = ui.visuals().selection.bg_fill;
-                    ui.painter().set(slot, egui::Shape::rect_filled(r, r_md(), sel.gamma_multiply(0.18)));
-                    if std::mem::take(&mut self.scroll_found) {
-                        ui.scroll_to_rect(r, Some(egui::Align::Center));
                     }
                 }
-            }
-            self.needs_you(ui, &conv);
-            self.integration_asks(ui, &conv);
-            self.routine_cards(ui, &conv);
-            self.offer_cards(ui, &conv);
-            self.change_cards(ui, &conv);
-            ui.add_space(12.0);
-            if jump {
-                ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
-            }
+                self.needs_you(ui, &conv);
+                self.integration_asks(ui, &conv);
+                self.routine_cards(ui, &conv);
+                self.offer_cards(ui, &conv);
+                self.change_cards(ui, &conv);
+                ui.add_space(12.0);
+                if jump {
+                    ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
+                }
+            })
         });
         let below = out.content_size.y - out.state.clamped_offset().y - out.inner_rect.height();
         if below > 120.0 {
-            let r = Rect::from_center_size(Pos2::new(out.inner_rect.center().x.min(out.inner_rect.left() + 380.0), out.inner_rect.bottom() - 22.0), Vec2::new(150.0, 28.0));
+            let r = Rect::from_center_size(Pos2::new(out.inner_rect.center().x, out.inner_rect.bottom() - 22.0), Vec2::new(150.0, 28.0));
             let v = ui.visuals().clone();
             let resp = ui.interact(r, egui::Id::unique(("riveting-jump", &key)), Sense::click()).on_hover_text("Scroll to the newest message").role(Role::Button, "Jump to the latest");
             let fill = if resp.hovered() { v.widgets.hovered.bg_fill } else { v.window_fill };
@@ -2539,7 +2653,10 @@ impl App {
                             if follows && line.at > 0 {
                                 about = if about.is_empty() { clock(line.at) } else { format!("{about} · {}", clock(line.at)) };
                             }
-                            ui.painter().text(Pos2::new(b.right() + 8.0, b.bottom() - 2.0), Align2::LEFT_BOTTOM, about, ui_font(11.0), weak);
+                            // Beside the bubble where the column has room for it, else just under its end.
+                            let g = ui.painter().layout_no_wrap(about, ui_font(11.0), weak);
+                            let at = if b.right() + 8.0 + g.size().x <= ui.max_rect().right() { Pos2::new(b.right() + 8.0, b.bottom() - 2.0 - g.size().y) } else { Pos2::new(b.right() - g.size().x, b.bottom() + 2.0) };
+                            ui.painter().galley(at, g, weak);
                         }
                     }
                     self.extras(ui, conv, i, line);
@@ -3065,7 +3182,7 @@ impl App {
                 self.mention = Some(m);
             }
         }
-        ui.set_max_width(ui.available_width().min(760.0));
+        ui.set_max_width(ui.available_width().min(CHAT_WIDTH));
         let shadow = ui.painter().add(egui::Shape::Noop);
         let shown = frame.inner_margin(egui::Margin { left: 14, right: 10, top: 10, bottom: 8 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
