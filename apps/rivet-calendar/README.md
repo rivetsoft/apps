@@ -37,7 +37,8 @@ calendar in Rivet Shell.
   on or off and chooses which calendars AI can read.
 - **The menu and Preferences.** The toolbar's menu button adds calendars, subscriptions and
   accounts (as + beside Calendars does), switches views and opens Preferences: General,
-  Accounts, Rivet Cloud and Keyboard.
+  Accounts, Rivet Cloud and Keyboard. The view button at the right of the toolbar switches
+  views too, and the foot of the sidebar says when your accounts last synced.
 - **Keys.** T today, Left and Right back and on, D W M A for the views, N for a new event, Ctrl+,
   for Preferences, Esc to close a window.
 
