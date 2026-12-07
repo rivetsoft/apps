@@ -1,0 +1,1 @@
+- **The drawn Rivets.** Their outline and shadow show whole at the right, and the face on a Rivet's card has no light square behind it.
