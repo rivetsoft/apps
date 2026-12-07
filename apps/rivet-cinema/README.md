@@ -25,7 +25,8 @@ it starts. Install it with the system's packages:
 | Debian, Ubuntu | `libmpv2` |
 | Arch | `mpv` |
 
-Without it the window still opens and says what to install. The seek bar's frames come from
+On Fedora the `mpv` player package doesn't bring `mpv-libs` with it, so install `mpv-libs` even
+when mpv is there. Without it the window still opens and says what to install. The seek bar's frames come from
 `ffmpeg` when it is installed.
 
 ## What it does

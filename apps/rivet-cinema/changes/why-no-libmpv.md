@@ -1,0 +1,1 @@
+- **Says why libmpv didn't load.** When Rivet Cinema can't play, a line under the message gives the reason, such as the mpv player being installed without libmpv (on Fedora, `mpv` doesn't bring `mpv-libs` with it), and the log has the system's own error.
