@@ -11,6 +11,9 @@ mkdirSync(out, { recursive: true });
 for (const pose of ["face", "hello", "wave", "typing", "reading", "todo", "asleep", "thinking", "cheer"]) {
   let svg = rivetSvg({ pose, color: "white", label: "Rivet" });
   svg = svg.replace(/var\(--rv-([a-z-]+)\)/g, (_, n) => { if (!(n in fixed)) throw new Error(n); return fixed[n]; });
+  // The site's head crop cuts off the cap's outline and hard shadow at the right; this one holds
+  // all of it, centered.
+  if (pose === "face") svg = svg.replace('viewBox="20 22 160 160"', 'viewBox="16 17 173 173"');
   svg = svg.replace(/ class="[^"]*"/g, "").replace(/ role="img" aria-label="Rivet"/, "").replace(/ focusable="false"/, "");
   writeFileSync(out + "/" + pose + ".svg", svg + "\n");
 }

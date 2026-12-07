@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Color32, Rect, TextureHandle, TextureOptions, Vec2};
-use rivet_look::{ink, theme};
+use rivet_look::theme;
 use rivet_team::bots;
 use rivet_team::desk::{Desk, Face};
 
@@ -156,21 +156,13 @@ impl Faces {
         }
     }
 
-    /// The large face, for the Rivet's card: its pose on a light card, so the ink outline reads
-    /// on light and dark.
+    /// The large face, for the Rivet's card: its pose on nothing, as the small face is, with
+    /// its shadow and marks for the light or dark window.
     pub fn card(&mut self, ui: &egui::Ui, r: Rect, pose: &str, color: [u8; 3]) {
-        let v = ui.visuals();
-        let p = ui.painter();
-        let fill = Color32::from_rgb(0xf7, 0xf2, 0xf4);
-        if theme::retro() {
-            ink::sticker(p, r, &ink::Sticker { fill, ink: ink::INK, shadow: theme::retro_ink(v), radius: theme::r_button() as f32, tilt: 0.0, lift: 3.0, line: 1.5 });
-        } else {
-            p.rect_filled(r, theme::r_md(), fill);
-        }
-        let side = r.width().min(r.height()) - 10.0;
+        let side = r.width().min(r.height());
         let px = (side * ui.ctx().pixels_per_point()).round() as u32;
-        if let Some(t) = self.get(ui.ctx(), pose, color, px, false) {
-            theme::paint_tex(p, &t, Rect::from_center_size(r.center(), Vec2::splat(side)), Color32::WHITE);
+        if let Some(t) = self.get(ui.ctx(), pose, color, px, ui.visuals().dark_mode) {
+            theme::paint_tex(ui.painter(), &t, Rect::from_center_size(r.center(), Vec2::splat(side)), Color32::WHITE);
         }
     }
 }
