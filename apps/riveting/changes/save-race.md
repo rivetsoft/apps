@@ -1,0 +1,1 @@
+- **Saving.** Two Riveting windows open at once no longer stop each other from saving with "Couldn't save the Rivets and conversations", and saving no longer removes the tool list a Rivet's computer is writing. When a save does fail, the message ends with the file and the reason.

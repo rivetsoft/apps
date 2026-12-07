@@ -109,19 +109,18 @@ pub fn write_data(desk: &Desk, data: &Path) -> std::io::Result<()> {
     put(&data.join(RIVETS), &desk.rivets.iter().map(|r| format!("rivet={}\n", rivet_record(r))).collect::<String>())?;
     let computers: String = desk.rivets.iter().filter(|r| r.computer != rivet_computer::Settings::default()).map(|r| format!("computer={}{SEP}{}\n", r.id, r.computer.record())).collect();
     if computers.is_empty() {
-        match std::fs::remove_file(data.join(COMPUTERS)) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
+        remove(&data.join(COMPUTERS))?;
     } else {
         put(&data.join(COMPUTERS), &computers)?;
     }
-    // A deleted Rivet's saved tool list goes with it.
+    // A deleted Rivet's saved tool list goes with it. Anything else in the folder, such as the
+    // temporary file a computer's tool server is writing at this moment, isn't ours to remove.
     for gone in std::fs::read_dir(data.join(COMPUTER_TOOLS)).into_iter().flatten().flatten().filter(|f| {
         let name = f.file_name().to_string_lossy().into_owned();
-        desk.rivet(name.strip_suffix(rivet_computer::mcp::KEPT).unwrap_or(&name)).is_none()
+        let id = name.strip_suffix(rivet_computer::mcp::KEPT).unwrap_or(&name);
+        safe(id) && desk.rivet(id).is_none()
     }) {
-        std::fs::remove_file(gone.path())?;
+        remove(&gone.path())?;
     }
     let chats: Vec<(String, String)> = desk.chats.iter().filter(|(_, l)| !l.is_empty()).map(|(id, l)| (id.clone(), lines_text(l))).collect();
     let rooms: Vec<(String, String)> = desk.rooms.iter().map(|r| (r.id.clone(), room_text(r))).collect();
@@ -134,10 +133,20 @@ pub fn write_data(desk: &Desk, data: &Path) -> std::io::Result<()> {
     put(&data.join(OFFERS), &desk.offers.iter().map(|o| format!("offer={}\n", offer_record(o))).collect::<String>())?;
     put(&data.join(CHANGES), &desk.changes.iter().map(|c| format!("change={}\n", change_record(c))).collect::<String>())?;
     put(&data.join("seen"), &desk.seen.iter().map(|(k, v)| format!("{k}={v}\n")).collect::<String>())?;
-    match std::fs::remove_file(data.join("room")) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+    remove(&data.join("room"))
+}
+
+/// Removes a file; one that's already gone is fine.
+fn remove(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(at(path, e)),
         _ => Ok(()),
     }
+}
+
+/// An error that names the file it happened to, so a report says which one.
+fn at(path: &Path, e: std::io::Error) -> std::io::Error {
+    std::io::Error::new(e.kind(), format!("{}: {e}", path.display()))
 }
 
 /// The layout's file.
@@ -210,7 +219,7 @@ pub fn read_dir(dir: &Path) -> Vec<(String, String)> {
 
 /// Writes one file per conversation and removes the ones that are gone.
 pub fn write_dir(dir: &Path, files: &[(String, String)]) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
+    std::fs::create_dir_all(dir).map_err(|e| at(dir, e))?;
     for (id, text) in files.iter().filter(|(id, _)| safe(id)) {
         let path = dir.join(id);
         if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
@@ -219,20 +228,30 @@ pub fn write_dir(dir: &Path, files: &[(String, String)]) -> std::io::Result<()> 
     }
     for (name, _) in read_dir(dir) {
         if !files.iter().any(|(id, _)| *id == name) {
-            std::fs::remove_file(dir.join(name))?;
+            remove(&dir.join(name))?;
         }
     }
     Ok(())
 }
 
-/// Writes a whole file through a temporary one beside it, so a crash leaves the old file.
+/// Writes a whole file through a temporary one beside it, so a crash leaves the old file. The
+/// temporary file's name is this write's own, so two programs saving the same file at once
+/// can't take each other's away, and the folders' readers skip it (its name has dots).
 pub fn put(path: &Path, text: &str) -> std::io::Result<()> {
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        std::fs::create_dir_all(dir).map_err(|e| at(dir, e))?;
     }
-    let tmp = path.with_extension("new");
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path)
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = path.with_file_name(format!(".{name}.{}.{n}.new", std::process::id()));
+    match std::fs::write(&tmp, text).map_err(|e| at(&tmp, e)).and_then(|()| std::fs::rename(&tmp, path).map_err(|e| at(path, e))) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
 }
 
 /// The lines worth keeping: said lines and notes, not a reply still being written or a failure.
@@ -654,6 +673,51 @@ mod line_tests {
         }
         assert_ne!(after.tasks[0].id, desk.tasks[0].id, "a new id: the one it had went with the rest");
         assert_eq!(load(&data).tasks, after.tasks, "which then stays");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn two_windows_saving_at_once_both_save() {
+        let data = std::env::temp_dir().join(format!("rivet-team-two-windows-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let desk = Desk::sample();
+        let windows: Vec<_> = (0..4)
+            .map(|_| {
+                let (desk, data) = (desk.clone(), data.clone());
+                std::thread::spawn(move || (0..100).map(|_| write_data(&desk, &data)).collect::<std::io::Result<Vec<()>>>())
+            })
+            .collect();
+        for w in windows {
+            w.join().unwrap().unwrap();
+        }
+        let mut back = Desk::empty();
+        read_data(&mut back, Old::default(), &data);
+        assert_eq!(back.rivets.len(), desk.rivets.len());
+        let left: Vec<_> = std::fs::read_dir(&data).unwrap().flatten().map(|f| f.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".new")).collect();
+        assert!(left.is_empty(), "no temporary files left behind: {left:?}");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_tool_list_being_written_is_left_alone() {
+        let data = std::env::temp_dir().join(format!("rivet-team-tools-writing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(data.join(COMPUTER_TOOLS)).unwrap();
+        let writing = data.join(COMPUTER_TOOLS).join("nova.json.tmp");
+        std::fs::write(&writing, "{}").unwrap();
+        write_data(&Desk::sample(), &data).unwrap();
+        assert!(writing.exists(), "the computer's tool server renames it when it's done");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_failed_save_names_the_file() {
+        let data = std::env::temp_dir().join(format!("rivet-team-failed-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("chats"), "a file where the folder goes").unwrap();
+        let e = write_data(&Desk::sample(), &data).unwrap_err().to_string();
+        assert!(e.starts_with(&data.join("chats").display().to_string()), "{e}");
         let _ = std::fs::remove_dir_all(&data);
     }
 }
