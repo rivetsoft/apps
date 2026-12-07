@@ -233,18 +233,29 @@ fn push_own(d: &mut Vec<(PathBuf, bool)>, path: PathBuf) {
     }
 }
 
-/// The plugins that ship with the shell: a `plugin.conf`, and any other file in the folder
-/// (Disk Space's script). Written out when an install didn't put them where the shell looks.
-const BUNDLED: &[(&str, &str, &[(&str, &str)])] = &[
-    ("1password", include_str!("../data/plugins/1password/plugin.conf"), &[("1password.py", include_str!("../data/plugins/1password/1password.py"))]),
-    ("bookmarks", include_str!("../data/plugins/bookmarks/plugin.conf"), &[]),
-    ("calendar", include_str!("../data/plugins/calendar/plugin.conf"), &[]),
-    ("color", include_str!("../data/plugins/color/plugin.conf"), &[]),
-    ("disk", include_str!("../data/plugins/disk/plugin.conf"), &[("disk.sh", include_str!("../data/plugins/disk/disk.sh"))]),
-    ("edit", include_str!("../data/plugins/edit/plugin.conf"), &[]),
-    ("ftp", include_str!("../data/plugins/ftp/plugin.conf"), &[]),
-    ("mail", include_str!("../data/plugins/mail/plugin.conf"), &[]),
-    ("notes", include_str!("../data/plugins/notes/plugin.conf"), &[]),
+/// A file that ships beside a plugin's `plugin.conf` (Disk Space's script, 1Password's program).
+struct ShipFile {
+    name: &'static str,
+    body: &'static str,
+}
+
+/// A plugin that ships with the shell, written out when an install didn't put it where the shell looks.
+struct Ship {
+    id: &'static str,
+    conf: &'static str,
+    files: &'static [ShipFile],
+}
+
+const BUNDLED: &[Ship] = &[
+    Ship { id: "1password", conf: include_str!("../data/plugins/1password/plugin.conf"), files: &[ShipFile { name: "1password.py", body: include_str!("../data/plugins/1password/1password.py") }] },
+    Ship { id: "bookmarks", conf: include_str!("../data/plugins/bookmarks/plugin.conf"), files: &[] },
+    Ship { id: "calendar", conf: include_str!("../data/plugins/calendar/plugin.conf"), files: &[] },
+    Ship { id: "color", conf: include_str!("../data/plugins/color/plugin.conf"), files: &[] },
+    Ship { id: "disk", conf: include_str!("../data/plugins/disk/plugin.conf"), files: &[ShipFile { name: "disk.sh", body: include_str!("../data/plugins/disk/disk.sh") }] },
+    Ship { id: "edit", conf: include_str!("../data/plugins/edit/plugin.conf"), files: &[] },
+    Ship { id: "ftp", conf: include_str!("../data/plugins/ftp/plugin.conf"), files: &[] },
+    Ship { id: "mail", conf: include_str!("../data/plugins/mail/plugin.conf"), files: &[] },
+    Ship { id: "notes", conf: include_str!("../data/plugins/notes/plugin.conf"), files: &[] },
 ];
 
 fn write_if_changed(path: &Path, body: &str, exec: bool) -> std::io::Result<()> {
@@ -267,11 +278,11 @@ fn write_if_changed(path: &Path, body: &str, exec: bool) -> std::io::Result<()> 
 
 /// Put the shell's plugins in `into`. A file already the same is left alone.
 pub fn install_bundled(into: &Path) -> std::io::Result<()> {
-    for (id, conf, files) in BUNDLED {
-        let dir = into.join(id);
-        write_if_changed(&dir.join("plugin.conf"), conf, false)?;
-        for (name, body) in *files {
-            write_if_changed(&dir.join(name), body, true)?;
+    for ship in BUNDLED {
+        let dir = into.join(ship.id);
+        write_if_changed(&dir.join("plugin.conf"), ship.conf, false)?;
+        for file in ship.files {
+            write_if_changed(&dir.join(file.name), file.body, true)?;
         }
     }
     Ok(())
@@ -531,12 +542,7 @@ pub fn take(item: &mut Item, text: &str, fresh: bool) -> Asks {
     if let Some(rows) = v.get("events").and_then(|x| x.as_array()) {
         let f = |r: &serde_json::Value, k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
         item.calendar = true;
-        item.events = rows
-            .iter()
-            .take(3000)
-            .map(|r| DayEvent { id: f(r, "id"), day: chrono::NaiveDate::parse_from_str(&f(r, "day"), "%Y-%m-%d").ok(), title: f(r, "title"), time: f(r, "time"), color: hex(&f(r, "color")) })
-            .filter(|e| e.day.is_some() && !e.title.is_empty())
-            .collect();
+        item.events = rows.iter().take(3000).map(|r| DayEvent { id: f(r, "id"), day: chrono::NaiveDate::parse_from_str(&f(r, "day"), "%Y-%m-%d").ok(), title: f(r, "title"), time: f(r, "time"), color: hex(&f(r, "color")) }).filter(|e| e.day.is_some() && !e.title.is_empty()).collect();
     }
     if let Some(n) = v.get("notify") {
         let f = |k: &str| n.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
@@ -970,23 +976,23 @@ mod tests {
         let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data/plugins"));
         let mut on_disk: Vec<String> = std::fs::read_dir(&root).unwrap().flatten().filter(|e| e.path().join("plugin.conf").is_file()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         on_disk.sort();
-        let mut embedded: Vec<&str> = BUNDLED.iter().map(|(id, _, _)| *id).collect();
+        let mut embedded: Vec<&str> = BUNDLED.iter().map(|s| s.id).collect();
         embedded.sort();
         assert_eq!(on_disk, embedded);
         let into = std::env::temp_dir().join(format!("rivet-shell-bundled-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&into);
         install_bundled(&into).unwrap();
-        for (id, _, files) in BUNDLED {
-            let dir = into.join(id);
+        for ship in BUNDLED {
+            let dir = into.join(ship.id);
             let text = std::fs::read_to_string(dir.join("plugin.conf")).unwrap();
-            let m = Manifest::parse(id, &dir, true, &text).unwrap();
-            assert_eq!(m.id, *id);
-            assert!(!m.exec.is_empty(), "{id} has no program");
-            for (name, body) in *files {
-                let path = dir.join(name);
-                assert_eq!(std::fs::read_to_string(&path).unwrap(), *body);
+            let m = Manifest::parse(ship.id, &dir, true, &text).unwrap();
+            assert_eq!(m.id, ship.id);
+            assert!(!m.exec.is_empty(), "{} has no program", ship.id);
+            for file in ship.files {
+                let path = dir.join(file.name);
+                assert_eq!(std::fs::read_to_string(&path).unwrap(), file.body);
                 use std::os::unix::fs::PermissionsExt;
-                assert_ne!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o111, 0, "{name} is not runnable");
+                assert_ne!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o111, 0, "{} is not runnable", file.name);
             }
         }
         // The person's folder is never listed as the shell's own.
