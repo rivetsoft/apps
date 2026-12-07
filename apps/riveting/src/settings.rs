@@ -322,8 +322,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&data);
         std::fs::create_dir_all(&data).unwrap();
         std::fs::write(data.join("chats"), "a file where the folder goes").unwrap();
-        let mut s = Settings::default();
-        s.desk = Desk::sample();
+        let s = Settings { desk: Desk::sample(), ..Default::default() };
         let e = s.write(&data.join("settings"), &data).unwrap_err();
         assert!(e.starts_with("Couldn't save the Rivets and conversations. Check that your Riveting data folder can be written to. (chats: "), "{e}");
         let _ = std::fs::remove_dir_all(&data);
