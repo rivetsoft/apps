@@ -4207,6 +4207,7 @@ dependencies = [
  "rivet-capture",
  "rivet-kit",
  "rivet-look",
+ "rivet-transcribe",
  "rivet-xdg",
  "serde_json",
 ]
@@ -4280,6 +4281,13 @@ dependencies = [
  "rivet-look",
  "rivet-term",
  "rivet-xdg",
+]
+
+[[package]]
+name = "rivet-transcribe"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

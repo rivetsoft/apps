@@ -18,17 +18,19 @@ use crate::gui::RecapApp;
 pub enum Page {
     #[default]
     Recording,
+    Transcription,
     Appearance,
     Privacy,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 4] = [Page::Recording, Page::Appearance, Page::Privacy, Page::About];
+    const ALL: [Page; 5] = [Page::Recording, Page::Transcription, Page::Appearance, Page::Privacy, Page::About];
 
     fn label(self) -> &'static str {
         match self {
             Page::Recording => "Recording",
+            Page::Transcription => "Transcription",
             Page::Appearance => "Appearance",
             Page::Privacy => "Privacy",
             Page::About => "About",
@@ -38,6 +40,7 @@ impl Page {
     fn icons(self) -> &'static [&'static str] {
         match self {
             Page::Recording => &["audio-input-microphone-symbolic", "media-record-symbolic"],
+            Page::Transcription => &["audio-x-generic-symbolic", "text-x-generic-symbolic"],
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             Page::Privacy => &["preferences-system-privacy-symbolic", "security-high-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
@@ -56,6 +59,12 @@ pub struct State {
     devices: Option<Result<Devices, String>>,
     asking: Option<Receiver<Result<Devices, String>>>,
     looked: Option<Instant>,
+    /// A key being typed, never written to the settings file.
+    pub key: String,
+    pub key_saved: bool,
+    pub key_note: String,
+    /// A model download in progress, by id.
+    pub download: Option<String>,
 }
 
 impl State {
@@ -67,7 +76,7 @@ impl State {
             default_microphone: Some("alsa_input.analog".into()),
             default_output: Some("alsa_output.analog".into()),
         };
-        State { devices: Some(Ok(devices)), asking: None, looked: Some(Instant::now()) }
+        State { devices: Some(Ok(devices)), asking: None, looked: Some(Instant::now()), key: String::new(), key_saved: true, key_note: String::new(), download: None }
     }
 
     fn refresh(&mut self, ctx: &egui::Context, live: bool) {
@@ -138,6 +147,7 @@ impl RecapApp {
         let before = self.s.clone();
         match page {
             Page::Recording => self.recording_page_prefs(ui, ctx),
+            Page::Transcription => self.transcription_page(ui, ctx),
             Page::Appearance => self.appearance_page(ui),
             Page::Privacy => self.privacy_page(ui),
             Page::About => {
@@ -195,6 +205,114 @@ impl RecapApp {
             });
             ui.add_space(4.0);
             hint(ui, "The tray icon turns red while a meeting records, and its menu starts and stops recordings. Some desktops, such as GNOME without an extension, show no tray icons.");
+        });
+    }
+
+    fn transcription_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let service = self.s.transcriber == "openai";
+        card(ui, "Where it's transcribed", |ui| {
+            ui.horizontal(|ui| {
+                if ui.selectable_label(!service, "On this computer").clicked() {
+                    self.s.transcriber = "whisper".into();
+                }
+                if ui.selectable_label(service, "A service").clicked() {
+                    self.s.transcriber = "openai".into();
+                }
+            });
+            ui.add_space(6.0);
+            if service {
+                hint(ui, "The audio is sent to the service to be transcribed.");
+            } else {
+                hint(ui, "Nothing is sent. whisper.cpp transcribes the meeting on this computer.");
+            }
+        });
+        if service {
+            card(ui, "Service", |ui| {
+                grid(ui, "recap-service", |ui| {
+                    ui.label("Address");
+                    ui.add(egui::TextEdit::singleline(&mut self.s.openai_base).desired_width(280.0));
+                    ui.end_row();
+                    ui.label("Model");
+                    ui.add(egui::TextEdit::singleline(&mut self.s.openai_model).desired_width(180.0));
+                    ui.end_row();
+                });
+                ui.add_space(8.0);
+                let have = self.ps.key_saved;
+                ui.label(if have { "A key is saved in the keyring." } else { "No key yet. A server that doesn't ask for one can be left blank." });
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.ps.key).password(true).hint_text("Key").desired_width(220.0));
+                    if ui.button("Save Key").clicked() && !self.ps.key.is_empty() {
+                        match rivet_xdg::keyring::store("Rivet Recap transcription", &[("service", "rivet-recap"), ("kind", "transcription")], &self.ps.key) {
+                            Ok(()) => {
+                                self.ps.key.clear();
+                                self.ps.key_saved = true;
+                            }
+                            Err(e) => self.ps.key_note = e,
+                        }
+                    }
+                });
+                if !self.ps.key_note.is_empty() {
+                    ui.label(egui::RichText::new(&self.ps.key_note).color(rivet_look::theme::status(ui.ctx()).danger));
+                }
+            });
+        } else {
+            self.model_card(ui, ctx);
+        }
+        card(ui, "Language", |ui| {
+            ui.horizontal(|ui| {
+                if ui.selectable_label(self.s.language == "en", "English").clicked() {
+                    self.s.language = "en".into();
+                }
+                if ui.selectable_label(self.s.language == "auto", "Detect").clicked() {
+                    self.s.language = "auto".into();
+                }
+            });
+            ui.add_space(8.0);
+            ui.label("Words to listen for");
+            ui.add(egui::TextEdit::singleline(&mut self.s.prompt).hint_text("Names, product words").desired_width(320.0));
+        });
+    }
+
+    fn model_card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        card(ui, "Models", |ui| {
+            let dir = crate::transcribe::models_dir();
+            grid(ui, "recap-models", |ui| {
+                ui.label("While it records");
+                model_choice(ui, "live", &mut self.s.live_model);
+                ui.end_row();
+                ui.label("After it stops");
+                model_choice(ui, "final", &mut self.s.final_model);
+                ui.end_row();
+            });
+            ui.add_space(8.0);
+            for id in ["base.en", "small.en"] {
+                let Some(model) = rivet_transcribe::models::get(id) else { continue };
+                let have = rivet_transcribe::models::have(&dir, model).is_some();
+                ui.horizontal(|ui| {
+                    let state = if have { "Downloaded".to_string() } else { format!("Not downloaded, {}", rivet_transcribe::models::size_words(model.bytes)) };
+                    ui.label(format!("{}: {state}", model.label));
+                    if !have && ui.button("Download").clicked() {
+                        self.ps.download = Some(id.to_string());
+                        let ctx = ctx.clone();
+                        let id = id.to_string();
+                        std::thread::spawn(move || {
+                            let _ = std::fs::create_dir_all(crate::transcribe::models_dir());
+                            if let Some(model) = rivet_transcribe::models::get(&id) {
+                                let _ = rivet_transcribe::models::download(&crate::transcribe::models_dir(), model, &|_| ctx.request_repaint());
+                            }
+                            ctx.request_repaint();
+                        });
+                    }
+                });
+            }
+            if self.ps.download.is_some() {
+                hint(ui, "Downloading. This can take a few minutes.");
+            }
+            ui.add_space(4.0);
+            let found = rivet_transcribe::whisper::find().is_some() || !self.s.whisper_program.is_empty();
+            if !found {
+                hint(ui, "Install whisper-cpp to transcribe on this computer, or choose a service.");
+            }
         });
     }
 
@@ -295,4 +413,13 @@ impl RecapApp {
             }
         });
     }
+}
+
+fn model_choice(ui: &mut egui::Ui, id: &str, value: &mut String) {
+    let shown = rivet_transcribe::models::get(value).map(|m| m.label.to_string()).unwrap_or_else(|| value.clone());
+    egui::ComboBox::from_id_salt(id).selected_text(shown).width(180.0).show_ui(ui, |ui| {
+        for m in rivet_transcribe::models::MODELS {
+            ui.selectable_value(value, m.id.to_string(), m.label);
+        }
+    });
 }

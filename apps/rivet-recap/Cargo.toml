@@ -19,6 +19,8 @@ rivet-look = { path = "../../crates/rivet-look" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 # Recording the microphone and the call through PipeWire.
 rivet-capture = { path = "../../crates/rivet-capture" }
+# Transcripts: whisper.cpp on this computer, or an OpenAI-compatible service.
+rivet-transcribe = { path = "../../crates/rivet-transcribe" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 # Meetings' dates in this computer's time zone.
 chrono = "0.4.45"
