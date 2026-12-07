@@ -507,7 +507,7 @@ source is copied in.
 | `sherpa-onnx` crate and library | Apache-2.0 | Its build script downloads a prebuilt static library from k2-fsa's GitHub releases; offline builds (Flatpak) point `SHERPA_ONNX_ARCHIVE_DIR` at a vendored copy. Adds about 35 MB to the program. |
 | onnxruntime (inside sherpa-onnx) | MIT | |
 | pyannote segmentation 3.0 | MIT (checked in the model's LICENSE file) | Downloaded on first use, not shipped. |
-| 3D-Speaker CAM++ embeddings | Apache-2.0 per the 3D-Speaker project; trained on VoxCeleb | Downloaded on first use. Confirm the weights' license before the speakers PR merges; NeMo TitaNet and WeSpeaker are the fallbacks. |
+| 3D-Speaker CAM++ embeddings | Apache-2.0 on the model card of `iic/speech_campplus_sv_zh-cn_16k-common`, trained on a Chinese speaker set of about 200,000 speakers | This is the model a voiceprint download uses. The English weights `speech_campplus_sv_en_voxceleb_16k` are not used: they are trained on VoxCeleb, whose metadata is CC BY-SA 4.0 and whose audio is celebrity speech from YouTube, no longer distributed by the dataset site. An Apache-2.0 claim on those weights is the toolkit's license, not a clear grant to download them into a desktop app. |
 | Deepgram, AssemblyAI, ElevenLabs, OpenAI | Their terms | Reached over HTTP with the person's own key; no SDKs. |
 
 ## Build plan

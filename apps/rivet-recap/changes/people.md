@@ -1,0 +1,2 @@
+- Recap asks to record when another app holds the microphone, and stops a minute after that app lets go. A calendar event happening now gives the meeting its title and the people invited.
+- The note uses your name, and splits the call into speakers. Voiceprints stay off until turned on. The embedding model a later download would use is 3D-Speaker's CAM++ trained on its own speaker set (Apache-2.0), not the VoxCeleb weights.

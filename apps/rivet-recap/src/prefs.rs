@@ -21,13 +21,14 @@ pub enum Page {
     Transcription,
     Summaries,
     Notes,
+    People,
     Appearance,
     Privacy,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 7] = [Page::Recording, Page::Transcription, Page::Summaries, Page::Notes, Page::Appearance, Page::Privacy, Page::About];
+    const ALL: [Page; 8] = [Page::Recording, Page::Transcription, Page::Summaries, Page::Notes, Page::People, Page::Appearance, Page::Privacy, Page::About];
 
     fn label(self) -> &'static str {
         match self {
@@ -35,6 +36,7 @@ impl Page {
             Page::Transcription => "Transcription",
             Page::Summaries => "Summaries",
             Page::Notes => "Notes",
+            Page::People => "People",
             Page::Appearance => "Appearance",
             Page::Privacy => "Privacy",
             Page::About => "About",
@@ -47,6 +49,7 @@ impl Page {
             Page::Transcription => &["audio-x-generic-symbolic", "text-x-generic-symbolic"],
             Page::Summaries => &["document-edit-symbolic", "text-x-generic-symbolic"],
             Page::Notes => &["folder-documents-symbolic", "folder-symbolic"],
+            Page::People => &["system-users-symbolic", "avatar-default-symbolic"],
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             Page::Privacy => &["preferences-system-privacy-symbolic", "security-high-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
@@ -160,6 +163,7 @@ impl RecapApp {
             Page::Transcription => self.transcription_page(ui, ctx),
             Page::Summaries => self.summaries_page(ui),
             Page::Notes => self.notes_page(ui),
+            Page::People => self.people_page(ui),
             Page::Appearance => self.appearance_page(ui),
             Page::Privacy => self.privacy_page(ui),
             Page::About => {
@@ -217,6 +221,19 @@ impl RecapApp {
             });
             ui.add_space(4.0);
             hint(ui, "The tray icon turns red while a meeting records, and its menu starts and stops recordings. Some desktops, such as GNOME without an extension, show no tray icons.");
+        });
+        card(ui, "When an app uses the microphone", |ui| {
+            ui.horizontal(|ui| {
+                rivet_look::widgets::switch(ui, &mut self.s.ask_on_microphone, true, "Ask when an app uses the microphone");
+                ui.label("Ask when an app uses the microphone");
+            });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                rivet_look::widgets::switch(ui, &mut self.s.stop_when_released, true, "Stop when the meeting app lets go of the microphone");
+                ui.label("Stop when the meeting app lets go of the microphone");
+            });
+            ui.add_space(4.0);
+            hint(ui, "Recap waits a minute after the app lets go, then stops. Recording never starts without a click.");
         });
     }
 
@@ -385,6 +402,42 @@ impl RecapApp {
             });
             ui.add_space(4.0);
             hint(ui, "Off, the recording is deleted once the note is saved.");
+        });
+    }
+
+    fn people_page(&mut self, ui: &mut egui::Ui) {
+        card(ui, "You", |ui| {
+            ui.label("Your name");
+            ui.add(egui::TextEdit::singleline(&mut self.s.your_name).hint_text("What the note calls you").desired_width(220.0));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                rivet_look::widgets::switch(ui, &mut self.s.separate_speakers, true, "Separate speakers on the call");
+                ui.label("Separate speakers on the call");
+            });
+        });
+        card(ui, "Voices", |ui| {
+            ui.horizontal(|ui| {
+                rivet_look::widgets::switch(ui, &mut self.s.voices, true, "Recognize a voice next time");
+                ui.label("Recognize a voice next time");
+            });
+            ui.add_space(4.0);
+            hint(ui, "Off until you turn it on. A voice stays on this computer, and Delete removes it.");
+            ui.add_space(8.0);
+            let names = crate::people::voices();
+            if names.is_empty() {
+                ui.label("No voices saved.");
+            }
+            for name in names {
+                ui.horizontal(|ui| {
+                    ui.label(&name);
+                    if ui.button("Delete").clicked() && self.shot_free() {
+                        let _ = crate::people::delete_voice(&name);
+                    }
+                });
+            }
+            if ui.button("Delete All Voices").clicked() && self.shot_free() {
+                crate::people::delete_all_voices();
+            }
         });
     }
 

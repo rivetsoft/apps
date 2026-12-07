@@ -20,11 +20,13 @@ pub struct Line {
     pub start_ms: u64,
     pub end_ms: u64,
     pub text: String,
+    /// A name, when one has been given. Empty until then.
+    pub speaker: String,
 }
 
 impl Line {
     fn from(s: &Segment) -> Line {
-        Line { start_ms: s.start_ms, end_ms: s.end_ms, text: s.text.clone() }
+        Line { start_ms: s.start_ms, end_ms: s.end_ms, text: s.text.clone(), speaker: String::new() }
     }
 }
 
@@ -53,7 +55,14 @@ impl Saved {
 
     pub fn load(dir: &Path) -> Option<Saved> {
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(Self::path(dir)).ok()?).ok()?;
-        let lines = |k: &str| v[k].as_array().into_iter().flatten().map(|l| Line { start_ms: l["start_ms"].as_u64().unwrap_or(0), end_ms: l["end_ms"].as_u64().unwrap_or(0), text: l["text"].as_str().unwrap_or("").to_string() }).filter(|l| !l.text.is_empty()).collect();
+        let lines = |k: &str| {
+            v[k].as_array()
+                .into_iter()
+                .flatten()
+                .map(|l| Line { start_ms: l["start_ms"].as_u64().unwrap_or(0), end_ms: l["end_ms"].as_u64().unwrap_or(0), text: l["text"].as_str().unwrap_or("").to_string(), speaker: l["speaker"].as_str().unwrap_or("").to_string() })
+                .filter(|l| !l.text.is_empty())
+                .collect()
+        };
         Some(Saved {
             phase: v["phase"].as_str().unwrap_or("live").to_string(),
             progress: v["progress"].as_f64().unwrap_or(0.0) as f32,
@@ -66,7 +75,7 @@ impl Saved {
     }
 
     pub fn save(&self, dir: &Path) {
-        let line = |l: &Line| serde_json::json!({"start_ms": l.start_ms, "end_ms": l.end_ms, "text": l.text});
+        let line = |l: &Line| serde_json::json!({"start_ms": l.start_ms, "end_ms": l.end_ms, "text": l.text, "speaker": l.speaker});
         let v = serde_json::json!({
             "phase": self.phase, "progress": self.progress, "problem": self.problem,
             "you": self.you.iter().map(line).collect::<Vec<_>>(),
@@ -78,7 +87,8 @@ impl Saved {
 
     /// Both tracks, in the order they were said.
     pub fn merged(&self) -> Vec<(String, Line)> {
-        let mut all: Vec<(String, Line)> = self.you.iter().cloned().map(|l| ("You".into(), l)).chain(self.others.iter().cloned().map(|l| ("Others".into(), l))).collect();
+        let who = |fallback: &str, l: &Line| if l.speaker.is_empty() { fallback.to_string() } else { l.speaker.clone() };
+        let mut all: Vec<(String, Line)> = self.you.iter().cloned().map(|l| (who("You", &l), l)).chain(self.others.iter().cloned().map(|l| (who("Others", &l), l))).collect();
         all.sort_by_key(|(_, l)| l.start_ms);
         all
     }
@@ -263,7 +273,7 @@ pub fn stamp(ms: u64) -> String {
 
 /// Sample lines for checks.
 pub fn sample() -> Saved {
-    let line = |start, end, text: &str| Line { start_ms: start, end_ms: end, text: text.into() };
+    let line = |start, end, text: &str| Line { start_ms: start, end_ms: end, text: text.into(), speaker: String::new() };
     Saved {
         phase: "live".into(),
         progress: 0.0,

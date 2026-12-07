@@ -21,6 +21,8 @@ rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 rivet-capture = { path = "../../crates/rivet-capture" }
 # Transcripts: whisper.cpp on this computer, or an OpenAI-compatible service.
 rivet-transcribe = { path = "../../crates/rivet-transcribe" }
+# The event happening now, and who was invited.
+rivet-cal = { path = "../../crates/rivet-cal" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 # Meetings' dates in this computer's time zone.
 chrono = "0.4.45"

@@ -62,6 +62,8 @@ pub struct Meeting {
     pub note: String,
     /// Why the note wasn't written, when it wasn't.
     pub note_problem: String,
+    /// Invitees, stored as `A|B`, from the calendar event when the recording started.
+    pub people: String,
 }
 
 /// A title as part of a folder name: `weekly-sync`.
@@ -82,7 +84,7 @@ impl Meeting {
             dir = root.join(format!("{base}-{n}"));
             n += 1;
         }
-        let m = Meeting { dir, title: title.trim().to_string(), started: now.timestamp(), ended: None, state: State::Recording, note: String::new(), note_problem: String::new() };
+        let m = Meeting { dir, title: title.trim().to_string(), started: now.timestamp(), ended: None, state: State::Recording, note: String::new(), note_problem: String::new(), people: String::new() };
         if !NO_SAVE.load(Ordering::Relaxed) {
             std::fs::create_dir_all(&m.dir)?;
             m.save()?;
@@ -92,7 +94,7 @@ impl Meeting {
 
     pub fn load(dir: &Path) -> Option<Meeting> {
         let text = std::fs::read_to_string(dir.join("meeting")).ok()?;
-        let mut m = Meeting { dir: dir.to_path_buf(), title: String::new(), started: 0, ended: None, state: State::Recorded, note: String::new(), note_problem: String::new() };
+        let mut m = Meeting { dir: dir.to_path_buf(), title: String::new(), started: 0, ended: None, state: State::Recorded, note: String::new(), note_problem: String::new(), people: String::new() };
         for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
             let v = v.trim();
             match k.trim() {
@@ -102,6 +104,7 @@ impl Meeting {
                 "state" => m.state = State::parse(v),
                 "note" => m.note = v.to_string(),
                 "note_problem" => m.note_problem = v.to_string(),
+                "people" => m.people = v.to_string(),
                 _ => {}
             }
         }
@@ -118,6 +121,9 @@ impl Meeting {
         }
         if !self.note_problem.is_empty() {
             t.push_str(&format!("note_problem={}\n", self.note_problem.replace('\n', " ")));
+        }
+        if !self.people.is_empty() {
+            t.push_str(&format!("people={}\n", self.people.replace('\n', " ")));
         }
         t
     }
@@ -205,7 +211,16 @@ pub fn clock(secs: i64) -> String {
 /// Sample meetings for checks.
 pub fn sample() -> Vec<Meeting> {
     let day = |d: u32, h: u32, m: u32| Local.with_ymd_and_hms(2026, 12, d, h, m, 0).single().map(|t| t.timestamp()).unwrap_or(0);
-    let at = |dir: &str, title: &str, start: i64, mins: i64, state: State| Meeting { dir: PathBuf::from(format!("/home/you/.local/share/rivet-recap/meetings/{dir}")), title: title.into(), started: start, ended: Some(start + mins * 60), state, note: String::new(), note_problem: String::new() };
+    let at = |dir: &str, title: &str, start: i64, mins: i64, state: State| Meeting {
+        dir: PathBuf::from(format!("/home/you/.local/share/rivet-recap/meetings/{dir}")),
+        title: title.into(),
+        started: start,
+        ended: Some(start + mins * 60),
+        state,
+        note: String::new(),
+        note_problem: String::new(),
+        people: String::new(),
+    };
     vec![
         at("2026-12-07-1400-weekly-sync", "Weekly sync", day(7, 14, 0), 42, State::Recorded),
         at("2026-12-07-1030-design-review-search", "Design review: search", day(7, 10, 30), 55, State::Recorded),

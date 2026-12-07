@@ -20,9 +20,9 @@ pub struct Summary {
 }
 
 /// One note's text, in the shape Notes already reads.
-pub fn render(meeting: &Meeting, notes: &str, transcript: &Saved, summary: &Summary, todo_tag: &str) -> String {
+pub fn render(meeting: &Meeting, notes: &str, transcript: &Saved, summary: &Summary, todo_tag: &str, attendees: &[String]) -> String {
     let when = meeting.started_local();
-    let attendees = String::new();
+    let attendees = attendees.iter().map(|n| n.replace('\n', " ")).collect::<Vec<_>>().join(", ");
     let mut out = format!(
         "---\ntitle: {}\ncreated: {}\ndate: {}\nduration: {}\nattendees: [{}]\ntags: [meeting]\n---\n",
         meeting.title.replace('\n', " "),
@@ -111,7 +111,11 @@ pub fn publish(dir: &Path) {
     }
     let settings = crate::settings::Settings::load();
     let notes = std::fs::read_to_string(meeting.notes_path()).unwrap_or_default();
-    let transcript = crate::transcribe::Saved::load(dir).unwrap_or_default();
+    let mut transcript = crate::transcribe::Saved::load(dir).unwrap_or_default();
+    let speakers = if settings.separate_speakers { 4 } else { 0 };
+    crate::people::apply(&mut transcript, &settings.your_name, speakers);
+    transcript.save(dir);
+    let attendees = crate::people::split_names(&meeting.people);
     let summary = if settings.summaries {
         match summarize_meeting(&settings, &transcript, &notes) {
             Ok(s) => s,
@@ -120,7 +124,7 @@ pub fn publish(dir: &Path) {
     } else {
         Summary { problem: "Summaries are off. Turn them on in Preferences to add one.".into(), ..Summary::default() }
     };
-    let body = render(&meeting, &notes, &transcript, &summary, &todo_tag());
+    let body = render(&meeting, &notes, &transcript, &summary, &todo_tag(), &attendees);
     match vault_dir(&settings) {
         Ok(vault) => match write(&vault, &settings.meetings_folder, &meeting, &body) {
             Ok(path) => {
@@ -330,7 +334,7 @@ fn items(body: &str) -> Vec<String> {
 /// A clock line for tests.
 #[cfg(test)]
 pub fn sample_line(start: u64, text: &str) -> Line {
-    Line { start_ms: start, end_ms: start + 1000, text: text.into() }
+    Line { start_ms: start, end_ms: start + 1000, text: text.into(), speaker: String::new() }
 }
 
 #[cfg(test)]
@@ -343,12 +347,12 @@ mod tests {
     #[test]
     fn the_note_leads_with_the_summary_and_a_todo_tag() {
         let started = Local.with_ymd_and_hms(2026, 12, 7, 14, 0, 0).unwrap().timestamp();
-        let meeting = Meeting { dir: PathBuf::from("/m"), title: "Weekly sync".into(), started, ended: Some(started + 42 * 60), state: State::Recorded, note: String::new(), note_problem: String::new() };
+        let meeting = Meeting { dir: PathBuf::from("/m"), title: "Weekly sync".into(), started, ended: Some(started + 42 * 60), state: State::Recorded, note: String::new(), note_problem: String::new(), people: String::new() };
         let mut transcript = Saved::default();
         transcript.others = vec![sample_line(72_000, "Let's start with the beta.")];
         transcript.you = vec![sample_line(80_000, "Friday works.")];
         let summary = Summary { summary: "The beta ships Friday.".into(), decisions: vec!["Ship Friday.".into()], todos: vec!["Sam: send the pricing draft".into()], questions: vec!["Who owns the migration?".into()], problem: String::new() };
-        let text = render(&meeting, "legal needs pricing", &transcript, &summary, "task");
+        let text = render(&meeting, "legal needs pricing", &transcript, &summary, "task", &["Aaron Mazade".into(), "Sam Ortiz".into()]);
         assert!(text.contains("title: Weekly sync"));
         assert!(text.find("## Summary").unwrap() < text.find("## Transcript").unwrap());
         assert!(text.contains("- [ ] Sam: send the pricing draft #task"));
@@ -377,7 +381,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let started = Local.with_ymd_and_hms(2026, 12, 7, 14, 0, 0).unwrap().timestamp();
-        let meeting = Meeting { dir: PathBuf::from("/m"), title: "Weekly sync".into(), started, ended: Some(started + 60), state: State::Recorded, note: String::new(), note_problem: String::new() };
+        let meeting = Meeting { dir: PathBuf::from("/m"), title: "Weekly sync".into(), started, ended: Some(started + 60), state: State::Recorded, note: String::new(), note_problem: String::new(), people: String::new() };
         let path = write(&dir, "Meetings", &meeting, "first").unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "first");
         write(&dir, "Meetings", &meeting, "second").unwrap();
