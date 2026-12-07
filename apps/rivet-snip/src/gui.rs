@@ -136,13 +136,19 @@ enum Prompt {
     Open,
 }
 
-/// Work done off the frame, and what it came back with.
+/// One piece of the picture, small enough for a texture.
+struct Tile {
+    piece: crate::tiles::Piece,
+    tex: egui::TextureHandle,
+}
+
 /// What the file picker was asked for.
 enum Want {
     Save,
     Open,
 }
 
+/// Work done off the frame, and what it came back with.
 enum Done {
     /// The picture is on the clipboard (or, when `wl-copy` couldn't take it, is here for the
     /// window's own clipboard).
@@ -166,7 +172,11 @@ pub struct SnipApp {
     look: LiveLook,
     shot: Option<rivet_kit::Shot>,
     base: Option<Arc<egui::ColorImage>>,
-    tex: Option<egui::TextureHandle>,
+    /// The picture, in pieces small enough to draw. Built on the first frame, once the
+    /// graphics card has reported how large a texture may be (before that, egui says 2048).
+    tiles: Vec<Tile>,
+    /// The limit the pieces were built for. A larger limit later rebuilds them as fewer pieces.
+    tiled_limit: usize,
     doc: Option<Doc>,
     source: Option<PathBuf>,
     replace: bool,
@@ -224,7 +234,8 @@ impl SnipApp {
             look: LiveLook::new(),
             shot: screenshot.map(rivet_kit::Shot::new),
             base: None,
-            tex: None,
+            tiles: Vec::new(),
+            tiled_limit: 0,
             doc: None,
             source: None,
             replace: start.replace,
@@ -309,15 +320,12 @@ impl SnipApp {
         self.note = Some((text.into(), bad, ctx.input(|i| i.time)));
     }
 
-    /// Start on a picture: the one handed over, opened, pasted or dropped in.
-    fn set_picture(&mut self, ctx: &egui::Context, img: egui::ColorImage, source: Option<PathBuf>) {
-        let max = ctx.input(|i| i.max_texture_side);
-        if img.size[0] > max || img.size[1] > max {
-            self.trouble = Some(format!("The picture is {} × {} pixels, and this computer can show at most {max} each way.", img.size[0], img.size[1]));
-            return;
-        }
+    /// Start on a picture: the one handed over, opened, pasted or dropped in. Any size is
+    /// kept; the window draws it in pieces, and Copy and Save use every pixel.
+    fn set_picture(&mut self, _ctx: &egui::Context, img: egui::ColorImage, source: Option<PathBuf>) {
         self.doc = Some(Doc::new(img.size));
-        self.tex = Some(ctx.load_texture("rivet-snip-picture", img.clone(), egui::TextureOptions::LINEAR));
+        self.tiles.clear();
+        self.tiled_limit = 0;
         self.base = Some(Arc::new(img));
         if source.is_none() {
             self.replace = false;
@@ -325,6 +333,28 @@ impl SnipApp {
         self.source = source;
         (self.saved_to, self.kept, self.selected, self.typing, self.zoom, self.pan, self.drag, self.trouble) = (None, 0, None, None, None, Vec2::ZERO, Drag::None, None);
         self.patches = Patches::default();
+    }
+
+    /// The pieces the window draws. Built once the graphics card has said how large a texture
+    /// may be, and again if that limit turns out larger than the one they were built for.
+    fn ensure_tiles(&mut self, ctx: &egui::Context) {
+        let Some(base) = &self.base else {
+            self.tiles.clear();
+            self.tiled_limit = 0;
+            return;
+        };
+        let limit = ctx.input(|i| i.max_texture_side).max(64);
+        if !self.tiles.is_empty() && self.tiled_limit >= limit {
+            return;
+        }
+        let mut tiles = Vec::new();
+        for piece in crate::tiles::pieces(base.size, limit) {
+            let img = rivet_kit::scale::crop(base, piece.tex);
+            let tex = ctx.load_texture("rivet-snip-picture", img, egui::TextureOptions::LINEAR);
+            tiles.push(Tile { piece, tex });
+        }
+        self.tiles = tiles;
+        self.tiled_limit = limit;
     }
 
     /// Marks made on a big picture are drawn thicker, so they look the same once it is
@@ -900,11 +930,16 @@ impl SnipApp {
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
-        let (Some(base), Some(tex)) = (self.base.clone(), self.tex.clone()) else {
+        let ctx = ui.ctx().clone();
+        self.ensure_tiles(&ctx);
+        let Some(base) = self.base.clone() else {
             self.empty(ui);
             return;
         };
-        let ctx = ui.ctx().clone();
+        if self.tiles.is_empty() {
+            self.empty(ui);
+            return;
+        }
         let v = ui.visuals().clone();
         let accent = self.accent();
         let area = ui.available_rect_before_wrap();
@@ -1088,9 +1123,13 @@ impl SnipApp {
         } else {
             p.rect_filled(frame.expand(1.0), 0.0, palette::mix(v.panel_fill, v.text_color(), 0.22));
         }
-        let full = doc.full();
-        let uv = Rect::from_min_max((crop.min.to_vec2() / full.size()).to_pos2(), (crop.max.to_vec2() / full.size()).to_pos2());
-        p.image(tex.id(), frame, uv, Color32::WHITE);
+        // Clipped to the frame, so the overlap that hides a join does not cover the border.
+        let picture = p.with_clip_rect(frame);
+        for tile in &self.tiles {
+            if let Some((screen, uv)) = crate::tiles::place(tile.piece, crop, view) {
+                picture.image(tile.tex.id(), screen.expand(0.5), uv, Color32::WHITE);
+            }
+        }
         let inside = ui.painter_at(area.intersect(frame));
         self.patches.keep(&doc.marks, &base);
         for m in &doc.marks {

@@ -45,7 +45,18 @@ impl Patches {
         if area[2] <= area[0] || area[3] <= area[1] {
             return None;
         }
-        Some(self.made.entry(area).or_insert_with(|| ctx.load_texture("rivet-snip-patch", rivet_kit::scale::mosaic(base, area, Self::block(area)), egui::TextureOptions::NEAREST)).clone())
+        Some(
+            self.made
+                .entry(area)
+                .or_insert_with(|| {
+                    // A patch of a huge picture can be larger than one texture. It is blocky already,
+                    // so a smaller copy stretched over the same place still hides what was under it.
+                    let mosaic = rivet_kit::scale::mosaic(base, area, Self::block(area));
+                    let max = ctx.input(|i| i.max_texture_side).max(64);
+                    ctx.load_texture("rivet-snip-patch", crate::tiles::fit(mosaic, max), egui::TextureOptions::NEAREST)
+                })
+                .clone(),
+        )
     }
 
     /// Drop the patches no mark uses any more.

@@ -8,6 +8,7 @@ mod export;
 mod gui;
 mod paint;
 mod settings;
+mod tiles;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -115,7 +116,9 @@ fn main() -> ExitCode {
     if screenshot.is_some() {
         rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         // A check may be given a picture of its own; otherwise the window draws a sample one.
-        if let Some(file) = &start.source {
+        if from_stdin {
+            start.picture = Some(capture::stdin().map_err(|e| format!("Couldn't open the picture: {e}.")));
+        } else if let Some(file) = &start.source {
             start.picture = Some(capture::open(file).map_err(|e| format!("{e}.")));
         }
         let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
