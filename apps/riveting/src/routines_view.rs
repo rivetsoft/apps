@@ -397,8 +397,14 @@ impl App {
         self.save_routines();
     }
 
-    /// A run of a routine here, now: its run line and its Rivet's turn.
+    /// A run of a routine here, now: its run line and its Rivet's turn. A one-off tells the
+    /// person it's due, as a notification.
     fn start_routine(&mut self, id: &str, due: i64, now: i64) {
+        if let Some(r) = self.routines.book.get(id)
+            && let Some(note) = r.due_note(&self.settings.desk)
+        {
+            self.tell_due(r.rivet.clone(), note);
+        }
         let pick = self.pick();
         match routines::start(&mut self.routines.book, &mut self.team, &mut self.settings.desk, id, due, now, &pick) {
             Ok(notices) => self.notices(notices),
@@ -414,10 +420,27 @@ impl App {
         }
     }
 
-    /// A Rivet suggested a routine here: a card in that conversation and on the view.
+    /// A Rivet asked for a routine here: a reminder from the person's own chat is set at once,
+    /// with a line in the chat saying so; anything else is a card in that conversation and on
+    /// the view.
     pub(crate) fn routine_proposed(&mut self, rivet: String, conv: Conv, a: routines::Ask) {
-        let today = chrono::Local.timestamp_opt(self.now() as i64, 0).single().map(|d| d.date_naive()).unwrap_or_default();
-        let schedule = a.schedule(today);
+        let schedule = match routines::take(&mut self.routines.book, &mut self.settings.desk, &rivet, &conv, &a) {
+            routines::Taken::Card(schedule, said) => {
+                if said.is_some() {
+                    self.save();
+                }
+                schedule
+            }
+            routines::Taken::Set(..) => {
+                self.save_routines();
+                self.save();
+                return;
+            }
+            routines::Taken::Refused(_) => {
+                self.save();
+                return;
+            }
+        };
         self.routines.proposals.retain(|p| !(p.rivet == rivet && p.name.eq_ignore_ascii_case(&a.name)));
         self.routines.proposals.push(Proposal { id: format!("{rivet}:{}", a.name), rivet, conv, name: a.name, when: a.when, instruction: a.instruction, schedule });
     }
@@ -618,6 +641,34 @@ impl App {
         );
         if let Some(line) = line {
             self.routines.book.set_line(&routines::run_key(&r.id, at as i64), line);
+        }
+    }
+
+    /// Screenshot runs: Jordan asked Nova for a reminder ten minutes ago, Nova set it, and it came
+    /// due. The reminder is set through the same `routines::take` a real reply goes through.
+    pub(crate) fn sample_reminder(&mut self) {
+        let chat = Conv::Chat("nova".into());
+        let at = self.now() - 600;
+        self.settings.desk.clock = Some(self.settings.desk.clock_at(at));
+        self.settings.desk.push(&chat, rivet_team::desk::Line { at, ..rivet_team::desk::Line::said(rivet_team::desk::PERSON, "Remind me in 10 minutes to check my mail") });
+        let said = self.settings.desk.time().local + chrono::Duration::minutes(10);
+        let reply = format!("Will do. I'll remind you at {}.", routines::time_of_day(said.time(), self.settings.desk.twelve));
+        self.settings.desk.push(&chat, rivet_team::desk::Line { at: at + 4, secs: 3, ..rivet_team::desk::Line::said("Nova", reply) });
+        let a = routines::Ask { own_chat: true, ..routines::Ask::read(&["name: Check my mail", "when: in 10 minutes", "do: Remind Jordan to check their mail."]) };
+        let routines::Taken::Set(id, j) = routines::take(&mut self.routines.book, &mut self.settings.desk, "nova", &chat, &a) else { return };
+        if let Some(l) = self.settings.desk.lines_mut(&chat).and_then(|l| l.get_mut(j)) {
+            l.at = at + 4;
+        }
+        let now = self.now();
+        self.settings.desk.clock = Some(self.settings.desk.clock_at(now));
+        let due = self.routines.book.take_due(now as i64);
+        let Some((_, when)) = due.iter().find(|(r, _)| *r == id) else { return };
+        let key = self.routines.book.begin(&id, *when, now as i64);
+        let line = self.settings.desk.push(&chat, rivet_team::desk::Line { at: now, run: Some(format!("routine:{id}")), ..rivet_team::desk::Line::note("Reminder: Check my mail") });
+        self.settings.desk.push(&chat, rivet_team::desk::Line { at: now + 3, secs: 3, ..rivet_team::desk::Line::said("Nova", "Time to check your mail, Jordan. Lilia's reply about Saturday's menu should be in by now.") });
+        if let (Some(key), Some(line)) = (key, line) {
+            self.routines.book.set_line(&key, line);
+            self.routines.book.finish(&key, Outcome::Done, "");
         }
     }
 
@@ -1492,6 +1543,9 @@ impl App {
                 "insert-link-symbolic"
             } else if key.starts_with("event:") {
                 "preferences-system-notifications-symbolic"
+            } else if key.strip_prefix("routine:").and_then(|id| self.routines.book.get(id)).is_some_and(routines::Routine::one_off) {
+                // A one-off, such as a reminder, doesn't repeat, so it's a clock, not the arrows.
+                "document-open-recent-symbolic"
             } else {
                 "view-refresh-symbolic"
             },

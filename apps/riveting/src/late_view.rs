@@ -1,5 +1,7 @@
 //! Late cards on the desktop: the count on the Board tab, and the notification when a card turns
 //! late, through the desktop's notification service. A click on it opens the board at that card.
+//! A one-off routine coming due, such as a reminder a Rivet set, is told the same way, and a
+//! click opens its Rivet's chat.
 //!
 //! On the person's own desk the window notices: each frame tells about the cards that turned
 //! late ([`rivet_team::late`]), marks them told and saves, and a frame is asked for when the
@@ -16,8 +18,8 @@ use rivet_team::desk::Task;
 
 use crate::gui::{App, View};
 
-/// Clicks on late-card notifications, waiting for the next frame: a card's id, or empty for the
-/// board itself.
+/// Clicks on notifications, waiting for the next frame: for late cards a card's id, or empty for
+/// the board itself; for reminders the Rivet's id.
 pub(crate) struct Clicks {
     tx: mpsc::Sender<String>,
     rx: mpsc::Receiver<String>,
@@ -36,6 +38,15 @@ pub(crate) fn newly_told(before: &[Task], after: &[Task]) -> Vec<String> {
     after.iter().filter(|t| t.told.is_some() && t.told == t.due && !before.iter().any(|b| b.id == t.id && b.told == t.told)).map(|t| t.id.clone()).collect()
 }
 
+/// A new line from Rivet Cloud that is a one-off's run starting ("Reminder: NAME"), which the
+/// window tells about as it does a one-off run here: its Rivet's id and the notification. The
+/// line saying a reminder was set opens the same routine, and is no news.
+pub(crate) fn due_heard(book: &rivet_team::routines::Book, desk: &rivet_team::desk::Desk, line: &rivet_team::desk::Line) -> Option<(String, (String, String))> {
+    let r = book.get(line.run.as_deref()?.strip_prefix("routine:")?)?;
+    let note = r.due_note(desk).filter(|(_, body)| line.text.starts_with(body.as_str()))?;
+    Some((r.rivet.clone(), note))
+}
+
 impl App {
     /// How many cards on the board, through its filter, are late now. None for no count, when
     /// none are.
@@ -47,6 +58,13 @@ impl App {
     /// the mark, and asks for a frame when the next card will. Then opens what a click on a
     /// notification asked for.
     pub(crate) fn late_cards(&mut self, ctx: &egui::Context) {
+        while let Ok(rivet) = self.due_clicks.rx.try_recv() {
+            if self.settings.desk.rivet(&rivet).is_some() {
+                self.open_conv(rivet_team::desk::Conv::Chat(rivet));
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
         while let Ok(id) = self.late_clicks.rx.try_recv() {
             if id.is_empty() || self.settings.desk.card(&id).is_none() {
                 self.view = View::Tasks;
@@ -81,6 +99,20 @@ impl App {
         }
     }
 
+    /// A notification that a one-off of Rivet `rivet`'s came due (`Routine::due_note`), unless
+    /// this is a screenshot run. A click on it opens that Rivet's chat, where its run line is.
+    pub(crate) fn tell_due(&mut self, rivet: String, (summary, body): (String, String)) {
+        if self.checking {
+            return;
+        }
+        let (tx, ctx) = (self.due_clicks.tx.clone(), self.ctx.clone());
+        let _ = std::thread::Builder::new().name("reminder".into()).spawn(move || {
+            if rivet_xdg::notify::notify_and_wait("Riveting", "riveting", &summary, &body) == Ok(true) && tx.send(rivet).is_ok() {
+                ctx.request_repaint();
+            }
+        });
+    }
+
     /// One notification for the cards that just turned late, unless the person turned these
     /// off, or this is a screenshot run.
     fn tell_late(&mut self, ids: &[String]) {
@@ -103,6 +135,23 @@ impl App {
 mod tests {
     use super::*;
     use rivet_team::card::Due;
+
+    #[test]
+    fn a_reminder_coming_due_on_the_server_is_told_on_the_desktop() {
+        use rivet_team::desk::{Desk, Line};
+        use rivet_team::routines::{Book, Draft, Schedule};
+        let desk = Desk::sample();
+        let mut book = Book::default();
+        let at = chrono::NaiveDate::from_ymd_opt(2099, 1, 1).unwrap().and_hms_opt(9, 0, 0).unwrap();
+        let mail = book.add(Draft { rivet: "nova".into(), name: "Check my mail".into(), instruction: "Remind me.".into(), schedule: Schedule::Once(at), zone: "UTC".into() }, 0).unwrap();
+        let brief = book.add(Draft { rivet: "nova".into(), name: "Morning brief".into(), instruction: "Brief me.".into(), schedule: Schedule::Hourly(0), zone: "UTC".into() }, 0).unwrap();
+        let run = |key: &str, text: &str| Line { run: Some(format!("routine:{key}")), ..Line::note(text) };
+        assert_eq!(due_heard(&book, &desk, &run(&mail, "Reminder: Check my mail")), Some(("nova".into(), ("Nova".into(), "Reminder: Check my mail".into()))));
+        assert!(due_heard(&book, &desk, &run(&mail, "Reminder: Check my mail (due Fri 9:00, ran late)")).is_some(), "a late one too");
+        assert_eq!(due_heard(&book, &desk, &run(&mail, "Reminder set for tomorrow at 9:00: Check my mail")), None, "being set isn't coming due");
+        assert_eq!(due_heard(&book, &desk, &run(&brief, "Routine: Morning brief")), None, "a repeating routine's answer is its news");
+        assert_eq!(due_heard(&book, &desk, &Line::said("Nova", "Reminder: Check my mail")), None);
+    }
 
     #[test]
     fn a_card_is_told_on_the_desktop_when_the_servers_mark_is_new() {

@@ -472,6 +472,9 @@ pub struct Desk {
     /// The person's time zone by its IANA name, where the desk isn't on their own computer: a
     /// server's own zone is its owner's, not theirs. None is this computer's. Not saved here.
     pub zone: Option<String>,
+    /// How the person tells the time: Some(true) in 12 hours (8:02 PM), Some(false) in 24
+    /// (20:02), None when no device said, so a Rivet is told both. Not saved here.
+    pub twelve: Option<bool>,
 }
 
 impl Desk {
@@ -483,7 +486,19 @@ impl Desk {
     /// An instant on the person's clock: in their zone when the desk was given one, else in
     /// this computer's.
     pub fn clock_at(&self, at: u64) -> crate::card::Clock {
-        crate::card::Clock::in_zone(at, &self.zone.clone().unwrap_or_else(crate::routines::local_zone))
+        crate::card::Clock::in_zone(at, &self.zone_name())
+    }
+
+    /// The person's time zone by its IANA name: the one the desk was given, else this computer's.
+    pub fn zone_name(&self) -> String {
+        self.zone.clone().unwrap_or_else(crate::routines::local_zone)
+    }
+
+    /// The line that starts every turn's message, so a Rivet always knows the date and the time
+    /// where the person is: "It's Sunday, December 6, 2026, 8:02 PM for Jordan (America/Detroit)."
+    pub fn time_line(&self) -> String {
+        let now = self.time().local;
+        format!("It's {}, {} for {} ({}).\n", now.format("%A, %B %-d, %Y"), crate::routines::time_of_day(now.time(), self.twelve), self.you(), self.zone_name())
     }
 
     pub fn empty() -> Desk {
@@ -502,6 +517,7 @@ impl Desk {
             no_computers: false,
             clock: None,
             zone: None,
+            twelve: None,
         }
     }
 
@@ -636,7 +652,7 @@ impl Desk {
                 ..Task::default()
             },
         ];
-        let mut desk = Desk { rivets: rivets.into(), chats, sides: vec![side], tasks, rooms: vec![room], person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new(), offers: Vec::new(), changes: Vec::new(), no_computers: false, clock: None, zone: None, seen };
+        let mut desk = Desk { rivets: rivets.into(), chats, sides: vec![side], tasks, rooms: vec![room], person: String::new(), layout: Layout::default(), files: std::path::PathBuf::new(), offers: Vec::new(), changes: Vec::new(), no_computers: false, clock: None, zone: None, twelve: None, seen };
         crate::card::give_ids(&mut desk.tasks);
         desk
     }
@@ -1466,11 +1482,11 @@ impl Desk {
         if r.computer.on && !self.no_computers && !r.computer.blocks(rivet_computer::mcp::SEND) && self.outbox(id).is_some() {
             out.push_str(&format!("To send {you} a file or a picture from your computer, such as a screenshot, use its send_file tool: it shows in the conversation with your reply. When asked to send or show one, send it instead of describing it.\n"));
         }
-        out.push_str(&format!("You talk with {you} in a chat of your own, and with other Rivets in rooms {you} makes. Each message starts by saying where it is from: your chat, a room, or a side conversation.\n"));
+        out.push_str(&format!("You talk with {you} in a chat of your own, and with other Rivets in rooms {you} makes. Each message starts with the date and the time where {you} is, with their time zone, then says where it is from: your chat, a room, or a side conversation. Go by that time, and never ask {you} what time or day it is.\n"));
         out.push_str(&format!("In your chat with {you}, when you need another Rivet, end your reply with a block like this, which {you} sees only as a line saying you messaged it:\n```to Kai\nWhich places have a table for 8 at 7 on Saturday?\n```\nThat Rivet answers you, not {you}, and you then carry on in your chat. Don't ask {you} to pass messages on.\n"));
         out.push_str("In a room, write @Name only when you want that Rivet in the room to answer next. It answers in the room. Don't @ a Rivet to thank it or to say it's done.\n");
         out.push_str(&format!("There is a task board. To change it, end your reply with a block like this, which the conversation hides:\n```tasks\ntodo Ada: Write the invite | high | due Dec 10\nworking: Shortlist three places\ndone: Shortlist three places\nneeds you: Book the table | Which card pays the deposit?\n```\n\"todo NAME: TITLE\" gives a Rivet a card. \"working:\", \"done:\" and \"needs you:\" move your own card with that title, and make it if it isn't there. Move your card to working when you start it, to done when you finish, and to needs you when only {you} can decide. After a title you may add parts, each after \" | \": a priority (low, high or urgent), a due date (\"due Dec 10\", \"due tomorrow 14:00\") and one short note. On a needs you line the note is your question for {you}, so always write it. Give a card a priority or a due date only when {you} named one or the work has a real deadline. One line each, titles under 80 characters, nothing else in the block.\n"));
-        out.push_str(&format!("{you} can give you routines: an instruction you run on a schedule, which posts in your chat. When {you} asks for something to happen again or later, suggest one by ending your reply with a block like this, which {you} sees as a card to review:\n```routine\nname: Morning brief\nwhen: every weekday at 9:00\ndo: Sum up my calendar and unread mail.\n```\n\"when\" is one of: once on Dec 10 at 14:00, every hour, every hour at :15, every day at 18:30, every weekday at 9:00, every Monday and Thursday at 8:00. It isn't saved until {you} saves it, so never say it is set up.\n"));
+        out.push_str(&format!("{you} can give you routines: an instruction you run on a schedule, which posts in your chat. When {you} asks for something to happen again or later, end your reply with a block like this:\n```routine\nname: Morning brief\nwhen: every weekday at 9:00\ndo: Sum up my calendar and unread mail.\n```\n\"when\" is one of: in 10 minutes, in 2 hours, in 3 days, today at 20:12, tomorrow at 9:00, at 8:12 PM, once on Dec 10 at 14:00, every hour, every hour at :15, every day at 18:30, every weekday at 9:00, every Monday and Thursday at 8:00. Write a time from now as {you} said it (\"in 10 minutes\"); Riveting works out the time. A one-off, such as a reminder, that {you} asks for in your chat is set as soon as you reply, and {you} is notified when it's due, so you may say it's set and when. A routine that repeats, or one from anywhere else, is a card {you} reviews, and it isn't set up until they save it, so never say it is.\n"));
         out.push_str(&format!("When a job needs a teammate none of the Rivets is right for, you can suggest a new Rivet. End your reply with a block like this, which {you} sees as a card. Only {you} can make the Rivet, and nothing is made until they do:\n```rivet\nname: Juno\ntitle: Reviews\nsoul: Curious and careful. Reads every review before saying a word.\nfirst: Read the reviews of Lilia, Misi and Olmsted and tell me which is quietest.\nwhy: None of us keeps up with reviews.\n```\n\"soul\" is its personality, its own and not a copy of yours. \"first\" is what you ask it once it's made, and its answer comes back to you. Add \"model:\" only when it needs a model other than the default. One a reply, and only when it would really help. When {you} says no, don't ask again.\n"));
         let applies = match (r.may.own, r.may.others) {
             (false, false) => format!("{you} sees it as a card and applies it, so don't say it's done."),

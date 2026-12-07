@@ -8,10 +8,13 @@
 //! once, late, and its next time is counted from now, so missed runs are never repeated.
 //!
 //! A Rivet may suggest a routine with a hidden `routine` block in its reply ([`Ask`]); it is only
-//! saved when the person saves it in the editor. The file is `routines` in the data folder:
+//! saved when the person saves it in the editor. The exception is a reminder: a block for a single
+//! time, written in the person's own chat with that Rivet in answer to them, is saved at once
+//! ([`take`]), within [`REMINDERS_MAX`] waiting per Rivet and a year ahead. The file is
+//! `routines` in the data folder:
 //!
 //! ```text
-//! routine=ID␟RIVET␟NAME␟INSTRUCTION␟SCHEDULE␟ZONE␟PAUSED␟CREATED␟NEXT
+//! routine=ID␟RIVET␟NAME␟INSTRUCTION␟SCHEDULE␟ZONE␟PAUSED␟CREATED␟NEXT␟SET_BY_RIVET
 //! run=ROUTINE␟AT␟DUE␟OUTCOME␟DETAIL␟LINE
 //! ```
 
@@ -21,6 +24,8 @@ use chrono::{Datelike, Duration, LocalResult, NaiveDate, NaiveDateTime, NaiveTim
 use chrono_tz::Tz;
 use serde_json::{Value, json};
 
+use crate::card::Clock;
+use crate::desk::{Conv, Desk, Line};
 use crate::store::{SEP, join, keep_breaks, put};
 
 /// The routines' file in the data folder.
@@ -33,6 +38,10 @@ pub const NAME_MAX: usize = 60;
 pub const INSTRUCTION_MAX: usize = 2000;
 /// Routines one person may have. More is a sign something went wrong.
 pub const ROUTINES_MAX: usize = 100;
+/// Reminders a Rivet set that haven't come due yet, per Rivet. Past this, a new one is a card.
+pub const REMINDERS_MAX: usize = 5;
+/// How far ahead a Rivet may set a reminder: a year. Further is a card.
+pub const REMINDER_AHEAD: i64 = 365 * 24 * 3600;
 
 /// Stands for a line break inside an instruction in the file, as in the conversations' files.
 const NL: char = '\u{1e}';
@@ -55,6 +64,31 @@ pub const DAY_NAMES: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", 
 /// A time as the apps show it: 9:00, 14:30.
 pub fn clock(t: NaiveTime) -> String {
     t.format("%-H:%M").to_string()
+}
+
+/// A time as the person tells it: `twelve` is Some(true) for 8:02 PM, Some(false) for 20:02,
+/// and None when it isn't known, which writes both: 8:02 PM (20:02).
+pub fn time_of_day(t: NaiveTime, twelve: Option<bool>) -> String {
+    let am_pm = t.format("%-I:%M %p").to_string();
+    match twelve {
+        Some(true) => am_pm,
+        Some(false) => clock(t),
+        None => format!("{am_pm} ({})", clock(t)),
+    }
+}
+
+/// Whether this computer tells the time in 12 hours, from its locale's time format (`locale
+/// t_fmt`): %r or %I is 12-hour, %H, %R or %T 24-hour. None when it can't be read.
+pub fn local_twelve() -> Option<bool> {
+    let out = std::process::Command::new("locale").arg("t_fmt").stderr(std::process::Stdio::null()).output().ok()?;
+    let f = String::from_utf8_lossy(&out.stdout);
+    if ["%r", "%I", "%l", "%p"].iter().any(|x| f.contains(x)) {
+        Some(true)
+    } else if ["%H", "%R", "%T", "%k"].iter().any(|x| f.contains(x)) {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 /// "Monday", "Monday and Friday", "Monday, Wednesday and Friday".
@@ -170,6 +204,128 @@ impl Schedule {
         schedule.valid().ok()?;
         Some(schedule)
     }
+
+    /// Reads `when:` as [`Schedule::from_words`] does, and also a time said from now, which the
+    /// program turns into a single time on the person's clock: "in 10 minutes", "in an hour",
+    /// "in half an hour", "in 3 days", "today at 20:12", "tonight at 8", "tomorrow at 9am",
+    /// "at 8:12 PM" (the next 8:12 PM). `now` is the person's clock in `zone_name`. `twelve`
+    /// is true when they tell the time in 12 hours, so a bare "at 8" is the next 8 o'clock,
+    /// morning or evening. A day said with a time that has passed ("today at 7" in the evening)
+    /// is still read, so it can be refused as past.
+    pub fn from_words_at(s: &str, now: &Clock, zone_name: &str, twelve: bool) -> Option<Schedule> {
+        let lower = s.trim().trim_end_matches('.').to_lowercase().replace(',', " ");
+        let words: Vec<&str> = lower.split_whitespace().collect();
+        let words = words.strip_prefix(&["once"]).unwrap_or(&words);
+        if let Some(at) = relative(words, now, zone(zone_name), twelve) {
+            return Some(Schedule::Once(at));
+        }
+        Schedule::from_words(s, now.today())
+    }
+}
+
+/// Units of time a Rivet may count in, in seconds; a day and a week are calendar days.
+fn unit_secs(w: &str) -> Option<(i64, bool)> {
+    Some(match w {
+        "minute" | "minutes" | "min" | "mins" | "m" => (60, false),
+        "hour" | "hours" | "hr" | "hrs" | "h" => (3600, false),
+        "day" | "days" | "d" => (1, true),
+        "week" | "weeks" | "w" => (7, true),
+        _ => return None,
+    })
+}
+
+fn count_word(w: &str) -> Option<f64> {
+    const SMALL: [&str; 13] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+    match w {
+        "a" | "an" => Some(1.0),
+        _ => SMALL.iter().position(|n| *n == w).map(|n| n as f64).or_else(|| w.parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0)),
+    }
+}
+
+/// A span said in words: "10 minutes", "an hour and a half", "half an hour", "2 hours 15
+/// minutes", "3 days", "10min". Calendar days, and seconds on top of them.
+fn span(words: &[&str]) -> Option<(i64, i64)> {
+    let (mut days, mut secs, mut last, mut any) = (0i64, 0i64, None, false);
+    let mut i = 0;
+    while i < words.len() {
+        let w = words[i];
+        if w == "and" {
+            i += 1;
+            continue;
+        }
+        // "half an hour", and "and a half" after a unit.
+        if w == "half" && matches!(words.get(i + 1), Some(&"an" | &"a")) && words.get(i + 2).and_then(|u| unit_secs(u)) == Some((3600, false)) {
+            secs += 1800;
+            (i, any) = (i + 3, true);
+            continue;
+        }
+        if matches!(w, "a" | "an") && words.get(i + 1) == Some(&"half") {
+            match last? {
+                (n, false) => secs += n / 2,
+                (n, true) => secs += n * 12 * 3600,
+            }
+            i += 2;
+            continue;
+        }
+        // A number glued to its unit: "10min", "2h".
+        let split = w.find(|c: char| c.is_ascii_alphabetic()).filter(|at| *at > 0 && w[..*at].parse::<f64>().is_ok());
+        let (n, u, used) = match split {
+            Some(at) => (w[..at].parse::<f64>().ok()?, unit_secs(&w[at..])?, 1),
+            None => (count_word(w)?, unit_secs(words.get(i + 1)?)?, 2),
+        };
+        if n > 3660.0 {
+            return None;
+        }
+        match u {
+            (k, false) => secs += (n * k as f64).round() as i64,
+            (k, true) if n.fract() == 0.0 => days += n as i64 * k,
+            (k, true) => secs += (n * k as f64 * 86400.0).round() as i64,
+        }
+        (last, any) = (Some(u), true);
+        i += used;
+    }
+    any.then_some((days, secs))
+}
+
+/// A single time said from now, on the person's clock, to the minute. See
+/// [`Schedule::from_words_at`].
+fn relative(words: &[&str], now: &Clock, tz: Tz, twelve: bool) -> Option<NaiveDateTime> {
+    let to_minute = |t: NaiveDateTime| t.with_second(0).and_then(|t| t.with_nanosecond(0));
+    let after = |rest: &[&str]| -> Option<NaiveDateTime> {
+        let (days, secs) = span(rest)?;
+        let base = if days == 0 { now.at as i64 } else { resolve(tz, now.local.checked_add_signed(Duration::days(days))?)? };
+        to_minute(tz.timestamp_opt(base.checked_add(secs)?, 0).single()?.naive_local())
+    };
+    match words {
+        ["in", rest @ ..] => return after(rest),
+        [rest @ .., "from", "now"] | [rest @ .., "later"] => return after(rest),
+        _ => {}
+    }
+    let at = words.iter().position(|w| *w == "at")?;
+    let (head, said) = (&words[..at], words[at + 1..].join(" "));
+    let t = time_words(&said)?;
+    // A time that says which half of the day it is in, or can only be one.
+    let explicit = said.contains("am") || said.contains("pm") || said.contains("noon") || said.contains("night") || t.hour() == 0 || t.hour() >= 13 || said.starts_with('0');
+    let today = now.today();
+    let later = |d: NaiveDate, evening: bool| {
+        let t = if evening && !explicit && t.hour() < 12 { t + Duration::hours(12) } else { t };
+        d.and_time(t)
+    };
+    let tomorrow = today.succ_opt()?;
+    Some(match head {
+        ["today"] | ["this", "morning"] => later(today, false),
+        ["tonight"] | ["this", "evening"] | ["this", "afternoon"] | ["today", "in", "the", "evening" | "afternoon"] => later(today, true),
+        ["tomorrow"] | ["tomorrow", "morning"] => later(tomorrow, false),
+        ["tomorrow", "evening" | "afternoon" | "night"] => later(tomorrow, true),
+        [] => {
+            let mut times = vec![t];
+            if twelve && !explicit && (1..12).contains(&t.hour()) {
+                times.push(t + Duration::hours(12));
+            }
+            [today, tomorrow].iter().flat_map(|d| times.iter().map(|t| d.and_time(*t))).find(|at| *at > now.local)?
+        }
+        _ => return None,
+    })
 }
 
 pub(crate) fn weekday_word(w: &str) -> Option<Weekday> {
@@ -356,6 +512,9 @@ pub struct Routine {
     /// When it is next due; None when paused or when a single run is done.
     pub next: Option<i64>,
     pub runs: Vec<Run>,
+    /// A reminder its Rivet set from the person's chat ([`take`]), not saved by the person.
+    /// Saving it in the editor makes it the person's.
+    pub set_by_rivet: bool,
 }
 
 /// What the editor saves: a new routine, or the changes to one.
@@ -445,7 +604,7 @@ pub fn short_when(zone_name: &str, at: i64) -> String {
 pub fn start(book: &mut Book, team: &mut crate::team::Team, desk: &mut crate::desk::Desk, id: &str, due: i64, now: i64, pick: crate::team::Pick) -> Result<Vec<crate::team::Notice>, String> {
     let r = book.get(id).cloned().ok_or("That routine is gone.")?;
     let key = book.begin(id, due, now).ok_or("It started a moment ago.")?;
-    let mut head = format!("Routine: {}", r.name);
+    let mut head = format!("{}: {}", if r.one_off() { "Reminder" } else { "Routine" }, r.name);
     if now - due > LATE_SECS {
         head.push_str(&format!(" (due {}, ran late)", short_when(&r.zone, due)));
     }
@@ -477,9 +636,28 @@ impl Routine {
         self.runs.last()
     }
 
+    /// It runs once: a reminder, whether a Rivet set it or the person saved it.
+    pub fn one_off(&self) -> bool {
+        matches!(self.schedule, Schedule::Once(_))
+    }
+
+    /// What tells the person a one-off came due, as a notification: the Rivet's name over
+    /// "Reminder: NAME". None for a routine that repeats, whose answer is its news.
+    pub fn due_note(&self, desk: &Desk) -> Option<(String, String)> {
+        self.one_off().then(|| (desk.rivet(&self.rivet).map(|r| r.name.clone()).unwrap_or_else(|| "Riveting".into()), format!("Reminder: {}", self.name)))
+    }
+
     /// What the Rivet is sent for a run at `now` that was due at `due`. `you` is what the
     /// Rivets call the person.
     pub fn prompt(&self, you: &str, now: i64, due: i64) -> String {
+        if self.one_off() {
+            let mut out = format!("The reminder \"{}\" for {you} is due. It is {} there ({}).\n", self.name, spoken(&self.zone, now), self.zone);
+            if now - due > LATE_SECS {
+                out.push_str(&format!("It was due {}, but nothing was running then, so it comes now.\n", spoken(&self.zone, due)));
+            }
+            out.push_str(&format!("{you} was told it's due and reads your answer next: remind them in a line or two, in your own words. If it asks for work, do it first and say what came of it.\nThe reminder:\n{}\n", self.instruction));
+            return out;
+        }
         let mut out = format!("Your routine \"{}\" is running ({}, {}). It is {} there.\n", self.name, self.schedule.words().to_lowercase(), self.zone, spoken(&self.zone, now));
         if now - due > LATE_SECS {
             out.push_str(&format!("It was due {}, but nothing was running then, so it runs now, once. Runs missed in between are skipped.\n", spoken(&self.zone, due)));
@@ -501,6 +679,7 @@ impl Routine {
             "created": self.created,
             "next": self.next,
             "runs": self.runs.iter().map(Run::json).collect::<Vec<_>>(),
+            "set_by_rivet": self.set_by_rivet,
         })
     }
 
@@ -517,6 +696,7 @@ impl Routine {
             created: v["created"].as_i64().unwrap_or(0),
             next: v["next"].as_i64(),
             runs: v["runs"].as_array().map(|a| a.iter().filter_map(Run::from_json).collect()).unwrap_or_default(),
+            set_by_rivet: v["set_by_rivet"] == true,
         })
     }
 }
@@ -552,7 +732,19 @@ impl Book {
                     continue;
                 }
                 let Some(schedule) = Schedule::parse(p[4]) else { continue };
-                book.routines.push(Routine { id: p[0].into(), rivet: p[1].into(), name: p[2].into(), instruction: p[3].replace(NL, "\n"), schedule, zone: p[5].into(), paused: p[6] == "1", created: p[7].parse().unwrap_or(0), next: p[8].parse().ok(), runs: Vec::new() });
+                book.routines.push(Routine {
+                    id: p[0].into(),
+                    rivet: p[1].into(),
+                    name: p[2].into(),
+                    instruction: p[3].replace(NL, "\n"),
+                    schedule,
+                    zone: p[5].into(),
+                    paused: p[6] == "1",
+                    created: p[7].parse().unwrap_or(0),
+                    next: p[8].parse().ok(),
+                    runs: Vec::new(),
+                    set_by_rivet: p.get(9) == Some(&"1"),
+                });
             } else if let Some(v) = line.strip_prefix("run=") {
                 let p: Vec<&str> = v.split(SEP).collect();
                 if p.len() < 6 {
@@ -569,7 +761,7 @@ impl Book {
         let mut out = String::new();
         for r in &self.routines {
             let next = r.next.map(|n| n.to_string()).unwrap_or_default();
-            out.push_str(&format!("routine={}\n", join(&[&r.id, &r.rivet, &r.name, &keep_breaks(&r.instruction), &r.schedule.record(), &r.zone, if r.paused { "1" } else { "0" }, &r.created.to_string(), &next])));
+            out.push_str(&format!("routine={}\n", join(&[&r.id, &r.rivet, &r.name, &keep_breaks(&r.instruction), &r.schedule.record(), &r.zone, if r.paused { "1" } else { "0" }, &r.created.to_string(), &next, if r.set_by_rivet { "1" } else { "0" }])));
             for run in &r.runs {
                 let line = run.line.map(|l| l.to_string()).unwrap_or_default();
                 out.push_str(&format!("run={}\n", join(&[&r.id, &run.at.to_string(), &run.due.to_string(), run.outcome.name(), &run.detail, &line])));
@@ -615,7 +807,7 @@ impl Book {
             id = format!("{base}-{n}");
             n += 1;
         }
-        let mut r = Routine { id: id.clone(), rivet: d.rivet, name: d.name.trim().into(), instruction: d.instruction.trim().into(), schedule: d.schedule, zone: d.zone.trim().into(), paused: false, created: now, next: None, runs: Vec::new() };
+        let mut r = Routine { id: id.clone(), rivet: d.rivet, name: d.name.trim().into(), instruction: d.instruction.trim().into(), schedule: d.schedule, zone: d.zone.trim().into(), paused: false, created: now, next: None, runs: Vec::new(), set_by_rivet: false };
         r.reschedule(now);
         self.routines.push(r);
         Ok(id)
@@ -630,8 +822,14 @@ impl Book {
         r.instruction = d.instruction.trim().into();
         r.schedule = d.schedule;
         r.zone = d.zone.trim().into();
+        r.set_by_rivet = false;
         r.reschedule(now);
         Ok(())
+    }
+
+    /// The reminders Rivet `rivet` set that haven't come due yet.
+    pub fn reminders_waiting(&self, rivet: &str) -> usize {
+        self.for_rivet(rivet).filter(|r| r.set_by_rivet && r.next.is_some()).count()
     }
 
     pub fn delete(&mut self, id: &str) -> Option<Routine> {
@@ -732,15 +930,20 @@ impl Book {
 /// ```
 /// ````
 ///
-/// It shows as a card; only the person's Save in the editor adds it.
+/// It shows as a card; only the person's Save in the editor adds it, except for a reminder
+/// [`take`] sets.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ask {
     pub name: String,
-    /// When, as the Rivet wrote it; [`Schedule::from_words`] reads it.
+    /// When, as the Rivet wrote it; [`Schedule::from_words_at`] reads it.
     pub when: String,
     pub instruction: String,
     /// Why the block wasn't turned into a card, said to the person and the Rivet.
     pub refused: Option<String>,
+    /// It came from the Rivet's turn answering the person in their own chat with it: not a
+    /// room, a side conversation, or a run of a routine, a webhook or an app event. Only such a
+    /// block may set a reminder. The team sets it.
+    pub own_chat: bool,
 }
 
 impl Ask {
@@ -764,9 +967,74 @@ impl Ask {
         a
     }
 
-    /// The schedule it asked for, when Riveting can read it.
-    pub fn schedule(&self, today: NaiveDate) -> Option<Schedule> {
-        Schedule::from_words(&self.when, today)
+    /// The schedule it asked for, on the person's clock, when Riveting can read it.
+    pub fn schedule(&self, desk: &Desk) -> Option<Schedule> {
+        Schedule::from_words_at(&self.when, &desk.time(), &desk.zone_name(), desk.twelve == Some(true))
+    }
+}
+
+/// What became of a routine a Rivet asked for ([`take`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Taken {
+    /// Set as a reminder: its id, and the line in the chat saying so.
+    Set(String, usize),
+    /// A card for the person to review, with the schedule read from it, and the line saying
+    /// why a reminder wasn't set, when it was one.
+    Card(Option<Schedule>, Option<usize>),
+    /// Neither: the line saying why, which the Rivet is told on its next turn.
+    Refused(usize),
+}
+
+/// A routine block from Rivet `rivet`'s turn in `conv`. A single time in the future, asked for
+/// in the person's own chat with the Rivet ([`Ask::own_chat`]), is set at once as a reminder:
+/// a line in the chat says so and opens it. Anything else is a card the person saves: a
+/// routine that repeats, a block from anywhere else, a time more than a year ahead, or one past
+/// the [`REMINDERS_MAX`] waiting for that Rivet. A time that has passed is refused. A block
+/// with a key in it never gets here ([`Ask::read`] refuses it).
+pub fn take(book: &mut Book, desk: &mut Desk, rivet: &str, conv: &Conv, a: &Ask) -> Taken {
+    let schedule = a.schedule(desk);
+    let Some(Schedule::Once(at)) = schedule.filter(|_| a.own_chat && a.refused.is_none() && *conv == Conv::Chat(rivet.to_string())) else { return Taken::Card(schedule, None) };
+    let (now, zone_name, you, twelve) = (desk.time(), desk.zone_name(), desk.you().to_string(), desk.twelve == Some(true));
+    let speaker = desk.rivet(rivet).map(|r| r.name.clone()).unwrap_or_default();
+    let when = |d: NaiveDateTime| {
+        let day = match (d.date() - now.today()).num_days() {
+            0 => "today".to_string(),
+            1 => "tomorrow".to_string(),
+            _ => d.format("%a, %b %-d").to_string(),
+        };
+        format!("{day} at {}", time_of_day(d.time(), Some(twelve)))
+    };
+    let told = |desk: &mut Desk, line: String, heard: String| desk.push(conv, Line { heard: Some(heard), ..Line::note(line) }.now()).unwrap_or_default();
+    let due = resolve(zone(&zone_name), at);
+    if due.is_none_or(|t| t <= now.at as i64) {
+        let j = told(
+            desk,
+            format!("{speaker} asked for a reminder, \"{}\", but Riveting didn't set it, because {} has passed.", a.name, when(at)),
+            format!("Riveting didn't set your reminder \"{}\": {} has passed, so it would never come. Tell {you}, and ask for a later time if they still want it.", a.name, when(at)),
+        );
+        return Taken::Refused(j);
+    }
+    let why = if due.is_some_and(|t| t - now.at as i64 > REMINDER_AHEAD) {
+        Some("it's more than a year ahead".to_string())
+    } else if book.reminders_waiting(rivet) >= REMINDERS_MAX {
+        Some(format!("{speaker} already has {REMINDERS_MAX} reminders waiting"))
+    } else {
+        None
+    };
+    if let Some(why) = why {
+        let j = told(desk, format!("Riveting didn't set {speaker}'s reminder \"{}\" for {}, because {why}. Save it on its card to keep it.", a.name, when(at)), format!("Riveting didn't set your reminder \"{}\", because {why}: {you} sees it as a card and it isn't set until they save it.", a.name));
+        return Taken::Card(schedule, Some(j));
+    }
+    let draft = Draft { rivet: rivet.to_string(), name: a.name.clone(), instruction: a.instruction.clone(), schedule: Schedule::Once(at), zone: zone_name };
+    match book.add(draft, now.at as i64) {
+        Ok(id) => {
+            if let Some(r) = book.get_mut(&id) {
+                r.set_by_rivet = true;
+            }
+            let j = desk.push(conv, Line { run: Some(format!("routine:{id}")), ..Line::note(format!("Reminder set for {}: {}", when(at), a.name)) }.now()).unwrap_or_default();
+            Taken::Set(id, j)
+        }
+        Err(why) => Taken::Refused(told(desk, format!("{speaker} asked for a reminder, \"{}\", but Riveting didn't set it. {why}", a.name), format!("Riveting didn't set your reminder \"{}\": {why}", a.name))),
     }
 }
 
@@ -972,6 +1240,155 @@ mod tests {
         assert_eq!(read("every day"), None, "a day with no time isn't guessed");
         assert_eq!(read("when the moon is full"), None);
         assert_eq!(read("every hour at :75"), None);
+    }
+
+    /// The person's clock at a wall-clock time in `zone`.
+    fn clock_at(zone: &str, y: i32, mo: u32, d: u32, h: u32, mi: u32) -> Clock {
+        Clock::in_zone(at(super::zone(zone), y, mo, d, h, mi) as u64, zone)
+    }
+
+    fn once(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> Option<Schedule> {
+        Some(Schedule::Once(NaiveDate::from_ymd_opt(y, mo, d).unwrap().and_hms_opt(h, mi, 0).unwrap()))
+    }
+
+    #[test]
+    fn a_time_said_from_now_is_a_single_time_on_the_persons_clock() {
+        let now = clock_at("America/Detroit", 2026, 12, 6, 20, 2);
+        let read = |s: &str| Schedule::from_words_at(s, &now, "America/Detroit", false);
+        assert_eq!(read("in 10 minutes"), once(2026, 12, 6, 20, 12));
+        assert_eq!(read("In 10 minutes."), once(2026, 12, 6, 20, 12));
+        assert_eq!(read("once in 10 minutes"), once(2026, 12, 6, 20, 12));
+        assert_eq!(read("10 minutes from now"), once(2026, 12, 6, 20, 12));
+        assert_eq!(read("in 10min"), once(2026, 12, 6, 20, 12));
+        assert_eq!(read("in 2 hours"), once(2026, 12, 6, 22, 2));
+        assert_eq!(read("in an hour"), once(2026, 12, 6, 21, 2));
+        assert_eq!(read("in half an hour"), once(2026, 12, 6, 20, 32));
+        assert_eq!(read("in an hour and a half"), once(2026, 12, 6, 21, 32));
+        assert_eq!(read("in 1 hour and 15 minutes"), once(2026, 12, 6, 21, 17));
+        assert_eq!(read("in 3 days"), once(2026, 12, 9, 20, 2));
+        assert_eq!(read("in a week"), once(2026, 12, 13, 20, 2));
+        assert_eq!(read("today at 20:12"), once(2026, 12, 6, 20, 12));
+        assert_eq!(read("tonight at 9"), once(2026, 12, 6, 21, 0), "tonight's 9 is 9 in the evening");
+        assert_eq!(read("tonight at 8"), once(2026, 12, 6, 20, 0), "read even though it has passed, so it can be refused");
+        assert_eq!(read("tomorrow at 9"), once(2026, 12, 7, 9, 0));
+        assert_eq!(read("tomorrow at 9am"), once(2026, 12, 7, 9, 0));
+        assert_eq!(read("tomorrow evening at 7"), once(2026, 12, 7, 19, 0));
+        assert_eq!(read("at 8:12 PM"), once(2026, 12, 6, 20, 12), "the next 8:12 PM is tonight");
+        assert_eq!(read("at 8:00 PM"), once(2026, 12, 7, 20, 0), "8 PM has passed, so the next one is tomorrow");
+        assert_eq!(read("at 8:30"), once(2026, 12, 7, 8, 30), "on a 24-hour clock 8:30 is the morning");
+        assert_eq!(Schedule::from_words_at("at 8:30", &now, "America/Detroit", true), once(2026, 12, 6, 20, 30), "on a 12-hour clock it's the next 8:30, tonight");
+        assert_eq!(read("every weekday at 9:00").map(|s| s.words()).as_deref(), Some("Every weekday at 9:00"), "what it read before still reads");
+        assert_eq!(read("once on Dec 10 at 14:00"), once(2026, 12, 10, 14, 0));
+        for no in ["in a while", "tomorrow", "in 10", "in minutes", "at", "in 99999 days"] {
+            assert_eq!(read(no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn a_time_from_now_crosses_midnight_and_the_clock_change() {
+        let late = clock_at("America/Detroit", 2026, 12, 6, 23, 55);
+        assert_eq!(Schedule::from_words_at("in 10 minutes", &late, "America/Detroit", false), once(2026, 12, 7, 0, 5));
+        assert_eq!(Schedule::from_words_at("at 0:30", &late, "America/Detroit", false), once(2026, 12, 7, 0, 30));
+        // The clocks go forward at 2:00 on March 8, 2026: an hour from 1:30 is 3:30 by the clock.
+        let spring = clock_at("America/Detroit", 2026, 3, 8, 1, 30);
+        assert_eq!(Schedule::from_words_at("in an hour", &spring, "America/Detroit", false), once(2026, 3, 8, 3, 30));
+        assert_eq!(Schedule::from_words_at("in 1 day", &clock_at("America/Detroit", 2026, 3, 7, 9, 0), "America/Detroit", false), once(2026, 3, 8, 9, 0), "a day is a calendar day, not 24 hours");
+        let r = Schedule::from_words_at("in 90 minutes", &spring, "America/Detroit", false).unwrap();
+        assert_eq!(r.next_after(super::zone("America/Detroit"), spring.at as i64), Some(spring.at as i64 + 90 * 60), "it comes 90 real minutes later");
+        // The same instant in Auckland is the next day there.
+        let auckland = Clock::in_zone(at(super::zone("America/Detroit"), 2026, 12, 6, 20, 2) as u64, "Pacific/Auckland");
+        assert_eq!(Schedule::from_words_at("in 10 minutes", &auckland, "Pacific/Auckland", false), once(2026, 12, 7, 14, 12));
+    }
+
+    #[test]
+    fn the_time_is_written_the_way_the_person_tells_it() {
+        let t = NaiveTime::from_hms_opt(20, 2, 0).unwrap();
+        assert_eq!(time_of_day(t, Some(true)), "8:02 PM");
+        assert_eq!(time_of_day(t, Some(false)), "20:02");
+        assert_eq!(time_of_day(t, None), "8:02 PM (20:02)");
+    }
+
+    /// The sample desk at 8:02 PM on Sunday, December 6, 2026, in Detroit, with a reminder from
+    /// Nova's own chat.
+    fn desk_at_eight() -> (Desk, Ask) {
+        let desk = Desk { clock: Some(clock_at("America/Detroit", 2026, 12, 6, 20, 2)), zone: Some("America/Detroit".into()), twelve: Some(true), person: "Jordan".into(), ..Desk::sample() };
+        let a = Ask { own_chat: true, ..Ask::read(&["name: Check my mail", "when: in 10 minutes", "do: Remind Jordan to check their mail."]) };
+        (desk, a)
+    }
+
+    #[test]
+    fn a_one_off_from_the_persons_chat_is_set_at_once() {
+        let (mut desk, a) = desk_at_eight();
+        let mut book = Book::default();
+        let c = Conv::Chat("nova".into());
+        let Taken::Set(id, j) = take(&mut book, &mut desk, "nova", &c, &a) else { panic!("set") };
+        let r = book.get(&id).unwrap();
+        assert_eq!((r.schedule, r.zone.as_str(), r.set_by_rivet, r.rivet.as_str()), (once(2026, 12, 6, 20, 12).unwrap(), "America/Detroit", true, "nova"));
+        assert_eq!(r.next, Some(at(super::zone("America/Detroit"), 2026, 12, 6, 20, 12)));
+        let line = &desk.lines(&c)[j];
+        assert_eq!((line.text.as_str(), line.run.as_deref()), ("Reminder set for today at 8:12 PM: Check my mail", Some(format!("routine:{id}").as_str())));
+        let back = Book::parse(&book.text());
+        assert!(back.routines[0].set_by_rivet, "the file keeps who set it");
+        assert_eq!(Book::from_json(&book.json()), book);
+        let mut edited = book.clone();
+        let d = Draft { rivet: "nova".into(), name: "Check my mail".into(), instruction: "x".into(), schedule: r.schedule, zone: r.zone.clone() };
+        edited.edit(&id, d, desk.time().at as i64).unwrap();
+        assert!(!edited.get(&id).unwrap().set_by_rivet, "saved in the editor, it's the person's");
+    }
+
+    #[test]
+    fn a_routine_from_anywhere_else_or_that_repeats_is_a_card() {
+        let (mut desk, a) = desk_at_eight();
+        let mut book = Book::default();
+        let chat = Conv::Chat("nova".into());
+        let n = desk.lines(&chat).len();
+        assert!(matches!(take(&mut book, &mut desk, "nova", &Conv::Room("sams-birthday".into()), &a), Taken::Card(Some(_), _)), "a room");
+        assert!(matches!(take(&mut book, &mut desk, "nova", &chat, &Ask { own_chat: false, ..a.clone() }), Taken::Card(Some(_), _)), "a run, a webhook, a side conversation");
+        assert!(matches!(take(&mut book, &mut desk, "nova", &Conv::Chat("ada".into()), &a), Taken::Card(..)), "another Rivet's chat");
+        assert!(matches!(take(&mut book, &mut desk, "nova", &chat, &Ask { when: "every day at 18:30".into(), ..a.clone() }), Taken::Card(Some(Schedule::Days(..)), None)), "a routine that repeats");
+        let keyed = Ask { own_chat: true, ..Ask::read(&["name: X", "when: in 10 minutes", &format!("do: send Bearer {}", "x".repeat(24))]) };
+        assert!(keyed.refused.is_some() && matches!(take(&mut book, &mut desk, "nova", &chat, &keyed), Taken::Card(..)), "a block with a key is never set");
+        assert!(book.routines.is_empty() && desk.lines(&chat).len() == n, "nothing set and nothing said");
+    }
+
+    #[test]
+    fn a_past_time_is_refused_and_the_rivet_told_why() {
+        let (mut desk, a) = desk_at_eight();
+        let mut book = Book::default();
+        let c = Conv::Chat("nova".into());
+        let Taken::Refused(j) = take(&mut book, &mut desk, "nova", &c, &Ask { when: "today at 7:00 PM".into(), ..a }) else { panic!("refused") };
+        assert!(book.routines.is_empty());
+        let line = &desk.lines(&c)[j];
+        assert_eq!(line.text, "Nova asked for a reminder, \"Check my mail\", but Riveting didn't set it, because today at 7:00 PM has passed.");
+        assert!(line.heard.as_deref().is_some_and(|h| h.contains("has passed")), "the Rivet hears it on its next turn");
+        assert!(desk.prompt_for("nova", &c).contains("Riveting: Riveting didn't set your reminder"));
+    }
+
+    #[test]
+    fn a_rivet_has_five_reminders_waiting_at_most_and_none_past_a_year() {
+        let (mut desk, a) = desk_at_eight();
+        let mut book = Book::default();
+        let c = Conv::Chat("nova".into());
+        for i in 1..=REMINDERS_MAX {
+            assert!(matches!(take(&mut book, &mut desk, "nova", &c, &Ask { when: format!("in {i} hours"), ..a.clone() }), Taken::Set(..)));
+        }
+        assert!(matches!(take(&mut book, &mut desk, "nova", &c, &a), Taken::Card(Some(_), _)), "the sixth is a card");
+        assert!(desk.lines(&c).last().unwrap().text.contains("already has 5 reminders waiting"));
+        assert!(matches!(take(&mut book, &mut desk, "ada", &Conv::Chat("ada".into()), &a), Taken::Set(..)), "the cap is per Rivet");
+        book.routines.iter_mut().filter(|r| r.rivet == "nova").for_each(|r| r.next = None);
+        assert!(matches!(take(&mut book, &mut desk, "nova", &c, &a), Taken::Set(..)), "one that came due no longer counts");
+        assert!(matches!(take(&mut book, &mut desk, "nova", &c, &Ask { when: "in 400 days".into(), ..a.clone() }), Taken::Card(Some(_), _)), "more than a year ahead");
+    }
+
+    #[test]
+    fn a_due_one_off_says_reminder_and_is_noted_for_the_person() {
+        let (desk, _) = desk_at_eight();
+        let r = Routine { id: "mail".into(), rivet: "nova".into(), name: "Check my mail".into(), instruction: "Remind me.".into(), schedule: once(2026, 12, 6, 20, 12).unwrap(), zone: "America/Detroit".into(), paused: false, created: 0, next: None, runs: Vec::new(), set_by_rivet: true };
+        assert_eq!(r.due_note(&desk), Some(("Nova".into(), "Reminder: Check my mail".into())));
+        let due = at(super::zone("America/Detroit"), 2026, 12, 6, 20, 12);
+        assert!(r.prompt("Jordan", due, due).starts_with("The reminder \"Check my mail\" for Jordan is due. It is Sunday, December 6, 2026, 20:12 there (America/Detroit)."));
+        let daily = Routine { schedule: Schedule::Days(EVERY_DAY, time(9, 0)), ..r };
+        assert_eq!(daily.due_note(&desk), None, "a repeating routine's news is its answer");
     }
 
     #[test]

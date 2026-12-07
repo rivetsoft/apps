@@ -152,6 +152,7 @@ fn say(args: &[String]) -> ExitCode {
     // As the window sets it, so attachments are read and what a Rivet sends from its computer
     // is kept with the conversation.
     desk.files = settings::data_dir().join("files");
+    desk.twelve = rivet_team::routines::local_twelve();
     let conv = match (to, room_name) {
         (Some(name), _) => match desk.rivets.iter().find(|r| r.name.eq_ignore_ascii_case(name.trim_start_matches('@'))) {
             Some(r) => desk::Conv::Chat(r.id.clone()),

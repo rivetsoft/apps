@@ -305,7 +305,9 @@ impl Team {
                 Why::Run { text, .. } => text.clone(),
                 _ => desk.prompt_with(&r.id, &ask.conv, sees.then_some(&mut job.pictures)),
             };
-            job.text = format!("{}{}", self.memory.brief(&r.id, &r.name, room_of(desk, &ask.conv), &unkept), said);
+            // The time goes with every turn, not into what the engine is told once: its process
+            // stays up between turns, for hours.
+            job.text = format!("{}{}{}", self.memory.brief(&r.id, &r.name, room_of(desk, &ask.conv), &unkept), desk.time_line(), said);
             // A picture face the Rivet hasn't seen goes with this turn, once, so it knows what
             // it looks like.
             if sees
@@ -382,8 +384,12 @@ impl Team {
                 }
                 let notes = Self::show(desk, turn, &rivet, &speaker, &self.memory, &mut self.unkept);
                 out.extend(notes.into_iter().map(|(c, i)| Notice::Ended(c, i)));
-                let board::Split { asks, proposals, routines, suggestions, changes, .. } = board::split(&turn.raw);
+                let board::Split { asks, proposals, mut routines, suggestions, changes, .. } = board::split(&turn.raw);
                 let origin = turn.ask.origin.clone();
+                let own_chat = turn.ask.why == Why::Answer && turn.ask.conv == Conv::Chat(rivet.clone()) && origin == turn.ask.conv;
+                for a in &mut routines {
+                    a.own_chat = own_chat;
+                }
                 for s in &suggestions {
                     let mut s = s.clone();
                     // A model no provider here offers isn't kept: the new Rivet starts on the default.
@@ -1644,6 +1650,93 @@ let x = 1;
         let said: Vec<String> = room.lines(&c)[from..].iter().map(|l| l.text.clone()).collect();
         assert!(said.contains(&"A daily brief would help.".to_string()) && !said.iter().any(|t| t.contains("```")), "the blocks are hidden: {said:?}");
         assert!(said.iter().any(|t| t.starts_with("Nova suggested the routine \"Broken\", but Riveting didn't show it")), "{said:?}");
+    }
+
+    /// 8:02 PM on Sunday, December 6, 2026 in `zone`'s terms for the instant it is in Detroit.
+    fn eight_pm_in_detroit(zone: &str) -> crate::card::Clock {
+        let tz = crate::routines::zone("America/Detroit");
+        let at = crate::routines::resolve(tz, chrono::NaiveDate::from_ymd_opt(2026, 12, 6).unwrap().and_hms_opt(20, 2, 0).unwrap()).unwrap();
+        crate::card::Clock::in_zone(at as u64, zone)
+    }
+
+    fn at_eight(room: &mut Room, zone: &str, twelve: Option<bool>) {
+        room.desk.clock = Some(eight_pm_in_detroit(zone));
+        room.desk.zone = Some(zone.into());
+        room.desk.twelve = twelve;
+    }
+
+    #[test]
+    fn every_turn_says_the_date_and_time_where_the_person_is() {
+        let mut room = Room::new(&[("Nova", "Noted.")], "talk");
+        at_eight(&mut room, "America/Detroit", Some(true));
+        room.send_to(&chat("nova"), "What day is it?");
+        room.settle();
+        let prompt = prompts(&room.fakes["nova"]).pop().unwrap();
+        assert!(prompt.contains("It's Sunday, December 6, 2026, 8:02 PM for Jordan (America/Detroit). | In your chat with Jordan"), "{prompt}");
+        let fakes = &room.fakes;
+        room.team.run(&mut room.desk, "nova", run_line("Routine: Tick"), "routine:tick#1", "Tick.".into(), &|r: &Rivet| job(fakes, r)).unwrap();
+        room.settle();
+        assert!(prompts(&room.fakes["nova"]).pop().unwrap().contains("It's Sunday, December 6, 2026, 8:02 PM for Jordan (America/Detroit). | Tick."), "a run is told the time too");
+        room.send("@Ada and @Nova, dinner plans?");
+        room.settle();
+        assert!(prompts(&room.fakes["ada"]).pop().unwrap().contains("It's Sunday, December 6, 2026, 8:02 PM"), "and a room");
+        // The same instant, for a person in Auckland, is Monday afternoon there.
+        at_eight(&mut room, "Pacific/Auckland", None);
+        assert_eq!(room.desk.time_line(), "It's Monday, December 7, 2026, 2:02 PM (14:02) for Jordan (Pacific/Auckland).\n");
+        room.desk.twelve = Some(false);
+        assert!(room.desk.time_line().contains("2026, 14:02 for"));
+        assert!(room.desk.system_for("nova").contains("never ask Jordan what time or day it is"));
+    }
+
+    /// The reminder Aaron asked Tim for: at 8:02 PM, "Remind me in 10 minutes to check my mail".
+    const MAIL: &str = "I'll remind you at 8:12 PM.\n```routine\nname: Check my mail\nwhen: in 10 minutes\ndo: Remind Jordan to check their mail.\n```";
+
+    fn routine_notices(seen: &[Notice]) -> Vec<(String, Conv, crate::routines::Ask)> {
+        seen.iter().filter_map(|n| if let Notice::Routine(r, c, a) = n { Some((r.clone(), c.clone(), a.clone())) } else { None }).collect()
+    }
+
+    #[test]
+    fn remind_me_in_ten_minutes_sets_a_reminder_with_no_card_and_no_question() {
+        let mut room = Room::new(&[("Nova", MAIL)], "talk");
+        at_eight(&mut room, "America/Detroit", Some(true));
+        let c = chat("nova");
+        room.send_to(&c, "Remind me in 10 minutes to check my mail");
+        let seen = room.settle();
+        let prompt = prompts(&room.fakes["nova"]).pop().unwrap();
+        assert!(prompt.contains("8:02 PM for Jordan (America/Detroit)"), "Nova knew the time: {prompt}");
+        let mut book = crate::routines::Book::default();
+        let asked = routine_notices(&seen);
+        assert_eq!(asked.len(), 1);
+        let (rivet, conv, a) = &asked[0];
+        assert!(a.own_chat);
+        let crate::routines::Taken::Set(id, j) = crate::routines::take(&mut book, &mut room.desk, rivet, conv, a) else { panic!("set, not a card") };
+        let r = book.get(&id).unwrap();
+        let tz = crate::routines::zone("America/Detroit");
+        assert_eq!((r.schedule, r.zone.as_str()), (crate::routines::Schedule::Once(chrono::NaiveDate::from_ymd_opt(2026, 12, 6).unwrap().and_hms_opt(20, 12, 0).unwrap()), "America/Detroit"));
+        assert_eq!(r.next, crate::routines::resolve(tz, chrono::NaiveDate::from_ymd_opt(2026, 12, 6).unwrap().and_hms_opt(20, 12, 0).unwrap()));
+        let said: Vec<String> = room.lines(&c).iter().map(|l| l.text.clone()).collect();
+        assert_eq!(said[said.len() - 2..], ["I'll remind you at 8:12 PM.".to_string(), "Reminder set for today at 8:12 PM: Check my mail".to_string()]);
+        assert_eq!(room.lines(&c)[j].run, Some(format!("routine:{id}")), "the line opens the reminder");
+        assert!(!said.iter().any(|t| t.contains("What time")), "no question back");
+    }
+
+    #[test]
+    fn the_same_block_from_a_room_or_a_run_is_a_card() {
+        let mut room = Room::new(&[("Nova", MAIL)], "talk");
+        at_eight(&mut room, "America/Detroit", Some(true));
+        let fakes = &room.fakes;
+        room.team.run(&mut room.desk, "nova", run_line("Routine: Tick"), "routine:tick#1", "Tick.".into(), &|r: &Rivet| job(fakes, r)).unwrap();
+        let mut seen = room.settle();
+        room.send("Nova, remind us in 10 minutes to check the mail.");
+        seen.extend(room.settle());
+        let asked = routine_notices(&seen);
+        assert_eq!(asked.len(), 2, "{seen:?}");
+        let mut book = crate::routines::Book::default();
+        for (rivet, conv, a) in &asked {
+            assert!(!a.own_chat);
+            assert!(matches!(crate::routines::take(&mut book, &mut room.desk, rivet, conv, a), crate::routines::Taken::Card(Some(_), None)), "{conv:?}");
+        }
+        assert!(book.routines.is_empty());
     }
 
     #[test]
