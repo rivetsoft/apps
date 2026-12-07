@@ -194,6 +194,7 @@ fn final_pass(dir: &Path) {
     saved.phase = "final".into();
     saved.progress = 1.0;
     saved.save(dir);
+    crate::note::publish(dir);
 }
 
 fn set_covered(saved: &mut Saved, name: &str, ms: u64) {
@@ -229,7 +230,7 @@ fn one(s: &Settings, wav: &Path, model_id: &str, offset_ms: u64) -> Result<Trans
     if let Some(p) = &slice {
         let _ = std::fs::remove_file(p);
     }
-    t.map(|t| rivet_transcribe::shift(t, offset_ms))
+    t.map(|t| rivet_transcribe::clean(rivet_transcribe::shift(t, offset_ms)))
 }
 
 fn whisper_program(s: &Settings) -> Result<PathBuf, String> {

@@ -1,5 +1,5 @@
-//! Preferences: a sidebar of pages (Recording, Appearance, Privacy and About), drawn with
-//! `rivet_look::prefs` as in the other apps.
+//! Preferences: a sidebar of pages (Recording, Transcription, Summaries, Notes, Appearance,
+//! Privacy and About), drawn with `rivet_look::prefs` as in the other apps.
 
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
@@ -19,18 +19,22 @@ pub enum Page {
     #[default]
     Recording,
     Transcription,
+    Summaries,
+    Notes,
     Appearance,
     Privacy,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 5] = [Page::Recording, Page::Transcription, Page::Appearance, Page::Privacy, Page::About];
+    const ALL: [Page; 7] = [Page::Recording, Page::Transcription, Page::Summaries, Page::Notes, Page::Appearance, Page::Privacy, Page::About];
 
     fn label(self) -> &'static str {
         match self {
             Page::Recording => "Recording",
             Page::Transcription => "Transcription",
+            Page::Summaries => "Summaries",
+            Page::Notes => "Notes",
             Page::Appearance => "Appearance",
             Page::Privacy => "Privacy",
             Page::About => "About",
@@ -41,6 +45,8 @@ impl Page {
         match self {
             Page::Recording => &["audio-input-microphone-symbolic", "media-record-symbolic"],
             Page::Transcription => &["audio-x-generic-symbolic", "text-x-generic-symbolic"],
+            Page::Summaries => &["document-edit-symbolic", "text-x-generic-symbolic"],
+            Page::Notes => &["folder-documents-symbolic", "folder-symbolic"],
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             Page::Privacy => &["preferences-system-privacy-symbolic", "security-high-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
@@ -63,6 +69,10 @@ pub struct State {
     pub key: String,
     pub key_saved: bool,
     pub key_note: String,
+    /// The summary server's key, kept apart from the transcription key.
+    pub summary_key: String,
+    pub summary_key_saved: bool,
+    pub summary_key_note: String,
     /// A model download in progress, by id.
     pub download: Option<String>,
 }
@@ -76,7 +86,7 @@ impl State {
             default_microphone: Some("alsa_input.analog".into()),
             default_output: Some("alsa_output.analog".into()),
         };
-        State { devices: Some(Ok(devices)), asking: None, looked: Some(Instant::now()), key: String::new(), key_saved: true, key_note: String::new(), download: None }
+        State { devices: Some(Ok(devices)), asking: None, looked: Some(Instant::now()), key: String::new(), key_saved: true, key_note: String::new(), summary_key: String::new(), summary_key_saved: false, summary_key_note: String::new(), download: None }
     }
 
     fn refresh(&mut self, ctx: &egui::Context, live: bool) {
@@ -148,6 +158,8 @@ impl RecapApp {
         match page {
             Page::Recording => self.recording_page_prefs(ui, ctx),
             Page::Transcription => self.transcription_page(ui, ctx),
+            Page::Summaries => self.summaries_page(ui),
+            Page::Notes => self.notes_page(ui),
             Page::Appearance => self.appearance_page(ui),
             Page::Privacy => self.privacy_page(ui),
             Page::About => {
@@ -313,6 +325,66 @@ impl RecapApp {
             if !found {
                 hint(ui, "Install whisper-cpp to transcribe on this computer, or choose a service.");
             }
+        });
+    }
+
+    fn summaries_page(&mut self, ui: &mut egui::Ui) {
+        card(ui, "After the meeting", |ui| {
+            ui.horizontal(|ui| {
+                rivet_look::widgets::switch(ui, &mut self.s.summaries, true, "Summarize a meeting after it stops");
+                ui.label("Summarize a meeting after it stops");
+            });
+            ui.add_space(4.0);
+            hint(ui, "The transcript and your notes are sent to the server below. Off, the note still has what you typed and the transcript.");
+        });
+        if self.s.summaries {
+            card(ui, "Server", |ui| {
+                grid(ui, "recap-summary", |ui| {
+                    ui.label("Address");
+                    ui.add(egui::TextEdit::singleline(&mut self.s.summary_base).hint_text("http://127.0.0.1:11434/v1").desired_width(280.0));
+                    ui.end_row();
+                    ui.label("Model");
+                    ui.add(egui::TextEdit::singleline(&mut self.s.summary_model).hint_text("llama3.2").desired_width(180.0));
+                    ui.end_row();
+                });
+                ui.add_space(8.0);
+                ui.label(if self.ps.summary_key_saved { "A key is saved in the keyring." } else { "No key yet. A server that doesn't ask for one can be left blank." });
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.ps.summary_key).password(true).hint_text("Key").desired_width(220.0));
+                    if ui.button("Save Key").clicked() && !self.ps.summary_key.is_empty() {
+                        match rivet_xdg::keyring::store("Rivet Recap summary", &[("service", "rivet-recap"), ("kind", "summary")], &self.ps.summary_key) {
+                            Ok(()) => {
+                                self.ps.summary_key.clear();
+                                self.ps.summary_key_saved = true;
+                            }
+                            Err(e) => self.ps.summary_key_note = e,
+                        }
+                    }
+                });
+                if !self.ps.summary_key_note.is_empty() {
+                    ui.label(egui::RichText::new(&self.ps.summary_key_note).color(rivet_look::theme::status(ui.ctx()).danger));
+                }
+            });
+        }
+    }
+
+    fn notes_page(&mut self, ui: &mut egui::Ui) {
+        card(ui, "Vault", |ui| {
+            ui.label("Vault");
+            ui.add(egui::TextEdit::singleline(&mut self.s.vault).hint_text("A Rivet Notes vault").desired_width(320.0));
+            ui.add_space(6.0);
+            ui.label("Folder");
+            ui.add(egui::TextEdit::singleline(&mut self.s.meetings_folder).desired_width(180.0));
+            ui.add_space(4.0);
+            hint(ui, "The note is written once, into this folder of the vault. A later edit in Notes is left alone.");
+        });
+        card(ui, "Recording", |ui| {
+            ui.horizontal(|ui| {
+                rivet_look::widgets::switch(ui, &mut self.s.keep_audio, true, "Keep the audio after the note is saved");
+                ui.label("Keep the audio after the note is saved");
+            });
+            ui.add_space(4.0);
+            hint(ui, "Off, the recording is deleted once the note is saved.");
         });
     }
 

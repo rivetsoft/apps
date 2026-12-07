@@ -98,6 +98,9 @@ pub fn sample(service: &Service) -> Vec<Listed> {
 
 /// Asks a service for its models, with no key. The text is what [parse] reads and [keep] saves.
 pub fn fetch(service: &Service) -> Result<String, String> {
+    if !service.has_catalog() {
+        return Err(format!("{} is reached at an address you set, so its models aren't listed here.", service.name));
+    }
     match get("https://openrouter.ai/api/v1/models", None) {
         (200, body) => Ok(body),
         (0, _) => Err(format!("{} couldn't be reached. Check the connection, then try again.", service.name)),
@@ -137,6 +140,9 @@ impl KeyInfo {
 
 /// Asks a service whether a key works. Nothing is charged for asking.
 pub fn test(service: &Service, key: &str) -> Result<KeyInfo, String> {
+    if !service.has_catalog() {
+        return Err(format!("{} is reached at an address you set. A key for it isn't checked from here.", service.name));
+    }
     read_test(service, get("https://openrouter.ai/api/v1/key", Some(key)))
 }
 
@@ -202,6 +208,13 @@ mod tests {
         assert_eq!(saved(OPENROUTER, &file).unwrap().len(), 3);
         assert_eq!(saved(OPENROUTER, &file.with_extension("none")), None);
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    #[test]
+    fn an_addressed_server_is_not_listed_from_here() {
+        let err = fetch(&rivet_engine::SERVICES[1]).unwrap_err();
+        assert!(err.contains("address"), "{err}");
+        assert!(test(&rivet_engine::SERVICES[1], "local").is_err());
     }
 
     #[test]

@@ -37,6 +37,17 @@ pub struct Settings {
     /// An OpenAI-compatible server, and the model it should use.
     pub openai_base: String,
     pub openai_model: String,
+    /// Ask a server for a summary after the transcript is ready.
+    pub summaries: bool,
+    /// The summary server, such as `http://127.0.0.1:11434/v1`, and its model.
+    pub summary_base: String,
+    pub summary_model: String,
+    /// The Rivet Notes vault the note is written into. Empty asks `rivet-notes vaults --json`.
+    pub vault: String,
+    /// The folder inside the vault. `Meetings` unless changed.
+    pub meetings_folder: String,
+    /// Keep the recording after the note is saved. Off, it is deleted.
+    pub keep_audio: bool,
 }
 
 impl Default for Settings {
@@ -59,6 +70,12 @@ impl Default for Settings {
             whisper_program: String::new(),
             openai_base: "https://api.openai.com/v1".into(),
             openai_model: "whisper-1".into(),
+            summaries: false,
+            summary_base: String::new(),
+            summary_model: String::new(),
+            vault: String::new(),
+            meetings_folder: "Meetings".into(),
+            keep_audio: false,
         }
     }
 }
@@ -103,6 +120,12 @@ impl Settings {
                 "whisper_program" => s.whisper_program = v.to_string(),
                 "openai_base" if v.starts_with("http") => s.openai_base = v.to_string(),
                 "openai_model" if !v.is_empty() => s.openai_model = v.to_string(),
+                "summaries" => s.summaries = yes,
+                "summary_base" if v.starts_with("http") => s.summary_base = v.to_string(),
+                "summary_model" => s.summary_model = v.to_string(),
+                "vault" => s.vault = v.to_string(),
+                "meetings_folder" if !v.is_empty() => s.meetings_folder = v.to_string(),
+                "keep_audio" => s.keep_audio = yes,
                 _ => {}
             }
         }
@@ -117,7 +140,7 @@ impl Settings {
         };
         let [r, g, b] = self.accent;
         format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nmicrophone={}\noutput={}\ntray={}\nnotice_seen={}\ntranscriber={}\nlanguage={}\nprompt={}\nlive_model={}\nfinal_model={}\nwhisper_program={}\nopenai_base={}\nopenai_model={}\n",
+            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nmicrophone={}\noutput={}\ntray={}\nnotice_seen={}\ntranscriber={}\nlanguage={}\nprompt={}\nlive_model={}\nfinal_model={}\nwhisper_program={}\nopenai_base={}\nopenai_model={}\nsummaries={}\nsummary_base={}\nsummary_model={}\nvault={}\nmeetings_folder={}\nkeep_audio={}\n",
             self.follow_desktop_colors,
             rivet_look::style::override_name(self.style),
             self.text_size,
@@ -132,7 +155,13 @@ impl Settings {
             self.final_model,
             self.whisper_program,
             self.openai_base,
-            self.openai_model
+            self.openai_model,
+            self.summaries,
+            self.summary_base,
+            self.summary_model,
+            self.vault,
+            self.meetings_folder,
+            self.keep_audio
         )
     }
 

@@ -1,0 +1,2 @@
+- After a meeting is transcribed, Recap writes a note into a Rivet Notes vault: a summary when one is set, then decisions, todos, what you typed and the transcript. The recording is deleted once the note is saved, unless Keep the audio is on.
+- Lines a transcriber invents on silence, such as "Thanks for watching!", are left out of the transcript.

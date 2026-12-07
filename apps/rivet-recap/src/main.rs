@@ -7,6 +7,7 @@ mod daemon;
 mod gui;
 mod ipc;
 mod meeting;
+mod note;
 mod prefs;
 mod settings;
 mod transcribe;
