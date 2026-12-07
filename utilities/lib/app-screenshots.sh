@@ -4,7 +4,7 @@
 # sample data, so they never show anyone's real files, events or desktop colors.
 set -e
 cd "$(dirname "$0")/../.."
-cargo build -q -p rivet-snip -p rivet-vice -p rivet-calendar -p rivet-color -p rivet-longshot -p rivet-fetch -p rivet-terminal -p rivet-reader -p rivet-mail -p rivet-bookmarks
+cargo build -q -p rivet-snip -p rivet-vice -p rivet-calendar -p rivet-color -p rivet-longshot -p rivet-fetch -p rivet-terminal -p rivet-reader -p rivet-mail -p rivet-bookmarks -p rivet-recap
 # Rivet Reader draws PDFs with PDFium, kept beside the program in target/lib.
 [ -f target/lib/rivet-reader/libpdfium.so ] || sh utilities/lib/pdfium.sh target/lib/rivet-reader
 OUT="$(pwd)/docs/screenshots"
@@ -37,6 +37,7 @@ RIVET_CALENDAR_VIEW=month "$BIN/rivet-calendar" --screenshot "$OUT/rivet-calenda
 "$BIN/rivet-color" --screenshot "$OUT/rivet-color-wide.png"
 "$BIN/rivet-mail" --screenshot "$OUT/rivet-mail-wide.png"
 "$BIN/rivet-bookmarks" --screenshot "$OUT/rivet-bookmarks-wide.png"
+RIVET_RECAP_SCENE=recording "$BIN/rivet-recap" --screenshot "$OUT/rivet-recap-wide.png"
 # Rivet Long Shot makes its own sample pictures (in the throwaway home's Pictures) when given none.
 RIVET_LONGSHOT_DETAILS=1 RIVET_LONGSHOT_PICK=0 "$BIN/rivet-longshot" --screenshot "$OUT/rivet-longshot-wide.png"
 
@@ -60,4 +61,4 @@ exec sleep 600
 EOF
 PATH="$BIN:$PATH" RIVET_FETCH_DEMO=1 RIVET_SHOT_AFTER=200 "$BIN/rivet-terminal" --screenshot "$OUT/rivet-fetch-wide.png" -e bash "$T/fetch.sh"
 rm -rf "$T"
-echo "Saved rivet-{snip,vice,calendar,color,longshot,fetch,reader,reader-find,reader-dark,reader-comic,mail,bookmarks}-wide.png in $OUT"
+echo "Saved rivet-{snip,vice,calendar,color,longshot,fetch,reader,reader-find,reader-dark,reader-comic,mail,bookmarks,recap}-wide.png in $OUT"

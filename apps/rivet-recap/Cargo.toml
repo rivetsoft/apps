@@ -1,0 +1,26 @@
+[package]
+name = "rivet-recap"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Records meetings on this computer, the microphone and the call as two tracks, with notes typed as it records"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/rivetsoft/apps"
+publish = false
+
+[[bin]]
+name = "rivet-recap"
+path = "src/main.rs"
+
+[dependencies]
+rivet-kit = { path = "../../crates/rivet-kit" }
+rivet-look = { path = "../../crates/rivet-look" }
+# The tray icon, and opening folders and files.
+rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
+# Recording the microphone and the call through PipeWire.
+rivet-capture = { path = "../../crates/rivet-capture" }
+eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
+# Meetings' dates in this computer's time zone.
+chrono = "0.4.45"
+# What the tray and the window say to each other, a JSON line at a time.
+serde_json = "1.0.154"
