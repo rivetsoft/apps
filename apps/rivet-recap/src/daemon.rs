@@ -34,6 +34,8 @@ enum Msg {
     Stop,
     Open,
     Quit,
+    /// A button on the "record this meeting?" notification: the action, the app, a title.
+    Heard(String, String, String),
 }
 
 struct Recording {
@@ -198,6 +200,9 @@ pub fn run() -> ExitCode {
     let mut looked = Instant::now();
     let jobs = crate::transcribe::start();
     let mut ticked = Instant::now();
+    let mut polled = Instant::now();
+    let mut ears = Ears::default();
+    let offer_tx = tx.clone();
     loop {
         let msg = rx.recv_timeout(Duration::from_millis(100)).ok();
         let heard = msg.is_some();
@@ -239,11 +244,31 @@ pub fn run() -> ExitCode {
             Some(Msg::Stop) => last = stopped(&mut rec, &jobs).or(last),
             Some(Msg::Open) => open_window(&[]),
             Some(Msg::Quit) => quit = true,
+            Some(Msg::Heard(action, app, title)) => {
+                ears.asking = false;
+                match action.as_str() {
+                    "record" => {
+                        if rec.is_none() {
+                            start(&mut rec, &mut problem, &title);
+                        }
+                    }
+                    "never" => {
+                        let mut s = Settings::load();
+                        s.ignored = crate::people::ignore_add(&s.ignored, &app);
+                        s.save();
+                    }
+                    _ => {}
+                }
+            }
             None => {}
         }
         if quit {
             stopped(&mut rec, &jobs);
             break;
+        }
+        if polled.elapsed() >= Duration::from_secs(2) {
+            polled = Instant::now();
+            notice(&mut rec, &jobs, &mut last, &offer_tx, &mut ears);
         }
         if let Some(r) = &rec
             && ticked.elapsed() >= Duration::from_secs(5)
@@ -271,10 +296,17 @@ fn start(rec: &mut Option<Recording>, problem: &mut Option<String>, title: &str)
         return;
     }
     let now = chrono::Local::now();
-    let title = if title.trim().is_empty() { default_title(now) } else { title.trim().to_string() };
+    let cal = crate::people::happening(now);
+    let title = if title.trim().is_empty() { cal.as_ref().map(|(t, _)| t.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| default_title(now)) } else { title.trim().to_string() };
     let s = Settings::load();
     let m = match Meeting::new(&meeting::root(), &title, now) {
-        Ok(m) => m,
+        Ok(mut m) => {
+            if let Some((_, people)) = cal {
+                m.people = crate::people::join_names(&people);
+                let _ = m.save();
+            }
+            m
+        }
         Err(e) => {
             *problem = Some(format!("Couldn't make a folder for the meeting: {e}"));
             return;
@@ -288,6 +320,62 @@ fn start(rec: &mut Option<Recording>, problem: &mut Option<String>, title: &str)
         Err(e) => {
             let _ = std::fs::remove_dir_all(&m.dir);
             *problem = Some(if rivet_capture::available() { format!("Couldn't start recording: {e}") } else { "Install PipeWire's tools (pipewire-utils on Fedora, pipewire on Arch) to record.".into() });
+        }
+    }
+}
+
+/// Streams Recap has seen, and the one a recording is watching.
+#[derive(Default)]
+struct Ears {
+    held: Vec<(u32, Instant)>,
+    asked: Vec<u32>,
+    asking: bool,
+    watched: Option<u32>,
+    released: Option<Instant>,
+}
+
+/// Offer to record when an app holds the microphone, and stop after it lets go.
+fn notice(rec: &mut Option<Recording>, jobs: &std::sync::mpsc::Sender<crate::transcribe::Work>, last: &mut Option<std::path::PathBuf>, tx: &Sender<Msg>, ears: &mut Ears) {
+    let Ok(streams) = rivet_capture::streams() else { return };
+    let ids: Vec<u32> = streams.iter().filter(|s| s.input).map(|s| s.id).collect();
+    ears.held.retain(|(id, _)| ids.contains(id));
+    for id in &ids {
+        if !ears.held.iter().any(|(i, _)| i == id) {
+            ears.held.push((*id, Instant::now()));
+        }
+    }
+    let settings = Settings::load();
+    if rec.is_none() && !ears.asking && settings.ask_on_microphone {
+        let ignored = crate::people::ignored(&settings.ignored);
+        if let Some(s) = crate::people::offer(&streams, &ignored, &ears.held, Duration::from_secs(5))
+            && !ears.asked.contains(&s.id)
+        {
+            ears.asked.push(s.id);
+            ears.asking = true;
+            ears.watched = Some(s.id);
+            let (app, title, tx) = (s.app.clone(), s.title.clone(), tx.clone());
+            std::thread::spawn(move || {
+                let summary = if title.is_empty() { "Record this meeting?".into() } else { format!("Record {title}?") };
+                let body = format!("{app} is using the microphone. Recap records you and the call on this computer.");
+                let chosen = rivet_xdg::notify::ask(APP, "rivet-recap", &summary, &body, &[("record", "Record"), ("not-now", "Not Now"), ("never", "Don't Ask")]).ok().flatten().unwrap_or_default();
+                let _ = tx.send(Msg::Heard(chosen, app, title));
+            });
+        }
+    }
+    if rec.is_some()
+        && settings.stop_when_released
+        && let Some(id) = ears.watched
+    {
+        if ids.contains(&id) {
+            ears.released = None;
+        } else if let Some(since) = ears.released {
+            if since.elapsed() >= Duration::from_secs(60) {
+                *last = stopped(rec, jobs).or(last.take());
+                ears.watched = None;
+                ears.released = None;
+            }
+        } else {
+            ears.released = Some(Instant::now());
         }
     }
 }

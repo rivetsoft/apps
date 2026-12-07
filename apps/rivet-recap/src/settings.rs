@@ -48,6 +48,18 @@ pub struct Settings {
     pub meetings_folder: String,
     /// Keep the recording after the note is saved. Off, it is deleted.
     pub keep_audio: bool,
+    /// Offer to record when another app opens the microphone.
+    pub ask_on_microphone: bool,
+    /// Stop a minute after that app lets go of the microphone.
+    pub stop_when_released: bool,
+    /// Apps never asked about, separated by commas.
+    pub ignored: String,
+    /// What the microphone track is called in the note. Empty stays "You".
+    pub your_name: String,
+    /// Split the others' track into speakers.
+    pub separate_speakers: bool,
+    /// Keep a voiceprint after a person is named. Off until turned on.
+    pub voices: bool,
 }
 
 impl Default for Settings {
@@ -76,6 +88,12 @@ impl Default for Settings {
             vault: String::new(),
             meetings_folder: "Meetings".into(),
             keep_audio: false,
+            ask_on_microphone: true,
+            stop_when_released: true,
+            ignored: String::new(),
+            your_name: String::new(),
+            separate_speakers: true,
+            voices: false,
         }
     }
 }
@@ -126,6 +144,12 @@ impl Settings {
                 "vault" => s.vault = v.to_string(),
                 "meetings_folder" if !v.is_empty() => s.meetings_folder = v.to_string(),
                 "keep_audio" => s.keep_audio = yes,
+                "ask_on_microphone" => s.ask_on_microphone = yes,
+                "stop_when_released" => s.stop_when_released = yes,
+                "ignored" => s.ignored = v.to_string(),
+                "your_name" => s.your_name = v.to_string(),
+                "separate_speakers" => s.separate_speakers = yes,
+                "voices" => s.voices = yes,
                 _ => {}
             }
         }
@@ -140,7 +164,7 @@ impl Settings {
         };
         let [r, g, b] = self.accent;
         format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nmicrophone={}\noutput={}\ntray={}\nnotice_seen={}\ntranscriber={}\nlanguage={}\nprompt={}\nlive_model={}\nfinal_model={}\nwhisper_program={}\nopenai_base={}\nopenai_model={}\nsummaries={}\nsummary_base={}\nsummary_model={}\nvault={}\nmeetings_folder={}\nkeep_audio={}\n",
+            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nmicrophone={}\noutput={}\ntray={}\nnotice_seen={}\ntranscriber={}\nlanguage={}\nprompt={}\nlive_model={}\nfinal_model={}\nwhisper_program={}\nopenai_base={}\nopenai_model={}\nsummaries={}\nsummary_base={}\nsummary_model={}\nvault={}\nmeetings_folder={}\nkeep_audio={}\nask_on_microphone={}\nstop_when_released={}\nignored={}\nyour_name={}\nseparate_speakers={}\nvoices={}\n",
             self.follow_desktop_colors,
             rivet_look::style::override_name(self.style),
             self.text_size,
@@ -161,7 +185,13 @@ impl Settings {
             self.summary_model,
             self.vault,
             self.meetings_folder,
-            self.keep_audio
+            self.keep_audio,
+            self.ask_on_microphone,
+            self.stop_when_released,
+            self.ignored,
+            self.your_name,
+            self.separate_speakers,
+            self.voices
         )
     }
 

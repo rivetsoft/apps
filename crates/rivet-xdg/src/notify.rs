@@ -44,3 +44,28 @@ pub fn notify_and_wait(app: &str, icon: &str, summary: &str, body: &str) -> Resu
     }
     Ok(false)
 }
+
+/// Show a notification with buttons and wait for one. `actions` are `(key, label)` pairs.
+/// Returns the key that was chosen, or None when it closed. Call it on a thread of its own.
+pub fn ask(app: &str, icon: &str, summary: &str, body: &str, actions: &[(&str, &str)]) -> Result<Option<String>, String> {
+    let conn = Connection::session().map_err(|e| format!("no session bus ({e})"))?;
+    let n = Proxy::new(&conn, "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications").map_err(|e| e.to_string())?;
+    let signals = n.receive_all_signals().map_err(|e| e.to_string())?;
+    let flat: Vec<&str> = actions.iter().flat_map(|(k, label)| [*k, *label]).collect();
+    let hints: HashMap<&str, Value> = HashMap::new();
+    let id: u32 = n.call("Notify", &(app, 0u32, icon, summary, body, flat, hints, -1i32)).map_err(|e| format!("nothing shows notifications ({e})"))?;
+    for msg in signals {
+        let header = msg.header();
+        let (member, body) = (header.member().map(|m| m.as_str()).unwrap_or_default(), msg.body());
+        if member == "ActionInvoked"
+            && let Ok((of, key)) = body.deserialize::<(u32, String)>()
+            && of == id
+        {
+            return Ok(Some(key));
+        }
+        if member == "NotificationClosed" && body.deserialize::<(u32, u32)>().is_ok_and(|(of, _)| of == id) {
+            return Ok(None);
+        }
+    }
+    Ok(None)
+}

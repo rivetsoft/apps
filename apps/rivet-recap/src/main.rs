@@ -8,6 +8,7 @@ mod gui;
 mod ipc;
 mod meeting;
 mod note;
+mod people;
 mod prefs;
 mod settings;
 mod transcribe;

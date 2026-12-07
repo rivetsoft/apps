@@ -198,6 +198,19 @@ impl Event {
         })
     }
 
+    /// People on the event: `CN` when it has one, otherwise the address. The organizer is first.
+    pub fn attendees(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        for p in self.comp.all("ORGANIZER").chain(self.comp.all("ATTENDEE")) {
+            let mail = p.value.strip_prefix("mailto:").unwrap_or(p.value.as_str()).trim();
+            let name = p.param("CN").map(|s| s.trim_matches('"').trim()).filter(|s| !s.is_empty()).unwrap_or(mail);
+            if !name.is_empty() && !names.iter().any(|n: &String| n.eq_ignore_ascii_case(name)) {
+                names.push(name.to_string());
+            }
+        }
+        names
+    }
+
     /// The component, with what was edited put in.
     pub fn to_component(&self) -> Component {
         let mut c = self.comp.clone();
@@ -278,6 +291,13 @@ mod tests {
         assert_eq!(parse_duration("-PT15M"), Some(Duration::minutes(-15)));
         assert_eq!(parse_duration("P2W"), Some(Duration::days(14)));
         assert_eq!(parse_duration("P1DT2H"), Some(Duration::hours(26)));
+    }
+
+    #[test]
+    fn attendees_are_the_name_or_the_address() {
+        let text = "BEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Sync\r\nDTSTART:20261207T140000\r\nORGANIZER;CN=Aaron Mazade:mailto:aaron@example.com\r\nATTENDEE;CN=Sam Ortiz:mailto:sam@example.com\r\nATTENDEE:mailto:kit@example.com\r\nEND:VEVENT\r\n";
+        let ev = Event::from_component(&crate::ics::parse(text).remove(0)).unwrap();
+        assert_eq!(ev.attendees(), vec!["Aaron Mazade".to_string(), "Sam Ortiz".to_string(), "kit@example.com".to_string()]);
     }
 
     #[test]
