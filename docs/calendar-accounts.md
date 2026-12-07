@@ -79,6 +79,17 @@ caught code being used by anyone else.
    publishers, so publisher verification matters more for Mail. An organization can also have
    IMAP or SMTP sign-in turned off for its people, which only its administrator can change.
 
+## Signing in from the web app
+
+Rivet's own clients are desktop apps. Google's comes back to `127.0.0.1` on any port, and
+Microsoft's to `http://localhost` on any port. Neither lists a server's address, so a sign-in
+started on Rivet Cloud's web page cannot use them. Move the account from Rivet Calendar on a
+paired computer instead.
+
+A person's own client can, if it is a web application and its redirect address is exactly
+`https://SERVER/api/v1/calendar/accounts/signed-in` (or `http://`, matching how they open the
+server). The Calendar page shows that address. Google also needs the client secret.
+
 ## What Rivet keeps
 
 - Each app's accounts: `~/.config/rivet-calendar/accounts` and `~/.config/rivet-mail/accounts`
