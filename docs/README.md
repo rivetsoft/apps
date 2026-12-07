@@ -57,6 +57,7 @@ GitHub wiki; links into the code (`../…`) would then need to become full GitHu
 
 ## Rivet Mail (not released yet)
 
+- [Rivet Recap](recap.md): recording meetings through PipeWire, with no bot, into a Rivet Notes vault
 - [Rivet Mail](mail.md): the design, the accounts, the protocols, the cache, and the plan
 - [README](../apps/rivet-mail/README.md): features, keys, build and run
 - [Calendar and mail accounts](calendar-accounts.md): Rivet's Google and Microsoft client IDs, and what each provider asks before publishing

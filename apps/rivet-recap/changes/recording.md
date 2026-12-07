@@ -1,0 +1,1 @@
+- Rivet Recap is new: a tray app that records a meeting on this computer as two tracks, your microphone and what the computer plays, with notes you type while it records. It never joins the meeting or sends anything to it.

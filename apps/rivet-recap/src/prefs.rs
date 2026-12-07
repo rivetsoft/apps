@@ -1,0 +1,298 @@
+//! Preferences: a sidebar of pages (Recording, Appearance, Privacy and About), drawn with
+//! `rivet_look::prefs` as in the other apps.
+
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Instant;
+
+use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
+use rivet_capture::{Device, Devices};
+use rivet_look::a11y::{Access, Role};
+use rivet_look::palette;
+use rivet_look::prefs::{self, card, grid};
+use rivet_look::theme::{ACCENTS, Mode};
+use rivet_look::windows::WinState;
+
+use crate::gui::RecapApp;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    Recording,
+    Appearance,
+    Privacy,
+    About,
+}
+
+impl Page {
+    const ALL: [Page; 4] = [Page::Recording, Page::Appearance, Page::Privacy, Page::About];
+
+    fn label(self) -> &'static str {
+        match self {
+            Page::Recording => "Recording",
+            Page::Appearance => "Appearance",
+            Page::Privacy => "Privacy",
+            Page::About => "About",
+        }
+    }
+
+    fn icons(self) -> &'static [&'static str] {
+        match self {
+            Page::Recording => &["audio-input-microphone-symbolic", "media-record-symbolic"],
+            Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
+            Page::Privacy => &["preferences-system-privacy-symbolic", "security-high-symbolic"],
+            Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
+        }
+    }
+
+    /// The page a name picks, for RIVET_RECAP_PREFS.
+    pub fn from_name(n: &str) -> Page {
+        Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(n)).unwrap_or_default()
+    }
+}
+
+/// The microphones and outputs, asked for on a thread when Preferences opens.
+#[derive(Default)]
+pub struct State {
+    devices: Option<Result<Devices, String>>,
+    asking: Option<Receiver<Result<Devices, String>>>,
+    looked: Option<Instant>,
+}
+
+impl State {
+    pub fn sample() -> State {
+        let d = |name: &str, label: &str| Device { name: name.into(), label: label.into() };
+        let devices = Devices {
+            microphones: vec![d("alsa_input.analog", "Built-in Audio Analog Stereo"), d("alsa_input.usb-headset", "USB Headset")],
+            outputs: vec![d("alsa_output.analog", "Built-in Audio Analog Stereo"), d("alsa_output.usb-headset", "USB Headset")],
+            default_microphone: Some("alsa_input.analog".into()),
+            default_output: Some("alsa_output.analog".into()),
+        };
+        State { devices: Some(Ok(devices)), asking: None, looked: Some(Instant::now()) }
+    }
+
+    fn refresh(&mut self, ctx: &egui::Context, live: bool) {
+        if let Some(rx) = &self.asking
+            && let Ok(r) = rx.try_recv()
+        {
+            self.devices = Some(r);
+            self.asking = None;
+        }
+        if !live || self.asking.is_some() || self.looked.is_some_and(|t| t.elapsed().as_secs() < 5) {
+            return;
+        }
+        self.looked = Some(Instant::now());
+        let (tx, rx) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(rivet_capture::devices());
+            ctx.request_repaint();
+        });
+        self.asking = Some(rx);
+    }
+}
+
+fn hint(ui: &mut egui::Ui, text: &str) {
+    let weak = ui.visuals().weak_text_color();
+    ui.add(egui::Label::new(egui::RichText::new(text).small().color(weak)).wrap());
+}
+
+/// A choice of device, with "Default" first.
+fn device_choice(ui: &mut egui::Ui, id: &str, value: &mut String, list: &[Device], default: Option<&String>) -> bool {
+    let default_label = default.and_then(|n| list.iter().find(|d| &d.name == n)).map(|d| format!("Default ({})", d.label)).unwrap_or_else(|| "Default".into());
+    let shown = if value.is_empty() { default_label.clone() } else { list.iter().find(|d| d.name == *value).map(|d| d.label.clone()).unwrap_or_else(|| format!("{value} (not connected)")) };
+    let before = value.clone();
+    egui::ComboBox::from_id_salt(id).selected_text(shown).width(300.0).show_ui(ui, |ui| {
+        ui.selectable_value(value, String::new(), default_label);
+        for d in list {
+            ui.selectable_value(value, d.name.clone(), &d.label);
+        }
+    });
+    *value != before
+}
+
+impl RecapApp {
+    pub(crate) fn prefs_window(&mut self, ctx: &egui::Context) {
+        if !self.prefs_open {
+            return;
+        }
+        let px = (16.0 * ctx.pixels_per_point()).round() as u32;
+        let tab_icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icons.texture(ctx, p.icons(), px)).collect();
+        if self.app_icon.is_none() {
+            let px = (96.0 * ctx.pixels_per_point()) as u32;
+            self.app_icon = rivet_look::icons::render_svg(crate::gui::ICON_SVG.as_bytes(), px).map(|img| ctx.load_texture("rivet-recap-icon", img, egui::TextureOptions::LINEAR));
+        }
+        let page_now = self.prefs_page;
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab { label: p.label(), icon: icon.as_ref(), apart: *p == Page::About }).collect();
+        let mut win = std::mem::replace(&mut self.prefs_win, WinState::new(83, Vec2::ZERO));
+        let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page_now).unwrap_or(0), page_now != Page::About, |ui| self.prefs_page(ui, ctx, page_now));
+        self.prefs_win = win;
+        if let Some(i) = shown.picked {
+            self.prefs_page = Page::ALL[i];
+        }
+        if !shown.open {
+            self.prefs_open = false;
+        }
+    }
+
+    fn prefs_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, page: Page) {
+        let before = self.s.clone();
+        match page {
+            Page::Recording => self.recording_page_prefs(ui, ctx),
+            Page::Appearance => self.appearance_page(ui),
+            Page::Privacy => self.privacy_page(ui),
+            Page::About => {
+                let weak = ui.visuals().weak_text_color();
+                ui.vertical_centered(|ui| {
+                    ui.add_space(24.0);
+                    if let Some(t) = &self.app_icon {
+                        ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(96.0)));
+                    }
+                    ui.add_space(10.0);
+                    ui.label(egui::RichText::new("Rivet Recap").size(22.0).strong());
+                    ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(weak));
+                    ui.add_space(14.0);
+                    ui.label("Records meetings on this computer, with notes typed as they happen.");
+                    ui.label(egui::RichText::new("Early alpha. No GTK or Qt.").color(weak));
+                    ui.add_space(14.0);
+                    ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
+                });
+            }
+        }
+        if self.s != before {
+            if self.s.tray != before.tray
+                && let Err(e) = crate::settings::set_autostart(self.s.tray)
+            {
+                eprintln!("rivet-recap: {e}");
+            }
+            self.s.save();
+        }
+    }
+
+    fn recording_page_prefs(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let live = self.shot_free();
+        self.ps.refresh(ctx, live);
+        card(ui, "Sound", |ui| match &self.ps.devices {
+            None => hint(ui, "Looking for microphones and outputs…"),
+            Some(Err(e)) => hint(ui, &format!("Couldn't list the microphones and outputs: {e}. Recap records the system's default ones.")),
+            Some(Ok(d)) => {
+                let d = d.clone();
+                grid(ui, "recap-sound", |ui| {
+                    ui.label("Microphone");
+                    device_choice(ui, "recap-mic", &mut self.s.microphone, &d.microphones, d.default_microphone.as_ref());
+                    ui.end_row();
+                    ui.label("Call sound from");
+                    device_choice(ui, "recap-output", &mut self.s.output, &d.outputs, d.default_output.as_ref());
+                    ui.end_row();
+                });
+                ui.add_space(6.0);
+                hint(ui, "The call's sound is what this output plays, recorded even with the speakers muted. Changes apply to the next recording.");
+            }
+        });
+        card(ui, "Tray", |ui| {
+            ui.horizontal(|ui| {
+                rivet_look::widgets::switch(ui, &mut self.s.tray, true, "Start Recap in the tray when you log in");
+                ui.label("Start Recap in the tray when you log in");
+            });
+            ui.add_space(4.0);
+            hint(ui, "The tray icon turns red while a meeting records, and its menu starts and stops recordings. Some desktops, such as GNOME without an extension, show no tray icons.");
+        });
+    }
+
+    fn shot_free(&self) -> bool {
+        !crate::meeting::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn privacy_page(&mut self, ui: &mut egui::Ui) {
+        card(ui, "Recording notice", |ui| {
+            ui.add(egui::Label::new("Recording laws differ by place, and some require everyone on the call to agree. Recap shows this before your first recording.").wrap());
+            ui.add_space(6.0);
+            if ui.button("Copy a Notice").on_hover_text(crate::gui::NOTICE).clicked() {
+                ui.ctx().copy_text(crate::gui::NOTICE.into());
+            }
+        });
+        card(ui, "Where meetings are kept", |ui| {
+            ui.add(egui::Label::new("Meetings stay on this computer. Recap never joins a meeting or sends anything to it.").wrap());
+            ui.add_space(6.0);
+            let root = crate::meeting::root();
+            if ui.button("Show Folder").clicked() && self.shot_free() {
+                let _ = std::fs::create_dir_all(&root);
+                let _ = rivet_xdg::launch::open_url(&format!("file://{}", root.display()));
+            }
+        });
+    }
+
+    fn appearance_page(&mut self, ui: &mut egui::Ui) {
+        let weak = ui.visuals().weak_text_color();
+        card(ui, "Style", |ui| {
+            rivet_look::style::choice(ui, &mut self.s.style);
+        });
+        let pal = self.look.palette().cloned();
+        card(ui, "Desktop colors", |ui| {
+            ui.checkbox(&mut self.s.follow_desktop_colors, "Follow desktop colors");
+            match (&pal, palette::follows(pal.as_ref(), self.s.follow_desktop_colors)) {
+                (Some(p), true) => {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        for c in [p.accent, p.window_bg, p.view_bg, p.window_fg].into_iter().flatten() {
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                            ui.painter().rect_filled(r, rivet_look::theme::r_xs(), c);
+                            ui.painter().rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(1.0, weak), egui::StrokeKind::Inside);
+                        }
+                        ui.label(egui::RichText::new(p.source_label()).small().color(weak));
+                    });
+                }
+                (None, true) => hint(ui, "No desktop color file was found, so Light or dark and Accent below are used."),
+                _ => hint(ui, "Light or dark and Accent below are used."),
+            }
+        });
+        let manual = palette::shown(pal.as_ref(), self.s.follow_desktop_colors).is_none();
+        card(ui, "Colors", |ui| {
+            grid(ui, "recap-look", |ui| {
+                ui.label("Light or dark");
+                ui.add_enabled_ui(manual, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.s.theme, Mode::System, "Follow system");
+                        ui.selectable_value(&mut self.s.theme, Mode::Light, "Light");
+                        ui.selectable_value(&mut self.s.theme, Mode::Dark, "Dark");
+                    });
+                });
+                ui.end_row();
+                ui.label("Accent");
+                ui.add_enabled_ui(manual, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        for (c, name) in ACCENTS {
+                            let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+                            let col = Color32::from_rgb(c[0], c[1], c[2]);
+                            ui.painter().circle_filled(r.center(), 9.0, if manual { col } else { col.gamma_multiply(0.4) });
+                            if self.s.accent == c {
+                                ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, ui.visuals().strong_text_color()));
+                            }
+                            if resp.role(Role::RadioButton, name).selected(self.s.accent == c).on_hover_text(name).clicked() && manual {
+                                self.s.accent = c;
+                            }
+                        }
+                    });
+                });
+                ui.end_row();
+                ui.label("Text size");
+                ui.horizontal(|ui| {
+                    if ui.selectable_label(self.s.text_size == 0.0, "Like the desktop").clicked() {
+                        self.s.text_size = 0.0;
+                    }
+                    for (pt, label) in [(12.5, "Small"), (13.5, "Medium"), (15.0, "Large")] {
+                        if ui.selectable_label(self.s.text_size == pt, label).clicked() {
+                            self.s.text_size = pt;
+                        }
+                    }
+                });
+                ui.end_row();
+            });
+            if !manual {
+                ui.add_space(10.0);
+                hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark and an accent here.");
+            }
+        });
+    }
+}

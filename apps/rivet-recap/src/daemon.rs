@@ -1,0 +1,348 @@
+//! `rivet-recap --tray`: the process that records. It holds the tray icon (when the desktop has
+//! a tray), the recording and the socket the window talks to, so a recording goes on with the
+//! window closed. One runs at a time; it starts at login when the tray is on in Preferences, and
+//! the window starts it when it isn't running.
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::process::ExitCode;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use rivet_capture::{Recorder, Source, Track, TrackState};
+use rivet_xdg::tray::{self, Look, Row, Spec, Tray};
+use serde_json::Value;
+
+use crate::ipc::{self, Now, Status, TrackNow};
+use crate::meeting::{self, Meeting, State};
+use crate::settings::Settings;
+
+const BUS_NAME: &str = "io.github.ulinaaron.RivetRecap.Tray";
+const APP: &str = "Rivet Recap";
+
+const M_RECORD: i32 = 1;
+const M_STOP: i32 = 2;
+const M_OPEN: i32 = 3;
+const M_QUIT: i32 = 4;
+const M_NOW: i32 = 5;
+
+enum Msg {
+    /// A request from the window, and where its answer goes.
+    Ask(Value, Sender<Status>),
+    Record,
+    Stop,
+    Open,
+    Quit,
+}
+
+struct Recording {
+    rec: Recorder,
+    meeting: Meeting,
+}
+
+/// The two tracks: you, and the call.
+fn tracks(s: &Settings) -> [Track; 2] {
+    let dev = |d: &str| (!d.is_empty()).then(|| d.to_string());
+    [Track { name: "you".into(), source: Source::Microphone, device: dev(&s.microphone) }, Track { name: "others".into(), source: Source::Output, device: dev(&s.output) }]
+}
+
+fn label(name: &str) -> &'static str {
+    if name == "you" { "You" } else { "Others" }
+}
+
+/// A track's trouble in words a person can act on.
+fn problem_words(name: &str, why: &str) -> String {
+    if name == "you" {
+        if why.contains("no target node") { "No microphone found. Recording the call's sound only.".into() } else { format!("The microphone couldn't be recorded: {why}") }
+    } else if why.contains("no target node") {
+        "No sound output found, so the call's sound isn't recorded.".into()
+    } else {
+        format!("The call's sound couldn't be recorded: {why}")
+    }
+}
+
+fn status_of(r: &Option<Recording>, problem: &Option<String>, last: &Option<std::path::PathBuf>) -> Status {
+    let recording = r.as_ref().map(|r| Now {
+        dir: r.meeting.dir.clone(),
+        title: r.meeting.title.clone(),
+        started: r.meeting.started,
+        seconds: r.rec.seconds(),
+        tracks: r
+            .rec
+            .tracks()
+            .into_iter()
+            .map(|(t, _, state, level)| TrackNow {
+                label: label(&t.name).into(),
+                problem: match &state {
+                    TrackState::Failed(why) => problem_words(&t.name, why),
+                    _ => String::new(),
+                },
+                live: state == TrackState::Recording,
+                peak: level.peak,
+                rms: level.rms,
+            })
+            .collect(),
+    });
+    Status { recording, problem: problem.clone(), last: last.clone() }
+}
+
+/// The default title: "Meeting at 14:00".
+pub fn default_title(now: chrono::DateTime<chrono::Local>) -> String {
+    format!("Meeting at {}", now.format("%H:%M"))
+}
+
+fn look(r: &Option<Recording>) -> Look {
+    match r {
+        Some(r) => {
+            let mins = r.rec.elapsed().as_secs() / 60;
+            let when = if mins == 1 { "1 minute".to_string() } else { format!("{mins} minutes") };
+            Look { tooltip: format!("Recording {}, {when}", r.meeting.title), attention: true, rows: vec![Row::disabled(M_NOW, format!("Recording {}", r.meeting.title)), Row::item(M_STOP, "Stop Recording"), Row::item(M_OPEN, "Open Rivet Recap"), Row::Separator, Row::item(M_QUIT, "Quit")] }
+        }
+        None => Look { tooltip: "Not recording".into(), attention: false, rows: vec![Row::item(M_RECORD, "Record"), Row::item(M_OPEN, "Open Rivet Recap"), Row::Separator, Row::item(M_QUIT, "Quit")] },
+    }
+}
+
+/// The app's icon at tray sizes, and the recording icon: a red dot in an ink ring.
+fn pixmaps(recording: bool) -> tray::Pixmaps {
+    [16u32, 22, 24, 32, 48, 64]
+        .into_iter()
+        .filter_map(|px| {
+            if recording {
+                return Some(tray::pixmap(px, &record_dot(px as usize)));
+            }
+            let img = rivet_look::icons::render_svg(crate::gui::ICON_SVG.as_bytes(), px)?;
+            let rgba: Vec<[u8; 4]> = img.pixels.iter().map(|p| p.to_srgba_unmultiplied()).collect();
+            Some(tray::pixmap(px, &rgba))
+        })
+        .collect()
+}
+
+fn record_dot(size: usize) -> Vec<[u8; 4]> {
+    let c = size as f32 / 2.0;
+    let outer = c - 0.5;
+    let ring = (size as f32 * 0.09).max(1.0);
+    (0..size * size)
+        .map(|i| {
+            let (x, y) = ((i % size) as f32 + 0.5, (i / size) as f32 + 0.5);
+            let d = ((x - c).powi(2) + (y - c).powi(2)).sqrt();
+            let a = (outer - d + 0.5).clamp(0.0, 1.0);
+            let inner = (outer - ring - d + 0.5).clamp(0.0, 1.0);
+            let mix = |ink: u8, red: u8| (ink as f32 * (1.0 - inner) + red as f32 * inner).round() as u8;
+            [mix(0x24, 0xe5), mix(0x12, 0x48), mix(0x1b, 0x4d), (a * 255.0).round() as u8]
+        })
+        .collect()
+}
+
+pub fn run() -> ExitCode {
+    let sock = ipc::socket_path();
+    if ipc::running() {
+        println!("Rivet Recap is already running.");
+        return ExitCode::SUCCESS;
+    }
+    let _ = std::fs::remove_file(&sock);
+    if let Some(d) = sock.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let listener = match UnixListener::bind(&sock) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("rivet-recap: couldn't listen on {} ({e})", sock.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    let n = meeting::recover(&meeting::root(), None);
+    if n > 0 {
+        eprintln!("rivet-recap: kept {n} meeting(s) that stopped early");
+    }
+    let (tx, rx) = channel::<Msg>();
+    let shared: Arc<Mutex<Status>> = Arc::default();
+    {
+        let (tx, shared) = (tx.clone(), shared.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (tx, shared) = (tx.clone(), shared.clone());
+                std::thread::spawn(move || serve(stream, tx, shared));
+            }
+        });
+    }
+    let clicks = Mutex::new(tx.clone());
+    let spec = Spec { bus_name: BUS_NAME, id: "rivet-recap", title: APP, category: "ApplicationStatus", icon: pixmaps(false), attention_icon: pixmaps(true) };
+    let tray = Tray::start(spec, look(&None), move |e| {
+        let m = match e {
+            tray::Event::Activate | tray::Event::Clicked(M_OPEN) => Msg::Open,
+            tray::Event::Clicked(M_RECORD) => Msg::Record,
+            tray::Event::Clicked(M_STOP) => Msg::Stop,
+            tray::Event::Clicked(M_QUIT) => Msg::Quit,
+            _ => return,
+        };
+        if let Ok(t) = clicks.lock() {
+            let _ = t.send(m);
+        }
+    });
+    let tray = match tray {
+        Ok(t) => Some(t),
+        Err(tray::StartError::AlreadyRunning) => {
+            println!("Rivet Recap is already running.");
+            return ExitCode::SUCCESS;
+        }
+        Err(e) => {
+            eprintln!("rivet-recap: no tray icon ({e}); the window still records");
+            None
+        }
+    };
+
+    let mut rec: Option<Recording> = None;
+    let mut problem: Option<String> = None;
+    let mut last: Option<std::path::PathBuf> = None;
+    let mut looked = Instant::now();
+    loop {
+        let msg = rx.recv_timeout(Duration::from_millis(100)).ok();
+        let heard = msg.is_some();
+        let mut quit = false;
+        match msg {
+            Some(Msg::Ask(req, back)) => {
+                match req["do"].as_str() {
+                    Some("record") => {
+                        let title = req["title"].as_str().unwrap_or_default().to_string();
+                        start(&mut rec, &mut problem, &title);
+                    }
+                    Some("stop") => last = stop(&mut rec).or(last),
+                    Some("title") => {
+                        if let (Some(r), Some(t)) = (rec.as_mut(), req["title"].as_str()) {
+                            let t = t.trim();
+                            if !t.is_empty() {
+                                r.meeting.title = t.to_string();
+                                let _ = r.meeting.save();
+                            }
+                        }
+                    }
+                    Some("quit") => quit = true,
+                    _ => {}
+                }
+                let _ = back.send(status_of(&rec, &problem, &last));
+            }
+            Some(Msg::Record) => {
+                if Settings::load().notice_seen {
+                    start(&mut rec, &mut problem, "");
+                } else {
+                    open_window(&["--record"]);
+                }
+            }
+            Some(Msg::Stop) => last = stop(&mut rec).or(last),
+            Some(Msg::Open) => open_window(&[]),
+            Some(Msg::Quit) => quit = true,
+            None => {}
+        }
+        if quit {
+            stop(&mut rec);
+            break;
+        }
+        if let Ok(mut s) = shared.lock() {
+            *s = status_of(&rec, &problem, &last);
+        }
+        if let Some(t) = &tray
+            && (heard || looked.elapsed() >= Duration::from_secs(5))
+        {
+            looked = Instant::now();
+            t.show(look(&rec));
+        }
+    }
+    drop(tray);
+    let _ = std::fs::remove_file(&sock);
+    ExitCode::SUCCESS
+}
+
+fn start(rec: &mut Option<Recording>, problem: &mut Option<String>, title: &str) {
+    if rec.is_some() {
+        return;
+    }
+    let now = chrono::Local::now();
+    let title = if title.trim().is_empty() { default_title(now) } else { title.trim().to_string() };
+    let s = Settings::load();
+    let m = match Meeting::new(&meeting::root(), &title, now) {
+        Ok(m) => m,
+        Err(e) => {
+            *problem = Some(format!("Couldn't make a folder for the meeting: {e}"));
+            return;
+        }
+    };
+    match Recorder::start(&m.dir, APP, &tracks(&s)) {
+        Ok(r) => {
+            *problem = None;
+            *rec = Some(Recording { rec: r, meeting: m });
+        }
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&m.dir);
+            *problem = Some(if rivet_capture::available() { format!("Couldn't start recording: {e}") } else { "Install PipeWire's tools (pipewire-utils on Fedora, pipewire on Arch) to record.".into() });
+        }
+    }
+}
+
+/// Stop and keep the meeting. A meeting with no sound and no notes isn't kept.
+fn stop(rec: &mut Option<Recording>) -> Option<std::path::PathBuf> {
+    let Recording { rec: r, mut meeting } = rec.take()?;
+    let kept = r.stop();
+    let notes = std::fs::read_to_string(meeting.notes_path()).unwrap_or_default();
+    if kept.is_empty() && notes.trim().is_empty() {
+        let _ = std::fs::remove_dir_all(&meeting.dir);
+        return None;
+    }
+    meeting.state = State::Recorded;
+    meeting.ended = Some(chrono::Local::now().timestamp());
+    let _ = meeting.save();
+    Some(meeting.dir)
+}
+
+/// The window, as a program of its own.
+fn open_window(args: &[&str]) {
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::process::Command::new(exe).args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+    }
+}
+
+/// One client: a request and its answer, or a status ten times a second while it watches.
+fn serve(stream: UnixStream, tx: Sender<Msg>, shared: Arc<Mutex<Status>>) {
+    let mut out = match stream.try_clone() {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    let mut line = String::new();
+    if BufReader::new(stream).read_line(&mut line).is_err() {
+        return;
+    }
+    let Ok(req) = serde_json::from_str::<Value>(&line) else { return };
+    if req["do"].as_str() == Some("watch") {
+        loop {
+            let st = shared.lock().map(|s| s.clone()).unwrap_or_default();
+            if writeln!(out, "{}", st.to_json()).is_err() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    let (back, answer) = channel();
+    if tx.send(Msg::Ask(req, back)).is_err() {
+        return;
+    }
+    if let Ok(st) = answer.recv_timeout(Duration::from_secs(10)) {
+        let _ = writeln!(out, "{}", st.to_json());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_menu_follows_the_recording() {
+        let idle = look(&None);
+        assert!(!idle.attention);
+        assert_eq!(idle.rows[0], Row::item(M_RECORD, "Record"));
+        assert_eq!(problem_words("you", "no target node available"), "No microphone found. Recording the call's sound only.");
+        let dot = record_dot(16);
+        assert_eq!(dot.len(), 256);
+        assert_eq!(dot[0][3], 0);
+        assert_eq!(dot[8 * 16 + 8], [0xe5, 0x48, 0x4d, 255]);
+    }
+}

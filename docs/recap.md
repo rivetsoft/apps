@@ -87,7 +87,7 @@ goes in a crate.
 
 | Piece | Where | Why there |
 | --- | --- | --- |
-| Recording PipeWire streams to files, the stream watcher, levels | **new `crates/rivet-capture`** | Rivet Snip (sound with a screen recording), Riveting (talking to a Rivet) and Cinema's visualizer are the likely next users. Uses the `pipewire` crate 0.10, already in `Cargo.lock` through Softcore. |
+| Recording PipeWire streams to files, the stream watcher, levels | **new `crates/rivet-capture`** | Rivet Snip (sound with a screen recording), Riveting (talking to a Rivet) and Cinema's visualizer are the likely next users. It runs PipeWire's own `pw-record` and `pw-dump`, so it doesn't link PipeWire and a build needs no PipeWire headers. The `pipewire` crate stays an option if a later step needs the graph directly. |
 | Transcription adapters, the transcript format, model downloads | **new `crates/rivet-transcribe`** | Riveting voice messages, Notes dictation and Mail voice notes would reuse it. HTTP through `curl`, like `rivet-accounts::http`; keys in the keyring through `rivet-xdg::keyring`. |
 | Tray icon (StatusNotifierItem and its menu) | **lifted from `apps/rivet-manager/src/tray.rs` into `rivet-xdg::tray`** (behind the `portal` feature, which already brings zbus) | Manager and Recap both need it; today it is written into Manager. |
 | Notification buttons ("Record", "Not Now") | **`rivet-xdg::notify`**, which today has a click but no actions | Any app asking a yes or no from the background. |
@@ -487,7 +487,7 @@ Throwaway programs, run on 2026-12-07 on a Dell Latitude (i7-6600U, Fedora 45) a
 
 | Proof | Result |
 | --- | --- |
-| **Two tracks at once** | A 100-line Rust program on the `pipewire` crate 0.10 opened two capture streams on one loop (the default source, and `stream.capture.sink=true` for the default output's monitor) and wrote two WAV files while a speech clip played. Both tracks recorded 14.9 s, and the monitor track transcribed word for word. Two `pw-record` processes did the same. |
+| **Two tracks at once** | A 100-line Rust program on the `pipewire` crate 0.10 opened two capture streams on one loop (the default source, and `stream.capture.sink=true` for the default output's monitor) and wrote two WAV files while a speech clip played. Both tracks recorded 14.9 s, and the monitor track transcribed word for word. Two `pw-record` processes did the same. The app records through `pw-record` (see [Licenses](#licenses-and-dependencies)), which the same check confirmed. |
 | **Muted speakers** | The monitor is taken before the output's volume: with the output muted at 0%, the monitor track still held the clip at full level. Recording needs no audible speakers. |
 | **Sessions** | GNOME on Fedora 45 (PipeWire 1.6.9) and on CachyOS (PipeWire 1.6.12), and inside a Softcore session (`softcore --headless --spawn`, `XDG_CURRENT_DESKTOP=softcore`): the same result. PipeWire runs per user, not per compositor, so niri, Hyprland and Sway are the same case. KDE wasn't installed on either machine and was not tried. |
 | **Which app** | Firefox opening a microphone on a page titled "Weekly sync - Google Meet": the stream had `application.name=Firefox`, `application.process.binary=firefox`, its pid, and `media.name=Weekly sync - Google Meet`, the tab's title. Recap's own streams carry their `application.name` and `media.name` ("Recap: you"). Chromium wouldn't start from the test shell, so its streams are unchecked. |
@@ -502,7 +502,7 @@ source is copied in.
 
 | Dependency | License | Notes |
 | --- | --- | --- |
-| `pipewire` and `libspa` crates | MIT | Already in `Cargo.lock` through Softcore. Building needs the `libpipewire-0.3` headers and clang, so CI's workspace job gains `libpipewire-0.3-dev` (or Recap joins the job that builds Softcore). |
+| PipeWire's `pw-record` and `pw-dump` | PipeWire is MIT | Run as programs, not linked. Recap says so when they aren't installed. The `pipewire` crate (MIT, already in `Cargo.lock` through Softcore) is the fallback if a later step needs the graph directly. |
 | whisper.cpp | MIT | Run as a program, not linked. Whisper's model weights are MIT. |
 | `sherpa-onnx` crate and library | Apache-2.0 | Its build script downloads a prebuilt static library from k2-fsa's GitHub releases; offline builds (Flatpak) point `SHERPA_ONNX_ARCHIVE_DIR` at a vendored copy. Adds about 35 MB to the program. |
 | onnxruntime (inside sherpa-onnx) | MIT | |

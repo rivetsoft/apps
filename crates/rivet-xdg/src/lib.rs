@@ -20,3 +20,5 @@ pub mod appearance;
 pub mod notify;
 #[cfg(feature = "portal")]
 pub mod portal;
+#[cfg(feature = "portal")]
+pub mod tray;

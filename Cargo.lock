@@ -3829,6 +3829,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-capture"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde_json",
+]
+
+[[package]]
 name = "rivet-cinema"
 version = "0.1.0"
 dependencies = [
@@ -4188,6 +4196,19 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-xdg",
+]
+
+[[package]]
+name = "rivet-recap"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "eframe",
+ "rivet-capture",
+ "rivet-kit",
+ "rivet-look",
+ "rivet-xdg",
+ "serde_json",
 ]
 
 [[package]]

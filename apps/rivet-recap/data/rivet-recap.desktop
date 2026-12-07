@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rivet Recap
+GenericName=Meeting Recorder
+Comment=Record meetings on this computer and keep notes as they happen
+Exec=rivet-recap
+Icon=rivet-recap
+Terminal=false
+Categories=AudioVideo;Audio;Recorder;Office;
+Keywords=meeting;record;recording;notes;call;transcript;
+StartupWMClass=rivet-recap

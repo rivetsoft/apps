@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Rivet Recap
+Comment=Rivet Recap's tray icon, for recording meetings
+Exec=rivet-recap --tray
+Icon=rivet-recap
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
