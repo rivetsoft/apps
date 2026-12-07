@@ -80,6 +80,31 @@ mod tests {
     }
 
     #[test]
+    fn a_crop_of_a_picture_past_the_texture_limit_keeps_every_pixel() {
+        let (w, h) = (9000, 40);
+        let base = egui::ColorImage::new([w, h], (0..w * h).map(|i| Color32::from_rgb((i % 251) as u8, (i / w) as u8, 40)).collect());
+        let mut doc = Doc::new(base.size);
+        assert!(doc.set_crop(Rect::from_min_max(Pos2::new(8800.0, 10.0), Pos2::new(9000.0, 40.0))));
+        let out = render(&base, &doc, &choice());
+        assert_eq!(out.size, [200, 30]);
+        assert_eq!(out.pixels[0], base.pixels[10 * 9000 + 8800]);
+        assert_eq!(out.pixels[out.pixels.len() - 1], base.pixels[39 * 9000 + 8999]);
+    }
+
+    #[test]
+    fn a_mark_past_the_texture_limit_is_drawn_at_full_size() {
+        let base = egui::ColorImage::filled([9000, 80], Color32::from_rgb(10, 20, 30));
+        let mut doc = Doc::new(base.size);
+        let mut line = Mark::new(Kind::Line, Pos2::new(8800.0, 40.0), Color32::from_rgb(255, 0, 0), 4.0);
+        line.b = Pos2::new(8950.0, 40.0);
+        doc.marks = vec![line];
+        let out = render(&base, &doc, &choice());
+        assert_eq!(out.size, [9000, 80]);
+        assert_eq!(out.pixels[40 * 9000 + 8900], Color32::from_rgb(255, 0, 0));
+        assert_eq!(out.pixels[40 * 9000 + 100], Color32::from_rgb(10, 20, 30));
+    }
+
+    #[test]
     fn marks_are_drawn_where_they_were_put_and_nowhere_else() {
         let base = base();
         let mut doc = Doc::new(base.size);
