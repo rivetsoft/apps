@@ -157,38 +157,138 @@ unsafe fn sym<T: Copy>(lib: *mut c_void, name: &CStr) -> Option<T> {
     (!p.is_null()).then(|| unsafe { std::mem::transmute_copy::<*mut c_void, T>(&p) })
 }
 
-fn load() -> Option<Lib> {
+/// The last `dlerror()`, or what happened when there was none.
+fn dl_error() -> String {
+    let p = unsafe { libc::dlerror() };
+    if p.is_null() { "no reason given".into() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() }
+}
+
+/// A function from the library, or why it isn't there.
+///
+/// # Safety
+/// `T` must be the function pointer type the symbol really has.
+unsafe fn need<T: Copy>(lib: *mut c_void, name: &CStr) -> Result<T, Failure> {
+    unsafe { libc::dlerror() };
+    unsafe { sym(lib, name) }.ok_or_else(|| Failure::Symbol(name.to_string_lossy().into_owned(), dl_error()))
+}
+
+/// Why libmpv couldn't be used.
+#[derive(Clone, Debug, PartialEq)]
+enum Failure {
+    /// RIVET_CINEMA_NO_MPV is set.
+    TurnedOff,
+    /// No libmpv in any of the places the system looks; each name tried, with its `dlerror()`.
+    NotFound(Vec<(String, String)>),
+    /// A libmpv is there but wouldn't open, such as when a library it needs is missing.
+    WontOpen(String, String),
+    /// A libmpv opened but lacks a function Rivet uses.
+    Symbol(String, String),
+}
+
+/// The names libmpv goes by, newest first.
+const NAMES: [&CStr; 3] = [c"libmpv.so.2", c"libmpv.so.1", c"libmpv.so"];
+
+/// Whether `dlerror()` says `name` itself is nowhere, rather than a library it needs.
+fn not_there(name: &str, err: &str) -> bool {
+    err.starts_with(&format!("{name}: ")) && err.contains("No such file or directory")
+}
+
+impl Failure {
+    /// What went wrong, for the log.
+    fn log(&self) -> String {
+        match self {
+            Failure::TurnedOff => "RIVET_CINEMA_NO_MPV is set, so libmpv isn't loaded".into(),
+            Failure::NotFound(tries) => format!("libmpv not found: {}", tries.iter().map(|(_, e)| e.as_str()).collect::<Vec<_>>().join("; ")),
+            Failure::WontOpen(name, err) => format!("dlopen {name} failed: {err}"),
+            Failure::Symbol(name, err) => format!("dlsym {name} failed: {err}"),
+        }
+    }
+
+    /// One sentence for the window, under [`MISSING`].
+    fn reason(&self, mpv_installed: bool) -> String {
+        match self {
+            Failure::TurnedOff => "RIVET_CINEMA_NO_MPV is set.".into(),
+            Failure::NotFound(_) if mpv_installed => "The mpv player is installed, but not libmpv, its library.".into(),
+            Failure::NotFound(_) => "No libmpv was found on this computer.".into(),
+            Failure::WontOpen(name, err) => format!("{name} is installed but wouldn't open. {err}"),
+            Failure::Symbol(name, _) => format!("This libmpv is too old for Rivet Cinema: it has no {name}."),
+        }
+    }
+}
+
+/// Why no name opened: the first that is there but wouldn't open, or none there at all.
+fn failed(tries: Vec<(String, String)>) -> Failure {
+    match tries.iter().find(|(n, e)| !not_there(n, e)) {
+        Some((name, err)) => Failure::WontOpen(name.clone(), err.clone()),
+        None => Failure::NotFound(tries),
+    }
+}
+
+fn load() -> Result<Lib, Failure> {
     // RIVET_CINEMA_NO_MPV=1 behaves as if it weren't installed, to see that message.
     if std::env::var_os("RIVET_CINEMA_NO_MPV").is_some() {
-        return None;
+        return Err(Failure::TurnedOff);
     }
-    let lib = [c"libmpv.so.2", c"libmpv.so.1", c"libmpv.so"].into_iter().map(|n| unsafe { libc::dlopen(n.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) }).find(|h| !h.is_null())?;
+    let mut tries = Vec::new();
+    let mut lib = std::ptr::null_mut();
+    for n in NAMES {
+        lib = unsafe { libc::dlopen(n.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
+        if !lib.is_null() {
+            break;
+        }
+        tries.push((n.to_string_lossy().into_owned(), dl_error()));
+    }
+    if lib.is_null() {
+        return Err(failed(tries));
+    }
     unsafe {
-        Some(Lib {
-            create: sym(lib, c"mpv_create")?,
-            initialize: sym(lib, c"mpv_initialize")?,
-            terminate_destroy: sym(lib, c"mpv_terminate_destroy")?,
-            set_option_string: sym(lib, c"mpv_set_option_string")?,
-            command: sym(lib, c"mpv_command")?,
-            set_property: sym(lib, c"mpv_set_property")?,
-            set_property_string: sym(lib, c"mpv_set_property_string")?,
-            get_property: sym(lib, c"mpv_get_property")?,
-            observe_property: sym(lib, c"mpv_observe_property")?,
-            wait_event: sym(lib, c"mpv_wait_event")?,
-            error_string: sym(lib, c"mpv_error_string")?,
-            render_create: sym(lib, c"mpv_render_context_create")?,
-            render_set_update_callback: sym(lib, c"mpv_render_context_set_update_callback")?,
-            render_update: sym(lib, c"mpv_render_context_update")?,
-            render_render: sym(lib, c"mpv_render_context_render")?,
-            render_report_swap: sym(lib, c"mpv_render_context_report_swap")?,
-            render_free: sym(lib, c"mpv_render_context_free")?,
+        Ok(Lib {
+            create: need(lib, c"mpv_create")?,
+            initialize: need(lib, c"mpv_initialize")?,
+            terminate_destroy: need(lib, c"mpv_terminate_destroy")?,
+            set_option_string: need(lib, c"mpv_set_option_string")?,
+            command: need(lib, c"mpv_command")?,
+            set_property: need(lib, c"mpv_set_property")?,
+            set_property_string: need(lib, c"mpv_set_property_string")?,
+            get_property: need(lib, c"mpv_get_property")?,
+            observe_property: need(lib, c"mpv_observe_property")?,
+            wait_event: need(lib, c"mpv_wait_event")?,
+            error_string: need(lib, c"mpv_error_string")?,
+            render_create: need(lib, c"mpv_render_context_create")?,
+            render_set_update_callback: need(lib, c"mpv_render_context_set_update_callback")?,
+            render_update: need(lib, c"mpv_render_context_update")?,
+            render_render: need(lib, c"mpv_render_context_render")?,
+            render_report_swap: need(lib, c"mpv_render_context_report_swap")?,
+            render_free: need(lib, c"mpv_render_context_free")?,
         })
     }
 }
 
+fn loaded() -> &'static Result<Lib, Failure> {
+    static LIB: OnceLock<Result<Lib, Failure>> = OnceLock::new();
+    LIB.get_or_init(|| {
+        let r = load();
+        if let Err(f) = &r {
+            eprintln!("rivet-media: {}", f.log());
+        }
+        r
+    })
+}
+
 fn lib() -> Option<&'static Lib> {
-    static LIB: OnceLock<Option<Lib>> = OnceLock::new();
-    LIB.get_or_init(load).as_ref()
+    loaded().as_ref().ok()
+}
+
+/// Whether an `mpv` program is on the PATH.
+fn mpv_on_path() -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("mpv").is_file()))
+}
+
+/// What to tell a person when libmpv can't be used: [`MISSING`] and, on a line of its own, why.
+/// None when it loaded.
+pub fn missing() -> Option<String> {
+    let f = loaded().as_ref().err()?;
+    Some(format!("{MISSING}\n{}", f.reason(mpv_on_path())))
 }
 
 /// Whether libmpv could be loaded on this computer.
@@ -269,11 +369,7 @@ impl Node {
                 FORMAT_NODE_ARRAY | FORMAT_NODE_MAP if !n.u.list.is_null() => {
                     let l = &*n.u.list;
                     let count = l.num.max(0) as usize;
-                    if n.format == FORMAT_NODE_ARRAY {
-                        Node::List((0..count).map(|i| Node::from_raw(l.values.add(i))).collect())
-                    } else {
-                        Node::Map((0..count).map(|i| (text(*l.keys.add(i)), Node::from_raw(l.values.add(i)))).collect())
-                    }
+                    if n.format == FORMAT_NODE_ARRAY { Node::List((0..count).map(|i| Node::from_raw(l.values.add(i))).collect()) } else { Node::Map((0..count).map(|i| (text(*l.keys.add(i)), Node::from_raw(l.values.add(i)))).collect()) }
                 }
                 _ => Node::None,
             }
@@ -296,7 +392,10 @@ pub enum Event {
     /// The file is open; its tracks and length are known.
     FileLoaded,
     /// A file stopped: it played to the end, or it couldn't be played (and why).
-    EndFile { finished: bool, error: Option<String> },
+    EndFile {
+        finished: bool,
+        error: Option<String>,
+    },
     /// A seek has started.
     Seeking,
     /// Playback picked up again after a seek or the start of a file.
@@ -579,11 +678,7 @@ impl Render {
     pub unsafe fn draw(&self, fbo: u32, w: i32, h: i32, flip: bool) -> Result<(), String> {
         let mut target = GlFbo { fbo: fbo as c_int, w, h, internal_format: GL_RGBA8 };
         let mut flip: c_int = flip.into();
-        let mut params = [
-            RenderParam { kind: RENDER_PARAM_OPENGL_FBO, data: (&raw mut target).cast() },
-            RenderParam { kind: RENDER_PARAM_FLIP_Y, data: (&raw mut flip).cast() },
-            RenderParam { kind: RENDER_PARAM_INVALID, data: std::ptr::null_mut() },
-        ];
+        let mut params = [RenderParam { kind: RENDER_PARAM_OPENGL_FBO, data: (&raw mut target).cast() }, RenderParam { kind: RENDER_PARAM_FLIP_Y, data: (&raw mut flip).cast() }, RenderParam { kind: RENDER_PARAM_INVALID, data: std::ptr::null_mut() }];
         let r = unsafe { (self.h.lib.render_render)(self.ctx, params.as_mut_ptr()) };
         if r < 0 { Err(error_text(self.h.lib, r)) } else { Ok(()) }
     }
@@ -603,6 +698,23 @@ impl Drop for Render {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn why_libmpv_failed() {
+        let gone = |n: &str| (n.to_string(), format!("{n}: cannot open shared object file: No such file or directory"));
+        let none = failed(vec![gone("libmpv.so.2"), gone("libmpv.so.1"), gone("libmpv.so")]);
+        assert!(matches!(none, Failure::NotFound(ref t) if t.len() == 3));
+        assert_eq!(none.reason(true), "The mpv player is installed, but not libmpv, its library.");
+        assert_eq!(none.reason(false), "No libmpv was found on this computer.");
+        assert!(none.log().contains("libmpv.so.2: cannot open shared object file"));
+        let dep = "libavcodec.so.61: cannot open shared object file: No such file or directory";
+        let broken = failed(vec![("libmpv.so.2".into(), dep.into()), gone("libmpv.so.1"), gone("libmpv.so")]);
+        assert_eq!(broken, Failure::WontOpen("libmpv.so.2".into(), dep.into()));
+        assert_eq!(broken.reason(true), format!("libmpv.so.2 is installed but wouldn't open. {dep}"));
+        assert_eq!(broken.log(), format!("dlopen libmpv.so.2 failed: {dep}"));
+        let old = Failure::Symbol("mpv_render_context_create".into(), "undefined symbol".into());
+        assert_eq!(old.log(), "dlsym mpv_render_context_create failed: undefined symbol");
+    }
 
     #[test]
     fn tracks_from_a_track_list() {

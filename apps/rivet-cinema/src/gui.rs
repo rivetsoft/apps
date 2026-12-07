@@ -308,7 +308,7 @@ impl PlayApp {
         let opts: Vec<(&str, &str)> = opts.iter().map(|(k, v)| (*k, v.as_str())).collect();
         match Player::new(&opts, move || ctx.request_repaint()) {
             Ok(p) => app.player = Some(p),
-            Err(e) => app.missing = Some(e),
+            Err(e) => app.missing = Some(mpv::missing().unwrap_or(e)),
         }
         let ctx = cc.egui_ctx.clone();
         match Mpris::start(cmd_tx, move || ctx.request_repaint()) {
@@ -331,12 +331,12 @@ impl PlayApp {
     /// Screenshots: a made-up moment in the sample media, picked by RIVET_CINEMA_SCENE: "video"
     /// (the default), "seek" (a frame over the seek bar), "queue" (the queue beside the video),
     /// "audio" (a music file), "prefs" (Preferences), "empty" (nothing open) and "missing"
-    /// (libmpv isn't installed). RIVET_CINEMA_SAMPLE is the folder of sample media
+    /// (libmpv isn't installed, and why on this computer). RIVET_CINEMA_SAMPLE is the folder of sample media
     /// (utilities/lib/cinema-samples.sh makes it).
     fn scene(&mut self) {
         let scene = std::env::var("RIVET_CINEMA_SCENE").unwrap_or_default();
         if scene == "missing" {
-            self.missing = Some(mpv::MISSING.into());
+            self.missing = Some(mpv::missing().unwrap_or_else(|| mpv::MISSING.into()));
             return;
         }
         if scene == "empty" {
@@ -1513,7 +1513,7 @@ impl PlayApp {
         let v = ui.visuals().clone();
         let r = ui.max_rect();
         let (title, under) = match &self.missing {
-            Some(why) => ("Rivet Cinema needs mpv to play anything", why.clone()),
+            Some(why) => ("Rivet Cinema needs libmpv to play anything", why.clone()),
             None => ("Nothing playing", "Open a video or music file, or a folder, or drop one here.".to_string()),
         };
         ui.painter().text(r.center() - Vec2::new(0.0, 40.0), Align2::CENTER_CENTER, title, egui::FontId::proportional(20.0), v.text_color());
