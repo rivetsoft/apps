@@ -61,6 +61,13 @@ pub fn luminance(c: Color32) -> f32 {
     (0.2126 * c.r() as f32 + 0.7152 * c.g() as f32 + 0.0722 * c.b() as f32) / 255.0
 }
 
+/// The text for a fill: white, then Retro's ink, then black, the first that reads on it at WCAG
+/// AA (4.5 to 1). Black reads on any fill white doesn't. Rivet Cloud's web app makes the same
+/// choice (`onFill` in look.js, held to this by tests/web/look-vectors.json).
+pub fn on_fill(fill: Color32) -> Color32 {
+    [Color32::WHITE, crate::ink::INK].into_iter().find(|c| crate::theme::contrast(*c, fill) >= 4.5).unwrap_or(Color32::BLACK)
+}
+
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round().clamp(0.0, 255.0) as u8;
     Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()))

@@ -33,6 +33,8 @@ pub struct Settings {
     pub stream_replies: bool,
     /// A notification when a card on the board turns late.
     pub late_notes: bool,
+    /// Your messages in a Rivet's chat take that Rivet's color instead of the accent.
+    pub rivet_bubbles: bool,
     /// The default provider and model, each provider's default model, and providers turned off.
     pub providers: Providers,
     /// You: your name, what the Rivets call you, and your color.
@@ -59,6 +61,7 @@ impl Default for Settings {
             text_size: 0.0,
             stream_replies: true,
             late_notes: true,
+            rivet_bubbles: false,
             providers: Providers::default(),
             profile: Profile::default(),
             desk: Desk::empty(),
@@ -173,6 +176,10 @@ impl Settings {
                     s.late_notes = v != "false";
                     true
                 }
+                "bubbles" => {
+                    s.rivet_bubbles = v == "rivet";
+                    true
+                }
                 "default_model" => {
                     s.providers.default = Pick::parse(v).map(|p| p.setting()).unwrap_or_default();
                     true
@@ -247,6 +254,7 @@ impl Settings {
             field(&self.providers.default),
         );
         out.push_str(&format!("late_notes={}\n", self.late_notes));
+        out.push_str(&format!("bubbles={}\n", if self.rivet_bubbles { "rivet" } else { "accent" }));
         out.push_str(&format!("rivets_run={}\n", if self.on_cloud { "cloud" } else { "here" }));
         out.push_str(&format!("providers_off={}\n", self.providers.off.iter().cloned().collect::<Vec<_>>().join(",")));
         for (id, model) in &self.providers.models {
@@ -302,6 +310,7 @@ mod tests {
         s.profile.call_me = "Jordan".into();
         s.stream_replies = false;
         s.late_notes = false;
+        s.rivet_bubbles = true;
         s.desk = Desk::sample();
         let id = s.desk.add(NewRivet { name: "Ada Lane".into(), title: "Invites".into(), soul: "Keep it short.".into(), model: "left unused".into() }).unwrap();
         s.desk.archive(&id);

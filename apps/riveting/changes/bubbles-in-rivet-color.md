@@ -1,0 +1,1 @@
+- **Your messages in the Rivet's color.** Turn on Your messages in the Rivet's color under Preferences, Look, and your messages in a Rivet's chat take that Rivet's color instead of the accent, with dark or white text, whichever reads on it. In a room they keep the accent.

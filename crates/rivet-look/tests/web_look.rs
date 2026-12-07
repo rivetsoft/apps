@@ -114,6 +114,17 @@ fn vectors() -> String {
         })
         .collect();
     t.push_str(&roles.join(",\n"));
+    // The text on a fill: a chat bubble in a Rivet's color, a face's initial.
+    t.push_str("\n  ],\n  \"on_fill\": [\n");
+    let on: Vec<String> = ACCENTS
+        .iter()
+        .map(|(c, _)| rgb(*c))
+        .chain([[0xe9, 0xde, 0xe5], [0xe0, 0x7a, 0xab], [0xff, 0xf2, 0x70], [0x3e, 0xcf, 0x9a], [0x40, 0xa3, 0xca]].map(rgb))
+        .chain([Color32::BLACK, Color32::WHITE, Color32::from_gray(118), Color32::from_gray(119), Color32::from_rgb(255, 0, 0), Color32::from_rgb(0, 255, 0), Color32::from_rgb(0, 0, 255)])
+        .chain(many())
+        .map(|f| format!("    {{ \"fill\": {}, \"text\": {} }}", hex(f), hex(palette::on_fill(f))))
+        .collect();
+    t.push_str(&on.join(",\n"));
     t.push_str("\n  ]\n}\n");
     t
 }
