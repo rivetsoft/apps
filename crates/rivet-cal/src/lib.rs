@@ -6,6 +6,7 @@
 pub mod caldav;
 pub mod event;
 pub mod expand;
+pub mod face;
 pub mod feed;
 pub mod graph;
 pub mod ics;

@@ -26,7 +26,7 @@ mod prefs;
 pub const ICON_SVG: &str = include_str!("../data/rivet-calendar.svg");
 
 /// Colours for calendars that have none, and to choose from for a new one.
-pub const COLORS: [[u8; 3]; 8] = [[0xe0, 0x57, 0x3f], [0x72, 0x87, 0xfd], [0x40, 0xa0, 0x2b], [0xdf, 0x8e, 0x1d], [0x88, 0x39, 0xef], [0x17, 0x92, 0x99], [0xea, 0x76, 0xcb], [0x7c, 0x7f, 0x93]];
+pub use rivet_cal::face::COLORS;
 
 /// How tall an hour is in the week and day views.
 const HOUR: f32 = 48.0;
@@ -124,16 +124,16 @@ impl Repeat {
     }
 
     fn label(&self) -> &'static str {
-        match self {
-            Repeat::Never => "Doesn't repeat",
-            Repeat::Daily => "Every day",
-            Repeat::Weekly => "Every week",
-            Repeat::Weekdays => "Every weekday",
-            Repeat::Monthly => "Every month",
-            Repeat::Yearly => "Every year",
-            // A rule made in another program (every second Tuesday…), kept as it is.
-            Repeat::Other(_) => "Custom",
-        }
+        let id = match self {
+            Repeat::Never => "never",
+            Repeat::Daily => "daily",
+            Repeat::Weekly => "weekly",
+            Repeat::Weekdays => "weekdays",
+            Repeat::Monthly => "monthly",
+            Repeat::Yearly => "yearly",
+            Repeat::Other(_) => "custom",
+        };
+        rivet_cal::face::REPEATS.iter().find(|r| r.id == id).map(|r| r.label).unwrap_or("Custom")
     }
 }
 
@@ -235,7 +235,9 @@ struct CloudSync {
 type Job = std::sync::mpsc::Receiver<Done>;
 
 /// The views, with the keys that show them.
-const VIEWS: [(View, &str, &str); 4] = [(View::Day, "Day", "D"), (View::Week, "Week", "W"), (View::Month, "Month", "M"), (View::Agenda, "Agenda", "A")];
+fn view_face(v: View) -> &'static rivet_cal::face::ViewFace {
+    rivet_cal::face::VIEWS.iter().find(|f| f.id == v.name()).unwrap_or(&rivet_cal::face::VIEWS[2])
+}
 
 /// A line at the foot of the sidebar, and what it can do.
 struct Foot {
@@ -1318,7 +1320,7 @@ impl CalendarApp {
         let button_font = egui::TextStyle::Button.resolve(ui.style());
         let width = |t: &str, f: &egui::FontId| ui.painter().layout_no_wrap(t.to_string(), f.clone(), Color32::WHITE).size().x;
         let pad = ui.spacing().button_padding.x;
-        let view = VIEWS.iter().find(|(w, _, _)| *w == self.s.view).map_or("Month", |(_, label, _)| label);
+        let view = view_face(self.s.view).label;
         let today_text = width("Today", &button_font) + 2.0 * pad;
         let choice = width(view, &button_font) + 2.0 * pad + 12.0 + ui.spacing().item_spacing.x;
         let (long, short) = (self.title(false), self.title(true));
@@ -1379,7 +1381,9 @@ impl CalendarApp {
                 let mut pick = None;
                 let choice = tb::choice_button(ui, view, chevron.as_ref(), "View (D, W, M, A)", |ui| {
                     ui.set_min_width(160.0);
-                    for (w, label, key) in VIEWS {
+                    for w in [View::Day, View::Week, View::Month, View::Agenda] {
+                        let face = view_face(w);
+                        let (label, key) = (face.label, face.key);
                         if ui.add(egui::Button::new(label).selected(shown == w).shortcut_text(key)).clicked() {
                             pick = Some(w);
                             ui.close();
