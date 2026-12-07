@@ -223,7 +223,7 @@ enum Done {
     Sync(Vec<rivet_cal::caldav::SyncFailure>, rivet_cal::caldav::Synced, usize),
 }
 
-/// The Rivet Cloud account's sync, for the toolbar's cloud icon.
+/// How a sync went: the Rivet Cloud account's, for its cloud icon, and every account's.
 #[derive(Default)]
 struct CloudSync {
     since: Option<std::time::SystemTime>,
@@ -233,6 +233,43 @@ struct CloudSync {
 }
 
 type Job = std::sync::mpsc::Receiver<Done>;
+
+/// The views, with the keys that show them.
+const VIEWS: [(View, &str, &str); 4] = [(View::Day, "Day", "D"), (View::Week, "Week", "W"), (View::Month, "Month", "M"), (View::Agenda, "Agenda", "A")];
+
+/// A line at the foot of the sidebar, and what it can do.
+struct Foot {
+    text: String,
+    /// Its tooltip, which says what a click does; empty when it does nothing.
+    tip: String,
+    mark: Mark,
+    /// Anything but when the calendars last synced: with the sidebar hidden, a bar shows it.
+    news: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    Busy,
+    Note,
+    Problem,
+    Synced,
+}
+
+/// The calendars a sync couldn't reach, named in one line: "Work and Family".
+fn problems_named(problems: &[rivet_cal::caldav::SyncFailure]) -> Option<String> {
+    let mut names: Vec<&str> = Vec::new();
+    for p in problems {
+        let n = if p.calendar.is_empty() { p.account.as_str() } else { p.calendar.as_str() };
+        if !names.contains(&n) {
+            names.push(n);
+        }
+    }
+    match names.as_slice() {
+        [] => None,
+        [one] => Some(one.to_string()),
+        [rest @ .., last] => Some(format!("{} and {last}", rest.join(", "))),
+    }
+}
 
 /// The calendars, read on a thread so the window never waits on a folder of thousands of events.
 /// It looks at the folder every few seconds on its own (see `Watch`), and at once when asked
@@ -333,6 +370,10 @@ pub struct CalendarApp {
     /// The Rivet Cloud server's address, open for Change Address… when its server moved.
     server_address: Option<rivet_cloud_client::ui::address::Address>,
     cloud_sync: CloudSync,
+    /// Every account's sync together, for the foot of the sidebar.
+    servers: CloudSync,
+    /// Checks: the view's menu held open.
+    view_menu: bool,
     /// Checks: the sync status RIVET_CLOUD_STATUS names, for the toolbar's cloud icon.
     sync_sample: Option<rivet_cloud_client::status::Status>,
     /// Which Rivet Cloud calendars AI can read, as the server said.
@@ -447,6 +488,8 @@ impl CalendarApp {
         if let Some(v) = std::env::var("RIVET_CALENDAR_VIEW").ok().filter(|_| checking) {
             s.view = View::from(&v);
         }
+        // Checks: RIVET_CALENDAR_SIDEBAR=hidden hides the sidebar.
+        s.show_sidebar &= !(checking && std::env::var_os("RIVET_CALENDAR_SIDEBAR").is_some_and(|v| v == "hidden"));
         // Checks: RIVET_CALENDAR_THEME=light|dark, with the app's own colours so a render doesn't
         // follow whatever this computer's desktop is using.
         if checking && let Ok(v) = std::env::var("RIVET_CALENDAR_THEME") {
@@ -490,6 +533,8 @@ impl CalendarApp {
             // Checks: RIVET_CLOUD_ADDRESS opens the Rivet Cloud address window that way.
             server_address: if checking { rivet_cloud_client::ui::address::Address::sample() } else { None },
             cloud_sync: CloudSync::default(),
+            servers: CloudSync::default(),
+            view_menu: false,
             sync_sample: if checking { rivet_cloud_client::status::Status::sample("your calendars") } else { None },
             ai,
             sample_accounts: checking.then(Vec::new),
@@ -550,8 +595,10 @@ impl CalendarApp {
                 app.cal_edit = Some(CalEdit { dir: Some(c.dir.clone()), name: c.name.clone(), color: c.color.unwrap_or(COLORS[1]), feed: None });
             }
         }
-        // Checks: RIVET_CALENDAR_MENU=1 opens the toolbar's menu.
-        app.prefs.show_menu = checking && std::env::var_os("RIVET_CALENDAR_MENU").is_some();
+        // Checks: RIVET_CALENDAR_MENU=1 opens the toolbar's menu, =view the view's.
+        let menu = std::env::var_os("RIVET_CALENDAR_MENU").filter(|_| checking);
+        app.view_menu = menu.as_ref().is_some_and(|m| m == "view");
+        app.prefs.show_menu = menu.is_some() && !app.view_menu;
         // Checks: RIVET_CALENDAR_PREFS opens Preferences on a page: general, accounts (a Google,
         // a CalDAV and a Rivet Cloud account, the first needing its sign-in again), cloud (paired,
         // with Personal and Work on the Rivet Cloud account), cloud-new (paired, its calendars
@@ -591,6 +638,17 @@ impl CalendarApp {
                 _ => {}
             }
             app.store.reload();
+        }
+        // Checks: RIVET_CALENDAR_SYNC=synced, syncing or problem shows that at the foot of the
+        // sidebar, last synced 4 minutes ago.
+        if checking && let Ok(which) = std::env::var("RIVET_CALENDAR_SYNC") {
+            let now = std::time::SystemTime::now();
+            let synced = Some(now - std::time::Duration::from_secs(4 * 60));
+            app.servers = match which.as_str() {
+                "syncing" => CloudSync { since: Some(now), synced, ..Default::default() },
+                "problem" => CloudSync { synced, error: Some("Work".into()), ..Default::default() },
+                _ => CloudSync { synced, ..Default::default() },
+            };
         }
         // Checks: RIVET_CALENDAR_STATUS=several,signin,missing fills the status bar.
         if checking && let Ok(which) = std::env::var("RIVET_CALENDAR_STATUS") {
@@ -651,8 +709,8 @@ impl CalendarApp {
         if self.job.is_none() && has_accounts && (soon || now - self.synced_at > 300.0) {
             self.synced_at = now;
             self.sync_soon = None;
-            self.working("Syncing calendars…");
             self.cloud_sync.since = Some(std::time::SystemTime::now());
+            self.servers.since = self.cloud_sync.since;
             let root = self.root.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             let ctx = ctx.clone();
@@ -721,6 +779,8 @@ impl CalendarApp {
                     let cloud_problem = problems.iter().find(|p| accounts.iter().any(|a| a.cloud && a.id == p.account)).map(|p| p.error.clone());
                     let now = std::time::SystemTime::now();
                     self.cloud_sync = CloudSync { since: None, synced: if cloud_problem.is_none() { Some(now) } else { self.cloud_sync.synced }, error: cloud_problem, waiting };
+                    let failed = problems_named(&problems);
+                    self.servers = CloudSync { since: None, synced: if failed.is_none() { Some(now) } else { self.servers.synced }, error: failed, waiting: 0 };
                     self.notices.retain(|n| n.account.is_empty());
                     if problems.is_empty() {
                         // A copy made of this computer's version is said, as it's a second event to look at.
@@ -754,11 +814,6 @@ impl CalendarApp {
     fn fail(&mut self, text: String) {
         self.notices.retain(|n| !n.account.is_empty() || n.working);
         self.notices.push(Notice { account: String::new(), who: String::new(), working: false, text, detail: String::new(), fix: None });
-    }
-
-    fn working(&mut self, text: &str) {
-        self.notices.retain(|n| !n.working);
-        self.notices.insert(0, Notice { account: String::new(), who: String::new(), working: true, text: text.into(), detail: String::new(), fix: None });
     }
 
     /// Sign in to an account again. The calendars stay; the new token replaces the old one.
@@ -1165,17 +1220,34 @@ impl eframe::App for CalendarApp {
         self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
         let accent = v.selection.bg_fill;
-        let side_fill = mix(v.window_fill, v.panel_fill, 0.6);
-        egui::Panel::top("calendar-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui, accent));
+        // As in Rivet Files and Riveting: the toolbar and the sidebar are one surface, and the
+        // days are set into it on a lower one, rounded where they meet it.
+        let chrome = v.panel_fill;
+        egui::Panel::top("calendar-toolbar").show_separator_line(false).frame(rivet_look::toolbar::frame(chrome)).show(ui, |ui| self.toolbar(ui));
         self.status_bar(ui);
-        if self.s.show_sidebar {
-            egui::Panel::left("calendar-sidebar").show_separator_line(false).resizable(false).exact_size(232.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 12, bottom: 10 })).show(ui, |ui| self.sidebar(ui, accent, side_fill));
+        let sidebar = self.s.show_sidebar;
+        // With the sidebar hidden, its foot is a bar along the bottom while it has news.
+        let foot_bar = !sidebar && self.foot().is_some_and(|f| f.news);
+        if foot_bar {
+            egui::Panel::bottom("calendar-foot").show_separator_line(false).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin { left: rivet_look::toolbar::SIDE_PAD, right: rivet_look::toolbar::SIDE_PAD, top: 4, bottom: 5 })).show(ui, |ui| self.sidebar_foot(ui));
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 12, top: 4, bottom: 10 })).show(ui, |ui| match self.s.view {
-            View::Month => self.month(ui, accent),
-            View::Week => self.days(ui, accent, 7),
-            View::Day => self.days(ui, accent, 1),
-            View::Agenda => self.agenda(ui, accent),
+        if sidebar {
+            egui::Panel::left("calendar-sidebar").show_separator_line(false).resizable(false).exact_size(232.0).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 8 })).show(ui, |ui| self.sidebar(ui, accent, chrome));
+        }
+        let around = rivet_look::toolbar::Around { left: sidebar, right: false, bottom: foot_bar || !self.notices.is_empty() };
+        let (outer, inner) = rivet_look::toolbar::inset(&v, around);
+        egui::CentralPanel::no_frame().frame(outer).show(ui, |ui| {
+            inner.inner_margin(egui::Margin { left: 10, right: 12, top: 8, bottom: 10 }).show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                // The views draw on the surface they're set on.
+                ui.visuals_mut().panel_fill = v.extreme_bg_color;
+                match self.s.view {
+                    View::Month => self.month(ui, accent),
+                    View::Week => self.days(ui, accent, 7),
+                    View::Day => self.days(ui, accent, 1),
+                    View::Agenda => self.agenda(ui, accent),
+                }
+            });
         });
         self.prefs_window(&ctx);
         self.editor_window(&ctx, accent);
@@ -1207,75 +1279,214 @@ impl CalendarApp {
         Some(rivet_cloud_client::status::Status { what: "your calendars".into(), syncing: c.since, synced: c.synced, error: c.error.clone(), waiting: c.waiting, ..s })
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui, accent: Color32) {
+    /// What the toolbar's title says: the month, the week or the day shown. `short` is the form
+    /// for a narrow window.
+    fn title(&self, short: bool) -> String {
+        match (self.s.view, short) {
+            (View::Month | View::Agenda, false) => self.day.format("%B %Y").to_string(),
+            (View::Month | View::Agenda, true) => self.day.format("%b %Y").to_string(),
+            (View::Day, false) => self.day.format("%A, %-d %B %Y").to_string(),
+            (View::Day, true) => self.day.format("%a %-d %b").to_string(),
+            (View::Week, _) => {
+                let a = week_of(self.day, self.s.monday_first);
+                let b = a + Duration::days(6);
+                match (a.month() == b.month(), short) {
+                    (true, false) => format!("{}–{} {}", a.day(), b.day(), b.format("%B %Y")),
+                    (true, true) => format!("{}–{} {}", a.day(), b.day(), b.format("%b")),
+                    (false, false) => format!("{} – {}", a.format("%-d %b"), b.format("%-d %b %Y")),
+                    (false, true) => format!("{} – {}", a.format("%-d %b"), b.format("%-d %b")),
+                }
+            }
+        }
+    }
+
+    /// The toolbar, as in Rivet Files and Riveting: the menu, the sidebar's switch, Today and the
+    /// arrows at the left, the view and New Event at the right, and what's shown in the middle of
+    /// the window. As the window narrows, the title takes its short form, then Today becomes its
+    /// icon, then the title leaves the middle for the room between the groups and is cut short.
+    fn toolbar(&mut self, ui: &mut egui::Ui) {
+        use rivet_look::toolbar::{self as tb, BUTTON, GROUP_GAP, SPACING};
+        let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
-        let retro = rivet_look::style::retro(ui.ctx());
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-            if ui.button("Today").on_hover_text("T").clicked() {
+        let edge = ui.max_rect();
+        let font = ui_font(16.0);
+        let button_font = egui::TextStyle::Button.resolve(ui.style());
+        let width = |t: &str, f: &egui::FontId| ui.painter().layout_no_wrap(t.to_string(), f.clone(), Color32::WHITE).size().x;
+        let pad = ui.spacing().button_padding.x;
+        let view = VIEWS.iter().find(|(w, _, _)| *w == self.s.view).map_or("Month", |(_, label, _)| label);
+        let today_text = width("Today", &button_font) + 2.0 * pad;
+        let choice = width(view, &button_font) + 2.0 * pad + 12.0 + ui.spacing().item_spacing.x;
+        let (long, short) = (self.title(false), self.title(true));
+        let (long_w, short_w) = (width(&long, &font), width(&short, &font));
+        let left = |today: f32| 2.0 * BUTTON.x + SPACING + GROUP_GAP + today + 2.0 * (SPACING + BUTTON.x);
+        let right = choice + GROUP_GAP + BUTTON.x;
+        // A title fits in the middle when half of it, and a gap, fit on each side of the middle.
+        let fits = |today: f32, w: f32| edge.center().x - w / 2.0 - 16.0 >= edge.left() + left(today) && edge.center().x + w / 2.0 + 16.0 <= edge.right() - right;
+        let (today_icon, title, title_w, centered) = if fits(today_text, long_w) {
+            (false, long, long_w, true)
+        } else if fits(today_text, short_w) {
+            (false, short, short_w, true)
+        } else {
+            (true, short, short_w, fits(BUTTON.x, short_w))
+        };
+        let (mut left_end, mut right_start) = (edge.left(), edge.right());
+        let row = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = SPACING;
+            let menu = tb::menu_button(ui, "Menu", |ui| self.menu(ui));
+            if self.prefs.show_menu {
+                egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&menu));
+            }
+            let on = self.s.show_sidebar;
+            let t = self.icons.symbolic(&ctx, "sidebar-show-symbolic", 32);
+            if tb::icon_button(ui, t.as_ref(), "◧", if on { "Hide the sidebar" } else { "Show the sidebar" }, true, false, true, BUTTON).clicked() {
+                self.s.show_sidebar = !on;
+                self.s.save();
+            }
+            ui.add_space(GROUP_GAP - SPACING);
+            let today = if today_icon {
+                let t = self.icons.symbolic(&ctx, "x-office-calendar-symbolic", 32);
+                tb::icon_button(ui, t.as_ref(), "•", "Today (T)", true, false, true, BUTTON)
+            } else {
+                ui.add(egui::Button::new("Today").min_size(Vec2::new(0.0, BUTTON.y))).on_hover_text("T")
+            };
+            if today.clicked() {
                 self.day = Local::now().date_naive();
                 self.mini = self.day.with_day(1).unwrap_or(self.day);
             }
-            if symbol_button(ui, &mut self.icons, retro, "go-previous-symbolic", "‹", false).on_hover_text("Back (Left)").role(Role::Button, "Previous").clicked() {
+            let t = self.icons.symbolic(&ctx, "go-previous-symbolic", 32);
+            if tb::icon_button(ui, t.as_ref(), "‹", "Previous (Left)", true, false, true, BUTTON).clicked() {
                 self.step(-1);
             }
-            if symbol_button(ui, &mut self.icons, retro, "go-next-symbolic", "›", false).on_hover_text("On (Right)").role(Role::Button, "Next").clicked() {
+            let t = self.icons.symbolic(&ctx, "go-next-symbolic", 32);
+            if tb::icon_button(ui, t.as_ref(), "›", "Next (Right)", true, false, true, BUTTON).clicked() {
                 self.step(1);
             }
-            ui.add_space(6.0);
-            let title = match self.s.view {
-                View::Month | View::Agenda => self.day.format("%B %Y").to_string(),
-                View::Day => self.day.format("%A, %-d %B %Y").to_string(),
-                View::Week => {
-                    let a = week_of(self.day, self.s.monday_first);
-                    let b = a + Duration::days(6);
-                    if a.month() == b.month() { format!("{}–{} {}", a.day(), b.day(), b.format("%B %Y")) } else { format!("{} – {}", a.format("%-d %b"), b.format("%-d %b %Y")) }
-                }
-            };
-            ui.label(egui::RichText::new(title).font(ui_font(18.0)).color(v.strong_text_color()));
-            // What's being done, or was just done.
-            let reading = (!self.loaded).then(|| "Reading your calendars…".to_string());
-            let status = reading.or_else(|| self.job.as_ref().map(|(w, _)| w.clone()).filter(|w| !w.is_empty())).or_else(|| self.note.clone());
-            if let Some(t) = status {
-                ui.add_space(10.0);
-                if ui.add(egui::Label::new(egui::RichText::new(&t).size(12.5).color(v.weak_text_color())).sense(Sense::click())).on_hover_text("Click to dismiss").role(Role::Button, format!("{t}. Dismiss")).announce().clicked() {
-                    self.note = None;
-                }
-            }
+            left_end = ui.min_rect().right();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let menu = rivet_look::toolbar::menu_button(ui, "Menu", |ui| self.menu(ui));
-                if self.prefs.show_menu {
-                    egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&menu));
+                ui.spacing_mut().item_spacing.x = SPACING;
+                let t = self.icons.symbolic(&ctx, "list-add-symbolic", 32);
+                if tb::icon_button(ui, t.as_ref(), "+", "New Event (N)", true, false, true, BUTTON).clicked() {
+                    self.new_event(self.day, None);
                 }
-                // The Rivet Cloud account's sync.
+                ui.add_space(GROUP_GAP - SPACING);
+                let chevron = self.icons.symbolic(&ctx, "pan-down-symbolic", 32);
+                let shown = self.s.view;
+                let mut pick = None;
+                let choice = tb::choice_button(ui, view, chevron.as_ref(), "View (D, W, M, A)", |ui| {
+                    ui.set_min_width(160.0);
+                    for (w, label, key) in VIEWS {
+                        if ui.add(egui::Button::new(label).selected(shown == w).shortcut_text(key)).clicked() {
+                            pick = Some(w);
+                            ui.close();
+                        }
+                    }
+                });
+                if self.view_menu {
+                    egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&choice));
+                }
+                if let Some(w) = pick {
+                    self.set_view(w);
+                }
+                right_start = ui.min_rect().left();
+            });
+        });
+        let r = row.response.rect;
+        let (x0, x1) = if centered { (edge.center().x - title_w / 2.0, edge.center().x + title_w / 2.0) } else { (left_end + 12.0, right_start - 12.0) };
+        if x1 - x0 >= 24.0 {
+            let at = Rect::from_min_max(Pos2::new(x0, r.top()), Pos2::new(x1, r.bottom()));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight)), |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(&title).font(font).color(v.strong_text_color())).truncate());
+            });
+        }
+    }
+
+    /// What the foot of the sidebar says: what's being done or was just done, else when the
+    /// calendars on servers last synced. None with nothing to say.
+    fn foot(&self) -> Option<Foot> {
+        let busy = |text: String| Some(Foot { text, tip: String::new(), mark: Mark::Busy, news: true });
+        if !self.loaded {
+            return busy("Reading your calendars…".into());
+        }
+        if let Some((w, _)) = self.job.as_ref().filter(|(w, _)| !w.is_empty()) {
+            return busy(w.clone());
+        }
+        if self.servers.since.is_some() {
+            return busy("Syncing…".into());
+        }
+        if let Some(n) = &self.note {
+            return Some(Foot { text: n.clone(), tip: "Click to dismiss".into(), mark: Mark::Note, news: true });
+        }
+        if let Some(e) = &self.servers.error {
+            return Some(Foot { text: "Couldn't sync".into(), tip: format!("Couldn't sync {e}. Click to try again."), mark: Mark::Problem, news: true });
+        }
+        let synced = self.servers.synced.map(|t| format!("Synced {}", ago(t.elapsed().map_or(0, |a| a.as_secs()))));
+        let has = self.store.calendars.iter().any(|c| c.account.is_some());
+        let text = synced.or_else(|| has.then(|| "Not synced yet".into()))?;
+        Some(Foot { text, tip: "Sync Now".into(), mark: Mark::Synced, news: false })
+    }
+
+    /// The foot of the sidebar: syncing with the calendars' servers, how it went, and what was
+    /// just done; the Rivet Cloud account's icon at the right.
+    fn sidebar_foot(&mut self, ui: &mut egui::Ui) {
+        let Some(f) = self.foot() else { return };
+        let ctx = ui.ctx().clone();
+        let v = ui.visuals().clone();
+        let can_sync = self.store.calendars.iter().any(|c| c.account.is_some()) && self.job.is_none() && self.servers.since.is_none();
+        let mut sync = false;
+        let mut dismiss = false;
+        ui.horizontal(|ui| {
+            ui.set_min_height(28.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(s) = self.cloud_status() {
                     match rivet_cloud_client::ui::sync_status::show(ui, &s) {
-                        Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => {
-                            self.sync_soon = Some(0.0);
-                            ui.ctx().request_repaint();
-                        }
+                        Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => sync = true,
                         Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => self.open_prefs(prefs::Page::Cloud),
                         _ => {}
                     }
                 }
-                ui.add_space(4.0);
-                let new = egui::Button::new(egui::RichText::new("New Event").color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
-                if ui.add(new).on_hover_text("N").clicked() {
-                    self.new_event(self.day, None);
-                }
-                ui.add_space(8.0);
-                // The views, as one row of choices.
-                for (view, label, key) in [(View::Agenda, "Agenda", "A"), (View::Month, "Month", "M"), (View::Week, "Week", "W"), (View::Day, "Day", "D")] {
-                    if ui.selectable_label(self.s.view == view, label).on_hover_text(key).role(Role::Tab, label).selected(self.s.view == view).clicked() {
-                        self.set_view(view);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    if f.mark == Mark::Busy {
+                        ui.add_sized(Vec2::splat(24.0), egui::Spinner::new().size(14.0).color(v.weak_text_color()));
+                    } else if can_sync || matches!(f.mark, Mark::Synced | Mark::Problem) {
+                        let t = self.icons.symbolic(&ctx, "view-refresh-symbolic", 32);
+                        if rivet_look::toolbar::icon_button(ui, t.as_ref(), "⟳", "Sync Now", can_sync, false, true, Vec2::splat(24.0)).clicked() {
+                            sync = true;
+                        }
                     }
-                }
+                    let color = if f.mark == Mark::Problem { rivet_look::theme::status(&ctx).danger } else { v.weak_text_color() };
+                    let label = ui.add(egui::Label::new(egui::RichText::new(&f.text).size(12.5).color(color)).truncate().sense(if f.tip.is_empty() { Sense::hover() } else { Sense::click() }));
+                    let label = label.role(Role::Label, f.text.clone());
+                    let label = if f.news { label.announce() } else { label };
+                    if !f.tip.is_empty() && label.on_hover_text(&f.tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        match f.mark {
+                            Mark::Note => dismiss = true,
+                            _ => sync = can_sync,
+                        }
+                    }
+                });
             });
         });
+        if dismiss {
+            self.note = None;
+        }
+        if sync {
+            self.sync_soon = Some(0.0);
+            ctx.request_repaint();
+        }
     }
 
+    /// The sidebar: the small month and the calendars, which scroll, over its foot.
     fn sidebar(&mut self, ui: &mut egui::Ui, accent: Color32, side: Color32) {
+        let foot = self.foot().is_some();
+        let room = if foot { 34.0 } else { 0.0 };
+        egui::ScrollArea::vertical().id_salt("calendar-sidebar").max_height((ui.available_height() - room).max(40.0)).auto_shrink([false, false]).show(ui, |ui| self.sidebar_body(ui, accent, side));
+        if foot {
+            ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| self.sidebar_foot(ui));
+        }
+    }
+
+    fn sidebar_body(&mut self, ui: &mut egui::Ui, accent: Color32, side: Color32) {
         let v = ui.visuals().clone();
         let retro = rivet_look::style::retro(ui.ctx());
         // ---- the small month

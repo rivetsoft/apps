@@ -1,0 +1,5 @@
+- **A window like Rivet Files'.** The toolbar and the sidebar are one surface, with the days set into it on rounded corners, and the toolbar has Files' height and buttons.
+- **A toolbar in groups.** The menu, the sidebar's switch, Today and the arrows are at the left, the view and New Event at the right, and the month, week or day shown sits in the middle. In a narrow window the title takes a shorter form, then Today becomes an icon, so nothing is cut off.
+- **The views in one menu.** Day, Week, Month and Agenda are one button that shows the view you're on. D, W, M and A still switch views.
+- **New Event as an icon.** It's the + at the right of the toolbar, and N still makes an event.
+- **Sync at the foot of the sidebar.** It says when your accounts last synced, shows when they're syncing and when they couldn't, and its button syncs now. With the sidebar hidden, a bar at the bottom shows syncing and problems.

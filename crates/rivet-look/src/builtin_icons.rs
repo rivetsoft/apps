@@ -188,6 +188,9 @@ pub fn lookup(name: &str) -> Option<(&'static str, bool)> {
             "rivet-memory" | "accessories-dictionary" => "s:memory",
             "rivet-routines" | "alarm" => "s:routines",
             "rivet-usage" | "power-meter" => "s:gauge",
+            // Rivet Calendar's toolbar: Today, and the arrow after a choice.
+            "x-office-calendar" | "rivet-today" => "s:today",
+            "pan-down" | "rivet-chevron-down" => "s:chevron-down",
             _ => return None,
         };
         return Some((k, true));
@@ -386,6 +389,8 @@ fn symbolic(key: &str) -> String {
         "s:compose" => r##"<path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/>"##,
         "s:pop-out" => r##"<path d="M11 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19h11a1.5 1.5 0 0 0 1.5-1.5V13M14 5h5v5M19 5l-8 8"/>"##,
         "s:pop-in" => r##"<path d="M11 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19h11a1.5 1.5 0 0 0 1.5-1.5V13M11 8v5h5M11 13l8-8"/>"##,
+        "s:today" => r##"<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="2.2" fill="#fff"/>"##,
+        "s:chevron-down" => r##"<path d="M7 10l5 5 5-5"/>"##,
         "s:sidebar" => r##"<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9.5 4v16"/>"##,
         "s:tree" => r##"<path d="M5 4v13a1 1 0 0 0 1 1h5M5 10h6"/><rect x="13" y="7.5" width="7" height="5" rx="1.2"/><rect x="13" y="15.5" width="7" height="5" rx="1.2"/>"##,
         "s:eject" => r##"<path d="M5 14.5h14L12 6z" fill="#fff"/><path d="M5 19h14"/>"##,
@@ -507,6 +512,8 @@ mod tests {
             "document-properties-symbolic",
             "bookmark-new-symbolic",
             "sidebar-show-symbolic",
+            "x-office-calendar-symbolic",
+            "pan-down-symbolic",
             "view-list-tree-symbolic",
             "media-eject-symbolic",
             "window-minimize-symbolic",

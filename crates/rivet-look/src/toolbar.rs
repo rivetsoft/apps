@@ -102,6 +102,46 @@ pub fn icon_menu_button<R>(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>
     r.tip(tip)
 }
 
+/// A choice named by what is chosen, with an arrow after it, that opens `menu` below it: which
+/// of a few views a window shows. Flat like [`icon_button`]; `chevron` is the arrow's icon.
+pub fn choice_button<R>(ui: &mut egui::Ui, label: &str, chevron: Option<&egui::TextureHandle>, tip: &str, menu: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
+    let fg = ui.visuals().text_color();
+    let btn = match chevron {
+        Some(t) => egui::Button::new((egui::RichText::new(label).color(fg), egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(12.0)).tint(fg))),
+        None => egui::Button::new(format!("{label} ▾")),
+    };
+    let btn = btn.min_size(BUTTON).frame_when_inactive(false);
+    let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, menu).0;
+    r.tip(tip)
+}
+
+/// Which sides of a window's content meet a panel of the chrome surface (the toolbar is always
+/// above it): a sidebar at the left or the right, a bar below.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Around {
+    pub left: bool,
+    pub right: bool,
+    pub bottom: bool,
+}
+
+/// A window's content set into the surface its toolbar and sidebars make, as in Rivet Files and
+/// Riveting: `.0` frames the central panel in the chrome's fill, `.1` the content on the lowest
+/// surface, its corners rounded where it meets a panel or a bar. Retro sets the content on a
+/// card with an outline and a hard shadow, clear of the window's edges so both show.
+pub fn inset(v: &egui::Visuals, around: Around) -> (egui::Frame, egui::Frame) {
+    let mut outer = egui::Frame::NONE.fill(v.panel_fill);
+    let mut inner = egui::Frame::NONE.fill(v.extreme_bg_color);
+    if crate::theme::retro() {
+        outer = outer.inner_margin(egui::Margin { left: if around.left { 0 } else { 10 }, top: 0, right: 10, bottom: 10 });
+        inner = inner.corner_radius(r_button()).stroke(v.window_stroke).shadow(egui::Shadow { offset: [5, 5], ..v.window_shadow });
+        return (outer, inner);
+    }
+    let lg = crate::theme::r_lg();
+    let side = if around.right { lg } else { 0 };
+    let corner = egui::CornerRadius { nw: lg, ne: side, sw: if around.bottom { lg } else { 0 }, se: if around.bottom { side } else { 0 } };
+    (outer, inner.corner_radius(corner))
+}
+
 /// The menu button: three bars, the same in every icon theme, opening `menu` below it.
 pub fn menu_button<R>(ui: &mut egui::Ui, tip: &str, menu: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
     let fg = ui.visuals().text_color();
