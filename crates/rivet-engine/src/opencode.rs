@@ -54,13 +54,23 @@ pub struct Service {
 
 /// The services a Rivet's OpenCode can be given a key for. A new one is a line here, its models'
 /// list in `rivet-team`, and a check against the real service.
-pub const SERVICES: [Service; 1] = [Service { id: "openrouter", name: "OpenRouter", env: "OPENROUTER_API_KEY" }];
+/// OpenRouter, then an OpenAI-compatible server (Ollama, llama.cpp, vLLM) reached at an address
+/// set with [`crate::Engine::service_at`]. OpenRouter stays first: Riveting's picker reads
+/// [`SERVICES`]`[0]` as that service.
+pub const SERVICES: [Service; 2] = [Service { id: "openrouter", name: "OpenRouter", env: "OPENROUTER_API_KEY" }, Service { id: "openai", name: "OpenAI-compatible", env: "OPENAI_API_KEY" }];
 
 impl Service {
     /// The service a model names, when it's one of [SERVICES] and a model follows it.
     pub fn of(model: &str) -> Option<&'static Service> {
         let (id, rest) = model.trim().split_once('/')?;
         SERVICES.iter().find(|s| s.id == id && !rest.is_empty())
+    }
+
+    /// Whether apps can ask this service for its models at one public address.
+    /// An OpenAI-compatible server is reached at an address the person sets
+    /// ([`crate::Engine::service_at`]), so it has no list of its own here.
+    pub fn has_catalog(&self) -> bool {
+        self.id == "openrouter"
     }
 
     /// Whether this program's own environment already holds the key, which the engine inherits.
@@ -286,6 +296,18 @@ impl OpenCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn openai_compatible_is_a_service() {
+        assert_eq!(SERVICES[0].id, "openrouter");
+        assert!(SERVICES[0].has_catalog());
+        let local = Service::of("openai/llama3.2").unwrap();
+        assert_eq!(local.id, "openai");
+        assert!(!local.has_catalog());
+        assert!(Service::of("openai").is_none());
+        let cfg = config("openai/llama3.2", None, &[], Some("http://127.0.0.1:11434/v1"));
+        assert_eq!(cfg["providers"]["openai"]["settings"]["baseURL"], "http://127.0.0.1:11434/v1");
+    }
+
     use super::*;
 
     #[test]

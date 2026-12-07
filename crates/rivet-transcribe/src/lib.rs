@@ -43,9 +43,18 @@ pub fn is_sound_tag(text: &str) -> bool {
     (t.starts_with('(') && t.ends_with(')')) || (t.starts_with('[') && t.ends_with(']'))
 }
 
-/// Drop sound tags and empty lines. Times stay as the provider gave them.
+/// A line a speech model invents on silence, not something said in the meeting.
+/// "Thanks for watching!" is the usual one.
+pub fn is_invented(text: &str) -> bool {
+    let t: String = text.chars().filter(|c| c.is_alphanumeric() || c.is_whitespace()).collect();
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    const EXACT: &[&str] = &["thanks for watching", "thank you for watching", "thanks for listening", "thank you for listening", "please subscribe", "like and subscribe", "please like and subscribe", "subtitles by the amara org community", "subtitles by amara org"];
+    EXACT.contains(&t.as_str()) || t.starts_with("thanks for watching") || t.starts_with("thank you for watching") || t.starts_with("subtitles by ")
+}
+
+/// Drop sound tags, empty lines and invented lines. Times stay as the provider gave them.
 pub fn clean(mut t: Transcript) -> Transcript {
-    t.segments.retain(|s| !s.text.trim().is_empty() && !is_sound_tag(&s.text));
+    t.segments.retain(|s| !s.text.trim().is_empty() && !is_sound_tag(&s.text) && !is_invented(&s.text));
     for s in &mut t.segments {
         s.text = s.text.trim().to_string();
     }
@@ -120,6 +129,9 @@ mod tests {
         assert_eq!(t.segments.len(), 1);
         assert_eq!(t.segments[0].text, "And so my fellow Americans.");
         assert_eq!(t.text(), "And so my fellow Americans.");
+        let invented = clean(Transcript { language: "en".into(), segments: vec![Segment { start_ms: 0, end_ms: 1000, text: "Thanks for watching!".into() }, Segment { start_ms: 1000, end_ms: 2000, text: "Friday works.".into() }] });
+        assert_eq!(invented.segments.len(), 1);
+        assert!(!is_invented("Thank you."));
     }
 
     #[test]

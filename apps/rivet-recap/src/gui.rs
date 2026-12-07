@@ -494,6 +494,7 @@ impl RecapApp {
         let recording = self.status().recording.map(|n| n.dir);
         let mut open = None;
         let mut folder = None;
+        let mut note = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             for (i, m) in self.meetings.iter().enumerate() {
                 let live = recording.as_ref() == Some(&m.dir);
@@ -516,6 +517,9 @@ impl RecapApp {
                             if live && ui.button("Open").clicked() {
                                 open = Some(());
                             }
+                            if !m.note.is_empty() && ui.button("Open Note").clicked() {
+                                note = Some(m.note.clone());
+                            }
                         });
                     });
                 });
@@ -527,6 +531,9 @@ impl RecapApp {
         }
         if let Some(d) = folder {
             self.show_folder(&d);
+        }
+        if let Some(p) = note {
+            self.show_folder(std::path::Path::new(&p));
         }
         let _ = ctx;
     }

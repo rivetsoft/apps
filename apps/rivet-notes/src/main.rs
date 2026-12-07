@@ -35,6 +35,7 @@ Usage:
   rivet-notes new [--vault FOLDER] [TITLE]
                               Make a note and open it
   rivet-notes tags [FOLDER]   List the tags in a vault, with how many notes have each
+  rivet-notes vaults --json   The vaults and the todo tag, for other Rivet apps
   rivet-notes shell-plugin    Run as Rivet Shell's Notes plugin (the shell starts this)
   rivet-notes mcp             Serve the vaults to AI assistants as tools, over standard
                               input and output (MCP), with no window
@@ -167,6 +168,13 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             };
+        }
+        Some("vaults") => {
+            let s = settings::Settings::load();
+            let vaults: Vec<String> = s.vaults.iter().filter(|p| p.is_dir()).map(|p| p.to_string_lossy().into_owned()).collect();
+            let tag = s.todo_tags.first().map(|t| t.as_str()).unwrap_or("task");
+            println!("{}", serde_json::json!({"vaults": vaults, "todo_tag": tag}));
+            return ExitCode::SUCCESS;
         }
         Some("tags") => {
             let dir = args.get(1).map(PathBuf::from).or_else(|| settings::Settings::load().vaults.into_iter().next());

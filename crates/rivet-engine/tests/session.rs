@@ -703,7 +703,7 @@ fn opencode_answers_with_the_key_in_its_environment_and_nothing_of_the_persons()
     assert!(log.contains("settings-model=openrouter/z-ai/glm-5 agent=rivet"), "{log}");
     assert!(log.contains(&format!("session-cwd={}\n", work.display())), "{log}");
     assert!(
-        log.contains("mcp=computer:/opt/riveting env=XDG_CONFIG_HOME=set,XDG_DATA_HOME=set,XDG_CACHE_HOME=set,XDG_STATE_HOME=set,OPENROUTER_API_KEY=blank,OPENCODE_SERVER_PASSWORD=blank,OPENCODE_PASSWORD=blank"),
+        log.contains("mcp=computer:/opt/riveting env=XDG_CONFIG_HOME=set,XDG_DATA_HOME=set,XDG_CACHE_HOME=set,XDG_STATE_HOME=set,OPENROUTER_API_KEY=blank,OPENAI_API_KEY=blank,OPENCODE_SERVER_PASSWORD=blank,OPENCODE_PASSWORD=blank"),
         "its tool server gets the person's folders back, no key and not the helper's password: {log}"
     );
     assert!(log.contains("prompt=Hi\n") && log.contains("prompt=<zw>/review this\n"), "a message is never one of opencode's commands: {log}");
