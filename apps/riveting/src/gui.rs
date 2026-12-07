@@ -267,6 +267,9 @@ impl App {
             settings.follow_desktop_colors = hook("RIVET_RIVETING_COLORS").as_deref() == Some("desktop");
             settings.theme = if hook("RIVET_RIVETING_THEME").as_deref() == Some("light") { Mode::Light } else { Mode::Dark };
             settings.desk = if scene == "empty" { Desk::empty() } else { Desk::sample() };
+            // Test hook: RIVET_RIVETING_BUBBLES=rivet turns on Look's "Your messages in the
+            // Rivet's color", so your bubbles in a Rivet's chat take its color.
+            settings.rivet_bubbles = hook("RIVET_RIVETING_BUBBLES").as_deref() == Some("rivet");
         }
         // Screenshot runs show sample memories from a folder of their own. Test hook:
         // RIVET_RIVETING_NOTES=missing draws the editors as they are without Rivet Notes.
@@ -2448,6 +2451,14 @@ impl App {
         }
     }
 
+    /// Your bubbles' color in `conv` when it isn't the accent: the Rivet's, in its own chat, with
+    /// Look's Chat setting on. Rooms and side conversations keep the accent.
+    fn my_color(&self, conv: &Conv) -> Option<Color32> {
+        let Conv::Chat(id) = conv else { return None };
+        let [r, g, b] = self.settings.desk.rivet(id).filter(|_| self.settings.rivet_bubbles)?.face.color;
+        Some(Color32::from_rgb(r, g, b))
+    }
+
     /// One said line. Yours sit on the right in the accent; a Rivet's sit on the left in a
     /// raised bubble, with its face, name and time over the first of a run of lines. Pointing
     /// at a bubble shows its time, and for a Rivet the provider and model it answers with.
@@ -2473,7 +2484,7 @@ impl App {
                     // A right-aligned bubble can't shrink to its text by itself, so measure it.
                     let g = ui.painter().layout(markdown::plain_text(&line.text), ui_font(14.0), weak, max_w - 24.0);
                     let w = (g.size().x + 30.0).min(max_w);
-                    let b = bubble(ui, true, !follows, w, |ui| markdown::show(ui, &line.text, 14.0, None));
+                    let b = bubble(ui, true, self.my_color(conv), !follows, w, |ui| markdown::show(ui, &line.text, 14.0, None));
                     if line.at > 0 && (pointed || ui.rect_contains_pointer(b)) {
                         ui.painter().text(Pos2::new(b.left() - 8.0, b.center().y), Align2::RIGHT_CENTER, clock(line.at), ui_font(11.0), weak);
                     }
@@ -2518,11 +2529,11 @@ impl App {
                     }
                     self.reasoning_line(ui, conv, i, line, working, asking.is_some() && asking == rivet.as_ref().map(|r| r.id.as_str()));
                     if working.is_some() && line.text.is_empty() {
-                        bubble(ui, false, !follows, 80.0, |ui| typing(ui, weak));
+                        bubble(ui, false, None, !follows, 80.0, |ui| typing(ui, weak));
                     }
                     if !line.text.is_empty() {
                         let failed = (line.state == LineState::Failed).then(|| theme::status(ui.ctx()).danger);
-                        let b = bubble(ui, false, !follows, max_w, |ui| markdown::show(ui, &line.text, 14.0, failed));
+                        let b = bubble(ui, false, None, !follows, max_w, |ui| markdown::show(ui, &line.text, 14.0, failed));
                         if (pointed || ui.rect_contains_pointer(b)) && line.state != LineState::Working {
                             let mut about = rivet.as_ref().map(|r| self.answers_with(r)).unwrap_or_default();
                             if follows && line.at > 0 {
@@ -3533,13 +3544,14 @@ impl App {
     }
 }
 
-/// A message's bubble, as wide as its text up to max_w: the accent for yours, a raised surface
-/// for a Rivet's, with the corner nearest the sender squared on the first of a run. A sticker
-/// with a hard shadow in Retro. Returns where it was drawn.
-pub(crate) fn bubble(ui: &mut egui::Ui, mine: bool, first: bool, max_w: f32, add: impl FnOnce(&mut egui::Ui)) -> Rect {
+/// A message's bubble, as wide as its text up to max_w: the accent for yours (or `color`, the
+/// Rivet's, when Look's Chat setting asks for it), a raised surface for a Rivet's, with the
+/// corner nearest the sender squared on the first of a run. A sticker with a hard shadow in
+/// Retro. Returns where it was drawn.
+pub(crate) fn bubble(ui: &mut egui::Ui, mine: bool, color: Option<Color32>, first: bool, max_w: f32, add: impl FnOnce(&mut egui::Ui)) -> Rect {
     let v = ui.visuals().clone();
     let retro = theme::retro();
-    let accent = v.selection.bg_fill;
+    let accent = color.unwrap_or(v.selection.bg_fill);
     let fill = if mine {
         accent
     } else if retro && !v.dark_mode {
@@ -3567,7 +3579,7 @@ pub(crate) fn bubble(ui: &mut egui::Ui, mine: bool, first: bool, max_w: f32, add
                 .inner_margin(egui::Margin::symmetric(12, 7))
                 .show(ui, |ui| {
                     if mine {
-                        let on = theme::StatusColors::on(accent);
+                        let on = if color.is_some() { rivet_look::palette::on_fill(accent) } else { theme::StatusColors::on(accent) };
                         let vis = ui.visuals_mut();
                         vis.override_text_color = Some(on);
                         vis.hyperlink_color = on;

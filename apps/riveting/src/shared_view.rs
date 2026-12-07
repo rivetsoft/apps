@@ -586,11 +586,11 @@ impl App {
                             });
                         }
                         if working && text.is_empty() {
-                            bubble(ui, false, !follows, 80.0, |ui| typing(ui, weak));
+                            bubble(ui, false, None, !follows, 80.0, |ui| typing(ui, weak));
                         } else {
                             if !text.is_empty() {
                                 let failed = (line["state"] == "failed").then(|| theme::status(ui.ctx()).danger);
-                                bubble(ui, false, !follows, max_w, |ui| markdown::show(ui, text, 14.0, failed));
+                                bubble(ui, false, None, !follows, max_w, |ui| markdown::show(ui, text, 14.0, failed));
                             }
                         }
                         let files: Vec<&str> = line["files"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();

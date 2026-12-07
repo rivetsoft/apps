@@ -467,6 +467,11 @@ impl App {
                                             hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark here.");
                                         }
                                     });
+                                    section(ui, "Chat", &mut |ui| {
+                                        ui.checkbox(&mut self.settings.rivet_bubbles, "Your messages in the Rivet's color");
+                                        ui.add_space(2.0);
+                                        hint(ui, "In a room, they keep the accent.");
+                                    });
                                 }
                                 Page::Cloud => self.cloud_page(ui),
                                 Page::Integrations => self.integrations_page(ui),
