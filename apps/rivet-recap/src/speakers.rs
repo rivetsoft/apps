@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use sherpa_onnx::{FastClusteringConfig, OfflineSpeakerDiarization, OfflineSpeakerDiarizationConfig, OfflineSpeakerSegmentationModelConfig, OfflineSpeakerSegmentationPyannoteModelConfig, SpeakerEmbeddingExtractorConfig};
 
-use crate::people::{Span, assign, guess, speaker_count};
+use crate::people::{assign, guess, speaker_count, Span};
 use crate::transcribe::Saved;
 
 struct File {
@@ -127,11 +127,12 @@ pub fn separate(dir: &Path, invitees: &[String], you: &str) -> Result<Vec<crate:
 pub fn confirm(dir: &Path, names: &[(String, String)]) {
     let Some(mut saved) = Saved::load(dir) else { return };
     for line in saved.you.iter_mut().chain(saved.others.iter_mut()) {
-        if let Some((_, name)) = names.iter().find(|(speaker, _)| speaker == &line.speaker) {
-            if !name.trim().is_empty() {
-                line.speaker = name.trim().to_string();
-            }
+        let Some((_, name)) = names.iter().find(|(speaker, _)| speaker == &line.speaker) else { continue };
+        let name = name.trim();
+        if name.is_empty() {
+            continue;
         }
+        line.speaker = name.to_string();
     }
     saved.phase = "named".into();
     saved.save(dir);
