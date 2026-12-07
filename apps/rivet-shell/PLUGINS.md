@@ -13,7 +13,8 @@ happens (Settings, Plugins, Hooks).
 
 | Folder | What |
 | --- | --- |
-| `PREFIX/share/rivet-shell/plugins/NAME/` (beside the program, and each of `$XDG_DATA_DIRS`) | Official: they come with the shell |
+| `PREFIX/share/rivet-shell/plugins/NAME/` (beside the program, when that isn't your own plugins folder, and each of `$XDG_DATA_DIRS`) | Official: they come with the shell |
+| `~/.local/share/rivet-shell/included/NAME/` | Official, for an install into `~/.local/bin`: the install puts them here, and the shell writes them on startup if they aren't there yet |
 | `~/.local/share/rivet-shell/plugins/NAME/` | Third-party: yours, or ones you installed (see Installing one) |
 | `$RIVET_SHELL_PLUGINS/NAME/` | While you write one |
 

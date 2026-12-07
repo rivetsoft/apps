@@ -4,8 +4,9 @@
 //! happens (clicks, and the shell's events: see `EVENTS`). The same events run the person's
 //! own commands (hooks: `hook.EVENT=command` in the settings file).
 //!
-//! Folders looked in: the shell's own (`share/rivet-shell/plugins` beside the program and in
-//! the system's data folders: the official ones), then the person's
+//! Folders looked in: the shell's own (`share/rivet-shell/plugins` beside the program, when
+//! that isn't the person's own plugins folder, and in the system's data folders), the copy a
+//! user install keeps (`~/.local/share/rivet-shell/included`), then the person's
 //! (`~/.local/share/rivet-shell/plugins`: third-party). A plugin runs only once it's turned
 //! on in Settings.
 //!
@@ -205,6 +206,88 @@ pub fn user_dir() -> PathBuf {
     rivet_xdg::places::data_home().join("rivet-shell/plugins")
 }
 
+/// Where a user install keeps the plugins that come with the shell. The prefix beside
+/// `~/.local/bin` is the person's own plugins folder, so the shell's cannot go there.
+pub fn included_dir() -> PathBuf {
+    rivet_xdg::places::data_home().join("rivet-shell/included")
+}
+
+/// True when `path` is the person's plugins folder (a user install's prefix share is that
+/// folder, and marking it official would hide Remove on a plugin they added).
+fn is_persons(path: &Path) -> bool {
+    let user = user_dir();
+    if path == user {
+        return true;
+    }
+    let canon = |p: &Path| std::fs::canonicalize(p).ok();
+    match (canon(path), canon(&user)) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// An official folder, unless it is the person's own.
+fn push_own(d: &mut Vec<(PathBuf, bool)>, path: PathBuf) {
+    if !is_persons(&path) {
+        d.push((path, true));
+    }
+}
+
+/// The plugins that ship with the shell: a `plugin.conf`, and any other file in the folder
+/// (Disk Space's script). Written out when an install didn't put them where the shell looks.
+const BUNDLED: &[(&str, &str, &[(&str, &str)])] = &[
+    ("bookmarks", include_str!("../data/plugins/bookmarks/plugin.conf"), &[]),
+    ("calendar", include_str!("../data/plugins/calendar/plugin.conf"), &[]),
+    ("color", include_str!("../data/plugins/color/plugin.conf"), &[]),
+    ("disk", include_str!("../data/plugins/disk/plugin.conf"), &[("disk.sh", include_str!("../data/plugins/disk/disk.sh"))]),
+    ("edit", include_str!("../data/plugins/edit/plugin.conf"), &[]),
+    ("ftp", include_str!("../data/plugins/ftp/plugin.conf"), &[]),
+    ("mail", include_str!("../data/plugins/mail/plugin.conf"), &[]),
+    ("notes", include_str!("../data/plugins/notes/plugin.conf"), &[]),
+];
+
+fn write_if_changed(path: &Path, body: &str, exec: bool) -> std::io::Result<()> {
+    if std::fs::read_to_string(path).ok().as_deref() != Some(body) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(path, body)?;
+    }
+    if exec {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(path)?.permissions();
+        if perms.mode() & 0o111 == 0 {
+            perms.set_mode(perms.mode() | 0o755);
+            std::fs::set_permissions(path, perms)?;
+        }
+    }
+    Ok(())
+}
+
+/// Put the shell's plugins in `into`. A file already the same is left alone.
+pub fn install_bundled(into: &Path) -> std::io::Result<()> {
+    for (id, conf, files) in BUNDLED {
+        let dir = into.join(id);
+        write_if_changed(&dir.join("plugin.conf"), conf, false)?;
+        for (name, body) in *files {
+            write_if_changed(&dir.join(name), body, true)?;
+        }
+    }
+    Ok(())
+}
+
+/// Write the shell's plugins into the user install's folder, once per process. Tests don't:
+/// they would touch the person's real folder.
+fn seed_bundled() {
+    if cfg!(test) {
+        return;
+    }
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = install_bundled(&included_dir());
+    });
+}
+
 /// Where plugins are looked for, and whether each is the shell's own.
 pub fn dirs() -> Vec<(PathBuf, bool)> {
     let mut d: Vec<(PathBuf, bool)> = Vec::new();
@@ -215,16 +298,19 @@ pub fn dirs() -> Vec<(PathBuf, bool)> {
     if let Ok(exe) = std::env::current_exe()
         && let Some(prefix) = exe.parent().and_then(Path::parent)
     {
-        d.push((prefix.join("share/rivet-shell/plugins"), true));
+        push_own(&mut d, prefix.join("share/rivet-shell/plugins"));
     }
-    // Run from the source tree: the plugins that come with it.
-    if cfg!(debug_assertions) {
-        d.push((PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data/plugins")), true));
+    // A checkout: the plugins beside the source, when that folder is still there. A release
+    // binary's path isn't, so this adds nothing for an install.
+    let source = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data/plugins"));
+    if source.is_dir() {
+        push_own(&mut d, source);
     }
     let sys = std::env::var("XDG_DATA_DIRS").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     for s in sys.split(':') {
-        d.push((PathBuf::from(s).join("rivet-shell/plugins"), true));
+        push_own(&mut d, PathBuf::from(s).join("rivet-shell/plugins"));
     }
+    push_own(&mut d, included_dir());
     d.push((user_dir(), false));
     let mut seen = Vec::new();
     d.retain(|(p, _)| {
@@ -237,6 +323,7 @@ pub fn dirs() -> Vec<(PathBuf, bool)> {
 
 /// Every plugin installed, by name; the first folder with an id wins.
 pub fn found() -> Vec<Manifest> {
+    seed_bundled();
     let mut out: Vec<Manifest> = Vec::new();
     for (dir, official) in dirs() {
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
@@ -873,5 +960,38 @@ mod tests {
         let ev = Event::new("idle", &[("stage", "screen-off")]);
         assert_eq!(ev.json(), r#"{"event":"idle","stage":"screen-off"}"#);
         assert!(ev.env().contains(&("RIVET_STAGE".to_string(), "screen-off".to_string())));
+    }
+
+    /// The plugins that ship are the folders in data/plugins, and installing them writes a
+    /// runnable copy the shell treats as its own, not as one the person added.
+    #[test]
+    fn bundled_plugins_are_the_ones_that_ship() {
+        let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data/plugins"));
+        let mut on_disk: Vec<String> = std::fs::read_dir(&root).unwrap().flatten().filter(|e| e.path().join("plugin.conf").is_file()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        on_disk.sort();
+        let mut embedded: Vec<&str> = BUNDLED.iter().map(|(id, _, _)| *id).collect();
+        embedded.sort();
+        assert_eq!(on_disk, embedded);
+        let into = std::env::temp_dir().join(format!("rivet-shell-bundled-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&into);
+        install_bundled(&into).unwrap();
+        for (id, _, files) in BUNDLED {
+            let dir = into.join(id);
+            let text = std::fs::read_to_string(dir.join("plugin.conf")).unwrap();
+            let m = Manifest::parse(id, &dir, true, &text).unwrap();
+            assert_eq!(m.id, *id);
+            assert!(!m.exec.is_empty(), "{id} has no program");
+            for (name, body) in *files {
+                let path = dir.join(name);
+                assert_eq!(std::fs::read_to_string(&path).unwrap(), *body);
+                use std::os::unix::fs::PermissionsExt;
+                assert_ne!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o111, 0, "{name} is not runnable");
+            }
+        }
+        // The person's folder is never listed as the shell's own.
+        let listed = dirs();
+        assert!(listed.iter().any(|(p, official)| p == &included_dir() && *official));
+        assert!(listed.iter().any(|(p, official)| p == &user_dir() && !*official));
+        let _ = std::fs::remove_dir_all(&into);
     }
 }

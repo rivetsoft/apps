@@ -1,0 +1,1 @@
+- **Notes, FTP, Edit and Calendar come with the shell.** An install puts their plugins where the shell looks, and a shell that was installed without them writes them the first time it starts. Ones already turned on show on the panel again. Color, Mail and Bookmarks are there too, to turn on in Settings, Plugins. A plugin you added yourself is left where it is.

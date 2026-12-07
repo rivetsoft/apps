@@ -32,6 +32,26 @@ if [ -d ./lib ] && [ "$SRC" = "./$BIN_NAME" ]; then
 elif [ "$BIN_NAME" = rivet-reader ] && [ -f utilities/lib/pdfium.sh ]; then
     sh utilities/lib/pdfium.sh "$DEST/../lib/rivet-reader"
 fi
+# Plugins that come with the program (Rivet Shell). The person's own plugins live in
+# ~/.local/share/rivet-shell/plugins, so the shell's go in included/, which it treats as its own.
+# A release archive has plugins/ beside this script; a source install has them in the checkout.
+PLUGINS=
+if [ -d ./plugins ]; then
+    PLUGINS=./plugins
+elif [ "$BIN_NAME" = rivet-shell ] && [ -d apps/rivet-shell/data/plugins ]; then
+    PLUGINS=apps/rivet-shell/data/plugins
+fi
+if [ -n "$PLUGINS" ]; then
+    DATA="${XDG_DATA_HOME:-$HOME/.local/share}/rivet-shell/included"
+    mkdir -p "$DATA"
+    for d in "$PLUGINS"/*/; do
+        [ -f "${d}plugin.conf" ] || continue
+        name=$(basename "$d")
+        rm -rf "$DATA/$name"
+        mkdir -p "$DATA/$name"
+        cp -a "${d}." "$DATA/$name/"
+    done
+fi
 # A program for the terminal (rivetfetch) has no launcher entry.
 if [ -n "${RIVET_INSTALL_LAUNCHER-@LAUNCHER@}" ]; then
     "$DEST/$BIN_NAME" --install-desktop-entry
