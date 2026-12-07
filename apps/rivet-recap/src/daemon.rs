@@ -196,6 +196,8 @@ pub fn run() -> ExitCode {
     let mut problem: Option<String> = None;
     let mut last: Option<std::path::PathBuf> = None;
     let mut looked = Instant::now();
+    let jobs = crate::transcribe::start();
+    let mut ticked = Instant::now();
     loop {
         let msg = rx.recv_timeout(Duration::from_millis(100)).ok();
         let heard = msg.is_some();
@@ -207,7 +209,12 @@ pub fn run() -> ExitCode {
                         let title = req["title"].as_str().unwrap_or_default().to_string();
                         start(&mut rec, &mut problem, &title);
                     }
-                    Some("stop") => last = stop(&mut rec).or(last),
+                    Some("stop") => last = stopped(&mut rec, &jobs).or(last),
+                    Some("transcribe") => {
+                        if let Some(dir) = req["dir"].as_str() {
+                            crate::transcribe::finish(&jobs, std::path::Path::new(dir));
+                        }
+                    }
                     Some("title") => {
                         if let (Some(r), Some(t)) = (rec.as_mut(), req["title"].as_str()) {
                             let t = t.trim();
@@ -229,14 +236,20 @@ pub fn run() -> ExitCode {
                     open_window(&["--record"]);
                 }
             }
-            Some(Msg::Stop) => last = stop(&mut rec).or(last),
+            Some(Msg::Stop) => last = stopped(&mut rec, &jobs).or(last),
             Some(Msg::Open) => open_window(&[]),
             Some(Msg::Quit) => quit = true,
             None => {}
         }
         if quit {
-            stop(&mut rec);
+            stopped(&mut rec, &jobs);
             break;
+        }
+        if let Some(r) = &rec
+            && ticked.elapsed() >= Duration::from_secs(5)
+        {
+            ticked = Instant::now();
+            crate::transcribe::tick(&jobs, &r.meeting.dir);
         }
         if let Ok(mut s) = shared.lock() {
             *s = status_of(&rec, &problem, &last);
@@ -280,6 +293,12 @@ fn start(rec: &mut Option<Recording>, problem: &mut Option<String>, title: &str)
 }
 
 /// Stop and keep the meeting. A meeting with no sound and no notes isn't kept.
+fn stopped(rec: &mut Option<Recording>, jobs: &std::sync::mpsc::Sender<crate::transcribe::Work>) -> Option<std::path::PathBuf> {
+    let dir = stop(rec)?;
+    crate::transcribe::finish(jobs, &dir);
+    Some(dir)
+}
+
 fn stop(rec: &mut Option<Recording>) -> Option<std::path::PathBuf> {
     let Recording { rec: r, mut meeting } = rec.take()?;
     let kept = r.stop();

@@ -96,6 +96,45 @@ pub fn seconds(path: &Path) -> Option<f64> {
     (rate > 0).then(|| data as f64 / (rate as f64 * 2.0))
 }
 
+/// Copy `from_ms`..`to_ms` of a 16 kHz 16-bit mono file into a new WAV, for sending one stretch
+/// of a recording to a transcriber. False when the stretch is empty.
+pub fn slice(src: &Path, from_ms: u64, to_ms: u64, dest: &Path) -> std::io::Result<bool> {
+    let (rate, pcm) = read_span(src, from_ms, to_ms)?;
+    if pcm.is_empty() {
+        return Ok(false);
+    }
+    let mut out = File::create(dest)?;
+    out.write_all(&header(rate, pcm.len() as u32))?;
+    out.write_all(&pcm)?;
+    Ok(true)
+}
+
+/// Loudness of a stretch, from 0 to 1. None when it's empty or the file isn't a WAV.
+pub fn rms(src: &Path, from_ms: u64, to_ms: u64) -> Option<f32> {
+    let (_, pcm) = read_span(src, from_ms, to_ms).ok()?;
+    (!pcm.is_empty()).then(|| crate::record::level(&pcm).rms)
+}
+
+fn read_span(src: &Path, from_ms: u64, to_ms: u64) -> std::io::Result<(u32, Vec<u8>)> {
+    let mut f = File::open(src)?;
+    let mut h = [0u8; 44];
+    f.read_exact(&mut h)?;
+    let rate = u32::from_le_bytes([h[24], h[25], h[26], h[27]]);
+    if &h[0..4] != b"RIFF" || rate == 0 {
+        return Ok((rate, Vec::new()));
+    }
+    let data = u32::from_le_bytes([h[40], h[41], h[42], h[43]]) as u64;
+    let start = (from_ms * rate as u64 / 1000) * 2;
+    let end = ((to_ms * rate as u64 / 1000) * 2).min(data) & !1;
+    if end <= start || start >= data {
+        return Ok((rate, Vec::new()));
+    }
+    f.seek(SeekFrom::Start(HEADER + start))?;
+    let mut pcm = vec![0u8; (end - start) as usize];
+    f.read_exact(&mut pcm)?;
+    Ok((rate, pcm))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,5 +171,18 @@ mod tests {
         assert_eq!(seconds(&p), Some(0.1));
         assert!(repair(&p).unwrap());
         assert_eq!(seconds(&p), Some(19_200.0 / 32_000.0));
+    }
+
+    #[test]
+    fn slices_a_stretch() {
+        let p = temp("c.wav");
+        let mut w = Writer::create(&p, 16_000).unwrap();
+        w.write(&[0u8; 32_000]).unwrap();
+        w.write(&[255u8; 32_000]).unwrap();
+        w.finish().unwrap();
+        let dest = temp("c-slice.wav");
+        assert!(slice(&p, 1000, 2000, &dest).unwrap());
+        assert_eq!(seconds(&dest), Some(1.0));
+        assert!(rms(&p, 0, 1000).unwrap() < 0.01);
     }
 }

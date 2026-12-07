@@ -43,6 +43,7 @@ app, or `--workspace` for everything.
 | `rivet-mem` | Memory hygiene with no interface: the allocator's setup (call `alloc::setup()` first in `main`), handing freed memory back, caches kept to a size in bytes, file bytes read once per process, and how much memory a process uses. Numbers in `docs/memory.md`. |
 | `rivet-xdg` | Desktop plumbing with no interface: XDG folders, bookmarks, drives, file types, default apps, launching, the trash, secrets in the keyring. |
 | `rivet-capture` | Recording sound through PipeWire, with no interface: the microphone and what the computer plays, as tracks in step, by running `pw-record` and `pw-dump`. |
+| `rivet-transcribe` | Turning recorded speech into text, with no interface: whisper.cpp on this computer, and any OpenAI-compatible transcription service. |
 | `rivet-media` | Previews: pictures, video frames, audio, text, thumbnails, the light box; full-size pictures with their frames and camera details (`picture`), and the stage that zooms and turns them (`stage`), shared by Long Shot and the light box. With the `mpv` feature, playback through libmpv, loaded at run time, drawn into an OpenGL texture. |
 | `rivet-term` | The terminal: a shell in a pseudo-terminal, drawn as an egui widget. The pseudo-terminal is this machine's, or somewhere else with its output fed in as bytes (`Session::remote`). |
 | `rivet-connections` | Saved server connections, shared by Rivet FTP's window, its command line and plain `ssh`. |
@@ -101,6 +102,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-merge` | Notes, Rivet Cloud |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
 | `rivet-capture` | Recap |
+| `rivet-transcribe` | Recap |
 
 What "the same in every app" means in practice is a module of `rivet-look`:
 

@@ -70,6 +70,8 @@ pub struct RecapApp {
     pub(crate) ps: crate::prefs::State,
     /// Show the notice and then record (`rivet-recap --record`, from the tray's Record).
     record_after_notice: bool,
+    /// A transcript drawn for checks, instead of one read from a meeting.
+    sample_transcript: Option<crate::transcribe::Saved>,
 }
 
 impl RecapApp {
@@ -111,6 +113,7 @@ impl RecapApp {
             app_icon: None,
             ps: if live { Default::default() } else { crate::prefs::State::sample() },
             record_after_notice: false,
+            sample_transcript: None,
         };
         if live {
             if app.s.tray && !crate::settings::autostart_path().exists() {
@@ -166,7 +169,7 @@ impl RecapApp {
     /// Checks show made-up meetings. RIVET_RECAP_SCENE picks a state: `recording` (the default:
     /// a meeting recording, with notes), `nomic` (recording with no microphone), `idle` (nothing
     /// recording), `meetings` (the list), `empty` (no meetings yet), `notice` (the recording
-    /// notice), `delete` (deleting a meeting), or `prefs` (Preferences; RIVET_RECAP_PREFS picks
+    /// notice), `delete` (deleting a meeting), or `transcript` (live lines beside the notes), or `prefs` (Preferences; RIVET_RECAP_PREFS picks
     /// the page).
     fn scene(&mut self) {
         self.meetings = meeting::sample();
@@ -209,6 +212,9 @@ impl RecapApp {
             "prefs" => {
                 self.prefs_open = true;
                 self.prefs_page = crate::prefs::Page::from_name(&std::env::var("RIVET_RECAP_PREFS").unwrap_or_default());
+            }
+            "transcript" => {
+                self.sample_transcript = Some(crate::transcribe::sample());
             }
             _ => {}
         }
@@ -404,17 +410,78 @@ impl RecapApp {
             ui.add_space(4.0);
         }
         ui.add_space(12.0);
+        let h = (ui.available_height() - 8.0).max(80.0);
+        let wide = ui.available_width() > 640.0;
+        let saved = self.transcript_for(Some(&n.dir));
+        if let Some(saved) = &saved
+            && !saved.problem.is_empty()
+        {
+            ui.label(egui::RichText::new(&saved.problem).color(rivet_look::theme::status(ctx).warning));
+            ui.add_space(6.0);
+        }
+        if wide {
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(ui.available_width() * 0.48);
+                    self.notes_box(ui, h);
+                });
+                ui.add_space(12.0);
+                ui.vertical(|ui| {
+                    self.transcript_box(ui, h, saved.as_ref());
+                });
+            });
+        } else {
+            self.notes_box(ui, h * 0.55);
+            ui.add_space(8.0);
+            self.transcript_box(ui, h * 0.4, saved.as_ref());
+        }
+    }
+
+    fn notes_box(&mut self, ui: &mut egui::Ui, h: f32) {
+        let v = ui.visuals().clone();
         ui.label(egui::RichText::new("My notes").strong());
         ui.add_space(4.0);
-        let h = (ui.available_height() - 22.0).max(80.0);
         egui::Frame::NONE.fill(v.extreme_bg_color).stroke(v.widgets.noninteractive.bg_stroke).corner_radius(r_md()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-            egui::ScrollArea::vertical().id_salt("notes").max_height(h - 20.0).auto_shrink([false, false]).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("notes").max_height((h - 28.0).max(60.0)).auto_shrink([false, false]).show(ui, |ui| {
                 let r = ui.add(egui::TextEdit::multiline(&mut self.notes).frame(egui::Frame::NONE).desired_width(f32::INFINITY).desired_rows(8).font(ui_font(14.0)).hint_text("Type notes as the meeting goes. They're kept with the recording."));
                 if r.changed() {
                     self.notes_changed = Some(Instant::now());
                 }
             });
         });
+    }
+
+    fn transcript_box(&self, ui: &mut egui::Ui, h: f32, saved: Option<&crate::transcribe::Saved>) {
+        let v = ui.visuals().clone();
+        ui.label(egui::RichText::new("Transcript").strong());
+        ui.add_space(4.0);
+        egui::Frame::NONE.fill(v.extreme_bg_color).stroke(v.widgets.noninteractive.bg_stroke).corner_radius(r_md()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("transcript").max_height((h - 28.0).max(60.0)).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| match saved {
+                None => {
+                    ui.label(egui::RichText::new("The transcript appears here as the meeting goes.").color(v.weak_text_color()));
+                }
+                Some(saved) if saved.merged().is_empty() && saved.problem.is_empty() => {
+                    ui.label(egui::RichText::new("Listening…").color(v.weak_text_color()));
+                }
+                Some(saved) => {
+                    for (who, line) in saved.merged() {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(crate::transcribe::stamp(line.start_ms)).monospace().color(v.weak_text_color()));
+                            ui.label(egui::RichText::new(who).strong());
+                        });
+                        ui.add(egui::Label::new(&line.text).wrap());
+                        ui.add_space(6.0);
+                    }
+                }
+            });
+        });
+    }
+
+    fn transcript_for(&self, dir: Option<&std::path::Path>) -> Option<crate::transcribe::Saved> {
+        if let Some(s) = &self.sample_transcript {
+            return Some(s.clone());
+        }
+        dir.and_then(crate::transcribe::Saved::load)
     }
 
     fn meetings_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {

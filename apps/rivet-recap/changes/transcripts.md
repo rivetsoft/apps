@@ -1,0 +1,1 @@
+- A meeting is transcribed as it records, and again after it stops, on this computer with whisper.cpp or through a service. The transcript appears beside your notes.

@@ -9,6 +9,7 @@ mod ipc;
 mod meeting;
 mod prefs;
 mod settings;
+mod transcribe;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

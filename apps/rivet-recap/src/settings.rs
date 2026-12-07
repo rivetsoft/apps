@@ -23,11 +23,43 @@ pub struct Settings {
     pub tray: bool,
     /// The recording notice was shown and recorded past.
     pub notice_seen: bool,
+    /// `whisper` (on this computer) or `openai` (a service).
+    pub transcriber: String,
+    /// `en`, or `auto`.
+    pub language: String,
+    /// Names and words to listen for.
+    pub prompt: String,
+    /// Model for the live transcript, and for the one saved after the meeting.
+    pub live_model: String,
+    pub final_model: String,
+    /// whisper-cli, when it isn't on PATH.
+    pub whisper_program: String,
+    /// An OpenAI-compatible server, and the model it should use.
+    pub openai_base: String,
+    pub openai_model: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { style: None, theme: Mode::System, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: true, text_size: 0.0, microphone: String::new(), output: String::new(), tray: true, notice_seen: false }
+        Settings {
+            style: None,
+            theme: Mode::System,
+            accent: [0x35, 0x84, 0xe4],
+            follow_desktop_colors: true,
+            text_size: 0.0,
+            microphone: String::new(),
+            output: String::new(),
+            tray: true,
+            notice_seen: false,
+            transcriber: "whisper".into(),
+            language: "en".into(),
+            prompt: String::new(),
+            live_model: "base.en".into(),
+            final_model: "small.en".into(),
+            whisper_program: String::new(),
+            openai_base: "https://api.openai.com/v1".into(),
+            openai_model: "whisper-1".into(),
+        }
     }
 }
 
@@ -63,6 +95,14 @@ impl Settings {
                 "output" => s.output = v.to_string(),
                 "tray" => s.tray = yes,
                 "notice_seen" => s.notice_seen = yes,
+                "transcriber" if v == "openai" || v == "whisper" => s.transcriber = v.to_string(),
+                "language" if !v.is_empty() => s.language = v.to_string(),
+                "prompt" => s.prompt = v.to_string(),
+                "live_model" if !v.is_empty() => s.live_model = v.to_string(),
+                "final_model" if !v.is_empty() => s.final_model = v.to_string(),
+                "whisper_program" => s.whisper_program = v.to_string(),
+                "openai_base" if v.starts_with("http") => s.openai_base = v.to_string(),
+                "openai_model" if !v.is_empty() => s.openai_model = v.to_string(),
                 _ => {}
             }
         }
@@ -77,14 +117,22 @@ impl Settings {
         };
         let [r, g, b] = self.accent;
         format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nmicrophone={}\noutput={}\ntray={}\nnotice_seen={}\n",
+            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nmicrophone={}\noutput={}\ntray={}\nnotice_seen={}\ntranscriber={}\nlanguage={}\nprompt={}\nlive_model={}\nfinal_model={}\nwhisper_program={}\nopenai_base={}\nopenai_model={}\n",
             self.follow_desktop_colors,
             rivet_look::style::override_name(self.style),
             self.text_size,
             self.microphone,
             self.output,
             self.tray,
-            self.notice_seen
+            self.notice_seen,
+            self.transcriber,
+            self.language,
+            self.prompt.replace('\n', " "),
+            self.live_model,
+            self.final_model,
+            self.whisper_program,
+            self.openai_base,
+            self.openai_model
         )
     }
 

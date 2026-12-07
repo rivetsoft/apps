@@ -1,0 +1,11 @@
+[package]
+name = "rivet-transcribe"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Turning recorded speech into text, with no user interface: whisper.cpp on this computer, and any OpenAI-compatible transcription service"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+serde_json = "1.0.154"
