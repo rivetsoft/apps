@@ -4,7 +4,9 @@
 use std::path::{Path, PathBuf};
 
 use crate::meeting::Meeting;
-use crate::transcribe::{Line, Saved};
+#[cfg(test)]
+use crate::transcribe::Line;
+use crate::transcribe::Saved;
 
 /// The sections a summary is asked to return.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -39,7 +41,7 @@ pub fn render(meeting: &Meeting, notes: &str, transcript: &Saved, summary: &Summ
         }
     } else {
         out.push_str(summary.summary.trim());
-        out.push_str("\n");
+        out.push('\n');
     }
     out.push_str("\n## Decisions\n\n");
     push_list(&mut out, &summary.decisions);
@@ -325,7 +327,8 @@ fn items(body: &str) -> Vec<String> {
     body.lines().map(|l| l.trim().trim_start_matches('-').trim().trim_start_matches("[ ]").trim().trim_start_matches("[x]").trim()).filter(|l| !l.is_empty() && !l.eq_ignore_ascii_case("none") && !l.eq_ignore_ascii_case("none noted.")).map(|l| l.to_string()).collect()
 }
 
-/// A clock line for tests and the note.
+/// A clock line for tests.
+#[cfg(test)]
 pub fn sample_line(start: u64, text: &str) -> Line {
     Line { start_ms: start, end_ms: start + 1000, text: text.into() }
 }
