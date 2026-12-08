@@ -17,7 +17,7 @@ Softcore, the compositor, is released from here too, with a few differences: see
 | Source | GitHub's "Source code" archives at the tag | the same |
 | Notes | the README's first screenshot, the version's section of `CHANGELOG.md`, then how to install | the same |
 
-Notes, Edit, Terminal and Files are full releases. The rest are pre-releases, which Rivet
+Notes, Edit, Terminal, rivetctl and Files are full releases. The rest are pre-releases, which Rivet
 Manager badges "Alpha" and the website calls alpha: `STABLE` in
 [`utilities/lib/apps.sh`](../utilities/lib/apps.sh) decides. [stability.md](stability.md) is
 the bar an app meets to become stable, and how to promote it.
@@ -165,7 +165,7 @@ edge build, though its number is lower.
 
 An app that is built and listed but not ready to go out has `HOLD=1` on its line in
 `app_select` (`utilities/lib/apps.sh`). Rivet Long Shot, Rivet Reader, Rivet Cinema, Rivet
-Greeter, Rivet Mail and rivetctl are held this way.
+Greeter and Rivet Mail are held this way.
 
 - `utilities/rivet-dev release longshot` and `bump longshot` refuse it, saying it's held and
   that removing `HOLD=1` from its line releases it. There's no flag around this: releasing a
@@ -180,7 +180,7 @@ Greeter, Rivet Mail and rivetctl are held this way.
   it's held also has `EDGE_WHILE_HELD=1` on its line, and `edge_while_held: true` in
   `catalog.rs`; Rivet Manager and rivetctl then list it to people on the Edge channel only, and
   it still gets no release, alpha or stable, and no place on the website. These are on edge
-  while held: rivetctl, Rivet Long Shot, Rivet Reader and Rivet Cinema. Rivet Reader's edge
+  while held: Rivet Long Shot, Rivet Reader and Rivet Cinema. Rivet Reader's edge
   build carries PDFium like a release would (`BUNDLE=pdfium`). Rivet Cinema's loads the
   system's libmpv when it starts (`mpv-libs` on Fedora, `libmpv2` on Debian and Ubuntu, `mpv`
   on Arch), which no build carries.

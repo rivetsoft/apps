@@ -1,0 +1,222 @@
+#!/bin/sh
+# rivetctl, end to end, against the stand-in for GitHub that Rivet Manager's test uses
+# (welcome-e2e-server.py), in a throwaway home folder: nothing outside it is touched, and nothing
+# is published.
+#
+#   utilities/rivet-dev rivetctl-e2e
+#
+# It lists the apps as JSON, installs one, moves it to the Alpha channel and updates it, keeps it
+# at a version and lets it go, refuses a damaged download, waits its turn behind Rivet Manager's
+# lock, has an AI assistant install and remove an app through rivetctl mcp (nothing changes
+# until it confirms), and removes the app. After each step it checks what --version says and the
+# launcher entry.
+#
+# RIVETCTL_BIN=PATH tests that program instead of building target/debug/rivetctl.
+# KEEP=1 keeps the throwaway folder to look at afterwards.
+set -eu
+cd "$(dirname "$0")/../.."
+. ./utilities/lib/apps.sh
+ARCH=$(uname -m)
+
+CTL=${RIVETCTL_BIN:-}
+if [ -z "$CTL" ]; then
+    cargo build --locked -p rivetctl
+    CTL=target/debug/rivetctl
+fi
+CTL=$(realpath "$CTL")
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/rivetctl-e2e.XXXXXX")
+SERVER_PID=
+cleanup() {
+    [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
+    if [ "${KEEP:-}" = 1 ]; then echo "Kept $WORK"; else rm -rf "$WORK"; fi
+}
+trap cleanup EXIT INT TERM
+
+# A home folder of its own: every XDG folder in it, its ~/.local/bin first on PATH.
+export HOME="$WORK/home"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+unset XDG_BIN_HOME RIVET_WELCOME_RELEASES RIVET_WELCOME_REPO RIVET_WELCOME_INSTALLED 2>/dev/null || true
+BIN="$HOME/.local/bin"
+APPS="$XDG_DATA_HOME/applications"
+mkdir -p "$HOME" "$BIN"
+export PATH="$BIN:/usr/local/bin:/usr/bin:/bin"
+SRV="$WORK/server"
+mkdir -p "$SRV/dl" "$SRV/flaky"
+: > "$SRV/releases.txt"
+: > "$SRV/log"
+
+step=0
+step() { step=$((step + 1)); printf '\n== %s. %s\n' "$step" "$*"; }
+fail() { echo "FAILED (step $step): $*" >&2; exit 1; }
+ok() { echo "  ok: $*"; }
+version() { if [ -x "$BIN/$1" ]; then "$BIN/$1" --version | awk '{print $NF}'; else echo none; fi; }
+expect_version() {
+    got=$(version "$1")
+    [ "$got" = "$2" ] || fail "$1 --version says $got, expected $2"
+    ok "$1 is $2"
+}
+expect_entry() {
+    [ -f "$APPS/$1.desktop" ] || fail "no launcher entry $APPS/$1.desktop"
+    ok "launcher entry $1.desktop"
+}
+expect_no_entry() {
+    [ ! -e "$APPS/$1.desktop" ] || fail "$APPS/$1.desktop is still there"
+    ok "no launcher entry $1.desktop"
+}
+# Run a command that should fail, and check what it says.
+expect_fail() {
+    want=$1; shift
+    if out=$("$@" 2>&1); then fail "'$*' worked, and should have failed: $out"; fi
+    echo "$out" | sed 's/^/  | /'
+    echo "$out" | grep -qF -- "$want" || fail "'$*' didn't say '$want'"
+    ok "refused: $want"
+}
+# A value from the JSON on standard input: json EXPRESSION (Python, the document is d).
+json() { python3 -c "import json, sys; d = json.load(sys.stdin); print($1)"; }
+# One app's row in rivetctl list --json: row APP EXPRESSION (the row is r).
+row() { "$CTL" list --json | json "next($2 for r in d if r['id'] == '$1')"; }
+# An MCP session: each argument is one message, after the handshake.
+mcp() {
+    {
+        echo '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"e2e","version":"1"}}}'
+        echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+        for m in "$@"; do echo "$m"; done
+    } | "$CTL" mcp
+}
+
+# A release archive laid out as release-app.sh makes one, with a stand-in program that says its
+# version and adds its launcher entry, as the real ones do.
+pack() { # APP VERSION
+    (
+        app_select "$1"
+        name="$DIST_NAME-$2-$ARCH-linux"
+        stage="$WORK/stage/$name"
+        rm -rf "$stage"
+        mkdir -p "$stage"
+        cat > "$stage/$BIN" <<EOF
+#!/bin/sh
+case "\$1" in
+    --version) echo "$BIN $2" ;;
+    --install-desktop-entry)
+        d="\${XDG_DATA_HOME:-\$HOME/.local/share}/applications"
+        mkdir -p "\$d"
+        printf '[Desktop Entry]\nType=Application\nName=$TITLE\nExec="%s"\nIcon=$DIST_NAME\n' "\$(readlink -f "\$0")" > "\$d/$DIST_NAME.desktop" ;;
+esac
+EOF
+        chmod +x "$stage/$BIN"
+        sed "s/@BIN@/$BIN/g; s/@TITLE@/$TITLE/g; s/@LAUNCHER@/$LAUNCHER/g" utilities/lib/install-app.sh > "$stage/install.sh"
+        chmod +x "$stage/install.sh"
+        tar -C "$WORK/stage" -czf "$SRV/dl/$name.tar.gz" "$name"
+        (cd "$SRV/dl" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+    )
+}
+# Put a release on the stand-in GitHub, newest first: publish APP VERSION pre|stable
+publish() {
+    (
+        app_select "$1"
+        name="$DIST_NAME-$2-$ARCH-linux.tar.gz"
+        { echo "$TAG_PREFIX$2 $3 $name $name.sha256"; cat "$SRV/releases.txt"; } > "$SRV/releases.txt.new"
+        mv "$SRV/releases.txt.new" "$SRV/releases.txt"
+    )
+}
+
+python3 utilities/lib/welcome-e2e-server.py "$SRV" "$WORK/port" &
+SERVER_PID=$!
+i=0
+while [ ! -f "$WORK/port" ]; do
+    i=$((i + 1)); [ $i -lt 100 ] || fail "the stand-in server didn't start"; sleep 0.1
+done
+export RIVET_WELCOME_API="http://127.0.0.1:$(cat "$WORK/port")"
+echo "Stand-in GitHub at $RIVET_WELCOME_API, home folder $HOME, testing $("$CTL" --version) ($CTL)"
+
+pack notes 0.1.0; publish notes 0.1.0 stable
+pack notes 0.2.0; publish notes 0.2.0 pre
+pack fetch 0.1.0; publish fetch 0.1.0 stable
+
+# ---------------------------------------------------------------------------------------------
+step "List the apps as JSON"
+[ "$(row notes 'r["offered"]["stable"]')" = 0.1.0 ] || fail "Stable doesn't offer Rivet Notes 0.1.0"
+[ "$(row notes 'r["offered"]["alpha"]')" = 0.2.0 ] || fail "Alpha doesn't offer Rivet Notes 0.2.0"
+ok "Stable offers Rivet Notes 0.1.0 and Alpha 0.2.0"
+[ "$("$CTL" list --json | json 'any(r["held"] for r in d)')" = False ] || fail "a held app is listed without --held"
+ok "held apps stay out of the list"
+
+# ---------------------------------------------------------------------------------------------
+step "Install an app"
+"$CTL" install notes
+expect_version rivet-notes 0.1.0
+expect_entry rivet-notes
+expect_fail "isn't installed" "$CTL" update fetch
+
+# ---------------------------------------------------------------------------------------------
+step "Move it to the Alpha channel and update it"
+"$CTL" channel notes alpha
+grep -q "notes" "$XDG_CONFIG_HOME/rivet-manager/channels" || fail "its channel isn't in Rivet Manager's settings"
+ok "its channel is in Rivet Manager's settings"
+"$CTL" update
+expect_version rivet-notes 0.2.0
+
+# ---------------------------------------------------------------------------------------------
+step "Keep it at its version, then let it go"
+"$CTL" pin notes
+pack notes 0.3.0; publish notes 0.3.0 pre
+"$CTL" update
+expect_version rivet-notes 0.2.0
+[ "$(row notes 'r["update_waiting"]')" = 0.3.0 ] || fail "the waiting update isn't listed"
+ok "0.3.0 waits"
+"$CTL" unpin notes
+"$CTL" update notes
+expect_version rivet-notes 0.3.0
+
+# ---------------------------------------------------------------------------------------------
+step "A damaged download is refused, and the app stays as it was"
+pack notes 0.4.0; publish notes 0.4.0 pre
+echo "0000000000000000000000000000000000000000000000000000000000000000  rivet-notes-0.4.0-$ARCH-linux.tar.gz" > "$SRV/dl/rivet-notes-0.4.0-$ARCH-linux.tar.gz.sha256"
+expect_fail "Rivet Notes" "$CTL" update notes
+expect_version rivet-notes 0.3.0
+expect_entry rivet-notes
+pack notes 0.4.0
+
+# ---------------------------------------------------------------------------------------------
+step "It waits its turn behind Rivet Manager"
+mkdir -p "$XDG_CACHE_HOME/rivet-manager/locks"
+python3 -c 'import fcntl, sys, time; f = open(sys.argv[1], "w"); fcntl.flock(f, fcntl.LOCK_EX); f.write("Rivet Manager"); f.flush(); time.sleep(30)' "$XDG_CACHE_HOME/rivet-manager/locks/notes.lock" &
+LOCKER=$!
+sleep 1
+expect_fail "Rivet Manager is installing" "$CTL" update notes
+kill $LOCKER 2>/dev/null || true
+wait $LOCKER 2>/dev/null || true
+"$CTL" update notes
+expect_version rivet-notes 0.4.0
+
+# ---------------------------------------------------------------------------------------------
+step "An AI assistant installs and removes an app through rivetctl mcp"
+mcp '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"install_app","arguments":{"app":"fetch"}}}' \
+    > "$WORK/mcp-out"
+python3 - "$WORK/mcp-out" <<'PY' || fail "rivetctl mcp didn't answer as it should"
+import json, sys
+answers = {m["id"]: m for m in map(json.loads, open(sys.argv[1]))}
+assert answers[0]["result"]["serverInfo"]["name"] == "rivetctl", answers[0]
+tools = {t["name"] for t in answers[1]["result"]["tools"]}
+assert {"list_apps", "app_status", "install_app", "update_apps", "remove_app"} <= tools, tools
+assert answers[2]["result"]["structuredContent"]["confirmed"] is False, answers[2]
+PY
+expect_version rivetfetch none
+ok "without confirm, nothing changed"
+mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"install_app","arguments":{"app":"fetch","confirm":true}}}' > /dev/null
+expect_version rivetfetch 0.1.0
+mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"remove_app","arguments":{"app":"fetch","confirm":true}}}' > /dev/null
+expect_version rivetfetch none
+
+# ---------------------------------------------------------------------------------------------
+step "Remove the app, and follow Rivet Manager's channel again"
+"$CTL" remove notes
+expect_version rivet-notes none
+expect_no_entry rivet-notes
+"$CTL" channel notes default
+if grep -q "notes" "$XDG_CONFIG_HOME/rivet-manager/channels" 2>/dev/null; then fail "its own channel is still set"; fi
+ok "it follows Rivet Manager's channel"
+
+printf '\nrivetctl end to end: every step passed.\n'

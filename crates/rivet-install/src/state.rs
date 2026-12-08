@@ -275,7 +275,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let edge = ids(Channel::Edge);
-        let edge_while_held = ["rivetctl", "longshot", "reader", "cinema"];
+        let edge_while_held = ["longshot", "reader", "cinema"];
         for id in edge_while_held {
             assert!(edge.contains(&id.to_string()), "{id} on edge");
             assert!(
@@ -291,6 +291,9 @@ mod tests {
             !edge
                 .iter()
                 .any(|i| ["greeter", "mail"].contains(&i.as_str()))
-        );
+        );        // Released now: on every channel.
+        for c in [Channel::Stable, Channel::Pre, Channel::Edge] {
+            assert!(ids(c).contains(&"rivetctl".to_string()), "rivetctl on {c:?}");
+        }
     }
 }

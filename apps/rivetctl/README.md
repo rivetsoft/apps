@@ -1,7 +1,7 @@
 # rivetctl
 
-Rivet Manager for the terminal: it installs, updates, removes and builds the Rivet apps. **Just started**: held
-back from release; build it from source.
+Rivet Manager for the terminal: it installs, updates, removes and builds the Rivet apps.
+**Stable** ([every version](https://rivetsoft.github.io/releases/?app=rivetctl)).
 
 Run it on its own for a full-screen list of every app by category, with what's installed and
 what each channel offers. Give it a command and it does that one thing, for scripts. And
@@ -13,11 +13,17 @@ It runs on the same engine as Rivet Manager (`crates/rivet-install`): the same r
 same channels, the same installs in `~/.local/bin` and the same lock, so the two never disagree
 and never install one app at the same time.
 
+## Installing it
+
+Rivet Manager installs it (System, rivetctl), and so does `rivetctl install rivetctl` once you
+have one. Or download it from its [latest release](https://github.com/rivetsoft/apps/releases):
+the AppImage runs as it is, and the archive's `install.sh` puts `rivetctl` in `~/.local/bin`.
+From source: `cargo build --release -p rivetctl`.
+
 ## Using it
 
 ```sh
-cargo build --release -p rivetctl
-target/release/rivetctl                      # the full-screen list
+rivetctl                                     # the full-screen list
 rivetctl list                                # every app, installed and offered
 rivetctl install notes edit                  # install, or update
 rivetctl install notes --channel edge        # from the edge channel, from now on

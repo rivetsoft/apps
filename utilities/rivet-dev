@@ -40,8 +40,8 @@ Releasing
   release [APP] --draft            Build, then make a draft GitHub release of a tag that is
                                    already on GitHub (what the Release workflow runs)
   release [APP] --publish          Without the workflow: build here, send code + tag to GitHub and create the
-                                   GitHub release with the files (Edit, Terminal and Notes as
-                                   full releases, FTP, Manager and Color as pre-releases;
+                                   GitHub release with the files (Edit, Terminal, Notes and
+                                   rivetctl as full releases, FTP, Manager and Color as pre-releases;
                                    "latest release" stays Rivet Files')
   release-all [--publish] [--dry-run] [--yes] [--only edit,terminal] [--no-checks]
                                    Every app one at a time: shows its state, skips it when
@@ -100,6 +100,9 @@ Docs and checks
   welcome-e2e [--old FILE.tar.gz]  Rivet Manager end to end: the last release updates itself to
                                    this build, which installs, updates and removes apps against
                                    a stand-in GitHub (a throwaway home folder, nothing published)
+  rivetctl-e2e                     rivetctl end to end: lists, installs, changes channel, keeps,
+                                   updates and removes apps, and does it over MCP, against the
+                                   same stand-in GitHub (a throwaway home folder)
 
   help                             This text
 EOF
@@ -151,6 +154,7 @@ case "$cmd" in
     edit-bench)    cd "$HERE/.." && exec cargo test --release -p rivet-edit edit_bench -- --ignored --nocapture ;;
     qa)            exec sh "$LIB/qa.sh" "$@" ;;
     welcome-e2e)   exec sh "$LIB/welcome-e2e.sh" "$@" ;;
+    rivetctl-e2e)  exec sh "$LIB/rivetctl-e2e.sh" "$@" ;;
     edge)          exec sh "$LIB/edge.sh" "$@" ;;
     edge-changed)  exec sh "$LIB/edge.sh" --changed ;;
     help|-h|--help) usage ;;

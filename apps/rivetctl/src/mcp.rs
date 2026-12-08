@@ -211,7 +211,7 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
             };
             if picked.is_empty() {
                 return Ok(answer(
-                    "Every app is up to date.".into(),
+                    apps::up_to_date(&w.rows),
                     json!({ "done": [] }),
                     false,
                 ));
