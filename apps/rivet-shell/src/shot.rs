@@ -90,8 +90,10 @@ pub fn demo_status() -> Status {
     // RIVET_SHELL_APPMENU=away: the workspace in view is empty and the focused window is on
     // another, so the app menu item shows the Rivet menu alone.
     let away = std::env::var("RIVET_SHELL_APPMENU").as_deref() == Ok("away");
+    // RIVET_SHELL_WS_LIST=1,2*,3~: the workspaces (* the one in view, ~ an empty one).
+    let list = std::env::var("RIVET_SHELL_WS_LIST").ok().map(|l| l.split(',').map(|k| ws(k.trim_end_matches(['*', '~']), k.ends_with('*'), !k.ends_with('~'))).collect());
     Status {
-        workspaces: vec![ws("1", false, true), ws("2", true, !away), ws("3", false, true), ws("4", false, false)],
+        workspaces: list.unwrap_or_else(|| vec![ws("1", false, true), ws("2", true, !away), ws("3", false, true), ws("4", false, false)]),
         running: vec!["rivet-files".into(), "rivet-terminal".into()],
         window: "Rivet Files — Documents".into(),
         focus_app: "rivet-files".into(),
@@ -392,6 +394,11 @@ impl ShotApp {
         if let Ok(r) = std::env::var("RIVET_SHELL_ROW") {
             crate::panels::demo_row(&mut s.panels, r == "over", r == "fit");
         }
+        // RIVET_SHELL_PANEL_LINES="edge=top;…|edge=top;…": the panels, as the settings file's panel lines.
+        if let Ok(l) = std::env::var("RIVET_SHELL_PANEL_LINES") {
+            s.panels = l.split('|').map(crate::panels::PanelCfg::parse).collect();
+            s.dock = false;
+        }
         // RIVET_SHELL_PANEL_LOOK=opacity=0: every panel's own look.
         if let Ok(l) = std::env::var("RIVET_SHELL_PANEL_LOOK") {
             for p in s.panels.iter_mut().filter(|p| p.sub.is_none()) {
@@ -550,6 +557,9 @@ impl ShotApp {
                     crate::plugins::take(&mut it, line, false);
                 }
                 vec![("disk".to_string(), it)]
+            } else if let Ok(t) = std::env::var("RIVET_SHELL_PLUGIN_TEXTS") {
+                // RIVET_SHELL_PLUGIN_TEXTS=notes:1,mail:898,ftp: plugin items with that text on the panel.
+                t.split(',').map(|p| p.split_once(':').unwrap_or((p, ""))).map(|(id, text)| (id.to_string(), crate::plugins::Item { name: id.into(), icon: "folder-symbolic".into(), text: text.into(), ..Default::default() })).collect()
             } else if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("calendar") {
                 // RIVET_SHELL_PLUGIN=calendar: a calendar plugin's events around today (with
                 // RIVET_SHELL_POPUP=calendar, the days marked and today's listed).

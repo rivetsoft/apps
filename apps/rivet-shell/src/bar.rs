@@ -519,6 +519,19 @@ fn ws_w(b: &Bar, label: &str, active: bool) -> f32 {
     }
 }
 
+/// Where the center zone starts along `room`: in the middle, or, when a side zone wouldn't fit
+/// beside it there, moved toward the other side as far as both sides need. With no room for all
+/// of it, the sides are short in proportion to their lengths.
+fn center_at(room: f32, lw: f32, cw: f32, rw: f32) -> f32 {
+    let mid = (room - cw) / 2.0;
+    let side = |w: f32| if w > 0.0 { w + ZONE_GAP } else { 0.0 };
+    let (lo, hi) = (side(lw), room - cw - side(rw));
+    if lo <= hi {
+        return mid.clamp(lo, hi);
+    }
+    lo - (lo - hi) * side(lw) / (side(lw) + side(rw))
+}
+
 /// Fit a zone's items into `room`: squeezable ones shrink first, then items are left out
 /// (from the end away from `keep_start`'s side).
 fn fit(items: &mut Vec<(String, f32, bool)>, room: f32, keep_start: bool, gap: f32) {
@@ -679,8 +692,8 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
         let r = rw.min(room);
         ((room - r - if r > 0.0 { ZONE_GAP } else { 0.0 }).max(0.0), r.max(room - lw - ZONE_GAP))
     } else {
-        let half = (room - cw) / 2.0 - ZONE_GAP;
-        (half.max(0.0), half.max(0.0))
+        let at = center_at(room, lw, cw, rw);
+        ((at - ZONE_GAP).max(0.0), (room - at - cw - ZONE_GAP).max(0.0))
     };
     fit(&mut left, left_room, true, gap);
     fit(&mut right, right_room, false, gap);
@@ -689,7 +702,7 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
         it.1 = it.1.floor();
     }
     let cw = width(&center);
-    for (zone, from) in [(&left, start), (&center, (start + room / 2.0 - cw / 2.0).round()), (&right, (end - width(&right)).round())] {
+    for (zone, from) in [(&left, start), (&center, (start + center_at(room, width(&left), cw, width(&right))).round()), (&right, (end - width(&right)).round())] {
         let mut x = from;
         let mut cells: Vec<(&str, Rect, Option<usize>)> = Vec::new();
         for (id, w, _) in zone {
@@ -698,6 +711,8 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
             }
             x += w + gap;
         }
+        #[cfg(test)]
+        tests::PLACED.with(|p| p.borrow_mut().extend(cells.iter().map(|c| (c.0.to_string(), c.1))));
         // Each run of a group's items: its background, then the items in its colours.
         #[allow(clippy::type_complexity)]
         let mut runs: Vec<(std::ops::Range<usize>, Option<usize>, Option<Rect>, [bool; 2])> = Vec::new();
@@ -1620,6 +1635,11 @@ fn draw_down(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) -> bool {
 mod tests {
     use super::*;
 
+    thread_local! {
+        /// The items `layout` placed on the last frame drawn, and where.
+        pub static PLACED: std::cell::RefCell<Vec<(String, Rect)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
     #[test]
     fn squeezes_then_leaves_out() {
         let mut z = vec![("a".to_string(), 30.0, false), ("title".to_string(), 300.0, true), ("b".to_string(), 30.0, false)];
@@ -1631,5 +1651,118 @@ mod tests {
         let mut z = vec![("a".to_string(), 30.0, false), ("b".to_string(), 30.0, false)];
         fit(&mut z, 40.0, false, GAP);
         assert_eq!(z[0].0, "b");
+    }
+
+    #[test]
+    fn center_moves_over_for_a_side_that_needs_the_room() {
+        // Room for both sides beside it: in the middle.
+        assert_eq!(center_at(1000.0, 100.0, 200.0, 100.0), 400.0);
+        // A long left side (the workspaces item grew, say): the center moves right, just enough.
+        let at = center_at(470.0, 280.0, 150.0, 0.0);
+        assert_eq!(at, 280.0 + ZONE_GAP);
+        assert!(at + 150.0 <= 470.0);
+        // And left for a long right side.
+        assert_eq!(center_at(470.0, 0.0, 150.0, 280.0), 470.0 - 150.0 - 280.0 - ZONE_GAP);
+        // No room for everything: the sides are short alike (here, in the middle), and a side
+        // alone gives up what's missing.
+        assert_eq!(center_at(400.0, 300.0, 150.0, 300.0), 125.0);
+        assert_eq!(center_at(400.0, 300.0, 150.0, 0.0), 250.0);
+    }
+
+    /// Where each of panel `idx`'s items was drawn, frame by frame, as the workspaces change.
+    /// A screen's workspaces, all with windows.
+    fn workspaces(ws: &[(&str, bool)]) -> Vec<crate::sys::Workspace> {
+        ws.iter().map(|(key, active)| crate::sys::Workspace { key: key.to_string(), id: key.to_string(), label: key.to_string(), active: *active, busy: true, output: String::new(), focused: *active, floating: None }).collect()
+    }
+
+    /// Where each of panel `idx`'s items was drawn, in each state. A Fit panel is measured on one
+    /// frame and drawn at that length from the next, as the shell does; each state is drawn until
+    /// it asks for no new length (three frames at most).
+    fn drawn(s: &mut crate::config::Settings, idx: usize, states: &[crate::sys::Status], ids: &[&str]) -> Vec<Vec<Option<Rect>>> {
+        use crate::ui::{Extra, Kit, Model};
+        let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 60.0));
+        let extra = Extra { plugins: ["notes:1", "mail:898", "bookmarks:Links", "ftp:FTP"].iter().map(|p| p.split_once(':').unwrap()).map(|(id, text)| (id.to_string(), crate::plugins::Item { name: id.into(), text: text.into(), ..Default::default() })).collect(), ..Default::default() };
+        let ctx = egui::Context::default();
+        let mut kit = Kit::new(false);
+        let mut out = Vec::new();
+        for (k, status) in states.iter().enumerate() {
+            let mut settled = false;
+            for step in 0..3 {
+                let mut acts = Vec::new();
+                PLACED.with(|p| p.borrow_mut().clear());
+                let raw = egui::RawInput { screen_rect: Some(full), time: Some((k * 3 + step) as f64 * 0.05), ..Default::default() };
+                let mut o = ctx.run_ui(raw, |ui| {
+                    kit.begin(ui.ctx(), s);
+                    let mut m = Model { s, status, extra: &extra, apps: &[], compositor: crate::sys::Compositor::Other, output: "", acts: &mut acts };
+                    panel(ui, &mut m, &mut kit, idx);
+                });
+                o.textures_delta.clear();
+                let fits: Vec<_> = acts.iter().filter_map(|a| if let crate::ui::Act::PanelFit(i, len, share) = *a { Some((i, len, share)) } else { None }).collect();
+                if fits.is_empty() {
+                    settled = true;
+                    break;
+                }
+                for (i, len, share) in fits {
+                    s.panels[i].fitted = Some((len, share));
+                }
+            }
+            assert!(settled, "frame {k}: the Fit length never settles");
+            out.push(PLACED.with(|p| ids.iter().map(|id| p.borrow().iter().find(|c| c.0 == *id).map(|c| c.1)).collect()));
+        }
+        out
+    }
+
+    /// Aaron's panel (2026-12-08): a quarter of the top, at its start, in a row with two others;
+    /// Workspaces, then the Clock and Weather on the left, four plugins in the center, each in a
+    /// group. Switching workspaces widens the Workspaces item, and the Clock's group used to be
+    /// left out for it (the left side had only half of what the center left), in every style,
+    /// fused or not. Now the center moves over and everything shows, clear of each other.
+    #[test]
+    fn a_side_that_grows_moves_the_center_over_instead_of_losing_items() {
+        use crate::config::{Settings, WsStyle};
+        use crate::panels::PanelCfg;
+        let line = |left: &str, length: &str, fuse: bool| {
+            format!("edge=top;floating=true;screen=;left={left};center=plugin:notes,plugin:mail,plugin:bookmarks,plugin:ftp;right=;length={length};along=start;fuse={fuse};group=clock+weather;group=plugin:notes+plugin:mail+plugin:bookmarks+plugin:ftp;group=workspaces")
+        };
+        let switching: Vec<_> = [&[("1", true)][..], &[("1", false), ("2", true)], &[("1", false), ("2", true), ("3", false)], &[("1", true)]].iter().map(|ws| crate::sys::Status { workspaces: workspaces(ws), ..Default::default() }).collect();
+        for style in WsStyle::ALL {
+            for fuse in [true, false] {
+                for left in ["workspaces,clock,weather", "clock,weather,workspaces"] {
+                    for length in ["25", "30", "fit"] {
+                        let panels = vec![PanelCfg::parse("edge=top;floating=true;screen=;left=;center=window-title;right=;length=40;along=center"), PanelCfg::parse(&line(left, length, fuse)), PanelCfg::parse("edge=top;floating=true;screen=;left=;center=;right=power;length=25;along=end")];
+                        let mut s = Settings { panels, ws_style: style, ws_hide_empty: true, ws_scroll: true, ..Settings::default() };
+                        let case = format!("{style:?}, fuse {fuse}, {left}, length {length}");
+                        for (k, f) in drawn(&mut s, 1, &switching, &["workspaces", "clock", "weather", "plugin:notes", "plugin:ftp"]).iter().enumerate() {
+                            // A quarter of 1920 points is a little short of three Pills, the clock
+                            // and the weather beside the center: there the last of them is left out.
+                            let short = length == "25" && style == WsStyle::Pills && k == 2;
+                            assert!(f[1].is_some() && f[3].is_some() && f[4].is_some() && f.iter().filter(|r| r.is_none()).count() <= usize::from(short), "{case}, frame {k}: left out: {f:?}");
+                            let center = f[3].unwrap().left();
+                            assert!(f[..3].iter().flatten().all(|r| r.right() + ZONE_GAP <= center + 0.5), "{case}, frame {k}: the left side runs into the center: {f:?}");
+                            let end = crate::panels::bar_rect(&s.panels, 1, Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 60.0))).right();
+                            assert!(f[4].unwrap().right() <= end, "{case}, frame {k}: past the panel's end: {f:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A Fit panel grows with its App Menu item when an app takes the focus (its name and menus
+    /// arrive after the panel was measured), shrinks back when none has it, and settles each time.
+    #[test]
+    fn a_fit_panel_refits_when_the_app_menu_grows() {
+        use crate::panels::PanelCfg;
+        let mut s = crate::config::Settings { panels: vec![PanelCfg::parse("edge=top;floating=true;screen=;left=launcher,app-menu,workspaces;center=clock;right=volume,power;length=fit;along=start")], ..Default::default() };
+        let ws = workspaces(&[("1", true)]);
+        let focus = |app: &str| crate::sys::Status { workspaces: ws.clone(), focus_app: app.into(), focus_ws: (!app.is_empty()).then(|| "1".to_string()), ..Default::default() };
+        let states = [focus(""), focus("rivet-files"), focus("")];
+        let f = drawn(&mut s, 0, &states, &["app-menu", "workspaces", "clock", "power"]);
+        let width = |k: usize| f[k][0].unwrap_or_else(|| panic!("state {k}: no App Menu: {:?}", f[k])).width();
+        assert!(width(1) > width(0) + 40.0, "the app's name made no room: {f:?}");
+        assert_eq!(width(2), width(0));
+        for (k, row) in f.iter().enumerate() {
+            assert!(row.iter().all(Option::is_some), "state {k}: left out: {row:?}");
+        }
     }
 }
