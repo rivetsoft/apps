@@ -1,0 +1,2 @@
+- **Helium takes the theme's color too**, under Browser colors on the Applications page, whether it was installed as a package or as an AppImage. It changes with the wallpaper without a restart, like Chromium, Chrome, Brave and Edge.
+- **Chrome and Brave are found beside Chromium on Arch.** Their commands are scripts in the same folder as Chromium's, so until now only Chromium took the theme's color.
