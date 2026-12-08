@@ -92,7 +92,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Panel, "", "Spacer", "panel item gap empty room space between items"),
     e(Page::Panel, "", "Panel length", "percent width height short narrow part of the screen placed start center end"),
     e(Page::Panel, "", "Hide the panel", "auto-hide smart hide slide away panel hiding"),
-    e(Page::Panel, "", "Panel shape: floating or edge to edge", "panel shape style rounded margin full width"),
+    e(Page::Panel, "", "Panel shape: floating, edge to edge or islands", "panel shape style rounded margin full width islands pills"),
     e(Page::Panel, "", "Panel screen", "monitor output display every screen"),
     e(Page::Panel, "", "Add or remove a panel", "new duplicate second panel"),
     e(Page::Panel, "", "Sub panels", "sub panel drawer shelf extra hidden panel roll out reveal stay open attach key binding"),

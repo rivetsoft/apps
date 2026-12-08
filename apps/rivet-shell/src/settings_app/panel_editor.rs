@@ -341,9 +341,9 @@ impl SettingsApp {
         // Clipped to the preview and to what the page shows of it (in the layer's own, unscaled points).
         let shown = r.intersect(ui.clip_rect());
         child.set_clip_rect(Rect::from_min_max(((shown.min - r.min) / scale).to_pos2(), ((shown.max - r.min) / scale).to_pos2()));
-        crate::bar::panel(&mut child, &mut m, kit, sel);
         ctx.set_transform_layer(layer, egui::emath::TSTransform::new(r.min.to_vec2(), scale));
         ctx.set_sublayer(ui.layer_id(), layer);
+        crate::bar::panel(&mut child, &mut m, kit, sel);
     }
 
     /// Where the panel goes: its edge, style and screen; and the panel's own buttons.
@@ -391,8 +391,16 @@ impl SettingsApp {
                     ui.end_row();
                 }
                 ui.label("Shape");
-                segmented(ui, &mut p.floating, &[(true, "Floating"), (false, "Edge to Edge")]);
+                let mut shape = (p.floating, p.islands);
+                let shapes: &[((bool, bool), &str)] = &[((true, false), "Floating"), ((false, false), "Edge to Edge"), ((true, true), "Islands")];
+                segmented(ui, &mut shape, if is_sub { &shapes[..2] } else { shapes });
+                (p.floating, p.islands) = shape;
                 ui.end_row();
+                if p.islands {
+                    ui.label("");
+                    hint(ui, "Each group floats as its own pill, and clicks between them reach your windows.");
+                    ui.end_row();
+                }
                 if !is_sub {
                     ui.label("Screen");
                     egui::ComboBox::from_id_salt(("shell-panel-screen", sel)).selected_text(if p.screen.is_empty() { "Every Screen".to_string() } else { p.screen.clone() }).width(200.0).show_ui(ui, |ui| {
@@ -1096,6 +1104,10 @@ impl SettingsApp {
                             ui.add(egui::Slider::new(h, crate::panels::GROUP_MIN..=bar.max(crate::panels::GROUP_MIN)).suffix(" pt")).accessible_name("Group height").on_hover_text("At the panel's height, the group fills the panel edge to edge");
                         }
                     });
+                    ui.end_row();
+                    ui.label("Size");
+                    let sizes = crate::panels::GroupSize::ALL.map(|s| (s, s.label()));
+                    segmented(ui, &mut group.size, &sizes);
                     ui.end_row();
                     ui.label("Shows");
                     ui.horizontal(|ui| {

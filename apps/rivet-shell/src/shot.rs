@@ -581,6 +581,15 @@ impl ShotApp {
                     group("Projects", vec![row("h", "Rivet Apps", "github.com"), row("i", "Crates", "crates.io")]),
                 ];
                 vec![("bookmarks".to_string(), crate::plugins::Item { name: "Bookmarks".into(), icon: "bookmark-new-symbolic".into(), tooltip: "Bookmarks: 9 links".into(), menu, ..Default::default() })]
+            } else if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("island") {
+                // RIVET_SHELL_PLUGIN=island: Notes, Mail, Bookmarks and FTP, as a group of small items.
+                let item = |name: &str, icon: &str, text: &str| crate::plugins::Item { name: name.into(), text: text.into(), icon: icon.into(), tooltip: name.into(), ..Default::default() };
+                vec![
+                    ("notes".into(), item("Notes", "x-office-document-symbolic", "1")),
+                    ("mail".into(), item("Mail", "mail-unread-symbolic", "12")),
+                    ("bookmarks".into(), item("Bookmarks", "bookmark-new-symbolic", "")),
+                    ("ftp".into(), item("FTP", "folder-remote-symbolic", "")),
+                ]
             } else if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("apps") {
                 let row = |id: &str, label: &str, sub: &str| crate::plugins::MenuRow { id: id.into(), label: label.into(), sub: sub.into(), ..Default::default() };
                 let item = |name: &str, icon: &str, tip: &str, menu: Vec<crate::plugins::MenuRow>| crate::plugins::Item { name: name.into(), text: name.into(), icon: icon.into(), tooltip: tip.into(), menu, ..Default::default() };

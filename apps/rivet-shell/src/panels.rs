@@ -144,7 +144,55 @@ pub struct Group {
     /// How tall its background is (how wide, on a side panel), in points. None: it follows the
     /// panel, as tall as the panel's items.
     pub height: Option<u32>,
+    /// How big its items are drawn, and its background with them.
+    pub size: GroupSize,
 }
+
+/// A group's size: its items, and its pill, smaller or larger than the panel's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum GroupSize {
+    Compact,
+    #[default]
+    Normal,
+    Large,
+}
+
+impl GroupSize {
+    pub const ALL: [GroupSize; 3] = [GroupSize::Compact, GroupSize::Normal, GroupSize::Large];
+    pub fn name(self) -> &'static str {
+        match self {
+            GroupSize::Compact => "compact",
+            GroupSize::Normal => "normal",
+            GroupSize::Large => "large",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            GroupSize::Compact => "Compact",
+            GroupSize::Normal => "Normal",
+            GroupSize::Large => "Large",
+        }
+    }
+    pub fn from(v: &str) -> GroupSize {
+        match v.trim() {
+            "compact" => GroupSize::Compact,
+            "large" => GroupSize::Large,
+            _ => GroupSize::Normal,
+        }
+    }
+    /// How much its items' symbols and text are scaled.
+    pub fn scale(self) -> f32 {
+        match self {
+            GroupSize::Compact => 0.78,
+            GroupSize::Normal => 1.0,
+            GroupSize::Large => 1.18,
+        }
+    }
+}
+
+/// The room around a group's pill's items, along the panel; and between islands.
+pub const ISLAND_IN: f32 = 6.0;
+pub const ISLAND_GAP: f32 = 8.0;
 
 /// The least a group's own height can be.
 pub const GROUP_MIN: u32 = 12;
@@ -171,6 +219,9 @@ impl Group {
         if let Some(h) = self.height {
             t.push_str(&format!("/h:{h}"));
         }
+        if self.size != GroupSize::Normal {
+            t.push_str(&format!("/size:{}", self.size.name()));
+        }
         t
     }
     pub fn parse(v: &str) -> Group {
@@ -184,6 +235,7 @@ impl Group {
                 "show" => g.show = x.trim().parse().unwrap_or(0).min(12),
                 "fade" => g.gradient = x.trim() == "true",
                 "h" => g.height = x.trim().parse::<u32>().ok().map(|h| h.clamp(GROUP_MIN, *SIZE.end())),
+                "size" => g.size = GroupSize::from(x),
                 _ => {}
             }
         }
@@ -335,6 +387,9 @@ pub struct PanelCfg {
     pub edge: Edge,
     /// A floating bar with rounded corners, or one that spans the edge.
     pub floating: bool,
+    /// No bar of its own: each group, and each run of items outside a group, floats as its own
+    /// pill (an island) in the panel's look. Always floating.
+    pub islands: bool,
     /// The screen it's on (an output name such as DP-1); empty: every screen.
     pub screen: String,
     /// Item ids in the left, center and right zones, each in order left to right (top to
@@ -381,6 +436,7 @@ impl Default for PanelCfg {
         PanelCfg {
             edge: Edge::Top,
             floating: true,
+            islands: false,
             screen: String::new(),
             zones: [list(&["launcher", "workspaces", "window-title"]), list(&["clock"]), list(&["media", "tray", "volume", "brightness", "network", "bluetooth", "battery", "notifications", "quick-settings", "power"])],
             length: 100,
@@ -641,6 +697,9 @@ impl PanelCfg {
         if self.fuse {
             t.push_str(";fuse=true");
         }
+        if self.islands {
+            t.push_str(";islands=true");
+        }
         if let Some(o) = self.offset {
             t.push_str(&format!(";offset={o}"));
         }
@@ -686,6 +745,7 @@ impl PanelCfg {
                 "look" => p.look = crate::style::Style::parse(val, ':', ','),
                 "group" => p.groups.push(Group::parse(val)),
                 "fuse" => p.fuse = val == "true",
+                "islands" => p.islands = val == "true",
                 "offset" => p.offset = val.parse::<u32>().ok().map(|o| o.min(SPACE_MAX)),
                 "gap" => p.gap = val.parse::<u32>().ok().map(|g| g.min(SPACE_MAX)),
                 "font" => p.font = crate::config::font_name(val),
@@ -706,8 +766,36 @@ impl PanelCfg {
         if !sub.name.is_empty() {
             p.sub = Some(sub);
         }
+        // Islands float; a sub panel is a drawer or a bar, never islands.
+        p.islands &= p.sub.is_none();
+        p.floating |= p.islands;
         p
     }
+
+    /// How thick a group's pill is, across the panel (its own height when it has one). Outside
+    /// a group, items' pills follow the panel: the bar's thickness as islands, and the items'
+    /// own on a bar.
+    pub fn pill(&self, group: Option<&Group>) -> f32 {
+        let bar = self.bar();
+        let size = group.map_or(GroupSize::Normal, |g| g.size);
+        let pill = match (size, self.islands) {
+            (GroupSize::Compact, _) => (bar * 0.7).round(),
+            (GroupSize::Normal, true) => bar,
+            (GroupSize::Normal, false) => (bar - 8.0).max(12.0),
+            // Out into the room around a floating bar, as far as it goes.
+            (GroupSize::Large, true) => (bar * 1.2).round().min(bar + 2.0 * self.off().min(self.gap())),
+            (GroupSize::Large, false) => bar,
+        };
+        match group.and_then(|g| g.height) {
+            Some(h) => (h as f32).min(if self.islands { pill.max(bar) } else { bar }),
+            None => pill,
+        }
+    }
+}
+
+/// Islands' rects as what takes the pointer: each across its whole surface.
+pub fn island_input(full: Rect, islands: &[Rect], vertical: bool) -> Vec<Rect> {
+    islands.iter().map(|r| if vertical { Rect::from_x_y_ranges(full.x_range(), r.y_range()) } else { Rect::from_x_y_ranges(r.x_range(), full.y_range()) }).collect()
 }
 
 /// A length as the settings file has it: a percent, or `fit`.
@@ -1292,8 +1380,8 @@ mod tests {
         assert_eq!((spacer("spacer:24"), spacer("spacer"), spacer("spacer:9999"), spacer("spacers"), label("spacer:24").as_str()), (Some(24), Some(16), Some(600), None, "Spacer"));
         // Groups: kept in the panel's line; an item joins beside the group's others.
         let mut g = PanelCfg::default();
-        g.groups.push(Group { items: list(&["volume", "brightness"]), bg: Some(Paint::Primary), fg: Paint::Custom([255, 0, 128]), show: 1, gradient: true, height: Some(30) });
-        g.groups.push(Group { items: list(&["clock"]), bg: None, fg: Paint::Tertiary, show: 0, gradient: false, height: None });
+        g.groups.push(Group { items: list(&["volume", "brightness"]), bg: Some(Paint::Primary), fg: Paint::Custom([255, 0, 128]), show: 1, gradient: true, height: Some(30), size: GroupSize::Compact });
+        g.groups.push(Group { items: list(&["clock"]), bg: None, fg: Paint::Tertiary, show: 0, gradient: false, height: None, size: GroupSize::Large });
         g.fuse = true;
         (g.offset, g.gap) = (Some(14), Some(0));
         assert_eq!((g.height(), g.bar_rect(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 50.0)))), (50.0, Rect::from_min_max(Pos2::new(14.0, 14.0), Pos2::new(986.0, 50.0))));
@@ -1317,5 +1405,34 @@ mod tests {
         let two = [PanelCfg { edge: Edge::Left, ..PanelCfg::default() }, side];
         assert_eq!(room(&two, "", Edge::Left), BAR + MARGIN * 2.0);
         assert_eq!(reach(&two, 1, ""), 2.0 * (BAR + MARGIN * 2.0));
+    }
+
+    #[test]
+    fn islands_and_group_sizes() {
+        // Islands: kept in the line, always floating, one row's room; never on a sub panel.
+        let mut p = PanelCfg { islands: true, fuse: true, ..PanelCfg::default() };
+        p.groups.push(Group { items: list(&["clock"]), size: GroupSize::Compact, ..Group::default() });
+        assert!(p.text().contains(";islands=true") && p.text().contains("/size:compact"));
+        assert_eq!(PanelCfg::parse(&p.text()), p);
+        let q = PanelCfg::parse("edge=top;floating=false;islands=true");
+        assert!(q.islands && q.floating && q.reserved() == BAR + MARGIN * 2.0);
+        assert!(!PanelCfg::parse("islands=true;sub=Tools;host=0").islands);
+        assert!(!PanelCfg::parse(&PanelCfg::default().text()).islands);
+        // Each size, written and read back; an unknown one is Normal, which isn't written.
+        for size in GroupSize::ALL {
+            let g = Group { items: list(&["a", "b"]), size, ..Group::default() };
+            assert_eq!(Group::parse(&g.text()).size, size);
+            assert_eq!(g.text().contains("/size:"), size != GroupSize::Normal);
+        }
+        assert_eq!(Group::parse("a/size:huge").size, GroupSize::Normal);
+        // Pills across the panel: Compact about 70% of the bar, Large past it into the room
+        // around a floating bar (as far as there is), items outside a group as the panel.
+        let g = |size| Group { size, ..Group::default() };
+        assert_eq!((p.pill(None), p.pill(Some(&g(GroupSize::Normal))), p.pill(Some(&g(GroupSize::Compact))), p.pill(Some(&g(GroupSize::Large)))), (36.0, 36.0, 25.0, 43.0));
+        p.offset = Some(2);
+        assert_eq!(p.pill(Some(&g(GroupSize::Large))), 40.0);
+        let bar = PanelCfg::default();
+        assert_eq!((bar.pill(None), bar.pill(Some(&g(GroupSize::Compact))), bar.pill(Some(&g(GroupSize::Large)))), (28.0, 25.0, 36.0));
+        assert_eq!(bar.pill(Some(&Group { height: Some(20), ..g(GroupSize::Normal) })), 20.0);
     }
 }

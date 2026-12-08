@@ -59,6 +59,26 @@ A panel has three zones. On a top or bottom panel, Left starts at the panel's le
 in the middle and Right ends at the right end. On a side panel the zones are Top, Middle and Bottom.
 On a side panel, numbers sit under their symbols, the clock wraps onto lines and the window title
 runs downward. When items don't fit, the ones nearest the middle are hidden first.
+The Center zone is in the middle of the panel whenever Left and Right fit beside it, so on a
+full-length panel it is in the middle of the screen however uneven the sides are. When a side is too
+long to fit, the center moves toward the other side to make room; only when nothing fits are both
+sides cut.
+
+### Panels: islands
+
+From `settings_app/panel_editor.rs`, Shape: Islands (and the hint under it).
+
+With Shape set to Islands, the panel draws no bar of its own. Each group, and each run of items
+that aren't in a group, floats as its own pill (an island) with the panel's look: its corners,
+opacity, outline and shadow. Islands are 8 points apart. With "Groups that touch fuse into one
+shape" on, groups side by side make one island. A group's background fills its island.
+
+The space between islands isn't part of the panel: clicks there reach the windows under it, and
+the pointer can rest there without the panel taking it. Windows still keep one row's room from the
+edge, as with a floating panel. Islands use the panel's distance from the edge and room before
+windows, so a Large group can grow into that room.
+
+Sub panels can't be islands; they stay drawers or bars.
 
 ### Panels: clear and Fit
 
@@ -158,6 +178,7 @@ From `settings_app/panel_editor.rs`, the Groups card (help lines cut from the ap
 - Grouped items share one background, and a group can fold extra items behind an arrow.
 - Choose a group's chip to change it. The number beside each item in the list above shows its group; click it to move the item to another group, start a new one or take it out.
 - Background and Text each have a swatch: it shows the color chosen and opens the theme's colors, with a picker for any other.
+- Size: Compact draws a group's items smaller, in a pill about 70% of the panel's thickness; Large draws them larger, in a pill that fills the bar (as islands, a little past it into the room around the panel). Either way the group stays on the same middle line as the other items. Items outside a group follow the panel. A group's own Height, when set, decides its pill's thickness instead.
 
 ### Weather: where it comes from, and what leaves the computer
 
