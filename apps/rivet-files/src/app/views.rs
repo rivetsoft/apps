@@ -671,6 +671,12 @@ impl RivetApp {
             if ui.button("Open in Terminal").clicked() {
                 self.pending.push(Action::Terminal(e.path.clone()));
             }
+            // Folders are Rivet Files' own; Rivet Edit opens one as its workspace from here.
+            if sel.len() == 1 && Self::rivet_edit().is_some() && ui.button("Open in Rivet Edit").clicked() {
+                let p = e.path.clone();
+                self.open_in_edit(&p);
+                ui.close();
+            }
         } else {
             let default = launch::default_app(&self.apps, &e.mime).map(|a| a.name.clone());
             let label = match &default {

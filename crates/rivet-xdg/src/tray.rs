@@ -59,6 +59,8 @@ pub struct Look {
     /// Shows the attention icon, and asks the panel to draw the eye to it.
     pub attention: bool,
     pub rows: Vec<Row>,
+    /// A picture in place of the spec's icon, for an icon that changes with what the app is doing.
+    pub icon: Option<Pixmaps>,
 }
 
 /// What doesn't change: who the icon is and its pictures.
@@ -144,7 +146,7 @@ impl Item {
     }
     #[zbus(property)]
     fn icon_pixmap(&self) -> Pixmaps {
-        self.spec.icon.clone()
+        self.shared.lock().ok().and_then(|s| s.look.icon.clone()).unwrap_or_else(|| self.spec.icon.clone())
     }
     #[zbus(property)]
     fn attention_icon_name(&self) -> String {
@@ -341,7 +343,7 @@ impl Tray {
                 return;
             }
             let tip = s.look.tooltip != look.tooltip;
-            let icon = s.look.attention != look.attention;
+            let icon = s.look.attention != look.attention || s.look.icon != look.icon;
             let menu = s.look.rows != look.rows;
             s.revision += 1;
             s.look = look;
@@ -394,7 +396,7 @@ mod tests {
         let heard: Arc<Mutex<Vec<Event>>> = Arc::default();
         let h = heard.clone();
         let rows = vec![Row::item(1, "Record"), Row::disabled(2, "Stop Recording"), Row::Separator, Row::item(3, "Quit")];
-        let menu = Menu { shared: Arc::new(Mutex::new(Shared { look: Look { tooltip: String::new(), attention: false, rows }, revision: 1 })), on: Arc::new(move |e| h.lock().unwrap().push(e)) };
+        let menu = Menu { shared: Arc::new(Mutex::new(Shared { look: Look { tooltip: String::new(), attention: false, rows, icon: None }, revision: 1 })), on: Arc::new(move |e| h.lock().unwrap().push(e)) };
         let props = menu.rows();
         assert_eq!(props.len(), 4);
         let label = props[0].1.get("label").and_then(|v| String::try_from(v.try_clone().ok()?).ok());

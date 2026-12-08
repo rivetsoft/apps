@@ -14,6 +14,7 @@ mod settings;
 mod shell;
 mod speakers;
 mod transcribe;
+mod trayicon;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -48,8 +49,10 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-recap.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-recap.svg");
+    let symbolic = data.join("icons/hicolor/symbolic/apps");
     let text = include_str!("../data/rivet-recap.desktop").replace("Exec=rivet-recap", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON_SVG)] {
+    let files = [(entry.clone(), text.as_str()), (icon, gui::ICON_SVG), (symbolic.join("rivet-recap-symbolic.svg"), trayicon::IDLE), (symbolic.join("rivet-recap-recording-symbolic.svg"), trayicon::RECORDING), (symbolic.join("rivet-recap-transcribing-symbolic.svg"), trayicon::TRANSCRIBING)];
+    for (p, body) in &files {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
@@ -124,6 +127,12 @@ fn main() -> ExitCode {
         }
         Some("--tray" | "tray") => return daemon::run(),
         Some("shell-plugin") => return shell::run(),
+        Some("--tray-icons") => {
+            return match trayicon::shots(&PathBuf::from(args.get(1).map(String::as_str).unwrap_or("."))) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => fail(e),
+            };
+        }
         Some("record") => {
             if !settings::Settings::load().notice_seen {
                 println!("Recording laws differ by place, and some require everyone on the call to agree. Tell the people on the call that you're recording.");

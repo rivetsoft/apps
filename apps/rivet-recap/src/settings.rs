@@ -60,6 +60,8 @@ pub struct Settings {
     pub separate_speakers: bool,
     /// Keep a voiceprint after a person is named. Off until turned on.
     pub voices: bool,
+    /// The list of meetings beside the page.
+    pub show_sidebar: bool,
 }
 
 impl Default for Settings {
@@ -94,6 +96,7 @@ impl Default for Settings {
             your_name: String::new(),
             separate_speakers: true,
             voices: false,
+            show_sidebar: true,
         }
     }
 }
@@ -150,6 +153,7 @@ impl Settings {
                 "your_name" => s.your_name = v.to_string(),
                 "separate_speakers" => s.separate_speakers = yes,
                 "voices" => s.voices = yes,
+                "show_sidebar" => s.show_sidebar = yes,
                 _ => {}
             }
         }
@@ -164,7 +168,7 @@ impl Settings {
         };
         let [r, g, b] = self.accent;
         format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nmicrophone={}\noutput={}\ntray={}\nnotice_seen={}\ntranscriber={}\nlanguage={}\nprompt={}\nlive_model={}\nfinal_model={}\nwhisper_program={}\nopenai_base={}\nopenai_model={}\nsummaries={}\nsummary_base={}\nsummary_model={}\nvault={}\nmeetings_folder={}\nkeep_audio={}\nask_on_microphone={}\nstop_when_released={}\nignored={}\nyour_name={}\nseparate_speakers={}\nvoices={}\n",
+            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nmicrophone={}\noutput={}\ntray={}\nnotice_seen={}\ntranscriber={}\nlanguage={}\nprompt={}\nlive_model={}\nfinal_model={}\nwhisper_program={}\nopenai_base={}\nopenai_model={}\nsummaries={}\nsummary_base={}\nsummary_model={}\nvault={}\nmeetings_folder={}\nkeep_audio={}\nask_on_microphone={}\nstop_when_released={}\nignored={}\nyour_name={}\nseparate_speakers={}\nvoices={}\nshow_sidebar={}\n",
             self.follow_desktop_colors,
             rivet_look::style::override_name(self.style),
             self.text_size,
@@ -191,7 +195,8 @@ impl Settings {
             self.ignored,
             self.your_name,
             self.separate_speakers,
-            self.voices
+            self.voices,
+            self.show_sidebar
         )
     }
 
@@ -249,7 +254,7 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let s = Settings { microphone: "alsa_input.usb".into(), tray: false, notice_seen: true, theme: Mode::Dark, ..Default::default() };
+        let s = Settings { microphone: "alsa_input.usb".into(), tray: false, notice_seen: true, theme: Mode::Dark, show_sidebar: false, ..Default::default() };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("unknown=1\ntray=no\n"), Settings { tray: false, ..Default::default() });
         assert_eq!(Settings::parse("transcriber=deepgram\n").transcriber, "deepgram");

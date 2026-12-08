@@ -1,6 +1,7 @@
 //! Preferences: a sidebar of pages (Recording, Transcription, Summaries, Notes, Appearance,
 //! Privacy and About), drawn with `rivet_look::prefs` as in the other apps.
 
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
@@ -80,6 +81,9 @@ pub struct State {
     pub summary_key_note: String,
     /// A model download in progress, by id.
     pub download: Option<String>,
+    /// The vaults Rivet Notes knows, the one it has open first, asked for when the Notes page opens.
+    pub vaults: Option<Vec<PathBuf>>,
+    vaults_asking: Option<Receiver<Vec<PathBuf>>>,
 }
 
 impl State {
@@ -91,7 +95,41 @@ impl State {
             default_microphone: Some("alsa_input.analog".into()),
             default_output: Some("alsa_output.analog".into()),
         };
-        State { devices: Some(Ok(devices)), asking: None, looked: Some(Instant::now()), key: String::new(), key_saved: true, key_note: String::new(), key_for: "openai".into(), summary_key: String::new(), summary_key_saved: false, summary_key_note: String::new(), download: None }
+        State {
+            devices: Some(Ok(devices)),
+            asking: None,
+            looked: Some(Instant::now()),
+            key: String::new(),
+            key_saved: true,
+            key_note: String::new(),
+            key_for: "openai".into(),
+            summary_key: String::new(),
+            summary_key_saved: false,
+            summary_key_note: String::new(),
+            download: None,
+            vaults: Some(sample_vaults()),
+            vaults_asking: None,
+        }
+    }
+
+    /// Ask Rivet Notes for its vaults, once each time the Notes page opens.
+    fn ask_vaults(&mut self, ctx: &egui::Context, live: bool) {
+        if let Some(rx) = &self.vaults_asking
+            && let Ok(v) = rx.try_recv()
+        {
+            self.vaults = Some(v);
+            self.vaults_asking = None;
+        }
+        if !live || self.vaults.is_some() || self.vaults_asking.is_some() {
+            return;
+        }
+        let (tx, rx) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::note::vaults());
+            ctx.request_repaint();
+        });
+        self.vaults_asking = Some(rx);
     }
 
     fn refresh(&mut self, ctx: &egui::Context, live: bool) {
@@ -113,6 +151,25 @@ impl State {
         });
         self.asking = Some(rx);
     }
+}
+
+/// Checks: Notes' vaults, or none with RIVET_RECAP_VAULTS=none.
+fn sample_vaults() -> Vec<PathBuf> {
+    if std::env::var("RIVET_RECAP_VAULTS").is_ok_and(|v| v == "none") {
+        return Vec::new();
+    }
+    vec![PathBuf::from("/home/you/Notes"), PathBuf::from("/home/you/Work notes")]
+}
+
+/// A folder as a person reads it: its name, and its place with ~ for the home folder.
+fn folder_words(p: &Path) -> (String, String) {
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string());
+    let home = rivet_xdg::places::home();
+    let place = match p.strip_prefix(&home) {
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => p.display().to_string(),
+    };
+    (name, place)
 }
 
 fn hint(ui: &mut egui::Ui, text: &str) {
@@ -164,7 +221,7 @@ impl RecapApp {
             Page::Recording => self.recording_page_prefs(ui, ctx),
             Page::Transcription => self.transcription_page(ui, ctx),
             Page::Summaries => self.summaries_page(ui),
-            Page::Notes => self.notes_page(ui),
+            Page::Notes => self.notes_page(ui, ctx),
             Page::People => self.people_page(ui),
             Page::Appearance => self.appearance_page(ui),
             Page::Privacy => self.privacy_page(ui),
@@ -399,16 +456,53 @@ impl RecapApp {
         }
     }
 
-    fn notes_page(&mut self, ui: &mut egui::Ui) {
+    fn notes_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let live = self.shot_free();
+        self.ps.ask_vaults(ctx, live);
+        let known = self.ps.vaults.clone().unwrap_or_default();
+        let current = if self.s.vault.is_empty() { known.first().cloned() } else { Some(PathBuf::from(&self.s.vault)) };
+        let mut choose = false;
         card(ui, "Vault", |ui| {
-            ui.label("Vault");
-            ui.add(egui::TextEdit::singleline(&mut self.s.vault).hint_text("A Rivet Notes vault").desired_width(320.0));
+            match &current {
+                None => {
+                    ui.label(crate::note::NO_VAULT);
+                    ui.add_space(6.0);
+                    if ui.button("Choose Folder…").clicked() {
+                        choose = true;
+                    }
+                }
+                Some(cur) => {
+                    ui.label("Vault");
+                    let (name, place) = folder_words(cur);
+                    egui::ComboBox::from_id_salt("recap-vault").selected_text(name).width(320.0).show_ui(ui, |ui| {
+                        let mut list = known.clone();
+                        if !list.contains(cur) {
+                            list.push(cur.clone());
+                        }
+                        for v in &list {
+                            let (name, place) = folder_words(v);
+                            if ui.selectable_label(v == cur, name).on_hover_text(place).clicked() {
+                                self.s.vault = v.to_string_lossy().into_owned();
+                            }
+                        }
+                        ui.separator();
+                        if ui.button("Choose Folder…").clicked() {
+                            choose = true;
+                            ui.close();
+                        }
+                    });
+                    hint(ui, &place);
+                }
+            }
             ui.add_space(6.0);
             ui.label("Folder");
             ui.add(egui::TextEdit::singleline(&mut self.s.meetings_folder).desired_width(180.0));
             ui.add_space(4.0);
             hint(ui, "The note is written once, into this folder of the vault. A later edit in Notes is left alone.");
         });
+        if choose && live {
+            self.chooser.ask((), rivet_look::chooser::Ask::folder("Choose a Vault").in_folder(current.as_deref().or(Some(rivet_xdg::places::home().as_path()))));
+        }
         card(ui, "Recording", |ui| {
             ui.horizontal(|ui| {
                 rivet_look::widgets::switch(ui, &mut self.s.keep_audio, true, "Keep the audio after the note is saved");

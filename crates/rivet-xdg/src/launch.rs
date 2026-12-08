@@ -350,6 +350,31 @@ pub fn open_url(url: &str) -> Result<(), String> {
     spawn_detached(&["xdg-open".into(), url.to_string()], None)
 }
 
+/// Open a folder in a file manager: the one chosen for folders, else Rivet Files when it's
+/// installed, else an app filed as a file manager. Not `xdg-open` alone: away from GNOME and KDE
+/// it hands a folder to the first app that lists folders, which can be an editor.
+pub fn show_folder(dir: &Path) -> Result<(), String> {
+    if places::in_flatpak() {
+        return spawn_detached(&["xdg-open".into(), dir.to_string_lossy().to_string()], None);
+    }
+    let apps = all_apps();
+    let chosen = mimeapps_default("inode/directory");
+    if let Some(a) = folder_app(&apps, chosen.as_deref()) {
+        return launch_app(a, &[dir.to_path_buf()]);
+    }
+    if let Some(bin) = rivet_program("rivet") {
+        return spawn(&bin, &[dir.to_string_lossy().to_string()]);
+    }
+    spawn_detached(&["xdg-open".into(), dir.to_string_lossy().to_string()], None)
+}
+
+/// The app that opens folders: `chosen` (mimeapps.list's default) when it's installed, else
+/// Rivet Files, else the first app filed under FileManager that lists folders.
+fn folder_app<'a>(apps: &'a [DesktopApp], chosen: Option<&str>) -> Option<&'a DesktopApp> {
+    let lists = |a: &&DesktopApp| a.mimes.iter().any(|m| m == "inode/directory");
+    chosen.and_then(|id| apps.iter().find(|a| a.id == id)).or_else(|| apps.iter().filter(lists).find(|a| a.id == "rivet-files.desktop")).or_else(|| apps.iter().filter(lists).find(|a| a.categories.iter().any(|c| c == "FileManager")))
+}
+
 /// Open with the desktop's default application.
 pub fn open_default(apps: &[DesktopApp], mime: &str, path: &Path) -> Result<(), String> {
     // Host .desktop files point at binaries outside the sandbox. The runtime's
@@ -456,6 +481,17 @@ mod tests {
         assert_eq!(app("\"/home/me/Applications/figcraft-0.18.1-linux-x86_64.AppImage\" %F").source(), Some(Source::AppImage));
         assert_eq!(app("firefox %u").source(), None);
         assert_eq!(app("rivet-edit --run flatpak").source(), None);
+    }
+
+    #[test]
+    fn a_folder_goes_to_a_file_manager_not_the_first_app_listing_folders() {
+        let app = |id: &str, mimes: &[&str], cats: &[&str]| DesktopApp { id: id.into(), name: id.into(), exec: id.into(), icon: String::new(), mimes: mimes.iter().map(|s| s.to_string()).collect(), categories: cats.iter().map(|s| s.to_string()).collect(), terminal: false };
+        let apps = [app("rivet-edit.desktop", &["text/plain", "inode/directory"], &["Development", "TextEditor"]), app("thunar.desktop", &["inode/directory"], &["System", "FileManager"]), app("rivet-files.desktop", &["inode/directory"], &["System", "FileManager"])];
+        assert_eq!(folder_app(&apps, None).map(|a| a.id.as_str()), Some("rivet-files.desktop"));
+        assert_eq!(folder_app(&apps, Some("thunar.desktop")).map(|a| a.id.as_str()), Some("thunar.desktop"));
+        assert_eq!(folder_app(&apps, Some("gone.desktop")).map(|a| a.id.as_str()), Some("rivet-files.desktop"));
+        assert_eq!(folder_app(&apps[..2], None).map(|a| a.id.as_str()), Some("thunar.desktop"));
+        assert!(folder_app(&apps[..1], None).is_none());
     }
 
     #[test]
