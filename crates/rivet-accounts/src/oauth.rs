@@ -419,6 +419,40 @@ impl Loopback {
     }
 }
 
+/// A PKCE pair for a sign-in that doesn't use this computer's loopback port: the verifier, kept
+/// until the code is swapped, and the challenge sent with the request.
+pub fn pkce() -> (String, String) {
+    let verifier = b64url(&random(32));
+    (verifier.clone(), b64url(&sha256(verifier.as_bytes())))
+}
+
+/// The provider's sign-in page for a redirect the caller chose.
+pub fn authorize_url(p: Provider, client: &Client, service: Service, redirect: &str, state: &str, challenge: &str) -> String {
+    auth_address(p, client, service, redirect, state, challenge)
+}
+
+/// Swap a code from a redirect for tokens. `redirect` is the address the code was sent to.
+pub fn exchange(p: Provider, client: &Client, code: &str, verifier: &str, redirect: &str) -> Result<Tokens, String> {
+    if client.id.trim().is_empty() {
+        return Err(format!("This build has no {} client ID: use your own.", p.name()));
+    }
+    let v = token_call(p, &[("client_id", &client.id), ("client_secret", &client.secret), ("code", code), ("code_verifier", verifier), ("grant_type", "authorization_code"), ("redirect_uri", redirect)])?;
+    let t = tokens_of(&v);
+    if t.refresh.is_empty() {
+        return Err(format!("{} didn't give Rivet a way to stay signed in.", p.name()));
+    }
+    Ok(t)
+}
+
+/// Why a sign-in can't start in a browser that comes back to a server, when `client_id` is
+/// Rivet's own or empty. None when the person supplies their own client, which may list the
+/// server's address. Rivet's clients are desktop apps: they come back to this computer only.
+pub fn web_sign_in_block(p: Provider, client_id: &str) -> Option<&'static str> {
+    let id = client_id.trim();
+    let builtin = p.builtin().is_some_and(|c| c.id == id);
+    if id.is_empty() || builtin { Some("Rivet's sign-in comes back to this computer, not to the server. Move the account from Rivet Calendar on a paired computer.") } else { None }
+}
+
 /// Sign in in the browser for `service`: open the provider's page and wait (up to 5 minutes, or
 /// until `cancel`) for it to send the browser back here.
 pub fn sign_in(p: Provider, client: &Client, service: Service, cancel: &AtomicBool) -> Result<Tokens, String> {

@@ -361,6 +361,8 @@ pub struct CalendarApp {
     signing_in: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Asking before an account is removed: its id and name.
     account_ask: Option<(String, String)>,
+    /// Asking before an account is moved to Rivet Cloud: its id and name.
+    move_ask: Option<(String, String)>,
     /// What couldn't sync, and other notices, one line each in the bar along the bottom.
     notices: Vec<Notice>,
     /// The account a Sign In Again is for, while the browser is open.
@@ -529,6 +531,7 @@ impl CalendarApp {
             account_edit: None,
             signing_in: None,
             account_ask: None,
+            move_ask: None,
             synced_at: if checking { f64::INFINITY } else { -1e9 },
             // Checks: RIVET_CLOUD_ADDRESS opens the Rivet Cloud address window that way.
             server_address: if checking { rivet_cloud_client::ui::address::Address::sample() } else { None },
@@ -1106,7 +1109,7 @@ impl CalendarApp {
         if ctx.text_edit_focused() {
             return;
         }
-        if self.editor.is_some() || self.cal_edit.is_some() || self.trash_ask.is_some() || self.import.is_some() || self.account_edit.is_some() || self.account_ask.is_some() {
+        if self.editor.is_some() || self.cal_edit.is_some() || self.trash_ask.is_some() || self.import.is_some() || self.account_edit.is_some() || self.account_ask.is_some() || self.move_ask.is_some() {
             if ctx.input(|i| i.key_pressed(Key::Escape)) {
                 self.editor = None;
                 self.cal_edit = None;
@@ -1114,6 +1117,7 @@ impl CalendarApp {
                 self.import = None;
                 self.account_edit = None;
                 self.account_ask = None;
+                self.move_ask = None;
                 if let Some(flag) = self.signing_in.take() {
                     flag.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
@@ -1256,6 +1260,7 @@ impl eframe::App for CalendarApp {
         self.import_window(&ctx, accent);
         self.account_window(&ctx, accent);
         self.account_remove_window(&ctx);
+        self.move_window(&ctx);
         self.server_address_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
@@ -1570,6 +1575,7 @@ impl CalendarApp {
         let mut cloud_switch: Option<bool> = None;
         let shot = self.shot.is_some();
         let mut remove_account: Option<String> = None;
+        let mut move_account: Option<String> = None;
         let mut change_address = false;
         let accounts = self.accounts();
         let ai = self.ai.clone();
@@ -1659,6 +1665,10 @@ impl CalendarApp {
                                 ui.close();
                             }
                         }
+                        if accounts.iter().any(|a| &a.id == id && !a.cloud) && ui.button("Move to Rivet Cloud…").clicked() {
+                            move_account = Some(id.clone());
+                            ui.close();
+                        }
                         if ui.button("Remove Account…").clicked() {
                             remove_account = Some(id.clone());
                             ui.close();
@@ -1706,6 +1716,10 @@ impl CalendarApp {
         if let Some(id) = remove_account {
             let name = accounts.iter().find(|a| a.id == id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone());
             self.account_ask = Some((id, name));
+        }
+        if let Some(id) = move_account {
+            let name = accounts.iter().find(|a| a.id == id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone());
+            self.move_ask = Some((id, name));
         }
         if let Some(dir) = refresh
             && self.job.is_none()
@@ -2612,6 +2626,45 @@ impl CalendarApp {
                 self.fail(format!("Couldn't remove “{name}”: {e}"));
             }
             self.changed();
+        }
+    }
+
+    /// Moving an account to the paired Rivet Cloud server, so it syncs when this app isn't open.
+    fn move_window(&mut self, ctx: &egui::Context) {
+        let Some((id, name)) = self.move_ask.clone() else { return };
+        let chrome = windows::Chrome { title: "Move to Rivet Cloud".into(), icon: None, close: None, flush: false };
+        let mut win = WinState::new(48, Vec2::new(440.0, 210.0));
+        let mut act = None;
+        let paired = self.shot.is_some() || rivet_cal::caldav::paired_cloud().is_some();
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(400.0, 190.0), |ui| {
+            let v = ui.visuals().clone();
+            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+            ui.label(egui::RichText::new(format!("Move “{name}” to Rivet Cloud?")).font(ui_font(14.5)).color(v.strong_text_color()));
+            let line = if paired { "This account syncs from the server, even when Rivet Calendar isn't open. It leaves this computer. Add a Rivet Cloud account to see its calendars here again." } else { "This computer isn't paired with a Rivet Cloud server. Pair it, then move the account." };
+            ui.label(egui::RichText::new(line).color(v.weak_text_color()));
+            ui.add_space(4.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if paired && ui.button("Move Account").clicked() {
+                    act = Some(true);
+                }
+                if ui.button("Keep It Here").clicked() {
+                    act = Some(false);
+                }
+            });
+        });
+        if !shown.open || act == Some(false) {
+            self.move_ask = None;
+        }
+        if act == Some(true) {
+            self.move_ask = None;
+            let root = self.root.clone();
+            let accounts = self.accounts();
+            let Some(account) = accounts.into_iter().find(|a| a.id == id) else { return };
+            self.run(ctx, "Moving to Rivet Cloud…", move || {
+                rivet_cal::caldav::move_to_cloud(&account)?;
+                rivet_cal::caldav::remove_account(&root, &account.id)?;
+                Ok(format!("“{}” now syncs from Rivet Cloud.", account.name))
+            });
         }
     }
 

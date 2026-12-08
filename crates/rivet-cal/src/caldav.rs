@@ -414,21 +414,11 @@ pub fn sync(dir: &Path) -> Result<Synced, String> {
         acct = accounts().into_iter().find(|a| a.id == l.account).ok_or("Its account is gone: add it again.")?;
     }
     let login = login_for(&acct)?;
-    let busy = dir.join(".rivet-sync-busy");
-    if std::fs::metadata(&busy).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() > 300) {
-        let _ = std::fs::remove_file(&busy);
-    }
-    if std::fs::OpenOptions::new().write(true).create_new(true).open(&busy).is_err() {
-        return Err("It's being synced already.".into());
-    }
-    let mut result = match acct.provider {
-        Some(Provider::Microsoft) => crate::graph::sync_inner(dir, &mut l, &login),
-        _ => sync_inner(dir, &mut l, &login),
-    };
-    if acct.cloud && result.as_ref().is_err_and(|e| e.contains("didn't take")) {
+    let mut result = sync_held(dir, &acct, &login, &mut l);
+    if acct.cloud && result.as_ref().is_err_and(|e| needs_sign_in(e)) {
         result = Err(CLOUD_REFUSED.into());
     }
-    if result.as_ref().is_err_and(|e| e.contains("didn't take")) {
+    if result.as_ref().is_err_and(|e| needs_sign_in(e)) {
         // A token turned down is asked for again next time.
         crate::oauth::forget(&acct.id);
         if let Some(s) = shared_sign_in(&acct, &signins::list()) {
@@ -436,8 +426,87 @@ pub fn sync(dir: &Path) -> Result<Synced, String> {
         }
     }
     let _ = save_link(dir, &l);
+    result
+}
+
+/// Whether a sync error means the account has to be signed in to again.
+pub fn needs_sign_in(err: &str) -> bool {
+    err.contains("didn't take") || err.contains("signed this account out") || err.contains("isn't signed in")
+}
+
+/// Sync one calendar folder with an account and a login the caller holds, without reading this
+/// computer's accounts file or keyring. Rivet Cloud uses it for an account the server keeps.
+pub fn sync_login(dir: &Path, acct: &Account, login: &Login) -> Result<Synced, String> {
+    let mut l = link(dir).ok_or("This calendar isn't on a server.")?;
+    let result = sync_held(dir, acct, login, &mut l);
+    let _ = save_link(dir, &l);
+    result
+}
+
+fn sync_held(dir: &Path, acct: &Account, login: &Login, l: &mut Link) -> Result<Synced, String> {
+    let busy = dir.join(".rivet-sync-busy");
+    if std::fs::metadata(&busy).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() > 300) {
+        let _ = std::fs::remove_file(&busy);
+    }
+    if std::fs::OpenOptions::new().write(true).create_new(true).open(&busy).is_err() {
+        return Err("It's being synced already.".into());
+    }
+    let result = match acct.provider {
+        Some(Provider::Microsoft) => crate::graph::sync_inner(dir, l, login),
+        _ => sync_inner(dir, l, login),
+    };
     let _ = std::fs::remove_file(&busy);
     result
+}
+
+/// The calendars an account can see, and the address signed in as when the provider says it.
+pub fn remotes(acct: &Account, login: &Login) -> Result<(String, Vec<Remote>), String> {
+    match acct.provider {
+        Some(Provider::Google) => google_calendars(login),
+        Some(Provider::Microsoft) => crate::graph::calendars(login),
+        None => Ok((acct.user.clone(), discover(&acct.url, login)?)),
+    }
+}
+
+/// The secret a person opted to hand to Rivet Cloud: the refresh token or the password, and a
+/// client secret of their own when there is one.
+pub fn movable_secret(a: &Account) -> Result<(String, String), String> {
+    if a.cloud {
+        return Err("A Rivet Cloud account already lives on the server.".into());
+    }
+    let Some(p) = a.provider else {
+        let pass = password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?;
+        return Ok((pass, String::new()));
+    };
+    if let Some(s) = shared_sign_in(a, &signins::list()) {
+        let token = signins::refresh_token(&s).ok_or("It isn't signed in: remove the account and add it again.")?;
+        return Ok((token, signins::client_secret(&s).unwrap_or_default()));
+    }
+    let token = rivet_xdg::keyring::lookup(&token_attrs(&a.id)).ok_or("It isn't signed in: remove the account and add it again.")?;
+    let secret = rivet_xdg::keyring::lookup(&client_secret_attrs(&a.id)).unwrap_or_default();
+    let _ = p;
+    Ok((token, secret))
+}
+
+/// Hand this account to the Rivet Cloud server this computer is paired with. The server keeps
+/// the sign-in and syncs the calendars; this computer's copy is left for the caller to remove.
+pub fn move_to_cloud(a: &Account) -> Result<serde_json::Value, String> {
+    let server = rivet_cloud_client::Server::saved().ok_or("This computer isn't paired with a Rivet Cloud server.")?;
+    let (secret, client_secret) = movable_secret(a)?;
+    let kind = a.provider.map(Provider::key).unwrap_or("caldav");
+    server.call(
+        "POST",
+        "/api/v1/calendar/accounts",
+        Some(serde_json::json!({
+            "kind": kind,
+            "name": a.name,
+            "user": a.user,
+            "url": a.url,
+            "client": a.client,
+            "secret": secret,
+            "client_secret": client_secret,
+        })),
+    )
 }
 
 pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Synced, String> {
@@ -764,11 +833,11 @@ fn make_account(root: &Path, mut acct: Account, found: &[Remote], keep: impl FnO
     acct.id = id.clone();
     list.push(acct);
     save_accounts(&list).map_err(|e| format!("Couldn't save the account: {e}"))?;
-    make_calendars(root, &id, found)
+    link_calendars(root, &id, found)
 }
 
 /// A folder for each of an account's calendars, linked to it on the server.
-fn make_calendars(root: &Path, id: &str, found: &[Remote]) -> Result<Vec<PathBuf>, String> {
+pub fn link_calendars(root: &Path, id: &str, found: &[Remote]) -> Result<Vec<PathBuf>, String> {
     let mut store = crate::Store::open(root);
     let mut dirs = Vec::new();
     for (i, r) in found.iter().enumerate() {
@@ -914,7 +983,7 @@ fn follow_shares(root: &Path, acct: &Account) {
     for d in ended {
         let _ = rivet_xdg::trash::trash(&d);
     }
-    let _ = make_calendars(root, &acct.id, &new);
+    let _ = link_calendars(root, &acct.id, &new);
 }
 
 /// Marks the folders of an account's calendars that the server says AI can't read, and unmarks
@@ -1123,10 +1192,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!("rivet-cal-shares-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let remote = |path: &str, read_only| Remote { url: format!("https://cloud.example.org/dav/calendars/{path}/"), name: path.into(), color: None, read_only, ai: None };
-        let dirs = make_calendars(&root, "rc", &[remote("personal", false), remote("@s1", true)]).unwrap();
+        let dirs = link_calendars(&root, "rc", &[remote("personal", false), remote("@s1", true)]).unwrap();
         assert!(dirs[1].join(".read-only").exists(), "shared to read");
         // Another account's calendars are left to it.
-        make_calendars(&root, "other", &[remote("@s9", false)]).unwrap();
+        link_calendars(&root, "other", &[remote("@s9", false)]).unwrap();
 
         // The server lists a new share and no longer lists the first; Personal is gone too, but it's the account's own.
         let found = [remote("@s1", true), remote("@s2", false)];

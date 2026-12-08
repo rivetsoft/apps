@@ -167,6 +167,16 @@ fn client_of(s: &SignIn, p: Provider) -> Result<Client, String> {
     Ok(Client { id: s.client.clone(), secret: rivet_xdg::keyring::lookup(&secret_attrs(&s.id)).unwrap_or_default() })
 }
 
+/// The refresh token kept for a sign-in, for handing it to a server the person opted in to.
+pub fn refresh_token(s: &SignIn) -> Option<String> {
+    rivet_xdg::keyring::lookup(&token_attrs(&s.id))
+}
+
+/// A person's own client secret kept beside a sign-in.
+pub fn client_secret(s: &SignIn) -> Option<String> {
+    rivet_xdg::keyring::lookup(&secret_attrs(&s.id)).filter(|s| !s.is_empty())
+}
+
 /// A current access token from a sign-in, for `service`.
 pub fn access(s: &SignIn, service: Service) -> Result<String, String> {
     let p = s.provider.ok_or("This sign-in has no provider.")?;
