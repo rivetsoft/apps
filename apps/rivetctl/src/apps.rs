@@ -356,23 +356,22 @@ pub fn blurb(e: &Entry) -> &str {
 
 /// What to say when there's nothing to install, naming the apps kept at a version with an update waiting.
 pub fn up_to_date(rows: &[Row]) -> String {
-    let kept: Vec<String> = rows
+    let kept: Vec<&Row> = rows
         .iter()
         .filter(|r| r.pinned.is_some() && r.available().is_some())
-        .filter_map(|r| {
-            Some(format!(
-                "{} at {}",
-                r.entry.title,
-                r.installed.as_ref()?.version.as_ref()?.label()
-            ))
-        })
         .collect();
-    if kept.is_empty() {
-        "Every app is up to date.".into()
-    } else {
-        format!(
-            "Nothing to install: kept {}. rivetctl unpin APP lets one update.",
-            kept.join(", ")
-        )
+    match kept.as_slice() {
+        [] => "Every app is up to date.".into(),
+        [r] => format!(
+            "Nothing to install: {} is kept at its version (rivetctl unpin {} lets it update).",
+            r.entry.title, r.entry.id
+        ),
+        _ => format!(
+            "Nothing to install: {} are kept at their versions (rivetctl unpin APP lets one update).",
+            kept.iter()
+                .map(|r| r.entry.title.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     }
 }

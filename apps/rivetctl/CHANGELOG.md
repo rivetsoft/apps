@@ -2,6 +2,8 @@
 
 ## 0.2.0
 
+- **rivetctl's first release, and it's stable.** Rivet Manager and `rivetctl` itself install
+  and update it, and every release has an AppImage beside the archive.
 - **`rivetctl doctor` lists what each installed app does without.** For every app, the optional
   programs and libraries it uses (ffmpeg, grim, libmpv, a keyring and the rest) with what each
   adds, the command that installs a missing one on your system (dnf, rpm-ostree, apt, pacman or
@@ -54,8 +56,6 @@
   failed build shows cargo's error, keeps the whole log (l opens it), and when the build stopped
   for missing development files, a C compiler or pkg-config, the command that installs them on
   your system. It's the same build as `rivetctl build`, under the same lock as Rivet Manager.
-- **rivetctl's first release, and it's stable.** Rivet Manager and `rivetctl` itself install
-  and update it, and every release has an AppImage beside the archive.
 - `rivetctl update` names the apps kept at a version when it has nothing to install, instead of
   saying every app is up to date.
 - The full-screen list describes Rivet Manager as an app of its own, not as "this app".
