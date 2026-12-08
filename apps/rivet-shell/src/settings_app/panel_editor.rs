@@ -841,21 +841,18 @@ impl SettingsApp {
 fn swatch(g: &Group, colors: &Roles, v: &egui::Visuals) -> (Color32, Color32) {
     let paint = |p: Paint| match p {
         Paint::Auto => None,
-        Paint::Surface => Some(v.panel_fill),
-        Paint::Primary => Some(colors.primary),
-        Paint::Secondary => Some(colors.secondary),
-        Paint::Tertiary => Some(colors.tertiary),
+        Paint::Role(r) => Some(colors.get(r, v.panel_fill)),
         Paint::Custom([r, g, b]) => Some(Color32::from_rgb(r, g, b)),
     };
     let soft = mix(v.panel_fill, v.text_color(), 0.14);
-    let bg = g.bg.map(|p| paint(p).unwrap_or(soft)).unwrap_or(v.panel_fill);
+    let bg = g.bg.map(|p| mix(v.panel_fill, paint(p).unwrap_or(soft), g.opacity)).unwrap_or(v.panel_fill);
     let solid = g.bg.is_some_and(|p| p != Paint::Auto);
     (bg, paint(g.fg).unwrap_or(if solid { crate::ui::on(bg) } else { v.text_color() }))
 }
 
 /// A group's colour: the worded choices ("None" for a background, then `auto`, what leaving it to
-/// the shell is called here), and one swatch for a colour of its own. The swatch shows the colour
-/// chosen and opens the colours to pick from, with a picker for any other.
+/// the shell is called here), and one button for a colour of its own. It shows the colour chosen
+/// and opens the palette's roles to pick from, with a picker for any other below them.
 fn paints(ui: &mut egui::Ui, id: (usize, usize, &str), value: &mut Option<Paint>, with_none: bool, auto: &str, colors: &Roles) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
@@ -866,57 +863,32 @@ fn paints(ui: &mut egui::Ui, id: (usize, usize, &str), value: &mut Option<Paint>
             *value = Some(Paint::Auto);
         }
         ui.add_space(4.0);
-        let v = ui.visuals().clone();
-        let presets = [(Paint::Surface, "Surface", v.panel_fill), (Paint::Primary, "Primary", colors.primary), (Paint::Secondary, "Secondary", colors.secondary), (Paint::Tertiary, "Tertiary", colors.tertiary)];
+        let surface = ui.visuals().panel_fill;
         let own = match *value {
-            Some(Paint::Custom([r, g, b])) => Some(("Custom color", Color32::from_rgb(r, g, b))),
-            Some(p) => presets.iter().find(|x| x.0 == p).map(|x| (x.1, x.2)),
-            None => None,
+            Some(Paint::Custom([r, g, b])) => Some((format!("#{r:02X}{g:02X}{b:02X}"), Color32::from_rgb(r, g, b))),
+            Some(Paint::Role(role)) => Some((role.label().to_string(), colors.get(role, surface))),
+            _ => None,
         };
-        let (r, resp) = ui.allocate_exact_size(Vec2::new(36.0, 24.0), Sense::click());
-        let resp = resp.role(Role::Button, "Color").selected(own.is_some());
-        let dot = Pos2::new(r.left() + 12.0, r.center().y);
-        let w = if resp.hovered() { &v.widgets.hovered } else { &v.widgets.inactive };
-        ui.painter().rect_filled(r, r_sm(), w.weak_bg_fill);
-        match own {
-            Some((_, c)) => {
-                ui.painter().circle_filled(dot, 7.0, c);
-                ui.painter().circle_stroke(dot, 7.0, Stroke::new(1.0, mix(c, v.text_color(), 0.35)));
-                ui.painter().rect_stroke(r, r_sm(), Stroke::new(2.0, v.selection.bg_fill), egui::StrokeKind::Inside);
-            }
-            None => {
-                ui.painter().rect_stroke(r, r_sm(), w.bg_stroke, egui::StrokeKind::Inside);
-                ui.painter().circle_stroke(dot, 6.5, Stroke::new(1.0, v.weak_text_color()));
-            }
+        let resp = super::look_opts::swatch_button(ui, own.as_ref().map(|o| o.1), own.as_ref().map_or("Color", |o| o.0.as_str()), true);
+        if own.is_some() {
+            ui.painter().rect_stroke(resp.rect, r_sm(), Stroke::new(2.0, ui.visuals().selection.bg_fill), egui::StrokeKind::Inside);
         }
-        let tip = r.right() - 10.0;
-        let chev = vec![Pos2::new(tip - 3.5, r.center().y - 1.5), Pos2::new(tip, r.center().y + 2.0), Pos2::new(tip + 3.5, r.center().y - 1.5)];
-        ui.painter().add(egui::Shape::line(chev, Stroke::new(1.3, v.weak_text_color())));
-        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(own.map_or("Choose a color", |o| o.0));
         let popup = egui::Popup::from_toggle_button_response(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).gap(6.0);
         // Checks: RIVET_SHELL_GROUP_PICK=bg (or fg) shows that row's colours open.
         let popup = if crate::config::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) && std::env::var("RIVET_SHELL_GROUP_PICK").as_deref() == Ok(id.2) { popup.open_memory(Some(egui::SetOpenCommand::Bool(true))) } else { popup };
         popup.show(|ui| {
             ui.push_id(id, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    for (p, name, col) in presets {
-                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
-                        let resp = resp.role(Role::RadioButton, name).selected(*value == Some(p));
-                        ui.painter().circle_filled(r.center(), 9.0, col);
-                        ui.painter().circle_stroke(r.center(), 9.0, Stroke::new(1.0, mix(col, v.text_color(), 0.35)));
-                        if *value == Some(p) {
-                            ui.painter().circle_stroke(r.center(), 11.5, Stroke::new(2.0, v.strong_text_color()));
-                        }
-                        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(name).clicked() {
-                            *value = Some(p);
-                            ui.close();
-                        }
-                    }
-                });
-                ui.add_space(6.0);
+                let chosen = match *value {
+                    Some(Paint::Role(r)) => Some(r),
+                    _ => None,
+                };
+                if let Some(r) = super::look_opts::role_grid(ui, chosen, &crate::style::Role::ALL, colors, surface) {
+                    *value = Some(Paint::Role(r));
+                    ui.close();
+                }
+                ui.add_space(4.0);
                 // Any colour: starting from the one chosen, or the primary.
-                let mut c = own.map_or(colors.primary, |o| o.1);
+                let mut c = own.as_ref().map_or(colors.primary, |o| o.1);
                 if any_color(ui, &mut c) {
                     *value = Some(Paint::Custom([c.r(), c.g(), c.b()]));
                 }
@@ -1084,6 +1056,13 @@ impl SettingsApp {
                         }
                     });
                     ui.end_row();
+                    ui.label("Opacity");
+                    let mut o = (group.opacity * 100.0).round();
+                    let (lo, hi) = (*crate::panels::GROUP_OPACITY.start() * 100.0, *crate::panels::GROUP_OPACITY.end() * 100.0);
+                    if ui.add_enabled(group.bg.is_some(), egui::Slider::new(&mut o, lo..=hi).step_by(5.0).fixed_decimals(0).suffix("%")).accessible_name("Group background opacity").changed() {
+                        group.opacity = o / 100.0;
+                    }
+                    ui.end_row();
                     ui.label("Text");
                     let mut fg = Some(group.fg);
                     paints(ui, (sel, g, "fg"), &mut fg, false, "Automatic", &colors);
@@ -1108,6 +1087,10 @@ impl SettingsApp {
                     ui.label("Size");
                     let sizes = crate::panels::GroupSize::ALL.map(|s| (s, s.label()));
                     segmented(ui, &mut group.size, &sizes);
+                    ui.end_row();
+                    ui.label(if side { "Min height" } else { "Min width" });
+                    let most = *crate::panels::GROUP_MIN_LEN.end();
+                    ui.add(egui::Slider::new(&mut group.min, 0..=most).step_by(10.0).custom_formatter(|n, _| if n == 0.0 { "Off".into() } else { format!("{n} pt") })).accessible_name("Group min length").on_hover_text("Keeps the group at least this long, with its items in the middle");
                     ui.end_row();
                     ui.label("Shows");
                     ui.horizontal(|ui| {
