@@ -1055,11 +1055,13 @@ fn group_reach(cfg: &PanelCfg, group: &crate::panels::Group, gap: f32) -> f32 {
 }
 
 /// `r` made at least `min` long along the panel, about its middle.
+/// Its start is rounded up to a whole point: items whose widths differ by an odd point sit half
+/// a point apart in the room a Min width keeps, and the background stays where it is.
 fn at_least(r: Rect, min: f32, vert: bool) -> Rect {
     if vert {
-        if r.height() < min { Rect::from_center_size(r.center(), Vec2::new(r.width(), min)) } else { r }
+        if r.height() < min { Rect::from_min_size(Pos2::new(r.left(), (r.center().y - min / 2.0).ceil()), Vec2::new(r.width(), min)) } else { r }
     } else if r.width() < min {
-        Rect::from_center_size(r.center(), Vec2::new(min, r.height()))
+        Rect::from_min_size(Pos2::new((r.center().x - min / 2.0).ceil(), r.top()), Vec2::new(min, r.height()))
     } else {
         r
     }
@@ -1124,20 +1126,23 @@ fn grouped(ctx: &egui::Context, panel: usize, cfg: &PanelCfg, items: Vec<(String
             mid.extend(run.iter().map(scaled));
         }
         // Room at its ends: for its background, and to make it as long as its least length,
-        // half at each end so its items stay in the middle.
+        // half at each end so its items stay in the middle. In whole points, the odd one at the
+        // end, so the room it takes stays the same whatever its items' widths.
         let reach = group_reach(cfg, group, gap);
         let span = mid.iter().map(|i| i.1).sum::<f32>() + gap * mid.len().saturating_sub(1) as f32;
-        let more = ((group.min as f32 - span - 2.0 * reach) / 2.0).max(0.0).ceil();
+        let more = (group.min as f32 - span - 2.0 * reach).max(0.0).ceil();
+        let (more_start, more_end) = ((more / 2.0).floor(), more - (more / 2.0).floor());
         let base = (group.bg.is_some() || cfg.islands).then_some(if cfg.islands { ISLAND_IN } else { GROUP_IN });
-        let pad = match base {
+        let pad = |more: f32| match base {
             Some(w) => Some(w + more),
             None => (more > 0.0).then_some(more),
         };
-        if let Some(w) = pad {
+        let (start, end) = if more > 0.0 && base.is_none() { (Some(more_start), Some(more_end)) } else { (pad(more_start), pad(more_end)) };
+        if let Some(w) = start {
             out.push((GROUP_PAD.to_string(), w, false));
         }
         out.extend(mid);
-        if let Some(w) = pad {
+        if let Some(w) = end {
             out.push((GROUP_PAD.to_string(), w, false));
         }
     }
@@ -2045,7 +2050,8 @@ mod tests {
             for bg in ["primary", "none"] {
                 let cfg = PanelCfg::parse(&format!("{line};center=app-menu;group=app-menu/bg:{bg}/min:300"));
                 let mut lengths = Vec::new();
-                for w in [60.0, 140.0, 220.0] {
+                let mut starts = Vec::new();
+                for w in [60.0, 141.0, 220.0, 61.0] {
                     let zone = grouped(&ctx, 0, &cfg, items(&[("app-menu", w)]), cfg.spacing());
                     let total: f32 = zone.iter().map(|i| i.1).sum::<f32>() + cfg.spacing() * (zone.len() - 1) as f32;
                     lengths.push(total);
@@ -2055,9 +2061,12 @@ mod tests {
                     if cfg.islands {
                         let isle = islands(&cfg, &cells, 20.0, false, cfg.spacing() + ISLAND_IN)[0];
                         assert!((isle.width() - 300.0).abs() < 1.0, "{isle:?}");
+                        starts.push(isle.left());
                     }
                 }
+                // The same room, and the pill in the same place, for odd widths too.
                 assert!(lengths.windows(2).all(|l| l[0] == l[1]) && lengths[0] >= 300.0, "{line} {bg}: {lengths:?}");
+                assert!(starts.windows(2).all(|s| s[0] == s[1]), "{line} {bg}: {starts:?}");
                 // Past it, the group grows as its items need.
                 let zone = grouped(&ctx, 0, &cfg, items(&[("app-menu", 400.0)]), cfg.spacing());
                 assert!(zone.iter().filter(|i| i.0 == GROUP_PAD).all(|i| i.1 <= ISLAND_IN), "{zone:?}");
