@@ -9,7 +9,7 @@ use rivet_look::palette::mix;
 
 use crate::config::{Edge, MediaText, Show, WsStyle};
 use crate::glyph;
-use crate::panels::PanelCfg;
+use crate::panels::{ISLAND_GAP, ISLAND_IN, PanelCfg};
 use crate::sys::Net;
 use crate::style;
 use crate::ui::{Act, Kit, Model, Popup, PopupKind, on, one_line, ui_font};
@@ -78,6 +78,11 @@ struct Bar<'a, 'b> {
     cell: f32,
     /// How strong the soft shadow behind each item is, so it reads on a clear panel (0: none).
     halo: f32,
+    /// Islands' look: the panel's opacity, whether it has a border, and its corner radius.
+    isle: (f32, bool, f32),
+    /// From where items are drawn to the panel's own coordinates: a group drawn smaller or
+    /// larger is drawn at its usual size and scaled.
+    xf: egui::emath::TSTransform,
 }
 
 impl Bar<'_, '_> {
@@ -92,6 +97,7 @@ impl Bar<'_, '_> {
         if self.vert { r.center().y } else { r.center().x }
     }
     fn popup(&self, kind: PopupKind, x: f32) -> Act {
+        let x = if self.vert { (self.xf * Pos2::new(0.0, x)).y } else { (self.xf * Pos2::new(x, 0.0)).x };
         let mut p = Popup::at(kind, x, self.m.output);
         p.from = Some(self.from);
         p.attach = self.attach.then_some(self.idx);
@@ -595,7 +601,11 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
         };
         (side, lo - off, hi - off, style::radius(&look).nw as f32)
     });
-    crate::ui::surface_open(&ui.painter().with_clip_rect(clip), bar, &v, look.opacity, radius, crate::ui::outline(ui.ctx(), m.s.border_panels, look.border), open);
+    let border = crate::ui::outline(ui.ctx(), m.s.border_panels, look.border);
+    // As islands, the panel has no bar: each island is drawn as its items are laid out.
+    if !cfg.islands {
+        crate::ui::surface_open(&ui.painter().with_clip_rect(clip), bar, &v, look.opacity, radius, border, open);
+    }
     if joined && cfg.lead > 0.0 {
         fillets(ui.painter(), bar, cfg.edge, cfg.lead, v.panel_fill.gamma_multiply(look.opacity));
     }
@@ -613,7 +623,7 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
         let roles = style::Roles::new(&kit.look, m.s);
         let group_r = if rivet_look::theme::square() { 0.0 } else if cfg.floating { (look.radius - 4.0).clamp(0.0, 14.0) } else { 8.0 };
         let halo = 1.0 - look.opacity / style::OPACITY_MIN;
-        let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, rivet, cover, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0), halo };
+        let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, rivet, cover, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0), halo, isle: (look.opacity, border, style::radius(&look).nw as f32), xf: Default::default() };
         let need = layout(ui, &mut b, &cfg, bar).ceil();
         acts.append(&mut b.acts);
         // A Fit panel as long as its items: measured here, placed by whoever runs the panels.
@@ -664,52 +674,37 @@ fn fillets(p: &egui::Painter, bar: Rect, edge: Edge, r: f32, fill: Color32) {
 /// Lays out and draws the panel's items in `bar`, and gives the length they'd need for all of
 /// them to show, with the center zone in the middle.
 fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
-    // Along the panel: left to right, or top to bottom down a side panel.
+    // Along the panel: left to right, or top to bottom down a side panel. Islands start at the
+    // bar's ends; on a bar, items keep a little room from them.
     let vert = b.vert;
-    let inner = if vert { bar.shrink2(Vec2::new(0.0, 6.0)) } else { bar.shrink2(Vec2::new(6.0, 0.0)) };
+    let end_room = if cfg.islands { 0.0 } else { 6.0 };
+    let inner = if vert { bar.shrink2(Vec2::new(0.0, end_room)) } else { bar.shrink2(Vec2::new(end_room, 0.0)) };
     let (start, end) = if vert { (inner.top(), inner.bottom()) } else { (inner.left(), inner.right()) };
     let room = end - start;
     let (cx, cy, gap, th) = (b.cx, b.cy, b.gap, b.cell);
     let cell = move |at: f32, len: f32| if vert { Rect::from_min_size(Pos2::new(cx - th / 2.0, at), Vec2::new(th, len)) } else { Rect::from_min_size(Pos2::new(at, cy - th / 2.0), Vec2::new(len, th)) };
     let ctx = ui.ctx().clone();
-    let measure = |b: &Bar, zone: &[String]| -> Vec<(String, f32, bool)> { grouped(&ctx, b.idx, cfg, zone.iter().filter_map(|id| want(b, id).map(|(w, f)| (id.clone(), w.ceil(), f))).collect()) };
+    let measure = |b: &Bar, zone: &[String]| -> Vec<(String, f32, bool)> { grouped(&ctx, b.idx, cfg, zone.iter().filter_map(|id| want(b, id).map(|(w, f)| (id.clone(), w.ceil(), f))).collect(), gap) };
     let width = |it: &[(String, f32, bool)]| it.iter().map(|i| i.1).sum::<f32>() + gap * it.len().saturating_sub(1) as f32;
-    let mut left = measure(b, &cfg.zones[0]);
-    let mut center = measure(b, &cfg.zones[1]);
-    let mut right = measure(b, &cfg.zones[2]);
+    let mut zones = [measure(b, &cfg.zones[0]), measure(b, &cfg.zones[1]), measure(b, &cfg.zones[2])];
     let need = {
-        let (lw, cw, rw) = (width(&left), width(&center), width(&right));
+        let [lw, cw, rw] = [width(&zones[0]), width(&zones[1]), width(&zones[2])];
         let side = |w: f32| if w > 0.0 { w + ZONE_GAP } else { 0.0 };
-        let inner = if center.is_empty() { lw + rw + if lw > 0.0 && rw > 0.0 { ZONE_GAP } else { 0.0 } } else { cw + 2.0 * side(lw.max(rw)) };
+        let inner = if zones[1].is_empty() { lw + rw + if lw > 0.0 && rw > 0.0 { ZONE_GAP } else { 0.0 } } else { cw + 2.0 * side(lw.max(rw)) };
         // (And the room at its ends, as `inner` above leaves.)
-        inner + 12.0
+        inner + 2.0 * end_room
     };
-    fit(&mut center, room, true, gap);
-    let cw = width(&center);
-    let (lw, rw) = (width(&left), width(&right));
-    let (left_room, right_room) = if center.is_empty() {
-        // The two sides share the bar; the right keeps what it needs first.
-        let r = rw.min(room);
-        ((room - r - if r > 0.0 { ZONE_GAP } else { 0.0 }).max(0.0), r.max(room - lw - ZONE_GAP))
-    } else {
-        let at = center_at(room, lw, cw, rw);
-        ((at - ZONE_GAP).max(0.0), (room - at - cw - ZONE_GAP).max(0.0))
-    };
-    fit(&mut left, left_room, true, gap);
-    fit(&mut right, right_room, false, gap);
-    // Whole pixels, so the symbols' thin lines stay sharp.
-    for it in left.iter_mut().chain(&mut center).chain(&mut right) {
-        it.1 = it.1.floor();
-    }
-    let cw = width(&center);
-    for (zone, from) in [(&left, start), (&center, (start + center_at(room, width(&left), cw, width(&right))).round()), (&right, (end - width(&right)).round())] {
-        let mut x = from;
-        let mut cells: Vec<(&str, Rect, Option<usize>)> = Vec::new();
-        for (id, w, _) in zone {
-            if id != GROUP_PAD {
-                cells.push((id, cell(x, *w), group_at(cfg, id)));
+    let froms = arrange(&mut zones, start, room, gap);
+    let line = if vert { cx } else { cy };
+    let mut isles = Vec::new();
+    for (zone, from) in zones.iter().zip(froms) {
+        let cells = place(cfg, zone, from, gap, th, vert, &cell);
+        // As islands: each run's pill, under everything else.
+        if cfg.islands {
+            for r in islands(cfg, &cells, line, vert, gap + ISLAND_IN) {
+                crate::ui::surface_open(&b.p, r, &b.v, b.isle.0, b.isle.2.min(if vert { r.width() } else { r.height() } / 2.0), b.isle.1, None);
+                isles.push(r);
             }
-            x += w + gap;
         }
         #[cfg(test)]
         tests::PLACED.with(|p| p.borrow_mut().extend(cells.iter().map(|c| (c.0.to_string(), c.1))));
@@ -720,19 +715,16 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
         while k < cells.len() {
             let g = cells[k].2;
             let n = if g.is_some() { cells[k..].iter().take_while(|c| c.2 == g).count() } else { 1 };
-            // A group with a height of its own: its background that tall (the panel's whole
-            // height at most), and its items no taller.
-            let own = g.and_then(|g| cfg.groups.get(g)).and_then(|g| g.height).map(|h| (h as f32).min(cfg.bar()));
-            if let Some(h) = own {
-                for c in &mut cells[k..k + n] {
-                    c.1 = across(c.1, h.min(th), vert);
-                }
-            }
             let run = &cells[k..k + n];
-            let back = g.and_then(|g| cfg.groups.get(g)).filter(|g| g.bg.is_some()).map(|_| {
+            // Its background: as tall as its pill (the panel's whole height at most), or as
+            // islands, its part of its island.
+            let back = g.and_then(|g| cfg.groups.get(g)).filter(|g| g.bg.is_some()).map(|group| {
+                if cfg.islands {
+                    return pill_rect(cfg, run.iter().map(|c| c.1), Some(group), line, vert, gap + ISLAND_IN);
+                }
                 let all = run.iter().fold(run[0].1, |a, c| a.union(c.1));
                 let all = if vert { all.expand2(Vec2::new(0.0, GROUP_IN)) } else { all.expand2(Vec2::new(GROUP_IN, 0.0)) };
-                own.map_or(all, |h| across(all, h, vert))
+                across(all, cfg.pill(Some(group)), vert)
             });
             runs.push((k..k + n, g, back, [true, true]));
             k += n;
@@ -767,8 +759,10 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
             };
             let (bg, gv, gaccent) = group_look(b, group);
             if let (Some(bg), Some(back)) = (bg, back) {
-                // Rounded at its own ends, square where it meets a neighbour.
-                let r = b.group_r.min(if vert { back.width() } else { back.height() } / 2.0).round() as u8;
+                // Rounded at its own ends, square where it meets a neighbour; as islands, in its
+                // island's corners.
+                let corner = if cfg.islands { b.isle.2 } else { b.group_r };
+                let r = corner.min(if vert { back.width() } else { back.height() } / 2.0).round() as u8;
                 let (s, e) = (if round[0] { r } else { 0 }, if round[1] { r } else { 0 });
                 let radius = if vert { egui::CornerRadius { nw: s, ne: s, sw: e, se: e } } else { egui::CornerRadius { nw: s, sw: s, ne: e, se: e } };
                 if group.gradient {
@@ -780,18 +774,130 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
             let panel_v = std::mem::replace(&mut b.v, gv.clone());
             let panel_accent = std::mem::replace(&mut b.accent, gaccent);
             let ui_v = std::mem::replace(ui.visuals_mut(), gv);
-            for (id, r, _) in run {
-                match id.strip_prefix(GROUP_MORE).and_then(|g| g.parse::<usize>().ok()) {
-                    Some(g) => more(ui, b, g, *r),
-                    None => draw(ui, b, id, *r),
+            let scale = group.size.scale();
+            if scale == 1.0 {
+                for (id, r, _) in run {
+                    draw_in_group(ui, b, id, *r);
                 }
+            } else {
+                // Drawn at the usual size on a layer of its own, scaled about the run's middle
+                // (pointing and clicks are scaled back by egui).
+                let all = run.iter().fold(run[0].1, |a, c| a.union(c.1));
+                let xf = egui::emath::TSTransform::new(all.center().to_vec2() * (1.0 - scale), scale);
+                let layer = egui::LayerId::new(ui.layer_id().order, egui::Id::unique(("panel-group-layer", b.idx, g)));
+                // Within whatever already scales the panel (the settings' preview), and beside it.
+                let parent = ui.layer_id();
+                ctx.set_transform_layer(layer, ctx.layer_transform_to_global(parent).unwrap_or_default() * xf);
+                ctx.set_sublayer(ctx.memory(|m| m.areas().parent_layer(parent)).unwrap_or(parent), layer);
+                let back_to = xf.inverse();
+                let mut child = ui.new_child(egui::UiBuilder::new().layer_id(layer).max_rect(back_to * all));
+                child.set_clip_rect(back_to * ui.clip_rect());
+                let painter = std::mem::replace(&mut b.p, child.painter().clone());
+                let was = std::mem::replace(&mut b.xf, xf);
+                for (id, r, _) in run {
+                    draw_in_group(&mut child, b, id, back_to * *r);
+                }
+                b.p = painter;
+                b.xf = was;
             }
             b.v = panel_v;
             b.accent = panel_accent;
             *ui.visuals_mut() = ui_v;
         }
     }
+    if cfg.islands {
+        ctx.data_mut(|d| d.insert_temp(islands_id(b.idx), isles));
+    }
     need
+}
+
+/// A zone's items' cells, one after another from `from`, each in its group (the room the layout
+/// adds is left empty).
+fn place<'z>(cfg: &PanelCfg, zone: &'z [(String, f32, bool)], from: f32, gap: f32, th: f32, vert: bool, cell: &dyn Fn(f32, f32) -> Rect) -> Vec<(&'z str, Rect, Option<usize>)> {
+    let mut x = from;
+    let mut cells = Vec::new();
+    for (id, w, _) in zone {
+        if id != GROUP_PAD && id != ISLAND_SEP {
+            let g = group_at(cfg, id);
+            let mut r = cell(x, *w);
+            // A group drawn smaller or larger: its items' cells, in its pill.
+            if let Some(group) = g.and_then(|g| cfg.groups.get(g)) {
+                r = across(r, (th * group.size.scale()).min(cfg.pill(Some(group))), vert);
+            }
+            cells.push((id.as_str(), r, g));
+        }
+        x += w + gap;
+    }
+    cells
+}
+
+/// One of a group's items, or the arrow that unfolds the rest.
+fn draw_in_group(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
+    match id.strip_prefix(GROUP_MORE).and_then(|g| g.parse::<usize>().ok()) {
+        Some(g) => more(ui, b, g, r),
+        None => draw(ui, b, id, r),
+    }
+}
+
+/// Fit the zones' measured items into `room` from `start`, and give where each zone starts:
+/// the center zone where `center_at` puts it, in the middle whenever the sides fit beside it.
+fn arrange(zones: &mut [Vec<(String, f32, bool)>; 3], start: f32, room: f32, gap: f32) -> [f32; 3] {
+    let width = |it: &[(String, f32, bool)]| it.iter().map(|i| i.1).sum::<f32>() + gap * it.len().saturating_sub(1) as f32;
+    let [left, center, right] = zones;
+    fit(center, room, true, gap);
+    let cw = width(center);
+    let (lw, rw) = (width(left), width(right));
+    let (left_room, right_room) = if center.is_empty() {
+        // The two sides share the bar; the right keeps what it needs first.
+        let r = rw.min(room);
+        ((room - r - if r > 0.0 { ZONE_GAP } else { 0.0 }).max(0.0), r.max(room - lw - ZONE_GAP))
+    } else {
+        let at = center_at(room, lw, cw, rw);
+        ((at - ZONE_GAP).max(0.0), (room - at - cw - ZONE_GAP).max(0.0))
+    };
+    fit(left, left_room, true, gap);
+    fit(right, right_room, false, gap);
+    // Whole pixels, so the symbols' thin lines stay sharp.
+    for it in left.iter_mut().chain(center.iter_mut()).chain(right.iter_mut()) {
+        it.1 = it.1.floor();
+    }
+    let cw = width(center);
+    [start, (start + center_at(room, width(left), cw, width(right))).round(), (start + room - width(right)).round()]
+}
+
+/// The pill around some cells: along, past their ends by `reach`; across, the group's pill
+/// (the panel's outside a group) about the bar's middle line.
+fn pill_rect(cfg: &PanelCfg, cells: impl Iterator<Item = Rect>, group: Option<&crate::panels::Group>, line: f32, vert: bool, reach: f32) -> Rect {
+    let all = cells.reduce(|a, c| a.union(c)).unwrap_or(Rect::NOTHING);
+    let t = cfg.pill(group);
+    if vert { Rect::from_min_max(Pos2::new(line - t / 2.0, all.top() - reach), Pos2::new(line + t / 2.0, all.bottom() + reach)) } else { Rect::from_min_max(Pos2::new(all.left() - reach, line - t / 2.0), Pos2::new(all.right() + reach, line + t / 2.0)) }
+}
+
+/// A zone's islands: each group's run of cells, and each run of cells outside a group, is one
+/// pill; groups side by side are one island when the panel fuses them.
+fn islands(cfg: &PanelCfg, cells: &[(&str, Rect, Option<usize>)], line: f32, vert: bool, reach: f32) -> Vec<Rect> {
+    let mut out: Vec<(Rect, Option<usize>)> = Vec::new();
+    let mut k = 0;
+    while k < cells.len() {
+        let g = cells[k].2;
+        let n = cells[k..].iter().take_while(|c| c.2 == g).count();
+        let r = pill_rect(cfg, cells[k..k + n].iter().map(|c| c.1), g.and_then(|g| cfg.groups.get(g)), line, vert, reach);
+        match out.last_mut() {
+            Some((last, Some(_))) if cfg.fuse && g.is_some() => *last = last.union(r),
+            _ => out.push((r, g)),
+        }
+        k += n;
+    }
+    out.into_iter().map(|(r, _)| r).collect()
+}
+
+/// Where a panel drawn as islands last put them, in its surface: what takes the pointer.
+fn islands_id(panel: usize) -> egui::Id {
+    egui::Id::unique(("panel-islands", panel))
+}
+
+pub fn islands_drawn(ctx: &egui::Context, panel: usize) -> Option<Vec<Rect>> {
+    ctx.data(|d| d.get_temp::<Vec<Rect>>(islands_id(panel)))
 }
 
 /// A soft shadow behind an item on a clear panel, dark under light text and light under dark,
@@ -903,6 +1009,8 @@ fn plugin_draw(ui: &mut egui::Ui, b: &mut Bar, pid: &str, r: Rect) {
 /// away ("group-more:" and the group's number): items the layout adds to a zone.
 const GROUP_PAD: &str = "group-pad";
 const GROUP_MORE: &str = "group-more:";
+/// The room between two islands: an item the layout adds too.
+const ISLAND_SEP: &str = "island-sep";
 /// How far a group's background reaches past its items.
 const GROUP_IN: f32 = 4.0;
 
@@ -925,38 +1033,57 @@ fn group_open_id(panel: usize, group: usize) -> egui::Id {
 }
 
 /// A zone's measured items with its groups worked in: a group that shows only some of its
-/// items loses the rest (until its arrow is clicked) and gains the arrow, and a group with a
-/// background gets room at its ends.
-fn grouped(ctx: &egui::Context, panel: usize, cfg: &PanelCfg, items: Vec<(String, f32, bool)>) -> Vec<(String, f32, bool)> {
-    if cfg.groups.is_empty() {
+/// items loses the rest (until its arrow is clicked) and gains the arrow, a group drawn smaller
+/// or larger is as much narrower or wider, and a group with a background gets room at its ends.
+/// As islands, every run of items gets room at its ends, and islands room between them.
+fn grouped(ctx: &egui::Context, panel: usize, cfg: &PanelCfg, items: Vec<(String, f32, bool)>, gap: f32) -> Vec<(String, f32, bool)> {
+    if cfg.groups.is_empty() && !cfg.islands {
         return items;
     }
     let mut out = Vec::with_capacity(items.len() + 4);
     let mut k = 0;
+    let mut before: Option<Option<usize>> = None;
     while k < items.len() {
         let g = cfg.group_of(&items[k].0);
         let n = items[k..].iter().take_while(|i| cfg.group_of(&i.0) == g).count();
-        let Some((gi, group)) = g.and_then(|g| cfg.groups.get(g).map(|x| (g, x))) else {
-            out.push(items[k].clone());
-            k += 1;
+        let found = g.and_then(|g| cfg.groups.get(g).map(|x| (g, x)));
+        if cfg.islands {
+            // Between two islands (groups side by side are one when the panel fuses them).
+            if before.is_some_and(|b| !(cfg.fuse && b.is_some() && found.is_some())) {
+                out.push((ISLAND_SEP.to_string(), (ISLAND_GAP - 2.0 * gap).max(0.0), false));
+            }
+            before = Some(found.map(|f| f.0));
+        }
+        let Some((gi, group)) = found else {
+            if cfg.islands {
+                out.push((GROUP_PAD.to_string(), ISLAND_IN, false));
+                out.extend(items[k..k + n].iter().cloned());
+                out.push((GROUP_PAD.to_string(), ISLAND_IN, false));
+                k += n;
+            } else {
+                out.push(items[k].clone());
+                k += 1;
+            }
             continue;
         };
         let run = &items[k..k + n];
         k += n;
-        let pad = group.bg.is_some();
-        if pad {
-            out.push((GROUP_PAD.to_string(), GROUP_IN, false));
+        let pad = (group.bg.is_some() || cfg.islands).then_some(if cfg.islands { ISLAND_IN } else { GROUP_IN });
+        if let Some(w) = pad {
+            out.push((GROUP_PAD.to_string(), w, false));
         }
+        let scale = group.size.scale();
+        let scaled = |it: &(String, f32, bool)| (it.0.clone(), (it.1 * scale).ceil(), it.2);
         let show = group.show as usize;
         if show > 0 && run.len() > show {
             let open = ctx.data(|d| d.get_temp::<bool>(group_open_id(panel, gi))).unwrap_or(false);
-            out.extend(run[..if open { run.len() } else { show }].iter().cloned());
-            out.push((format!("{GROUP_MORE}{gi}"), 18.0, false));
+            out.extend(run[..if open { run.len() } else { show }].iter().map(scaled));
+            out.push((format!("{GROUP_MORE}{gi}"), (18.0 * scale).ceil(), false));
         } else {
-            out.extend(run.iter().cloned());
+            out.extend(run.iter().map(scaled));
         }
-        if pad {
-            out.push((GROUP_PAD.to_string(), GROUP_IN, false));
+        if let Some(w) = pad {
+            out.push((GROUP_PAD.to_string(), w, false));
         }
     }
     out
@@ -1634,6 +1761,7 @@ fn draw_down(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::panels::GroupSize;
 
     thread_local! {
         /// The items `layout` placed on the last frame drawn, and where.
@@ -1763,6 +1891,92 @@ mod tests {
         assert_eq!(width(2), width(0));
         for (k, row) in f.iter().enumerate() {
             assert!(row.iter().all(Option::is_some), "state {k}: left out: {row:?}");
+        }
+    }
+
+    fn items(ws: &[(&str, f32)]) -> Vec<(String, f32, bool)> {
+        ws.iter().map(|(id, w)| (id.to_string(), *w, false)).collect()
+    }
+
+    #[test]
+    fn center_stays_centered() {
+        let width = |it: &[(String, f32, bool)]| it.iter().map(|i| i.1).sum::<f32>() + GAP * it.len().saturating_sub(1) as f32;
+        // Uneven sides that fit beside it: the center zone is in the middle of the bar.
+        for (l, r) in [(300.0, 20.0), (20.0, 300.0), (0.0, 400.0), (380.0, 0.0)] {
+            let mut zones = [items(&[("l", l)]), items(&[("c1", 60.0), ("c2", 38.0)]), items(&[("r", r)])];
+            zones.iter_mut().for_each(|z| z.retain(|i| i.1 > 0.0));
+            let from = arrange(&mut zones, 100.0, 1000.0, GAP);
+            let cw = width(&zones[1]);
+            assert!((from[1] + cw / 2.0 - 600.0).abs() <= 0.5, "{l} {r}: {from:?}");
+            assert_eq!(from[2] + width(&zones[2]), 1100.0);
+        }
+        // A side too long to fit beside the middle: the center moves over for it, and nothing is left out.
+        let mut zones = [items(&[("a", 200.0), ("b", 200.0), ("c", 200.0)]), items(&[("c1", 100.0)]), items(&[("r", 30.0)])];
+        let from = arrange(&mut zones, 0.0, 1000.0, GAP);
+        assert_eq!(zones[0].len(), 3);
+        assert!(from[1] > 450.0 && from[0] + width(&zones[0]) + ZONE_GAP <= from[1] && from[1] + 100.0 + ZONE_GAP <= from[2]);
+    }
+
+    /// A top panel's cells for these zones' items, as `layout` places them, with the bar's middle at y 20.
+    fn laid<'z>(cfg: &PanelCfg, zone: &'z [(String, f32, bool)]) -> Vec<(&'z str, Rect, Option<usize>)> {
+        let th = (cfg.bar() - 8.0).max(12.0);
+        let cell = move |at: f32, len: f32| Rect::from_min_size(Pos2::new(at, 20.0 - th / 2.0), Vec2::new(len, th));
+        place(cfg, zone, 0.0, cfg.spacing(), th, false, &cell)
+    }
+
+    #[test]
+    fn islands_and_their_gaps() {
+        let ctx = egui::Context::default();
+        let mut cfg = PanelCfg::parse("edge=top;islands=true;left=launcher,notes,mail,clock,volume,network;group=notes+mail/bg:none;group=volume+network/bg:primary");
+        let zone = grouped(&ctx, 0, &cfg, items(&[("launcher", 30.0), ("notes", 30.0), ("mail", 30.0), ("clock", 80.0), ("volume", 30.0), ("network", 30.0)]), cfg.spacing());
+        let reach = cfg.spacing() + ISLAND_IN;
+        let isles = islands(&cfg, &laid(&cfg, &zone), 20.0, false, reach);
+        // The launcher, the first group, the clock, the second group: four pills, the bar's
+        // thickness, ISLAND_GAP apart, the first at the zone's start.
+        assert_eq!(isles.len(), 4);
+        assert_eq!(isles[0].left(), 0.0);
+        for w in isles.windows(2) {
+            assert!((w[1].left() - w[0].right() - ISLAND_GAP).abs() < 0.01, "{isles:?}");
+        }
+        assert!(isles.iter().all(|r| r.height() == cfg.bar() && r.center().y == 20.0));
+        // Only the islands take the pointer, out to the screen's edge; between them it goes through.
+        let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, cfg.height()));
+        let input = crate::panels::island_input(full, &isles, false);
+        assert!(input.iter().all(|r| r.top() == 0.0 && r.bottom() == full.bottom()));
+        let between = Pos2::new((isles[0].right() + isles[1].left()) / 2.0, 20.0);
+        assert!(!input.iter().any(|r| r.contains(between)) && input[0].contains(Pos2::new(5.0, 1.0)));
+        // Two groups side by side fuse into one island when the panel fuses them.
+        cfg.zones[0] = vec!["notes".into(), "mail".into(), "volume".into(), "network".into()];
+        cfg.fuse = true;
+        let zone = grouped(&ctx, 0, &cfg, items(&[("notes", 30.0), ("mail", 30.0), ("volume", 30.0), ("network", 30.0)]), cfg.spacing());
+        assert!(!zone.iter().any(|i| i.0 == ISLAND_SEP));
+        assert_eq!(islands(&cfg, &laid(&cfg, &zone), 20.0, false, reach).len(), 1);
+        cfg.fuse = false;
+        let zone = grouped(&ctx, 0, &cfg, items(&[("notes", 30.0), ("mail", 30.0), ("volume", 30.0), ("network", 30.0)]), cfg.spacing());
+        assert_eq!(islands(&cfg, &laid(&cfg, &zone), 20.0, false, reach).len(), 2);
+    }
+
+    #[test]
+    fn compact_group() {
+        let ctx = egui::Context::default();
+        for line in ["edge=top;islands=true", "edge=top"] {
+            let cfg = PanelCfg::parse(&format!("{line};left=launcher,notes,mail;group=notes+mail/bg:auto/size:compact"));
+            let zone = grouped(&ctx, 0, &cfg, items(&[("launcher", 30.0), ("notes", 40.0), ("mail", 40.0)]), cfg.spacing());
+            // Its items are narrower, by its scale.
+            let w = |id: &str| zone.iter().find(|i| i.0 == id).unwrap().1;
+            assert_eq!(w("launcher"), 30.0);
+            assert_eq!(w("notes"), (40.0 * GroupSize::Compact.scale()).ceil());
+            let cells = laid(&cfg, &zone);
+            let (launcher, notes) = (cells[0].1, cells[1].1);
+            // Shorter, on the same middle line as the rest.
+            assert!(notes.height() < launcher.height() && notes.center().y == launcher.center().y);
+            assert_eq!(cfg.pill(cfg.groups.first()), (cfg.bar() * 0.7).round());
+            if cfg.islands {
+                let isles = islands(&cfg, &cells, 20.0, false, cfg.spacing() + ISLAND_IN);
+                assert_eq!(isles[1].height(), 25.0);
+                assert_eq!(isles[0].height(), 36.0);
+                assert_eq!(isles[1].center().y, isles[0].center().y);
+            }
         }
     }
 }

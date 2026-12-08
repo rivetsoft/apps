@@ -282,6 +282,10 @@ impl SettingsApp {
             if let Ok(r) = std::env::var("RIVET_SHELL_ROW") {
                 crate::panels::demo_row(&mut s.panels, r == "over", r == "fit");
             }
+            // RIVET_SHELL_PANEL_LINES="edge=top;…|edge=top;…": the panels, as the settings file's panel lines.
+            if let Ok(l) = std::env::var("RIVET_SHELL_PANEL_LINES") {
+                s.panels = l.split('|').map(crate::panels::PanelCfg::parse).collect();
+            }
             // RIVET_SHELL_PANEL_LOOK=opacity=0: every panel's own look.
             if let Ok(l) = std::env::var("RIVET_SHELL_PANEL_LOOK") {
                 for p in s.panels.iter_mut().filter(|p| p.sub.is_none()) {

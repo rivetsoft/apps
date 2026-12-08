@@ -145,8 +145,8 @@ struct Surf {
     summon: Option<Instant>,
     /// Closed by its item or a key while the pointer was on it: stays shut until the pointer leaves.
     shut: bool,
-    /// A panel's part that takes the pointer, as last set (None: all of it).
-    region: Option<[i32; 4]>,
+    /// A panel's parts that take the pointer, as last set (None: all of it).
+    region: Option<Vec<[i32; 4]>>,
     /// The last frame sent (to send only what changed).
     last: Vec<u8>,
     // ---- a wallpaper surface's picture
@@ -1932,46 +1932,19 @@ impl Shell {
         let editing = kind == Kind::Popup && popup.as_ref().is_some_and(|p| p.kind == PopupKind::WidgetEdit);
         let surf = &mut surfs[i];
         surf.dirty = false;
-        if kind == Kind::Panel {
-            // A panel shorter than its edge, or hidden, takes the pointer only where it is (or
-            // along its strip); the rest of its surface lets clicks through.
-            let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32));
-            let want = crate::panels::pointer_rect(&settings.panels, idx, full, surf.collapsed, &surf.output_name).map(|r| [r.left() as i32, r.top() as i32, r.width().ceil() as i32, r.height().ceil() as i32]);
-            if want != surf.region {
-                surf.region = want;
-                match want.and_then(|q| smithay_client_toolkit::compositor::Region::new(&*compositor).ok().map(|r| (q, r))) {
-                    Some((q, region)) => {
-                        region.add(q[0], q[1], q[2], q[3]);
-                        surf.layer.wl_surface().set_input_region(Some(region.wl_region()));
-                    }
-                    None => surf.layer.wl_surface().set_input_region(None),
-                }
-                surf.layer.commit();
-            }
-        }
         if kind == Kind::Popup {
             // An app menu leaves its panel's strip to the panel, so pointing at another menu
             // there opens that one, as in a menu bar; elsewhere a click outside closes it.
             let band = popup.as_ref().filter(|p| matches!(p.kind, PopupKind::AppMenu { .. })).and_then(|p| p.from).map(|(edge, reach)| {
                 let (w, h, r) = (w as i32, h as i32, reach.max(0.0).ceil() as i32);
-                match edge {
+                vec![match edge {
                     Edge::Top => [0, r, w, h - r],
                     Edge::Bottom => [0, 0, w, h - r],
                     Edge::Left => [r, 0, w - r, h],
                     Edge::Right => [0, 0, w - r, h],
-                }
+                }]
             });
-            if band != surf.region {
-                surf.region = band;
-                match band.and_then(|q| smithay_client_toolkit::compositor::Region::new(&*compositor).ok().map(|r| (q, r))) {
-                    Some((q, region)) => {
-                        region.add(q[0], q[1], q[2], q[3]);
-                        surf.layer.wl_surface().set_input_region(Some(region.wl_region()));
-                    }
-                    None => surf.layer.wl_surface().set_input_region(None),
-                }
-                surf.layer.commit();
-            }
+            set_input(surf, &*compositor, band);
         }
         if kind == Kind::Background {
             // A new picture, once it's read, comes in over the one showing (which stays up
@@ -2086,6 +2059,19 @@ impl Shell {
             surf.blur_last = want;
             // Applied on the surface's next commit, which an unchanged frame might not make.
             surf.layer.commit();
+        }
+        if kind == Kind::Panel {
+            // A panel shorter than its edge, or hidden, takes the pointer only where it is (or
+            // along its strip); the rest of its surface lets clicks through. As islands, it
+            // takes it only on its islands, as last drawn.
+            let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32));
+            let isles = settings.panels.get(idx).filter(|p| p.islands && !surf.collapsed).and_then(|p| Some((p.vertical(), crate::bar::islands_drawn(&surf.ctx, idx)?)));
+            let rects = match isles {
+                Some((vert, isles)) => Some(crate::panels::island_input(full, &isles, vert)),
+                None => crate::panels::pointer_rect(&settings.panels, idx, full, surf.collapsed, &surf.output_name).map(|r| vec![r]),
+            };
+            let want = rects.map(|v| v.iter().map(|r| [r.left() as i32, r.top() as i32, r.width().ceil() as i32, r.height().ceil() as i32]).collect());
+            set_input(surf, &*compositor, want);
         }
         let mut out = out;
         // A layer surface does its own copy and paste: what egui copies goes to the clipboard,
@@ -2775,6 +2761,24 @@ fn key_of(k: Keysym) -> Option<egui::Key> {
 }
 
 /// Read the clipboard's text off to the side (wl-paste) and hand it to the pop-up as a paste.
+/// Set the parts of a surface that take the pointer, when they changed (None: all of it).
+fn set_input(surf: &mut Surf, compositor: &smithay_client_toolkit::compositor::CompositorState, want: Option<Vec<[i32; 4]>>) {
+    if want == surf.region {
+        return;
+    }
+    match want.as_ref().and_then(|q| smithay_client_toolkit::compositor::Region::new(compositor).ok().map(|r| (q, r))) {
+        Some((q, region)) => {
+            for q in q {
+                region.add(q[0], q[1], q[2], q[3]);
+            }
+            surf.layer.wl_surface().set_input_region(Some(region.wl_region()));
+        }
+        None => surf.layer.wl_surface().set_input_region(None),
+    }
+    surf.region = want;
+    surf.layer.commit();
+}
+
 fn paste_from_clipboard(tx: Sender<Msg>) {
     let _ = std::thread::Builder::new().name("rivet-shell paste".into()).spawn(move || {
         let out = std::process::Command::new("wl-paste").args(["--no-newline", "--type", "text"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
