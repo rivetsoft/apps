@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - **`rivetctl doctor` lists what each installed app does without.** For every app, the optional
   programs and libraries it uses (ffmpeg, grim, libmpv, a keyring and the rest) with what each
@@ -45,3 +45,18 @@
   Cinema, and what to install.
 - `rivetctl mcp` lets an AI assistant see the apps and install, update or remove them. It asks
   for a confirmation before anything changes.
+- rivetctl is now Rivet Manager for the terminal. It reads Rivet Manager's settings and kept versions, and moves Rivet Welcome's over the first time it runs. `rivetctl install welcome` still works and installs Rivet Manager.
+- **Build from source in the full-screen list.** b builds the selected app from `main`, and
+  Space marks several to build in a row, held and unreleased apps too (h shows them). The new
+  menu (m) has Build from Source beside the other actions. While it builds, the screen follows
+  cargo: what it's compiling, how many crates of how many, which app of how many and the time so
+  far, over a log that scrolls. Esc stops the build and leaves what was installed as it was. A
+  failed build shows cargo's error, keeps the whole log (l opens it), and when the build stopped
+  for missing development files, a C compiler or pkg-config, the command that installs them on
+  your system. It's the same build as `rivetctl build`, under the same lock as Rivet Manager.
+- **rivetctl's first release, and it's stable.** Rivet Manager and `rivetctl` itself install
+  and update it, and every release has an AppImage beside the archive.
+- `rivetctl update` names the apps kept at a version when it has nothing to install, instead of
+  saying every app is up to date.
+- The full-screen list describes Rivet Manager as an app of its own, not as "this app".
+
