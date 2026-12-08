@@ -241,7 +241,7 @@ fn cli_install(o: &Opts, update_only: bool) -> ExitCode {
         out
     };
     if todo.is_empty() && !o.json {
-        println!("Every app is up to date.");
+        println!("{}", apps::up_to_date(&w.rows));
         return ExitCode::SUCCESS;
     }
     let mut failed = false;
@@ -419,7 +419,9 @@ fn cli_channel(o: &Opts) -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        _ => fail("usage: rivetctl channel [APP [stable|alpha|edge|default]]"),
+        _ => {
+            fail("which app, and which channel? rivetctl channel [APP [stable|alpha|edge|default]]")
+        }
     }
 }
 
@@ -427,7 +429,7 @@ fn cli_pin(o: &Opts) -> ExitCode {
     let (name, version) = match o.words.as_slice() {
         [app] => (app, None),
         [app, v] => (app, Some(v.as_str())),
-        _ => return fail("usage: rivetctl pin APP [VERSION]"),
+        _ => return fail("keep which app? rivetctl pin APP [VERSION]"),
     };
     let w = if version.is_some() {
         World::load(o.held)
@@ -483,7 +485,7 @@ fn catalog_offer(
 
 fn cli_unpin(o: &Opts) -> ExitCode {
     let [name] = o.words.as_slice() else {
-        return fail("usage: rivetctl unpin APP");
+        return fail("let which app update? rivetctl unpin APP");
     };
     let w = World::cached(o.held);
     let r = match w.find(name, o.held) {

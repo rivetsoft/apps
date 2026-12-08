@@ -82,7 +82,7 @@ app_select() {
         recap | rivet-recap)
             APP_ID=recap TITLE="Rivet Recap" HOLD=1 ;;
         rivetctl | ctl)
-            APP_ID=rivetctl TITLE=rivetctl HOLD=1 EDGE_WHILE_HELD=1 ;;
+            APP_ID=rivetctl TITLE=rivetctl STABLE=1 ;;
         riveting)
             APP_ID=riveting TITLE="Riveting" HOLD=1 ;;
         cloud | rivet-cloud)

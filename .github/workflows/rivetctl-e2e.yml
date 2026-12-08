@@ -1,0 +1,49 @@
+name: rivetctl end to end
+
+# rivetctl installs, updates and removes apps with Rivet Manager's engine, so a change to it, to
+# that engine or to what it reads from the release scripts runs it against a stand-in GitHub
+# (utilities/lib/rivetctl-e2e.sh), including an AI assistant's session over MCP.
+on:
+  pull_request:
+    paths:
+      - "apps/rivetctl/**"
+      - "crates/rivet-install/**"
+      - "crates/rivet-xdg/**"
+      - "utilities/**"
+      - "Cargo.lock"
+      - ".github/workflows/rivetctl-e2e.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/rivetctl/**"
+      - "crates/rivet-install/**"
+      - "crates/rivet-xdg/**"
+      - "utilities/**"
+      - "Cargo.lock"
+      - ".github/workflows/rivetctl-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rivetctl-e2e:
+    name: rivetctl end to end
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rivetctl-e2e
+
+      - name: Build rivetctl
+        run: cargo build --locked -p rivetctl
+
+      - name: List, install, change channel, keep, update and remove apps, and do it over MCP
+        env:
+          RIVETCTL_BIN: target/debug/rivetctl
+        run: ./utilities/rivet-dev rivetctl-e2e

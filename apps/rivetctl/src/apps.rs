@@ -321,7 +321,7 @@ pub fn row_json(w: &World, r: &Row) -> Value {
         "program": r.entry.bin,
         "kind": kind(r.entry.kind),
         "category": category(&r.entry.id),
-        "description": r.entry.blurb,
+        "description": blurb(&r.entry),
         "held": r.entry.held,
         "installed": installed,
         "channel": r.channel.name(),
@@ -342,4 +342,37 @@ pub fn row_json(w: &World, r: &Row) -> Value {
 /// "0.7.0", "edge 2222222", or "-".
 pub fn short(v: Option<&Version>) -> String {
     v.map(Version::short).unwrap_or_else(|| "-".into())
+}
+
+/// What the app is, in rivetctl's words: Rivet Manager's own text calls it "this app".
+pub fn blurb(e: &Entry) -> &str {
+    match e.kind {
+        Kind::Manager => {
+            "Installs and updates the apps in a window, and tells you when there's something new."
+        }
+        _ => &e.blurb,
+    }
+}
+
+/// What to say when there's nothing to install, naming the apps kept at a version with an update waiting.
+pub fn up_to_date(rows: &[Row]) -> String {
+    let kept: Vec<String> = rows
+        .iter()
+        .filter(|r| r.pinned.is_some() && r.available().is_some())
+        .filter_map(|r| {
+            Some(format!(
+                "{} at {}",
+                r.entry.title,
+                r.installed.as_ref()?.version.as_ref()?.label()
+            ))
+        })
+        .collect();
+    if kept.is_empty() {
+        "Every app is up to date.".into()
+    } else {
+        format!(
+            "Nothing to install: kept {}. rivetctl unpin APP lets one update.",
+            kept.join(", ")
+        )
+    }
 }

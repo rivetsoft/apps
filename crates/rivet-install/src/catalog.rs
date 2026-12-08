@@ -328,20 +328,16 @@ pub fn known() -> Vec<Entry> {
             include_str!("../../../apps/rivet-fetch/data/rivet-fetch.svg"),
         ),
         // The terminal's Rivet Manager: installs and updates the apps, and serves them over MCP.
-        Entry {
-            held: true,
-            edge_while_held: true,
-            ..entry(
-                "rivetctl",
-                "rivetctl",
-                "rivetctl",
-                "rivetctl",
-                "rivetctl-v",
-                "Install, update and build the Rivet apps from the terminal, or let an AI assistant do it.",
-                Kind::Command,
-                include_str!("../../../apps/rivetctl/data/rivetctl.svg"),
-            )
-        },
+        entry(
+            "rivetctl",
+            "rivetctl",
+            "rivetctl",
+            "rivetctl",
+            "rivetctl-v",
+            "Install, update and build the Rivet apps from the terminal, or let an AI assistant do it.",
+            Kind::Command,
+            include_str!("../../../apps/rivetctl/data/rivetctl.svg"),
+        ),
         entry(
             "shell",
             "Rivet Shell",

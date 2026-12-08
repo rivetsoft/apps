@@ -85,11 +85,12 @@ Released, each with its own version and changelog:
 | <img src="apps/rivet-color/data/rivet-color.svg" width="64" alt=""> | Rivet&nbsp;Color | A color picker, with shades, harmonies and palettes. | Alpha | [README](apps/rivet-color/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/color/) |
 | <img src="apps/rivet-fetch/data/rivet-fetch.svg" width="64" alt=""> | Rivet&nbsp;Fetch | `rivetfetch`: this computer at a glance in the terminal. | Alpha | [README](apps/rivet-fetch/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/fetch/) |
 | <img src="apps/rivet-manager/data/rivet-manager.svg" width="64" alt=""> | Rivet&nbsp;Manager | Installs and updates the shell and the apps, with a tray icon. | Alpha | [README](apps/rivet-manager/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/welcome/) |
+| <img src="apps/rivetctl/data/rivetctl.svg" width="64" alt=""> | rivetctl | Installs, updates and builds the apps from the terminal, and lets AI assistants do it over MCP. | Stable | [README](apps/rivetctl/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/rivetctl/) |
 
 ### Not released yet
 
 These are on the main branch but have no release and no download. Build one from source to try
-it. Rivet Long Shot, Rivet Reader, Rivet Cinema and rivetctl also have nightly builds on Rivet
+it. Rivet Long Shot, Rivet Reader and Rivet Cinema also have nightly builds on Rivet
 Manager's Edge channel.
 
 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | App | What it is | |
@@ -101,7 +102,6 @@ Manager's Edge channel.
 | <img src="apps/rivet-mail/data/rivet-mail.svg" width="64" alt=""> | Rivet&nbsp;Mail | A mail client for Google, Microsoft and IMAP accounts. Early alpha. | [README](apps/rivet-mail/README.md) |
 | <img src="apps/rivet-bookmarks/data/rivet-bookmarks.svg" width="64" alt=""> | Rivet&nbsp;Bookmarks | Bookmarks in groups, and a start page drawn from them for your browser. Early alpha. | [README](apps/rivet-bookmarks/README.md) |
 | <img src="apps/rivet-recap/data/rivet-recap.svg" width="64" alt=""> | Rivet&nbsp;Recap | Records meetings on this computer, with notes as they happen. Early alpha. | [Design](docs/recap.md) |
-| <img src="apps/rivetctl/data/rivetctl.svg" width="64" alt=""> | rivetctl | Installs and updates the apps from the terminal. | [README](apps/rivetctl/README.md) |
 | <img src="apps/riveting/data/riveting.svg" width="64" alt=""> | Riveting | A room and a task board for Rivets, assistants that answer through your own `claude`, `codex`, `grok` or `opencode` command. Early alpha. | [README](apps/riveting/README.md) |
 
 ## How they fit together

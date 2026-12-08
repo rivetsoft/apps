@@ -519,7 +519,11 @@ impl Ui {
                     })
                     .unwrap_or_default();
                 if ups.is_empty() {
-                    self.note = "Every app is up to date.".into();
+                    self.note = self
+                        .world
+                        .as_ref()
+                        .map(|w| apps::up_to_date(&w.rows))
+                        .unwrap_or_else(|| "Every app is up to date.".into());
                 }
                 for r in ups {
                     self.start(&r);
@@ -1085,7 +1089,7 @@ fn draw(f: &mut Frame, ui: &Ui) {
                 ),
                 Span::styled(format!("  {}", r.entry.bin), dim()),
             ]),
-            Line::from(format!(" {}", r.entry.blurb)),
+            Line::from(format!(" {}", apps::blurb(&r.entry))),
         ];
         let where_ = match &r.installed {
             Some(i) if !i.ours => format!(
