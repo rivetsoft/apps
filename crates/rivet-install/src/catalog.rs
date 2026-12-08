@@ -255,6 +255,19 @@ pub fn known() -> Vec<Entry> {
         Entry {
             held: true,
             ..entry(
+                "contacts",
+                "Rivet Contacts",
+                "rivet-contacts",
+                "rivet-contacts",
+                "rivet-contacts-v",
+                "People you write to and meet, in address books on this computer.",
+                Kind::App,
+                include_str!("../../../apps/rivet-contacts/data/rivet-contacts.svg"),
+            )
+        },
+        Entry {
+            held: true,
+            ..entry(
                 "bookmarks",
                 "Rivet Bookmarks",
                 "rivet-bookmarks",

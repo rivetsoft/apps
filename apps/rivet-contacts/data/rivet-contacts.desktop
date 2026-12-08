@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Rivet Contacts
+GenericName=Contacts
+Comment=People you write to and meet, in address books on this computer
+Exec=rivet-contacts %f
+Icon=rivet-contacts
+Terminal=false
+Categories=Office;ContactManagement;
+Keywords=contacts;people;address book;
+StartupWMClass=rivet-contacts
+MimeType=text/vcard;text/x-vcard;

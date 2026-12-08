@@ -29,6 +29,7 @@ app, or `--workspace` for everything.
 | `apps/rivet-reader` | `rivet-reader` | The document reader: PDFs (through PDFium, loaded at run time), comic books and pictures, continuous or a page at a time, with thumbnails, the outline, search, text selection, links, dark pages and the last page per file. Held back from release (`HOLD=1`); built from source. |
 | `apps/rivet-greeter` | `rivet-greeter` | The login screen for greetd: Rivet Shell's lock screen (`rivet-lockscreen`) over the wallpaper and look each person's session leaves in `/var/lib/rivet-greeter`, in cage, Sway or Softcore. `--setup` makes that folder; `sync` fills it from a desktop without Rivet Shell. Signs in through greetd, so no PAM of its own. Held back from release (`HOLD=1`); built from source. |
 | `apps/rivet-mail` | `rivet-mail` | The mail client: Google, Microsoft and IMAP/SMTP accounts, conversations, a plain-file cache that reads offline, mail's HTML drawn as formatted text with remote pictures held back and trackers dropped, `mailto:` links. Design in `docs/mail.md`. Held back from release (`HOLD=1`); built from source. |
+| `apps/rivet-contacts` | `rivet-contacts` | The contact manager: people in plain vCard files, one folder per address book (the vdir layout khard and vdirsyncer use), shared with Mail and Calendar through `rivet-card`. Design in `docs/contacts.md`. Held back from release (`HOLD=1`); built from source. No site page yet. |
 | `apps/rivet-bookmarks` | `rivet-bookmarks` | Bookmarks in groups in a plain file, and the start page drawn from them: `rivet-bookmarks serve` is a web server on 127.0.0.1 (port 7718) in the desktop's colors, style and wallpaper, run as a systemd user service from Preferences, which also makes it Firefox's (user.js) or Chromium's (Preferences) home page. Imports browsers' bookmark files. Its shell plugin puts the groups on the panel and the links under `@bookmarks`. Held back from release (`HOLD=1`); built from source. |
 | `apps/rivet-recap` | `rivet-recap` | Records meetings on this computer through PipeWire (microphone and what the computer plays, as two tracks), with notes typed as it records. Never joins a meeting. A tray app. Held back from release (`HOLD=1`); built from source. |
 | `apps/riveting` | `riveting` | The window on your Rivets, like a messaging app: a chat with each Rivet, side conversations when one Rivet messages another (shown in your chat as one line that opens), rooms you make with a lead, a task board and their memories. Each Rivet's face is one of the website's drawn Rivets (`rivet-team`'s `bots`) in its own color. Rivets answer through the person's `claude`, `codex` or `grok` command (`crates/rivet-engine`), each kept apart from the person's own MCP servers, plugins, hooks and memory. Each Rivet and each room keep a memory in plain Markdown files. Its Rivets can run on a Rivet Cloud server instead (`crates/rivet-cloud-client`), with the window reading from there. Early alpha. Held back from release (`HOLD=1`); built from source. No site page yet. |
@@ -49,8 +50,9 @@ app, or `--workspace` for everything.
 | `rivet-connections` | Saved server connections, shared by Rivet FTP's window, its command line and plain `ssh`. |
 | `rivet-git` | Git with no interface, by running the `git` program. |
 | `rivet-cal` | Calendars with no interface: the `.ics` folders, reading and writing iCalendar without losing what isn't used, repeating events, the occurrences in a span of days, subscribed feeds, and CalDAV, Google (CalDAV with a browser sign-in), Microsoft (Graph) and Rivet Cloud (CalDAV signed in as the computer's pairing) accounts synced both ways, all through `curl`. An event changed on both sides is merged field by field (`merge`, against the last synced version kept in the folder's `.rivet-synced`), and this computer's version becomes a conflict copy, a second event, when both changed the same field. |
+| `rivet-card` | Address books with no interface: contacts in plain vCard files (the vdir layout), read and written without losing unused fields, search, merging duplicates and photos. Mail and Calendar suggest addresses through it. Sync (CardDAV, Google People, Microsoft Graph) is a later change; the account file is the same shape as Calendar's. |
 | `rivet-archive` | Archives with no interface, by running the system's archive tools: listing, extracting all or some, compressing. Used by Files, Vice and rivet-doc. |
-| `rivet-accounts` | Online accounts with no interface, shared by Calendar, Mail and Riveting: the Google and Microsoft browser sign-in (`oauth`, with Rivet's client IDs compiled in from `keys.env`), sign-ins one app makes and the other uses (`signins`, `~/.config/rivet-accounts/sign-ins`, tokens in the keyring), and HTTP through `curl` (`http`). |
+| `rivet-accounts` | Online accounts with no interface, shared by Calendar, Mail, Contacts and Riveting: the Google and Microsoft browser sign-in (`oauth`, with Rivet's client IDs compiled in from `keys.env`), sign-ins one app makes and the other uses (`signins`, `~/.config/rivet-accounts/sign-ins`, tokens in the keyring), and HTTP through `curl` (`http`). Contacts adds its scopes to a sign-in already kept (`Service::incremental`), never a second sign-in. |
 | `rivet-mailbox` | Mail with no interface: IMAP, SMTP and TLS (rustls), MIME read and written, HTML made into formatted text, conversations, the accounts and finding a provider's servers, and the plain-file cache with its sync. |
 | `rivet-lockscreen` | What Rivet Shell's lock screen and Rivet Greeter share: the screen's face and look, the Wayland program that shows it (session lock, layer or one full-screen window), and the `/var/lib/rivet-greeter` folder each session leaves its wallpaper and look in, with its trust rules. Checking the password is left to the program (PAM, greetd). |
 | `rivet-install` | Installing, updating and removing the apps from their GitHub releases, with no interface: the catalog, channels (Stable, Alpha, Edge, and an app's own), the releases list, downloads checked against their sums, the install and its rollback, and the lock that keeps two programs off one app. Rivet Manager's engine; its files are Welcome's (`~/.config/rivet-welcome`, `~/.cache/rivet-welcome`). |
@@ -87,7 +89,8 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-connections` | FTP |
 | `rivet-git` | Edit (and meant for a Git app of its own) |
 | `rivet-cal` | Calendar, Rivet Cloud (its XML and the phone's agenda) |
-| `rivet-accounts` | Calendar (through `rivet-cal`), Mail, Riveting (Google Calendar for Rivets, also through `rivet-integrations`) |
+| `rivet-card` | Contacts; Mail and Calendar call `suggest` for addresses |
+| `rivet-accounts` | Calendar (through `rivet-cal`), Mail, Contacts (through `rivet-card`), Riveting (Google Calendar for Rivets, also through `rivet-integrations`) |
 | `rivet-mailbox` | Mail |
 | `rivet-lockscreen` | Shell (its lock screen), Greeter |
 | `rivet-doc` | Reader (and meant for Files' Peek and PDF thumbnails) |
@@ -154,6 +157,11 @@ the crate. A piece that is still written as part of one app's window needs lifti
   `RIVET_GOOGLE_CLIENT_SECRET` and `RIVET_MICROSOFT_CLIENT_ID`, or from `keys.env` at the top
   of the workspace, which must never be committed (`docs/calendar-accounts.md`). The shell never reads any of it: Rivet Calendar's plugin sends the panel
   calendar its events.
+- **Contacts.** `~/.local/share/rivet-contacts`, a folder per address book with a `.vcf` file per
+  contact and its name and color in `displayname` and `color`, owned by `rivet-card`. It's the
+  layout khard and vdirsyncer use, so either can share the folders. Accounts, once sync exists,
+  are in `~/.config/rivet-contacts/accounts`, the same shape as Calendar's; the design is
+  `docs/contacts.md`. The shell never reads the folder: Mail and Calendar call the crate.
 - **Bookmarks.** `~/.local/share/rivet-bookmarks/bookmarks`, `[Group]` lines and a `link=` block per link,
   owned by Rivet Bookmarks. Its start page server and shell plugin read the same file, so a change
   in the window shows on the page and the panel within two seconds.

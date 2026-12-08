@@ -39,6 +39,9 @@ pub enum Service {
     Mail,
     /// Riveting's integrations: reading calendars for a Rivet, and the address signed in as.
     Rivets,
+    /// Rivet Contacts: the address book. Asked as an addition to a sign-in Calendar or Mail
+    /// already made, never as a second sign-in for the same account. See [`Service::incremental`].
+    Contacts,
 }
 
 impl Service {
@@ -47,6 +50,7 @@ impl Service {
             Service::Calendar => "calendar",
             Service::Mail => "mail",
             Service::Rivets => "rivets",
+            Service::Contacts => "contacts",
         }
     }
 
@@ -55,6 +59,7 @@ impl Service {
             "calendar" => Some(Service::Calendar),
             "mail" => Some(Service::Mail),
             "rivets" => Some(Service::Rivets),
+            "contacts" => Some(Service::Contacts),
             _ => None,
         }
     }
@@ -65,6 +70,7 @@ impl Service {
             Service::Calendar => "Rivet Calendar",
             Service::Mail => "Rivet Mail",
             Service::Rivets => "Riveting",
+            Service::Contacts => "Rivet Contacts",
         }
     }
 
@@ -78,7 +84,26 @@ impl Service {
             (Service::Mail, Provider::Microsoft) => "offline_access openid email https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send",
             (Service::Rivets, Provider::Google) => "openid email https://www.googleapis.com/auth/calendar.readonly",
             (Service::Rivets, Provider::Microsoft) => "offline_access openid email Calendars.Read User.Read",
+            // People API, read and write. `openid email` so a contacts-only sign-in still knows
+            // the address; added to a Calendar or Mail grant, those scopes are already there.
+            (Service::Contacts, Provider::Google) => "openid email https://www.googleapis.com/auth/contacts",
+            (Service::Contacts, Provider::Microsoft) => "offline_access Contacts.ReadWrite User.Read",
         }
+    }
+
+    /// The scopes to ask for when an account is already signed in: what `self` needs, plus every
+    /// scope already granted. Google keeps earlier scopes on the token (`include_granted_scopes`
+    /// on the sign-in page); Microsoft's token is only what this request names, so the union is
+    /// what keeps Calendar and Mail working when Contacts is added. One sign-in, grown, never a
+    /// second one for the same account.
+    pub fn incremental(self, provider: Provider, granted: &[String]) -> String {
+        let mut out: Vec<String> = self.scope(provider).split_whitespace().map(str::to_string).collect();
+        for s in granted {
+            if !s.is_empty() && !out.iter().any(|h| h == s) {
+                out.push(s.clone());
+            }
+        }
+        out.join(" ")
     }
 }
 
@@ -530,5 +555,17 @@ mod tests {
         assert!(cal.contains("scope=offline_access%20Calendars.ReadWrite%20User.Read"));
         assert!(Service::Mail.scope(Provider::Microsoft).contains("IMAP.AccessAsUser.All") && Service::Mail.scope(Provider::Microsoft).contains("SMTP.Send"));
         assert_eq!(xoauth2("a@b.c", "T"), "user=a@b.c\x01auth=Bearer T\x01\x01");
+    }
+
+    #[test]
+    fn contacts_scopes_add_to_a_grant_instead_of_replacing_it() {
+        assert_eq!(Service::Contacts.key(), "contacts");
+        assert_eq!(Service::from_key("contacts"), Some(Service::Contacts));
+        let granted = vec!["https://www.googleapis.com/auth/calendar".into()];
+        let more = Service::Contacts.incremental(Provider::Google, &granted);
+        assert!(more.contains("https://www.googleapis.com/auth/contacts"));
+        assert!(more.contains("https://www.googleapis.com/auth/calendar"), "the calendar grant stays");
+        let ms = Service::Contacts.incremental(Provider::Microsoft, &["Calendars.ReadWrite".into()]);
+        assert!(ms.contains("Contacts.ReadWrite") && ms.contains("Calendars.ReadWrite"));
     }
 }

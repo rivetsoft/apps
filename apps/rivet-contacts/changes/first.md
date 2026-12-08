@@ -1,0 +1,4 @@
+- **Rivet Contacts**, a contact manager kept as vCard files on this computer, in address books khard and vdirsyncer can share.
+- **The window** has address books and groups in the sidebar, search and a letter jump in the list, and the contact's name, email, phone, address, birthday, organization, notes and photo.
+- **An email** opens a new message in Rivet Mail when it is installed, and otherwise in the mail app already set. A phone number and an address open in the app set for them.
+- **Import and export** a vCard file. Two contacts that share an email or a phone can be merged, keeping both sides.
