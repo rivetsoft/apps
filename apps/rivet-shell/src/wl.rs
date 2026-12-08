@@ -2760,7 +2760,6 @@ fn key_of(k: Keysym) -> Option<egui::Key> {
     })
 }
 
-/// Read the clipboard's text off to the side (wl-paste) and hand it to the pop-up as a paste.
 /// Set the parts of a surface that take the pointer, when they changed (None: all of it).
 fn set_input(surf: &mut Surf, compositor: &smithay_client_toolkit::compositor::CompositorState, want: Option<Vec<[i32; 4]>>) {
     if want == surf.region {
@@ -2779,6 +2778,7 @@ fn set_input(surf: &mut Surf, compositor: &smithay_client_toolkit::compositor::C
     surf.layer.commit();
 }
 
+/// Read the clipboard's text off to the side (wl-paste) and hand it to the pop-up as a paste.
 fn paste_from_clipboard(tx: Sender<Msg>) {
     let _ = std::thread::Builder::new().name("rivet-shell paste".into()).spawn(move || {
         let out = std::process::Command::new("wl-paste").args(["--no-newline", "--type", "text"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
