@@ -119,6 +119,19 @@ impl PrefsTab {
         }
     }
 
+    /// What the page is for, under its title.
+    pub fn about(self) -> &'static str {
+        match self {
+            PrefsTab::Appearance => "How Rivet Files looks: style, colors, icons and fonts",
+            PrefsTab::Views => "How folders show their files",
+            PrefsTab::Behavior => "How clicks, deleting and the keyboard work",
+            PrefsTab::Menu => "Whether the menu bar shows, and the toolbar's buttons",
+            PrefsTab::Modules => "Extra tools you can turn on or off",
+            PrefsTab::System => "How Rivet Files fits into the desktop and the terminal",
+            PrefsTab::About => "",
+        }
+    }
+
     pub fn icons(self) -> &'static [&'static str] {
         match self {
             PrefsTab::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic", "color-select-symbolic"],
