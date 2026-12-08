@@ -146,7 +146,7 @@ impl RecapApp {
             self.app_icon = rivet_look::icons::render_svg(crate::gui::ICON_SVG.as_bytes(), px).map(|img| ctx.load_texture("rivet-recap-icon", img, egui::TextureOptions::LINEAR));
         }
         let page_now = self.prefs_page;
-        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab { label: p.label(), icon: icon.as_ref(), apart: *p == Page::About }).collect();
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).apart(*p == Page::About)).collect();
         let mut win = std::mem::replace(&mut self.prefs_win, WinState::new(83, Vec2::ZERO));
         let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page_now).unwrap_or(0), page_now != Page::About, |ui| self.prefs_page(ui, ctx, page_now));
         self.prefs_win = win;
