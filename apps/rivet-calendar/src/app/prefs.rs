@@ -30,6 +30,16 @@ impl Page {
         }
     }
 
+    /// What the page is for, under its title.
+    fn about(self) -> &'static str {
+        match self {
+            Page::General => "How the calendar looks, and how it shows days and times",
+            Page::Accounts => "Online calendars kept in step with this computer",
+            Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
+            Page::Keyboard => "Keys and what they do",
+        }
+    }
+
     fn icons(self) -> &'static [&'static str] {
         match self {
             Page::General => &["preferences-system-symbolic", "emblem-system-symbolic"],
@@ -169,7 +179,7 @@ impl CalendarApp {
         }
         let px = (16.0 * ctx.pixels_per_point()).round() as u32;
         let icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icons.texture(ctx, p.icons(), px)).collect();
-        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab { label: p.label(), icon: icon.as_ref(), apart: false }).collect();
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about())).collect();
         let page = self.prefs.page;
         let mut win = std::mem::replace(&mut self.prefs.win, WinState::new(48, Vec2::ZERO));
         let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page).unwrap_or(0), true, |ui| match page {

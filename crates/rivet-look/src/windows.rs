@@ -90,6 +90,16 @@ pub fn frame(ctx: &egui::Context, window: Id) -> egui::Frame {
 
 /// Draw one in-app window. `area` is where it may live (the app minus a margin).
 pub fn show<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Rect, min: Vec2, add: impl FnOnce(&mut egui::Ui) -> R) -> Shown {
+    draw(ctx, st, chrome, area, min, false, add)
+}
+
+/// An in-app window with no title bar, for a layout that runs edge to edge and names itself in
+/// its body (Preferences): its top strip drags it, and the close button sits at its top right.
+pub fn show_bare<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Rect, min: Vec2, add: impl FnOnce(&mut egui::Ui) -> R) -> Shown {
+    draw(ctx, st, chrome, area, min, true, add)
+}
+
+fn draw<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Rect, min: Vec2, bare: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> Shown {
     // Separate memory for the maximized state, so restoring brings back the old size.
     let id = Id::unique(("inner-window", st.id, st.maximized, st.shaded));
     let size = st.size.min(area.size());
@@ -121,6 +131,20 @@ pub fn show<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Re
         // surface, not the pop-up level below it.
         ui.visuals_mut().window_fill = body;
         ui.set_min_width(if maximized { area.width() } else { size.x.min(area.width()) });
+        if bare {
+            // Added first, so what the window draws in the strip still takes its own clicks.
+            let whole = ui.max_rect();
+            let strip = Rect::from_min_size(whole.min, Vec2::new(whole.width(), HEADER_H + 8.0));
+            let hresp = ui.interact(strip, ui.scope_id().with("bare-drag"), Sense::DRAG).role(Role::TitleBar, chrome.title.as_str());
+            if hresp.dragged() && !maximized {
+                drag = hresp.drag_delta();
+            }
+            let inner = add(ui);
+            if close_button(ui, Rect::from_center_size(Pos2::new(whole.right() - 22.0, whole.top() + 22.0), Vec2::splat(24.0)), chrome.close.as_ref()) {
+                open = false;
+            }
+            return Some(inner);
+        }
         // ---- title bar
         let (hrect, hresp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEADER_H), Sense::DRAG);
         let hresp = hresp.role(Role::TitleBar, chrome.title.as_str());
@@ -220,4 +244,29 @@ pub fn show<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Re
         st.maximized = false;
     }
     Shown { open, rect }
+}
+
+/// The close button of a window with no title bar.
+fn close_button(ui: &mut egui::Ui, r: Rect, tex: Option<&egui::TextureHandle>) -> bool {
+    let resp = ui.interact(r, ui.scope_id().with("bare-close"), Sense::click());
+    let danger = crate::theme::status(ui.ctx()).danger;
+    let tint = if resp.hovered() {
+        if crate::theme::retro() {
+            ui.painter().rect_filled(r, crate::theme::r_button(), danger);
+        } else {
+            ui.painter().circle_filled(r.center(), 11.0, danger);
+        }
+        crate::theme::StatusColors::on(danger)
+    } else {
+        ui.visuals().text_color()
+    };
+    match tex {
+        Some(t) => paint_tex(ui.painter(), t, Rect::from_center_size(r.center(), Vec2::splat(14.0)), tint),
+        None => {
+            let (c, s) = (r.center(), Stroke::new(1.5, tint));
+            ui.painter().line_segment([c + Vec2::new(-4.5, -4.5), c + Vec2::new(4.5, 4.5)], s);
+            ui.painter().line_segment([c + Vec2::new(4.5, -4.5), c + Vec2::new(-4.5, 4.5)], s);
+        }
+    }
+    resp.role(Role::Button, "Close").on_hover_text("Close").clicked()
 }

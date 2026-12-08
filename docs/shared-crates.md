@@ -119,6 +119,26 @@ changing, because the crates already have their own manifests and no ties to eit
 The release tooling (`utilities/rivet-dev`: bump, AppImage, Flatpak, AUR, glibc check) and the
 CI workflow can be reused with only the app name changed.
 
+## Preferences on one layout (December 2026)
+
+Every app's Preferences is drawn by `rivet_look::prefs`, laid out like Rivet Shell's Settings:
+an in-app window with no title bar (`windows::show_bare`: its top strip drags it, the close
+button sits at its top right, Esc closes it), a sidebar of pages the window's full height, and
+the page beside it under its title and a one-line subtitle (`Tab::about`). From seven pages
+(`prefs::SEARCH_FROM`) the sidebar has a search field that finds a page by its name, subtitle,
+group or `Tab::keywords`. Pages can sit under small group headings (`Tab::group`), and About
+sits apart (`Tab::apart`). Rows, headings, cards and the chosen page's look take Shell's sizes.
+
+The app keeps its page enum, which page is open and the window's `WinState`, and draws each
+page with `prefs::card`, `prefs::grid` and `prefs::keys`; `prefs::show` draws the rest. Rivet
+Manager's Settings is a view of its main window rather than a window, so it draws the same
+sidebar and page with `prefs::layout`.
+
+Moved: Files, Edit, Notes, Terminal, FTP, Cinema, Mail, Riveting, Calendar, Bookmarks, Recap and
+Manager. Snip, Vice, Color, Long Shot, Reader and Contacts have no Preferences window yet; when
+one is added, it uses `prefs::show`. Rivet Shell's own Settings is a window of its own and stays
+the reference: a change to its sidebar or headings belongs in `prefs` too.
+
 ## Softcore's copies of shared code (follow-up)
 
 Softcore moved into this repository in December 2026 with its code as it was. It already uses
