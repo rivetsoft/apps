@@ -811,6 +811,12 @@ impl Ui {
         Ok(())
     }
 
+    /// Whether a note in this vault can be shared by link: the vault is this person's own and
+    /// syncs with the server this computer is paired with.
+    pub fn links(&self, vault: &Path) -> bool {
+        self.server.as_ref().is_some_and(Option::is_some) && self.syncs(vault) && self.share_line(vault).is_none() && !crate::vault::is_rivet_memories(vault)
+    }
+
     pub fn syncs(&self, vault: &Path) -> bool {
         match &self.sample {
             Some((on, _)) => *on,

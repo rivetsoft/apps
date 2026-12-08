@@ -1,0 +1,10 @@
+[package]
+name = "rivet-md"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Markdown read for showing, with no interface: blocks and inline parts, wiki links and tags, as Rivet Notes and Rivet Cloud's shared notes show them"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]

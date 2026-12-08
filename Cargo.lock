@@ -4199,6 +4199,7 @@ dependencies = [
  "rivet-engine",
  "rivet-integrations",
  "rivet-marks",
+ "rivet-md",
  "rivet-merge",
  "rivet-team",
  "rusqlite",
@@ -4496,6 +4497,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-md"
+version = "0.1.0"
+
+[[package]]
 name = "rivet-media"
 version = "0.1.0"
 dependencies = [
@@ -4530,6 +4535,7 @@ dependencies = [
  "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
+ "rivet-md",
  "rivet-merge",
  "rivet-team",
  "rivet-xdg",
