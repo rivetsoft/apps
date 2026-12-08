@@ -57,6 +57,8 @@ pub struct Shown {
     pub open: bool,
     /// The page picked in the sidebar this frame.
     pub picked: Option<usize>,
+    /// Where the window is on screen.
+    pub rect: Option<Rect>,
 }
 
 /// From this many pages, the sidebar has a search field.
@@ -68,14 +70,23 @@ const SIDEBAR_W: f32 = 212.0;
 pub fn show(ctx: &egui::Context, win: &mut WinState, tabs: &[Tab], current: usize, heading: bool, page: impl FnOnce(&mut egui::Ui)) -> Shown {
     let chrome = windows::Chrome { title: "Preferences".into(), icon: None, close: None, flush: true };
     let typing = ctx.memory(|m| m.focused().is_some());
-    let id = egui::Id::unique(("preferences", win.id));
+    let id = window_id(win);
     let mut picked = None;
     let shown = windows::show_bare(ctx, win, &chrome, ctx.content_rect().shrink(6.0), Vec2::new(600.0, 400.0), |ui| {
         let r = ui.visuals().window_corner_radius;
         picked = layout(ui, id, tabs, current, heading, CornerRadius { nw: r.nw, sw: r.sw, ..Default::default() }, page);
     });
     let esc = !typing && ctx.input(|i| i.key_pressed(egui::Key::Escape)) && ctx.memory(|m| m.focused().is_none());
-    Shown { open: shown.open && !esc, picked }
+    Shown { open: shown.open && !esc, picked, rect: shown.rect }
+}
+
+fn window_id(win: &WinState) -> egui::Id {
+    egui::Id::unique(("preferences", win.id))
+}
+
+/// Types `query` into the sidebar's search, for checks that show it.
+pub fn set_search(ctx: &egui::Context, win: &WinState, query: &str) {
+    ctx.data_mut(|d| d.insert_temp(window_id(win).with("search"), query.to_string()));
 }
 
 /// The sidebar and the page, filling `ui`: what [`show`] draws inside its window, for an app
@@ -97,14 +108,18 @@ pub fn layout(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, hea
             });
         });
         ui.vertical(|ui| {
+            // The title stays put and the page scrolls under it, clear of the close button.
+            if heading && let Some(tab) = tabs.get(current) {
+                egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 52, top: 18, bottom: 0 }).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    title(ui, tab, current);
+                });
+            }
             egui::ScrollArea::vertical().id_salt(id.with(("page", current))).auto_shrink([false, false]).show(ui, |ui| {
-                egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 22, top: 18, bottom: 22 }).show(ui, |ui| {
+                egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 22, top: if heading { 0 } else { 18 }, bottom: 22 }).show(ui, |ui| {
                     ui.set_width(ui.available_width().max(360.0));
                     ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
                     ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
-                    if heading && let Some(tab) = tabs.get(current) {
-                        title(ui, tab, current);
-                    }
                     page(ui);
                 });
             });
