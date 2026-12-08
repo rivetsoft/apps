@@ -1520,7 +1520,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         }
     }
     let pad = match pop.kind {
-        PopupKind::DockMenu { .. } | PopupKind::TrayMenu { .. } | PopupKind::AppMenu { .. } | PopupKind::Downloads | PopupKind::TrashMenu { .. } => 6.0,
+        PopupKind::AppMenu { .. } => crate::appmenu_ui::PAD,
+        PopupKind::DockMenu { .. } | PopupKind::TrayMenu { .. } | PopupKind::Downloads | PopupKind::TrashMenu { .. } => 6.0,
         PopupKind::Control { .. } => crate::quick::PAD,
         PopupKind::Notifications => crate::notes_pop::PAD,
         PopupKind::Clipboard { .. } => crate::clip_pop::PAD,
