@@ -30,9 +30,10 @@ const LOG_OUT: i32 = -16;
 const RESTART: i32 = -17;
 const SHUT_DOWN: i32 = -18;
 
-const ROW: f32 = 28.0;
-const SEP: f32 = 9.0;
-const PAD: f32 = 6.0;
+const ROW: f32 = 32.0;
+const SEP: f32 = 13.0;
+/// Room around the rows, inside the popup.
+pub const PAD: f32 = 10.0;
 pub const ABOUT_W: f32 = 340.0;
 
 /// The focused app's name: its desktop entry's, else its app id.
@@ -315,7 +316,7 @@ pub fn menu(ui: &mut egui::Ui, menu: i32, path: &mut Vec<i32>, sel: &mut Option<
 
 fn separator(ui: &mut egui::Ui, w: f32, v: &egui::Visuals) {
     let (r, _) = ui.allocate_exact_size(Vec2::new(w, SEP), Sense::hover());
-    ui.painter().line_segment([Pos2::new(r.left() + 8.0, r.center().y), Pos2::new(r.right() - 8.0, r.center().y)], Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.12)));
+    ui.painter().line_segment([Pos2::new(r.left() + 12.0, r.center().y), Pos2::new(r.right() - 12.0, r.center().y)], Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.12)));
 }
 
 // ------------------------------------------------------------------ About This Computer
