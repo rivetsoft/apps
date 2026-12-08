@@ -11,6 +11,7 @@ mod note;
 mod people;
 mod prefs;
 mod settings;
+mod speakers;
 mod transcribe;
 
 use std::path::PathBuf;
