@@ -16,12 +16,17 @@ cd "$ROOT"
 REPO_NAME=rivet
 OUT=dist/arch
 
-# Every app arch-pkgbuild and arch-repo take for "all": released, not held, and not Softcore,
-# which has no package yet.
+# Every app arch-pkgbuild and arch-repo take for "all": released (a release tag, under its name
+# now or the one before), not held, and not Softcore, which has no package yet. An app that has
+# just stopped being held has no tag until its first release, so it waits until then.
 released_apps() {
     for a in $ALL_APPS; do
-        if (app_select "$a" && [ -z "$HOLD" ] && [ -z "$COMPOSITOR" ]); then echo "$a"; fi
+        if (app_select "$a" && [ -z "$HOLD" ] && [ -z "$COMPOSITOR" ] && has_release); then echo "$a"; fi
     done
+}
+
+has_release() {
+    [ -n "$(git tag -l "$TAG_PREFIX[0-9]*" | head -n 1)" ] || { [ -n "$OLD_NAME" ] && [ -n "$(git tag -l "$OLD_NAME-v[0-9]*" | head -n 1)" ]; }
 }
 
 # What each package says about itself and needs beyond the window libraries. The window
@@ -60,6 +65,10 @@ app_meta() {
         fetch)
             DESC="A summary of this computer in the terminal, beside Rivet the mascot"
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme'" ;;
+        rivetctl)
+            DESC="Install, update and build the Rivet apps from the terminal, and serve them to AI assistants over MCP"
+            DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'curl' 'tar' 'coreutils'"
+            OPTDEPS="'git: build apps from source' 'rust: build apps from source'" ;;
         manager)
             DESC="Install and update the Rivet apps from their GitHub releases"
             DEPS="$DEPS 'curl' 'tar' 'coreutils'"
