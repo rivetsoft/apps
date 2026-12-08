@@ -1155,9 +1155,7 @@ impl RivetApp {
         let about_icon = self.app_icon.clone();
         let tab_icons: Vec<Option<egui::TextureHandle>> = PrefsTab::ALL.iter().map(|t| self.icon(ctx, t.icons(), 16.0)).collect();
         let tabs: Vec<prefs::Tab> = PrefsTab::ALL.iter().zip(&tab_icons).map(|(t, icon)| prefs::Tab::new(t.title(), icon.as_ref()).about(t.about()).apart(*t == PrefsTab::About)).collect();
-        let mut layer = None;
         let shown = prefs::show(ctx, &mut win, &tabs, PrefsTab::ALL.iter().position(|t| *t == tab_now).unwrap_or(0), tab_now != PrefsTab::About, |ui| {
-            layer = Some(ui.layer_id());
             let weak = ui.visuals().weak_text_color();
             if let Some(y) = scroll_to
                 && !ui.data(|d| d.get_temp::<bool>(egui::Id::unique("rivet-prefs-scrolled")).unwrap_or(false))
@@ -1723,7 +1721,7 @@ impl RivetApp {
             self.dialog = Dialog::Crash(Box::new(rivet_look::crash::Notice::new(crate::crash::APP, r)));
         }
         self.prefs_win = win;
-        if let Some(r) = layer.and_then(|l| ctx.memory(|m| m.area_rect(l.id))) {
+        if let Some(r) = shown.rect {
             self.window_rects.push(r);
             self.prefs_rect = Some(r);
         }
