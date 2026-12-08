@@ -3,8 +3,9 @@
 People you write to and meet, kept as vCard files on this computer. Rivet Mail and Rivet
 Calendar read the same files when they suggest an address.
 
-**Early alpha**, held back from release: build it from source. Not there yet: syncing with a
-CardDAV server, Google or Microsoft, and the later history of being in touch.
+**Early alpha**, held back from release: build it from source. Syncing with a CardDAV server,
+Google or Microsoft is new and has only been tested against stand-in servers. Not there yet:
+Rivet Cloud address books, and the later history of being in touch.
 [docs/contacts.md](../../docs/contacts.md) is the design and the plan.
 
 ![Rivet Contacts with a contact open](../../docs/screenshots/rivet-contacts-wide-light.png)

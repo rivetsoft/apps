@@ -23,10 +23,42 @@ phone, an anniversary) is kept and written back unchanged.
 Groups in the sidebar are the `CATEGORIES` on contacts, which is how khard names a group. A
 card with `KIND:group` is kept and listed as a group, not as a person.
 
-Accounts, once sync exists, live in `~/.config/rivet-contacts/accounts` in the same shape as
+Accounts live in `~/.config/rivet-contacts/accounts` in the same shape as
 `~/.config/rivet-calendar/accounts`: an id, a URL, a user, a name, and `kind=google`,
-`kind=microsoft` or `kind=rivet-cloud`. The password or token stays in the keyring. The file
-format is already read and written. Nothing fills it yet.
+`kind=microsoft` or `kind=rivet-cloud`. A CardDAV password stays in the keyring
+(`service=rivet-contacts account=ID`); a Google or Microsoft account has no secret of its own
+and uses the shared sign-in (see Sync).
+
+## Sync
+
+An address book on a server is a folder like any other, with `.rivet-carddav` beside the
+cards: the account, the address book's address (or Google's or Microsoft's API), and for each
+file the server's id for it, its version there (an ETag or change key) and a hash of the file
+as it was when the two last matched. `.rivet-synced` holds each file as it was then. A sync
+brings down what changed on the server, sends what changed here, and deletes on each side what
+was deleted on the other. When both sides changed the same contact, the two are merged field
+by field against the `.rivet-synced` copy: a change to one field here and to another there both
+stay, and an email or phone added on each side are both kept. When both changed the same field,
+the server's value is kept and this computer's version becomes a second contact, named
+`NAME (conflict, COMPUTER, DATE)` with `X-RIVET-CONFLICT-OF` pointing at the first. Rivet
+Calendar's events follow the same rules.
+
+`rivet-card`'s `sync` module is the engine; `carddav`, `google` and `graph` are each server's
+side of it. CardDAV keeps the card as it is. Google (the People API) and Microsoft (Graph's
+contacts) hold JSON with fewer fields: names, nickname, emails, phones, addresses,
+organization and title, birthday and notes go both ways, and anything else (a photo, another
+program's property, the UID a card was made with) stays on this computer's card and isn't
+sent. Microsoft has one field for each kind of address and phone, so a fourth address doesn't
+reach it.
+
+Rivet Contacts syncs every five minutes while its window is open, and on Sync Now.
+`rivet-contacts sync` does the same from a terminal, and `rivet-contacts account` lists, adds
+and removes accounts. Accounts… in the menu adds a CardDAV server or a Google or Microsoft
+account.
+
+The sync is tested against stand-in servers in `crates/rivet-card/src/sync_tests.rs`: two
+computers sharing one address book through CardDAV, Google and Microsoft, each changing the
+same contact, with no change lost. It has not been run against a real account yet.
 
 ## The window
 
@@ -73,9 +105,9 @@ opens them in the window.
      Microsoft's token is only what the latest request named, so asking for contacts alone
      would drop Calendar and Mail. `Service::incremental` in `rivet-accounts` is that union.
 
-   `Service::Contacts` is already on the shared sign-in. The sync pull request is what calls
-   it. A CardDAV server, and Rivet Cloud, use a password or this computer's pairing, the same
-   way a CalDAV account does.
+   `signins::grow` does this: Accounts… lists the sign-ins Calendar and Mail keep, and adding
+   one opens the browser only when its grant doesn't reach contacts yet. A CardDAV server uses
+   a password, the same way a CalDAV account does. Rivet Cloud's pairing comes with step 4.
 
 4. **Rivet Cloud holds the address books.** The server already speaks CardDAV at `/dav`. This
    pass adds address books beside the calendars: the same vdir folders, synced through the

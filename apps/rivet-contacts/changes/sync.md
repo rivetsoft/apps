@@ -1,0 +1,4 @@
+- **Sync** an address book both ways with a CardDAV server, Google or Microsoft, from Accounts… in the menu. Contacts sync every five minutes while the window is open, and on Sync Now.
+- **A contact changed on two computers** keeps both changes. When both changed the same field, the server's is kept and the other version stays as a second contact, marked as a conflict.
+- **Google and Microsoft accounts** use the sign-in Rivet Calendar or Rivet Mail already made. The browser opens only to allow contacts.
+- `rivet-contacts sync` and `rivet-contacts account` do the same from a terminal.

@@ -14,7 +14,7 @@ pub mod merge;
 pub mod store;
 #[cfg(test)]
 mod sync_tests;
-pub mod xml;
+pub use rivet_accounts::xml;
 
 pub use event::{Event, When};
 /// Signing in to Google and Microsoft, shared with Rivet Mail.

@@ -16,6 +16,15 @@ Usage:
   rivet-contacts FILE.vcf              Open the window and import that file
   rivet-contacts --open UID            Open the window on that contact
   rivet-contacts shell-plugin          Run as Rivet Shell's Contacts plugin
+  rivet-contacts sync                  Sync every address book that's on a server
+  rivet-contacts account list          The accounts address books sync with
+  rivet-contacts account add URL USER [NAME]
+                                       Add a CardDAV account (the password is read from input)
+  rivet-contacts account add google|microsoft ADDRESS
+                                       Add the contacts of an account Rivet Calendar or Rivet
+                                       Mail signed in to (the browser opens if contacts need
+                                       allowing)
+  rivet-contacts account remove ID     Remove an account (its contacts on the server stay)
   rivet-contacts --install-desktop-entry
                                        Add Rivet Contacts to the app launcher
   rivet-contacts -h, --help            This help
@@ -43,6 +52,62 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     Ok(entry)
 }
 
+fn fail(e: impl std::fmt::Display) -> ExitCode {
+    eprintln!("rivet-contacts: {e}");
+    ExitCode::FAILURE
+}
+
+fn sync() -> ExitCode {
+    let (done, failed) = rivet_card::sync::sync_all(&settings::Settings::load().root());
+    println!("{} down, {} up, {} removed, {} merged, {} conflict copies", done.down, done.up, done.removed, done.merged, done.copies);
+    for (dir, why) in &failed {
+        eprintln!("rivet-contacts: {}: {why}", dir.display());
+    }
+    if failed.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
+fn account(args: &[String]) -> ExitCode {
+    let root = settings::Settings::load().root();
+    let added = |r: Result<Vec<PathBuf>, String>| match r {
+        Ok(dirs) => {
+            println!("Added {} address book{}", dirs.len(), if dirs.len() == 1 { "" } else { "s" });
+            sync()
+        }
+        Err(e) => fail(e),
+    };
+    match (args.first().map(String::as_str), args.get(1).map(String::as_str)) {
+        (Some("list"), _) => {
+            for a in rivet_card::accounts::accounts() {
+                let kind = a.provider.map(|p| p.key()).unwrap_or("carddav");
+                println!("{}\t{kind}\t{}\t{}", a.id, a.user, a.name);
+            }
+            ExitCode::SUCCESS
+        }
+        (Some("remove"), Some(id)) => match rivet_card::sync::remove_account(&root, id) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => fail(e),
+        },
+        (Some("add"), Some(kind @ ("google" | "microsoft"))) => {
+            let Some(user) = args.get(2) else { return fail(format!("account add {kind} ADDRESS")) };
+            let Some(s) = rivet_card::sync::sign_ins().into_iter().find(|s| s.provider.is_some_and(|p| p.key() == kind) && s.user.eq_ignore_ascii_case(user)) else {
+                return fail(format!("{user} isn't signed in. Add it in Rivet Calendar or Rivet Mail first."));
+            };
+            let stop = std::sync::atomic::AtomicBool::new(false);
+            added(rivet_card::sync::add_signed_in(&root, &s, &stop))
+        }
+        (Some("add"), Some(url)) => {
+            let Some(user) = args.get(2) else { return fail("account add URL USER [NAME] (the password is read from input)") };
+            if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+                eprint!("Password: ");
+            }
+            let mut pass = String::new();
+            let _ = std::io::stdin().read_line(&mut pass);
+            added(rivet_card::sync::add_carddav(&root, url, user, pass.trim_end_matches(['\r', '\n']), &args[3..].join(" ")))
+        }
+        _ => fail("account list | account add URL USER [NAME] | account add google|microsoft ADDRESS | account remove ID"),
+    }
+}
+
 fn main() -> ExitCode {
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -60,6 +125,8 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Some("shell-plugin") => return shell::run(),
+        Some("sync") => return sync(),
+        Some("account") => return account(&args[1..]),
         Some("--install-desktop-entry") => {
             return match install_desktop_entry() {
                 Ok(p) => {

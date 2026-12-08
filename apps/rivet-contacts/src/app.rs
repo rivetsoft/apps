@@ -4,7 +4,10 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::{Duration, Instant, SystemTime};
 
 use eframe::egui::{self, Align, Color32, CornerRadius, Pos2, Rect, Sense, Vec2};
 use rivet_card::{Address, Contact, Day, Labeled, Photo, Reason, Store};
@@ -19,6 +22,9 @@ use rivet_look::windows::{self, WinState};
 use crate::settings::{self, Settings};
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-contacts.svg");
+
+/// How often address books on a server are synced while the window is open.
+const SYNC_EVERY: Duration = Duration::from_secs(5 * 60);
 
 const COLORS: [[u8; 3]; 8] = [[0xe0, 0x57, 0x3f], [0x72, 0x87, 0xfd], [0x40, 0xa0, 0x2b], [0xdf, 0x8e, 0x1d], [0x88, 0x39, 0xef], [0x17, 0x92, 0x99], [0xea, 0x76, 0xcb], [0x7c, 0x7f, 0x93]];
 
@@ -78,6 +84,26 @@ struct MergeAsk {
     reason: Reason,
 }
 
+/// What came back from work done off the window's thread.
+enum Job {
+    Synced(Vec<(PathBuf, String)>),
+    Added(Result<Vec<PathBuf>, String>),
+}
+
+/// The Add Account window.
+#[derive(Default)]
+struct AccountDraft {
+    url: String,
+    user: String,
+    pass: String,
+    name: String,
+    problem: String,
+    /// An account being added; set to stop waiting for the browser.
+    busy: Option<Arc<AtomicBool>>,
+    /// An account asked to be removed, waiting for the answer.
+    removing: Option<(String, String)>,
+}
+
 pub struct ContactsApp {
     look: LiveLook,
     s: Settings,
@@ -107,6 +133,12 @@ pub struct ContactsApp {
     notice_bad: bool,
     stamp: Option<SystemTime>,
     import: Option<PathBuf>,
+    job: Option<Receiver<Job>>,
+    last_sync: Option<Instant>,
+    /// Sync Now was chosen: say when it's done.
+    sync_asked: bool,
+    account: Option<AccountDraft>,
+    account_win: WinState,
 }
 
 impl ContactsApp {
@@ -154,6 +186,11 @@ impl ContactsApp {
             notice_bad: false,
             stamp: None,
             import,
+            job: None,
+            last_sync: None,
+            sync_asked: false,
+            account: None,
+            account_win: WinState::new(6, Vec2::new(420.0, 440.0)),
         };
         if checking && !empty && std::env::var_os("RIVET_CONTACTS_SELECT").is_some() {
             app.select_named("Ada Okonkwo");
@@ -261,6 +298,7 @@ impl eframe::App for ContactsApp {
         self.group_window(&ctx);
         self.drop_window(&ctx);
         self.merge_window(&ctx);
+        self.account_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
@@ -290,6 +328,77 @@ impl ContactsApp {
             self.store.reload();
         }
         self.stamp = stamp;
+        self.take_job();
+        if self.job.is_none() && self.last_sync.is_none_or(|t| t.elapsed() > SYNC_EVERY) && rivet_card::sync::any_linked(&self.store.root) {
+            self.start_sync();
+        }
+    }
+
+    /// Sync every address book that's on a server, off the window's thread.
+    fn start_sync(&mut self) {
+        let root = self.store.root.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(Job::Synced(rivet_card::sync::sync_all(&root).1));
+        });
+        self.job = Some(rx);
+        self.last_sync = Some(Instant::now());
+    }
+
+    fn take_job(&mut self) {
+        let Some(rx) = &self.job else { return };
+        let job = match rx.try_recv() {
+            Ok(job) => job,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                self.job = None;
+                return;
+            }
+        };
+        self.job = None;
+        match job {
+            Job::Synced(failed) => {
+                self.store.reload();
+                if let Some((dir, why)) = failed.first() {
+                    let name = self.store.books.iter().find(|b| &b.dir == dir).map(|b| b.name.clone()).unwrap_or_default();
+                    self.say(format!("Couldn't sync {name}. {why}"), true);
+                } else if self.sync_asked {
+                    self.say("Contacts are up to date.", false);
+                }
+                self.sync_asked = false;
+            }
+            Job::Added(Ok(_)) => {
+                self.account = None;
+                self.store.reload();
+                self.say("Account added. Its contacts are syncing.", false);
+                self.start_sync();
+            }
+            Job::Added(Err(why)) => {
+                if let Some(a) = self.account.as_mut() {
+                    a.busy = None;
+                    a.problem = why;
+                }
+            }
+        }
+    }
+
+    /// Add an account off the window's thread: a CardDAV server, or a sign-in already kept.
+    fn start_add(&mut self, sign_in: Option<rivet_card::sync::SignIn>) {
+        let Some(a) = self.account.as_mut() else { return };
+        let root = self.store.root.clone();
+        let stop = Arc::new(AtomicBool::new(false));
+        a.busy = Some(stop.clone());
+        a.problem.clear();
+        let (url, user, pass, name) = (a.url.clone(), a.user.clone(), a.pass.clone(), a.name.clone());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let r = match sign_in {
+                Some(s) => rivet_card::sync::add_signed_in(&root, &s, &stop),
+                None => rivet_card::sync::add_carddav(&root, &url, &user, &pass, &name),
+            };
+            let _ = tx.send(Job::Added(r));
+        });
+        self.job = Some(rx);
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
@@ -389,6 +498,16 @@ impl ContactsApp {
         ui.separator();
         if ui.button("Find Duplicates").clicked() {
             self.find_duplicates();
+            ui.close();
+        }
+        ui.separator();
+        if ui.button("Accounts…").clicked() {
+            self.account = Some(AccountDraft::default());
+            ui.close();
+        }
+        if ui.add_enabled(self.job.is_none() && rivet_card::sync::any_linked(&self.store.root), egui::Button::new("Sync Now")).clicked() {
+            self.sync_asked = true;
+            self.start_sync();
             ui.close();
         }
     }
@@ -1136,6 +1255,130 @@ impl ContactsApp {
             }
             Some("cancel") => self.book_edit = None,
             _ => {}
+        }
+    }
+
+    fn account_window(&mut self, ctx: &egui::Context) {
+        if self.account.is_none() {
+            return;
+        }
+        let chrome = windows::Chrome { title: "Accounts".into(), icon: None, close: None, flush: false };
+        let area = ctx.content_rect().shrink(16.0);
+        let accounts = rivet_card::accounts::accounts();
+        let added: Vec<(Option<rivet_card::accounts::Provider>, String)> = accounts.iter().map(|a| (a.provider, a.user.to_lowercase())).collect();
+        let sign_ins: Vec<rivet_card::sync::SignIn> = rivet_card::sync::sign_ins().into_iter().filter(|s| !added.contains(&(s.provider, s.user.to_lowercase()))).collect();
+        let mut act: Option<&str> = None;
+        let mut use_sign_in = None;
+        let mut remove = None;
+        let mut win = std::mem::replace(&mut self.account_win, WinState::new(6, Vec2::ZERO));
+        let Some(draft) = self.account.as_mut() else { return };
+        let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(360.0, 300.0), |ui| {
+            let weak = ui.visuals().weak_text_color();
+            if let Some((id, name)) = draft.removing.clone() {
+                ui.label(egui::RichText::new(format!("Remove {name}?")).font(ui_font(15.0)));
+                ui.label(egui::RichText::new("Its address books here go to the Trash. On the server they stay as they are.").color(weak).size(12.5));
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if rivet_look::widgets::danger_button(ui, "Remove Account").clicked() {
+                        remove = Some(id);
+                    }
+                    if ui.button("Keep It").clicked() {
+                        draft.removing = None;
+                    }
+                });
+                return;
+            }
+            if let Some(stop) = &draft.busy {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Adding the account…");
+                });
+                ui.label(egui::RichText::new("If a browser opens, allow Rivet to see your contacts there.").color(weak).size(12.5));
+                ui.add_space(8.0);
+                if ui.button("Cancel").clicked() {
+                    stop.store(true, Ordering::Relaxed);
+                }
+                return;
+            }
+            for a in &accounts {
+                ui.horizontal(|ui| {
+                    let kind = match a.provider {
+                        Some(p) => p.name(),
+                        None => "CardDAV",
+                    };
+                    ui.label(format!("{} ({kind})", a.name));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Remove…").clicked() {
+                            draft.removing = Some((a.id.clone(), a.name.clone()));
+                        }
+                    });
+                });
+            }
+            if !accounts.is_empty() {
+                ui.separator();
+            }
+            if !sign_ins.is_empty() {
+                ui.label(egui::RichText::new("Signed in with Rivet Calendar or Rivet Mail").color(weak).size(12.5));
+                for (i, s) in sign_ins.iter().enumerate() {
+                    let p = s.provider.map(|p| p.name()).unwrap_or_default();
+                    if ui.button(format!("Add {} ({p})", s.user)).clicked() {
+                        use_sign_in = Some(i);
+                    }
+                }
+                ui.separator();
+            }
+            ui.label(egui::RichText::new("CardDAV server").color(weak).size(12.5));
+            egui::Grid::new("contacts-account").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                ui.label("Server");
+                ui.add(egui::TextEdit::singleline(&mut draft.url).hint_text("dav.example.com").desired_width(240.0)).accessible_name("Server");
+                ui.end_row();
+                ui.label("User name");
+                ui.add(egui::TextEdit::singleline(&mut draft.user).desired_width(240.0)).accessible_name("User name");
+                ui.end_row();
+                ui.label("Password");
+                ui.add(egui::TextEdit::singleline(&mut draft.pass).password(true).desired_width(240.0)).accessible_name("Password");
+                ui.end_row();
+                ui.label("Name");
+                ui.add(egui::TextEdit::singleline(&mut draft.name).hint_text("Optional").desired_width(240.0)).accessible_name("Name");
+                ui.end_row();
+            });
+            if !draft.problem.is_empty() {
+                ui.label(egui::RichText::new(&draft.problem).color(rivet_look::theme::status(ui.ctx()).danger).size(12.5));
+            }
+            ui.add_space(8.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let ready = !draft.url.trim().is_empty() && !draft.user.trim().is_empty();
+                if ui.add_enabled(ready, egui::Button::new("Add")).clicked() {
+                    act = Some("add");
+                }
+                if ui.button("Close").clicked() {
+                    act = Some("close");
+                }
+            });
+        });
+        self.account_win = win;
+        if !shown.open || act == Some("close") {
+            if let Some(stop) = self.account.as_ref().and_then(|a| a.busy.clone()) {
+                stop.store(true, Ordering::Relaxed);
+            }
+            self.account = None;
+            return;
+        }
+        if let Some(id) = remove {
+            match rivet_card::sync::remove_account(&self.store.root, &id) {
+                Ok(()) => self.say("Account removed.", false),
+                Err(e) => self.say(format!("Couldn't remove the account. {e}"), true),
+            }
+            self.store.reload();
+            if let Some(a) = self.account.as_mut() {
+                a.removing = None;
+            }
+            return;
+        }
+        if let Some(i) = use_sign_in {
+            self.start_add(sign_ins.into_iter().nth(i));
+        } else if act == Some("add") {
+            self.start_add(None);
         }
     }
 
