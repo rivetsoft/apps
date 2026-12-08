@@ -12,13 +12,16 @@ use std::time::SystemTime;
 
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
-    self, Align, Color32, Key, Layout, Modifiers, Rect, RichText, Sense, Stroke, Vec2,
+    self, Align, Color32, CornerRadius, Key, Layout, Modifiers, Rect, RichText, Sense, Stroke,
+    Vec2,
 };
 use rivet_look::a11y::Access;
 use rivet_look::icons::{self, IconTheme};
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{Mode, r_button, r_md, retro_frame, retro_ink, retro_line, retro_strong, status};
-use rivet_look::{fonts, palette};
+use rivet_look::theme::{
+    Mode, r_button, r_lg, r_md, retro_frame, retro_ink, retro_line, retro_strong, status,
+};
+use rivet_look::{fonts, palette, prefs};
 
 use crate::catalog::Kind;
 use crate::doctor::{self, Action, Fix, Item, Level, Report};
@@ -40,6 +43,69 @@ pub enum View {
     Doctor,
     Cloud,
     Settings,
+}
+
+/// The Settings view's pages, down its sidebar.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum SettingsPage {
+    #[default]
+    Updates,
+    Style,
+    Look,
+    Apps,
+    About,
+}
+
+impl SettingsPage {
+    const ALL: [SettingsPage; 5] = [
+        SettingsPage::Updates,
+        SettingsPage::Style,
+        SettingsPage::Look,
+        SettingsPage::Apps,
+        SettingsPage::About,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            SettingsPage::Updates => "Updates",
+            SettingsPage::Style => "Style",
+            SettingsPage::Look => "Look",
+            SettingsPage::Apps => "Where apps go",
+            SettingsPage::About => "About",
+        }
+    }
+
+    /// What the page is for, under its title.
+    fn about(self) -> &'static str {
+        match self {
+            SettingsPage::Updates => "Which versions you get, and when Manager looks for them",
+            SettingsPage::Style => "Modern or Retro, for Rivet Manager's window",
+            SettingsPage::Look => "Light or dark, and the desktop's colors",
+            SettingsPage::Apps => "Where the apps you install are kept",
+            SettingsPage::About => "",
+        }
+    }
+
+    fn icons(self) -> &'static [&'static str] {
+        match self {
+            SettingsPage::Updates => &["software-update-available-symbolic", "view-refresh-symbolic"],
+            SettingsPage::Style => &["applications-graphics-symbolic", "preferences-desktop-theme-symbolic"],
+            SettingsPage::Look => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
+            SettingsPage::Apps => &["folder-symbolic", "inode-directory-symbolic"],
+            SettingsPage::About => &["help-about-symbolic", "dialog-information-symbolic"],
+        }
+    }
+
+    /// The page a name picks, for RIVET_MANAGER_SETTINGS: its label, or apps; Updates otherwise.
+    fn from_name(n: &str) -> SettingsPage {
+        match n.to_ascii_lowercase().as_str() {
+            "apps" => SettingsPage::Apps,
+            n => SettingsPage::ALL
+                .into_iter()
+                .find(|p| p.label().eq_ignore_ascii_case(n))
+                .unwrap_or_default(),
+        }
+    }
 }
 
 /// What a card asked for.
@@ -84,6 +150,7 @@ pub struct ManagerApp {
     tasks: HashMap<String, Receiver<(String, bool)>>,
     confirm_remove: Option<String>,
     view: View,
+    settings_page: SettingsPage,
     textures: HashMap<String, egui::TextureHandle>,
     /// Another `rivet-manager` asked this window to come forward.
     raise: Arc<AtomicBool>,
@@ -142,6 +209,12 @@ impl ManagerApp {
             tasks: HashMap::new(),
             confirm_remove: None,
             view,
+            // Checks: RIVET_MANAGER_SETTINGS names the Settings page shown.
+            settings_page: std::env::var("RIVET_MANAGER_SETTINGS")
+                .ok()
+                .filter(|_| demo)
+                .map(|n| SettingsPage::from_name(&n))
+                .unwrap_or_default(),
             textures: HashMap::new(),
             raise,
             doctor: None,
@@ -1294,93 +1367,109 @@ impl ManagerApp {
     fn settings_view(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let before = self.s.clone();
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let w = ui.available_width().min(680.0);
-            let pad = ((ui.available_width() - w) / 2.0).max(0.0);
-            ui.horizontal_top(|ui| {
-                ui.add_space(pad);
-                ui.vertical(|ui| {
-                    ui.set_width(w);
-                    let weak = |t: &str| RichText::new(t).font(fonts::ui_font(12.0)).color(v.weak_text_color());
-                    section(ui, "Updates", 0, |ui| {
-                        ui.checkbox(&mut self.s.tray, "Keep Rivet Manager in the tray");
-                        ui.indent("tray-note", |ui| {
-                            ui.visuals_mut().indent_has_left_vline = false;
-                            ui.label(weak("It starts when you sign in, looks for new versions, and shows a dot when there are some. Click it to open this window."))
-                        });
-                        ui.add_space(6.0);
-                        ui.add_enabled(self.s.tray, egui::Checkbox::new(&mut self.s.notify, "Send a notification when updates are ready"));
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            ui.label("Versions");
-                            for (c, label) in [(Channel::Stable, "Stable"), (Channel::Pre, "Alpha"), (Channel::Edge, "Edge")] {
-                                ui.selectable_value(&mut self.s.channel, c, label);
-                            }
-                        });
-                        ui.indent("channel-note", |ui| {
-                            ui.visuals_mut().indent_has_left_vline = false;
-                            ui.label(weak(match self.s.channel {
-                                Channel::Stable => "Apps with no stable version yet get their alpha versions.",
-                                Channel::Pre => "Alpha versions of every app, as soon as they're out.",
-                                Channel::Edge => "A build of each app's newest code, made every night. It is early and can break.",
-                            }))
-                        });
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            ui.add_enabled_ui(self.s.tray, |ui| {
-                                let check_label = ui.label("Look for updates");
-                                let name = |h: u32| match h {
-                                    0 => "only when I sign in".to_string(),
-                                    24 => "every day".to_string(),
-                                    h => format!("every {h} hours"),
-                                };
-                                let combo = egui::ComboBox::from_id_salt("check-hours").selected_text(name(self.s.check_hours)).show_ui(ui, |ui| {
-                                    for h in [0, 3, 6, 12, 24] {
-                                        ui.selectable_value(&mut self.s.check_hours, h, name(h));
-                                    }
-                                });
-                                combo.response.labelled_by(check_label.id);
+        let ctx = ui.ctx().clone();
+        let px = (16.0 * ctx.pixels_per_point()).round() as u32;
+        let icons: Vec<Option<egui::TextureHandle>> = SettingsPage::ALL
+            .iter()
+            .map(|p| self.icons.texture(&ctx, p.icons(), px))
+            .collect();
+        let tabs: Vec<prefs::Tab> = SettingsPage::ALL
+            .iter()
+            .zip(&icons)
+            .map(|(p, icon)| {
+                prefs::Tab::new(p.label(), icon.as_ref())
+                    .about(p.about())
+                    .apart(*p == SettingsPage::About)
+            })
+            .collect();
+        let page = self.settings_page;
+        let current = SettingsPage::ALL.iter().position(|p| *p == page).unwrap_or(0);
+        let id = egui::Id::unique("manager-settings");
+        let corner = CornerRadius::same(r_lg());
+        let picked = prefs::layout(ui, id, &tabs, current, true, corner, |ui| {
+            let weak = |t: &str| RichText::new(t).font(fonts::ui_font(12.0)).color(v.weak_text_color());
+            match page {
+                SettingsPage::Updates => card(ui, |ui| {
+                    ui.checkbox(&mut self.s.tray, "Keep Rivet Manager in the tray");
+                    ui.indent("tray-note", |ui| {
+                        ui.visuals_mut().indent_has_left_vline = false;
+                        ui.label(weak("It starts when you sign in, looks for new versions, and shows a dot when there are some. Click it to open this window."))
+                    });
+                    ui.add_space(6.0);
+                    ui.add_enabled(self.s.tray, egui::Checkbox::new(&mut self.s.notify, "Send a notification when updates are ready"));
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.label("Versions");
+                        for (c, label) in [(Channel::Stable, "Stable"), (Channel::Pre, "Alpha"), (Channel::Edge, "Edge")] {
+                            ui.selectable_value(&mut self.s.channel, c, label);
+                        }
+                    });
+                    ui.indent("channel-note", |ui| {
+                        ui.visuals_mut().indent_has_left_vline = false;
+                        ui.label(weak(match self.s.channel {
+                            Channel::Stable => "Apps with no stable version yet get their alpha versions.",
+                            Channel::Pre => "Alpha versions of every app, as soon as they're out.",
+                            Channel::Edge => "A build of each app's newest code, made every night. It is early and can break.",
+                        }))
+                    });
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.add_enabled_ui(self.s.tray, |ui| {
+                            let check_label = ui.label("Look for updates");
+                            let name = |h: u32| match h {
+                                0 => "only when I sign in".to_string(),
+                                24 => "every day".to_string(),
+                                h => format!("every {h} hours"),
+                            };
+                            let combo = egui::ComboBox::from_id_salt("check-hours").selected_text(name(self.s.check_hours)).show_ui(ui, |ui| {
+                                for h in [0, 3, 6, 12, 24] {
+                                    ui.selectable_value(&mut self.s.check_hours, h, name(h));
+                                }
                             });
+                            combo.response.labelled_by(check_label.id);
                         });
                     });
-                    section(ui, "Style", 1, |ui| {
-                        rivet_look::style::choice(ui, &mut self.s.style);
-                    });
-                    section(ui, "Look", 2, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label("Light or dark");
-                            for (m, label) in [(Mode::System, "Like the Desktop"), (Mode::Light, "Light"), (Mode::Dark, "Dark")] {
-                                ui.selectable_value(&mut self.s.theme, m, label);
-                            }
-                        });
-                        ui.checkbox(&mut self.s.follow_desktop_colors, "Use the desktop's colors");
-                    });
-                    section(ui, "Where apps go", 3, |ui| {
-                        let home = rivet_xdg::places::home();
-                        let bin = local::bin_home();
-                        let shown = bin.strip_prefix(&home).map(|p| format!("~/{}", p.display())).unwrap_or_else(|_| bin.display().to_string());
-                        ui.label(format!("Programs go in {shown}, and each app is added to your app launcher. Nothing needs your password."));
-                        if !local::bin_home_on_path() && self.shot.is_none() {
-                            ui.add_space(4.0);
-                            ui.label(RichText::new(format!("{shown} isn't on your PATH: the apps open from the launcher, but not by name in a terminal.")).font(fonts::ui_font(12.0)).color(status(ui.ctx()).warning));
+                }),
+                SettingsPage::Style => card(ui, |ui| {
+                    rivet_look::style::choice(ui, &mut self.s.style);
+                }),
+                SettingsPage::Look => card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Light or dark");
+                        for (m, label) in [(Mode::System, "Like the Desktop"), (Mode::Light, "Light"), (Mode::Dark, "Dark")] {
+                            ui.selectable_value(&mut self.s.theme, m, label);
                         }
+                    });
+                    ui.checkbox(&mut self.s.follow_desktop_colors, "Use the desktop's colors");
+                }),
+                SettingsPage::Apps => card(ui, |ui| {
+                    let home = rivet_xdg::places::home();
+                    let bin = local::bin_home();
+                    let shown = bin.strip_prefix(&home).map(|p| format!("~/{}", p.display())).unwrap_or_else(|_| bin.display().to_string());
+                    ui.label(format!("Programs go in {shown}, and each app is added to your app launcher. Nothing needs your password."));
+                    if !local::bin_home_on_path() && self.shot.is_none() {
                         ui.add_space(4.0);
-                        ui.label(weak("Apps installed some other way (a distribution package, AUR, Flatpak) are shown but left to that."));
-                    });
-                    section(ui, "About", 4, |ui| {
-                        ui.label(format!("Rivet Manager {}", env!("CARGO_PKG_VERSION")));
-                        if ui.add(egui::Button::new("Show the Introduction").corner_radius(r_button())).clicked() {
-                            self.intro = Some(0);
-                        }
-                        ui.label(weak(&format!("Releases come from github.com/{}, checked against their SHA-256 sums.", releases::repo())));
-                        ui.add_space(6.0);
-                        if ui.add(egui::Button::new("Open the Releases Page").corner_radius(r_button())).clicked() {
-                            open_url(&format!("https://github.com/{}/releases", releases::repo()));
-                        }
-                    });
-                });
-            });
+                        ui.label(RichText::new(format!("{shown} isn't on your PATH: the apps open from the launcher, but not by name in a terminal.")).font(fonts::ui_font(12.0)).color(status(ui.ctx()).warning));
+                    }
+                    ui.add_space(4.0);
+                    ui.label(weak("Apps installed some other way (a distribution package, AUR, Flatpak) are shown but left to that."));
+                }),
+                SettingsPage::About => card(ui, |ui| {
+                    ui.label(format!("Rivet Manager {}", env!("CARGO_PKG_VERSION")));
+                    if ui.add(egui::Button::new("Show the Introduction").corner_radius(r_button())).clicked() {
+                        self.intro = Some(0);
+                    }
+                    ui.label(weak(&format!("Releases come from github.com/{}, checked against their SHA-256 sums.", releases::repo())));
+                    ui.add_space(6.0);
+                    if ui.add(egui::Button::new("Open the Releases Page").corner_radius(r_button())).clicked() {
+                        open_url(&format!("https://github.com/{}/releases", releases::repo()));
+                    }
+                }),
+            }
         });
+        if let Some(i) = picked {
+            self.settings_page = SettingsPage::ALL[i];
+        }
         if self.s != before {
             self.s.save();
             if self.s.channel != before.channel {
@@ -1658,10 +1747,15 @@ fn bar(ui: &mut egui::Ui, f: f32, accent: Color32, name: &str) {
 
 /// A settings card with a heading; `i` is its place on the page, for Retro's tags.
 fn section(ui: &mut egui::Ui, title: &str, i: usize, add: impl FnOnce(&mut egui::Ui)) {
-    let v = ui.visuals().clone();
     ui.add_space(6.0);
     heading(ui, title, i);
     ui.add_space(4.0);
+    card(ui, add);
+}
+
+/// A card with no heading of its own, as on a Settings page.
+fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let v = ui.visuals().clone();
     let fill = palette::mix(
         v.panel_fill,
         v.text_color(),
