@@ -11,6 +11,7 @@ mod note;
 mod people;
 mod prefs;
 mod settings;
+mod shell;
 mod speakers;
 mod transcribe;
 
@@ -27,6 +28,7 @@ Usage:
   rivet-recap record [TITLE]   Start recording a meeting
   rivet-recap stop             Stop recording and keep the meeting
   rivet-recap status           Say whether a meeting is recording
+  rivet-recap shell-plugin     Rivet Shell's Recap plugin (the shell starts it)
   rivet-recap list             Print the meetings kept, a line each
   rivet-recap --install-desktop-entry
                                Add Rivet Recap to the app launcher (for this user)
@@ -78,7 +80,7 @@ fn say(st: &ipc::Status) {
 }
 
 /// Ask the tray, starting it first if it isn't running.
-fn ask(req: serde_json::Value) -> Result<ipc::Status, String> {
+pub(crate) fn ask(req: serde_json::Value) -> Result<ipc::Status, String> {
     if !ipc::running() {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         rivet_xdg::launch::spawn(&exe, &["--tray".into()])?;
@@ -121,6 +123,7 @@ fn main() -> ExitCode {
             };
         }
         Some("--tray" | "tray") => return daemon::run(),
+        Some("shell-plugin") => return shell::run(),
         Some("record") => {
             if !settings::Settings::load().notice_seen {
                 println!("Recording laws differ by place, and some require everyone on the call to agree. Tell the people on the call that you're recording.");

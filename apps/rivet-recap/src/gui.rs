@@ -175,7 +175,7 @@ impl RecapApp {
     /// a meeting recording, with notes), `nomic` (recording with no microphone), `idle` (nothing
     /// recording), `meetings` (the list), `empty` (no meetings yet), `notice` (the recording
     /// notice), `delete` (deleting a meeting), or `transcript` (live lines beside the notes), or `prefs` (Preferences; RIVET_RECAP_PREFS picks
-    /// the page).
+    /// the page, RIVET_RECAP_SERVICE the transcription service).
     fn scene(&mut self) {
         self.meetings = meeting::sample();
         self.meetings_read = Some(Instant::now());
@@ -217,6 +217,9 @@ impl RecapApp {
             "prefs" => {
                 self.prefs_open = true;
                 self.prefs_page = crate::prefs::Page::from_name(&std::env::var("RIVET_RECAP_PREFS").unwrap_or_default());
+                if let Ok(id) = std::env::var("RIVET_RECAP_SERVICE") {
+                    self.s.transcriber = id;
+                }
             }
             "transcript" => {
                 self.sample_transcript = Some(crate::transcribe::sample());

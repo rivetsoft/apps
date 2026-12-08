@@ -4,7 +4,7 @@ Rivet Recap records meetings on this computer and turns them into notes: what wa
 it, a summary with decisions and todos, saved as a note in a Rivet Notes vault. It never joins a
 meeting, never sends anything into one, and never announces itself to the other people on the
 call; telling them is up to the person recording. Program `rivet-recap`, folder
-`apps/rivet-recap`. Not built yet: this page is the design, with the proofs that back it.
+`apps/rivet-recap`. Held back from release. This page is the design, with the proofs that back it.
 
 ## What it is
 

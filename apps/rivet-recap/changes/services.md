@@ -1,0 +1,1 @@
+- Deepgram, AssemblyAI and ElevenLabs can transcribe a meeting, and they label who spoke. A live transcript still arrives in stretches while it records.

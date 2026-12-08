@@ -4,6 +4,9 @@
 //!   into a folder the app names, checked against a pinned SHA-256.
 //! - [`openai`] posts a file to any OpenAI-compatible `/audio/transcriptions` (OpenAI, Groq, a
 //!   server the person runs). The key goes to curl on its input, never on a command line.
+//! - [`services`] posts a file to Deepgram, AssemblyAI or ElevenLabs, which label speakers.
+//! - [`stream`] reads a live socket's messages. A service without a socket is sent the last
+//!   stretch of speech instead.
 //! - [`echo`] drops the microphone's copy of what the speakers already played.
 //!
 //! Calls that wait (a model download, a transcription) are for a thread of the caller's.
@@ -11,16 +14,20 @@
 pub mod echo;
 pub mod models;
 pub mod openai;
+pub mod services;
+pub mod stream;
 pub mod whisper;
 
 use serde_json::Value;
 
 /// One stretch of speech.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Segment {
     pub start_ms: u64,
     pub end_ms: u64,
     pub text: String,
+    /// "Speaker 1" when the service labeled who spoke. Empty when it didn't.
+    pub speaker: String,
 }
 
 /// A transcript of one file.
@@ -73,7 +80,7 @@ pub fn parse_whisper(json: &str) -> Result<Transcript, String> {
         }
         let start = row["offsets"]["from"].as_u64().unwrap_or(0);
         let end = row["offsets"]["to"].as_u64().unwrap_or(start);
-        segments.push(Segment { start_ms: start, end_ms: end, text });
+        segments.push(Segment { start_ms: start, end_ms: end, text, ..Default::default() });
     }
     Ok(Transcript { language, segments })
 }
@@ -94,12 +101,12 @@ pub fn parse_openai(json: &str) -> Result<Transcript, String> {
             }
             let start = (row["start"].as_f64().unwrap_or(0.0) * 1000.0) as u64;
             let end = (row["end"].as_f64().unwrap_or(0.0) * 1000.0) as u64;
-            segments.push(Segment { start_ms: start, end_ms: end.max(start), text });
+            segments.push(Segment { start_ms: start, end_ms: end.max(start), text, ..Default::default() });
         }
     } else if let Some(text) = v["text"].as_str() {
         let text = text.trim().to_string();
         if !text.is_empty() {
-            segments.push(Segment { start_ms: 0, end_ms: 0, text });
+            segments.push(Segment { start_ms: 0, end_ms: 0, text, ..Default::default() });
         }
     }
     Ok(Transcript { language, segments })
@@ -129,7 +136,7 @@ mod tests {
         assert_eq!(t.segments.len(), 1);
         assert_eq!(t.segments[0].text, "And so my fellow Americans.");
         assert_eq!(t.text(), "And so my fellow Americans.");
-        let invented = clean(Transcript { language: "en".into(), segments: vec![Segment { start_ms: 0, end_ms: 1000, text: "Thanks for watching!".into() }, Segment { start_ms: 1000, end_ms: 2000, text: "Friday works.".into() }] });
+        let invented = clean(Transcript { language: "en".into(), segments: vec![Segment { start_ms: 0, end_ms: 1000, text: "Thanks for watching!".into(), ..Default::default() }, Segment { start_ms: 1000, end_ms: 2000, text: "Friday works.".into(), ..Default::default() }] });
         assert_eq!(invented.segments.len(), 1);
         assert!(!is_invented("Thank you."));
     }
@@ -138,7 +145,7 @@ mod tests {
     fn reads_openai_verbose_json() {
         let json = r#"{"language":"english","segments":[{"start":1.5,"end":4.25,"text":" Friday works."}]}"#;
         let t = parse_openai(json).unwrap();
-        assert_eq!(t.segments[0], Segment { start_ms: 1500, end_ms: 4250, text: "Friday works.".into() });
+        assert_eq!(t.segments[0], Segment { start_ms: 1500, end_ms: 4250, text: "Friday works.".into(), ..Default::default() });
         assert!(parse_openai(r#"{"error":{"message":"Incorrect API key"}}"#).is_err());
     }
 }

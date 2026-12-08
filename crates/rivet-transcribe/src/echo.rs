@@ -34,7 +34,7 @@ mod tests {
     use super::*;
 
     fn seg(start: u64, end: u64, text: &str) -> Segment {
-        Segment { start_ms: start, end_ms: end, text: text.into() }
+        Segment { start_ms: start, end_ms: end, text: text.into(), ..Default::default() }
     }
 
     #[test]

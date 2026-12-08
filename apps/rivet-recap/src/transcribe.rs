@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use rivet_transcribe::{Segment, Transcript, echo, models, openai, whisper};
+use rivet_transcribe::{Segment, Transcript, echo, models, openai, services, whisper};
 
 use crate::settings::Settings;
 
@@ -26,7 +26,7 @@ pub struct Line {
 
 impl Line {
     fn from(s: &Segment) -> Line {
-        Line { start_ms: s.start_ms, end_ms: s.end_ms, text: s.text.clone(), speaker: String::new() }
+        Line { start_ms: s.start_ms, end_ms: s.end_ms, text: s.text.clone(), speaker: s.speaker.clone() }
     }
 }
 
@@ -197,14 +197,20 @@ fn final_pass(dir: &Path) {
         saved.progress = if i == 0 { 0.5 } else { 0.9 };
         saved.save(dir);
     }
-    let you_seg: Vec<Segment> = you.iter().map(|l| Segment { start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() }).collect();
-    let others_seg: Vec<Segment> = others.iter().map(|l| Segment { start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone() }).collect();
+    let you_seg: Vec<Segment> = you.iter().map(line_seg).collect();
+    let others_seg: Vec<Segment> = others.iter().map(line_seg).collect();
     saved.you = echo::drop_echo(&you_seg, &others_seg).iter().map(Line::from).collect();
     saved.others = others;
     saved.phase = "final".into();
     saved.progress = 1.0;
     saved.save(dir);
     let s = Settings::load();
+    if saved.others.iter().any(|l| !l.speaker.is_empty()) {
+        crate::people::apply(&mut saved, &s.your_name, 0);
+        saved.save(dir);
+        crate::note::publish(dir);
+        return;
+    }
     if s.separate_speakers {
         let invitees = crate::meeting::Meeting::load(dir).map(|m| crate::people::split_names(&m.people)).unwrap_or_default();
         match crate::speakers::separate(dir, &invitees, &s.your_name) {
@@ -231,6 +237,10 @@ fn push(saved: &mut Saved, name: &str, t: &Transcript) {
     lines.extend(t.segments.iter().map(Line::from));
 }
 
+fn line_seg(l: &Line) -> Segment {
+    Segment { start_ms: l.start_ms, end_ms: l.end_ms, text: l.text.clone(), speaker: l.speaker.clone() }
+}
+
 fn one(s: &Settings, wav: &Path, model_id: &str, offset_ms: u64) -> Result<Transcript, String> {
     let slice = if offset_ms == 0 {
         None
@@ -244,18 +254,45 @@ fn one(s: &Settings, wav: &Path, model_id: &str, offset_ms: u64) -> Result<Trans
         Some(dest)
     };
     let audio = slice.as_deref().unwrap_or(wav);
-    let t = if s.transcriber == "openai" {
-        let key = rivet_xdg::keyring::lookup(&[("service", "rivet-recap"), ("kind", "transcription")]).unwrap_or_default();
-        openai::transcribe(&s.openai_base, &key, &s.openai_model, audio, &s.language, &s.prompt)
-    } else {
-        let program = whisper_program(s)?;
-        let model = model_file(model_id)?;
-        whisper::transcribe(&whisper::Ask { program: &program, model: &model, audio, language: &s.language, prompt: &s.prompt, threads: std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(2).min(4) })
+    let t = match s.transcriber.as_str() {
+        "openai" => {
+            let key = transcription_key("openai");
+            openai::transcribe(&s.openai_base, &key, &s.openai_model, audio, &s.language, &s.prompt)
+        }
+        "deepgram" | "assemblyai" | "elevenlabs" => {
+            let ask = services::Ask { key: &transcription_key(&s.transcriber), audio, language: &s.language, speakers: None };
+            match s.transcriber.as_str() {
+                "deepgram" => services::deepgram(&ask),
+                "assemblyai" => services::assemblyai(&ask),
+                _ => services::elevenlabs(&ask),
+            }
+        }
+        _ => {
+            let program = whisper_program(s)?;
+            let model = model_file(model_id)?;
+            whisper::transcribe(&whisper::Ask { program: &program, model: &model, audio, language: &s.language, prompt: &s.prompt, threads: std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(2).min(4) })
+        }
     };
     if let Some(p) = &slice {
         let _ = std::fs::remove_file(p);
     }
     t.map(|t| rivet_transcribe::clean(rivet_transcribe::shift(t, offset_ms)))
+}
+
+/// The key for a transcription service. An OpenAI-compatible server still finds a key saved
+/// before each service had its own.
+pub fn transcription_key(provider: &str) -> String {
+    let specific = [("service", "rivet-recap"), ("kind", "transcription"), ("provider", provider)];
+    if let Some(k) = rivet_xdg::keyring::lookup(&specific)
+        && !k.is_empty()
+    {
+        return k;
+    }
+    if provider == "openai" { rivet_xdg::keyring::lookup(&[("service", "rivet-recap"), ("kind", "transcription")]).unwrap_or_default() } else { String::new() }
+}
+
+pub fn have_key(provider: &str) -> bool {
+    !transcription_key(provider).is_empty()
 }
 
 fn whisper_program(s: &Settings) -> Result<PathBuf, String> {

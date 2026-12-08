@@ -72,6 +72,8 @@ pub struct State {
     pub key: String,
     pub key_saved: bool,
     pub key_note: String,
+    /// Which service the saved-key line was checked for.
+    key_for: String,
     /// The summary server's key, kept apart from the transcription key.
     pub summary_key: String,
     pub summary_key_saved: bool,
@@ -89,7 +91,7 @@ impl State {
             default_microphone: Some("alsa_input.analog".into()),
             default_output: Some("alsa_output.analog".into()),
         };
-        State { devices: Some(Ok(devices)), asking: None, looked: Some(Instant::now()), key: String::new(), key_saved: true, key_note: String::new(), summary_key: String::new(), summary_key_saved: false, summary_key_note: String::new(), download: None }
+        State { devices: Some(Ok(devices)), asking: None, looked: Some(Instant::now()), key: String::new(), key_saved: true, key_note: String::new(), key_for: "openai".into(), summary_key: String::new(), summary_key_saved: false, summary_key_note: String::new(), download: None }
     }
 
     fn refresh(&mut self, ctx: &egui::Context, live: bool) {
@@ -238,40 +240,54 @@ impl RecapApp {
     }
 
     fn transcription_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let service = self.s.transcriber == "openai";
+        let id = self.s.transcriber.clone();
+        let local = id == "whisper";
         card(ui, "Where it's transcribed", |ui| {
-            ui.horizontal(|ui| {
-                if ui.selectable_label(!service, "On this computer").clicked() {
-                    self.s.transcriber = "whisper".into();
-                }
-                if ui.selectable_label(service, "A service").clicked() {
-                    self.s.transcriber = "openai".into();
+            ui.horizontal_wrapped(|ui| {
+                for (pid, label) in [("whisper", "On this computer"), ("openai", "OpenAI"), ("deepgram", "Deepgram"), ("assemblyai", "AssemblyAI"), ("elevenlabs", "ElevenLabs")] {
+                    if ui.selectable_label(id == pid, label).clicked() {
+                        self.s.transcriber = pid.into();
+                    }
                 }
             });
             ui.add_space(6.0);
-            if service {
-                hint(ui, "The audio is sent to the service to be transcribed.");
-            } else {
-                hint(ui, "Nothing is sent. whisper.cpp transcribes the meeting on this computer.");
-            }
+            hint(ui, service_hint(self.s.transcriber.as_str()));
         });
-        if service {
-            card(ui, "Service", |ui| {
-                grid(ui, "recap-service", |ui| {
-                    ui.label("Address");
-                    ui.add(egui::TextEdit::singleline(&mut self.s.openai_base).desired_width(280.0));
-                    ui.end_row();
-                    ui.label("Model");
-                    ui.add(egui::TextEdit::singleline(&mut self.s.openai_model).desired_width(180.0));
-                    ui.end_row();
-                });
-                ui.add_space(8.0);
+        if !local && self.ps.key_for != self.s.transcriber {
+            self.ps.key_for = self.s.transcriber.clone();
+            self.ps.key_saved = crate::transcribe::have_key(&self.s.transcriber);
+            self.ps.key.clear();
+            self.ps.key_note.clear();
+        }
+        if local {
+            self.model_card(ui, ctx);
+        } else {
+            let name = service_name(self.s.transcriber.as_str());
+            card(ui, name, |ui| {
+                if self.s.transcriber == "openai" {
+                    grid(ui, "recap-service", |ui| {
+                        ui.label("Address");
+                        ui.add(egui::TextEdit::singleline(&mut self.s.openai_base).desired_width(280.0));
+                        ui.end_row();
+                        ui.label("Model");
+                        ui.add(egui::TextEdit::singleline(&mut self.s.openai_model).desired_width(180.0));
+                        ui.end_row();
+                    });
+                    ui.add_space(8.0);
+                }
                 let have = self.ps.key_saved;
-                ui.label(if have { "A key is saved in the keyring." } else { "No key yet. A server that doesn't ask for one can be left blank." });
+                ui.label(if have {
+                    "A key is saved in the keyring."
+                } else if self.s.transcriber == "openai" {
+                    "No key yet. A server that doesn't ask for one can be left blank."
+                } else {
+                    "No key yet."
+                });
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut self.ps.key).password(true).hint_text("Key").desired_width(220.0));
                     if ui.button("Save Key").clicked() && !self.ps.key.is_empty() {
-                        match rivet_xdg::keyring::store("Rivet Recap transcription", &[("service", "rivet-recap"), ("kind", "transcription")], &self.ps.key) {
+                        let provider = self.s.transcriber.clone();
+                        match rivet_xdg::keyring::store("Rivet Recap transcription", &[("service", "rivet-recap"), ("kind", "transcription"), ("provider", &provider)], &self.ps.key) {
                             Ok(()) => {
                                 self.ps.key.clear();
                                 self.ps.key_saved = true;
@@ -284,8 +300,6 @@ impl RecapApp {
                     ui.label(egui::RichText::new(&self.ps.key_note).color(rivet_look::theme::status(ui.ctx()).danger));
                 }
             });
-        } else {
-            self.model_card(ui, ctx);
         }
         card(ui, "Language", |ui| {
             ui.horizontal(|ui| {
@@ -537,6 +551,25 @@ impl RecapApp {
                 hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark and an accent here.");
             }
         });
+    }
+}
+
+fn service_name(id: &str) -> &'static str {
+    match id {
+        "deepgram" => "Deepgram",
+        "assemblyai" => "AssemblyAI",
+        "elevenlabs" => "ElevenLabs",
+        _ => "Service",
+    }
+}
+
+fn service_hint(id: &str) -> &'static str {
+    match id {
+        "whisper" => "Nothing is sent. whisper.cpp transcribes the meeting on this computer.",
+        "deepgram" => "The audio is sent to Deepgram to be transcribed.",
+        "assemblyai" => "The audio is sent to AssemblyAI to be transcribed.",
+        "elevenlabs" => "The audio is sent to ElevenLabs to be transcribed.",
+        _ => "The audio is sent to the service to be transcribed.",
     }
 }
 

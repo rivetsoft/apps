@@ -23,7 +23,7 @@ pub struct Settings {
     pub tray: bool,
     /// The recording notice was shown and recorded past.
     pub notice_seen: bool,
-    /// `whisper` (on this computer) or `openai` (a service).
+    /// `whisper`, `openai`, `deepgram`, `assemblyai` or `elevenlabs`.
     pub transcriber: String,
     /// `en`, or `auto`.
     pub language: String,
@@ -130,7 +130,7 @@ impl Settings {
                 "output" => s.output = v.to_string(),
                 "tray" => s.tray = yes,
                 "notice_seen" => s.notice_seen = yes,
-                "transcriber" if v == "openai" || v == "whisper" => s.transcriber = v.to_string(),
+                "transcriber" if matches!(v, "whisper" | "openai" | "deepgram" | "assemblyai" | "elevenlabs") => s.transcriber = v.to_string(),
                 "language" if !v.is_empty() => s.language = v.to_string(),
                 "prompt" => s.prompt = v.to_string(),
                 "live_model" if !v.is_empty() => s.live_model = v.to_string(),
@@ -252,5 +252,7 @@ mod tests {
         let s = Settings { microphone: "alsa_input.usb".into(), tray: false, notice_seen: true, theme: Mode::Dark, ..Default::default() };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("unknown=1\ntray=no\n"), Settings { tray: false, ..Default::default() });
+        assert_eq!(Settings::parse("transcriber=deepgram\n").transcriber, "deepgram");
+        assert_eq!(Settings::parse("transcriber=nope\n").transcriber, "whisper");
     }
 }
