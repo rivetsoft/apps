@@ -354,8 +354,8 @@ fn tokens_of(v: &Value) -> Tokens {
 }
 
 /// The sign-in page's address, with what it's asked.
-fn auth_address(p: Provider, client: &Client, service: Service, redirect: &str, state: &str, challenge: &str) -> String {
-    let mut pairs = vec![("client_id", client.id.as_str()), ("redirect_uri", redirect), ("response_type", "code"), ("scope", service.scope(p)), ("state", state), ("code_challenge", challenge), ("code_challenge_method", "S256")];
+fn auth_address(p: Provider, client: &Client, scope: &str, redirect: &str, state: &str, challenge: &str) -> String {
+    let mut pairs = vec![("client_id", client.id.as_str()), ("redirect_uri", redirect), ("response_type", "code"), ("scope", scope), ("state", state), ("code_challenge", challenge), ("code_challenge_method", "S256")];
     if p == Provider::Google {
         // A refresh token every time, so a second sign-in still gets one; and what was granted
         // to Rivet before is kept in the new grant, so one token serves Calendar and Mail.
@@ -453,7 +453,7 @@ pub fn pkce() -> (String, String) {
 
 /// The provider's sign-in page for a redirect the caller chose.
 pub fn authorize_url(p: Provider, client: &Client, service: Service, redirect: &str, state: &str, challenge: &str) -> String {
-    auth_address(p, client, service, redirect, state, challenge)
+    auth_address(p, client, service.scope(p), redirect, state, challenge)
 }
 
 /// Swap a code from a redirect for tokens. `redirect` is the address the code was sent to.
@@ -481,12 +481,22 @@ pub fn web_sign_in_block(p: Provider, client_id: &str) -> Option<&'static str> {
 /// Sign in in the browser for `service`: open the provider's page and wait (up to 5 minutes, or
 /// until `cancel`) for it to send the browser back here.
 pub fn sign_in(p: Provider, client: &Client, service: Service, cancel: &AtomicBool) -> Result<Tokens, String> {
+    sign_in_asking(p, client, service, service.scope(p), cancel)
+}
+
+/// Sign in again to an account already signed in to, asking for `service`'s scopes on top of
+/// those `granted` already ([`Service::incremental`]): the grant grows, and stays one sign-in.
+pub fn sign_in_adding(p: Provider, client: &Client, service: Service, granted: &[String], cancel: &AtomicBool) -> Result<Tokens, String> {
+    sign_in_asking(p, client, service, &service.incremental(p, granted), cancel)
+}
+
+fn sign_in_asking(p: Provider, client: &Client, service: Service, scope: &str, cancel: &AtomicBool) -> Result<Tokens, String> {
     if client.id.trim().is_empty() {
         return Err(format!("This build has no {} client ID: use your own.", p.name()));
     }
     let lb = Loopback::open()?;
     let redirect = p.redirect(lb.port);
-    let url = auth_address(p, client, service, &redirect, &lb.state, &lb.challenge);
+    let url = auth_address(p, client, scope, &redirect, &lb.state, &lb.challenge);
     let code = lb.code(&url, p.name(), service.app(), cancel)?;
     let v = token_call(p, &[("client_id", &client.id), ("client_secret", &client.secret), ("code", &code), ("code_verifier", &lb.verifier), ("grant_type", "authorization_code"), ("redirect_uri", &redirect)])?;
     let t = tokens_of(&v);
@@ -582,10 +592,10 @@ mod tests {
     #[test]
     fn each_app_asks_for_its_own_scopes() {
         let c = Client { id: "id".into(), secret: String::new() };
-        let mail = auth_address(Provider::Google, &c, Service::Mail, "http://127.0.0.1:5", "s", "ch");
+        let mail = auth_address(Provider::Google, &c, Service::Mail.scope(Provider::Google), "http://127.0.0.1:5", "s", "ch");
         assert!(mail.contains("scope=openid%20email%20https%3A%2F%2Fmail.google.com%2F"));
         assert!(mail.contains("include_granted_scopes=true") && mail.contains("access_type=offline"));
-        let cal = auth_address(Provider::Microsoft, &c, Service::Calendar, "http://localhost:5", "s", "ch");
+        let cal = auth_address(Provider::Microsoft, &c, Service::Calendar.scope(Provider::Microsoft), "http://localhost:5", "s", "ch");
         assert!(cal.contains("scope=offline_access%20Calendars.ReadWrite%20User.Read"));
         assert!(Service::Mail.scope(Provider::Microsoft).contains("IMAP.AccessAsUser.All") && Service::Mail.scope(Provider::Microsoft).contains("SMTP.Send"));
         assert_eq!(xoauth2("a@b.c", "T"), "user=a@b.c\x01auth=Bearer T\x01\x01");

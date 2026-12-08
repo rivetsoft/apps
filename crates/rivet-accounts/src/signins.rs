@@ -199,6 +199,23 @@ pub fn adopt(id: &str, service: Service) -> Result<(), String> {
     save(&all)
 }
 
+/// `service`'s app takes up a sign-in another app made. When its grant doesn't reach what
+/// `service` needs yet, the browser opens to add `service`'s scopes to it
+/// ([`oauth::sign_in_adding`]): the same sign-in, grown, never a second one for the account.
+pub fn grow(s: &SignIn, service: Service, cancel: &std::sync::atomic::AtomicBool) -> Result<SignIn, String> {
+    if s.covers(service) {
+        adopt(&s.id, service)?;
+        return list().into_iter().find(|x| x.id == s.id).ok_or_else(|| "That sign-in is gone.".to_string());
+    }
+    let p = s.provider.ok_or("This sign-in has no provider.")?;
+    let client = client_of(s, p)?;
+    let tokens = oauth::sign_in_adding(p, &client, service, &s.scopes, cancel)?;
+    if !tokens.email.is_empty() && !tokens.email.eq_ignore_ascii_case(&s.user) {
+        return Err(format!("That was {}, not {}. Sign in as {} to add it.", tokens.email, s.user, s.user));
+    }
+    keep(p, &s.user, &client, !s.client.is_empty(), service, &tokens)
+}
+
 /// Forget a sign-in's access token for `service` (the server turned it down).
 pub fn forget(s: &SignIn, service: Service) {
     oauth::forget(&cache_key(&s.id, service));

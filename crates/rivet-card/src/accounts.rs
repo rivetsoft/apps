@@ -1,21 +1,7 @@
-//! Accounts an address book can sync with, in the same shape Rivet Calendar uses. The password,
-//! or the token a sign-in gives, is kept in the keyring by the sync that comes later; this only
-//! reads and writes the list.
-//!
-//! That sync is a later pull request. It does not sign in a second time. It finds the sign-in
-//! Calendar or Mail already kept (`rivet_accounts::signins`, `~/.config/rivet-accounts/sign-ins`)
-//! and asks the provider to add the contacts scopes to that grant:
-//!
-//! - Google People: `https://www.googleapis.com/auth/contacts`, with `include_granted_scopes` so
-//!   the token still serves Calendar and Mail.
-//! - Microsoft Graph: `Contacts.ReadWrite`, asked together with the scopes already granted.
-//!   Microsoft's token is only what the latest request named, so asking for contacts alone would
-//!   drop Calendar and Mail. [`rivet_accounts::Service::incremental`] is that union.
-//!
-//! A CardDAV server (and Rivet Cloud, which speaks CardDAV) uses a password or the computer's
-//! pairing, the same way a CalDAV account does. Each address book on the server becomes a folder
-//! here; `.rivet-carddav` will say where it is and what the server's copy was, and `.rivet-synced`
-//! will hold the file the two last agreed on, as `.rivet-caldav` does for calendars.
+//! Accounts an address book can sync with, in the same shape Rivet Calendar uses. A CardDAV
+//! password is kept in the keyring; a Google or Microsoft account has no secret of its own and
+//! uses the sign-in Calendar or Mail already kept (`rivet_accounts::signins`), with the contacts
+//! scopes added to that grant rather than a second sign-in ([`crate::sync::add_signed_in`]).
 
 use std::path::PathBuf;
 

@@ -4165,8 +4165,10 @@ name = "rivet-card"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "chrono",
  "rivet-accounts",
  "rivet-xdg",
+ "serde_json",
 ]
 
 [[package]]

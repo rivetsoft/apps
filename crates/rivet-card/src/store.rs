@@ -185,7 +185,9 @@ impl Store {
         if contact.uid.is_empty() {
             contact.uid = crate::contact::Contact::new().uid;
         }
-        let path = dir.join(file_name(&contact.uid));
+        // A contact already in the book stays in its file, whatever that's called (one that came
+        // from a server is named as the server named it).
+        let path = self.book(book).and_then(|b| b.items.iter().find(|i| i.contact.uid == contact.uid)).map(|i| i.path.clone()).unwrap_or_else(|| dir.join(file_name(&contact.uid)));
         write_atomic(&path, &contact.write()).map_err(|e| e.to_string())?;
         self.reload();
         Ok(())
