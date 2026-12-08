@@ -1,4 +1,4 @@
-//! Applications, Browser colors: Chromium, Chrome, Brave and Edge take the theme's colour.
+//! Applications, Browser colors: Chromium, Chrome, Brave, Edge and Helium take the theme's colour.
 //! What it does and the one-time password step are `crate::browser`'s.
 
 use std::sync::Mutex;
@@ -30,7 +30,7 @@ impl SettingsApp {
             Some((at, names, ready)) if now - at < 2.0 => (names, ready),
             _ => {
                 let (names, ready) = if checking {
-                    (vec!["Chromium", "Brave"], std::env::var("RIVET_SHELL_BROWSER").as_deref() != Ok("ask"))
+                    (vec!["Chromium", "Brave", "Helium"], std::env::var("RIVET_SHELL_BROWSER").as_deref() != Ok("ask"))
                 } else {
                     let all = crate::browser::found();
                     let mut names: Vec<&'static str> = all.iter().map(|b| b.name).collect();
@@ -47,7 +47,7 @@ impl SettingsApp {
         }
         section(ui, "Browser colors", &mut |ui| {
             if names.is_empty() {
-                hint(ui, "Chromium, Chrome, Brave and Edge can take the theme's color. None of them is installed.");
+                hint(ui, "Chromium, Chrome, Brave, Edge and Helium can take the theme's color. None of them is installed.");
                 return;
             }
             controls::switch(ui, &mut self.s.browser_colors, format!("{} in the theme's color", list(&names)));

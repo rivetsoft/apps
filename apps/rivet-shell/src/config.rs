@@ -885,7 +885,7 @@ pub struct Settings {
     pub comp_accent_borders: bool,
     pub comp_inactive_opacity: f32,
     pub comp_shadows: bool,
-    /// Chromium, Chrome, Brave and Edge take the theme's colour (see `crate::browser`), and
+    /// Chromium, Chrome, Brave, Edge and Helium take the theme's colour (see `crate::browser`), and
     /// whether that colour is the surface, not the accent.
     pub browser_colors: bool,
     /// The VPN the quick settings block switches (`vpn::Vpn::key`; empty: the first there is).

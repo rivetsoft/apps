@@ -1,4 +1,4 @@
-//! Browser colours: Chromium, Chrome, Brave and Edge take the theme's colour.
+//! Browser colours: Chromium, Chrome, Brave, Edge and Helium take the theme's colour.
 //!
 //! These browsers read "managed policies": JSON files in a folder under `/etc`. Two of the
 //! policies set the colour the browser makes its whole theme from, and light or dark. Rivet
@@ -18,12 +18,28 @@ use crate::config::Settings;
 const FILE: &str = "rivet-color.json";
 
 /// A family of browsers: its name, the commands it is started by, and where it reads policies.
-const KINDS: [(&str, &[&str], &str); 4] = [
+const KINDS: [(&str, &[&str], &str); 5] = [
     ("Chromium", &["chromium", "chromium-browser"], "etc/chromium/policies/managed"),
     ("Chrome", &["google-chrome-stable", "google-chrome"], "etc/opt/chrome/policies/managed"),
     ("Brave", &["brave-browser", "brave", "brave-origin"], "etc/brave/policies/managed"),
     ("Edge", &["microsoft-edge-stable", "microsoft-edge"], "etc/opt/edge/policies/managed"),
+    // Helium has no folder of its own: it is built with Chromium's, so the two share Rivet's
+    // file. `helium` is its own .deb and .rpm, `helium-browser` the AUR's.
+    ("Helium", &["helium", "helium-browser"], "etc/chromium/policies/managed"),
 ];
+
+/// Where each browser's program is, for one started by a script in a shared `bin` folder
+/// (Arch's `chromium`, `brave` and `google-chrome-stable`), where the script's own folder
+/// says nothing about which browser is running.
+const PROGRAM_DIRS: [(&str, &[&str]); 4] =
+    [("Chromium", &["/usr/lib/chromium", "/usr/lib64/chromium-browser", "/usr/lib/chromium-browser"]), ("Chrome", &["/opt/google/chrome"]), ("Brave", &["/opt/brave-bin", "/opt/brave.com/brave", "/opt/brave.com/brave-origin"]), ("Edge", &["/opt/microsoft/msedge"])];
+
+/// Browsers that come as an AppImage: the name, and how the file's name starts (lowercased).
+const APPIMAGES: [(&str, &str); 1] = [("Helium", "helium")];
+
+/// Where AppImages are kept, under home: AppImageLauncher's folder, Gear Lever's, and the
+/// person's own programs.
+const APPIMAGE_DIRS: [&str; 3] = ["Applications", "AppImages", ".local/bin"];
 
 /// A browser that is installed.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +48,7 @@ pub struct Browser {
     /// The command that starts it, as found on the path.
     command: PathBuf,
     /// Where the program itself is, which is how its running copies are told from another's.
+    /// For an AppImage, the file itself: the program that keeps it open runs as that file.
     home: PathBuf,
     /// Rivet's file in its policy folder.
     file: PathBuf,
@@ -48,12 +65,50 @@ pub fn found() -> Vec<Browser> {
         for c in commands {
             let Some(command) = on_path(c) else { continue };
             let real = std::fs::canonicalize(&command).unwrap_or_else(|_| command.clone());
-            let home = real.parent().map(Path::to_path_buf).unwrap_or_default();
+            let home = program_home(name, &real, |d| Path::new(d).is_dir());
             if out.iter().all(|b| b.home != home) {
                 out.push(Browser { name, command, home, file: Path::new("/").join(dir).join(FILE) });
             }
         }
     }
+    let home = rivet_xdg::places::home();
+    for (name, start) in APPIMAGES {
+        let Some((_, _, dir)) = KINDS.iter().find(|k| k.0 == name) else { continue };
+        for file in appimages(&home, start) {
+            if out.iter().all(|b| b.home != file) {
+                out.push(Browser { name, command: file.clone(), home: file, file: Path::new("/").join(dir).join(FILE) });
+            }
+        }
+    }
+    out
+}
+
+/// Where the program behind `real` (a command, links followed) is. A command in a shared `bin`
+/// folder is a script that starts the program from elsewhere: the browser's own folder when it
+/// is known, else the script itself, which no running browser is.
+fn program_home(name: &str, real: &Path, exists: impl Fn(&str) -> bool) -> PathBuf {
+    let parent = real.parent().unwrap_or(Path::new("/"));
+    if !parent.ends_with("bin") {
+        return parent.to_path_buf();
+    }
+    let known = PROGRAM_DIRS.iter().find(|k| k.0 == name).map(|k| k.1).unwrap_or_default();
+    known.iter().find(|d| exists(d)).map(PathBuf::from).unwrap_or_else(|| real.to_path_buf())
+}
+
+/// The AppImages in the usual folders under `home` whose name starts with `start`.
+fn appimages(home: &Path, start: &str) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = APPIMAGE_DIRS
+        .iter()
+        .filter_map(|d| std::fs::read_dir(home.join(d)).ok())
+        .flat_map(|rd| rd.flatten())
+        .filter(|e| {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            n.starts_with(start) && n.ends_with(".appimage")
+        })
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .collect();
+    out.sort();
     out
 }
 
@@ -192,5 +247,39 @@ mod tests {
         for (_, _, dir) in KINDS {
             assert!(dir.ends_with("policies/managed") && !dir.starts_with('/'));
         }
+    }
+
+    #[test]
+    fn helium_reads_chromiums_folder() {
+        let folder = |name: &str| KINDS.iter().find(|k| k.0 == name).map(|k| k.2);
+        assert_eq!(folder("Helium"), folder("Chromium"));
+        // Each AppImage is a browser that has a folder.
+        assert!(APPIMAGES.iter().all(|(name, _)| folder(name).is_some()));
+    }
+
+    #[test]
+    fn program_homes() {
+        let there = |d: &str| ["/usr/lib/chromium", "/opt/brave-bin"].contains(&d);
+        // Arch's launchers are scripts side by side in /usr/bin: each is its own browser.
+        assert_eq!(program_home("Chromium", Path::new("/usr/bin/chromium"), there), Path::new("/usr/lib/chromium"));
+        assert_eq!(program_home("Brave", Path::new("/usr/bin/brave"), there), Path::new("/opt/brave-bin"));
+        // Not where it is known to be: only the script itself, never all of /usr/bin.
+        assert_eq!(program_home("Chrome", Path::new("/usr/bin/google-chrome-stable"), there), Path::new("/usr/bin/google-chrome-stable"));
+        // A link into the browser's own folder, as Helium's packages and Chrome's .deb make.
+        assert_eq!(program_home("Helium", Path::new("/opt/helium-browser-bin/helium-wrapper"), there), Path::new("/opt/helium-browser-bin"));
+        assert_eq!(program_home("Chrome", Path::new("/opt/google/chrome/google-chrome"), there), Path::new("/opt/google/chrome"));
+    }
+
+    #[test]
+    fn helium_appimages_are_found() {
+        let home = std::env::temp_dir().join(format!("rivet-shell-appimages-{}", std::process::id()));
+        for (dir, file) in [("Applications", "Helium-0.22.7.1-x86_64.AppImage"), ("AppImages", "helium.appimage"), (".local/bin", "helium-browser"), ("Applications", "capy-0.11.0-x86_64.AppImage"), ("Downloads", "helium-0.22.7.1-x86_64.AppImage")] {
+            std::fs::create_dir_all(home.join(dir)).unwrap();
+            std::fs::write(home.join(dir).join(file), "").unwrap();
+        }
+        std::fs::create_dir_all(home.join("AppImages/helium-old.AppImage")).unwrap();
+        let found = appimages(&home, "helium");
+        let _ = std::fs::remove_dir_all(&home);
+        assert_eq!(found, vec![home.join("AppImages/helium.appimage"), home.join("Applications/Helium-0.22.7.1-x86_64.AppImage")]);
     }
 }

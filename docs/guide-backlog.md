@@ -213,7 +213,7 @@ Location: `apps/rivet-shell/src/settings_app/browser_colors.rs`, Applications (u
 "Browser colors"; the Applications page is where other apps that take the theme's colors will go;
 the work is `apps/rivet-shell/src/browser.rs`.
 
-- Chromium, Chrome, Brave (and Brave Origin) and Edge take one color from the theme and make
+- Chromium, Chrome, Brave (and Brave Origin), Edge and Helium take one color from the theme and make
   their whole look from it. Tabs, toolbar and menus stay the browser's own; extensions,
   sign-ins and protected video are untouched.
 - Color: Windows or Accent. The browser paints its window in the color it is given and picks
@@ -228,19 +228,28 @@ the work is `apps/rivet-shell/src/browser.rs`.
   it paints its frame in exactly the color given and always draws the toolbar and tabs a
   fixed step lighter, so at 100% the frame is almost black and the toolbar is dark gray
   (about #3b3632 in Brave). Nothing in the one color can make the toolbar darker.
+- Tabs down the side: Helium's Vertical layout and Chrome's own vertical tabs paint the tab
+  list in the frame color and the toolbar above it a step lighter, so with Darker turned up the
+  tab list is much darker than the toolbar. Brave's vertical tabs take the toolbar's color and
+  match it. Helium's own color picker draws the tab list and toolbar alike, but the color the
+  shell sets counts as a theme, and Helium keeps a theme's two colors apart.
 - Shade (shown under Accent): the accent 100% darker to 100% lighter, in steps of 5. A darker
   accent gives a dark, strongly colored browser; a lighter one a pale browser.
 - It follows the theme: the shell writes the color again when the wallpaper's colors change
   and tells a running browser to read it, so open windows recolor with no restart.
 - How: these browsers read "managed policies" from a folder under `/etc`
   (`/etc/chromium/policies/managed`, `/etc/opt/chrome/…`, `/etc/brave/…`, `/etc/opt/edge/…`).
+  Helium reads Chromium's folder, so the two share the file. Helium is found as `helium` (its
+  .deb and .rpm), `helium-browser` (the AUR) or an AppImage whose name starts with "helium" in
+  `~/Applications`, `~/AppImages` or `~/.local/bin`.
   Rivet keeps one file there, `rivet-color.json`, with `BrowserThemeColor`. The folders are root's, so Allow asks for the password once to make
   that file and give it to the person; afterwards nothing asks again.
 - Side effect: the browser's menu and `chrome://management` say it is managed by your
   organization. That is this file and nothing else.
 - Turning it off empties the file (the folder is root's, so Rivet can't delete it). To remove
   it fully: `sudo rm /etc/*/policies/managed/rivet-color.json /etc/opt/*/policies/managed/rivet-color.json`.
-- Not covered: Flatpak and Snap browsers (they don't read `/etc` policies the same way),
+- Not covered: Flatpak and Snap browsers (they don't read `/etc` policies the same way;
+  Helium's Flatpak from FlatPark can't see `/etc/chromium` at all),
   Vivaldi, Opera and Firefox.
 
 ### Softcore: its settings in the Settings window
