@@ -56,6 +56,53 @@ fn title(panels: &[PanelCfg], i: usize) -> String {
     }
 }
 
+/// A panel's bar on a tab's tiny screen (`inside`), in its row, and the bars beside it there.
+fn mini_bars(panels: &[PanelCfg], i: usize, inside: Rect) -> (Option<Rect>, Vec<Rect>) {
+    let Some(p) = panels.get(i) else { return (None, Vec::new()) };
+    // Edge to edge and with no room around them, so they fit in a few pixels.
+    let minis: Vec<PanelCfg> = panels.iter().map(|p| PanelCfg { floating: false, lead: 0.0, ..p.clone() }).collect();
+    let strip = |row: usize| {
+        let at = (row.min(2) * 4) as f32;
+        match p.edge {
+            Edge::Top => Rect::from_min_size(Pos2::new(inside.left(), inside.top() + at), Vec2::new(inside.width(), 3.0)),
+            Edge::Bottom => Rect::from_min_size(Pos2::new(inside.left(), inside.bottom() - 3.0 - at), Vec2::new(inside.width(), 3.0)),
+            Edge::Left => Rect::from_min_size(Pos2::new(inside.left() + at, inside.top()), Vec2::new(3.0, inside.height())),
+            Edge::Right => Rect::from_min_size(Pos2::new(inside.right() - 3.0 - at, inside.top()), Vec2::new(3.0, inside.height())),
+        }
+    };
+    let screen = |p: &PanelCfg| p.screen.clone();
+    match p.sub.as_ref().and_then(|s| s.host) {
+        Some(h) => {
+            let k = crate::panels::row_of(panels, h, &screen(&panels[h])).map_or(0, |x| x.0);
+            (Some(crate::panels::bar_rect(&minis, i, strip(k + 1))), vec![minis[h].bar_rect(strip(k))])
+        }
+        None if p.sub.is_some() => (None, Vec::new()),
+        None => match crate::panels::row_of(panels, i, &screen(p)) {
+            Some((k, row)) => (Some(minis[i].bar_rect(strip(k))), row.panels.iter().filter(|j| **j != i).map(|j| minis[*j].bar_rect(strip(k))).collect()),
+            None => (Some(minis[i].bar_rect(strip(0))), Vec::new()),
+        },
+    }
+}
+
+/// One line on a panel's row: the panels it shares it with, or the one it would overlap, which
+/// moved it to a row of its own.
+fn row_hint(panels: &[PanelCfg], i: usize) -> Option<String> {
+    let p = panels.get(i).filter(|p| p.sub.is_none() && p.length < 100)?;
+    let (_, row) = crate::panels::row_of(panels, i, &p.screen)?;
+    let names = |js: Vec<usize>| {
+        let mut n: Vec<String> = js.iter().map(|j| format!("Panel {}", j + 1)).collect();
+        let last = n.pop()?;
+        Some(if n.is_empty() { last } else { format!("{} and {last}", n.join(", ")) })
+    };
+    if row.panels.len() > 1 {
+        return Some(format!("Shares a row with {}.", names(row.panels.into_iter().filter(|j| *j != i).collect())?));
+    }
+    // The panel before it on this edge: the row it would have joined.
+    let prev = panels[..i].iter().rposition(|q| q.sub.is_none() && q.edge == p.edge && q.on(&p.screen))?;
+    let (_, before) = crate::panels::row_of(panels, prev, &p.screen)?;
+    Some(format!("Overlaps {}, so it sits in the next row.", names(before.panels.into_iter().filter(|j| panels[*j].overlaps(p)).collect())?))
+}
+
 fn place(p: &PanelCfg) -> String {
     match &p.sub {
         Some(s) if s.host.is_none() => return "Not attached".into(),
@@ -138,16 +185,15 @@ impl SettingsApp {
                 // A tiny screen with the bar along its edge.
                 let scr = Rect::from_center_size(Pos2::new(r.left() + 24.0, r.center().y), Vec2::new(26.0, 18.0));
                 ui.painter().rect_stroke(scr, 3.0, Stroke::new(1.2, v.weak_text_color()), egui::StrokeKind::Inside);
-                // As long as its length, where it sits along the edge.
-                let mini = PanelCfg { floating: false, ..p.clone() };
-                let inside = scr.shrink(3.0);
-                let strip = match p.edge {
-                    Edge::Top => Rect::from_min_size(inside.min, Vec2::new(inside.width(), 3.0)),
-                    Edge::Bottom => Rect::from_min_size(Pos2::new(inside.left(), inside.bottom() - 3.0), Vec2::new(inside.width(), 3.0)),
-                    Edge::Left => Rect::from_min_size(inside.min, Vec2::new(3.0, inside.height())),
-                    Edge::Right => Rect::from_min_size(Pos2::new(inside.right() - 3.0, inside.top()), Vec2::new(3.0, inside.height())),
-                };
-                ui.painter().rect_filled(mini.bar_rect(strip), 1.0, accent);
+                // As long as its length, where it sits along the edge, in its row: the others in
+                // that row faint beside it (a sub panel: under its host).
+                let (mine, others) = mini_bars(&self.s.panels, i, scr.shrink(3.0));
+                for r in others {
+                    ui.painter().rect_filled(r, 1.0, mix(v.faint_bg_color, v.text_color(), 0.35));
+                }
+                if let Some(r) = mine {
+                    ui.painter().rect_filled(r, 1.0, accent);
+                }
                 ui.painter().text(Pos2::new(r.left() + 46.0, r.top() + 15.0), Align2::LEFT_CENTER, title(&self.s.panels, i), ui_font(13.5), v.strong_text_color());
                 ui.painter().text(Pos2::new(r.left() + 46.0, r.top() + 33.0), Align2::LEFT_CENTER, place(p), ui_font(11.5), v.weak_text_color());
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -307,6 +353,7 @@ impl SettingsApp {
         // The panels a sub panel can be attached to.
         let hosts: Vec<(usize, String)> = self.s.panels.iter().enumerate().filter(|(_, p)| p.sub.is_none()).map(|(i, p)| (i, format!("Panel {} ({})", i + 1, p.edge.label()))).collect();
         let is_sub = self.s.panels[sel].sub.is_some();
+        let row_note = row_hint(&self.s.panels, sel);
         egui::Frame::NONE.fill(fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(20, 18)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             super::on_card(ui.visuals_mut(), fill);
@@ -381,6 +428,9 @@ impl SettingsApp {
             if no_host {
                 ui.add_space(4.0);
                 hint(ui, "This sub panel isn't attached to a panel, so it doesn't show. Choose one to bring it back.");
+            } else if let Some(h) = &row_note {
+                ui.add_space(4.0);
+                hint(ui, h);
             }
             let edge = p.edge;
             if let Some(sub) = p.sub.as_mut() {
