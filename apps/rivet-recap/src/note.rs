@@ -191,23 +191,58 @@ fn merge_parts(parts: &[Summary]) -> Summary {
     }
 }
 
+/// Why a note wasn't written when the trouble is the vault, so the meeting's page can offer to
+/// choose one.
+pub const VAULT_GONE: &str = "The vault chosen for notes isn't a folder any more. Choose another.";
+pub const NO_VAULT: &str = "Choose the Rivet Notes vault meeting notes go into.";
+
 fn vault_dir(s: &crate::settings::Settings) -> Result<PathBuf, String> {
     if !s.vault.is_empty() {
         let p = PathBuf::from(&s.vault);
         if p.is_dir() {
             return Ok(p);
         }
-        return Err("The vault in Preferences isn't a folder. Pick another under Notes.".into());
+        return Err(VAULT_GONE.into());
     }
-    if let Some(v) = vaults_json()
-        && let Some(first) = v["vaults"].as_array().and_then(|a| a.first()).and_then(|x| x.as_str())
-    {
-        let p = PathBuf::from(first);
-        if p.is_dir() {
-            return Ok(p);
+    vaults().into_iter().next().ok_or_else(|| NO_VAULT.into())
+}
+
+/// The vaults Rivet Notes knows, the one it has open first, as `rivet-notes vaults` lists them.
+/// Empty when Notes isn't installed or knows none.
+pub fn vaults() -> Vec<PathBuf> {
+    vaults_json().and_then(|v| v["vaults"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).map(PathBuf::from).filter(|p| p.is_dir()).collect())).unwrap_or_default()
+}
+
+/// Rivet Notes, when it's installed.
+pub fn notes_program() -> Option<PathBuf> {
+    rivet_xdg::launch::rivet_program("rivet-notes")
+}
+
+/// The vault a note is in and its path from the top of the vault: the deepest of `vaults` that
+/// holds it, else the folder above `folder` (where Recap writes notes).
+pub fn place_in_vault(note: &Path, vaults: &[PathBuf], folder: &str) -> Option<(PathBuf, PathBuf)> {
+    let held = vaults.iter().filter(|v| note.starts_with(v)).max_by_key(|v| v.components().count());
+    let vault = match held {
+        Some(v) => v.clone(),
+        None => {
+            let parent = note.parent()?;
+            let depth = Path::new(folder.trim_matches('/')).components().count();
+            parent.ancestors().nth(depth)?.to_path_buf()
         }
+    };
+    let rel = note.strip_prefix(&vault).ok()?.to_path_buf();
+    Some((vault, rel))
+}
+
+/// Open a meeting's note in Rivet Notes.
+pub fn open_in_notes(note: &Path, settings: &crate::settings::Settings) -> Result<(), String> {
+    let program = notes_program().ok_or("Rivet Notes isn't installed.")?;
+    let mut known = vaults();
+    if !settings.vault.is_empty() {
+        known.push(PathBuf::from(&settings.vault));
     }
-    Err("Pick a vault in Preferences, under Notes.".into())
+    let (vault, rel) = place_in_vault(note, &known, &settings.meetings_folder).ok_or("Couldn't find the note's vault.")?;
+    rivet_xdg::launch::spawn(&program, &[vault.to_string_lossy().into_owned(), "--note".into(), rel.to_string_lossy().into_owned()])
 }
 
 fn todo_tag() -> String {
@@ -215,7 +250,7 @@ fn todo_tag() -> String {
 }
 
 fn vaults_json() -> Option<serde_json::Value> {
-    let out = std::process::Command::new("rivet-notes").args(["vaults", "--json"]).output().ok()?;
+    let out = std::process::Command::new(notes_program()?).args(["vaults", "--json"]).output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -343,6 +378,15 @@ mod tests {
     use crate::meeting::{Meeting, State};
     use crate::transcribe::Saved;
     use chrono::{Local, TimeZone};
+
+    #[test]
+    fn a_note_is_found_in_its_vault() {
+        let p = PathBuf::from;
+        let note = p("/home/you/Notes/Work/Meetings/2026-12-07 Weekly sync.md");
+        assert_eq!(place_in_vault(&note, &[p("/home/you/Notes"), p("/home/you/Notes/Work")], "Meetings"), Some((p("/home/you/Notes/Work"), p("Meetings/2026-12-07 Weekly sync.md"))));
+        assert_eq!(place_in_vault(&note, &[p("/home/you/Other")], "Meetings"), Some((p("/home/you/Notes/Work"), p("Meetings/2026-12-07 Weekly sync.md"))));
+        assert_eq!(place_in_vault(&note, &[], "Work/Meetings/"), Some((p("/home/you/Notes"), p("Work/Meetings/2026-12-07 Weekly sync.md"))));
+    }
 
     #[test]
     fn the_note_leads_with_the_summary_and_a_todo_tag() {

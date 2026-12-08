@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- Rivet Recap in the tray: a speech bubble with a meeting's notes in it -->
+  <g fill="none" stroke="#222222" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 1.75H12A2.25 2.25 0 0 1 14.25 4V9A2.25 2.25 0 0 1 12 11.25H7.75L4.25 14.25V11.25H4A2.25 2.25 0 0 1 1.75 9V4A2.25 2.25 0 0 1 4 1.75Z"/>
+    <path d="M4.75 5H11.25M4.75 8H9"/>
+  </g>
+</svg>

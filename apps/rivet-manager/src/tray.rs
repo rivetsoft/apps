@@ -129,7 +129,7 @@ impl TrayState {
     }
 
     fn look(&self) -> Look {
-        Look { tooltip: self.tooltip(), attention: !self.updates.is_empty() || self.busy.is_some(), rows: self.rows() }
+        Look { tooltip: self.tooltip(), attention: !self.updates.is_empty() || self.busy.is_some(), rows: self.rows(), icon: None }
     }
 }
 
