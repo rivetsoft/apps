@@ -25,6 +25,8 @@ enum Pick {
     Trash(PathBuf),
     CopyPath(PathBuf),
     ShowInFiles(PathBuf),
+    /// Share a note by link, through Rivet Cloud.
+    Share(PathBuf),
     /// Show only notes with this tag (in the search field).
     OnlyTag(String),
     /// Fold (true) or open everything in a panel.
@@ -69,6 +71,9 @@ fn rel_folder(root: &Path, p: &Path, is_dir: bool) -> String {
     dir.strip_prefix(root).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default()
 }
 
+/// Where the sidebar says whether the open vault's notes can be shared by link.
+const CAN_LINK: &str = "notes-can-link";
+
 /// Right-click on a note.
 fn note_menu(ui: &mut egui::Ui, root: &Path, n: &Note, pick: &mut Option<Pick>) {
     menu_style(ui);
@@ -94,6 +99,10 @@ fn note_menu(ui: &mut egui::Ui, root: &Path, n: &Note, pick: &mut Option<Pick>) 
         *pick = Some(Pick::Trash(n.path.clone()));
     }
     ui.separator();
+    // Only for a vault that syncs with Rivet Cloud (set by the sidebar each frame).
+    if ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::unique(CAN_LINK))).unwrap_or(false) && item(ui, "Share…", "") {
+        *pick = Some(Pick::Share(n.path.clone()));
+    }
     if item(ui, "Copy Location", "") {
         *pick = Some(Pick::CopyPath(n.path.clone()));
     }
@@ -211,6 +220,11 @@ impl NotesApp {
         self.reading_view(ctx);
         self.quick_panel(ctx);
         self.prompts(ctx);
+        if let Some(p) = self.share.as_mut()
+            && !p.show(ctx)
+        {
+            self.share = None;
+        }
         if self.prefs_open {
             self.prefs_window(ctx);
         }
@@ -435,6 +449,8 @@ impl NotesApp {
         let open = self.doc.as_ref().map(|d| d.path.clone());
         let mut pick: Option<Pick> = None;
         let root = self.vault.clone().unwrap_or_default();
+        let can_link = self.cloud.links(&root);
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(CAN_LINK), can_link));
         let notes: Vec<Note> = self.notes.iter().filter(|n| self.matches(n)).cloned().collect();
         let searching = !self.search.trim().is_empty();
         let collapsed: BTreeSet<String> = self.s.collapsed.iter().cloned().collect();
@@ -580,6 +596,7 @@ impl NotesApp {
             }
             Some(Pick::Duplicate(p)) => self.duplicate(&p),
             Some(Pick::Trash(p)) => self.prompt = Some(Prompt::Delete(p)),
+            Some(Pick::Share(p)) => self.open_share(&p, &ctx),
             Some(Pick::CopyPath(p)) => {
                 ctx.copy_text(p.display().to_string());
                 self.note_msg = Some(("Location copied".into(), false));

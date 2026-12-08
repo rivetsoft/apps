@@ -17,6 +17,8 @@ rivet-cloud-client = { path = "../../crates/rivet-cloud-client", features = ["ui
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-merge = { path = "../../crates/rivet-merge" }
+# Markdown read for showing (the reading view, Peek), shared with Rivet Cloud.
+rivet-md = { path = "../../crates/rivet-md" }
 rivet-team = { path = "../../crates/rivet-team", default-features = false }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 chrono = "0.4.45"

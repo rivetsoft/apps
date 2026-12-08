@@ -1,0 +1,1 @@
+- **Share a note by link from Notes.** When a vault syncs with Rivet Cloud, a note's right-click menu has Share…, with the same panel as the web app: turn the link on, copy it, choose when it expires, make a new one or turn it off. Anyone with the link reads the note on a page of your Rivet Cloud server. Vaults that don't sync don't show it.

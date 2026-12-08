@@ -212,6 +212,12 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/edits.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
 
+      # Sharing a note by link from a browser: the Share panel, the Shared marker, the page anyone
+      # opens with the link, and no Share Note for a phone or a guest.
+      - name: Check sharing a note by link
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/links.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+
       # Two clients on one note: what one changes shows in the other in place, typing is never
       # replaced, and a note renamed, moved or deleted elsewhere is followed.
       - name: Check that an open note follows changes

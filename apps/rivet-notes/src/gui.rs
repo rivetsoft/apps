@@ -11,6 +11,7 @@ mod todos;
 mod prefs;
 mod read;
 mod resolve;
+mod share;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -106,6 +107,8 @@ pub struct NotesApp {
     prefs_win: windows::WinState,
     prefs_page: prefs::Page,
     about_open: bool,
+    /// Share by link, for a note in a vault that syncs with Rivet Cloud.
+    share: Option<share::SharePanel>,
     shot: Option<rivet_kit::Shot>,
     /// The desktop's folder picker, open on a thread to choose a vault.
     chooser: rivet_look::chooser::Chooser<()>,
@@ -254,6 +257,7 @@ impl NotesApp {
             // Test hook: RIVET_NOTES_PREFS=editor opens that page.
             prefs_page: prefs::Page::from_name(&std::env::var("RIVET_NOTES_PREFS").unwrap_or_default()),
             about_open: false,
+            share: None,
             shot: screenshot.map(rivet_kit::Shot::new),
             chooser: Default::default(),
             edit_cmd: None,
@@ -332,6 +336,11 @@ impl NotesApp {
             Ok("folder") => app.prompt = Some(Prompt::NewFolder { parent: app.current_folder.clone(), name: String::new() }),
             Ok(_) => app.prompt = Some(Prompt::NewNote { folder: app.current_folder.clone(), title: String::new() }),
             Err(_) => {}
+        }
+        // Test hook for checks: RIVET_NOTES_SHARE=on|off|local opens the open note's Share panel.
+        if checking && let Ok(mode) = std::env::var("RIVET_NOTES_SHARE") {
+            let title = app.doc.as_ref().and_then(|d| app.notes.iter().find(|n| n.path == d.path)).map(|n| n.title.clone()).unwrap_or_default();
+            app.share = Some(share::SharePanel::sample(&mode, title));
         }
         // Test hook for checks: RIVET_NOTES_READ opens the reading view.
         if std::env::var_os("RIVET_NOTES_READ").is_some() {
@@ -456,6 +465,15 @@ impl NotesApp {
         self.folders = vault::folders(v);
         self.notes_gen += 1;
         self.find_conflicts();
+    }
+
+    /// Opens Share by link for a note in the open vault.
+    fn open_share(&mut self, p: &Path, ctx: &egui::Context) {
+        let Some(root) = self.vault.clone() else { return };
+        let Ok(rel) = p.strip_prefix(&root) else { return };
+        let rel = rel.to_string_lossy().replace('\\', "/");
+        let title = self.notes.iter().find(|n| n.path == p).map(|n| n.title.clone()).unwrap_or_else(|| rel.trim_end_matches(".md").to_string());
+        self.share = Some(if self.shot.is_some() { share::SharePanel::sample("on", title) } else { share::SharePanel::new(self.cloud.vault_id(&root), rel, title, ctx) });
     }
 
     fn vault_name(&self) -> String {
