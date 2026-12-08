@@ -102,6 +102,13 @@ order. Each is a button the height of the panel, highlighted while its menu is o
   the programs running in it.
 - **No menus.** When the focused app exports none, or nothing has the focus, the item shows the
   Rivet menu and the app's name alone (nothing but the Rivet menu when no window has the focus).
+- **Per screen.** A panel shows the app's name and menus only while its screen's workspace in
+  view holds the focused window. On an empty workspace, on another screen, or once the window
+  closes or moves away, the panel shows the Rivet menu alone, with no name in its place. The
+  window's workspace comes from the compositor (niri's and Softcore's `workspace_id`,
+  Hyprland's `workspace.id`); where it isn't given (Sway, mango), the screen with the focused
+  workspace shows the app, and where the compositor has no workspaces, every panel does while a
+  window has the focus.
 
 ### The Rivet menu
 
