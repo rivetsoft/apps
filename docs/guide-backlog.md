@@ -60,6 +60,29 @@ in the middle and Right ends at the right end. On a side panel the zones are Top
 On a side panel, numbers sit under their symbols, the clock wraps onto lines and the window title
 runs downward. When items don't fit, the ones nearest the middle are hidden first.
 
+### Panels: sharing a row
+
+From `settings_app/panel_editor.rs` (Length, Placed and the line under them) and `panels.rs` (`rows`).
+
+Panels on the same edge of a screen share a row when they fit side by side. Make each one shorter
+than the screen with Length and choose where it sits with Placed (Left, Center or Right; Top,
+Middle or Bottom on a side), for example three floating panels along the top: one on the left,
+one in the middle and one on the right. Together they keep only as much room from windows as the
+tallest of them, and the space between them belongs to the windows underneath, so clicks there
+reach the windows. Each panel still hides on its own.
+
+The rule for who shares, in the order of the panel tabs: a panel joins the row of the panel before
+it on that edge when it doesn't overlap any panel already in that row. When it would overlap one,
+it starts a new row, past the first, as panels always stacked before. So panels never cover each
+other, and moving a panel left or right among the tabs (which changes the order) is how to put it
+in a different row. A row of panels that all hide keeps no room and sits past the rows that do.
+The line under Placed says which panels a panel shares its row with, or which one it overlaps.
+The small screen on each panel's tab shows its row, with the other panels in it drawn faintly.
+
+A sub panel stays with its own panel wherever that panel sits in the row: it rolls out from under
+that panel, as long as it and in line with it. One set to its own length is placed from its
+panel's start, middle or end, by its own Placed setting.
+
 ### Panels: sub panels
 
 From `settings_app/panel_editor.rs` (Add Sub Panel, and a sub panel's own card), `panels.rs` and

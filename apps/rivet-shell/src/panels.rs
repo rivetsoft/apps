@@ -459,6 +459,22 @@ impl PanelCfg {
         self.edge.vertical()
     }
 
+    /// The part of its edge it takes, in half percent (0 to 200): its length, where it's placed.
+    pub fn span(&self) -> (u32, u32) {
+        let len = self.length.clamp(MIN_LENGTH, 100);
+        match self.along {
+            Along::Start => (0, len * 2),
+            Along::Center => (100 - len, 100 + len),
+            Along::End => (200 - len * 2, 200),
+        }
+    }
+
+    /// Whether two panels would cover part of the same stretch of their edge.
+    pub fn overlaps(&self, other: &PanelCfg) -> bool {
+        let (a, b) = (self.span(), other.span());
+        a.0 < b.1 && b.0 < a.1
+    }
+
     /// The bar within its surface (which spans the edge): against the edge, a floating one
     /// with room around it, as long as its length asks and placed along the edge.
     pub fn bar_rect(&self, full: Rect) -> Rect {
@@ -709,9 +725,77 @@ pub fn reserved(panels: &[PanelCfg], idx: usize) -> f32 {
     panels.get(idx).map_or(0.0, |p| p.reserved()) + held(panels, idx)
 }
 
-/// The room panels keep along an edge of a screen (ones that hide keep none).
+/// A row of panels along an edge: the panels in it, how far from the edge it begins, and the
+/// room it keeps from windows (its tallest panel's, with its open sub panels).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    pub panels: Vec<usize>,
+    pub start: f32,
+    pub room: f32,
+}
+
+/// The rows of panels along an edge of a screen, nearest the edge first.
+///
+/// Panels share a row when they fit side by side. In the list's order, a panel joins the row of
+/// the panel before it on that edge when it covers none of the stretch the panels already there
+/// take (by their length and where they're placed); else it starts the next row. So two panels
+/// that would overlap never do: the later one moves out to a row of its own, and moving a panel
+/// up or down the list is what puts it in another row. A sub panel takes no place in a row: it
+/// rolls out of its host. Rows that keep room come first; a row of panels that all hide keeps
+/// none, so it sits past those, where windows are.
+pub fn rows(panels: &[PanelCfg], output: &str, edge: Edge) -> Vec<Row> {
+    let mut runs: Vec<Vec<usize>> = Vec::new();
+    for (i, p) in panels.iter().enumerate().filter(|(_, p)| p.sub.is_none() && p.edge == edge && p.on(output)) {
+        match runs.last_mut() {
+            Some(run) if run.iter().all(|j| !panels[*j].overlaps(p)) => run.push(i),
+            _ => runs.push(vec![i]),
+        }
+    }
+    let keeps = |run: &Vec<usize>| run.iter().any(|i| panels[*i].hide == DockHide::Never);
+    let mut out = Vec::new();
+    let mut at = 0.0;
+    for run in runs.iter().filter(|r| keeps(r)) {
+        let room = run.iter().map(|i| reserved(panels, *i)).fold(0.0, f32::max);
+        out.push(Row { panels: run.clone(), start: at, room });
+        at += room;
+    }
+    for run in runs.iter().filter(|r| !keeps(r)) {
+        out.push(Row { panels: run.clone(), start: at, room: 0.0 });
+        at += run.iter().map(|i| panels[*i].height()).fold(0.0, f32::max);
+    }
+    out
+}
+
+/// The row panel `idx` is in on this screen, and which one it is (0: nearest the edge).
+pub fn row_of(panels: &[PanelCfg], idx: usize, output: &str) -> Option<(usize, Row)> {
+    let p = panels.get(idx).filter(|p| p.sub.is_none())?;
+    rows(panels, output, p.edge).into_iter().enumerate().find(|(_, r)| r.panels.contains(&idx))
+}
+
+/// The room panels keep along an edge of a screen (ones that hide keep none): each row's.
 pub fn room(panels: &[PanelCfg], output: &str, edge: Edge) -> f32 {
-    panels.iter().enumerate().filter(|(_, p)| p.edge == edge && p.on(output)).map(|(i, _)| reserved(panels, i)).sum()
+    rows(panels, output, edge).iter().map(|r| r.room).sum()
+}
+
+/// How a panel's surface keeps its place: the room it keeps from windows (-1: it pays no heed
+/// to others' room) and how far from the edge it begins. The first panel of a row that keeps
+/// room keeps the row's, and the compositor puts it past the rows before; the rest of the row
+/// sit beside it, in the same place, keeping none. The first of the panels that hide sits where
+/// windows begin, as it always has; other ones that hide are placed beside or past it.
+pub fn layer_place(panels: &[PanelCfg], idx: usize, output: &str) -> (i32, f32) {
+    let Some(p) = panels.get(idx) else { return (0, 0.0) };
+    if p.sub.is_some() {
+        return (-1, sub_start(panels, idx, output));
+    }
+    let Some((_, row)) = row_of(panels, idx, output) else { return (-1, 0.0) };
+    if row.room > 0.0 {
+        if row.panels.iter().find(|i| panels[**i].hide == DockHide::Never) == Some(&idx) {
+            return (row.room.round() as i32, 0.0);
+        }
+    } else if row.panels.first() == Some(&idx) && row.start == room(panels, output, p.edge) {
+        return (0, 0.0);
+    }
+    (-1, row.start)
 }
 
 /// A sub panel's place under its host: how far from the screen's edge its bar begins, and its
@@ -788,11 +872,26 @@ pub fn bar_rect(panels: &[PanelCfg], idx: usize, full: Rect) -> Rect {
     let Some(p) = panels.get(idx) else { return full };
     let mut r = p.bar_rect(full);
     let follows = p.sub.as_ref().is_some_and(|s| s.fit || s.drawer);
-    if let Some(h) = host_of(panels, idx).filter(|_| follows).map(|h| &panels[h]) {
-        // (Both surfaces run the same length of the edge.)
-        let hr = h.bar_rect(full);
-        if p.vertical() { (r.min.y, r.max.y) = (hr.min.y, hr.max.y) } else { (r.min.x, r.max.x) = (hr.min.x, hr.max.x) }
-    }
+    let Some(h) = host_of(panels, idx).map(|h| &panels[h]) else { return r };
+    // (Both surfaces run the same length of the edge.)
+    let hr = h.bar_rect(full);
+    let (lo, hi, hlo, hhi) = if p.vertical() { (full.top(), full.bottom(), hr.top(), hr.bottom()) } else { (full.left(), full.right(), hr.left(), hr.right()) };
+    let (from, len) = if follows {
+        (hlo, hhi - hlo)
+    } else if h.length < 100 {
+        // Its own length, placed along its host's bar wherever that sits: from the bar's start,
+        // in its middle or to its end, kept on the screen.
+        let len = if p.vertical() { r.height() } else { r.width() };
+        let from = match p.along {
+            Along::Start => hlo,
+            Along::Center => ((hlo + hhi - len) / 2.0).round(),
+            Along::End => hhi - len,
+        };
+        (from.clamp(lo, (hi - len).max(lo)), len)
+    } else {
+        return r;
+    };
+    if p.vertical() { (r.min.y, r.max.y) = (from, from + len) } else { (r.min.x, r.max.x) = (from, from + len) }
     r
 }
 
@@ -821,18 +920,32 @@ pub fn pointer_rect(panels: &[PanelCfg], idx: usize, full: Rect, hidden: bool, o
     p.pointer_rect_for(full, bar_rect(panels, idx, full), length, hidden, start, (end - start).max(0.0))
 }
 
-/// How far from its edge panel `idx` ends (panels on the same edge stack in order, the first
-/// nearest the edge): where its popups open.
+/// How far from its edge panel `idx` ends (its row, then its own thickness; see `rows`): where
+/// its popups open.
 pub fn reach(panels: &[PanelCfg], idx: usize, output: &str) -> f32 {
     let Some(me) = panels.get(idx) else { return 0.0 };
     if me.sub.is_some() {
         return sub_place(panels, idx, output).map_or(me.height(), |x| x.1);
     }
-    // One that hides keeps no room, so it sits inside every panel that does.
-    if me.hide != DockHide::Never {
-        return room(panels, output, me.edge) + me.height();
-    }
-    panels.iter().enumerate().take(idx).filter(|(_, p)| p.edge == me.edge && p.on(output)).map(|(i, _)| reserved(panels, i)).sum::<f32>() + me.height()
+    // Where its row begins: past the rows before it (one that hides, past every row that keeps room).
+    row_of(panels, idx, output).map_or(0.0, |(_, r)| r.start) + me.height()
+}
+
+/// Checks (`RIVET_SHELL_ROW=3`, or `=over`): three floating panels along the top instead of the
+/// first, its items shared out: status at the end (first, so a sub panel goes under it), the
+/// launcher and workspaces at the start, the clock in the middle. `over`: the middle one too long
+/// to fit beside the others, so it moves to the next row.
+pub fn demo_row(panels: &mut Vec<PanelCfg>, over: bool) {
+    let mut first = panels.first().cloned().unwrap_or_default();
+    (first.edge, first.floating, first.screen, first.groups, first.hide) = (Edge::Top, true, String::new(), Vec::new(), DockHide::Never);
+    let one = |length: u32, along: Along, zones: [Vec<String>; 3]| PanelCfg { length, along, zones, sub: None, ..first.clone() };
+    let row = [
+        one(36, Along::End, [Vec::new(), Vec::new(), list(&["tray", "volume", "network", "bluetooth", "battery", "notifications", "quick-settings", "power"])]),
+        one(28, Along::Start, [list(&["launcher", "workspaces", "window-title"]), Vec::new(), Vec::new()]),
+        one(if over { 44 } else { 16 }, Along::Center, [Vec::new(), list(&["clock"]), Vec::new()]),
+    ];
+    panels.retain(|p| p.sub.is_none() && p.edge != Edge::Top);
+    panels.splice(0..0, row);
 }
 
 /// Put the list right after a change: a sub panel takes its host's edge and screen, one whose
@@ -1009,6 +1122,75 @@ mod tests {
         ps[0].zones[0].push("sub:Short cuts".into());
         remove(&mut ps, 1);
         assert!(!ps[0].has("sub:Short cuts") && ps.len() == 2);
+    }
+
+    #[test]
+    fn rows_share() {
+        // Three floating panels along the top, at its start, middle and end, one of them taller:
+        // they share one row, which keeps the tallest one's room, not the three added up.
+        let top = |length: u32, along: Along| PanelCfg { length, along, ..PanelCfg::bare() };
+        let mut ps = vec![top(30, Along::End), PanelCfg { size: Some(48), ..top(30, Along::Start) }, top(30, Along::Center), PanelCfg { screen: "HDMI-A-1".into(), ..PanelCfg::bare() }];
+        for p in &ps {
+            assert_eq!(PanelCfg::parse(&p.text()), *p);
+        }
+        let (short, tall) = (BAR + MARGIN * 2.0, 48.0 + MARGIN * 2.0);
+        let r = rows(&ps, "DP-1", Edge::Top);
+        assert_eq!(r, vec![Row { panels: vec![0, 1, 2], start: 0.0, room: tall }]);
+        assert_eq!(room(&ps, "DP-1", Edge::Top), tall);
+        assert_eq!((reach(&ps, 0, "DP-1"), reach(&ps, 1, "DP-1"), reach(&ps, 2, "DP-1")), (short, tall, short));
+        // The first keeps the row's room; the others sit beside it, keeping none.
+        assert_eq!((layer_place(&ps, 0, "DP-1"), layer_place(&ps, 1, "DP-1"), layer_place(&ps, 2, "DP-1")), ((tall as i32, 0.0), (-1, 0.0), (-1, 0.0)));
+        // On the other screen, the full-length panel there doesn't fit beside them: a row of its own.
+        assert_eq!(rows(&ps, "HDMI-A-1", Edge::Top).iter().map(|r| (r.panels.clone(), r.start)).collect::<Vec<_>>(), vec![(vec![0, 1, 2], 0.0), (vec![3], tall)]);
+        assert_eq!(layer_place(&ps, 3, "HDMI-A-1"), (short as i32, 0.0));
+        // The pointer goes through the room between them, to the windows.
+        let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, tall));
+        let gap = Pos2::new(325.0, 20.0);
+        let hits: Vec<Rect> = (0..3).map(|i| pointer_rect(&ps, i, full, false, "DP-1").unwrap()).collect();
+        assert!(hits.iter().all(|h| !h.contains(gap)) && hits.iter().all(|h| h.contains(Pos2::new(h.center().x, 20.0))));
+        assert!(hits[1].right() <= hits[2].left() && hits[2].right() <= hits[0].left());
+        // One that hides shares the row; it keeps no room, and hides on its own.
+        ps[0].hide = DockHide::Auto;
+        assert_eq!((rows(&ps, "DP-1", Edge::Top)[0].panels.len(), layer_place(&ps, 1, "DP-1"), layer_place(&ps, 0, "DP-1")), (3, (tall as i32, 0.0), (-1, 0.0)));
+        assert_eq!(ps[0].pointer_rect(full, true).map(|r| (r.left(), r.height())), Some((ps[0].bar_rect(full).left(), STRIP)));
+        ps[0].hide = DockHide::Never;
+        // One that would overlap the panel in the middle goes to the next row, past the first.
+        ps.insert(3, top(50, Along::Start));
+        let r = rows(&ps, "DP-1", Edge::Top);
+        assert_eq!(r.iter().map(|r| (r.panels.clone(), r.start, r.room)).collect::<Vec<_>>(), vec![(vec![0, 1, 2], 0.0, tall), (vec![3], tall, short)]);
+        assert_eq!((reach(&ps, 3, "DP-1"), layer_place(&ps, 3, "DP-1"), room(&ps, "DP-1", Edge::Top)), (tall + short, (short as i32, 0.0), tall + short));
+        // A panel only joins the row of the panel before it: this one goes beside the 50% one.
+        ps.insert(4, top(30, Along::End));
+        assert_eq!(rows(&ps, "DP-1", Edge::Top)[1].panels, vec![3, 4]);
+        ps.truncate(3);
+        // A sub panel stays with its own host, at the row's end: as long as the host and in line
+        // with it, rolling out from where that host ends (the end panel, the shorter one).
+        let s = add_sub(&mut ps, 0).unwrap();
+        ps[s].lead = 10.0;
+        let sub_full = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, ps[s].height()));
+        assert_eq!((bar_rect(&ps, s, sub_full).x_range(), joined(&ps, s, "DP-1")), (ps[0].bar_rect(sub_full).x_range(), true));
+        assert_eq!(sub_start(&ps, s, "DP-1"), short - MARGIN - 10.0);
+        // (Pausing just past the end panel opens it; past the start one, which has none, nothing.)
+        let own = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, short));
+        assert!(on_reveal_side(&ps, 0, own, Pos2::new(ps[0].bar_rect(own).center().x, short - MARGIN - 2.0)));
+        assert!(!on_reveal_side(&ps, 0, own, Pos2::new(ps[1].bar_rect(own).center().x, short - MARGIN - 2.0)));
+        let hit = pointer_rect(&ps, s, sub_full, true, "DP-1").unwrap();
+        assert_eq!(hit.x_range(), ps[0].bar_rect(sub_full).x_range());
+        // Its own length, not a drawer: placed from its host's start, middle or end, on the screen.
+        let sub = ps[s].sub.as_mut().unwrap();
+        (sub.fit, sub.drawer, ps[s].lead) = (false, false, 0.0);
+        (ps[s].length, ps[s].along) = (20, Along::Start);
+        let host = ps[0].bar_rect(sub_full);
+        assert_eq!(bar_rect(&ps, s, sub_full).left(), host.left());
+        ps[s].along = Along::Center;
+        assert_eq!(bar_rect(&ps, s, sub_full).center().x.round(), host.center().x.round());
+        (ps[s].length, ps[s].along) = (60, Along::End);
+        assert_eq!(bar_rect(&ps, s, sub_full).right(), host.right());
+        // Left open, the row keeps room for it too, but only once: the tallest wins.
+        let sub = ps[s].sub.as_mut().unwrap();
+        (sub.stay, sub.open) = (true, true);
+        let open = short + ps[s].height();
+        assert_eq!((room(&ps, "DP-1", Edge::Top), layer_place(&ps, 0, "DP-1")), (open.max(tall), (open.max(tall) as i32, 0.0)));
     }
 
     #[test]

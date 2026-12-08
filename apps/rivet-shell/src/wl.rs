@@ -2775,9 +2775,11 @@ delegate_registry!(Shell);
 delegate_data_device!(Shell);
 
 /// The panel's place and size: spanning its edge (a shorter one draws on part of that, and
-/// takes the pointer only there), keeping windows clear of it unless it hides.
+/// takes the pointer only there), keeping windows clear of its row unless it hides.
 fn shape_panel(layer: &LayerSurface, panels: &[crate::panels::PanelCfg], idx: usize, output: &str) {
-    let Some(p) = panels.get(idx) else { return };
+    if idx >= panels.len() {
+        return;
+    }
     let (edge, h, zone, margin, ends) = panel_shape(panels, idx, output);
     match edge {
         Edge::Top | Edge::Bottom => {
@@ -2790,23 +2792,22 @@ fn shape_panel(layer: &LayerSurface, panels: &[crate::panels::PanelCfg], idx: us
         }
     }
     layer.set_exclusive_zone(zone);
-    if p.sub.is_some() {
-        // Down a side, it runs between the top and bottom panels, as its host does.
-        let m = |e: Edge| if e == edge { margin } else if edge.vertical() && e == Edge::Top { ends.0 } else if edge.vertical() && e == Edge::Bottom { ends.1 } else { 0 };
-        layer.set_margin(m(Edge::Top), m(Edge::Right), m(Edge::Bottom), m(Edge::Left));
-    }
+    // Placed by hand (a sub panel, or one beside another in its row): down a side, it runs
+    // between the top and bottom panels, as the others there do.
+    let m = |e: Edge| if e == edge { margin } else if edge.vertical() && e == Edge::Top { ends.0 } else if edge.vertical() && e == Edge::Bottom { ends.1 } else { 0 };
+    layer.set_margin(m(Edge::Top), m(Edge::Right), m(Edge::Bottom), m(Edge::Left));
 }
 
 /// A panel's surface: its edge, its thickness, the room it keeps from windows, and how far in
-/// from the edge it sits. A sub panel keeps no room of its own (its host keeps it, for one left
-/// open) and is placed where its host ends, whatever else is along that edge.
+/// from the edge it sits (`panels::layer_place`). A sub panel keeps no room of its own (its host
+/// keeps it, for one left open) and is placed where its host ends; panels in one row share the
+/// room the first of them keeps, and the others are placed beside it.
 fn panel_shape(panels: &[crate::panels::PanelCfg], idx: usize, output: &str) -> (Edge, u32, i32, i32, (i32, i32)) {
     let Some(p) = panels.get(idx) else { return (Edge::Top, 0, 0, 0, (0, 0)) };
     let room = |e: Edge| crate::panels::room(panels, output, e) as i32;
-    match p.sub {
-        Some(_) => (p.edge, p.height() as u32, -1, crate::panels::sub_start(panels, idx, output) as i32, (room(Edge::Top), room(Edge::Bottom))),
-        None => (p.edge, p.height() as u32, crate::panels::reserved(panels, idx) as i32, 0, (0, 0)),
-    }
+    let (zone, margin) = crate::panels::layer_place(panels, idx, output);
+    let ends = if zone < 0 { (room(Edge::Top), room(Edge::Bottom)) } else { (0, 0) };
+    (p.edge, p.height() as u32, zone, margin as i32, ends)
 }
 
 /// The dock's size for its pinned apps, at the bottom, keeping windows clear of it when asked.

@@ -352,6 +352,10 @@ impl ShotApp {
             s.panels.push(crate::panels::PanelCfg { edge: Edge::Bottom, floating: false, zones: [list(&["workspaces", "window-title"]), list(&["media"]), list(&["system", "clock"])], ..crate::panels::PanelCfg::bare() });
             s.dock = false;
         }
+        // RIVET_SHELL_ROW=3|over: three panels sharing the top row (see panels::demo_row).
+        if let Ok(r) = std::env::var("RIVET_SHELL_ROW") {
+            crate::panels::demo_row(&mut s.panels, r == "over");
+        }
         // RIVET_SHELL_SUB=open|stay|rolled: a sub panel under the first panel, with its button on
         // it: rolled out for a moment, left open (keeping its room), or rolled up.
         if let Ok(how) = std::env::var("RIVET_SHELL_SUB")

@@ -278,6 +278,10 @@ impl SettingsApp {
             if let (Ok(h), Some(p)) = (std::env::var("RIVET_SHELL_HIDE"), s.panels.first_mut()) {
                 p.hide = DockHide::from(&h);
             }
+            // RIVET_SHELL_ROW=3|over: three panels sharing the top row (see panels::demo_row).
+            if let Ok(r) = std::env::var("RIVET_SHELL_ROW") {
+                crate::panels::demo_row(&mut s.panels, r == "over");
+            }
             // RIVET_SHELL_SUB=open|stay: a sub panel under the first panel, chosen on the Panels page.
             if let Ok(how) = std::env::var("RIVET_SHELL_SUB")
                 && let Some(i) = crate::panels::add_sub(&mut s.panels, 0)
