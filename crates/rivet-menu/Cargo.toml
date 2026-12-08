@@ -1,0 +1,12 @@
+[package]
+name = "rivet-menu"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "An app's menus written once: drawn as its in-window menu bar, or shown on Rivet Shell's panel (the app menu) through dbusmenu and the AppMenu registrar"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+egui = { version = "0.37.0", default-features = false }
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }

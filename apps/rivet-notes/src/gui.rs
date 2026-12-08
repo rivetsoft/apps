@@ -110,6 +110,8 @@ pub struct NotesApp {
     /// Share by link, for a note in a vault that syncs with Rivet Cloud.
     share: Option<share::SharePanel>,
     shot: Option<rivet_kit::Shot>,
+    /// The menus on a panel (Rivet Shell's app menu), when one shows them.
+    pub(super) appmenu: rivet_menu::AppMenu,
     /// The desktop's folder picker, open on a thread to choose a vault.
     chooser: rivet_look::chooser::Chooser<()>,
     edit_cmd: Option<EditCmd>,
@@ -258,6 +260,12 @@ impl NotesApp {
             prefs_page: prefs::Page::from_name(&std::env::var("RIVET_NOTES_PREFS").unwrap_or_default()),
             about_open: false,
             share: None,
+            // Screenshots: RIVET_APPMENU=1 draws the window as it is with its menus on the panel.
+            appmenu: match &screenshot {
+                Some(_) if std::env::var("RIVET_APPMENU").as_deref() == Ok("1") => rivet_menu::AppMenu::shown_for_check(),
+                Some(_) => rivet_menu::AppMenu::inert(),
+                None => rivet_menu::AppMenu::start(),
+            },
             shot: screenshot.map(rivet_kit::Shot::new),
             chooser: Default::default(),
             edit_cmd: None,
@@ -1010,181 +1018,155 @@ impl NotesApp {
         }
     }
 
-    fn menus(&mut self, ui: &mut egui::Ui) {
+    /// The menus, written once: drawn as the menu bar, or shown on the panel by Rivet Shell's
+    /// app menu (rivet-menu).
+    pub(super) fn menus(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context) {
         let has_vault = self.vault.is_some();
-        let style = |ui: &mut egui::Ui| {
-            ui.set_min_width(220.0);
-            ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-            ui.spacing_mut().item_spacing.y = 3.0;
-        };
-        ui.menu_button("File", |ui| {
-            style(ui);
-            if ui.add_enabled(has_vault, egui::Button::new("New Note…").shortcut_text("Ctrl+N")).clicked() {
+        m.menu("File", |m| {
+            if m.item("New Note…", "Ctrl+N", has_vault) {
                 self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() });
-                ui.close();
             }
-            if self.s.super_todos && ui.add_enabled(has_vault, egui::Button::new("Todos")).clicked() {
+            if self.s.super_todos && m.item("Todos", "", has_vault) {
                 self.save_now();
                 self.todo_page = true;
-                ui.close();
             }
-            if self.s.daily_notes && ui.add_enabled(has_vault, egui::Button::new("Daily Note").shortcut_text("Ctrl+D")).clicked() {
+            if self.s.daily_notes && m.item("Daily Note", "Ctrl+D", has_vault) {
                 self.daily_note();
-                ui.close();
             }
-            if ui.add_enabled(has_vault, egui::Button::new("Create New Folder…").shortcut_text("Shift+Ctrl+N")).clicked() {
+            if m.item("Create New Folder…", "Shift+Ctrl+N", has_vault) {
                 self.prompt = Some(Prompt::NewFolder { parent: self.current_folder.clone(), name: String::new() });
-                ui.close();
             }
-            ui.separator();
-            ui.menu_button("Switch Vault", |ui| {
-                style(ui);
-                self.vault_list(ui);
-            });
-            if ui.button("Open Folder as Vault…").clicked() {
+            m.separator();
+            m.menu("Switch Vault", |m| self.vault_list(m));
+            if m.item("Open Folder as Vault…", "", true) {
                 self.ask_vault();
-                ui.close();
             }
-            if ui.add_enabled(has_vault, egui::Button::new("Show Vault Folder")).clicked() {
-                if let Some(v) = &self.vault {
-                    let _ = rivet_xdg::launch::open_url(&v.to_string_lossy());
-                }
-                ui.close();
+            if m.item("Show Vault Folder", "", has_vault)
+                && let Some(v) = &self.vault
+            {
+                let _ = rivet_xdg::launch::open_url(&v.to_string_lossy());
             }
-            ui.separator();
-            if ui.add_enabled(self.doc.as_ref().is_some_and(|d| d.dirty), egui::Button::new("Save").shortcut_text("Ctrl+S")).clicked() {
+            m.separator();
+            if m.item("Save", "Ctrl+S", self.doc.as_ref().is_some_and(|d| d.dirty)) {
                 self.save_now();
-                ui.close();
             }
-            if ui.add(egui::Button::new("Close Window").shortcut_text("Ctrl+Q")).clicked() {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                ui.close();
+            if m.item("Close Window", "Ctrl+Q", true) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
-        ui.menu_button("Edit", |ui| {
-            style(ui);
+        m.menu("Edit", |m| {
             let open = self.doc.as_ref().map(|d| d.path.clone());
-            if ui.add_enabled(open.is_some(), egui::Button::new("Rename Note…").shortcut_text("F2")).clicked() {
-                if let Some(p) = open.clone() {
-                    let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                    self.prompt = Some(Prompt::Rename { path: p, name });
-                }
-                ui.close();
+            if m.item("Rename Note…", "F2", open.is_some())
+                && let Some(p) = open.clone()
+            {
+                let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                self.prompt = Some(Prompt::Rename { path: p, name });
             }
-            if ui.add_enabled(open.is_some(), egui::Button::new("Move Note to Trash…")).clicked() {
-                if let Some(p) = open {
-                    self.prompt = Some(Prompt::Delete(p));
-                }
-                ui.close();
+            if m.item("Move Note to Trash…", "", open.is_some())
+                && let Some(p) = open
+            {
+                self.prompt = Some(Prompt::Delete(p));
             }
-            ui.separator();
-            if ui.add(egui::Button::new("Find").shortcut_text("Ctrl+F")).clicked() {
-                ui.ctx().memory_mut(|m| m.request_focus(egui::Id::unique("notes-search")));
-                ui.close();
+            m.separator();
+            if m.item("Find", "Ctrl+F", true) {
+                ctx.memory_mut(|m| m.request_focus(egui::Id::unique("notes-search")));
             }
-            ui.separator();
-            if ui.add(egui::Button::new("Preferences").shortcut_text("Ctrl+,")).clicked() {
+            m.separator();
+            if m.item("Preferences", "Ctrl+,", true) {
                 self.prefs_open = true;
-                ui.close();
             }
         });
-        ui.menu_button("Format", |ui| {
-            style(ui);
-            self.format_items(ui);
-        });
-        ui.menu_button("View", |ui| {
-            style(ui);
+        m.menu("Format", |m| self.format_items(m));
+        m.menu("View", |m| {
             use crate::layout::Layout;
             for (label, preset) in [("By Folder", Layout::tabs(Browse::Folders)), ("By Tag", Layout::tabs(Browse::Tags)), ("Tags Below Folders", Layout::stacked())] {
                 let on = self.s.layout.slots == preset.slots;
-                if ui.add(egui::RadioButton::new(on, label)).clicked() {
+                if m.radio(label, "", on) {
                     let split = self.s.layout.split;
                     self.s.layout = Layout { split, ..preset };
                     self.s.save();
-                    ui.close();
                 }
             }
-            ui.label(egui::RichText::new("Or drag a panel's title in the sidebar").small().weak());
-            ui.separator();
-            let c = |ui: &mut egui::Ui, v: &mut bool, label: &str, sc: &str| {
-                let mut b = *v;
-                ui.horizontal(|ui| {
-                    if ui.checkbox(&mut b, label).changed() {
-                        *v = b;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(egui::RichText::new(sc).weak()));
-                });
-            };
-            let before = self.s.clone();
-            c(ui, &mut self.s.show_properties, "Properties", "");
-            c(ui, &mut self.s.show_sidebar, "Sidebar", "F9");
-            c(ui, &mut self.s.show_peek, "Peek", "F11");
-            c(ui, &mut self.s.live_mode, "Live Mode", "");
-            c(ui, &mut self.s.show_breadcrumbs, "Breadcrumbs", "");
-            c(ui, &mut self.s.centered, "Center Notes by Default", "");
-            c(ui, &mut self.s.show_menubar, "Menu Bar", "Ctrl+M");
-            c(ui, &mut self.s.show_statusbar, "Status Bar", "");
-            if self.s != before {
+            if let Some(ui) = m.ui() {
+                ui.label(egui::RichText::new("Or drag a panel's title in the sidebar").small().weak());
+            }
+            m.separator();
+            let mut changed = false;
+            for (on, label, keys) in [
+                (&mut self.s.show_properties, "Properties", ""),
+                (&mut self.s.show_sidebar, "Sidebar", "F9"),
+                (&mut self.s.show_peek, "Peek", "F11"),
+                (&mut self.s.live_mode, "Live Mode", ""),
+                (&mut self.s.show_breadcrumbs, "Breadcrumbs", ""),
+                (&mut self.s.centered, "Center Notes by Default", ""),
+            ] {
+                if m.check(label, keys, *on) {
+                    *on = !*on;
+                    changed = true;
+                }
+            }
+            // The menu bar can't be turned back on from the panel, so only the window's own has it.
+            if !m.recording() && m.check("Menu Bar", "Ctrl+M", self.s.show_menubar) {
+                self.s.show_menubar = !self.s.show_menubar;
+                changed = true;
+            }
+            if m.check("Status Bar", "", self.s.show_statusbar) {
+                self.s.show_statusbar = !self.s.show_statusbar;
+                changed = true;
+            }
+            if changed {
                 self.s.save();
             }
-            ui.separator();
-            if ui.add_enabled(self.doc.is_some(), egui::Button::new("Reading View").shortcut_text("Ctrl+Space")).clicked() {
-                let ctx = ui.ctx().clone();
-                self.toggle_reading(&ctx);
-                ui.close();
+            m.separator();
+            if m.item("Reading View", "Ctrl+Space", self.doc.is_some()) {
+                self.toggle_reading(ctx);
             }
-            if ui.add(egui::Button::new("Reload Vault").shortcut_text("F5")).clicked() {
+            if m.item("Reload Vault", "F5", true) {
                 self.rescan();
-                ui.close();
             }
         });
-        ui.menu_button("Help", |ui| {
-            style(ui);
-            if ui.button("About Rivet Notes").clicked() {
+        m.menu("Help", |m| {
+            if m.item("About Rivet Notes", "", true) {
                 self.about_open = true;
                 self.prefs_open = true;
-                ui.close();
             }
         });
     }
 
-    /// The Format menu's items (also in the text's right-click menu).
-    pub(super) fn format_items(&mut self, ui: &mut egui::Ui) {
+    /// The Format menu's items.
+    fn format_items(&mut self, m: &mut rivet_menu::Menus) {
         use crate::format::Fmt;
         let on = self.doc.is_some();
         for (k, (f, label, sc)) in Fmt::ALL.iter().enumerate() {
             // Groups: emphasis, link, headings, lists, code block.
             if [4, 5, 9, 14].contains(&k) {
-                ui.separator();
+                m.separator();
             }
-            if ui.add_enabled(on, egui::Button::new(*label).shortcut_text(*sc)).clicked() {
+            if m.item(label, sc, on) {
                 self.pending_fmt = Some(*f);
-                ui.close();
             }
         }
     }
 
     /// The vaults as menu items (switch to one), and Open Folder as Vault.
-    fn vault_list(&mut self, ui: &mut egui::Ui) {
+    fn vault_list(&mut self, m: &mut rivet_menu::Menus) {
         let current = self.vault.clone();
         let vaults = self.s.vaults.clone();
         if vaults.is_empty() {
-            ui.label(egui::RichText::new("No vaults yet").weak());
+            m.note("No vaults yet");
         }
         for v in vaults {
             let name = v.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| v.display().to_string());
             let here = current.as_ref() == Some(&v);
-            let missing = !v.is_dir();
-            let r = ui.add_enabled(!missing, egui::Button::selectable(here, name)).on_hover_text(v.display().to_string());
-            if r.clicked() && !here {
+            // A vault whose folder is gone can't be opened.
+            let chosen = if v.is_dir() { m.radio(&name, "", here) } else { m.item(&name, "", false) };
+            if chosen && !here {
                 self.open_vault(v);
-                ui.close();
             }
         }
-        ui.separator();
-        if ui.button("Open Folder as Vault…").clicked() {
+        m.separator();
+        if m.item("Open Folder as Vault…", "", true) {
             self.ask_vault();
-            ui.close();
         }
     }
 }
@@ -1343,6 +1325,10 @@ impl eframe::App for NotesApp {
         if let Some(t) = self.cloud.news() {
             self.note_msg = Some((t, false));
         }
+        // The menus on the panel: what was chosen there runs here, and F10 opens them there.
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.draw(ui, &ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);

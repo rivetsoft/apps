@@ -115,7 +115,7 @@ impl FtpApp {
                 ui.painter().line_segment([Pos2::new(r.center().x, r.top()), Pos2::new(r.center().x, r.bottom())], Stroke::new(1.0, c));
             }
             Tool::Menu => {
-                if self.s.show_menubar {
+                if self.s.show_menubar || self.appmenu.shown() {
                     return;
                 }
                 self.mini_menu(ui);
@@ -238,7 +238,8 @@ impl FtpApp {
                 ui.close();
             }
             ui.separator();
-            self.menus(ui);
+            let ctx = ui.ctx().clone();
+            self.menus(&mut rivet_menu::Menus::draw_styled(ui, &menu_style), &ctx);
         });
         let c = r.0.rect.center();
         for dy in [-4.5f32, 0.0, 4.5] {

@@ -298,6 +298,13 @@ pub(crate) enum Dest {
     Window(egui::ViewportId),
 }
 
+/// The look of the menus: wide enough for the long shortcuts.
+fn menu_style(ui: &mut egui::Ui) {
+    ui.set_min_width(250.0);
+    ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
+    ui.spacing_mut().item_spacing.y = 3.0;
+}
+
 pub struct TermApp {
     pub(crate) s: Settings,
     look: LiveLook,
@@ -315,6 +322,10 @@ pub struct TermApp {
     demo: Option<(PathBuf, PathBuf)>,
     pub(crate) scheme_preview: Option<String>,
     pub(crate) shot: Option<rivet_kit::Shot>,
+    /// The menus on a panel (Rivet Shell's app menu), when one shows them, and the window
+    /// focused last, whose menus they are.
+    pub(crate) appmenu: rivet_menu::AppMenu,
+    menu_vp: Option<egui::ViewportId>,
     /// Ctrl+Shift+= / - changes, on top of the chosen size.
     pub(crate) zoom: f32,
     /// Checks: search with the find bar's text at this frame (after the demo has drawn).
@@ -392,6 +403,13 @@ impl TermApp {
             next_id: 1,
             demo,
             scheme_preview: None,
+            // Screenshots: RIVET_APPMENU=1 draws the window as it is with its menus on the panel.
+            appmenu: match &screenshot {
+                Some(_) if std::env::var("RIVET_APPMENU").as_deref() == Ok("1") => rivet_menu::AppMenu::shown_for_check(),
+                Some(_) => rivet_menu::AppMenu::inert(),
+                None => rivet_menu::AppMenu::start(),
+            },
+            menu_vp: None,
             shot: screenshot.map(rivet_kit::Shot::new),
             zoom: 0.0,
             find_at: None,
@@ -956,7 +974,7 @@ impl TermApp {
         ui.horizontal(|ui| {
             ui.set_min_height(32.0);
             ui.spacing_mut().item_spacing.x = 4.0;
-            if !self.s.show_menubar {
+            if !self.s.show_menubar && !self.appmenu.shown() {
                 let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_button());
                 let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
                     ui.set_min_width(240.0);
@@ -966,7 +984,8 @@ impl TermApp {
                         ui.close();
                     }
                     ui.separator();
-                    self.menus(ui);
+                    let ctx = ui.ctx().clone();
+                    self.menus(&mut rivet_menu::Menus::draw_styled(ui, &menu_style), &ctx);
                 });
                 r.0.clone().role(Role::Button, "Menu").described("Opens the menus");
                 let c = r.0.rect.center();
@@ -1073,134 +1092,135 @@ impl TermApp {
         }
     }
 
-    pub(crate) fn menus(&mut self, ui: &mut egui::Ui) {
-        let item = |ui: &mut egui::Ui, label: &str, keys: &str, on: bool| -> bool {
-            let b = egui::Button::new(label);
-            let b = if keys.is_empty() { b } else { b.shortcut_text(keys) };
-            let r = ui.add_enabled(on, b).clicked();
-            if r {
-                ui.close();
-            }
-            r
-        };
-        let style = |ui: &mut egui::Ui| {
-            ui.set_min_width(250.0);
-            ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-            ui.spacing_mut().item_spacing.y = 3.0;
-        };
+    /// The menus, written once: drawn as the menu bar, or shown on the panel by Rivet Shell's
+    /// app menu (rivet-menu).
+    pub(crate) fn menus(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context) {
         let has_sel = self.focused().and_then(view::selection_text).is_some();
-        ui.menu_button("File", |ui| {
-            style(ui);
-            if item(ui, "New Tab", "Ctrl+Shift+T", true) {
+        m.menu("File", |m| {
+            if m.item("New Tab", "Ctrl+Shift+T", true) {
                 let h = self.here();
                 self.new_tab(h);
             }
-            if item(ui, "New Pane", "Ctrl+Shift+Enter", true) {
+            if m.item("New Pane", "Ctrl+Shift+Enter", true) {
                 self.split();
             }
-            if item(ui, "New Window", "Ctrl+Shift+N", true) {
+            if m.item("New Window", "Ctrl+Shift+N", true) {
                 self.new_window();
             }
-            ui.separator();
-            self.move_items(ui);
-            ui.separator();
-            if item(ui, "Close Pane", "Ctrl+Shift+W", true) {
+            m.separator();
+            self.move_menu(m);
+            m.separator();
+            if m.item("Close Pane", "Ctrl+Shift+W", true) {
                 let f = self.w.tabs.get(self.w.active).map(|t| t.focus).unwrap_or(0);
                 self.close_pane(self.w.active, f, false);
             }
-            if item(ui, "Close Tab", "Ctrl+Shift+Q", true) {
+            if m.item("Close Tab", "Ctrl+Shift+Q", true) {
                 self.close_tab(self.w.active, false);
             }
-            if item(ui, "Close Window", "", true) {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            if m.item("Close Window", "", true) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            ui.separator();
-            if item(ui, "Quit", "", true) {
+            m.separator();
+            if m.item("Quit", "", true) {
                 self.quit(false);
             }
         });
-        ui.menu_button("Edit", |ui| {
-            style(ui);
-            if item(ui, "Copy", "Ctrl+Shift+C", has_sel) {
+        m.menu("Edit", |m| {
+            if m.item("Copy", "Ctrl+Shift+C", has_sel) {
                 self.copy();
             }
-            if item(ui, "Paste", "Ctrl+Shift+V", true) {
+            if m.item("Paste", "Ctrl+Shift+V", true) {
                 self.paste();
             }
-            if item(ui, "Select All", "Ctrl+Shift+A", true) {
+            if m.item("Select All", "Ctrl+Shift+A", true) {
                 self.select_all();
             }
-            ui.separator();
-            if item(ui, "Find…", "Ctrl+Shift+F", true) {
+            m.separator();
+            if m.item("Find…", "Ctrl+Shift+F", true) {
                 self.open_find();
             }
-            if item(ui, "Clear Scrollback", "Ctrl+Shift+K", true) {
+            if m.item("Clear Scrollback", "Ctrl+Shift+K", true) {
                 self.clear_scrollback();
             }
-            ui.separator();
-            if item(ui, "Preferences", "Ctrl+,", true) {
+            m.separator();
+            if m.item("Preferences", "Ctrl+,", true) {
                 self.w.prefs_open = true;
             }
         });
-        ui.menu_button("View", |ui| {
-            style(ui);
-            if item(ui, "Next Layout", "Ctrl+Shift+L", true) {
+        m.menu("View", |m| {
+            if m.item("Next Layout", "Ctrl+Shift+L", true) {
                 self.next_layout();
             }
-            ui.menu_button("Layout", |ui| {
-                style(ui);
+            m.menu("Layout", |m| {
                 for l in Layout::ALL {
-                    if item(ui, l.name(), "", true) {
+                    if m.item(l.name(), "", true) {
                         self.set_layout(l);
                     }
                 }
             });
-            if item(ui, "One Pane at a Time", "Ctrl+Shift+Z", true) {
+            if m.item("One Pane at a Time", "Ctrl+Shift+Z", true) {
                 self.toggle_zoom();
             }
-            if item(ui, "Next Pane", "Ctrl+Shift+]", true) {
+            if m.item("Next Pane", "Ctrl+Shift+]", true) {
                 self.focus_pane(1);
             }
-            if item(ui, "Next Tab", "Ctrl+Shift+Right", self.w.tabs.len() > 1) {
+            if m.item("Next Tab", "Ctrl+Shift+Right", self.w.tabs.len() > 1) {
                 self.go_tab(1);
             }
-            ui.separator();
-            if item(ui, "Bigger Text", "Ctrl+Shift+=", true) {
+            m.separator();
+            if m.item("Bigger Text", "Ctrl+Shift+=", true) {
                 self.zoom += 1.0;
             }
-            if item(ui, "Smaller Text", "Ctrl+Shift+-", true) {
+            if m.item("Smaller Text", "Ctrl+Shift+-", true) {
                 self.zoom -= 1.0;
             }
-            if item(ui, "Usual Size", "Ctrl+Shift+Backspace", self.zoom != 0.0) {
+            if m.item("Usual Size", "Ctrl+Shift+Backspace", self.zoom != 0.0) {
                 self.zoom = 0.0;
             }
-            ui.separator();
-            if item(ui, "Color Theme…", "", true) {
+            m.separator();
+            if m.item("Color Theme…", "", true) {
                 self.open_quick(quick::QuickKind::Themes);
             }
-            if item(ui, if self.s.show_menubar { "Hide Menu Bar" } else { "Show Menu Bar" }, "Ctrl+Shift+M", true) {
+            // The menu bar can't be turned back on from the panel, so only the window's own has it.
+            if !m.recording() && m.item(if self.s.show_menubar { "Hide Menu Bar" } else { "Show Menu Bar" }, "Ctrl+Shift+M", true) {
                 self.s.show_menubar = !self.s.show_menubar;
                 self.s.save();
             }
-            if item(ui, "Full Screen", "Ctrl+Shift+F11", true) {
-                let full = ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(!full));
+            if m.item("Full Screen", "Ctrl+Shift+F11", true) {
+                let full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!full));
             }
         });
-        ui.menu_button("Help", |ui| {
-            style(ui);
-            if item(ui, "All Commands", "Ctrl+Shift+P", true) {
+        m.menu("Help", |m| {
+            if m.item("All Commands", "Ctrl+Shift+P", true) {
                 self.open_quick(quick::QuickKind::Commands);
             }
-            if item(ui, "Keyboard Shortcuts", "", true) {
+            if m.item("Keyboard Shortcuts", "", true) {
                 self.w.prefs_page = prefs::Page::Keyboard;
                 self.w.prefs_open = true;
             }
-            if item(ui, "About Rivet Terminal", "", true) {
+            if m.item("About Rivet Terminal", "", true) {
                 self.w.prefs_page = prefs::Page::About;
                 self.w.prefs_open = true;
             }
         });
+    }
+
+    /// Detach Pane and Move Pane To, as the File menu has them.
+    fn move_menu(&mut self, m: &mut rivet_menu::Menus) {
+        let others = self.window_names();
+        if m.item("Detach Pane", "", self.w.panes() > 1) {
+            self.send_pane(Dest::NewWindow);
+        }
+        if !others.is_empty() {
+            m.menu("Move Pane To", |m| {
+                for (vp, name) in others {
+                    if m.item(&name, "", true) {
+                        self.send_pane(Dest::Window(vp));
+                    }
+                }
+            });
+        }
     }
 
     /// The panes of the open tab, each a rounded card in the terminal's colours.
@@ -1578,6 +1598,14 @@ impl TermApp {
     /// Draw the window in `self.w`, in the viewport being drawn.
     fn window(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        // The menus on the panel are the window focused last; what's chosen there runs in it.
+        if ctx.input(|i| i.viewport().focused == Some(true)) {
+            self.menu_vp = Some(self.w.vp);
+        }
+        if self.menu_vp.is_none_or(|v| v == self.w.vp) {
+            let appmenu = self.appmenu.clone();
+            appmenu.frame(&ctx, |m| self.menus(m, &ctx));
+        }
         let now = ctx.input(|i| i.time);
         // What the programs said: titles, bells, the clipboard, ending.
         let v = ctx.global_style().visuals.clone();
@@ -1644,10 +1672,11 @@ impl TermApp {
             self.w.title = title;
         }
         // The window: menu bar (optional), the tab row, the panes.
-        if self.s.show_menubar {
+        // With the menus on the panel (Rivet Shell's app menu), the window leaves its bar out.
+        if self.s.show_menubar && !self.appmenu.shown() {
             let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2));
             egui::Panel::top("term-menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
-                egui::MenuBar::new().ui(ui, |ui| self.menus(ui));
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw_styled(ui, &menu_style), &ctx));
             });
         }
         let chrome = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 12, top: 6, bottom: 6 });

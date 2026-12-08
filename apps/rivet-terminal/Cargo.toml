@@ -16,6 +16,7 @@ path = "src/main.rs"
 rivet-cloud-client = { path = "../../crates/rivet-cloud-client", features = ["ui"] }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
+rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-term = { path = "../../crates/rivet-term" }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }

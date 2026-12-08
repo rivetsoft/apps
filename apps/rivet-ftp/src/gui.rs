@@ -328,6 +328,8 @@ pub struct FtpApp {
     form: Option<Form>,
     prompt: Option<Prompt>,
     shot: Option<rivet_kit::Shot>,
+    /// The menus on a panel (Rivet Shell's app menu), when one shows them.
+    appmenu: rivet_menu::AppMenu,
     /// Test hook RIVET_FTP_SEND="up:a,b;down:c": transfers to start once the server folder is listed.
     hook_send: Option<String>,
     /// Test hook RIVET_FTP_QUEUE=1: sample transfers in every state, added before the picture.
@@ -414,13 +416,18 @@ impl eframe::App for FtpApp {
                 }
             }
         }
+        // The menus on the panel: what was chosen there runs here, and F10 opens them there.
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.shortcuts(&ctx);
         self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
-        if self.s.show_menubar {
+        // With the menus on the panel (Rivet Shell's app menu), the window leaves its bar out.
+        if self.s.show_menubar && !self.appmenu.shown() {
             let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2));
             egui::Panel::top("menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
-                egui::MenuBar::new().ui(ui, |ui| self.menus(ui));
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw_styled(ui, &menus::menu_style), &ctx));
             });
         }
         let chrome = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 8 });

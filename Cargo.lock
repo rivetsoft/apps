@@ -4088,6 +4088,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-media",
+ "rivet-menu",
  "rivet-xdg",
  "serde_json",
  "skrifa",
@@ -4296,6 +4297,7 @@ dependencies = [
  "rivet-git",
  "rivet-kit",
  "rivet-look",
+ "rivet-menu",
  "rivet-xdg",
  "serde_json",
  "streaming-iterator",
@@ -4345,6 +4347,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-media",
+ "rivet-menu",
  "rivet-xdg",
  "serde_json",
 ]
@@ -4523,6 +4526,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-menu"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "zbus",
+]
+
+[[package]]
 name = "rivet-merge"
 version = "0.1.0"
 
@@ -4536,6 +4547,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-md",
+ "rivet-menu",
  "rivet-merge",
  "rivet-team",
  "rivet-xdg",
@@ -4583,6 +4595,7 @@ dependencies = [
  "rivet-lockscreen",
  "rivet-look",
  "rivet-media",
+ "rivet-menu",
  "rivet-usage",
  "rivet-xdg",
  "serde_json",
@@ -4636,6 +4649,7 @@ dependencies = [
  "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
+ "rivet-menu",
  "rivet-term",
  "rivet-xdg",
 ]

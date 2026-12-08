@@ -715,6 +715,10 @@ impl eframe::App for SettingsApp {
             let icons = Filter::new("Pictures and drawings").exts(&["png", "jpg", "jpeg", "webp", "svg"]).mimes(&["image/png", "image/jpeg", "image/webp", "image/svg+xml"]);
             self.file_picker.ask(Want::LauncherIcon, Ask::open("Launcher Icon").filter(icons).in_folder(start.as_deref()));
         }
+        if let Some(start) = ctx.data_mut(|d| d.remove_temp::<Option<PathBuf>>(egui::Id::unique(item_opts::ASK_RIVET_ICON))) {
+            let icons = Filter::new("Pictures and drawings").exts(&["png", "jpg", "jpeg", "webp", "svg"]).mimes(&["image/png", "image/jpeg", "image/webp", "image/svg+xml"]);
+            self.file_picker.ask(Want::RivetIcon, Ask::open("Rivet Menu Icon").filter(icons).in_folder(start.as_deref()));
+        }
         if self.s != before {
             self.s.save();
             self.s_mtime = crate::config::mtime();
@@ -1346,6 +1350,7 @@ enum Want {
     WallpaperFolder,
     Face,
     LauncherIcon,
+    RivetIcon,
     /// A folder for a plugin's setting: the plugin and the key.
     PluginFolder(String, String),
 }
@@ -1359,6 +1364,7 @@ impl SettingsApp {
             Want::WallpaperFolder => self.set_wall_dir(&p),
             Want::Face => self.user.said = crate::user::set_face(&p).err().map(|e| format!("That picture couldn't be used: {e}")),
             Want::LauncherIcon => self.s.launcher_custom = p.to_string_lossy().into_owned(),
+            Want::RivetIcon => self.s.appmenu_custom = p.to_string_lossy().into_owned(),
             Want::PluginFolder(id, key) => self.s.set_plugin(&id, &key, &p.to_string_lossy()),
         }
     }

@@ -144,10 +144,11 @@ fn folder_menu(ui: &mut egui::Ui, root: &Path, rel: &str, open: bool, pick: &mut
 impl NotesApp {
     pub(super) fn draw(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let v = ctx.global_style().visuals.clone();
-        if self.s.show_menubar {
+        // With the menus on the panel (Rivet Shell's app menu), the window leaves its bar out.
+        if self.s.show_menubar && !self.appmenu.shown() {
             let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2));
             egui::Panel::top("menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
-                egui::MenuBar::new().ui(ui, |ui| self.menus(ui));
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), ctx));
             });
         }
         let chrome = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 8 });
@@ -242,7 +243,7 @@ impl NotesApp {
             .horizontal(|ui| {
                 ui.set_min_height(32.0);
                 ui.spacing_mut().item_spacing.x = 6.0;
-                if !self.s.show_menubar {
+                if !self.s.show_menubar && !self.appmenu.shown() {
                     let fg = v.text_color();
                     let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_sm());
                     let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
@@ -253,7 +254,8 @@ impl NotesApp {
                             ui.close();
                         }
                         ui.separator();
-                        self.menus(ui);
+                        let ctx = ui.ctx().clone();
+                        self.menus(&mut rivet_menu::Menus::draw(ui), &ctx);
                     });
                     let c = r.0.rect.center();
                     for dy in [-4.5f32, 0.0, 4.5] {

@@ -222,6 +222,12 @@ pub struct Shell {
     weather_gen: u64,
     tray: crate::tray::TrayLive,
     tray_gen: u64,
+    /// The focused app's menus, for the app menu item; how many times an app asked for them to
+    /// open, and a menu asked for by a key (`AppMenuStep`), until a panel opens it.
+    appmenu: crate::appmenu::AppMenuLive,
+    appmenu_gen: u64,
+    appmenu_asked: u64,
+    appmenu_want: Option<i32>,
     /// The clipboard history, read on its own thread.
     clip: crate::clip::ClipLive,
     clip_gen: u64,
@@ -356,6 +362,12 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
             let _ = t.send(Msg::Wake);
         }
     });
+    let menu_tx = std::sync::Mutex::new(tx.clone());
+    let appmenu = crate::appmenu::AppMenuLive::new(move || {
+        if let Ok(t) = menu_tx.lock() {
+            let _ = t.send(Msg::Wake);
+        }
+    });
     let viz_tx = std::sync::Mutex::new(tx.clone());
     let viz = crate::viz::VizLive::new(move || {
         if let Ok(t) = viz_tx.lock() {
@@ -414,6 +426,10 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         weather_gen: 0,
         tray,
         tray_gen: 0,
+        appmenu,
+        appmenu_gen: 0,
+        appmenu_asked: 0,
+        appmenu_want: None,
         clip,
         clip_gen: 0,
         apps,
@@ -1043,6 +1059,9 @@ impl Shell {
         if self.s.panels.iter().any(|p| p.has("tray")) {
             self.tray.start();
         }
+        // The registrar is held only while a panel has the app menu, so apps keep their menu
+        // bars otherwise.
+        self.appmenu.set(self.s.panels.iter().any(|p| p.has("app-menu")));
     }
 
     fn close_popup(&mut self) {
@@ -1156,6 +1175,11 @@ impl Shell {
                 let right = f32::MAX;
                 match (cmd, arg) {
                     ("launcher", _) => self.open_popup(Popup::launcher("")),
+                    // The app menu item's first menu, with the keyboard in it.
+                    ("app-menu" | "appmenu", _) => {
+                        self.appmenu_want = Some(0);
+                        self.redraw_kinds(&[Kind::Panel]);
+                    }
                     ("hud", "" | "toggle") => {
                         let edit = matches!(self.popup.as_ref().map(|p| &p.kind), Some(PopupKind::Hud { edit: true, .. }));
                         self.hud(edit, "")
@@ -1366,6 +1390,17 @@ impl Shell {
             self.plugins_gen = pg;
             self.redraw_kinds(&[Kind::Panel, Kind::Popup]);
         }
+        let mg = self.appmenu.generation();
+        if mg != self.appmenu_gen {
+            self.appmenu_gen = mg;
+            let menus = self.appmenu.get();
+            if menus.asked != self.appmenu_asked {
+                self.appmenu_asked = menus.asked;
+                self.appmenu_want = Some(0);
+            }
+            let pop = self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::AppMenu { .. }));
+            self.redraw_kinds(if pop { &[Kind::Panel, Kind::Popup] } else { &[Kind::Panel] });
+        }
         let tg = self.tray.generation();
         if tg != self.tray_gen {
             self.tray_gen = tg;
@@ -1412,6 +1447,7 @@ impl Shell {
         // The wallpaper's widgets only change with what they show, in the units they show it
         // (whole percent, tenths of a gigabyte): not every time the processor reading wiggles.
         let st = self.live.get();
+        self.appmenu.focus(st.focus_pid, &st.focus_app);
         let bg_key = (st.cpu.round() as u32, st.mem.0 / (100 << 20), st.battery);
         let bg_changed = bg_key != self.bg_key;
         self.bg_key = bg_key;
@@ -1873,6 +1909,9 @@ impl Shell {
             drop: if kind == Kind::Dock { self.drag_in.as_ref().map(|d| ui::DockDrop { pos: d.pos, mimes: d.mimes.clone() }) } else { None },
             clip: if matches!(kind, Kind::Panel | Kind::Popup) { self.clip.get() } else { None },
             can_edit: self.editor.is_some(),
+            appmenu: if matches!(kind, Kind::Panel | Kind::Popup) { self.appmenu.get() } else { Default::default() },
+            appmenu_open: self.popup.as_ref().and_then(|p| if let PopupKind::AppMenu { menu, .. } = p.kind { Some(menu) } else { None }),
+            appmenu_want: self.appmenu_want,
         };
         let join_was = self.popup.as_ref().and_then(|p| p.join);
         let Shell { surfs, s: settings, apps, popup, comp, walls, compositor, blur_mgr, blur_cap, qh, .. } = self;
@@ -2437,6 +2476,16 @@ impl Shell {
             Act::Settings => open_settings(None),
             Act::SettingsPage(page) => open_settings(Some(page)),
             Act::Tray(job) => self.tray.run(job),
+            Act::AppMenu(job) => self.appmenu.run(job),
+            Act::AppMenuStep(d) => {
+                self.appmenu_want = Some(d);
+                self.redraw_kinds(&[Kind::Panel]);
+            }
+            Act::AppMenuDone => self.appmenu_want = None,
+            Act::ForceQuit(pid) => {
+                self.close_popup();
+                sys::spawn("kill", &["-KILL", &pid.to_string()]);
+            }
             Act::Plugin(id, ev) => self.plugins.send(&id, ev),
             Act::CalendarSpan(from, to) => self.plugins.emit(&crate::plugins::Event::new("month", &[("from", &from.format("%Y-%m-%d").to_string()), ("to", &to.format("%Y-%m-%d").to_string())])),
         }

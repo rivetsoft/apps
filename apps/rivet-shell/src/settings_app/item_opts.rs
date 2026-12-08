@@ -21,7 +21,7 @@ fn ui_font(size: f32) -> egui::FontId {
 
 /// The items with options.
 pub fn has_options(id: &str) -> bool {
-    matches!(id, "launcher" | "clock" | "workspaces" | "ai" | "weather" | "media" | "volume" | "brightness" | "battery" | "tray" | "dock" | "power" | "quick-settings") || id.starts_with("plugin:")
+    matches!(id, "launcher" | "app-menu" | "clock" | "workspaces" | "ai" | "weather" | "media" | "volume" | "brightness" | "battery" | "tray" | "dock" | "power" | "quick-settings") || id.starts_with("plugin:")
 }
 
 /// The choice between icons in their own colours and in one of the panel's.
@@ -45,6 +45,7 @@ fn icon_tiles(ui: &mut egui::Ui, value: &mut TrayColor, labels: [&str; 3], accen
 fn tip(id: &str) -> &'static str {
     match id {
         "launcher" => "The launcher's symbol",
+        "app-menu" => "The Rivet menu's symbol and the item's width",
         "clock" => "How the clock shows",
         "workspaces" => "How the workspaces show",
         "ai" => "What the AI item reads and shows",
@@ -89,6 +90,7 @@ pub fn gear(ui: &mut egui::Ui, c: Pos2, salt: (usize, usize), id: &str, s: &mut 
         head(ui, id, accent, s.quick_icon);
         match id {
             "launcher" => launcher(ui, s, accent),
+            "app-menu" => app_menu(ui, s, accent),
             "clock" => clock(ui, s),
             "workspaces" => workspaces(ui, s, accent),
             "ai" => ai(ui, s),
@@ -274,6 +276,8 @@ fn valid(f: &str) -> bool {
 /// Asks Settings to open the file picker for the launcher's icon (its value is the folder to
 /// start in); the answer goes into the settings.
 pub(super) const ASK_LAUNCHER_ICON: &str = "rivet-settings-ask-launcher-icon";
+/// Likewise for the Rivet menu's icon, on the app menu item.
+pub(super) const ASK_RIVET_ICON: &str = "rivet-settings-ask-rivet-icon";
 /// Whether the file picker is open (or can't be), set by Settings each frame.
 pub(super) const PICKER_BUSY: &str = "rivet-settings-picker-busy";
 
@@ -316,6 +320,52 @@ fn launcher(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
             note(ui, "An icon name such as start-here, or a picture. It keeps its own colors.");
         }
     }
+}
+
+/// The app menu item: the Rivet menu's symbol (the rivet, the system's logo, or one of one's
+/// own), and how wide the item gets before menus move into ».
+fn app_menu(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
+    use crate::config::RivetIcon;
+    section(ui, "Rivet menu symbol");
+    let choices: Vec<(RivetIcon, &str)> = RivetIcon::ALL.iter().map(|c| (*c, c.label())).collect();
+    tiles(ui, &mut s.appmenu_icon, &choices, accent, |p, r, c, col| {
+        let at = r.center();
+        match c {
+            RivetIcon::Rivet => glyph::rivet(p, at, col),
+            RivetIcon::System => {
+                p.circle_stroke(at, 7.5, egui::Stroke::new(1.6, col));
+                p.circle_filled(at, 2.8, col);
+            }
+            RivetIcon::Custom => {
+                let f = Rect::from_center_size(at, Vec2::new(19.0, 15.0));
+                p.rect_stroke(f, 2.5, egui::Stroke::new(1.5, col), egui::StrokeKind::Middle);
+                p.circle_filled(f.left_top() + Vec2::new(5.5, 5.0), 1.6, col);
+                p.line(vec![f.left_bottom() + Vec2::new(3.0, -3.0), f.center() + Vec2::new(-1.0, 0.0), f.center() + Vec2::new(3.0, 3.5), f.right_bottom() + Vec2::new(-3.0, -6.0)], egui::Stroke::new(1.5, col));
+            }
+        }
+    });
+    match s.appmenu_icon {
+        RivetIcon::Rivet => {}
+        RivetIcon::System => note(ui, "Your system's logo, or the rivet if the icon theme has none."),
+        RivetIcon::Custom => {
+            let busy = ui.data(|d| d.get_temp::<bool>(egui::Id::unique(PICKER_BUSY))).unwrap_or(false);
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if super::controls::button_if(ui, !busy, super::controls::Icon::Folder, "Choose…").clicked() {
+                    let start = crate::wall::expand(s.appmenu_custom.trim()).parent().map(std::path::Path::to_path_buf);
+                    ui.data_mut(|d| d.insert_temp(egui::Id::unique(ASK_RIVET_ICON), start));
+                }
+                ui.add(egui::TextEdit::singleline(&mut s.appmenu_custom).hint_text("Icon name or picture").desired_width(f32::INFINITY)).accessible_name("Icon name or picture");
+            });
+            note(ui, "An icon name such as start-here, or a picture. It keeps its own colors.");
+        }
+    }
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Widest").font(ui_font(13.0)));
+        ui.add(egui::Slider::new(&mut s.appmenu_width, 160..=1200).step_by(20.0).suffix(" pt")).accessible_name("Widest");
+    });
+    note(ui, "Menus that don't fit go under ».");
 }
 
 fn clock(ui: &mut egui::Ui, s: &mut Settings) {

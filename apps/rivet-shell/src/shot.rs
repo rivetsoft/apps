@@ -74,6 +74,14 @@ pub fn demo_radios() -> crate::radio::Radios {
     }
 }
 
+/// RIVET_SHELL_POPUP=appmenu (the Rivet menu) or appmenu:N (the app's Nth menu, from 1): the
+/// app menu item opens it under its button on the first frame, as a key would.
+fn appmenu_want() -> Option<i32> {
+    let v = std::env::var("RIVET_SHELL_POPUP").ok()?;
+    let rest = v.strip_prefix("appmenu")?;
+    Some(rest.strip_prefix(':').and_then(|n| n.parse().ok()).unwrap_or(0))
+}
+
 pub fn demo_status() -> Status {
     // RIVET_SHELL_FLOATING=on|off: the workspace in view says whether it floats its windows,
     // as Softcore's do, so quick settings shows its switch.
@@ -83,6 +91,8 @@ pub fn demo_status() -> Status {
         workspaces: vec![ws("1", false, true), ws("2", true, true), ws("3", false, true), ws("4", false, false)],
         running: vec!["rivet-files".into(), "rivet-terminal".into()],
         window: "Rivet Files — Documents".into(),
+        focus_app: "rivet-files".into(),
+        focus_pid: Some(4242),
         volume: Some((45, false)),
         mic: Some((80, false)),
         brightness: Some(70),
@@ -352,6 +362,25 @@ impl ShotApp {
             s.panels.push(crate::panels::PanelCfg { edge: Edge::Bottom, floating: false, zones: [list(&["workspaces", "window-title"]), list(&["media"]), list(&["system", "clock"])], ..crate::panels::PanelCfg::bare() });
             s.dock = false;
         }
+        // RIVET_SHELL_APPMENU=1|none (or an app menu popup): the app menu item at the start of the
+        // first panel, in place of the window title, showing Rivet Files' menus (none: an app
+        // that shares no menus). RIVET_SHELL_APPMENU_ICON=system|NAME|PATH: the Rivet menu's symbol.
+        if std::env::var("RIVET_SHELL_APPMENU").is_ok() || appmenu_want().is_some() {
+            if let Some(p) = s.panels.first_mut() {
+                for z in p.zones.iter_mut() {
+                    z.retain(|i| i != "window-title" && i != "app-menu");
+                }
+                p.zones[0].insert(0, "app-menu".into());
+                // The middle's items move to the end, leaving the menus the room a menu bar has.
+                let middle = std::mem::take(&mut p.zones[1]);
+                p.zones[2].splice(0..0, middle);
+            }
+            match std::env::var("RIVET_SHELL_APPMENU_ICON").as_deref() {
+                Ok("system") => s.appmenu_icon = crate::config::RivetIcon::System,
+                Ok(c) if !c.is_empty() => (s.appmenu_icon, s.appmenu_custom) = (crate::config::RivetIcon::Custom, c.to_string()),
+                _ => {}
+            }
+        }
         // RIVET_SHELL_ROW=3|over: three panels sharing the top row (see panels::demo_row).
         if let Ok(r) = std::env::var("RIVET_SHELL_ROW") {
             crate::panels::demo_row(&mut s.panels, r == "over");
@@ -433,6 +462,9 @@ impl ShotApp {
             Ok("hud") => Some(Popup::at(PopupKind::Hud { edit: false, query: std::env::var("RIVET_SHELL_QUERY").unwrap_or_default(), pick: std::env::var("RIVET_SHELL_HUD_PICK").ok().and_then(|n| n.parse().ok()) }, 0.0, "")),
             Ok("hud-edit") => Some(Popup::at(PopupKind::Hud { edit: true, query: String::new(), pick: None }, 0.0, "")),
             Ok("widgets-edit") => Some(Popup::at(PopupKind::WidgetEdit, 0.0, "")),
+            // The app menu item (RIVET_SHELL_APPMENU), opened by the bar itself, under its button.
+            Ok(p) if p.starts_with("appmenu") => None,
+            Ok("about") => Some(Popup { kind: PopupKind::About, anchor_x: f32::NAN, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("dock-menu") => Some(Popup { kind: PopupKind::DockMenu { app: "rivet-terminal".into(), pinned: true }, anchor_x: -50.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             _ => None,
         };
@@ -445,6 +477,10 @@ impl ShotApp {
         });
         let mut apps = rivet_xdg::launch::all_apps();
         apps.sort_by_key(|a| a.name.to_lowercase());
+        // The app menu names the focused app (Rivet Files) by its entry, installed or not.
+        if ui::find_app(&apps, "rivet-files").is_none() {
+            apps.push(rivet_xdg::launch::DesktopApp { id: "rivet-files.desktop".into(), name: "Rivet Files".into(), exec: "rivet".into(), icon: "rivet-files".into(), mimes: Vec::new(), categories: Vec::new(), terminal: false });
+        }
         let notes = demo_notes();
         let on = |k: &str| std::env::var(k).is_ok_and(|v| v == "1");
         let extra = Extra {
@@ -548,6 +584,9 @@ impl ShotApp {
                 }
                 t
             },
+            appmenu: crate::appmenu::AppMenus { on: true, menus: if std::env::var("RIVET_SHELL_APPMENU").as_deref() == Ok("none") { Vec::new() } else { crate::appmenu::demo_files() }, asked: 0 },
+            appmenu_open: appmenu_want().filter(|w| *w > 0).map(|_| crate::appmenu_ui::RIVET),
+            appmenu_want: appmenu_want(),
         };
         let mut status = demo_status();
         if popup.as_ref().is_some_and(|p| p.kind == PopupKind::Bluetooth) {
@@ -680,6 +719,19 @@ impl eframe::App for ShotApp {
             }
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(full));
             ui::popup(&mut child, pop, &mut m, &mut self.kit);
+        }
+        // The app menu item opened what was asked (RIVET_SHELL_POPUP=appmenu…): it shows from the
+        // next frame, its button lit.
+        if self.extra.appmenu_want.is_some()
+            && let Some(Act::Open(p)) = acts.iter().find(|a| matches!(a, Act::Open(Popup { kind: PopupKind::AppMenu { .. }, .. })))
+        {
+            let mut p = p.clone();
+            if let PopupKind::AppMenu { menu, sel, .. } = &mut p.kind {
+                (self.extra.appmenu_open, *sel) = (Some(*menu), None);
+            }
+            p.focus = false;
+            self.popup = Some(p);
+            self.extra.appmenu_want = None;
         }
         self.shot.step(&ctx);
     }

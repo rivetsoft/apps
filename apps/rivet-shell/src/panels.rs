@@ -35,6 +35,7 @@ pub const ITEMS: &[(&str, &str, &str)] = &[
     ("launcher", "Apps", "Opens the launcher"),
     ("workspaces", "Workspaces", "niri, Hyprland or Sway's workspaces"),
     ("window-title", "Window Title", "The focused window's title"),
+    ("app-menu", "App Menu", "The Rivet menu, then the focused app's menus"),
     ("clock", "Clock", "Click for a calendar"),
     ("media", "Now Playing", "What's playing, with its cover. Click for the player."),
     ("system", "Processor and Memory", "How busy the computer is"),
