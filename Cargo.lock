@@ -4160,6 +4160,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-card"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "rivet-accounts",
+ "rivet-xdg",
+]
+
+[[package]]
 name = "rivet-cinema"
 version = "0.1.0"
 dependencies = [
@@ -4245,6 +4254,18 @@ dependencies = [
 name = "rivet-connections"
 version = "0.1.0"
 dependencies = [
+ "rivet-xdg",
+]
+
+[[package]]
+name = "rivet-contacts"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "image",
+ "rivet-card",
+ "rivet-kit",
+ "rivet-look",
  "rivet-xdg",
 ]
 

@@ -1,0 +1,99 @@
+# Rivet Contacts
+
+Rivet Contacts is the address book: people you write to and meet, kept as vCard files on this
+computer. Rivet Mail and Rivet Calendar read the same files when they suggest an address or an
+invitee. It is early alpha and held back from release. Build it with `cargo build -p rivet-contacts`.
+
+This page is the design. The first pass is a contact manager. The later passes are sync, then a
+personal CRM that Rivet Cloud can hold. The CRM itself, cloud sync, and signing in to a real
+account are not in the first pass.
+
+## On disk
+
+`~/.local/share/rivet-contacts` is a folder of address books. Each address book is a folder of
+`.vcf` files, one contact each, with `displayname` and `color` beside them. That is the vdir
+layout khard and vdirsyncer use, the same idea as Rivet Calendar's `.ics` folders, so either
+program can share the folders.
+
+A card is vCard 3.0 or 4.0. Rivet reads both and writes a card back in the version it was read
+in. A new contact is 3.0, which those programs and the CardDAV servers people already use both
+accept. A field Rivet does not show (a server's own property, a custom label grouped with a
+phone, an anniversary) is kept and written back unchanged.
+
+Groups in the sidebar are the `CATEGORIES` on contacts, which is how khard names a group. A
+card with `KIND:group` is kept and listed as a group, not as a person.
+
+Accounts, once sync exists, live in `~/.config/rivet-contacts/accounts` in the same shape as
+`~/.config/rivet-calendar/accounts`: an id, a URL, a user, a name, and `kind=google`,
+`kind=microsoft` or `kind=rivet-cloud`. The password or token stays in the keyring. The file
+format is already read and written. Nothing fills it yet.
+
+## The window
+
+The toolbar and the sidebar are one surface, and the list and the contact are set into it, as
+in Rivet Files.
+
+- **Sidebar.** All Contacts, then the address books, then the groups. A narrow window hides it.
+- **List.** Search, and a letter jump down the right edge.
+- **Contact.** Name, emails, phones, addresses, birthday, organization, job title, notes and a
+  photo. An email opens a new message in Rivet Mail when it is installed, and otherwise in the
+  mail app the desktop uses. A phone number and an address open with the desktop's handler.
+- **Editor.** The same fields, plus import and export of a `.vcf` file.
+
+Screenshot runs use `--screenshot` and `RIVET_SHOT_SIZE`, `RIVET_CONTACTS_THEME=light|dark`,
+`RIVET_CONTACTS_EMPTY=1`, `RIVET_CONTACTS_SELECT=1` and `RIVET_CONTACTS_EDIT=1`. They draw
+sample people, never the person's own.
+
+## What the other apps use
+
+Mail and Calendar do not talk to the Contacts window. They call `rivet-card`, the crate with no
+interface, and `Store::suggest` returns a name and an email. The shell plugin is the one
+exception: it is the Contacts program, speaking the plugin protocol, with `@contacts` in the
+launcher. That plugin is the pull request after the app.
+
+## Phased plan
+
+1. **This pass.** The `rivet-card` crate and the Rivet Contacts window: vCard read and write,
+   search, merging duplicates, photos, import and export. No accounts, no sync.
+2. **Hooks.** Rivet Mail suggests addresses in To. Rivet Calendar suggests invitees. The shell
+   plugin lists people under `@contacts`. If one of those grows past a small change, it is its
+   own pull request.
+3. **Sync.** CardDAV, Google People and Microsoft Graph, both ways, into the same folders.
+   A change on both sides is merged field by field against `.rivet-synced`, and a field both
+   sides changed becomes a second contact, as calendars already do. `.rivet-carddav` in the
+   folder records the server and each file's state, as `.rivet-caldav` does.
+
+   Sign-in is not a second account. It uses the sign-in Calendar or Mail already kept in
+   `~/.config/rivet-accounts/sign-ins`, tokens in the keyring. The request adds the contacts
+   scopes to that grant:
+
+   - Google People: `https://www.googleapis.com/auth/contacts`, with `include_granted_scopes`,
+     so the token still serves Calendar and Mail.
+   - Microsoft Graph: `Contacts.ReadWrite`, asked together with the scopes already granted.
+     Microsoft's token is only what the latest request named, so asking for contacts alone
+     would drop Calendar and Mail. `Service::incremental` in `rivet-accounts` is that union.
+
+   `Service::Contacts` is already on the shared sign-in. The sync pull request is what calls
+   it. A CardDAV server, and Rivet Cloud, use a password or this computer's pairing, the same
+   way a CalDAV account does.
+
+4. **Rivet Cloud holds the address books.** The server already speaks CardDAV at `/dav`. This
+   pass adds address books beside the calendars: the same vdir folders, synced through the
+   CardDAV account above, signed in as the computer's pairing. The phone's address book reads
+   the same folders. No second store.
+
+5. **A personal CRM.** Still the same contacts. What is added is the history of being in touch,
+   and a reminder when it has been a while:
+
+   - **Mail** contributes the conversations with that address: the last message, and that one
+     was sent or received. It does not copy the mail. It records a date and a subject the
+     person can open in Rivet Mail.
+   - **Calendar** contributes the events that person was invited to.
+   - **Recap** contributes the meetings recorded on this computer where that person was named
+     in the notes.
+   - A reminder is a date on the contact ("write to Ada in June"), shown in the window and, later,
+     on the panel. It is not a calendar event unless the person asks to make one.
+
+   The history is a plain file beside the address book, not a field stuffed into the vCard, so
+   khard and vdirsyncer still see a normal card. Rivet Cloud holds that file too, once the
+   address books sync, so the phone shows the same history. None of this is built yet.

@@ -1,0 +1,29 @@
+# Rivet Contacts
+
+People you write to and meet, kept as vCard files on this computer. Rivet Mail and Rivet
+Calendar read the same files when they suggest an address.
+
+**Early alpha**, held back from release: build it from source. Not there yet: syncing with a
+CardDAV server, Google or Microsoft, and the later history of being in touch.
+[docs/contacts.md](../../docs/contacts.md) is the design and the plan.
+
+![Rivet Contacts with a contact open](../../docs/screenshots/rivet-contacts-wide-light.png)
+
+- **Address books.** Each one is a folder of `.vcf` files in `~/.local/share/rivet-contacts`,
+  the layout khard and vdirsyncer use, so either can share the folders. A card is read and
+  written without dropping a field Rivet does not show.
+- **The window.** Address books and groups in the sidebar, a list with search and a letter
+  jump, and the contact: name, email, phone, address, birthday, organization, notes and a photo.
+- **Opening someone.** An email starts a new message in Rivet Mail when it is installed, and
+  otherwise in the mail app already set. A phone number and an address open in the app set
+  for them.
+- **Import and export.** A `.vcf` file, one contact or many.
+- **Duplicates.** Find two contacts that share an email or a phone, and merge them. Both sides'
+  emails, phones and notes are kept.
+
+```sh
+cargo run -p rivet-contacts          # the window
+rivet-contacts people.vcf            # open, and import that file
+```
+
+Keys: Ctrl+N for a new contact, J and K or the arrows to move, Escape to go back.

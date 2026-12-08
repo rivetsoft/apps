@@ -692,6 +692,10 @@ address, in To or Cc. The account's own address does not count. Always show fetc
 every sender. Tracking pixels are removed either way. Showing a picture asks the sender's
 server for it, which can tell them the message was opened.
 
+## Rivet Contacts
+
+The window, from `app.rs`. Address books and groups are in the sidebar. The list has search and a letter jump. The contact shows name, email, phone, address, birthday, organization, notes and a photo. An email opens a new message in Rivet Mail when it is installed, and otherwise in the mail app already set. A phone number and an address open in the app set for them. Import and export take a vCard file. Two contacts that share an email or a phone can be merged; emails, phones and notes from both are kept, and the other contact is removed. The longer design, including sync and the later history of being in touch, is `docs/contacts.md`.
+
 ## Rivet Notes
 
 ### Sync with Rivet Cloud
