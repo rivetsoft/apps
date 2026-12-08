@@ -89,17 +89,14 @@ pub fn label(id: &str) -> String {
     }
 }
 
-/// A colour for a group of items: left to the shell, one of the theme's, or its own.
+/// A colour for a group of items: left to the shell, one of the theme's (kept as its role, so
+/// it follows the wallpaper), or its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Paint {
     /// A background: a soft lift off the panel; text: whatever reads on the background.
     #[default]
     Auto,
-    /// The theme's surface: what panels and windows are filled with.
-    Surface,
-    Primary,
-    Secondary,
-    Tertiary,
+    Role(crate::style::Role),
     Custom([u8; 3]),
 }
 
@@ -107,21 +104,14 @@ impl Paint {
     pub fn text(self) -> String {
         match self {
             Paint::Auto => "auto".into(),
-            Paint::Surface => "surface".into(),
-            Paint::Primary => "primary".into(),
-            Paint::Secondary => "secondary".into(),
-            Paint::Tertiary => "tertiary".into(),
+            Paint::Role(r) => r.name().into(),
             Paint::Custom([r, g, b]) => format!("{r:02x}{g:02x}{b:02x}"),
         }
     }
     pub fn parse(v: &str) -> Paint {
         match v.trim() {
-            "surface" => Paint::Surface,
-            "primary" => Paint::Primary,
-            "secondary" => Paint::Secondary,
-            "tertiary" => Paint::Tertiary,
-            h if h.len() == 6 => u32::from_str_radix(h, 16).map(|n| Paint::Custom([(n >> 16) as u8, (n >> 8) as u8, n as u8])).unwrap_or(Paint::Auto),
-            _ => Paint::Auto,
+            h if h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit()) => u32::from_str_radix(h, 16).map(|n| Paint::Custom([(n >> 16) as u8, (n >> 8) as u8, n as u8])).unwrap_or(Paint::Auto),
+            v => crate::style::Role::from(v).map_or(Paint::Auto, Paint::Role),
         }
     }
 }
@@ -129,7 +119,7 @@ impl Paint {
 /// Items drawn together on a panel, in their own colours: the ones of a group that sit side
 /// by side in a zone share a background. A group can show only its first few items, the rest
 /// folded behind an arrow.
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Group {
     /// The ids of its items (each item is in one group at most).
     pub items: Vec<String>,
@@ -146,6 +136,17 @@ pub struct Group {
     pub height: Option<u32>,
     /// How big its items are drawn, and its background with them.
     pub size: GroupSize,
+    /// How solid its background is: 0.1 to 1.
+    pub opacity: f32,
+    /// The least its background (its room, without one) is along the panel, in points, its
+    /// items in the middle (0: as long as its items).
+    pub min: u32,
+}
+
+impl Default for Group {
+    fn default() -> Self {
+        Group { items: Vec::new(), bg: None, fg: Paint::Auto, show: 0, gradient: false, height: None, size: GroupSize::Normal, opacity: 1.0, min: 0 }
+    }
 }
 
 /// A group's size: its items, and its pill, smaller or larger than the panel's.
@@ -196,6 +197,9 @@ pub const ISLAND_GAP: f32 = 8.0;
 
 /// The least a group's own height can be.
 pub const GROUP_MIN: u32 = 12;
+/// What a group's background's opacity and its least length can be set to.
+pub const GROUP_OPACITY: std::ops::RangeInclusive<f32> = 0.1..=1.0;
+pub const GROUP_MIN_LEN: std::ops::RangeInclusive<u32> = 0..=800;
 
 /// The shade a group's gradient fades to: the colour, darker.
 pub fn darker(c: [u8; 3]) -> [u8; 3] {
@@ -222,6 +226,12 @@ impl Group {
         if self.size != GroupSize::Normal {
             t.push_str(&format!("/size:{}", self.size.name()));
         }
+        if self.opacity < 1.0 {
+            t.push_str(&format!("/opacity:{}", self.opacity));
+        }
+        if self.min > 0 {
+            t.push_str(&format!("/min:{}", self.min));
+        }
         t
     }
     pub fn parse(v: &str) -> Group {
@@ -236,6 +246,8 @@ impl Group {
                 "fade" => g.gradient = x.trim() == "true",
                 "h" => g.height = x.trim().parse::<u32>().ok().map(|h| h.clamp(GROUP_MIN, *SIZE.end())),
                 "size" => g.size = GroupSize::from(x),
+                "opacity" => g.opacity = x.trim().parse::<f32>().ok().filter(|o| o.is_finite()).map_or(1.0, |o| o.clamp(*GROUP_OPACITY.start(), *GROUP_OPACITY.end())),
+                "min" => g.min = x.trim().parse::<u32>().unwrap_or(0).min(*GROUP_MIN_LEN.end()),
                 _ => {}
             }
         }
@@ -1183,6 +1195,7 @@ pub fn find_sub(panels: &[PanelCfg], name: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::style::Role;
 
     #[test]
     fn sub_panels() {
@@ -1380,12 +1393,12 @@ mod tests {
         assert_eq!((spacer("spacer:24"), spacer("spacer"), spacer("spacer:9999"), spacer("spacers"), label("spacer:24").as_str()), (Some(24), Some(16), Some(600), None, "Spacer"));
         // Groups: kept in the panel's line; an item joins beside the group's others.
         let mut g = PanelCfg::default();
-        g.groups.push(Group { items: list(&["volume", "brightness"]), bg: Some(Paint::Primary), fg: Paint::Custom([255, 0, 128]), show: 1, gradient: true, height: Some(30), size: GroupSize::Compact });
-        g.groups.push(Group { items: list(&["clock"]), bg: None, fg: Paint::Tertiary, show: 0, gradient: false, height: None, size: GroupSize::Large });
+        g.groups.push(Group { items: list(&["volume", "brightness"]), bg: Some(Paint::Role(Role::Primary)), fg: Paint::Custom([255, 0, 128]), show: 1, gradient: true, height: Some(30), size: GroupSize::Compact, opacity: 0.6, min: 120 });
+        g.groups.push(Group { items: list(&["clock"]), bg: None, fg: Paint::Role(Role::TertiaryContainer), show: 0, gradient: false, height: None, size: GroupSize::Large, opacity: 1.0, min: 0 });
         g.fuse = true;
         (g.offset, g.gap) = (Some(14), Some(0));
         assert_eq!((g.height(), g.bar_rect(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 50.0)))), (50.0, Rect::from_min_max(Pos2::new(14.0, 14.0), Pos2::new(986.0, 50.0))));
-        g.groups.push(Group { items: list(&["power"]), bg: Some(Paint::Surface), ..Group::default() });
+        g.groups.push(Group { items: list(&["power"]), bg: Some(Paint::Role(Role::Surface)), ..Group::default() });
         assert_eq!(PanelCfg::parse(&g.text()), g);
         g.set_group("power", Some(0));
         assert_eq!(g.group_of("power"), Some(0));
@@ -1405,6 +1418,24 @@ mod tests {
         let two = [PanelCfg { edge: Edge::Left, ..PanelCfg::default() }, side];
         assert_eq!(room(&two, "", Edge::Left), BAR + MARGIN * 2.0);
         assert_eq!(reach(&two, 1, ""), 2.0 * (BAR + MARGIN * 2.0));
+    }
+
+    /// A group's colours are kept as the palette's roles, so they follow the wallpaper; its
+    /// own colour as its code. Its opacity and least length are kept only when set.
+    #[test]
+    fn group_colors_and_min() {
+        for role in Role::ALL {
+            assert_eq!(Paint::parse(&Paint::Role(role).text()), Paint::Role(role));
+        }
+        assert_eq!(Paint::parse("primary-container"), Paint::Role(Role::PrimaryContainer));
+        assert_eq!((Paint::parse("b6c9d8"), Paint::parse("bogus"), Paint::parse("outlin")), (Paint::Custom([0xb6, 0xc9, 0xd8]), Paint::Auto, Paint::Auto));
+        let g = Group::parse("clock/bg:surface-high/fg:error/opacity:0.45/min:180");
+        assert_eq!((g.bg, g.fg, g.opacity, g.min), (Some(Paint::Role(Role::SurfaceHigh)), Paint::Role(Role::Error), 0.45, 180));
+        assert_eq!(Group::parse(&g.text()), g);
+        let plain = Group::parse("clock");
+        assert_eq!((plain.opacity, plain.min), (1.0, 0));
+        assert!(!plain.text().contains("opacity") && !plain.text().contains("min"));
+        assert_eq!((Group::parse("a/opacity:0").opacity, Group::parse("a/opacity:x").opacity, Group::parse("a/min:5000").min), (0.1, 1.0, 800));
     }
 
     #[test]

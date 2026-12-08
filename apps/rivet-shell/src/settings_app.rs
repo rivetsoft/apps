@@ -966,7 +966,7 @@ impl SettingsApp {
             let from_theme = (own.0.is_some() && own.1.is_some()) || (self.s.follow_desktop_colors && self.look.palette().is_some_and(|p| p.secondary.is_some() && p.tertiary.is_some()));
             if self.s.color_use > 0 && self.s.follow_desktop_colors && palette::matugen_template_outdated() {
                 ui.add_space(8.0);
-                hint(ui, "Secondary and tertiary colors look close to the accent because Rivet's colors in matugen are out of date. Update them to get the full range.");
+                hint(ui, "Rivet's colors in matugen are out of date. Update them to get the full range.");
                 ui.add_space(4.0);
                 if controls::button(ui, controls::Icon::Reset, "Update Rivet's Colors").on_hover_text("Updates Rivet's colors in matugen and recolors the desktop now").clicked() {
                     self.note = Some(match palette::install_matugen_template() {
