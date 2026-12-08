@@ -256,6 +256,7 @@ const BUNDLED: &[Ship] = &[
     Ship { id: "ftp", conf: include_str!("../data/plugins/ftp/plugin.conf"), files: &[] },
     Ship { id: "mail", conf: include_str!("../data/plugins/mail/plugin.conf"), files: &[] },
     Ship { id: "notes", conf: include_str!("../data/plugins/notes/plugin.conf"), files: &[] },
+    Ship { id: "recap", conf: include_str!("../data/plugins/recap/plugin.conf"), files: &[] },
 ];
 
 fn write_if_changed(path: &Path, body: &str, exec: bool) -> std::io::Result<()> {
