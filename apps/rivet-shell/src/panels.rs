@@ -23,7 +23,9 @@ pub const SPACING_MAX: u32 = 24;
 pub const ZONES: [&str; 3] = ["Left", "Center", "Right"];
 pub const ZONES_DOWN: [&str; 3] = ["Top", "Middle", "Bottom"];
 /// The shortest a panel can be made, in percent of its edge.
-pub const MIN_LENGTH: u32 = 20;
+pub const MIN_LENGTH: u32 = 5;
+/// The length of a panel as long as its items need (`length=fit` in the settings file).
+pub const FIT: u32 = 0;
 /// Hidden, a panel keeps this much of the screen's edge to bring it back.
 pub const STRIP: f32 = 3.0;
 /// A rolled-up sub panel's strip is thicker: it's found by resting the pointer on it, just
@@ -364,6 +366,9 @@ pub struct PanelCfg {
     /// A drawer's reach up under its host's rounded corners, in points: the host's radius.
     /// Worked out from the look when the settings are read (`Settings::tidy_panels`), not kept.
     pub lead: f32,
+    /// A Fit panel's length as its items need it, measured when it's drawn: in points, and in
+    /// percent of the edge it was drawn on (for sharing a row). Not kept.
+    pub fitted: Option<(f32, f32)>,
 }
 
 fn list(items: &[&str]) -> Vec<String> {
@@ -391,6 +396,7 @@ impl Default for PanelCfg {
             spacing: None,
             sub: None,
             lead: 0.0,
+            fitted: None,
         }
     }
 }
@@ -460,13 +466,33 @@ impl PanelCfg {
         self.edge.vertical()
     }
 
-    /// The part of its edge it takes, in half percent (0 to 200): its length, where it's placed.
-    pub fn span(&self) -> (u32, u32) {
-        let len = self.length.clamp(MIN_LENGTH, 100);
+    /// Sized to its items (see `FIT`).
+    pub fn fits(&self) -> bool {
+        self.length == FIT
+    }
+
+    /// A Fit panel's length in points: as measured, or, before it's drawn, about what its items take.
+    pub fn fit_points(&self) -> f32 {
+        self.fitted.map_or_else(|| self.zones.iter().map(Vec::len).sum::<usize>() as f32 * (self.bar() - 8.0 + self.spacing()) + 12.0, |f| f.0)
+    }
+
+    /// How much of its edge it takes, in percent.
+    pub fn share(&self) -> f32 {
+        if !self.fits() {
+            return self.length.clamp(MIN_LENGTH, 100) as f32;
+        }
+        // Unmeasured: its guess over a common screen.
+        let guess = || self.fit_points() * 100.0 / if self.vertical() { 1080.0 } else { 1920.0 };
+        self.fitted.map_or_else(guess, |f| f.1).clamp(1.0, 100.0)
+    }
+
+    /// The part of its edge it takes, in percent (0 to 100): its length, where it's placed.
+    pub fn span(&self) -> (f32, f32) {
+        let len = self.share();
         match self.along {
-            Along::Start => (0, len * 2),
-            Along::Center => (100 - len, 100 + len),
-            Along::End => (200 - len * 2, 200),
+            Along::Start => (0.0, len),
+            Along::Center => (50.0 - len / 2.0, 50.0 + len / 2.0),
+            Along::End => (100.0 - len, 100.0),
         }
     }
 
@@ -488,7 +514,7 @@ impl PanelCfg {
             Edge::Right => Rect::from_min_max(full.min + Vec2::new(g, o), full.max - Vec2::new(o, o)),
         };
         let whole = if self.vertical() { inner.height() } else { inner.width() };
-        let len = (whole * self.length.clamp(MIN_LENGTH, 100) as f32 / 100.0).round();
+        let len = if self.fits() { self.fit_points().min(whole) } else { whole * self.share() / 100.0 }.round();
         let off = match self.along {
             Along::Start => 0.0,
             Along::Center => ((whole - len) / 2.0).round(),
@@ -598,7 +624,9 @@ impl PanelCfg {
             self.zones[1].join(","),
             self.zones[2].join(",")
         );
-        if self.length < 100 {
+        if self.fits() {
+            t.push_str(&format!(";length=fit;along={}", self.along.name()));
+        } else if self.length < 100 {
             t.push_str(&format!(";length={};along={}", self.length.max(MIN_LENGTH), self.along.name()));
         }
         if self.hide != DockHide::Never {
@@ -647,7 +675,7 @@ impl PanelCfg {
             let val = val.trim();
             match k.trim() {
                 "edge" => p.edge = Edge::from(val),
-                "length" => p.length = val.parse().unwrap_or(100).clamp(MIN_LENGTH, 100),
+                "length" => p.length = parse_length(val),
                 "along" => p.along = Along::from(val),
                 "hide" => p.hide = DockHide::from(val),
                 "floating" => p.floating = val != "false",
@@ -679,6 +707,21 @@ impl PanelCfg {
             p.sub = Some(sub);
         }
         p
+    }
+}
+
+/// A length as the settings file has it: a percent, or `fit`.
+pub fn parse_length(v: &str) -> u32 {
+    if v.trim() == "fit" { FIT } else { v.trim().parse().unwrap_or(100).clamp(MIN_LENGTH, 100) }
+}
+
+/// Carry Fit panels' measured lengths over to the panels read again from the file, so they
+/// keep their place until they're drawn and measured again.
+pub fn keep_fitted(old: &[PanelCfg], new: &mut [PanelCfg]) {
+    for (o, n) in old.iter().zip(new.iter_mut()) {
+        if n.fits() && n.fitted.is_none() && o.fits() {
+            n.fitted = o.fitted;
+        }
     }
 }
 
@@ -932,17 +975,18 @@ pub fn reach(panels: &[PanelCfg], idx: usize, output: &str) -> f32 {
     row_of(panels, idx, output).map_or(0.0, |(_, r)| r.start) + me.height()
 }
 
-/// Checks (`RIVET_SHELL_ROW=3`, or `=over`): three floating panels along the top instead of the
-/// first, its items shared out: status at the end (first, so a sub panel goes under it), the
-/// launcher and workspaces at the start, the clock in the middle. `over`: the middle one too long
-/// to fit beside the others, so it moves to the next row.
-pub fn demo_row(panels: &mut Vec<PanelCfg>, over: bool) {
+/// Checks (`RIVET_SHELL_ROW=3`, `=over` or `=fit`): three floating panels along the top instead
+/// of the first, its items shared out: status at the end (first, so a sub panel goes under it),
+/// the launcher and workspaces at the start, the clock in the middle. `over`: the middle one too
+/// long to fit beside the others, so it moves to the next row. `fit`: each as long as its items.
+pub fn demo_row(panels: &mut Vec<PanelCfg>, over: bool, fit: bool) {
     let mut first = panels.first().cloned().unwrap_or_default();
     (first.edge, first.floating, first.screen, first.groups, first.hide) = (Edge::Top, true, String::new(), Vec::new(), DockHide::Never);
-    let one = |length: u32, along: Along, zones: [Vec<String>; 3]| PanelCfg { length, along, zones, sub: None, ..first.clone() };
+    let one = |length: u32, along: Along, zones: [Vec<String>; 3]| PanelCfg { length: if fit { FIT } else { length }, along, zones, sub: None, ..first.clone() };
+    let start = if fit { list(&["launcher", "workspaces"]) } else { list(&["launcher", "workspaces", "window-title"]) };
     let row = [
         one(36, Along::End, [Vec::new(), Vec::new(), list(&["tray", "volume", "network", "bluetooth", "battery", "notifications", "quick-settings", "power"])]),
-        one(28, Along::Start, [list(&["launcher", "workspaces", "window-title"]), Vec::new(), Vec::new()]),
+        one(28, Along::Start, [start, Vec::new(), Vec::new()]),
         one(if over { 44 } else { 16 }, Along::Center, [Vec::new(), list(&["clock"]), Vec::new()]),
     ];
     panels.retain(|p| p.sub.is_none() && p.edge != Edge::Top);
@@ -1192,6 +1236,44 @@ mod tests {
         (sub.stay, sub.open) = (true, true);
         let open = short + ps[s].height();
         assert_eq!((room(&ps, "DP-1", Edge::Top), layer_place(&ps, 0, "DP-1")), (open.max(tall), (open.max(tall) as i32, 0.0)));
+    }
+
+    /// Short and Fit panels: kept in the panel's line, three Fit ones share a row, a sub panel
+    /// with its own length is placed along its Fit host.
+    #[test]
+    fn fit_and_short() {
+        let clear = PanelCfg { length: FIT, along: Along::End, look: crate::style::Style { opacity: Some(0.0), ..Default::default() }, ..PanelCfg::new_bottom() };
+        assert!(clear.text().contains("length=fit"));
+        assert_eq!(PanelCfg::parse(&clear.text()), clear);
+        let short = PanelCfg { length: MIN_LENGTH, along: Along::Start, ..PanelCfg::default() };
+        assert_eq!(PanelCfg::parse(&short.text()), short);
+        assert_eq!((parse_length("2"), parse_length("fit"), parse_length("x")), (MIN_LENGTH, FIT, 100));
+        // Three Fit panels, measured, share one row; the bar is as long as its items.
+        let fit = |along: Along, len: f32| PanelCfg { length: FIT, along, fitted: Some((len, len / 10.0)), ..PanelCfg::bare() };
+        let mut ps = vec![fit(Along::End, 300.0), fit(Along::Start, 160.0), fit(Along::Center, 90.0)];
+        assert_eq!(rows(&ps, "DP-1", Edge::Top).iter().map(|r| r.panels.clone()).collect::<Vec<_>>(), vec![vec![0, 1, 2]]);
+        let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0 + 2.0 * MARGIN, 48.0));
+        let bars: Vec<Rect> = (0..3).map(|i| ps[i].bar_rect(full)).collect();
+        assert_eq!(bars.iter().map(|b| b.width()).collect::<Vec<_>>(), vec![300.0, 160.0, 90.0]);
+        assert_eq!((bars[0].right(), bars[1].left(), bars[2].center().x), (1000.0 + MARGIN, MARGIN, full.center().x));
+        // Grown past the middle one, the start panel moves to the next row.
+        ps[1].fitted = Some((500.0, 50.0));
+        assert_eq!(rows(&ps, "DP-1", Edge::Top).len(), 2);
+        ps[1].fitted = Some((160.0, 16.0));
+        // A sub panel with its own length, along its Fit host's bar.
+        let s = add_sub(&mut ps, 0).unwrap();
+        let sub = ps[s].sub.as_mut().unwrap();
+        (sub.fit, sub.drawer) = (false, false);
+        (ps[s].length, ps[s].along) = (5, Along::Start);
+        let sub_full = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0 + 2.0 * MARGIN, ps[s].height()));
+        let host = ps[0].bar_rect(sub_full);
+        assert_eq!((bar_rect(&ps, s, sub_full).left(), bar_rect(&ps, s, sub_full).width()), (host.left(), (sub_full.width() * 0.05).round()));
+        ps[s].along = Along::End;
+        assert_eq!(bar_rect(&ps, s, sub_full).right(), host.right());
+        // Read again from the file, a Fit panel keeps its measured length until it's drawn.
+        let mut again: Vec<PanelCfg> = ps.iter().map(|p| PanelCfg::parse(&p.text())).collect();
+        keep_fitted(&ps, &mut again);
+        assert_eq!(again[0].fitted, ps[0].fitted);
     }
 
     #[test]

@@ -79,6 +79,10 @@ pub struct Resolved {
     pub attach: bool,
 }
 
+/// The least opacity of a surface other than a panel. A panel can go clear, but under this
+/// its items get a soft shadow and its popups float.
+pub const OPACITY_MIN: f32 = 0.3;
+
 pub const BASE: Resolved = Resolved { radius: 14.0, opacity: 0.92, fill: Role::Surface, tint: 0.3, highlight: Role::Primary, border: true, attach: false };
 
 impl Style {
@@ -147,7 +151,7 @@ impl Style {
             let x = x.trim();
             match k.trim() {
                 "radius" => s.radius = num(x, 0.0, 24.0),
-                "opacity" => s.opacity = num(x, 0.3, 1.0),
+                "opacity" => s.opacity = num(x, 0.0, 1.0),
                 "fill" => s.fill = Role::from(x),
                 "tint" => s.tint = num(x, 0.0, 1.0),
                 "highlight" => s.highlight = Role::from(x).filter(|r| *r != Role::Surface),
@@ -200,12 +204,17 @@ impl Slot {
 impl Settings {
     /// Appearance's look for the shell's surfaces.
     pub fn base_look(&self) -> Resolved {
-        self.look.on(BASE)
+        solid(self.look.on(BASE))
     }
-    /// A panel's look.
+    /// A panel's look. Its own opacity may be clear; its popups then float, solid.
     pub fn panel_look(&self, idx: usize) -> Resolved {
         let own = self.panels.get(idx).map(|p| p.look).unwrap_or_default();
-        self.look.over(own).on(BASE)
+        let mut r = self.look.over(own).on(BASE);
+        if own.opacity.is_none() {
+            r = solid(r);
+        }
+        r.attach &= r.opacity >= OPACITY_MIN;
+        r
     }
     /// Put the panel list right after a change (see `panels::tidy`), and work out how far each
     /// drawer reaches under its host's corners: the host's radius, when it's a floating bar.
@@ -217,12 +226,18 @@ impl Settings {
         }
     }
     pub fn dock_look(&self) -> Resolved {
-        self.look.over(self.dock_look).on(BASE)
+        solid(self.look.over(self.dock_look).on(BASE))
     }
     /// The notification cards' look.
     pub fn note_look(&self) -> Resolved {
-        self.look.over(self.note_look).on(BASE)
+        solid(self.look.over(self.note_look).on(BASE))
     }
+}
+
+/// A look no clearer than `OPACITY_MIN`.
+fn solid(mut r: Resolved) -> Resolved {
+    r.opacity = r.opacity.max(OPACITY_MIN);
+    r
 }
 
 /// The theme's primary, secondary and tertiary colours: the desktop's (matugen) when followed,
@@ -325,5 +340,18 @@ mod tests {
         assert_eq!(Style::parse(&panel.text(':', ','), ':', ','), panel);
         assert_eq!(Style::parse("radius=99;highlight=surface", '=', ';').radius, Some(24.0));
         assert!(Style::parse("highlight=surface", '=', ';').is_empty());
+    }
+
+    /// Only a panel goes clear; then its popups float.
+    #[test]
+    fn clear_panels() {
+        assert_eq!(Style::parse("opacity:0", ':', ',').opacity, Some(0.0));
+        let mut s = Settings { look: Style { opacity: Some(0.0), attach: Some(true), ..Default::default() }, dock_look: Style { opacity: Some(0.1), ..Default::default() }, ..Settings::default() };
+        assert_eq!((s.base_look().opacity, s.dock_look().opacity, s.note_look().opacity), (OPACITY_MIN, OPACITY_MIN, OPACITY_MIN));
+        assert_eq!((s.panel_look(0).opacity, s.panel_look(0).attach), (OPACITY_MIN, true));
+        s.panels[0].look.opacity = Some(0.0);
+        assert_eq!((s.panel_look(0).opacity, s.panel_look(0).attach), (0.0, false));
+        s.panels[0].look.opacity = Some(0.4);
+        assert_eq!((s.panel_look(0).opacity, s.panel_look(0).attach), (0.4, true));
     }
 }
