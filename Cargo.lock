@@ -4144,6 +4144,7 @@ dependencies = [
  "chrono",
  "eframe",
  "rivet-cal",
+ "rivet-card",
  "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
@@ -4267,6 +4268,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-xdg",
+ "serde_json",
 ]
 
 [[package]]
@@ -4451,6 +4453,7 @@ dependencies = [
  "eframe",
  "image",
  "rivet-accounts",
+ "rivet-card",
  "rivet-kit",
  "rivet-look",
  "rivet-mailbox",

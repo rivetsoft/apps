@@ -47,9 +47,9 @@ sample people, never the person's own.
 ## What the other apps use
 
 Mail and Calendar do not talk to the Contacts window. They call `rivet-card`, the crate with no
-interface, and `Store::suggest` returns a name and an email. The shell plugin is the one
-exception: it is the Contacts program, speaking the plugin protocol, with `@contacts` in the
-launcher. That plugin is the pull request after the app.
+interface, and `Store::suggest` returns a name and an email. The shell plugin is the Contacts
+program (`rivet-contacts shell-plugin`), with `@contacts` in the launcher. Choosing a person
+opens them in the window.
 
 ## Phased plan
 

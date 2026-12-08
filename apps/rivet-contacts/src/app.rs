@@ -110,7 +110,7 @@ pub struct ContactsApp {
 }
 
 impl ContactsApp {
-    pub fn new(_cc: &eframe::CreationContext, import: Option<PathBuf>, screenshot: Option<PathBuf>) -> ContactsApp {
+    pub fn new(_cc: &eframe::CreationContext, import: Option<PathBuf>, open_uid: Option<String>, screenshot: Option<PathBuf>) -> ContactsApp {
         let checking = screenshot.is_some();
         if checking {
             settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -163,7 +163,21 @@ impl ContactsApp {
             app.select_named("Ada Okonkwo");
             app.edit_selected();
         }
+        if let Some(uid) = open_uid {
+            app.select_uid(&uid);
+        }
         app
+    }
+
+    fn select_uid(&mut self, uid: &str) {
+        for b in &self.store.books {
+            if b.items.iter().any(|i| i.contact.uid == uid) {
+                self.selected = Some((b.id.clone(), uid.to_string()));
+                self.opened = true;
+                self.side = Side::All;
+                return;
+            }
+        }
     }
 
     fn select_named(&mut self, name: &str) {
@@ -486,28 +500,28 @@ impl ContactsApp {
         let down = egui::Layout::top_down(egui::Align::Min);
         ui.scope_builder(egui::UiBuilder::new().max_rect(list_rect).layout(down), |ui| {
             egui::ScrollArea::vertical().id_salt("contacts-list").auto_shrink([false, false]).show(ui, |ui| {
-                    if rows.is_empty() {
-                        let word = if self.query.is_empty() { "No one in this group." } else { "No contacts match." };
-                        ui.add_space(24.0);
-                        ui.label(egui::RichText::new(word).color(ui.visuals().weak_text_color()));
-                        return;
+                if rows.is_empty() {
+                    let word = if self.query.is_empty() { "No one in this group." } else { "No contacts match." };
+                    ui.add_space(24.0);
+                    ui.label(egui::RichText::new(word).color(ui.visuals().weak_text_color()));
+                    return;
+                }
+                let mut last = '#';
+                for (i, row) in rows.iter().enumerate() {
+                    let first = row.letter != last;
+                    last = row.letter;
+                    let selected = self.selected.as_ref().is_some_and(|(b, u)| b == &row.book && u == &row.uid);
+                    let resp = self.row(ui, row, selected);
+                    if resp.clicked() {
+                        self.selected = Some((row.book.clone(), row.uid.clone()));
+                        self.opened = true;
                     }
-                    let mut last = '#';
-                    for (i, row) in rows.iter().enumerate() {
-                        let first = row.letter != last;
-                        last = row.letter;
-                        let selected = self.selected.as_ref().is_some_and(|(b, u)| b == &row.book && u == &row.uid);
-                        let resp = self.row(ui, row, selected);
-                        if resp.clicked() {
-                            self.selected = Some((row.book.clone(), row.uid.clone()));
-                            self.opened = true;
-                        }
-                        if jump == Some(row.letter) && (first || i == 0) {
-                            resp.scroll_to_me(Some(Align::TOP));
-                            self.jump = None;
-                        }
+                    if jump == Some(row.letter) && (first || i == 0) {
+                        resp.scroll_to_me(Some(Align::TOP));
+                        self.jump = None;
                     }
-                });
+                }
+            });
         });
         self.letter_rail(ui, &letters, rail_rect);
     }

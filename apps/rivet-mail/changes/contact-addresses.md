@@ -1,0 +1,1 @@
+- **To suggests people from Rivet Contacts** as an address is typed, and choosing one fills it in.

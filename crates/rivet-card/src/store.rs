@@ -300,6 +300,79 @@ impl Store {
     }
 }
 
+/// The address being typed: the text after the last comma.
+pub fn token(typed: &str) -> &str {
+    typed.rsplit_once(',').map(|(_, rest)| rest.trim()).unwrap_or(typed.trim())
+}
+
+/// Put a contact into a To or Invite field, replacing the address being typed, and leave a
+/// comma so the next one can be typed.
+pub fn insert(typed: &str, name: &str, email: &str) -> String {
+    let addr = if name.is_empty() || name.eq_ignore_ascii_case(email) { email.to_string() } else { format!("{name} <{email}>") };
+    let head = typed.rsplit_once(',').map(|(h, _)| h.trim()).filter(|h| !h.is_empty());
+    match head {
+        Some(h) => format!("{h}, {addr}, "),
+        None => format!("{addr}, "),
+    }
+}
+
+/// Addresses typed with commas between them: `Ada <ada@example.com>, sam@example.com`.
+pub fn parse_list(typed: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for part in split_addrs(typed) {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let (name, email) = if let Some((n, rest)) = part.rsplit_once('<') {
+            (n.trim().trim_matches('"').to_string(), rest.trim().trim_end_matches('>').trim().to_string())
+        } else {
+            (String::new(), part.to_string())
+        };
+        if email.contains('@') && !out.iter().any(|(_, e): &(String, String)| e.eq_ignore_ascii_case(&email)) {
+            out.push((name, email));
+        }
+    }
+    out
+}
+
+/// The field text for a list of people.
+pub fn format_list(people: &[(String, String)]) -> String {
+    let mut out = String::new();
+    for (name, email) in people {
+        if !out.is_empty() {
+            out.push_str(", ");
+        }
+        if name.is_empty() || name.eq_ignore_ascii_case(email) {
+            out.push_str(email);
+        } else {
+            out.push_str(name);
+            out.push_str(" <");
+            out.push_str(email);
+            out.push('>');
+        }
+    }
+    out
+}
+
+fn split_addrs(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let (mut start, mut angle) = (0, false);
+    for (i, ch) in s.char_indices() {
+        match ch {
+            '<' => angle = true,
+            '>' => angle = false,
+            ',' if !angle => {
+                out.push(&s[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&s[start..]);
+    out
+}
+
 fn slug(name: &str) -> String {
     let mut out = String::new();
     let mut dash = false;
@@ -374,5 +447,15 @@ mod tests {
         assert_eq!(store.suggest("acme", 5)[0].name, "Maya Chen");
         assert!(store.suggest("", 5).is_empty());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_typed_address_is_replaced_by_the_contact() {
+        assert_eq!(token("Ada, maya"), "maya");
+        assert_eq!(insert("Ada <ada@example.com>, may", "Maya Chen", "maya@acme.example"), "Ada <ada@example.com>, Maya Chen <maya@acme.example>, ");
+        assert_eq!(insert("", "Maya Chen", "maya@acme.example"), "Maya Chen <maya@acme.example>, ");
+        let people = parse_list("Ada Okonkwo <ada@example.com>, sam@example.com, ");
+        assert_eq!(people, vec![("Ada Okonkwo".into(), "ada@example.com".into()), (String::new(), "sam@example.com".into())]);
+        assert_eq!(format_list(&people), "Ada Okonkwo <ada@example.com>, sam@example.com");
     }
 }

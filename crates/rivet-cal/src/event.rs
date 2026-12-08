@@ -211,6 +211,39 @@ impl Event {
         names
     }
 
+    /// People invited, as `(name, email)`. The organizer is not one of them. The name is empty
+    /// when the card has none.
+    pub fn invitees(&self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for p in self.comp.all("ATTENDEE") {
+            let email = p.value.strip_prefix("mailto:").unwrap_or(p.value.as_str()).trim();
+            if email.is_empty() {
+                continue;
+            }
+            let name = p.param("CN").map(|s| s.trim_matches('"').trim()).unwrap_or("").to_string();
+            if !out.iter().any(|(_, e): &(String, String)| e.eq_ignore_ascii_case(email)) {
+                out.push((name, email.to_string()));
+            }
+        }
+        out
+    }
+
+    /// Replace the invited people. The organizer, and every other field, stays.
+    pub fn set_invitees(&mut self, people: &[(String, String)]) {
+        self.comp.props.retain(|p| p.name != "ATTENDEE");
+        for (name, email) in people {
+            let email = email.trim();
+            if email.is_empty() {
+                continue;
+            }
+            let mut prop = Prop::new("ATTENDEE", format!("mailto:{email}"));
+            if !name.trim().is_empty() {
+                prop = prop.with_param("CN", name.trim());
+            }
+            self.comp.props.push(prop);
+        }
+    }
+
     /// The component, with what was edited put in.
     pub fn to_component(&self) -> Component {
         let mut c = self.comp.clone();
@@ -296,8 +329,12 @@ mod tests {
     #[test]
     fn attendees_are_the_name_or_the_address() {
         let text = "BEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Sync\r\nDTSTART:20261207T140000\r\nORGANIZER;CN=Aaron Mazade:mailto:aaron@example.com\r\nATTENDEE;CN=Sam Ortiz:mailto:sam@example.com\r\nATTENDEE:mailto:kit@example.com\r\nEND:VEVENT\r\n";
-        let ev = Event::from_component(&crate::ics::parse(text).remove(0)).unwrap();
+        let mut ev = Event::from_component(&crate::ics::parse(text).remove(0)).unwrap();
         assert_eq!(ev.attendees(), vec!["Aaron Mazade".to_string(), "Sam Ortiz".to_string(), "kit@example.com".to_string()]);
+        assert_eq!(ev.invitees(), vec![("Sam Ortiz".into(), "sam@example.com".into()), (String::new(), "kit@example.com".into())]);
+        ev.set_invitees(&[("Ada".into(), "ada@example.com".into())]);
+        assert_eq!(ev.invitees(), vec![("Ada".into(), "ada@example.com".into())]);
+        assert!(ev.comp.prop("ORGANIZER").is_some(), "the organizer stays");
     }
 
     #[test]
