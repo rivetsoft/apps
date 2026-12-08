@@ -1,0 +1,1 @@
+- **Preferences looks like Rivet Shell's Settings.** The sidebar runs the window's full height, each page has its title and a line on what it's for at its top, and a search field finds a page when there are many.

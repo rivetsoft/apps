@@ -10,7 +10,10 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use eframe::egui::{self, Align2, Color32, CursorIcon, Key, Modifiers, Pos2, Rect, Sense, Vec2, ViewportCommand};
 use rivet_look::a11y::{self, Access, Role};
 use rivet_look::live::{Choice, LiveLook};
+use rivet_look::icons::IconTheme;
 use rivet_look::palette;
+use rivet_look::prefs;
+use rivet_look::windows::WinState;
 use rivet_look::theme::{Mode, r_button, r_lg, r_md, r_sm, retro_ink, retro_line};
 use rivet_media::mpv::{self, Display, Event, Node, Player, ProcAddress, Track};
 use rivet_media::preview::duration_text;
@@ -88,6 +91,44 @@ impl State {
     }
 }
 
+/// Preferences' pages, down the sidebar.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum PrefsPage {
+    #[default]
+    Appearance,
+    Playback,
+    Tracks,
+}
+
+impl PrefsPage {
+    const ALL: [PrefsPage; 3] = [PrefsPage::Appearance, PrefsPage::Playback, PrefsPage::Tracks];
+
+    fn label(self) -> &'static str {
+        match self {
+            PrefsPage::Appearance => "Appearance",
+            PrefsPage::Playback => "Playback",
+            PrefsPage::Tracks => "Audio and subtitles",
+        }
+    }
+
+    /// What the page is for, under its title.
+    fn about(self) -> &'static str {
+        match self {
+            PrefsPage::Appearance => "How Rivet Cinema looks",
+            PrefsPage::Playback => "Where files start, and how video is decoded",
+            PrefsPage::Tracks => "Which audio and subtitle tracks play, and the subtitles' size",
+        }
+    }
+
+    fn icons(self) -> &'static [&'static str] {
+        match self {
+            PrefsPage::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
+            PrefsPage::Playback => &["media-playback-start-symbolic", "applications-multimedia-symbolic"],
+            PrefsPage::Tracks => &["media-view-subtitles-symbolic", "audio-volume-high-symbolic"],
+        }
+    }
+}
+
 pub struct PlayApp {
     ctx: egui::Context,
     look: LiveLook,
@@ -112,6 +153,10 @@ pub struct PlayApp {
     sized_for: Option<bool>,
     show_queue: bool,
     show_prefs: bool,
+    prefs_page: PrefsPage,
+    prefs_win: WinState,
+    /// Rivet's own icons, for Preferences' pages.
+    icons: IconTheme,
     show_info: bool,
     on_top: bool,
     /// When the pointer last moved or a key was pressed (egui's clock).
@@ -276,6 +321,9 @@ impl PlayApp {
             sized_for: None,
             show_queue: false,
             show_prefs: false,
+            prefs_page: PrefsPage::default(),
+            prefs_win: WinState::new(91, Vec2::new(720.0, 480.0)),
+            icons: IconTheme::new("hicolor"),
             show_info: false,
             on_top: false,
             active_at: 0.0,
@@ -1539,37 +1587,50 @@ impl PlayApp {
         if !self.show_prefs {
             return;
         }
-        let mut open = true;
         let before = self.settings.clone();
         let weak = ctx.global_style().visuals.weak_text_color();
-        let id = egui::Id::unique("rivet-cinema-prefs");
-        egui::Window::new("Preferences").id(id).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).frame(rivet_look::windows::frame(ctx, id).inner_margin(18)).show(ctx, |ui| {
-            ui.set_width(420.0);
+        let px = (16.0 * ctx.pixels_per_point()).round() as u32;
+        let icons: Vec<Option<egui::TextureHandle>> = PrefsPage::ALL.iter().map(|p| self.icons.texture(ctx, p.icons(), px)).collect();
+        let tabs: Vec<prefs::Tab> = PrefsPage::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about())).collect();
+        let page = self.prefs_page;
+        let mut win = std::mem::replace(&mut self.prefs_win, WinState::new(91, Vec2::ZERO));
+        let shown = prefs::show(ctx, &mut win, &tabs, PrefsPage::ALL.iter().position(|p| *p == page).unwrap_or(0), true, |ui| {
             let s = &mut self.settings;
-            ui.label(egui::RichText::new("Style").strong());
-            rivet_look::style::choice(ui, &mut s.style);
-            ui.add_space(12.0);
-            ui.checkbox(&mut s.resume, "Start where you left off");
-            ui.label(egui::RichText::new("For files over a minute long. Press Home to start over.").size(12.5).color(weak));
-            ui.add_space(8.0);
-            ui.checkbox(&mut s.hardware, "Decode video with the graphics card");
-            ui.label(egui::RichText::new("Turn this off if video shows blocks, green frames or nothing at all.").size(12.5).color(weak));
-            ui.add_space(12.0);
-            let audio_label = ui.label("Audio languages");
-            ui.add(egui::TextEdit::singleline(&mut s.audio_lang).hint_text("en, fr").desired_width(200.0)).labelled_by(audio_label.id);
-            ui.add_space(6.0);
-            let sub_label = ui.label("Subtitle languages");
-            ui.add(egui::TextEdit::singleline(&mut s.sub_lang).hint_text("en").desired_width(200.0)).labelled_by(sub_label.id);
-            ui.label(egui::RichText::new("Language codes, first choice first. A file's own choice is used when none match.").size(12.5).color(weak));
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                let size_label = ui.label("Subtitle size");
-                let mut pct = s.sub_scale * 100.0;
-                if ui.add(egui::Slider::new(&mut pct, 50.0..=300.0).suffix("%").step_by(5.0)).labelled_by(size_label.id).changed() {
-                    s.sub_scale = pct / 100.0;
+            match page {
+                PrefsPage::Appearance => {
+                    ui.label(egui::RichText::new("Style").strong());
+                    rivet_look::style::choice(ui, &mut s.style);
                 }
-            });
+                PrefsPage::Playback => {
+                    ui.checkbox(&mut s.resume, "Start where you left off");
+                    ui.label(egui::RichText::new("For files over a minute long. Press Home to start over.").size(12.5).color(weak));
+                    ui.add_space(8.0);
+                    ui.checkbox(&mut s.hardware, "Decode video with the graphics card");
+                    ui.label(egui::RichText::new("Turn this off if video shows blocks, green frames or nothing at all.").size(12.5).color(weak));
+                }
+                PrefsPage::Tracks => {
+                    let audio_label = ui.label("Audio languages");
+                    ui.add(egui::TextEdit::singleline(&mut s.audio_lang).hint_text("en, fr").desired_width(200.0)).labelled_by(audio_label.id);
+                    ui.add_space(6.0);
+                    let sub_label = ui.label("Subtitle languages");
+                    ui.add(egui::TextEdit::singleline(&mut s.sub_lang).hint_text("en").desired_width(200.0)).labelled_by(sub_label.id);
+                    ui.label(egui::RichText::new("Language codes, first choice first. A file's own choice is used when none match.").size(12.5).color(weak));
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        let size_label = ui.label("Subtitle size");
+                        let mut pct = s.sub_scale * 100.0;
+                        if ui.add(egui::Slider::new(&mut pct, 50.0..=300.0).suffix("%").step_by(5.0)).labelled_by(size_label.id).changed() {
+                            s.sub_scale = pct / 100.0;
+                        }
+                    });
+                }
+            }
         });
+        self.prefs_win = win;
+        if let Some(i) = shown.picked {
+            self.prefs_page = PrefsPage::ALL[i];
+        }
+        let open = shown.open;
         if self.settings != before
             && let Some(p) = &self.player
         {
