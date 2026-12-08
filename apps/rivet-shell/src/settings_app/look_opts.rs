@@ -49,8 +49,9 @@ pub(super) fn roles(ui: &mut egui::Ui, value: Role, choices: &[Role], colors: &R
 
 /// Edits `own`, a look over `parent` (named `parent_name`).
 /// `borders`: the Borders switch over this surface's outline; off, the Outline row can't be turned.
+/// `clear`: its opacity can go to 0% (a panel's).
 #[allow(clippy::too_many_arguments)]
-fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent_name: &str, colors: &Roles, popups: bool, borders: bool) {
+fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent_name: &str, colors: &Roles, popups: bool, borders: bool, clear: bool) {
     let surface = ui.visuals().panel_fill;
     let now = own.on(parent);
     super::controls::subhead(ui, "Shape");
@@ -69,7 +70,7 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
         ui.label("Opacity");
         ui.horizontal(|ui| {
             let mut o = now.opacity * 100.0;
-            if ui.add(egui::Slider::new(&mut o, 30.0..=100.0).step_by(1.0).fixed_decimals(0).suffix("%")).accessible_name("Opacity").changed() {
+            if ui.add(egui::Slider::new(&mut o, if clear { 0.0 } else { crate::style::OPACITY_MIN * 100.0 }..=100.0).step_by(1.0).fixed_decimals(0).suffix("%")).accessible_name("Opacity").changed() {
                 own.opacity = Some(o / 100.0);
             }
             if reset(ui, own.opacity.is_some(), parent_name, pct(parent.opacity)) {
@@ -103,6 +104,11 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
         if popups {
             ui.label("Popups");
             ui.horizontal(|ui| {
+                if clear && now.opacity < crate::style::OPACITY_MIN {
+                    ui.add_enabled_ui(false, |ui| super::panel_editor::segmented(ui, &mut false, &[(false, "Float"), (true, "Attached")]));
+                    ui.label(egui::RichText::new(format!("Float under {:.0}% opacity.", crate::style::OPACITY_MIN * 100.0)).small().color(ui.visuals().weak_text_color()));
+                    return;
+                }
                 let mut a = now.attach;
                 super::panel_editor::segmented(ui, &mut a, &[(false, "Float"), (true, "Attached")]);
                 if a != now.attach {
@@ -169,7 +175,7 @@ impl SettingsApp {
         section(ui, "Panels and dock", &mut |ui| {
             hint(ui, "Every panel and the dock use this look unless you give one its own on its page.");
             ui.add_space(10.0);
-            editor(ui, "shell-look-base", &mut self.s.look, BASE, "Default", &colors, true, self.s.border_panels);
+            editor(ui, "shell-look-base", &mut self.s.look, BASE, "Default", &colors, true, self.s.border_panels, false);
             super::controls::rule(ui);
             super::controls::switch(ui, &mut self.s.blur, "Blur what's behind them");
             hint(ui, "When they're see-through, on compositors that can blur, such as Softcore.");
@@ -210,7 +216,7 @@ impl SettingsApp {
         section(ui, "Look", &mut |ui| {
             hint(ui, "Starts from Appearance. What you change here applies to the dock only.");
             ui.add_space(10.0);
-            editor(ui, "shell-look-dock", &mut self.s.dock_look, parent, "Appearance", &colors, false, self.s.border_panels);
+            editor(ui, "shell-look-dock", &mut self.s.dock_look, parent, "Appearance", &colors, false, self.s.border_panels, false);
         });
     }
 
@@ -220,7 +226,7 @@ impl SettingsApp {
         section(ui, "Notification look", &mut |ui| {
             hint(ui, "Starts from Appearance. What you change here applies to notifications only.");
             ui.add_space(10.0);
-            editor(ui, "shell-look-notes", &mut self.s.note_look, parent, "Appearance", &colors, false, self.s.border_popups);
+            editor(ui, "shell-look-notes", &mut self.s.note_look, parent, "Appearance", &colors, false, self.s.border_popups, false);
         });
     }
 
@@ -295,7 +301,7 @@ impl SettingsApp {
             super::controls::rule(ui);
             hint(ui, "Starts from Appearance. What you change here applies to this panel only.");
             ui.add_space(10.0);
-            editor(ui, &format!("shell-look-panel-{sel}"), &mut self.s.panels[sel].look, parent, "Appearance", &colors, true, self.s.border_panels);
+            editor(ui, &format!("shell-look-panel-{sel}"), &mut self.s.panels[sel].look, parent, "Appearance", &colors, true, self.s.border_panels, true);
         });
     }
 }

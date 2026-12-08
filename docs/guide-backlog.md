@@ -60,6 +60,21 @@ in the middle and Right ends at the right end. On a side panel the zones are Top
 On a side panel, numbers sit under their symbols, the clock wraps onto lines and the window title
 runs downward. When items don't fit, the ones nearest the middle are hidden first.
 
+### Panels: clear and Fit
+
+From `settings_app/panel_editor.rs` (Length, Fit), `settings_app/look_opts.rs` (Opacity, Popups) and `bar.rs` (`halo`).
+
+A panel's Opacity, on its own page, goes from 0% to 100%; Appearance, the dock and notifications
+stop at 30%. Under 30% each item on the panel gets a soft shadow, dark under light text and light
+under dark text, so it reads on any wallpaper; the panel's own shadow and outline fade out with it,
+and its popups float off it, solid, whatever Popups says. Items in a group with a background keep
+that background instead of a shadow. With Blur on, a panel between 1% and 96% blurs what's behind it
+where the compositor can; at 0% nothing is blurred.
+
+Length goes down to 5% of the screen's width (or height). Fit makes the panel as long as its items
+need, measured as it's drawn, so it grows and shrinks as they change (a longer window title, a new
+tray icon). Fit panels share a row by the same rule as other panels.
+
 ### Panels: sharing a row
 
 From `settings_app/panel_editor.rs` (Length, Placed and the line under them) and `panels.rs` (`rows`).

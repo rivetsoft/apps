@@ -60,7 +60,8 @@ fn title(panels: &[PanelCfg], i: usize) -> String {
 fn mini_bars(panels: &[PanelCfg], i: usize, inside: Rect) -> (Option<Rect>, Vec<Rect>) {
     let Some(p) = panels.get(i) else { return (None, Vec::new()) };
     // Edge to edge and with no room around them, so they fit in a few pixels.
-    let minis: Vec<PanelCfg> = panels.iter().map(|p| PanelCfg { floating: false, lead: 0.0, ..p.clone() }).collect();
+    // A Fit panel at its share of a screen, not its length in points.
+    let minis: Vec<PanelCfg> = panels.iter().map(|p| PanelCfg { floating: false, lead: 0.0, length: if p.fits() { p.share().round() as u32 } else { p.length }, ..p.clone() }).collect();
     let strip = |row: usize| {
         let at = (row.min(2) * 4) as f32;
         match p.edge {
@@ -407,11 +408,17 @@ impl SettingsApp {
                     ui.end_row();
                 }
                 ui.label("Length");
-                let mut len = p.length.clamp(MIN_LENGTH, 100);
-                let of = if p.vertical() { "the screen's height" } else { "the screen's width" };
-                if ui.add(egui::Slider::new(&mut len, MIN_LENGTH..=100).suffix("%")).accessible_name("Length").on_hover_text(format!("How much of {of} the panel takes")).changed() {
-                    p.length = len;
-                }
+                ui.horizontal(|ui| {
+                    let mut fit = p.fits();
+                    let mut len = p.length.clamp(MIN_LENGTH, 100);
+                    let of = if p.vertical() { "the screen's height" } else { "the screen's width" };
+                    if !fit && ui.add(egui::Slider::new(&mut len, MIN_LENGTH..=100).suffix("%")).accessible_name("Length").on_hover_text(format!("How much of {of} the panel takes")).changed() {
+                        p.length = len;
+                    }
+                    if super::controls::switch(ui, &mut fit, "Fit").on_hover_text("As long as its items need").changed() {
+                        p.length = if fit { crate::panels::FIT } else { 30 };
+                    }
+                });
                 ui.end_row();
                 if p.length < 100 {
                     ui.label("Placed");

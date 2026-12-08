@@ -350,10 +350,10 @@ impl ShotApp {
         if let (Some((o, g)), Some(p)) = (std::env::var("RIVET_SHELL_SPACE").ok().and_then(|v| v.split_once(':').map(|(o, g)| (o.parse().ok(), g.parse().ok()))), s.panels.first_mut()) {
             (p.offset, p.gap) = (o, g);
         }
-        // RIVET_SHELL_LEN=60 (or 60:start): a shorter panel.
+        // RIVET_SHELL_LEN=60 (or 60:start, or fit): a shorter panel.
         if let Ok(l) = std::env::var("RIVET_SHELL_LEN") {
             let (n, along) = l.split_once(':').unwrap_or((&l, "center"));
-            s.panels[0].length = n.parse().unwrap_or(100);
+            s.panels[0].length = crate::panels::parse_length(n);
             s.panels[0].along = crate::config::Along::from(along);
         }
         if std::env::var("RIVET_SHELL_PANELS").as_deref() == Ok("2") {
@@ -384,9 +384,15 @@ impl ShotApp {
                 _ => {}
             }
         }
-        // RIVET_SHELL_ROW=3|over: three panels sharing the top row (see panels::demo_row).
+        // RIVET_SHELL_ROW=3|over|fit: three panels sharing the top row (see panels::demo_row).
         if let Ok(r) = std::env::var("RIVET_SHELL_ROW") {
-            crate::panels::demo_row(&mut s.panels, r == "over");
+            crate::panels::demo_row(&mut s.panels, r == "over", r == "fit");
+        }
+        // RIVET_SHELL_PANEL_LOOK=opacity=0: every panel's own look.
+        if let Ok(l) = std::env::var("RIVET_SHELL_PANEL_LOOK") {
+            for p in s.panels.iter_mut().filter(|p| p.sub.is_none()) {
+                p.look = crate::style::Style::parse(&l, '=', ';');
+            }
         }
         // RIVET_SHELL_SUB=open|stay|rolled: a sub panel under the first panel, with its button on
         // it: rolled out for a moment, left open (keeping its room), or rolled up.
@@ -725,6 +731,14 @@ impl eframe::App for ShotApp {
         }
         // The app menu item opened what was asked (RIVET_SHELL_POPUP=appmenu…): it shows from the
         // next frame, its button lit.
+        // Fit panels measured: drawn at that length from the next frame, as in the shell.
+        for a in &acts {
+            if let Act::PanelFit(i, len, share) = *a
+                && let Some(p) = self.s.panels.get_mut(i)
+            {
+                p.fitted = Some((len, share));
+            }
+        }
         if self.extra.appmenu_want.is_some()
             && let Some(Act::Open(p)) = acts.iter().find(|a| matches!(a, Act::Open(Popup { kind: PopupKind::AppMenu { .. }, .. })))
         {

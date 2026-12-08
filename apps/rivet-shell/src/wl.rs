@@ -1533,7 +1533,8 @@ impl Shell {
 
     fn reload_settings(&mut self, force: bool) {
         self.s_mtime = crate::config::mtime();
-        let new = Settings::load();
+        let mut new = Settings::load();
+        crate::panels::keep_fitted(&self.s.panels, &mut new.panels);
         if new == self.s && !force {
             return;
         }
@@ -2234,6 +2235,15 @@ impl Shell {
             Act::Spawn(cmd) => {
                 sys::spawn(&cmd, &[]);
                 self.close_popup();
+            }
+            Act::PanelFit(i, len, share) => {
+                if self.s.panels.get(i).is_some_and(|p| p.fits() && p.fitted.is_none_or(|f| (f.0 - len).abs() >= 0.5)) {
+                    // Its row may change, and the sub panels that follow it.
+                    let old = self.s.panels.clone();
+                    self.s.panels[i].fitted = Some((len, share));
+                    self.sync_panels(&old);
+                    self.redraw_kinds(&[Kind::Panel]);
+                }
             }
             Act::Workspace(k) => sys::focus_workspace(self.comp, &k),
             Act::Open(p) => self.open_popup(p),

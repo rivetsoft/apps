@@ -307,6 +307,8 @@ pub fn dock_takes(slot: &DockSlot, mimes: Option<&[String]>) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
     Launch(String),
+    /// A Fit panel measured: its length in points, and in percent of the edge it's drawn on.
+    PanelFit(usize, f32, f32),
     /// A desktop widget dragged to a new place (a fraction of the room it moves in), or put
     /// back in its usual place (None).
     /// A widget moved, resized or put on other displays: which in the list, and as it is now.
@@ -797,7 +799,8 @@ fn around(clip: Rect, r: Rect, side: Edge, lo: f32, hi: f32) -> [Rect; 3] {
 pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, radius: impl Into<egui::CornerRadius>, border: bool, open: Option<(Edge, f32, f32, f32)>) {
     let radius: egui::CornerRadius = radius.into();
     // See-through: what's behind it is blurred, in its shape (and only as much of it as shows).
-    if alpha < 0.97 {
+    // Fully clear, nothing is: its items sit on what's behind.
+    if alpha > 0.0 && alpha < 0.97 {
         let shown = r.intersect(p.clip_rect());
         if shown.is_positive() {
             p.ctx().data_mut(|d| d.get_temp_mut_or_default::<Vec<Glass>>(glass_id()).push((r, radius, shown)));
@@ -902,11 +905,13 @@ fn cast(p: &egui::Painter, r: Rect, radius: egui::CornerRadius, shadow: egui::Sh
 /// A surface's shadow and outline: soft and faint, or in Retro a hard ink shadow down and right
 /// and an ink outline.
 fn edge_of(ctx: &egui::Context, v: &egui::Visuals, alpha: f32) -> (egui::Shadow, Stroke) {
+    // Clearer than any surface but a panel can be, its shadow and outline fade out with it.
+    let faint = (alpha / crate::style::OPACITY_MIN).clamp(0.0, 1.0);
     if rivet_look::style::retro(ctx) {
         let ink = rivet_look::ink::INK;
-        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85)) }, Stroke::new(2.0, rivet_look::theme::retro_frame(v)));
+        return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85) * faint) }, Stroke::new(2.0, rivet_look::theme::retro_frame(v).gamma_multiply(faint)));
     }
-    let shadow = egui::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
+    let shadow = egui::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }).gamma_multiply(faint) };
     (shadow, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08).gamma_multiply(alpha)))
 }
 

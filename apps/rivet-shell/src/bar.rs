@@ -76,6 +76,8 @@ struct Bar<'a, 'b> {
     /// Between items, and how thick an item's cell is (the bar less 4 either side).
     gap: f32,
     cell: f32,
+    /// How strong the soft shadow behind each item is, so it reads on a clear panel (0: none).
+    halo: f32,
 }
 
 impl Bar<'_, '_> {
@@ -597,9 +599,15 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
         let plug_icons = m.extra.plugins.iter().filter(|(id, it)| !it.icon.is_empty() && cfg.has(&format!("plugin:{id}"))).map(|(id, it)| (id.clone(), if m.s.plugin_icon(id) == crate::config::TrayColor::Own { kit.named_icon(ui.ctx(), &it.icon, ICON) } else { kit.named_mask(ui.ctx(), &it.icon, ICON) })).collect();
         let roles = style::Roles::new(&kit.look, m.s);
         let group_r = if rivet_look::theme::square() { 0.0 } else if cfg.floating { (look.radius - 4.0).clamp(0.0, 14.0) } else { 8.0 };
-        let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, rivet, cover, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0) };
-        layout(ui, &mut b, &cfg, bar);
+        let halo = 1.0 - look.opacity / style::OPACITY_MIN;
+        let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, rivet, cover, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0), halo };
+        let need = layout(ui, &mut b, &cfg, bar).ceil();
         acts.append(&mut b.acts);
+        // A Fit panel as long as its items: measured here, placed by whoever runs the panels.
+        if cfg.fits() && cfg.fitted.is_none_or(|f| (f.0 - need).abs() >= 0.5) {
+            let whole = if cfg.vertical() { full.height() } else { full.width() } - 2.0 * cfg.off();
+            acts.push(Act::PanelFit(idx, need, need * 100.0 / whole.max(1.0)));
+        }
     }
     m.acts.extend(acts);
 }
@@ -640,7 +648,9 @@ fn fillets(p: &egui::Painter, bar: Rect, edge: Edge, r: f32, fill: Color32) {
     }
 }
 
-fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) {
+/// Lays out and draws the panel's items in `bar`, and gives the length they'd need for all of
+/// them to show, with the center zone in the middle.
+fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
     // Along the panel: left to right, or top to bottom down a side panel.
     let vert = b.vert;
     let inner = if vert { bar.shrink2(Vec2::new(0.0, 6.0)) } else { bar.shrink2(Vec2::new(6.0, 0.0)) };
@@ -654,13 +664,20 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) {
     let mut left = measure(b, &cfg.zones[0]);
     let mut center = measure(b, &cfg.zones[1]);
     let mut right = measure(b, &cfg.zones[2]);
+    let need = {
+        let (lw, cw, rw) = (width(&left), width(&center), width(&right));
+        let side = |w: f32| if w > 0.0 { w + ZONE_GAP } else { 0.0 };
+        let inner = if center.is_empty() { lw + rw + if lw > 0.0 && rw > 0.0 { ZONE_GAP } else { 0.0 } } else { cw + 2.0 * side(lw.max(rw)) };
+        // (And the room at its ends, as `inner` above leaves.)
+        inner + 12.0
+    };
     fit(&mut center, room, true, gap);
     let cw = width(&center);
     let (lw, rw) = (width(&left), width(&right));
     let (left_room, right_room) = if center.is_empty() {
         // The two sides share the bar; the right keeps what it needs first.
         let r = rw.min(room);
-        ((room - r - ZONE_GAP).max(0.0), r.max(room - lw - ZONE_GAP))
+        ((room - r - if r > 0.0 { ZONE_GAP } else { 0.0 }).max(0.0), r.max(room - lw - ZONE_GAP))
     } else {
         let half = (room - cw) / 2.0 - ZONE_GAP;
         (half.max(0.0), half.max(0.0))
@@ -724,6 +741,11 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) {
         }
         for (range, g, back, round) in runs {
             let run = &cells[range];
+            if b.halo > 0.0 && g.and_then(|g| cfg.groups.get(g)).is_none_or(|g| g.bg.is_none()) {
+                for (_, r, _) in run.iter().filter(|c| !c.0.starts_with("spacer")) {
+                    halo(b, *r);
+                }
+            }
             let Some(group) = g.and_then(|g| cfg.groups.get(g)) else {
                 draw(ui, b, run[0].0, run[0].1);
                 continue;
@@ -754,6 +776,16 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) {
             *ui.visuals_mut() = ui_v;
         }
     }
+    need
+}
+
+/// A soft shadow behind an item on a clear panel, dark under light text and light under dark,
+/// so it reads on any wallpaper.
+fn halo(b: &Bar, r: Rect) {
+    let dark = rivet_look::palette::luminance(b.v.text_color()) > 0.5;
+    let color = if dark { Color32::from_black_alpha(150) } else { Color32::from_white_alpha(170) }.gamma_multiply(b.halo.clamp(0.0, 1.0));
+    let core = if b.vert { r.shrink2(Vec2::new(6.0, 3.0)) } else { r.shrink2(Vec2::new(3.0, 6.0)) };
+    b.p.add(egui::Shadow { offset: [0, 0], blur: 14, spread: 0, color }.as_shape(core, egui::CornerRadius::same(8)));
 }
 
 /// A plugin's item, when it has something to show: its icon and text.
