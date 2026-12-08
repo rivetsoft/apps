@@ -126,7 +126,7 @@ impl NotesApp {
         let fonts_lists = if page_now == Page::Editor { Some(self.families.get_or_insert_with(|| (fonts::families(), fonts::mono_families())).clone()) } else { None };
         // Test hook: RIVET_NOTES_PREFS_SEARCH=WORDS types them in the sidebar's search field.
         if let Some(q) = std::env::var("RIVET_NOTES_PREFS_SEARCH").ok().filter(|_| self.shot.is_some()) {
-            ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("preferences", win.id)).with("search"), q));
+            prefs::set_search(ctx, &win, &q);
         }
         let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about()).keywords(p.keywords()).apart(*p == Page::About)).collect();
         let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page_now).unwrap_or(0), page_now != Page::About, |ui| {

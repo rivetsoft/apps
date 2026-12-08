@@ -35,7 +35,7 @@ impl Page {
     fn about(self) -> &'static str {
         match self {
             Page::Appearance => "Light or dark, the accent, text size and the menu bar",
-            Page::Terminal => "The terminal's colors, font, cursor and scrollback",
+            Page::Terminal => "The terminal's colors, font and cursor",
             Page::Behavior => "What runs in a new tab, the scrollback, and closing",
             Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
             Page::Keyboard => "Keys and what they do",
