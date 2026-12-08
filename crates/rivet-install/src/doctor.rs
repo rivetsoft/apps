@@ -1146,6 +1146,272 @@ fn shown(p: &Path) -> String {
         .unwrap_or_else(|_| p.display().to_string())
 }
 
+/// A library a build from source looks for, by its pkg-config name and the name it links by,
+/// with the package that has its development files. Fedora's names were checked with
+/// `dnf repoquery --whatprovides 'pkgconfig(NAME)'`, Debian's against CI's list.
+const BUILD_LIBS: &[(&str, &str, Packages)] = &[
+    (
+        "xkbcommon",
+        "xkbcommon",
+        pkg(
+            Some("libxkbcommon-devel"),
+            Some("libxkbcommon-dev"),
+            Some("libxkbcommon"),
+            Some("libxkbcommon-devel"),
+        ),
+    ),
+    (
+        "pam",
+        "pam",
+        pkg(
+            Some("pam-devel"),
+            Some("libpam0g-dev"),
+            Some("pam"),
+            Some("pam-devel"),
+        ),
+    ),
+    (
+        "libseat",
+        "seat",
+        pkg(
+            Some("libseat-devel"),
+            Some("libseat-dev"),
+            Some("seatd"),
+            Some("libseat-devel"),
+        ),
+    ),
+    (
+        "libinput",
+        "input",
+        pkg(
+            Some("libinput-devel"),
+            Some("libinput-dev"),
+            Some("libinput"),
+            Some("libinput-devel"),
+        ),
+    ),
+    (
+        "libudev",
+        "udev",
+        pkg(
+            Some("systemd-devel"),
+            Some("libudev-dev"),
+            Some("systemd-libs"),
+            Some("libudev-devel"),
+        ),
+    ),
+    (
+        "libsystemd",
+        "systemd",
+        pkg(
+            Some("systemd-devel"),
+            Some("libsystemd-dev"),
+            Some("systemd-libs"),
+            Some("systemd-devel"),
+        ),
+    ),
+    (
+        "gbm",
+        "gbm",
+        pkg(
+            Some("mesa-libgbm-devel"),
+            Some("libgbm-dev"),
+            Some("mesa"),
+            Some("libgbm-devel"),
+        ),
+    ),
+    (
+        "libdrm",
+        "drm",
+        pkg(
+            Some("libdrm-devel"),
+            Some("libdrm-dev"),
+            Some("libdrm"),
+            Some("libdrm-devel"),
+        ),
+    ),
+    (
+        "egl",
+        "EGL",
+        pkg(
+            Some("libglvnd-devel"),
+            Some("libegl-dev"),
+            Some("libglvnd"),
+            Some("Mesa-libEGL-devel"),
+        ),
+    ),
+    (
+        "wayland-client",
+        "wayland-client",
+        pkg(
+            Some("wayland-devel"),
+            Some("libwayland-dev"),
+            Some("wayland"),
+            Some("wayland-devel"),
+        ),
+    ),
+    (
+        "wayland-server",
+        "wayland-server",
+        pkg(
+            Some("wayland-devel"),
+            Some("libwayland-dev"),
+            Some("wayland"),
+            Some("wayland-devel"),
+        ),
+    ),
+    (
+        "libpipewire-0.3",
+        "pipewire-0.3",
+        pkg(
+            Some("pipewire-devel"),
+            Some("libpipewire-0.3-dev"),
+            Some("libpipewire"),
+            Some("pipewire-devel"),
+        ),
+    ),
+    (
+        "libdisplay-info",
+        "display-info",
+        pkg(
+            Some("libdisplay-info-devel"),
+            Some("libdisplay-info-dev"),
+            Some("libdisplay-info"),
+            Some("libdisplay-info-devel"),
+        ),
+    ),
+    (
+        "dbus-1",
+        "dbus-1",
+        pkg(
+            Some("dbus-devel"),
+            Some("libdbus-1-dev"),
+            Some("dbus"),
+            Some("dbus-1-devel"),
+        ),
+    ),
+    (
+        "openssl",
+        "ssl",
+        pkg(
+            Some("openssl-devel"),
+            Some("libssl-dev"),
+            Some("openssl"),
+            Some("libopenssl-devel"),
+        ),
+    ),
+    (
+        "libclang",
+        "clang",
+        pkg(
+            Some("clang-devel"),
+            Some("libclang-dev"),
+            Some("clang"),
+            Some("clang-devel"),
+        ),
+    ),
+];
+
+const PKG_CONFIG: Packages = pkg(
+    Some("pkgconf-pkg-config"),
+    Some("pkg-config"),
+    Some("pkgconf"),
+    Some("pkg-config"),
+);
+const C_COMPILER: Packages = pkg(
+    Some("gcc"),
+    Some("build-essential"),
+    Some("gcc"),
+    Some("gcc"),
+);
+
+/// What a build from source stopped for, from its output: the library or tool that wasn't there.
+fn build_missing_piece(output: &[String]) -> Option<(String, Packages)> {
+    let lib = |name: &str| {
+        let name = name.trim_matches(|c: char| c == '`' || c == '\'' || c == '"');
+        BUILD_LIBS
+            .iter()
+            .find(|(pc, link, _)| {
+                *pc == name || *link == name || name.strip_prefix("lib") == Some(link)
+            })
+            .map(|(pc, _, p)| (pc.to_string(), *p))
+            .unwrap_or((name.to_string(), NONE))
+    };
+    let word = |rest: &str| {
+        rest.split(|c: char| c.is_whitespace() || c == ',' || c == ':')
+            .next()
+            .unwrap_or("")
+            .to_string()
+    };
+    for l in output {
+        let l = l.trim();
+        if l.contains("linker `cc` not found") || l.contains("failed to find tool \"cc\"") {
+            return Some(("a C compiler".into(), C_COMPILER));
+        }
+        if l.contains("Could not run `") && l.contains("pkg-config")
+            || l.contains("pkg-config: command not found")
+            || l.contains("pkg-config: not found")
+        {
+            return Some(("pkg-config".into(), PKG_CONFIG));
+        }
+        if l.contains("Unable to find libclang") {
+            return Some(lib("libclang"));
+        }
+        if let Some(rest) = l.split("The system library `").nth(1) {
+            return Some(lib(rest.split('`').next().unwrap_or("")));
+        }
+        if let Some(rest) = l
+            .split("No package '")
+            .nth(1)
+            .or_else(|| l.split("Package '").nth(1))
+        {
+            return Some(lib(rest.split('\'').next().unwrap_or("")));
+        }
+        if let Some(rest) = l
+            .strip_prefix("Package ")
+            .filter(|r| r.contains("was not found in the pkg-config search path"))
+        {
+            return Some(lib(&word(rest)));
+        }
+        if let Some(rest) = l
+            .split("cannot find -l")
+            .nth(1)
+            .or_else(|| l.split("unable to find library -l").nth(1))
+        {
+            return Some(lib(&word(rest)));
+        }
+        if l.contains("security/pam_appl.h") && l.contains("No such file") {
+            return Some(lib("pam"));
+        }
+        if l.contains("xkbcommon/xkbcommon.h") && l.contains("No such file") {
+            return Some(lib("xkbcommon"));
+        }
+    }
+    None
+}
+
+/// One line for a build from source that stopped because something wasn't installed: what to
+/// install, as this system's command when its package is known. None when the output names
+/// nothing missing.
+pub fn build_missing(output: &[String], m: Option<Manager>) -> Option<String> {
+    let (what, packages) = build_missing_piece(output)?;
+    let tool = what.starts_with("a ") || what == "pkg-config";
+    let what = if tool {
+        what
+    } else {
+        format!("the development files for {what}")
+    };
+    Some(
+        match m.and_then(|m| packages.on(m).map(|p| m.command(&[p]))) {
+            Some(cmd) => format!("Building needs {what}: {cmd}"),
+            None => format!(
+                "Building needs {what}. Install {} from your system's packages.",
+                if tool { "it" } else { "them" }
+            ),
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1344,6 +1610,64 @@ mod tests {
         assert_eq!(
             r.install_all().as_deref(),
             Some("sudo apt install grim wl-clipboard 7zip")
+        );
+    }
+
+    #[test]
+    fn build_missing_names_the_package() {
+        let out = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let pc = out(&[
+            "  The system library `xkbcommon` required by crate `smithay-client-toolkit` was not found.",
+        ]);
+        assert_eq!(
+            build_missing(&pc, Some(Manager::Dnf)).as_deref(),
+            Some(
+                "Building needs the development files for xkbcommon: sudo dnf install libxkbcommon-devel"
+            )
+        );
+        assert_eq!(
+            build_missing(&pc, Some(Manager::Apt)).as_deref(),
+            Some(
+                "Building needs the development files for xkbcommon: sudo apt install libxkbcommon-dev"
+            )
+        );
+        let ld = out(&["          /usr/bin/ld: cannot find -lpam: No such file or directory"]);
+        assert!(
+            build_missing(&ld, Some(Manager::Pacman))
+                .unwrap()
+                .ends_with("sudo pacman -S --needed pam")
+        );
+        let lld = out(&["rust-lld: error: unable to find library -lpam"]);
+        assert!(
+            build_missing(&lld, Some(Manager::Zypper))
+                .unwrap()
+                .ends_with("sudo zypper install pam-devel")
+        );
+        let pkgconf =
+            out(&["Package libpipewire-0.3 was not found in the pkg-config search path."]);
+        assert!(
+            build_missing(&pkgconf, Some(Manager::Dnf))
+                .unwrap()
+                .ends_with("pipewire-devel")
+        );
+        let tool = out(&["error: linker `cc` not found"]);
+        assert_eq!(
+            build_missing(&tool, Some(Manager::Apt)).as_deref(),
+            Some("Building needs a C compiler: sudo apt install build-essential")
+        );
+        let unknown = out(&["Package 'libfoo', required by 'virtual:world', not found"]);
+        assert_eq!(
+            build_missing(&unknown, Some(Manager::Dnf)).as_deref(),
+            Some(
+                "Building needs the development files for libfoo. Install them from your system's packages."
+            )
+        );
+        assert_eq!(
+            build_missing(
+                &out(&["error[E0308]: mismatched types"]),
+                Some(Manager::Dnf)
+            ),
+            None
         );
     }
 }
