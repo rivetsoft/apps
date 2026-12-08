@@ -9,7 +9,7 @@ use rivet_look::palette::mix;
 use rivet_look::theme::r_sm;
 
 use crate::appmenu::Job;
-use crate::sys::Power;
+use crate::sys::{Power, Status, Workspace};
 use crate::tray::{MenuItem, Toggle};
 use crate::ui::{Act, Kit, Model, Popup, PopupKind, hover_fill, ui_font};
 
@@ -36,10 +36,31 @@ const SEP: f32 = 13.0;
 pub const PAD: f32 = 10.0;
 pub const ABOUT_W: f32 = 340.0;
 
-/// The focused app's name: its desktop entry's, else its app id.
+/// Whether a panel on `output` shows the focused app: only while that screen's workspace in
+/// view holds the focused window. Where the compositor doesn't say which workspace has the
+/// window, the screen with the focused workspace shows it, and where it has no workspaces,
+/// every screen does while a window has the focus.
+pub fn shows_app(st: &Status, output: &str) -> bool {
+    if st.focus_app.is_empty() && st.focus_pid.is_none() {
+        return false;
+    }
+    let here = |w: &Workspace| output.is_empty() || w.output.is_empty() || w.output == output;
+    if let Some(w) = st.focus_ws.as_ref().and_then(|id| st.workspaces.iter().find(|w| !w.id.is_empty() && w.id == *id)) {
+        return w.active && here(w);
+    }
+    st.workspaces.iter().find(|w| w.focused).is_none_or(here)
+}
+
+/// The focused app's menus, on a panel that shows the app (`shows_app`).
+pub fn app_menus<'a>(m: &Model<'a>) -> &'a [MenuItem] {
+    if shows_app(m.status, m.output) { &m.extra.appmenu.menus } else { &[] }
+}
+
+/// The focused app's name: its desktop entry's, else its app id. Empty on a panel that doesn't
+/// show the app.
 pub fn app_name(m: &Model) -> String {
     let id = &m.status.focus_app;
-    if id.is_empty() {
+    if id.is_empty() || !shows_app(m.status, m.output) {
         return String::new();
     }
     crate::ui::find_app(m.apps, id).map(|a| a.name.clone()).unwrap_or_else(|| id.rsplit('.').next().unwrap_or(id).to_string())
@@ -104,7 +125,7 @@ pub fn rivet_rows(m: &Model) -> Vec<MenuItem> {
 
 /// A popup's rows before any submenu is opened.
 pub fn rows(m: &Model, menu: i32) -> Vec<MenuItem> {
-    let app = &m.extra.appmenu.menus;
+    let app = app_menus(m);
     match menu {
         RIVET => rivet_rows(m),
         RIVET_ALL => {
@@ -421,5 +442,62 @@ mod tests {
         assert_eq!(uptime(61), "1 minute");
         assert_eq!(uptime(3 * 3600 + 120), "3 hours, 2 minutes");
         assert_eq!(uptime(86_400 + 3600), "1 day, 1 hour");
+    }
+
+    fn ws(id: &str, output: &str, active: bool, focused: bool) -> Workspace {
+        Workspace { key: id.into(), id: id.into(), label: id.into(), active, busy: true, output: output.into(), focused, floating: None }
+    }
+
+    fn focused_on(ws: Option<&str>, workspaces: Vec<Workspace>) -> Status {
+        Status { focus_app: "rivet-files".into(), focus_pid: Some(42), focus_ws: ws.map(String::from), workspaces, ..Default::default() }
+    }
+
+    #[test]
+    fn app_shows_on_its_screen_only() {
+        let st = focused_on(Some("1"), vec![ws("1", "DP-1", true, true), ws("2", "DP-1", false, false), ws("3", "HDMI-A-1", true, false)]);
+        assert!(shows_app(&st, "DP-1"));
+        assert!(!shows_app(&st, "HDMI-A-1"));
+        // A panel on every screen (no output named) shows it.
+        assert!(shows_app(&st, ""));
+    }
+
+    #[test]
+    fn app_hidden_when_its_workspace_is_out_of_view() {
+        // The window's workspace isn't the one in view on its screen.
+        let st = focused_on(Some("2"), vec![ws("1", "DP-1", true, true), ws("2", "DP-1", false, false)]);
+        assert!(!shows_app(&st, "DP-1"));
+        assert!(!shows_app(&st, ""));
+    }
+
+    #[test]
+    fn nothing_focused_shows_no_app() {
+        let st = Status { workspaces: vec![ws("1", "DP-1", true, true)], ..Default::default() };
+        assert!(!shows_app(&st, "DP-1"));
+        assert!(!shows_app(&Status::default(), ""));
+    }
+
+    #[test]
+    fn without_the_window_workspace_the_focused_screen_shows_it() {
+        // Sway: no workspace for the window, but the focused workspace is known.
+        let mut a = ws("1", "DP-1", true, true);
+        let mut b = ws("2", "HDMI-A-1", true, false);
+        (a.id, b.id) = (String::new(), String::new());
+        let st = focused_on(None, vec![a, b]);
+        assert!(shows_app(&st, "DP-1"));
+        assert!(!shows_app(&st, "HDMI-A-1"));
+        // A workspace id that isn't in the list falls back the same way.
+        let st = Status { focus_ws: Some("9".into()), ..st };
+        assert!(shows_app(&st, "DP-1"));
+        assert!(!shows_app(&st, "HDMI-A-1"));
+    }
+
+    #[test]
+    fn no_workspaces_shows_the_focused_app_everywhere() {
+        let st = focused_on(None, Vec::new());
+        assert!(shows_app(&st, "DP-1"));
+        assert!(shows_app(&st, "HDMI-A-1"));
+        // By app id alone, where the compositor gives no process.
+        let st = Status { focus_pid: None, ..st };
+        assert!(shows_app(&st, "DP-1"));
     }
 }

@@ -84,6 +84,9 @@ impl Compositor {
 pub struct Workspace {
     /// What switching to it is given (niri's index, Hyprland's id, Sway's number).
     pub key: String,
+    /// The compositor's own id for it, which its windows name (niri's and Softcore's id,
+    /// Hyprland's); empty where it has none.
+    pub id: String,
     pub label: String,
     pub active: bool,
     /// Has windows (where the compositor says).
@@ -127,6 +130,9 @@ pub struct Status {
     /// the compositor doesn't say).
     pub focus_app: String,
     pub focus_pid: Option<u32>,
+    /// The id of the workspace with the focused window (`Workspace::id`), where the compositor
+    /// says.
+    pub focus_ws: Option<String>,
     /// Volume 0–150 and muted.
     pub volume: Option<(u32, bool)>,
     /// Microphone volume and muted.
@@ -348,7 +354,7 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
                     next.running = running(compositor, &s.running);
                     let f = focused(compositor);
                     if f.2.is_some() || !f.1.is_empty() || !l.hold.load(Ordering::Relaxed) {
-                        (next.window, next.focus_app, next.focus_pid) = f;
+                        (next.window, next.focus_app, next.focus_pid, next.focus_ws) = f;
                     }
                 }
                 if told.audio.due(&mut audio_at) || forced {
@@ -437,7 +443,7 @@ fn workspaces(c: Compositor) -> Vec<Workspace> {
                     let idx = s(w, "idx");
                     let name = w.get("name").and_then(Value::as_str).map(String::from);
                     let floating = w.get("layout").and_then(Value::as_str).map(|l| l == "floating");
-                    Workspace { label: name.unwrap_or_else(|| idx.clone()), key: idx, active: b(w, "is_active"), busy: w.get("active_window_id").is_some_and(|x| !x.is_null()), output: s(w, "output"), focused: b(w, "is_focused"), floating }
+                    Workspace { label: name.unwrap_or_else(|| idx.clone()), key: idx, id: s(w, "id"), active: b(w, "is_active"), busy: w.get("active_window_id").is_some_and(|x| !x.is_null()), output: s(w, "output"), focused: b(w, "is_focused"), floating }
                 })
                 .collect()
         }
@@ -449,7 +455,7 @@ fn workspaces(c: Compositor) -> Vec<Workspace> {
                 .filter(|w| w.get("id").and_then(Value::as_i64).is_some_and(|i| i > 0))
                 .map(|w| {
                     let id = s(w, "id");
-                    Workspace { label: s(w, "name"), active: actives.contains(&id), key: id, busy: w.get("windows").and_then(Value::as_u64).unwrap_or(0) > 0, output: s(w, "monitor"), focused: false, floating: None }
+                    Workspace { label: s(w, "name"), active: actives.contains(&id), key: id.clone(), id, busy: w.get("windows").and_then(Value::as_u64).unwrap_or(0) > 0, output: s(w, "monitor"), focused: false, floating: None }
                 })
                 .collect()
         }
@@ -462,14 +468,14 @@ fn workspaces(c: Compositor) -> Vec<Workspace> {
                     let out = s(m, "monitor");
                     m.get("tags").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().map(move |t| {
                         let i = s(&t, "index");
-                        Workspace { label: i.clone(), key: i, active: b(&t, "is_active"), busy: t.get("client_count").and_then(Value::as_u64).unwrap_or(0) > 0, output: out.clone(), focused: false, floating: None }
+                        Workspace { label: i.clone(), key: i, id: String::new(), active: b(&t, "is_active"), busy: t.get("client_count").and_then(Value::as_u64).unwrap_or(0) > 0, output: out.clone(), focused: false, floating: None }
                     })
                 })
                 .collect()
         }
         Compositor::Sway => {
             let Some(Value::Array(list)) = json("swaymsg", &["-t", "get_workspaces", "-r"]) else { return Vec::new() };
-            list.iter().map(|w| Workspace { key: s(w, "num"), label: s(w, "name"), active: b(w, "visible"), busy: true, output: s(w, "output"), focused: false, floating: None }).collect()
+            list.iter().map(|w| Workspace { key: s(w, "num"), id: String::new(), label: s(w, "name"), active: b(w, "visible"), busy: true, output: s(w, "output"), focused: b(w, "focused"), floating: None }).collect()
         }
         Compositor::Other => Vec::new(),
     };
@@ -510,8 +516,8 @@ fn running(c: Compositor, before: &[String]) -> Vec<String> {
     v
 }
 
-/// The focused window: its title, app id (lower case) and process.
-fn focused(c: Compositor) -> (String, String, Option<u32>) {
+/// The focused window: its title, app id (lower case), process and workspace's id.
+fn focused(c: Compositor) -> (String, String, Option<u32>, Option<String>) {
     let v = match (c, crate::toplevel::windows()) {
         (Compositor::Niri | Compositor::Softcore, _) => json(c.msg(), &["msg", "-j", "focused-window"]),
         (Compositor::Hyprland, _) => json("hyprctl", &["-j", "activewindow"]),
@@ -522,7 +528,7 @@ fn focused(c: Compositor) -> (String, String, Option<u32>) {
             let Some(w) = windows.into_iter().find(|w| w.active) else { return Default::default() };
             // The window list has no process; Sway's own tree does.
             let pid = if c == Compositor::Sway { json("swaymsg", &["-t", "get_tree", "-r"]).as_ref().and_then(sway_focused_pid) } else { None };
-            return (w.title.trim().to_string(), w.app_id.to_lowercase(), pid);
+            return (w.title.trim().to_string(), w.app_id.to_lowercase(), pid, None);
         }
         _ => None,
     };
@@ -530,7 +536,8 @@ fn focused(c: Compositor) -> (String, String, Option<u32>) {
     let text = |k: &str| w.get(k).and_then(Value::as_str).map(|t| t.trim().to_string());
     let app = text("app_id").or_else(|| text("class")).or_else(|| text("appid")).unwrap_or_default().to_lowercase();
     let pid = w.get("pid").and_then(Value::as_u64).filter(|p| *p > 0).map(|p| p as u32);
-    (text("title").unwrap_or_default(), app, pid)
+    let ws = w.get("workspace_id").or_else(|| w.pointer("/workspace/id")).filter(|x| !x.is_null()).map(|x| x.to_string());
+    (text("title").unwrap_or_default(), app, pid, ws)
 }
 
 /// The focused window's process in Sway's tree.

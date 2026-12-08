@@ -1469,6 +1469,8 @@ impl Shell {
             self.event("media", &[("title", &md.title), ("artist", &md.artist), ("player", &md.player), ("playing", if md.playing { "true" } else { "false" })]);
         }
         let panel_changed = st.workspaces != prev.workspaces || st.volume != prev.volume || st.net != prev.net || st.battery != prev.battery || st.window != prev.window || st.media != prev.media || st.brightness != prev.brightness;
+        // The app menu item shows the focused app only on the screen with its window.
+        let panel_changed = panel_changed || st.focus_app != prev.focus_app || st.focus_pid != prev.focus_pid || st.focus_ws != prev.focus_ws;
         let dock_changed = st.running != prev.running;
         // The dock item in a panel shows open apps too.
         let panel_changed = panel_changed || (dock_changed && self.s.panels.iter().any(|p| p.has("dock")));

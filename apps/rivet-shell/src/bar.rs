@@ -1054,7 +1054,7 @@ fn app_menu_parts(b: &Bar) -> Vec<(Option<i32>, f32, String)> {
         let w = b.p.layout_no_wrap(name.clone(), ui_font(13.0), b.fg()).size().x + 1.0;
         parts.push((None, w.min(220.0) + PAD * 2.0, name));
     }
-    for menu in &b.m.extra.appmenu.menus {
+    for menu in crate::appmenu_ui::app_menus(b.m) {
         parts.push((Some(menu.id), b.p.layout_no_wrap(menu.label.clone(), ui_font(13.0), b.fg()).size().x + MENU_PAD * 2.0, menu.label.clone()));
     }
     parts
@@ -1091,7 +1091,7 @@ fn app_menu(ui: &mut egui::Ui, b: &mut Bar, r: Rect) {
             keep = i + 1;
         }
         if keep < total {
-            let first_menu = b.m.extra.appmenu.menus.iter().position(|mn| Some(mn.id) == parts[keep].0).unwrap_or(0);
+            let first_menu = crate::appmenu_ui::app_menus(b.m).iter().position(|mn| Some(mn.id) == parts[keep].0).unwrap_or(0);
             parts.truncate(keep);
             parts.push((Some(MORE - first_menu as i32), more_w, "»".into()));
         }
