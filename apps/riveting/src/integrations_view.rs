@@ -152,6 +152,11 @@ pub struct Integrations {
 }
 
 impl Integrations {
+    /// Whether an integration or an app is open rather than the library; it has its own heading.
+    pub(crate) fn in_library(&self) -> bool {
+        self.page == Page::Library
+    }
+
     /// The person's integrations, with the window listening for asks. `wake` draws the window.
     pub fn load(wake: impl Fn() + Send + Sync + 'static) -> Integrations {
         let socket = rivet_integrations::ask::socket_path();
@@ -1014,12 +1019,11 @@ impl App {
     fn library(&mut self, ui: &mut egui::Ui) {
         let weak = ui.visuals().weak_text_color();
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Integrations").size(20.0).strong());
+            ui.label(RichText::new("Keys stay in your keyring.").color(weak));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.integrations.query).hint_text("Search the library").desired_width(220.0)).accessible_name("Search the library");
             });
         });
-        ui.label(RichText::new("What your Rivets can reach outside Riveting. Keys stay in your keyring.").color(weak));
         let query = self.integrations.query.clone();
         let server = self.integrations.composio.server_view().cloned();
         // With Composio on the server, its apps there take the place of this computer's Composio.
