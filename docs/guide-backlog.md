@@ -256,6 +256,12 @@ the work is `apps/rivet-shell/src/browser.rs`.
   tab list is much darker than the toolbar. Brave's vertical tabs take the toolbar's color and
   match it. Helium's own color picker draws the tab list and toolbar alike, but the color the
   shell sets counts as a theme, and Helium keeps a theme's two colors apart.
+- Helium and Darker: Helium gets the desktop's window color with Darker left out, so its tab
+  list stays near the window color and the toolbar a step lighter. Helium has no policy
+  folder, policy switch or environment variable of its own (0.22.7.1 reads only
+  `/etc/chromium/policies`, and `--policy` is ignored), so when Chromium is installed too it
+  reads Helium's file and gets Helium's color: Helium's wins. With only Helium (or Helium and
+  Chromium) installed, the Darker slider is disabled. The Accent shade still reaches Helium.
 - Shade (shown under Accent): the accent 100% darker to 100% lighter, in steps of 5. A darker
   accent gives a dark, strongly colored browser; a lighter one a pale browser.
 - It follows the theme: the shell writes the color again when the wallpaper's colors change
