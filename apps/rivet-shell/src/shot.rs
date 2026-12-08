@@ -365,15 +365,18 @@ impl ShotApp {
         // RIVET_SHELL_APPMENU=1|none (or an app menu popup): the app menu item at the start of the
         // first panel, in place of the window title, showing Rivet Files' menus (none: an app
         // that shares no menus). RIVET_SHELL_APPMENU_ICON=system|NAME|PATH: the Rivet menu's symbol.
-        if std::env::var("RIVET_SHELL_APPMENU").is_ok() || appmenu_want().is_some() {
+        if std::env::var("RIVET_SHELL_APPMENU").is_ok() || appmenu_want().is_some() || std::env::var("RIVET_SHELL_POPUP").as_deref() == Ok("about") {
             if let Some(p) = s.panels.first_mut() {
                 for z in p.zones.iter_mut() {
                     z.retain(|i| i != "window-title" && i != "app-menu");
                 }
                 p.zones[0].insert(0, "app-menu".into());
-                // The middle's items move to the end, leaving the menus the room a menu bar has.
+                // The clock moves to the end and the rest of the middle goes, leaving the menus the
+                // room a menu bar has.
                 let middle = std::mem::take(&mut p.zones[1]);
-                p.zones[2].splice(0..0, middle);
+                p.zones[2].splice(0..0, middle.into_iter().filter(|i| i == "clock"));
+                p.zones[0].retain(|i| i != "launcher");
+                p.zones[2].retain(|i| !matches!(i.as_str(), "media" | "tray" | "brightness"));
             }
             match std::env::var("RIVET_SHELL_APPMENU_ICON").as_deref() {
                 Ok("system") => s.appmenu_icon = crate::config::RivetIcon::System,
