@@ -378,42 +378,61 @@ Setting keys (`ask_on_microphone=true`, `transcriber=whisper-local`, `live_model
 
 ## The tray and the window
 
-The tray icon is a small mark in the desktop's colors; while recording it carries a red dot and
-its tooltip says "Recording Weekly sync, 12 minutes".
+The tray icon is a speech bubble with a meeting's notes in it, drawn in the panel's ink (light
+on a dark panel, dark on a light one; Recap checks the desktop's colors every 10 seconds). While
+recording it carries a red dot, cut clear of the bubble, and its tooltip says "Recording Weekly
+sync, 12 minutes". While the last meeting is being transcribed, dots take the place of the
+bubble's lines. The three pictures are symbolic icons in `data/` (`rivet-recap-symbolic.svg`,
+`-recording-symbolic.svg`, `-transcribing-symbolic.svg`), installed into the icon theme by
+`--install-desktop-entry`; `rivet-recap --tray-icons DIR` draws them at 16, 22 and 24 px on a
+light and a dark panel for checks.
 
 ```
 Tray menu, idle                     Tray menu, recording
 ┌─────────────────────────┐         ┌──────────────────────────────┐
-│ Record                  │         │ ● Recording Weekly sync 12:04 │
-│ Open Recap              │         │ Stop Recording               │
-│ ─────────────────────── │         │ Open Recap                   │
-│ Last: Weekly sync, 2 h  │         │ ──────────────────────────── │
-│ ─────────────────────── │         │ Quit                         │
-│ Preferences             │         └──────────────────────────────┘
-│ Quit                    │
-└─────────────────────────┘
+│ Record                  │         │ Recording Weekly sync        │
+│ Open Rivet Recap        │         │ Stop Recording               │
+│ ─────────────────────── │         │ Open Rivet Recap             │
+│ Quit                    │         │ ──────────────────────────── │
+└─────────────────────────┘         │ Quit                         │
+                                    └──────────────────────────────┘
 ```
 
-The window has two places: **Now** (the meeting in progress, or the last one) and **Meetings**.
+The window is laid out like Rivet Calendar's. The toolbar has the sidebar's switch at the left,
+and Record (or the recording's clock and Stop) and the menu at the right; the menu holds
+Preferences (Ctrl+,), as in the other apps. The sidebar starts with **Record a Meeting** (the
+meeting recording, while there is one), then the meetings kept, under Today, Yesterday and
+their dates, each with its time, length and where it is: Recording, Transcribing (with how far),
+Needs names, No transcript or Done. Ctrl+P finds a meeting by its title.
 
 ```
 ┌ Rivet Recap ───────────────────────────────────────────────────────────┐
-│ [Now] [Meetings]                                         ● 12:04  Stop │
-├────────────────────────────────────────────────────────────────────────┤
-│ Weekly sync · Google Meet · Sam Ortiz, Kit Lee                         │
-│ You  ▁▃▅▂▁▁▁▂▆▃      Others  ▂▅▇▅▃▂▁▁▃▅                                │
-├──────────────────────────────────┬─────────────────────────────────────┤
-│ My notes                         │ Transcript                          │
-│                                  │ Others 11:40                        │
-│ - beta friday?                   │ Let's start with the beta.          │
-│ - legal needs pricing            │ You 11:52                           │
-│ - demo room                      │ Friday works if legal signs off.    │
-│                                  │ Others 12:01                        │
-│                                  │ I'll send them the pricing today.   │
-└──────────────────────────────────┴─────────────────────────────────────┘
+│ ◧                                                   ● 12:04  Stop   ≡  │
+├──────────────────────┬─────────────────────────────────────────────────┤
+│ ● Planning           │ Planning                                        │
+│   Recording · 12:04  │ ● Recording · 12:04 · started at 16:00          │
+│ MEETINGS             │ ┌ SOUND ──────────────────────────────────────┐ │
+│ Today                │ │ You     ▬▬▬▬▬▬▬▬▬───────────|──────          │ │
+│  Planning  Recording │ │ Others  ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬───────|            │ │
+│  Weekly sync    Done │ └─────────────────────────────────────────────┘ │
+│  Design review       │ ┌ NOTES ──────────────┐ ┌ TRANSCRIPT ─────────┐ │
+│      Transcribing 60%│ │ - beta friday?      │ │ Others 11:40        │ │
+│ Friday 4 December    │ │ - legal: pricing    │ │ Let's start with…   │ │
+│  Call with Sam  Done │ └─────────────────────┘ └─────────────────────┘ │
+└──────────────────────┴─────────────────────────────────────────────────┘
 ```
 
-After **Stop**, Now shows each step as it happens (Transcribing, 40%), then the naming step:
+A meeting kept opens on its own page: its title, which a click renames in place (F2 too; the
+folder and a note already written keep their names), its day, length and where it is, who spoke,
+the notes typed (still editable) and the transcript, with a bar while it's being made.
+**Open in Rivet Notes** opens the note (`rivet-notes VAULT --note PATH`) and shows only when
+Notes is installed and the note was written. **Show in Files** opens the meeting's folder in the
+file manager chosen for folders, else Rivet Files, else one filed as a file manager: plain
+`xdg-open` hands a folder to the first app that lists folders away from GNOME and KDE, which can
+be Rivet Edit. When the note couldn't be written for want of a vault, the page says so with
+**Choose a Vault…**.
+
+After **Stop**, the meeting's page shows Transcribing and how far it is, then the naming step:
 
 ```
 ┌ Who spoke? ────────────────────────────────────────────────────────────┐
@@ -427,9 +446,9 @@ After **Stop**, Now shows each step as it happens (Transcribing, 40%), then the 
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-Then the summary, with **Open in Notes** (`rivet-notes VAULT --note PATH`, or the file in the
-default app when Notes isn't installed). **Meetings** lists past meetings, newest first, with
-their state (Saved, Couldn't transcribe…), Open in Notes, Show Folder and Delete.
+Preferences' Notes page picks the vault from the ones Rivet Notes knows (`rivet-notes vaults
+--json`, the one open in Notes first and chosen until another is), or any folder through the
+desktop's folder picker (Choose Folder…).
 
 ### Words
 
@@ -447,7 +466,7 @@ result, "todo" the checkbox item.
 | Delete all voices | **Delete All Voices?** / Every saved voice is deleted. Meetings and notes stay. / [Delete Voices] [Keep Them] |
 | Keep audio toggle | Keep each meeting's audio after its note is saved. |
 | A service is chosen | The audio is sent to Deepgram to be transcribed. |
-| Empty list | No meetings yet. Recap offers to record when an app uses the microphone, or choose Record in the tray. |
+| Empty list | Meetings you record show up here. |
 
 ## Privacy and consent
 

@@ -12,7 +12,7 @@ use rivet_look::palette::{luminance, mix};
 
 use crate::config::Settings;
 
-/// A colour from the theme.
+/// A colour from the theme: one of the desktop palette's roles, so it follows the wallpaper.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Role {
     /// The theme's own panel colour (as a background), or the accent (as a highlight).
@@ -21,17 +21,36 @@ pub enum Role {
     Primary,
     Secondary,
     Tertiary,
+    PrimaryContainer,
+    SecondaryContainer,
+    TertiaryContainer,
+    SurfaceLow,
+    SurfaceHigh,
+    SurfaceHighest,
+    Error,
+    Outline,
 }
 
 impl Role {
-    pub const ALL: [Role; 4] = [Role::Surface, Role::Primary, Role::Secondary, Role::Tertiary];
-    pub const ACCENTS: [Role; 3] = [Role::Primary, Role::Secondary, Role::Tertiary];
+    pub const ALL: [Role; 12] = [Role::Surface, Role::Primary, Role::Secondary, Role::Tertiary, Role::PrimaryContainer, Role::SecondaryContainer, Role::TertiaryContainer, Role::SurfaceLow, Role::SurfaceHigh, Role::SurfaceHighest, Role::Error, Role::Outline];
+    /// What a highlight can be: any role but the surface's levels.
+    pub const HIGHLIGHTS: [Role; 8] = [Role::Primary, Role::Secondary, Role::Tertiary, Role::Error, Role::PrimaryContainer, Role::SecondaryContainer, Role::TertiaryContainer, Role::Outline];
+    /// The roles as a colour picker lays them out, a row each.
+    pub const ROWS: [&'static [Role]; 4] = [&[Role::Primary, Role::Secondary, Role::Tertiary], &[Role::PrimaryContainer, Role::SecondaryContainer, Role::TertiaryContainer], &[Role::SurfaceLow, Role::Surface, Role::SurfaceHigh, Role::SurfaceHighest], &[Role::Error, Role::Outline]];
     pub fn name(self) -> &'static str {
         match self {
             Role::Surface => "surface",
             Role::Primary => "primary",
             Role::Secondary => "secondary",
             Role::Tertiary => "tertiary",
+            Role::PrimaryContainer => "primary-container",
+            Role::SecondaryContainer => "secondary-container",
+            Role::TertiaryContainer => "tertiary-container",
+            Role::SurfaceLow => "surface-low",
+            Role::SurfaceHigh => "surface-high",
+            Role::SurfaceHighest => "surface-highest",
+            Role::Error => "error",
+            Role::Outline => "outline",
         }
     }
     pub fn label(self) -> &'static str {
@@ -40,6 +59,14 @@ impl Role {
             Role::Primary => "Primary",
             Role::Secondary => "Secondary",
             Role::Tertiary => "Tertiary",
+            Role::PrimaryContainer => "Primary container",
+            Role::SecondaryContainer => "Secondary container",
+            Role::TertiaryContainer => "Tertiary container",
+            Role::SurfaceLow => "Surface low",
+            Role::SurfaceHigh => "Surface high",
+            Role::SurfaceHighest => "Surface highest",
+            Role::Error => "Error",
+            Role::Outline => "Outline",
         }
     }
     pub fn from(v: &str) -> Option<Role> {
@@ -248,6 +275,21 @@ pub struct Roles {
     pub primary: Color32,
     pub secondary: Color32,
     pub tertiary: Color32,
+    /// The palette's quieter tones, when the desktop's has them; else they're made from the
+    /// three and the surface they sit on.
+    pub tones: Tones,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Tones {
+    pub primary_container: Option<Color32>,
+    pub secondary_container: Option<Color32>,
+    pub tertiary_container: Option<Color32>,
+    pub surface_low: Option<Color32>,
+    pub surface_high: Option<Color32>,
+    pub surface_highest: Option<Color32>,
+    pub error: Option<Color32>,
+    pub outline: Option<Color32>,
 }
 
 impl Roles {
@@ -259,7 +301,11 @@ impl Roles {
         // accent: never a theme file's, which may be left from colours used before.
         let (theme_secondary, theme_tertiary) = if s.own_colors() { s.own_roles() } else { (pal.and_then(|p| p.secondary), pal.and_then(|p| p.tertiary)) };
         let made = rivet_look::palette::made_roles(primary);
-        Roles { primary, secondary: theme_secondary.unwrap_or(made.0), tertiary: theme_tertiary.unwrap_or(made.1) }
+        let tones = match pal.filter(|_| !s.own_colors()) {
+            Some(p) => Tones { primary_container: p.primary_container, secondary_container: p.secondary_container, tertiary_container: p.tertiary_container, surface_low: p.surface_low, surface_high: p.surface_high, surface_highest: p.surface_highest, error: p.destructive, outline: p.outline },
+            None => Tones::default(),
+        };
+        Roles { primary, secondary: theme_secondary.unwrap_or(made.0), tertiary: theme_tertiary.unwrap_or(made.1), tones }
     }
 
     /// A part's colour, by how much the shell uses the secondary and tertiary.
@@ -267,13 +313,26 @@ impl Roles {
         self.get(slot.role(color_use), self.primary)
     }
 
-    /// A role's colour (`surface`: what Surface stands for).
+    /// A role's colour (`surface`: what Surface stands for, and what the made tones sit on).
     pub fn get(&self, role: Role, surface: Color32) -> Color32 {
+        let t = &self.tones;
+        let dark = luminance(surface) < 0.5;
+        // Toward white on a dark surface and black on a light one: a level up.
+        let up = |by: f32| mix(surface, if dark { Color32::WHITE } else { Color32::BLACK }, by);
+        let container = |c: Color32| mix(c, surface, if dark { 0.62 } else { 0.55 });
         match role {
             Role::Surface => surface,
             Role::Primary => self.primary,
             Role::Secondary => self.secondary,
             Role::Tertiary => self.tertiary,
+            Role::PrimaryContainer => t.primary_container.unwrap_or_else(|| container(self.primary)),
+            Role::SecondaryContainer => t.secondary_container.unwrap_or_else(|| container(self.secondary)),
+            Role::TertiaryContainer => t.tertiary_container.unwrap_or_else(|| container(self.tertiary)),
+            Role::SurfaceLow => t.surface_low.unwrap_or_else(|| mix(surface, if dark { Color32::BLACK } else { Color32::WHITE }, 0.3)),
+            Role::SurfaceHigh => t.surface_high.unwrap_or_else(|| up(0.07)),
+            Role::SurfaceHighest => t.surface_highest.unwrap_or_else(|| up(0.14)),
+            Role::Error => t.error.unwrap_or(if dark { Color32::from_rgb(0xf2, 0xb8, 0xb5) } else { Color32::from_rgb(0xb3, 0x26, 0x1e) }),
+            Role::Outline => t.outline.unwrap_or_else(|| mix(crate::ui::on(surface), surface, 0.5)),
         }
     }
 }

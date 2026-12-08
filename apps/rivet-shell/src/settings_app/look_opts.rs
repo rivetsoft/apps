@@ -6,6 +6,8 @@ use eframe::egui::{self, Color32, Pos2, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::r_sm;
 
+use rivet_look::a11y::{Access, Role as A11y};
+
 use super::{SettingsApp, grid, hint, section};
 use crate::style::{BASE, Resolved, Role, Roles, Style};
 
@@ -19,30 +21,94 @@ fn reset(ui: &mut egui::Ui, changed: bool, parent: &str, shows: String) -> bool 
     changed && super::controls::reset(ui).on_hover_text(format!("Back to {parent}: {shows}")).clicked()
 }
 
-/// A row of colour choices, each a swatch and its name.
-pub(super) fn roles(ui: &mut egui::Ui, value: Role, choices: &[Role], colors: &Roles, surface: Color32, enabled: bool) -> Option<Role> {
+/// A colour button: the swatch chosen (an empty ring for none) and its name, with an arrow for
+/// the choices it opens.
+pub(super) fn swatch_button(ui: &mut egui::Ui, color: Option<Color32>, name: &str, enabled: bool) -> egui::Response {
+    let v = ui.visuals().clone();
+    let g = ui.painter().layout_no_wrap(name.to_string(), rivet_look::fonts::ui_font(12.5), v.text_color());
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 54.0, 26.0), if enabled { Sense::click() } else { Sense::hover() });
+    let resp = resp.role(A11y::Button, name);
+    let fade = |c: Color32| if enabled { c } else { c.gamma_multiply(0.45) };
+    let w = if enabled && resp.hovered() { &v.widgets.hovered } else { &v.widgets.inactive };
+    let p = ui.painter();
+    p.rect_filled(r, r_sm(), w.weak_bg_fill);
+    p.rect_stroke(r, r_sm(), w.bg_stroke, egui::StrokeKind::Inside);
+    let dot = Pos2::new(r.left() + 15.0, r.center().y);
+    match color {
+        Some(c) => {
+            p.circle_filled(dot, 7.5, fade(c));
+            p.circle_stroke(dot, 7.5, Stroke::new(1.0, fade(mix(c, v.text_color(), 0.3))));
+        }
+        None => {
+            p.circle_stroke(dot, 6.5, Stroke::new(1.0, fade(v.weak_text_color())));
+        }
+    }
+    p.galley(Pos2::new(r.left() + 28.0, r.center().y - g.size().y / 2.0), g, fade(v.text_color()));
+    let tip = r.right() - 12.0;
+    let chev = vec![Pos2::new(tip - 3.5, r.center().y - 1.5), Pos2::new(tip, r.center().y + 2.0), Pos2::new(tip + 3.5, r.center().y - 1.5)];
+    p.add(egui::Shape::line(chev, Stroke::new(1.3, fade(v.weak_text_color()))));
+    if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp }
+}
+
+/// The palette's roles as a grid of swatches, a labelled row each: the accents, their
+/// containers, the surface's levels, then error and outline. Each one's name shows on pointing at it, and under
+/// the grid (the chosen one's while nothing is pointed at). Gives the one clicked.
+pub(super) fn role_grid(ui: &mut egui::Ui, value: Option<Role>, choices: &[Role], colors: &Roles, surface: Color32) -> Option<Role> {
+    const S: f32 = 26.0;
     let v = ui.visuals().clone();
     let mut picked = None;
-    for &role in choices {
-        let col = colors.get(role, surface);
-        let g = ui.painter().layout_no_wrap(role.label().to_string(), rivet_look::fonts::ui_font(12.5), v.text_color());
-        let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 36.0, 26.0), if enabled { Sense::click() } else { Sense::hover() });
-        let on = role == value;
-        let p = ui.painter();
-        if on {
-            p.rect_filled(r, r_sm(), mix(v.extreme_bg_color, v.selection.bg_fill, 0.25));
-            p.rect_stroke(r, r_sm(), Stroke::new(1.5, v.selection.bg_fill), egui::StrokeKind::Inside);
-        } else if enabled && resp.hovered() {
-            p.rect_filled(r, r_sm(), mix(v.extreme_bg_color, v.text_color(), 0.08));
+    let mut pointed = None;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
+        for (row, name) in Role::ROWS.into_iter().zip(["Accents", "Containers", "Surfaces", "Other"]) {
+            let row: Vec<Role> = row.iter().copied().filter(|r| choices.contains(r)).collect();
+            if row.is_empty() {
+                continue;
+            }
+            ui.horizontal(|ui| {
+                let (lr, _) = ui.allocate_exact_size(Vec2::new(74.0, S), Sense::hover());
+                ui.painter().text(Pos2::new(lr.left(), lr.center().y), egui::Align2::LEFT_CENTER, name, rivet_look::fonts::ui_font(11.5), v.weak_text_color());
+                for role in row {
+                    let col = colors.get(role, surface);
+                    let (r, resp) = ui.allocate_exact_size(Vec2::splat(S), Sense::click());
+                    let on = value == Some(role);
+                    let resp = resp.role(A11y::RadioButton, role.label()).selected(on);
+                    let p = ui.painter();
+                    let c = r.center();
+                    p.circle_filled(c, 9.5, col);
+                    p.circle_stroke(c, 9.5, Stroke::new(1.0, mix(col, v.text_color(), 0.35)));
+                    if on {
+                        p.circle_stroke(c, 12.0, Stroke::new(2.0, v.strong_text_color()));
+                    } else if resp.hovered() {
+                        p.circle_stroke(c, 12.0, Stroke::new(1.0, v.weak_text_color()));
+                    }
+                    if resp.hovered() {
+                        pointed = Some(role);
+                    }
+                    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(role.label()).clicked() {
+                        picked = Some(role);
+                    }
+                }
+            });
         }
-        let fade = |c: Color32| if enabled { c } else { c.gamma_multiply(0.45) };
-        let c = Pos2::new(r.left() + 15.0, r.center().y);
-        p.circle_filled(c, 7.5, fade(col));
-        p.circle_stroke(c, 7.5, Stroke::new(1.0, fade(mix(col, v.text_color(), 0.3))));
-        p.galley(Pos2::new(r.left() + 28.0, r.center().y - g.size().y / 2.0), g, fade(v.text_color()));
-        if enabled && resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            picked = Some(role);
-        }
+        let name = pointed.or(value).map_or("", Role::label);
+        ui.label(egui::RichText::new(name).size(12.5).color(v.text_color()));
+    });
+    picked
+}
+
+/// A colour from the palette's roles: its button, which opens the grid of them.
+pub(super) fn roles(ui: &mut egui::Ui, value: Role, choices: &[Role], colors: &Roles, surface: Color32, enabled: bool) -> Option<Role> {
+    let resp = swatch_button(ui, Some(colors.get(value, surface)), value.label(), enabled);
+    let mut picked = None;
+    if enabled {
+        let popup = egui::Popup::from_toggle_button_response(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).gap(6.0);
+        popup.show(|ui| {
+            if let Some(r) = role_grid(ui, Some(value), choices, colors, surface) {
+                picked = Some(r);
+                ui.close();
+            }
+        });
     }
     picked
 }
@@ -152,7 +218,7 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
         ui.end_row();
         ui.label("Highlight");
         ui.horizontal_wrapped(|ui| {
-            if let Some(r) = roles(ui, now.highlight, &Role::ACCENTS, colors, surface, true) {
+            if let Some(r) = roles(ui, now.highlight, &Role::HIGHLIGHTS, colors, surface, true) {
                 own.highlight = Some(r);
             }
             if reset(ui, own.highlight.is_some(), parent_name, parent.highlight.label().to_string()) {

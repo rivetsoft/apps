@@ -17,6 +17,7 @@ use serde_json::Value;
 use crate::ipc::{self, Now, Status, TrackNow};
 use crate::meeting::{self, Meeting, State};
 use crate::settings::Settings;
+use crate::trayicon::{self, Shown};
 
 const BUS_NAME: &str = "io.github.ulinaaron.RivetRecap.Tray";
 const APP: &str = "Rivet Recap";
@@ -94,46 +95,66 @@ pub fn default_title(now: chrono::DateTime<chrono::Local>) -> String {
     format!("Meeting at {}", now.format("%H:%M"))
 }
 
-fn look(r: &Option<Recording>) -> Look {
+/// What the tray shows: its menu, and the icon for recording, transcribing (the meeting's title)
+/// or neither.
+fn look(r: &Option<Recording>, transcribing: Option<String>, icons: &mut Icons) -> Look {
     match r {
         Some(r) => {
             let mins = r.rec.elapsed().as_secs() / 60;
             let when = if mins == 1 { "1 minute".to_string() } else { format!("{mins} minutes") };
-            Look { tooltip: format!("Recording {}, {when}", r.meeting.title), attention: true, rows: vec![Row::disabled(M_NOW, format!("Recording {}", r.meeting.title)), Row::item(M_STOP, "Stop Recording"), Row::item(M_OPEN, "Open Rivet Recap"), Row::Separator, Row::item(M_QUIT, "Quit")] }
+            Look {
+                tooltip: format!("Recording {}, {when}", r.meeting.title),
+                attention: true,
+                rows: vec![Row::item(M_NOW, format!("Recording {}", r.meeting.title)), Row::item(M_STOP, "Stop Recording"), Row::item(M_OPEN, "Open Rivet Recap"), Row::Separator, Row::item(M_QUIT, "Quit")],
+                icon: Some(icons.get(Shown::Recording)),
+            }
         }
-        None => Look { tooltip: "Not recording".into(), attention: false, rows: vec![Row::item(M_RECORD, "Record"), Row::item(M_OPEN, "Open Rivet Recap"), Row::Separator, Row::item(M_QUIT, "Quit")] },
+        None => {
+            let (tooltip, shown) = match transcribing {
+                Some(t) => (format!("Transcribing {t}"), Shown::Transcribing),
+                None => ("Not recording".to_string(), Shown::Idle),
+            };
+            Look { tooltip, attention: false, rows: vec![Row::item(M_RECORD, "Record"), Row::item(M_OPEN, "Open Rivet Recap"), Row::Separator, Row::item(M_QUIT, "Quit")], icon: Some(icons.get(shown)) }
+        }
     }
 }
 
-/// The app's icon at tray sizes, and the recording icon: a red dot in an ink ring.
-fn pixmaps(recording: bool) -> tray::Pixmaps {
-    [16u32, 22, 24, 32, 48, 64]
-        .into_iter()
-        .filter_map(|px| {
-            if recording {
-                return Some(tray::pixmap(px, &record_dot(px as usize)));
-            }
-            let img = rivet_look::icons::render_svg(crate::gui::ICON_SVG.as_bytes(), px)?;
-            let rgba: Vec<[u8; 4]> = img.pixels.iter().map(|p| p.to_srgba_unmultiplied()).collect();
-            Some(tray::pixmap(px, &rgba))
-        })
-        .collect()
+/// The title of the meeting last stopped while its transcript is being made.
+fn transcribing(last: &Option<std::path::PathBuf>) -> Option<String> {
+    let dir = last.as_ref()?;
+    let m = Meeting::load(dir)?;
+    let phase = meeting::transcript_phase(dir);
+    matches!(meeting::Phase::of(m.state, phase.as_ref().map(|(p, n)| (p.as_str(), *n))), meeting::Phase::Transcribing(_)).then_some(m.title)
 }
 
-fn record_dot(size: usize) -> Vec<[u8; 4]> {
-    let c = size as f32 / 2.0;
-    let outer = c - 0.5;
-    let ring = (size as f32 * 0.09).max(1.0);
-    (0..size * size)
-        .map(|i| {
-            let (x, y) = ((i % size) as f32 + 0.5, (i / size) as f32 + 0.5);
-            let d = ((x - c).powi(2) + (y - c).powi(2)).sqrt();
-            let a = (outer - d + 0.5).clamp(0.0, 1.0);
-            let inner = (outer - ring - d + 0.5).clamp(0.0, 1.0);
-            let mix = |ink: u8, red: u8| (ink as f32 * (1.0 - inner) + red as f32 * inner).round() as u8;
-            [mix(0x24, 0xe5), mix(0x12, 0x48), mix(0x1b, 0x4d), (a * 255.0).round() as u8]
-        })
-        .collect()
+/// The tray's pictures for the panel as it is now, drawn again when the panel turns light or dark.
+struct Icons {
+    dark: bool,
+    checked: Instant,
+    made: Vec<(Shown, tray::Pixmaps)>,
+}
+
+impl Icons {
+    fn new() -> Icons {
+        Icons { dark: trayicon::panel_dark(), checked: Instant::now(), made: Vec::new() }
+    }
+
+    fn get(&mut self, shown: Shown) -> tray::Pixmaps {
+        if self.checked.elapsed() >= Duration::from_secs(10) {
+            self.checked = Instant::now();
+            let dark = trayicon::panel_dark();
+            if dark != self.dark {
+                self.dark = dark;
+                self.made.clear();
+            }
+        }
+        if let Some((_, p)) = self.made.iter().find(|(s, _)| *s == shown) {
+            return p.clone();
+        }
+        let p = trayicon::pixmaps(shown, self.dark);
+        self.made.push((shown, p.clone()));
+        p
+    }
 }
 
 pub fn run() -> ExitCode {
@@ -169,10 +190,11 @@ pub fn run() -> ExitCode {
         });
     }
     let clicks = Mutex::new(tx.clone());
-    let spec = Spec { bus_name: BUS_NAME, id: "rivet-recap", title: APP, category: "ApplicationStatus", icon: pixmaps(false), attention_icon: pixmaps(true) };
-    let tray = Tray::start(spec, look(&None), move |e| {
+    let mut icons = Icons::new();
+    let spec = Spec { bus_name: BUS_NAME, id: "rivet-recap", title: APP, category: "ApplicationStatus", icon: icons.get(Shown::Idle), attention_icon: icons.get(Shown::Recording) };
+    let tray = Tray::start(spec, look(&None, None, &mut icons), move |e| {
         let m = match e {
-            tray::Event::Activate | tray::Event::Clicked(M_OPEN) => Msg::Open,
+            tray::Event::Activate | tray::Event::Clicked(M_OPEN | M_NOW) => Msg::Open,
             tray::Event::Clicked(M_RECORD) => Msg::Record,
             tray::Event::Clicked(M_STOP) => Msg::Stop,
             tray::Event::Clicked(M_QUIT) => Msg::Quit,
@@ -283,7 +305,7 @@ pub fn run() -> ExitCode {
             && (heard || looked.elapsed() >= Duration::from_secs(5))
         {
             looked = Instant::now();
-            t.show(look(&rec));
+            t.show(look(&rec, if rec.is_none() { transcribing(&last) } else { None }, &mut icons));
         }
     }
     drop(tray);
@@ -443,13 +465,15 @@ mod tests {
 
     #[test]
     fn tray_menu_follows_the_recording() {
-        let idle = look(&None);
+        let mut icons = Icons::new();
+        let idle = look(&None, None, &mut icons);
         assert!(!idle.attention);
         assert_eq!(idle.rows[0], Row::item(M_RECORD, "Record"));
         assert_eq!(problem_words("you", "no target node available"), "No microphone found. Recording the call's sound only.");
-        let dot = record_dot(16);
-        assert_eq!(dot.len(), 256);
-        assert_eq!(dot[0][3], 0);
-        assert_eq!(dot[8 * 16 + 8], [0xe5, 0x48, 0x4d, 255]);
+        let busy = look(&None, Some("Weekly sync".into()), &mut icons);
+        assert_eq!(busy.tooltip, "Transcribing Weekly sync");
+        assert!(!busy.attention);
+        assert!(idle.icon.is_some() && busy.icon.is_some() && idle.icon != busy.icon);
+        assert_eq!(idle.icon.as_ref().map(|p| p.len()), Some(6));
     }
 }

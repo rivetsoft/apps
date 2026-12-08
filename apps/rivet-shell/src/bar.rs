@@ -724,7 +724,7 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
                 }
                 let all = run.iter().fold(run[0].1, |a, c| a.union(c.1));
                 let all = if vert { all.expand2(Vec2::new(0.0, GROUP_IN)) } else { all.expand2(Vec2::new(GROUP_IN, 0.0)) };
-                across(all, cfg.pill(Some(group)), vert)
+                across(at_least(all, group.min as f32, vert), cfg.pill(Some(group)), vert)
             });
             runs.push((k..k + n, g, back, [true, true]));
             k += n;
@@ -766,9 +766,9 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
                 let (s, e) = (if round[0] { r } else { 0 }, if round[1] { r } else { 0 });
                 let radius = if vert { egui::CornerRadius { nw: s, ne: s, sw: e, se: e } } else { egui::CornerRadius { nw: s, sw: s, ne: e, se: e } };
                 if group.gradient {
-                    fade(&b.p, back, radius, bg, vert);
+                    fade(&b.p, back, radius, bg, group.opacity, vert);
                 } else {
-                    b.p.rect_filled(back, radius, bg);
+                    b.p.rect_filled(back, radius, bg.gamma_multiply(group.opacity));
                 }
             }
             let panel_v = std::mem::replace(&mut b.v, gv.clone());
@@ -870,6 +870,8 @@ fn arrange(zones: &mut [Vec<(String, f32, bool)>; 3], start: f32, room: f32, gap
 fn pill_rect(cfg: &PanelCfg, cells: impl Iterator<Item = Rect>, group: Option<&crate::panels::Group>, line: f32, vert: bool, reach: f32) -> Rect {
     let all = cells.reduce(|a, c| a.union(c)).unwrap_or(Rect::NOTHING);
     let t = cfg.pill(group);
+    let min = group.map_or(0.0, |g| g.min as f32);
+    let all = at_least(all, min - 2.0 * reach, vert);
     if vert { Rect::from_min_max(Pos2::new(line - t / 2.0, all.top() - reach), Pos2::new(line + t / 2.0, all.bottom() + reach)) } else { Rect::from_min_max(Pos2::new(all.left() - reach, line - t / 2.0), Pos2::new(all.right() + reach, line + t / 2.0)) }
 }
 
@@ -878,14 +880,22 @@ fn pill_rect(cfg: &PanelCfg, cells: impl Iterator<Item = Rect>, group: Option<&c
 fn islands(cfg: &PanelCfg, cells: &[(&str, Rect, Option<usize>)], line: f32, vert: bool, reach: f32) -> Vec<Rect> {
     let mut out: Vec<(Rect, Option<usize>)> = Vec::new();
     let mut k = 0;
+    // After a spacer outside a group: the next island starts a shape of its own.
+    let mut split = false;
     while k < cells.len() {
         let g = cells[k].2;
-        let n = cells[k..].iter().take_while(|c| c.2 == g).count();
+        if lone_spacer(cfg, cells[k].0) {
+            split = true;
+            k += 1;
+            continue;
+        }
+        let n = cells[k..].iter().take_while(|c| c.2 == g && !lone_spacer(cfg, c.0)).count().max(1);
         let r = pill_rect(cfg, cells[k..k + n].iter().map(|c| c.1), g.and_then(|g| cfg.groups.get(g)), line, vert, reach);
         match out.last_mut() {
-            Some((last, Some(_))) if cfg.fuse && g.is_some() => *last = last.union(r),
+            Some((last, Some(_))) if cfg.fuse && g.is_some() && !split => *last = last.union(r),
             _ => out.push((r, g)),
         }
+        split = false;
         k += n;
     }
     out.into_iter().map(|(r, _)| r).collect()
@@ -1028,6 +1038,35 @@ fn group_at(cfg: &PanelCfg, id: &str) -> Option<usize> {
     }
 }
 
+/// A spacer that isn't in a group.
+fn lone_spacer(cfg: &PanelCfg, id: &str) -> bool {
+    crate::panels::spacer(id).is_some() && cfg.group_of(id).is_none()
+}
+
+/// How far a group's background reaches past its items, along the panel.
+fn group_reach(cfg: &PanelCfg, group: &crate::panels::Group, gap: f32) -> f32 {
+    if cfg.islands {
+        gap + ISLAND_IN
+    } else if group.bg.is_some() {
+        GROUP_IN
+    } else {
+        0.0
+    }
+}
+
+/// `r` made at least `min` long along the panel, about its middle.
+/// Its start is rounded up to a whole point: items whose widths differ by an odd point sit half
+/// a point apart in the room a Min width keeps, and the background stays where it is.
+fn at_least(r: Rect, min: f32, vert: bool) -> Rect {
+    if vert {
+        if r.height() < min { Rect::from_min_size(Pos2::new(r.left(), (r.center().y - min / 2.0).ceil()), Vec2::new(r.width(), min)) } else { r }
+    } else if r.width() < min {
+        Rect::from_min_size(Pos2::new((r.center().x - min / 2.0).ceil(), r.top()), Vec2::new(min, r.height()))
+    } else {
+        r
+    }
+}
+
 fn group_open_id(panel: usize, group: usize) -> egui::Id {
     egui::Id::unique(("panel-group-open", panel, group))
 }
@@ -1045,7 +1084,14 @@ fn grouped(ctx: &egui::Context, panel: usize, cfg: &PanelCfg, items: Vec<(String
     let mut before: Option<Option<usize>> = None;
     while k < items.len() {
         let g = cfg.group_of(&items[k].0);
-        let n = items[k..].iter().take_while(|i| cfg.group_of(&i.0) == g).count();
+        // A spacer outside a group is room between shapes: the islands on either side end at it.
+        if cfg.islands && lone_spacer(cfg, &items[k].0) {
+            out.push(items[k].clone());
+            before = None;
+            k += 1;
+            continue;
+        }
+        let n = items[k..].iter().take_while(|i| cfg.group_of(&i.0) == g && !lone_spacer(cfg, &i.0)).count().max(1);
         let found = g.and_then(|g| cfg.groups.get(g).map(|x| (g, x)));
         if cfg.islands {
             // Between two islands (groups side by side are one when the panel fuses them).
@@ -1068,21 +1114,35 @@ fn grouped(ctx: &egui::Context, panel: usize, cfg: &PanelCfg, items: Vec<(String
         };
         let run = &items[k..k + n];
         k += n;
-        let pad = (group.bg.is_some() || cfg.islands).then_some(if cfg.islands { ISLAND_IN } else { GROUP_IN });
-        if let Some(w) = pad {
-            out.push((GROUP_PAD.to_string(), w, false));
-        }
         let scale = group.size.scale();
         let scaled = |it: &(String, f32, bool)| (it.0.clone(), (it.1 * scale).ceil(), it.2);
         let show = group.show as usize;
+        let mut mid: Vec<(String, f32, bool)> = Vec::with_capacity(run.len() + 1);
         if show > 0 && run.len() > show {
             let open = ctx.data(|d| d.get_temp::<bool>(group_open_id(panel, gi))).unwrap_or(false);
-            out.extend(run[..if open { run.len() } else { show }].iter().map(scaled));
-            out.push((format!("{GROUP_MORE}{gi}"), (18.0 * scale).ceil(), false));
+            mid.extend(run[..if open { run.len() } else { show }].iter().map(scaled));
+            mid.push((format!("{GROUP_MORE}{gi}"), (18.0 * scale).ceil(), false));
         } else {
-            out.extend(run.iter().map(scaled));
+            mid.extend(run.iter().map(scaled));
         }
-        if let Some(w) = pad {
+        // Room at its ends: for its background, and to make it as long as its least length,
+        // half at each end so its items stay in the middle. In whole points, the odd one at the
+        // end, so the room it takes stays the same whatever its items' widths.
+        let reach = group_reach(cfg, group, gap);
+        let span = mid.iter().map(|i| i.1).sum::<f32>() + gap * mid.len().saturating_sub(1) as f32;
+        let more = (group.min as f32 - span - 2.0 * reach).max(0.0).ceil();
+        let (more_start, more_end) = ((more / 2.0).floor(), more - (more / 2.0).floor());
+        let base = (group.bg.is_some() || cfg.islands).then_some(if cfg.islands { ISLAND_IN } else { GROUP_IN });
+        let pad = |more: f32| match base {
+            Some(w) => Some(w + more),
+            None => (more > 0.0).then_some(more),
+        };
+        let (start, end) = if more > 0.0 && base.is_none() { (Some(more_start), Some(more_end)) } else { (pad(more_start), pad(more_end)) };
+        if let Some(w) = start {
+            out.push((GROUP_PAD.to_string(), w, false));
+        }
+        out.extend(mid);
+        if let Some(w) = end {
             out.push((GROUP_PAD.to_string(), w, false));
         }
     }
@@ -1092,7 +1152,7 @@ fn grouped(ctx: &egui::Context, panel: usize, cfg: &PanelCfg, items: Vec<(String
 /// A group's gradient background: its colour fading along the panel to its darker shade.
 /// The rounded rectangle is tessellated as egui would a plain one (so its edge is as smooth),
 /// and each corner of the mesh then takes the gradient's colour where it is.
-fn fade(p: &egui::Painter, r: Rect, radius: egui::CornerRadius, bg: Color32, down: bool) {
+fn fade(p: &egui::Painter, r: Rect, radius: egui::CornerRadius, bg: Color32, opacity: f32, down: bool) {
     let [dr, dg, db] = crate::panels::darker([bg.r(), bg.g(), bg.b()]);
     let to = Color32::from_rgb(dr, dg, db);
     let shape = egui::Shape::rect_filled(r, radius, Color32::WHITE);
@@ -1103,7 +1163,7 @@ fn fade(p: &egui::Painter, r: Rect, radius: egui::CornerRadius, bg: Color32, dow
         for v in &mut mesh.vertices {
             let t = if down { (v.pos.y - r.top()) / r.height().max(1.0) } else { (v.pos.x - r.left()) / r.width().max(1.0) };
             // The smoothing's outer corners are see-through, and stay so.
-            v.color = mix(bg, to, t.clamp(0.0, 1.0)).gamma_multiply(v.color.a() as f32 / 255.0);
+            v.color = mix(bg, to, t.clamp(0.0, 1.0)).gamma_multiply(opacity * v.color.a() as f32 / 255.0);
         }
         p.add(egui::Shape::mesh(mesh));
     }
@@ -1115,19 +1175,17 @@ fn group_look(b: &Bar, g: &crate::panels::Group) -> (Option<Color32>, egui::Visu
     use crate::panels::Paint;
     let paint = |p: Paint| match p {
         Paint::Auto => None,
-        Paint::Surface => Some(b.surface),
-        Paint::Primary => Some(b.roles.primary),
-        Paint::Secondary => Some(b.roles.secondary),
-        Paint::Tertiary => Some(b.roles.tertiary),
+        Paint::Role(r) => Some(b.roles.get(r, b.surface)),
         Paint::Custom([r, g, b]) => Some(Color32::from_rgb(r, g, b)),
     };
     let bg = g.bg.map(|p| paint(p).unwrap_or_else(|| mix(b.v.panel_fill, b.v.text_color(), 0.10)));
-    // With a gradient, text has to read on the middle of it.
+    // With a gradient, text has to read on the middle of it; see-through, on what shows.
     let dark = bg.map(|c| crate::panels::darker([c.r(), c.g(), c.b()])).map(|[r, g, b]| Color32::from_rgb(r, g, b));
     let fill = match (bg, dark) {
         (Some(c), Some(d)) if g.gradient => mix(c, d, 0.5),
         _ => bg.unwrap_or(b.v.panel_fill),
     };
+    let fill = if bg.is_some() { mix(b.v.panel_fill, fill, g.opacity) } else { fill };
     // Left to the shell, text reads on a painted background and stays the panel's otherwise.
     let solid = g.bg.is_some_and(|p| p != Paint::Auto);
     let fg = paint(g.fg).unwrap_or_else(|| if solid { on(fill) } else { b.v.text_color() });
@@ -1954,6 +2012,66 @@ mod tests {
         cfg.fuse = false;
         let zone = grouped(&ctx, 0, &cfg, items(&[("notes", 30.0), ("mail", 30.0), ("volume", 30.0), ("network", 30.0)]), cfg.spacing());
         assert_eq!(islands(&cfg, &laid(&cfg, &zone), 20.0, false, reach).len(), 2);
+    }
+
+    /// A spacer outside a group is room between shapes: fused groups end at it, and as islands
+    /// it makes no pill of its own.
+    #[test]
+    fn spacers_split_fused_groups() {
+        let ctx = egui::Context::default();
+        let line = "edge=top;islands=true;fuse=true;left=notes,mail,spacer:12,volume,network,clock,spacer:20;group=notes+mail/bg:primary;group=volume+network/bg:secondary";
+        let cfg = PanelCfg::parse(line);
+        let list = items(&[("notes", 30.0), ("mail", 30.0), ("spacer:12", 12.0), ("volume", 30.0), ("network", 30.0), ("clock", 80.0), ("spacer:20", 20.0)]);
+        let zone = grouped(&ctx, 0, &cfg, list.clone(), cfg.spacing());
+        // No island room around the spacer: it is the room.
+        let at = zone.iter().position(|i| i.0 == "spacer:12").unwrap();
+        assert!(zone[at - 1].0 == GROUP_PAD && zone[at + 1].0 == GROUP_PAD, "{zone:?}");
+        assert!(zone[at - 2].0 != ISLAND_SEP && zone[at + 2].0 != ISLAND_SEP);
+        let cells = laid(&cfg, &zone);
+        let isles = islands(&cfg, &cells, 20.0, false, cfg.spacing() + ISLAND_IN);
+        // The first group, the second, the clock; nothing for either spacer.
+        assert_eq!(isles.len(), 3, "{isles:?}");
+        let sp = cells.iter().find(|c| c.0 == "spacer:12").unwrap().1;
+        assert!(isles.iter().all(|r| !r.intersects(sp.shrink(1.0))));
+        // Without the spacer the two groups fuse into one island again.
+        let cfg2 = PanelCfg::parse(&line.replace("spacer:12,", ""));
+        let zone2 = grouped(&ctx, 0, &cfg2, list.into_iter().filter(|i| i.0 != "spacer:12").collect(), cfg2.spacing());
+        assert_eq!(islands(&cfg2, &laid(&cfg2, &zone2), 20.0, false, cfg2.spacing() + ISLAND_IN).len(), 2);
+        // A spacer inside a group stays room inside it.
+        let cfg3 = PanelCfg::parse("edge=top;left=notes,spacer:12,mail;group=notes+spacer:12+mail/bg:primary");
+        assert!(!lone_spacer(&cfg3, "spacer:12") && lone_spacer(&cfg, "spacer:12"));
+    }
+
+    /// A group with a Min width keeps it while its items change, its items in the middle.
+    #[test]
+    fn group_min_width_holds() {
+        let ctx = egui::Context::default();
+        for line in ["edge=top;islands=true", "edge=top", "edge=top;floating=true"] {
+            for bg in ["primary", "none"] {
+                let cfg = PanelCfg::parse(&format!("{line};center=app-menu;group=app-menu/bg:{bg}/min:300"));
+                let mut lengths = Vec::new();
+                let mut starts = Vec::new();
+                for w in [60.0, 141.0, 220.0, 61.0] {
+                    let zone = grouped(&ctx, 0, &cfg, items(&[("app-menu", w)]), cfg.spacing());
+                    let total: f32 = zone.iter().map(|i| i.1).sum::<f32>() + cfg.spacing() * (zone.len() - 1) as f32;
+                    lengths.push(total);
+                    let cells = laid(&cfg, &zone);
+                    let item = cells.iter().find(|c| c.0 == "app-menu").unwrap().1;
+                    assert!((item.center().x - total / 2.0).abs() <= 1.0, "{line} {bg} {w}: {item:?} in {total}");
+                    if cfg.islands {
+                        let isle = islands(&cfg, &cells, 20.0, false, cfg.spacing() + ISLAND_IN)[0];
+                        assert!((isle.width() - 300.0).abs() < 1.0, "{isle:?}");
+                        starts.push(isle.left());
+                    }
+                }
+                // The same room, and the pill in the same place, for odd widths too.
+                assert!(lengths.windows(2).all(|l| l[0] == l[1]) && lengths[0] >= 300.0, "{line} {bg}: {lengths:?}");
+                assert!(starts.windows(2).all(|s| s[0] == s[1]), "{line} {bg}: {starts:?}");
+                // Past it, the group grows as its items need.
+                let zone = grouped(&ctx, 0, &cfg, items(&[("app-menu", 400.0)]), cfg.spacing());
+                assert!(zone.iter().filter(|i| i.0 == GROUP_PAD).all(|i| i.1 <= ISLAND_IN), "{zone:?}");
+            }
+        }
     }
 
     #[test]

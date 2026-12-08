@@ -177,7 +177,10 @@ From `settings_app/panel_editor.rs`, the Groups card (help lines cut from the ap
 
 - Grouped items share one background, and a group can fold extra items behind an arrow.
 - Choose a group's chip to change it. The number beside each item in the list above shows its group; click it to move the item to another group, start a new one or take it out.
-- Background and Text each have a swatch: it shows the color chosen and opens the theme's colors, with a picker for any other.
+- Background and Text each have a color button: it shows the color chosen and opens the palette's colors, with a picker for any other. The palette's colors are a grid: the accents (primary, secondary, tertiary), their containers (quieter versions of them), the surface's levels from low to highest, then error and outline. Each one's name shows on pointing at it. A group painted in one keeps it when the wallpaper changes the palette: it's kept as the color's name, not its value. When the desktop's colors don't have one (no matugen, or the shell's own style), it's made from the accents and the panel's surface. The primary is the accent.
+- Opacity: how solid the group's background is, from 10% to 100%; the text keeps reading on what shows through.
+- Min width (Min height on a side panel): the group is at least this long, its items in the middle, and grows past it only when its items need more. Put the App Menu or Window Title in a group with a Min width wider than most apps' menus, and the Center zone stops moving as the focused app changes. The App Menu item's own Widest setting caps it from the other side.
+- Spacers between groups: a spacer that isn't in a group is plain room. Groups fused into one shape end at it, each in its own rounded end, and as islands it's the room between two islands. A spacer inside a group is room inside the group's background.
 - Size: Compact draws a group's items smaller, in a pill about 70% of the panel's thickness; Large draws them larger, in a pill that fills the bar (as islands, a little past it into the room around the panel). Either way the group stays on the same middle line as the other items. Items outside a group follow the panel. A group's own Height, when set, decides its pill's thickness instead.
 
 ### Weather: where it comes from, and what leaves the computer

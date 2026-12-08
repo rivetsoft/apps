@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- Transcribing: the bubble with dots where the lines are still being written -->
+  <path d="M4 1.75H12A2.25 2.25 0 0 1 14.25 4V9A2.25 2.25 0 0 1 12 11.25H7.75L4.25 14.25V11.25H4A2.25 2.25 0 0 1 1.75 9V4A2.25 2.25 0 0 1 4 1.75Z" fill="none" stroke="#222222" stroke-width="1.5" stroke-linejoin="round"/>
+  <g fill="#222222">
+    <circle cx="5" cy="6.5" r="1.25"/>
+    <circle cx="8" cy="6.5" r="1.25"/>
+    <circle cx="11" cy="6.5" r="1.25"/>
+  </g>
+</svg>

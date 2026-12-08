@@ -1,0 +1,4 @@
+- The window lists every meeting kept in a sidebar, by day, with its length and whether it's recording, being transcribed or done. A meeting opens on its own page with its notes, the transcript and who spoke, and a click on its title renames it. Ctrl+P finds a meeting by its title.
+- Open in Rivet Notes opens a meeting's note, when Notes is installed. Show in Files opens the meeting's folder in the file manager, where Show Folder could open it in Rivet Edit or nothing.
+- Preferences opens from the menu at the right of the toolbar (Ctrl+,), as in the other Rivet apps. Its Notes page lists the vaults Rivet Notes knows and picks another folder with Choose Folder….
+- The tray icon is a speech bubble drawn in the panel's colors, with a red dot while it records and dots while it transcribes, in place of the app's picture and a red circle.

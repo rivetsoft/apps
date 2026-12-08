@@ -8,7 +8,7 @@ Icon=rivet-edit
 Terminal=false
 Categories=Development;TextEditor;
 Keywords=code;editor;text;programming;source;
-MimeType=text/plain;text/x-rust;text/x-python;text/javascript;application/json;text/x-csrc;text/x-go;text/html;text/css;application/toml;application/x-yaml;text/x-shellscript;text/markdown;inode/directory;
+MimeType=text/plain;text/x-rust;text/x-python;text/javascript;application/json;text/x-csrc;text/x-go;text/html;text/css;application/toml;application/x-yaml;text/x-shellscript;text/markdown;
 StartupWMClass=rivet-edit
 Actions=new-window;
 
