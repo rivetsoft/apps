@@ -4,6 +4,8 @@
 mod access;
 use rivet_usage as ai;
 mod ai_pop;
+mod appmenu;
+mod appmenu_ui;
 mod audio;
 mod auth_pop;
 mod auth;

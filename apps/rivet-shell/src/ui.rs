@@ -125,6 +125,12 @@ pub enum PopupKind {
     /// The password dialog, when an app needs an administrator's say-so: what's typed, and
     /// the try it was typed for.
     Auth { typed: String, round: u64 },
+    /// A menu of the app menu item (`appmenu_ui`: the Rivet menu, one of the focused app's, or
+    /// the ones that didn't fit), the submenus opened (outermost first), and the row chosen with
+    /// the arrow keys.
+    AppMenu { menu: i32, path: Vec<i32>, sel: Option<usize> },
+    /// About This Computer, from the Rivet menu.
+    About,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -166,7 +172,7 @@ impl Popup {
     }
     /// Whether it needs the keyboard (the launcher's search; Esc for the others).
     pub fn wants_keyboard(&self) -> bool {
-        matches!(self.kind, PopupKind::Launcher { .. } | PopupKind::Network { .. } | PopupKind::Auth { .. } | PopupKind::Hud { .. } | PopupKind::WidgetEdit | PopupKind::Clipboard { .. })
+        matches!(self.kind, PopupKind::Launcher { .. } | PopupKind::Network { .. } | PopupKind::Auth { .. } | PopupKind::Hud { .. } | PopupKind::WidgetEdit | PopupKind::Clipboard { .. } | PopupKind::AppMenu { .. })
     }
 }
 
@@ -222,6 +228,12 @@ pub struct Extra {
     pub clip: Option<Vec<crate::clip::Clip>>,
     /// A program that marks pictures up is installed, so copied pictures have Edit Image.
     pub can_edit: bool,
+    /// The focused app's menus, for the app menu item.
+    pub appmenu: crate::appmenu::AppMenus,
+    /// The app menu item's menu that's open (its `menu`), and a menu asked for by a key
+    /// (`AppMenuStep`'s), for the panel to open under its button.
+    pub appmenu_open: Option<i32>,
+    pub appmenu_want: Option<i32>,
 }
 
 /// Files being dragged over the dock: where the pointer is on it, and the files' types once
@@ -384,6 +396,14 @@ pub enum Act {
     Clip(crate::clip::Job),
     /// Open a copied picture in the program that marks pictures up.
     ClipEdit(u64),
+    /// Something for the focused app's menus (a menu about to open, a row chosen).
+    AppMenu(crate::appmenu::Job),
+    /// Open the app menu item's menu next to the open one (-1, 1), or its first (0), from a key.
+    AppMenuStep(i32),
+    /// The app menu item opened what was asked of it by a key.
+    AppMenuDone,
+    /// Stop a program at once (Force Quit): its process.
+    ForceQuit(u32),
 }
 
 /// What's asked of a sub panel.
@@ -535,14 +555,30 @@ impl Kit {
                 let path = crate::wall::expand(c);
                 if path.is_absolute() { self.icons.texture_from_path(ctx, &path, size) } else { self.own_icon(ctx, c, size) }
             }
-            LauncherIcon::System => {
-                static LOGO: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-                let logo = LOGO.get_or_init(|| {
-                    let text = std::fs::read_to_string("/etc/os-release").or_else(|_| std::fs::read_to_string("/usr/lib/os-release")).unwrap_or_default();
-                    text.lines().find_map(|l| l.strip_prefix("LOGO=")).map(|v| v.trim().trim_matches('"').to_string()).unwrap_or_default()
-                });
-                let names: Vec<&str> = [logo.as_str(), "distributor-logo", "start-here"].into_iter().filter(|n| !n.is_empty()).collect();
-                self.icons.texture(ctx, &names, size)
+            LauncherIcon::System => self.system_logo(ctx, px),
+        }
+    }
+
+    /// The system's logo: the one /etc/os-release names, else the icon theme's usual names for one.
+    pub fn system_logo(&mut self, ctx: &egui::Context, px: f32) -> Option<egui::TextureHandle> {
+        let size = (px * ctx.pixels_per_point()).round() as u32;
+        let names = crate::appmenu_ui::logo_names();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        self.icons.texture(ctx, &names, size)
+    }
+
+    /// The Rivet menu's symbol on the app menu item, when it isn't the drawn rivet: the system's
+    /// logo, or the custom icon or picture.
+    pub fn rivet_icon(&mut self, ctx: &egui::Context, s: &Settings, px: f32) -> Option<egui::TextureHandle> {
+        use crate::config::RivetIcon;
+        let size = (px * ctx.pixels_per_point()).round() as u32;
+        match s.appmenu_icon {
+            RivetIcon::Rivet => None,
+            RivetIcon::System => self.system_logo(ctx, px),
+            RivetIcon::Custom => {
+                let c = s.appmenu_custom.trim();
+                let path = crate::wall::expand(c);
+                if path.is_absolute() { self.icons.texture_from_path(ctx, &path, size) } else { self.own_icon(ctx, c, size) }
             }
         }
     }
@@ -1391,6 +1427,11 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::Sound { .. } => Vec2::new(360.0, crate::sound_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Plugin { id } => Vec2::new(PLUGIN_W, plugin_menu_height(ui.ctx(), m, id).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::TrayMenu { path, .. } => Vec2::new(260.0, crate::tray_ui::menu_height(m, path).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::AppMenu { menu, path, .. } => {
+            let s = crate::appmenu_ui::size(ui.ctx(), m, *menu, path);
+            Vec2::new(s.x, s.y.min(full.height() - inset - MARGIN - 8.0))
+        }
+        PopupKind::About => Vec2::new(crate::appmenu_ui::ABOUT_W, crate::appmenu_ui::about_height(m)),
         PopupKind::Auth { .. } => Vec2::new(crate::auth_pop::WIDTH, crate::auth_pop::height(m, ui.ctx())),
         PopupKind::Media => Vec2::new(crate::media_pop::WIDTH, crate::media_pop::height(m)),
         PopupKind::Hud { .. } | PopupKind::WidgetEdit => Vec2::ZERO,
@@ -1443,6 +1484,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
                 Rect::from_min_size(Pos2::new(x, (ay - size.y / 2.0).clamp(lo, hi.max(lo)).round()), size)
             } else {
                 let (left, right) = straight.filter(|(a, b)| b - a >= size.x).unwrap_or((left, right));
+                // An app menu opens from its button's start, as a menu bar's menus do.
+                let ax = if matches!(pop.kind, PopupKind::AppMenu { .. }) && !pop.anchor_x.is_nan() { ax + size.x / 2.0 } else { ax };
                 let x = (ax - size.x / 2.0).clamp(left, (right - size.x).max(left)).round();
                 let y = if edge == Edge::Top { full.top() + inset } else { full.bottom() - inset - size.y };
                 Rect::from_min_size(Pos2::new(x, y), size)
@@ -1477,7 +1520,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         }
     }
     let pad = match pop.kind {
-        PopupKind::DockMenu { .. } | PopupKind::TrayMenu { .. } | PopupKind::Downloads | PopupKind::TrashMenu { .. } => 6.0,
+        PopupKind::DockMenu { .. } | PopupKind::TrayMenu { .. } | PopupKind::AppMenu { .. } | PopupKind::Downloads | PopupKind::TrashMenu { .. } => 6.0,
         PopupKind::Control { .. } => crate::quick::PAD,
         PopupKind::Notifications => crate::notes_pop::PAD,
         PopupKind::Clipboard { .. } => crate::clip_pop::PAD,
@@ -1503,6 +1546,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::Clipboard { sel } => crate::clip_pop::popup(&mut child, sel, m, kit),
         PopupKind::Sound { drag } => crate::sound_pop::popup(&mut child, drag, m, kit),
         PopupKind::TrayMenu { key, path } => crate::tray_ui::menu(&mut child, key, path, m),
+        PopupKind::AppMenu { menu, path, sel } => crate::appmenu_ui::menu(&mut child, *menu, path, sel, m),
+        PopupKind::About => crate::appmenu_ui::about(&mut child, m, kit),
         PopupKind::Plugin { id } => plugin_menu(&mut child, id, m, kit),
         PopupKind::Auth { typed, round } => crate::auth_pop::popup(&mut child, typed, round, m, kit),
         PopupKind::Media => crate::media_pop::popup(&mut child, m, kit),

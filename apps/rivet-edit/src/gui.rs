@@ -194,6 +194,8 @@ pub struct EditApp {
     /// The message in the status bar: what happened, or what went wrong.
     pub(crate) note: Option<(String, bool)>,
     shot: Option<rivet_kit::Shot>,
+    /// The menus on a panel (Rivet Shell's app menu), when one shows them.
+    pub(crate) appmenu: rivet_menu::AppMenu,
     title: String,
     /// The checks made every few seconds (none for screenshots).
     pulse: Option<crate::pulse::Pulse>,
@@ -335,6 +337,12 @@ impl EditApp {
             families: None,
             note: None,
             shot: screenshot.clone().map(rivet_kit::Shot::new),
+            // Screenshots: RIVET_APPMENU=1 draws the window as it is with its menus on the panel.
+            appmenu: match screenshot {
+                Some(_) if std::env::var("RIVET_APPMENU").as_deref() == Ok("1") => rivet_menu::AppMenu::shown_for_check(),
+                Some(_) => rivet_menu::AppMenu::inert(),
+                None => rivet_menu::AppMenu::start(),
+            },
             title: String::new(),
             pulse: None,
             scan_rx: None,
@@ -1100,6 +1108,10 @@ impl eframe::App for EditApp {
         {
             self.open_find(&ctx, r);
         }
+        // The menus on the panel: what was chosen there runs here, and F10 opens them there.
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.shortcuts(&ctx);
         self.nav_keys(&ctx);
         self.lsp_tick();

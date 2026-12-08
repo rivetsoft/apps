@@ -347,6 +347,8 @@ pub struct RivetApp {
     toolbar_drawing: bool,
     /// Menus opened from the hamburger button get roomier items.
     roomy_menus: bool,
+    /// The menus on a panel (Rivet Shell's app menu), when one shows them.
+    appmenu: rivet_menu::AppMenu,
     /// Draw tool buttons without a background (toolbar, status bar).
     flat_buttons: bool,
     last_decorations: bool,
@@ -631,6 +633,14 @@ impl RivetApp {
             fonts_listed: false,
             toolbar_drawing: false,
             roomy_menus: false,
+            // Screenshots: RIVET_APPMENU=1 draws the window as it is with its menus on the panel.
+            appmenu: if private {
+                if std::env::var("RIVET_APPMENU").as_deref() == Ok("1") { rivet_menu::AppMenu::shown_for_check() } else { rivet_menu::AppMenu::inert() }
+            } else if crate::picker::active() {
+                rivet_menu::AppMenu::inert()
+            } else {
+                rivet_menu::AppMenu::start()
+            },
             flat_buttons: false,
             last_decorations,
             collapsed: Default::default(),
@@ -2441,6 +2451,10 @@ impl eframe::App for RivetApp {
         self.apply_visuals(&ctx);
         self.sync_builtin_icons(&ctx);
         self.housekeeping(&ctx);
+        // The menus on the panel: what was chosen there runs here, and F10 opens them there.
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
 
         if !self.s.decorations {
             self.window_resize_edges(&ctx);

@@ -26,6 +26,10 @@ const ICON: f32 = 16.0;
 const BATT_ICON: f32 = 20.0;
 /// The launcher's icon, when it's a picture (the system's logo, or a custom one).
 const LAUNCHER_ICON: f32 = 20.0;
+/// The Rivet menu's icon, likewise.
+const RIVET_ICON: f32 = 18.0;
+/// Inside each of the app menu item's menu buttons.
+const MENU_PAD: f32 = 9.0;
 /// Between zones.
 const ZONE_GAP: f32 = 14.0;
 /// The narrowest a squeezed item (window title, what's playing) gets before it's left out.
@@ -56,6 +60,8 @@ struct Bar<'a, 'b> {
     tray: Vec<(String, Option<egui::TextureHandle>)>,
     /// The launcher's icon, when it isn't the grid (likewise).
     launcher: Option<egui::TextureHandle>,
+    /// The Rivet menu's icon, when it isn't the drawn rivet (likewise).
+    rivet: Option<egui::TextureHandle>,
     /// The cover of what's playing (likewise).
     cover: Option<egui::TextureHandle>,
     /// The dock item's apps and icons (likewise).
@@ -127,6 +133,7 @@ fn want(b: &Bar, id: &str) -> Option<(f32, bool)> {
     }
     Some(match id {
         "launcher" | "network" | "quick-settings" | "power" | "user" => (SLOT, false),
+        "app-menu" => (app_menu_parts(b).iter().map(|p| p.1).sum::<f32>().min(s.appmenu_width as f32).max(SLOT), true),
         "bluetooth" => (if st.bluetooth.is_some() { SLOT } else { return None }, false),
         "ai" => {
             let parts = ai_parts(b);
@@ -184,7 +191,7 @@ fn want_down(b: &Bar, id: &str) -> Option<(f32, bool)> {
     let st = b.m.status;
     let s = b.m.s;
     Some(match id {
-        "launcher" | "network" | "quick-settings" | "power" | "user" => (SLOT, false),
+        "launcher" | "network" | "quick-settings" | "power" | "user" | "app-menu" => (SLOT, false),
         "bluetooth" => (if st.bluetooth.is_some() { SLOT } else { return None }, false),
         "notifications" => (if b.m.extra.notifying { SLOT } else { return None }, false),
         "clipboard" => (if b.m.extra.clip.is_some() { SLOT } else { return None }, false),
@@ -584,12 +591,13 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
         let mask = m.s.tray_color != crate::config::TrayColor::Own;
         let tray = if cfg.has("tray") { crate::tray_ui::shown(m).into_iter().map(|it| (it.key.clone(), crate::tray_ui::texture(kit, ui.ctx(), it, mask))).collect() } else { Vec::new() };
         let launcher = if cfg.has("launcher") { kit.launcher_icon(ui.ctx(), m.s, LAUNCHER_ICON) } else { None };
+        let rivet = if cfg.has("app-menu") { kit.rivet_icon(ui.ctx(), m.s, RIVET_ICON) } else { None };
         let dock = if cfg.has("dock") { crate::dock_ui::icons(kit, ui.ctx(), m) } else { Vec::new() };
         let cover = m.status.media.as_ref().filter(|md| m.s.media_art && cfg.has("media") && !md.art.is_empty()).and_then(|md| kit.named_icon(ui.ctx(), &md.art, COVER));
         let plug_icons = m.extra.plugins.iter().filter(|(id, it)| !it.icon.is_empty() && cfg.has(&format!("plugin:{id}"))).map(|(id, it)| (id.clone(), if m.s.plugin_icon(id) == crate::config::TrayColor::Own { kit.named_icon(ui.ctx(), &it.icon, ICON) } else { kit.named_mask(ui.ctx(), &it.icon, ICON) })).collect();
         let roles = style::Roles::new(&kit.look, m.s);
         let group_r = if rivet_look::theme::square() { 0.0 } else if cfg.floating { (look.radius - 4.0).clamp(0.0, 14.0) } else { 8.0 };
-        let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, cover, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0) };
+        let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, rivet, cover, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0) };
         layout(ui, &mut b, &cfg, bar);
         acts.append(&mut b.acts);
     }
@@ -1005,6 +1013,115 @@ fn sub_button(ui: &mut egui::Ui, b: &mut Bar, id: &str, name: &str, r: Rect) {
     }
 }
 
+/// The app menu item's parts along the panel: the Rivet menu, the app's name (not a menu), then
+/// its menus by id, each with its width.
+fn app_menu_parts(b: &Bar) -> Vec<(Option<i32>, f32, String)> {
+    let mut parts = vec![(Some(crate::appmenu_ui::RIVET), SLOT, String::new())];
+    let name = crate::appmenu_ui::app_name(b.m);
+    if !name.is_empty() {
+        let w = b.p.layout_no_wrap(name.clone(), ui_font(13.0), b.fg()).size().x + 1.0;
+        parts.push((None, w.min(220.0) + PAD * 2.0, name));
+    }
+    for menu in &b.m.extra.appmenu.menus {
+        parts.push((Some(menu.id), b.p.layout_no_wrap(menu.label.clone(), ui_font(13.0), b.fg()).size().x + MENU_PAD * 2.0, menu.label.clone()));
+    }
+    parts
+}
+
+/// The app menu item: the Rivet menu, the focused app's name in bold, its menus, and » for the
+/// menus that don't fit. With one of its menus open, pointing at another opens that one, as in a
+/// menu bar. On a side panel, the Rivet menu alone, with the app's menus in it.
+fn app_menu(ui: &mut egui::Ui, b: &mut Bar, r: Rect) {
+    use crate::appmenu_ui::{MORE, RIVET, RIVET_ALL};
+    let (fg, cy) = (b.fg(), b.cy);
+    let p = b.p.clone();
+    let open = b.m.extra.appmenu_open;
+    let want = b.m.extra.appmenu_want;
+    let mut parts = if b.vert { vec![(Some(RIVET_ALL), SLOT, String::new())] } else { app_menu_parts(b) };
+    // What doesn't fit goes into », the app's name cut short first.
+    let more_w = b.text_w("»".into()) + MENU_PAD * 2.0;
+    let room = if b.vert { r.height() } else { r.width() };
+    if parts.iter().map(|x| x.1).sum::<f32>() > room + 0.5 {
+        let name_cut = parts.iter().position(|x| x.0.is_none());
+        let menus_w: f32 = parts.iter().filter(|x| x.0.is_some()).map(|x| x.1).sum();
+        if let Some(i) = name_cut {
+            parts[i].1 = (room - menus_w).max(PAD * 2.0 + 40.0);
+        }
+        let mut used = 0.0;
+        let mut keep = 0;
+        let total = parts.len();
+        for (i, x) in parts.iter().enumerate() {
+            let last = i + 1 == total;
+            if used + x.1 + if last { 0.0 } else { more_w } > room + 0.5 {
+                break;
+            }
+            used += x.1;
+            keep = i + 1;
+        }
+        if keep < total {
+            let first_menu = b.m.extra.appmenu.menus.iter().position(|mn| Some(mn.id) == parts[keep].0).unwrap_or(0);
+            parts.truncate(keep);
+            parts.push((Some(MORE - first_menu as i32), more_w, "»".into()));
+        }
+    }
+    let menus: Vec<i32> = parts.iter().filter_map(|x| x.0).collect();
+    // A key asked for a menu: the first, or the one beside the open one.
+    let wanted = want.and_then(|w| {
+        if w == 0 || open.is_none() {
+            return menus.first().copied();
+        }
+        let at = menus.iter().position(|m| Some(*m) == open)? as i32;
+        menus.get((at + w).rem_euclid(menus.len() as i32) as usize).copied()
+    });
+    let mut x = if b.vert { r.top() } else { r.left() };
+    for (menu, w, label) in parts {
+        let pr = if b.vert { Rect::from_min_size(Pos2::new(r.left(), x), Vec2::new(r.width(), w)) } else { Rect::from_min_size(Pos2::new(x, r.top()), Vec2::new(w, r.height())) };
+        x += w;
+        let Some(menu) = menu else {
+            // The app's name, in bold (drawn twice, a hair apart).
+            let g = one_line(&p, &label, ui_font(13.0), fg, pr.width() - PAD * 2.0);
+            let at = Pos2::new(pr.left() + PAD, cy - g.size().y / 2.0);
+            p.galley(at, g.clone(), fg);
+            p.galley(at + Vec2::new(0.6, 0.0), g, fg);
+            continue;
+        };
+        let name = if menu == RIVET || menu == RIVET_ALL { "Rivet menu".to_string() } else if label == "»" { "More menus".to_string() } else { label.clone() };
+        let resp = ui.interact(pr, egui::Id::unique(("app-menu", b.idx, menu)), Sense::click()).role(Role::MenuItem, name).selected(open == Some(menu));
+        let lit = open == Some(menu) || resp.hovered();
+        if lit {
+            let fill = if open == Some(menu) { mix(b.v.panel_fill, b.v.text_color(), 0.14) } else { mix(b.v.panel_fill, b.v.text_color(), 0.09) };
+            p.rect_filled(pr.shrink2(Vec2::new(0.0, 2.0)), b.hover_r, fill);
+        }
+        if menu == RIVET || menu == RIVET_ALL {
+            match &b.rivet {
+                Some(t) => {
+                    p.image(t.id(), Rect::from_center_size(pr.center(), Vec2::splat(RIVET_ICON)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                }
+                None => glyph::rivet(&p, pr.center(), fg),
+            }
+        } else {
+            p.text(pr.center(), egui::Align2::CENTER_CENTER, &label, ui_font(13.0), fg);
+        }
+        let switch = open.is_some() && open != Some(menu) && resp.hovered() && ui.input(|i| i.pointer.delta() != Vec2::ZERO);
+        let clicked = resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
+        if clicked && open == Some(menu) {
+            b.acts.push(Act::Close);
+        } else if clicked || switch || wanted == Some(menu) {
+            let mut pop = b.popup(PopupKind::AppMenu { menu, path: Vec::new(), sel: wanted.map(|_| 0) }, if b.vert { pr.center().y } else { pr.left() });
+            if let Act::Open(p) = &mut pop {
+                p.focus = true;
+            }
+            b.acts.push(pop);
+            if menu > 0 {
+                b.acts.push(Act::AppMenu(crate::appmenu::Job::Open(menu)));
+            }
+        }
+    }
+    if want.is_some() {
+        b.acts.push(Act::AppMenuDone);
+    }
+}
+
 fn wheel(ui: &egui::Ui) -> f32 {
     ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::MouseWheel { delta, .. } = e { Some(delta.y) } else { None }).sum())
 }
@@ -1028,6 +1145,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
         return;
     }
     match id {
+        "app-menu" => app_menu(ui, b, r),
         "launcher" => {
             let resp = b.button(ui, r, id);
             match &b.launcher {

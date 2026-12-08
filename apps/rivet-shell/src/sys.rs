@@ -123,6 +123,10 @@ pub struct Status {
     pub running: Vec<String>,
     /// The focused window's title.
     pub window: String,
+    /// The focused window's app id (lower case) and process, for the app menu (no process:
+    /// the compositor doesn't say).
+    pub focus_app: String,
+    pub focus_pid: Option<u32>,
     /// Volume 0–150 and muted.
     pub volume: Option<(u32, bool)>,
     /// Microphone volume and muted.
@@ -158,6 +162,8 @@ pub struct Live {
     poke: Arc<Mutex<Sender<bool>>>,
     /// The shell changed something itself: every part is read, told of or not.
     force: Arc<AtomicBool>,
+    /// A popup of the shell's has the keyboard: the window it came from keeps the focus.
+    hold: Arc<AtomicBool>,
 }
 
 impl Live {
@@ -166,6 +172,9 @@ impl Live {
     }
     pub fn generation(&self) -> u64 {
         self.generation.load(Ordering::Relaxed)
+    }
+    pub fn hold_focus(&self, on: bool) {
+        self.hold.store(on, Ordering::Relaxed);
     }
     /// Read again now (after the shell changed something), `all`: the slow parts too.
     pub fn refresh(&self, all: bool) {
@@ -318,7 +327,7 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
     let (poke, poked) = channel::<bool>();
     let told = Arc::new(Told::default());
     follow_all(compositor, &told, &poke);
-    let live = Live { status: Arc::new(Mutex::new(Status::default())), generation: Arc::new(AtomicU64::new(0)), poke: Arc::new(Mutex::new(poke)), force: Arc::default() };
+    let live = Live { status: Arc::new(Mutex::new(Status::default())), generation: Arc::new(AtomicU64::new(0)), poke: Arc::new(Mutex::new(poke)), force: Arc::default(), hold: Arc::default() };
     let l = live.clone();
     std::thread::Builder::new()
         .name("rivet-shell status".into())
@@ -337,7 +346,10 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
                 if told.comp.due(&mut comp_at) || forced {
                     next.workspaces = workspaces(compositor);
                     next.running = running(compositor, &s.running);
-                    next.window = focused_title(compositor);
+                    let f = focused(compositor);
+                    if f.2.is_some() || !f.1.is_empty() || !l.hold.load(Ordering::Relaxed) {
+                        (next.window, next.focus_app, next.focus_pid) = f;
+                    }
                 }
                 if told.audio.due(&mut audio_at) || forced {
                     next.volume = volume("@DEFAULT_AUDIO_SINK@");
@@ -498,17 +510,35 @@ fn running(c: Compositor, before: &[String]) -> Vec<String> {
     v
 }
 
-fn focused_title(c: Compositor) -> String {
+/// The focused window: its title, app id (lower case) and process.
+fn focused(c: Compositor) -> (String, String, Option<u32>) {
     let v = match (c, crate::toplevel::windows()) {
         (Compositor::Niri | Compositor::Softcore, _) => json(c.msg(), &["msg", "-j", "focused-window"]),
         (Compositor::Hyprland, _) => json("hyprctl", &["-j", "activewindow"]),
         // mango's own answer: the window list says none has the focus while one of the shell's
         // menus has the keyboard.
         (Compositor::Mango, _) => json("mmsg", &["get", "focusing-client"]),
-        (_, Some(windows)) => return windows.into_iter().find(|w| w.active).map(|w| w.title.trim().to_string()).unwrap_or_default(),
+        (_, Some(windows)) => {
+            let Some(w) = windows.into_iter().find(|w| w.active) else { return Default::default() };
+            // The window list has no process; Sway's own tree does.
+            let pid = if c == Compositor::Sway { json("swaymsg", &["-t", "get_tree", "-r"]).as_ref().and_then(sway_focused_pid) } else { None };
+            return (w.title.trim().to_string(), w.app_id.to_lowercase(), pid);
+        }
         _ => None,
     };
-    v.and_then(|w| w.get("title").and_then(Value::as_str).map(|t| t.trim().to_string())).unwrap_or_default()
+    let Some(w) = v else { return Default::default() };
+    let text = |k: &str| w.get(k).and_then(Value::as_str).map(|t| t.trim().to_string());
+    let app = text("app_id").or_else(|| text("class")).or_else(|| text("appid")).unwrap_or_default().to_lowercase();
+    let pid = w.get("pid").and_then(Value::as_u64).filter(|p| *p > 0).map(|p| p as u32);
+    (text("title").unwrap_or_default(), app, pid)
+}
+
+/// The focused window's process in Sway's tree.
+fn sway_focused_pid(node: &Value) -> Option<u32> {
+    if node.get("focused").and_then(Value::as_bool) == Some(true) {
+        return node.get("pid").and_then(Value::as_u64).map(|p| p as u32);
+    }
+    ["nodes", "floating_nodes"].iter().filter_map(|k| node.get(*k).and_then(Value::as_array)).flatten().find_map(sway_focused_pid)
 }
 
 fn volume(target: &str) -> Option<(u32, bool)> {

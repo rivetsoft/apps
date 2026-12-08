@@ -25,6 +25,18 @@ pub fn grid(p: &egui::Painter, c: Pos2, col: Color32) {
 }
 
 
+/// A rivet from the side: a domed head on a short shank. The Rivet menu's own symbol.
+pub fn rivet(p: &egui::Painter, c: Pos2, col: Color32) {
+    let (hw, hh) = (7.5, 5.5);
+    let base = c.y - 0.8;
+    let dome: Vec<Pos2> = (0..=16).map(|i| {
+        let a = std::f32::consts::PI * i as f32 / 16.0;
+        Pos2::new(c.x - hw * a.cos(), base - hh * a.sin())
+    }).collect();
+    p.add(egui::Shape::convex_polygon(dome, col, Stroke::NONE));
+    p.rect_filled(Rect::from_min_max(Pos2::new(c.x - 2.6, base - 0.5), Pos2::new(c.x + 2.6, base + 7.0)), 1.2, col);
+}
+
 pub fn gear(p: &egui::Painter, c: Pos2, col: Color32) {
     let s = Stroke::new(1.7, col);
     p.circle_stroke(c, 5.2, s);
@@ -373,6 +385,7 @@ pub fn item(p: &egui::Painter, id: &str, c: Pos2, col: Color32, accent: Color32,
         "launcher" => grid(p, c, col),
         "workspaces" => pills(p, c, col, accent),
         "window-title" => title(p, c, col),
+        "app-menu" => rivet(p, c, col),
         "clock" => clock(p, c, col),
         "media" => play(p, c, true, col),
         "system" => chip(p, c, col),

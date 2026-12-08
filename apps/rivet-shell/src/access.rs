@@ -36,6 +36,8 @@ pub fn popup_name(kind: &PopupKind) -> &'static str {
         PopupKind::Sound { .. } => "Sound",
         PopupKind::Plugin { .. } => "Plugin menu",
         PopupKind::TrayMenu { .. } => "Tray menu",
+        PopupKind::AppMenu { .. } => "Menu",
+        PopupKind::About => "About This Computer",
         PopupKind::Media => "Now playing",
         PopupKind::Auth { .. } => "Authentication",
         PopupKind::Clipboard { .. } => "Clipboard history",

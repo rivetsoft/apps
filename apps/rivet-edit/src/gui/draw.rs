@@ -39,10 +39,11 @@ enum Pick {
 impl EditApp {
     pub(super) fn draw(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let v = ctx.global_style().visuals.clone();
-        if self.s.show_menubar {
+        // With the menus on the panel (Rivet Shell's app menu), the window leaves its bar out.
+        if self.s.show_menubar && !self.appmenu.shown() {
             let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2));
             egui::Panel::top("edit-menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
-                egui::MenuBar::new().ui(ui, |ui| self.menus(ui));
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), ctx));
             });
         }
         let chrome = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 8 });
@@ -112,34 +113,34 @@ impl EditApp {
 
     // ---------------------------------------------------------------- menus and toolbar
 
-    fn menus(&mut self, ui: &mut egui::Ui) {
+    /// The menus, written once: drawn as the menu bar, or shown on the panel by Rivet Shell's
+    /// app menu (rivet-menu).
+    pub(super) fn menus(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context) {
         let has_tab = !self.tabs.is_empty();
-        ui.menu_button("File", |ui| {
-            menu_style(ui);
-            if item(ui, "New File", "Ctrl+N", true) {
+        m.menu("File", |m| {
+            if m.item("New File", "Ctrl+N", true) {
                 self.new_tab();
             }
-            if item(ui, "New Window", "Shift+Ctrl+N", self.shot.is_none()) {
+            if m.item("New Window", "Shift+Ctrl+N", self.shot.is_none()) {
                 self.new_window(None);
             }
-            if item(ui, "Open Folder…", "Ctrl+O", true) {
+            if m.item("Open Folder…", "Ctrl+O", true) {
                 self.ask_open(false, false);
             }
-            if item(ui, "Open Folder in New Window…", "", true) {
+            if m.item("Open Folder in New Window…", "", true) {
                 self.ask_open(false, true);
             }
-            if item(ui, "Open File…", "", true) {
+            if m.item("Open File…", "", true) {
                 self.ask_open(true, false);
             }
-            ui.menu_button("Open Recent", |ui| {
-                menu_style(ui);
+            m.menu("Open Recent", |m| {
                 if self.s.recent.is_empty() {
-                    ui.label(egui::RichText::new("Nothing yet").weak());
+                    m.note("Nothing yet");
                 }
                 for p in self.s.recent.clone() {
                     let home = rivet_xdg::places::home();
                     let shown = p.strip_prefix(&home).map(|r| format!("~/{}", r.display())).unwrap_or_else(|_| p.display().to_string());
-                    if item(ui, &shown, "", true) {
+                    if m.item(&shown, "", true) {
                         if p.is_dir() {
                             self.open_folder(p);
                         } else {
@@ -148,134 +149,135 @@ impl EditApp {
                     }
                 }
             });
-            ui.separator();
-            if item(ui, "Save", "Ctrl+S", has_tab) {
+            m.separator();
+            if m.item("Save", "Ctrl+S", has_tab) {
                 self.save(self.active);
             }
-            if item(ui, "Save As…", "", has_tab) {
+            if m.item("Save As…", "", has_tab) {
                 self.save_as(self.active);
             }
-            if item(ui, "Save All", "Shift+Ctrl+S", has_tab) {
+            if m.item("Save All", "Shift+Ctrl+S", has_tab) {
                 self.save_all();
             }
-            ui.separator();
-            if item(ui, "Close Tab", "Ctrl+W", has_tab) {
+            m.separator();
+            if m.item("Close Tab", "Ctrl+W", has_tab) {
                 self.close_tab(self.active, false);
             }
-            if item(ui, "Quit", "Ctrl+Q", true) {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            if m.item("Quit", "Ctrl+Q", true) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
-        ui.menu_button("Edit", |ui| {
-            menu_style(ui);
-            if item(ui, "Undo", "Ctrl+Z", has_tab) {
+        m.menu("Edit", |m| {
+            if m.item("Undo", "Ctrl+Z", has_tab) {
                 self.undo_asked = Some(false);
             }
-            if item(ui, "Redo", "Shift+Ctrl+Z", has_tab) {
+            if m.item("Redo", "Shift+Ctrl+Z", has_tab) {
                 self.undo_asked = Some(true);
             }
-            ui.separator();
+            m.separator();
             let tree = self.tabs.get(self.active).is_some_and(|t| t.structure.active());
-            if item(ui, "Expand Selection", "Shift+Alt+Right", tree) {
+            if m.item("Expand Selection", "Shift+Alt+Right", tree) {
                 self.tree_asked = Some(folds::TreeCmd::Expand);
             }
-            if item(ui, "Shrink Selection", "Shift+Alt+Left", tree) {
+            if m.item("Shrink Selection", "Shift+Alt+Left", tree) {
                 self.tree_asked = Some(folds::TreeCmd::Shrink);
             }
-            ui.separator();
-            if item(ui, "Go to Line…", "Ctrl+G", has_tab) {
+            m.separator();
+            if m.item("Go to Line…", "Ctrl+G", has_tab) {
                 self.open_quick(quick::QuickKind::Line);
             }
-            ui.separator();
-            if item(ui, "Preferences", "Ctrl+,", true) {
+            m.separator();
+            if m.item("Preferences", "Ctrl+,", true) {
                 self.prefs_open = true;
             }
         });
-        ui.menu_button("View", |ui| {
-            menu_style(ui);
-            let before = self.s.clone();
-            ui.checkbox(&mut self.s.show_sidebar, "Sidebar (F9)");
-            ui.checkbox(&mut self.s.word_wrap, "Word Wrap (Alt+Z)");
-            ui.checkbox(&mut self.s.line_numbers, "Line Numbers");
-            ui.checkbox(&mut self.s.show_statusbar, "Status Bar");
-            ui.checkbox(&mut self.s.show_menubar, "Menu Bar (Ctrl+M)");
-            if self.s != before {
+        m.menu("View", |m| {
+            let mut changed = false;
+            for (on, label, keys) in [(&mut self.s.show_sidebar, "Sidebar", "F9"), (&mut self.s.word_wrap, "Word Wrap", "Alt+Z"), (&mut self.s.line_numbers, "Line Numbers", ""), (&mut self.s.show_statusbar, "Status Bar", "")] {
+                if m.check(label, keys, *on) {
+                    *on = !*on;
+                    changed = true;
+                }
+            }
+            // The menu bar can't be turned back on from the panel, so only the window's own has it.
+            if !m.recording() && m.check("Menu Bar", "Ctrl+M", self.s.show_menubar) {
+                self.s.show_menubar = !self.s.show_menubar;
+                changed = true;
+            }
+            if changed {
                 self.s.save();
             }
-            ui.separator();
-            if item(ui, "Bigger Code", "Ctrl+=", true) {
+            m.separator();
+            if m.item("Bigger Code", "Ctrl+=", true) {
                 self.s.code_size = (self.s.code_size + 1.0).min(32.0);
                 self.s.save();
             }
-            if item(ui, "Smaller Code", "Ctrl+-", true) {
+            if m.item("Smaller Code", "Ctrl+-", true) {
                 self.s.code_size = (self.s.code_size - 1.0).max(8.0);
                 self.s.save();
             }
-            ui.separator();
+            m.separator();
             let tree = self.tabs.get(self.active).is_some_and(|t| t.structure.active());
             for (label, keys, cmd) in [("Fold", "Shift+Ctrl+[", folds::TreeCmd::Fold), ("Unfold", "Shift+Ctrl+]", folds::TreeCmd::Unfold), ("Fold All", "", folds::TreeCmd::FoldAll), ("Unfold All", "", folds::TreeCmd::UnfoldAll)] {
-                if item(ui, label, keys, tree) {
+                if m.item(label, keys, tree) {
                     self.tree_asked = Some(cmd);
                 }
             }
         });
-        ui.menu_button("Go", |ui| {
-            menu_style(ui);
-            if item(ui, "Go to File…", "Ctrl+P", self.root.is_some() || has_tab) {
+        m.menu("Go", |m| {
+            if m.item("Go to File…", "Ctrl+P", self.root.is_some() || has_tab) {
                 self.open_quick(quick::QuickKind::Files);
             }
-            if item(ui, "Commands…", "Shift+Ctrl+P", true) {
+            if m.item("Commands…", "Shift+Ctrl+P", true) {
                 self.open_quick(quick::QuickKind::Commands);
             }
-            if item(ui, "Next Tab", "Ctrl+Tab", self.tabs.len() > 1) {
+            if m.item("Next Tab", "Ctrl+Tab", self.tabs.len() > 1) {
                 self.active = (self.active + 1) % self.tabs.len();
             }
         });
-        ui.menu_button("Git", |ui| {
-            menu_style(ui);
+        m.menu("Git", |m| {
             let repo = self.git.repo.is_some();
             let busy = self.git.running.is_some();
             let up = self.git.status.as_ref().is_some_and(|s| s.branch.upstream.is_some());
-            if item(ui, "Show Git", "Shift+Ctrl+G", self.root.is_some()) {
+            if m.item("Show Git", "Shift+Ctrl+G", self.root.is_some()) {
                 self.show_git();
             }
-            ui.separator();
-            if item(ui, "Commit", "", repo && !busy) {
+            m.separator();
+            if m.item("Commit", "", repo && !busy) {
                 self.commit();
             }
-            if item(ui, "Stage This File", "", repo && !busy && has_tab) {
+            if m.item("Stage This File", "", repo && !busy && has_tab) {
                 self.stage_open(true);
             }
-            if item(ui, "Unstage This File", "", repo && !busy && has_tab) {
+            if m.item("Unstage This File", "", repo && !busy && has_tab) {
                 self.stage_open(false);
             }
-            ui.separator();
-            if item(ui, "Next Change", "Alt+F5", has_tab) {
+            m.separator();
+            if m.item("Next Change", "Alt+F5", has_tab) {
                 self.step_change(false);
             }
-            if item(ui, "Previous Change", "Shift+Alt+F5", has_tab) {
+            if m.item("Previous Change", "Shift+Alt+F5", has_tab) {
                 self.step_change(true);
             }
-            if item(ui, "Show Change", "", has_tab) {
+            if m.item("Show Change", "", has_tab) {
                 self.show_change();
             }
-            ui.separator();
-            if item(ui, "Switch Branch…", "", repo && !busy) {
+            m.separator();
+            if m.item("Switch Branch…", "", repo && !busy) {
                 self.open_branches();
             }
-            if item(ui, "Fetch", "", repo && !busy) {
+            if m.item("Fetch", "", repo && !busy) {
                 self.git.run(crate::vcs::Op::Fetch);
             }
-            if item(ui, "Pull", "", repo && !busy && up) {
+            if m.item("Pull", "", repo && !busy && up) {
                 self.git.run(crate::vcs::Op::Pull);
             }
-            if item(ui, if up || !repo { "Push" } else { "Publish Branch" }, "", repo && !busy) {
+            if m.item(if up || !repo { "Push" } else { "Publish Branch" }, "", repo && !busy) {
                 self.git.run(crate::vcs::Op::Push);
             }
         });
-        ui.menu_button("Help", |ui| {
-            menu_style(ui);
-            if item(ui, "About Rivet Edit", "", true) {
+        m.menu("Help", |m| {
+            if m.item("About Rivet Edit", "", true) {
                 self.prefs_open = true;
             }
         });
@@ -297,7 +299,7 @@ impl EditApp {
                     };
                     ui.add_enabled(on, b.frame_when_inactive(false).min_size(Vec2::new(34.0, 32.0)).corner_radius(r_button())).role(Role::Button, tip).on_hover_text(tip)
                 };
-                if !self.s.show_menubar {
+                if !self.s.show_menubar && !self.appmenu.shown() {
                     let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_button());
                     let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
                         ui.set_min_width(220.0);
@@ -307,7 +309,7 @@ impl EditApp {
                             ui.close();
                         }
                         ui.separator();
-                        self.menus(ui);
+                        self.menus(&mut rivet_menu::Menus::draw(ui), &ctx);
                     });
                     r.0.clone().role(Role::Button, "Menu").described("Opens the menus");
                     let c = r.0.rect.center();

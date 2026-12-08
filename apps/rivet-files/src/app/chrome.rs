@@ -16,6 +16,13 @@ const MENU_EXTRA_PAD: f32 = 3.0;
 /// Left/right padding of the toolbar, shared by the status bar so the two line up.
 pub(super) const TOOLBAR_SIDE_PAD: i8 = rivet_look::toolbar::SIDE_PAD;
 
+/// Roomier items, for the menus behind the hamburger button.
+fn roomy(ui: &mut egui::Ui) {
+    ui.set_min_width(220.0);
+    ui.spacing_mut().button_padding = Vec2::new(10.0, 6.0);
+    ui.spacing_mut().item_spacing.y = 4.0;
+}
+
 impl RivetApp {
     pub(super) fn window_resize_edges(&mut self, ctx: &egui::Context) {
         use egui::{CursorIcon, ResizeDirection as RD};
@@ -53,25 +60,11 @@ impl RivetApp {
     /// A menu toggle: an ordinary menu item (so its shortcut lines up with the others)
     /// with a check box drawn in front of the label.
     pub(super) fn menu_toggle(ui: &mut egui::Ui, value: &mut bool, label: &str, shortcut: &str) -> bool {
-        let btn = egui::Button::new(format!("        {label}"));
-        let btn = if shortcut.is_empty() { btn } else { btn.shortcut_text(shortcut) };
-        let resp = ui.add(btn);
-        let v = ui.visuals();
-        let r = Rect::from_center_size(Pos2::new(resp.rect.left() + 13.0, resp.rect.center().y), Vec2::splat(13.0));
-        if *value {
-            ui.painter().rect_filled(r, 3.0, v.selection.bg_fill);
-            let c = r.center();
-            let s = Stroke::new(1.6, v.selection.stroke.color);
-            ui.painter().line_segment([c + Vec2::new(-3.5, 0.0), c + Vec2::new(-1.0, 2.8)], s);
-            ui.painter().line_segment([c + Vec2::new(-1.0, 2.8), c + Vec2::new(3.8, -2.8)], s);
-        } else {
-            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.2, v.weak_text_color()), StrokeKind::Inside);
-        }
-        if resp.clicked() {
+        let hit = rivet_menu::check_row(ui, *value, label, shortcut);
+        if hit {
             *value = !*value;
-            return true;
         }
-        false
+        hit
     }
 
     /// Comfortable spacing for right-click menus: wider, taller rows.
@@ -84,15 +77,15 @@ impl RivetApp {
     /// Roomier items for menus opened from the hamburger button.
     fn roomy_menu(&self, ui: &mut egui::Ui) {
         if self.roomy_menus {
-            ui.set_min_width(220.0);
-            ui.spacing_mut().button_padding = Vec2::new(10.0, 6.0);
-            ui.spacing_mut().item_spacing.y = 4.0;
+            roomy(ui);
         }
     }
 
     pub(super) fn header(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let csd = !self.s.decorations;
-        let show_menu = self.s.show_menubar && !self.s.zen;
+        // With the menus on the panel (Rivet Shell's app menu), the window leaves its bar out.
+        let show_menu = self.s.show_menubar && !self.s.zen && !self.appmenu.shown();
+        let style = |_: &mut egui::Ui| {};
         if !show_menu && !csd {
             return;
         }
@@ -117,10 +110,10 @@ impl RivetApp {
                                 + 8.0;
                             ui.allocate_ui_with_layout(Vec2::new(w, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.set_max_width(w);
-                                egui::MenuBar::new().ui(ui, |ui| self.menus(ui, ctx));
+                                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw_styled(ui, &style), ctx));
                             });
                         } else {
-                            egui::MenuBar::new().ui(ui, |ui| self.menus(ui, ctx));
+                            egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw_styled(ui, &style), ctx));
                         }
                     }
                     if csd {
@@ -202,223 +195,247 @@ impl RivetApp {
         }
     }
 
-    fn menus(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    /// The menus, written once: drawn as the menu bar, or shown on the panel by Rivet Shell's
+    /// app menu (rivet-menu).
+    pub(super) fn menus(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context) {
         let in_dir = self.current_dir();
         // The selection is gathered inside each menu, only while it's open: with a large folder
         // selected, gathering it every frame would cost more than the whole frame.
         let in_trash = matches!(self.tab().loc, Location::Trash);
         // A slightly wider hover area for File, Edit, View… (their menus set their own spacing).
-        ui.spacing_mut().button_padding.x += MENU_EXTRA_PAD;
-        ui.menu_button("File", |ui| {
-            self.roomy_menu(ui);
-            if ui.add_enabled(in_dir.is_some(), egui::Button::new("Create New Folder").shortcut_text("Ctrl+N")).clicked() {
+        if let Some(ui) = m.ui() {
+            ui.spacing_mut().button_padding.x += MENU_EXTRA_PAD;
+        }
+        m.menu("File", |m| {
+            if m.item("Create New Folder", "Ctrl+N", in_dir.is_some()) {
                 self.pending.push(Action::NewFolder);
             }
-            if ui.add_enabled(in_dir.is_some(), egui::Button::new("Create New Document")).clicked() {
+            if m.item("Create New Document", "", in_dir.is_some()) {
                 self.pending.push(Action::NewFile(None));
             }
-            ui.separator();
-            if ui.add(egui::Button::new("New Window").shortcut_text("Shift+Ctrl+N")).clicked() {
+            m.separator();
+            if m.item("New Window", "Shift+Ctrl+N", true) {
                 self.pending.push(Action::NewWindow);
             }
-            if ui.add(egui::Button::new("New Tab").shortcut_text("Ctrl+T")).clicked() {
+            if m.item("New Tab", "Ctrl+T", true) {
                 self.pending.push(Action::NewTab);
             }
-            if ui.add_enabled(in_dir.is_some(), egui::Button::new("Open in Terminal")).clicked()
+            if m.item("Open in Terminal", "", in_dir.is_some())
                 && let Some(d) = in_dir.clone() {
                     self.pending.push(Action::Terminal(d));
                 }
-            ui.separator();
-            if ui.add(egui::Button::new("Properties").shortcut_text("Ctrl+I")).clicked() {
+            m.separator();
+            if m.item("Properties", "Ctrl+I", true) {
                 let first = self.tab().selected_entries().first().map(|e| e.path.clone());
                 self.pending.push(Action::Properties(first));
             }
-            if in_trash && ui.button("Empty Trash").clicked() {
+            if in_trash && m.item("Empty Trash", "", true) {
                 self.pending.push(Action::EmptyTrash);
             }
-            ui.separator();
-            if ui.add(egui::Button::new("Close Tab").shortcut_text("Ctrl+W")).clicked() {
+            m.separator();
+            if m.item("Close Tab", "Ctrl+W", true) {
                 self.pending.push(Action::CloseTab(self.active));
             }
-            if ui.add(egui::Button::new("Close Window").shortcut_text("Ctrl+Q")).clicked() {
+            if m.item("Close Window", "Ctrl+Q", true) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
-        ui.menu_button("Edit", |ui| {
-            self.roomy_menu(ui);
+        m.menu("Edit", |m| {
             let sel = self.tab().selected_paths();
             let has = !sel.is_empty();
             let undo_label = self.history.next_undo().map(|s| format!("Undo {}", s.describe())).unwrap_or_else(|| "Undo".into());
             let redo_label = self.history.next_redo().map(|s| format!("Redo {}", s.describe())).unwrap_or_else(|| "Redo".into());
-            if ui.add_enabled(self.history.next_undo().is_some(), egui::Button::new(undo_label).shortcut_text("Ctrl+Z")).clicked() {
+            if m.item(&undo_label, "Ctrl+Z", self.history.next_undo().is_some()) {
                 self.pending.push(Action::Undo);
             }
-            if ui.add_enabled(self.history.next_redo().is_some(), egui::Button::new(redo_label).shortcut_text("Shift+Ctrl+Z")).clicked() {
+            if m.item(&redo_label, "Shift+Ctrl+Z", self.history.next_redo().is_some()) {
                 self.pending.push(Action::Redo);
             }
-            ui.separator();
-            if ui.add_enabled(has && !in_trash, egui::Button::new("Cut").shortcut_text("Ctrl+X")).clicked() {
+            m.separator();
+            if m.item("Cut", "Ctrl+X", has && !in_trash) {
                 self.pending.push(Action::Cut);
             }
-            if ui.add_enabled(has && !in_trash, egui::Button::new("Copy").shortcut_text("Ctrl+C")).clicked() {
+            if m.item("Copy", "Ctrl+C", has && !in_trash) {
                 self.pending.push(Action::Copy);
             }
-            if ui.add_enabled((self.clipboard.is_some() || crate::wlclip::others_have_files()) && in_dir.is_some(), egui::Button::new("Paste").shortcut_text("Ctrl+V")).clicked() {
+            if m.item("Paste", "Ctrl+V", (self.clipboard.is_some() || crate::wlclip::others_have_files()) && in_dir.is_some()) {
                 self.pending.push(Action::Paste(None));
             }
-            ui.separator();
-            if ui.add(egui::Button::new("Select All").shortcut_text("Ctrl+A")).clicked() {
+            m.separator();
+            if m.item("Select All", "Ctrl+A", true) {
                 self.pending.push(Action::SelectAll);
             }
-            if ui.button("Copy Location").clicked() {
+            if m.item("Copy Location", "", true) {
                 self.pending.push(Action::CopyLocation);
             }
-            ui.separator();
+            m.separator();
             if sel.len() > 1 && self.s.bulk_rename {
-                if ui.add_enabled(!in_trash, egui::Button::new("Bulk Rename…").shortcut_text("F2")).clicked() {
+                if m.item("Bulk Rename…", "F2", !in_trash) {
                     self.pending.push(Action::BulkRename(sel.clone()));
                 }
-            } else if ui.add_enabled(sel.len() == 1 && !in_trash, egui::Button::new("Rename…").shortcut_text("F2")).clicked() {
+            } else if m.item("Rename…", "F2", sel.len() == 1 && !in_trash) {
                 self.pending.push(Action::Rename(sel[0].clone()));
             }
             if in_trash {
-                if ui.add_enabled(has, egui::Button::new("Restore")).clicked() {
+                if m.item("Restore", "", has) {
                     self.pending.push(Action::Restore);
                 }
-            } else if ui.add_enabled(has, egui::Button::new("Move to Trash").shortcut_text("Delete")).clicked() {
+            } else if m.item("Move to Trash", "Delete", has) {
                 self.pending.push(Action::Trash);
             }
-            if ui.add_enabled(has, egui::Button::new("Delete Permanently").shortcut_text("Shift+Delete")).clicked() {
+            if m.item("Delete Permanently", "Shift+Delete", has) {
                 self.pending.push(Action::Delete);
             }
-            ui.separator();
-            if ui.add(egui::Button::new("Preferences").shortcut_text("Ctrl+,")).clicked() {
+            m.separator();
+            if m.item("Preferences", "Ctrl+,", true) {
                 self.open_prefs();
             }
         });
-        ui.menu_button("View", |ui| {
-            self.roomy_menu(ui);
-            if ui.add(egui::Button::new("Reload").shortcut_text("F5")).clicked() {
+        m.menu("View", |m| {
+            if m.item("Reload", "F5", true) {
                 self.reload_all();
             }
-            ui.separator();
+            m.separator();
             for (v, label, key) in [(ViewMode::Icons, "Icons", "Ctrl+1"), (ViewMode::List, "List", "Ctrl+2"), (ViewMode::Compact, "Compact", "Ctrl+3"), (ViewMode::Columns, "Columns", "Ctrl+4")] {
-                if ui.add(egui::Button::selectable(self.s.view == v, label).shortcut_text(key)).clicked() {
+                if m.radio(label, key, self.s.view == v) {
                     self.s.view = v;
                     self.dirty_settings = true;
                 }
             }
-            ui.separator();
-            if Self::menu_toggle(ui, &mut self.s.show_hidden, "Show Hidden Files", "Ctrl+H") {
+            m.separator();
+            if m.check("Show Hidden Files", "Ctrl+H", self.s.show_hidden) {
+                self.s.show_hidden = !self.s.show_hidden;
                 self.resort_all();
             }
             // The on / off items, together.
             let mut c = false;
-            c |= Self::menu_toggle(ui, &mut self.s.show_thumbnails, "Picture Thumbnails", "");
-            c |= Self::menu_toggle(ui, &mut self.s.show_sidebar, "Sidebar", "F9");
-            c |= Self::menu_toggle(ui, &mut self.s.show_peek, "Peek", "F11");
-            c |= Self::menu_toggle(ui, &mut self.s.show_statusbar, "Statusbar", "F8");
-            c |= Self::menu_toggle(ui, &mut self.s.show_menubar, "Menubar", "Ctrl+M");
+            for (on, label, key) in [(&mut self.s.show_thumbnails, "Picture Thumbnails", ""), (&mut self.s.show_sidebar, "Sidebar", "F9"), (&mut self.s.show_peek, "Peek", "F11"), (&mut self.s.show_statusbar, "Statusbar", "F8")] {
+                if m.check(label, key, *on) {
+                    *on = !*on;
+                    c = true;
+                }
+            }
+            // The menu bar can't be turned back on from a hidden one, so only the window's own has it.
+            if !m.recording() && m.check("Menubar", "Ctrl+M", self.s.show_menubar) {
+                self.s.show_menubar = !self.s.show_menubar;
+                c = true;
+            }
             if c {
                 self.dirty_settings = true;
             }
-            let mut split = self.split.is_some();
-            if Self::menu_toggle(ui, &mut split, "Split View", "F3") {
+            if m.check("Split View", "F3", self.split.is_some()) {
                 self.toggle_split();
             }
-            if self.split.is_some() && ui.add(egui::Button::new("        Other Pane").shortcut_text("F6")).clicked() {
+            if self.split.is_some() && m.item("Other Pane", "F6", true) {
                 self.focus_pane(!self.split_right);
             }
-            let mut zen = self.s.zen;
-            if Self::menu_toggle(ui, &mut zen, "Zen Mode", "F12") {
+            if m.check("Zen Mode", "F12", self.s.zen) {
                 self.toggle_zen();
             }
-            if Self::menu_toggle(ui, &mut self.s.terminal, "Terminal Mode", "F7") {
+            if m.check("Terminal Mode", "F7", self.s.terminal) {
+                self.s.terminal = !self.s.terminal;
                 self.dirty_settings = true;
             }
-            ui.separator();
-            if ui.add(egui::Button::new("Filters").shortcut_text("Ctrl+Shift+F")).clicked() {
+            m.separator();
+            if m.item("Filters", "Ctrl+Shift+F", true) {
                 self.toggle_filters();
             }
-            if ui.add(egui::Button::new("Quick Open").shortcut_text("Ctrl+P")).clicked() {
+            if m.item("Quick Open", "Ctrl+P", true) {
                 self.toggle_spotlight();
             }
-            if ui.add(egui::Button::new("Quick Actions").shortcut_text("Ctrl+Shift+P")).clicked() {
+            if m.item("Quick Actions", "Ctrl+Shift+P", true) {
                 self.toggle_actions();
             }
-            ui.separator();
-            ui.menu_button("Sort Items", |ui| self.sort_menu(ui));
-            ui.separator();
-            if ui.add(egui::Button::new("Zoom In").shortcut_text("Ctrl++")).clicked() {
+            m.separator();
+            m.menu("Sort Items", |m| {
+                let mut resort = false;
+                for (k, l) in [(SortKey::Name, "By Name"), (SortKey::Size, "By Size"), (SortKey::Type, "By Type"), (SortKey::Modified, "By Modification Date")] {
+                    if m.radio(l, "", self.s.sort == k) {
+                        self.s.sort = k;
+                        resort = true;
+                    }
+                }
+                m.separator();
+                if m.check("Reversed Order", "", self.s.sort_desc) {
+                    self.s.sort_desc = !self.s.sort_desc;
+                    resort = true;
+                }
+                if m.check("Folders First", "", self.s.folders_first) {
+                    self.s.folders_first = !self.s.folders_first;
+                    resort = true;
+                }
+                if resort {
+                    self.resort_all();
+                }
+            });
+            m.separator();
+            if m.item("Zoom In", "Ctrl++", true) {
                 self.zoom(1);
             }
-            if ui.add(egui::Button::new("Zoom Out").shortcut_text("Ctrl+-")).clicked() {
+            if m.item("Zoom Out", "Ctrl+-", true) {
                 self.zoom(-1);
             }
         });
-        ui.menu_button("Go", |ui| {
-            self.roomy_menu(ui);
-            if ui.add_enabled(!self.tab().back.is_empty(), egui::Button::new("Back").shortcut_text("Alt+Left")).clicked() {
+        m.menu("Go", |m| {
+            if m.item("Back", "Alt+Left", !self.tab().back.is_empty()) {
                 self.go_back();
             }
-            if ui.add_enabled(!self.tab().forward.is_empty(), egui::Button::new("Forward").shortcut_text("Alt+Right")).clicked() {
+            if m.item("Forward", "Alt+Right", !self.tab().forward.is_empty()) {
                 self.go_forward();
             }
-            if ui.add(egui::Button::new("Open Parent").shortcut_text("Alt+Up")).clicked() {
+            if m.item("Open Parent", "Alt+Up", true) {
                 self.go_up();
             }
-            ui.separator();
-            if ui.add(egui::Button::new("Home").shortcut_text("Alt+Home")).clicked() {
+            m.separator();
+            if m.item("Home", "Alt+Home", true) {
                 self.pending.push(Action::Navigate(Location::Dir(places::home())));
             }
-            if ui.button("File System").clicked() {
+            if m.item("File System", "", true) {
                 self.pending.push(Action::Navigate(Location::Dir("/".into())));
             }
-            if ui.button("Recent").clicked() {
+            if m.item("Recent", "", true) {
                 self.pending.push(Action::Navigate(Location::Recent));
             }
-            if ui.button("Trash").clicked() {
+            if m.item("Trash", "", true) {
                 self.pending.push(Action::Navigate(Location::Trash));
             }
-            if ui.button("Network").clicked() {
+            if m.item("Network", "", true) {
                 self.pending.push(Action::Navigate(Location::Network));
             }
-            if ui.button("Connect to Server…").clicked() {
+            if m.item("Connect to Server…", "", true) {
                 self.open_connect_dialog();
             }
-            ui.separator();
-            if ui.add(egui::Button::new("Location…").shortcut_text("Ctrl+L")).clicked() {
+            m.separator();
+            if m.item("Location…", "Ctrl+L", true) {
                 self.path_editing = true;
                 self.path_focus = true;
                 self.path_text = self.current_dir().map(|d| d.display().to_string()).unwrap_or_default();
             }
-            if ui.add(egui::Button::new("Search for Files…").shortcut_text("Ctrl+F")).clicked() {
+            if m.item("Search for Files…", "Ctrl+F", true) {
                 self.search_open = true;
                 self.search_focus = true;
             }
         });
-        ui.menu_button("Bookmarks", |ui| {
-            self.roomy_menu(ui);
-            if ui.add_enabled(in_dir.is_some(), egui::Button::new("Add to Bookmarks").shortcut_text("Ctrl+D")).clicked()
+        m.menu("Bookmarks", |m| {
+            if m.item("Add to Bookmarks", "Ctrl+D", in_dir.is_some())
                 && let Some(d) = in_dir.clone() {
                     self.pending.push(Action::AddBookmark(d));
                 }
             if !self.bookmarks.is_empty() {
-                ui.separator();
+                m.separator();
             }
             for b in self.bookmarks.clone() {
-                if ui.button(&b.label).clicked() {
+                if m.item(&b.label, "", true) {
                     self.pending.push(Action::Navigate(Location::Dir(b.path.clone())));
                 }
             }
         });
-        ui.menu_button("Help", |ui| {
-            self.roomy_menu(ui);
-            if ui.add(egui::Button::new("Keyboard Shortcuts").shortcut_text("F1")).clicked() {
+        m.menu("Help", |m| {
+            if m.item("Keyboard Shortcuts", "F1", true) {
                 self.dialog = Dialog::Shortcuts;
             }
-            ui.separator();
-            if ui.button("About Rivet").clicked() {
+            m.separator();
+            if m.item("About Rivet", "", true) {
                 self.open_about();
             }
         });
@@ -463,7 +480,8 @@ impl RivetApp {
             return;
         }
         if item == Menu {
-            if !self.s.show_menubar || self.s.zen {
+            // With the menus on the panel, no hamburger either.
+            if (!self.s.show_menubar || self.s.zen) && !self.appmenu.shown() {
                 self.hamburger_menu(ui, ctx);
             }
             return;
@@ -574,7 +592,7 @@ impl RivetApp {
                 self.dirty_settings = true;
             }
             ui.separator();
-            self.menus(ui, ctx);
+            self.menus(&mut rivet_menu::Menus::draw_styled(ui, &roomy), ctx);
         });
         self.roomy_menus = false;
     }
@@ -608,7 +626,7 @@ impl RivetApp {
         });
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = rivet_look::toolbar::SPACING;
-            let menubar = self.s.show_menubar && !self.s.zen;
+            let menubar = (self.s.show_menubar && !self.s.zen) || self.appmenu.shown();
             let width = |t: ToolItem| if t == ToolItem::Menu && menubar { 0.0 } else { t.width() };
             // The location bar is flexible too: it shares the free width with the flexible spaces.
             let flex = |t: ToolItem| matches!(t, ToolItem::PathBar | ToolItem::FlexSpace);

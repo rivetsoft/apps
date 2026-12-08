@@ -432,6 +432,39 @@ impl LauncherIcon {
     }
 }
 
+/// The Rivet menu's symbol on the app menu item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum RivetIcon {
+    /// Rivet's own rivet.
+    #[default]
+    Rivet,
+    /// The system's logo (the distribution's), from the icon theme.
+    System,
+    /// An icon by name, or a picture.
+    Custom,
+}
+
+impl RivetIcon {
+    pub const ALL: [RivetIcon; 3] = [RivetIcon::Rivet, RivetIcon::System, RivetIcon::Custom];
+    pub fn name(self) -> &'static str {
+        match self {
+            RivetIcon::Rivet => "rivet",
+            RivetIcon::System => "system",
+            RivetIcon::Custom => "custom",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            RivetIcon::Rivet => "Rivet",
+            RivetIcon::System => "System",
+            RivetIcon::Custom => "Custom",
+        }
+    }
+    pub fn from(v: &str) -> RivetIcon {
+        RivetIcon::ALL.into_iter().find(|w| w.name() == v).unwrap_or_default()
+    }
+}
+
 /// How the tray shows apps' icons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TrayColor {
@@ -813,6 +846,11 @@ pub struct Settings {
     /// The quick settings item's symbol.
     pub quick_icon: QuickIcon,
     pub launcher_custom: String,
+    /// The app menu item: the Rivet menu's symbol, the custom one (an icon's name, or a
+    /// picture's path), and the widest the item gets before menus move into »
+    pub appmenu_icon: RivetIcon,
+    pub appmenu_custom: String,
+    pub appmenu_width: u32,
     pub tray_passive: bool,
     // ---- notifications, on-screen display, night light
     /// Be the notification service (cards in the corner, a history in the control center).
@@ -1034,6 +1072,9 @@ impl Default for Settings {
             launcher_icon: LauncherIcon::Grid,
             quick_icon: QuickIcon::Sliders,
             launcher_custom: String::new(),
+            appmenu_icon: RivetIcon::Rivet,
+            appmenu_custom: String::new(),
+            appmenu_width: 640,
             tray_passive: true,
             notifications: true,
             note_place: NotePlace::ByPanel,
@@ -1356,6 +1397,9 @@ impl Settings {
                 "launcher_icon" => self.launcher_icon = LauncherIcon::from(v),
                 "quick_icon" => self.quick_icon = QuickIcon::from(v),
                 "launcher_custom" => self.launcher_custom = v.to_string(),
+                "appmenu_icon" => self.appmenu_icon = RivetIcon::from(v),
+                "appmenu_custom" => self.appmenu_custom = v.to_string(),
+                "appmenu_width" => self.appmenu_width = v.parse().unwrap_or(640).clamp(160, 1200),
                 "tray_passive" => self.tray_passive = b,
                 "notifications" => self.notifications = b,
                 "note_place" => self.note_place = NotePlace::from(v),
@@ -1552,6 +1596,7 @@ impl Settings {
         t.push_str(&format!("font={}\nlauncher_font={}\n", font_name(&self.font), font_name(&self.launcher_font)));
         t.push_str(&format!("quick_icon={}\n", self.quick_icon.name()));
         t.push_str(&format!("launcher_icon={}\nlauncher_custom={}\n", self.launcher_icon.name(), self.launcher_custom.replace('\n', "")));
+        t.push_str(&format!("appmenu_icon={}\nappmenu_custom={}\nappmenu_width={}\n", self.appmenu_icon.name(), self.appmenu_custom.replace('\n', ""), self.appmenu_width));
         t.push_str(&format!("wallpaper_dirs={}\n", self.wallpaper_dirs.iter().map(|d| d.replace(['\t', '\n'], " ")).collect::<Vec<_>>().join("\t")));
         t.push_str(&format!("look={}\ndock_look={}\n", self.look.text('=', ';'), self.dock_look.text('=', ';')));
         t.push_str(&format!(
@@ -1843,6 +1888,7 @@ mod tests {
         (s.power_style, s.power_confirm, s.power_hide) = (PowerStyle::Grid, false, vec!["suspend".into(), "logout".into()]);
         (s.clip_on, s.clip_length, s.clip_keep) = (false, 120, true);
         (s.after_shot, s.picture_editor) = (AfterShot::Edit, "swappy -f".into());
+        (s.appmenu_icon, s.appmenu_custom, s.appmenu_width) = (RivetIcon::Custom, "~/Pictures/mark.png".into(), 480);
         s.panels.push(PanelCfg { screen: "DP-2".into(), ..PanelCfg::new_bottom() });
         let mut t = Settings::default();
         t.parse(&s.text());

@@ -11,6 +11,7 @@ repository = "https://github.com/rivetsoft/apps"
 [dependencies]
 rivet-xdg = { path = "../../crates/rivet-xdg" }
 rivet-look = { path = "../../crates/rivet-look" }
+rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-media = { path = "../../crates/rivet-media" }
 # Compress and Extract: the archive tools, shared with Rivet Vice.

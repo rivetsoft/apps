@@ -1,7 +1,7 @@
 //! Everything the menus and keyboard shortcuts can do, the menu bar, and the menu button shown
 //! when the menu bar is hidden.
 
-use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Pos2, Rect, Stroke, Vec2};
+use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Vec2};
 
 use super::*;
 
@@ -304,46 +304,22 @@ impl FtpApp {
     }
 
     /// A menu item that runs a command, with its shortcut beside it.
-    fn item(&mut self, ui: &mut egui::Ui, label: &str, cmd: Cmd, enabled: bool) {
-        let sc = shortcut_for(cmd);
-        let mut b = egui::Button::new(label);
-        if !sc.is_empty() {
-            b = b.shortcut_text(sc);
-        }
-        if ui.add_enabled(enabled, b).clicked() {
-            let ctx = ui.ctx().clone();
-            self.run(cmd, &ctx);
-            ui.close();
+    fn item(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context, label: &str, cmd: Cmd, enabled: bool) {
+        if m.item(label, &shortcut_for(cmd), enabled) {
+            self.run(cmd, ctx);
         }
     }
 
-    /// A menu item with a check box in front (like Rivet's).
-    fn toggle(&mut self, ui: &mut egui::Ui, on: bool, label: &str, cmd: Cmd) {
-        let sc = shortcut_for(cmd);
-        let mut b = egui::Button::new(format!("        {label}"));
-        if !sc.is_empty() {
-            b = b.shortcut_text(sc);
-        }
-        let resp = ui.add(b);
-        let v = ui.visuals();
-        let r = Rect::from_center_size(Pos2::new(resp.rect.left() + 13.0, resp.rect.center().y), Vec2::splat(13.0));
-        if on {
-            ui.painter().rect_filled(r, 3.0, v.selection.bg_fill);
-            let c = r.center();
-            let s = Stroke::new(1.6, v.selection.stroke.color);
-            ui.painter().line_segment([c + Vec2::new(-3.5, 0.0), c + Vec2::new(-1.0, 2.8)], s);
-            ui.painter().line_segment([c + Vec2::new(-1.0, 2.8), c + Vec2::new(3.8, -2.8)], s);
-        } else {
-            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.2, v.weak_text_color()), egui::StrokeKind::Inside);
-        }
-        if resp.clicked() {
-            let ctx = ui.ctx().clone();
-            self.run(cmd, &ctx);
-            ui.close();
+    /// A menu item with a check box in front.
+    fn toggle(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context, on: bool, label: &str, cmd: Cmd) {
+        if m.check(label, &shortcut_for(cmd), on) {
+            self.run(cmd, ctx);
         }
     }
 
-    pub(super) fn menus(&mut self, ui: &mut egui::Ui) {
+    /// The menus, written once: drawn as the menu bar, or shown on the panel by Rivet Shell's
+    /// app menu (rivet-menu).
+    pub(super) fn menus(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context) {
         use crate::listing::SortCol;
         let connected = self.browse.is_some() && !self.connecting;
         let saved_conn = self.conn.as_ref().is_some_and(|c| self.store.find(&c.name).is_some());
@@ -352,89 +328,84 @@ impl FtpApp {
         let focus = self.focus;
         let sel_focus = self.pane_ref(focus).selected.len();
         let can_edit = focus == Side::Local || connected;
-        ui.menu_button("File", |ui| {
-            menu_style(ui);
-            self.item(ui, "Create New Folder", Cmd::NewFolder, can_edit);
+        m.menu("File", |m| {
+            self.item(m, ctx, "Create New Folder", Cmd::NewFolder, can_edit);
             let one_file = focus == Side::Remote && connected && self.remote.selected_entries().first().is_some_and(|e| !e.is_dir) && sel_remote && self.remote.selected.len() == 1;
-            self.item(ui, "Preview", Cmd::Preview, sel_focus > 0 && (focus == Side::Local || connected));
-            self.item(ui, "Open in Editor", Cmd::EditRemote, one_file);
-            self.item(ui, "Properties", Cmd::Properties, sel_focus > 0 && (focus == Side::Local || connected));
-            ui.separator();
-            self.item(ui, "New Window", Cmd::NewWindow, true);
-            self.item(ui, "New Tab", Cmd::NewTab, true);
-            self.item(ui, "New Connection…", Cmd::NewConnection, true);
-            ui.menu_button("Connect To", |ui| {
-                menu_style(ui);
+            self.item(m, ctx, "Preview", Cmd::Preview, sel_focus > 0 && (focus == Side::Local || connected));
+            self.item(m, ctx, "Open in Editor", Cmd::EditRemote, one_file);
+            self.item(m, ctx, "Properties", Cmd::Properties, sel_focus > 0 && (focus == Side::Local || connected));
+            m.separator();
+            self.item(m, ctx, "New Window", Cmd::NewWindow, true);
+            self.item(m, ctx, "New Tab", Cmd::NewTab, true);
+            self.item(m, ctx, "New Connection…", Cmd::NewConnection, true);
+            m.menu("Connect To", |m| {
                 if self.store.items.is_empty() {
-                    ui.label(egui::RichText::new("No saved connections").weak());
+                    m.note("No saved connections");
                 }
                 for c in self.store.items.clone() {
-                    if ui.button(&c.name).clicked() {
-                        let ctx = ui.ctx().clone();
-                        self.open_connection(c, &ctx, false);
-                        ui.close();
+                    if m.item(&c.name, "", true) {
+                        self.open_connection(c, ctx, false);
                     }
                 }
             });
-            self.item(ui, "Quick Connect", Cmd::QuickConnect, true);
-            self.item(ui, "Edit Connection…", Cmd::EditConnection, saved_conn);
-            self.item(ui, "Disconnect", Cmd::Disconnect, self.conn.is_some());
-            ui.separator();
-            self.item(ui, if self.tab_count() > 1 { "Close Tab" } else { "Close Tab (Disconnect)" }, Cmd::CloseTab, self.tab_count() > 1 || self.conn.is_some());
-            self.item(ui, "Close Window", Cmd::Quit, true);
+            self.item(m, ctx, "Quick Connect", Cmd::QuickConnect, true);
+            self.item(m, ctx, "Edit Connection…", Cmd::EditConnection, saved_conn);
+            self.item(m, ctx, "Disconnect", Cmd::Disconnect, self.conn.is_some());
+            m.separator();
+            self.item(m, ctx, if self.tab_count() > 1 { "Close Tab" } else { "Close Tab (Disconnect)" }, Cmd::CloseTab, self.tab_count() > 1 || self.conn.is_some());
+            self.item(m, ctx, "Close Window", Cmd::Quit, true);
         });
-        ui.menu_button("Edit", |ui| {
-            menu_style(ui);
-            self.item(ui, "Select All", Cmd::SelectAll, true);
-            self.item(ui, "Copy Location", Cmd::CopyLocation, focus == Side::Local || connected);
-            ui.separator();
-            self.item(ui, "Rename…", Cmd::Rename, can_edit && sel_focus == 1);
-            self.item(ui, "Delete from Server…", Cmd::Delete, focus == Side::Remote && connected && sel_focus > 0);
-            ui.separator();
-            self.item(ui, "Preferences", Cmd::Preferences, true);
+        m.menu("Edit", |m| {
+            self.item(m, ctx, "Select All", Cmd::SelectAll, true);
+            self.item(m, ctx, "Copy Location", Cmd::CopyLocation, focus == Side::Local || connected);
+            m.separator();
+            self.item(m, ctx, "Rename…", Cmd::Rename, can_edit && sel_focus == 1);
+            self.item(m, ctx, "Delete from Server…", Cmd::Delete, focus == Side::Remote && connected && sel_focus > 0);
+            m.separator();
+            self.item(m, ctx, "Preferences", Cmd::Preferences, true);
         });
-        ui.menu_button("View", |ui| {
-            menu_style(ui);
-            self.item(ui, "Reload", Cmd::Refresh, true);
-            ui.separator();
-            self.toggle(ui, self.s.show_hidden, "Show Hidden Files", Cmd::ToggleHidden);
-            self.toggle(ui, self.s.show_sidebar, "Connections", Cmd::ToggleSidebar);
-            self.toggle(ui, self.s.show_queue, "Transfers", Cmd::ToggleQueue);
-            self.toggle(ui, self.s.show_menubar, "Menubar", Cmd::ToggleMenubar);
-            ui.separator();
-            ui.menu_button("Sort Items", |ui| {
-                menu_style(ui);
+        m.menu("View", |m| {
+            self.item(m, ctx, "Reload", Cmd::Refresh, true);
+            m.separator();
+            self.toggle(m, ctx, self.s.show_hidden, "Show Hidden Files", Cmd::ToggleHidden);
+            self.toggle(m, ctx, self.s.show_sidebar, "Connections", Cmd::ToggleSidebar);
+            self.toggle(m, ctx, self.s.show_queue, "Transfers", Cmd::ToggleQueue);
+            // The menu bar can't be turned back on from the panel, so only the window's own has it.
+            if !m.recording() {
+                self.toggle(m, ctx, self.s.show_menubar, "Menubar", Cmd::ToggleMenubar);
+            }
+            m.separator();
+            m.menu("Sort Items", |m| {
                 let sort = self.pane_ref(focus).sort;
                 for (col, label) in [(SortCol::Name, "By Name"), (SortCol::Size, "By Size"), (SortCol::Modified, "By Modification Date")] {
-                    self.toggle(ui, sort.col == col, label, Cmd::SortBy(col));
+                    if m.radio(label, &shortcut_for(Cmd::SortBy(col)), sort.col == col) {
+                        self.run(Cmd::SortBy(col), ctx);
+                    }
                 }
-                ui.separator();
-                self.toggle(ui, sort.desc, "Reversed Order", Cmd::SortReverse);
+                m.separator();
+                self.toggle(m, ctx, sort.desc, "Reversed Order", Cmd::SortReverse);
             });
         });
-        ui.menu_button("Go", |ui| {
-            menu_style(ui);
-            self.item(ui, "Open Parent", Cmd::Up, true);
-            ui.separator();
-            self.item(ui, "Home", Cmd::LocalHome, true);
-            self.item(ui, "Server Home", Cmd::ServerHome, connected);
-            ui.separator();
-            self.item(ui, "Location…", Cmd::TypePath, focus == Side::Local || connected);
-            self.item(ui, "Other Pane", Cmd::SwitchPane, true);
+        m.menu("Go", |m| {
+            self.item(m, ctx, "Open Parent", Cmd::Up, true);
+            m.separator();
+            self.item(m, ctx, "Home", Cmd::LocalHome, true);
+            self.item(m, ctx, "Server Home", Cmd::ServerHome, connected);
+            m.separator();
+            self.item(m, ctx, "Location…", Cmd::TypePath, focus == Side::Local || connected);
+            self.item(m, ctx, "Other Pane", Cmd::SwitchPane, true);
         });
-        ui.menu_button("Transfer", |ui| {
-            menu_style(ui);
-            self.item(ui, "Upload", Cmd::Upload, connected && sel_local);
-            self.item(ui, "Download", Cmd::Download, connected && sel_remote);
-            ui.separator();
+        m.menu("Transfer", |m| {
+            self.item(m, ctx, "Upload", Cmd::Upload, connected && sel_local);
+            self.item(m, ctx, "Download", Cmd::Download, connected && sel_remote);
+            m.separator();
             let finished = self.queue.iter().any(|j| j.state != JobState::Waiting);
-            self.item(ui, "Clear Finished", Cmd::ClearFinished, finished);
+            self.item(m, ctx, "Clear Finished", Cmd::ClearFinished, finished);
         });
-        ui.menu_button("Help", |ui| {
-            menu_style(ui);
-            self.item(ui, "Keyboard Shortcuts", Cmd::Shortcuts, true);
-            ui.separator();
-            self.item(ui, "About Rivet FTP", Cmd::About, true);
+        m.menu("Help", |m| {
+            self.item(m, ctx, "Keyboard Shortcuts", Cmd::Shortcuts, true);
+            m.separator();
+            self.item(m, ctx, "About Rivet FTP", Cmd::About, true);
         });
     }
 }

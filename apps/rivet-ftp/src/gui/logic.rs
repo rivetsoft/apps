@@ -52,6 +52,12 @@ impl FtpApp {
             note: None,
             form: None,
             prompt: None,
+            // Screenshots: RIVET_APPMENU=1 draws the window as it is with its menus on the panel.
+            appmenu: match &screenshot {
+                Some(_) if std::env::var("RIVET_APPMENU").as_deref() == Ok("1") => rivet_menu::AppMenu::shown_for_check(),
+                Some(_) => rivet_menu::AppMenu::inert(),
+                None => rivet_menu::AppMenu::start(),
+            },
             shot: screenshot.map(rivet_kit::Shot::new),
             hook_send: std::env::var("RIVET_FTP_SEND").ok(),
             hook_queue: std::env::var_os("RIVET_FTP_QUEUE").is_some(),

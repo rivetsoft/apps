@@ -125,6 +125,17 @@ kept, attached to nothing and not shown, until it's given another. A sub panel u
 that hides brings that panel out with it. With several screens, a key opens the sub panel on
 each screen it's on; its button, only on that screen.
 
+### Panels: the App Menu item
+
+`apps/rivet-shell/src/panels.rs`, "App Menu". The item shows a Rivet menu, then the focused
+app's name and its menus, as on a Mac. Rivet apps (Files, Edit, Notes, Terminal, FTP) hide their
+own menu bars and menu buttons while the item is on a panel, and show them again when it's taken
+off or the shell quits. Other apps show their menus there when they share them the standard way
+(Qt apps with Qt's own menus); the rest keep their own and the item shows their name. Menus that
+don't fit go under », and the item's options set how wide it gets and the Rivet menu's symbol.
+F10 in a Rivet app opens the menus on the panel; `rivet-shell msg app-menu` does it from a
+compositor key binding. Design: docs/app-menu.md.
+
 ### Panels: groups
 
 From `settings_app/panel_editor.rs`, the Groups card (help lines cut from the app):

@@ -93,6 +93,8 @@ pub struct MenuItem {
     pub toggle: Toggle,
     pub checked: bool,
     pub icon: String,
+    /// Its shortcut as the apps write them ("Shift+Ctrl+N"), or empty.
+    pub keys: String,
     pub children: Vec<MenuItem>,
 }
 
@@ -545,7 +547,7 @@ fn menu_path(conn: &Connection, key: &str) -> Option<String> {
 }
 
 /// A dbusmenu row and its children, from `(ia{sv}av)`.
-fn menu_item(v: &Value) -> Option<MenuItem> {
+pub(crate) fn menu_item(v: &Value) -> Option<MenuItem> {
     let s = match v {
         Value::Structure(s) => s,
         Value::Value(b) => return menu_item(b),
@@ -570,8 +572,22 @@ fn menu_item(v: &Value) -> Option<MenuItem> {
         },
         checked: get("toggle-state").and_then(val_i32) == Some(1),
         icon: get("icon-name").map(val_str).unwrap_or_default(),
+        keys: get("shortcut").map(shortcut).unwrap_or_default(),
         children: kids.inner().iter().filter_map(menu_item).collect(),
     })
+}
+
+/// A shortcut from its `aas` (one list of keys per press).
+fn shortcut(v: &Value) -> String {
+    let presses = match v {
+        Value::Value(b) => return shortcut(b),
+        Value::Array(a) => a.inner().iter().map(|p| match p {
+            Value::Array(keys) => keys.inner().iter().map(val_str).collect::<Vec<String>>(),
+            _ => Vec::new(),
+        }).collect::<Vec<_>>(),
+        _ => return String::new(),
+    };
+    rivet_menu::shortcut_text(&presses)
 }
 
 /// A label without its mnemonic marks ("_Quit" → "Quit", "__" → "_").
