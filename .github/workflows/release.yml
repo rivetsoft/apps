@@ -14,7 +14,8 @@ name: Release
 
 on:
   push:
-    tags: ["v[0-9]*", "rivet-*-v[0-9]*", "softcore-v[0-9]*"]
+    # rivetctl is its own name everywhere, so its tags have no "rivet-" in front.
+    tags: ["v[0-9]*", "rivet-*-v[0-9]*", "rivetctl-v[0-9]*", "softcore-v[0-9]*"]
   pull_request:
     paths:
       - .github/workflows/release.yml
