@@ -1185,6 +1185,20 @@ impl RivetApp {
         FOUND.get_or_init(|| launch::rivet_program("rivet-longshot")).as_deref()
     }
 
+    /// Rivet Edit, the code editor, when it is installed. Looked for once.
+    pub(crate) fn rivet_edit() -> Option<&'static Path> {
+        static FOUND: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+        FOUND.get_or_init(|| launch::rivet_program("rivet-edit")).as_deref()
+    }
+
+    /// Open a folder in Rivet Edit, as its workspace.
+    pub(crate) fn open_in_edit(&mut self, dir: &Path) {
+        let Some(edit) = Self::rivet_edit() else { return };
+        if let Err(e) = launch::spawn(edit, &[dir.to_string_lossy().to_string()]) {
+            self.message("Could not open Rivet Edit", &e);
+        }
+    }
+
     /// Open a picture in Rivet Long Shot, which steps through the rest of the folder in this order.
     pub(crate) fn open_in_view(&mut self, path: &Path) {
         let Some(view) = Self::rivet_longshot() else { return };

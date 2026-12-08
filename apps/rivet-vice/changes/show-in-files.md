@@ -1,0 +1,1 @@
+- Show in Files opens the folder in the file manager chosen for folders, else Rivet Files, where away from GNOME and KDE it could open in another app that lists folders.

@@ -1157,7 +1157,7 @@ fn trouble(what: &str, e: &str) -> String {
 /// manager can do that.
 fn show_in_files(p: &Path) {
     let folder = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
-    let _ = std::process::Command::new("xdg-open").arg(folder).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+    let _ = rivet_xdg::launch::show_folder(folder);
 }
 
 /// The corners of rows and boxes: Retro's, or `modern` in the Modern style.
