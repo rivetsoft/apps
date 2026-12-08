@@ -526,7 +526,7 @@ fn cli_build(o: &Opts) -> ExitCode {
         Ok(r) => r,
         Err(e) => return fail(e),
     };
-    match build::build(&r.entry, reference, None) {
+    match build::build(&r.entry, reference, None, None) {
         Ok((v, commit)) => {
             println!(
                 "Installed {} {v}, built from {reference} ({}).",

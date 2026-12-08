@@ -84,6 +84,10 @@ the branch, tag or commit (`main` when there's none), and runs that commit's own
 one `utilities/rivet-dev install` runs. Rivet Reader's PDFium comes with it. It needs git and
 Rust's cargo.
 
+In the full-screen list, b (or Build from Source in the m menu) does the same for the selected
+app from `main`, or for every app marked with Space, one after another. Esc stops it and puts
+back what was installed. Each app's last build log is kept in `~/.cache/rivetctl/logs`.
+
 ## For AI assistants
 
 `rivetctl mcp` speaks the Model Context Protocol over standard input and output. Add it to an

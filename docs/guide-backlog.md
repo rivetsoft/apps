@@ -1061,6 +1061,30 @@ open the file in Rivet Notes when Notes is installed (the memory folder opens as
 Archiving a Rivet keeps its memory. Delete Memory, on its Memory page, deletes it after a
 confirmation.
 
+## rivetctl
+
+### Building apps from source in the full-screen list
+
+From `apps/rivetctl/src/tui.rs` (the build screen and the Build from Source menu item).
+
+Press b on an app, or pick Build from Source in the menu m opens, to build it from the newest
+code on `main` and install it, the way `rivetctl build APP` does. To build several, mark each with
+Space (a check mark shows beside it, and the top line counts them), then press b: they build one
+after another, and a second app reuses what the first compiled. Apps held back from release are
+in the list once h shows them, and build the same way.
+
+The build screen shows what cargo is compiling, how many crates of how many are done, which app of
+how many is building, and the time so far. The log under it follows the build; Up, Down, Page Up and
+Page Down scroll back, and End follows it again. Esc or q stops the build: cargo and everything it
+started are stopped, and the app that was installed before stays as it was.
+
+When a build fails, the screen shows cargo's error and keeps the whole log in
+`~/.cache/rivetctl/logs/APP.log`; l opens it in your pager. When the build stopped because the
+computer lacks something to build with (a library's development files, a C compiler or
+pkg-config), one line names it with the command that installs it on your system (dnf, rpm-ostree,
+apt, pacman or zypper). Building needs git and Rust's cargo (from rustup.rs) too, and says so when
+either is missing. Enter goes back to the list.
+
 ## Rivet Cloud
 
 ### App events
