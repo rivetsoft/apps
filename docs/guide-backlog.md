@@ -732,18 +732,27 @@ the change. Turning sync off stops it; nothing is deleted here or on the server.
 ### Share a note by link
 
 From `gui/share.rs` (Share… on a note's right-click menu, for a vault that syncs with Rivet Cloud) and
-the web app's `links.js` (Share Note in a note's header), "Anyone with the link can read this note,
-but not change it." The link opens a page of the Rivet Cloud server with the note's title, when it
+the web app's `links.js` (Share Note in a note's header): anyone with the link can read the note,
+but not change it. The link opens a page of the Rivet Cloud server with the note's title, when it
 was last saved and its text, as it's saved now, so an edit shows the next time someone opens it.
 Nothing else is on the page: not your name, the vault or your other notes. Pictures the note shows
 from its vault come along; a link to another note opens it only when that note is shared by link
 too, and is plain text otherwise; pictures from other sites are left out. Link expires: never, or
-in 1, 7 or 30 days from when it's chosen. New Link, "The old link stops working.": anyone who had
-the old one needs the new one. Turning sharing off stops the link at once. Renaming or moving the
+in 1, 7 or 30 days from when it's chosen. New Link: anyone who had the old one needs the new one. Turning sharing off stops the link at once. Renaming or moving the
 note in Rivet Notes stops its link (the server sees a new file), while moving it in the web app
 keeps it. Only a paired computer makes links; a phone lists them in Preferences, Shares, and stops
-them. When the server's address doesn't use https, the note travels unencrypted to whoever opens
-the link; when it's a private or Tailscale address, only devices that reach it can open the link.
+them. The panel is labels and one line, "Anyone with the link can read it"; the rest belongs in
+the guide:
+
+- The link uses the address the device reached the server at. Use https: over plain http the note
+  travels unencrypted to whoever opens the link.
+- On a private or Tailscale address, or a `.local` name, only devices on that network can open the
+  link.
+- At `localhost` or a loopback address only the server's own computer could open it, so the
+  switch is off, with "Only this computer can open this server's address" on hover.
+- New Link's hover says "The old link stops working"; Link expires shows the date and time a link
+  stops.
+
 Passwords on links aren't there yet.
 
 ### Sync settings with Rivet Cloud

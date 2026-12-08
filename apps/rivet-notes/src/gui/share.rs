@@ -32,8 +32,8 @@ pub(super) struct SharePanel {
     path: String,
     title: String,
     link: Option<Link>,
-    /// The server's address: whether it's https, and whether it's public.
-    address: Option<(bool, bool)>,
+    /// Whether anyone but the server's own computer can open its links.
+    outside: bool,
     loaded: bool,
     busy: Option<Receiver<Result<Value, String>>>,
     error: Option<String>,
@@ -55,18 +55,18 @@ fn enc(s: &str) -> String {
 
 impl SharePanel {
     pub(super) fn new(vault: String, path: String, title: String, ctx: &egui::Context) -> SharePanel {
-        let mut p = SharePanel { vault, path, title, link: None, address: None, loaded: false, busy: None, error: None, copied: None, sample: false };
+        let mut p = SharePanel { vault, path, title, link: None, outside: true, loaded: false, busy: None, error: None, copied: None, sample: false };
         p.ask(Ask::Look, ctx);
         p
     }
 
-    /// For screenshots: RIVET_NOTES_SHARE=on shows the note shared for 7 days on a public https
-    /// server, =off not shared yet, =local shared on a server only this network reaches.
+    /// For screenshots: RIVET_NOTES_SHARE=on shows the note shared for 7 days, =off not shared
+    /// yet, =local not shared on a server only its own computer reaches.
     pub(super) fn sample(mode: &str, title: String) -> SharePanel {
-        let on = mode != "off";
-        let url = if mode == "local" { "http://192.168.1.20:8080/s/3f9a1c07d2b84e6a" } else { "https://cloud.example.org/s/3f9a1c07d2b84e6a91c5d0e7b2f4a8c1" };
+        let on = mode == "on";
+        let url = "https://cloud.example.org/s/3f9a1c07d2b84e6a91c5d0e7b2f4a8c1";
         let expires = (mode == "on").then(|| chrono::Local::now().timestamp() + 7 * 86_400);
-        SharePanel { vault: "Notes".into(), path: String::new(), title, link: on.then(|| Link { id: "1".into(), url: url.into(), expires }), address: Some(if mode == "local" { (false, false) } else { (true, true) }), loaded: true, busy: None, error: None, copied: None, sample: true }
+        SharePanel { vault: "Notes".into(), path: String::new(), title, link: on.then(|| Link { id: "1".into(), url: url.into(), expires }), outside: mode != "local", loaded: true, busy: None, error: None, copied: None, sample: true }
     }
 
     fn ask(&mut self, ask: Ask, ctx: &egui::Context) {
@@ -105,7 +105,7 @@ impl SharePanel {
         match r {
             Ok(got) => {
                 self.link = link_of(&got, &self.vault, &self.path);
-                self.address = Some((got["address"]["https"].as_bool().unwrap_or(true), got["address"]["public"].as_bool().unwrap_or(true)));
+                self.outside = got["address"]["outside"].as_bool().unwrap_or(true);
             }
             Err(e) => self.error = Some(e),
         }
@@ -137,10 +137,15 @@ impl SharePanel {
                     ui.vertical(|ui| {
                         ui.set_width(ui.available_width() - 48.0);
                         ui.label(egui::RichText::new("Share by link").color(v.strong_text_color()));
-                        ui.label(egui::RichText::new("Anyone with the link can read this note, but not change it.").small().color(weak));
+                        ui.label(egui::RichText::new("Anyone with the link can read it").small().color(weak));
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if rivet_look::widgets::switch(ui, &mut on, !busy, "Share by link").clicked() {
+                        let here = !on && !self.outside;
+                        let mut switch = rivet_look::widgets::switch(ui, &mut on, !busy && !here, "Share by link");
+                        if here {
+                            switch = switch.on_hover_text("Only this computer can open this server's address");
+                        }
+                        if switch.clicked() {
                             self.ask(if on { Ask::Make } else { Ask::Stop }, ctx);
                         }
                     });
@@ -181,20 +186,10 @@ impl SharePanel {
                     });
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        if ui.add_enabled(!busy, egui::Button::new("New Link").corner_radius(r_sm())).clicked() {
+                        if ui.add_enabled(!busy, egui::Button::new("New Link").corner_radius(r_sm())).on_hover_text("The old link stops working").clicked() {
                             self.ask(Ask::Regenerate, ctx);
                         }
-                        ui.label(egui::RichText::new("The old link stops working.").small().color(weak));
                     });
-                }
-                let warn = match self.address {
-                    Some((false, _)) => Some("This server's address doesn't use https, so the note can be read on its way to whoever opens it. Set up https before sharing."),
-                    Some((true, false)) => Some("Only devices that can reach this server's address, such as those on your network, can open the link."),
-                    _ => None,
-                };
-                if let Some(w) = warn {
-                    ui.add_space(14.0);
-                    ui.add(egui::Label::new(egui::RichText::new(w).color(status(ctx).warning)).wrap());
                 }
             }
             if let Some(e) = &self.error {
