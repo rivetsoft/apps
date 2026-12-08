@@ -18,6 +18,13 @@ struct Asking {
 
 static ASKING: Mutex<Asking> = Mutex::new(Asking { running: false, said: None });
 
+/// When the browsers were looked for, their names, whether Rivet may colour them all, and
+/// whether Darker changes none of them.
+type Found = (f64, Vec<&'static str>, bool, bool);
+
+/// Why Darker doesn't reach Helium.
+const HELIUM: &str = "Helium keeps the color of the desktop's windows, so its tabs down the side don't turn black.";
+
 impl SettingsApp {
     pub(super) fn browser_colors_section(&mut self, ui: &mut egui::Ui) {
         let checking = crate::config::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed);
@@ -26,19 +33,20 @@ impl SettingsApp {
         // seconds (the path and a file), and never in checks, which show one that is ready.
         let key = egui::Id::unique("browser-colors-found");
         let now = ctx.input(|i| i.time);
-        let (names, ready) = match ctx.data(|d| d.get_temp::<(f64, Vec<&'static str>, bool)>(key)) {
-            Some((at, names, ready)) if now - at < 2.0 => (names, ready),
+        // Darker is left out of Helium's colour; with only Helium's folder there, it does nothing.
+        let (names, ready, darker_unused) = match ctx.data(|d| d.get_temp::<Found>(key)) {
+            Some((at, names, ready, unused)) if now - at < 2.0 => (names, ready, unused),
             _ => {
-                let (names, ready) = if checking {
-                    (vec!["Chromium", "Brave", "Helium"], std::env::var("RIVET_SHELL_BROWSER").as_deref() != Ok("ask"))
+                let (names, ready, unused) = if checking {
+                    (vec!["Chromium", "Brave", "Helium"], std::env::var("RIVET_SHELL_BROWSER").as_deref() != Ok("ask"), false)
                 } else {
                     let all = crate::browser::found();
                     let mut names: Vec<&'static str> = all.iter().map(|b| b.name).collect();
                     names.dedup();
-                    (names, !all.is_empty() && all.iter().all(|b| b.ready()))
+                    (names, !all.is_empty() && all.iter().all(|b| b.ready()), crate::browser::darker_unused(&all))
                 };
-                ctx.data_mut(|d| d.insert_temp(key, (now, names.clone(), ready)));
-                (names, ready)
+                ctx.data_mut(|d| d.insert_temp(key, (now, names.clone(), ready, unused)));
+                (names, ready, unused)
             }
         };
         // Checks: RIVET_SHELL_BROWSER=1 shows it turned on, =ask before the password was given.
@@ -72,7 +80,7 @@ impl SettingsApp {
                             asking.running = false;
                             asking.said = done.err();
                             // Look again now, not in two seconds.
-                            ctx.data_mut(|d| d.remove::<(f64, Vec<&'static str>, bool)>(key));
+                            ctx.data_mut(|d| d.remove::<Found>(key));
                             ctx.request_repaint();
                         });
                     }
@@ -97,7 +105,9 @@ impl SettingsApp {
                     ui.add(egui::Slider::new(&mut self.s.browser_accent_shade, -100..=100).step_by(5.0).custom_formatter(words)).accessible_name("Shade");
                 } else {
                     ui.label("Darker");
-                    ui.add(egui::Slider::new(&mut self.s.browser_darker, 0..=100).step_by(5.0).suffix("%")).accessible_name("Darker").on_hover_text("The browser draws its toolbar a step lighter than its window, so the toolbar stays dark gray.");
+                    let helium = names.contains(&"Helium");
+                    let slider = ui.add_enabled(!darker_unused, egui::Slider::new(&mut self.s.browser_darker, 0..=100).step_by(5.0).suffix("%")).accessible_name("Darker").on_disabled_hover_text(HELIUM);
+                    slider.on_hover_text(if helium { HELIUM } else { "The browser draws its toolbar a step lighter than its window, so the toolbar stays dark gray." });
                 }
                 ui.end_row();
             });

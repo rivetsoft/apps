@@ -159,7 +159,10 @@ fn text(look: Option<[u8; 3]>) -> String {
 /// window colour, which is dark under a dark theme, or the accent when that is chosen. The
 /// window colour carries a little of the accent, which is where the browser takes the hue of
 /// its buttons and outlines from; a plain grey gets a hue of the browser's own choosing.
-fn look(s: &Settings) -> Option<[u8; 3]> {
+///
+/// Helium's comes without Darker: it paints its tab list down the side in exactly this colour,
+/// so Darker would make the tab list near-black under a much lighter toolbar.
+fn look(s: &Settings, helium: bool) -> Option<[u8; 3]> {
     if !s.browser_colors {
         return None;
     }
@@ -169,7 +172,27 @@ fn look(s: &Settings) -> Option<[u8; 3]> {
     let accent = live.accent(&s.choice());
     let surface = pal.and_then(|p| p.window_bg).unwrap_or(if dark { eframe::egui::Color32::from_rgb(0x24, 0x24, 0x24) } else { eframe::egui::Color32::from_rgb(0xf6, 0xf5, 0xf4) });
     let c = if s.browser_accent { [accent.r(), accent.g(), accent.b()] } else { rivet_look::palette::mix(surface, accent, 0.06).to_array()[..3].try_into().unwrap_or_default() };
-    Some(shade(c, if s.browser_accent { s.browser_accent_shade } else { -(s.browser_darker.min(100) as i32) }))
+    Some(shade(c, by(s, helium)))
+}
+
+/// How much `look` shades the colour: the accent's own shade, else Darker, which Helium skips.
+fn by(s: &Settings, helium: bool) -> i32 {
+    match (s.browser_accent, helium) {
+        (true, _) => s.browser_accent_shade,
+        (false, true) => 0,
+        (false, false) => -(s.browser_darker.min(100) as i32),
+    }
+}
+
+/// Whether a policy folder gets Helium's colour: Helium reads it. Helium has no folder or
+/// switch of its own, so Chromium beside it reads the same file and gets Helium's colour too.
+fn helium_reads(all: &[Browser], file: &Path) -> bool {
+    all.iter().any(|b| b.name == "Helium" && b.file == file)
+}
+
+/// Every browser installed takes Helium's colour, so Darker changes none of them.
+pub fn darker_unused(all: &[Browser]) -> bool {
+    !all.is_empty() && all.iter().all(|b| helium_reads(all, &b.file))
 }
 
 /// A colour darker (`by` below 0, to -100) or lighter (above, to 100). Darker scales it down,
@@ -197,12 +220,13 @@ pub fn apply(s: &Settings) {
     if all.is_empty() {
         return;
     }
-    let text = text(look(s));
+    let (plain, helium) = (text(look(s, false)), text(look(s, true)));
     for b in &all {
-        if std::fs::read_to_string(&b.file).is_ok_and(|old| old == text) {
+        let text = if helium_reads(&all, &b.file) { &helium } else { &plain };
+        if std::fs::read_to_string(&b.file).is_ok_and(|old| &old == text) {
             continue;
         }
-        if let Err(e) = std::fs::write(&b.file, &text) {
+        if let Err(e) = std::fs::write(&b.file, text) {
             eprintln!("rivet-shell: browser colors: {}: {e}", b.file.display());
         }
     }
@@ -240,6 +264,40 @@ mod tests {
         for b in found() {
             println!("{} {:?} home {:?} file {:?} ready {} running {}", b.name, b.command, b.home, b.file, b.ready(), b.running());
         }
+    }
+
+    #[test]
+    fn helium_skips_darker() {
+        let s = Settings { browser_darker: 100, browser_accent_shade: -40, ..Settings::default() };
+        assert_eq!(by(&s, false), -100);
+        assert_eq!(by(&s, true), 0);
+        // The accent's shade is chosen for every browser, Helium too.
+        let accent = Settings { browser_accent: true, ..s };
+        assert_eq!(by(&accent, false), -40);
+        assert_eq!(by(&accent, true), -40);
+    }
+
+    #[test]
+    fn helium_s_colour_goes_to_the_folder_it_reads() {
+        let at = |name: &'static str, dir: &str| Browser { name, command: PathBuf::from(dir), home: PathBuf::from(dir), file: Path::new("/").join(KINDS.iter().find(|k| k.0 == name).map(|k| k.2).unwrap_or_default()).join(FILE) };
+        let (chromium, helium, brave) = (at("Chromium", "/usr/lib/chromium"), at("Helium", "/opt/helium-browser-bin"), at("Brave", "/opt/brave-bin"));
+        // Alone, Chromium keeps Darker.
+        assert!(!helium_reads(std::slice::from_ref(&chromium), &chromium.file));
+        // Beside Helium it shares Helium's file, so it gets Helium's colour; Brave keeps its own.
+        let all = [chromium.clone(), helium.clone(), brave.clone()];
+        assert!(helium_reads(&all, &chromium.file) && helium_reads(&all, &helium.file) && !helium_reads(&all, &brave.file));
+        assert!(!darker_unused(&all));
+        assert!(darker_unused(&[chromium, helium.clone()]));
+        assert!(darker_unused(&[helium]) && !darker_unused(&[brave]) && !darker_unused(&[]));
+    }
+
+    /// The colours this machine's browsers get at Darker 100%:
+    /// `cargo test -p rivet-shell seeds_here -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn seeds_here() {
+        let s = Settings { browser_colors: true, browser_darker: 100, ..Settings::default() };
+        println!("others {:?} helium {:?}", look(&s, false), look(&s, true));
     }
 
     #[test]
