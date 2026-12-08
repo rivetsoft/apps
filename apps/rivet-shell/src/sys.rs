@@ -162,6 +162,8 @@ pub struct Live {
     poke: Arc<Mutex<Sender<bool>>>,
     /// The shell changed something itself: every part is read, told of or not.
     force: Arc<AtomicBool>,
+    /// A popup of the shell's has the keyboard: the window it came from keeps the focus.
+    hold: Arc<AtomicBool>,
 }
 
 impl Live {
@@ -170,6 +172,9 @@ impl Live {
     }
     pub fn generation(&self) -> u64 {
         self.generation.load(Ordering::Relaxed)
+    }
+    pub fn hold_focus(&self, on: bool) {
+        self.hold.store(on, Ordering::Relaxed);
     }
     /// Read again now (after the shell changed something), `all`: the slow parts too.
     pub fn refresh(&self, all: bool) {
@@ -322,7 +327,7 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
     let (poke, poked) = channel::<bool>();
     let told = Arc::new(Told::default());
     follow_all(compositor, &told, &poke);
-    let live = Live { status: Arc::new(Mutex::new(Status::default())), generation: Arc::new(AtomicU64::new(0)), poke: Arc::new(Mutex::new(poke)), force: Arc::default() };
+    let live = Live { status: Arc::new(Mutex::new(Status::default())), generation: Arc::new(AtomicU64::new(0)), poke: Arc::new(Mutex::new(poke)), force: Arc::default(), hold: Arc::default() };
     let l = live.clone();
     std::thread::Builder::new()
         .name("rivet-shell status".into())
@@ -341,7 +346,10 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
                 if told.comp.due(&mut comp_at) || forced {
                     next.workspaces = workspaces(compositor);
                     next.running = running(compositor, &s.running);
-                    (next.window, next.focus_app, next.focus_pid) = focused(compositor);
+                    let f = focused(compositor);
+                    if f.2.is_some() || !f.1.is_empty() || !l.hold.load(Ordering::Relaxed) {
+                        (next.window, next.focus_app, next.focus_pid) = f;
+                    }
                 }
                 if told.audio.due(&mut audio_at) || forced {
                     next.volume = volume("@DEFAULT_AUDIO_SINK@");

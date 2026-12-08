@@ -253,7 +253,18 @@ pub fn shortcut(keys: &str) -> Vec<Vec<String>> {
         Some(b) => (b, true),
         None => (keys, keys == "+"),
     };
-    let mut press: Vec<String> = if keys == "+" { Vec::new() } else { body.split('+').filter(|p| !p.is_empty()).map(|p| match p { "Ctrl" => "Control".to_string(), "Meta" => "Super".to_string(), p => p.to_string() }).collect() };
+    let mut press: Vec<String> = if keys == "+" {
+        Vec::new()
+    } else {
+        body.split('+')
+            .filter(|p| !p.is_empty())
+            .map(|p| match p {
+                "Ctrl" => "Control".to_string(),
+                "Meta" => "Super".to_string(),
+                p => p.to_string(),
+            })
+            .collect()
+    };
     if plus {
         press.push("plus".into());
     }

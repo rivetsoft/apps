@@ -992,7 +992,7 @@ impl Shell {
             return;
         }
         // The same popup again closes it.
-        if self.popup.as_ref().is_some_and(|o| std::mem::discriminant(&o.kind) == std::mem::discriminant(&p.kind)) {
+        if !matches!(p.kind, PopupKind::AppMenu { .. }) && self.popup.as_ref().is_some_and(|o| std::mem::discriminant(&o.kind) == std::mem::discriminant(&p.kind)) {
             self.close_popup();
             return;
         }
@@ -1030,6 +1030,7 @@ impl Shell {
             _ => crate::radio::NONE,
         });
         self.popup = Some(p);
+        self.live.hold_focus(true);
         let s = self.new_surf(Kind::Popup, output.as_ref(), 0);
         self.surfs.push(s);
     }
@@ -1070,6 +1071,7 @@ impl Shell {
         if self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::TrayMenu { .. })) {
             self.tray.run(crate::tray::Job::CloseMenu);
         }
+        self.live.hold_focus(false);
         if self.popup.take().is_some_and(|p| p.join.is_some()) {
             // The panel it was joined to gets its outline back.
             self.redraw_kinds(&[Kind::Panel]);
@@ -1944,6 +1946,30 @@ impl Shell {
                 surf.layer.commit();
             }
         }
+        if kind == Kind::Popup {
+            // An app menu leaves its panel's strip to the panel, so pointing at another menu
+            // there opens that one, as in a menu bar; elsewhere a click outside closes it.
+            let band = popup.as_ref().filter(|p| matches!(p.kind, PopupKind::AppMenu { .. })).and_then(|p| p.from).map(|(edge, reach)| {
+                let (w, h, r) = (w as i32, h as i32, reach.max(0.0).ceil() as i32);
+                match edge {
+                    Edge::Top => [0, r, w, h - r],
+                    Edge::Bottom => [0, 0, w, h - r],
+                    Edge::Left => [r, 0, w - r, h],
+                    Edge::Right => [0, 0, w - r, h],
+                }
+            });
+            if band != surf.region {
+                surf.region = band;
+                match band.and_then(|q| smithay_client_toolkit::compositor::Region::new(&*compositor).ok().map(|r| (q, r))) {
+                    Some((q, region)) => {
+                        region.add(q[0], q[1], q[2], q[3]);
+                        surf.layer.wl_surface().set_input_region(Some(region.wl_region()));
+                    }
+                    None => surf.layer.wl_surface().set_input_region(None),
+                }
+                surf.layer.commit();
+            }
+        }
         if kind == Kind::Background {
             // A new picture, once it's read, comes in over the one showing (which stays up
             // while the new one loads).
@@ -2565,6 +2591,7 @@ impl LayerShellHandler for Shell {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
         if self.surfs.iter().any(|s| &s.layer == layer && s.kind == Kind::Popup) {
             let auth = self.popup.take().is_some_and(|p| matches!(p.kind, PopupKind::Auth { .. }));
+            self.live.hold_focus(false);
             self.radio.want(crate::radio::NONE);
             self.audio.want(false);
             // The compositor took the password dialog away: a no.

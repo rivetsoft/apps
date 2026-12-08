@@ -139,7 +139,8 @@ fn sub(r: &MenuItem) -> bool {
 /// The popup's size: as wide as its longest row and shortcut, as tall as its rows.
 pub fn size(ctx: &egui::Context, m: &Model, menu: i32, path: &[i32]) -> Vec2 {
     let rows = rows_at(&rows(m, menu), path);
-    let w = ctx.fonts_mut(|f| rows.iter().filter(|r| !r.separator).map(|r| f.layout_no_wrap(r.label.clone(), ui_font(13.5), egui::Color32::WHITE).size().x + if r.keys.is_empty() { 0.0 } else { f.layout_no_wrap(r.keys.clone(), ui_font(12.0), egui::Color32::WHITE).size().x + 28.0 }).fold(0.0, f32::max));
+    let w =
+        ctx.fonts_mut(|f| rows.iter().filter(|r| !r.separator).map(|r| f.layout_no_wrap(r.label.clone(), ui_font(13.5), egui::Color32::WHITE).size().x + if r.keys.is_empty() { 0.0 } else { f.layout_no_wrap(r.keys.clone(), ui_font(12.0), egui::Color32::WHITE).size().x + 28.0 }).fold(0.0, f32::max));
     let back = if path.is_empty() { 0.0 } else { ROW + SEP };
     let h: f32 = rows.iter().map(|r| if r.separator { SEP } else { ROW }).sum::<f32>().max(ROW);
     Vec2::new((w + 30.0 + 30.0 + PAD * 2.0).clamp(200.0, 440.0), h + back + PAD * 2.0)
@@ -198,8 +199,20 @@ pub fn menu(ui: &mut egui::Ui, menu: i32, path: &mut Vec<i32>, sel: &mut Option<
     if (up || down) && !live.is_empty() {
         let n = live.len();
         let next = match at {
-            None => if down { 0 } else { n - 1 },
-            Some(p) => if down { (p + 1) % n } else { (p + n - 1) % n },
+            None => {
+                if down {
+                    0
+                } else {
+                    n - 1
+                }
+            }
+            Some(p) => {
+                if down {
+                    (p + 1) % n
+                } else {
+                    (p + n - 1) % n
+                }
+            }
         };
         *sel = Some(live[next]);
     }

@@ -1019,10 +1019,11 @@ fn app_menu_parts(b: &Bar) -> Vec<(Option<i32>, f32, String)> {
     let mut parts = vec![(Some(crate::appmenu_ui::RIVET), SLOT, String::new())];
     let name = crate::appmenu_ui::app_name(b.m);
     if !name.is_empty() {
-        parts.push((None, b.text_w(name.clone()).min(220.0) + PAD * 2.0, name));
+        let w = b.p.layout_no_wrap(name.clone(), ui_font(13.0), b.fg()).size().x + 1.0;
+        parts.push((None, w.min(220.0) + PAD * 2.0, name));
     }
     for menu in &b.m.extra.appmenu.menus {
-        parts.push((Some(menu.id), b.text_w(menu.label.clone()) + MENU_PAD * 2.0, menu.label.clone()));
+        parts.push((Some(menu.id), b.p.layout_no_wrap(menu.label.clone(), ui_font(13.0), b.fg()).size().x + MENU_PAD * 2.0, menu.label.clone()));
     }
     parts
 }

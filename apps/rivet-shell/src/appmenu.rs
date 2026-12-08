@@ -240,10 +240,7 @@ fn read(conn: &Connection, r: &Reg, about: bool) -> Vec<MenuItem> {
 fn run(l: &AppMenuLive, tx: Sender<Ev>, rx: Receiver<Ev>) -> Result<(), String> {
     let regs: Arc<Mutex<Vec<Reg>>> = Arc::default();
     let registrar = Registrar { regs: regs.clone(), tx: Mutex::new(tx.clone()) };
-    let conn = zbus::blocking::connection::Builder::session()
-        .and_then(|b| b.method_timeout(Duration::from_secs(2)).serve_at(REGISTRAR_PATH, registrar))
-        .and_then(|b| b.build())
-        .map_err(|e| format!("no session bus ({e})"))?;
+    let conn = zbus::blocking::connection::Builder::session().and_then(|b| b.method_timeout(Duration::from_secs(2)).serve_at(REGISTRAR_PATH, registrar)).and_then(|b| b.build()).map_err(|e| format!("no session bus ({e})"))?;
     let gone = zbus::MatchRule::builder().msg_type(MsgType::Signal).sender("org.freedesktop.DBus").and_then(|b| b.interface("org.freedesktop.DBus")).and_then(|b| b.member("NameOwnerChanged")).map_err(|e| e.to_string())?.build();
     listen(&conn, gone, tx.clone(), |m| {
         let (name, _, new): (String, String, String) = m.body().deserialize().ok()?;
@@ -369,8 +366,36 @@ pub fn demo_files() -> Vec<MenuItem> {
     };
     let mut item = |label: &str, keys: &str, enabled: bool| MenuItem { id: next(), label: label.into(), keys: keys.into(), enabled, ..Default::default() };
     let sep = MenuItem { separator: true, ..Default::default() };
-    let file = vec![item("Create New Folder", "Ctrl+N", true), item("Create New Document", "", true), sep.clone(), item("New Window", "Shift+Ctrl+N", true), item("New Tab", "Ctrl+T", true), item("Open in Terminal", "", true), sep.clone(), item("Properties", "Ctrl+I", true), sep.clone(), item("Close Tab", "Ctrl+W", true), item("Close Window", "Ctrl+Q", true)];
-    let edit = vec![item("Undo Rename", "Ctrl+Z", true), item("Redo", "Shift+Ctrl+Z", false), sep.clone(), item("Cut", "Ctrl+X", true), item("Copy", "Ctrl+C", true), item("Paste", "Ctrl+V", false), sep.clone(), item("Select All", "Ctrl+A", true), item("Copy Location", "", true), sep.clone(), item("Rename…", "F2", true), item("Move to Trash", "Delete", true), item("Delete Permanently", "Shift+Delete", true), sep.clone(), item("Preferences", "Ctrl+,", true)];
+    let file = vec![
+        item("Create New Folder", "Ctrl+N", true),
+        item("Create New Document", "", true),
+        sep.clone(),
+        item("New Window", "Shift+Ctrl+N", true),
+        item("New Tab", "Ctrl+T", true),
+        item("Open in Terminal", "", true),
+        sep.clone(),
+        item("Properties", "Ctrl+I", true),
+        sep.clone(),
+        item("Close Tab", "Ctrl+W", true),
+        item("Close Window", "Ctrl+Q", true),
+    ];
+    let edit = vec![
+        item("Undo Rename", "Ctrl+Z", true),
+        item("Redo", "Shift+Ctrl+Z", false),
+        sep.clone(),
+        item("Cut", "Ctrl+X", true),
+        item("Copy", "Ctrl+C", true),
+        item("Paste", "Ctrl+V", false),
+        sep.clone(),
+        item("Select All", "Ctrl+A", true),
+        item("Copy Location", "", true),
+        sep.clone(),
+        item("Rename…", "F2", true),
+        item("Move to Trash", "Delete", true),
+        item("Delete Permanently", "Shift+Delete", true),
+        sep.clone(),
+        item("Preferences", "Ctrl+,", true),
+    ];
     let radio = |m: MenuItem, on: bool| MenuItem { toggle: Toggle::Radio, checked: on, ..m };
     let check = |m: MenuItem, on: bool| MenuItem { toggle: Toggle::Check, checked: on, ..m };
     let view = vec![
@@ -391,7 +416,19 @@ pub fn demo_files() -> Vec<MenuItem> {
         item("Quick Open", "Ctrl+P", true),
         item("Quick Actions", "Ctrl+Shift+P", true),
     ];
-    let go = vec![item("Back", "Alt+Left", true), item("Forward", "Alt+Right", false), item("Open Parent", "Alt+Up", true), sep.clone(), item("Home", "Alt+Home", true), item("File System", "", true), item("Recent", "", true), item("Trash", "", true), sep.clone(), item("Location…", "Ctrl+L", true), item("Search for Files…", "Ctrl+F", true)];
+    let go = vec![
+        item("Back", "Alt+Left", true),
+        item("Forward", "Alt+Right", false),
+        item("Open Parent", "Alt+Up", true),
+        sep.clone(),
+        item("Home", "Alt+Home", true),
+        item("File System", "", true),
+        item("Recent", "", true),
+        item("Trash", "", true),
+        sep.clone(),
+        item("Location…", "Ctrl+L", true),
+        item("Search for Files…", "Ctrl+F", true),
+    ];
     let marks = vec![item("Add to Bookmarks", "Ctrl+D", true), sep.clone(), item("Documents", "", true), item("Projects", "", true), item("Photos", "", true)];
     let help = vec![item("Keyboard Shortcuts", "F1", true), sep, item("About Rivet", "", true)];
     [("File", file), ("Edit", edit), ("View", view), ("Go", go), ("Bookmarks", marks), ("Help", help)].into_iter().map(|(label, children)| MenuItem { children, ..item(label, "", true) }).collect()
