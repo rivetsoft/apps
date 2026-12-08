@@ -1,0 +1,1 @@
+- **On Rivet Shell's panel.** Turn on Contacts in Settings, Plugins: the launcher lists people under @contacts, and choosing one opens them here.

@@ -4,7 +4,7 @@ A mail client for Google, Microsoft and any IMAP and SMTP account. Mail is read 
 conversations and kept on this computer, so the window opens at once and reads offline.
 
 **Early alpha**, held back from release: build it from source. Not there yet: saving drafts, rich
-text in the composer, address completion, accepting invitations and PGP. [docs/mail.md](../../docs/mail.md) is the design and the plan.
+text in the composer, accepting invitations and PGP. [docs/mail.md](../../docs/mail.md) is the design and the plan.
 
 ![Rivet Mail with a conversation open](../../docs/screenshots/rivet-mail-wide.png)
 

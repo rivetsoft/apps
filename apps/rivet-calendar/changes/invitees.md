@@ -1,0 +1,1 @@
+- **Invite** on an event suggests people from Rivet Contacts, and the ones chosen are kept on the event.

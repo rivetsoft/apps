@@ -251,6 +251,7 @@ const BUNDLED: &[Ship] = &[
     Ship { id: "bookmarks", conf: include_str!("../data/plugins/bookmarks/plugin.conf"), files: &[] },
     Ship { id: "calendar", conf: include_str!("../data/plugins/calendar/plugin.conf"), files: &[] },
     Ship { id: "color", conf: include_str!("../data/plugins/color/plugin.conf"), files: &[] },
+    Ship { id: "contacts", conf: include_str!("../data/plugins/contacts/plugin.conf"), files: &[] },
     Ship { id: "disk", conf: include_str!("../data/plugins/disk/plugin.conf"), files: &[ShipFile { name: "disk.sh", body: include_str!("../data/plugins/disk/disk.sh") }] },
     Ship { id: "edit", conf: include_str!("../data/plugins/edit/plugin.conf"), files: &[] },
     Ship { id: "ftp", conf: include_str!("../data/plugins/ftp/plugin.conf"), files: &[] },

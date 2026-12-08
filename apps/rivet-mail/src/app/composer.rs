@@ -638,6 +638,22 @@ impl MailApp {
                 ui.add_sized([w, 24.0], egui::TextEdit::singleline(&mut c.draft.subject)).accessible_name("Subject");
                 ui.end_row();
             });
+            if let Some(resp) = &to_resp {
+                let token = rivet_card::token(&c.draft.to);
+                let hits = if resp.has_focus() && !token.is_empty() { rivet_card::Store::open(&rivet_card::default_root()).suggest(token, 6) } else { Vec::new() };
+                let mut picked = None;
+                egui::Popup::from_response(resp).open(!hits.is_empty()).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                    for hit in &hits {
+                        let label = if hit.name.is_empty() || hit.name.eq_ignore_ascii_case(&hit.email) { hit.email.clone() } else { format!("{}  ·  {}", hit.name, hit.email) };
+                        if ui.button(label).clicked() {
+                            picked = Some(rivet_card::insert(&c.draft.to, &hit.name, &hit.email));
+                        }
+                    }
+                });
+                if let Some(next) = picked {
+                    c.draft.to = next;
+                }
+            }
             ui.add_space(8.0);
             // Under a conversation the text starts at six lines and grows with what's written, up
             // to about half the view, then scrolls; in a window or in place of the conversation it

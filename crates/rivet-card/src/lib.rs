@@ -16,5 +16,5 @@ pub mod vcard;
 pub use accounts::Account;
 pub use contact::{Address, Contact, Day, Labeled, Name, Photo, Version};
 pub use merge::{Duplicate, Reason, merge};
-pub use store::{Book, Store, Suggestion, default_root};
+pub use store::{Book, Store, Suggestion, default_root, format_list, insert, parse_list, token};
 pub use vcard::{Card, Prop};

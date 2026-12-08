@@ -159,6 +159,8 @@ struct Editor {
     confirm: bool,
     problem: String,
     focus: bool,
+    /// People invited, as typed: `Ada <ada@example.com>, sam@example.com`.
+    invitees: String,
 }
 
 /// A calendar being made, or renamed and recoloured.
@@ -992,6 +994,7 @@ impl CalendarApp {
             confirm: false,
             problem: String::new(),
             focus: true,
+            invitees: String::new(),
         });
     }
 
@@ -1020,6 +1023,7 @@ impl CalendarApp {
             confirm: false,
             problem: String::new(),
             focus: false,
+            invitees: rivet_card::format_list(&ev.invitees()),
             was: Some((ev, cal.dir.clone(), o.original.clone())),
         });
         if let Some(name) = read_only {
@@ -1047,10 +1051,12 @@ impl CalendarApp {
             (When::from_local(s), When::from_local(e))
         };
         let title = ed.title.trim().to_string();
+        let invitees = rivet_card::parse_list(&ed.invitees);
         let fill = |ev: &mut Event| {
             ev.summary = title.clone();
             ev.location = ed.location.trim().to_string();
             ev.description = ed.notes.trim_end().to_string();
+            ev.set_invitees(&invitees);
         };
         let result = match &ed.was {
             None => {
@@ -2193,6 +2199,23 @@ impl CalendarApp {
                 ui.label("Place");
                 ui.add(egui::TextEdit::singleline(&mut ed.location).desired_width(f32::INFINITY).hint_text("Optional")).accessible_name("Place");
                 ui.end_row();
+                ui.label("Invite");
+                let invite = ui.add(egui::TextEdit::singleline(&mut ed.invitees).desired_width(f32::INFINITY).hint_text("name@example.com")).accessible_name("Invite");
+                ui.end_row();
+                let token = rivet_card::token(&ed.invitees);
+                let hits = if invite.has_focus() && !token.is_empty() { rivet_card::Store::open(&rivet_card::default_root()).suggest(token, 6) } else { Vec::new() };
+                let mut picked = None;
+                egui::Popup::from_response(&invite).open(!hits.is_empty()).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                    for hit in &hits {
+                        let label = if hit.name.is_empty() || hit.name.eq_ignore_ascii_case(&hit.email) { hit.email.clone() } else { format!("{}  ·  {}", hit.name, hit.email) };
+                        if ui.button(label).clicked() {
+                            picked = Some(rivet_card::insert(&ed.invitees, &hit.name, &hit.email));
+                        }
+                    }
+                });
+                if let Some(next) = picked {
+                    ed.invitees = next;
+                }
             });
             ui.add(egui::TextEdit::multiline(&mut ed.notes).desired_rows(4).desired_width(f32::INFINITY).hint_text("Notes")).accessible_name("Notes");
             // A repeating event: is this change for all of them or this one?

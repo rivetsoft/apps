@@ -20,6 +20,9 @@ CardDAV server, Google or Microsoft, and the later history of being in touch.
 - **Import and export.** A `.vcf` file, one contact or many.
 - **Duplicates.** Find two contacts that share an email or a phone, and merge them. Both sides'
   emails, phones and notes are kept.
+- **On Rivet Shell's panel.** Turn on Contacts in Settings, Plugins. People are listed under
+  @contacts, and choosing one opens them here. Rivet Mail and Rivet Calendar suggest the same
+  people as an address is typed.
 
 ```sh
 cargo run -p rivet-contacts          # the window

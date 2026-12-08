@@ -14,6 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 rivet-accounts = { path = "../../crates/rivet-accounts" }
+rivet-card = { path = "../../crates/rivet-card" }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-mailbox = { path = "../../crates/rivet-mailbox" }

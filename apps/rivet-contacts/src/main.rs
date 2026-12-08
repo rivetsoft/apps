@@ -4,6 +4,7 @@
 mod app;
 mod sample;
 mod settings;
+mod shell;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -13,6 +14,8 @@ const HELP: &str = "Rivet Contacts: people you write to and meet, in address boo
 Usage:
   rivet-contacts                       Open the window
   rivet-contacts FILE.vcf              Open the window and import that file
+  rivet-contacts --open UID            Open the window on that contact
+  rivet-contacts shell-plugin          Run as Rivet Shell's Contacts plugin
   rivet-contacts --install-desktop-entry
                                        Add Rivet Contacts to the app launcher
   rivet-contacts -h, --help            This help
@@ -56,6 +59,7 @@ fn main() -> ExitCode {
             println!("rivet-contacts {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
+        Some("shell-plugin") => return shell::run(),
         Some("--install-desktop-entry") => {
             return match install_desktop_entry() {
                 Ok(p) => {
@@ -70,14 +74,15 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
-    let import = args.into_iter().find(|a| !a.starts_with('-')).map(PathBuf::from);
+    let open = args.iter().position(|a| a == "--open").and_then(|i| args.get(i + 1).cloned());
+    let import = args.into_iter().find(|a| !a.starts_with('-') && Some(a) != open.as_ref()).map(PathBuf::from);
     if screenshot.is_some() {
         rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
             let (w, h) = v.split_once('x')?;
             Some([w.parse().ok()?, h.parse().ok()?])
         });
-        rivet_kit::headless::run(size.unwrap_or([1100.0, 720.0]), move |cc| Box::new(app::ContactsApp::new(cc, import, screenshot)));
+        rivet_kit::headless::run(size.unwrap_or([1100.0, 720.0]), move |cc| Box::new(app::ContactsApp::new(cc, import, None, screenshot)));
         return ExitCode::SUCCESS;
     }
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Contacts").with_app_id("rivet-contacts").with_inner_size([1100.0, 720.0]).with_min_inner_size([420.0, 480.0]);
@@ -86,7 +91,7 @@ fn main() -> ExitCode {
         viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    match eframe::run_native("Rivet Contacts", options, Box::new(move |cc| Ok(Box::new(app::ContactsApp::new(cc, import, None))))) {
+    match eframe::run_native("Rivet Contacts", options, Box::new(move |cc| Ok(Box::new(app::ContactsApp::new(cc, import, open, None))))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-contacts: couldn't open the window: {e}");
