@@ -14,21 +14,10 @@ type Section<'a> = dyn Fn(&mut egui::Ui, &str, &mut dyn FnMut(&mut egui::Ui)) + 
 impl App {
     pub(crate) fn cloud_page(&mut self, ui: &mut egui::Ui) {
         let weak = ui.visuals().weak_text_color();
-        let card = ui.visuals().faint_bg_color;
         let hint = |ui: &mut egui::Ui, text: &str| {
             ui.add(egui::Label::new(RichText::new(text).small().color(weak)).wrap());
         };
-        let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
-            ui.label(RichText::new(title).strong().size(14.5));
-            ui.add_space(4.0);
-            egui::Frame::NONE.fill(card).corner_radius(rivet_look::theme::r_md()).inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                body(ui);
-            });
-            ui.add_space(22.0);
-        };
-        ui.label(RichText::new("Rivet Cloud").size(20.0).strong());
-        ui.add_space(14.0);
+        let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| rivet_look::prefs::card(ui, title, |ui| body(ui));
 
         let server = self.cloud.server.clone();
         let on_cloud = self.settings.on_cloud;

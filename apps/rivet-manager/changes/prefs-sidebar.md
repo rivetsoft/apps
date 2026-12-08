@@ -1,0 +1,1 @@
+- **Settings looks like Rivet Shell's Settings.** Its parts are pages in a sidebar that runs the view's full height: Updates, Style, Look, Where apps go and About, each with its title and a line on what it's for at its top.
