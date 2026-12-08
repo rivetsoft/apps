@@ -58,8 +58,10 @@ pub fn json() -> serde_json::Value {
         "today": "Today",
         "save": "Save",
         "delete": "Delete",
+        "change": "Change",
         "this_event": "This Event",
         "all_events": "All Events",
+        "all_repeats": "All Repeats",
         "keep": "Keep It",
     })
 }
