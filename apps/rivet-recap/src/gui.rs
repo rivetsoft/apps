@@ -220,7 +220,7 @@ impl RecapApp {
     /// Checks show made-up meetings, on 7 December 2026. RIVET_RECAP_SCENE picks a state:
     /// `recording` (the default: a meeting recording, with notes), `nomic` (recording with no
     /// microphone), `idle` (nothing recording), `meeting` (a meeting kept, with its transcript and
-    /// speakers), `transcribing` (one being transcribed), `rename` (renaming one in place), `quick`
+    /// speakers), `long` (a meeting with a long transcript), `transcribing` (one being transcribed), `rename` (renaming one in place), `quick`
     /// (finding one), `empty` (no meetings yet), `novault` (a note that waits for a vault),
     /// `notice` (the recording notice), `delete` (deleting a meeting), `transcript` (live lines
     /// beside the notes), `naming` or `prefs` (Preferences; RIVET_RECAP_PREFS picks the page,
@@ -256,10 +256,10 @@ impl RecapApp {
                     n.tracks[0] = TrackNow { label: "You".into(), problem: "No microphone found. Recording the call's sound only.".into(), live: false, peak: 0.0, rms: 0.0 };
                 }
             }
-            "meeting" | "meetings" | "rename" | "quick" | "novault" => {
+            "meeting" | "meetings" | "rename" | "quick" | "novault" | "long" => {
                 st.recording = None;
                 self.place = Place::Meeting(first);
-                self.sample_transcript = Some(named);
+                self.sample_transcript = Some(if scene == "long" { crate::transcribe::long_sample() } else { named });
                 match scene.as_str() {
                     "rename" => {
                         self.renaming = Some("Weekly sync: beta plan".into());
@@ -924,13 +924,7 @@ impl RecapApp {
     fn notes_and_transcript(&mut self, ui: &mut egui::Ui, saved: Option<&Saved>, phase: Phase) {
         let h = (ui.available_height() - 4.0).max(120.0);
         if ui.available_width() > 640.0 {
-            let gap = 12.0;
-            let w = (ui.available_width() - gap) / 2.0;
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                ui.allocate_ui(Vec2::new(w, h), |ui| self.notes_box(ui, h));
-                ui.allocate_ui(Vec2::new(w, h), |ui| transcript_box(ui, h, saved, phase));
-            });
+            side_by_side(ui, h, |ui| self.notes_box(ui, h), |ui| transcript_box(ui, h, saved, phase));
         } else {
             self.notes_box(ui, h * 0.5);
             ui.add_space(10.0);
@@ -1157,6 +1151,21 @@ fn heading(ui: &mut egui::Ui, text: &str) {
     }
 }
 
+/// Two columns of height `h` splitting the width, each laid out top to bottom like the page
+/// they sit in. Returns the rectangles they took.
+fn side_by_side(ui: &mut egui::Ui, h: f32, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) -> [Rect; 2] {
+    let gap = 12.0;
+    let w = (ui.available_width() - gap) / 2.0;
+    let column = egui::Layout::top_down(egui::Align::Min);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        let a = ui.allocate_ui_with_layout(Vec2::new(w, h), column, left).response.rect;
+        let b = ui.allocate_ui_with_layout(Vec2::new(w, h), column, right).response.rect;
+        [a, b]
+    })
+    .inner
+}
+
 /// A card on the page, with its heading, filling `h` when given.
 fn card(ui: &mut egui::Ui, title: &str, h: Option<f32>, body: impl FnOnce(&mut egui::Ui)) {
     let v = ui.visuals().clone();
@@ -1376,5 +1385,30 @@ mod tests {
         assert!(speakers(&s).is_empty(), "You and Others alone aren't worth a row");
         s.others = vec![line(0, "Sam Ortiz"), line(3000, "Kit Lee"), line(6000, "Sam Ortiz")];
         assert_eq!(speakers(&s), ["Sam Ortiz", "You", "Kit Lee"]);
+    }
+
+    #[test]
+    fn a_long_transcript_stacks_in_its_column() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1400.0, 820.0))), ..Default::default() };
+        let saved = crate::transcribe::long_sample();
+        let mut cols = [Rect::NOTHING; 2];
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                cols = side_by_side(ui, 600.0, |ui| card(ui, "Notes", Some(600.0), |ui| drop(ui.label("Beta on Friday?"))), |ui| transcript_box(ui, 600.0, Some(&saved), Phase::Done));
+            });
+        });
+        out.textures_delta.clear();
+        assert!(cols[0].right() < cols[1].left() && cols[1].right() <= 1400.0, "the columns sit side by side in the window: {cols:?}");
+        let tree = out.platform_output.accesskit_update.expect("AccessKit is on");
+        let mut who: Vec<_> = tree.nodes.iter().filter(|(_, n)| n.role() == egui::accesskit::Role::Label && matches!(n.value(), Some("Speaker 1" | "Speaker 2" | "You"))).filter_map(|(_, n)| n.bounds()).collect();
+        who.sort_by(|a, b| a.y0.total_cmp(&b.y0));
+        assert!(who.len() >= 3, "only {} lines were laid out", who.len());
+        for w in who.windows(2) {
+            assert!((w[0].x0 - w[1].x0).abs() < 1.0, "a line sits beside the one before it: {:?} then {:?}", w[0], w[1]);
+            assert!(w[1].y0 > w[0].y1, "a line overlaps the one before it");
+        }
+        assert!(who.iter().all(|b| (b.x0 as f32) < cols[1].left() + 40.0), "the lines start at the transcript card's left");
     }
 }

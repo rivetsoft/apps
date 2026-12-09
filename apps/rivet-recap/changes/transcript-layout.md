@@ -1,0 +1,1 @@
+- A meeting's transcript and notes stack down their cards in a wide window, each line's speaker and time over its words, instead of running sideways off the edge.
