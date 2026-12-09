@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- **Softcore updates reach your session.** `rivetctl install softcore` and updates point the login screen at the Softcore rivetctl installed when it starts another copy, asking for your password; `rivetctl doctor` and the list say when it does.
+
 ## 0.2.0
 
 - **rivetctl's first release, and it's stable.** Rivet Manager and `rivetctl` itself install
