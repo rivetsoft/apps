@@ -1,7 +1,7 @@
 //! The file picker: Rivet's window answering another app's "Open" or "Save" request.
 //!
-//! `rivet --portal` (see `portal.rs`) receives requests from the desktop portal and starts
-//! `rivet --pick` for each one. The request goes to the picker on stdin as `key=value` lines;
+//! `rivet-files --portal` (see `portal.rs`) receives requests from the desktop portal and starts
+//! `rivet-files --pick` for each one. The request goes to the picker on stdin as `key=value` lines;
 //! the picker prints `path=…` lines (and `filter=N`) on stdout and exits with 0 when something was
 //! chosen, 1 when cancelled.
 
@@ -220,7 +220,7 @@ static CHOSEN_FILTER: Mutex<Option<usize>> = Mutex::new(None);
 /// What was picked, once accepted (None until then = cancelled).
 static ANSWER: Mutex<Option<Answer>> = Mutex::new(None);
 
-/// Become a picker for this request (`rivet --pick`).
+/// Become a picker for this request (`rivet-files --pick`).
 pub fn begin(r: Request) {
     *CHOSEN_FILTER.lock().unwrap_or_else(|e| e.into_inner()) = r.current_filter.or(if r.filters.is_empty() { None } else { Some(0) });
     let _ = REQUEST.set(r);
@@ -284,7 +284,7 @@ pub fn remember_folder(dir: &Path) {
 }
 
 fn last_folder_file() -> PathBuf {
-    crate::places::state_home().join("rivet/picker-folder")
+    crate::places::state_home().join("rivet-files/picker-folder")
 }
 
 #[cfg(test)]

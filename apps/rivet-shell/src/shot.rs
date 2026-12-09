@@ -526,7 +526,7 @@ impl ShotApp {
         apps.sort_by_key(|a| a.name.to_lowercase());
         // The app menu names the focused app (Rivet Files) by its entry, installed or not.
         if ui::find_app(&apps, "rivet-files").is_none() {
-            apps.push(rivet_xdg::launch::DesktopApp { id: "rivet-files.desktop".into(), name: "Rivet Files".into(), exec: "rivet".into(), icon: "rivet-files".into(), mimes: Vec::new(), categories: Vec::new(), terminal: false });
+            apps.push(rivet_xdg::launch::DesktopApp { id: "rivet-files.desktop".into(), name: "Rivet Files".into(), exec: "rivet-files".into(), icon: "rivet-files".into(), mimes: Vec::new(), categories: Vec::new(), terminal: false });
         }
         let notes = demo_notes();
         let on = |k: &str| std::env::var(k).is_ok_and(|v| v == "1");

@@ -876,9 +876,11 @@ fn file_picker_broken(probe: &Probe) -> Option<bool> {
     if let Some(here) = probe.pretended("portal") {
         return Some(!here);
     }
-    if !rivet_xdg::places::state_home()
-        .join("rivet/portal-install")
-        .is_file()
+    // Under rivet/ until Rivet Files' program was renamed rivet-files.
+    let state = rivet_xdg::places::state_home();
+    if !["rivet-files/portal-install", "rivet/portal-install"]
+        .iter()
+        .any(|f| state.join(f).is_file())
     {
         return None;
     }

@@ -149,7 +149,7 @@ from a few letters. Quick Actions (Ctrl+Shift+P) runs any command or setting by 
 Rivet can be the Open and Save window for every app that asks the desktop for one (through
 xdg-desktop-portal): your sidebar, views, Quick Open and theme, with a name field when saving, the
 app's file types, and a check before replacing a file. Turn it on in Preferences → System → File
-picker, or run `rivet --file-picker on`. The picker you used before stays as the fallback, and
+picker, or run `rivet-files --file-picker on`. The picker you used before stays as the fallback, and
 turning it off puts your settings back as they were.
 
 ![Rivet as another app's Save window](../../docs/screenshots/file-picker-wide.png)
@@ -259,14 +259,14 @@ Release build on Fedora, Wayland, NVMe SSD:
 | Indexing an icon theme (once) | ~4 ms |
 | Binary size (stripped) | ~19 MB (AppImage ~7 MB) |
 
-Reproduce with `rivet --bench [FOLDER…]`, `RIVET_FRAME_STATS=1 rivet --screenshot out.png`
+Reproduce with `rivet-files --bench [FOLDER…]`, `RIVET_FRAME_STATS=1 rivet-files --screenshot out.png`
 and `utilities/rivet-dev bench`.
 
 </details>
 
 ### 🛠️ Custom actions
 
-Put a file ending in `.action` in `~/.local/share/rivet/actions` (Preferences → Modules → Open
+Put a file ending in `.action` in `~/.local/share/rivet-files/actions` (Preferences → Modules → Open
 Actions Folder, or Add an Example) and it shows in the right-click menu:
 
 ```ini
@@ -297,10 +297,10 @@ From the top of the repository (plain `cargo` commands build Rivet Files):
 
 ```sh
 cargo build --release
-./target/release/rivet [FOLDER]
+./target/release/rivet-files [FOLDER]
 ```
 
-`rivet [FOLDER]` opens that folder (`~` and `file://` URLs work). `rivet --help` lists the same options:
+`rivet-files [FOLDER]` opens that folder (`~` and `file://` URLs work). `rivet-files --help` lists the same options:
 
 | Option | |
 | --- | --- |
@@ -321,9 +321,9 @@ cargo build --release
 | `--portal` | Run the file picker service (the session bus starts this) |
 | `--pick` | Show one picker window for a request read from stdin |
 
-`rivet mcp` is a tool server for AI assistants (MCP, over standard input and output): list a folder, move, copy, trash, and open a file with an app. It opens no window, so it works with no display; opening with an app needs one. To open a folder called `mcp`, use `rivet ./mcp`.
+`rivet-files mcp` is a tool server for AI assistants (MCP, over standard input and output): list a folder, move, copy, trash, and open a file with an app. It opens no window, so it works with no display; opening with an app needs one. To open a folder called `mcp`, use `rivet-files ./mcp`.
 
-A global `rivet` command that always runs your latest build: `utilities/rivet-dev link` (system-wide, asks for
+A global `rivet-files` command that always runs your latest build: `utilities/rivet-dev link` (system-wide, asks for
 your password) or `utilities/rivet-dev link --user` (`~/.local/bin`). Preferences → System has the same buttons.
 
 </details>
@@ -349,7 +349,7 @@ Preferences → *Add Rivet template to matugen* registers a dedicated template i
 - **QA**: `utilities/rivet-dev qa` opens every dialog and mode looking for crashes, then runs the common file workflows (new folder, rename, Trash and undo, split view copy, compress, bulk rename) — all in a throwaway home folder.
 - **Screenshots** come from a throwaway sample home folder: `utilities/rivet-dev screenshots`
 - **Logo** master is `apps/rivet-files/data/rivet-files.svg`; regenerate the PNG set with
-  `rivet --export-icons apps/rivet-files/data/icons` and copy the 512 px one to `docs/logo.png`
+  `rivet-files --export-icons apps/rivet-files/data/icons` and copy the 512 px one to `docs/logo.png`
 - **AppImage**: `utilities/rivet-dev appimage` (needs `squashfs-tools`). It links for glibc 2.31 and bundles the keyboard libraries, so the one file runs on Ubuntu 22.04 and Debian 12.
 - **Releases** work the same for every app: see [Development](../../docs/development.md#releasing). Rivet Files' tags are plain `vX.Y.Z`, and CI rejects an ELF that needs a GLIBC symbol newer than 2.35.
 

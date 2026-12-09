@@ -381,7 +381,7 @@ pub fn show_folder(dir: &Path) -> Result<(), String> {
     if let Some(a) = folder_app(&apps, chosen.as_deref()) {
         return launch_app(a, &[dir.to_path_buf()]);
     }
-    if let Some(bin) = rivet_program("rivet") {
+    if let Some(bin) = rivet_program("rivet-files") {
         return spawn(&bin, &[dir.to_string_lossy().to_string()]);
     }
     spawn_detached(&["xdg-open".into(), dir.to_string_lossy().to_string()], None)

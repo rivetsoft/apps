@@ -36,7 +36,7 @@ APPDIR="dist/AppDir-$DIST_NAME"
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons"
 strip -o "$APPDIR/usr/bin/$BIN" "$RIVET_BIN"
-# winit dlopens these; ldd on rivet does not see them. Ubuntu 22.04 builds,
+# winit dlopens these; ldd on the program does not see them. Ubuntu 22.04 builds,
 # so the bundle itself does not need glibc 2.43.
 ./utilities/lib/bundle-runtime-libs.sh "$APPDIR/usr/lib"
 # PDFium for Rivet Reader, which opens it from usr/lib/rivet-reader by its full path.

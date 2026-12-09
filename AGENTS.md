@@ -12,7 +12,7 @@ app, or `--workspace` for everything.
 
 | App | Program | What it is |
 | --- | --- | --- |
-| `apps/rivet-files` | `rivet` | The file manager. The stable one, with AppImage, Flatpak and AUR packaging. Can be the other apps' Open and Save window. |
+| `apps/rivet-files` | `rivet-files` | The file manager. The stable one, with AppImage, Flatpak and AUR packaging. Can be the other apps' Open and Save window. |
 | `apps/rivet-shell` | `rivet-shell` | The desktop for Wayland compositors with layer-shell (Softcore, niri, Hyprland, Sway, mango): panels, dock, launcher, quick settings, notifications, lock screen, widgets, wallpaper. Unreleased; built from source. |
 | `apps/softcore` | `softcore` | The compositor, on Smithay: windows in columns on a strip that scrolls, workspaces, tabs, an overview, floating windows, screen sharing (PipeWire and its own portal), Xwayland, `softcore msg`. It runs the session, starts Rivet Shell (`spawn=rivet-shell`) and binds its default keys to `rivet-shell msg`, and `softcore --greeter` hosts Rivet Greeter. Its settings file's format is its own crate, `apps/softcore/crates/softcore-settings`. Moved here from rivetsoft/softcore with its history (December 2026). Needs the compositor's system libraries, so CI checks it in a job of its own. Released as pre-releases, tags `softcore-vX.Y.Z`, archive only. |
 | `apps/rivet-edit` | `rivet-edit` | The code editor. |
@@ -154,8 +154,8 @@ CI fails a new app on any finding. `docs/new-app.md` has the details.
   and the template together. Qt apps get the same palette through qt6ct and qt5ct
   (`rivet-look::qt`; `docs/qt-apps.md` covers it and what Ladybird follows).
 - **Each app's own settings.** `key=value` lines, hand-editable, unknown keys skipped so a
-  newer file still loads: `~/.config/rivet/settings` for Rivet Files (it is the `rivet`
-  program), `~/.config/riveting/settings` for Riveting, `~/.config/rivet-NAME/settings` for the rest. An app may read another's file only
+  newer file still loads: `~/.config/rivet-files/settings` for Rivet Files (`~/.config/rivet/settings`
+  before its program was renamed; it copies that on its first start), `~/.config/riveting/settings` for Riveting, `~/.config/rivet-NAME/settings` for the rest. An app may read another's file only
   through code that owns the format: the Notes plugin reads Notes' settings because it is
   Notes.
 - **Calendars.** `~/.local/share/rivet-calendar`, a folder per calendar with an `.ics` file per

@@ -4073,31 +4073,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rivet"
-version = "0.12.0"
-dependencies = [
- "async-io",
- "chrono",
- "eframe",
- "image",
- "libc",
- "png",
- "raw-window-handle",
- "resvg",
- "rivet-archive",
- "rivet-kit",
- "rivet-look",
- "rivet-media",
- "rivet-menu",
- "rivet-xdg",
- "serde_json",
- "skrifa",
- "wayland-backend",
- "wayland-client",
- "zbus",
-]
-
-[[package]]
 name = "rivet-accounts"
 version = "0.1.0"
 dependencies = [
@@ -4340,6 +4315,31 @@ dependencies = [
  "rivet-mem",
  "rivet-xdg",
  "wayland-client",
+]
+
+[[package]]
+name = "rivet-files"
+version = "0.12.0"
+dependencies = [
+ "async-io",
+ "chrono",
+ "eframe",
+ "image",
+ "libc",
+ "png",
+ "raw-window-handle",
+ "resvg",
+ "rivet-archive",
+ "rivet-kit",
+ "rivet-look",
+ "rivet-media",
+ "rivet-menu",
+ "rivet-xdg",
+ "serde_json",
+ "skrifa",
+ "wayland-backend",
+ "wayland-client",
+ "zbus",
 ]
 
 [[package]]

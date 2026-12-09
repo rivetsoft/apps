@@ -327,6 +327,12 @@ pub fn build(
     };
     let cancelled = cancel.is_some_and(Cancel::asked);
     let bin = local::bin_home().join(&e.bin);
+    // A commit from before Rivet Files' program was renamed builds `rivet`.
+    let bin = if bin.is_file() {
+        bin
+    } else {
+        local::old_program(e).unwrap_or(bin)
+    };
     let checked = if cancelled {
         Err(CANCELLED.to_string())
     } else if !ok {
@@ -372,7 +378,11 @@ pub fn build(
         }
     });
     let result = match checked {
-        Ok(v) => Ok((v.to_string(), commit)),
+        Ok(v) => {
+            // Rivet Files' old `rivet` goes now that `rivet-files` is in.
+            let _ = local::remove_old_program(e);
+            Ok((v.to_string(), commit))
+        }
         Err(err) => {
             say(log, "Putting back what was installed before…");
             Err(backup.restore(e, err))

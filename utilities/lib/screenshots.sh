@@ -67,7 +67,7 @@ EOF
 . utilities/lib/shot-palette.sh
 shot_palette "$XDG_CONFIG_HOME"
 
-BIN=./target/debug/rivet
+BIN=./target/debug/rivet-files
 RIVET_ICON_THEME=Papirus "$BIN" "$H" --screenshot "$OUT/icons-wide.png"
 RIVET_ICON_THEME=Papirus "$BIN" "$H/Documents" --view list --screenshot "$OUT/list-wide.png"
 RIVET_ICONS=builtin RIVET_ICON_COLOR=tertiary "$BIN" "$H" --screenshot "$OUT/rivet-icons-wide.png"

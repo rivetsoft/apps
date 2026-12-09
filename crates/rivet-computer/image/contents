@@ -90,7 +90,7 @@ package libpam0g
 browser chromium chromium Chromium
 
 app rivet-notes rivet-notes rivet-notes Rivet Notes
-app rivet-files rivet rivet Rivet Files
+app rivet-files rivet-files rivet-files Rivet Files
 app rivet-edit rivet-edit rivet-edit Rivet Edit
 app rivet-calendar rivet-calendar rivet-calendar Rivet Calendar
 app rivet-bookmarks rivet-bookmarks rivet-bookmarks Rivet Bookmarks

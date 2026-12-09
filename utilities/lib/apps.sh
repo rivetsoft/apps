@@ -37,8 +37,8 @@ app_select() {
     # OLD_NAME=rivet-welcome: the name it had before (its program, archives and tags), kept working.
     OLD_NAME=
     case "${1:-files}" in
-        files | rivet-files | rivet)
-            APP_ID=files PKG=rivet BIN=rivet TITLE="Rivet Files" TAG_PREFIX=v DIST_NAME=rivet-files STABLE=1 ;;
+        files | rivet-files)
+            APP_ID=files PKG=rivet-files BIN=rivet-files TITLE="Rivet Files" TAG_PREFIX=v DIST_NAME=rivet-files STABLE=1 ;;
         ftp | rivet-ftp)
             APP_ID=ftp TITLE="Rivet FTP" ;;
         notes | rivet-notes)
@@ -97,7 +97,7 @@ app_select() {
     if [ "$APP_ID" = rivetctl ]; then
         PKG=rivetctl BIN=rivetctl DIST_NAME=rivetctl TAG_PREFIX=rivetctl-v
     elif [ "$APP_ID" = riveting ]; then
-        # Files owns `rivet`, so this program is `riveting`, not `rivet-riveting`.
+        # This program is `riveting`, not `rivet-riveting`.
         PKG=riveting BIN=riveting DIST_NAME=riveting TAG_PREFIX=riveting-v
     elif [ "$APP_ID" = softcore ]; then
         # Softcore keeps the names it had in its own repository: the program, the login screen's

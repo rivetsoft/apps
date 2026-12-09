@@ -1,4 +1,4 @@
-//! `rivet --bench [FOLDER…]` — time the work behind opening a folder, without a window.
+//! `rivet-files --bench [FOLDER…]` — time the work behind opening a folder, without a window.
 //! Prints only timings and counts (no file names), median of several runs.
 
 use std::path::PathBuf;

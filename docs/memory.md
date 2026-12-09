@@ -86,7 +86,7 @@ comparable. CPU was compared on fixed work instead, median of 5 runs:
 
 | Fixed work | Before | After |
 | --- | ---: | ---: |
-| `rivet --bench` on a shuffled 100,000-item folder | 8.96 s | 9.00 s |
+| `rivet-files --bench` on a shuffled 100,000-item folder | 8.96 s | 9.00 s |
 | `rivet-shell --screenshot` | 0.45 s | 0.42 s |
 | `rivet-terminal --screenshot` | 0.34 s | 0.26 s |
 | Thumbnails of 3,000 photos, 4 times through, at one zoom | 7.8 s | 3.6–4.5 s |

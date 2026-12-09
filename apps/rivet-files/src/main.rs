@@ -1,7 +1,7 @@
 //! Rivet Files — a classic Linux file manager (in the family of Nemo, Thunar and Caja),
 //! written in Rust with egui and no GTK or Qt.
 //!
-//! Usage: `rivet --help`.
+//! Usage: `rivet-files --help`.
 
 mod app;
 // Shared with the other Rivet apps (crates/).
@@ -19,6 +19,7 @@ mod fsops;
 mod desktop;
 mod mcp;
 mod media;
+mod moved;
 mod picker;
 mod portal;
 mod portal_setup;
@@ -53,7 +54,10 @@ fn main() -> eframe::Result {
     STARTED.get_or_init(std::time::Instant::now);
     // A bug that stops Rivet leaves a report on this computer (shown on the next start).
     crash::install();
-    // `rivet mcp`: tools for AI assistants on standard input and output, with no window.
+    // Settings and the rest from when the program was `rivet`.
+    moved::carry_over();
+    portal_setup::repair();
+    // `rivet-files mcp`: tools for AI assistants on standard input and output, with no window.
     if std::env::args().nth(1).as_deref() == Some("mcp") {
         mcp::serve();
         return Ok(());

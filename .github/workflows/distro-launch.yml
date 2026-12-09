@@ -202,7 +202,7 @@ jobs:
           set -eu
           work=$(mktemp -d)
           tar -xzf dist/rivet-files-*-linux.tar.gz -C "$work"
-          bin=$(find "$work" -type f -name rivet -perm -111 | head -n 1)
+          bin=$(find "$work" -type f -name rivet-files -perm -111 | head -n 1)
           utilities/lib/distro-launch.sh displays "$bin" shots
 
       - uses: actions/upload-artifact@v4

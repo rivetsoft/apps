@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")/../.."
 command -v matugen >/dev/null || { echo "readme-screenshots: matugen is needed for the desktop's colors" >&2; exit 1; }
-cargo build -q -p rivet-shell -p rivet -p rivet-notes -p rivet-edit -p rivet-calendar
+cargo build -q -p rivet-shell -p rivet-files -p rivet-notes -p rivet-edit -p rivet-calendar
 python3 docs/mascot/wallpaper.py --bare
 WALL="$(pwd)/docs/mascot/wallpaper/dusk.png"
 OUT="$(pwd)/docs/screenshots"
@@ -60,7 +60,7 @@ shot_palette "$T/config"
 export HOME="$H" TMPDIR="$T" XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" XDG_CACHE_HOME="$T/cache"
 export RIVET_SHOT_SIZE=1280x800
 for style in retro modern; do
-    RIVET_STYLE=$style RIVET_ICONS=builtin "$BIN/rivet" "$H" --screenshot "$OUT/readme-files-$style.png"
+    RIVET_STYLE=$style RIVET_ICONS=builtin "$BIN/rivet-files" "$H" --screenshot "$OUT/readme-files-$style.png"
     RIVET_STYLE=$style RIVET_NOTES_LIVE=1 RIVET_NOTES_OPEN=Welcome.md "$BIN/rivet-notes" --screenshot "$OUT/readme-notes-$style.png"
     RIVET_STYLE=$style RIVET_EDIT_THEME=dark RIVET_EDIT_OPEN=web/app.js,Cargo.toml,src/main.rs RIVET_EDIT_LINE=9 \
         "$BIN/rivet-edit" --screenshot "$OUT/readme-edit-$style.png"
