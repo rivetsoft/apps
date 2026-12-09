@@ -30,6 +30,7 @@ use rivet_mailbox::{sync, thread};
 use crate::settings::{MarkRead, Pictures, Settings, Tool};
 use crate::worker::{Opened, Reply, Worker};
 
+mod bulk;
 mod composer;
 mod editor;
 mod prefs;
@@ -205,6 +206,8 @@ pub struct MailApp {
     chooser: Chooser<Want>,
     /// What the window was started for, done once the accounts are read.
     start: Option<Start>,
+    /// Conversations picked together, and changes to many on their way to the server.
+    bulk: bulk::State,
 }
 
 /// A number for a conversation that stays the same as it grows: its first message's id.
@@ -406,6 +409,7 @@ impl MailApp {
             rx,
             chooser: Chooser::default(),
             start,
+            bulk: bulk::State::default(),
             accounts,
             caches,
             s,
@@ -571,6 +575,7 @@ impl MailApp {
                 self.select(pick(self, "Q4"));
             }
             "attachment" => self.select(pick(self, "Q4")),
+            s if s.starts_with("bulk") => self.scene_bulk(s),
             // One of the rendering samples, in the Samples folder.
             s if s.starts_with("sample-") => {
                 self.folder = "Samples".into();
@@ -700,7 +705,8 @@ impl MailApp {
                 !separate(k.folder.role)
             };
             if take {
-                all.extend((0..k.messages.len()).map(|j| (i, j)));
+                let hidden = self.hidden_in(self.acct, &k.folder.name);
+                all.extend((0..k.messages.len()).filter(|&j| hidden.is_none_or(|h| !h.contains(&k.messages[j].uid))).map(|j| (i, j)));
             }
         }
         let msg = |&(i, j): &(usize, usize)| &cache.folders[i].messages[j];
@@ -921,6 +927,7 @@ impl MailApp {
                 Reply::Reloaded { id, cache } => {
                     if let Some(i) = self.accounts.iter().position(|a| a.id == id) {
                         self.caches[i] = cache;
+                        self.after_reread(i);
                         self.changed();
                     }
                 }
@@ -941,6 +948,7 @@ impl MailApp {
                 Reply::Synced { id, cache, report } => {
                     if let Some(i) = self.accounts.iter().position(|a| a.id == id) {
                         self.caches[i] = cache;
+                        self.after_reread(i);
                         self.syncing[i] = false;
                         self.synced_at[i] = ctx.input(|inp| inp.time);
                         let who = self.accounts[i].email.clone();
@@ -950,7 +958,7 @@ impl MailApp {
                             let text = if report.sent == 1 { "Sent the message waiting in the Outbox.".to_string() } else { format!("Sent the {} messages waiting in the Outbox.", report.sent) };
                             self.say(&who, Level::Done, text, "", Fix::None);
                         } else {
-                            self.notices.retain(|n| n.who != who || n.level == Level::Done);
+                            self.notices.retain(|n| n.who != who || n.level == Level::Done || n.fix == Fix::TryAgain);
                         }
                         if self.caches[i].find(&self.folder).is_none() && i == self.acct {
                             self.folder = "INBOX".into();
@@ -1069,6 +1077,7 @@ impl MailApp {
                     let tex = image.map(|img| ctx.load_texture(format!("mail:{url}"), img, egui::TextureOptions::LINEAR));
                     self.pictures.insert(url, tex);
                 }
+                r @ (Reply::BulkProgress { .. } | Reply::BulkDone { .. } | Reply::BulkUndone { .. } | Reply::Matched { .. }) => self.bulk_reply(r),
                 Reply::Searched { query, hits } => {
                     if query == self.query.trim() {
                         self.searched = Some((query, hits));
@@ -1149,20 +1158,9 @@ impl MailApp {
             if cmd && (pressed(egui::Key::L) || (shift && pressed(egui::Key::F))) {
                 self.forward_msg(None);
             }
-            if pressed(egui::Key::Delete) {
-                self.delete();
-            }
-            if !cmd && pressed(egui::Key::A) {
-                self.archive();
-            }
-            if !cmd
-                && pressed(egui::Key::S)
-                && let Some((conv, _)) = self.here()
-            {
-                self.mark(&conv, "\\Flagged", !conv.flagged);
-            }
         }
-        if !typing && (pressed(egui::Key::ArrowDown) || pressed(egui::Key::J) || pressed(egui::Key::ArrowUp) || pressed(egui::Key::K)) {
+        self.pick_keys(ctx, typing);
+        if !typing && !shift && (pressed(egui::Key::ArrowDown) || pressed(egui::Key::J) || pressed(egui::Key::ArrowUp) || pressed(egui::Key::K)) {
             let pos = self.selected.and_then(|k| self.convs.iter().position(|c| c.key == k));
             let down = pressed(egui::Key::ArrowDown) || pressed(egui::Key::J);
             let next = match pos {
@@ -1171,7 +1169,9 @@ impl MailApp {
                 None => 0,
             };
             if let Some(c) = self.convs.get(next) {
-                self.select(Some(c.key));
+                let k = c.key;
+                self.clear_picks();
+                self.select(Some(k));
             }
         }
     }
@@ -1199,6 +1199,7 @@ impl eframe::App for MailApp {
         self.take_replies(&ctx);
         self.tend(&ctx);
         self.refresh_convs();
+        self.tend_picks();
         self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
         let accent = v.selection.bg_fill;
@@ -1228,6 +1229,8 @@ impl eframe::App for MailApp {
                 self.no_accounts(ui, accent);
             } else if self.composer.as_ref().is_some_and(|c| c.conv.is_none() && !c.popped) {
                 self.composer_ui(ui, accent, Place::Panel);
+            } else if self.many() {
+                self.selection_pane(ui);
             } else {
                 self.conversation(ui, accent);
             }
@@ -1236,6 +1239,7 @@ impl eframe::App for MailApp {
         self.setup_window(&ctx, accent);
         self.prefs_window(&ctx);
         self.remove_window(&ctx);
+        self.move_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
@@ -1358,15 +1362,16 @@ impl MailApp {
     fn search_field(&mut self, ui: &mut egui::Ui) {
         let enabled = !self.accounts.is_empty();
         let tex = self.icon(ui.ctx(), "edit-find-symbolic");
-        rivet_look::search::SearchBox::new(&mut self.query, "mail-search", "Search mail").width(SEARCH_WIDTH + 8.0).icon(tex.as_ref()).enabled(enabled).show(ui);
+        let hits = if enabled { self.search_suggestions() } else { Vec::new() };
+        let out = rivet_look::search::SearchBox::new(&mut self.query, "mail-search", "Search mail, or from: is:unread…").width(SEARCH_WIDTH + 8.0).icon(tex.as_ref()).enabled(enabled).results(!hits.is_empty(), false).focus(self.bulk.focus_search).show(ui);
+        self.suggest_popup(&out, &hits);
     }
 
     /// One toolbar item. Buttons for a conversation show only while one is open, and a gap
     /// only after a button, so hidden buttons leave no space behind.
     fn tool_item(&mut self, ui: &mut egui::Ui, t: Tool, gap: &mut bool) {
         let some = !self.accounts.is_empty();
-        let reading = self.reading();
-        let here = if reading { self.here() } else { None };
+        let state = self.target_state();
         let icon = |t: Tool| t.icon().unwrap_or("");
         match t {
             Tool::Search | Tool::Flex => return,
@@ -1393,23 +1398,34 @@ impl MailApp {
             }
             _ if self.hidden(t) => return,
             Tool::Delete => {
-                if self.tool(ui, icon(t), "🗑", "Delete (Delete)", here.is_some()) {
-                    self.delete();
+                if self.tool(ui, icon(t), "🗑", "Delete (#)", state.is_some()) {
+                    self.act(bulk::Change::Delete);
                 }
             }
             Tool::Archive => {
-                if self.tool(ui, icon(t), "⬇", "Archive (A)", here.is_some()) {
-                    self.archive();
+                if self.tool(ui, icon(t), "⬇", "Archive (E)", state.is_some()) {
+                    self.act(bulk::Change::Archive);
+                }
+            }
+            Tool::Move => {
+                if self.tool(ui, icon(t), "⇥", "Move To (V)", state.is_some()) {
+                    self.bulk.moving = true;
+                }
+            }
+            Tool::Junk => {
+                let junk = self.in_junk();
+                if self.tool(ui, icon(t), "⚠", if junk { "Not Junk (!)" } else { "Junk (!)" }, state.is_some()) {
+                    self.act(bulk::Change::Junk(!junk));
                 }
             }
             Tool::Star | Tool::Read => {
-                let Some((conv, _)) = here else { return };
+                let Some((unread, starred)) = state else { return };
                 if t == Tool::Star {
-                    if self.tool(ui, icon(t), "⚑", if conv.flagged { "Unstar (S)" } else { "Star (S)" }, true) {
-                        self.mark(&conv, "\\Flagged", !conv.flagged);
+                    if self.tool(ui, icon(t), "⚑", if starred { "Unstar (S)" } else { "Star (S)" }, true) {
+                        self.act(bulk::Change::Star(!starred));
                     }
-                } else if self.tool(ui, icon(t), "✉", if conv.unread > 0 { "Mark as Read" } else { "Mark as Unread" }, true) {
-                    self.mark(&conv, "\\Seen", conv.unread > 0);
+                } else if self.tool(ui, icon(t), "✉", if unread { "Mark as Read (Shift+I)" } else { "Mark as Unread (Shift+U)" }, true) {
+                    self.act(bulk::Change::Read(unread));
                 }
             }
             Tool::Forward => {
@@ -1442,7 +1458,8 @@ impl MailApp {
         let reading = self.reading();
         match t {
             Tool::Search | Tool::Flex | Tool::Gap | Tool::Menu | Tool::Write | Tool::Refresh => false,
-            _ if !reading => true,
+            Tool::Reply | Tool::ReplyAll | Tool::Forward if self.many() => true,
+            _ if !reading && !self.many() => true,
             Tool::Archive => {
                 let role = self.caches.get(self.acct).and_then(|c| c.find(&self.folder).map(|i| c.folders[i].folder.role));
                 matches!(role, Some(Role::Archive | Role::Trash | Role::Sent | Role::Drafts))
@@ -1554,6 +1571,8 @@ impl MailApp {
             }
         });
         ui.add_space(6.0);
+        self.filter_chips(ui);
+        self.matching_bar(ui);
         if self.convs.is_empty() {
             ui.add_space(30.0);
             ui.vertical_centered(|ui| {
@@ -1568,7 +1587,15 @@ impl MailApp {
         }
         let retro = rivet_look::style::retro(ui.ctx());
         let selected = self.selected;
+        let many = self.many();
+        let picked: HashSet<u64> = self.bulk.picks.keys.iter().copied().collect();
+        let picking = !picked.is_empty();
+        let folders = self.move_folders();
+        let in_junk = self.in_junk();
         let mut clicked = None;
+        let mut boxed = None;
+        let mut menu_for = None;
+        let mut chosen = None;
         let compact = self.s.compact;
         let pictures = self.s.sender_pictures;
         let row_h = if compact { 54.0 } else { 74.0 };
@@ -1579,7 +1606,7 @@ impl MailApp {
                 let (full, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h - 2.0), Sense::click());
                 let r = full.with_min_x(full.left() + 6.0);
                 let p = ui.painter_at(full.expand(4.0));
-                let sel = selected == Some(c.key);
+                let sel = if many { picked.contains(&c.key) } else { selected == Some(c.key) };
                 let ink = if sel {
                     rivet_look::theme::paint_selected(&p, r, corner(retro, r_md()), &v, v.panel_fill, false)
                 } else {
@@ -1590,9 +1617,25 @@ impl MailApp {
                 };
                 let weak = if sel { ink.gamma_multiply(0.75) } else { v.weak_text_color() };
                 let mut left = r.left() + 12.0;
+                // A box to pick the row with: on its picture, else at its start, while the row is
+                // hovered or something is picked.
+                let show_box = picking || resp.hovered();
+                let radius = if compact { 15.0 } else { 17.0 };
+                let box_at = egui::pos2(r.left() + if pictures { 10.0 + radius } else { 20.0 }, r.top() + if pictures { 27.0 } else { r.height() / 2.0 });
+                if show_box {
+                    let br = Rect::from_center_size(box_at, Vec2::splat(2.0 * radius));
+                    let b = ui.interact(br, egui::Id::unique(("mail-pick", c.key)), Sense::click()).on_hover_text(if picked.contains(&c.key) { "Deselect" } else { "Select" });
+                    bulk::paint_box(&p, box_at, picked.contains(&c.key), b.hovered(), &v);
+                    if b.clicked() {
+                        boxed = Some(c.key);
+                    }
+                    if !pictures {
+                        left += 22.0;
+                    }
+                } else if pictures {
+                    avatar(&p, box_at, radius, &c.sender, retro, &v);
+                }
                 if pictures {
-                    let radius = if compact { 15.0 } else { 17.0 };
-                    avatar(&p, egui::pos2(r.left() + 10.0 + radius, r.top() + 27.0), radius, &c.sender, retro, &v);
                     left += 2.0 * radius + 8.0;
                 }
                 let date = when(c.latest);
@@ -1622,14 +1665,28 @@ impl MailApp {
                     p.galley(egui::pos2(left, r.top() + 50.0), g, weak);
                 }
                 let label = format!("{}{}, {}, {}", if c.unread > 0 { "Unread, " } else { "" }, c.people, c.subject, date);
+                let key = c.key;
                 let resp = resp.role(egui::accesskit::Role::ListItem, label).selected(sel);
                 if resp.clicked() {
-                    clicked = Some(c.key);
+                    clicked = Some((key, ui.input(|i| i.modifiers)));
                 }
+                if resp.secondary_clicked() && !(many && picked.contains(&key)) {
+                    menu_for = Some(key);
+                }
+                resp.context_menu(|ui| bulk::row_menu(ui, &folders, in_junk, &mut chosen));
             }
         });
-        if let Some(k) = clicked {
+        if let Some(k) = menu_for {
+            self.clear_picks();
             self.select(Some(k));
+        }
+        if let Some(k) = boxed {
+            self.pick_toggle(k);
+        } else if let Some((k, mods)) = clicked {
+            self.row_click(k, mods);
+        }
+        if let Some(c) = chosen {
+            self.act(c);
         }
     }
 
@@ -2769,7 +2826,7 @@ mod tests {
     }
 
     /// The window on the sample mail, as a screenshot run has it.
-    fn sample_app() -> MailApp {
+    pub(super) fn sample_app() -> MailApp {
         let caches = crate::sample::caches(false);
         let (tx, rx) = channel();
         let ctx = egui::Context::default();
@@ -2816,6 +2873,7 @@ mod tests {
             rx,
             chooser: Chooser::default(),
             start: None,
+            bulk: bulk::State::default(),
         }
     }
 

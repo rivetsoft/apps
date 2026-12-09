@@ -10,6 +10,8 @@ use super::{MailApp, Step};
 
 /// How long a line saying something finished stays up, in seconds.
 const DONE_FOR: f64 = 6.0;
+/// How long a finished change to many conversations can be undone, in seconds.
+const UNDO_FOR: f64 = 10.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Level {
@@ -35,6 +37,10 @@ pub(super) enum Fix {
     Undo,
     /// Open the draft just saved.
     OpenDraft,
+    /// Take back the newest change to many conversations.
+    UndoBatch,
+    /// Do again the part of the newest change to many conversations that failed.
+    TryAgain,
 }
 
 #[derive(Clone, Debug)]
@@ -140,8 +146,9 @@ impl MailApp {
         let ctx = ui.ctx().clone();
         let now = self.clock;
         if !self.checking {
-            self.notices.retain(|n| n.level != Level::Done || now - n.at < DONE_FOR);
-            if let Some(left) = self.notices.iter().filter(|n| n.level == Level::Done).map(|n| DONE_FOR - (now - n.at)).reduce(f64::min) {
+            let lasts = |n: &Notice| if n.fix == Fix::UndoBatch { UNDO_FOR } else { DONE_FOR };
+            self.notices.retain(|n| n.level != Level::Done || now - n.at < lasts(n));
+            if let Some(left) = self.notices.iter().filter(|n| n.level == Level::Done).map(|n| lasts(n) - (now - n.at)).reduce(f64::min) {
                 ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.05)));
             }
         }
@@ -164,6 +171,8 @@ impl MailApp {
                     Fix::Retry => "Retry".into(),
                     Fix::Undo => "Undo".into(),
                     Fix::OpenDraft => "Open Draft".into(),
+                    Fix::UndoBatch => "Undo".into(),
+                    Fix::TryAgain => "Try Again".into(),
                 },
             })
             .collect();
@@ -186,6 +195,8 @@ impl MailApp {
             (Some(Fix::Retry), Some(i)) => self.sync(i),
             (Some(Fix::Undo), _) => self.undo_send(&n.who),
             (Some(Fix::OpenDraft), _) => self.open_left_draft(),
+            (Some(Fix::UndoBatch), _) => self.undo_batch(),
+            (Some(Fix::TryAgain), _) => self.try_again(),
             _ => {}
         }
     }

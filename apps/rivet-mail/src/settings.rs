@@ -251,6 +251,8 @@ pub enum Tool {
     Read,
     Star,
     Archive,
+    Move,
+    Junk,
     Delete,
     Gap,
     /// Takes up the free width, shared with any other flexible space.
@@ -259,11 +261,11 @@ pub enum Tool {
 }
 
 impl Tool {
-    pub const ALL: [Tool; 13] = [Tool::Write, Tool::Refresh, Tool::Search, Tool::Reply, Tool::ReplyAll, Tool::Forward, Tool::Read, Tool::Star, Tool::Archive, Tool::Delete, Tool::Gap, Tool::Flex, Tool::Menu];
+    pub const ALL: [Tool; 15] = [Tool::Write, Tool::Refresh, Tool::Search, Tool::Reply, Tool::ReplyAll, Tool::Forward, Tool::Read, Tool::Star, Tool::Archive, Tool::Move, Tool::Junk, Tool::Delete, Tool::Gap, Tool::Flex, Tool::Menu];
 
     pub fn default_layout() -> Vec<Tool> {
         use Tool::*;
-        vec![Write, Refresh, Search, Flex, Reply, ReplyAll, Forward, Gap, Read, Star, Archive, Delete, Menu]
+        vec![Write, Refresh, Search, Flex, Reply, ReplyAll, Forward, Gap, Read, Star, Archive, Move, Delete, Menu]
     }
 
     pub fn id(self) -> &'static str {
@@ -278,6 +280,8 @@ impl Tool {
             Read => "read",
             Star => "star",
             Archive => "archive",
+            Move => "move",
+            Junk => "junk",
             Delete => "delete",
             Gap => "gap",
             Flex => "flex",
@@ -298,6 +302,8 @@ impl Tool {
             Read => "mail-unread-symbolic",
             Star => "mail-mark-important-symbolic",
             Archive => "mail-archive-symbolic",
+            Move => "folder-symbolic",
+            Junk => "mail-mark-junk-symbolic",
             Delete => "user-trash-symbolic",
             Gap | Flex | Menu => return None,
         })
@@ -347,6 +353,8 @@ impl rivet_look::toolbar::Item for Tool {
             Read => "Mark as read or unread",
             Star => "Star",
             Archive => "Archive",
+            Move => "Move to a folder",
+            Junk => "Junk or not junk",
             Delete => "Delete",
             Gap => "Gap",
             Flex => "Flexible space",

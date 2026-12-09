@@ -152,6 +152,41 @@ pub fn uid_set(uids: &[u32]) -> String {
     out.join(",")
 }
 
+/// The UIDs in a set (`1:4,7`), in its order; `*` and sets past `most` UIDs give nothing.
+pub fn expand_set(set: &str, most: usize) -> Vec<u32> {
+    let mut out = Vec::new();
+    for part in set.split(',') {
+        let (a, b) = part.split_once(':').unwrap_or((part, part));
+        let (Ok(a), Ok(b)) = (a.trim().parse::<u32>(), b.trim().parse::<u32>()) else { return Vec::new() };
+        let (lo, hi) = (a.min(b), a.max(b));
+        if out.len() + (hi - lo) as usize >= most {
+            return Vec::new();
+        }
+        if a <= b {
+            out.extend(lo..=hi);
+        } else {
+            out.extend((lo..=hi).rev());
+        }
+    }
+    out
+}
+
+/// Where a COPY or MOVE put each message, from UIDPLUS's `[COPYUID 38505 304,319:320 3956:3958]`:
+/// pairs of the UID it had and the UID it has in the folder it went to.
+pub fn copied(ok: &str) -> Option<Vec<(u32, u32)>> {
+    let i = ok.to_ascii_uppercase().find("[COPYUID ")?;
+    let mut w = ok[i + 9..].split([' ', ']']);
+    let _validity: u32 = w.next()?.parse().ok()?;
+    let from = expand_set(w.next()?, 1_000_000);
+    let to = expand_set(w.next()?, 1_000_000);
+    if from.is_empty() || from.len() != to.len() {
+        return None;
+    }
+    // Some servers name a UID twice (`1,1:250`).
+    let mut seen = std::collections::HashSet::new();
+    Some(from.into_iter().zip(to).filter(|p| seen.insert(*p)).collect())
+}
+
 /// The UIDVALIDITY and UID in an APPEND's `[APPENDUID 38505 3955] APPEND completed`.
 pub fn appended(ok: &str) -> Option<(u32, u32)> {
     let i = ok.to_ascii_uppercase().find("[APPENDUID ")?;
@@ -300,7 +335,7 @@ pub fn parse_fetch(resp: &[u8]) -> Option<Fetched> {
                     f.flags = fl.iter().filter_map(Value::text).collect();
                 }
             }
-            "BODY[]" | "RFC822" => {
+            k if k.starts_with("BODY[") || k == "RFC822" => {
                 if let Value::Str(b) = val {
                     f.body = Some(b.clone());
                 }
@@ -346,7 +381,7 @@ impl Imap {
         Ok(imap)
     }
 
-    fn has(&self, cap: &str) -> bool {
+    pub fn has(&self, cap: &str) -> bool {
         self.caps.iter().any(|c| c.eq_ignore_ascii_case(cap))
     }
 
@@ -497,14 +532,23 @@ impl Imap {
 
     /// Move messages to another folder.
     pub fn move_to(&mut self, uids: &[u32], dest: &str) -> Result<(), String> {
+        self.move_mapped(uids, dest).map(|_| ())
+    }
+
+    /// Move messages to another folder, giving where each went (the UID it had and the UID it
+    /// has there) when the server says (UIDPLUS); else an empty list.
+    pub fn move_mapped(&mut self, uids: &[u32], dest: &str) -> Result<Vec<(u32, u32)>, String> {
         if uids.is_empty() {
-            return Ok(());
+            return Ok(Vec::new());
         }
+        let said = |lines: &[Vec<u8>], ok: &str| lines.iter().find_map(|l| copied(&String::from_utf8_lossy(l))).or_else(|| copied(ok)).unwrap_or_default();
         if self.has("MOVE") {
-            return self.run(&format!("UID MOVE {} {}", uid_set(uids), quote(dest))).map(|_| ());
+            let (lines, ok) = self.run(&format!("UID MOVE {} {}", uid_set(uids), quote(dest)))?;
+            return Ok(said(&lines, &ok));
         }
-        self.run(&format!("UID COPY {} {}", uid_set(uids), quote(dest)))?;
-        self.expunge(uids)
+        let (lines, ok) = self.run(&format!("UID COPY {} {}", uid_set(uids), quote(dest)))?;
+        self.expunge(uids)?;
+        Ok(said(&lines, &ok))
     }
 
     /// Delete messages for good.
@@ -516,9 +560,15 @@ impl Imap {
     /// Add a message to a folder (a copy of one sent, a draft). Gives the folder's UIDVALIDITY and
     /// the message's UID when the server says them (UIDPLUS's APPENDUID).
     pub fn append(&mut self, folder: &str, flags: &[&str], message: &[u8]) -> Result<Option<(u32, u32)>, String> {
+        self.append_at(folder, flags, None, message)
+    }
+
+    /// Append with the date the server is to say it got the message (`09-Oct-2026 12:00:00 +0000`).
+    pub fn append_at(&mut self, folder: &str, flags: &[&str], date: Option<&str>, message: &[u8]) -> Result<Option<(u32, u32)>, String> {
         let mut lit = message.to_vec();
         lit.extend_from_slice(b"\r\n");
-        let (_, text) = self.run_with(&format!("APPEND {} ({}) {{{}}}", quote(folder), flags.join(" "), message.len()), vec![lit])?;
+        let date = date.map(|d| format!(" {}", quote(d))).unwrap_or_default();
+        let (_, text) = self.run_with(&format!("APPEND {} ({}){date} {{{}}}", quote(folder), flags.join(" "), message.len()), vec![lit])?;
         Ok(appended(&text))
     }
 
@@ -604,6 +654,14 @@ mod tests {
         assert_eq!(quote("a \"b\" \\c"), "\"a \\\"b\\\" \\\\c\"");
         assert_eq!(appended("[APPENDUID 38505 3955] APPEND completed"), Some((38505, 3955)));
         assert_eq!(appended("APPEND completed"), None);
+        assert_eq!(expand_set("304,319:320", 100), vec![304, 319, 320]);
+        assert_eq!(expand_set("5:3", 100), vec![5, 4, 3]);
+        assert!(expand_set("1:*", 100).is_empty() && expand_set("1:500", 100).is_empty());
+        assert_eq!(copied("OK [COPYUID 38505 304,319:320 3956:3958] Done"), Some(vec![(304, 3956), (319, 3957), (320, 3958)]));
+        assert_eq!(copied("* OK [COPYUID 1 7 9]"), Some(vec![(7, 9)]));
+        assert_eq!(copied("OK [COPYUID 1 7:8 9] Done"), None);
+        assert_eq!(copied("OK [COPYUID 1 1,1:3 1,1:3] Done"), Some(vec![(1, 1), (2, 2), (3, 3)]));
+        assert_eq!(copied("OK Done"), None);
         assert_eq!(role_of("INBOX", &[]), Role::Inbox);
         assert_eq!(role_of("[Gmail]/Sent Mail", &["\\hasnochildren".into(), "\\sent".into()]), Role::Sent);
         assert_eq!(role_of("Deleted Items", &[]), Role::Trash);
