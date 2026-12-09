@@ -145,23 +145,6 @@ fn ask_file_for(family: &str) -> Option<PathBuf> {
     if p.is_file() { Some(p) } else { None }
 }
 
-/// The file for a family's face in a style ("Bold"), when it has one.
-pub fn file_for_style(family: &str, style: &str) -> Option<PathBuf> {
-    remembered(format!("{style}:{family}"), || Some((String::new(), ask_file_for_style(family, style)?))).map(|(_, p)| p)
-}
-
-fn ask_file_for_style(family: &str, style: &str) -> Option<PathBuf> {
-    let pattern = format!("{family}:style={style}");
-    let out = run("fc-match", &["-f", "%{family[0]}|%{style[0]}|%{file}", &pattern])?;
-    let mut it = out.splitn(3, '|');
-    let (got, got_style, file) = (it.next()?, it.next()?, it.next()?);
-    if !got.eq_ignore_ascii_case(family) || !got_style.to_lowercase().contains(&style.to_lowercase()) {
-        return None;
-    }
-    let p = PathBuf::from(file.trim());
-    if p.is_file() { Some(p) } else { None }
-}
-
 /// A weight of the interface font other than its regular one. egui has no weight axis, so
 /// each weight an app asks for (`LiveLook::set_weights`) is a family of its own: the font's
 /// face in that weight, a variable font at that weight, or the nearest the font has.
@@ -279,6 +262,12 @@ pub fn weight_faces(regular: Option<&eframe::egui::FontData>, wanted: &[Weight],
         }
     }
     out
+}
+
+/// The face of `family` (its regular face `regular`) in one weight, as `weight_faces` finds it;
+/// None when the font has no heavier or lighter face to give.
+pub fn weight_face(family: Option<&str>, regular: Option<&eframe::egui::FontData>, weight: Weight) -> Option<Arc<eframe::egui::FontData>> {
+    weight_faces(regular, &[weight], |w| family.and_then(|f| face_for_style(f, w))).into_iter().next().map(|(_, _, d)| d)
 }
 
 /// Set up every weight's family in `defs`: the interface's family (`family`, its regular face

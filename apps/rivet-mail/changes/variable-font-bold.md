@@ -1,0 +1,1 @@
+- **Bold text is bold with variable fonts.** With a variable desktop font such as Adwaita Sans, bold text in the composer, and its Bold button, was drawn in the regular weight. It now uses the font's real bold.
