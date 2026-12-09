@@ -104,7 +104,9 @@ SHARED = [
     ("own-menu-style", re.compile(r"\bfn (?:menu_style|comfy_menu|roomy_menu|roomy)\b|\.draw_styled\(")),
     ("own-accent", re.compile(r"\baccent:\s*\[\s*0x[0-9a-fA-F]{2}\s*,")),
     ("own-on-color", re.compile(r"\bink::on\(|\bStatusColors::on\(|\bfn (?:ink_on|accent_text)\b")),
-    ("own-glyphs", re.compile(r"\benum Glyphs?\b|\bfn \w*glyph\w*\s*[<(]")),
+    # A function named for a glyph counts when it paints (takes a Painter or a Ui), not one that
+    # picks a shared Glyph or reads a font's outlines.
+    ("own-glyphs", re.compile(r"\benum Glyphs?\b|\bfn \w*glyph\w*\s*(?:<[^>]*>)?\([^)]*\b(?:Painter|Ui)\b")),
     ("own-retro-box", re.compile(r"offset:\s*\[\s*4\s*,\s*4\s*\]|\bfn retro_box\b")),
     ("own-helper", re.compile(r"\bfn (?:human_size|fuzzy_score|tilde_path)\b|\bfn (?:tilde|tidy|short)\s*\(\s*\w+\s*:\s*&(?:std::path::)?Path\s*\)")),
 ]

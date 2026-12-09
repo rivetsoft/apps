@@ -263,6 +263,25 @@ impl<'a> Menus<'a> {
         }
     }
 
+    /// `item`, with a line shown when the pointer rests on it in the window ("Opens it in your
+    /// web browser"). The panel's App Menu shows the row without it.
+    pub fn item_tip(&mut self, label: &str, keys: &str, enabled: bool, tip: &str) -> bool {
+        match &mut self.inner {
+            Inner::Draw { ui, .. } => {
+                let b = egui::Button::new(label);
+                let b = if keys.is_empty() { b } else { b.shortcut_text(keys) };
+                let r = ui.add_enabled(enabled, b);
+                let r = if enabled { r.on_hover_text(tip) } else { r.on_disabled_hover_text(tip) };
+                let hit = r.clicked();
+                if hit {
+                    ui.close();
+                }
+                hit
+            }
+            Inner::Record(r) => r.push(Kind::Item, label, keys, enabled),
+        }
+    }
+
     /// A row with a checkbox; true when it was chosen (the app flips the setting).
     pub fn check(&mut self, label: &str, keys: &str, on: bool) -> bool {
         match &mut self.inner {
@@ -281,9 +300,7 @@ impl<'a> Menus<'a> {
     pub fn radio(&mut self, label: &str, keys: &str, on: bool) -> bool {
         match &mut self.inner {
             Inner::Draw { ui, .. } => {
-                let b = egui::Button::selectable(on, label);
-                let b = if keys.is_empty() { b } else { b.shortcut_text(keys) };
-                let hit = ui.add(b).clicked();
+                let hit = radio_row(ui, on, label, keys);
                 if hit {
                     ui.close();
                 }
@@ -333,6 +350,25 @@ pub fn check_row(ui: &mut egui::Ui, on: bool, label: &str, keys: &str) -> bool {
         ui.painter().line_segment([c + Vec2::new(-1.0, 2.8), c + Vec2::new(3.8, -2.8)], s);
     } else {
         ui.painter().rect_stroke(r, 3.0, Stroke::new(1.2, v.weak_text_color()), egui::StrokeKind::Inside);
+    }
+    resp.clicked()
+}
+
+/// A menu row with a dot that's filled when `on` (one of a set of choices), and its shortcut:
+/// true when clicked. Drawn like `check_row`, so the chosen row is marked, not filled.
+pub fn radio_row(ui: &mut egui::Ui, on: bool, label: &str, keys: &str) -> bool {
+    use egui::{Pos2, Stroke};
+    use rivet_look::a11y::{Access, Role};
+    let btn = egui::Button::new(format!("        {label}"));
+    let btn = if keys.is_empty() { btn } else { btn.shortcut_text(keys) };
+    let resp = ui.add(btn).role(Role::RadioButton, label).selected(on);
+    let v = ui.visuals();
+    let c = Pos2::new(resp.rect.left() + 13.0, resp.rect.center().y);
+    if on {
+        ui.painter().circle_filled(c, 6.5, v.selection.bg_fill);
+        ui.painter().circle_filled(c, 2.6, v.selection.stroke.color);
+    } else {
+        ui.painter().circle_stroke(c, 6.0, Stroke::new(1.2, v.weak_text_color()));
     }
     resp.clicked()
 }

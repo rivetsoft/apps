@@ -169,14 +169,31 @@ pub fn send(app: &str, msg: &Message) -> bool {
 }
 
 fn send_to(path: &Path, msg: &Message) -> bool {
-    let Ok(mut s) = UnixStream::connect(path) else { return false };
+    ask_at(path, msg).is_some()
+}
+
+/// Send `msg` to the running copy of `app` and wait for its reply (a tray asking a recorder how
+/// it's doing). None when no copy is running or it didn't answer; an empty `Message` when it took
+/// the message and had nothing to say.
+pub fn ask(app: &str, msg: &Message) -> Option<Message> {
+    ask_at(&socket_path(app), msg)
+}
+
+fn ask_at(path: &Path, msg: &Message) -> Option<Message> {
+    let mut s = UnixStream::connect(path).ok()?;
     let _ = s.set_write_timeout(Some(WAIT));
     let _ = s.set_read_timeout(Some(WAIT));
     if !same_user(&s) || s.write_all(&msg.encode()).is_err() || s.shutdown(std::net::Shutdown::Write).is_err() {
-        return false;
+        return None;
     }
-    let mut answer = String::new();
-    s.read_to_string(&mut answer).is_ok() && answer.trim() == "ok"
+    let mut answer = Vec::new();
+    (&mut s).take(MAX + 1).read_to_end(&mut answer).ok()?;
+    // "ok", a line break, then the reply.
+    let (head, rest) = match answer.iter().position(|b| *b == b'\n') {
+        Some(i) => (&answer[..i], &answer[i + 1..]),
+        None => (&answer[..], &[][..]),
+    };
+    (String::from_utf8_lossy(head).trim() == "ok").then(|| Message::decode(rest))
 }
 
 /// Start listening as the first copy of `app` (None when the socket can't be made, or another
@@ -219,6 +236,12 @@ impl Inbox {
     /// Take messages on a thread of their own, handing each to `on`; the sender hears "ok"
     /// when `on` returns true. Stops when `on` returns false.
     pub fn serve_with(self, mut on: impl FnMut(Message) -> bool + Send + 'static) {
+        self.serve_replies(move |m| on(m).then(Message::new));
+    }
+
+    /// Take messages on a thread of their own and answer each: `on` gives the reply, which the
+    /// sender gets from `ask` (an empty `Message` for none). Stops when `on` gives None.
+    pub fn serve_replies(self, mut on: impl FnMut(Message) -> Option<Message> + Send + 'static) {
         std::thread::spawn(move || {
             for conn in self.listener.incoming() {
                 let Ok(mut s) = conn else { continue };
@@ -231,10 +254,10 @@ impl Inbox {
                 if (&mut s).take(MAX + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > MAX {
                     continue;
                 }
-                if !on(Message::decode(&bytes)) {
-                    break;
-                }
-                let _ = s.write_all(b"ok\n");
+                let Some(reply) = on(Message::decode(&bytes)) else { break };
+                let mut out = b"ok\n".to_vec();
+                out.extend(reply.encode());
+                let _ = s.write_all(&out);
             }
         });
     }
@@ -302,6 +325,22 @@ mod tests {
         // A window that stopped taking messages: the next launch opens its own.
         drop(rx);
         assert!(!send_to(&path, &m));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn a_question_gets_its_answer() {
+        let path = temp_socket("ask");
+        let inbox = listen_at(&path).expect("listen");
+        inbox.serve_replies(|m| {
+            let mut r = Message::new();
+            r.push("state", if m.get("ask") == Some("status") { "recording" } else { "?" });
+            Some(r)
+        });
+        let mut q = Message::new();
+        q.push("ask", "status");
+        assert_eq!(ask_at(&path, &q).and_then(|r| r.get("state").map(str::to_string)).as_deref(), Some("recording"));
+        assert!(send_to(&path, &q), "a plain send still counts as taken");
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 

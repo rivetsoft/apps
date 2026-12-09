@@ -96,6 +96,9 @@ class SharedPieces(unittest.TestCase):
         self.finds("own-glyphs", "enum Glyph { Play, Pause }")
         self.finds("own-glyphs", "fn tool_glyph(p: &egui::Painter, r: Rect) {")
         self.passes("own-glyphs", "glyphs::paint(p, r, Glyph::Play, ink);")
+        self.passes("own-glyphs", "fn layout_glyph(l: Option<Layout>) -> Glyph {")
+        self.passes("own-glyphs", "fn push_clip_glyph(&mut self, glyph_id: GlyphId) {")
+        self.finds("own-glyphs", "fn dev_glyph(ui: &mut egui::Ui, kind: DevKind) {")
 
     def test_own_retro_box(self):
         self.finds("own-retro-box", "shadow: Shadow { offset: [4, 4], blur: 0, spread: 0, color: ink },")

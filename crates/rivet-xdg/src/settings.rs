@@ -48,7 +48,7 @@ impl Settings {
                 continue;
             }
             if let Some((k, v)) = line.split_once('=') {
-                s.set(k.trim(), v.trim());
+                s.lines.push((k.trim().to_string(), v.trim().to_string()));
             }
         }
         s
@@ -58,9 +58,30 @@ impl Settings {
         self.lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect()
     }
 
-    /// The text of `key`, if it's set.
+    /// The text of `key`, if it's set (the last line, when it's set more than once).
     pub fn get(&self, key: &str) -> Option<&str> {
-        self.lines.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+        self.lines.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+    }
+
+    /// Every value of a key set on more than one line (`room=`, `room=`), in order.
+    pub fn all<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+        self.lines.iter().filter(move |(k, _)| k == key).map(|(_, v)| v.as_str())
+    }
+
+    /// The keys, each once, in the order they first appear.
+    pub fn keys(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = Vec::new();
+        for (k, _) in &self.lines {
+            if !out.contains(&k.as_str()) {
+                out.push(k);
+            }
+        }
+        out
+    }
+
+    /// Every line, in order, as key and value.
+    pub fn lines(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.lines.iter().map(|(k, v)| (k.as_str(), v.as_str()))
     }
 
     /// `key` read as a number (or anything else that parses), or `default` when it's missing or
@@ -86,18 +107,31 @@ impl Settings {
     /// Set `key` to `value`, in place when it's already there. A value is one line: line breaks
     /// become spaces.
     pub fn set(&mut self, key: &str, value: impl std::fmt::Display) {
-        let value = value.to_string().replace(['\n', '\r'], " ");
-        match self.lines.iter_mut().find(|(k, _)| k == key) {
-            Some(l) => l.1 = value,
-            None => self.lines.push((key.to_string(), value)),
-        }
+        self.set_all(key, [value]);
+    }
+
+    /// Set `key` to these values, a line each, where its first line was (at the end when it's
+    /// new); none takes it out.
+    pub fn set_all<V: std::fmt::Display>(&mut self, key: &str, values: impl IntoIterator<Item = V>) {
+        let at = self.lines.iter().position(|(k, _)| k == key).unwrap_or(self.lines.len());
+        self.lines.retain(|(k, _)| k != key);
+        let at = at.min(self.lines.len());
+        let new: Vec<(String, String)> = values.into_iter().map(|v| (key.to_string(), v.to_string().replace(['\n', '\r'], " "))).collect();
+        self.lines.splice(at..at, new);
+    }
+
+    /// Add one more line for `key`, after the others.
+    pub fn add(&mut self, key: &str, value: impl std::fmt::Display) {
+        self.lines.push((key.to_string(), value.to_string().replace(['\n', '\r'], " ")));
     }
 
     /// Set every `key=value` line of `text`, keeping the keys it doesn't mention: for an app
-    /// that writes all of its own keys as text and must keep the keys of a newer version.
+    /// that writes all of its own keys as text and must keep the keys of a newer version. A key
+    /// on several lines in `text` replaces all of that key's lines.
     pub fn update(&mut self, text: &str) {
-        for (k, v) in Settings::parse(text).lines {
-            self.set(&k, v);
+        let new = Settings::parse(text);
+        for k in new.keys() {
+            self.set_all(k, new.all(k));
         }
     }
 
@@ -144,6 +178,23 @@ mod tests {
         let mut s = Settings::parse("theme=light\nfrom_a_newer_version=7\nrecent=/a\n");
         s.update("theme=dark\nrecent=\nnew_key=x=y\n");
         assert_eq!(s.text(), "theme=dark\nfrom_a_newer_version=7\nrecent=\nnew_key=x=y\n");
+    }
+
+    #[test]
+    fn repeated_keys_are_kept_and_listed() {
+        let mut s = Settings::parse("room=a\ntheme=dark\nroom=b\nfrom_a_newer_version=7\n");
+        assert_eq!(s.all("room").collect::<Vec<_>>(), ["a", "b"]);
+        assert_eq!(s.get("room"), Some("b"));
+        assert_eq!(s.keys(), ["room", "theme", "from_a_newer_version"]);
+        assert_eq!(s.text(), "room=a\ntheme=dark\nroom=b\nfrom_a_newer_version=7\n");
+        s.add("room", "c");
+        assert_eq!(s.all("room").count(), 3);
+        s.set_all("room", ["x", "y"]);
+        assert_eq!(s.text(), "room=x\nroom=y\ntheme=dark\nfrom_a_newer_version=7\n");
+        s.update("theme=light\nroom=z\n");
+        assert_eq!(s.text(), "room=z\ntheme=light\nfrom_a_newer_version=7\n");
+        s.set_all("room", Vec::<String>::new());
+        assert_eq!(s.keys(), ["theme", "from_a_newer_version"]);
     }
 
     #[test]

@@ -211,12 +211,9 @@ fn save(change: impl Fn(&str) -> String) -> std::io::Result<()> {
 /// or Retro, with a line saying where the desktop's choice is made. True when it changed.
 pub fn choice(ui: &mut egui::Ui, value: &mut Option<Style>) -> bool {
     let before = *value;
-    ui.horizontal(|ui| {
-        ui.selectable_value(value, None, "Follow the Desktop");
-        for s in Style::ALL {
-            ui.selectable_value(value, Some(s), s.label());
-        }
-    });
+    let mut choices: Vec<(Option<Style>, &str)> = vec![(None, "Follow the Desktop")];
+    choices.extend(Style::ALL.into_iter().map(|s| (Some(s), s.label())));
+    crate::widgets::segmented(ui, value, &choices);
     ui.add_space(4.0);
     let weak = ui.visuals().weak_text_color();
     ui.add(egui::Label::new(egui::RichText::new("The desktop's style is chosen on the Appearance page of Rivet Shell's settings.").small().color(weak)).wrap());

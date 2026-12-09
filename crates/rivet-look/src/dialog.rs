@@ -3,7 +3,9 @@
 //! line of text. A destructive question (`Question::danger`) shows its action as an outlined
 //! danger button beside "Keep It". Esc and a click outside keep things as they are, and Return
 //! never confirms a destructive question: it keeps, unless the person moved the keyboard to the
-//! action's own button first.
+//! action's own button first. `choose` adds a third answer that loses something (Don't Save),
+//! `ask_secret` asks for a password, `info` shows facts with one Close button, and `modal` is a
+//! dialog the app lays out itself, in the same frame.
 
 use std::hash::Hash;
 
@@ -26,6 +28,19 @@ pub enum Answer {
     Yes,
     No,
 }
+
+/// The button a three-answer question (`choose`) was answered with: the action, the one that
+/// loses something (Don't Save), or the one that keeps things as they are (also Esc and a click
+/// outside).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Yes,
+    Lose,
+    Keep,
+}
+
+/// The button that closes an `info` sheet.
+pub const CLOSE: &str = "Close";
 
 /// What a dialog asks. Name `yes` for what it does ("Delete", "Create Folder"), never "OK".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,12 +108,87 @@ pub fn confirm_with(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, q: &Qu
 /// the start. The action waits until something is typed, and Return in the field answers with
 /// it, except on a destructive question.
 pub fn ask(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, q: &Question, text: &mut String, label: &str) -> Option<Answer> {
-    let id = egui::Id::unique(id);
+    ask_field(ctx, egui::Id::unique(id), q, text, label, false)
+}
+
+/// `ask` for a password or another secret: the field shows dots.
+pub fn ask_secret(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, q: &Question, text: &mut String, label: &str) -> Option<Answer> {
+    ask_field(ctx, egui::Id::unique(id), q, text, label, true)
+}
+
+/// A question with three answers: the action (`q.yes`, Return with nothing focused), `lose`,
+/// which loses something and is drawn as a danger button ("Don't Save"), and `q.no`, which keeps
+/// things as they are (Esc, a click outside).
+pub fn choose(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, q: &Question, lose: &str) -> Option<Choice> {
+    let ret = crate::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+    let mut choice = ret.then_some(Choice::Yes);
+    let shown = egui::Modal::new(egui::Id::unique(id)).frame(frame(ctx)).show(ctx, |ui| {
+        ui.set_width(WIDTH);
+        heading(ui, q.title, q.line);
+        ui.add_space(18.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
+            if primary(ui, q.yes).clicked() {
+                choice = Some(Choice::Yes);
+            }
+            if ui.add(egui::Button::new(q.no).corner_radius(r_button())).clicked() {
+                choice = Some(Choice::Keep);
+            }
+            if crate::widgets::danger_button(ui, lose).clicked() {
+                choice = Some(Choice::Lose);
+            }
+        });
+    });
+    if choice.is_none() && shown.should_close() {
+        choice = Some(Choice::Keep);
+    }
+    choice
+}
+
+/// Facts about something (a file's properties, a video's details) with one Close button: a
+/// title, then `body`. True in the frame it's closed (Close, Return, Esc or a click outside).
+pub fn info(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, title: &str, body: impl FnOnce(&mut egui::Ui)) -> bool {
+    let ret = crate::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+    let mut closed = ret;
+    let shown = egui::Modal::new(egui::Id::unique(id)).frame(frame(ctx)).show(ctx, |ui| {
+        ui.set_width(WIDTH);
+        heading(ui, title, "");
+        ui.add_space(14.0);
+        body(ui);
+        ui.add_space(18.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
+            if ui.add(egui::Button::new(CLOSE).corner_radius(r_button())).clicked() {
+                closed = true;
+            }
+        });
+    });
+    closed || shown.should_close()
+}
+
+/// A dialog the app lays out itself (a form, a list with choices), raised over the window in
+/// `frame`. The app draws its own buttons; the response's `should_close` is Esc or a click
+/// outside.
+pub fn modal<R>(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, body: impl FnOnce(&mut egui::Ui) -> R) -> egui::ModalResponse<R> {
+    egui::Modal::new(egui::Id::unique(id)).frame(frame(ctx)).show(ctx, body)
+}
+
+/// A dialog's title, and the line under it (empty: none).
+fn heading(ui: &mut egui::Ui, title: &str, line: &str) {
+    let v = ui.visuals().clone();
+    ui.label(egui::RichText::new(title).heading().color(v.strong_text_color()));
+    if !line.is_empty() {
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(line).font(ui_font(13.5)).color(v.weak_text_color()));
+    }
+}
+
+fn ask_field(ctx: &egui::Context, id: egui::Id, q: &Question, text: &mut String, label: &str, secret: bool) -> Option<Answer> {
     let ready = !text.trim().is_empty();
     let opening = opening(ctx, id);
     let danger = q.danger;
     show(ctx, id, q, ready, |ui| {
-        let r = ui.add(egui::TextEdit::singleline(text).id(id.with("field")).hint_text(label).desired_width(f32::INFINITY)).accessible_name(label);
+        let r = ui.add(egui::TextEdit::singleline(text).id(id.with("field")).hint_text(label).password(secret).desired_width(f32::INFINITY)).accessible_name(label);
         if opening {
             r.request_focus();
         }
@@ -134,12 +224,7 @@ fn show(ctx: &egui::Context, id: egui::Id, q: &Question, ready: bool, body: impl
     };
     let shown = egui::Modal::new(id).frame(frame(ctx)).show(ctx, |ui| {
         ui.set_width(WIDTH);
-        let v = ui.visuals().clone();
-        ui.label(egui::RichText::new(q.title).heading().color(v.strong_text_color()));
-        if !q.line.is_empty() {
-            ui.add_space(4.0);
-            ui.label(egui::RichText::new(q.line).font(ui_font(13.5)).color(v.weak_text_color()));
-        }
+        heading(ui, q.title, q.line);
         ui.add_space(14.0);
         if body(ui) {
             answer = Some(Answer::Yes);
@@ -260,6 +345,55 @@ mod tests {
         assert_eq!(frame(&ctx, vec![key(Key::Enter)], &mut new_folder), Some(Answer::Yes));
         drop(new_folder);
         assert_eq!(name, "Photos");
+    }
+
+    fn save(ctx: &egui::Context) -> Option<Choice> {
+        choose(ctx, "save", &Question::new("Save changes to “notes.txt”?", "Save"), "Don't Save")
+    }
+
+    #[test]
+    fn a_three_answer_question_saves_on_return_and_keeps_on_esc() {
+        let ctx = egui::Context::default();
+        frame(&ctx, vec![], save);
+        assert_eq!(frame(&ctx, vec![key(Key::Enter)], save), Some(Choice::Yes));
+        let ctx = egui::Context::default();
+        frame(&ctx, vec![], save);
+        frame(&ctx, vec![], save);
+        assert_eq!(frame(&ctx, vec![key(Key::Escape)], save), Some(Choice::Keep));
+    }
+
+    #[test]
+    fn an_info_sheet_closes_on_return_and_esc() {
+        for k in [Key::Enter, Key::Escape] {
+            let ctx = egui::Context::default();
+            let mut sheet = |ctx: &egui::Context| {
+                info(ctx, "props", "Properties", |ui| {
+                    ui.label("12 pages");
+                })
+            };
+            assert!(!frame_bool(&ctx, vec![], &mut sheet));
+            frame_bool(&ctx, vec![], &mut sheet);
+            assert!(frame_bool(&ctx, vec![key(k)], &mut sheet));
+        }
+    }
+
+    fn frame_bool(ctx: &egui::Context, events: Vec<Event>, mut show: impl FnMut(&egui::Context) -> bool) -> bool {
+        let mut out = false;
+        let mut full = ctx.run_ui(RawInput { events, ..Default::default() }, |ui| out = show(ui.ctx()));
+        full.textures_delta.clear();
+        out
+    }
+
+    #[test]
+    fn ask_secret_hides_what_is_typed() {
+        let ctx = egui::Context::default();
+        let mut pw = String::new();
+        let mut unlock = |ctx: &egui::Context| ask_secret(ctx, "unlock", &Question::new("Unlock “guide.pdf”", "Unlock"), &mut pw, "Password");
+        frame(&ctx, vec![], &mut unlock);
+        frame(&ctx, vec![Event::Text("hunter2".into())], &mut unlock);
+        assert_eq!(frame(&ctx, vec![key(Key::Enter)], &mut unlock), Some(Answer::Yes));
+        drop(unlock);
+        assert_eq!(pw, "hunter2");
     }
 
     #[test]

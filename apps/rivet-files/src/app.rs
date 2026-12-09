@@ -845,11 +845,10 @@ impl RivetApp {
             return;
         }
         self.applied_font = Some(key);
-        let mut defs = egui::FontDefinitions::default(); // check-app: allow (terminal mode puts the monospace font first, loaded in the background, with Nerd Font icons)
+        let mut ui_face = None;
         if let Some((name, path)) = crate::fonts::resolve(&self.s.ui_font)
             && let Some(data) = crate::fonts::data(&path) {
-                defs.font_data.insert("ui-font".into(), data);
-                defs.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "ui-font".into());
+                ui_face = Some(data);
                 self.font_name = name;
             }
         // The monospace font: text previews, and every label in terminal mode. Only terminal mode
@@ -878,19 +877,16 @@ impl RivetApp {
             }
         };
         let mono_path: Option<(String, PathBuf)> = mono.as_ref().map(|(n, p, _)| (n.clone(), p.clone()));
+        let mut mono_face = None;
         if let Some((name, _, bytes)) = &mono {
-            defs.font_data.insert("mono-font".into(), Arc::new(egui::FontData::from_blob(bytes.clone(), 0)));
-            defs.families.entry(egui::FontFamily::Monospace).or_default().insert(0, "mono-font".into());
-            if self.s.terminal {
-                defs.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "mono-font".into());
-            }
+            mono_face = Some(Arc::new(egui::FontData::from_blob(bytes.clone(), 0)));
             self.mono_name = name.clone();
         }
         // Nerd Font glyphs for terminal mode's icons: from the monospace font if it has them.
         if self.s.terminal && self.nerd_font.as_ref().is_none_or(|f| mono_path.as_ref().is_some_and(|(_, p)| *p != f.path)) {
             self.nerd_font = crate::nerd::find(mono_path.as_ref().map(|(_, p)| p.as_path())).map(Arc::new);
         }
-        ctx.set_fonts(defs); // check-app: allow (see the FontDefinitions above)
+        crate::fonts::set_loaded(ctx, ui_face, mono_face, self.s.terminal);
     }
 
     /// The theme's three colors: primary (accent), secondary and tertiary.
