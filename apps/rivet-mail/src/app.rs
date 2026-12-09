@@ -34,6 +34,7 @@ mod composer;
 mod editor;
 mod prefs;
 mod recipients;
+mod signatures;
 mod status;
 
 use composer::{Composer, Outgoing, Place, Writing};
@@ -51,6 +52,10 @@ enum Want {
     Attach,
     /// An attachment to save: the message's place in the open conversation, and the attachment's.
     Save(usize, usize),
+    /// A picture for the signature being edited.
+    SignaturePicture,
+    /// An HTML file to import as the signature being edited.
+    SignatureHtml,
 }
 
 /// A conversation in the list: its messages (folder and place in it), newest last.
@@ -189,6 +194,8 @@ pub struct MailApp {
     /// The window's clock at the start of this frame.
     clock: f64,
     pictures: HashMap<String, Option<egui::TextureHandle>>,
+    /// What each address signs with, by its address in lower case (`signatures`).
+    signatures: HashMap<String, rivet_mailbox::signature::Choice>,
     /// How far down the open conversation is read, and where it was when a reply opened under
     /// it, to go back to when the reply closes.
     conv_offset: f32,
@@ -392,6 +399,7 @@ impl MailApp {
             notices: Vec::new(),
             clock: 0.0,
             pictures: HashMap::new(),
+            signatures: HashMap::new(),
             conv_offset: 0.0,
             scroll_back: None,
             worker,
@@ -402,6 +410,7 @@ impl MailApp {
             caches,
             s,
         };
+        app.load_signatures();
         if let Some((id, folder)) = app.s.last.split_once(':')
             && let Some(i) = app.accounts.iter().position(|a| a.id == id)
         {
@@ -427,6 +436,10 @@ impl MailApp {
         // Preferences on that page.
         if let Some(page) = std::env::var("RIVET_MAIL_PREFS").ok().filter(|_| checking) {
             app.open_prefs(Page::from_name(&page));
+            // RIVET_MAIL_PREFS_ACCOUNT=N shows the Nth account's page.
+            if let (Some(p), Some(n)) = (app.prefs.as_mut(), std::env::var("RIVET_MAIL_PREFS_ACCOUNT").ok().and_then(|v| v.parse().ok())) {
+                p.acct = n;
+            }
         }
         app
     }
@@ -513,7 +526,7 @@ impl MailApp {
                 }
             }
             // A new message, and one with a name half typed in To and its suggestions open.
-            "compose-new" | "compose-suggest" => {
+            "compose-new" | "compose-suggest" | "compose-from-work" => {
                 self.select(pick(self, "Lunch"));
                 self.compose(Draft { from: self.me(0), ..Default::default() }, Writing::New);
                 if let Some(c) = self.composer.as_mut() {
@@ -524,6 +537,9 @@ impl MailApp {
                         c.typing[0] = "sa".into();
                         c.focus = composer::Focus::To;
                     }
+                }
+                if scene == "compose-from-work" {
+                    self.switch_from(1, self.me(1));
                 }
             }
             // A reply kept before Mail closed, brought back as at the start.
@@ -648,6 +664,7 @@ impl MailApp {
         self.again = vec![false; n];
         self.synced_at = vec![-1e9; n];
         self.acct = self.acct.min(n.saturating_sub(1));
+        self.load_signatures();
         self.start_watchers();
         self.changed();
     }
@@ -1249,6 +1266,16 @@ impl MailApp {
                 let Some(c) = self.composer.as_mut() else { return };
                 for p in paths {
                     composer::attach_file(c, &p);
+                }
+            }
+            Want::SignaturePicture => {
+                if let Some(p) = paths.first() {
+                    self.signature_picture_chosen(p);
+                }
+            }
+            Want::SignatureHtml => {
+                if let Some(p) = paths.first() {
+                    self.signature_html_chosen(p);
                 }
             }
             Want::Save(m, a) => {
@@ -2782,6 +2809,7 @@ mod tests {
             notices: Vec::new(),
             clock: 0.0,
             pictures: HashMap::new(),
+            signatures: signatures::sample(),
             conv_offset: 0.0,
             scroll_back: None,
             worker: Worker::new(tx, ctx),
@@ -2806,6 +2834,39 @@ mod tests {
         assert_eq!(composer::context_above(1000.0, 400.0), 300.0);
         assert_eq!(composer::context_above(700.0, 600.0), 88.0);
         assert_eq!(composer::context_above(500.0, 900.0), 40.0);
+    }
+
+    #[test]
+    fn the_signature_follows_from_and_each_accounts_choice() {
+        use rivet_mailbox::signature::Choice;
+        let mut app = sample_app();
+        app.compose(Draft { from: app.me(0), ..Default::default() }, composer::Writing::New);
+        app.composer.as_mut().unwrap().draft.body = "Hi **Lee**".into();
+        let draft = |app: &MailApp| app.composer.as_ref().unwrap().draft.clone();
+        assert!(draft(&app).signature.starts_with("**Rivet**") && draft(&app).signature_pictures.len() == 1);
+        // Another account: its signature, and what's written stays.
+        app.switch_from(1, app.me(1));
+        assert_eq!((draft(&app).body.as_str(), draft(&app).signature.as_str(), draft(&app).signature_pictures.len()), ("Hi **Lee**", "Rivet\n*Design team*, Work Example\n+1 555 0100", 0));
+        // An alias without its own signs as its account.
+        app.switch_from(0, Addr::new("Rivet", "hello@example.com"));
+        assert!(draft(&app).signature.starts_with("**Rivet**"));
+        // Turned off for this message, it stays off.
+        app.composer.as_mut().unwrap().draft.sign(&Default::default());
+        app.switch_from(1, app.me(1));
+        assert!(draft(&app).signature.is_empty());
+        // An alias set to None signs with nothing; one of its own with its own.
+        app.signatures.insert("hello@example.com".into(), Choice::None);
+        assert!(app.signature_for(0, "hello@example.com").is_empty());
+        app.signatures.insert("hello@example.com".into(), Choice::Own(rivet_mailbox::signature::Signature::plain("Rivet, for help")));
+        assert_eq!(app.signature_for(0, "HELLO@example.com").text, "Rivet, for help");
+        // Replies: an account that signs them, and one that doesn't.
+        app.accounts[0].sign_replies = Some(true);
+        let reply = |app: &mut MailApp, i: usize| {
+            app.compose(Draft { from: app.me(i), in_reply_to: "m@example.org".into(), ..Default::default() }, composer::Writing::Reply);
+            app.composer.as_ref().unwrap().draft.signature.clone()
+        };
+        assert!(reply(&mut app, 0).starts_with("**Rivet**"));
+        assert!(reply(&mut app, 1).is_empty());
     }
 
     #[test]

@@ -97,8 +97,11 @@ pub struct Account {
     pub smtp: Server,
     /// The client ID a sign-in uses when it's the person's own; empty for Rivet's.
     pub client: String,
-    /// Added to the end of new messages, after a `-- ` line.
+    /// A signature kept in the accounts file before signatures had files of their own
+    /// (`signature::migrate` moves it); read, and written back only until it's moved.
     pub signature: String,
+    /// Replies and forwards get the signature too (`sign-replies=`); None until it's set.
+    pub sign_replies: Option<bool>,
     /// Other addresses mail can be sent from with this account's server (`alias=` lines).
     pub aliases: Vec<crate::mime::Addr>,
 }
@@ -201,6 +204,7 @@ pub fn parse(text: &str) -> Vec<Account> {
                 "smtp" => a.smtp = Server::from_key(v),
                 "client" => a.client = v.to_string(),
                 "signature" => a.signature = v.replace("\\n", "\n"),
+                "sign-replies" => a.sign_replies = Some(v == "yes"),
                 "alias" => a.aliases.extend(crate::mime::parse_addrs(v).into_iter().filter(|x| !x.email.is_empty())),
                 _ => {}
             }
@@ -219,8 +223,9 @@ pub fn text(list: &[Account]) -> String {
             };
             let client = if a.client.is_empty() { String::new() } else { format!("client={}\n", a.client) };
             let sig = if a.signature.is_empty() { String::new() } else { format!("signature={}\n", a.signature.replace('\n', "\\n")) };
+            let replies = a.sign_replies.map(|on| format!("sign-replies={}\n", if on { "yes" } else { "no" })).unwrap_or_default();
             let aliases: String = a.aliases.iter().map(|x| format!("alias={}\n", x.display())).collect();
-            format!("[{}]\nemail={}\nname={}\n{auth}imap={}\nsmtp={}\n{client}{sig}{aliases}\n", a.id, a.email, a.name, a.imap.key(), a.smtp.key())
+            format!("[{}]\nemail={}\nname={}\n{auth}imap={}\nsmtp={}\n{client}{sig}{replies}{aliases}\n", a.id, a.email, a.name, a.imap.key(), a.smtp.key())
         })
         .collect()
 }
@@ -301,6 +306,7 @@ mod tests {
             smtp: Server::new("smtp.example.org", 587, Security::StartTls),
             client: String::new(),
             signature: "Rivet\nexample.org".into(),
+            sign_replies: Some(false),
             aliases: vec![crate::mime::Addr::new("Rivet Help", "help@example.org"), crate::mime::Addr::new("", "me@example.org")],
         };
         let g = Account {
@@ -312,6 +318,7 @@ mod tests {
             smtp: Server::new("smtp.gmail.com", 465, Security::Tls),
             client: "own".into(),
             signature: String::new(),
+            sign_replies: None,
             aliases: Vec::new(),
         };
         let list = vec![a, g];

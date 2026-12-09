@@ -78,6 +78,8 @@ pub struct Prefs {
     about_icon: Option<egui::TextureHandle>,
     /// The check hooks (RIVET_MAIL_PREFS_SCROLL, RIVET_MAIL_PREFS_SEARCH) have been applied.
     scrolled: bool,
+    /// The signature being edited on the Accounts page.
+    pub(super) sig: Option<super::signatures::SigEdit>,
 }
 
 /// What a click on the Accounts page asks for, done once the window is drawn.
@@ -92,7 +94,7 @@ impl MailApp {
     pub(super) fn open_prefs(&mut self, page: Page) {
         match self.prefs.as_mut() {
             Some(p) => p.page = page,
-            None => self.prefs = Some(Prefs { page, win: windows::WinState::new(73, Vec2::new(800.0, 720.0)), acct: self.acct, password: String::new(), about_icon: None, scrolled: false }),
+            None => self.prefs = Some(Prefs { page, win: windows::WinState::new(73, Vec2::new(800.0, 720.0)), acct: self.acct, password: String::new(), about_icon: None, scrolled: false, sig: None }),
         }
     }
 
@@ -178,13 +180,23 @@ impl MailApp {
                                 ui.label("Name");
                                 ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(280.0)).accessible_name("Name");
                                 ui.end_row();
-                                ui.label("Signature");
-                                ui.add(egui::TextEdit::multiline(&mut a.signature).desired_rows(3).desired_width(280.0)).accessible_name("Signature");
-                                ui.end_row();
                             });
                             ui.add_space(4.0);
-                            hint(ui, "People see your mail come from this name, and the signature goes at the end of new messages.");
+                            hint(ui, "People see your mail come from this name.");
                         });
+                        let mut replies = a.sign_replies.unwrap_or(false);
+                        let (mut add_picture, mut import) = (false, false);
+                        let accent = v.hyperlink_color;
+                        section(ui, "Signature", &mut |ui| self.signature_card(ui, &mut pr.sig, pr.acct, accent, &mut replies, &mut add_picture, &mut import));
+                        if replies != a.sign_replies.unwrap_or(false) {
+                            a.sign_replies = Some(replies);
+                        }
+                        if add_picture {
+                            self.chooser.ask(super::Want::SignaturePicture, rivet_look::chooser::Ask::open("Add a Picture").filter(rivet_xdg::portal::Filter::pictures()));
+                        }
+                        if import {
+                            self.chooser.ask(super::Want::SignatureHtml, rivet_look::chooser::Ask::open("Import a Signature").filter(rivet_xdg::portal::Filter::new("HTML").exts(&["html", "htm"])));
+                        }
                         match a.auth.clone() {
                             Auth::SignIn(p) => {
                                 section(ui, "Sign-in", &mut |ui| {
@@ -305,7 +317,6 @@ impl MailApp {
                     });
                     section(ui, "Replies", &mut |ui| {
                         ui.checkbox(&mut self.s.quote, "Quote the message you reply to");
-                        ui.checkbox(&mut self.s.sign_replies, "Add your signature to replies and forwards");
                         ui.add_space(6.0);
                         ui.label("Write replies and forwards");
                         ui.horizontal_wrapped(|ui| {

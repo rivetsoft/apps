@@ -57,6 +57,16 @@ pub(super) fn job(text: &str, plain: bool, raw: Option<usize>, look: &Look) -> L
         };
         push(at..at + mark_end, mark);
         let body = &line[mark_end..];
+        // A signature's picture line names a file; it's drawn as a note, not as a link.
+        if mark_end == 0 && rivet_mailbox::signature::picture_line(line).is_some() {
+            push(at..at + line.len(), TextFormat { italics: true, ..faint.clone() });
+            at += line.len();
+            if at < text.len() {
+                push(at..at + 1, base.clone());
+                at += 1;
+            }
+            continue;
+        }
         for p in inline(body) {
             let r = at + mark_end + p.range.start..at + mark_end + p.range.end;
             let f = if p.mark {

@@ -279,3 +279,53 @@ fn a_formatted_reply_goes_and_comes_back() {
     assert!(g.len() == 2 && g[0] == g[1], "one conversation: {g:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A signature pasted as HTML, with a logo inside it and a tracking pixel and a script beside it:
+/// it goes out as HTML with the logo attached inline and a plain copy, and comes back that way.
+#[test]
+fn an_html_signature_with_a_logo_goes_and_comes_back() {
+    let Some((host, imap_port, smtp_port)) = server() else {
+        eprintln!("RIVET_MAIL_LIVE isn't set: skipped");
+        return;
+    };
+    const PNG: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x7b, 0x40, 0xe8, 0xdd, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0,
+        0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x56, 0xc7, 0x2f, 0x0d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+    let stamp = chrono::Utc::now().timestamp_millis();
+    let email = format!("signature{stamp}@example.org");
+    let acct = Account { id: "live".into(), email: email.clone(), name: "Rivet".into(), auth: Auth::Password(email.clone()), imap: Server::new(&host, imap_port, Security::Plain), smtp: Server::new(&host, smtp_port, Security::Plain), ..Default::default() };
+    let cred = Credential::Password { user: email.clone(), pass: "secret".into() };
+    let dir = std::env::temp_dir().join(format!("rivet-mail-live-signature-{stamp}"));
+    let mut cache = Cache::open_at(&dir);
+
+    let pasted = format!(
+        r#"<div style="font-family:Georgia;color:#334" onmouseover="track()"><b>Rivet</b><br><i>Rivetsoft</i> · <a href="https://rivetsoft.github.io/?utm_source=sig">rivetsoft.github.io</a></div><script>track()</script><img src="data:image/png;base64,{}" alt="Logo"><img src="https://tracker.example/open.php?u=1" width="1" height="1">"#,
+        rivet_mailbox::codec::b64(PNG)
+    );
+    let got = rivet_mailbox::signature::from_html(&pasted, &[]);
+    assert_eq!(got.trackers, 1);
+    let sig = rivet_mailbox::signature::Signature { text: got.text, pictures: got.pictures };
+    let mut d = Draft { from: Addr::new(&acct.name, &acct.email), to: email.clone(), subject: "Signed".into(), body: "With a **logo**.".into(), ..Default::default() };
+    d.sign(&sig);
+    let cid = d.signature_pictures[0].cid.clone();
+    let (bytes, id) = compose::build(&d, chrono::Local::now().fixed_offset());
+    sync::send_with(&acct, &cred, &cache, &d.recipients(), &bytes).expect("send");
+    std::thread::sleep(Duration::from_millis(500));
+    sync::sync_with(&acct, Imap::connect(&acct.imap, &cred).expect("connect"), &cred, &mut cache, 300, &|_| {}).expect("sync");
+    let inbox = cache.by_role(Role::Inbox).expect("an inbox");
+    let back = cache.folders[inbox].messages.iter().find(|m| m.message_id == id).cloned().expect("it came back");
+    let m = rivet_mailbox::mime::parse(&cache.raw("INBOX", back.uid).expect("kept"));
+    let html = m.html.clone().expect("HTML");
+    assert!(html.contains("<b>Rivet</b>") && html.contains("<a href=\"https://rivetsoft.github.io/\">rivetsoft.github.io</a>") && html.contains(&format!("src=\"cid:{cid}\"")), "{html}");
+    assert!(!html.contains("script") && !html.contains("track") && !html.contains("Georgia") && !html.contains("utm_"), "{html}");
+    let text = m.text.clone().expect("a plain copy").replace("\r\n", "\n");
+    assert_eq!(text.trim_end(), "With a logo.\n\n-- \nRivet\nRivetsoft · rivetsoft.github.io <https://rivetsoft.github.io/>");
+    let logo = m.attachments.iter().find(|a| a.cid == cid).expect("the logo, inline");
+    assert!(logo.inline && logo.data == PNG && logo.mime == "image/png");
+    assert_eq!(m.attachments.len(), 1);
+    // Mail shows it as a picture of the message, not one from the internet.
+    let doc = rivet_mailbox::html::convert(&html);
+    assert!(doc.images.iter().any(|i| i.src == format!("cid:{cid}") && !i.remote));
+    let _ = std::fs::remove_dir_all(&dir);
+}

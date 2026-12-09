@@ -193,15 +193,30 @@ impl MailApp {
         if chosen.is_some() {
             draft.from = self.me(acct);
         }
-        if let Some(a) = self.accounts.get(acct)
-            && (fresh || self.s.sign_replies)
-        {
-            draft.signature = a.signature.trim_end().to_string();
+        if let Some(a) = self.accounts.get(acct) {
+            let from = if draft.from.email.is_empty() { a.email.clone() } else { draft.from.email.clone() };
+            // The account the message is from signs it, whichever account is open.
+            let signer = self.accounts.iter().position(|a| a.addresses().iter().any(|x| x.email.eq_ignore_ascii_case(&from))).unwrap_or(acct);
+            draft.sign(&self.signature_on(signer, &from, kind == Writing::New));
         }
         let focus = if kind == Writing::Reply || !draft.to.trim().is_empty() { Focus::Body } else { Focus::To };
         let conv = if kind == Writing::New { None } else { self.selected };
         let popped = kind != Writing::New && self.s.reply_window;
         self.composer = Some(self.composer_for(acct, draft, kind, conv, popped, new_id(), None, focus, None));
+    }
+
+    /// Write the open message from another address: its signature takes the place of the old
+    /// one's, unless it was turned off; what's written stays as it is.
+    pub(super) fn switch_from(&mut self, acct: usize, from: Addr) {
+        let Some(c) = self.composer.as_ref() else { return };
+        let new = c.kind == Writing::New;
+        let old = self.signature_on(c.acct, &c.draft.from.email, new);
+        let next = self.signature_on(acct, &from.email, new);
+        if let Some(c) = self.composer.as_mut() {
+            c.draft.swap_signature(&old, &next);
+            c.acct = acct;
+            c.draft.from = from;
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -629,7 +644,14 @@ impl MailApp {
     pub(super) fn composer_ui(&mut self, ui: &mut egui::Ui, accent: Color32, place: Place) {
         let v = ui.visuals().clone();
         let froms: Vec<(usize, Addr)> = self.accounts.iter().enumerate().flat_map(|(i, a)| a.addresses().into_iter().map(move |x| (i, x))).collect();
-        let sigs: Vec<String> = self.accounts.iter().map(|a| a.signature.trim_end().to_string()).collect();
+        // Each address's signature: the one a message gets (`on`) and its own, for the menu.
+        let new = self.composer.as_ref().is_some_and(|c| c.kind == Writing::New);
+        let sigs: Vec<(rivet_mailbox::signature::Signature, rivet_mailbox::signature::Signature)> = froms.iter().map(|(i, a)| (self.signature_on(*i, &a.email, new), self.signature_for(*i, &a.email))).collect();
+        if let Some(c) = self.composer.as_ref() {
+            let shown = rivet_mailbox::signature::Signature { text: c.draft.signature.clone(), pictures: c.draft.signature_pictures.iter().map(|p| rivet_mailbox::signature::Picture { name: p.name.clone(), mime: p.mime.clone(), data: p.data.clone() }).collect() };
+            super::signatures::load(ui.ctx(), &shown, &mut self.pictures);
+        }
+        let pictures = &self.pictures;
         let retro = rivet_look::style::retro(ui.ctx());
         let ctx = ui.ctx().clone();
         let mut icon = |name: &str| self.icons.symbolic(&ctx, name, 32);
@@ -706,12 +728,14 @@ impl MailApp {
                     recipients::row_label(ui, "From");
                     let shown = c.draft.from.display();
                     egui::ComboBox::from_id_salt(("compose-from", place as u8)).selected_text(shown).width((ui.available_width() - 40.0).clamp(120.0, 360.0)).truncate().show_ui(ui, |ui| {
-                        for (i, a) in &froms {
-                            let on = c.acct == *i && c.draft.from.email.eq_ignore_ascii_case(&a.email);
+                        let now = froms.iter().position(|(i, a)| *i == c.acct && a.email.eq_ignore_ascii_case(&c.draft.from.email));
+                        for (k, (i, a)) in froms.iter().enumerate() {
+                            let on = now == Some(k);
                             if ui.selectable_label(on, a.display()).clicked() && !on {
-                                // Another account's signature takes the old one's place.
-                                if *i != c.acct && c.draft.signature.trim_end() == sigs.get(c.acct).map(String::as_str).unwrap_or("") {
-                                    c.draft.signature = sigs.get(*i).cloned().unwrap_or_default();
+                                // The new address's signature takes the old one's place; what's
+                                // written stays as it is.
+                                if let (Some(old), Some(new)) = (now.and_then(|n| sigs.get(n)), sigs.get(k)) {
+                                    c.draft.swap_signature(&old.0, &new.0);
                                 }
                                 c.acct = *i;
                                 c.draft.from = a.clone();
@@ -835,7 +859,14 @@ impl MailApp {
             }
             // The signature, after its line, as it goes in the message.
             if !c.draft.signature.trim().is_empty() {
-                ui.add(egui::Label::new(egui::RichText::new(format!("-- \n{}", c.draft.signature.trim_end())).size(13.0).color(v.weak_text_color())).selectable(false));
+                let shown = rivet_mailbox::signature::Signature { text: c.draft.signature.clone(), pictures: c.draft.signature_pictures.iter().map(|p| rivet_mailbox::signature::Picture { name: p.name.clone(), mime: p.mime.clone(), data: p.data.clone() }).collect() };
+                ui.add_space(2.0);
+                ui.label(egui::RichText::new("-- ").size(13.0).color(v.weak_text_color()));
+                let mut open = false;
+                // Drawn dimmer than what's written: it's the account's, not this message's.
+                let mut doc = super::signatures::doc(&shown);
+                doc.signature = std::iter::once(0..doc.blocks.len()).collect();
+                super::draw_doc(ui, &doc, pictures, false, accent, &mut open);
             }
             // The quote waits folded behind a button, as it goes after the signature.
             if !c.draft.quote.trim().is_empty() {
@@ -981,11 +1012,12 @@ impl MailApp {
                                 }
                                 c.draft.plain = plain;
                             }
-                            let own = sigs.get(c.acct).cloned().unwrap_or_default();
+                            let now = froms.iter().position(|(i, a)| *i == c.acct && a.email.eq_ignore_ascii_case(&c.draft.from.email));
+                            let own = now.and_then(|n| sigs.get(n)).map(|s| s.1.clone()).unwrap_or_default();
                             if !own.is_empty() {
                                 let mut signed = !c.draft.signature.trim().is_empty();
                                 if ui.checkbox(&mut signed, "Signature").clicked() {
-                                    c.draft.signature = if signed { own } else { String::new() };
+                                    c.draft.sign(&if signed { own } else { Default::default() });
                                 }
                             }
                             ui.separator();

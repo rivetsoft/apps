@@ -18,7 +18,8 @@ pub fn account() -> Account {
         imap: Server::new("imap.example.com", 993, Security::Tls),
         smtp: Server::new("smtp.example.com", 465, Security::Tls),
         client: String::new(),
-        signature: "Rivet".into(),
+        signature: String::new(),
+        sign_replies: Some(false),
         aliases: vec![rivet_mailbox::Addr::new("Rivet", "hello@example.com")],
     }
 }
@@ -33,6 +34,7 @@ pub fn work_account() -> Account {
         smtp: Server::new("smtp-mail.outlook.com", 587, Security::StartTls),
         client: String::new(),
         signature: String::new(),
+        sign_replies: Some(false),
         aliases: Vec::new(),
     }
 }
