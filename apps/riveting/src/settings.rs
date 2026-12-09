@@ -210,17 +210,18 @@ impl Settings {
         }
         old.lines.extend(f.all("line").filter_map(parse_line));
         old.tasks.extend(f.all("task").filter_map(parse_task));
-        // Lines this build doesn't read, comments too, are written back as they were.
-        for line in text.lines() {
-            let known = line.split_once('=').map(|(k, v)| (k.trim(), v.trim())).is_some_and(|(k, v)| match k {
+        // Lines this build doesn't read are written back: comments, then unknown keys.
+        s.other.extend(text.lines().filter(|l| l.trim_start().starts_with('#')).map(str::to_string));
+        for (k, v) in f.lines() {
+            let known = match k {
                 "room" => true,
                 "rivet" => parse_rivet(v).is_some(),
                 "line" => parse_line(v).is_some(),
                 "task" => parse_task(v).is_some(),
                 _ => KEYS.contains(&k) || model_keys.iter().any(|m| m == k),
-            });
-            if !known && !line.trim().is_empty() {
-                s.other.push(line.to_string());
+            };
+            if !known {
+                s.other.push(format!("{k}={v}"));
             }
         }
         (s, old)
