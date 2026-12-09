@@ -90,9 +90,14 @@ pub struct RecapApp {
     notice: bool,
     notice_win: WinState,
     confirm_delete: Option<PathBuf>,
-    confirm_win: WinState,
-    /// A line along the bottom, and whether it's trouble.
-    note: Option<(String, bool)>,
+    /// The lines along the bottom: what was done, and problems.
+    lines: rivet_look::status::Lines,
+    /// The window, for the time a line is said at.
+    ctx: egui::Context,
+    /// The menus on the panel's App Menu.
+    appmenu: rivet_menu::AppMenu,
+    /// What was chosen in the menus, done with the frame's other acts.
+    menu_acts: Vec<Act>,
     pub(crate) icons: IconTheme,
     pub(crate) prefs_open: bool,
     pub(crate) prefs_page: crate::prefs::Page,
@@ -149,8 +154,14 @@ impl RecapApp {
             notice: false,
             notice_win: WinState::new(81, Vec2::new(460.0, 210.0)),
             confirm_delete: None,
-            confirm_win: WinState::new(82, Vec2::new(400.0, 190.0)),
-            note: None,
+            lines: rivet_look::status::Lines::new(),
+            ctx: cc.egui_ctx.clone(),
+            appmenu: match live {
+                true => rivet_menu::AppMenu::start(),
+                false if std::env::var("RIVET_APPMENU").as_deref() == Ok("1") => rivet_menu::AppMenu::shown_for_check(),
+                false => rivet_menu::AppMenu::inert(),
+            },
+            menu_acts: Vec::new(),
             icons: IconTheme::new("hicolor"),
             prefs_open: false,
             prefs_page: Default::default(),
@@ -178,6 +189,11 @@ impl RecapApp {
             app.scene();
         }
         app
+    }
+
+    fn say(&mut self, text: impl Into<String>, trouble: bool) {
+        let line = if trouble { rivet_look::status::Line::problem(text, "", "") } else { rivet_look::status::Line::done(text) };
+        self.lines.say(&self.ctx, line);
     }
 
     fn live(&self) -> bool {
@@ -358,14 +374,14 @@ impl RecapApp {
             match r {
                 Ok(st) => {
                     if let Some(p) = &st.problem {
-                        self.note = Some((p.clone(), true));
+                        self.say(p.clone(), true);
                     }
                     if let Ok(mut s) = self.status.lock() {
                         *s = st;
                     }
                     self.meetings_read = None;
                 }
-                Err(e) => self.note = Some((format!("Couldn't reach Recap's recorder: {e}. Open Rivet Recap again to start it."), true)),
+                Err(e) => self.say(format!("Couldn't reach Recap's recorder: {e}. Open Rivet Recap again to start it."), true),
             }
         }
     }
@@ -404,7 +420,7 @@ impl RecapApp {
         if let Some(d) = &self.notes_for
             && let Err(e) = std::fs::write(d.join("notes.md"), &self.notes)
         {
-            self.note = Some((format!("Couldn't save your notes: {e}"), true));
+            self.say(format!("Couldn't save your notes: {e}"), true);
         }
     }
 
@@ -478,14 +494,14 @@ impl RecapApp {
                 if self.live()
                     && let Err(e) = crate::note::open_in_notes(&note, &self.s)
                 {
-                    self.note = Some((format!("Couldn't open the note: {e}"), true));
+                    self.say(format!("Couldn't open the note: {e}"), true);
                 }
             }
             Act::ShowInFiles(d) => {
                 if self.live()
                     && let Err(e) = rivet_xdg::launch::show_folder(&d)
                 {
-                    self.note = Some((format!("Couldn't open the folder: {e}"), true));
+                    self.say(format!("Couldn't open the folder: {e}"), true);
                 }
             }
             Act::Delete(d) => self.confirm_delete = Some(d),
@@ -516,12 +532,12 @@ impl RecapApp {
             match Meeting::load(dir) {
                 Some(mut m) => {
                     if let Err(e) = m.rename(&t) {
-                        self.note = Some((e, true));
+                        self.say(e, true);
                         return;
                     }
                 }
                 None => {
-                    self.note = Some(("Couldn't rename the meeting: it's gone from its folder.".into(), true));
+                    self.say("Couldn't rename the meeting: it's gone from its folder.", true);
                     return;
                 }
             }
@@ -535,9 +551,19 @@ impl RecapApp {
         if self.notice || self.confirm_delete.is_some() || self.naming {
             return None;
         }
-        let (prefs, find, sidebar, rename) = ctx.input_mut(|i| {
-            (i.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma), i.consume_key(egui::Modifiers::COMMAND, egui::Key::P) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::K), i.consume_key(egui::Modifiers::NONE, egui::Key::F9), i.consume_key(egui::Modifiers::NONE, egui::Key::F2))
+        let (prefs, find, sidebar, rename, bar) = ctx.input_mut(|i| {
+            (
+                i.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma),
+                i.consume_key(egui::Modifiers::COMMAND, egui::Key::P) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::K),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::F9),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::F2),
+                i.consume_key(egui::Modifiers::COMMAND, egui::Key::M),
+            )
         });
+        if bar {
+            self.s.show_menubar = !self.s.show_menubar;
+            self.s.save();
+        }
         if prefs {
             self.prefs_open = !self.prefs_open;
         }
@@ -568,13 +594,10 @@ impl RecapApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = SPACING;
-                tb::menu_button(ui, "Menu", |ui| {
-                    if let Some(a) = self.menu(ui, st) {
-                        act = Some(a);
-                        ui.close();
-                    }
-                });
-                ui.add_space(GROUP_GAP - SPACING);
+                if self.appmenu.placement(self.s.show_menubar) == rivet_menu::Placement::Hamburger {
+                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m));
+                    ui.add_space(GROUP_GAP - SPACING);
+                }
                 let busy = self.asking.is_some();
                 match &st.recording {
                     Some(n) => {
@@ -594,45 +617,66 @@ impl RecapApp {
         act
     }
 
-    fn menu(&mut self, ui: &mut egui::Ui, st: &Status) -> Option<Act> {
-        ui.set_min_width(220.0);
+    /// The menus, written once: the hamburger, the menu bar and the panel's App Menu draw them.
+    /// What's chosen is done with the frame's other acts.
+    fn menus(&mut self, m: &mut rivet_menu::Menus) {
+        let st = self.status();
+        let idle = self.asking.is_none();
         let mut act = None;
-        let item = |ui: &mut egui::Ui, label: &str, keys: &str, on: bool| ui.add_enabled(on, egui::Button::new(label).shortcut_text(keys)).clicked();
-        if st.recording.is_some() {
-            if item(ui, "Stop Recording", "", self.asking.is_none()) {
-                act = Some(Act::Stop);
+        m.menu("Meeting", |m| {
+            if st.recording.is_some() {
+                if m.item("Stop Recording", "", idle) {
+                    act = Some(Act::Stop);
+                }
+            } else if m.item("Record", "", idle) {
+                act = Some(Act::Record);
             }
-        } else if item(ui, "Record", "", self.asking.is_none()) {
-            act = Some(Act::Record);
-        }
-        if item(ui, "Find a Meeting…", "Ctrl+P", !self.meetings.is_empty()) {
-            act = Some(Act::Find);
-        }
-        if let Place::Meeting(d) = &self.place
-            && let Some(m) = self.meetings.iter().find(|m| &m.dir == d)
-        {
-            ui.separator();
-            if item(ui, "Rename", "F2", true) {
-                act = Some(Act::Rename(m.dir.clone()));
+            if m.item("Find a Meeting…", "Ctrl+P", !self.meetings.is_empty()) {
+                act = Some(Act::Find);
             }
-            if self.notes_app && !m.note.is_empty() && item(ui, "Open in Rivet Notes", "", true) {
-                act = Some(Act::OpenNote(PathBuf::from(&m.note)));
+            let shown = match &self.place {
+                Place::Meeting(d) => self.meetings.iter().find(|x| &x.dir == d).cloned(),
+                Place::Now => None,
+            };
+            m.separator();
+            let on = shown.is_some();
+            let dir = shown.as_ref().map(|x| x.dir.clone()).unwrap_or_default();
+            if m.item("Rename", "F2", on) {
+                act = Some(Act::Rename(dir.clone()));
             }
-            if item(ui, "Show in Files", "", true) {
-                act = Some(Act::ShowInFiles(m.dir.clone()));
+            if self.notes_app && shown.as_ref().is_some_and(|x| !x.note.is_empty()) && m.item("Open in Rivet Notes", "", true) {
+                act = shown.as_ref().map(|x| Act::OpenNote(PathBuf::from(&x.note)));
             }
-            if item(ui, "Delete Meeting…", "", true) {
-                act = Some(Act::Delete(m.dir.clone()));
+            if m.item("Show in Files", "", on) {
+                act = Some(Act::ShowInFiles(dir.clone()));
             }
-        }
-        ui.separator();
-        if item(ui, "Preferences", "Ctrl+,", true) {
-            act = Some(Act::Prefs(crate::prefs::Page::Recording));
-        }
-        if item(ui, "About Rivet Recap", "", true) {
-            act = Some(Act::Prefs(crate::prefs::Page::About));
-        }
-        act
+            if m.item("Delete Meeting…", "", on) {
+                act = Some(Act::Delete(dir));
+            }
+            m.separator();
+            if m.item("Preferences", "Ctrl+,", true) {
+                act = Some(Act::Prefs(crate::prefs::Page::Recording));
+            }
+        });
+        m.menu("View", |m| {
+            if m.check("Sidebar", "F9", self.s.show_sidebar) {
+                self.s.show_sidebar = !self.s.show_sidebar;
+                self.s.save();
+            }
+            if m.check("Menu Bar", rivet_menu::bar::SHORTCUT, self.s.show_menubar) {
+                self.s.show_menubar = !self.s.show_menubar;
+                self.s.save();
+            }
+        });
+        m.menu("Help", |m| {
+            if m.item("Keyboard Shortcuts", "", true) {
+                act = Some(Act::Prefs(crate::prefs::Page::Keyboard));
+            }
+            if m.item("About Rivet Recap", "", true) {
+                act = Some(Act::Prefs(crate::prefs::Page::About));
+            }
+        });
+        self.menu_acts.extend(act);
     }
 
     /// The sidebar: Record at the top, then the meetings by day.
@@ -646,10 +690,10 @@ impl RecapApp {
             Some(n) => (n.title.clone(), format!("Recording · {}", meeting::clock(n.seconds as i64))),
             None => ("Record a Meeting".to_string(), String::new()),
         };
-        let h = if sub.is_empty() { 34.0 } else { 46.0 };
+        let h = if sub.is_empty() { rivet_look::sidebar::ROW } else { rivet_look::list::TWO_LINE };
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
         let resp = resp.role(Role::Button, title.as_str());
-        let text = row_fill(ui, r, &v, side, self.place == Place::Now, resp.hovered());
+        let text = rivet_look::list::paint(ui.painter(), r, &v, side, self.place == Place::Now, resp.hovered(), None).text;
         let dot = Pos2::new(r.left() + 16.0, r.center().y);
         if st.recording.is_some() {
             ui.painter().circle_filled(dot, 5.0, red);
@@ -686,10 +730,10 @@ impl RecapApp {
                     ui.add_space(2.0);
                 }
                 let phase = self.phase(m, recording.as_deref());
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click());
+                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), rivet_look::list::TWO_LINE), Sense::click());
                 let resp = resp.role(Role::Button, m.title.as_str());
                 let selected = self.place == Place::Meeting(m.dir.clone());
-                let text = row_fill(ui, r, &v, side, selected, resp.hovered());
+                let text = rivet_look::list::paint(ui.painter(), r, &v, side, selected, resp.hovered(), None).text;
                 let length = match &st.recording {
                     Some(n) if n.dir == m.dir => n.seconds as i64,
                     _ => m.length(now),
@@ -702,28 +746,23 @@ impl RecapApp {
                 if resp.clicked() {
                     act = Some(Act::Open(m.dir.clone()));
                 }
-                resp.on_hover_text(format!("{} · {label}", m.title)).context_menu(|ui| {
-                    ui.set_min_width(200.0);
-                    if ui.button("Open").clicked() {
+                let resp = resp.on_hover_text(format!("{} · {label}", m.title));
+                rivet_menu::context(&resp, |menu| {
+                    if menu.item("Open", "", true) {
                         act = Some(Act::Open(m.dir.clone()));
-                        ui.close();
                     }
-                    if ui.button("Rename").clicked() {
+                    if menu.item("Rename", "F2", true) {
                         act = Some(Act::Rename(m.dir.clone()));
-                        ui.close();
                     }
-                    if self.notes_app && !m.note.is_empty() && ui.button("Open in Rivet Notes").clicked() {
+                    if self.notes_app && !m.note.is_empty() && menu.item("Open in Rivet Notes", "", true) {
                         act = Some(Act::OpenNote(PathBuf::from(&m.note)));
-                        ui.close();
                     }
-                    if ui.button("Show in Files").clicked() {
+                    if menu.item("Show in Files", "", true) {
                         act = Some(Act::ShowInFiles(m.dir.clone()));
-                        ui.close();
                     }
-                    ui.separator();
-                    if ui.add_enabled(phase != Phase::Recording, egui::Button::new("Delete Meeting…")).clicked() {
+                    menu.separator();
+                    if menu.item("Delete Meeting…", "", phase != Phase::Recording) {
                         act = Some(Act::Delete(m.dir.clone()));
-                        ui.close();
                     }
                 });
                 ui.add_space(2.0);
@@ -737,13 +776,13 @@ impl RecapApp {
     fn two_lines(&self, ui: &egui::Ui, r: Rect, x: f32, title: &str, sub: &str, text: Color32, w: f32) {
         let v = ui.visuals();
         let weak = if text == v.strong_text_color() || text == v.text_color() { v.weak_text_color() } else { text.gamma_multiply(0.8) };
-        let t = one_line(ui, title, ui_font(13.5), text, w);
+        let t = rivet_look::widgets::one_line(ui.painter(), title, ui_font(13.5), text, w);
         if sub.is_empty() {
             ui.painter().galley(Pos2::new(r.left() + x, r.center().y - t.size().y / 2.0), t, text);
             return;
         }
         ui.painter().galley(Pos2::new(r.left() + x, r.top() + 6.0), t, text);
-        let s = one_line(ui, sub, ui_font(11.5), weak, w * 0.6);
+        let s = rivet_look::widgets::one_line(ui.painter(), sub, ui_font(11.5), weak, w * 0.6);
         ui.painter().galley(Pos2::new(r.left() + x, r.top() + 25.0), s, weak);
     }
 
@@ -751,7 +790,7 @@ impl RecapApp {
         match self.place.clone() {
             Place::Now => {
                 if !self.connected.load(Ordering::Relaxed) {
-                    empty(ui, "Starting Recap's recorder…", "");
+                    rivet_look::empty::page(ui, None, "Starting Recap's recorder…", "", "");
                     return None;
                 }
                 match &st.recording {
@@ -762,7 +801,7 @@ impl RecapApp {
             Place::Meeting(d) => match self.meetings.iter().find(|m| m.dir == d).cloned() {
                 Some(m) => self.meeting_page(ui, ctx, &m, st),
                 None => {
-                    empty(ui, "This meeting is gone", "It was deleted or moved.");
+                    rivet_look::empty::page(ui, None, "This meeting is gone", "It was deleted or moved.", "");
                     None
                 }
             },
@@ -868,7 +907,7 @@ impl RecapApp {
                             self.commit_rename(&m.dir, &t, ctx);
                         }
                     } else {
-                        let g = one_line(ui, &m.title, ui_font(22.0), v.strong_text_color(), w);
+                        let g = rivet_look::widgets::one_line(ui.painter(), &m.title, ui_font(22.0), v.strong_text_color(), w);
                         let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x.min(w), g.size().y + 4.0), Sense::click());
                         if resp.hovered() {
                             ui.painter().rect_filled(r.expand2(Vec2::new(6.0, 1.0)), r_sm(), mix(v.extreme_bg_color, v.text_color(), 0.06));
@@ -988,7 +1027,7 @@ impl RecapApp {
         let mut record = false;
         let mut copy = false;
         let shown = windows::show(ctx, &mut self.notice_win, &chrome, ctx.content_rect().shrink(40.0), Vec2::new(420.0, 200.0), |ui| {
-            ui.add(egui::Label::new("Recording laws differ by place, and some require everyone on the call to agree. Tell the people on the call that you're recording.").wrap());
+            ui.add(egui::Label::new("Tell the people on the call that you're recording, since some places require their consent.").wrap());
             ui.add_space(14.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(egui::Button::new("Record").min_size(Vec2::new(90.0, 30.0))).clicked() {
@@ -1001,7 +1040,7 @@ impl RecapApp {
         });
         if copy {
             ctx.copy_text(NOTICE.into());
-            self.note = Some(("Copied. Paste it in the meeting's chat, or say it.".into(), false));
+            self.say("Copied. Paste it in the meeting's chat, or say it.", false);
         }
         if record {
             self.notice = false;
@@ -1064,42 +1103,27 @@ impl RecapApp {
             self.confirm_delete = None;
             return;
         };
-        let chrome = windows::Chrome { title: format!("Delete {}?", m.title), icon: None, close: None, flush: false };
-        let mut go = None;
-        let shown = windows::show(ctx, &mut self.confirm_win, &chrome, ctx.content_rect().shrink(6.0), Vec2::new(340.0, 160.0), |ui| {
-            ui.add(egui::Label::new("Its recording, transcript and notes move to the trash. A note in Rivet Notes stays.").wrap());
-            ui.add_space(14.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if rivet_look::widgets::danger_button(ui, "Delete Meeting").clicked() {
-                    go = Some(true);
-                }
-                if ui.button("Keep It").clicked() {
-                    go = Some(false);
-                }
-            });
-        });
-        if go.is_some() || !shown.open {
-            self.confirm_delete = None;
-        }
-        if go == Some(true) {
+        let title = format!("Delete {}?", m.title);
+        let q = rivet_look::dialog::Question::danger(&title, "Delete Meeting").line("Its recording, transcript and notes move to the trash. A note in Rivet Notes stays.");
+        let Some(answer) = rivet_look::dialog::confirm(ctx, "recap-delete", &q) else { return };
+        self.confirm_delete = None;
+        if answer == rivet_look::dialog::Answer::Yes {
             match m.delete() {
                 Ok(()) => {
                     self.meetings.retain(|x| x.dir != m.dir);
                     if self.place == Place::Meeting(m.dir.clone()) {
                         self.place = Place::Now;
                     }
-                    self.note = Some((format!("{} moved to the trash.", m.title), false));
+                    self.say(format!("{} moved to the trash.", m.title), false);
                 }
-                Err(e) => self.note = Some((e, true)),
+                Err(e) => self.say(e, true),
             }
         }
     }
 
     fn bottom(&mut self, ui: &mut egui::Ui) {
-        let Some((text, trouble)) = self.note.clone() else { return };
-        let line = rivet_look::status::Line { who: String::new(), mark: if trouble { rivet_look::status::Mark::Problem } else { rivet_look::status::Mark::Done }, text, detail: String::new(), fix: String::new() };
-        if let Some(rivet_look::status::Click::Dismiss(_)) = rivet_look::status::panel(ui, "recap-note", &[line]) {
-            self.note = None;
+        if !self.lines.is_empty() {
+            self.lines.panel(ui, "recap-note");
         }
     }
 }
@@ -1127,18 +1151,6 @@ fn speakers(saved: &Saved) -> Vec<String> {
         return Vec::new();
     }
     out
-}
-
-/// A row's background: selected, hovered or plain. Gives the text color that goes on it.
-fn row_fill(ui: &egui::Ui, r: Rect, v: &egui::Visuals, side: Color32, selected: bool, hovered: bool) -> Color32 {
-    let radius = if rivet_look::theme::retro() { r_button() } else { r_md() };
-    if selected {
-        return rivet_look::theme::paint_selected(ui.painter(), r, radius, v, side, true);
-    }
-    if hovered {
-        ui.painter().rect_filled(r, radius, mix(side, v.text_color(), 0.06));
-    }
-    v.text_color()
 }
 
 /// A section's heading: small capitals, or a tag in the Retro style.
@@ -1191,7 +1203,7 @@ fn transcript_box(ui: &mut egui::Ui, h: f32, saved: Option<&Saved>, phase: Phase
     let weak = v.weak_text_color();
     card(ui, "Transcript", Some(h), |ui| {
         if let Phase::Transcribing(p) = phase {
-            ui.add(egui::ProgressBar::new(p).desired_height(6.0).corner_radius(r_sm()));
+            rivet_look::widgets::progress_bar(ui, p, 6.0, "Transcribing");
             ui.add_space(6.0);
         }
         if let Some(s) = saved
@@ -1235,32 +1247,12 @@ fn chip(ui: &mut egui::Ui, name: &str, i: usize) {
     ui.painter().galley(r.center() - g.size() / 2.0, g, v.strong_text_color());
 }
 
-/// Text on one line, cut short with an ellipsis at `width`.
-fn one_line(ui: &egui::Ui, text: &str, font: FontId, color: Color32, width: f32) -> Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font, color);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(10.0));
-    ui.painter().layout_job(job)
-}
-
 /// The red Record button.
 fn record_button(ui: &mut egui::Ui, label: &str, size: Vec2, enabled: bool) -> egui::Response {
     let red = rivet_look::theme::status(ui.ctx()).danger;
-    let on = rivet_look::theme::StatusColors::on(red);
+    let on = rivet_look::theme::on(red);
     let b = egui::Button::new(egui::RichText::new(format!("●  {label}")).font(ui_font(14.0)).color(on)).fill(red).min_size(size).corner_radius(if rivet_look::theme::retro() { r_button() } else { r_md() });
     ui.add_enabled(enabled, b)
-}
-
-/// An empty page: what's missing, and what to do, centered.
-fn empty(ui: &mut egui::Ui, title: &str, under: &str) {
-    let v = ui.visuals().clone();
-    ui.vertical_centered(|ui| {
-        ui.add_space(ui.available_height() * 0.3);
-        ui.label(egui::RichText::new(title).font(ui_font(18.0)).color(v.strong_text_color()));
-        if !under.is_empty() {
-            ui.add_space(6.0);
-            ui.label(egui::RichText::new(under).color(v.weak_text_color()));
-        }
-    });
 }
 
 /// A track's meter: its name, and a bar for how loud it is with a tick at its peak, or what's
@@ -1273,21 +1265,8 @@ fn meter(ui: &mut egui::Ui, t: &TrackNow) {
             ui.label(egui::RichText::new(&t.problem).color(rivet_look::theme::status(ui.ctx()).warning));
             return;
         }
-        let w = ui.available_width().min(520.0);
-        let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 8.0), Sense::hover());
-        let _ = resp.role(Role::ProgressIndicator, format!("{} level", t.label));
-        let p = ui.painter();
-        p.rect_filled(r, r_sm(), mix(v.extreme_bg_color, v.text_color(), 0.1));
         // Speech sits far below full scale: the bar is scaled so ordinary talk fills most of it.
-        let level = (t.rms * 3.0).clamp(0.0, 1.0);
-        if level > 0.0 {
-            p.rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * level, r.height())), r_sm(), v.selection.bg_fill);
-        }
-        let peak = (t.peak * 1.5).clamp(0.0, 1.0);
-        if peak > 0.01 {
-            let x = r.left() + r.width() * peak;
-            p.line_segment([egui::pos2(x, r.top() - 1.0), egui::pos2(x, r.bottom() + 1.0)], Stroke::new(2.0, v.strong_text_color()));
-        }
+        ui.allocate_ui(Vec2::new(ui.available_width().min(520.0), 22.0), |ui| rivet_look::widgets::level(ui, (t.rms * 3.0).clamp(0.0, 1.0), (t.peak * 1.5).clamp(0.0, 1.0), &format!("{} level", t.label)));
         if !t.live {
             ui.label(egui::RichText::new("Waiting for sound…").color(v.weak_text_color()));
         }
@@ -1338,13 +1317,26 @@ impl eframe::App for RecapApp {
         acts.extend(self.keys(&ctx));
         let v = ctx.global_style().visuals.clone();
         let chrome = v.panel_fill;
-        egui::Panel::top("recap-toolbar").show_separator_line(false).frame(tb::frame(chrome)).show(ui, |ui| acts.extend(self.toolbar(ui, &ctx, &st)));
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m));
+        if appmenu.placement(self.s.show_menubar) == rivet_menu::Placement::Bar {
+            egui::Panel::top("recap-menubar").show_separator_line(false).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin::symmetric(8, 2))).show(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui)));
+            });
+        }
+        tb::panel("recap-toolbar", chrome).show(ui, |ui| acts.extend(self.toolbar(ui, &ctx, &st)));
         self.bottom(ui);
         let sidebar = self.s.show_sidebar;
         if sidebar {
-            egui::Panel::left("recap-sidebar").show_separator_line(false).resizable(false).exact_size(248.0).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 8 })).show(ui, |ui| acts.extend(self.sidebar(ui, &st, chrome)));
+            egui::Panel::left("recap-sidebar")
+                .show_separator_line(false)
+                .resizable(false)
+                .exact_size(rivet_look::sidebar::TREE_WIDTH)
+                .frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 8 }))
+                .show(ui, |ui| acts.extend(self.sidebar(ui, &st, chrome)));
         }
-        let around = tb::Around { left: sidebar, right: false, bottom: self.note.is_some() };
+        let around = tb::Around { left: sidebar, right: false, bottom: !self.lines.is_empty() };
         let (outer, inner) = tb::inset(&v, around);
         egui::CentralPanel::no_frame().frame(outer).show(ui, |ui| {
             inner.inner_margin(egui::Margin { left: 24, right: 24, top: 18, bottom: 16 }).show(ui, |ui| {
@@ -1354,6 +1346,7 @@ impl eframe::App for RecapApp {
             });
         });
         acts.extend(self.quick_panel(&ctx));
+        acts.append(&mut self.menu_acts);
         for a in acts {
             self.do_act(a, &ctx);
         }
@@ -1361,6 +1354,7 @@ impl eframe::App for RecapApp {
         self.confirm_window(&ctx);
         self.naming_window(&ctx);
         self.prefs_window(&ctx);
+        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }

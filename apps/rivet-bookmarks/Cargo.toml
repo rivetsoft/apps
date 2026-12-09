@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
+rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 # The bookmarks file, the start page and syncing them, shared with Rivet Cloud.
 rivet-marks = { path = "../../crates/rivet-marks" }

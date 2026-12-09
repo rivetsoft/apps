@@ -10,6 +10,7 @@
 
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
+use rivet_look::dialog::{self, Answer, Question};
 use rivet_look::fonts::ui_font;
 use rivet_look::palette::mix;
 use rivet_look::theme::{self, r_button, r_md};
@@ -163,7 +164,7 @@ fn card_history(ui: &mut egui::Ui, t: &Task, clock: u64) {
         let row = |ui: &mut egui::Ui, text: String, at: u64| {
             ui.horizontal_top(|ui| {
                 let at = if at == 0 { String::new() } else { when(at, clock) };
-                let room = ui.painter().layout_no_wrap(at.clone(), egui::FontId::proportional(12.0), weak).size().x + 10.0;
+                let room = ui.painter().layout_no_wrap(at.clone(), ui_font(12.0), weak).size().x + 10.0;
                 ui.scope(|ui| {
                     ui.set_max_width((ui.available_width() - room).max(60.0));
                     ui.add(egui::Label::new(RichText::new(text).size(13.0)).wrap());
@@ -270,7 +271,7 @@ impl App {
                 if may.add && desk.visible().next().is_some() {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let accent = ui.visuals().selection.bg_fill;
-                        new = ui.add(egui::Button::new(RichText::new("New Card…").color(theme::StatusColors::on(accent))).fill(accent)).clicked();
+                        new = ui.add(egui::Button::new(RichText::new("New Card…").color(theme::on(accent))).fill(accent)).clicked();
                     });
                 }
             });
@@ -468,7 +469,7 @@ impl App {
             let row = Rect::from_min_size(Pos2::new(left, y), Vec2::new(inner, 20.0));
             if t.priority != Priority::None {
                 let (fg, bg, edge) = match t.priority {
-                    Priority::Urgent => (theme::StatusColors::on(status.danger), status.danger, Stroke::NONE),
+                    Priority::Urgent => (theme::on(status.danger), status.danger, Stroke::NONE),
                     Priority::High => {
                         let c = if v.dark_mode { mix(status.danger, Color32::WHITE, 0.45) } else { mix(status.danger, Color32::BLACK, 0.25) };
                         (c, status.danger.gamma_multiply(0.14), Stroke::new(1.0, status.danger.gamma_multiply(0.7)))
@@ -589,7 +590,7 @@ impl App {
         if sent {
             self.board.answer.clear();
             let title = self.settings.desk.title(&conv);
-            self.note = Some(format!("Your answer is in {}.", if matches!(conv, Conv::Chat(_)) { format!("your chat with {title}") } else { title }));
+            self.done = Some(format!("Your answer is in {}.", if matches!(conv, Conv::Chat(_)) { format!("your chat with {title}") } else { title }));
         }
     }
 
@@ -688,7 +689,7 @@ impl App {
                 ui.horizontal(|ui| {
                     let accent = ui.visuals().selection.bg_fill;
                     let ready = !self.board.answer.trim().is_empty();
-                    let b = egui::Button::new(RichText::new("Send Answer").color(theme::StatusColors::on(accent))).fill(accent);
+                    let b = egui::Button::new(RichText::new("Send Answer").color(theme::on(accent))).fill(accent);
                     send = ui.add_enabled(ready, b).on_hover_text(format!("Posts in {posts_in} (Ctrl+Enter)")).clicked() || (enter && ready);
                 });
             }
@@ -932,7 +933,7 @@ impl App {
             }
             ui.add_space(4.0);
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                submit = ui.add(egui::Button::new(RichText::new("Add Card").color(theme::StatusColors::on(accent))).fill(accent)).clicked();
+                submit = ui.add(egui::Button::new(RichText::new("Add Card").color(theme::on(accent))).fill(accent)).clicked();
                 cancel = ui.button("Cancel").clicked();
             });
         });
@@ -967,19 +968,12 @@ impl App {
     }
 
     pub(crate) fn delete_card_window(&mut self, ctx: &egui::Context) {
-        let Some((id, mut win)) = self.board.delete.take() else { return };
+        let Some((id, win)) = self.board.delete.take() else { return };
         let Some(title) = self.settings.desk.card(&id).map(|t| t.title.clone()).filter(|_| self.board_may().delete) else { return };
-        let chrome = windows::Chrome { title: "Delete this card?".into(), icon: None, close: self.icon(ctx, "window-close-symbolic"), flush: false };
-        let mut go = false;
-        let mut keep = false;
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(380.0, 150.0), |ui| {
-            ui.add(egui::Label::new(format!("\u{201c}{title}\u{201d} comes off the board with its notes and history. This can't be undone.")).wrap());
-            ui.add_space(12.0);
-            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                go = rivet_look::widgets::danger_button(ui, "Delete Card").clicked();
-                keep = ui.button("Keep It").clicked();
-            });
-        });
+        let line = format!("\u{201c}{title}\u{201d} comes off the board with its notes and history. This can't be undone.");
+        let answer = dialog::confirm(ctx, "riveting-delete-card", &Question::danger("Delete this card?", "Delete Card").line(&line));
+        let go = answer == Some(Answer::Yes);
+        let keep = answer.is_some();
         if go {
             if self.cards_reachable() {
                 self.board.open = None;
@@ -992,7 +986,7 @@ impl App {
             }
             return;
         }
-        if shown.open && !keep {
+        if !keep {
             self.board.delete = Some((id, win));
         }
     }

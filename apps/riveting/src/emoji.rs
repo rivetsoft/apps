@@ -6,6 +6,7 @@
 use std::sync::OnceLock;
 
 use eframe::egui::{self, Pos2, Rect};
+use rivet_look::fonts::ui_font;
 use skrifa::color::{Brush, ColorPainter, ColorStop, CompositeMode, Extend, Transform};
 use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
@@ -87,7 +88,7 @@ pub fn paint(ui: &egui::Ui, painter: &egui::Painter, emoji: &str, r: Rect) {
             painter.image(t.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), egui::Color32::WHITE);
         }
         None => {
-            painter.text(r.center(), egui::Align2::CENTER_CENTER, emoji, egui::FontId::proportional(r.height() * 0.85), ui.visuals().text_color());
+            painter.text(r.center(), egui::Align2::CENTER_CENTER, emoji, ui_font(r.height() * 0.85), ui.visuals().text_color());
         }
     }
 }
@@ -213,7 +214,7 @@ impl ColorPainter for Canvas<'_> {
         self.transforms.pop();
     }
 
-    fn push_clip_glyph(&mut self, glyph_id: GlyphId) {
+    fn push_clip_glyph(&mut self, glyph_id: GlyphId /* check-app: allow skrifa's ColorPainter trait method, not an icon */) {
         let mut pen = Pen(ts::PathBuilder::new());
         let path = self.font.outline_glyphs().get(glyph_id).and_then(|g| g.draw(DrawSettings::unhinted(Size::unscaled(), LocationRef::default()), &mut pen).ok()).and_then(|_| pen.0.finish());
         self.clip(path);

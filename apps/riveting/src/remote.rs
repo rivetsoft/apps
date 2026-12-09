@@ -1105,6 +1105,25 @@ impl App {
         self.cloud.integrations = Some(json!({ "keys": true, "catalog": catalog, "added": [{ "id": "github", "key": true }], "activepieces": { "url": "https://automations.example.com", "up": true } }));
     }
 
+    /// How the window's link with Rivet Cloud stands, for the sync icon in the toolbar: only
+    /// while the Rivets run on the server.
+    pub(crate) fn cloud_sync_status(&self) -> Option<rivet_cloud_client::status::Status> {
+        use std::time::{Duration, SystemTime};
+        let server = self.cloud.server.as_ref().filter(|_| self.settings.on_cloud)?;
+        let now = SystemTime::now();
+        Some(rivet_cloud_client::status::Status {
+            server: server.url.clone(),
+            device: server.device_name.clone(),
+            on: true,
+            what: "your Rivets".into(),
+            syncing: self.cloud.online.is_none().then(|| now - Duration::from_secs(1)),
+            synced: (self.cloud.online == Some(true)).then_some(now),
+            error: (self.cloud.online == Some(false)).then(|| rivet_cloud_client::status::UNREACHABLE.to_string()),
+            sample: self.checking,
+            ..Default::default()
+        })
+    }
+
     /// The line above the composer while the Rivets run on the server. Returns whether the
     /// composer is off because the server can't be reached.
     pub(crate) fn cloud_status(&mut self, ui: &mut egui::Ui) -> bool {

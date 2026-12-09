@@ -141,7 +141,7 @@ impl App {
             ui.add_space(8.0);
             ui.add_enabled(!offline, egui::Checkbox::new(&mut c.network, "Can use the internet"));
             ui.add_space(4.0);
-            hint(ui, &format!("Changes apply the next time {} uses its computer. Its home folder stays, with what it installed there.", r.name));
+            hint(ui, &format!("Changes apply the next time {} uses its computer.", r.name));
             if let (Some(used), Some(hours)) = (all["hours_used"].as_f64(), all["hours"].as_f64()) {
                 hint(ui, &format!("Your Rivets' computers have run {used} of {hours} hours this month."));
             }

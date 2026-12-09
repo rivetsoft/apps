@@ -2,7 +2,6 @@
 //! The lead's menu items, the tags on the leads' rows, and the screenshot scenes. Routing is
 //! `rivet_team`'s: a lead hands parts on in side conversations, and each part is a card.
 
-use eframe::egui;
 use rivet_team::desk::{Aside, Conv, Desk, Line, Side, Task, TaskState};
 
 use crate::gui::App;
@@ -26,40 +25,37 @@ pub(crate) fn heading(desk: &Desk, id: &str) -> Option<String> {
 
 impl App {
     /// The section menu's Lead submenu: one of its Rivets makes it a team, No Lead a plain section.
-    pub(crate) fn lead_menu(&mut self, ui: &mut egui::Ui, section: &str) {
+    pub(crate) fn lead_menu(&mut self, m: &mut rivet_menu::Menus, section: &str) {
         let desk = &self.settings.desk;
         let Some(s) = desk.layout.sections.iter().find(|s| s.id == section) else { return };
         let lead = desk.team_lead(s).map(|l| l.id.clone());
         let members: Vec<(String, String)> = s.rivets.iter().filter_map(|r| desk.visible().find(|x| &x.id == r)).map(|r| (r.id.clone(), r.name.clone())).collect();
-        ui.menu_button("Lead", |ui| {
+        m.menu("Lead", |m| {
             if members.is_empty() {
-                ui.label("Add a Rivet to this section first.");
+                m.note("Add a Rivet to this section first.");
             }
             for (id, name) in &members {
-                if ui.add(egui::Button::selectable(lead.as_ref() == Some(id), name.as_str())).on_hover_text(format!("{name} splits the work handed to this team")).clicked() {
+                if m.radio(name, "", lead.as_ref() == Some(id)) {
                     self.settings.desk.set_team_lead(section, Some(id));
                     self.save();
-                    ui.close();
                 }
             }
-            if lead.is_some() && ui.button("No Lead").clicked() {
+            if lead.is_some() && m.item("No Lead", "", true) {
                 self.settings.desk.set_team_lead(section, None);
                 self.save();
-                ui.close();
             }
         });
     }
 
-    /// The Rivet menu's Lead Every Team, or Stop Leading Every Team for the Rivet that does.
-    pub(crate) fn overall_button(&mut self, ui: &mut egui::Ui, id: &str) {
+    /// The Rivet menu's Lead Every Team, or Stop Leading Every Team for the Rivet that does. Off
+    /// until a section has a lead and so is a team.
+    pub(crate) fn overall_button(&mut self, m: &mut rivet_menu::Menus, id: &str) {
         let leads = self.settings.desk.overall_lead().is_some_and(|o| o.id == id);
         let teams = !self.settings.desk.teams().is_empty();
         let label = if leads { "Stop Leading Every Team" } else { "Lead Every Team" };
-        let tip = if teams { "Hands each team's part of a job to that team's lead" } else { "Give a section a lead first to make it a team" };
-        if ui.add_enabled(leads || teams, egui::Button::new(label)).on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
+        if m.item(label, "", leads || teams) {
             self.settings.desk.set_overall(if leads { None } else { Some(id) });
             self.save();
-            ui.close();
         }
     }
 

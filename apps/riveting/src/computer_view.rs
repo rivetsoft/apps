@@ -57,7 +57,7 @@ impl App {
             c.shared = Some(Shared { path, writable: c.shared.as_ref().is_some_and(|s| s.writable) });
         }
         ui.checkbox(&mut c.on, format!("Give {} a computer of its own", r.name));
-        hint(ui, &format!("{} works in a Linux container on this computer, with a shell, files and the internet. Nothing else of yours is in it.", r.name));
+        hint(ui, &format!("{} works in a Linux container on this computer, with nothing else of yours in it.", r.name));
         if !c.on {
             return (c != r.computer).then_some(c);
         }
@@ -157,14 +157,7 @@ impl App {
             ui.add(egui::Label::new(RichText::new(shown).color(weak)).truncate());
             ui.horizontal(|ui| {
                 if ui.button("Choose…").clicked() && !self.checking {
-                    let picked = cu.picked.clone();
-                    std::thread::spawn(move || {
-                        if let Ok(paths) = rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::folder("Share a Folder"), "")
-                            && let (Some(p), Ok(mut slot)) = (paths.into_iter().next(), picked.lock())
-                        {
-                            *slot = Some(p);
-                        }
-                    });
+                    self.chooser.ask(crate::files_view::Pick::ShareFolder(cu.picked.clone()), rivet_xdg::portal::Ask::folder("Share a Folder"));
                 }
                 if c.shared.is_some() && ui.button("Stop Sharing").clicked() {
                     c.shared = None;
@@ -200,7 +193,7 @@ impl App {
                 });
             }
             ui.add_space(4.0);
-            hint(ui, &format!("Changes apply the next time {} uses its computer. Its home folder stays, with what it installed there.", r.name));
+            hint(ui, &format!("Changes apply the next time {} uses its computer.", r.name));
         }
         (c != r.computer).then_some(c)
     }

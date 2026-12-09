@@ -206,7 +206,7 @@ impl App {
                 close |= rivet_look::toolbar::icon_button(ui, back.as_ref(), "<", "Close", true, false, true, Vec2::splat(28.0)).clicked();
                 ui.label(RichText::new(format!("{}'s screen", view.name)).strong().size(15.0));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let primary = |text: &str| egui::Button::new(RichText::new(text).color(theme::StatusColors::on(accent))).fill(accent);
+                    let primary = |text: &str| egui::Button::new(RichText::new(text).color(theme::on(accent))).fill(accent);
                     if view.shown.phase != Phase::Watching {
                         return;
                     }
@@ -254,7 +254,7 @@ impl App {
                     }
                     ui.add(egui::Label::new(view.shown.sentence.as_str()).wrap());
                     ui.add_space(12.0);
-                    if view.shown.phase == Phase::Asleep && ui.add(egui::Button::new(RichText::new("Wake Computer").color(theme::StatusColors::on(accent))).fill(accent)).clicked() {
+                    if view.shown.phase == Phase::Asleep && ui.add(egui::Button::new(RichText::new("Wake Computer").color(theme::on(accent))).fill(accent)).clicked() {
                         asks.push(Ask::Wake);
                     }
                     if view.shown.phase == Phase::Ended && ui.button("Watch Again").clicked() {
@@ -267,19 +267,19 @@ impl App {
             let scale = (space.width() / w).min(space.height() / h);
             let rect = Rect::from_center_size(space.center(), Vec2::new(w, h) * scale);
             let resp = ui.interact(rect, ui.scope_id().with("riveting-screen"), Sense::click_and_drag());
-            ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
+            ui.painter().rect_filled(rect, egui::CornerRadius::ZERO, Color32::BLACK); // check-app: allow the remote screen's black letterbox is content
             if let Some(p) = &view.picture {
                 ui.painter().image(p.id(), rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
             }
             let outline = if mine { Stroke::new(2.0, accent) } else { Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color) };
-            ui.painter().rect_stroke(rect.expand(outline.width), 0.0, outline, StrokeKind::Inside);
+            ui.painter().rect_stroke(rect.expand(outline.width), egui::CornerRadius::ZERO, outline, StrokeKind::Inside);
             if view.shown.phase == Phase::Starting || view.picture.is_none() {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_center_size(rect.center(), Vec2::new(260.0, 70.0))).layout(Layout::top_down(Align::Center)), |ui| {
                     if !self.checking {
-                        ui.add(egui::Spinner::new().size(22.0));
+                        rivet_look::widgets::spinner(ui);
                         ui.add_space(8.0);
                     }
-                    ui.label(RichText::new("Starting the screen…").color(Color32::from_gray(200)));
+                    ui.label(RichText::new("Starting the screen…").color(Color32::from_gray(200))); // check-app: allow text over the black letterbox
                 });
             }
             if !mine {
@@ -377,7 +377,7 @@ impl App {
 /// a panel along the top and one window.
 pub(crate) fn sample_frame() -> egui::ColorImage {
     let (w, h) = (1280usize, 800usize);
-    let mut img = egui::ColorImage::filled([w, h], Color32::from_rgb(0x24, 0x2b, 0x3a));
+    let mut img = egui::ColorImage::filled([w, h], Color32::from_rgb(0x24, 0x2b, 0x3a)); // check-app: allow a drawn sample screen for screenshots
     let mut fill = |x0: usize, y0: usize, x1: usize, y1: usize, c: Color32| {
         for y in y0..y1.min(h) {
             for x in x0..x1.min(w) {
@@ -385,14 +385,14 @@ pub(crate) fn sample_frame() -> egui::ColorImage {
             }
         }
     };
-    fill(0, 0, w, 34, Color32::from_rgb(0x16, 0x1a, 0x24));
-    fill(14, 12, 110, 22, Color32::from_rgb(0x5b, 0x66, 0x7e));
-    fill(1150, 12, 1266, 22, Color32::from_rgb(0x5b, 0x66, 0x7e));
-    fill(200, 110, 1080, 690, Color32::from_rgb(0x12, 0x15, 0x1d));
-    fill(200, 110, 1080, 146, Color32::from_rgb(0x1c, 0x21, 0x2d));
-    fill(216, 123, 330, 133, Color32::from_rgb(0x8a, 0x94, 0xa8));
+    fill(0, 0, w, 34, Color32::from_rgb(0x16, 0x1a, 0x24)); // check-app: allow a drawn sample screen for screenshots
+    fill(14, 12, 110, 22, Color32::from_rgb(0x5b, 0x66, 0x7e)); // check-app: allow a drawn sample screen for screenshots
+    fill(1150, 12, 1266, 22, Color32::from_rgb(0x5b, 0x66, 0x7e)); // check-app: allow a drawn sample screen for screenshots
+    fill(200, 110, 1080, 690, Color32::from_rgb(0x12, 0x15, 0x1d)); // check-app: allow a drawn sample screen for screenshots
+    fill(200, 110, 1080, 146, Color32::from_rgb(0x1c, 0x21, 0x2d)); // check-app: allow a drawn sample screen for screenshots
+    fill(216, 123, 330, 133, Color32::from_rgb(0x8a, 0x94, 0xa8)); // check-app: allow a drawn sample screen for screenshots
     for (i, len) in [420usize, 300, 520, 180, 360].into_iter().enumerate() {
-        fill(224, 172 + i * 28, 224 + len, 182 + i * 28, if i == 3 { Color32::from_rgb(0x6f, 0xc2, 0x8b) } else { Color32::from_rgb(0x9a, 0xa4, 0xb8) });
+        fill(224, 172 + i * 28, 224 + len, 182 + i * 28, if i == 3 { Color32::from_rgb(0x6f, 0xc2, 0x8b) } else { Color32::from_rgb(0x9a, 0xa4, 0xb8) }); // check-app: allow a drawn sample screen for screenshots
     }
     img
 }

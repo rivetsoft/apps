@@ -5,12 +5,9 @@
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
-use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
-use rivet_look::a11y::{Access, Role};
+use eframe::egui::{self, Vec2};
 use rivet_look::fonts::ui_font;
-use rivet_look::palette;
 use rivet_look::prefs::{self, card, grid};
-use rivet_look::theme::{ACCENTS, Mode};
 use rivet_look::windows::WinState;
 
 use crate::browsers::{self, Browser, Kind};
@@ -159,7 +156,7 @@ impl Page {
 }
 
 /// The keys, for the Keyboard page.
-const KEYS: [(&str, &str); 9] = [
+const KEYS: [(&str, &str); 10] = [
     ("Open the selected bookmark", "Enter"),
     ("Move between bookmarks", "Arrow keys"),
     ("New link", "Ctrl+N"),
@@ -168,6 +165,7 @@ const KEYS: [(&str, &str); 9] = [
     ("Search", "Ctrl+F"),
     ("Clear the search", "Esc"),
     ("Quick Open: go to a bookmark", "Ctrl+P"),
+    ("Show or hide the menu bar", "Ctrl+M"),
     ("Preferences", "Ctrl+,"),
 ];
 
@@ -216,101 +214,15 @@ impl BookmarksApp {
             Page::Browsers => self.browsers_page(ui),
             Page::Cloud => self.cloud_prefs(ui),
             Page::Keyboard => card(ui, "Keys", |ui| prefs::keys(ui, "bookmarks-keys", &KEYS)),
-            Page::About => {
-                let weak = ui.visuals().weak_text_color();
-                ui.vertical_centered(|ui| {
-                    ui.add_space(24.0);
-                    if let Some(t) = &self.app_icon {
-                        ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(96.0)));
-                    }
-                    ui.add_space(10.0);
-                    ui.label(egui::RichText::new("Rivet Bookmarks").size(22.0).strong());
-                    ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(weak));
-                    ui.add_space(14.0);
-                    ui.label("Bookmarks in groups in a plain file, and a start page drawn from them.");
-                    ui.label(egui::RichText::new("No GTK or Qt.").color(weak));
-                    ui.add_space(14.0);
-                    ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
-                });
-            }
+            Page::About => prefs::about(ui, self.app_icon.as_ref(), "Rivet Bookmarks", env!("CARGO_PKG_VERSION"), "Bookmarks in groups in a plain file, and a start page drawn from them."),
         }
     }
 
     fn appearance_page(&mut self, ui: &mut egui::Ui) {
-        let before = self.s.clone();
-        let weak = ui.visuals().weak_text_color();
-        card(ui, "Style", |ui| {
-            rivet_look::style::choice(ui, &mut self.s.style);
-        });
+        let mut a = rivet_look::live::Appearance { style: self.s.style, mode: self.s.theme, accent: self.s.accent, follow_desktop_colors: self.s.follow_desktop_colors, text_size: self.s.text_size };
         let pal = self.look.palette().cloned();
-        card(ui, "Desktop colors", |ui| {
-            ui.checkbox(&mut self.s.follow_desktop_colors, "Follow desktop colors");
-            match (&pal, palette::follows(pal.as_ref(), self.s.follow_desktop_colors)) {
-                (Some(p), true) => {
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        for c in [p.accent, p.window_bg, p.view_bg, p.window_fg].into_iter().flatten() {
-                            let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-                            ui.painter().rect_filled(r, rivet_look::theme::r_xs(), c);
-                            ui.painter().rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(1.0, weak), egui::StrokeKind::Inside);
-                        }
-                        ui.label(egui::RichText::new(p.source_label()).small().color(weak));
-                    });
-                }
-                (None, true) => Self::hint(ui, "No desktop color file was found, so Light or dark and Accent below are used."),
-                _ => Self::hint(ui, "Light or dark and Accent below are used."),
-            }
-        });
-        let manual = palette::shown(pal.as_ref(), self.s.follow_desktop_colors).is_none();
-        card(ui, "Colors", |ui| {
-            grid(ui, "bookmarks-look", |ui| {
-                ui.label("Light or dark");
-                ui.add_enabled_ui(manual, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.s.theme, Mode::System, "Follow system");
-                        ui.selectable_value(&mut self.s.theme, Mode::Light, "Light");
-                        ui.selectable_value(&mut self.s.theme, Mode::Dark, "Dark");
-                    });
-                });
-                ui.end_row();
-                ui.label("Accent");
-                ui.add_enabled_ui(manual, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        for (c, name) in ACCENTS {
-                            let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-                            let col = Color32::from_rgb(c[0], c[1], c[2]);
-                            ui.painter().circle_filled(r.center(), 9.0, if manual { col } else { col.gamma_multiply(0.4) });
-                            if self.s.accent == c {
-                                ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, ui.visuals().strong_text_color()));
-                            }
-                            if resp.role(Role::RadioButton, name).selected(self.s.accent == c).on_hover_text(name).clicked() && manual {
-                                self.s.accent = c;
-                            }
-                        }
-                    });
-                });
-                ui.end_row();
-                ui.label("Text size");
-                ui.horizontal(|ui| {
-                    if ui.selectable_label(self.s.text_size == 0.0, "Like the desktop").clicked() {
-                        self.s.text_size = 0.0;
-                    }
-                    for (pt, label) in [(12.5, "Small"), (13.5, "Medium"), (15.0, "Large")] {
-                        if ui.selectable_label(self.s.text_size == pt, label).clicked() {
-                            self.s.text_size = pt;
-                        }
-                    }
-                });
-                ui.end_row();
-            });
-            if !manual {
-                ui.add_space(10.0);
-                Self::hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark and an accent here.");
-            }
-        });
-        if self.s != before {
+        if prefs::appearance(ui, pal.as_ref(), &mut a) {
+            (self.s.style, self.s.theme, self.s.accent, self.s.follow_desktop_colors, self.s.text_size) = (a.style, a.mode, a.accent, a.follow_desktop_colors, a.text_size);
             self.save_settings();
         }
     }
@@ -550,13 +462,10 @@ impl BookmarksApp {
         }
     }
 
-    /// The ☰ menu's start page item.
-    pub(crate) fn menu_extra(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Open the Start Page").clicked() {
-            if let Err(e) = crate::open_link(&self.s.address()) {
-                self.say(e, true);
-            }
-            ui.close();
+    /// Open the start page in the browser.
+    pub(crate) fn open_start_page(&mut self) {
+        if let Err(e) = crate::open_link(&self.s.address()) {
+            self.say(e, true);
         }
     }
 }

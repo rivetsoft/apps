@@ -1,5 +1,5 @@
 //! Rivet Recap's settings, `key=value` lines in `~/.config/rivet-recap/settings`. Unknown keys are
-//! skipped, so a file from a newer version still loads. Checks (screenshot runs) never save.
+//! skipped, and kept when it saves, so a file from a newer version still loads and loses nothing. Checks (screenshot runs) never save.
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -62,6 +62,8 @@ pub struct Settings {
     pub voices: bool,
     /// The list of meetings beside the page.
     pub show_sidebar: bool,
+    /// The menus in a bar along the top of the window, instead of behind the toolbar's menu button.
+    pub show_menubar: bool,
 }
 
 impl Default for Settings {
@@ -97,9 +99,45 @@ impl Default for Settings {
             separate_speakers: true,
             voices: false,
             show_sidebar: true,
+            show_menubar: rivet_menu::bar::default_for("rivet-recap"),
         }
     }
 }
+
+/// The keys Recap reads, in the order it writes them.
+const KEYS: [&str; 31] = [
+    "style",
+    "theme",
+    "accent",
+    "follow_desktop_colors",
+    "text_size",
+    "microphone",
+    "output",
+    "tray",
+    "notice_seen",
+    "transcriber",
+    "language",
+    "prompt",
+    "live_model",
+    "final_model",
+    "whisper_program",
+    "openai_base",
+    "openai_model",
+    "summaries",
+    "summary_base",
+    "summary_model",
+    "vault",
+    "meetings_folder",
+    "keep_audio",
+    "ask_on_microphone",
+    "stop_when_released",
+    "ignored",
+    "your_name",
+    "separate_speakers",
+    "voices",
+    "show_sidebar",
+    rivet_menu::bar::KEY,
+];
 
 pub fn path() -> PathBuf {
     rivet_xdg::places::config_home().join("rivet-recap/settings")
@@ -108,10 +146,10 @@ pub fn path() -> PathBuf {
 impl Settings {
     pub fn parse(text: &str) -> Settings {
         let mut s = Settings::default();
-        for (k, v) in text.lines().filter(|l| !l.trim_start().starts_with('#')).filter_map(|l| l.split_once('=')) {
-            let v = v.trim();
+        let file = rivet_xdg::settings::Settings::parse(text);
+        for (k, v) in KEYS.iter().filter_map(|k| Some((*k, file.get(k)?))) {
             let yes = matches!(v, "true" | "yes" | "1");
-            match k.trim() {
+            match k {
                 "style" => s.style = rivet_look::style::parse_override(v),
                 "theme" => {
                     s.theme = match v {
@@ -154,6 +192,7 @@ impl Settings {
                 "separate_speakers" => s.separate_speakers = yes,
                 "voices" => s.voices = yes,
                 "show_sidebar" => s.show_sidebar = yes,
+                rivet_menu::bar::KEY => s.show_menubar = rivet_menu::bar::shown(Some(v), "rivet-recap"),
                 _ => {}
             }
         }
@@ -168,7 +207,7 @@ impl Settings {
         };
         let [r, g, b] = self.accent;
         format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nmicrophone={}\noutput={}\ntray={}\nnotice_seen={}\ntranscriber={}\nlanguage={}\nprompt={}\nlive_model={}\nfinal_model={}\nwhisper_program={}\nopenai_base={}\nopenai_model={}\nsummaries={}\nsummary_base={}\nsummary_model={}\nvault={}\nmeetings_folder={}\nkeep_audio={}\nask_on_microphone={}\nstop_when_released={}\nignored={}\nyour_name={}\nseparate_speakers={}\nvoices={}\nshow_sidebar={}\n",
+            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nmicrophone={}\noutput={}\ntray={}\nnotice_seen={}\ntranscriber={}\nlanguage={}\nprompt={}\nlive_model={}\nfinal_model={}\nwhisper_program={}\nopenai_base={}\nopenai_model={}\nsummaries={}\nsummary_base={}\nsummary_model={}\nvault={}\nmeetings_folder={}\nkeep_audio={}\nask_on_microphone={}\nstop_when_released={}\nignored={}\nyour_name={}\nseparate_speakers={}\nvoices={}\nshow_sidebar={}\nshow_menubar={}\n",
             self.follow_desktop_colors,
             rivet_look::style::override_name(self.style),
             self.text_size,
@@ -196,7 +235,8 @@ impl Settings {
             self.your_name,
             self.separate_speakers,
             self.voices,
-            self.show_sidebar
+            self.show_sidebar,
+            self.show_menubar
         )
     }
 
@@ -204,18 +244,14 @@ impl Settings {
         Settings::parse(&std::fs::read_to_string(path()).unwrap_or_default())
     }
 
+    /// Write the settings over the file's own lines, so keys a newer version wrote stay.
     pub fn save(&self) {
         if NO_SAVE.load(Ordering::Relaxed) {
             return;
         }
-        let p = path();
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let tmp = p.with_extension("tmp");
-        if std::fs::write(&tmp, self.text()).is_ok() {
-            let _ = std::fs::rename(tmp, p);
-        }
+        let mut file = rivet_xdg::settings::Settings::read(&path());
+        file.update(&self.text());
+        let _ = file.write(&path());
     }
 
     pub fn choice(&self) -> rivet_look::live::Choice {

@@ -23,6 +23,7 @@ use rivet_integrations::secrets::{Keyring, Memory};
 use rivet_integrations::signin::Grant;
 use rivet_integrations::{Changes, Integration, Secrets, Who, record};
 use rivet_integrations::{account, activepieces, api, composio, local};
+use rivet_look::fonts::ui_font;
 use rivet_look::theme::{self, r_md, r_sm};
 use rivet_team::board::Proposal;
 use rivet_team::desk::{Conv, Line};
@@ -668,7 +669,7 @@ fn tile(ui: &mut egui::Ui, e: &Entry, size: f32) {
     match e.mark().and_then(|svg| mark_texture(ui.ctx(), &e.icon, svg, (mark * ui.ctx().pixels_per_point()).round() as u32)) {
         Some(tex) => theme::paint_tex(p, &tex, egui::Rect::from_center_size(rect.center(), Vec2::splat(mark)), ink),
         None => {
-            p.text(rect.center(), egui::Align2::CENTER_CENTER, e.letters(), egui::FontId::proportional(size * 0.4), ink);
+            p.text(rect.center(), egui::Align2::CENTER_CENTER, e.letters(), ui_font(size * 0.4), ink);
         }
     }
 }
@@ -708,7 +709,7 @@ fn picked_row(ui: &mut egui::Ui, reference: &str) -> bool {
 
 /// The entry an integration was added from, or one made from the integration itself.
 fn entry_of(i: &Integration) -> Entry {
-    catalog::get(&i.entry).map(|e| Entry { name: i.name.clone(), ..e }).unwrap_or_else(|| Entry { id: i.id.clone(), name: i.name.clone(), color: "#555555".into(), ..Default::default() })
+    catalog::get(&i.entry).map(|e| Entry { name: i.name.clone(), ..e }).unwrap_or_else(|| Entry { id: i.id.clone(), name: i.name.clone(), color: "#555555".into(), ..Default::default() }) // check-app: allow an integration's mark tint, content like the catalog's brand colors
 }
 
 impl App {
@@ -729,7 +730,7 @@ impl App {
         };
         if !here || self.view != crate::gui::View::Chat {
             let name = self.settings.desk.rivet(&ask.rivet).map(|r| r.name.clone()).unwrap_or_else(|| "A Rivet".into());
-            self.note = Some(format!("{name} is waiting for you to allow a change, in its chat."));
+            self.done = Some(format!("{name} is waiting for you to allow a change, in its chat."));
         }
     }
 
@@ -767,7 +768,7 @@ impl App {
                         }
                         ui.add_space(4.0);
                         ui.horizontal_wrapped(|ui| {
-                            let on = theme::StatusColors::on(accent);
+                            let on = theme::on(accent);
                             if ui.add(egui::Button::new(RichText::new("Allow").color(on)).fill(accent)).clicked() {
                                 answered = Some((i, Answer::Allow));
                             }
@@ -838,7 +839,7 @@ impl App {
                     }
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 4.0;
-                        let on = theme::StatusColors::on(accent);
+                        let on = theme::on(accent);
                         if let Some(i) = &off {
                             ui.label(RichText::new(format!("{name} asks to use {}", i.name)).strong().color(v.strong_text_color()));
                             if !p.why.is_empty() {
@@ -942,7 +943,7 @@ impl App {
                         if waiting {
                             let to = if e.auth == Auth::OAuth { "Google" } else { shown.as_str() };
                             ui.horizontal(|ui| {
-                                ui.spinner();
+                                rivet_look::widgets::spinner(ui);
                                 ui.label(RichText::new(format!("Sign in to {to} in the browser window that opened.")).small());
                             });
                         }
@@ -1021,7 +1022,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Keys stay in your keyring.").color(weak));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.integrations.query).hint_text("Search the library").desired_width(220.0)).accessible_name("Search the library");
+                rivet_look::search::SearchBox::new(&mut self.integrations.query, "riveting-library-search", "Search the library").width(220.0).show(ui);
             });
         });
         let query = self.integrations.query.clone();
@@ -1071,7 +1072,7 @@ impl App {
             let problem = self.integrations.composio.problem.lock().map(|p| p.clone()).unwrap_or_default();
             if self.integrations.composio.reading.load(Ordering::Relaxed) || problem.is_empty() {
                 ui.horizontal(|ui| {
-                    ui.spinner();
+                    rivet_look::widgets::spinner(ui);
                     ui.label(RichText::new("Reading Composio's apps…").color(weak));
                 });
             } else {
@@ -1352,7 +1353,7 @@ impl App {
         let name = if e.asks_address() { n.name.trim().to_string() } else { e.name.clone() };
         let ready = (is_op || !address.is_empty()) && !name.is_empty() && (matches!(e.id.as_str(), "mcp" | "api") || !n.key.is_empty() || !n.key_ref.is_empty());
         let accent = ui.visuals().selection.bg_fill;
-        let add = ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(theme::StatusColors::on(accent))).fill(accent)).clicked() || (enter && ready);
+        let add = ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(theme::on(accent))).fill(accent)).clicked() || (enter && ready);
         if add {
             self.add_integration(e, name.clone(), address.clone());
         }
@@ -1422,7 +1423,7 @@ impl App {
             None => {
                 let accent = ui.visuals().selection.bg_fill;
                 let label = if again.is_some() { "Sign In Again".to_string() } else { format!("Sign In with {name}") };
-                let button = egui::Button::new(RichText::new(label).color(theme::StatusColors::on(accent))).fill(accent);
+                let button = egui::Button::new(RichText::new(label).color(theme::on(accent))).fill(accent);
                 if ui.add(button).clicked() {
                     let address = again.map_or_else(|| e.address.clone(), |i| i.address.clone());
                     self.integrations.sign_in(ui.ctx(), &e.id, again.map(|i| i.id.clone()), name, address);
@@ -1437,7 +1438,7 @@ impl App {
         let Some(s) = self.integrations.signing.as_ref().filter(|s| s.entry == entry) else { return };
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ui.spinner();
+            rivet_look::widgets::spinner(ui);
             ui.label(format!("Sign in to {} in the browser window that opened.", s.name));
         });
         ui.add(egui::Label::new(RichText::new("Riveting waits 5 minutes. If no window opened, check your browser.").small().color(ui.visuals().weak_text_color())).wrap());
@@ -1500,7 +1501,7 @@ impl App {
         self.env_rows(ui, w, false);
         let n = &mut self.integrations;
         ui.add_space(6.0);
-        ui.add(egui::Label::new(RichText::new("Values go into your keyring and the server's environment. Rivets never see them, and they aren't in any chat.").small().color(weak)).wrap());
+        ui.add(egui::Label::new(RichText::new("Values go into your keyring and the server's environment, never into a chat.").small().color(weak)).wrap());
         ui.add(egui::Label::new(RichText::new("Every Rivet can use it. You can choose which ones once it's added.").small().color(weak)).wrap());
         if !n.error.is_empty() {
             ui.label(RichText::new(&n.error).color(theme::status(ui.ctx()).danger));
@@ -1508,7 +1509,7 @@ impl App {
         ui.add_space(8.0);
         let ready = !n.name.trim().is_empty() && !n.command.trim().is_empty();
         let accent = ui.visuals().selection.bg_fill;
-        if ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(theme::StatusColors::on(accent))).fill(accent)).clicked() {
+        if ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(theme::on(accent))).fill(accent)).clicked() {
             let Some(values) = self.typed_env() else { return };
             let n = &mut self.integrations;
             let id = record::new_id(n.name.trim(), &n.list);
@@ -1582,7 +1583,7 @@ impl App {
         step(ui, "1.", "Make a vault called Rivets, and move in the items your Rivets may use.", Some(("Open 1Password.com", "https://start.1password.com/")));
         step(ui, "2.", "Make a service account with read access to that vault only. Give it write access only if Rivets should save new logins.", Some(("How to make a service account", "https://developer.1password.com/docs/service-accounts/get-started/")));
         step(ui, "3.", "Paste its token here.", None);
-        ui.add(egui::Label::new(RichText::new("Your Rivets use items by reference, so no Rivet sees a value unless you turn on Read a secret into the chat.").small().color(weak)).wrap());
+        ui.add(egui::Label::new(RichText::new("No Rivet sees a value unless you turn on Read a secret into the chat.").small().color(weak)).wrap());
         ui.add_space(8.0);
         if self.integrations.op_installed {
             return true;
@@ -1599,7 +1600,7 @@ impl App {
     /// with Google.
     fn account_part(&mut self, ui: &mut egui::Ui, e: &Entry) {
         let weak = ui.visuals().weak_text_color();
-        ui.add(egui::Label::new(RichText::new("You sign in to Google in your browser. Riveting asks only to read your calendars, so no Rivet can change them.").color(weak)).wrap());
+        ui.add(egui::Label::new(RichText::new("Riveting asks Google only to read your calendars, so no Rivet can change them.").color(weak)).wrap());
         ui.add(egui::Label::new(RichText::new("The sign-in goes into your keyring. Rivets never see it, and it isn't in any chat.").small().color(weak)).wrap());
         ui.add(egui::Label::new(RichText::new("Every Rivet can use it. You can choose which ones once it's added.").small().color(weak)).wrap());
         ui.add_space(8.0);
@@ -1640,7 +1641,7 @@ impl App {
         match &self.integrations.account_signing {
             Some(s) => {
                 ui.horizontal(|ui| {
-                    ui.spinner();
+                    rivet_look::widgets::spinner(ui);
                     ui.label("Sign in to Google in the browser window that opened.");
                 });
                 ui.add(egui::Label::new(RichText::new("Riveting waits 5 minutes. If no window opened, check your browser.").small().color(ui.visuals().weak_text_color())).wrap());
@@ -1651,7 +1652,7 @@ impl App {
             None => {
                 let accent = ui.visuals().selection.bg_fill;
                 let label = if again { "Sign In Again" } else { "Sign In with Google" };
-                if ui.add(egui::Button::new(RichText::new(label).color(theme::StatusColors::on(accent))).fill(accent)).clicked() {
+                if ui.add(egui::Button::new(RichText::new(label).color(theme::on(accent))).fill(accent)).clicked() {
                     self.integrations.sign_in_account(ui.ctx(), entry);
                 }
             }
@@ -1685,7 +1686,7 @@ impl App {
             match found {
                 None => {
                     ui.horizontal(|ui| {
-                        ui.spinner();
+                        rivet_look::widgets::spinner(ui);
                         ui.label("Reading your vaults…");
                     });
                 }
@@ -1693,7 +1694,7 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(e).color(theme::status(ui.ctx()).danger)).wrap());
                 }
                 Some(Ok(items)) => {
-                    ui.add(egui::TextEdit::singleline(&mut p.query).hint_text("Search your items").desired_width(f32::INFINITY)).accessible_name("Search your items");
+                    rivet_look::search::SearchBox::new(&mut p.query, "riveting-1password-search", "Search your items").show(ui);
                     let q = p.query.trim().to_lowercase();
                     let shown: Vec<&onepassword::Item> = items.iter().filter(|i| q.is_empty() || i.title.to_lowercase().contains(&q)).collect();
                     egui::ScrollArea::vertical().max_height(170.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -1956,7 +1957,7 @@ impl App {
                 Err(err) => n.error = err,
             }
         }
-        ui.add(egui::Label::new(RichText::new("Values are in your keyring. A Rivet with a computer runs the server there, and that computer can read them.").small().color(weak)).wrap());
+        ui.add(egui::Label::new(RichText::new("Values are in your keyring, and a Rivet's computer that runs the server can read them.").small().color(weak)).wrap());
     }
 
     /// 1Password's page: the vaults its token reaches, and what Rivets may do with it.
