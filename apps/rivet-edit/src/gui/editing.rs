@@ -9,7 +9,9 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Align2, Color32, Key, Modifiers, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{r_button, retro_line, status};
+use rivet_look::glyphs::Glyph;
+use rivet_look::search::{SearchBox, SearchKey};
+use rivet_look::theme::{r_button, r_xs, retro_line, status};
 use rivet_look::{fonts, palette};
 
 use super::folds::TreeCmd;
@@ -113,10 +115,7 @@ pub(crate) fn set_primary(ctx: &egui::Context, id: egui::Id, s: Sel) {
 /// A small toggle with a short label ("Aa", "ab", ".*").
 fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip: &str) -> bool {
     let v = ui.visuals().clone();
-    let b = egui::Button::new(egui::RichText::new(label).font(egui::FontId::monospace(12.0)).color(if *on { v.selection.stroke.color } else { v.weak_text_color() }))
-        .fill(if *on { v.selection.bg_fill } else { Color32::TRANSPARENT })
-        .min_size(Vec2::new(26.0, 22.0))
-        .corner_radius(r_button());
+    let b = egui::Button::new(egui::RichText::new(label).font(egui::FontId::monospace(12.0)).color(if *on { v.selection.stroke.color } else { v.weak_text_color() })).fill(if *on { v.selection.bg_fill } else { Color32::TRANSPARENT }).min_size(Vec2::new(26.0, 22.0)).corner_radius(r_button());
     let r = ui.add(b).role(Role::Button, tip).toggled(*on).on_hover_text(tip);
     if r.clicked() {
         *on = !*on;
@@ -154,9 +153,7 @@ fn chevron(ui: &mut egui::Ui, open: bool, tip: &str) -> bool {
     if resp.hovered() {
         ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
     }
-    let c = r.center();
-    let pts = if open { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
-    ui.painter().add(egui::Shape::convex_polygon(pts, v.weak_text_color(), Stroke::NONE));
+    rivet_look::list::paint_disclosure(ui.painter(), r.center(), open, v.weak_text_color());
     resp.role(Role::Button, tip).expanded(open).on_hover_text(tip).clicked()
 }
 
@@ -443,11 +440,7 @@ impl EditApp {
         let id = egui::Id::unique(("edit-body", t.path.clone()));
         let cur = primary(ctx, id);
         let m = &bar.matches;
-        let pick = if back {
-            m.iter().rev().find(|(a, _)| *a < cur.lo()).or(m.last())
-        } else {
-            m.iter().find(|(a, _)| *a > cur.lo() || (*a == cur.lo() && cur.is_empty())).or(m.first())
-        };
+        let pick = if back { m.iter().rev().find(|(a, _)| *a < cur.lo()).or(m.last()) } else { m.iter().find(|(a, _)| *a > cur.lo() || (*a == cur.lo() && cur.is_empty())).or(m.first()) };
         if let Some(&(a, b)) = pick {
             self.select_after = Some((a, b));
         }
@@ -496,32 +489,28 @@ impl EditApp {
                 if chevron(ui, bar.show_replace, "Replace (Ctrl+H)") {
                     bar.show_replace = !bar.show_replace;
                 }
-                let r = field(ui, &mut bar.q.text, "Find", find_id, 220.0, bar.error.is_some());
+                // Esc closes the bar and keeps what's typed, as before the shared box.
+                if ctx.memory(|m| m.has_focus(find_id)) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                    close = true;
+                }
+                let shift = ctx.input(|i| i.modifiers.shift);
+                let out = SearchBox::new(&mut bar.q.text, "find-field", "Find").width(240.0).focus(bar.focus).results(true, false).show(ui);
                 if bar.focus {
-                    r.request_focus();
                     let mut st = egui::TextEdit::load_state(&ctx, find_id).unwrap_or_default();
                     let n = bar.q.text.chars().count();
                     st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(n))));
                     st.store(&ctx, find_id);
                     bar.focus = false;
                 }
-                if r.has_focus() || r.lost_focus() {
-                    let (enter, shift_enter, esc) = ctx.input_mut(|i| {
-                        (
-                            i.consume_key(Modifiers::NONE, Key::Enter),
-                            i.consume_key(Modifiers::SHIFT, Key::Enter),
-                            i.consume_key(Modifiers::NONE, Key::Escape),
-                        )
-                    });
-                    if enter {
-                        next = true;
-                        r.request_focus();
-                    }
-                    if shift_enter {
-                        prev = true;
-                        r.request_focus();
-                    }
-                    close |= esc;
+                match out.key {
+                    Some(SearchKey::Enter) if shift => prev = true,
+                    Some(SearchKey::Enter | SearchKey::Down) => next = true,
+                    Some(SearchKey::Up) => prev = true,
+                    Some(SearchKey::Close) => close = true,
+                    _ => {}
+                }
+                if out.key.is_some() {
+                    out.response.request_focus();
                 }
                 toggle(ui, &mut bar.q.case, "Aa", "Match case");
                 toggle(ui, &mut bar.q.word, "ab", "Whole words");
@@ -539,23 +528,11 @@ impl EditApp {
                 if let Some(e) = &bar.error {
                     lr.on_hover_text(e);
                 }
-                let nav = |ui: &mut egui::Ui, up: bool, tip: &str| -> bool {
-                    let (r, resp) = ui.allocate_exact_size(Vec2::new(24.0, 24.0), Sense::click());
-                    if resp.hovered() {
-                        ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
-                    }
-                    let c = r.center();
-                    let d = if up { -1.0 } else { 1.0 };
-                    let s = Stroke::new(1.5, v.text_color());
-                    ui.painter().line_segment([c + Vec2::new(-4.5, -2.0 * d), c + Vec2::new(0.0, 2.5 * d)], s);
-                    ui.painter().line_segment([c + Vec2::new(0.0, 2.5 * d), c + Vec2::new(4.5, -2.0 * d)], s);
-                    let name = if up { "Previous Match" } else { "Next Match" };
-                    resp.role(Role::Button, name).described(tip).on_hover_text(tip).clicked()
-                };
-                prev |= nav(ui, true, "Previous (Shift+Enter, Shift+F3)");
-                next |= nav(ui, false, "Next (Enter, F3)");
+                let small = rivet_look::toolbar::SMALL_BUTTON;
+                prev |= rivet_look::toolbar::icon_button(ui, Glyph::Up, "", "Previous (Shift+Enter, Shift+F3)", true, false, true, small).clicked();
+                next |= rivet_look::toolbar::icon_button(ui, Glyph::Down, "", "Next (Enter, F3)", true, false, true, small).clicked();
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Button::new(egui::RichText::new("×").size(15.0).color(weak)).frame_when_inactive(false).min_size(Vec2::splat(24.0))).role(Role::Button, "Close Find").on_hover_text("Close (Esc)").clicked() {
+                    if rivet_look::toolbar::icon_button(ui, Glyph::Close, "×", "Close (Esc)", true, false, true, small).clicked() {
                         close = true;
                     }
                 });
@@ -641,8 +618,8 @@ impl EditApp {
             }
             let on = current.lo() == a && current.hi() == b;
             for rr in span(a, b) {
-                painter.rect_filled(rr, 2.0, accent.gamma_multiply(if on { 0.35 } else { 0.16 }));
-                painter.rect_stroke(rr, 2.0, Stroke::new(1.0, accent.gamma_multiply(if on { 0.9 } else { 0.45 })), egui::StrokeKind::Outside);
+                painter.rect_filled(rr, r_xs(), accent.gamma_multiply(if on { 0.35 } else { 0.16 }));
+                painter.rect_stroke(rr, r_xs(), Stroke::new(1.0, accent.gamma_multiply(if on { 0.9 } else { 0.45 })), egui::StrokeKind::Outside);
             }
         }
         // The other cursors (the text box draws the main one).
@@ -650,7 +627,7 @@ impl EditApp {
             for s in &sels[..sels.len() - 1] {
                 if !s.is_empty() {
                     for rr in span(s.lo(), s.hi()) {
-                        painter.rect_filled(rr, 0.0, v.selection.bg_fill.gamma_multiply(0.6));
+                        painter.rect_filled(rr, egui::CornerRadius::ZERO, v.selection.bg_fill.gamma_multiply(0.6));
                     }
                 }
                 let c = at(s.head);
@@ -729,18 +706,13 @@ impl EditApp {
         let v = ui.visuals().clone();
         let weak = v.weak_text_color();
         let before = self.search.q.clone();
-        let sid = egui::Id::unique("search-field");
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             if chevron(ui, self.search.show_replace, "Replace in files") {
                 self.search.show_replace = !self.search.show_replace;
             }
-            let w = (ui.available_width() - 20.0).max(80.0);
-            let r = field(ui, &mut self.search.q.text, "Search", sid, w, self.search.error.is_some());
-            if self.search.focus {
-                r.request_focus();
-                self.search.focus = false;
-            }
+            let w = (ui.available_width() - 4.0).max(80.0);
+            SearchBox::new(&mut self.search.q.text, "search-field", "Search").width(w).focus(std::mem::take(&mut self.search.focus)).show(ui);
         });
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
@@ -893,4 +865,3 @@ impl EditApp {
         self.search.ran = None;
     }
 }
-

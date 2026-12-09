@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui;
 
-use super::draw::{item, menu_style};
 use super::*;
 
 /// What was chosen. Paths are inside the workspace ("" is the workspace itself).
@@ -29,45 +28,44 @@ pub(crate) enum TreeAct {
 }
 
 /// The menu for a row (`rel`, a folder or not), or for the workspace when `rel` is empty.
-pub(crate) fn tree_menu(ui: &mut egui::Ui, rel: &str, is_dir: bool, out: &mut Option<TreeAct>) {
-    menu_style(ui);
+pub(crate) fn tree_menu(m: &mut rivet_menu::Menus, rel: &str, is_dir: bool, out: &mut Option<TreeAct>) {
     let r = rel.to_string();
     let here = if is_dir { r.clone() } else { r.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default() };
     let whole = rel.is_empty();
-    let mut pick = |ui: &mut egui::Ui, label: &str, keys: &str, act: TreeAct| {
-        if item(ui, label, keys, true) {
+    let mut pick = |m: &mut rivet_menu::Menus, label: &str, keys: &str, act: TreeAct| {
+        if m.item(label, keys, true) {
             *out = Some(act);
         }
     };
     if !is_dir && !whole {
-        pick(ui, "Open", "", TreeAct::Open(r.clone()));
-        ui.separator();
+        pick(m, "Open", "", TreeAct::Open(r.clone()));
+        m.separator();
     }
-    pick(ui, "New File…", "", TreeAct::NewFile(here.clone()));
-    pick(ui, "New Folder…", "", TreeAct::NewFolder(here.clone()));
+    pick(m, "New File…", "", TreeAct::NewFile(here.clone()));
+    pick(m, "New Folder…", "", TreeAct::NewFolder(here.clone()));
     if !whole {
-        ui.separator();
-        pick(ui, "Rename…", "", TreeAct::Rename(r.clone()));
-        pick(ui, "Move to Trash…", "", TreeAct::Delete(r.clone(), is_dir));
+        m.separator();
+        pick(m, "Rename…", "", TreeAct::Rename(r.clone()));
+        pick(m, "Move to Trash…", "", TreeAct::Delete(r.clone(), is_dir));
     }
-    ui.separator();
-    pick(ui, "Copy Path", "", TreeAct::CopyPath(r.clone()));
+    m.separator();
+    pick(m, "Copy Path", "", TreeAct::CopyPath(r.clone()));
     if !whole {
-        pick(ui, "Copy Relative Path", "", TreeAct::CopyRel(r.clone()));
+        pick(m, "Copy Relative Path", "", TreeAct::CopyRel(r.clone()));
     }
-    ui.separator();
+    m.separator();
     if is_dir || whole {
-        pick(ui, if whole { "Search the Folder" } else { "Search in This Folder" }, if whole { "Shift+Ctrl+F" } else { "" }, TreeAct::Search(r.clone()));
+        pick(m, if whole { "Search the Folder" } else { "Search in This Folder" }, if whole { "Shift+Ctrl+F" } else { "" }, TreeAct::Search(r.clone()));
     }
-    pick(ui, if is_dir || whole { "Open in File Manager" } else { "Show in File Manager" }, "", TreeAct::Reveal(if is_dir || whole { r.clone() } else { here.clone() }));
-    pick(ui, "Open Terminal Here", "", TreeAct::Terminal(here));
+    pick(m, if is_dir || whole { "Open in File Manager" } else { "Show in File Manager" }, "", TreeAct::Reveal(if is_dir || whole { r.clone() } else { here.clone() }));
+    pick(m, "Open Terminal Here", "", TreeAct::Terminal(here));
     if is_dir && !whole {
-        pick(ui, "Open in New Window", "", TreeAct::NewWindow(r.clone()));
+        pick(m, "Open in New Window", "", TreeAct::NewWindow(r.clone()));
     }
     if whole {
-        ui.separator();
-        pick(ui, "Collapse All Folders", "", TreeAct::CollapseAll);
-        pick(ui, "Reload Files", "", TreeAct::Refresh);
+        m.separator();
+        pick(m, "Collapse All Folders", "", TreeAct::CollapseAll);
+        pick(m, "Reload Files", "", TreeAct::Refresh);
     }
 }
 

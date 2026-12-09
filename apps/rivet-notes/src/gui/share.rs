@@ -5,7 +5,7 @@
 use std::sync::mpsc::{Receiver, channel};
 
 use eframe::egui::{self, Key, Vec2};
-use rivet_look::theme::{r_lg, r_sm, status};
+use rivet_look::theme::{r_sm, status};
 use serde_json::{Value, json};
 
 /// How long a link can work, as the server takes it (days; 0 is until it's turned off).
@@ -115,9 +115,9 @@ impl SharePanel {
     pub(super) fn show(&mut self, ctx: &egui::Context) -> bool {
         self.take();
         let mut open = true;
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(r_lg());
+        let frame = rivet_look::dialog::frame(ctx);
         let now = ctx.input(|i| i.time);
-        egui::Modal::new(egui::Id::unique("notes-share")).frame(frame).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::unique("notes-share")).frame(frame).show(ctx, |ui| { // check-app: allow (a panel with a switch and a link, not a question; in dialog::frame)
             ui.set_width(460.0);
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
@@ -128,7 +128,7 @@ impl SharePanel {
             ui.add_space(16.0);
             if !self.loaded {
                 ui.horizontal(|ui| {
-                    ui.spinner();
+                    rivet_look::widgets::spinner(ui);
                     ui.label(egui::RichText::new("Asking Rivet Cloud…").color(weak));
                 });
             } else {
@@ -202,7 +202,7 @@ impl SharePanel {
                     open = false;
                 }
                 if busy && self.loaded {
-                    ui.spinner();
+                    rivet_look::widgets::spinner(ui);
                 }
             });
             if ui.input(|i| i.key_pressed(Key::Escape)) {

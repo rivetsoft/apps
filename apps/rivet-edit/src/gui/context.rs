@@ -8,7 +8,6 @@
 
 use eframe::egui::{self, Key, Modifiers};
 
-use super::draw::{item, menu_style};
 use super::navigate::NavCmd;
 use super::*;
 use crate::find::Query;
@@ -40,78 +39,77 @@ impl EditApp {
     }
 
     /// The menu itself, on the editor's response.
-    pub(crate) fn context_menu(&mut self, resp: &egui::Response, id: egui::Id, word: Option<String>, has_sel: bool) {
+    pub(crate) fn text_menu(&mut self, resp: &egui::Response, id: egui::Id, word: Option<String>, has_sel: bool) {
         let mut act: Option<Act> = None;
         let lsp = self.lsp_status.as_ref().is_some_and(|(_, _, trouble)| !trouble);
         let vim_normal = self.s.vim_keys && self.vim.mode != crate::vim::Mode::Insert;
         let on_word = word.is_some();
-        resp.context_menu(|ui| {
-            menu_style(ui);
-            if item(ui, "Go to Definition", "F12", on_word) {
+        rivet_menu::context(resp, |m| {
+            if m.item("Go to Definition", "F12", on_word) {
                 act = Some(Act::Nav(NavCmd::Definition));
             }
-            if item(ui, "Find References", "Shift+F12", on_word) {
+            if m.item("Find References", "Shift+F12", on_word) {
                 act = Some(Act::Nav(NavCmd::References));
             }
-            if lsp && item(ui, "Show What It Is", if self.s.vim_keys { "K" } else { "" }, on_word) {
+            if lsp && m.item("Show What It Is", if self.s.vim_keys { "K" } else { "" }, on_word) {
                 act = Some(Act::Nav(NavCmd::Hover));
             }
-            if lsp && item(ui, "Rename Symbol…", "F2", on_word) {
+            if lsp && m.item("Rename Symbol…", "F2", on_word) {
                 act = Some(Act::Nav(NavCmd::Rename));
             }
-            if lsp && item(ui, "Quick Fix…", "Ctrl+.", true) {
+            if lsp && m.item("Quick Fix…", "Ctrl+.", true) {
                 act = Some(Act::Nav(NavCmd::Actions));
             }
-            if lsp && item(ui, "Format Document", "Shift+Alt+F", true) {
+            if lsp && m.item("Format Document", "Shift+Alt+F", true) {
                 act = Some(Act::Nav(NavCmd::Format));
             }
             let can_back = self.nav_can(true);
             let can_fwd = self.nav_can(false);
             if can_back || can_fwd {
-                if item(ui, "Back", "Alt+Left", can_back) {
+                if m.item("Back", "Alt+Left", can_back) {
                     act = Some(Act::Nav(NavCmd::Back));
                 }
-                if item(ui, "Forward", "Alt+Right", can_fwd) {
+                if m.item("Forward", "Alt+Right", can_fwd) {
                     act = Some(Act::Nav(NavCmd::Forward));
                 }
             }
-            ui.separator();
-            if item(ui, "Cut", "Ctrl+X", has_sel) {
+            m.separator();
+            if m.item("Cut", "Ctrl+X", has_sel) {
                 act = Some(Act::Cut);
             }
-            if item(ui, "Copy", "Ctrl+C", has_sel) {
+            if m.item("Copy", "Ctrl+C", has_sel) {
                 act = Some(Act::Copy);
             }
-            if item(ui, "Paste", "Ctrl+V", true) {
+            if m.item("Paste", "Ctrl+V", true) {
                 act = Some(Act::Paste);
             }
-            ui.separator();
-            if item(ui, "Select All", "Ctrl+A", true) {
+            m.separator();
+            if m.item("Select All", "Ctrl+A", true) {
                 act = Some(Act::Keys(Modifiers::COMMAND, Key::A));
             }
             // Ctrl+D is Vim's half page in Normal mode; the rest work in either.
-            if !vim_normal && item(ui, "Add Next Match", "Ctrl+D", on_word || has_sel) {
+            if !vim_normal && m.item("Add Next Match", "Ctrl+D", on_word || has_sel) {
                 act = Some(Act::Keys(Modifiers::COMMAND, Key::D));
             }
-            if item(ui, "Select Every Match", "Shift+Ctrl+L", on_word || has_sel) {
+            if m.item("Select Every Match", "Shift+Ctrl+L", on_word || has_sel) {
                 act = Some(Act::Keys(Modifiers::COMMAND | Modifiers::SHIFT, Key::L));
             }
-            if item(ui, "Comment Out", "Ctrl+/", true) {
+            if m.item("Comment Out", "Ctrl+/", true) {
                 act = Some(Act::Keys(Modifiers::COMMAND, Key::Slash));
             }
-            ui.separator();
-            if item(ui, "Find", "Ctrl+F", true) {
+            m.separator();
+            if m.item("Find", "Ctrl+F", true) {
                 act = Some(Act::Find);
             }
             let label = match &word {
                 Some(w) => format!("Search the Folder for “{}”", w.chars().take(24).collect::<String>()),
                 None => "Search the Folder".to_string(),
             };
-            if item(ui, &label, "Shift+Ctrl+F", self.root.is_some()) {
+            if m.item(&label, "Shift+Ctrl+F", self.root.is_some()) {
                 act = Some(Act::SearchFolder(word.clone().unwrap_or_default()));
             }
-            ui.separator();
-            if item(ui, "Commands…", "Shift+Ctrl+P", true) {
+            m.separator();
+            if m.item("Commands…", "Shift+Ctrl+P", true) {
                 act = Some(Act::Commands);
             }
         });
