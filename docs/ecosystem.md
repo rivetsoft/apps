@@ -49,7 +49,7 @@ windowed app uses:
 ```mermaid
 flowchart BT
   mem["rivet-mem<br/>allocator, caches"]
-  xdg["rivet-xdg<br/>folders, file types, launching,<br/>trash, keyring, notify, settings file"]
+  xdg["rivet-xdg<br/>folders, file types, launching,<br/>trash, keyring, notify, settings file,<br/>single instance, sizes and paths"]
   look["rivet-look<br/>colors, theme, fonts, icons,<br/>toolbar, tabs, search, status,<br/>prefs, windows, widgets"]
   kit["rivet-kit<br/>window start, screenshots,<br/>software painter, drops"]
   menu["rivet-menu<br/>menus written once,<br/>drawn or exported"]
@@ -275,9 +275,30 @@ Mail's reading pane, Cinema's video.
 | Menus and the App Menu | `rivet_menu` (`Menus`, `hamburger`, `context`, `menu_style`, `bar`) | Files, Edit, Notes, Terminal and FTP; right-click menus still drawn by hand |
 | File picker | `rivet_look::chooser` | Nearly everywhere |
 | Copy and paste, right-click on text | `rivet_look::clip` | Shared |
-| Crash notes | `rivet_xdg::crash`, `rivet_look::crash` | Half the apps |
+| Crash notes | `rivet_xdg::crash::install` in `main`, `rivet_look::crash::show_unseen` each frame | Half the apps |
+| Drops in | `rivet_kit::wldrop::{start_for, show}` | Notes on Wayland; others read `dropped_files` |
+| Single instance | `rivet_xdg::instance::{claim, Inbox::serve}` | Terminal and Recap have their own sockets |
+| Notifications | `rivet_xdg::notify` (`notify`, `ask`, or `Note` for replacing and buttons) | Manager calls D-Bus itself |
+| Sizes and home paths | `rivet_xdg::text::{human_size, tidy_path, expand_home}` | Copied in eight apps |
 | Rivet Cloud status | `rivet_cloud_client::ui::{sync_status, page}` | Every app that syncs |
 | Words | the `rivet-copy` skill, checked by `rivet-dev check-app` | Checked for new apps |
+
+When an app must use the plumbing:
+- **Crash notes:** every app with a window. `rivet_xdg::crash::install(CRASH)` first in `main`
+  and `rivet_look::crash::show_unseen(ctx, &CRASH)` once a frame; it shows the newest unseen
+  report once and never in screenshot runs.
+- **Drops:** every app that takes a file dragged onto it. `wldrop::start_for(frame, ctx)` once,
+  then `wldrop::show(ctx, area, "Drop to …", hint)` each frame, which returns the dropped files
+  from X11 and Wayland alike and draws the one drop highlight. Never read `dropped_files` or
+  `hovered_files` directly, and never paint a drop overlay of your own.
+- **Single instance:** every app opened from a link, a file or the panel while its window may
+  already be open. `instance::claim(name, &Message::from_args(args))` before the window opens:
+  `Handed` exits, `First(inbox)` serves the inbox once the window is up. Apps that pass more
+  than arguments add fields of their own to the `Message`.
+- **Notifications:** anything said outside the window goes through `rivet_xdg::notify`; a
+  notification that updates itself uses `Note::replaces` with the id `send` returned.
+- **Sizes and paths:** a size in bytes is `text::human_size`, a path shown to a person is
+  `text::tidy_path`, and a path typed with `~` is `text::expand_home`.
 
 ## Target state
 
@@ -315,10 +336,11 @@ is true.
   `show_menubar` key read with `rivet_menu::bar::shown`: the bar is on by default only in Files,
   Edit, Notes and FTP.
 - [ ] **Crash notes:** installed, and the notice shown once after a crash.
-- [ ] **Drops:** files come in through `rivet_kit::wldrop`, so drops work on Wayland.
+- [ ] **Drops:** files come in through `rivet_kit::wldrop::show`, so drops work on Wayland and
+  every app shows the same drop highlight.
 - [ ] **Single instance:** apps opened from links or the panel (Mail, Calendar, Contacts,
   Notes, Edit) hand the request to the window already open, through `rivet_xdg::instance`.
-- [ ] **Small helpers:** `human_size`, paths shown from home, avatars and the on-color are
+- [ ] **Small helpers:** `rivet_xdg::text::{human_size, tidy_path}`, avatars and the on-color are
   written once.
 - [ ] **Screenshots:** every app's README picture is drawn in the person's chosen palette, so
   the pictures look like one product.
