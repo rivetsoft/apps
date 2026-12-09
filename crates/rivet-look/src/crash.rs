@@ -1,9 +1,46 @@
 //! The "closed unexpectedly" window every app shows once after a crash: the report as it was
 //! saved (with personal details already taken out, see `rivet_xdg::crash`), and ways to share
 //! it. Nothing is sent: Report on GitHub opens the app's issue form, filled in, in the browser.
+//!
+//! An app shows it with one line in its frame, `crash::show_unseen(ctx, &CRASH)`, after
+//! `rivet_xdg::crash::install(CRASH)` in `main`.
+
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 
 use eframe::egui::{self, Id};
 use rivet_xdg::crash::{self, App, Report};
+
+/// The newest report not shown yet, shown once over the window until it's closed. Call it
+/// every frame; the first call looks for a report (and marks it shown), the rest only draw it.
+/// Screenshot and measuring runs (`rivet_xdg::crash::NO_WRITE`) never show one.
+pub fn show_unseen(ctx: &egui::Context, app: &App) {
+    show_once(ctx, app, || if crash::NO_WRITE.load(Ordering::Relaxed) { None } else { Notice::unseen(*app) });
+}
+
+fn slot_id(app: &App) -> Id {
+    Id::unique(("rivet-crash-unseen", app.id))
+}
+
+fn show_once(ctx: &egui::Context, app: &App, first: impl FnOnce() -> Option<Notice>) {
+    let slot = ctx.data_mut(|d| d.get_temp_mut_or_insert_with(slot_id(app), || Pending(Arc::new(Mutex::new(first())))).clone());
+    let Ok(mut held) = slot.0.lock() else { return };
+    if let Some(n) = held.as_mut()
+        && n.show(ctx)
+    {
+        *held = None;
+    }
+}
+
+/// Whether `show_unseen` is showing a report now (so an app can hold back its own first-run
+/// windows until it's closed).
+pub fn showing(ctx: &egui::Context, app: &App) -> bool {
+    ctx.data(|d| d.get_temp::<Pending>(slot_id(app))).is_some_and(|p| p.0.lock().is_ok_and(|n| n.is_some()))
+}
+
+/// The notice `show_unseen` keeps between frames.
+#[derive(Clone)]
+struct Pending(Arc<Mutex<Option<Notice>>>);
 
 pub struct Notice {
     pub app: App,
@@ -84,5 +121,50 @@ impl Notice {
             });
         });
         close || r.should_close()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    const APP: App = App { name: "Rivet Test", id: "test", state: "rivet-test", version: "0.1.0", repo: "https://github.com/o/r" };
+
+    fn report() -> Report {
+        Report { path: PathBuf::from("/tmp/crash-20261209-101500.txt"), text: "Rivet Test 0.1.0 crash report\nWhere:   apps/x/src/y.rs:1:1\n".into(), closed: true, place: "apps/x/src/y.rs:1:1".into() }
+    }
+
+    fn frame(ctx: &egui::Context, events: Vec<egui::Event>, mut run: impl FnMut(&egui::Context)) {
+        let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0))), events, ..Default::default() };
+        ctx.run_ui(raw, |ui| run(ui.ctx())).textures_delta.clear();
+    }
+
+    #[test]
+    fn shown_once_until_closed() {
+        let ctx = egui::Context::default();
+        let mut looked = 0;
+        for _ in 0..3 {
+            frame(&ctx, vec![], |ctx| {
+                show_once(ctx, &APP, || {
+                    looked += 1;
+                    Some(Notice::new(APP, report()))
+                })
+            });
+        }
+        assert_eq!(looked, 1, "the report is looked for once");
+        assert!(showing(&ctx, &APP));
+        let esc = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+        frame(&ctx, vec![esc], |ctx| show_once(ctx, &APP, || unreachable!()));
+        assert!(!showing(&ctx, &APP));
+        frame(&ctx, vec![], |ctx| show_once(ctx, &APP, || unreachable!()));
+        assert!(!showing(&ctx, &APP));
+    }
+
+    #[test]
+    fn nothing_to_show() {
+        let ctx = egui::Context::default();
+        frame(&ctx, vec![], |ctx| show_once(ctx, &APP, || None));
+        assert!(!showing(&ctx, &APP));
     }
 }

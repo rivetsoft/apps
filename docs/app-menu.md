@@ -172,12 +172,60 @@ mode with that item marked, so the very same `if m.item(…)` runs the action, o
 click in the window does. Ids are given in order; a click also carries the label it was shown with,
 and fires only when both still match, so a menu that changed in between never runs the wrong item.
 
-The crate is `crates/rivet-menu` (egui and zbus, no interface of its own beyond the bar).
+The crate is `crates/rivet-menu` (egui, zbus and `rivet-look` for the hamburger's button).
+
+## Bar, hamburger and right-click: one style, one function
+
+Every app draws all of its menus from that one `menus` function and in one style, `menu_style`
+(at least `MENU_WIDTH` 220 wide, rows padded 10 by 5, 3 apart). No app sets a menu's width or
+padding of its own.
+
+| Where | Call | When |
+| --- | --- | --- |
+| In-window bar | `egui::MenuBar::new().ui(ui, \|ui\| self.menus(&mut Menus::draw(ui)))` | `Placement::Bar` |
+| Hamburger | `rivet_menu::hamburger(ui, "Menu", \|m\| self.menus(m))`, in the toolbar | `Placement::Hamburger` |
+| Panel | `appmenu.frame(ctx, \|m\| self.menus(m))`, every frame | `Placement::Panel` |
+| Right-click | `rivet_menu::context(&resp, \|m\| { … })` | Any right-click menu |
+| Any other popup | `Menus::popup(ui)` inside it | A button's own menu |
+
+The hamburger draws each top-level menu (File, Edit, View) as a submenu, so it holds the same
+rows as the bar. A right-click menu is written with the same `item`, `check`, `radio`,
+`separator`, `note` and `menu` (a submenu) as the bar; it is never exported to the panel.
+
+```rust
+rivet_menu::context(&resp, |m| {
+    if m.item("Rename", "F2", true) { self.rename(&file); }
+    m.menu("Open With", |m| { /* … */ });
+});
+```
+
+**Where the menus go.** `appmenu.placement(show_bar)` gives `Placement::Bar`, `Hamburger` or
+`Panel`: while a panel shows the menus, neither the bar nor the hamburger is drawn (see What a
+Rivet app leaves out). Otherwise the menu bar setting decides.
+
+**The menu bar setting.** Every app with menus reads one key, `rivet_menu::bar::KEY`
+(`show_menubar`), from its settings file, through `rivet_menu::bar::shown(value, program)`.
+When the key isn't set, the bar is on only in Files (`rivet`), Edit, Notes and FTP
+(`bar::ON_BY_DEFAULT`); every other app opens with its hamburger. A person turns the bar on or
+off with `bar::SHORTCUT` (Ctrl+M) or the Menu Bar check the app writes in its View menu
+(`if !m.recording() && m.check("Menu Bar", bar::SHORTCUT, self.show_bar)`), in any app, so the
+hamburger always holds the way back to the bar:
+
+```rust
+match self.appmenu.placement(self.show_bar) {
+    Placement::Bar => { egui::MenuBar::new().ui(ui, |ui| self.menus(&mut Menus::draw(ui))); }
+    Placement::Hamburger => { rivet_menu::hamburger(ui, "Menu", |m| self.menus(m)); }
+    Placement::Panel => {}
+}
+```
+
+`Menus::draw_styled` is kept only while Files and FTP still pass a style of their own; it goes
+once they draw with `Menus::draw`.
 
 ## Pieces
 
-- `crates/rivet-menu`: `Menus` (draw or record), the dbusmenu server, the Registrar watch,
-  `AppMenu` (what an app holds).
+- `crates/rivet-menu`: `Menus` (draw or record), `menu_style`, `context`, `hamburger`,
+  `Placement`, `bar`, the dbusmenu server, the Registrar watch, `AppMenu` (what an app holds).
 - `apps/rivet-shell/src/appmenu.rs`: the Registrar, the registrations and the dbusmenu reader;
   `appmenu_ui.rs`: the item and its popups; `about.rs`: About This Computer.
 - Apps on it: Files, Edit, Notes, Terminal, FTP (the five with a menu bar).
@@ -186,5 +234,6 @@ The crate is `crates/rivet-menu` (egui and zbus, no interface of its own beyond 
 
 - Softcore: serve `org_kde_kwin_appmenu` and report each window's menu in `softcore msg`; bind F10
   to `rivet-shell msg app-menu` in its default keys.
-- Rivet apps with a hamburger or toolbar menu and no menu bar (Calendar, Mail, Cinema…) could
-  export their menus too.
+- Rivet apps with a hamburger or toolbar menu and no menu bar (Calendar, Mail, Cinema…) move to
+  `rivet_menu::hamburger` and `AppMenu` in the standardization's wave 2, so their menus show on
+  the panel too.
