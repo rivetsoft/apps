@@ -15,7 +15,7 @@ use rivet_look::palette::mix;
 use rivet_look::theme::{r_md, r_sm};
 
 use super::panel_editor::segmented;
-use super::{SettingsApp, grid, hint, section};
+use super::{SettingsApp, hint, section};
 use crate::comp;
 use crate::config::{NO_SAVE, Settings};
 use crate::displays::{self, Display, Mode, Output};
@@ -280,7 +280,7 @@ impl SettingsApp {
             let Some(o) = out.as_ref().filter(|_| d.on) else { return };
             super::controls::rule(ui);
             let mode = d.mode.unwrap_or(o.preferred);
-            grid(ui, "display-opts", &mut |ui| {
+            rivet_look::prefs::grid(ui, "display-opts", |ui| {
                 ui.label("Resolution");
                 let mut sizes: Vec<(u32, u32)> = o.modes.iter().map(|m| (m.w, m.h)).collect();
                 sizes.sort_by_key(|s| std::cmp::Reverse((s.0 * s.1, s.0)));
@@ -371,7 +371,7 @@ impl SettingsApp {
                 st.msg = Some(comp::add_include(&t, look.as_ref(), &self.s.displays).map(|_| format!("Added. The original is saved as {name}.rivet-backup.")));
                 ctx.data_mut(|d| d.remove::<(f64, bool)>(key));
             }
-            hint(ui, &format!("Adds one line to the end of {name} so screen settings made here take effect. A copy of the original is saved first."));
+            hint(ui, &format!("Adds one line to the end of {name}, after saving a copy of it."));
             ui.add_space(10.0);
         }
         let mut apply = false;
@@ -438,7 +438,7 @@ impl SettingsApp {
             Some(Err(e)) => {
                 ui.label(egui::RichText::new(e).color(rivet_look::theme::status(&ctx).danger));
             }
-            None => hint(ui, &format!("After you apply, you have {} seconds to keep the changes. If you don't, the screens go back to how they were.", KEEP_FOR.as_secs())),
+            None => hint(ui, &format!("After you apply, keep the changes within {} seconds or they're undone.", KEEP_FOR.as_secs())),
         }
     }
 }

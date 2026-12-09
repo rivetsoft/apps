@@ -128,7 +128,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         if !pv.plan.is_empty() {
             let pg = p.layout_no_wrap(pv.plan.clone(), ui_font(11.0), v.text_color());
             let pr = Rect::from_min_size(Pos2::new(r.left() + nw + 10.0, r.center().y - 9.0), Vec2::new(pg.size().x + 12.0, 18.0));
-            p.rect_filled(pr, 9.0, mix(v.panel_fill, v.text_color(), 0.09));
+            p.rect_filled(pr, pr.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.09));
             p.galley(pr.center() - pg.size() / 2.0, pg, v.text_color());
         }
         if pv.state == State::Ok && pv.at > 0 {
@@ -145,10 +145,21 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
                     let pr = Rect::from_center_size(Pos2::new(r.right() - 11.0, r.center().y - 1.0), Vec2::splat(22.0));
                     let presp = ui.interact(pr, egui::Id::unique(("ai-pin", &key)), Sense::click()).role(Role::Button, "Pin to the panel").toggled(pinned);
                     if presp.hovered() {
-                        p.rect_filled(pr, 5.0, mix(v.panel_fill, v.text_color(), 0.1));
+                        p.rect_filled(pr, rivet_look::theme::r_sm(), mix(v.panel_fill, v.text_color(), 0.1));
                     }
                     if pinned || ui.rect_contains_pointer(r) {
-                        glyph::pin(&p, pr.center(), if pinned { accent } else if presp.hovered() { v.text_color() } else { v.weak_text_color() }, pinned);
+                        glyph::pin(
+                            &p,
+                            pr.center(),
+                            if pinned {
+                                accent
+                            } else if presp.hovered() {
+                                v.text_color()
+                            } else {
+                                v.weak_text_color()
+                            },
+                            pinned,
+                        );
                     }
                     if presp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if pinned { "Take off the panel" } else { "Pin to the panel" }).clicked() {
                         m.acts.push(Act::AiPin(key));
@@ -159,10 +170,16 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
                     let g = one_line(&p, &label, ui_font(12.0), v.text_color(), w - 90.0);
                     p.galley(Pos2::new(r.left() + 2.0, y - g.size().y / 2.0), g, v.text_color());
                     let shown_pct = if left { 100.0 - win.used } else { win.used };
-                    let col = if win.used >= 90.0 { sc.danger } else if win.used >= 75.0 { sc.warning } else { accent };
+                    let col = if win.used >= 90.0 {
+                        sc.danger
+                    } else if win.used >= 75.0 {
+                        sc.warning
+                    } else {
+                        accent
+                    };
                     p.text(Pos2::new(r.right() - 2.0, y), Align2::RIGHT_CENTER, format!("{shown_pct:.0}% {}", if left { "left" } else { "used" }), ui_font(12.0), if win.used >= 75.0 { col } else { v.text_color() });
                     let bar = Rect::from_min_size(Pos2::new(r.left() + 2.0, r.top() + 20.0), Vec2::new(w - 4.0, 6.0));
-                    p.rect_filled(bar, 3.0, mix(v.panel_fill, v.text_color(), 0.12));
+                    p.rect_filled(bar, bar.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.12));
                     let frac = (shown_pct / 100.0).clamp(0.0, 1.0);
                     if frac > 0.0 {
                         p.rect_filled(Rect::from_min_size(bar.min, Vec2::new((bar.width() * frac).max(6.0), bar.height())), 3.0, col);

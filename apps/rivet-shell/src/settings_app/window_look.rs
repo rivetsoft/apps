@@ -3,7 +3,7 @@
 
 use eframe::egui;
 
-use super::{SettingsApp, grid, hint, section};
+use super::{SettingsApp, hint, section};
 use crate::comp;
 use crate::sys::Compositor;
 
@@ -39,7 +39,7 @@ impl SettingsApp {
 
         section(ui, "Window Look", &mut |ui| {
             let Some(t) = &target else {
-                hint(ui, &format!("Gaps, borders and corners can be set here on niri, Hyprland and mango. This session runs {0}, so set them in {0}'s own settings.", comp.name()));
+                hint(ui, &format!("Set gaps, borders and corners in {}'s own settings.", comp.name()));
                 return;
             };
             let s = &mut self.s;
@@ -67,7 +67,7 @@ impl SettingsApp {
                     None => {}
                 }
                 ui.add_space(10.0);
-                grid(ui, "window-look", &mut |ui| {
+                rivet_look::prefs::grid(ui, "window-look", |ui| {
                     ui.label("Gaps between windows");
                     ui.add(egui::Slider::new(&mut s.comp_gaps_in, 0..=32).suffix(" px")).accessible_name("Gaps between windows");
                     ui.end_row();

@@ -2,8 +2,51 @@
 
 use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, Vec2};
 
-/// The lock screen's, drawn the same everywhere else.
-pub use rivet_lockscreen::glyph::{moon, power, refresh};
+use rivet_look::glyphs::{self, Glyph};
+
+/// One of the symbols every Rivet app shares, `size` points square around `c`.
+fn shared(p: &egui::Painter, c: Pos2, size: f32, g: Glyph, col: Color32) {
+    glyphs::paint(p, Rect::from_center_size(c, Vec2::splat(size)), g, col);
+}
+
+pub fn power(p: &egui::Painter, c: Pos2, col: Color32) {
+    shared(p, c, 16.0, Glyph::Power, col);
+}
+
+pub fn moon(p: &egui::Painter, c: Pos2, col: Color32, _on: bool) {
+    shared(p, c, 16.0, Glyph::Moon, col);
+}
+
+pub fn refresh(p: &egui::Painter, c: Pos2, col: Color32) {
+    shared(p, c, 15.0, Glyph::Refresh, col);
+}
+
+/// A play triangle, or pause bars.
+pub fn play(p: &egui::Painter, c: Pos2, play: bool, col: Color32) {
+    shared(p, c, 13.0, if play { Glyph::Play } else { Glyph::Pause }, col);
+}
+
+pub fn skip(p: &egui::Painter, c: Pos2, forward: bool, col: Color32) {
+    shared(p, c, 13.0, if forward { Glyph::Next } else { Glyph::Previous }, col);
+}
+
+/// A cross `r` from its middle to each corner.
+pub fn x(p: &egui::Painter, c: Pos2, r: f32, col: Color32) {
+    shared(p, c, r * 3.0, Glyph::Close, col);
+}
+
+pub fn check(p: &egui::Painter, c: Pos2, col: Color32) {
+    shared(p, c, 13.0, Glyph::Check, col);
+}
+
+/// A small padlock (a secured network).
+pub fn lock(p: &egui::Painter, c: Pos2, col: Color32) {
+    shared(p, c, 11.0, Glyph::Lock, col);
+}
+
+pub fn speaker(p: &egui::Painter, c: Pos2, muted: bool, col: Color32) {
+    shared(p, c, 16.0, if muted { Glyph::Muted } else { Glyph::Volume(2) }, col);
+}
 
 fn arc(p: &egui::Painter, c: Pos2, r: f32, from: f32, to: f32, s: Stroke) {
     let n = 14;
@@ -60,9 +103,9 @@ pub fn quick(p: &egui::Painter, c: Pos2, col: Color32, icon: crate::config::Quic
             let size = Vec2::new(15.0, 7.0);
             let on = Rect::from_center_size(c + Vec2::new(0.0, -4.5), size);
             let off = Rect::from_center_size(c + Vec2::new(0.0, 4.5), size);
-            p.rect_filled(on, 3.5, col);
+            p.rect_filled(on, 3.5, col); // check-app: allow (part of a symbol, at its own scale)
             p.circle_filled(on.right_center() - Vec2::new(3.5, 0.0), 2.0, Color32::from_black_alpha(150));
-            p.rect_stroke(off.shrink(0.75), 2.75, s, egui::StrokeKind::Middle);
+            p.rect_stroke(off.shrink(0.75), 2.75, s, egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
             p.circle_filled(off.left_center() + Vec2::new(3.5, 0.0), 1.5, col);
         }
         // Four tiles, the first lit.
@@ -71,9 +114,9 @@ pub fn quick(p: &egui::Painter, c: Pos2, col: Color32, icon: crate::config::Quic
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 let r = Rect::from_center_size(c + Vec2::new(dx * 4.5, dy * 4.5), Vec2::splat(7.0));
                 if dx < 0.0 && dy < 0.0 {
-                    p.rect_filled(r, 1.5, col);
+                    p.rect_filled(r, 1.5, col); // check-app: allow (part of a symbol, at its own scale)
                 } else {
-                    p.rect_stroke(r.shrink(0.75), 0.75, s, egui::StrokeKind::Middle);
+                    p.rect_stroke(r.shrink(0.75), 0.75, s, egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
                 }
             }
         }
@@ -174,9 +217,9 @@ pub fn cup(p: &egui::Painter, c: Pos2, col: Color32, _on: bool) {
 pub fn floating(p: &egui::Painter, c: Pos2, col: Color32, on: bool) {
     let back = egui::Rect::from_min_size(c + Vec2::new(-7.0, -7.0), Vec2::new(9.5, 8.0));
     let front = egui::Rect::from_min_size(c + Vec2::new(-2.5, -1.0), Vec2::new(9.5, 8.0));
-    p.rect_stroke(back, 1.5, Stroke::new(1.5, col), egui::StrokeKind::Middle);
-    p.rect_filled(front.expand(1.5), 2.5, if on { col } else { Color32::TRANSPARENT });
-    p.rect_stroke(front, 1.5, Stroke::new(1.5, col), egui::StrokeKind::Middle);
+    p.rect_stroke(back, 1.5, Stroke::new(1.5, col), egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
+    p.rect_filled(front.expand(1.5), 2.5, if on { col } else { Color32::TRANSPARENT }); // check-app: allow (part of a symbol, at its own scale)
+    p.rect_stroke(front, 1.5, Stroke::new(1.5, col), egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
 }
 
 pub fn bolt(p: &egui::Painter, c: Pos2, col: Color32, _on: bool) {
@@ -217,39 +260,10 @@ pub fn contrast(p: &egui::Painter, c: Pos2, col: Color32) {
     p.add(Shape::convex_polygon(pts, col, Stroke::NONE));
 }
 
-/// A play triangle, or pause bars.
-pub fn play(p: &egui::Painter, c: Pos2, play: bool, col: Color32) {
-    if play {
-        p.add(Shape::convex_polygon(vec![c + Vec2::new(-3.5, -5.5), c + Vec2::new(5.5, 0.0), c + Vec2::new(-3.5, 5.5)], col, Stroke::NONE));
-    } else {
-        for dx in [-2.8, 2.8] {
-            p.rect_filled(Rect::from_center_size(c + Vec2::new(dx, 0.0), Vec2::new(2.8, 10.0)), 1.0, col);
-        }
-    }
-}
-
-pub fn skip(p: &egui::Painter, c: Pos2, forward: bool, col: Color32) {
-    let d = if forward { 1.0 } else { -1.0 };
-    p.add(Shape::convex_polygon(vec![c + Vec2::new(-4.0 * d, -5.0), c + Vec2::new(3.0 * d, 0.0), c + Vec2::new(-4.0 * d, 5.0)], col, Stroke::NONE));
-    p.rect_filled(Rect::from_center_size(c + Vec2::new(4.5 * d, 0.0), Vec2::new(2.0, 10.0)), 0.5, col);
-}
-
-pub fn x(p: &egui::Painter, c: Pos2, r: f32, col: Color32) {
-    let s = Stroke::new(1.5, col);
-    p.line_segment([c + Vec2::new(-r, -r), c + Vec2::new(r, r)], s);
-    p.line_segment([c + Vec2::new(r, -r), c + Vec2::new(-r, r)], s);
-}
-
-pub fn check(p: &egui::Painter, c: Pos2, col: Color32) {
-    let s = Stroke::new(1.8, col);
-    p.line_segment([c + Vec2::new(-4.5, 0.0), c + Vec2::new(-1.5, 3.0)], s);
-    p.line_segment([c + Vec2::new(-1.5, 3.0), c + Vec2::new(4.5, -3.5)], s);
-}
-
 /// A battery, 20 wide with its tip, centred on `c`.
 pub fn battery(p: &egui::Painter, c: Pos2, pct: u32, charging: bool, col: Color32, accent: Color32) {
     let body = Rect::from_center_size(c - Vec2::new(1.0, 0.0), Vec2::new(17.0, 10.0));
-    p.rect_stroke(body, 2.5, Stroke::new(1.5, col), egui::StrokeKind::Inside);
+    p.rect_stroke(body, 2.5, Stroke::new(1.5, col), egui::StrokeKind::Inside); // check-app: allow (part of a symbol, at its own scale)
     p.rect_filled(Rect::from_min_size(Pos2::new(body.right() + 1.0, c.y - 2.5), Vec2::new(2.0, 5.0)), 1.0, col);
     let inner = body.shrink(2.5);
     let w = inner.width() * (pct as f32 / 100.0).clamp(0.05, 1.0);
@@ -276,37 +290,12 @@ pub fn wifi_signal(p: &egui::Painter, c: Pos2, col: Color32, signal: u8) {
     p.circle_filled(base + Vec2::new(0.0, -1.0), 1.7, col);
 }
 
-/// A small padlock (a secured network).
-pub fn lock(p: &egui::Painter, c: Pos2, col: Color32) {
-    use std::f32::consts::PI;
-    p.rect_filled(Rect::from_center_size(c + Vec2::new(0.0, 1.5), Vec2::new(7.0, 5.0)), 1.0, col);
-    arc(p, c + Vec2::new(0.0, -1.0), 2.3, PI, 2.0 * PI, Stroke::new(1.2, col));
-    for dx in [-2.3, 2.3] {
-        p.line_segment([c + Vec2::new(dx, -1.0), c + Vec2::new(dx, 0.0)], Stroke::new(1.2, col));
-    }
-}
-
-
 pub fn wired(p: &egui::Painter, c: Pos2, col: Color32) {
     let s = Stroke::new(1.6, col);
     p.rect_stroke(Rect::from_center_size(c + Vec2::new(0.0, 2.0), Vec2::new(14.0, 8.0)), 1.5, s, egui::StrokeKind::Inside);
     p.line_segment([c + Vec2::new(0.0, -2.0), c + Vec2::new(0.0, -7.0)], s);
     for dx in [-3.5, 0.0, 3.5] {
         p.line_segment([c + Vec2::new(dx, 1.0), c + Vec2::new(dx, 3.5)], Stroke::new(1.2, col));
-    }
-}
-
-pub fn speaker(p: &egui::Painter, c: Pos2, muted: bool, col: Color32) {
-    let pts = vec![c + Vec2::new(-7.0, -2.5), c + Vec2::new(-4.0, -2.5), c + Vec2::new(0.0, -6.0), c + Vec2::new(0.0, 6.0), c + Vec2::new(-4.0, 2.5), c + Vec2::new(-7.0, 2.5)];
-    p.add(Shape::convex_polygon(pts, col, Stroke::NONE));
-    let s = Stroke::new(1.5, col);
-    if muted {
-        p.line_segment([c + Vec2::new(3.0, -3.0), c + Vec2::new(8.0, 3.0)], s);
-        p.line_segment([c + Vec2::new(8.0, -3.0), c + Vec2::new(3.0, 3.0)], s);
-    } else {
-        use std::f32::consts::PI;
-        arc(p, c, 4.0, -PI / 3.5, PI / 3.5, s);
-        arc(p, c, 7.5, -PI / 3.5, PI / 3.5, s);
     }
 }
 

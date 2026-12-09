@@ -9,7 +9,6 @@ use rivet_look::theme::{r_lg, r_md};
 
 use super::{SettingsApp, hint, section};
 use rivet_look::chooser::{Ask, Filter};
-use crate::wall;
 
 /// Recent folders kept.
 const RECENT: usize = 6;
@@ -106,8 +105,14 @@ impl SettingsApp {
                     Some(t) => crate::wall_pick::cover(ui.painter(), r, &t, r_md()),
                     None => {
                         ui.painter().rect_filled(r, r_md(), mix(v.extreme_bg_color, v.text_color(), 0.04));
-                        let text = if now.is_empty() { "No wallpaper" } else if Path::new(&now).is_file() { "" } else { "Picture not found" };
-                        ui.painter().text(r.center(), Align2::CENTER_CENTER, text, egui::FontId::proportional(12.5), v.weak_text_color());
+                        let text = if now.is_empty() {
+                            "No wallpaper"
+                        } else if Path::new(&now).is_file() {
+                            ""
+                        } else {
+                            "Picture not found"
+                        };
+                        ui.painter().text(r.center(), Align2::CENTER_CENTER, text, rivet_look::fonts::ui_font(12.5), v.weak_text_color());
                     }
                 }
                 ui.vertical(|ui| {
@@ -115,7 +120,7 @@ impl SettingsApp {
                     let path = PathBuf::from(&now);
                     let name = if now.is_empty() { "A plain background".to_string() } else { path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() };
                     ui.add(egui::Label::new(egui::RichText::new(name).strong().size(14.5)).truncate());
-                    let place = if now.is_empty() { "In the theme's colors".to_string() } else { path.parent().map(wall::short).unwrap_or_default() };
+                    let place = if now.is_empty() { "In the theme's colors".to_string() } else { path.parent().map(rivet_xdg::text::tidy_path).unwrap_or_default() };
                     ui.add(egui::Label::new(egui::RichText::new(place).small().color(v.weak_text_color())).truncate());
                     ui.add_space(14.0);
                     ui.horizontal_wrapped(|ui| {
