@@ -4532,6 +4532,8 @@ name = "rivet-menu"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "rivet-kit",
+ "rivet-look",
  "zbus",
 ]
 

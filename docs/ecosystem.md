@@ -241,7 +241,7 @@ module behind each part, and which apps still draw it themselves (December 2026)
 
 | # | Part | Drawn by | Still drawn by the app itself |
 |---|---|---|---|
-| 1 | **Menu bar** | `rivet_menu::Menus`: the menus are written once, then drawn in the window or exported to the panel's App Menu | Mail, Calendar, Contacts, Bookmarks, Riveting, Recap, Manager and the media apps build a hamburger menu by hand |
+| 1 | **Menu bar** | `rivet_menu::Menus`: the menus are written once, then drawn as the bar or the hamburger (`rivet_menu::hamburger`), or exported to the panel's App Menu. Right-click menus are `rivet_menu::context`, in the same `menu_style` | Mail, Calendar, Contacts, Bookmarks, Riveting, Recap, Manager and the media apps build a hamburger menu by hand |
 | 2 | **Toolbar** | `rivet_look::toolbar`: `frame`, `icon_button`, `menu_button`, `flex_row`, the toolbar `editor` | Edit, Terminal, FTP, Notes, Snip, Long Shot, Cinema, Reader, Color |
 | 3 | **Location and search** | `toolbar::location_frame` and `crumb`; `search::SearchBox` | Files, Notes, Edit, Terminal, Vice and Reader have their own search fields |
 | 4 | **Sidebar** | `rivet_look::sidebar`: `frame`, `heading`, `row`, `empty` | Most apps (this module is new) |
@@ -272,7 +272,7 @@ Mail's reading pane, Cinema's video.
 | Settings file | `rivet_xdg::settings` | Each app has its own parser today |
 | Toolbar, tabs, search, status bar | `rivet_look::{toolbar, tabs, search, status}` | Partly adopted |
 | Preferences, About, Keyboard | `rivet_look::prefs` (`show`, `card`, `about`, `keys`) | Six apps have no Preferences window yet |
-| Menus and the App Menu | `rivet_menu` | Files, Edit, Notes, Terminal and FTP |
+| Menus and the App Menu | `rivet_menu` (`Menus`, `hamburger`, `context`, `menu_style`, `bar`) | Files, Edit, Notes, Terminal and FTP; right-click menus still drawn by hand |
 | File picker | `rivet_look::chooser` | Nearly everywhere |
 | Copy and paste, right-click on text | `rivet_look::clip` | Shared |
 | Crash notes | `rivet_xdg::crash`, `rivet_look::crash` | Half the apps |
@@ -308,7 +308,12 @@ is true.
 **Behavior.** For every app:
 - [ ] **Settings:** `rivet_xdg::settings`, so no app loses a key a newer version wrote.
 - [ ] **Preferences:** a Preferences window with Appearance, Keyboard and About pages.
-- [ ] **Menus:** written in `rivet_menu`, so they show in the panel's App Menu.
+- [ ] **Menus:** written once in `rivet_menu`, so they show in the panel's App Menu. The bar
+  (`Menus::draw`), the hamburger (`rivet_menu::hamburger`) and every right-click menu
+  (`rivet_menu::context`) draw from it in `rivet_menu::menu_style`; no app keeps a menu style or
+  an `egui::Response::context_menu` of its own. Where they go is `AppMenu::placement`, from the
+  `show_menubar` key read with `rivet_menu::bar::shown`: the bar is on by default only in Files,
+  Edit, Notes and FTP.
 - [ ] **Crash notes:** installed, and the notice shown once after a crash.
 - [ ] **Drops:** files come in through `rivet_kit::wldrop`, so drops work on Wayland.
 - [ ] **Single instance:** apps opened from links or the panel (Mail, Calendar, Contacts,
