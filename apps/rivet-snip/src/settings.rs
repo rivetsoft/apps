@@ -1,20 +1,21 @@
-//! Rivet Snip's settings, kept in `~/.config/rivet-snip/settings` as plain `key=value` lines.
+//! Rivet Snip's settings, kept in `~/.config/rivet-snip/settings` as plain `key=value` lines by
+//! `rivet_xdg::settings`, so keys this version doesn't know are written back as they were.
 //! Checks (screenshot runs) never save.
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rivet_look::theme::Mode;
+use rivet_look::live::Appearance;
+
+pub const PROGRAM: &str = "rivet-snip";
+
+/// Orange, the accent before one was picked.
+const ACCENT: [u8; 3] = [0xe6, 0x61, 0x00];
 
 pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Settings {
-    pub theme: Mode,
-    pub accent: [u8; 3],
-    pub follow_desktop_colors: bool,
-    /// Interface text size in points; 0 follows the desktop's.
-    pub text_size: f32,
+    pub look: Appearance,
     /// Where Save puts a picture that didn't come from a file (empty: Screenshots in Pictures).
     pub save_dir: String,
     /// Close the window once the picture is on the clipboard.
@@ -22,90 +23,90 @@ pub struct Settings {
     /// The colour and thickness last drawn with, by their place in the lists.
     pub color: usize,
     pub width: usize,
+    pub show_menubar: bool,
+    /// The file as it was read, so keys this version doesn't know are written back unchanged.
+    file: rivet_xdg::settings::Settings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Mode::System, accent: [0xe6, 0x61, 0x00], follow_desktop_colors: true, text_size: 0.0, save_dir: String::new(), close_after_copy: false, color: 0, width: 1 }
+        Settings::from_file(rivet_xdg::settings::Settings::default())
     }
-}
-
-pub fn path() -> PathBuf {
-    rivet_xdg::places::config_home().join("rivet-snip/settings")
 }
 
 impl Settings {
     pub fn load() -> Settings {
-        std::fs::read_to_string(path()).map(|t| Settings::parse(&t)).unwrap_or_default()
+        Settings::from_file(rivet_xdg::settings::Settings::load(PROGRAM))
     }
 
-    pub fn parse(text: &str) -> Settings {
-        let mut s = Settings::default();
-        for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
-            let v = v.trim();
-            let b = v == "true";
-            match k.trim() {
-                "theme" => {
-                    s.theme = match v {
-                        "light" => Mode::Light,
-                        "dark" => Mode::Dark,
-                        _ => Mode::System,
-                    }
-                }
-                "accent" => {
-                    if let Some(h) = v.strip_prefix('#').filter(|h| h.len() == 6)
-                        && let Ok(n) = u32::from_str_radix(h, 16)
-                    {
-                        s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-                    }
-                }
-                "follow_desktop_colors" => s.follow_desktop_colors = b,
-                "text_size" => s.text_size = v.parse().unwrap_or(0.0),
-                "save_dir" => s.save_dir = v.to_string(),
-                "close_after_copy" => s.close_after_copy = b,
-                "color" => s.color = v.parse().unwrap_or(0),
-                "width" => s.width = v.parse().unwrap_or(1),
-                _ => {}
-            }
+    fn from_file(file: rivet_xdg::settings::Settings) -> Settings {
+        let mut look = Appearance::load(&file);
+        if file.get("accent").is_none() {
+            look.accent = ACCENT;
         }
-        s
+        Settings { look, save_dir: file.text_or("save_dir", ""), close_after_copy: file.flag("close_after_copy", false), color: file.value("color", 0), width: file.value("width", 1), show_menubar: rivet_menu::bar::shown(file.get(rivet_menu::bar::KEY), PROGRAM), file }
     }
 
-    pub fn text(&self) -> String {
-        let theme = match self.theme {
-            Mode::Light => "light",
-            Mode::Dark => "dark",
-            Mode::System => "system",
-        };
-        let [r, g, b] = self.accent;
-        format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nsave_dir={}\nclose_after_copy={}\ncolor={}\nwidth={}\n",
-            self.follow_desktop_colors, self.text_size, self.save_dir, self.close_after_copy, self.color, self.width
-        )
+    /// The file's text with these settings in it.
+    fn store(&mut self) {
+        self.look.store(&mut self.file);
+        self.file.set("save_dir", &self.save_dir);
+        self.file.set("close_after_copy", self.close_after_copy);
+        self.file.set("color", self.color);
+        self.file.set("width", self.width);
+        if self.file.get(rivet_menu::bar::KEY).is_some() || self.show_menubar != rivet_menu::bar::default_for(PROGRAM) {
+            self.file.set(rivet_menu::bar::KEY, self.show_menubar);
+        }
     }
 
-    pub fn save(&self) {
+    pub fn save(&mut self) {
+        self.store();
         if NO_SAVE.load(Ordering::Relaxed) {
             return;
         }
-        let p = path();
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
+        if let Err(e) = self.file.save(PROGRAM) {
+            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
         }
-        let _ = std::fs::write(p, self.text());
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rivet_look::theme::Mode;
+
+    fn parse(text: &str) -> Settings {
+        Settings::from_file(rivet_xdg::settings::Settings::parse(text))
+    }
 
     #[test]
-    fn settings_survive_the_file() {
-        let s = Settings { theme: Mode::Dark, accent: [1, 2, 3], follow_desktop_colors: false, text_size: 14.0, save_dir: "~/Pictures/Shots".into(), close_after_copy: true, color: 4, width: 2 };
-        assert_eq!(Settings::parse(&s.text()), s);
-        // A line this version doesn't know is skipped, and the rest still loads.
-        assert_eq!(Settings::parse("later_thing=1\nwidth=2\n").width, 2);
+    fn an_earlier_file_loads_with_its_values() {
+        let s = parse("theme=dark\naccent=#010203\nfollow_desktop_colors=false\ntext_size=14\nsave_dir=~/Pictures/Shots\nclose_after_copy=true\ncolor=4\nwidth=2\n");
+        assert_eq!(s.look.mode, Mode::Dark);
+        assert_eq!(s.look.accent, [1, 2, 3]);
+        assert!(!s.look.follow_desktop_colors);
+        assert_eq!(s.look.text_size, 14.0);
+        assert_eq!(s.save_dir, "~/Pictures/Shots");
+        assert!(s.close_after_copy);
+        assert_eq!((s.color, s.width), (4, 2));
+        assert!(!s.show_menubar);
+    }
+
+    #[test]
+    fn a_new_file_starts_orange() {
+        let s = parse("");
+        assert_eq!(s.look.accent, ACCENT);
+        assert_eq!(s.width, 1);
+    }
+
+    #[test]
+    fn keys_it_doesnt_know_are_kept() {
+        let mut s = parse("later_thing=1\nwidth=2\n");
+        assert_eq!(s.width, 2);
+        s.color = 3;
+        s.store();
+        let text = s.file.text();
+        assert!(text.contains("later_thing=1"));
+        assert_eq!(parse(&text).color, 3);
     }
 }

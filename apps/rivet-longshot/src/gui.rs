@@ -9,16 +9,22 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use eframe::egui::{self, Align, Align2, Color32, Key, Layout, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use rivet_look::a11y::{self, Access, Role};
 use rivet_look::chooser::{Ask, Chooser, Filter};
+use rivet_look::dialog::{self, Answer, Question};
+use rivet_look::glyphs::{self, Glyph};
+use rivet_look::icons::IconTheme;
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{r_button, r_lg, r_md, r_sm, retro_ink, retro_line};
-use rivet_look::{fonts, palette};
+use rivet_look::status::{self, Line};
+use rivet_look::theme::{r_button, r_lg, r_sm, retro_ink, retro_line};
+use rivet_look::{fonts, palette, toolbar};
 use rivet_media::stage::{Shown, Stage, Zoom};
 use rivet_media::thumbs::Thumbnailer;
+use rivet_menu::{AppMenu, Menus, Placement};
 use rivet_xdg::launch::{self, DesktopApp};
 use rivet_xdg::mime::MimeDb;
 
 use crate::folder::{self, Item, Order};
 use crate::loader::{Loader, Ready};
+use crate::prefs::{Page, Prefs};
 use crate::save::{self, How};
 use crate::settings::Settings;
 
@@ -58,37 +64,14 @@ enum Want {
     Copy(PathBuf),
 }
 
-/// The line over the bottom of the picture: what happened, whether it's trouble, and a picture
-/// that can be taken back out of the trash.
-struct Note {
-    text: String,
-    bad: bool,
-    undo: Option<(Item, usize, PathBuf)>,
-    until: f64,
-}
-
 struct Slideshow {
     next_at: f64,
     paused: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Glyph {
-    Back,
-    Forward,
-    ZoomIn,
-    ZoomOut,
-    TurnLeft,
-    TurnRight,
-    Flip,
-    Play,
-    Details,
-    Open,
-}
-
 pub struct ViewApp {
-    look: LiveLook,
-    s: Settings,
+    pub(crate) look: LiveLook,
+    pub(crate) s: Settings,
     shot: Option<rivet_kit::Shot>,
     order: Order,
     items: Vec<Item>,
@@ -104,28 +87,22 @@ pub struct ViewApp {
     rx: Receiver<Msg>,
     slideshow: Option<Slideshow>,
     fullscreen: bool,
-    note: Option<Note>,
+    /// What just happened, floating over the bottom of the window.
+    lines: status::Lines,
+    /// The picture last moved to the trash, which the line's Undo puts back.
+    trashed: Option<(Item, usize, PathBuf)>,
     ask: Option<Then>,
     saving: bool,
     chooser: Chooser<Want>,
     /// Rivet Shell answers in this session (for Set as Wallpaper).
     shell: bool,
     title: String,
-    crash: Option<Box<rivet_look::crash::Notice>>,
-}
-
-/// Bytes as a person reads them: "5 bytes", "1.2 MB".
-fn human_size(n: u64) -> String {
-    const UNITS: [&str; 5] = ["kB", "MB", "GB", "TB", "PB"];
-    if n < 1000 {
-        return if n == 1 { "1 byte".into() } else { format!("{n} bytes") };
-    }
-    let (mut v, mut i) = (n as f64 / 1000.0, 0);
-    while v >= 1000.0 && i < UNITS.len() - 1 {
-        v /= 1000.0;
-        i += 1;
-    }
-    if v < 10.0 { format!("{v:.1} {}", UNITS[i]) } else { format!("{v:.0} {}", UNITS[i]) }
+    pub(crate) icons: IconTheme,
+    pub(crate) prefs: Prefs,
+    appmenu: AppMenu,
+    /// Drops are taken (started once the window exists).
+    drops: bool,
+    checking: bool,
 }
 
 /// A time on this computer's clock: "2026-11-27 13:05".
@@ -135,15 +112,6 @@ fn local_time(t: std::time::SystemTime) -> String {
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&secs, &mut tm) };
     format!("{:04}-{:02}-{:02} {:02}:{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min)
-}
-
-/// A folder as a person would say it: "~/Pictures/Trip".
-fn tidy(p: &Path) -> String {
-    match p.strip_prefix(rivet_xdg::places::home()) {
-        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
-        Ok(rest) => format!("~/{}", rest.display()),
-        Err(_) => p.display().to_string(),
-    }
 }
 
 /// Rivet Shell's socket in this session, as the shell itself names it.
@@ -179,13 +147,18 @@ impl ViewApp {
             rx,
             slideshow: None,
             fullscreen: false,
-            note: None,
+            lines: status::Lines::new(),
+            trashed: None,
             ask: None,
             saving: false,
             chooser: Chooser::default(),
             shell: !checking && shell_running(),
             title: String::new(),
-            crash: if checking { None } else { rivet_look::crash::Notice::unseen(crate::CRASH).map(Box::new) },
+            icons: IconTheme::new(""),
+            prefs: Prefs::new(),
+            appmenu: if checking { AppMenu::inert() } else { AppMenu::start() },
+            drops: false,
+            checking,
             s: Settings::default(),
         };
         let mut path = start.path;
@@ -193,6 +166,14 @@ impl ViewApp {
             // Screenshot runs: the made-up pictures, and the scene the variables ask for.
             s.details = env_on("RIVET_LONGSHOT_DETAILS");
             s.strip = !env_on("RIVET_LONGSHOT_NO_STRIP");
+            // Test hook: RIVET_LONGSHOT_THEME=light or dark.
+            if let Ok(theme) = std::env::var("RIVET_LONGSHOT_THEME") {
+                s.look.for_shot(&theme);
+            }
+            // Test hook: RIVET_LONGSHOT_PREFS=appearance, keyboard or about opens Preferences.
+            if let Ok(p) = std::env::var("RIVET_LONGSHOT_PREFS") {
+                app.open_prefs(Page::from_name(&p));
+            }
             app.shell = true;
             if path.is_none() && !env_on("RIVET_LONGSHOT_EMPTY") {
                 let dir = rivet_xdg::places::home().join("Pictures/Coast trip");
@@ -247,12 +228,17 @@ impl ViewApp {
             if env_on("RIVET_LONGSHOT_TURN") {
                 app.stage.turn_right();
             }
+            // Test hook: RIVET_LONGSHOT_ASK shows the question asked before leaving a turned picture.
+            if env_on("RIVET_LONGSHOT_ASK") {
+                app.stage.turn_right();
+                app.ask = Some(Then::Go(0));
+            }
         }
         app
     }
 
     fn choice(&self) -> Choice {
-        Choice { mode: self.s.theme, accent: self.s.accent, follow_desktop_colors: self.s.follow_desktop_colors, text_size: self.s.text_size }
+        self.s.look.choice()
     }
 
     fn current(&self) -> Option<&Item> {
@@ -260,8 +246,7 @@ impl ViewApp {
     }
 
     fn say(&mut self, ctx: &egui::Context, text: impl Into<String>, bad: bool) {
-        let now = ctx.input(|i| i.time);
-        self.note = Some(Note { text: text.into(), bad, undo: None, until: now + if bad { 8.0 } else { 4.0 } });
+        self.lines.say(ctx, if bad { Line::problem(text, "", "") } else { Line::done(text) });
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
@@ -324,9 +309,8 @@ impl ViewApp {
                             self.anim_start = ctx.input(|i| i.time);
                         }
                         self.loader.forget(&item.path);
-                        let text = format!("Moved “{}” to the trash.", item.name);
-                        let now = ctx.input(|i| i.time);
-                        self.note = Some(Note { text, bad: false, undo: Some((item, at, trashed)), until: now + 8.0 });
+                        self.lines.say(ctx, Line::undo(format!("Moved “{}” to the trash.", item.name)));
+                        self.trashed = Some((item, at, trashed));
                     }
                     Err(e) => self.say(ctx, e, true),
                 },
@@ -336,7 +320,7 @@ impl ViewApp {
                         self.items.insert(at, item);
                         self.idx = at;
                         self.stage.reset();
-                        self.note = None;
+                        self.lines.clear("");
                     }
                     Err(e) => self.say(ctx, e, true),
                 },
@@ -546,7 +530,16 @@ impl ViewApp {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.ask.is_some() || self.crash.is_some() || self.chooser.busy() {
+        if self.ask.is_some() || rivet_look::crash::showing(ctx, &crate::CRASH) || self.chooser.busy() {
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Comma)) {
+            self.open_prefs(Page::Appearance);
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::M)) {
+            self.toggle_menubar();
+        }
+        if self.appmenu.keys(ctx) {
             return;
         }
         // Keys typed into a field (a menu's) are the field's.
@@ -609,8 +602,7 @@ impl ViewApp {
             self.stage.flip_down();
         }
         if key(Key::I) {
-            self.s.details = !self.s.details;
-            self.s.save();
+            self.toggle_details();
         }
         if key(Key::Delete) {
             self.trash(ctx);
@@ -638,51 +630,38 @@ impl ViewApp {
 
     // ------------------------------------------------------------------ the bars
 
-    fn glyph_button(&mut self, ui: &mut egui::Ui, g: Glyph, tip: &str, enabled: bool, on: bool) -> bool {
-        let v = ui.visuals().clone();
-        let (r, resp) = ui.allocate_exact_size(Vec2::splat(32.0), if enabled { Sense::click() } else { Sense::hover() });
-        let accent = v.selection.bg_fill;
-        let fill = if on {
-            palette::mix(v.panel_fill, accent, 0.28)
-        } else if resp.hovered() && enabled {
-            palette::mix(v.panel_fill, v.text_color(), 0.10)
-        } else {
-            Color32::TRANSPARENT
-        };
-        if on && rivet_look::style::retro(ui.ctx()) {
-            rivet_look::theme::paint_selected(ui.painter(), r, r_button(), &v, v.panel_fill, false);
-        } else {
-            ui.painter().rect_filled(r, r_button(), fill);
-        }
-        let col = if !enabled { v.weak_text_color().gamma_multiply(0.5) } else if on { v.strong_text_color() } else { v.text_color() };
-        glyph(ui.painter(), r.shrink(8.0), g, col);
-        let resp = resp.role(Role::Button, tip.split(" (").next().unwrap_or(tip)).described(tip);
-        let resp = if matches!(g, Glyph::Details) { resp.toggled(on) } else { resp };
-        resp.on_hover_text(tip).clicked() && enabled
+    fn tool_button(ui: &mut egui::Ui, g: Glyph, tip: &str, enabled: bool, on: bool) -> bool {
+        toolbar::icon_button(ui, g, "", tip, enabled, on, true, toolbar::BUTTON).clicked()
     }
 
     fn divider(ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
-        ui.add_space(4.0);
-        let (line, _) = ui.allocate_exact_size(Vec2::new(1.0, 18.0), Sense::hover());
-        ui.painter().rect_filled(line, 0.0, palette::mix(v.panel_fill, v.text_color(), 0.18));
-        ui.add_space(4.0);
+        ui.add(egui::Separator::default().spacing(8.0).shrink(7.0));
     }
 
-    fn top_bar(&mut self, ui: &mut egui::Ui) {
+    fn toggle_details(&mut self) {
+        self.s.details = !self.s.details;
+        self.s.save();
+    }
+
+    fn toggle_menubar(&mut self) {
+        self.s.show_menubar = !self.s.show_menubar;
+        self.s.save();
+    }
+
+    fn top_bar(&mut self, ui: &mut egui::Ui, hamburger: bool) {
         let ctx = ui.ctx().clone();
         let has = self.current().is_some();
         let (n, idx) = (self.items.len(), self.idx);
-        ui.horizontal(|ui| {
+        ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
-            if self.glyph_button(ui, Glyph::Open, "Open a picture (Ctrl+O)", true, false) {
+            if Self::tool_button(ui, Glyph::Open, "Open a picture (Ctrl+O)", true, false) {
                 self.pick(false);
             }
             Self::divider(ui);
-            if self.glyph_button(ui, Glyph::Back, "Previous (Left)", idx > 0, false) {
+            if Self::tool_button(ui, Glyph::Back, "Previous (Left)", idx > 0, false) {
                 self.step(&ctx, -1);
             }
-            if self.glyph_button(ui, Glyph::Forward, "Next (Right)", idx + 1 < n, false) {
+            if Self::tool_button(ui, Glyph::Forward, "Next (Right)", idx + 1 < n, false) {
                 self.step(&ctx, 1);
             }
             ui.add_space(8.0);
@@ -694,28 +673,29 @@ impl ViewApp {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
-                ui.menu_button("More", |ui| self.more(ui));
-                ui.add_space(3.0);
-                let details = self.s.details;
-                if self.glyph_button(ui, Glyph::Details, "Details (I)", has, details) {
-                    self.s.details = !details;
-                    self.s.save();
+                if hamburger {
+                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                    ui.add_space(toolbar::GROUP_GAP);
                 }
-                if self.glyph_button(ui, Glyph::Play, "Slideshow (F5)", has, false) {
+                let details = self.s.details;
+                if Self::tool_button(ui, Glyph::Info, "Details (I)", has, details) {
+                    self.toggle_details();
+                }
+                if Self::tool_button(ui, Glyph::Play, "Slideshow (F5)", has, false) {
                     self.start_slideshow(&ctx);
                 }
                 Self::divider(ui);
-                if self.glyph_button(ui, Glyph::Flip, "Flip across (H); V flips top to bottom", has, false) {
+                if Self::tool_button(ui, Glyph::Flip, "Flip across (H); V flips top to bottom", has, false) {
                     self.stage.flip_across();
                 }
-                if self.glyph_button(ui, Glyph::TurnRight, "Turn right (R)", has, false) {
+                if Self::tool_button(ui, Glyph::RotateRight, "Turn right (R)", has, false) {
                     self.stage.turn_right();
                 }
-                if self.glyph_button(ui, Glyph::TurnLeft, "Turn left (Shift+R)", has, false) {
+                if Self::tool_button(ui, Glyph::RotateLeft, "Turn left (Shift+R)", has, false) {
                     self.stage.turn_left();
                 }
                 Self::divider(ui);
-                if self.glyph_button(ui, Glyph::ZoomIn, "Zoom in (+)", has, false) {
+                if Self::tool_button(ui, Glyph::ZoomIn, "Zoom in (+)", has, false) {
                     self.stage.zoom_by(1.25);
                 }
                 let pct = match (self.stage.zoom, self.stage.shown_scale()) {
@@ -732,80 +712,132 @@ impl ViewApp {
                         self.stage.fit();
                     }
                 }
-                if self.glyph_button(ui, Glyph::ZoomOut, "Zoom out (−)", has, false) {
+                if Self::tool_button(ui, Glyph::ZoomOut, "Zoom out (−)", has, false) {
                     self.stage.zoom_by(0.8);
                 }
             });
         });
     }
 
-    fn more(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        ui.set_min_width(230.0);
-        ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-        ui.spacing_mut().item_spacing.y = 3.0;
-        let item = |ui: &mut egui::Ui, label: &str, keys: &str, on: bool| -> bool {
-            let b = egui::Button::new(label);
-            let b = if keys.is_empty() { b } else { b.shortcut_text(keys) };
-            let r = ui.add_enabled(on, b).clicked();
-            if r {
-                ui.close();
-            }
-            r
-        };
+    /// The menus, written once: drawn as the menu bar, under the toolbar's menu button, or shown
+    /// on Rivet Shell's panel.
+    fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
         let has = self.current().is_some();
-        if item(ui, "Open…", "Ctrl+O", true) {
-            self.pick(false);
-        }
-        if item(ui, "Open Folder…", "Ctrl+Shift+O", true) {
-            self.pick(true);
-        }
-        if let Some(cur) = self.current().cloned() {
-            let choices: Vec<DesktopApp> = launch::apps_for(&self.apps, &cur.mime).into_iter().filter(|a| a.id != "rivet-longshot.desktop").cloned().collect();
-            if !choices.is_empty() {
-                ui.menu_button("Open With", |ui| {
-                    for a in &choices {
-                        if ui.button(&a.name).clicked() {
-                            if let Err(e) = launch::launch_app(a, std::slice::from_ref(&cur.path)) {
-                                self.say(&ctx, e, true);
-                            }
-                            ui.close();
-                        }
-                    }
-                });
+        let (n, idx) = (self.items.len(), self.idx);
+        m.menu("File", |m| {
+            if m.item("Open…", "Ctrl+O", true) {
+                self.pick(false);
             }
-        }
-        ui.separator();
-        if item(ui, "Save a Copy…", "Ctrl+Shift+S", has) {
-            self.ask_copy();
-        }
-        if item(ui, "Copy", "Ctrl+C", has) {
-            self.copy(&ctx);
-        }
-        if self.shell && item(ui, "Set as Wallpaper", "", has) {
-            self.set_wallpaper(&ctx);
-        }
-        if item(ui, "Move to Trash", "Delete", has) {
-            self.trash(&ctx);
-        }
-        ui.separator();
-        if item(ui, "Fill the Screen", "F11", has) {
-            self.toggle_fullscreen(&ctx);
-        }
-        ui.menu_button("Slideshow Speed", |ui| {
-            for secs in [3, 5, 10, 20] {
-                if ui.radio(self.s.slideshow_seconds == secs, format!("Every {secs} seconds")).clicked() {
-                    self.s.slideshow_seconds = secs;
-                    self.s.save();
-                    ui.close();
+            if m.item("Open Folder…", "Ctrl+Shift+O", true) {
+                self.pick(true);
+            }
+            if let Some(cur) = self.current().cloned() {
+                let choices: Vec<DesktopApp> = launch::apps_for(&self.apps, &cur.mime).into_iter().filter(|a| a.id != "rivet-longshot.desktop").cloned().collect();
+                if !choices.is_empty() {
+                    m.menu("Open With", |m| {
+                        for a in &choices {
+                            if m.item(&a.name, "", true)
+                                && let Err(e) = launch::launch_app(a, std::slice::from_ref(&cur.path))
+                            {
+                                self.say(ctx, e, true);
+                            }
+                        }
+                    });
+                }
+            }
+            m.separator();
+            if m.item("Save a Copy…", "Ctrl+Shift+S", has) {
+                self.ask_copy();
+            }
+            if m.item("Copy", "Ctrl+C", has) {
+                self.copy(ctx);
+            }
+            if self.shell && m.item("Set as Wallpaper", "", has) {
+                self.set_wallpaper(ctx);
+            }
+            if m.item("Move to Trash", "Delete", has) {
+                self.trash(ctx);
+            }
+            m.separator();
+            if m.item("Quit", "Ctrl+Q", true) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+        m.menu("Edit", |m| {
+            if m.item("Turn Left", "Shift+R", has) {
+                self.stage.turn_left();
+            }
+            if m.item("Turn Right", "R", has) {
+                self.stage.turn_right();
+            }
+            if m.item("Flip Across", "H", has) {
+                self.stage.flip_across();
+            }
+            if m.item("Flip Top to Bottom", "V", has) {
+                self.stage.flip_down();
+            }
+            m.separator();
+            if m.item("Preferences", "Ctrl+,", true) {
+                self.open_prefs(Page::Appearance);
+            }
+        });
+        m.menu("View", |m| {
+            if m.item("Previous", "Left", idx > 0) {
+                self.step(ctx, -1);
+            }
+            if m.item("Next", "Right", idx + 1 < n) {
+                self.step(ctx, 1);
+            }
+            m.separator();
+            if m.item("Zoom In", "+", has) {
+                self.stage.zoom_by(1.25);
+            }
+            if m.item("Zoom Out", "−", has) {
+                self.stage.zoom_by(0.8);
+            }
+            if m.item("Fit the Window", "0", has) {
+                self.stage.fit();
+            }
+            if m.item("Actual Size", "1", has) {
+                self.stage.actual_size();
+            }
+            m.separator();
+            if m.check("Details", "I", self.s.details) {
+                self.toggle_details();
+            }
+            if m.check("Strip of Pictures", "", self.s.strip) {
+                self.s.strip = !self.s.strip;
+                self.s.save();
+            }
+            if m.item("Fill the Screen", "F11", has) {
+                self.toggle_fullscreen(ctx);
+            }
+            if m.item("Slideshow", "F5", has) {
+                self.start_slideshow(ctx);
+            }
+            m.menu("Slideshow Speed", |m| {
+                for secs in [3, 5, 10, 20] {
+                    if m.radio(&format!("Every {secs} Seconds"), "", self.s.slideshow_seconds == secs) {
+                        self.s.slideshow_seconds = secs;
+                        self.s.save();
+                    }
+                }
+            });
+            if !m.recording() {
+                m.separator();
+                if m.check("Menu Bar", rivet_menu::bar::SHORTCUT, self.s.show_menubar) {
+                    self.toggle_menubar();
                 }
             }
         });
-        if ui.checkbox(&mut self.s.strip, "Show the strip of pictures").changed() {
-            self.s.save();
-        }
-        ui.separator();
-        ui.label(RichText::new(format!("Rivet Long Shot {}", env!("CARGO_PKG_VERSION"))).small().color(ui.visuals().weak_text_color()));
+        m.menu("Help", |m| {
+            if m.item("Keyboard Shortcuts", "", true) {
+                self.open_prefs(Page::Keyboard);
+            }
+            if m.item("About Rivet Long Shot", "", true) {
+                self.open_prefs(Page::About);
+            }
+        });
     }
 
     /// The folder's pictures along the bottom, the one shown in the middle.
@@ -824,41 +856,39 @@ impl ViewApp {
         let mut go = None;
         let retro = rivet_look::style::retro(&ctx);
         ui.scope_builder(a11y::area(Role::ListBox, "Pictures in this folder"), |ui| {
-        for i in first..first + shown {
-            let it = &self.items[i];
-            let r = Rect::from_min_size(Pos2::new(x, area.top()), cell);
-            x += cell.x + gap;
-            let resp = ui.interact(r, ui.scope_id().with(("strip", i)), Sense::CLICK).role(Role::ListBoxOption, &it.name).selected(i == self.idx);
-            // Retro: the one shown has a hard shadow; every one has square corners and an ink outline.
-            let corner = if retro { r_button() } else { r_sm() };
-            if retro && i == self.idx {
-                ui.painter().rect_filled(r.translate(Vec2::splat(3.0)), corner, retro_ink(&v));
+            for i in first..first + shown {
+                let it = &self.items[i];
+                let r = Rect::from_min_size(Pos2::new(x, area.top()), cell);
+                x += cell.x + gap;
+                let resp = ui.interact(r, ui.scope_id().with(("strip", i)), Sense::CLICK).role(Role::ListBoxOption, &it.name).selected(i == self.idx);
+                // Retro: the one shown has a hard shadow; every one has square corners and an ink outline.
+                let corner = if retro { r_button() } else { r_sm() };
+                if i == self.idx {
+                    rivet_look::theme::paint_selected(ui.painter(), r.expand(4.0), corner, &v, v.panel_fill, false);
+                }
+                ui.painter().rect_filled(r, corner, palette::mix(v.panel_fill, v.extreme_bg_color, 0.6));
+                if let Some(t) = self.thumbs.get(&it.path, it.size, &it.mime, it.modified, px) {
+                    let size = t.size_vec2();
+                    let scale = (cell.x / size.x).max(cell.y / size.y);
+                    let uv_w = (cell.x / (size.x * scale)).min(1.0);
+                    let uv_h = (cell.y / (size.y * scale)).min(1.0);
+                    let uv = Rect::from_center_size(Pos2::new(0.5, 0.5), Vec2::new(uv_w, uv_h));
+                    egui::Image::from_texture(&t).uv(uv).corner_radius(corner).paint_at(ui, r);
+                } else {
+                    glyphs::paint(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(18.0)), Glyph::Picture, v.weak_text_color());
+                }
+                if i != self.idx && resp.hovered() {
+                    ui.painter().rect_stroke(r, corner, Stroke::new(1.0, v.text_color().gamma_multiply(0.5)), egui::StrokeKind::Inside);
+                } else if i != self.idx {
+                    ui.painter().rect_filled(r, corner, Color32::from_black_alpha(60));
+                }
+                if retro {
+                    ui.painter().rect_stroke(r, corner, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+                }
+                if resp.on_hover_text(&it.name).clicked() {
+                    go = Some(i);
+                }
             }
-            ui.painter().rect_filled(r, corner, palette::mix(v.panel_fill, v.extreme_bg_color, 0.6));
-            if let Some(t) = self.thumbs.get(&it.path, it.size, &it.mime, it.modified, px) {
-                let size = t.size_vec2();
-                let scale = (cell.x / size.x).max(cell.y / size.y);
-                let uv_w = (cell.x / (size.x * scale)).min(1.0);
-                let uv_h = (cell.y / (size.y * scale)).min(1.0);
-                let uv = Rect::from_center_size(Pos2::new(0.5, 0.5), Vec2::new(uv_w, uv_h));
-                egui::Image::from_texture(&t).uv(uv).corner_radius(corner).paint_at(ui, r);
-            } else {
-                glyph(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(18.0)), Glyph::Open, v.weak_text_color());
-            }
-            if i == self.idx {
-                ui.painter().rect_stroke(r.expand(1.5), corner, Stroke::new(2.5, v.selection.bg_fill), egui::StrokeKind::Outside);
-            } else if resp.hovered() {
-                ui.painter().rect_stroke(r, corner, Stroke::new(1.0, v.text_color().gamma_multiply(0.5)), egui::StrokeKind::Inside);
-            } else {
-                ui.painter().rect_filled(r, corner, Color32::from_black_alpha(60));
-            }
-            if retro {
-                ui.painter().rect_stroke(r, corner, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
-            }
-            if resp.on_hover_text(&it.name).clicked() {
-                go = Some(i);
-            }
-        }
         });
         if let Some(i) = go {
             self.go(&ctx, i);
@@ -880,8 +910,7 @@ impl ViewApp {
                 ui.label(RichText::new(title.to_uppercase()).small().strong().color(v.weak_text_color()));
             }
             ui.add_space(4.0);
-            let frame = egui::Frame::new().fill(card).corner_radius(r_md());
-            let frame = if retro { frame.corner_radius(r_button()).stroke(Stroke::new(1.5, rivet_look::theme::retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { frame };
+            let frame = rivet_look::ink::framed(egui::Frame::new().fill(card).corner_radius(rivet_look::theme::r_md()), &v);
             frame.inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
                 ui.set_width(ui.available_width() - if retro { 5.0 } else { 0.0 });
                 egui::Grid::new(title).num_columns(2).spacing(Vec2::new(12.0, 7.0)).show(ui, |ui| {
@@ -896,7 +925,7 @@ impl ViewApp {
         ui.add_space(4.0);
         ui.add(egui::Label::new(RichText::new(&item.name).size(fonts::ui_font(16.0).size).strong().color(v.strong_text_color())).wrap());
         let kind = self.mime.as_ref().map(|db| db.describe(&item.mime)).unwrap_or_default();
-        ui.label(RichText::new(format!("{kind} · {}", human_size(item.size))).color(v.weak_text_color()));
+        ui.label(RichText::new(format!("{kind} · {}", rivet_xdg::text::human_size(item.size))).color(v.weak_text_color()));
         let mut rows: Vec<(String, String)> = Vec::new();
         if let Some(r) = &ready {
             rows.push(("Size".into(), format!("{} × {} pixels", r.width, r.height)));
@@ -908,12 +937,12 @@ impl ViewApp {
                 rows.push(("Frames".into(), format!("{}, {:.1} seconds", r.frames.len(), r.length().as_secs_f64())));
             }
         }
-        rows.push(("File size".into(), human_size(item.size)));
+        rows.push(("File size".into(), rivet_xdg::text::human_size(item.size)));
         if let Some(m) = item.modified {
             rows.push(("Changed".into(), local_time(m)));
         }
         if let Some(d) = item.path.parent() {
-            rows.push(("Folder".into(), tidy(d)));
+            rows.push(("Folder".into(), rivet_xdg::text::tidy_path(d)));
         }
         section(ui, "Picture", 0, &rows);
         if let Some(r) = &ready
@@ -966,33 +995,27 @@ impl ViewApp {
             ui.painter().text(area.center() - Vec2::new(0.0, 12.0), Align2::CENTER_CENTER, format!("“{}” can't be shown", item.name), fonts::ui_font(15.0), v.strong_text_color());
             ui.painter().text(area.center() + Vec2::new(0.0, 14.0), Align2::CENTER_CENTER, err, fonts::ui_font(13.0), v.weak_text_color());
         } else {
-            ui.put(Rect::from_center_size(area.center(), Vec2::splat(28.0)), egui::Spinner::new().size(28.0));
+            rivet_look::widgets::paint_spinner(ui, area.center(), true);
         }
         self.arrows(ui, area);
         self.turn_bar(ui, area);
-        self.note_bar(ui, area, now);
         if let Some(sl) = &self.slideshow
             && sl.paused
         {
-            let r = Rect::from_center_size(Pos2::new(area.center().x, area.top() + 36.0), Vec2::new(200.0, 34.0));
-            if retro {
-                retro_box(ui.painter(), r, &v);
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, "Slideshow paused", fonts::ui_font(13.0), v.strong_text_color());
-            } else {
-                ui.painter().rect_filled(r, r_md(), Color32::from_black_alpha(170));
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, "Slideshow paused", fonts::ui_font(13.0), Color32::from_gray(235));
-            }
+            let at = Pos2::new(area.center().x, area.top() + 20.0);
+            egui::Area::new(ui.scope_id().with("paused")).fixed_pos(at).pivot(Align2::CENTER_TOP).order(egui::Order::Foreground).show(&ctx, |ui| {
+                dialog::frame(&ctx).inner_margin(egui::Margin::symmetric(16, 8)).show(ui, |ui| {
+                    ui.label(RichText::new("Slideshow paused").color(v.strong_text_color()));
+                });
+            });
         }
     }
 
     fn empty(&mut self, ui: &mut egui::Ui, area: Rect) {
-        let v = ui.visuals().clone();
-        let c = area.center();
-        glyph(ui.painter(), Rect::from_center_size(c - Vec2::new(0.0, 56.0), Vec2::splat(44.0)), Glyph::Open, v.weak_text_color());
-        ui.painter().text(c - Vec2::new(0.0, 14.0), Align2::CENTER_CENTER, "No picture open", fonts::ui_font(17.0), v.strong_text_color());
-        ui.painter().text(c + Vec2::new(0.0, 12.0), Align2::CENTER_CENTER, "Open one, or drop one here, to look through its folder.", fonts::ui_font(13.0), v.weak_text_color());
-        let b = egui::Button::new(RichText::new("Open…").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button()).min_size(Vec2::new(110.0, 32.0));
-        if ui.put(Rect::from_center_size(c + Vec2::new(0.0, 52.0), Vec2::new(110.0, 32.0)), b).clicked() {
+        let ctx = ui.ctx().clone();
+        let icon = self.icons.symbol(&ctx, &["image-x-generic-symbolic", "folder-pictures-symbolic"], rivet_look::empty::ICON);
+        let pressed = ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(Layout::top_down(Align::Center)), |ui| rivet_look::empty::page(ui, icon.as_ref(), "No picture open", "Open one, or drop one here, to look through its folder.", "Open…")).inner;
+        if pressed {
             self.pick(false);
         }
     }
@@ -1020,10 +1043,10 @@ impl ViewApp {
                 ui.painter().circle_filled(r.center() + Vec2::splat(3.0), 23.0, retro_ink(&v));
                 ui.painter().circle_filled(r.center(), 23.0, if resp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.window_fill });
                 ui.painter().circle_stroke(r.center(), 22.25, Stroke::new(1.5, retro_line(&v)));
-                glyph(ui.painter(), r.shrink(14.0), if dir < 0 { Glyph::Back } else { Glyph::Forward }, v.strong_text_color());
+                glyphs::paint(ui.painter(), r.shrink(14.0), if dir < 0 { Glyph::Back } else { Glyph::Forward }, v.strong_text_color());
             } else {
                 ui.painter().circle_filled(r.center(), 23.0, Color32::from_black_alpha(if resp.hovered() { 190 } else { 120 }));
-                glyph(ui.painter(), r.shrink(14.0), if dir < 0 { Glyph::Back } else { Glyph::Forward }, Color32::from_gray(240));
+                glyphs::paint(ui.painter(), r.shrink(14.0), if dir < 0 { Glyph::Back } else { Glyph::Forward }, Color32::from_gray(240)); // check-app: allow (light on the dark bubble over the picture, in every theme)
             }
             if resp.on_hover_text(if dir < 0 { "Previous (Left)" } else { "Next (Right)" }).clicked() {
                 go = Some(target as usize);
@@ -1042,58 +1065,24 @@ impl ViewApp {
         let text = if how == How::No { "Turned for viewing only: this kind of picture can't be saved turned." } else { "Turned for viewing. Save it this way?" };
         let w = if how == How::No { 600.0 } else { 440.0 };
         let r = Rect::from_center_size(Pos2::new(area.center().x, area.bottom() - 40.0), Vec2::new(w, 44.0));
-        if rivet_look::style::retro(&ctx) {
-            retro_box(ui.painter(), r, &v);
-        } else {
-            ui.painter().rect_filled(r, r_md(), v.window_fill);
-            ui.painter().rect_stroke(r, r_md(), v.window_stroke, egui::StrokeKind::Inside);
-        }
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(Vec2::new(14.0, 6.0))).layout(Layout::left_to_right(Align::Center)));
-        child.label(RichText::new(text).color(v.strong_text_color()));
-        child.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if how != How::No {
-                let b = egui::Button::new(RichText::new("Save").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button());
-                if ui.add_enabled(!self.saving, b).on_hover_text("Ctrl+S").clicked() {
-                    self.save_turn(&ctx);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(Layout::left_to_right(Align::Center)));
+        dialog::frame(&ctx).inner_margin(egui::Margin::symmetric(14, 6)).show(&mut child, |ui| {
+            ui.set_width(r.width() - 28.0);
+            ui.set_height(r.height() - 12.0);
+            ui.label(RichText::new(text).color(v.strong_text_color()));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if how != How::No {
+                    let b = egui::Button::new(RichText::new("Save").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button());
+                    if ui.add_enabled(!self.saving, b).on_hover_text("Ctrl+S").clicked() {
+                        self.save_turn(&ctx);
+                    }
                 }
-            }
-            if ui.add(egui::Button::new("Turn Back").corner_radius(r_button())).clicked() {
-                self.stage.orient = rivet_media::picture::Orient::NONE;
-                self.stage.fit();
-            }
+                if ui.add(egui::Button::new("Turn Back").corner_radius(r_button())).clicked() {
+                    self.stage.orient = rivet_media::picture::Orient::NONE;
+                    self.stage.fit();
+                }
+            });
         });
-    }
-
-    fn note_bar(&mut self, ui: &mut egui::Ui, area: Rect, now: f64) {
-        let ctx = ui.ctx().clone();
-        if self.note.as_ref().is_some_and(|n| now > n.until) {
-            self.note = None;
-        }
-        let turned = self.how_to_save().is_some();
-        let Some(note) = &self.note else { return };
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64((note.until - now).max(0.05)));
-        let v = ui.visuals().clone();
-        let font = fonts::ui_font(13.0);
-        let tw = ui.painter().layout_no_wrap(note.text.clone(), font.clone(), v.text_color()).size().x;
-        let w = tw + 32.0 + if note.undo.is_some() { 80.0 } else { 0.0 };
-        let bottom = if turned { area.bottom() - 92.0 } else { area.bottom() - 40.0 };
-        let r = Rect::from_center_size(Pos2::new(area.center().x, bottom), Vec2::new(w, 40.0));
-        let col = if note.bad { rivet_look::theme::status(&ctx).danger } else { v.strong_text_color() };
-        if rivet_look::style::retro(&ctx) {
-            retro_box(ui.painter(), r, &v);
-        } else {
-            ui.painter().rect_filled(r, r_md(), v.window_fill);
-            ui.painter().rect_stroke(r, r_md(), v.window_stroke, egui::StrokeKind::Inside);
-        }
-        ui.painter().text(Pos2::new(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, &note.text, font, col);
-        if note.undo.is_some() {
-            let b = Rect::from_center_size(Pos2::new(r.right() - 46.0, r.center().y), Vec2::new(70.0, 28.0));
-            if ui.put(b, egui::Button::new("Undo").corner_radius(r_button())).clicked()
-                && let Some((item, at, trashed)) = self.note.take().and_then(|n| n.undo)
-            {
-                self.restore(&ctx, item, at, trashed);
-            }
-        }
     }
 
     /// "Save the turned picture?", before moving on from one.
@@ -1112,31 +1101,8 @@ impl ViewApp {
                 return;
             }
         };
-        let mut answer: Option<Option<bool>> = None;
-        if rivet_look::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
-            answer = Some(Some(true));
-        }
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(if rivet_look::style::retro(ctx) { r_button() } else { r_lg() });
-        egui::Modal::new(egui::Id::unique("rivet-longshot-save")).frame(frame).show(ctx, |ui| {
-            ui.set_width(420.0);
-            let v = ui.visuals().clone();
-            ui.label(RichText::new("Save the turned picture?").heading().color(v.strong_text_color()));
-            ui.add_space(4.0);
-            ui.label(RichText::new(body).color(v.weak_text_color()));
-            ui.add_space(18.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-                if ui.add(egui::Button::new(RichText::new("Save Turned").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button())).clicked() {
-                    answer = Some(Some(true));
-                }
-                if ui.add(egui::Button::new("Leave As It Was").corner_radius(r_button())).clicked() {
-                    answer = Some(Some(false));
-                }
-                if ui.input(|i| i.key_pressed(Key::Escape)) {
-                    answer = Some(None);
-                }
-            });
-        });
+        let q = Question::new("Save the turned picture?", "Save Turned").line(&body).no("Leave As It Was");
+        let answer = dialog::confirm(ctx, "rivet-longshot-save", &q).map(|a| Some(a == Answer::Yes));
         let Some(answer) = answer else { return };
         self.ask = None;
         match answer {
@@ -1154,13 +1120,6 @@ impl ViewApp {
             }
         }
     }
-}
-
-/// Retro's floating bars: solid, with square corners, an ink outline and a hard shadow.
-fn retro_box(p: &egui::Painter, r: Rect, v: &egui::Visuals) {
-    p.rect_filled(r.translate(Vec2::splat(4.0)), r_button(), retro_ink(v));
-    p.rect_filled(r, r_button(), v.window_fill);
-    p.rect_stroke(r, r_button(), Stroke::new(1.5, retro_line(v)), egui::StrokeKind::Inside);
 }
 
 /// Copy the picture to the clipboard, through wl-copy or xclip.
@@ -1200,66 +1159,6 @@ fn copy_picture(item: &Item, ctx: &egui::Context) -> Result<(), String> {
     Ok(())
 }
 
-/// A tool's picture on its button.
-fn glyph(p: &egui::Painter, r: Rect, g: Glyph, col: Color32) {
-    let s = Stroke::new(1.6, col);
-    let at = |x: f32, y: f32| r.min + Vec2::new(r.width() * x, r.height() * y);
-    let arc = |cx: f32, cy: f32, rad: f32, from: f32, to: f32| -> Vec<Pos2> {
-        (0..=14).map(|i| {
-            let a = from + (to - from) * i as f32 / 14.0;
-            at(cx + a.cos() * rad, cy + a.sin() * rad)
-        }).collect()
-    };
-    use std::f32::consts::PI;
-    match g {
-        Glyph::Back => {
-            p.add(egui::epaint::PathShape::line(vec![at(0.66, 0.1), at(0.28, 0.5), at(0.66, 0.9)], Stroke::new(2.0, col)));
-        }
-        Glyph::Forward => {
-            p.add(egui::epaint::PathShape::line(vec![at(0.34, 0.1), at(0.72, 0.5), at(0.34, 0.9)], Stroke::new(2.0, col)));
-        }
-        Glyph::ZoomIn | Glyph::ZoomOut => {
-            p.circle_stroke(at(0.42, 0.42), r.width() * 0.34, s);
-            p.line_segment([at(0.68, 0.68), at(0.98, 0.98)], Stroke::new(2.2, col));
-            p.line_segment([at(0.26, 0.42), at(0.58, 0.42)], s);
-            if g == Glyph::ZoomIn {
-                p.line_segment([at(0.42, 0.26), at(0.42, 0.58)], s);
-            }
-        }
-        Glyph::TurnLeft | Glyph::TurnRight => {
-            let right = g == Glyph::TurnRight;
-            let m = |x: f32| if right { 1.0 - x } else { x };
-            let pts: Vec<Pos2> = arc(0.5, 0.56, 0.38, -PI * 0.55, PI * 0.95).into_iter().map(|q| Pos2::new(r.min.x + r.width() * m((q.x - r.min.x) / r.width()), q.y)).collect();
-            let head = pts[0];
-            p.add(egui::epaint::PathShape::line(pts, s));
-            let d = Vec2::new(r.width() * 0.2 * if right { -1.0 } else { 1.0 }, 0.0);
-            p.add(egui::epaint::PathShape::line(vec![head + d + Vec2::new(0.0, -r.height() * 0.16), head, head + d * 0.2 + Vec2::new(0.0, r.height() * 0.2)], s));
-        }
-        Glyph::Flip => {
-            p.add(egui::epaint::PathShape::convex_polygon(vec![at(0.38, 0.14), at(0.38, 0.86), at(0.02, 0.86)], col, Stroke::NONE));
-            p.add(egui::epaint::PathShape::closed_line(vec![at(0.62, 0.14), at(0.98, 0.86), at(0.62, 0.86)], s));
-            for k in 0..4 {
-                let y = k as f32 * 0.27;
-                p.line_segment([at(0.5, y), at(0.5, y + 0.14)], s);
-            }
-        }
-        Glyph::Play => {
-            p.rect_stroke(Rect::from_min_max(at(0.0, 0.1), at(1.0, 0.9)), 2.0, s, egui::StrokeKind::Middle);
-            p.add(egui::epaint::PathShape::convex_polygon(vec![at(0.4, 0.32), at(0.68, 0.5), at(0.4, 0.68)], col, Stroke::NONE));
-        }
-        Glyph::Details => {
-            p.circle_stroke(r.center(), r.width() * 0.48, s);
-            p.circle_filled(at(0.5, 0.28), 1.4, col);
-            p.line_segment([at(0.5, 0.44), at(0.5, 0.76)], Stroke::new(2.0, col));
-        }
-        Glyph::Open => {
-            p.rect_stroke(Rect::from_min_max(at(0.0, 0.08), at(1.0, 0.92)), 2.0, s, egui::StrokeKind::Middle);
-            p.circle_filled(at(0.7, 0.32), r.width() * 0.09, col);
-            p.add(egui::epaint::PathShape::line(vec![at(0.04, 0.82), at(0.36, 0.46), at(0.58, 0.7), at(0.72, 0.58), at(0.96, 0.82)], s));
-        }
-    }
-}
-
 impl eframe::App for ViewApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         if let Some(shot) = &self.shot {
@@ -1271,7 +1170,17 @@ impl eframe::App for ViewApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let c = self.choice();
+        self.look.set_style(self.s.look.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
+        if !self.checking {
+            rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+            if !self.drops {
+                self.drops = true;
+                rivet_kit::wldrop::start_for(frame, &ctx);
+            }
+        }
+        let appmenu = self.appmenu.clone();
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.poll(&ctx);
         self.chooser.watch(frame);
         if let Some((want, paths)) = self.chooser.show(&ctx) {
@@ -1279,7 +1188,7 @@ impl eframe::App for ViewApp {
         }
         self.loader.poll(&ctx);
         self.thumbs.poll(&ctx);
-        if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty())) {
+        if let Some(p) = rivet_kit::wldrop::show(&ctx, ctx.content_rect(), "Drop to open", "").into_iter().next() {
             self.open(&ctx, p);
         }
         // Read the picture shown first, then those either side, the way the next step goes.
@@ -1314,22 +1223,32 @@ impl eframe::App for ViewApp {
         let v = ctx.global_style().visuals.clone();
         if chrome {
             let bar = |top: i8, bottom: i8| egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top, bottom });
-            egui::Panel::top("view-top").show_separator_line(false).frame(bar(8, 6)).show(ui, |ui| self.top_bar(ui));
+            let placement = self.appmenu.placement(self.s.show_menubar);
+            if placement == Placement::Bar {
+                let menubar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2));
+                egui::Panel::top("view-menubar").show_separator_line(false).frame(menubar).show(ui, |ui| {
+                    egui::MenuBar::new().ui(ui, |ui| self.menus(&mut Menus::draw(ui), &ctx));
+                });
+            }
+            toolbar::panel("view-top", v.panel_fill).show(ui, |ui| self.top_bar(ui, placement == Placement::Hamburger));
             if self.s.strip && self.items.len() > 1 {
                 egui::Panel::bottom("view-strip").show_separator_line(false).frame(bar(8, 10)).show(ui, |ui| self.strip(ui));
             }
             if self.s.details && self.current().is_some() {
-                egui::Panel::right("view-details").show_separator_line(false).resizable(false).exact_size(300.0).frame(bar(0, 8)).show(ui, |ui| {
+                egui::Panel::right("view-details").show_separator_line(false).resizable(false).exact_size(rivet_look::sidebar::TREE_WIDTH).frame(bar(0, 8)).show(ui, |ui| {
                     egui::ScrollArea::vertical().id_salt("details").show(ui, |ui| self.details(ui));
                 });
             }
         }
         let middle = egui::Frame::new().fill(v.panel_fill).inner_margin(if chrome { egui::Margin { left: 8, right: 8, top: 0, bottom: 0 } } else { egui::Margin::ZERO });
         egui::CentralPanel::default().frame(middle).show(ui, |ui| self.picture(ui, chrome));
-        self.ask_ui(&ctx);
-        if self.crash.as_mut().is_some_and(|n| n.show(&ctx)) {
-            self.crash = None;
+        if self.lines.toast(&ctx, "longshot-lines").is_some()
+            && let Some((item, at, trashed)) = self.trashed.take()
+        {
+            self.restore(&ctx, item, at, trashed);
         }
+        self.ask_ui(&ctx);
+        self.prefs_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }

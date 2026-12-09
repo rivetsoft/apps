@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
+rivet-menu = { path = "../../crates/rivet-menu" }
 # Decoding, camera details, thumbnails for the strip, and the stage the light box shares.
 rivet-media = { path = "../../crates/rivet-media" }
 # File types, default apps, Open With, the trash, and the file picker.

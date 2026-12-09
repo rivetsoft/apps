@@ -171,9 +171,9 @@ fn spinner(path: &Path) -> std::io::Result<()> {
 }
 
 const BADGE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
-  <circle cx="100" cy="100" r="88" fill="#0084b8" stroke="#24121b" stroke-width="8"/>
-  <path d="M40 132 78 82 104 112 122 94 160 132Z" fill="#fff270" stroke="#24121b" stroke-width="6" stroke-linejoin="round"/>
-  <circle cx="132" cy="66" r="14" fill="#d53f8c" stroke="#24121b" stroke-width="6"/>
+  <circle cx="100" cy="100" r="88" fill="#0084b8" stroke="#24121b" stroke-width="8"/> <!-- check-app: allow (the sample picture's own colors) -->
+  <path d="M40 132 78 82 104 112 122 94 160 132Z" fill="#fff270" stroke="#24121b" stroke-width="6" stroke-linejoin="round"/> <!-- check-app: allow (the sample picture's own colors) -->
+  <circle cx="132" cy="66" r="14" fill="#d53f8c" stroke="#24121b" stroke-width="6"/> <!-- check-app: allow (the sample picture's own colors) -->
 </svg>
 "##;
 
