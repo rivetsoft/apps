@@ -55,7 +55,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 REPORT_ONLY = {
     "files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color",
     "fetch", "longshot", "reader", "cinema", "greeter", "mail", "contacts",
-    "rivetctl", "riveting", "cloud", "manager",
+    "rivetctl", "cloud", "manager",
 }
 
 FIX = {
