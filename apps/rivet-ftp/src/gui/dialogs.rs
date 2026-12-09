@@ -587,9 +587,9 @@ impl FtpApp {
                         ok = ui.add(egui::Button::new(egui::RichText::new("Delete").color(rivet_look::theme::StatusColors::on(status(ctx).danger))).fill(status(ctx).danger).corner_radius(r_button())).clicked();
                         cancel = plain(ui, "Cancel");
                     });
-                    if ok || (ret && !cancel) {
+                    if ok {
                         self.delete_remote(items);
-                    } else if !(cancel || esc) {
+                    } else if !(cancel || esc || ret) {
                         next = Some(Prompt::Delete(items));
                     }
                 }
@@ -868,7 +868,7 @@ impl FtpApp {
                         skip = plain(ui, if p.items.len() > n { "Skip These" } else { "Keep Theirs" });
                         cancel = plain(ui, "Cancel");
                     });
-                    if replace || (ret && !(newer_only || skip || cancel)) {
+                    if replace {
                         self.enqueue(p, true);
                     } else if newer_only {
                         // Keep the ones that are as new or newer there; replace the rest.
@@ -883,7 +883,7 @@ impl FtpApp {
                         if p.items.len() > n {
                             self.enqueue(p, false);
                         }
-                    } else if !(cancel || esc) {
+                    } else if !(cancel || esc || ret) {
                         next = Some(Prompt::Replace(p));
                     }
                 }
