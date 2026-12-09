@@ -168,10 +168,10 @@ class Structure(unittest.TestCase):
     def test_a_new_app_fails_and_a_listed_one_only_reports(self):
         self.app("rivet-newcomer", "fn main() { alloc::setup(); }", "ui.spinner();")
         self.assertEqual(self.run_main("newcomer"), 1)
-        self.app("rivet-snip", "fn main() { alloc::setup(); }", "ui.spinner();")
-        self.assertIn("snip", ca.REPORT_ONLY)
-        self.assertEqual(self.run_main("snip"), 0)
-        self.assertEqual(self.run_main("snip", "--strict"), 1)
+        self.app("rivet-fetch", "fn main() { alloc::setup(); }", "ui.spinner();")
+        self.assertIn("fetch", ca.REPORT_ONLY)
+        self.assertEqual(self.run_main("fetch"), 0)
+        self.assertEqual(self.run_main("fetch", "--strict"), 1)
 
 
 if __name__ == "__main__":

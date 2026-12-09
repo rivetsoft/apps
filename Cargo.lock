@@ -4229,6 +4229,7 @@ dependencies = [
  "eframe",
  "rivet-kit",
  "rivet-look",
+ "rivet-menu",
  "rivet-xdg",
  "serde_json",
  "smithay-client-toolkit 0.20.0",
@@ -4434,6 +4435,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-media",
+ "rivet-menu",
  "rivet-xdg",
 ]
 
@@ -4627,6 +4629,7 @@ dependencies = [
  "libc",
  "rivet-kit",
  "rivet-look",
+ "rivet-menu",
  "rivet-xdg",
 ]
 

@@ -7,6 +7,7 @@ mod doc;
 mod export;
 mod gui;
 mod paint;
+mod prefs;
 mod settings;
 mod tiles;
 
@@ -56,6 +57,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
 }
 
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;

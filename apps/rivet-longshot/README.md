@@ -141,6 +141,9 @@ drawing, with made-up camera details) and opens one. These set the scene:
 | `RIVET_LONGSHOT_TURN=1` | Turned right, with the bar that offers to save it |
 | `RIVET_LONGSHOT_SLIDESHOW=1` | As a slideshow draws |
 | `RIVET_LONGSHOT_EMPTY=1` | With no picture open |
+| `RIVET_LONGSHOT_ASK=1` | Turned, with the question asked before moving on |
+| `RIVET_LONGSHOT_THEME=light` or `dark` | Light or dark, in its own accent |
+| `RIVET_LONGSHOT_PREFS=PAGE` | Preferences open on `appearance`, `keyboard` or `about` |
 | `RIVET_LONGSHOT_CLICK=X,Y` | Click there once the window has settled (to open a menu) |
 
 `utilities/rivet-dev`'s app screenshots make the README picture in a throwaway home.

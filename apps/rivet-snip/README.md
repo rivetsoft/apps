@@ -70,7 +70,7 @@ Save, dropping a picture on the window and pasting one all still work.
 
 `~/.config/rivet-snip/settings`, as `key=value` lines: `theme`, `accent`,
 `follow_desktop_colors` and `text_size` as in the other Rivet apps, `save_dir` (a folder;
-empty for Screenshots in your Pictures), and `close_after_copy` (also under More in the
+empty for Screenshots in your Pictures), and `close_after_copy` (also File, Close After Copying in the
 window). The color and thickness last used are remembered there too.
 
 ## Build and run
