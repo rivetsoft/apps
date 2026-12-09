@@ -53,9 +53,12 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # Apps written before this check: their findings are listed, and never fail CI. Take one off when
 # it's clean. A new app is never added here.
 REPORT_ONLY = {
+    # The compositor: it runs the session, so it has no window, menu or launcher entry of an
+    # app's, and its allocator and crash reports are its own.
     "softcore",
-    "fetch", "greeter",
-    "rivetctl", "cloud",
+    # The login screen: one full-screen face greetd runs before anyone signs in, so no menu;
+    # its allocator and crash reports wait for its first release.
+    "greeter",
 }
 
 # Launcher entries named apart from their program: Rivet Files is the `rivet` program, and its

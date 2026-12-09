@@ -119,7 +119,8 @@ EOF
 export HOME="$T" XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" XDG_CACHE_HOME="$T/cache"
 export RIVET_SHOT_SIZE=1280x800 RIVET_NOTES_TODOS=1 RIVET_NOTES_DAILY=1
 BIN=./target/debug/rivet-notes
-shot() { name=$1; shift; env "$@" "$BIN" "$V" --screenshot "$OUT/notes-$name-wide.png"; }
+. utilities/lib/shot-palette.sh
+shot() { name=$1; shift; shot_palette "$XDG_CONFIG_HOME" "$@"; env "$@" "$BIN" "$V" --screenshot "$OUT/notes-$name-wide.png"; }
 
 shot live RIVET_NOTES_THEME=dark RIVET_NOTES_LIVE=1 RIVET_NOTES_PEEK=1 "RIVET_NOTES_OPEN=Projects/Launch plan.md"
 shot source RIVET_NOTES_THEME=light "RIVET_NOTES_OPEN=Projects/Launch plan.md"

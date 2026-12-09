@@ -11,7 +11,8 @@ mkdir -p "$T/home"
 export HOME="$T/home" TMPDIR="$T" XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" XDG_CACHE_HOME="$T/cache"
 export RIVET_SHOT_SIZE=1280x800
 BIN=./target/debug/rivet-edit
-shot() { name=$1; shift; env "$@" "$BIN" --screenshot "$OUT/edit-$name-wide.png"; }
+. utilities/lib/shot-palette.sh
+shot() { name=$1; shift; shot_palette "$XDG_CONFIG_HOME" "$@"; env "$@" "$BIN" --screenshot "$OUT/edit-$name-wide.png"; }
 
 shot editor RIVET_EDIT_THEME=dark RIVET_EDIT_OPEN=web/app.js,Cargo.toml,src/main.rs RIVET_EDIT_LINE=9
 shot light RIVET_EDIT_THEME=light RIVET_EDIT_OPEN=src/main.rs,web/app.js
