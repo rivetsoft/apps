@@ -105,5 +105,5 @@ pub(super) fn options(ui: &mut egui::Ui, s: &mut Settings, width: f32) {
     ui.label(egui::RichText::new("Units").size(13.0));
     super::panel_editor::segmented(ui, &mut s.weather_units, &[(Units::Metric, "°C, km/h"), (Units::Imperial, "°F, mph")]);
     ui.add_space(8.0);
-    ui.add(egui::Label::new(egui::RichText::new("Open-Meteo is asked for the weather at this place every 15 minutes while the widget or the panel item is on.").size(12.0).color(weak)).wrap());
+    ui.add(egui::Label::new(egui::RichText::new("Open-Meteo is asked for the weather here every 15 minutes.").size(12.0).color(weak)).wrap());
 }

@@ -170,7 +170,7 @@ fn look(s: &Settings, helium: bool) -> Option<[u8; 3]> {
     let pal = rivet_look::palette::shown(live.palette(), s.follow_desktop_colors);
     let dark = pal.map(|p| p.is_dark()).unwrap_or(s.theme != rivet_look::theme::Mode::Light);
     let accent = live.accent(&s.choice());
-    let surface = pal.and_then(|p| p.window_bg).unwrap_or(if dark { eframe::egui::Color32::from_rgb(0x24, 0x24, 0x24) } else { eframe::egui::Color32::from_rgb(0xf6, 0xf5, 0xf4) });
+    let surface = pal.and_then(|p| p.window_bg).unwrap_or(if dark { eframe::egui::Color32::from_rgb(0x24, 0x24, 0x24) } else { eframe::egui::Color32::from_rgb(0xf6, 0xf5, 0xf4) }); // check-app: allow (written into the browser's own theme when the desktop has no palette)
     let c = if s.browser_accent { [accent.r(), accent.g(), accent.b()] } else { rivet_look::palette::mix(surface, accent, 0.06).to_array()[..3].try_into().unwrap_or_default() };
     Some(shade(c, by(s, helium)))
 }

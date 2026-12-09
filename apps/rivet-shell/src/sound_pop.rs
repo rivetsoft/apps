@@ -77,12 +77,12 @@ fn slider(ui: &mut egui::Ui, r: Rect, k: u64, value: u32, drag: &mut Option<(u64
     let shown = drag.filter(|d| d.0 == k).map(|d| d.1).unwrap_or(value);
     let frac = shown.min(100) as f32 / 100.0;
     let p = ui.painter();
-    p.rect_filled(track, 2.0, mix(v.panel_fill, v.text_color(), 0.16));
+    p.rect_filled(track, track.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.16));
     p.rect_filled(Rect::from_min_size(track.min, Vec2::new(track.width() * frac, track.height())), 2.0, accent);
     let knob = Rect::from_center_size(Pos2::new(track.left() + track.width() * frac, track.center().y), Vec2::new(12.0, 18.0));
     let hot = resp.hovered() || resp.dragged();
-    p.rect_filled(knob, 6.0, v.panel_fill);
-    p.rect_stroke(knob, 6.0, Stroke::new(1.5, if hot { accent } else { mix(v.panel_fill, v.text_color(), 0.45) }), egui::StrokeKind::Inside);
+    p.rect_filled(knob, knob.height() / 2.0, v.panel_fill);
+    p.rect_stroke(knob, knob.height() / 2.0, Stroke::new(1.5, if hot { accent } else { mix(v.panel_fill, v.text_color(), 0.45) }), egui::StrokeKind::Inside);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     out
 }
@@ -99,7 +99,7 @@ fn volume_row(ui: &mut egui::Ui, t: Target, d: &Device, input: bool, drag: &mut 
         (true, false) => "Mute the microphone",
         _ => "Unmute",
     };
-    if tool_button(ui, ir, &format!("sound-mute-{}", key(t)), tip, &|p, c, _| if input { glyph::mic(p, c, col, d.muted) } else { glyph::speaker(p, c + Vec2::new(2.0, 0.0), d.muted, col) }) {
+    if tool_button(ui, ir, &format!("sound-mute-{}", key(t)), tip, &|p, c, _| if input { glyph::mic(p, c, col, d.muted) } else { glyph::speaker(p, c, d.muted, col) }) {
         acts.push(Act::Audio(Job::Mute(t)));
     }
     let shown = drag.filter(|x| x.0 == key(t)).map(|x| x.1).unwrap_or(d.volume);
@@ -112,16 +112,16 @@ fn volume_row(ui: &mut egui::Ui, t: Target, d: &Device, input: bool, drag: &mut 
 }
 
 /// A device's symbol.
-fn dev_glyph(p: &egui::Painter, c: Pos2, kind: DevKind, col: Color32) {
+fn dev_glyph(p: &egui::Painter, c: Pos2, kind: DevKind, col: Color32) { // check-app: allow (headphones, screens and the like: the shell's own devices, which glyphs has no symbols for)
     let s = Stroke::new(1.5, col);
     match kind {
-        DevKind::Speaker => glyph::speaker(p, c + Vec2::new(2.0, 0.0), false, col),
+        DevKind::Speaker => glyph::speaker(p, c, false, col),
         DevKind::Mic => glyph::mic(p, c, col, false),
         DevKind::Bluetooth => glyph::bluetooth(p, c, col, true),
         DevKind::Network => glyph::wifi(p, c, col),
         DevKind::Screen => {
             let r = Rect::from_center_size(c - Vec2::new(0.0, 1.5), Vec2::new(16.0, 11.0));
-            p.rect_stroke(r, 2.0, s, egui::StrokeKind::Inside);
+            p.rect_stroke(r, 2.0, s, egui::StrokeKind::Inside); // check-app: allow (part of a symbol, at its own scale)
             p.line_segment([Pos2::new(c.x - 4.0, r.bottom() + 3.0), Pos2::new(c.x + 4.0, r.bottom() + 3.0)], s);
         }
         DevKind::Headphones | DevKind::Headset => {
@@ -239,7 +239,7 @@ pub fn popup(ui: &mut egui::Ui, drag: &mut Option<(u64, u32)>, m: &mut Model, ki
                     let g = one_line(&p, &cur, ui_font(11.5), v.text_color(), 110.0);
                     let cr = Rect::from_min_max(Pos2::new(r.right() - g.size().x - 16.0, r.top() + 4.0), Pos2::new(r.right(), r.top() + 24.0));
                     let resp = ui.interact(cr, egui::Id::unique(("sound-app-out", s.index)), Sense::click()).role(Role::Button, format!("Plays on {cur}"));
-                    p.rect_filled(cr, 10.0, mix(v.panel_fill, v.text_color(), if resp.hovered() { 0.14 } else { 0.07 }));
+                    p.rect_filled(cr, cr.height() / 2.0, mix(v.panel_fill, v.text_color(), if resp.hovered() { 0.14 } else { 0.07 }));
                     p.galley(cr.center() - g.size() / 2.0, g, v.text_color());
                     let tip = format!("Plays on {cur} · click to move it to {}", next.label);
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {

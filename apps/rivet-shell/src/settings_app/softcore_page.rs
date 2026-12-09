@@ -200,10 +200,10 @@ fn fold(ui: &mut egui::Ui, title: &str, holds: &str, open: bool, body: &mut dyn 
     let s = egui::Stroke::new(1.6, v.weak_text_color());
     let arrow = if open { [c + egui::Vec2::new(-4.0, -2.0), c + egui::Vec2::new(0.0, 2.5), c + egui::Vec2::new(4.0, -2.0)] } else { [c + egui::Vec2::new(-2.0, -4.0), c + egui::Vec2::new(2.5, 0.0), c + egui::Vec2::new(-2.0, 4.0)] };
     p.add(egui::Shape::line(arrow.to_vec(), s));
-    let g = p.layout_no_wrap(title.to_string(), egui::FontId::proportional(15.0), v.strong_text_color());
+    let g = p.layout_no_wrap(title.to_string(), rivet_look::fonts::ui_font(15.0), v.strong_text_color());
     let after = r.left() + 32.0 + g.size().x + 12.0;
     p.galley(egui::Pos2::new(r.left() + 32.0, r.center().y - g.size().y / 2.0), g, v.strong_text_color());
-    p.text(egui::Pos2::new(after, r.center().y), egui::Align2::LEFT_CENTER, holds, egui::FontId::proportional(12.0), v.weak_text_color());
+    p.text(egui::Pos2::new(after, r.center().y), egui::Align2::LEFT_CENTER, holds, rivet_look::fonts::ui_font(12.0), v.weak_text_color());
     let mut whole = r;
     if open {
         ui.add_space(2.0);
@@ -263,7 +263,7 @@ fn surface_tags(ui: &mut egui::Ui, now: &str, on_screen: &[String], typed: &mut 
         ui.spacing_mut().item_spacing = egui::Vec2::new(6.0, 6.0);
         let v = ui.visuals().clone();
         for name in &picked {
-            egui::Frame::NONE.fill(rivet_look::palette::mix(v.panel_fill, v.text_color(), 0.1)).corner_radius(14.0).inner_margin(egui::Margin { left: 11, right: 4, top: 2, bottom: 2 }).show(ui, |ui| {
+            egui::Frame::NONE.fill(rivet_look::palette::mix(v.panel_fill, v.text_color(), 0.1)).corner_radius(rivet_look::theme::r_lg()).inner_margin(egui::Margin { left: 11, right: 4, top: 2, bottom: 2 }).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let label = surface_label(name);
                 let r = ui.label(egui::RichText::new(label).size(13.0));
@@ -636,9 +636,9 @@ impl SettingsApp {
                                 }
                                 // Softcore's words are for typing the names; these are for picking them.
                                 // A Rivet surface named here is blurred all over its rectangle, which for a
-                // panel is its whole edge: the shell blurs them in their shapes instead.
-                None if s.key == "blur_layers" && now.text.contains("rivet-shell-") => hint(ui, "Take Rivet's surfaces off: Rivet Shell blurs behind them in their own shapes. Turn it on in Appearance."),
-                None if s.key == "blur_layers" => hint(ui, "For other bars and docks. All of a surface's rectangle is blurred, so pick ones that fill theirs."),
+                                // panel is its whole edge: the shell blurs them in their shapes instead.
+                                None if s.key == "blur_layers" && now.text.contains("rivet-shell-") => hint(ui, "Leave Rivet's surfaces out: Rivet Shell blurs behind them itself."),
+                                None if s.key == "blur_layers" => hint(ui, "For other bars and docks. All of a surface's rectangle is blurred, so pick ones that fill theirs."),
                                 None => {
                                     hint(ui, &s.help);
                                 }
@@ -655,7 +655,7 @@ impl SettingsApp {
 
         let open = page.open.contains("Key Bindings");
         let clicked = fold(ui, "Key Bindings", &count(state.binds.len(), "of your own", "of your own"), open, &mut |ui| {
-            hint(ui, "Softcore's own bindings stay as well, unless they are turned off under Keyboard. A binding with no action takes one of them away.");
+            hint(ui, "Softcore's own bindings stay too, unless turned off under Keyboard.");
             ui.add_space(6.0);
             for b in &state.binds {
                 let key = format!("bind.{}", b.keys);

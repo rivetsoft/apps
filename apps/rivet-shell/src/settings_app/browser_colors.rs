@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use eframe::egui;
 
 use super::controls::{self, Icon};
-use super::{SettingsApp, grid, hint, panel_editor, section};
+use super::{SettingsApp, hint, panel_editor, section};
 
 /// The one-time step, while it runs and how it ended.
 #[derive(Default)]
@@ -91,7 +91,7 @@ impl SettingsApp {
                 }
                 return;
             }
-            grid(ui, "shell-browser-colors", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-browser-colors", |ui| {
                 ui.label("Color");
                 panel_editor::segmented(ui, &mut self.s.browser_accent, &[(false, "Windows"), (true, "Accent")]);
                 ui.end_row();

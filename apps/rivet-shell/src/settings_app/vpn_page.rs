@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use eframe::egui;
 
 use super::connect::{quiet, row};
-use super::{SettingsApp, controls, grid, hint, section};
+use super::{SettingsApp, controls, hint, section};
 use crate::glyph;
 use crate::vpn::{self, Kind, Vpn, Vpns};
 
@@ -157,7 +157,7 @@ impl SettingsApp {
                 }
                 if v.on && !all.exits.is_empty() {
                     controls::rule(ui);
-                    grid(ui, "shell-vpn-exit", &mut |ui| {
+                    rivet_look::prefs::grid(ui, "shell-vpn-exit", |ui| {
                         ui.label("Exit node").on_hover_text("Sends all of this computer's traffic through another computer on your tailnet.");
                         let cur = all.exits.iter().find(|e| e.in_use);
                         let mut pick: Option<String> = None;
@@ -241,16 +241,20 @@ impl SettingsApp {
         }
         if choices.len() > 1 {
             section(ui, "Quick settings", &mut |ui| {
-                grid(ui, "shell-vpn-quick", &mut |ui| {
+                rivet_look::prefs::grid(ui, "shell-vpn-quick", |ui| {
                     ui.label("The VPN block switches");
                     let cur = choices.iter().find(|(k, _)| *k == self.s.quick_vpn).unwrap_or(&choices[0]).clone();
-                    egui::ComboBox::from_id_salt("shell-vpn-quick-pick").selected_text(&cur.1).show_ui(ui, |ui| {
-                        for (key, name) in &choices {
-                            if ui.selectable_label(*key == cur.0, name).clicked() {
-                                self.s.quick_vpn = key.clone();
+                    egui::ComboBox::from_id_salt("shell-vpn-quick-pick")
+                        .selected_text(&cur.1)
+                        .show_ui(ui, |ui| {
+                            for (key, name) in &choices {
+                                if ui.selectable_label(*key == cur.0, name).clicked() {
+                                    self.s.quick_vpn = key.clone();
+                                }
                             }
-                        }
-                    }).response.accessible_name("The VPN block switches");
+                        })
+                        .response
+                        .accessible_name("The VPN block switches");
                     ui.end_row();
                 });
             });

@@ -2,7 +2,7 @@
 
 use eframe::egui;
 
-use super::{SettingsApp, grid, hint, section};
+use super::{SettingsApp, hint, section};
 
 /// The times offered, in seconds (0: never).
 const TIMES: [u32; 12] = [0, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600];
@@ -49,7 +49,7 @@ impl SettingsApp {
                 return;
             }
             super::controls::rule(ui);
-            grid(ui, "idle-times", &mut |ui| {
+            rivet_look::prefs::grid(ui, "idle-times", |ui| {
                 ui.label("Dim the screen");
                 time_combo(ui, "idle-dim", &mut s.idle_dim);
                 ui.end_row();
@@ -72,7 +72,7 @@ impl SettingsApp {
             super::controls::switch(ui, &mut s.lock_on_sleep, "Lock before the computer sleeps");
             super::controls::rule(ui);
             let mut own = s.lock_cmd.trim().is_empty();
-            grid(ui, "lock-with", &mut |ui| {
+            rivet_look::prefs::grid(ui, "lock-with", |ui| {
                 ui.label("Lock with");
                 super::panel_editor::segmented(ui, &mut own, &[(true, "Rivet Shell"), (false, "Another Program")]);
                 ui.end_row();
@@ -85,7 +85,7 @@ impl SettingsApp {
             ui.add_space(6.0);
             if own {
                 let style = rivet_look::style::desktop();
-                grid(ui, "lock-layout", &mut |ui| {
+                rivet_look::prefs::grid(ui, "lock-layout", |ui| {
                     ui.label("Layout");
                     let layout = match style {
                         rivet_lockscreen::Style::Modern => &mut s.lock_modern,
@@ -105,7 +105,7 @@ impl SettingsApp {
                 super::controls::switch(ui, &mut s.lock_power, "Show suspend, restart and shut down buttons");
                 super::controls::rule(ui);
                 super::controls::switch(ui, &mut s.lock_blur, "Blur the wallpaper");
-                grid(ui, "lock-wall", &mut |ui| {
+                rivet_look::prefs::grid(ui, "lock-wall", |ui| {
                     ui.label("Darken the wallpaper");
                     let mut d = s.lock_dim as f32;
                     if ui.add(egui::Slider::new(&mut d, 0.0..=80.0).step_by(5.0).fixed_decimals(0).suffix("%")).accessible_name("Darken the wallpaper").changed() {
@@ -128,12 +128,12 @@ impl SettingsApp {
                     }
                 }
             } else {
-                grid(ui, "lock-cmd", &mut |ui| {
+                rivet_look::prefs::grid(ui, "lock-cmd", |ui| {
                     ui.label("Command");
                     ui.add(egui::TextEdit::singleline(&mut s.lock_cmd).desired_width(260.0).font(egui::TextStyle::Monospace)).accessible_name("Command");
                     ui.end_row();
                 });
-                hint(ui, "Use a locker that stays open until you unlock, so the shell knows the screen is locked. With swaylock, leave out -f.");
+                hint(ui, "Use a locker that stays open until you unlock (swaylock without -f).");
             }
         });
         section(ui, "Passwords", &mut |ui| {

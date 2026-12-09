@@ -197,12 +197,12 @@ fn slider(ui: &mut egui::Ui, which: u8, value: u32, drag: &mut Option<(u8, u32)>
     let shown = drag.filter(|d| d.0 == which).map(|d| d.1).unwrap_or(value);
     let frac = shown.min(100) as f32 / 100.0;
     let p = ui.painter();
-    p.rect_filled(track, 2.0, mix(v.panel_fill, v.text_color(), 0.16));
+    p.rect_filled(track, track.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.16));
     p.rect_filled(Rect::from_min_size(track.min, Vec2::new(track.width() * frac, track.height())), 2.0, accent);
     let knob = Rect::from_center_size(Pos2::new(track.left() + track.width() * frac, track.center().y), Vec2::new(12.0, 18.0));
     let hot = resp.hovered() || resp.dragged();
-    p.rect_filled(knob, 6.0, v.panel_fill);
-    p.rect_stroke(knob, 6.0, Stroke::new(1.5, if hot { accent } else { mix(v.panel_fill, v.text_color(), 0.45) }), egui::StrokeKind::Inside);
+    p.rect_filled(knob, knob.height() / 2.0, v.panel_fill);
+    p.rect_stroke(knob, knob.height() / 2.0, Stroke::new(1.5, if hot { accent } else { mix(v.panel_fill, v.text_color(), 0.45) }), egui::StrokeKind::Inside);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     out
 }
@@ -282,7 +282,7 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
         match name {
             "Sound and Display" => {
                 if let Some((vol, muted)) = m.status.volume
-                    && let Some(nv) = slider_row(ui, 0, vol, muted, &|p, c, col| glyph::speaker(p, c + Vec2::new(2.0, 0.0), muted, col), Some((Act::Mute, if muted { "Unmute" } else { "Mute" })), drag, slide, &mut acts)
+                    && let Some(nv) = slider_row(ui, 0, vol, muted, &|p, c, col| glyph::speaker(p, c, muted, col), Some((Act::Mute, if muted { "Unmute" } else { "Mute" })), drag, slide, &mut acts)
                 {
                     acts.push(Act::SetVolume(nv));
                 }
