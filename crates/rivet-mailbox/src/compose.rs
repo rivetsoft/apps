@@ -18,8 +18,11 @@ pub struct Draft {
     pub subject: String,
     /// What's written, with `markup`'s marks unless `plain`.
     pub body: String,
-    /// The signature, without its `-- ` line. It goes after the text.
+    /// The signature, without its `-- ` line, with `markup`'s marks and its picture lines
+    /// (`signature`). It goes after the text.
     pub signature: String,
+    /// The pictures the signature shows, attached inline with their Content-IDs.
+    pub signature_pictures: Vec<Attachment>,
     /// What's answered or forwarded: "On <date>, <name> wrote:" and the quote, or the forwarded
     /// message's block. It goes last, after the signature.
     pub quote: String,
@@ -50,9 +53,10 @@ impl Draft {
     pub fn text(&self, marks: bool) -> String {
         let body = if marks || self.plain { self.body.trim_end().to_string() } else { crate::markup::to_plain(self.body.trim_end()) };
         let mut t = body;
-        if !self.signature.trim().is_empty() {
+        let sig = if marks { self.signature.trim_end().to_string() } else { crate::signature::plain(&self.signature) };
+        if !sig.trim().is_empty() {
             t.push_str("\n\n-- \n");
-            t.push_str(self.signature.trim_end());
+            t.push_str(&sig);
         }
         if !self.quote.trim().is_empty() {
             t.push_str("\n\n");
@@ -66,13 +70,33 @@ impl Draft {
         let mut h = String::from("<!DOCTYPE html>\r\n<html><head><meta charset=\"utf-8\"></head><body>\r\n<div style=\"font-family:sans-serif;font-size:14px\">");
         h.push_str(&crate::markup::to_html(self.body.trim_end()));
         if !self.signature.trim().is_empty() {
-            h.push_str(&format!("<div class=\"rivet-signature\" style=\"color:#666\">-- <br>\r\n{}</div>", crate::markup::quoted_html(self.signature.trim_end())));
+            h.push_str(&format!("<div class=\"rivet-signature\">-- <br>\r\n{}</div>", crate::signature::to_html(self.signature.trim_end(), &self.signature_pictures)));
         }
         if !self.quote.trim().is_empty() {
             h.push_str(&format!("<br>\r\n<div class=\"rivet-quote\">{}</div>", crate::markup::quoted_html(self.quote.trim_end())));
         }
         h.push_str("</div>\r\n</body></html>");
         h.replace("<br>\n", "<br>").replace("<br>", "<br>\r\n")
+    }
+
+    /// Sign it with `sig`, in place of the signature it has: its text and its pictures.
+    pub fn sign(&mut self, sig: &crate::signature::Signature) {
+        self.signature = sig.text.trim_end().to_string();
+        self.signature_pictures = sig.attachments();
+    }
+
+    /// From another address: its signature takes the place of `old`'s, unless the signature
+    /// was turned off for this message. What's written isn't touched.
+    pub fn swap_signature(&mut self, old: &crate::signature::Signature, new: &crate::signature::Signature) {
+        if self.signature.trim_end() == old.text.trim_end() {
+            self.sign(new);
+        }
+    }
+
+    /// The signature's pictures its text shows, for the message.
+    fn shown_pictures(&self) -> Vec<&Attachment> {
+        let names: Vec<&str> = self.signature.lines().filter_map(crate::signature::picture_line).map(|(_, n)| n).collect();
+        self.signature_pictures.iter().filter(|p| !p.cid.is_empty() && names.contains(&p.name.as_str())).collect()
     }
 
     /// Whether it has nothing in it worth keeping.
@@ -82,7 +106,7 @@ impl Draft {
 }
 
 /// Random letters, for ids and boundaries.
-fn token(n: usize) -> String {
+pub(crate) fn token(n: usize) -> String {
     let mut buf = vec![0u8; n];
     if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
         let _ = std::io::Read::read_exact(&mut f, &mut buf);
@@ -136,6 +160,8 @@ pub fn read_draft(raw: &[u8]) -> Draft {
     let people = |name: &str| parse_addrs(m.header(name).unwrap_or("")).iter().map(Addr::display).collect::<Vec<_>>().join(", ");
     // A draft kept here says where its text, signature and quote are.
     let parts = m.header(PARTS).map(|v| v.split(';').filter_map(|kv| kv.trim().split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).collect::<Vec<_>>());
+    // The signature's pictures come back with it, not as attachments.
+    let pictured = |a: &Attachment| m.header(PARTS).is_some() && !a.cid.is_empty() && m.text.as_deref().unwrap_or("").lines().any(|l| crate::signature::picture_line(l).is_some_and(|(_, n)| n == a.name));
     let (mut body, mut signature, mut quote, mut plain) = (m.quote_text().replace("\r\n", "\n"), String::new(), String::new(), false);
     if let (Some(parts), Some(text)) = (&parts, &m.text) {
         let text = text.replace("\r\n", "\n");
@@ -159,10 +185,11 @@ pub fn read_draft(raw: &[u8]) -> Draft {
         bcc: people("Bcc"),
         subject: m.subject.clone(),
         body,
+        signature_pictures: m.attachments.iter().filter(|a| a.inline && pictured(a)).cloned().collect(),
         signature,
         quote,
         plain,
-        attachments: m.attachments.clone(),
+        attachments: m.attachments.iter().filter(|a| !(a.inline && pictured(a))).cloned().collect(),
         in_reply_to: m.in_reply_to.first().cloned().unwrap_or_default(),
         references: m.references.clone(),
         forward_of: m.header(FORWARD_OF).map(|v| v.trim().trim_matches(['<', '>']).to_string()).unwrap_or_default(),
@@ -207,7 +234,22 @@ fn write(d: &Draft, now: DateTime<FixedOffset>, keep: bool) -> (Vec<u8>, String)
     } else {
         let alt = format!("=_rivet_alt_{}", token(20));
         let html = format!("Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n{}\r\n", codec::qp(&d.html()));
-        format!("Content-Type: multipart/alternative; boundary=\"{alt}\"\r\n\r\n--{alt}\r\n{plain_part}--{alt}\r\n{html}--{alt}--\r\n")
+        let alternative = format!("Content-Type: multipart/alternative; boundary=\"{alt}\"\r\n\r\n--{alt}\r\n{plain_part}--{alt}\r\n{html}--{alt}--\r\n");
+        // The signature's pictures go beside the HTML that shows them, each by its Content-ID.
+        let pictures = d.shown_pictures();
+        if pictures.is_empty() {
+            alternative
+        } else {
+            let rel = format!("=_rivet_rel_{}", token(20));
+            let mut r = format!("Content-Type: multipart/related; type=\"multipart/alternative\"; boundary=\"{rel}\"\r\n\r\n--{rel}\r\n{alternative}");
+            for p in pictures {
+                let mime = if p.mime.is_empty() { "application/octet-stream" } else { p.mime.as_str() };
+                r.push_str(&format!("--{rel}\r\nContent-Type: {mime}\r\nContent-ID: <{}>\r\nContent-Disposition: inline; {}\r\nContent-Transfer-Encoding: base64\r\n\r\n", p.cid, file_param(&p.name)));
+                r.push_str(&codec::b64_lines(&p.data));
+            }
+            r.push_str(&format!("--{rel}--\r\n"));
+            r
+        }
     };
     if d.attachments.is_empty() {
         out.push_str(&text_part);
@@ -419,6 +461,7 @@ mod tests {
             subject: "Café plans".into(),
             body: "See you at **noon**.".into(),
             signature: "Rivet".into(),
+            signature_pictures: Vec::new(),
             quote: "On Monday, Sam wrote:\n> Noon?".into(),
             plain: false,
             attachments: vec![Attachment { name: "menü.pdf".into(), mime: "application/pdf".into(), data: b"%PDF-1.4 data".to_vec(), ..Default::default() }],
@@ -465,6 +508,7 @@ mod tests {
             subject: "Fwd: Café plans".into(),
             body: "Top **line**\n\n- one\n- two".into(),
             signature: "Rivet\nexample.org".into(),
+            signature_pictures: Vec::new(),
             quote: "---------- Forwarded message ----------\nFrom: Kim\n\nThe plan.\n-- \nKim".into(),
             plain: false,
             attachments: vec![Attachment { name: "a.txt".into(), mime: "text/plain".into(), data: b"hi".to_vec(), ..Default::default() }],
@@ -476,6 +520,64 @@ mod tests {
         assert_eq!(back, d);
         let plain = Draft { plain: true, signature: String::new(), quote: String::new(), ..d.clone() };
         assert_eq!(read_draft(&draft_file(&plain, DateTime::parse_from_rfc3339("2026-11-30T09:15:00-05:00").unwrap())), plain);
+    }
+
+    /// A 2×1 PNG.
+    const PNG: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x7b, 0x40, 0xe8, 0xdd, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0,
+        0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x56, 0xc7, 0x2f, 0x0d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+
+    fn logo_signature() -> crate::signature::Signature {
+        crate::signature::Signature { text: "**Rivet** · [example.org](https://example.org)\n![Logo](logo.png)".into(), pictures: vec![crate::signature::Picture { name: "logo.png".into(), mime: "image/png".into(), data: PNG.to_vec() }] }
+    }
+
+    #[test]
+    fn a_signature_picture_goes_inline_by_its_cid() {
+        let mut d = Draft { from: me(), to: "sam@example.org".into(), subject: "Hi".into(), body: "Hello".into(), attachments: vec![Attachment { name: "a.txt".into(), mime: "text/plain".into(), data: b"hi".to_vec(), ..Default::default() }], ..Default::default() };
+        d.sign(&logo_signature());
+        let (raw, _) = build(&d, DateTime::parse_from_rfc3339("2026-11-30T09:15:00-05:00").unwrap());
+        let text = String::from_utf8_lossy(&raw).to_string();
+        // mixed holding related (alternative, then the picture), then the attachment.
+        let (mixed, rel, alt, png, txt) = (text.find("multipart/mixed").unwrap(), text.find("multipart/related").unwrap(), text.find("multipart/alternative").unwrap(), text.find("Content-Type: image/png").unwrap(), text.find("Content-Type: text/plain\r\nContent-Disposition: attachment").unwrap());
+        assert!(mixed < rel && rel < alt && alt < png && png < txt, "{text}");
+        let cid = &d.signature_pictures[0].cid;
+        assert!(text.contains(&format!("Content-ID: <{cid}>\r\nContent-Disposition: inline; filename=\"logo.png\"")), "{text}");
+        let m = crate::mime::parse(&raw);
+        let html = m.html.as_deref().unwrap();
+        assert!(html.contains(&format!("src=\"cid:{cid}\"")) && html.contains("<b>Rivet</b>"), "{html}");
+        let plain = m.text.as_deref().unwrap().replace("\r\n", "\n");
+        assert!(plain.trim_end().ends_with("-- \nRivet · example.org <https://example.org>"), "{plain}");
+        let pic = m.attachments.iter().find(|a| a.inline).unwrap();
+        assert_eq!((pic.cid.as_str(), &pic.data[..]), (cid.as_str(), PNG));
+        assert_eq!(m.attachments.iter().filter(|a| !a.inline).count(), 1);
+        // Kept as a draft, the picture comes back with the signature, not as an attachment.
+        let back = read_draft(&draft_file(&d, DateTime::parse_from_rfc3339("2026-11-30T09:15:00-05:00").unwrap()));
+        assert_eq!(back.signature, d.signature);
+        assert_eq!(back.signature_pictures.len(), 1);
+        assert_eq!(back.attachments.len(), 1);
+        // Plain text sends no picture.
+        let p = Draft { plain: true, ..d.clone() };
+        assert!(!String::from_utf8_lossy(&build(&p, DateTime::parse_from_rfc3339("2026-11-30T09:15:00-05:00").unwrap()).0).contains("image/png"));
+    }
+
+    #[test]
+    fn changing_from_swaps_the_signature_and_keeps_the_text() {
+        let work = crate::signature::Signature::plain("Rivet\nWork Example");
+        let mut d = Draft { body: "Written **already**".into(), quote: "On Monday, Sam wrote:\n> Hi".into(), ..Default::default() };
+        d.sign(&logo_signature());
+        d.swap_signature(&logo_signature(), &work);
+        assert_eq!((d.body.as_str(), d.signature.as_str(), d.signature_pictures.len()), ("Written **already**", "Rivet\nWork Example", 0));
+        assert_eq!(d.quote, "On Monday, Sam wrote:\n> Hi");
+        // To an address with none, and back.
+        d.swap_signature(&work, &crate::signature::Signature::default());
+        assert!(d.signature.is_empty());
+        d.swap_signature(&crate::signature::Signature::default(), &logo_signature());
+        assert_eq!((d.signature.as_str(), d.signature_pictures.len()), (logo_signature().text.as_str(), 1));
+        // Turned off for this message, it stays off.
+        d.sign(&crate::signature::Signature::default());
+        d.swap_signature(&logo_signature(), &work);
+        assert!(d.signature.is_empty());
     }
 
     #[test]

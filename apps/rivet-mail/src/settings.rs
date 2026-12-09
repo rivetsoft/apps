@@ -44,7 +44,8 @@ pub struct Settings {
     pub from: String,
     /// Replies quote the message replied to.
     pub quote: bool,
-    /// Replies and forwards get the signature too.
+    /// Replies and forwards get the signature too. Each account has its own choice now
+    /// (`sign-replies=` in the accounts file); this is what they start with.
     pub sign_replies: bool,
     /// Replies and forwards open in a window of their own instead of under the conversation.
     pub reply_window: bool,

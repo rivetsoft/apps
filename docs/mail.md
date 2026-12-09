@@ -41,7 +41,8 @@ message to a window of its own (Pop in brings a reply back).
 
 - **From** shows only when there's more than one address to send from: each account's address
   and its aliases (`alias=Name <address>` lines in the account). A reply goes from the address
-  the message came to (`compose::addressed_as`). Another account in From swaps in its signature.
+  the message came to (`compose::addressed_as`). Another address in From swaps in its signature
+  (`Draft::swap_signature`), leaving what's written alone.
 - **To, Cc and Bcc** hold people as chips (`app/recipients.rs`). Tab, Enter, a comma or a
   semicolon makes what's typed a chip, a pasted list becomes several, leaving the field makes
   what's left a chip, and Backspace in the empty box takes the last one off. Clicking a chip
@@ -61,8 +62,9 @@ message to a window of its own (Pop in brings a reply back).
   the marks gone, a link's address after its words, lists and quotes kept), as
   multipart/alternative, inside multipart/mixed with attachments. **Plain Text** in the
   composer's menu drops the marks and sends text/plain alone.
-- **The signature** is the account's, kept apart from the text and drawn under it after its
-  `-- ` line; Signature in the menu leaves it off this message.
+- **The signature** is the From address's, kept apart from the text and drawn under it, dimmer,
+  after its `-- ` line; Signature in the menu leaves it off this message, and changing From then
+  leaves it off too. Details under Signatures.
 - **The quote** ("On <date>, <name> wrote:" and the quoted text, or a forward's block) is kept
   apart too, folded behind a `•••` button, and opens to read or change. It goes after the
   signature, as quoted lines in the plain copy and as `<blockquote type="cite">` in the HTML.
@@ -83,6 +85,27 @@ message to a window of its own (Pop in brings a reply back).
   other kind stays (`Fwd: Re: …`).
 - **Threading:** In-Reply-To names the message, References carries its References (or its
   In-Reply-To) and its id, so the reply joins the conversation in every client.
+- **Signatures** (`rivet-mailbox`'s `signature`, `app/signatures.rs`) are one per address mail
+  is sent from, aliases included, kept in `~/.config/rivet-mail/signatures/ADDRESS/`:
+  `signature.md` holds the text with the composer's marks, and each picture is a line of its own,
+  `![alt](logo.png)`, naming a file beside it. No folder for an alias means it signs as its
+  account (Same as Account); an empty `signature.md` means None. Signatures kept in the accounts
+  file before (`signature=`) move to these folders the first time Mail starts, and each account's
+  `sign-replies=yes|no` line, which starts from the old Writing setting, says whether replies and
+  forwards get it. The Signature card on an account's page in Preferences picks the address,
+  None or Signature, and has the composer's editor and formatting bar (bold, italic, link, lists),
+  Picture (a PNG, JPEG or GIF, made at most 600 pixels wide and kept under 256 KB, up to four),
+  Import… for an HTML file, Edit HTML, and a preview drawn from what would be sent. HTML (typed
+  in Edit HTML, imported, or pasted when the clipboard holds formatted text, read with `wl-paste`
+  or `xclip`) goes through the same reading as mail's HTML (`html::convert`) and comes back as
+  the marks: bold, italic, links, lists, line breaks, a table's rows as lines with ` · ` between
+  cells, and pictures. Scripts, event attributes, styles (fonts and colors too), hidden parts,
+  tracking pixels and `utm_` parameters are dropped. Pictures inside the HTML (`data:`) are kept
+  as files; pictures from the internet stay as lines that are never sent until Fetch and Keep
+  downloads them into the folder (Remove takes them out). A signature goes in the HTML as
+  `<div class="rivet-signature">` with its pictures as `cid:` references, the pictures attached
+  inline beside it (multipart/related holding multipart/alternative), and in the plain copy as
+  text without pictures. A kept draft keeps the pictures with its signature.
 - **The quote** (kept apart from the text, as above) is what the window shows: the message's HTML made into text when it has some,
   else its plain text, under "On <date>, <name> wrote:" in this computer's time zone. The plain
   version a mailer sends beside its HTML is a rough copy (picture and tracking addresses in
