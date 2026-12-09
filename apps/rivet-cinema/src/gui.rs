@@ -9,19 +9,22 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui::{self, Align2, Color32, CursorIcon, Key, Modifiers, Pos2, Rect, Sense, Vec2, ViewportCommand};
 use rivet_look::a11y::{self, Access, Role};
-use rivet_look::live::{Choice, LiveLook};
+use rivet_look::fonts::ui_font;
+use rivet_look::glyphs::{self as shapes, Glyph};
 use rivet_look::icons::IconTheme;
-use rivet_look::palette;
-use rivet_look::prefs;
-use rivet_look::windows::WinState;
-use rivet_look::theme::{Mode, r_button, r_lg, r_md, r_sm, retro_ink, retro_line};
+use rivet_look::live::LiveLook;
+use rivet_look::status::{Line, Lines};
+use rivet_look::theme::{r_button, r_lg, r_md, r_sm, r_xs, retro_ink, retro_line};
+use rivet_look::{empty, list, palette, sidebar, widgets};
+use rivet_menu::{AppMenu, Menus, Placement};
 use rivet_media::mpv::{self, Display, Event, Node, Player, ProcAddress, Track};
 use rivet_media::preview::duration_text;
 use rivet_xdg::mime::MimeDb;
 use rivet_look::chooser::{self, Chooser, Filter};
 use rivet_xdg::portal::IdleInhibit;
 
-use crate::glyphs::{self, G};
+use crate::glyphs;
+use crate::prefs::{Page, Prefs};
 use crate::mpris::{Cmd, Mpris, Now, Status};
 use crate::previews::Previews;
 use crate::queue::{self, Queue, Repeat};
@@ -91,52 +94,16 @@ impl State {
     }
 }
 
-/// Preferences' pages, down the sidebar.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-enum PrefsPage {
-    #[default]
-    Appearance,
-    Playback,
-    Tracks,
-}
-
-impl PrefsPage {
-    const ALL: [PrefsPage; 3] = [PrefsPage::Appearance, PrefsPage::Playback, PrefsPage::Tracks];
-
-    fn label(self) -> &'static str {
-        match self {
-            PrefsPage::Appearance => "Appearance",
-            PrefsPage::Playback => "Playback",
-            PrefsPage::Tracks => "Audio and subtitles",
-        }
-    }
-
-    /// What the page is for, under its title.
-    fn about(self) -> &'static str {
-        match self {
-            PrefsPage::Appearance => "How Rivet Cinema looks",
-            PrefsPage::Playback => "Where files start, and how video is decoded",
-            PrefsPage::Tracks => "Which audio and subtitle tracks play, and the subtitles' size",
-        }
-    }
-
-    fn icons(self) -> &'static [&'static str] {
-        match self {
-            PrefsPage::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
-            PrefsPage::Playback => &["media-playback-start-symbolic", "applications-multimedia-symbolic"],
-            PrefsPage::Tracks => &["media-view-subtitles-symbolic", "audio-volume-high-symbolic"],
-        }
-    }
-}
-
 pub struct PlayApp {
     ctx: egui::Context,
-    look: LiveLook,
+    pub(crate) look: LiveLook,
     shot: Option<rivet_kit::Shot>,
-    settings: Settings,
+    pub(crate) settings: Settings,
+    pub(crate) prefs: Prefs,
+    appmenu: AppMenu,
     queue: Queue,
     positions: Positions,
-    player: Option<Player>,
+    pub(crate) player: Option<Player>,
     /// Why nothing can play (libmpv missing, or mpv wouldn't start).
     missing: Option<String>,
     screen: Screen,
@@ -152,18 +119,17 @@ pub struct PlayApp {
     /// The window size last set for a mode, so it is set once per change.
     sized_for: Option<bool>,
     show_queue: bool,
-    show_prefs: bool,
-    prefs_page: PrefsPage,
-    prefs_win: WinState,
-    /// Rivet's own icons, for Preferences' pages.
-    icons: IconTheme,
+    /// The icon theme, for Preferences' pages and the empty window.
+    pub(crate) icons: IconTheme,
     show_info: bool,
     on_top: bool,
     /// When the pointer last moved or a key was pressed (egui's clock).
     active_at: f64,
     over_controls: bool,
-    /// A short line over the picture, until a time.
-    note: Option<(String, f64)>,
+    /// What just happened, as a toast.
+    lines: Lines,
+    /// Wayland drops are being taken.
+    drops: bool,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
     cmds: Receiver<Cmd>,
@@ -320,15 +286,15 @@ impl PlayApp {
             audio_mode: false,
             sized_for: None,
             show_queue: false,
-            show_prefs: false,
-            prefs_page: PrefsPage::default(),
-            prefs_win: WinState::new(91, Vec2::new(720.0, 480.0)),
-            icons: IconTheme::new("hicolor"),
+            prefs: Prefs::new(),
+            appmenu: if live { AppMenu::start() } else { AppMenu::inert() },
+            icons: IconTheme::new(&rivet_look::icons::detect_system_theme()),
             show_info: false,
             on_top: false,
             active_at: 0.0,
             over_controls: false,
-            note: None,
+            lines: Lines::new(),
+            drops: false,
             tx,
             rx,
             cmds,
@@ -372,7 +338,7 @@ impl PlayApp {
         app
     }
 
-    fn live(&self) -> bool {
+    pub(crate) fn live(&self) -> bool {
         self.shot.is_none()
     }
 
@@ -380,9 +346,22 @@ impl PlayApp {
     /// (the default), "seek" (a frame over the seek bar), "queue" (the queue beside the video),
     /// "audio" (a music file), "prefs" (Preferences), "empty" (nothing open) and "missing"
     /// (libmpv isn't installed, and why on this computer). RIVET_CINEMA_SAMPLE is the folder of sample media
-    /// (utilities/lib/cinema-samples.sh makes it).
+    /// (utilities/lib/cinema-samples.sh makes it). "details" opens Details over the video, and
+    /// "drop" holds files over the window. RIVET_THEME is light or dark, RIVET_CINEMA_PREFS opens
+    /// Preferences on a page (playback, tracks, appearance, keyboard, about), and
+    /// RIVET_CINEMA_MENUBAR=1 shows the menu bar.
     fn scene(&mut self) {
         let scene = std::env::var("RIVET_CINEMA_SCENE").unwrap_or_default();
+        if let Ok(t) = std::env::var("RIVET_THEME") {
+            self.settings.look.for_shot(&t);
+        }
+        if let Ok(p) = std::env::var("RIVET_CINEMA_PREFS") {
+            self.open_prefs(Page::from_name(&p));
+        }
+        self.settings.show_menubar = std::env::var_os("RIVET_CINEMA_MENUBAR").is_some();
+        if scene == "drop" {
+            rivet_kit::wldrop::set_preview(true);
+        }
         if scene == "missing" {
             self.missing = Some(mpv::missing().unwrap_or_else(|| mpv::MISSING.into()));
             return;
@@ -428,14 +407,20 @@ impl PlayApp {
                 }
             }
             "queue" => self.show_queue = true,
-            "prefs" => self.show_prefs = true,
+            "prefs" => self.open_prefs(Page::default()),
+            "details" => self.show_info = true,
             _ => {}
         }
     }
 
+    /// A line over the window about what just happened.
     fn note(&mut self, text: impl Into<String>) {
-        let until = self.ctx.input(|i| i.time) + 4.0;
-        self.note = Some((text.into(), until));
+        self.lines.say(&self.ctx, Line::done(text));
+    }
+
+    /// A problem, with mpv's or the system's own words after it.
+    fn problem(&mut self, text: impl Into<String>, detail: impl Into<String>) {
+        self.lines.say(&self.ctx, Line::problem(text, detail, ""));
     }
 
     fn is_video(&self) -> bool {
@@ -493,7 +478,7 @@ impl PlayApp {
         let Some(p) = paths.into_iter().next() else { return };
         if ask == Ask::Subtitles {
             if let Some(Err(e)) = self.player.as_ref().map(|pl| pl.command(&["sub-add", &p.to_string_lossy(), "select"])) {
-                self.note(format!("Couldn't load those subtitles: {e}."));
+                self.problem("Couldn't load those subtitles.", e.to_string());
             }
             return;
         }
@@ -526,7 +511,7 @@ impl PlayApp {
             r
         });
         if let Some(Err(e)) = loaded {
-            self.note(format!("Couldn't play {}: {e}.", name_of(&path)));
+            self.problem(format!("Couldn't play {}.", name_of(&path)), e.to_string());
             return;
         }
         self.seeked = true;
@@ -722,10 +707,11 @@ impl PlayApp {
         }
     }
 
-    /// Files dropped on the window. Read in `ui` only: while the window is hidden, `logic` sees
-    /// the last shown frame's input again and would open them over and over.
-    fn dropped(&mut self, ctx: &egui::Context) {
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect::<Vec<_>>());
+    /// Files dropped on the window, with the drop highlight over `area` while they're held
+    /// there. Read in `ui` only: while the window is hidden, `logic` sees the last shown frame's
+    /// input again and would open them over and over.
+    fn dropped(&mut self, ctx: &egui::Context, area: Rect) {
+        let dropped = rivet_kit::wldrop::show(ctx, area, "Drop to play", "Folders and playlists join the queue.");
         if !dropped.is_empty() {
             let play = self.queue.is_empty() || self.ended;
             self.open(dropped, play);
@@ -785,7 +771,7 @@ impl PlayApp {
             Event::EndFile { finished, error } => {
                 if let Some(e) = error {
                     let name = self.queue.current_path().map(name_of).unwrap_or_default();
-                    self.note(format!("Couldn't play {name}: {e}."));
+                    self.problem(format!("Couldn't play {name}."), e.to_string());
                 }
                 if finished {
                     if let Some(k) = self.key.clone() {
@@ -911,14 +897,21 @@ impl PlayApp {
     // ── Keys ─────────────────────────────────────────────────────────────────────
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() || self.show_prefs {
+        let (prefs, bar) = ctx.input_mut(|i| (i.consume_key(Modifiers::COMMAND, Key::Comma), i.consume_key(Modifiers::COMMAND, Key::M)));
+        if prefs {
+            self.open_prefs(Page::default());
+        }
+        if bar {
+            self.toggle_menubar();
+        }
+        if ctx.egui_wants_keyboard_input() || self.prefs.open {
             return;
         }
         let cmd_shift = Modifiers::COMMAND | Modifiers::SHIFT;
         let mut keys = Vec::new();
         ctx.input_mut(|i| {
             // Modified keys first, so plain ones don't take them.
-            for (m, k) in [(cmd_shift, Key::O), (Modifiers::COMMAND, Key::O), (Modifiers::COMMAND, Key::Comma), (Modifiers::COMMAND, Key::Q), (Modifiers::COMMAND, Key::W), (Modifiers::SHIFT, Key::ArrowLeft), (Modifiers::SHIFT, Key::ArrowRight), (Modifiers::COMMAND, Key::ArrowLeft), (Modifiers::COMMAND, Key::ArrowRight)] {
+            for (m, k) in [(cmd_shift, Key::O), (Modifiers::COMMAND, Key::O), (Modifiers::COMMAND, Key::Q), (Modifiers::COMMAND, Key::W), (Modifiers::SHIFT, Key::ArrowLeft), (Modifiers::SHIFT, Key::ArrowRight), (Modifiers::COMMAND, Key::ArrowLeft), (Modifiers::COMMAND, Key::ArrowRight)] {
                 if i.consume_key(m, k) {
                     keys.push((m, k));
                 }
@@ -976,7 +969,6 @@ impl PlayApp {
             match (m == Modifiers::NONE, k) {
                 (false, Key::O) if m == cmd_shift => self.pick(Ask::Folder),
                 (false, Key::O) => self.pick(Ask::File),
-                (false, Key::Comma) => self.show_prefs = true,
                 (false, Key::Q | Key::W) => ctx.send_viewport_cmd(ViewportCommand::Close),
                 (false, Key::ArrowLeft) => self.seek_by(if m == Modifiers::SHIFT { -1.0 } else { -30.0 }),
                 (false, Key::ArrowRight) => self.seek_by(if m == Modifiers::SHIFT { 1.0 } else { 30.0 }),
@@ -1051,8 +1043,8 @@ impl PlayApp {
         let track = Rect::from_center_size(r.center(), Vec2::new(r.width(), if retro { 6.0 } else { 4.0 }));
         let frac = if len > 0.0 { (self.st.pos / len).clamp(0.0, 1.0) as f32 } else { 0.0 };
         let p = ui.painter();
-        p.rect_filled(track, 2.0, palette::mix(v.panel_fill, v.text_color(), 0.22));
-        p.rect_filled(Rect::from_min_max(track.min, Pos2::new(track.left() + track.width() * frac, track.bottom())), 2.0, accent);
+        p.rect_filled(track, r_xs(), palette::mix(v.panel_fill, v.text_color(), 0.22));
+        p.rect_filled(Rect::from_min_max(track.min, Pos2::new(track.left() + track.width() * frac, track.bottom())), r_xs(), accent);
         if len > 0.0 {
             for (at, _) in self.st.chapters.iter().filter(|(at, _)| *at > 0.5) {
                 let x = track.left() + track.width() * (*at / len) as f32;
@@ -1060,7 +1052,7 @@ impl PlayApp {
             }
         }
         if retro {
-            p.rect_stroke(track, 2.0, egui::Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Outside);
+            p.rect_stroke(track, r_xs(), egui::Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Outside);
         }
         let hover = self.hover_at.map(|s| track.left() + track.width() * (s / len.max(1.0)) as f32).or_else(|| resp.hover_pos().map(|h| h.x));
         if resp.hovered() || resp.dragged() || self.hover_at.is_some() {
@@ -1131,11 +1123,11 @@ impl PlayApp {
 
     fn volume(&mut self, ui: &mut egui::Ui, accent: Color32, width: f32) {
         let g = if self.st.muted || self.st.volume <= 0.0 {
-            G::Muted
+            Glyph::Muted
         } else if self.st.volume < 50.0 {
-            G::Volume(1)
+            Glyph::Volume(1)
         } else {
-            G::Volume(2)
+            Glyph::Volume(2)
         };
         if glyphs::button(ui, g, 32.0, if self.st.muted { "Unmute (M)" } else { "Mute (M)" }, false, accent).clicked() {
             self.set_muted(!self.st.muted);
@@ -1147,90 +1139,190 @@ impl PlayApp {
         }
     }
 
+    /// The speeds: the controls' speed button and Playback > Speed.
+    fn speed_items(&mut self, m: &mut Menus) {
+        let speed = self.st.speed;
+        for s in SPEEDS {
+            if m.radio(&speed_text(s), if s == 1.0 { "Backspace" } else { "" }, (s - speed).abs() < 0.001) {
+                self.set_speed(s);
+            }
+        }
+    }
+
+    /// The subtitle tracks: the controls' Subtitles button and Playback > Subtitles.
+    fn subtitle_items(&mut self, m: &mut Menus) {
+        let subs: Vec<Track> = self.st.tracks.iter().filter(|t| t.kind == "sub").cloned().collect();
+        let on = subs.iter().any(|t| t.selected);
+        if m.radio("Off", "", !on) {
+            self.select_track("sub", None);
+        }
+        for t in &subs {
+            if m.radio(&track_label(t), "", t.selected) {
+                self.select_track("sub", Some(t.id));
+            }
+        }
+        m.separator();
+        if m.item("Add Subtitle File…", "", true) {
+            self.pick(Ask::Subtitles);
+        }
+        if m.item("Earlier", "Z", on) {
+            self.shift_subtitles(-0.1);
+        }
+        if m.item("Later", "X", on) {
+            self.shift_subtitles(0.1);
+        }
+        if on {
+            m.note(&format!("Delay {:+.1} s", self.st.sub_delay));
+        }
+    }
+
+    /// The audio tracks: the controls' Audio button and Playback > Audio.
+    fn audio_items(&mut self, m: &mut Menus) {
+        let audio: Vec<Track> = self.st.tracks.iter().filter(|t| t.kind == "audio").cloned().collect();
+        if audio.is_empty() {
+            m.note("No audio");
+        }
+        for t in &audio {
+            if m.radio(&track_label(t), "", t.selected) {
+                self.select_track("audio", Some(t.id));
+            }
+        }
+    }
+
     fn track_menus(&mut self, ui: &mut egui::Ui) {
         let speed = self.st.speed;
-        ui.menu_button(speed_text(speed), |ui| {
-            for s in SPEEDS {
-                if ui.add(egui::Button::selectable((s - speed).abs() < 0.001, speed_text(s))).clicked() {
-                    self.set_speed(s);
-                    ui.close();
-                }
-            }
-        })
-        .response
-        .accessible_name(format!("Speed, {}", speed_text(speed)))
-        .on_hover_text("Speed ([ and ])");
-        let subs: Vec<Track> = self.st.tracks.iter().filter(|t| t.kind == "sub").cloned().collect();
-        ui.menu_button("Subtitles", |ui| {
-            if ui.add(egui::Button::selectable(!subs.iter().any(|t| t.selected), "Off")).clicked() {
-                self.select_track("sub", None);
-                ui.close();
-            }
-            for t in &subs {
-                if ui.add(egui::Button::selectable(t.selected, track_label(t))).clicked() {
-                    self.select_track("sub", Some(t.id));
-                    ui.close();
-                }
-            }
-            ui.separator();
-            if ui.button("Add Subtitle File…").clicked() {
-                self.pick(Ask::Subtitles);
-                ui.close();
-            }
-            if subs.iter().any(|t| t.selected) {
-                ui.horizontal(|ui| {
-                    if ui.button("Earlier").on_hover_text("Z").clicked() {
-                        self.shift_subtitles(-0.1);
-                    }
-                    if ui.button("Later").on_hover_text("X").clicked() {
-                        self.shift_subtitles(0.1);
-                    }
-                    ui.label(egui::RichText::new(format!("{:+.1} s", self.st.sub_delay)).weak());
-                });
-            }
-        })
-        .response
-        .on_hover_text("Subtitles (S)");
-        let audio: Vec<Track> = self.st.tracks.iter().filter(|t| t.kind == "audio").cloned().collect();
-        if audio.len() > 1 {
-            ui.menu_button("Audio", |ui| {
-                for t in &audio {
-                    if ui.add(egui::Button::selectable(t.selected, track_label(t))).clicked() {
-                        self.select_track("audio", Some(t.id));
-                        ui.close();
-                    }
-                }
-            })
-            .response
-            .on_hover_text("Audio track (A)");
+        ui.menu_button(speed_text(speed), |ui| self.speed_items(&mut Menus::popup(ui))).response.accessible_name(format!("Speed, {}", speed_text(speed))).on_hover_text("Speed ([ and ])");
+        ui.menu_button("Subtitles", |ui| self.subtitle_items(&mut Menus::popup(ui))).response.on_hover_text("Subtitles (S)");
+        if self.st.tracks.iter().filter(|t| t.kind == "audio").count() > 1 {
+            ui.menu_button("Audio", |ui| self.audio_items(&mut Menus::popup(ui))).response.on_hover_text("Audio track (A)");
         }
+    }
+
+    fn toggle_menubar(&mut self) {
+        self.settings.show_menubar = !self.settings.show_menubar;
+        if self.live() {
+            self.settings.save();
+        }
+    }
+
+    /// The app's menus, written once: the menu bar, the controls' menu button, or the panel's
+    /// App Menu.
+    fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
+        let has = self.queue.current().is_some();
+        m.menu("File", |m| {
+            if m.item("Open File…", "Ctrl+O", true) {
+                self.pick(Ask::File);
+            }
+            if m.item("Open Folder…", "Ctrl+Shift+O", true) {
+                self.pick(Ask::Folder);
+            }
+            m.separator();
+            if m.item("Details", "I", has) {
+                self.show_info = true;
+            }
+            m.separator();
+            if m.item("Quit", "Ctrl+Q", true) {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+        });
+        m.menu("Edit", |m| {
+            if m.item("Preferences", "Ctrl+,", true) {
+                self.open_prefs(Page::default());
+            }
+        });
+        m.menu("Playback", |m| {
+            if m.item(if self.playing() { "Pause" } else { "Play" }, "Space", !self.queue.is_empty()) {
+                self.toggle_pause();
+            }
+            if m.item("Previous", "P", has) {
+                self.previous();
+            }
+            if m.item("Next", "N", has) {
+                self.next(true);
+            }
+            if m.item("Start Over", "Home", has) {
+                self.seek_to(0.0, true);
+            }
+            m.separator();
+            m.menu("Speed", |m| self.speed_items(m));
+            m.menu("Repeat", |m| {
+                for (label, r) in [("Off", Repeat::Off), ("The Queue", Repeat::All), ("This One", Repeat::One)] {
+                    if m.radio(label, "", self.queue.repeat == r) {
+                        self.set_repeat(r);
+                    }
+                }
+            });
+            if m.check("Shuffle", "", self.queue.shuffled()) {
+                let on = self.queue.shuffled();
+                self.set_shuffle(!on);
+            }
+            m.separator();
+            m.menu("Audio", |m| self.audio_items(m));
+            m.menu("Subtitles", |m| self.subtitle_items(m));
+            if m.check("Mute", "M", self.st.muted) {
+                let on = self.st.muted;
+                self.set_muted(!on);
+            }
+        });
+        m.menu("View", |m| {
+            if m.check("Queue", "Q", self.show_queue) {
+                self.show_queue = !self.show_queue;
+            }
+            if m.check("Keep on Top", "T", self.on_top) {
+                self.on_top = !self.on_top && self.is_video();
+            }
+            let full = self.fullscreen();
+            if m.check("Fullscreen", "F", full) {
+                self.set_fullscreen(!full);
+            }
+            // On a panel's App Menu the window has no bar to show.
+            if !m.recording() {
+                m.separator();
+                if m.check("Show Menu Bar", rivet_menu::bar::SHORTCUT, self.settings.show_menubar) {
+                    self.toggle_menubar();
+                }
+            }
+        });
+        m.menu("Help", |m| {
+            if m.item("Keyboard Shortcuts", "", true) {
+                self.open_prefs(Page::Keyboard);
+            }
+            if m.item("About Rivet Cinema", "", true) {
+                self.open_prefs(Page::About);
+            }
+        });
     }
 
     /// The row of buttons under a video's seek bar.
     fn button_row(&mut self, ui: &mut egui::Ui, accent: Color32) {
+        let ctx = ui.ctx().clone();
+        let hamburger = self.appmenu.placement(self.settings.show_menubar) == Placement::Hamburger;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            if glyphs::button(ui, G::Previous, 36.0, "Previous (P)", false, accent).clicked() {
+            if glyphs::button(ui, Glyph::Previous, 36.0, "Previous (P)", false, accent).clicked() {
                 self.previous();
             }
             let playing = self.playing();
-            if glyphs::button(ui, if playing { G::Pause } else { G::Play }, 36.0, if playing { "Pause (Space)" } else { "Play (Space)" }, false, accent).clicked() {
+            if glyphs::button(ui, if playing { Glyph::Pause } else { Glyph::Play }, 36.0, if playing { "Pause (Space)" } else { "Play (Space)" }, false, accent).clicked() {
                 self.toggle_pause();
             }
-            if glyphs::button(ui, G::Next, 36.0, "Next (N)", false, accent).clicked() {
+            if glyphs::button(ui, Glyph::Next, 36.0, "Next (N)", false, accent).clicked() {
                 self.next(true);
             }
             ui.add_space(10.0);
             self.volume(ui, accent, 110.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if hamburger {
+                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                }
                 let full = self.fullscreen();
-                if glyphs::button(ui, if full { G::Windowed } else { G::Fullscreen }, 36.0, if full { "Leave Fullscreen (F)" } else { "Fullscreen (F)" }, false, accent).clicked() {
+                if glyphs::button(ui, if full { Glyph::Windowed } else { Glyph::Fullscreen }, 36.0, if full { "Leave Fullscreen (F)" } else { "Fullscreen (F)" }, false, accent).clicked() {
                     self.set_fullscreen(!full);
                 }
-                if glyphs::button(ui, G::OnTop, 36.0, "Keep on Top in a Small Window (T)", self.on_top, accent).clicked() {
+                if glyphs::button(ui, Glyph::OnTop, 36.0, "Keep on Top in a Small Window (T)", self.on_top, accent).clicked() {
                     self.on_top = !self.on_top;
                 }
-                if glyphs::button(ui, G::Queue, 36.0, "Queue (Q)", self.show_queue, accent).clicked() {
+                if glyphs::button(ui, Glyph::Queue, 36.0, "Queue (Q)", self.show_queue, accent).clicked() {
                     self.show_queue = !self.show_queue;
                 }
                 ui.add_space(6.0);
@@ -1255,14 +1347,20 @@ impl PlayApp {
                 ui.painter().image(id, rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
             }
         }
-        if let Some(why) = &self.screen.failed {
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, why, egui::FontId::proportional(15.0), Color32::from_gray(220));
+        if let Some(why) = self.screen.failed.clone() {
+            over_video(&ctx, "failed", rect.center(), |ui| {
+                ui.label(egui::RichText::new(why).size(15.0));
+            });
         }
         if self.st.buffering || (!self.st.loaded && !self.ended && self.live()) {
-            egui::Spinner::new().size(28.0).color(Color32::from_gray(220)).paint_at(ui, Rect::from_center_size(rect.center(), Vec2::splat(28.0)));
+            over_video(&ctx, "loading", rect.center(), |ui| {
+                widgets::page_spinner(ui);
+            });
         }
         if self.ended {
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Played to the end of the queue", egui::FontId::proportional(17.0), Color32::from_gray(220));
+            over_video(&ctx, "ended", rect.center(), |ui| {
+                ui.label(egui::RichText::new("Played to the end of the queue").size(17.0));
+            });
         }
         if resp.double_clicked() {
             self.set_fullscreen(!self.fullscreen());
@@ -1290,8 +1388,10 @@ impl PlayApp {
         }
         let v = ctx.global_style().visuals.clone();
         let w = (rect.width() - 32.0).clamp(300.0, 1000.0);
-        let bar = egui::Area::new(egui::Id::unique("play-controls")).order(egui::Order::Foreground).fixed_pos(Pos2::new(rect.center().x, rect.bottom() - 16.0)).pivot(Align2::CENTER_BOTTOM).show(&ctx, |ui| {
-            retro_box(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.94)).corner_radius(r_lg()), &ctx, &v).inner_margin(egui::Margin { left: 16, right: 12, top: 8, bottom: 8 }).show(ui, |ui| {
+        // The controls stand clear of a toast, which floats along the bottom too.
+        let lift = if self.lines.is_empty() { 0.0 } else { ctx.memory(|m| m.area_rect(egui::Id::unique(("rivet-toast", "cinema")))).map_or(0.0, |r| r.height() + 8.0) };
+        let bar = egui::Area::new(egui::Id::unique("play-controls")).order(egui::Order::Foreground).fixed_pos(Pos2::new(rect.center().x, rect.bottom() - 16.0 - lift)).pivot(Align2::CENTER_BOTTOM).show(&ctx, |ui| {
+            boxed(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.94)).corner_radius(r_lg()), &v).inner_margin(egui::Margin { left: 16, right: 12, top: 8, bottom: 8 }).show(ui, |ui| {
                 ui.set_width(w - 28.0);
                 self.seek_row(ui, accent);
                 self.button_row(ui, accent);
@@ -1302,7 +1402,7 @@ impl PlayApp {
         if self.fullscreen() {
             let title = self.now().title;
             egui::Area::new(egui::Id::unique("play-title")).order(egui::Order::Foreground).fixed_pos(rect.left_top() + Vec2::new(20.0, 16.0)).interactable(false).show(&ctx, |ui| {
-                retro_box(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.85)).corner_radius(r_md()), &ctx, &v).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+                boxed(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.85)).corner_radius(r_md()), &v).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
                     ui.label(egui::RichText::new(title).size(15.0).strong());
                 });
             });
@@ -1330,7 +1430,7 @@ impl PlayApp {
         {
             ui.painter().image(id, r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
         } else {
-            glyphs::draw(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(r.width() * 0.32)), G::Music, palette::mix(v.panel_fill, v.text_color(), 0.35));
+            shapes::paint(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(r.width() * 0.32)), Glyph::Music, palette::mix(v.panel_fill, v.text_color(), 0.35));
         }
         if retro {
             ui.painter().rect_stroke(r, r_button(), egui::Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
@@ -1349,20 +1449,20 @@ impl PlayApp {
                 Repeat::All => "Repeat: the queue",
                 Repeat::One => "Repeat: this one",
             };
-            if glyphs::button(ui, if r == Repeat::One { G::RepeatOne } else { G::Repeat }, 36.0, tip, r != Repeat::Off, accent).clicked() {
+            if glyphs::button(ui, if r == Repeat::One { Glyph::RepeatOne } else { Glyph::Repeat }, 36.0, tip, r != Repeat::Off, accent).clicked() {
                 self.set_repeat(r.next());
             }
-            if glyphs::button(ui, G::Previous, 36.0, "Previous (P)", false, accent).clicked() {
+            if glyphs::button(ui, Glyph::Previous, 36.0, "Previous (P)", false, accent).clicked() {
                 self.previous();
             }
             if glyphs::big_button(ui, self.playing(), 56.0, accent).clicked() {
                 self.toggle_pause();
             }
-            if glyphs::button(ui, G::Next, 36.0, "Next (N)", false, accent).clicked() {
+            if glyphs::button(ui, Glyph::Next, 36.0, "Next (N)", false, accent).clicked() {
                 self.next(true);
             }
             let on = self.queue.shuffled();
-            if glyphs::button(ui, G::Shuffle, 36.0, if on { "Shuffle: on" } else { "Shuffle: off" }, on, accent).clicked() {
+            if glyphs::button(ui, Glyph::Shuffle, 36.0, if on { "Shuffle: on" } else { "Shuffle: off" }, on, accent).clicked() {
                 self.set_shuffle(!on);
             }
         });
@@ -1433,11 +1533,11 @@ impl PlayApp {
                 }
                 if self.view() == View::Video {
                     let on = self.queue.shuffled();
-                    if glyphs::button(ui, G::Shuffle, 30.0, if on { "Shuffle: on" } else { "Shuffle: off" }, on, accent).clicked() {
+                    if glyphs::button(ui, Glyph::Shuffle, 30.0, if on { "Shuffle: on" } else { "Shuffle: off" }, on, accent).clicked() {
                         self.set_shuffle(!on);
                     }
                     let r = self.queue.repeat;
-                    if glyphs::button(ui, if r == Repeat::One { G::RepeatOne } else { G::Repeat }, 30.0, "Repeat", r != Repeat::Off, accent).clicked() {
+                    if glyphs::button(ui, if r == Repeat::One { Glyph::RepeatOne } else { Glyph::Repeat }, 30.0, "Repeat", r != Repeat::Off, accent).clicked() {
                         self.set_repeat(r.next());
                     }
                 }
@@ -1445,13 +1545,12 @@ impl PlayApp {
         });
         ui.add_space(4.0);
         if self.queue.is_empty() {
-            ui.label(egui::RichText::new("Nothing queued. Open files or a folder, or drop them here.").weak());
+            sidebar::empty(ui, "Nothing queued", "Open files or a folder, or drop them here.");
             return;
         }
-        const ROW: f32 = 34.0;
+        const ROW: f32 = list::ROW;
         let names: Vec<String> = self.queue.items().iter().map(|p| name_of(p)).collect();
         let current = self.queue.current();
-        let retro = rivet_look::style::retro(ui.ctx());
         let (mut play, mut remove, mut moved) = (None, None, None);
         let released = ui.input(|i| i.pointer.any_released());
         ui.scope_builder(a11y::area(Role::ListBox, "Queue"), |ui| {
@@ -1476,37 +1575,22 @@ impl PlayApp {
                         moved = Some((i, i + 1));
                     }
                 }
-                let bg = if on {
-                    Some(palette::mix(v.panel_fill, accent, 0.22))
-                } else if resp.hovered() {
-                    Some(palette::mix(v.panel_fill, v.text_color(), 0.06))
-                } else {
-                    None
-                };
-                if retro {
-                    // Retro: the one playing is a tile with a hard shadow, kept clear of the edge so it shows.
-                    let tile = Rect::from_min_max(r.min, r.max - Vec2::new(4.0, 0.0)).shrink2(Vec2::new(0.0, 2.0));
-                    if on {
-                        rivet_look::theme::paint_selected(ui.painter(), tile, r_button(), &v, v.panel_fill, false);
-                    } else if let Some(bg) = bg {
-                        ui.painter().rect_filled(tile, r_button(), bg);
-                    }
-                } else if let Some(bg) = bg {
-                    ui.painter().rect_filled(r.shrink2(Vec2::new(0.0, 1.0)), r_sm(), bg);
-                }
+                // The one playing sits on the selected tile, kept clear of the edge so Retro's shadow shows.
+                let tile = Rect::from_min_max(r.min, r.max - Vec2::new(4.0, 0.0)).shrink2(Vec2::new(0.0, 1.0));
+                let ink = list::paint(ui.painter(), tile, &v, v.panel_fill, on, resp.hovered(), None);
                 let num = Rect::from_min_size(r.min, Vec2::new(36.0, ROW));
                 if on && self.playing() {
-                    glyphs::draw(ui.painter(), Rect::from_center_size(num.center(), Vec2::splat(11.0)), G::Play, accent);
+                    shapes::paint(ui.painter(), Rect::from_center_size(num.center(), Vec2::splat(11.0)), Glyph::Play, ink.text);
                 } else {
-                    ui.painter().text(num.center(), Align2::CENTER_CENTER, (i + 1).to_string(), egui::FontId::proportional(12.0), v.weak_text_color());
+                    ui.painter().text(num.center(), Align2::CENTER_CENTER, (i + 1).to_string(), ui_font(12.0), ink.weak);
                 }
-                let col = if on { v.strong_text_color() } else { v.text_color() };
-                let g = ui.painter().layout_no_wrap(names[i].clone(), egui::FontId::proportional(13.5), col);
+                let col = ink.text;
+                let g = ui.painter().layout_no_wrap(names[i].clone(), ui_font(13.5), col);
                 ui.painter().with_clip_rect(Rect::from_min_max(Pos2::new(r.left() + 36.0, r.top()), Pos2::new(r.right() - 30.0, r.bottom()))).galley(Pos2::new(r.left() + 36.0, r.center().y - g.size().y / 2.0), g, col);
                 if resp.hovered() {
                     let x = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.center().y), Vec2::splat(22.0));
                     let over = ui.ctx().pointer_hover_pos().is_some_and(|p| x.contains(p));
-                    glyphs::draw(ui.painter(), x.shrink(6.0), G::Close, if over { v.strong_text_color() } else { v.weak_text_color() });
+                    shapes::paint(ui.painter(), x.shrink(6.0), Glyph::Close, if over { ink.text } else { ink.weak });
                     if over && resp.clicked() {
                         remove = Some(i);
                         continue;
@@ -1558,94 +1642,25 @@ impl PlayApp {
 
     /// Nothing open: what to do, or what to install.
     fn empty(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
-        let r = ui.max_rect();
-        let (title, under) = match &self.missing {
-            Some(why) => ("Rivet Cinema needs libmpv to play anything", why.clone()),
-            None => ("Nothing playing", "Open a video or music file, or a folder, or drop one here.".to_string()),
-        };
-        ui.painter().text(r.center() - Vec2::new(0.0, 40.0), Align2::CENTER_CENTER, title, egui::FontId::proportional(20.0), v.text_color());
-        let g = ui.painter().layout(under, egui::FontId::proportional(14.0), v.weak_text_color(), (r.width() - 80.0).clamp(200.0, 520.0));
-        ui.painter().galley(Pos2::new(r.center().x - g.size().x / 2.0, r.center().y - 18.0), g, v.weak_text_color());
-        if self.missing.is_none() {
-            let row = Rect::from_center_size(r.center() + Vec2::new(0.0, 40.0), Vec2::new(280.0, 34.0));
-            ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().button_padding = Vec2::new(14.0, 7.0);
-                    if ui.button(egui::RichText::new("Open File…").strong()).on_hover_text("Ctrl+O").clicked() {
-                        self.pick(Ask::File);
-                    }
-                    if ui.button("Open Folder…").on_hover_text("Ctrl+Shift+O").clicked() {
-                        self.pick(Ask::Folder);
-                    }
-                });
-            });
+        let ctx = ui.ctx().clone();
+        let icon = self.icons.symbol(&ctx, &["applications-multimedia-symbolic", "video-x-generic-symbolic"], empty::ICON);
+        match self.missing.clone() {
+            Some(why) => {
+                empty::page(ui, icon.as_ref(), "Rivet Cinema needs libmpv to play anything", &why, "");
+            }
+            None => {
+                if empty::page(ui, icon.as_ref(), "Nothing playing", "Open a video, music or a folder, or drop one here.", "Open File…") {
+                    self.pick(Ask::File);
+                }
+            }
         }
     }
 
-    fn prefs_window(&mut self, ctx: &egui::Context) {
-        if !self.show_prefs {
-            return;
-        }
-        let before = self.settings.clone();
-        let weak = ctx.global_style().visuals.weak_text_color();
-        let px = (16.0 * ctx.pixels_per_point()).round() as u32;
-        let icons: Vec<Option<egui::TextureHandle>> = PrefsPage::ALL.iter().map(|p| self.icons.texture(ctx, p.icons(), px)).collect();
-        let tabs: Vec<prefs::Tab> = PrefsPage::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about())).collect();
-        let page = self.prefs_page;
-        let mut win = std::mem::replace(&mut self.prefs_win, WinState::new(91, Vec2::ZERO));
-        let shown = prefs::show(ctx, &mut win, &tabs, PrefsPage::ALL.iter().position(|p| *p == page).unwrap_or(0), true, |ui| {
-            let s = &mut self.settings;
-            match page {
-                PrefsPage::Appearance => {
-                    ui.label(egui::RichText::new("Style").strong());
-                    rivet_look::style::choice(ui, &mut s.style);
-                }
-                PrefsPage::Playback => {
-                    ui.checkbox(&mut s.resume, "Start where you left off");
-                    ui.label(egui::RichText::new("For files over a minute long. Press Home to start over.").size(12.5).color(weak));
-                    ui.add_space(8.0);
-                    ui.checkbox(&mut s.hardware, "Decode video with the graphics card");
-                    ui.label(egui::RichText::new("Turn this off if video shows blocks, green frames or nothing at all.").size(12.5).color(weak));
-                }
-                PrefsPage::Tracks => {
-                    let audio_label = ui.label("Audio languages");
-                    ui.add(egui::TextEdit::singleline(&mut s.audio_lang).hint_text("en, fr").desired_width(200.0)).labelled_by(audio_label.id);
-                    ui.add_space(6.0);
-                    let sub_label = ui.label("Subtitle languages");
-                    ui.add(egui::TextEdit::singleline(&mut s.sub_lang).hint_text("en").desired_width(200.0)).labelled_by(sub_label.id);
-                    ui.label(egui::RichText::new("Language codes, first choice first. A file's own choice is used when none match.").size(12.5).color(weak));
-                    ui.add_space(12.0);
-                    ui.horizontal(|ui| {
-                        let size_label = ui.label("Subtitle size");
-                        let mut pct = s.sub_scale * 100.0;
-                        if ui.add(egui::Slider::new(&mut pct, 50.0..=300.0).suffix("%").step_by(5.0)).labelled_by(size_label.id).changed() {
-                            s.sub_scale = pct / 100.0;
-                        }
-                    });
-                }
-            }
+    /// The menu button, at the window's top right where there is no row of controls for it.
+    fn corner_menu(&mut self, ctx: &egui::Context, rect: Rect) {
+        egui::Area::new(egui::Id::unique("cinema-menu")).order(egui::Order::Foreground).fixed_pos(rect.right_top() + Vec2::new(-12.0, 9.0)).pivot(Align2::RIGHT_TOP).show(ctx, |ui| {
+            rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, ctx));
         });
-        self.prefs_win = win;
-        if let Some(i) = shown.picked {
-            self.prefs_page = PrefsPage::ALL[i];
-        }
-        let open = shown.open;
-        if self.settings != before
-            && let Some(p) = &self.player
-        {
-            let s = &self.settings;
-            p.set_str("hwdec", if s.hardware { "auto-safe" } else { "no" });
-            p.set_str("alang", &s.audio_lang);
-            p.set_str("slang", &s.sub_lang);
-            p.set_double("sub-scale", s.sub_scale);
-        }
-        if !open {
-            self.show_prefs = false;
-            if self.live() {
-                self.settings.save();
-            }
-        }
     }
 
     /// What the file playing is: its tracks, size and length.
@@ -1717,7 +1732,7 @@ impl PlayApp {
         let mut toggle = false;
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("rivet-cinema-pip"), builder, |ui, _| {
             let rect = ui.max_rect();
-            ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
+            ui.painter().rect_filled(rect, egui::CornerRadius::ZERO, Color32::BLACK);
             ui.painter().image(id, rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
             let resp = ui.allocate_rect(rect, Sense::CLICK | Sense::DRAG).role(Role::Video, "Video in a small window").described("Space pauses it. Escape goes back to the full window.");
             if resp.drag_started() {
@@ -1744,13 +1759,17 @@ impl PlayApp {
     }
 }
 
-/// Retro's boxes: solid, with square corners, an ink outline and a hard shadow. In Modern,
-/// `modern` as it is.
-fn retro_box(modern: egui::Frame, ctx: &egui::Context, v: &egui::Visuals) -> egui::Frame {
-    if !rivet_look::style::retro(ctx) {
-        return modern;
-    }
-    modern.fill(v.panel_fill).corner_radius(r_button()).stroke(egui::Stroke::new(1.5, rivet_look::theme::retro_frame(v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(v) })
+/// The boxes over the video: see-through in Modern; in Retro, solid in the Retro box.
+fn boxed(modern: egui::Frame, v: &egui::Visuals) -> egui::Frame {
+    if rivet_look::theme::retro() { rivet_look::ink::retro_frame(modern.fill(v.panel_fill), v) } else { modern }
+}
+
+/// A box in the middle of the video, for what it says while there's no picture.
+fn over_video(ctx: &egui::Context, id: &str, at: Pos2, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Area::new(egui::Id::unique(("cinema-over", id))).order(egui::Order::Foreground).interactable(false).fixed_pos(at).pivot(Align2::CENTER_CENTER).show(ctx, |ui| {
+        let v = ui.visuals().clone();
+        boxed(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.94)).corner_radius(r_md()), &v).inner_margin(egui::Margin::symmetric(16, 10)).show(ui, add);
+    });
 }
 
 impl eframe::App for PlayApp {
@@ -1771,51 +1790,50 @@ impl eframe::App for PlayApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let choice = Choice { mode: Mode::System, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: true, text_size: 0.0 };
         let live = self.live();
-        self.look.set_style(self.settings.style);
+        if !self.drops && live {
+            self.drops = true;
+            rivet_kit::wldrop::start_for(frame, &ctx);
+        }
+        self.look.set_style(self.settings.look.style);
+        let choice = self.settings.look.choice();
         self.look.frame(&ctx, &choice, live);
+        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
         let accent = self.look.accent(&choice);
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.chooser.watch(frame);
         if let Some((ask, paths)) = self.chooser.show(&ctx) {
             self.chosen(ask, paths);
         }
-        self.dropped(&ctx);
         self.shortcuts(&ctx);
         let v = ctx.global_style().visuals.clone();
         let view = self.view();
+        let placement = appmenu.placement(self.settings.show_menubar);
+        if placement == Placement::Bar {
+            egui::Panel::top("play-menubar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(rivet_look::toolbar::SIDE_PAD, 2))).show(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut Menus::draw(ui), &ctx));
+            });
+        }
         if self.show_queue && view != View::Audio {
-            egui::Panel::right("play-queue").resizable(false).exact_size(320.0).show_separator_line(false).frame(egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin::symmetric(12, 12))).show(ui, |ui| self.queue_list(ui, accent));
+            egui::Panel::right("play-queue").resizable(false).exact_size(sidebar::TREE_WIDTH).show_separator_line(false).frame(egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin::symmetric(12, 12))).show(ui, |ui| self.queue_list(ui, accent));
         }
-        match view {
-            View::Video => {
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::BLACK)).show(ui, |ui| self.video(ui, frame, accent));
-            }
-            View::Audio => {
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(v.panel_fill)).show(ui, |ui| self.audio(ui, frame, accent));
-            }
-            View::Empty => {
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(v.panel_fill)).show(ui, |ui| self.empty(ui));
-            }
+        let area = match view {
+            View::Video => egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::BLACK)).show(ui, |ui| self.video(ui, frame, accent)).response.rect,
+            View::Audio => egui::CentralPanel::default().frame(egui::Frame::new().fill(v.panel_fill)).show(ui, |ui| self.audio(ui, frame, accent)).response.rect,
+            View::Empty => egui::CentralPanel::default().frame(egui::Frame::new().fill(v.panel_fill)).show(ui, |ui| self.empty(ui)).response.rect,
+        };
+        if view != View::Video && placement == Placement::Hamburger {
+            self.corner_menu(&ctx, area);
         }
+        self.dropped(&ctx, ctx.content_rect());
         self.prefs_window(&ctx);
         self.info_window(&ctx);
         if self.on_top && live {
             self.on_top_window(&ctx);
         }
-        let t = ctx.input(|i| i.time);
-        if let Some((text, until)) = self.note.clone() {
-            if t < until {
-                egui::Area::new(egui::Id::unique("play-note")).order(egui::Order::Foreground).interactable(false).anchor(Align2::CENTER_TOP, Vec2::new(0.0, 18.0)).show(&ctx, |ui| {
-                    retro_box(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.94)).corner_radius(r_md()), &ctx, &v).inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
-                        ui.label(egui::RichText::new(text).size(14.0));
-                    });
-                });
-                ctx.request_repaint_after(std::time::Duration::from_secs_f64(until - t));
-            } else {
-                self.note = None;
-            }
-        }
+        self.lines.toast(&ctx, "cinema");
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
@@ -1829,8 +1847,7 @@ impl eframe::App for PlayApp {
         self.settings.volume = self.st.volume;
         self.settings.muted = self.st.muted;
         // Written here, not on a thread: the program is about to end.
-        let _ = std::fs::create_dir_all(rivet_xdg::places::config_home().join("rivet-cinema"));
-        let _ = std::fs::write(rivet_xdg::places::config_home().join("rivet-cinema/settings"), self.settings.text());
+        self.settings.save_now();
         self.screen.free(gl);
         self.player = None;
     }

@@ -595,6 +595,27 @@ Rivet Shell's lock screen checks the password through PAM, using the "rivet-shel
 locker, the command must keep running until the screen unlocks, so the shell knows the screen is
 locked. That is why swaylock's `-f` (which makes it return at once) has to be left out.
 
+## Rivet Edit
+
+### Preferences hints shortened in the standardization pass
+
+From `gui/prefs.rs`, Preferences, Appearance, File icons: By type gives each kind of file its own
+colored icon, tinted toward the accent. Desktop icon theme matches the other apps.
+
+From `gui/prefs.rs`, Preferences, Appearance, Color theme: it changes only the code, not the tabs or
+the sidebar. To preview themes live, press Shift+Ctrl+P and choose Color Theme.
+
+From `gui/prefs.rs`, Preferences, Editor, Detect indentation: matches tabs or spaces, and their
+width, to each file opened. Clicking the indentation in the status bar changes it for one file.
+
+From `gui/prefs.rs`, Preferences, Editor, Language servers: underlines errors and gives smarter
+suggestions, using each language's installed server (rust-analyzer, clangd, pyright, gopls and
+others). Without one, suggestions come from the words in the file.
+
+From `gui/prefs.rs`, Preferences, Editor, Vim keys: Normal, Insert and Visual modes, with counts,
+motions, text objects, the `.` repeat, search, and `:w`, `:q` and `:s`. The status bar shows the
+mode, and the Keyboard page lists them all.
+
 ## Rivet Files
 
 ### Sidebar: Host system files (Flatpak)
@@ -951,6 +972,18 @@ second computer looks like the first, and sends the settings the server doesn't 
 app is open, it syncs a couple of seconds after a setting changes and every 30 seconds. A setting
 changed on another computer shows in the open window right away. Turning the switch off stops it;
 the settings stay as they are.
+
+### Preferences hints shortened in the standardization pass
+
+From `gui/prefs.rs`, Preferences, Appearance, Default note width: the width chosen here is for
+every note that has no width of its own. Choosing a width in Peek (F11) sets it for that note only.
+
+From `gui/prefs.rs`, Preferences, Modules, Super todos: a todo (`- [ ]`) with one of the todo tags
+becomes a super todo. It gets a due date, a priority and tags, and shows on the Todos page.
+Shift+Ctrl+T makes the line at the cursor a super todo.
+
+From `gui/prefs.rs`, Preferences, Keyboard, Formatting: the formatting keys work on the selection,
+or on the word under the cursor. Pressing one again takes the formatting off.
 
 ## Rivet Bookmarks
 

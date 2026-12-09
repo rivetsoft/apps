@@ -4183,6 +4183,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-media",
+ "rivet-menu",
  "rivet-xdg",
  "zbus",
 ]
@@ -4494,6 +4495,7 @@ dependencies = [
  "rivet-install",
  "rivet-kit",
  "rivet-look",
+ "rivet-menu",
  "rivet-xdg",
  "zbus",
 ]
@@ -4570,6 +4572,7 @@ dependencies = [
  "rivet-doc",
  "rivet-kit",
  "rivet-look",
+ "rivet-menu",
  "rivet-xdg",
 ]
 

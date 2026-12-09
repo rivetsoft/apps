@@ -5,13 +5,13 @@
 mod draw;
 mod live_edit;
 mod peek;
+mod prefs;
 mod props;
 mod quick;
-mod todos;
-mod prefs;
 mod read;
 mod resolve;
 mod share;
+mod todos;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -79,9 +79,18 @@ pub(crate) enum EditCmd {
 }
 
 enum Prompt {
-    NewNote { folder: String, title: String },
-    NewFolder { parent: String, name: String },
-    Rename { path: PathBuf, name: String },
+    NewNote {
+        folder: String,
+        title: String,
+    },
+    NewFolder {
+        parent: String,
+        name: String,
+    },
+    Rename {
+        path: PathBuf,
+        name: String,
+    },
     Delete(PathBuf),
     /// Open a folder as a vault: the path being typed.
     /// The open note changed on disk while it had unsaved changes.
@@ -236,8 +245,8 @@ impl NotesApp {
             _ => {}
         }
         match std::env::var("RIVET_NOTES_THEME").as_deref() {
-            Ok("light") => (s.theme, s.follow_desktop_colors) = (rivet_look::theme::Mode::Light, false),
-            Ok("dark") => (s.theme, s.follow_desktop_colors) = (rivet_look::theme::Mode::Dark, false),
+            Ok("light") => (s.look.mode, s.look.follow_desktop_colors) = (rivet_look::theme::Mode::Light, false),
+            Ok("dark") => (s.look.mode, s.look.follow_desktop_colors) = (rivet_look::theme::Mode::Dark, false),
             _ => {}
         }
         let mut app = NotesApp {
@@ -293,11 +302,7 @@ impl NotesApp {
             wl_drops_started: false,
             backlinks: None,
             // Test hook: RIVET_NOTES_CRASH shows the newest crash report.
-            crash: if checking {
-                std::env::var_os("RIVET_NOTES_CRASH").and_then(|_| rivet_look::crash::Notice::latest(crate::CRASH)).map(Box::new)
-            } else {
-                rivet_look::crash::Notice::unseen(crate::CRASH).map(Box::new)
-            },
+            crash: if checking { std::env::var_os("RIVET_NOTES_CRASH").and_then(|_| rivet_look::crash::Notice::latest(crate::CRASH)).map(Box::new) } else { rivet_look::crash::Notice::unseen(crate::CRASH).map(Box::new) },
             // Test hook: RIVET_NOTES_MEMORIES=offer asks to add Rivet memories as a vault; any value
             // shows Add Rivet Memories on the Vaults page.
             conflicts: Vec::new(),
@@ -425,7 +430,7 @@ impl NotesApp {
     }
 
     fn choice(&self) -> Choice {
-        Choice { mode: self.s.theme, accent: self.s.accent, follow_desktop_colors: self.s.follow_desktop_colors, text_size: self.s.text_size }
+        self.s.look.choice()
     }
 
     fn icon(&mut self, ctx: &egui::Context, names: &[&str], px: f32) -> Option<egui::TextureHandle> {
@@ -492,26 +497,8 @@ impl NotesApp {
     /// Vaults page in Preferences can add it later.
     fn ask_memories(&mut self, ctx: &egui::Context) {
         let Some(dir) = self.memories_offer.clone() else { return };
-        let mut answer = None;
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(rivet_look::theme::r_lg());
-        egui::Modal::new(egui::Id::unique("rivet-memories-offer")).frame(frame).show(ctx, |ui| {
-            ui.set_width(420.0);
-            let weak = ui.visuals().weak_text_color();
-            ui.label(egui::RichText::new("Add Rivet memories as a vault?").size(17.0).strong());
-            ui.add_space(8.0);
-            ui.add(egui::Label::new("Each Rivet's and each room's memory is a note in it. A Rivet reads what you change there on its next turn.").wrap());
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(egui::RichText::new("You can add it later on the Vaults page in Preferences.").color(weak)).wrap());
-            ui.add_space(14.0);
-            ui.horizontal(|ui| {
-                if ui.button("Add Vault").clicked() {
-                    answer = Some(true);
-                }
-                if ui.button("Don't Add").clicked() {
-                    answer = Some(false);
-                }
-            });
-        });
+        let q = rivet_look::dialog::Question::new("Add Rivet memories as a vault?", "Add Vault").line("Each Rivet's and each room's memory is a note in it.").no("Don't Add");
+        let answer = rivet_look::dialog::confirm(ctx, "rivet-memories-offer", &q).map(|a| a == rivet_look::dialog::Answer::Yes);
         let Some(add) = answer else { return };
         self.memories_offer = None;
         if add {
@@ -604,7 +591,15 @@ impl NotesApp {
             return;
         };
         let (fm, body) = vault::split(&text);
-        self.doc = Some(Doc { path: p.to_path_buf(), fm, body: body.to_string(), dirty: false, edited_at: 0.0, disk: mtime(p), saved_at: None, new_prop: None,
+        self.doc = Some(Doc {
+            path: p.to_path_buf(),
+            fm,
+            body: body.to_string(),
+            dirty: false,
+            edited_at: 0.0,
+            disk: mtime(p),
+            saved_at: None,
+            new_prop: None,
             new_type: crate::props::PropType::Text,
             item_input: Default::default(),
             types: Vec::new(),
@@ -718,7 +713,7 @@ impl NotesApp {
         self.current_folder = folder.to_string();
     }
 
-/// Open the note a link names (from the open note), or make it beside the open note when
+    /// Open the note a link names (from the open note), or make it beside the open note when
     /// there's no note by that name yet.
     pub(super) fn follow_link(&mut self, target: &str) {
         let from = self.doc.as_ref().map(|d| d.path.clone()).or_else(|| self.vault.clone()).unwrap_or_default();
@@ -1004,9 +999,7 @@ impl NotesApp {
         }
         // F2 renames the open note; Delete (when not typing) moves it to the Trash.
         let typing = ctx.memory(|m| m.focused().is_some());
-        let (f2, del) = ctx.input_mut(|i| {
-            (i.consume_shortcut(&KeyboardShortcut::new(Modifiers::NONE, Key::F2)), !typing && i.consume_shortcut(&KeyboardShortcut::new(Modifiers::NONE, Key::Delete)))
-        });
+        let (f2, del) = ctx.input_mut(|i| (i.consume_shortcut(&KeyboardShortcut::new(Modifiers::NONE, Key::F2)), !typing && i.consume_shortcut(&KeyboardShortcut::new(Modifiers::NONE, Key::Delete))));
         if let Some(p) = self.doc.as_ref().map(|d| d.path.clone()) {
             if f2 {
                 let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1092,14 +1085,9 @@ impl NotesApp {
             }
             m.separator();
             let mut changed = false;
-            for (on, label, keys) in [
-                (&mut self.s.show_properties, "Properties", ""),
-                (&mut self.s.show_sidebar, "Sidebar", "F9"),
-                (&mut self.s.show_peek, "Peek", "F11"),
-                (&mut self.s.live_mode, "Live Mode", ""),
-                (&mut self.s.show_breadcrumbs, "Breadcrumbs", ""),
-                (&mut self.s.centered, "Center Notes by Default", ""),
-            ] {
+            for (on, label, keys) in
+                [(&mut self.s.show_properties, "Properties", ""), (&mut self.s.show_sidebar, "Sidebar", "F9"), (&mut self.s.show_peek, "Peek", "F11"), (&mut self.s.live_mode, "Live Mode", ""), (&mut self.s.show_breadcrumbs, "Breadcrumbs", ""), (&mut self.s.centered, "Center Notes by Default", "")]
+            {
                 if m.check(label, keys, *on) {
                     *on = !*on;
                     changed = true;
@@ -1249,7 +1237,7 @@ impl eframe::App for NotesApp {
         let c = self.choice();
         // Fonts first, so the look doesn't load the default interface font as well.
         self.look.set_fonts(&ctx, &self.s.ui_font, &self.s.editor_font, &self.s.mono_font);
-        self.look.set_style(self.s.style);
+        self.look.set_style(self.s.look.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
         // Rivet's icon kit, in the theme's colors (they change with it).
         let kit = self.s.builtin_icons.then(|| {

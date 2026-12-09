@@ -53,9 +53,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # Apps written before this check: their findings are listed, and never fail CI. Take one off when
 # it's clean. A new app is never added here.
 REPORT_ONLY = {
-    "notes", "edit", "terminal", "ftp", "snip", "softcore", "color",
-    "fetch", "longshot", "reader", "cinema", "greeter",
-    "rivetctl", "cloud", "manager",
+    "snip", "softcore", "color",
+    "fetch", "longshot", "greeter",
+    "rivetctl", "cloud",
 }
 
 # Launcher entries named apart from their program: Rivet Files is the `rivet` program, and its

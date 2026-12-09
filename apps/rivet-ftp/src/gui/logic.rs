@@ -2,12 +2,10 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
-use std::sync::Arc;
 
 use eframe::egui::{self, Key};
 use rivet_connections::{Connection, Protocol, Store};
 use rivet_look::icons::{self, IconTheme};
-use rivet_look::{fonts, palette, theme};
 use rivet_xdg::mime::MimeDb;
 
 use super::*;
@@ -17,16 +15,13 @@ use crate::sftp::{self, Reply, Request, Session};
 
 impl FtpApp {
     pub fn new(cc: &eframe::CreationContext, open: Option<String>, screenshot: Option<std::path::PathBuf>) -> FtpApp {
-        let (pal, watched) = palette::load();
         let home = rivet_xdg::places::home();
         let mut app = FtpApp {
             ctx: cc.egui_ctx.clone(),
             store: Store::load(),
             mime: MimeDb::load(),
             icons: IconTheme::new(&icons::detect_system_theme()),
-            palette: pal,
-            look_key: None,
-            font_set: false,
+            look: LiveLook::new(),
             local: Pane { path: home.to_string_lossy().into_owned(), ..Default::default() },
             remote: Pane::default(),
             focus: Side::Local,
@@ -36,11 +31,7 @@ impl FtpApp {
             prefs_open: false,
             prefs_page: super::prefs::Page::Appearance,
             prefs_win: rivet_look::windows::WinState::new(10, eframe::egui::Vec2::new(840.0, 620.0)),
-            keys_open: false,
-            keys_win: rivet_look::windows::WinState::new(11, eframe::egui::Vec2::new(480.0, 520.0)),
             app_icon: None,
-            palette_watch: watched.into_iter().map(|p| { let t = mtime(&p); (p, t) }).collect(),
-            palette_checked: 0.0,
             conn: None,
             browse: None,
             transfer: None,
@@ -49,7 +40,8 @@ impl FtpApp {
             list_req: None,
             queue: Vec::new(),
             quick: String::new(),
-            note: None,
+            lines: rivet_look::status::Lines::new(),
+            drops: false,
             form: None,
             prompt: None,
             // Screenshots: RIVET_APPMENU=1 draws the window as it is with its menus on the panel.
@@ -89,7 +81,7 @@ impl FtpApp {
             first_frame_ms: None,
         };
         if screenshot_mode(&app) {
-            crate::settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
+            crate::settings::hold();
         }
         if app.s.remember_local && std::path::Path::new(&app.s.last_local).is_dir() {
             app.local.path = app.s.last_local.clone();
@@ -98,10 +90,8 @@ impl FtpApp {
         if let Ok(p) = std::env::var("RIVET_FTP_LOCAL") {
             app.local.path = p;
         }
-        match std::env::var("RIVET_FTP_THEME").as_deref() {
-            Ok("light") => (app.s.theme, app.s.follow_desktop_colors) = (theme::Mode::Light, false),
-            Ok("dark") => (app.s.theme, app.s.follow_desktop_colors) = (theme::Mode::Dark, false),
-            _ => {}
+        if let Ok(t) = std::env::var("RIVET_FTP_THEME") {
+            app.s.look.for_shot(&t);
         }
         if let Ok(p) = std::env::var("RIVET_FTP_PREFS") {
             app.prefs_open = true;
@@ -111,10 +101,15 @@ impl FtpApp {
                 "keys" => super::prefs::Page::Keys,
                 "toolbar" => super::prefs::Page::Toolbar,
                 "about" => super::prefs::Page::About,
+                "keyboard" => super::prefs::Page::Keyboard,
                 _ => super::prefs::Page::Appearance,
             };
         }
-        app.keys_open = std::env::var_os("RIVET_FTP_KEYS").is_some();
+        // The Keyboard page (it was a window of its own).
+        if std::env::var_os("RIVET_FTP_KEYS").is_some() {
+            app.prefs_open = true;
+            app.prefs_page = super::prefs::Page::Keyboard;
+        }
         if std::env::var_os("RIVET_FTP_NEWKEY").is_some() {
             app.new_key = Some(NewKey::new(false));
         }
@@ -129,7 +124,7 @@ impl FtpApp {
         if let Some(name) = open {
             match app.store.find(&name).cloned() {
                 Some(c) => app.connect(c, &cc.egui_ctx),
-                None => app.note = Some((format!("No saved connection called \"{name}\"."), true)),
+                None => app.say(format!("No saved connection called \"{name}\"."), true),
             }
         }
         // Test hook for checks: open the connection editor.
@@ -139,48 +134,17 @@ impl FtpApp {
         app
     }
 
-    // ---------------------------------------------------------------- look
+    // ---------------------------------------------------------------- the status bar
 
-    pub(super) fn apply_look(&mut self, ctx: &egui::Context) {
-        if !self.font_set {
-            self.font_set = true;
-            let mut defs = egui::FontDefinitions::default();
-            if let Some(bytes) = super::desktop_font_bytes() {
-                defs.font_data.insert("ui-font".into(), Arc::new(egui::FontData::from_owned(bytes)));
-                defs.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "ui-font".into());
-            }
-            ctx.set_fonts(defs);
-        }
-        let size = if self.s.text_size > 0.0 { self.s.text_size } else { fonts::desktop_font_cached().map(|(_, pt)| fonts::points_to_ui(pt)).unwrap_or(fonts::BASE_SIZE) };
-        fonts::set_scale(size / fonts::BASE_SIZE);
-        let (mode, accent, pal) = self.look();
-        let pal = pal.cloned();
-        rivet_look::a11y::setup(ctx, self.shot.is_none());
-        let style = rivet_look::style::current(self.s.style);
-        let key = format!("{mode:?}{accent:?}{pal:?}{size}{style:?}{:?}{}", rivet_look::style::strength(), rivet_look::a11y::generation());
-        if self.look_key.as_ref() == Some(&key) {
-            return;
-        }
-        self.look_key = Some(key);
-        theme::apply(ctx, &theme::Look { mode, accent, palette: pal.as_ref(), terminal: false, style });
+    /// Put a line in the status bar: what just happened, or (`bad`) what went wrong.
+    pub(super) fn say(&mut self, text: impl Into<String>, bad: bool) {
+        let line = if bad { rivet_look::status::Line::problem(text, "", "") } else { rivet_look::status::Line::done(text) };
+        self.lines.say(&self.ctx, line);
     }
 
-    /// Follow the desktop's colors live: every two seconds, see whether a color file changed.
-    pub(super) fn watch_palette(&mut self, ctx: &egui::Context) {
-        let now = ctx.input(|i| i.time);
-        if now - self.palette_checked < 2.0 && self.palette_checked > 0.0 {
-            return;
-        }
-        self.palette_checked = now;
-        let changed = self.palette_watch.iter().any(|(p, t)| mtime(p) != *t);
-        if changed {
-            let (pal, watched) = palette::load();
-            self.palette = pal;
-            self.palette_watch = watched.into_iter().map(|p| { let t = mtime(&p); (p, t) }).collect();
-        }
-        if self.shot.is_none() {
-            ctx.request_repaint_after(std::time::Duration::from_secs(2));
-        }
+    /// Work under way in the status bar, until the next line replaces it.
+    pub(super) fn say_working(&mut self, text: impl Into<String>) {
+        self.lines.say(&self.ctx, rivet_look::status::Line::working(text));
     }
 
     pub(super) fn icon(&mut self, ctx: &egui::Context, e: &Entry) -> Option<egui::TextureHandle> {
@@ -205,7 +169,7 @@ impl FtpApp {
     pub(super) fn connect(&mut self, c: Connection, ctx: &egui::Context) {
         self.disconnect();
         if c.protocol != Protocol::Sftp {
-            self.note = Some((format!("\"{}\" is saved. FTP and FTPS browsing comes next; for now Rivet FTP connects over SFTP.", c.name), true));
+            self.say(format!("\"{}\" is saved. FTP and FTPS browsing comes next; for now Rivet FTP connects over SFTP.", c.name), true);
             return;
         }
         if let Some(l) = &c.local {
@@ -216,7 +180,7 @@ impl FtpApp {
             }
         }
         // A remembered password or passphrase (never read during checks).
-        let secret = if crate::settings::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) {
+        let secret = if crate::settings::held() {
             None
         } else {
             use rivet_connections::secrets::{Kind, lookup};
@@ -232,7 +196,7 @@ impl FtpApp {
         self.secret = secret;
         self.connecting = true;
         self.remote = Pane { loading: true, sort: self.remote.sort, ..Default::default() };
-        self.note = Some((format!("Connecting to {}…", c.target()), false));
+        self.say_working(format!("Connecting to {}…", c.target()));
         self.conn = Some(c);
     }
 
@@ -265,14 +229,14 @@ impl FtpApp {
                     self.connecting = false;
                     self.remote_home = Some(home.clone());
                     let start = self.conn.as_ref().and_then(|c| c.remote.clone()).unwrap_or(home);
-                    if let Some(c) = &self.conn {
-                        self.note = Some((format!("Connected to {}.", c.target()), false));
+                    if let Some(c) = self.conn.clone() {
+                        self.say(format!("Connected to {}.", c.target()), false);
                         // Transfers get their own session, so browsing never waits behind them.
-                        self.transfer = Some(Session::open(c, ctx.clone(), self.secret.clone()));
+                        self.transfer = Some(Session::open(&c, ctx.clone(), self.secret.clone()));
                         // It worked: keep what was asked to be remembered.
                         for (name, kind, secret) in std::mem::take(&mut self.remember) {
                             if let Err(e) = rivet_connections::secrets::store(&name, kind, &secret) {
-                                self.note = Some((format!("Connected, but couldn't save it in the keyring: {e}"), true));
+                                self.say(format!("Connected, but couldn't save it in the keyring: {e}"), true);
                             }
                         }
                     }
@@ -283,7 +247,7 @@ impl FtpApp {
                         let hidden = self.s.show_hidden;
                         let mut entries: Vec<Entry> = entries.into_iter().filter(|e| hidden || !e.name.starts_with('.')).collect();
                         listing::sort_by(&mut entries, self.remote.sort);
-                        self.remote.entries = Arc::new(entries);
+                        self.remote.set_entries(entries);
                         let names: BTreeSet<String> = self.remote.entries.iter().map(|e| e.name.clone()).collect();
                         self.remote.selected.retain(|n| names.contains(n));
                         self.remote.loading = false;
@@ -319,15 +283,15 @@ impl FtpApp {
                         self.remote.loading = false;
                         if let Some(e) = err {
                             self.remote.error = Some(e);
-                            self.remote.entries = Default::default();
+                            self.remote.set_entries(Vec::new());
                         }
                         continue;
                     }
                     match err {
-                        Some(e) => self.note = Some((format!("{} failed: {}", what.unwrap_or_else(|| "That".into()), first_line(&e)), true)),
+                        Some(e) => self.say(format!("{} failed: {}", what.unwrap_or_else(|| "That".into()), first_line(&e)), true),
                         None => {
                             if let Some(w) = what {
-                                self.note = Some((w, false));
+                                self.say(w, false);
                             }
                         }
                     }
@@ -349,14 +313,14 @@ impl FtpApp {
                         Some(s) if s.passphrase.is_some() && s.password.is_none() && key_locked => Kind::Passphrase,
                         Some(_) => Kind::Password,
                     };
-                    self.note = Some((format!("{}: {}", c.name, why), tried.is_some()));
-                    let remember = rivet_connections::secrets::available() && !crate::settings::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed);
+                    self.say(format!("{}: {}", c.name, why), tried.is_some());
+                    let remember = rivet_connections::secrets::available() && !crate::settings::held();
                     self.prompt = Some(Prompt::Secret(SecretAsk { conn: c, kind, text: String::new(), remember, wrong: tried.is_some(), focused_once: false }));
                 }
                 Reply::Closed(why) => {
                     let name = self.conn.as_ref().map(|c| c.name.clone()).unwrap_or_default();
                     self.disconnect();
-                    self.note = Some((if name.is_empty() { why } else { format!("{name}: {why}") }, true));
+                    self.say(if name.is_empty() { why } else { format!("{name}: {why}") }, true);
                 }
             }
         }
@@ -446,7 +410,7 @@ impl FtpApp {
                 if order != self.local.sort {
                     listing::sort_by(&mut v, self.local.sort);
                 }
-                self.local.entries = Arc::new(v);
+                self.local.set_entries(v);
                 self.local.error = None;
                 if self.s.remember_local && self.s.last_local != path {
                     self.s.last_local = path;
@@ -454,7 +418,7 @@ impl FtpApp {
                 }
             }
             Err(e) => {
-                self.local.entries = Default::default();
+                self.local.set_entries(Vec::new());
                 self.local.error = Some(e);
             }
         }
@@ -495,9 +459,10 @@ impl FtpApp {
     pub(super) fn open_local(&mut self, path: String) {
         let old = std::mem::replace(&mut self.local.path, path);
         self.local.selected.clear();
+        self.local.filter.clear();
         self.local.cursor = None;
         // The old folder's items would act on the new folder until it's read.
-        self.local.entries = Default::default();
+        self.local.set_entries(Vec::new());
         self.local.error = None;
         self.reload_local();
         // Coming up out of a folder: select it.
@@ -515,8 +480,9 @@ impl FtpApp {
         }
         self.remote.path = path;
         self.remote.selected.clear();
+        self.remote.filter.clear();
         self.remote.cursor = None;
-        self.remote.entries = Default::default();
+        self.remote.set_entries(Vec::new());
         self.remote.error = None;
         self.reload_remote();
     }
@@ -586,11 +552,35 @@ impl FtpApp {
     /// Send items from `from` to the folder shown on the other side, asking first if any
     /// names are already there.
     pub(super) fn transfer_items(&mut self, from: Side, items: Vec<Entry>) {
+        let from_dir = self.pane_ref(from).path.clone();
+        self.transfer_from(from, from_dir, items);
+    }
+
+    /// Files dropped on the window from elsewhere: uploaded to the server's folder, a batch for
+    /// each folder they came from.
+    pub(super) fn upload_dropped(&mut self, paths: Vec<std::path::PathBuf>) {
+        let mut by_dir: Vec<(String, Vec<Entry>)> = Vec::new();
+        for p in paths {
+            let (Some(dir), Some(e)) = (p.parent(), listing::local_entry(&p)) else { continue };
+            let dir = dir.to_string_lossy().into_owned();
+            match by_dir.iter_mut().find(|(d, _)| *d == dir) {
+                Some((_, v)) => v.push(e),
+                None => by_dir.push((dir, vec![e])),
+            }
+        }
+        for (dir, items) in by_dir {
+            self.transfer_from(Side::Local, dir, items);
+        }
+    }
+
+    /// Send `items` from the folder `from_dir` on side `from` to the folder shown on the other
+    /// side, asking first if any names are already there.
+    fn transfer_from(&mut self, from: Side, from_dir: String, items: Vec<Entry>) {
         if items.is_empty() {
             return;
         }
         if self.transfer.is_none() {
-            self.note = Some(("Connect to a server first.".into(), true));
+            self.say("Connect to a server first.", true);
             return;
         }
         let to_pane = self.pane_ref(from.other());
@@ -598,7 +588,7 @@ impl FtpApp {
         let pending = Pending {
             dir: if from == Side::Local { Dir::Up } else { Dir::Down },
             items,
-            from_dir: self.pane_ref(from).path.clone(),
+            from_dir,
             to_dir: to_pane.path.clone(),
             existing: to_pane.entries.iter().filter(|e| clashes.contains(&e.name)).cloned().collect(),
             clashes,
@@ -607,7 +597,7 @@ impl FtpApp {
             (true, _) | (false, OnExists::Replace) => self.enqueue(pending, true),
             (false, OnExists::Skip) => {
                 let n = pending.clashes.len();
-                self.note = Some((format!("Skipped {n} item{} that {} already there.", if n == 1 { "" } else { "s" }, if n == 1 { "was" } else { "were" }), false));
+                self.say(format!("Skipped {n} item{} that {} already there.", if n == 1 { "" } else { "s" }, if n == 1 { "was" } else { "were" }), false);
                 self.enqueue(pending, false);
             }
             (false, OnExists::Ask) => self.prompt = Some(Prompt::Replace(pending)),
@@ -646,7 +636,7 @@ impl FtpApp {
     pub(super) fn new_folder(&mut self, side: Side, name: &str) {
         let name = name.trim();
         if name.is_empty() || name.contains('/') {
-            self.note = Some(("A folder name can't be empty or contain /.".into(), true));
+            self.say("A folder name can't be empty or contain /.", true);
             return;
         }
         match side {
@@ -655,7 +645,7 @@ impl FtpApp {
                     self.reload_local();
                     self.select_only(Side::Local, name);
                 }
-                Err(e) => self.note = Some((format!("Couldn't make the folder: {e}"), true)),
+                Err(e) => self.say(format!("Couldn't make the folder: {e}"), true),
             },
             Side::Remote => {
                 let p = sftp::join(&self.remote.path, name);
@@ -673,7 +663,7 @@ impl FtpApp {
             return;
         }
         if self.pane_ref(side).entries.iter().any(|e| e.name == new) {
-            self.note = Some((format!("\"{new}\" already exists there."), true));
+            self.say(format!("\"{new}\" already exists there."), true);
             return;
         }
         match side {
@@ -684,7 +674,7 @@ impl FtpApp {
                         self.reload_local();
                         self.select_only(Side::Local, new);
                     }
-                    Err(e) => self.note = Some((format!("Couldn't rename: {e}"), true)),
+                    Err(e) => self.say(format!("Couldn't rename: {e}"), true),
                 }
             }
             Side::Remote => {
@@ -830,8 +820,8 @@ impl FtpApp {
                 let p = Path::new(&self.local.path).join(&e.name);
                 let r = if recursive && e.is_dir { set_mode_tree(&p, mode) } else { std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).map_err(|x| x.to_string()) };
                 match r {
-                    Ok(()) => self.note = Some((format!("Changed the permissions of \"{}\".", e.name), false)),
-                    Err(err) => self.note = Some((format!("Couldn't change the permissions: {err}"), true)),
+                    Ok(()) => self.say(format!("Changed the permissions of \"{}\".", e.name), false),
+                    Err(err) => self.say(format!("Couldn't change the permissions: {err}"), true),
                 }
                 self.reload_local();
             }
@@ -871,7 +861,7 @@ impl FtpApp {
 
     pub(super) fn save_store(&mut self) {
         if let Err(e) = self.store.save() {
-            self.note = Some((format!("Couldn't save the connections: {e}"), true));
+            self.say(format!("Couldn't save the connections: {e}"), true);
         }
     }
 
@@ -937,16 +927,9 @@ pub(super) fn first_line(s: &str) -> &str {
 }
 
 pub(super) fn expand(p: &str) -> std::path::PathBuf {
-    match p.strip_prefix("~/") {
-        Some(rest) => rivet_xdg::places::home().join(rest),
-        None if p == "~" => rivet_xdg::places::home(),
-        None => std::path::PathBuf::from(p),
-    }
+    rivet_xdg::text::expand_home(p)
 }
 
-fn mtime(p: &std::path::Path) -> Option<std::time::SystemTime> {
-    std::fs::metadata(p).and_then(|m| m.modified()).ok()
-}
 
 fn screenshot_mode(app: &FtpApp) -> bool {
     app.shot.is_some()

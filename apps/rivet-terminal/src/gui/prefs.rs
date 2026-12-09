@@ -1,9 +1,9 @@
 //! Preferences, on the shared layout like Rivet Shell's Settings: a sidebar of pages (Appearance,
 //! Terminal, Behavior, Rivet Cloud, Keyboard, About) beside the chosen page's settings in titled cards.
 
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
-use rivet_look::theme::{ACCENTS, Mode, r_md, r_xs};
-use rivet_look::{fonts, palette, prefs, windows};
+use eframe::egui::{self, Pos2, Rect, Sense, Vec2};
+use rivet_look::theme::r_xs;
+use rivet_look::{fonts, prefs, windows};
 use rivet_term::{CursorStyle, MAX_SCROLLBACK};
 
 use super::*;
@@ -74,7 +74,7 @@ pub(crate) const KEYS: &[(&str, &[(&str, &str)])] = &[
             ("Move the pane", "Ctrl+Alt+Shift+. / Ctrl+Alt+Shift+,"),
             ("Next / previous pane", "Ctrl+Shift+] / Ctrl+Shift+["),
             ("Next layout", "Ctrl+Shift+L"),
-            ("One pane at a time", "Ctrl+Shift+Z"),
+            ("Zoom the pane", "Ctrl+Shift+Z"),
         ],
     ),
     (
@@ -116,103 +116,14 @@ impl TermApp {
                 let at = ui.cursor().top() + y;
                 ui.scroll_to_rect(Rect::from_min_size(Pos2::new(ui.cursor().left(), at), Vec2::splat(1.0)), Some(egui::Align::TOP));
             }
-            let card_fill = v.faint_bg_color;
-            let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
-                if retro {
-                    // Retro: the section's name on a tag, its color and lean picked by
-                    // the name, as in Rivet Shell's Settings.
-                    let i = title.bytes().map(usize::from).sum::<usize>();
-                    rivet_look::ink::tag_heading(ui, title, 13.5, rivet_look::style::drawn(ui.ctx()).bold(i), i);
-                    ui.add_space(8.0);
-                } else {
-                    ui.label(egui::RichText::new(title).strong().size(14.5));
-                    ui.add_space(4.0);
-                }
-                egui::Frame::NONE.fill(card_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    body(ui);
-                });
-                ui.add_space(22.0);
-            };
+            let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| prefs::card(ui, title, |ui| body(ui));
             let hint = |ui: &mut egui::Ui, text: &str| {
                 ui.add(egui::Label::new(egui::RichText::new(text).small().color(weak)).wrap());
             };
-            let grid = |ui: &mut egui::Ui, id: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
-                egui::Grid::new(id).num_columns(2).spacing([24.0, 18.0]).min_col_width(130.0).show(ui, |ui| body(ui));
-            };
+            let grid = |ui: &mut egui::Ui, id: &str, body: &mut dyn FnMut(&mut egui::Ui)| prefs::grid(ui, id, |ui| body(ui));
             match page_now {
                 Page::Appearance => {
-                    section(ui, "Style", &mut |ui| {
-                        rivet_look::style::choice(ui, &mut self.s.style);
-                    });
-                    section(ui, "Desktop colors", &mut |ui| {
-                        ui.checkbox(&mut self.s.follow_desktop_colors, "Follow desktop colors");
-                        ui.add_space(6.0);
-                        match (&pal, rivet_look::palette::follows(pal.as_ref(), self.s.follow_desktop_colors)) {
-                            (Some(p), true) => {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 6.0;
-                                    for c in [p.accent, p.window_bg, p.view_bg, p.window_fg].into_iter().flatten() {
-                                        let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-                                        ui.painter().rect_filled(r, r_xs(), c);
-                                        ui.painter().rect_stroke(r, r_xs(), Stroke::new(1.0, weak), egui::StrokeKind::Inside);
-                                    }
-                                    ui.add_space(4.0);
-                                    ui.label(egui::RichText::new(p.source_label()).small().color(weak)).on_hover_text(p.source.display().to_string());
-                                });
-                            }
-                            (None, true) => hint(ui, "No desktop color file was found, so Light or dark and Accent below are used."),
-                            _ => hint(ui, "Light or dark and Accent below are used."),
-                        }
-                    });
-                    let manual = rivet_look::palette::shown(pal.as_ref(), self.s.follow_desktop_colors).is_none();
-                    section(ui, "Colors", &mut |ui| {
-                        grid(ui, "term-look", &mut |ui| {
-                            ui.label("Light or dark");
-                            ui.add_enabled_ui(manual, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.selectable_value(&mut self.s.theme, Mode::System, "Follow system");
-                                    ui.selectable_value(&mut self.s.theme, Mode::Light, "Light");
-                                    ui.selectable_value(&mut self.s.theme, Mode::Dark, "Dark");
-                                });
-                            });
-                            ui.end_row();
-                            ui.label("Accent");
-                            ui.add_enabled_ui(manual, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 8.0;
-                                    for (c, name) in ACCENTS {
-                                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-                                        let col = Color32::from_rgb(c[0], c[1], c[2]);
-                                        ui.painter().circle_filled(r.center(), 9.0, if manual { col } else { col.gamma_multiply(0.4) });
-                                        if self.s.accent == c {
-                                            ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, ui.visuals().strong_text_color()));
-                                        }
-                                        if resp.role(Role::RadioButton, name).selected(self.s.accent == c).on_hover_text(name).clicked() && manual {
-                                            self.s.accent = c;
-                                        }
-                                    }
-                                });
-                            });
-                            ui.end_row();
-                            ui.label("Text size");
-                            ui.horizontal(|ui| {
-                                if ui.selectable_label(self.s.text_size == 0.0, "Like the desktop").clicked() {
-                                    self.s.text_size = 0.0;
-                                }
-                                for (pt, label) in [(12.5, "Small"), (13.5, "Medium"), (15.0, "Large")] {
-                                    if ui.selectable_label(self.s.text_size == pt, label).clicked() {
-                                        self.s.text_size = pt;
-                                    }
-                                }
-                            });
-                            ui.end_row();
-                        });
-                        if !manual {
-                            ui.add_space(10.0);
-                            hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark and an accent here.");
-                        }
-                    });
+                    prefs::appearance(ui, pal.as_ref(), &mut self.s.look);
                     section(ui, "Window", &mut |ui| {
                         ui.checkbox(&mut self.s.show_menubar, "Menu bar");
                         hint(ui, "Hidden, its menus fold into the menu button. Ctrl+Shift+M switches.");
@@ -231,7 +142,7 @@ impl TermApp {
                                     for sc in rivet_look::schemes::SCHEMES.iter().filter(|s| s.dark == dark) {
                                         ui.horizontal(|ui| {
                                             let (r, _) = ui.allocate_exact_size(Vec2::new(46.0, 16.0), Sense::hover());
-                                            ui.painter().rect_filled(r, 3.0, sc.bg());
+                                            ui.painter().rect_filled(r, r_xs(), sc.bg());
                                             for (k, c) in sc.swatch().into_iter().enumerate() {
                                                 ui.painter().circle_filled(egui::pos2(r.left() + 8.0 + k as f32 * 10.0, r.center().y), 3.2, c);
                                             }
@@ -301,7 +212,13 @@ impl TermApp {
                 }
                 Page::Cloud => {
                     let status = self.sync.as_ref().and_then(|s| s.status());
-                    let app = rivet_cloud_client::ui::page::App { id: "rivet-terminal", why: "Pair this computer with your Rivet Cloud server to keep Terminal's settings the same on every computer.", settings: Some("Keeps Terminal's look, fonts and keys the same on every paired computer."), status, ai: None };
+                    let app = rivet_cloud_client::ui::page::App {
+                        id: "rivet-terminal",
+                        why: "Pair this computer with your Rivet Cloud server to keep Terminal's settings the same on every computer.",
+                        settings: Some("Keeps Terminal's look, fonts and keys the same on every paired computer."),
+                        status,
+                        ai: None,
+                    };
                     if self.cloud.show(ui, &section, &app, None) == Some(rivet_cloud_client::ui::page::Did::Sync)
                         && let Some(s) = &self.sync
                     {
@@ -310,35 +227,15 @@ impl TermApp {
                 }
                 Page::Keyboard => {
                     for (title, rows) in KEYS {
-                        section(ui, title, &mut |ui| {
-                            egui::Grid::new(("term-keys", *title)).num_columns(2).spacing([28.0, 10.0]).min_col_width(190.0).show(ui, |ui| {
-                                for (what, keys) in rows.iter() {
-                                    ui.label(*what);
-                                    key_chip(ui, keys);
-                                    ui.end_row();
-                                }
-                            });
-                        });
+                        section(ui, title, &mut |ui| prefs::keys(ui, &format!("term-keys-{title}"), rows));
                     }
-                    hint(ui, "Plain Ctrl+letters go to the programs in the terminal (Ctrl+C stops one), so Rivet Terminal's own keys use Ctrl+Shift, as kitty's do.");
+                    hint(ui, "Plain Ctrl+letters go to the programs in the terminal, so Terminal's own keys use Ctrl+Shift.");
                 }
                 Page::About => {
+                    prefs::about(ui, app_icon.as_ref(), "Rivet Terminal", env!("CARGO_PKG_VERSION"), "A terminal with tabs and split panes, in the Rivet apps' look.");
                     ui.vertical_centered(|ui| {
-                        ui.add_space(24.0);
-                        if let Some(t) = &app_icon {
-                            ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(96.0)));
-                        }
                         ui.add_space(10.0);
-                        ui.label(egui::RichText::new("Rivet Terminal").size(22.0).strong());
-                        ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(weak));
-                        ui.add_space(14.0);
-                        ui.set_max_width(400.0);
-                        ui.add(egui::Label::new("A terminal with tabs and split panes, in the Rivet apps' look.").halign(egui::Align::Center).wrap());
-                        ui.add(egui::Label::new(egui::RichText::new("Terminal emulation by alacritty_terminal (Apache-2.0). Tabs, panes and layouts inspired by kitty.").small().color(weak)).halign(egui::Align::Center).wrap());
-                        ui.add_space(14.0);
-                        ui.hyperlink_to("github.com/rivetsoft/apps", "https://github.com/rivetsoft/apps");
-                        ui.add_space(6.0);
-                        ui.label(egui::RichText::new("Licensed under MIT or Apache-2.0").small().color(weak));
+                        ui.label(egui::RichText::new("Terminal emulation by alacritty_terminal (Apache-2.0).").small().color(weak));
                     });
                 }
             }
@@ -355,12 +252,4 @@ impl TermApp {
             self.s.save();
         }
     }
-}
-
-/// Keys in a quiet rounded box.
-fn key_chip(ui: &mut egui::Ui, keys: &str) {
-    let v = ui.visuals().clone();
-    egui::Frame::NONE.fill(palette::mix(v.faint_bg_color, v.text_color(), 0.07)).corner_radius(r_xs()).inner_margin(egui::Margin::symmetric(7, 2)).show(ui, |ui| {
-        ui.label(egui::RichText::new(keys).font(fonts::ui_font(11.5)).color(v.text_color()));
-    });
 }
