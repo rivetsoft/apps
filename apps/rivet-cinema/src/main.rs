@@ -5,6 +5,7 @@
 mod glyphs;
 mod gui;
 mod mpris;
+mod prefs;
 mod previews;
 mod queue;
 mod resume;
@@ -13,6 +14,9 @@ mod video;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+
+/// Crash reports, kept on this computer and shown once on the next start.
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Cinema", id: "cinema", state: "rivet-cinema", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
 const HELP: &str = "Rivet Cinema: play videos and music
 
@@ -106,6 +110,7 @@ fn main() -> ExitCode {
     if !files.is_empty() && !new_window && mpris::send_to_running(&files) {
         return ExitCode::SUCCESS;
     }
+    rivet_xdg::crash::install(CRASH);
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Cinema").with_app_id("rivet-cinema").with_inner_size([1100.0, 680.0]).with_min_inner_size([360.0, 300.0]);
     if let Some(img) = rivet_look::icons::render_svg(gui::ICON_SVG.as_bytes(), 128) {
         let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
