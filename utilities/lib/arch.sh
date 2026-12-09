@@ -100,6 +100,12 @@ write_pkgbuild() {
     sum=$(sha256sum "$tmp/src.tar.gz" | cut -d' ' -f1)
     top=$(tar -tzf "$tmp/src.tar.gz" | head -n 1)
     top=${top%%/*}
+    # The package as it was named at that tag: Rivet Files' package and program were both
+    # `rivet` before 0.13.0.
+    was=$(tar -xzOf "$tmp/src.tar.gz" "$top/$APP/Cargo.toml" | sed -n 's/^name = "\(.*\)"/\1/p' | head -n 1)
+    if [ -n "$was" ] && [ "$was" != "$PKG" ]; then
+        PKG=$was BIN=$was
+    fi
     rm -rf "$tmp"
     dir=packaging/arch/$DIST_NAME
     mkdir -p "$dir"
