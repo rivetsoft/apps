@@ -165,9 +165,9 @@ pub(super) fn field(ui: &mut egui::Ui, label: &str, id: egui::Id, list: &mut Str
                 ui.painter().rect_filled(rect, r_sm(), if on { v.selection.bg_fill.gamma_multiply(0.6) } else { v.widgets.hovered.weak_bg_fill });
             }
             let name = if h.name.is_empty() { h.email.clone() } else { h.name.clone() };
-            ui.painter().text(rect.left_top() + Vec2::new(10.0, 11.0), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(13.5), v.strong_text_color());
+            ui.painter().text(rect.left_top() + Vec2::new(10.0, 11.0), egui::Align2::LEFT_CENTER, name, rivet_look::fonts::ui_font(13.5), v.strong_text_color());
             if !h.name.is_empty() {
-                ui.painter().text(rect.left_top() + Vec2::new(10.0, 28.0), egui::Align2::LEFT_CENTER, &h.email, egui::FontId::proportional(12.0), v.weak_text_color());
+                ui.painter().text(rect.left_top() + Vec2::new(10.0, 28.0), egui::Align2::LEFT_CENTER, &h.email, rivet_look::fonts::ui_font(12.0), v.weak_text_color());
             }
             if r.clicked() {
                 clicked = Some(k);

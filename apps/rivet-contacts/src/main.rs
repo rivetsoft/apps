@@ -2,6 +2,7 @@
 //! vdirsyncer.
 
 mod app;
+mod prefs;
 mod sample;
 mod settings;
 mod shell;
@@ -109,12 +110,10 @@ fn account(args: &[String]) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let screenshot = args.iter().position(|a| a == "--screenshot").and_then(|i| {
-        args.remove(i);
-        (i < args.len()).then(|| PathBuf::from(args.remove(i)))
-    });
+    let screenshot = rivet_kit::app::screenshot_arg(&mut args);
     match args.first().map(String::as_str) {
         Some("-h" | "--help" | "help") => {
             println!("{HELP}");
@@ -141,28 +140,16 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
-    let open = args.iter().position(|a| a == "--open").and_then(|i| args.get(i + 1).cloned());
-    let import = args.into_iter().find(|a| !a.starts_with('-') && Some(a) != open.as_ref()).map(PathBuf::from);
-    if screenshot.is_some() {
-        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([1100.0, 720.0]), move |cc| Box::new(app::ContactsApp::new(cc, import, None, screenshot)));
-        return ExitCode::SUCCESS;
-    }
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Contacts").with_app_id("rivet-contacts").with_inner_size([1100.0, 720.0]).with_min_inner_size([420.0, 480.0]);
-    if let Some(img) = rivet_look::icons::render_svg(app::ICON_SVG.as_bytes(), 128) {
-        let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
-        viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    match eframe::run_native("Rivet Contacts", options, Box::new(move |cc| Ok(Box::new(app::ContactsApp::new(cc, import, open, None))))) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("rivet-contacts: couldn't open the window: {e}");
-            ExitCode::FAILURE
+    let inbox = if screenshot.is_some() {
+        None
+    } else {
+        match rivet_xdg::instance::claim(settings::PROGRAM, &rivet_xdg::instance::Message::from_args(args.iter().cloned())) {
+            rivet_xdg::instance::Claim::Handed => return ExitCode::SUCCESS,
+            rivet_xdg::instance::Claim::First(inbox) => Some(inbox),
+            rivet_xdg::instance::Claim::Alone => None,
         }
-    }
+    };
+    let (import, open) = app::wanted(&args, None);
+    let window = rivet_kit::app::Window { program: settings::PROGRAM, title: "Rivet Contacts", icon_svg: app::ICON_SVG, size: [1100.0, 720.0], min_size: [420.0, 480.0] };
+    rivet_kit::app::run(&window, screenshot, move |cc, shot| Box::new(app::ContactsApp::new(cc, import, open, shot, inbox)))
 }

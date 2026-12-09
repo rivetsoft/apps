@@ -1,0 +1,1 @@
+- **With more than one screen, the login screen is on one of them.** The others show your wallpaper. Before, cage stretched it across every screen, so the password field could sit on the edge between two, and Sway and Softcore showed it on each. It starts on the screen at the top left, and moves to any screen you click.

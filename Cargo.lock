@@ -4150,6 +4150,7 @@ dependencies = [
  "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
+ "rivet-menu",
  "rivet-xdg",
  "serde_json",
 ]
@@ -4272,6 +4273,7 @@ dependencies = [
  "rivet-card",
  "rivet-kit",
  "rivet-look",
+ "rivet-menu",
  "rivet-xdg",
  "serde_json",
 ]
@@ -4466,6 +4468,7 @@ dependencies = [
  "rivet-look",
  "rivet-mailbox",
  "rivet-md",
+ "rivet-menu",
  "rivet-xdg",
  "serde_json",
 ]

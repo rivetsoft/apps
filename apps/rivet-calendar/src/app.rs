@@ -11,12 +11,17 @@ use rivet_cal::oauth::{Client, Provider};
 use rivet_cal::{Event, Occurrence, Store, Watch, When};
 use rivet_look::a11y::Access;
 use rivet_look::chooser::{Ask, Chooser, Filter};
+use rivet_look::dialog::{self, Answer, Question};
 use rivet_look::fonts::ui_font;
+use rivet_look::glyphs::Glyph;
 use rivet_look::icons::IconTheme;
-use rivet_look::live::{Choice, LiveLook};
+use rivet_look::live::LiveLook;
 use rivet_look::palette::mix;
-use rivet_look::theme::{r_button, r_md, r_sm, r_xs, retro_ink, retro_line};
+use rivet_look::theme::{on, r_button, r_md, r_sm, r_xs, retro_ink, retro_line};
+use rivet_look::widgets::{self, one_line};
 use rivet_look::windows::{self, WinState};
+use rivet_look::{sidebar, toolbar};
+use rivet_menu::{AppMenu, Menus, Placement};
 
 use crate::notices::{self, Fix, Notice};
 use crate::settings::{Settings, View};
@@ -70,10 +75,49 @@ fn rgb(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
-/// Black or white, whichever reads on `bg`.
-fn ink_on(bg: Color32) -> Color32 {
-    let l = 0.299 * bg.r() as f32 + 0.587 * bg.g() as f32 + 0.114 * bg.b() as f32;
-    if l > 160.0 { Color32::from_rgb(0x1c, 0x1c, 0x1f) } else { Color32::WHITE }
+/// What a launch asks the window to show: a day, an event on it, and a feed to subscribe to or
+/// an `.ics` file to add. A later launch hands it to the window already open.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Launch {
+    pub date: Option<NaiveDate>,
+    pub event: Option<String>,
+    pub open: Option<String>,
+}
+
+impl Launch {
+    /// A feed's address as it is; a file as a whole path, from `dir` (else the folder this runs in).
+    pub fn resolve(arg: &str, dir: Option<&std::path::Path>) -> String {
+        let path = std::path::Path::new(arg);
+        if is_feed_address(arg) || arg.starts_with("file://") || path.is_absolute() {
+            return arg.to_string();
+        }
+        match dir.map(PathBuf::from).or_else(|| std::env::current_dir().ok()) {
+            Some(d) => d.join(path).to_string_lossy().into_owned(),
+            None => arg.to_string(),
+        }
+    }
+
+    /// What's handed to the window already open.
+    pub fn message(&self) -> rivet_xdg::instance::Message {
+        let mut m = rivet_xdg::instance::Message::from_args(Vec::<String>::new());
+        if let Some(d) = self.date {
+            m.push("date", d.format("%Y-%m-%d").to_string());
+        }
+        if let Some(e) = &self.event {
+            m.push("event", e.clone());
+        }
+        if let Some(o) = &self.open {
+            m.push("open", o.clone());
+        }
+        m
+    }
+
+    /// What a later launch handed over.
+    pub fn from_message(m: &rivet_xdg::instance::Message) -> Launch {
+        let date = m.get("date").and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
+        let open = m.get("open").map(|o| Launch::resolve(o, m.dir().as_deref()));
+        Launch { date, event: m.get("event").map(String::from), open }
+    }
 }
 
 /// The first day of the week `day` is in.
@@ -398,6 +442,12 @@ pub struct CalendarApp {
     icons: IconTheme,
     /// Preferences, and the toolbar's menu.
     prefs: prefs::Prefs,
+    /// The menus on a panel's App Menu, when one shows them.
+    appmenu: AppMenu,
+    /// What later launches hand over (a day, an event, a feed or a file).
+    inbox: Option<std::sync::mpsc::Receiver<rivet_xdg::instance::Message>>,
+    /// Files dropped on the window are being taken (on Wayland, once the window is up).
+    drops: bool,
 }
 
 /// Which Rivet Cloud calendars AI can read: asked once now when there's a Rivet Cloud account,
@@ -483,11 +533,12 @@ fn sample_root() -> PathBuf {
 }
 
 impl CalendarApp {
-    /// `open`: a feed's address to subscribe to, or an `.ics` file to put in a calendar.
-    pub fn new(_cc: &eframe::CreationContext, date: Option<NaiveDate>, event: Option<String>, open: Option<String>, screenshot: Option<PathBuf>) -> CalendarApp {
+    /// `launch.open`: a feed's address to subscribe to, or an `.ics` file to put in a calendar.
+    pub fn new(_cc: &eframe::CreationContext, launch: Launch, screenshot: Option<PathBuf>, inbox: Option<rivet_xdg::instance::Inbox>) -> CalendarApp {
+        let Launch { date, event, open } = launch;
         let checking = screenshot.is_some();
         if checking {
-            crate::settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
+            rivet_xdg::settings::hold();
         }
         let mut s = if checking { Settings::default() } else { Settings::load() };
         // Checks: RIVET_CALENDAR_VIEW=day|week|month|agenda.
@@ -499,9 +550,10 @@ impl CalendarApp {
         // Checks: RIVET_CALENDAR_THEME=light|dark, with the app's own colours so a render doesn't
         // follow whatever this computer's desktop is using.
         if checking && let Ok(v) = std::env::var("RIVET_CALENDAR_THEME") {
-            s.theme = if v == "light" { rivet_look::theme::Mode::Light } else { rivet_look::theme::Mode::Dark };
-            s.follow_desktop_colors = false;
+            s.look.for_shot(if v == "light" { "light" } else { "dark" });
         }
+        // Checks: RIVET_CALENDAR_MENUBAR=1 shows the menu bar in place of the menu button.
+        s.show_menubar |= checking && std::env::var_os("RIVET_CALENDAR_MENUBAR").is_some();
         let root = if checking { sample_root() } else { s.root() };
         // Checks read their sample now; a window reads the calendars on a thread.
         let (store, loader) = if checking { (Store::open(&root), None) } else { (Store { root: root.clone(), calendars: Vec::new() }, Some(Loader::start(root.clone(), _cc.egui_ctx.clone()))) };
@@ -554,6 +606,12 @@ impl CalendarApp {
             shot: screenshot.map(rivet_kit::Shot::new),
             icons: IconTheme::new("hicolor"),
             prefs: prefs::Prefs::new(),
+            appmenu: if checking { AppMenu::inert() } else { AppMenu::start() },
+            inbox: inbox.map(|i| {
+                let ctx = _cc.egui_ctx.clone();
+                i.serve(move || ctx.request_repaint())
+            }),
+            drops: false,
         };
         if let Some(path) = open.filter(|o| !is_feed_address(o)) {
             app.ask_import(&path);
@@ -659,7 +717,7 @@ impl CalendarApp {
         }
         // Checks: RIVET_CALENDAR_STATUS=several,signin,missing fills the status bar.
         if checking && let Ok(which) = std::env::var("RIVET_CALENDAR_STATUS") {
-            app.s.follow_desktop_colors = false;
+            app.s.look.follow_desktop_colors = false;
             app.notices = sample_status(&which);
         }
         app
@@ -882,8 +940,44 @@ impl CalendarApp {
         }
     }
 
-    fn choice(&self) -> Choice {
-        Choice { mode: self.s.theme, accent: self.s.accent, follow_desktop_colors: self.s.follow_desktop_colors, text_size: self.s.text_size }
+    /// What a later launch handed over: its day, its event, and a feed or a file to ask about.
+    fn take_launches(&mut self, ctx: &egui::Context) {
+        let Some(rx) = &self.inbox else { return };
+        let launches: Vec<Launch> = rx.try_iter().map(|m| Launch::from_message(&m)).collect();
+        for l in launches {
+            if let Some(d) = l.date {
+                self.day = d;
+                self.mini = d.with_day(1).unwrap_or(d);
+            }
+            if l.event.is_some() {
+                self.open_uid = l.event;
+            }
+            match l.open {
+                Some(o) if is_feed_address(&o) => self.cal_edit = Some(CalEdit { dir: None, name: String::new(), color: COLORS[1], feed: Some(o) }),
+                Some(o) => self.ask_import(&o),
+                None => {}
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+    }
+
+    /// Files dropped on the window: an `.ics` file is asked about as Import Events does.
+    fn take_drops(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        if self.shot.is_some() {
+            return;
+        }
+        if !self.drops {
+            self.drops = true;
+            rivet_kit::wldrop::start_for(frame, ctx);
+        }
+        let files = rivet_kit::wldrop::show(ctx, ctx.content_rect(), "Drop to add events", "");
+        if let Some(p) = files.first() {
+            if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("ics") || x.eq_ignore_ascii_case("ical")) {
+                self.ask_import(&p.to_string_lossy());
+            } else {
+                self.fail(format!("{} isn't a calendar file.", file_label(&p.to_string_lossy())));
+            }
+        }
     }
 
     /// The colours of the other calendars an occurrence is also in (three at most).
@@ -1118,7 +1212,8 @@ impl CalendarApp {
             return;
         }
         if self.editor.is_some() || self.cal_edit.is_some() || self.trash_ask.is_some() || self.import.is_some() || self.account_edit.is_some() || self.account_ask.is_some() || self.move_ask.is_some() {
-            if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            // A question over the editor takes Esc itself, and keeps the editor.
+            if ctx.input(|i| i.key_pressed(Key::Escape)) && !self.editor.as_ref().is_some_and(|e| e.confirm) {
                 self.editor = None;
                 self.cal_edit = None;
                 self.trash_ask = None;
@@ -1134,6 +1229,9 @@ impl CalendarApp {
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::Comma)) {
             self.open_prefs(prefs::Page::General);
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::M)) {
+            self.toggle_menubar();
         }
         // Preferences has the keys while it's open (Esc closes it).
         if self.prefs.open {
@@ -1196,9 +1294,15 @@ fn days_in(y: i32, m: u32) -> u32 {
 impl eframe::App for CalendarApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let c = self.choice();
         self.look.set_fonts(&ctx, "", "", "");
-        self.look.frame(&ctx, &c, self.shot.is_none());
+        self.look.set_style(self.s.look.style);
+        self.look.frame(&ctx, &self.s.look.choice(), self.shot.is_none());
+        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m));
+        self.take_launches(&ctx);
+        self.take_drops(&ctx, frame);
         self.chooser.watch(frame);
         if let Some(((), paths)) = self.chooser.show(&ctx)
             && let Some(p) = paths.first()
@@ -1226,6 +1330,10 @@ impl eframe::App for CalendarApp {
             let found = self.occurrences(self.day, self.day + Duration::days(1)).into_iter().find(|o| uid.is_empty() || self.store.event(o).is_some_and(|e| e.uid == uid));
             if let Some(o) = found {
                 self.edit(&o);
+                // Checks: RIVET_CALENDAR_DELETE=1 asks before deleting the event opened.
+                if let Some(ed) = self.editor.as_mut().filter(|_| self.shot.is_some() && std::env::var_os("RIVET_CALENDAR_DELETE").is_some()) {
+                    ed.confirm = true;
+                }
             }
         }
         self.tend_feeds(&ctx);
@@ -1235,7 +1343,13 @@ impl eframe::App for CalendarApp {
         // As in Rivet Files and Riveting: the toolbar and the sidebar are one surface, and the
         // days are set into it on a lower one, rounded where they meet it.
         let chrome = v.panel_fill;
-        egui::Panel::top("calendar-toolbar").show_separator_line(false).frame(rivet_look::toolbar::frame(chrome)).show(ui, |ui| self.toolbar(ui));
+        if self.placement() == Placement::Bar {
+            let bar = egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin::symmetric(6, 2));
+            egui::Panel::top("calendar-menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut Menus::draw(ui)));
+            });
+        }
+        toolbar::panel("calendar-toolbar", chrome).show(ui, |ui| self.toolbar(ui));
         self.status_bar(ui);
         let sidebar = self.s.show_sidebar;
         // With the sidebar hidden, its foot is a bar along the bottom while it has news.
@@ -1244,7 +1358,7 @@ impl eframe::App for CalendarApp {
             egui::Panel::bottom("calendar-foot").show_separator_line(false).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin { left: rivet_look::toolbar::SIDE_PAD, right: rivet_look::toolbar::SIDE_PAD, top: 4, bottom: 5 })).show(ui, |ui| self.sidebar_foot(ui));
         }
         if sidebar {
-            egui::Panel::left("calendar-sidebar").show_separator_line(false).resizable(false).exact_size(232.0).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 8 })).show(ui, |ui| self.sidebar(ui, accent, chrome));
+            egui::Panel::left("calendar-sidebar").show_separator_line(false).resizable(false).exact_size(sidebar::NAV_WIDTH).frame(sidebar::frame(&v)).show(ui, |ui| self.sidebar(ui, accent, chrome));
         }
         let around = rivet_look::toolbar::Around { left: sidebar, right: false, bottom: foot_bar || !self.notices.is_empty() };
         let (outer, inner) = rivet_look::toolbar::inset(&v, around);
@@ -1262,11 +1376,11 @@ impl eframe::App for CalendarApp {
             });
         });
         self.prefs_window(&ctx);
-        self.editor_window(&ctx, accent);
-        self.calendar_window(&ctx, accent);
+        self.editor_window(&ctx);
+        self.calendar_window(&ctx);
         self.trash_window(&ctx);
-        self.import_window(&ctx, accent);
-        self.account_window(&ctx, accent);
+        self.import_window(&ctx);
+        self.account_window(&ctx);
         self.account_remove_window(&ctx);
         self.move_window(&ctx);
         self.server_address_window(&ctx);
@@ -1313,8 +1427,8 @@ impl CalendarApp {
         }
     }
 
-    /// The toolbar, as in Rivet Files and Riveting: the menu, the sidebar's switch, Today and the
-    /// arrows at the left, the view and New Event at the right, and what's shown in the middle of
+    /// The toolbar, as in Rivet Files and Riveting: the sidebar's switch, Today and the arrows at
+    /// the left, the view, New Event and the menu at the right, and what's shown in the middle of
     /// the window. As the window narrows, the title takes its short form, then Today becomes its
     /// icon, then the title leaves the middle for the room between the groups and is cut short.
     fn toolbar(&mut self, ui: &mut egui::Ui) {
@@ -1331,8 +1445,9 @@ impl CalendarApp {
         let choice = width(view, &button_font) + 2.0 * pad + 12.0 + ui.spacing().item_spacing.x;
         let (long, short) = (self.title(false), self.title(true));
         let (long_w, short_w) = (width(&long, &font), width(&short, &font));
-        let left = |today: f32| 2.0 * BUTTON.x + SPACING + GROUP_GAP + today + 2.0 * (SPACING + BUTTON.x);
-        let right = choice + GROUP_GAP + BUTTON.x;
+        let left = |today: f32| BUTTON.x + GROUP_GAP + today + 2.0 * (SPACING + BUTTON.x);
+        let hamburger = self.placement() == Placement::Hamburger;
+        let right = choice + GROUP_GAP + BUTTON.x + if hamburger { GROUP_GAP + BUTTON.x } else { 0.0 };
         // A title fits in the middle when half of it, and a gap, fit on each side of the middle.
         let fits = |today: f32, w: f32| edge.center().x - w / 2.0 - 16.0 >= edge.left() + left(today) && edge.center().x + w / 2.0 + 16.0 <= edge.right() - right;
         let (today_icon, title, title_w, centered) = if fits(today_text, long_w) {
@@ -1345,20 +1460,15 @@ impl CalendarApp {
         let (mut left_end, mut right_start) = (edge.left(), edge.right());
         let row = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = SPACING;
-            let menu = tb::menu_button(ui, "Menu", |ui| self.menu(ui));
-            if self.prefs.show_menu {
-                egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&menu));
-            }
             let on = self.s.show_sidebar;
-            let t = self.icons.symbolic(&ctx, "sidebar-show-symbolic", 32);
-            if tb::icon_button(ui, t.as_ref(), "◧", if on { "Hide the sidebar" } else { "Show the sidebar" }, true, false, true, BUTTON).clicked() {
+            if tb::icon_button(ui, Glyph::Sidebar, "", if on { "Hide the sidebar" } else { "Show the sidebar" }, true, false, true, BUTTON).clicked() {
                 self.s.show_sidebar = !on;
                 self.s.save();
             }
             ui.add_space(GROUP_GAP - SPACING);
             let today = if today_icon {
                 let t = self.icons.symbolic(&ctx, "x-office-calendar-symbolic", 32);
-                tb::icon_button(ui, t.as_ref(), "•", "Today (T)", true, false, true, BUTTON)
+                tb::icon_button(ui, t.as_ref(), "Today", "Today (T)", true, false, true, BUTTON)
             } else {
                 ui.add(egui::Button::new("Today").min_size(Vec2::new(0.0, BUTTON.y))).on_hover_text("T")
             };
@@ -1366,19 +1476,23 @@ impl CalendarApp {
                 self.day = Local::now().date_naive();
                 self.mini = self.day.with_day(1).unwrap_or(self.day);
             }
-            let t = self.icons.symbolic(&ctx, "go-previous-symbolic", 32);
-            if tb::icon_button(ui, t.as_ref(), "‹", "Previous (Left)", true, false, true, BUTTON).clicked() {
+            if tb::icon_button(ui, Glyph::Back, "", "Previous (Left)", true, false, true, BUTTON).clicked() {
                 self.step(-1);
             }
-            let t = self.icons.symbolic(&ctx, "go-next-symbolic", 32);
-            if tb::icon_button(ui, t.as_ref(), "›", "Next (Right)", true, false, true, BUTTON).clicked() {
+            if tb::icon_button(ui, Glyph::Forward, "", "Next (Right)", true, false, true, BUTTON).clicked() {
                 self.step(1);
             }
             left_end = ui.min_rect().right();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = SPACING;
-                let t = self.icons.symbolic(&ctx, "list-add-symbolic", 32);
-                if tb::icon_button(ui, t.as_ref(), "+", "New Event (N)", true, false, true, BUTTON).clicked() {
+                if hamburger {
+                    let menu = rivet_menu::hamburger(ui, "Menu", |m| self.menus(m));
+                    if self.prefs.show_menu {
+                        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&menu));
+                    }
+                    ui.add_space(GROUP_GAP - SPACING);
+                }
+                if tb::icon_button(ui, Glyph::Add, "", "New Event (N)", true, false, true, BUTTON).clicked() {
                     self.new_event(self.day, None);
                 }
                 ui.add_space(GROUP_GAP - SPACING);
@@ -1386,13 +1500,11 @@ impl CalendarApp {
                 let shown = self.s.view;
                 let mut pick = None;
                 let choice = tb::choice_button(ui, view, chevron.as_ref(), "View (D, W, M, A)", |ui| {
-                    ui.set_min_width(160.0);
+                    let mut m = Menus::popup(ui);
                     for w in [View::Day, View::Week, View::Month, View::Agenda] {
                         let face = view_face(w);
-                        let (label, key) = (face.label, face.key);
-                        if ui.add(egui::Button::new(label).selected(shown == w).shortcut_text(key)).clicked() {
+                        if m.radio(face.label, face.key, shown == w) {
                             pick = Some(w);
-                            ui.close();
                         }
                     }
                 });
@@ -1462,12 +1574,10 @@ impl CalendarApp {
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     if f.mark == Mark::Busy {
-                        ui.add_sized(Vec2::splat(24.0), egui::Spinner::new().size(14.0).color(v.weak_text_color()));
-                    } else if can_sync || matches!(f.mark, Mark::Synced | Mark::Problem) {
-                        let t = self.icons.symbolic(&ctx, "view-refresh-symbolic", 32);
-                        if rivet_look::toolbar::icon_button(ui, t.as_ref(), "⟳", "Sync Now", can_sync, false, true, Vec2::splat(24.0)).clicked() {
-                            sync = true;
-                        }
+                        let (r, _) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::hover());
+                        widgets::paint_spinner(ui, r.center(), false);
+                    } else if (can_sync || matches!(f.mark, Mark::Synced | Mark::Problem)) && toolbar::icon_button(ui, Glyph::Refresh, "", "Sync Now", can_sync, false, true, Vec2::splat(24.0)).clicked() {
+                        sync = true;
                     }
                     let color = if f.mark == Mark::Problem { rivet_look::theme::status(&ctx).danger } else { v.weak_text_color() };
                     let label = ui.add(egui::Label::new(egui::RichText::new(&f.text).size(12.5).color(color)).truncate().sense(if f.tip.is_empty() { Sense::hover() } else { Sense::click() }));
@@ -1509,10 +1619,11 @@ impl CalendarApp {
             ui.label(egui::RichText::new(self.mini.format("%B %Y").to_string()).font(ui_font(13.5)).color(v.strong_text_color()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                if symbol_button(ui, &mut self.icons, retro, "go-next-symbolic", "›", true).role(Role::Button, "Next month").clicked() {
+                let small = Vec2::new(24.0, 22.0);
+                if toolbar::icon_button(ui, Glyph::Forward, "", "Next month", true, false, true, small).clicked() {
                     self.mini = add_months(self.mini, 1);
                 }
-                if symbol_button(ui, &mut self.icons, retro, "go-previous-symbolic", "‹", true).role(Role::Button, "Previous month").clicked() {
+                if toolbar::icon_button(ui, Glyph::Back, "", "Previous month", true, false, true, small).clicked() {
                     self.mini = add_months(self.mini, -1);
                 }
             });
@@ -1544,7 +1655,7 @@ impl CalendarApp {
                     day_mark(p, r.center(), 11.0, mix(side, v.text_color(), 0.07), &v, retro, false);
                 }
                 let ink = if d == today {
-                    rivet_look::theme::StatusColors::on(accent)
+                    on(accent)
                 } else if d.month() != self.mini.month() {
                     v.weak_text_color().gamma_multiply(0.6)
                 } else {
@@ -1565,15 +1676,11 @@ impl CalendarApp {
         ui.add_space(14.0);
         // ---- the calendars
         ui.horizontal(|ui| {
-            if retro {
-                rivet_look::ink::tag_heading(ui, "Calendars", 12.0, rivet_look::style::drawn(ui.ctx()).bold(0), 0);
-            } else {
-                ui.label(egui::RichText::new("CALENDARS").font(ui_font(10.5)).color(v.weak_text_color().gamma_multiply(0.85)));
-            }
+            sidebar::heading(ui, "Calendars");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let plus = ui.small_button("+").on_hover_text("New Calendar or Subscription").role(Role::Button, "New calendar or subscription");
-                // A shortcut to what the toolbar's menu adds.
-                egui::Popup::menu(&plus).show(|ui| self.add_items(ui));
+                let plus = toolbar::icon_button(ui, Glyph::Add, "", "New Calendar or Subscription", true, false, true, Vec2::new(24.0, 22.0));
+                // A shortcut to what the menu's File menu adds.
+                egui::Popup::menu(&plus).show(|ui| self.add_items(&mut Menus::popup(ui)));
             });
         });
         ui.add_space(2.0);
@@ -1591,24 +1698,17 @@ impl CalendarApp {
         let ai = self.ai.clone();
         for (i, cal) in self.store.calendars.iter().enumerate() {
             let shown = !self.s.hidden.contains(&cal.id);
-            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
+            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), sidebar::ROW), Sense::click());
             if resp.hovered() {
-                ui.painter().rect_filled(r, if retro { r_button() } else { r_md() }, mix(side, v.text_color(), 0.06));
+                ui.painter().rect_filled(r, if retro { r_button() } else { r_md() }, rivet_look::list::hover_fill(&v, side));
             }
             let c = self.color_of(i);
-            let bx = Rect::from_center_size(Pos2::new(r.left() + 16.0, r.center().y), Vec2::splat(14.0));
-            if shown {
-                ui.painter().rect_filled(bx, r_xs(), c);
-                if retro {
-                    ui.painter().rect_stroke(bx, r_xs(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
-                }
-                ui.painter().add(egui::Shape::line(vec![bx.center() + Vec2::new(-3.5, 0.0), bx.center() + Vec2::new(-1.0, 2.8), bx.center() + Vec2::new(3.8, -2.8)], Stroke::new(1.6, ink_on(c))));
-            } else {
-                ui.painter().rect_stroke(bx, r_xs(), Stroke::new(1.5, c), egui::StrokeKind::Inside);
-            }
+            let bx = Rect::from_center_size(Pos2::new(r.left() + 20.0, r.center().y), Vec2::splat(16.0));
+            widgets::paint_check(ui.painter(), &v, bx, shown, Some(c));
             // A subscription says so; another calendar that can't be written too.
             let name = if cal.feed.is_some() || !cal.read_only { cal.name.clone() } else { format!("{} (read only)", cal.name) };
-            let g = ui.painter().layout_no_wrap(name, ui_font(13.0), if shown { v.text_color() } else { v.weak_text_color() });
+            let marks = if cal.feed.is_some() || cal.ai_off { 22.0 } else { 0.0 };
+            let g = one_line(ui.painter(), &name, ui_font(14.0), if shown { v.text_color() } else { v.weak_text_color() }, r.right() - bx.right() - 20.0 - marks);
             ui.painter().galley(Pos2::new(bx.right() + 10.0, r.center().y - g.size().y / 2.0), g, v.text_color());
             if cal.feed.is_some() {
                 // A subscription: a small mark at the end of its row.
@@ -1644,50 +1744,45 @@ impl CalendarApp {
             if resp.clicked() {
                 toggle = Some(cal.id.clone());
             }
-            resp.context_menu(|ui| {
-                if ui.button("Rename or Recolor…").clicked() {
+            rivet_menu::context(&resp, |m| {
+                if m.item("Rename or Recolor…", "", true) {
                     edit = Some(i);
-                    ui.close();
                 }
-                if cal.feed.is_some() && ui.button("Refresh Now").clicked() {
+                if cal.feed.is_some() && m.item("Refresh Now", "", true) {
                     refresh = Some(cal.dir.clone());
-                    ui.close();
                 }
-                if cal.account.is_some() && ui.button("Sync Now").clicked() {
+                if cal.account.is_some() && m.item("Sync Now", "", true) {
                     sync_now = true;
-                    ui.close();
                 }
-                if let Some(id) = rivet_cal::caldav::link(&cal.dir).and_then(|l| rivet_cal::caldav::cloud_id(&l, &accounts)) {
+                if let Some(id) = rivet_cal::caldav::link(&cal.dir).and_then(|l| rivet_cal::caldav::cloud_id(&l, &accounts))
+                    && let Some(ui) = m.ui()
+                {
                     rivet_cloud_client::ui::ai::item_switch(ui, &ai, "calendar", &id);
                     rivet_cloud_client::ui::ai::error(ui, &ai);
                 }
-                ui.separator();
+                m.separator();
                 match &cal.account {
                     // A server's calendar goes with its account (deleting it on the server is for the server).
                     Some(id) => {
                         if accounts.iter().any(|a| &a.id == id && a.cloud) {
-                            let mut on = shot || rivet_cloud_client::apps::on(&rivet_cloud_client::apps::CALENDAR);
-                            if ui.checkbox(&mut on, rivet_cloud_client::apps::CALENDAR.data.map_or("", |d| d.label)).on_hover_text("Every calendar of the Rivet Cloud account. Your other accounts keep syncing.").changed() && !shot {
-                                cloud_switch = Some(on);
+                            let on = shot || rivet_cloud_client::apps::on(&rivet_cloud_client::apps::CALENDAR);
+                            if m.check(rivet_cloud_client::apps::CALENDAR.data.map_or("", |d| d.label), "", on) && !shot {
+                                cloud_switch = Some(!on);
                             }
-                            if ui.button("Change Server Address…").clicked() {
+                            if m.item("Change Server Address…", "", true) {
                                 change_address = true;
-                                ui.close();
                             }
                         }
-                        if accounts.iter().any(|a| &a.id == id && !a.cloud) && ui.button("Move to Rivet Cloud…").clicked() {
+                        if accounts.iter().any(|a| &a.id == id && !a.cloud) && m.item("Move to Rivet Cloud…", "", true) {
                             move_account = Some(id.clone());
-                            ui.close();
                         }
-                        if ui.button("Remove Account…").clicked() {
+                        if m.item("Remove Account…", "", true) {
                             remove_account = Some(id.clone());
-                            ui.close();
                         }
                     }
                     None => {
-                        if ui.button(if cal.feed.is_some() { "Unsubscribe…" } else { "Move to Trash…" }).clicked() {
+                        if m.item(if cal.feed.is_some() { "Unsubscribe…" } else { "Move to Trash…" }, "", true) {
                             trash = Some(i);
-                            ui.close();
                         }
                     }
                 }
@@ -1739,7 +1834,7 @@ impl CalendarApp {
             self.run(&ctx, &format!("Refreshing {name}…"), move || rivet_cal::feed::refresh(&dir).map(|n| format!("{name}: {}", events_word(n))));
         }
         if self.store.calendars.is_empty() {
-            ui.label(egui::RichText::new("No calendars yet: make one with +.").color(v.weak_text_color()).size(12.5));
+            sidebar::empty(ui, "No calendars yet", "Make one with +.");
         }
     }
 
@@ -1756,8 +1851,8 @@ impl CalendarApp {
             if rivet_look::style::retro(ui.ctx()) {
                 p.rect_stroke(r, r_xs(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
             }
-            let g = one_line(p, &title, 11.5, ink_on(c), r.width() - 10.0 - 4.0 * o.also.len().min(3) as f32);
-            p.galley(Pos2::new(r.left() + 6.0, r.center().y - g.size().y / 2.0), g, ink_on(c));
+            let g = one_line(p, &title, ui_font(11.5), on(c), r.width() - 10.0 - 4.0 * o.also.len().min(3) as f32);
+            p.galley(Pos2::new(r.left() + 6.0, r.center().y - g.size().y / 2.0), g, on(c));
         } else {
             if resp.hovered() {
                 p.rect_filled(r, r_xs(), mix(v.panel_fill, v.text_color(), 0.07));
@@ -1776,7 +1871,7 @@ impl CalendarApp {
             let tg = p.layout_no_wrap(time, ui_font(11.0), v.weak_text_color());
             let tw = tg.size().x + more;
             p.galley(Pos2::new(r.left() + 13.0 + more, r.center().y - tg.size().y / 2.0), tg, v.weak_text_color());
-            let g = one_line(p, &title, 11.5, v.text_color(), r.width() - 18.0 - tw);
+            let g = one_line(p, &title, ui_font(11.5), v.text_color(), r.width() - 18.0 - tw);
             p.galley(Pos2::new(r.left() + 17.0 + tw, r.center().y - g.size().y / 2.0), g, v.text_color());
         }
         let name = if o.all_day { format!("All day, {title}") } else { format!("{} {title}", clock(o.start.time(), self.s.clock_24)) };
@@ -1847,20 +1942,16 @@ impl CalendarApp {
                 }
                 let p = ui.painter();
                 if d == self.day {
-                    if retro {
-                        p.rect(r.shrink(1.0), r_button(), mix(v.panel_fill, accent, 0.08), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
-                    } else {
-                        p.rect_filled(r.shrink(1.0), r_sm(), mix(v.panel_fill, accent, 0.08));
-                    }
+                    rivet_look::theme::paint_selected(p, r.shrink(1.0), if retro { r_button() } else { r_sm() }, &v, v.panel_fill, false);
                 }
-                p.rect_stroke(r, 0.0, line, egui::StrokeKind::Inside);
+                p.rect_stroke(r, egui::CornerRadius::ZERO, line, egui::StrokeKind::Inside);
                 // The day's number: today's on the accent.
                 let n = Pos2::new(r.left() + 16.0, r.top() + 14.0);
                 if d == today {
                     day_mark(p, n, 11.0, accent, &v, retro, true);
                 }
                 let ink = if d == today {
-                    rivet_look::theme::StatusColors::on(accent)
+                    on(accent)
                 } else if d.month() != first_of.month() {
                     v.weak_text_color().gamma_multiply(0.6)
                 } else {
@@ -1936,7 +2027,7 @@ impl CalendarApp {
             if d == today {
                 day_mark(p, c, 13.0, accent, &v, retro, true);
             }
-            p.text(c, Align2::CENTER_CENTER, d.day().to_string(), ui_font(15.0), if d == today { rivet_look::theme::StatusColors::on(accent) } else { v.text_color() });
+            p.text(c, Align2::CENTER_CENTER, d.day().to_string(), ui_font(15.0), if d == today { on(accent) } else { v.text_color() });
         }
         // ---- whole-day events
         let whole: Vec<&Occurrence> = all.iter().filter(|o| o.all_day).collect();
@@ -2008,10 +2099,10 @@ impl CalendarApp {
                         p.rect_filled(r, r_sm(), if resp.hovered() { mix(c, Color32::WHITE, 0.12) } else { c.gamma_multiply(0.92) });
                     }
                     self.also_stripes(p, r.shrink(1.0), o);
-                    let ink = ink_on(c);
+                    let ink = on(c);
                     let title = self.store.event(o).map(|e| if e.summary.trim().is_empty() { "Untitled event".to_string() } else { e.summary.clone() }).unwrap_or_default();
                     let clip = p.with_clip_rect(r.shrink(1.0));
-                    let g = one_line(&clip, &title, 12.0, ink, r.width() - 10.0);
+                    let g = one_line(&clip, &title, ui_font(12.0), ink, r.width() - 10.0);
                     let gh = g.size().y;
                     // A short one: its title in the middle of it, its time left out.
                     let top = if r.height() < 34.0 { r.center().y - gh / 2.0 } else { r.top() + 4.0 };
@@ -2058,13 +2149,16 @@ impl CalendarApp {
         let mut open: Option<Occurrence> = None;
         let retro = rivet_look::style::retro(ui.ctx());
         let mut heads = 0;
+        if all.is_empty() {
+            let icon = self.icons.texture(ui.ctx(), &["x-office-calendar-symbolic", "office-calendar-symbolic"], (rivet_look::empty::ICON * ui.ctx().pixels_per_point()) as u32);
+            let title = format!("Nothing in the {DAYS} days from {}", self.day.format("%-d %B"));
+            if rivet_look::empty::page(ui, icon.as_ref(), &title, "Events you add show here, day by day.", "New Event") {
+                self.new_event(self.day, None);
+            }
+            return;
+        }
         egui::ScrollArea::vertical().id_salt("calendar-agenda").auto_shrink([false, false]).show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(760.0));
-            if all.is_empty() {
-                ui.add_space(30.0);
-                ui.label(egui::RichText::new(format!("Nothing in the {DAYS} days from {}. Press N to add an event.", self.day.format("%-d %B"))).color(v.weak_text_color()));
-                return;
-            }
             let today = Local::now().date_naive();
             let mut last: Option<NaiveDate> = None;
             for o in &all {
@@ -2092,17 +2186,17 @@ impl CalendarApp {
                 let part = bar.height() / colors.len() as f32;
                 for (k, c) in colors.iter().enumerate() {
                     let seg = Rect::from_min_size(Pos2::new(bar.left(), bar.top() + part * k as f32), Vec2::new(4.0, part));
-                    ui.painter().rect_filled(seg, if colors.len() == 1 { 2.0 } else { 0.0 }, *c);
+                    ui.painter().rect_filled(seg, if colors.len() == 1 { egui::CornerRadius::same(r_xs()) } else { egui::CornerRadius::ZERO }, *c);
                 }
                 let when = if o.all_day { "All day".to_string() } else { format!("{} – {}", clock(o.start.time(), self.s.clock_24), clock(o.end.time(), self.s.clock_24)) };
                 ui.painter().text(Pos2::new(r.left() + 22.0, r.center().y), Align2::LEFT_CENTER, &when, ui_font(12.0), v.weak_text_color());
                 if let Some(ev) = self.store.event(o) {
                     let title = if ev.summary.trim().is_empty() { "Untitled event" } else { ev.summary.as_str() };
-                    let g = one_line(ui.painter(), title, 13.5, v.text_color(), r.width() - 160.0);
+                    let g = one_line(ui.painter(), title, ui_font(13.5), v.text_color(), r.width() - 160.0);
                     let gw = g.size().x;
                     ui.painter().galley(Pos2::new(r.left() + 140.0, r.center().y - g.size().y / 2.0), g, v.text_color());
                     if !ev.location.is_empty() {
-                        let lg = one_line(ui.painter(), &ev.location, 12.0, v.weak_text_color(), r.width() - 160.0 - gw - 12.0);
+                        let lg = one_line(ui.painter(), &ev.location, ui_font(12.0), v.weak_text_color(), r.width() - 160.0 - gw - 12.0);
                         ui.painter().galley(Pos2::new(r.left() + 152.0 + gw, r.center().y - lg.size().y / 2.0), lg, v.weak_text_color());
                     }
                 }
@@ -2124,7 +2218,7 @@ impl CalendarApp {
         }
     }
 
-    fn editor_window(&mut self, ctx: &egui::Context, accent: Color32) {
+    fn editor_window(&mut self, ctx: &egui::Context) {
         if self.editor.is_none() {
             return;
         }
@@ -2231,28 +2325,12 @@ impl CalendarApp {
                 ui.label(egui::RichText::new(&ed.problem).color(rivet_look::theme::status(ui.ctx()).danger).size(12.5));
             }
             ui.add_space(4.0);
-            if ed.confirm {
-                let what = if ed.title.trim().is_empty() { "this event".to_string() } else { format!("“{}”", ed.title.trim()) };
-                let (head, body) = if repeating && !ed.every { (format!("Delete this occurrence of {what}?"), "The others stay. This can't be undone.") } else { (format!("Delete {what}?"), "It's removed from the calendar for good.") };
-                ui.label(egui::RichText::new(head).font(ui_font(14.0)).color(v.strong_text_color()));
-                ui.label(egui::RichText::new(body).color(v.weak_text_color()).size(12.5));
-                ui.horizontal(|ui| {
-                    if rivet_look::widgets::danger_button(ui, "Delete Event").clicked() {
-                        act = Some("delete");
-                    }
-                    if ui.button("Keep It").clicked() {
-                        ed.confirm = false;
-                    }
-                });
-                return;
-            }
             ui.horizontal(|ui| {
                 if ed.was.is_some() && !read_only && ui.button("Delete…").clicked() {
                     ed.confirm = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let save = egui::Button::new(egui::RichText::new("Save").color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
-                    if ui.add_enabled(!read_only, save).clicked() {
+                    if ui.add_enabled_ui(!read_only, |ui| widgets::primary_button(ui, "Save")).inner.clicked() {
                         act = Some("save");
                     }
                     if ui.button("Cancel").clicked() {
@@ -2265,6 +2343,16 @@ impl CalendarApp {
         if !shown.open {
             self.editor = None;
             return;
+        }
+        if let Some(ed) = self.editor.as_mut().filter(|e| e.confirm) {
+            let repeating = ed.was.as_ref().is_some_and(|(e, _, _)| e.rrule.is_some() || e.recurrence_id.is_some());
+            let what = if ed.title.trim().is_empty() { "this event".to_string() } else { format!("“{}”", ed.title.trim()) };
+            let (head, line) = if repeating && !ed.every { (format!("Delete this occurrence of {what}?"), "The others stay. This can't be undone.") } else { (format!("Delete {what}?"), "It's removed from the calendar for good.") };
+            match dialog::confirm(ctx, "calendar-delete-event", &Question::danger(&head, "Delete Event").line(line)) {
+                Some(Answer::Yes) => act = Some("delete"),
+                Some(Answer::No) => ed.confirm = false,
+                None => {}
+            }
         }
         match act {
             Some("save") => match self.save_editor() {
@@ -2300,7 +2388,7 @@ impl CalendarApp {
         }
     }
 
-    fn calendar_window(&mut self, ctx: &egui::Context, accent: Color32) {
+    fn calendar_window(&mut self, ctx: &egui::Context) {
         let cloud = self.cal_edit.as_ref().and_then(|ce| ce.dir.as_deref()).and_then(|d| self.cloud_id(d));
         let ai = self.ai.clone();
         let Some(ce) = self.cal_edit.as_mut() else { return };
@@ -2347,12 +2435,11 @@ impl CalendarApp {
                     (None, Some(_)) => "Subscribe",
                     (None, None) => "Make Calendar",
                 };
-                let ok = egui::Button::new(egui::RichText::new(label).color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
                 let ready = match &ce.feed {
                     Some(u) if ce.dir.is_none() => !u.trim().is_empty() && !busy,
                     _ => !ce.name.trim().is_empty(),
                 };
-                if ui.add_enabled(ready, ok).clicked() {
+                if ui.add_enabled_ui(ready, |ui| widgets::primary_button(ui, label)).inner.clicked() {
                     act = Some(true);
                 }
                 if ui.button("Cancel").clicked() {
@@ -2422,40 +2509,24 @@ impl CalendarApp {
     fn trash_window(&mut self, ctx: &egui::Context) {
         let Some((dir, name)) = self.trash_ask.clone() else { return };
         let feed = self.store.calendars.iter().any(|c| c.dir == dir && c.feed.is_some());
-        let chrome = windows::Chrome { title: if feed { "Unsubscribe".into() } else { "Move to Trash".into() }, icon: None, close: None, flush: false };
-        let mut win = WinState::new(43, Vec2::new(380.0, 170.0));
-        let mut act = None;
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(340.0, 150.0), |ui| {
-            let v = ui.visuals().clone();
-            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-            let (head, body) = if feed { (format!("Unsubscribe from “{name}”?"), "Its events go from your calendar. Subscribe again to have them back.") } else { (format!("Move “{name}” to the Trash?"), "Its events go with it. Put it back from the Trash to have them again.") };
-            ui.label(egui::RichText::new(head).font(ui_font(14.5)).color(v.strong_text_color()));
-            ui.label(egui::RichText::new(body).color(v.weak_text_color()));
-            ui.add_space(4.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if rivet_look::widgets::danger_button(ui, if feed { "Unsubscribe" } else { "Move to Trash" }).clicked() {
-                    act = Some(true);
+        let (title, line, yes) =
+            if feed { (format!("Unsubscribe from “{name}”?"), "Its events go from your calendar. Subscribe again to have them back.", "Unsubscribe") } else { (format!("Move “{name}” to the Trash?"), "Its events go with it. Put it back from the Trash to have them again.", "Move to Trash") };
+        match dialog::confirm(ctx, "calendar-trash", &Question::danger(&title, yes).line(line)) {
+            Some(Answer::No) => self.trash_ask = None,
+            Some(Answer::Yes) => {
+                self.trash_ask = None;
+                if let Err(e) = self.store.trash_calendar(&dir) {
+                    self.fail(format!("Couldn't move “{name}” to the Trash: {e}"));
                 }
-                if ui.button("Keep It").clicked() {
-                    act = Some(false);
-                }
-            });
-        });
-        if !shown.open || act == Some(false) {
-            self.trash_ask = None;
-        }
-        if act == Some(true) {
-            self.trash_ask = None;
-            if let Err(e) = self.store.trash_calendar(&dir) {
-                self.fail(format!("Couldn't move “{name}” to the Trash: {e}"));
+                self.s.hidden.retain(|h| Some(h.as_str()) != dir.file_name().and_then(|n| n.to_str()));
+                self.changed();
             }
-            self.s.hidden.retain(|h| Some(h.as_str()) != dir.file_name().and_then(|n| n.to_str()));
-            self.changed();
+            None => {}
         }
     }
 
     /// Adding an account.
-    fn account_window(&mut self, ctx: &egui::Context, accent: Color32) {
+    fn account_window(&mut self, ctx: &egui::Context) {
         let busy = self.job.is_some();
         let waiting = self.signing_in.is_some();
         let Some(ae) = self.account_edit.as_mut() else { return };
@@ -2483,7 +2554,7 @@ impl CalendarApp {
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
             let ready = match ae.provider {
                 _ if ae.cloud => {
-                    ui.add(egui::Label::new(format!("Rivet Calendar adds the calendars on {} and syncs them both ways, signed in as this computer. Your other calendars stay as they are.", ae.paired)).wrap());
+                    ui.add(egui::Label::new(format!("Rivet Calendar syncs the calendars on {} both ways.", ae.paired)).wrap());
                     weak(ui, "Phones and other calendar apps use an app password, made on the server's page.");
                     true
                 }
@@ -2548,8 +2619,7 @@ impl CalendarApp {
                     (Some(_), true) => "Signing In…",
                     (Some(_), false) => "Sign In",
                 };
-                let ok = egui::Button::new(egui::RichText::new(label).color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
-                if ui.add_enabled(!busy && ready, ok).clicked() {
+                if ui.add_enabled_ui(!busy && ready, |ui| widgets::primary_button(ui, label)).inner.clicked() {
                     act = Some(true);
                 }
                 if ui.button(if waiting { "Stop" } else { "Cancel" }).clicked() {
@@ -2626,89 +2696,59 @@ impl CalendarApp {
 
     fn account_remove_window(&mut self, ctx: &egui::Context) {
         let Some((id, name)) = self.account_ask.clone() else { return };
-        let chrome = windows::Chrome { title: "Remove Account".into(), icon: None, close: None, flush: false };
-        let mut win = WinState::new(46, Vec2::new(400.0, 170.0));
-        let mut act = None;
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(360.0, 150.0), |ui| {
-            let v = ui.visuals().clone();
-            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-            ui.label(egui::RichText::new(format!("Remove “{name}”?")).font(ui_font(14.5)).color(v.strong_text_color()));
-            ui.label(egui::RichText::new("Its calendars here go to the Trash. On the server they stay as they are.").color(v.weak_text_color()));
-            ui.add_space(4.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if rivet_look::widgets::danger_button(ui, "Remove Account").clicked() {
-                    act = Some(true);
+        let title = format!("Remove “{name}”?");
+        match dialog::confirm(ctx, "calendar-remove-account", &Question::danger(&title, "Remove Account").line("Its calendars here go to the Trash. On the server they stay as they are.")) {
+            Some(Answer::No) => self.account_ask = None,
+            Some(Answer::Yes) => {
+                self.account_ask = None;
+                if let Err(e) = rivet_cal::caldav::remove_account(&self.root, &id) {
+                    self.fail(format!("Couldn't remove “{name}”: {e}"));
                 }
-                if ui.button("Keep It").clicked() {
-                    act = Some(false);
-                }
-            });
-        });
-        if !shown.open || act == Some(false) {
-            self.account_ask = None;
-        }
-        if act == Some(true) {
-            self.account_ask = None;
-            if let Err(e) = rivet_cal::caldav::remove_account(&self.root, &id) {
-                self.fail(format!("Couldn't remove “{name}”: {e}"));
+                self.changed();
             }
-            self.changed();
+            None => {}
         }
     }
 
     /// Moving an account to the paired Rivet Cloud server, so it syncs when this app isn't open.
+    /// A computer that isn't paired is offered Preferences' Rivet Cloud page, which pairs it.
     fn move_window(&mut self, ctx: &egui::Context) {
         let Some((id, name)) = self.move_ask.clone() else { return };
-        let chrome = windows::Chrome { title: "Move to Rivet Cloud".into(), icon: None, close: None, flush: false };
-        let mut win = WinState::new(48, Vec2::new(440.0, 210.0));
-        let mut act = None;
         let paired = self.shot.is_some() || rivet_cal::caldav::paired_cloud().is_some();
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(400.0, 190.0), |ui| {
-            let v = ui.visuals().clone();
-            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-            ui.label(egui::RichText::new(format!("Move “{name}” to Rivet Cloud?")).font(ui_font(14.5)).color(v.strong_text_color()));
-            let line = if paired { "This account syncs from the server, even when Rivet Calendar isn't open. It leaves this computer. Add a Rivet Cloud account to see its calendars here again." } else { "This computer isn't paired with a Rivet Cloud server. Pair it, then move the account." };
-            ui.label(egui::RichText::new(line).color(v.weak_text_color()));
-            ui.add_space(4.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if paired && ui.button("Move Account").clicked() {
-                    act = Some(true);
-                }
-                if ui.button("Keep It Here").clicked() {
-                    act = Some(false);
-                }
-            });
+        let title = format!("Move “{name}” to Rivet Cloud?");
+        let q = if paired {
+            Question::new(&title, "Move Account").line("It syncs from the server, even when Rivet Calendar isn't open, and leaves this computer.").no("Keep It Here")
+        } else {
+            Question::new(&title, "Pair…").line("Pair this computer with a Rivet Cloud server first.").no("Keep It Here")
+        };
+        let answer = dialog::confirm(ctx, "calendar-move-account", &q);
+        if answer.is_some() {
+            self.move_ask = None;
+        }
+        if answer != Some(Answer::Yes) {
+            return;
+        }
+        if !paired {
+            self.open_prefs(prefs::Page::Cloud);
+            return;
+        }
+        let root = self.root.clone();
+        let accounts = self.accounts();
+        let Some(account) = accounts.into_iter().find(|a| a.id == id) else { return };
+        self.run(ctx, "Moving to Rivet Cloud…", move || {
+            rivet_cal::caldav::move_to_cloud(&account)?;
+            rivet_cal::caldav::remove_account(&root, &account.id)?;
+            Ok(format!("“{}” now syncs from Rivet Cloud.", account.name))
         });
-        if !shown.open || act == Some(false) {
-            self.move_ask = None;
-        }
-        if act == Some(true) {
-            self.move_ask = None;
-            let root = self.root.clone();
-            let accounts = self.accounts();
-            let Some(account) = accounts.into_iter().find(|a| a.id == id) else { return };
-            self.run(ctx, "Moving to Rivet Cloud…", move || {
-                rivet_cal::caldav::move_to_cloud(&account)?;
-                rivet_cal::caldav::remove_account(&root, &account.id)?;
-                Ok(format!("“{}” now syncs from Rivet Cloud.", account.name))
-            });
-        }
     }
 
     /// Putting an `.ics` file's events in a calendar.
-    fn import_window(&mut self, ctx: &egui::Context, accent: Color32) {
-        if self.import.is_none() {
-            return;
-        }
+    fn import_window(&mut self, ctx: &egui::Context) {
         let writable = self.writable();
-        let mut act = None;
-        let mut win = WinState::new(44, Vec2::new(380.0, 190.0));
         let Some(im) = self.import.as_mut() else { return };
-        let chrome = windows::Chrome { title: "Add to Calendar".into(), icon: None, close: None, flush: false };
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(340.0, 170.0), |ui| {
-            let v = ui.visuals().clone();
-            ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
-            ui.label(egui::RichText::new(format!("{} from {}", events_word(im.count), im.file)).font(ui_font(14.5)).color(v.strong_text_color()));
+        let title = format!("Add {} from {}?", events_word(im.count), im.file);
+        let q = Question::new(&title, "Add Events").line("An event already in that calendar is replaced by the file's.");
+        let answer = dialog::confirm_with(ctx, "calendar-import", &q, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Into");
                 let name = writable.iter().find(|(d, _)| *d == im.cal).map(|(_, n)| n.clone()).unwrap_or_default();
@@ -2723,31 +2763,21 @@ impl CalendarApp {
                     .response
                     .accessible_name("Into");
             });
-            ui.label(egui::RichText::new("An event already in that calendar is replaced by the file's.").color(v.weak_text_color()).size(12.5));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let ok = egui::Button::new(egui::RichText::new("Add Events").color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
-                if ui.add(ok).clicked() {
-                    act = Some(true);
-                }
-                if ui.button("Cancel").clicked() {
-                    act = Some(false);
-                }
-            });
         });
-        if !shown.open || act == Some(false) {
-            self.import = None;
-        }
-        if act == Some(true)
-            && let Some(im) = self.import.take()
-        {
-            match self.store.import(&im.cal, &im.text) {
-                Ok(n) => {
-                    self.note = Some(format!("Added {}", events_word(n)));
-                    self.sync_soon = Some(ctx.input(|i| i.time) + 3.0);
+        match answer {
+            Some(Answer::No) => self.import = None,
+            Some(Answer::Yes) => {
+                let Some(im) = self.import.take() else { return };
+                match self.store.import(&im.cal, &im.text) {
+                    Ok(n) => {
+                        self.note = Some(format!("Added {}", events_word(n)));
+                        self.sync_soon = Some(ctx.input(|i| i.time) + 3.0);
+                    }
+                    Err(e) => self.fail(format!("Couldn't add the events: {e}")),
                 }
-                Err(e) => self.fail(format!("Couldn't add the events: {e}")),
+                self.changed();
             }
-            self.changed();
+            None => {}
         }
     }
 }
@@ -2768,33 +2798,9 @@ fn day_mark(p: &egui::Painter, c: Pos2, radius: f32, fill: Color32, v: &egui::Vi
     p.rect(r, r_button(), fill, Stroke::new(1.5, retro_line(v)), egui::StrokeKind::Inside);
 }
 
-/// A back or on button: in Retro, Rivet's own symbol, as Settings draws its symbols; otherwise
-/// `plain` as its text.
-fn symbol_button(ui: &mut egui::Ui, icons: &mut IconTheme, retro: bool, icon: &str, plain: &str, small: bool) -> egui::Response {
-    let tex = if retro { icons.symbolic(ui.ctx(), icon, 32) } else { None };
-    match tex {
-        Some(t) => {
-            let img = egui::Image::new(egui::load::SizedTexture::from_handle(&t)).fit_to_exact_size(Vec2::splat(if small { 12.0 } else { 14.0 })).tint(ui.visuals().text_color());
-            if small {
-                ui.spacing_mut().button_padding = Vec2::new(3.0, 2.0);
-            }
-            ui.add(egui::Button::image(img))
-        }
-        None if small => ui.small_button(plain),
-        None => ui.button(plain),
-    }
-}
-
 fn add_months(first: NaiveDate, by: i32) -> NaiveDate {
     let m = first.year() * 12 + first.month0() as i32 + by;
     NaiveDate::from_ymd_opt(m.div_euclid(12), m.rem_euclid(12) as u32 + 1, 1).unwrap_or(first)
-}
-
-/// Text on one line, cut with … to fit.
-fn one_line(p: &egui::Painter, text: &str, size: f32, color: Color32, max: f32) -> std::sync::Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::single_section(text.replace('\n', " "), egui::TextFormat { font_id: ui_font(size), color, ..Default::default() });
-    job.wrap = egui::text::TextWrapping { max_width: max.max(10.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
-    p.layout_job(job)
 }
 
 /// A day's timed events placed in columns: each with its column and how many share its group

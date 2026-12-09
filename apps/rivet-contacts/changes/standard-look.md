@@ -1,0 +1,8 @@
+- **Preferences** (Ctrl+, or Edit, Preferences) has Appearance (style, light or dark, accent and text size), Keyboard and About pages, like Rivet Mail's and Rivet Calendar's.
+- **The menus** are in the menu button at the right end of the toolbar, and in a menu bar when View, Menu Bar (Ctrl+M) is on. On Rivet Shell they show on the panel.
+- **Lists and the sidebar** use the same rows, selection and widths as Mail and Calendar, and each address book shows how many people are in it.
+- **Deleting** a contact or an address book, removing a group or an account, and merging contacts each ask in the same dialog as the other apps. Return never confirms a delete.
+- **Messages** at the bottom of the window go away on their own once something is done. Problems stay until they're dismissed.
+- **Drop a vCard file** on the window to import it.
+- **One window:** opening a vCard file or a contact again goes to the window that's already open.
+- **After a crash**, the next start says so.

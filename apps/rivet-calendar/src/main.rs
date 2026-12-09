@@ -100,6 +100,7 @@ fn first_sync(dirs: &[PathBuf]) -> ExitCode {
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Calendar", id: "calendar", state: "rivet-calendar", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut take = |flag: &str| {
@@ -251,24 +252,31 @@ fn main() -> ExitCode {
         Some(_) => {}
         None => {}
     }
-    let open = args.first().cloned();
+    let launch = app::Launch { date, event, open: args.first().map(|a| app::Launch::resolve(a, None)) };
     if screenshot.is_some() {
         rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
+        rivet_xdg::settings::hold();
         // RIVET_SHOT_SIZE=WxH for documentation pictures (1100x720 by default).
         let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
             let (w, h) = v.split_once('x')?;
             Some([w.parse().ok()?, h.parse().ok()?])
         });
-        rivet_kit::headless::run(size.unwrap_or([1100.0, 720.0]), move |cc| Box::new(app::CalendarApp::new(cc, date, event, open, screenshot)));
+        rivet_kit::headless::run(size.unwrap_or([1100.0, 720.0]), move |cc| Box::new(app::CalendarApp::new(cc, launch, screenshot, None)));
         return ExitCode::SUCCESS;
     }
+    // One window: a later launch hands its day, event, feed or file to the one open, and exits.
+    let inbox = match rivet_xdg::instance::claim(settings::PROGRAM, &launch.message()) {
+        rivet_xdg::instance::Claim::Handed => return ExitCode::SUCCESS,
+        rivet_xdg::instance::Claim::First(inbox) => Some(inbox),
+        rivet_xdg::instance::Claim::Alone => None,
+    };
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Calendar").with_app_id("rivet-calendar").with_inner_size([1100.0, 740.0]).with_min_inner_size([640.0, 460.0]);
     if let Some(img) = rivet_look::icons::render_svg(app::ICON_SVG.as_bytes(), 128) {
         let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
         viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    match eframe::run_native("Rivet Calendar", options, Box::new(move |cc| Ok(Box::new(app::CalendarApp::new(cc, date, event, open, None))))) {
+    match eframe::run_native("Rivet Calendar", options, Box::new(move |cc| Ok(Box::new(app::CalendarApp::new(cc, launch, None, inbox))))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-calendar: couldn't open the window: {e}");

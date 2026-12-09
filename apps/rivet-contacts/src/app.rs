@@ -9,17 +9,25 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant, SystemTime};
 
-use eframe::egui::{self, Align, Color32, CornerRadius, Pos2, Rect, Sense, Vec2};
+use eframe::egui::{self, Align, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_card::{Address, Contact, Day, Labeled, Photo, Reason, Store};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::chooser::{Ask, Chooser, Filter};
+use rivet_look::dialog::{self, Answer, Question};
 use rivet_look::fonts::ui_font;
+use rivet_look::glyphs::Glyph;
 use rivet_look::icons::IconTheme;
-use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{paint_selected, r_md, r_sm};
+use rivet_look::list::{self, Lead};
+use rivet_look::live::LiveLook;
+use rivet_look::status::{self, Line};
+use rivet_look::theme::{r_sm, r_xs};
+use rivet_look::toolbar::{self, Icon};
 use rivet_look::windows::{self, WinState};
+use rivet_look::{empty, sidebar, widgets};
+use rivet_menu::{AppMenu, Menus, Placement};
 
-use crate::settings::{self, Settings};
+use crate::prefs::{Page, Prefs};
+use crate::settings::Settings;
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-contacts.svg");
 
@@ -62,7 +70,6 @@ struct Draft {
     saved: bool,
     focus: bool,
     problem: String,
-    confirm: bool,
 }
 
 #[derive(Clone)]
@@ -70,7 +77,6 @@ struct BookDraft {
     id: Option<String>,
     name: String,
     color: [u8; 3],
-    confirm: bool,
 }
 
 #[derive(Clone)]
@@ -105,10 +111,10 @@ struct AccountDraft {
 }
 
 pub struct ContactsApp {
-    look: LiveLook,
-    s: Settings,
+    pub look: LiveLook,
+    pub s: Settings,
     store: Store,
-    icons: IconTheme,
+    pub icons: IconTheme,
     query: String,
     side: Side,
     selected: Option<(String, String)>,
@@ -119,18 +125,24 @@ pub struct ContactsApp {
     book_edit: Option<BookDraft>,
     book_win: WinState,
     group_new: Option<String>,
-    group_win: WinState,
     drop_group: Option<String>,
-    drop_win: WinState,
     merge: Option<MergeAsk>,
-    merge_win: WinState,
+    /// A contact asked to be deleted (address book, id, name), waiting for the answer.
+    delete_contact: Option<(String, String, String)>,
+    /// An address book asked to be deleted (id, name), waiting for the answer.
+    delete_book: Option<(String, String)>,
     chooser: Chooser<Want>,
     photos: HashMap<String, egui::TextureHandle>,
     shot: Option<rivet_kit::Shot>,
     checking: bool,
     jump: Option<char>,
-    notice: String,
-    notice_bad: bool,
+    ctx: egui::Context,
+    lines: status::Lines,
+    pub prefs: Prefs,
+    appmenu: AppMenu,
+    /// What later launches hand over: a file to import, a contact to open.
+    inbox: Option<Receiver<rivet_xdg::instance::Message>>,
+    drops: bool,
     stamp: Option<SystemTime>,
     import: Option<PathBuf>,
     job: Option<Receiver<Job>>,
@@ -142,15 +154,11 @@ pub struct ContactsApp {
 }
 
 impl ContactsApp {
-    pub fn new(_cc: &eframe::CreationContext, import: Option<PathBuf>, open_uid: Option<String>, screenshot: Option<PathBuf>) -> ContactsApp {
-        let checking = screenshot.is_some();
-        if checking {
-            settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
+    pub fn new(cc: &eframe::CreationContext, import: Option<PathBuf>, open_uid: Option<String>, shot: Option<rivet_kit::Shot>, inbox: Option<rivet_xdg::instance::Inbox>) -> ContactsApp {
+        let checking = shot.is_some();
         let mut s = if checking { Settings::default() } else { Settings::load() };
         if checking && let Ok(v) = std::env::var("RIVET_CONTACTS_THEME") {
-            s.theme = if v == "light" { rivet_look::theme::Mode::Light } else { rivet_look::theme::Mode::Dark };
-            s.follow_desktop_colors = false;
+            s.look.for_shot(&v);
         }
         if checking && std::env::var_os("RIVET_CONTACTS_SIDEBAR").is_some_and(|v| v == "hidden") {
             s.show_sidebar = false;
@@ -172,18 +180,24 @@ impl ContactsApp {
             book_edit: None,
             book_win: WinState::new(2, Vec2::new(340.0, 220.0)),
             group_new: None,
-            group_win: WinState::new(3, Vec2::new(320.0, 160.0)),
             drop_group: None,
-            drop_win: WinState::new(4, Vec2::new(360.0, 180.0)),
             merge: None,
-            merge_win: WinState::new(5, Vec2::new(400.0, 220.0)),
+            delete_contact: None,
+            delete_book: None,
             chooser: Chooser::default(),
             photos: HashMap::new(),
-            shot: screenshot.map(rivet_kit::Shot::new),
+            shot,
             checking,
             jump: None,
-            notice: String::new(),
-            notice_bad: false,
+            ctx: cc.egui_ctx.clone(),
+            lines: status::Lines::new(),
+            prefs: Prefs::new(),
+            appmenu: if checking { AppMenu::inert() } else { AppMenu::start() },
+            inbox: inbox.map(|i| {
+                let ctx = cc.egui_ctx.clone();
+                i.serve(move || ctx.request_repaint())
+            }),
+            drops: false,
             stamp: None,
             import,
             job: None,
@@ -200,10 +214,32 @@ impl ContactsApp {
             app.select_named("Ada Okonkwo");
             app.edit_selected();
         }
-        if let Some(uid) = open_uid {
+        if checking && std::env::var_os("RIVET_CONTACTS_DELETE").is_some() {
+            app.select_named("Ada Okonkwo");
+            app.opened = true;
+            app.ask_delete_selected();
+        }
+        if checking && let Ok(p) = std::env::var("RIVET_CONTACTS_PREFS") {
+            app.open_prefs(Page::from_name(&p));
+        }
+        if !checking && let Some(uid) = open_uid {
             app.select_uid(&uid);
         }
         app
+    }
+
+    /// What a launch's arguments ask for, in a later launch's folder `dir`: a vCard file to
+    /// import, and a contact to open (`--open UID`).
+    fn take_message(&mut self, m: &rivet_xdg::instance::Message) {
+        let args: Vec<String> = m.all("arg").map(String::from).collect();
+        let (import, open) = wanted(&args, m.dir().as_deref());
+        if let Some(path) = import {
+            self.import_path(&path);
+        }
+        if let Some(uid) = open {
+            self.select_uid(&uid);
+        }
+        self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 
     fn select_uid(&mut self, uid: &str) {
@@ -228,17 +264,104 @@ impl ContactsApp {
         }
     }
 
-    fn choice(&self) -> Choice {
-        Choice { mode: self.s.theme, accent: self.s.accent, follow_desktop_colors: self.s.follow_desktop_colors, text_size: self.s.text_size }
-    }
-
     fn icon(&mut self, ctx: &egui::Context, name: &str) -> Option<egui::TextureHandle> {
         self.icons.symbolic(ctx, name, 32)
     }
 
     fn say(&mut self, text: impl Into<String>, bad: bool) {
-        self.notice = text.into();
-        self.notice_bad = bad;
+        let line = if bad { Line::problem(text, "", "") } else { Line::done(text) };
+        self.lines.say(&self.ctx, line);
+    }
+
+    fn toggle_sidebar(&mut self) {
+        self.s.show_sidebar = !self.s.show_sidebar;
+        self.s.save();
+    }
+
+    fn toggle_menubar(&mut self) {
+        self.s.show_menubar = !self.s.show_menubar;
+        self.s.save();
+    }
+
+    fn ask_import(&mut self) {
+        self.chooser.ask(Want::Import, Ask::open("Import Contacts").filter(Filter::new("vCard files").exts(&["vcf", "vcard"])));
+    }
+
+    fn new_book(&mut self) {
+        self.book_edit = Some(BookDraft { id: None, name: String::new(), color: COLORS[self.store.books.len() % COLORS.len()] });
+    }
+
+    /// Ask before deleting the contact that's open.
+    fn ask_delete_selected(&mut self) {
+        let Some((book, uid)) = self.selected.clone() else { return };
+        let name = self.contact(&book, &uid).map(|c| c.display_name()).unwrap_or_default();
+        self.delete_contact = Some((book, uid, name));
+    }
+
+    /// A question is up over the window: the keys are its own.
+    fn asking(&self) -> bool {
+        self.delete_contact.is_some() || self.delete_book.is_some() || self.drop_group.is_some() || self.merge.is_some() || self.group_new.is_some() || self.account.as_ref().is_some_and(|a| a.removing.is_some())
+    }
+
+    /// The menus, written once: drawn as the menu bar, under the toolbar's menu button, or shown
+    /// on Rivet Shell's panel.
+    fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
+        m.menu("File", |m| {
+            if m.item("New Contact", "Ctrl+N", true) {
+                self.new_contact();
+            }
+            if m.item("New Address Book", "", true) {
+                self.new_book();
+            }
+            if m.item("New Group", "", true) {
+                self.group_new = Some(String::new());
+            }
+            m.separator();
+            if m.item("Import Contacts…", "", true) {
+                self.ask_import();
+            }
+            if m.item("Export Contacts…", "", !self.store.books.is_empty()) {
+                self.chooser.ask(Want::Export, Ask::save("Export Contacts", "contacts.vcf"));
+            }
+            m.separator();
+            if m.item("Quit", "Ctrl+Q", true) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+        m.menu("Edit", |m| {
+            if m.item("Find Duplicates", "", true) {
+                self.find_duplicates();
+            }
+            m.separator();
+            if m.item("Preferences", "Ctrl+,", true) {
+                self.open_prefs(Page::Appearance);
+            }
+        });
+        m.menu("Accounts", |m| {
+            if m.item("Accounts…", "", true) {
+                self.account = Some(AccountDraft::default());
+            }
+            if m.item("Sync Now", "", self.job.is_none() && rivet_card::sync::any_linked(&self.store.root)) {
+                self.sync_asked = true;
+                self.start_sync();
+            }
+        });
+        m.menu("View", |m| {
+            if m.check("Sidebar", "", self.s.show_sidebar) {
+                self.toggle_sidebar();
+            }
+            if !m.recording() && m.check("Menu Bar", rivet_menu::bar::SHORTCUT, self.s.show_menubar) {
+                self.toggle_menubar();
+            }
+        });
+        m.menu("Help", |m| {
+            if m.item("Keyboard Shortcuts", "", true) {
+                self.open_prefs(Page::Keyboard);
+            }
+            if m.item("About Rivet Contacts", "", true) {
+                self.open_prefs(Page::About);
+            }
+        });
     }
 }
 
@@ -246,27 +369,55 @@ impl eframe::App for ContactsApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.look.set_fonts(&ctx, "", "", "");
-        self.look.frame(&ctx, &self.choice(), self.shot.is_none());
+        self.look.set_style(self.s.look.style);
+        self.look.frame(&ctx, &self.s.look.choice(), self.shot.is_none());
+        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.chooser.watch(frame);
         if let Some((want, paths)) = self.chooser.show(&ctx) {
             self.chosen(want, paths);
+        }
+        if !self.drops && !self.checking {
+            self.drops = true;
+            rivet_kit::wldrop::start_for(frame, &ctx);
+        }
+        for path in rivet_kit::wldrop::show(&ctx, ctx.content_rect(), "Drop to import", "") {
+            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("vcf") || e.eq_ignore_ascii_case("vcard")) {
+                self.import_path(&path);
+            } else {
+                self.say("Only vCard files can be imported.", true);
+            }
+        }
+        let messages: Vec<rivet_xdg::instance::Message> = self.inbox.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+        for m in &messages {
+            self.take_message(m);
         }
         self.tend(&ctx);
         self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
         let chrome = v.panel_fill;
-        egui::Panel::top("contacts-toolbar").show_separator_line(false).frame(rivet_look::toolbar::frame(chrome)).show(ui, |ui| self.toolbar(ui));
-        if !self.notice.is_empty() {
-            self.status_bar(ui);
+        let placement = self.appmenu.placement(self.s.show_menubar);
+        if placement == Placement::Bar {
+            let bar = egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin::symmetric(6, 2));
+            egui::Panel::top("contacts-menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut Menus::draw(ui), &ctx));
+            });
+        }
+        toolbar::panel("contacts-toolbar", chrome).show(ui, |ui| self.toolbar(ui, placement == Placement::Hamburger));
+        let status = !self.lines.is_empty();
+        if status {
+            let _ = self.lines.panel(ui, "contacts-status");
         }
         let wide = ui.available_width() >= 860.0;
         let sidebar = self.s.show_sidebar && wide;
         if sidebar {
-            egui::Panel::left("contacts-sidebar").show_separator_line(false).resizable(false).exact_size(232.0).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 8 })).show(ui, |ui| self.sidebar(ui));
+            egui::Panel::left("contacts-sidebar").show_separator_line(false).resizable(false).exact_size(sidebar::NAV_WIDTH).frame(sidebar::frame(&v)).show(ui, |ui| self.sidebar(ui));
         }
         let narrow = ui.available_width() < 700.0;
-        let around = rivet_look::toolbar::Around { left: sidebar, right: false, bottom: !self.notice.is_empty() };
-        let (outer, inner) = rivet_look::toolbar::inset(&v, around);
+        let around = toolbar::Around { left: sidebar, right: false, bottom: status };
+        let (outer, inner) = toolbar::inset(&v, around);
         egui::CentralPanel::default().frame(outer).show(ui, |ui| {
             inner.inner_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 0 }).show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
@@ -295,10 +446,12 @@ impl eframe::App for ContactsApp {
         });
         self.editor_window(&ctx);
         self.book_window(&ctx);
+        self.account_window(&ctx);
         self.group_window(&ctx);
         self.drop_window(&ctx);
         self.merge_window(&ctx);
-        self.account_window(&ctx);
+        self.delete_windows(&ctx);
+        self.prefs_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
@@ -402,6 +555,20 @@ impl ContactsApp {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.asking() || self.prefs.open {
+            return;
+        }
+        let cmd = egui::Modifiers::COMMAND;
+        if ctx.input_mut(|i| i.consume_key(cmd, egui::Key::Comma)) {
+            self.open_prefs(Page::Appearance);
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(cmd, egui::Key::M)) {
+            self.toggle_menubar();
+        }
+        if ctx.input_mut(|i| i.consume_key(cmd, egui::Key::Q)) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         let typing = ctx.memory(|m| m.focused().is_some());
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             if self.editor.is_some() {
@@ -439,115 +606,77 @@ impl ContactsApp {
         self.opened = true;
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
-        use rivet_look::toolbar::{self as tb, BUTTON, GROUP_GAP, SPACING};
+    fn toolbar(&mut self, ui: &mut egui::Ui, hamburger: bool) {
+        use rivet_look::toolbar::{BUTTON, GROUP_GAP, SPACING};
         let ctx = ui.ctx().clone();
         let narrow = ui.available_width() < 780.0;
-        ui.horizontal(|ui| {
+        ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = SPACING;
-            tb::menu_button(ui, "Menu", |ui| self.menu(ui));
             let on = self.s.show_sidebar;
             let t = self.icon(&ctx, "sidebar-show-symbolic");
-            if tb::icon_button(ui, t.as_ref(), "◧", if on { "Hide the sidebar" } else { "Show the sidebar" }, true, false, true, BUTTON).clicked() {
-                self.s.show_sidebar = !on;
-                self.s.save();
+            if toolbar::icon_button(ui, icon_or(t.as_ref(), Glyph::Sidebar), "", if on { "Hide the sidebar" } else { "Show the sidebar" }, true, false, true, BUTTON).clicked() {
+                self.toggle_sidebar();
             }
             if self.opened && narrow {
                 let t = self.icon(&ctx, "go-previous-symbolic");
-                if tb::icon_button(ui, t.as_ref(), "‹", "Back to the list", true, false, true, BUTTON).clicked() {
+                if toolbar::icon_button(ui, icon_or(t.as_ref(), Glyph::Back), "", "Back to the list", true, false, true, BUTTON).clicked() {
                     self.opened = false;
                 }
             }
             ui.add_space(GROUP_GAP - SPACING);
             let t = self.icon(&ctx, "list-add-symbolic");
-            if tb::icon_button(ui, t.as_ref(), "+", "New Contact (Ctrl+N)", true, false, true, BUTTON).clicked() {
+            if toolbar::icon_button(ui, icon_or(t.as_ref(), Glyph::Add), "", "New contact (Ctrl+N)", true, false, true, BUTTON).clicked() {
                 self.new_contact();
             }
             ui.add_space(8.0);
-            let w = ui.available_width().max(80.0);
+            let menu = if hamburger { BUTTON.x + SPACING + GROUP_GAP } else { 0.0 };
+            let w = (ui.available_width() - menu).max(80.0);
             let v = ui.visuals().clone();
             let find = self.icon(&ctx, "edit-find-symbolic");
-            tb::location_frame(&v, None).show(ui, |ui| {
+            toolbar::location_frame(&v, None).show(ui, |ui| {
                 rivet_look::search::SearchBox::new(&mut self.query, "contacts-search", "Search").width(w - 8.0).icon(find.as_ref()).show(ui);
             });
-        });
-    }
-
-    fn menu(&mut self, ui: &mut egui::Ui) {
-        if ui.button("New Contact").clicked() {
-            self.new_contact();
-            ui.close();
-        }
-        if ui.button("New Address Book").clicked() {
-            self.book_edit = Some(BookDraft { id: None, name: String::new(), color: COLORS[self.store.books.len() % COLORS.len()], confirm: false });
-            ui.close();
-        }
-        if ui.button("New Group").clicked() {
-            self.group_new = Some(String::new());
-            ui.close();
-        }
-        ui.separator();
-        if ui.button("Import Contacts…").clicked() {
-            self.chooser.ask(Want::Import, Ask::open("Import Contacts").filter(Filter::new("vCard files").exts(&["vcf", "vcard"])));
-            ui.close();
-        }
-        if ui.add_enabled(!self.store.books.is_empty(), egui::Button::new("Export Contacts…")).clicked() {
-            self.chooser.ask(Want::Export, Ask::save("Export Contacts", "contacts.vcf"));
-            ui.close();
-        }
-        ui.separator();
-        if ui.button("Find Duplicates").clicked() {
-            self.find_duplicates();
-            ui.close();
-        }
-        ui.separator();
-        if ui.button("Accounts…").clicked() {
-            self.account = Some(AccountDraft::default());
-            ui.close();
-        }
-        if ui.add_enabled(self.job.is_none() && rivet_card::sync::any_linked(&self.store.root), egui::Button::new("Sync Now")).clicked() {
-            self.sync_asked = true;
-            self.start_sync();
-            ui.close();
-        }
-    }
-
-    fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
-        let bad = self.notice_bad;
-        egui::Panel::bottom("contacts-status").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 4, bottom: 4 })).show(ui, |ui| {
-            let color = if bad { rivet_look::theme::status(ui.ctx()).danger } else { v.weak_text_color() };
-            ui.label(egui::RichText::new(&self.notice).color(color).size(12.5));
+            if hamburger {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                });
+            }
         });
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
-        let retro = rivet_look::style::retro(ui.ctx());
+        let ctx = ui.ctx().clone();
         egui::ScrollArea::vertical().id_salt("contacts-sidebar").auto_shrink([false, false]).show(ui, |ui| {
-            self.side_row(ui, "All Contacts", None, matches!(self.side, Side::All), || Side::All);
+            let all = self.icons.symbol(&ctx, &["system-users-symbolic", "avatar-default-symbolic"], 16.0);
+            let count = self.store.books.iter().map(|b| b.items.len()).sum::<usize>().to_string();
+            if sidebar::row(ui, all.as_ref(), "All Contacts", &count, matches!(self.side, Side::All)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                self.pick_side(Side::All);
+            }
             ui.add_space(12.0);
-            self.heading(ui, "Address Books", retro);
+            sidebar::heading(ui, "Address Books");
             if self.store.books.is_empty() {
                 ui.label(egui::RichText::new("No address books yet.").size(12.5).color(v.weak_text_color()));
             }
-            let books: Vec<(String, String, Option<[u8; 3]>)> = self.store.books.iter().map(|b| (b.id.clone(), b.name.clone(), b.color)).collect();
-            for (id, name, color) in books {
+            let books: Vec<(String, String, Option<[u8; 3]>, usize)> = self.store.books.iter().map(|b| (b.id.clone(), b.name.clone(), b.color, b.items.len())).collect();
+            for (id, name, color, n) in books {
                 let selected = matches!(&self.side, Side::Book(b) if b == &id);
-                let resp = self.side_row(ui, &name, color.or(Some(COLORS[0])), selected, || Side::Book(id.clone()));
-                resp.context_menu(|ui| {
-                    if ui.button("Rename").clicked() {
-                        self.book_edit = Some(BookDraft { id: Some(id.clone()), name: name.clone(), color: color.unwrap_or(COLORS[0]), confirm: false });
-                        ui.close();
+                let n = n.to_string();
+                let resp = list::Row::new(&name).lead(Lead::Swatch(rgb(color.unwrap_or(COLORS[0])))).detail(&n).selected(selected).on(v.panel_fill).show(ui).on_hover_cursor(egui::CursorIcon::PointingHand);
+                if resp.clicked() {
+                    self.pick_side(Side::Book(id.clone()));
+                }
+                rivet_menu::context(&resp, |m| {
+                    if m.item("Rename…", "", true) {
+                        self.book_edit = Some(BookDraft { id: Some(id.clone()), name: name.clone(), color: color.unwrap_or(COLORS[0]) });
                     }
-                    if ui.button("Delete Address Book…").clicked() {
-                        self.book_edit = Some(BookDraft { id: Some(id.clone()), name: name.clone(), color: color.unwrap_or(COLORS[0]), confirm: true });
-                        ui.close();
+                    if m.item("Delete Address Book…", "", true) {
+                        self.delete_book = Some((id.clone(), name.clone()));
                     }
                 });
             }
             ui.add_space(12.0);
-            self.heading(ui, "Groups", retro);
+            sidebar::heading(ui, "Groups");
             let mut groups = self.store.groups();
             for g in &self.s.groups {
                 if !groups.iter().any(|h| h.eq_ignore_ascii_case(g)) {
@@ -558,53 +687,26 @@ impl ContactsApp {
             if groups.is_empty() {
                 ui.label(egui::RichText::new("No groups yet.").size(12.5).color(v.weak_text_color()));
             }
+            let tag = self.icons.symbol(&ctx, &["tag-symbolic", "folder-symbolic"], 16.0);
             for g in groups {
                 let selected = matches!(&self.side, Side::Group(n) if n.eq_ignore_ascii_case(&g));
-                let resp = self.side_row(ui, &g, None, selected, || Side::Group(g.clone()));
-                resp.context_menu(|ui| {
-                    if ui.button("Remove Group…").clicked() {
+                let resp = sidebar::row(ui, tag.as_ref(), &g, "", selected).on_hover_cursor(egui::CursorIcon::PointingHand);
+                if resp.clicked() {
+                    self.pick_side(Side::Group(g.clone()));
+                }
+                rivet_menu::context(&resp, |m| {
+                    if m.item("Remove Group…", "", true) {
                         self.drop_group = Some(g.clone());
-                        ui.close();
                     }
                 });
             }
         });
     }
 
-    fn heading(&self, ui: &mut egui::Ui, text: &str, retro: bool) {
-        if retro {
-            rivet_look::ink::tag_heading(ui, text, 12.0, rivet_look::style::drawn(ui.ctx()).bold(0), 0);
-        } else {
-            ui.label(egui::RichText::new(text.to_uppercase()).font(ui_font(10.5)).color(ui.visuals().weak_text_color().gamma_multiply(0.85)));
-        }
-        ui.add_space(4.0);
-    }
-
-    fn side_row(&mut self, ui: &mut egui::Ui, label: &str, color: Option<[u8; 3]>, selected: bool, pick: impl FnOnce() -> Side) -> egui::Response {
-        let v = ui.visuals().clone();
-        let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
-        let p = ui.painter_at(r.expand(4.0));
-        let ink = if selected {
-            paint_selected(&p, r, r_md(), &v, v.panel_fill, false)
-        } else {
-            if resp.hovered() {
-                p.rect_filled(r, r_md(), v.widgets.hovered.weak_bg_fill);
-            }
-            v.text_color()
-        };
-        let mut x = r.left() + 8.0;
-        if let Some(c) = color {
-            p.circle_filled(Pos2::new(x + 5.0, r.center().y), 5.0, rgb(c));
-            x += 16.0;
-        }
-        p.text(Pos2::new(x, r.center().y), egui::Align2::LEFT_CENTER, label, ui_font(13.5), ink);
-        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-        if resp.clicked() {
-            self.side = pick();
-            self.selected = None;
-            self.opened = false;
-        }
-        resp
+    fn pick_side(&mut self, side: Side) {
+        self.side = side;
+        self.selected = None;
+        self.opened = false;
     }
 
     fn list(&mut self, ui: &mut egui::Ui) {
@@ -620,9 +722,11 @@ impl ContactsApp {
         ui.scope_builder(egui::UiBuilder::new().max_rect(list_rect).layout(down), |ui| {
             egui::ScrollArea::vertical().id_salt("contacts-list").auto_shrink([false, false]).show(ui, |ui| {
                 if rows.is_empty() {
-                    let word = if self.query.is_empty() { "No one in this group." } else { "No contacts match." };
-                    ui.add_space(24.0);
-                    ui.label(egui::RichText::new(word).color(ui.visuals().weak_text_color()));
+                    if self.query.is_empty() {
+                        sidebar::empty(ui, "No one here yet", "");
+                    } else {
+                        sidebar::empty(ui, "No contacts match", "");
+                    }
                     return;
                 }
                 let mut last = '#';
@@ -647,27 +751,14 @@ impl ContactsApp {
 
     fn row(&mut self, ui: &mut egui::Ui, row: &Row, selected: bool) -> egui::Response {
         let v = ui.visuals().clone();
-        let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.0), Sense::click());
-        let p = ui.painter_at(r);
-        let ink = if selected {
-            paint_selected(&p, r, r_sm(), &v, v.extreme_bg_color, false)
-        } else {
-            if resp.hovered() {
-                p.rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
-            }
-            v.text_color()
-        };
-        let avatar = Rect::from_center_size(Pos2::new(r.left() + 28.0, r.center().y), Vec2::splat(34.0));
-        self.paint_avatar(&p, avatar, &row.name, row.color, row.photo.as_deref(), &row.uid);
-        let text_x = avatar.right() + 10.0;
-        let text_w = (r.right() - text_x - 14.0).max(20.0);
-        let name = p.layout(row.name.clone(), ui_font(14.0), ink, text_w);
-        p.galley(Pos2::new(text_x, r.center().y - 16.0), name, ink);
-        if !row.sub.is_empty() {
-            let sub = p.layout(row.sub.clone(), ui_font(12.0), v.weak_text_color(), text_w);
-            p.galley(Pos2::new(text_x, r.center().y + 2.0), sub, v.weak_text_color());
+        let sub = if row.sub.is_empty() { " " } else { row.sub.as_str() };
+        let resp = list::Row::new(&row.name).second(sub).lead(Lead::Avatar { name: &row.name, color: rgb(row.color) }).selected(selected).on(v.extreme_bg_color).show(ui);
+        if let Some(bytes) = row.photo.as_deref() {
+            let r = resp.rect;
+            let avatar = Rect::from_center_size(Pos2::new(r.left() + 24.0, r.center().y), Vec2::splat(32.0));
+            self.paint_photo(&ui.painter_at(r), avatar, row.color, bytes, &row.uid);
         }
-        resp
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
     }
 
     fn letter_rail(&mut self, ui: &mut egui::Ui, letters: &[char], r: Rect) {
@@ -681,7 +772,7 @@ impl ContactsApp {
             let rect = Rect::from_min_size(Pos2::new(r.left(), top + i as f32 * h), Vec2::new(16.0, h));
             let resp = ui.interact(rect, egui::Id::unique(("letter", *ch)), Sense::click()).role(Role::Button, format!("Jump to {ch}"));
             if resp.hovered() {
-                ui.painter().rect_filled(rect, 4.0, v.widgets.hovered.weak_bg_fill);
+                ui.painter().rect_filled(rect, r_xs(), list::hover_fill(&v, v.extreme_bg_color));
             }
             ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, ch.to_string(), ui_font(10.0), v.weak_text_color());
             if resp.clicked() {
@@ -692,8 +783,7 @@ impl ContactsApp {
 
     fn detail(&mut self, ui: &mut egui::Ui) {
         let Some((book, uid)) = self.selected.clone() else {
-            ui.add_space(28.0);
-            ui.label(egui::RichText::new("Select a contact.").color(ui.visuals().weak_text_color()));
+            sidebar::empty(ui, "No contact selected", "Choose someone in the list.");
             return;
         };
         let Some(contact) = self.contact(&book, &uid).cloned() else {
@@ -750,18 +840,12 @@ impl ContactsApp {
                 ui.label(egui::RichText::new(contact.categories.join(", ")).size(12.5).color(v.weak_text_color()));
             }
             ui.add_space(16.0);
-            if self.editor.as_ref().is_some_and(|d| d.confirm) {
-                return;
-            }
             ui.horizontal(|ui| {
                 if ui.button("Edit").clicked() {
                     self.edit_selected();
                 }
                 if ui.button("Delete…").clicked() {
-                    self.edit_selected();
-                    if let Some(d) = self.editor.as_mut() {
-                        d.confirm = true;
-                    }
+                    self.ask_delete_selected();
                 }
             });
         });
@@ -771,7 +855,7 @@ impl ContactsApp {
         let v = ui.visuals().clone();
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
         if resp.hovered() {
-            ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+            ui.painter().rect_filled(r, r_sm(), list::hover_fill(&v, v.extreme_bg_color));
         }
         let tex = self.icon(ui.ctx(), icon);
         if let Some(t) = &tex {
@@ -787,38 +871,36 @@ impl ContactsApp {
     }
 
     fn empty(&mut self, ui: &mut egui::Ui) {
+        let icon = self.icons.symbol(ui.ctx(), &["x-office-address-book-symbolic", "avatar-default-symbolic"], 48.0);
+        if empty::page(ui, icon.as_ref(), "No contacts yet", "Add someone, or import a vCard file.", "New Contact") {
+            self.new_contact();
+        }
         ui.vertical_centered(|ui| {
-            ui.add_space(80.0);
-            ui.label(egui::RichText::new("No contacts yet.").font(ui_font(18.0)));
             ui.add_space(4.0);
-            ui.label(egui::RichText::new("Add one, or import a file.").color(ui.visuals().weak_text_color()));
-            ui.add_space(16.0);
-            ui.horizontal(|ui| {
-                let spare = (ui.available_width() - 220.0).max(0.0) / 2.0;
-                ui.add_space(spare);
-                if ui.button("New Contact").clicked() {
-                    self.new_contact();
-                }
-                if ui.button("Import").clicked() {
-                    self.chooser.ask(Want::Import, Ask::open("Import Contacts").filter(Filter::new("vCard files").exts(&["vcf", "vcard"])));
-                }
-            });
+            if ui.button("Import Contacts…").clicked() {
+                self.ask_import();
+            }
         });
     }
 
+    /// A person's picture: their photo, or their initials on their address book's color. Photos
+    /// are Contacts' own, since \`widgets::paint_avatar\` draws initials only.
     fn paint_avatar(&mut self, p: &egui::Painter, r: Rect, name: &str, color: [u8; 3], photo: Option<&[u8]>, uid: &str) {
-        let ctx = p.ctx().clone();
         if let Some(bytes) = photo
-            && let Some(tex) = self.photo_tex(&ctx, uid, bytes)
+            && self.paint_photo(p, r, color, bytes, uid)
         {
-            let radius = CornerRadius::same((r.width() / 2.0) as u8);
-            p.image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-            p.rect_stroke(r, radius, egui::Stroke::new(1.0, rgb(color)), egui::StrokeKind::Inside);
             return;
         }
-        p.circle_filled(r.center(), r.width() / 2.0, rgb(color));
-        let initials = initials(name);
-        p.text(r.center(), egui::Align2::CENTER_CENTER, initials, ui_font(r.width() * 0.36), Color32::WHITE);
+        widgets::paint_avatar(p, &p.ctx().global_style().visuals, r.center(), r.width() / 2.0, name, rgb(color));
+    }
+
+    /// Paint a contact's photo in the circle \`r\`, ringed in \`color\`. False when it can't be read.
+    fn paint_photo(&mut self, p: &egui::Painter, r: Rect, color: [u8; 3], bytes: &[u8], uid: &str) -> bool {
+        let ctx = p.ctx().clone();
+        let Some(tex) = self.photo_tex(&ctx, uid, bytes) else { return false };
+        p.image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+        p.circle_stroke(r.center(), r.width() / 2.0 - 0.5, egui::Stroke::new(1.0, rgb(color)));
+        true
     }
 
     fn photo_tex(&mut self, ctx: &egui::Context, uid: &str, bytes: &[u8]) -> Option<egui::TextureHandle> {
@@ -892,7 +974,7 @@ impl ContactsApp {
             contact.categories.push(g.clone());
         }
         let groups = contact.categories.join(", ");
-        self.editor = Some(Draft { book, contact, birthday: String::new(), groups, saved: false, focus: true, problem: String::new(), confirm: false });
+        self.editor = Some(Draft { book, contact, birthday: String::new(), groups, saved: false, focus: true, problem: String::new() });
     }
 
     fn edit_selected(&mut self) {
@@ -903,7 +985,7 @@ impl ContactsApp {
         let Some(contact) = self.contact(&book, &uid).cloned() else { return };
         let birthday = contact.birthday.map(day_edit).unwrap_or_default();
         let groups = contact.categories.join(", ");
-        self.editor = Some(Draft { book, contact, birthday, groups, saved: true, focus: false, problem: String::new(), confirm: false });
+        self.editor = Some(Draft { book, contact, birthday, groups, saved: true, focus: false, problem: String::new() });
     }
 
     fn chosen(&mut self, want: Want, paths: Vec<PathBuf>) {
@@ -1002,20 +1084,6 @@ impl ContactsApp {
         let books: Vec<(String, String)> = self.store.books.iter().filter(|b| !b.read_only).map(|b| (b.id.clone(), b.name.clone())).collect();
         let Some(draft) = self.editor.as_mut() else { return };
         let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(380.0, 420.0), |ui| {
-            if draft.confirm {
-                ui.label(egui::RichText::new("Delete this contact?").font(ui_font(15.0)));
-                ui.label(egui::RichText::new("It's removed from the address book. This can't be undone.").color(ui.visuals().weak_text_color()).size(12.5));
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if rivet_look::widgets::danger_button(ui, "Delete Contact").clicked() {
-                        act = Some("delete");
-                    }
-                    if ui.button("Keep It").clicked() {
-                        draft.confirm = false;
-                    }
-                });
-                return;
-            }
             egui::ScrollArea::vertical().id_salt("contact-editor").max_height((area.height() - 120.0).max(200.0)).show(ui, |ui| {
                 let name = ui.add(egui::TextEdit::singleline(&mut draft.contact.formatted).hint_text("Name").font(ui_font(16.0)).desired_width(f32::INFINITY)).accessible_name("Name");
                 if draft.focus {
@@ -1087,12 +1155,10 @@ impl ContactsApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if draft.saved && ui.button("Delete…").clicked() {
-                    draft.confirm = true;
+                    act = Some("delete");
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let accent = ui.visuals().selection.bg_fill;
-                    let save = egui::Button::new(egui::RichText::new("Save").color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
-                    if ui.add(save).clicked() {
+                    if widgets::primary_button(ui, "Save").clicked() {
                         act = Some("save");
                     }
                     if ui.button("Cancel").clicked() {
@@ -1111,7 +1177,11 @@ impl ContactsApp {
         }
         match act {
             Some("save") => self.save_editor(),
-            Some("delete") => self.delete_editor(),
+            Some("delete") => {
+                if let Some(d) = self.editor.as_ref() {
+                    self.delete_contact = Some((d.book.clone(), d.contact.uid.clone(), d.contact.display_name()));
+                }
+            }
             Some("cancel") => self.editor = None,
             _ => {}
         }
@@ -1158,19 +1228,50 @@ impl ContactsApp {
         }
     }
 
-    fn delete_editor(&mut self) {
-        let Some(draft) = self.editor.as_ref() else { return };
-        let (book, uid, saved) = (draft.book.clone(), draft.contact.uid.clone(), draft.saved);
-        if saved && self.store.remove(&book, &uid).is_err() {
+    fn delete_now(&mut self, book: &str, uid: &str) {
+        if self.store.remove(book, uid).is_err() {
             self.say("Couldn't delete the contact. Check that the address book can be written, then try again.", true);
-            if let Some(d) = self.editor.as_mut() {
-                d.confirm = false;
-            }
             return;
         }
-        self.editor = None;
-        self.selected = None;
-        self.opened = false;
+        if self.editor.as_ref().is_some_and(|d| d.contact.uid == uid) {
+            self.editor = None;
+        }
+        if self.selected.as_ref().is_some_and(|(_, u)| u == uid) {
+            self.selected = None;
+            self.opened = false;
+        }
+    }
+
+    /// The questions before deleting a contact or an address book.
+    fn delete_windows(&mut self, ctx: &egui::Context) {
+        if let Some((book, uid, name)) = self.delete_contact.clone() {
+            let title = if name.is_empty() { "Delete this contact?".to_string() } else { format!("Delete {name}?") };
+            let q = Question::danger(&title, "Delete Contact").line("It's removed from the address book. This can't be undone.");
+            if let Some(a) = dialog::confirm(ctx, "contacts-delete", &q) {
+                self.delete_contact = None;
+                if a == Answer::Yes {
+                    self.delete_now(&book, &uid);
+                }
+            }
+        }
+        if let Some((id, name)) = self.delete_book.clone() {
+            let title = format!("Delete {name}?");
+            let q = Question::danger(&title, "Delete Address Book").line("Its contacts are removed. This can't be undone.");
+            if let Some(a) = dialog::confirm(ctx, "contacts-delete-book", &q) {
+                self.delete_book = None;
+                if a == Answer::Yes {
+                    if self.store.delete_book(&id).is_err() {
+                        self.say("Couldn't delete the address book. Check that it can be written, then try again.", true);
+                    }
+                    if matches!(&self.side, Side::Book(b) if b == &id) {
+                        self.side = Side::All;
+                    }
+                    if self.book_edit.as_ref().is_some_and(|d| d.id.as_deref() == Some(id.as_str())) {
+                        self.book_edit = None;
+                    }
+                }
+            }
+        }
     }
 
     fn book_window(&mut self, ctx: &egui::Context) {
@@ -1184,20 +1285,6 @@ impl ContactsApp {
         let mut win = std::mem::replace(&mut self.book_win, WinState::new(2, Vec2::ZERO));
         let Some(draft) = self.book_edit.as_mut() else { return };
         let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(300.0, 180.0), |ui| {
-            if draft.confirm {
-                ui.label(egui::RichText::new(format!("Delete {}?", draft.name)).font(ui_font(15.0)));
-                ui.label(egui::RichText::new("Its contacts are removed. This can't be undone.").color(ui.visuals().weak_text_color()).size(12.5));
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if rivet_look::widgets::danger_button(ui, "Delete Address Book").clicked() {
-                        act = Some("delete");
-                    }
-                    if ui.button("Keep It").clicked() {
-                        draft.confirm = false;
-                    }
-                });
-                return;
-            }
             ui.add(egui::TextEdit::singleline(&mut draft.name).hint_text("Name").desired_width(f32::INFINITY)).accessible_name("Name");
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -1216,10 +1303,10 @@ impl ContactsApp {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 if draft.id.is_some() && ui.button("Delete…").clicked() {
-                    draft.confirm = true;
+                    act = Some("delete");
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Save").clicked() {
+                    if widgets::primary_button(ui, "Save").clicked() {
                         act = Some("save");
                     }
                     if ui.button("Cancel").clicked() {
@@ -1245,13 +1332,11 @@ impl ContactsApp {
                 }
             }
             Some("delete") => {
-                if let Some(id) = self.book_edit.as_ref().and_then(|d| d.id.clone()) {
-                    let _ = self.store.delete_book(&id);
-                    if matches!(&self.side, Side::Book(b) if b == &id) {
-                        self.side = Side::All;
-                    }
+                if let Some(d) = self.book_edit.as_ref()
+                    && let Some(id) = d.id.clone()
+                {
+                    self.delete_book = Some((id, d.name.clone()));
                 }
-                self.book_edit = None;
             }
             Some("cancel") => self.book_edit = None,
             _ => {}
@@ -1274,23 +1359,9 @@ impl ContactsApp {
         let Some(draft) = self.account.as_mut() else { return };
         let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(360.0, 300.0), |ui| {
             let weak = ui.visuals().weak_text_color();
-            if let Some((id, name)) = draft.removing.clone() {
-                ui.label(egui::RichText::new(format!("Remove {name}?")).font(ui_font(15.0)));
-                ui.label(egui::RichText::new("Its address books here go to the Trash. On the server they stay as they are.").color(weak).size(12.5));
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if rivet_look::widgets::danger_button(ui, "Remove Account").clicked() {
-                        remove = Some(id);
-                    }
-                    if ui.button("Keep It").clicked() {
-                        draft.removing = None;
-                    }
-                });
-                return;
-            }
             if let Some(stop) = &draft.busy {
                 ui.horizontal(|ui| {
-                    ui.spinner();
+                    widgets::spinner(ui);
                     ui.label("Adding the account…");
                 });
                 ui.label(egui::RichText::new("If a browser opens, allow Rivet to see your contacts there.").color(weak).size(12.5));
@@ -1357,6 +1428,19 @@ impl ContactsApp {
             });
         });
         self.account_win = win;
+        if let Some((id, name)) = self.account.as_ref().and_then(|a| a.removing.clone()) {
+            let title = format!("Remove {name}?");
+            let q = Question::danger(&title, "Remove Account").line("Its address books here go to the Trash. On the server they stay as they are.");
+            match dialog::confirm(ctx, "contacts-remove-account", &q) {
+                Some(Answer::Yes) => remove = Some(id),
+                Some(Answer::No) => {
+                    if let Some(a) = self.account.as_mut() {
+                        a.removing = None;
+                    }
+                }
+                None => {}
+            }
+        }
         if !shown.open || act == Some("close") {
             if let Some(stop) = self.account.as_ref().and_then(|a| a.busy.clone()) {
                 stop.store(true, Ordering::Relaxed);
@@ -1383,71 +1467,25 @@ impl ContactsApp {
     }
 
     fn group_window(&mut self, ctx: &egui::Context) {
-        if self.group_new.is_none() {
-            return;
-        }
-        let chrome = windows::Chrome { title: "New Group".into(), icon: None, close: None, flush: false };
-        let area = ctx.content_rect().shrink(16.0);
-        let mut act = None;
-        let mut win = std::mem::replace(&mut self.group_win, WinState::new(3, Vec2::ZERO));
         let Some(name) = self.group_new.as_mut() else { return };
-        let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(280.0, 140.0), |ui| {
-            ui.add(egui::TextEdit::singleline(name).hint_text("Name").desired_width(f32::INFINITY)).accessible_name("Name");
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Save").clicked() {
-                        act = Some("save");
-                    }
-                    if ui.button("Cancel").clicked() {
-                        act = Some("cancel");
-                    }
-                });
-            });
-        });
-        self.group_win = win;
-        if !shown.open || act == Some("cancel") {
-            self.group_new = None;
-            return;
-        }
-        if act == Some("save") {
-            let name = self.group_new.take().unwrap_or_default();
-            let name = name.trim().to_string();
-            if !name.is_empty() && !self.s.groups.iter().any(|g| g.eq_ignore_ascii_case(&name)) {
-                self.s.groups.push(name.clone());
-                self.s.save();
-                self.side = Side::Group(name);
-            }
+        let Some(a) = dialog::ask(ctx, "contacts-new-group", &Question::new("New Group", "Create Group"), name, "Name") else { return };
+        let name = self.group_new.take().unwrap_or_default();
+        let name = name.trim().to_string();
+        if a == Answer::Yes && !name.is_empty() && !self.s.groups.iter().any(|g| g.eq_ignore_ascii_case(&name)) {
+            self.s.groups.push(name.clone());
+            self.s.save();
+            self.side = Side::Group(name);
         }
     }
 
     fn drop_window(&mut self, ctx: &egui::Context) {
         let Some(name) = self.drop_group.clone() else { return };
-        let chrome = windows::Chrome { title: "Remove Group".into(), icon: None, close: None, flush: false };
-        let area = ctx.content_rect().shrink(16.0);
-        let mut act = None;
-        let mut win = std::mem::replace(&mut self.drop_win, WinState::new(4, Vec2::ZERO));
-        let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(320.0, 150.0), |ui| {
-            ui.label(egui::RichText::new(format!("Remove the {name} group?")).font(ui_font(15.0)));
-            ui.label(egui::RichText::new("It's taken off every contact. The contacts stay.").color(ui.visuals().weak_text_color()).size(12.5));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if rivet_look::widgets::danger_button(ui, "Remove Group").clicked() {
-                    act = Some("remove");
-                }
-                if ui.button("Keep It").clicked() {
-                    act = Some("keep");
-                }
-            });
-        });
-        self.drop_win = win;
-        if !shown.open || act == Some("keep") {
-            self.drop_group = None;
-            return;
-        }
-        if act == Some("remove") {
+        let title = format!("Remove the {name} group?");
+        let q = Question::danger(&title, "Remove Group").line("It's taken off every contact. The contacts stay.");
+        let Some(a) = dialog::confirm(ctx, "contacts-remove-group", &q) else { return };
+        self.drop_group = None;
+        if a == Answer::Yes {
             self.remove_group(&name);
-            self.drop_group = None;
         }
     }
 
@@ -1465,36 +1503,16 @@ impl ContactsApp {
     }
 
     fn merge_window(&mut self, ctx: &egui::Context) {
-        if self.merge.is_none() {
-            return;
-        }
-        let chrome = windows::Chrome { title: "Merge Contacts".into(), icon: None, close: None, flush: false };
-        let area = ctx.content_rect().shrink(16.0);
-        let mut act = None;
-        let mut win = std::mem::replace(&mut self.merge_win, WinState::new(5, Vec2::ZERO));
         let Some(ask) = self.merge.clone() else { return };
-        let (keep, drop_name, why) = (ask.keep_name.clone(), ask.drop_name.clone(), reason_text(ask.reason));
-        let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(340.0, 180.0), |ui| {
-            ui.label(egui::RichText::new(format!("Merge {drop_name} into {keep}?")).font(ui_font(15.0)));
-            ui.label(egui::RichText::new(why).color(ui.visuals().weak_text_color()).size(12.5));
-            ui.label(egui::RichText::new("Emails, phones and notes from both are kept on one contact. The other is removed.").color(ui.visuals().weak_text_color()).size(12.5));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui.button("Merge Contacts").clicked() {
-                    act = Some("merge");
-                }
-                if ui.button("Keep Both").clicked() {
-                    act = Some("keep");
-                }
-            });
+        let title = format!("Merge {} into {}?", ask.drop_name, ask.keep_name);
+        let q = Question::new(&title, "Merge Contacts").no("Keep Both").line(reason_text(ask.reason));
+        let a = dialog::confirm_with(ctx, "contacts-merge", &q, |ui| {
+            ui.label(egui::RichText::new("Emails, phones and notes from both are kept on one contact.").color(ui.visuals().weak_text_color()).size(12.5));
         });
-        self.merge_win = win;
-        if !shown.open || act == Some("keep") {
-            self.merge = None;
-            return;
-        }
-        if act == Some("merge") {
-            self.apply_merge();
+        match a {
+            Some(Answer::Yes) => self.apply_merge(),
+            Some(Answer::No) => self.merge = None,
+            None => {}
         }
     }
 
@@ -1585,19 +1603,6 @@ fn day_edit(day: Day) -> String {
     }
 }
 
-fn initials(name: &str) -> String {
-    let parts: Vec<&str> = name.split_whitespace().filter(|s| !s.is_empty()).collect();
-    match parts.as_slice() {
-        [] => "?".into(),
-        [one] => one.chars().next().unwrap_or('?').to_ascii_uppercase().to_string(),
-        [first, .., last] => {
-            let a = first.chars().next().unwrap_or('?');
-            let b = last.chars().next().unwrap_or('?');
-            format!("{}{}", a.to_ascii_uppercase(), b.to_ascii_uppercase())
-        }
-    }
-}
-
 fn letters_of(rows: &[Row]) -> Vec<char> {
     let mut out = Vec::new();
     for row in rows {
@@ -1650,5 +1655,38 @@ fn reason_text(reason: Reason) -> &'static str {
         Reason::Email => "They share an email.",
         Reason::Phone => "They share a phone number.",
         Reason::Name => "They have the same name.",
+    }
+}
+
+/// A toolbar button's icon: the icon theme's, or Rivet's own glyph when the theme has none.
+fn icon_or(t: Option<&egui::TextureHandle>, g: Glyph) -> Icon<'_> {
+    t.map_or(Icon::Glyph(g), Icon::Texture)
+}
+
+/// What a launch's arguments ask for: a vCard file to import (relative to `dir`, the folder it
+/// was started in) and a contact to open (`--open UID`).
+pub fn wanted(args: &[String], dir: Option<&Path>) -> (Option<PathBuf>, Option<String>) {
+    let open = args.iter().position(|a| a == "--open").and_then(|i| args.get(i + 1).cloned());
+    let import = args.iter().find(|a| !a.starts_with('-') && Some(*a) != open.as_ref()).map(|a| {
+        let p = PathBuf::from(a.strip_prefix("file://").unwrap_or(a));
+        match dir {
+            Some(d) if p.is_relative() => d.join(p),
+            _ => p,
+        }
+    });
+    (import, open)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_later_launch_names_a_file_or_a_contact() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(wanted(&args(&["people.vcf"]), Some(Path::new("/home/a"))), (Some(PathBuf::from("/home/a/people.vcf")), None));
+        assert_eq!(wanted(&args(&["/tmp/b.vcf"]), Some(Path::new("/home/a"))), (Some(PathBuf::from("/tmp/b.vcf")), None));
+        assert_eq!(wanted(&args(&["--open", "uid-1"]), None), (None, Some("uid-1".into())));
+        assert_eq!(wanted(&[], None), (None, None));
     }
 }
