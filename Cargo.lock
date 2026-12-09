@@ -4686,6 +4686,7 @@ dependencies = [
  "rivet-archive",
  "rivet-kit",
  "rivet-look",
+ "rivet-menu",
  "rivet-xdg",
 ]
 

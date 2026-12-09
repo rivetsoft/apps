@@ -62,24 +62,6 @@ pub(super) struct Spotlight {
     focus: bool,
 }
 
-fn tilde(p: &Path) -> String {
-    let home = places::home();
-    if p == home {
-        return "~".into();
-    }
-    match p.strip_prefix(&home) {
-        Ok(rest) => format!("~/{}", rest.display()),
-        Err(_) => p.display().to_string(),
-    }
-}
-
-fn expand(q: &str) -> PathBuf {
-    match q.strip_prefix('~') {
-        Some(rest) => places::home().join(rest.trim_start_matches('/')),
-        None => PathBuf::from(q),
-    }
-}
-
 impl RivetApp {
     // ------------------------------------------------------------------ Zen
 
@@ -297,7 +279,7 @@ impl RivetApp {
             }
             let edit = egui::TextEdit::singleline(query)
                 .frame(egui::Frame::NONE)
-                .font(egui::FontId::proportional(18.0))
+                .font(crate::fonts::ui_font(18.0))
                 .align(Align2::LEFT_CENTER)
                 .min_size(Vec2::new(0.0, 36.0))
                 .desired_width(f32::INFINITY)
@@ -347,7 +329,7 @@ impl RivetApp {
                 return;
             }
             let sub = match &loc {
-                Location::Dir(p) => tilde(p),
+                Location::Dir(p) => rivet_xdg::text::tidy_path(p),
                 Location::Trash => "Deleted items".into(),
                 Location::Recent => "Recently used files".into(),
                 Location::Network => "Mounted network shares".into(),
@@ -437,19 +419,19 @@ impl RivetApp {
                 None => (format!("{q}/"), String::new()),
             };
             let mut shown = Vec::new();
-            let typed = expand(&q);
-            if !word.is_empty() && typed.is_dir() || q == "~" || q.ends_with('/') && expand(&prefix).is_dir() {
-                let p = if q.ends_with('/') { expand(&prefix) } else { typed };
+            let typed = rivet_xdg::text::expand_home(&q);
+            if !word.is_empty() && typed.is_dir() || q == "~" || q.ends_with('/') && rivet_xdg::text::expand_home(&prefix).is_dir() {
+                let p = if q.ends_with('/') { rivet_xdg::text::expand_home(&prefix) } else { typed };
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| if q == "~" { "Home".into() } else { p.display().to_string() });
-                shown.push(Spot { sub: tilde(&p), loc: Location::Dir(p), name, icon: vec!["folder-open", "folder"], bonus: 0 });
+                shown.push(Spot { sub: rivet_xdg::text::tidy_path(&p), loc: Location::Dir(p), name, icon: vec!["folder-open", "folder"], bonus: 0 });
             }
-            let base = expand(&prefix);
+            let base = rivet_xdg::text::expand_home(&prefix);
             for n in folder_matches(&prefix, &word, &mut sp.cache, 30) {
                 let p = base.join(&n);
                 if shown.iter().any(|s| s.loc == Location::Dir(p.clone())) {
                     continue;
                 }
-                shown.push(Spot { sub: tilde(&p), loc: Location::Dir(p), name: n, icon: vec!["folder"], bonus: 0 });
+                shown.push(Spot { sub: rivet_xdg::text::tidy_path(&p), loc: Location::Dir(p), name: n, icon: vec!["folder"], bonus: 0 });
             }
             sp.shown = shown;
             return;
@@ -514,7 +496,7 @@ impl RivetApp {
             match sp.shown.get(sp.sel) {
                 Some(s) => go = Some(s.loc.clone()),
                 None => {
-                    let p = expand(sp.query.trim());
+                    let p = rivet_xdg::text::expand_home(sp.query.trim());
                     if p.is_dir() {
                         go = Some(Location::Dir(p));
                     }
@@ -524,7 +506,7 @@ impl RivetApp {
         // Tab fills in the highlighted folder, to keep typing below it.
         if tab
             && let Some(Location::Dir(p)) = sp.shown.get(sp.sel).map(|s| s.loc.clone()) {
-                let mut t = tilde(&p);
+                let mut t = rivet_xdg::text::tidy_path(&p);
                 if !t.ends_with('/') {
                     t.push('/');
                 }
@@ -540,7 +522,7 @@ impl RivetApp {
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(8)).corner_radius(r_lg());
         let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, Vec2::new(0.0, top));
         let backdrop = Color32::from_black_alpha(if ctx.global_style().visuals.dark_mode { 90 } else { 50 });
-        let r = egui::Modal::new(id).area(area).frame(frame).backdrop_color(backdrop).show(ctx, |ui| {
+        let r = egui::Modal::new(id).area(area).frame(frame).backdrop_color(backdrop).show(ctx, |ui| { // check-app: allow (a quick panel at the top of the window, not a dialog)
             ui.set_width(w);
             let v = ui.visuals().clone();
             self.palette_field(ui, ctx, &mut sp.query, &mut sp.focus, "Go to a folder…  (or type a path: / or ~)");
