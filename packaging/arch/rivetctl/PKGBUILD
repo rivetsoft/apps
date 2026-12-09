@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild rivetctl from utilities/lib/arch.sh: change it there.
 pkgname=rivetctl
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Install, update and build the Rivet apps from the terminal, and serve them to AI assistants over MCP'
 arch=('x86_64' 'aarch64')
@@ -11,10 +11,10 @@ depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'curl' 'tar' 'coreutils')
 makedepends=('cargo')
 optdepends=('git: build apps from source' 'rust: build apps from source')
 options=('!lto')
-_tag=rivetctl-v0.2.0
-_dir=apps-rivetctl-v0.2.0
+_tag=rivetctl-v0.3.0
+_dir=apps-rivetctl-v0.3.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('5ac22e6f85e2a61b585233fb68b532e5dc242deffe1a3218c4c3b2e6ff76f58a')
+sha256sums=('b2da7cbd00644b08fd950931922110417c203c4212807b577b0ee9c659d823df')
 
 prepare() {
   cd "$_dir"

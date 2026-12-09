@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild files from utilities/lib/arch.sh: change it there.
 pkgname=rivet-files
-pkgver=0.12.0
+pkgver=0.13.0
 pkgrel=1
 pkgdesc='A file manager like Nemo, Thunar and Caja, without GTK or Qt'
 arch=('x86_64' 'aarch64')
@@ -12,10 +12,10 @@ makedepends=('cargo')
 optdepends=('ffmpeg: video previews and converting video and audio' 'udisks2: mount drives from the sidebar')
 conflicts=('rivet-files-bin')
 options=('!lto')
-_tag=v0.12.0
-_dir=apps-0.12.0
+_tag=v0.13.0
+_dir=apps-0.13.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('4fe757151f8417eb13897163a49ba0679730fbb5e181a66702b6abfb218aef4f')
+sha256sums=('f40e8adc665e8870059b4a8a9f925b95b5e30b20331444ec304a1d55c1d267f3')
 
 prepare() {
   cd "$_dir"
@@ -28,12 +28,12 @@ build() {
   export RUSTUP_TOOLCHAIN=stable
   # arch-repo shares one target folder between the packages; on its own, each builds in its own.
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
-  cargo build --frozen --release -p rivet
+  cargo build --frozen --release -p rivet-files
 }
 
 package() {
   cd "$_dir"
-  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet" "$pkgdir/usr/bin/rivet"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-files" "$pkgdir/usr/bin/rivet-files"
   install -Dm644 apps/rivet-files/data/rivet-files.desktop -t "$pkgdir/usr/share/applications"
   mkdir -p "$pkgdir/usr/share/icons"
   cp -a apps/rivet-files/data/icons/hicolor "$pkgdir/usr/share/icons/"

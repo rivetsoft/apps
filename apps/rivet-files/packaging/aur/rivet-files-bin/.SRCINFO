@@ -1,6 +1,6 @@
 pkgbase = rivet-files-bin
 	pkgdesc = Classic Linux file manager, like Nemo, Thunar and Caja, written in Rust
-	pkgver = 0.12.0
+	pkgver = 0.13.0
 	pkgrel = 1
 	url = https://github.com/rivetsoft/apps
 	arch = x86_64
@@ -16,7 +16,7 @@ pkgbase = rivet-files-bin
 	depends = wayland
 	provides = rivet-files
 	conflicts = rivet-files
-	source = https://github.com/rivetsoft/apps/releases/download/v0.12.0/rivet-files-0.12.0-x86_64-linux.tar.gz
-	sha256sums = 84ab4dcf2ea2f7dcdfb6680c519fbb9da602a4d61847f3c04021d101ac349e32
+	source = https://github.com/rivetsoft/apps/releases/download/v0.13.0/rivet-files-0.13.0-x86_64-linux.tar.gz
+	sha256sums = 3419f5e23cdac2db52278b350e050cbabdd1808151484833c27f48206a9bf25a
 
 pkgname = rivet-files-bin
