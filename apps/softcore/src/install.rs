@@ -4,7 +4,10 @@
 //!
 //! For one person it writes the session's files under their home. With `--system`, as root,
 //! it installs Softcore for everyone: the program itself, those files, and the entry that
-//! puts Softcore in a login manager's list of sessions.
+//! puts Softcore in a login manager's list of sessions. The entry starts a small launcher,
+//! /usr/local/bin/softcore-session, which runs the Softcore of whoever signs in (the one Rivet
+//! Manager and rivetctl keep up to date in ~/.local/bin) and only else this one, so the session
+//! never stays on an old copy. Rivet Manager writes the same two files.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -12,7 +15,8 @@ use std::path::{Path, PathBuf};
 const TARGET: &str = include_str!("../data/softcore-session.target");
 const PORTAL: &str = include_str!("../data/softcore.portal");
 const PORTALS_CONF: &str = include_str!("../data/softcore-portals.conf");
-const DESKTOP: &str = include_str!("../data/softcore.desktop");
+const ENTRY: &str = include_str!("../data/softcore-session.desktop");
+const LAUNCHER: &str = include_str!("../data/softcore-session");
 
 /// Where the program goes for everyone.
 const PROGRAM: &str = "/usr/local/bin/softcore";
@@ -32,8 +36,8 @@ fn files(system: bool) -> Vec<(PathBuf, String)> {
             (rooted("/usr/lib/systemd/user/softcore-session.target"), TARGET.into()),
             (rooted("/usr/share/xdg-desktop-portal/portals/softcore.portal"), PORTAL.into()),
             (rooted("/usr/share/xdg-desktop-portal/softcore-portals.conf"), PORTALS_CONF.into()),
-            // A login manager starts it by its whole path: its own PATH may not reach it.
-            (rooted("/usr/share/wayland-sessions/softcore.desktop"), DESKTOP.replace("Exec=softcore", &format!("Exec={PROGRAM}"))),
+            (rooted("/usr/local/bin/softcore-session"), LAUNCHER.into()),
+            (rooted("/usr/share/wayland-sessions/softcore.desktop"), ENTRY.into()),
         ]
     } else {
         let (config, data) = (rivet_xdg::places::config_home(), rivet_xdg::places::data_home());
@@ -45,16 +49,20 @@ fn files(system: bool) -> Vec<(PathBuf, String)> {
     }
 }
 
+/// A script (the launcher) is written so everyone can run it: the login manager runs it as
+/// whoever signs in.
 fn write(path: &Path, text: &str) -> Result<&'static str, String> {
+    let mode = if text.starts_with("#!") { 0o755 } else { 0o644 };
+    let have_mode = std::fs::metadata(path).map(|m| m.permissions().mode() & 0o777).ok();
     match std::fs::read_to_string(path) {
-        Ok(have) if have == text => return Ok("as it should be"),
+        Ok(have) if have == text && have_mode == Some(mode) => return Ok("as it should be"),
         _ => {}
     }
     let was_there = path.exists();
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d).map_err(|e| format!("couldn't make {}: {e}", d.display()))?;
     }
-    std::fs::write(path, text).map_err(|e| format!("couldn't write {}: {e}", path.display()))?;
+    std::fs::write(path, text).and_then(|_| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))).map_err(|e| format!("couldn't write {}: {e}", path.display()))?;
     Ok(if was_there { "brought up to date" } else { "written" })
 }
 
@@ -84,7 +92,8 @@ fn program(to: &Path) -> Result<&'static str, String> {
 const USAGE: &str = "\
 softcore install              For you: the session target and the portal files
 softcore install --system     For everyone, as root: the program, those files, and the entry
-                              that puts Softcore in the login manager's list
+                              that puts Softcore in the login manager's list (it starts your
+                              own Softcore when you have one, else this one)
 softcore uninstall [--system] Take them away again
 ";
 
@@ -141,4 +150,109 @@ pub fn run(args: &[String], remove: bool) -> i32 {
         println!("{}", if system { "\nSoftcore is in the login manager's list of sessions from the next time you log out." } else { "\nThis takes effect the next time Softcore starts on displays of its own.\nTo install Softcore for everyone and list it in the login manager: sudo softcore install --system" });
     }
     0
+}
+
+/// The entries login managers read for Softcore, in the order they look (/usr/local/share
+/// comes first in XDG_DATA_DIRS and hides the other).
+const ENTRIES: [&str; 2] = ["/usr/local/share/wayland-sessions/softcore.desktop", "/usr/share/wayland-sessions/softcore.desktop"];
+
+fn runnable(p: &Path) -> bool {
+    std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// What signing in to Softcore starts for this person: the entry, and the program it ends up
+/// running (through the launcher, the one the launcher picks).
+fn session(root: &Path, bin_home: &Path) -> Option<(PathBuf, PathBuf)> {
+    let (entry, text) = ENTRIES.iter().map(|e| root.join(e.trim_start_matches('/'))).find_map(|p| Some((p.clone(), std::fs::read_to_string(&p).ok()?)))?;
+    let exec = text.lines().find_map(|l| l.trim().strip_prefix("Exec="))?.split_whitespace().next()?.to_string();
+    let system = ["usr/local/bin/softcore", "usr/bin/softcore"].map(|p| root.join(p));
+    let program = if exec == "/usr/local/bin/softcore-session" {
+        std::iter::once(bin_home.join("softcore")).chain(system).find(|p| runnable(p))?
+    } else if exec.starts_with('/') {
+        root.join(exec.trim_start_matches('/'))
+    } else {
+        ["usr/local/bin", "usr/bin"].iter().map(|d| root.join(d).join(&exec)).find(|p| runnable(p))?
+    };
+    Some((entry, program))
+}
+
+fn bin_home() -> PathBuf {
+    std::env::var_os("XDG_BIN_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| rivet_xdg::places::home().join(".local/bin"))
+}
+
+fn version_of(program: &Path) -> String {
+    std::process::Command::new(program)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(|l| l.trim_start_matches("softcore ").to_string()))
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "of an unknown version".into())
+}
+
+/// `softcore doctor`: this program, and the one the login screen's session starts. 1 when they
+/// differ, so a script can tell.
+pub fn doctor() -> i32 {
+    let me = std::env::current_exe().ok();
+    let shown = me.as_ref().map_or_else(|| "softcore".into(), |p| p.display().to_string());
+    println!("This is {shown} {}.", env!("CARGO_PKG_VERSION"));
+    let Some((entry, program)) = session(Path::new("/"), &bin_home()) else {
+        println!("The login screen doesn't list Softcore, or the program its entry names isn't there.\nRivet Manager and rivetctl list it when they install Softcore; sudo softcore install --system lists this one.");
+        return 1;
+    };
+    println!("Your Softcore session runs {} {} ({}).", program.display(), version_of(&program), entry.display());
+    if program.canonicalize().ok() == me.and_then(|m| m.canonicalize().ok()) {
+        println!("That's this one.");
+        0
+    } else {
+        println!("That's not this one. Rivet Manager's Doctor, or rivetctl install softcore, points the login screen at the Softcore you installed; sign out and back in after.");
+        1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn exe(p: &Path) {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn the_entry_for_everyone_starts_the_launcher() {
+        let files = files(true);
+        let entry = files.iter().find(|(p, _)| p.ends_with("wayland-sessions/softcore.desktop")).unwrap();
+        assert!(entry.1.contains("\nExec=/usr/local/bin/softcore-session\n"));
+        let launcher = files.iter().find(|(p, _)| p.ends_with("usr/local/bin/softcore-session")).unwrap();
+        assert!(launcher.1.starts_with("#!/bin/sh\n"));
+        let dir = std::env::temp_dir().join(format!("softcore-install-write-{}", std::process::id()));
+        let path = dir.join("softcore-session");
+        assert_eq!(write(&path, LAUNCHER), Ok("written"));
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o755);
+        assert_eq!(write(&path, LAUNCHER), Ok("as it should be"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_session_runs_your_own_copy_through_the_launcher() {
+        let root = std::env::temp_dir().join(format!("softcore-install-session-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mine = root.join("home/.local/bin");
+        let entry = root.join("usr/share/wayland-sessions/softcore.desktop");
+        assert_eq!(session(&root, &mine), None);
+        std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+        // An entry from before the launcher: always the copy for everyone.
+        std::fs::write(&entry, "[Desktop Entry]\nExec=/usr/local/bin/softcore\n").unwrap();
+        exe(&root.join("usr/local/bin/softcore"));
+        exe(&mine.join("softcore"));
+        assert_eq!(session(&root, &mine), Some((entry.clone(), root.join("usr/local/bin/softcore"))));
+        std::fs::write(&entry, ENTRY).unwrap();
+        assert_eq!(session(&root, &mine), Some((entry.clone(), mine.join("softcore"))));
+        assert_eq!(session(&root, &root.join("nobody")), Some((entry, root.join("usr/local/bin/softcore"))));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

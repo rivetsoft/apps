@@ -174,6 +174,9 @@ fn cli_list(o: &Opts) -> ExitCode {
         if r.installed.is_some() && r.session.is_some_and(|s| !s.shown()) {
             mark.push_str("  not on the login screen yet");
         }
+        if r.installed.is_some() && r.session == Some(rivet_install::session::Status::Bypassed) {
+            mark.push_str("  the login screen starts another copy");
+        }
         let channel = if r.own_channel {
             format!("{} (its own)", r.channel.name())
         } else {

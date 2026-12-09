@@ -215,7 +215,9 @@ jobs:
           tar -xzf "softcore-$v-x86_64-linux.tar.gz" -C "$here"
           "$here/softcore-$v-x86_64-linux/install.sh"
           /usr/local/bin/softcore --version | tee /dev/stderr | grep -qx "softcore $v"
-          test -f /usr/share/wayland-sessions/softcore.desktop
+          grep -qx 'Exec=/usr/local/bin/softcore-session' /usr/share/wayland-sessions/softcore.desktop
+          test -x /usr/local/bin/softcore-session
+          /usr/local/bin/softcore doctor || true
           "$here/softcore-$v-x86_64-linux/install.sh" --uninstall
           test ! -e /usr/local/bin/softcore
           ls -l

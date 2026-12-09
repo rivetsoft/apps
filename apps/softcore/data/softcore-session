@@ -1,0 +1,9 @@
+#!/bin/sh
+# Starts Softcore from the login screen for whoever signs in: their own copy, which Rivet
+# Welcome and rivetctl keep up to date in ~/.local/bin, or else one installed for everyone.
+# Written by Rivet Manager; removing Softcore there takes it away.
+for program in "${XDG_BIN_HOME:-$HOME/.local/bin}/softcore" /usr/local/bin/softcore /usr/bin/softcore; do
+    [ -x "$program" ] && exec "$program" "$@"
+done
+echo "softcore-session: Softcore isn't installed for $(id -un); install it with Rivet Manager or rivetctl" >&2
+exit 1

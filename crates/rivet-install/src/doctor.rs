@@ -588,6 +588,9 @@ pub enum Action {
     Reinstall(String),
     /// Put this compositor (Softcore) back on the login screen.
     LoginScreen(String),
+    /// Make the login screen start the copy of this compositor installed here, instead of
+    /// another one.
+    LoginProgram(String),
     /// Make Rivet Files the file picker again, with this program.
     FilePicker(PathBuf),
 }
@@ -1009,16 +1012,55 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
             }
         }
     }
-    if let Some((e, _)) = apps.iter().find(|(e, _)| e.kind == Kind::Compositor) {
-        // A check run shows Softcore listed unless RIVET_WELCOME_SESSION says otherwise.
-        let status =
-            if probe.pretend.is_some() && std::env::var_os("RIVET_WELCOME_SESSION").is_none() {
-                session::Status::Listed
-            } else {
-                session::status()
-            };
+    if let Some((e, inst)) = apps.iter().find(|(e, _)| e.kind == Kind::Compositor) {
+        // A check run shows Softcore listed unless RIVET_WELCOME_SESSION says otherwise, and
+        // never looks at what the login screen or this session really run.
+        let pretending = probe.pretend.is_some();
+        let status = if pretending && std::env::var_os("RIVET_WELCOME_SESSION").is_none() {
+            session::Status::Listed
+        } else {
+            session::status()
+        };
         let what = format!("{} on the login screen", e.title);
+        let runs_other = (!pretending && inst.ours)
+            .then(|| session_runs_other(e, inst))
+            .flatten();
+        let fix_login = Fix::Action(Action::LoginProgram(e.id.clone()));
+        if runs_other.is_none()
+            && !pretending
+            && inst.ours
+            && let Some(about) = running_other(inst)
+        {
+            computer.push(item(
+                format!("The {} running now", e.title),
+                about,
+                Level::Problem,
+                Fix::Say("Sign out and back in.".into()),
+            ));
+        }
         computer.push(match status {
+            _ if runs_other.is_some() => item(
+                what,
+                runs_other.unwrap_or_default(),
+                Level::Problem,
+                if status.needs_writing() {
+                    fix_login
+                } else {
+                    Fix::Say(format!(
+                        "Remove the package that installed {} for everyone to sign in to this one.",
+                        e.title
+                    ))
+                },
+            ),
+            session::Status::Bypassed => item(
+                what,
+                format!(
+                    "The login screen starts another copy of {}, not the one installed here",
+                    e.title
+                ),
+                Level::Problem,
+                fix_login,
+            ),
             session::Status::Listed | session::Status::Other => item(
                 what,
                 format!("You can choose {} when you sign in", e.title),
@@ -1137,6 +1179,44 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
         }
     }
     Report { manager, groups }
+}
+
+/// "Your Softcore session runs /usr/local/bin/softcore 0.1.0, not the installed 0.2.1", when
+/// signing in starts a different program from the one installed here.
+fn session_runs_other(e: &Entry, inst: &Installed) -> Option<String> {
+    let (_, program) = session::runs()?;
+    if program.canonicalize().ok() == inst.path.canonicalize().ok() {
+        return None;
+    }
+    let theirs = local::version_of(&program)
+        .map(|v| format!(" {}", v.label()))
+        .unwrap_or_default();
+    let ours = inst
+        .version
+        .as_ref()
+        .map_or_else(|| shown(&inst.path), |v| v.label());
+    Some(format!(
+        "Your {} session runs {}{theirs}, not the installed {ours}",
+        e.title,
+        shown(&program)
+    ))
+}
+
+/// When the session running now started from an older copy (signed in before an update):
+/// what to say.
+fn running_other(inst: &Installed) -> Option<String> {
+    let installed = inst.version.as_ref()?;
+    session::running().into_iter().find_map(|(started, exe)| {
+        let v = local::version_of(&exe)?;
+        (&v != installed).then(|| {
+            format!(
+                "This session runs {} {}, not the installed {}, until you sign in again",
+                started.trim_end_matches(" (deleted)"),
+                v.label(),
+                installed.label()
+            )
+        })
+    })
 }
 
 /// A path under the home folder as ~/….

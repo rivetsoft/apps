@@ -1,0 +1,1 @@
+- **Softcore updates reach your session.** `rivetctl install softcore` and updates point the login screen at the Softcore rivetctl installed when it starts another copy, asking for your password; `rivetctl doctor` and the list say when it does.
