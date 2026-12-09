@@ -1,0 +1,8 @@
+- Rivet Cinema has a menu, in the controls' menu button (at the top right with nothing playing or with music), or on the panel's App Menu in Rivet Shell; the menu bar can be turned on with Ctrl+M. Preferences is in it too.
+- Preferences gains Keyboard and About pages, and Appearance, where Rivet Cinema follows your accent color, style and light or dark choice.
+- The player's symbols are the ones drawn across Rivet, and the speed, subtitle and audio menus share the look of Rivet's other menus.
+- The file playing in the queue is marked with the tint and thin accent edge used across Rivet, and the queue beside a video is 260 points wide.
+- Messages float along the bottom for 6 seconds, above the controls; a problem stays until it's dismissed.
+- The empty window matches Rivet's other apps. Open Folder is in the menu.
+- Files can be dropped on the window on Wayland too.
+- Crash reports are kept on this computer and shown once on the next start.

@@ -3,11 +3,15 @@
 
 mod gui;
 mod places;
+mod prefs;
 mod settings;
 mod view;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+
+/// Crash reports, kept on this computer and shown once on the next start.
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Reader", id: "reader", state: "rivet-reader", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
 const HELP: &str = "Rivet Reader: read PDFs and comics
 
@@ -96,6 +100,7 @@ fn main() -> ExitCode {
         rivet_kit::headless::run(size.unwrap_or([1100.0, 760.0]), move |cc| Box::new(gui::DocsApp::new(cc, file, screenshot)));
         return ExitCode::SUCCESS;
     }
+    rivet_xdg::crash::install(CRASH);
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Reader").with_app_id("rivet-reader").with_inner_size([1100.0, 780.0]).with_min_inner_size([560.0, 400.0]);
     if let Some(img) = rivet_look::icons::render_svg(gui::ICON_SVG.as_bytes(), 128) {
         let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();

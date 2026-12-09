@@ -54,7 +54,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # it's clean. A new app is never added here.
 REPORT_ONLY = {
     "softcore",
-    "fetch", "reader", "cinema", "greeter", "bookmarks", "recap",
+    "fetch", "greeter", "bookmarks", "recap",
     "rivetctl", "riveting", "cloud",
 }
 
