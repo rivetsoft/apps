@@ -1,7 +1,12 @@
-//! Rivet Cinema's settings: `~/.config/rivet-cinema/settings`, `key=value` lines a person can edit,
-//! unknown keys skipped so a newer file still loads.
+//! Rivet Cinema's settings: `key=value` lines in `~/.config/rivet-cinema/settings`, read and
+//! written by `rivet_xdg::settings`, which keeps the keys this version doesn't know. The look
+//! (`rivet_look::live::Appearance`) is kept under the keys every app uses.
+
+use rivet_look::live::Appearance;
 
 use crate::queue::Repeat;
+
+pub const PROGRAM: &str = "rivet-cinema";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -19,73 +24,83 @@ pub struct Settings {
     pub sub_scale: f64,
     pub repeat: Repeat,
     pub shuffle: bool,
-    /// Modern or Retro of its own (None follows the desktop's).
-    pub style: Option<rivet_look::style::Style>,
+    pub look: Appearance,
+    /// The in-window menu bar; off by default, so the controls' menu button holds the menus.
+    pub show_menubar: bool,
+    /// The file as it was read, so keys this version doesn't know are written back unchanged.
+    pub(crate) file: rivet_xdg::settings::Settings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { volume: 100.0, muted: false, resume: true, hardware: true, audio_lang: String::new(), sub_lang: String::new(), sub_scale: 1.0, repeat: Repeat::Off, shuffle: false, style: None }
+        Settings::from_file(rivet_xdg::settings::Settings::default())
     }
-}
-
-fn file() -> std::path::PathBuf {
-    rivet_xdg::places::config_home().join("rivet-cinema/settings")
 }
 
 impl Settings {
     pub fn load() -> Settings {
-        Settings::parse(&std::fs::read_to_string(file()).unwrap_or_default())
+        Settings::from_file(rivet_xdg::settings::Settings::load(PROGRAM))
     }
 
+    #[cfg(test)]
     pub fn parse(text: &str) -> Settings {
-        let mut s = Settings::default();
-        for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
-            let (k, v) = (k.trim(), v.trim());
-            let on = v == "true";
-            match k {
-                "volume" => s.volume = v.parse::<f64>().map(|x| x.clamp(0.0, 100.0)).unwrap_or(s.volume),
-                "muted" => s.muted = on,
-                "resume" => s.resume = on,
-                "hardware_decoding" => s.hardware = on,
-                "audio_language" => s.audio_lang = v.to_string(),
-                "subtitle_language" => s.sub_lang = v.to_string(),
-                "subtitle_scale" => s.sub_scale = v.parse::<f64>().map(|x| x.clamp(0.5, 3.0)).unwrap_or(1.0),
-                "repeat" => s.repeat = Repeat::from_key(v),
-                "shuffle" => s.shuffle = on,
-                "style" => s.style = rivet_look::style::parse_override(v),
-                _ => {}
-            }
-        }
-        s
+        Settings::from_file(rivet_xdg::settings::Settings::parse(text))
     }
 
-    pub fn text(&self) -> String {
-        format!(
-            "volume={}\nmuted={}\nresume={}\nhardware_decoding={}\naudio_language={}\nsubtitle_language={}\nsubtitle_scale={}\nrepeat={}\nshuffle={}\nstyle={}\n",
-            self.volume.round(),
-            self.muted,
-            self.resume,
-            self.hardware,
-            self.audio_lang,
-            self.sub_lang,
-            self.sub_scale,
-            self.repeat.key(),
-            self.shuffle,
-            rivet_look::style::override_name(self.style)
-        )
+    fn from_file(file: rivet_xdg::settings::Settings) -> Settings {
+        Settings {
+            volume: file.value("volume", 100.0f64).clamp(0.0, 100.0),
+            muted: file.flag("muted", false),
+            resume: file.flag("resume", true),
+            hardware: file.flag("hardware_decoding", true),
+            audio_lang: file.text_or("audio_language", ""),
+            sub_lang: file.text_or("subtitle_language", ""),
+            sub_scale: file.value("subtitle_scale", 1.0f64).clamp(0.5, 3.0),
+            repeat: Repeat::from_key(file.get("repeat").unwrap_or_default()),
+            shuffle: file.flag("shuffle", false),
+            look: Appearance::load(&file),
+            show_menubar: rivet_menu::bar::shown(file.get(rivet_menu::bar::KEY), PROGRAM),
+            file,
+        }
+    }
+
+    fn store(&mut self) {
+        self.file.set("volume", self.volume.round());
+        self.file.set("muted", self.muted);
+        self.file.set("resume", self.resume);
+        self.file.set("hardware_decoding", self.hardware);
+        self.file.set("audio_language", &self.audio_lang);
+        self.file.set("subtitle_language", &self.sub_lang);
+        self.file.set("subtitle_scale", self.sub_scale);
+        self.file.set("repeat", self.repeat.key());
+        self.file.set("shuffle", self.shuffle);
+        self.look.store(&mut self.file);
+        self.file.set(rivet_menu::bar::KEY, self.show_menubar);
+    }
+
+    /// The file as it is written, keys this version doesn't know included.
+    #[cfg(test)]
+    pub fn text(&mut self) -> String {
+        self.store();
+        self.file.text()
+    }
+
+    /// Write the file now (the program is about to end).
+    pub fn save_now(&mut self) {
+        self.store();
+        if let Err(e) = self.file.save(PROGRAM) {
+            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
+        }
     }
 
     /// Write the file on a thread.
-    pub fn save(&self) {
-        let text = self.text();
+    pub fn save(&mut self) {
+        self.store();
+        let file = self.file.clone();
         std::thread::spawn(move || {
-            let f = file();
-            if let Some(d) = f.parent() {
-                let _ = std::fs::create_dir_all(d);
+            if let Err(e) = file.save(PROGRAM) {
+                eprintln!("{PROGRAM}: couldn't save the settings: {e}");
             }
-            let _ = std::fs::write(f, text);
         });
     }
 }
@@ -96,9 +111,13 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let s = Settings { volume: 63.0, muted: true, resume: false, hardware: false, audio_lang: "fr,fre".into(), sub_lang: "en".into(), sub_scale: 1.25, repeat: Repeat::All, shuffle: true, style: Some(rivet_look::style::Style::Retro) };
-        assert_eq!(Settings::parse(&s.text()), s);
+        let mut s = Settings { volume: 63.0, muted: true, resume: false, hardware: false, audio_lang: "fr,fre".into(), sub_lang: "en".into(), sub_scale: 1.25, repeat: Repeat::All, shuffle: true, ..Settings::default() };
+        s.look.style = Some(rivet_look::style::Style::Retro);
+        let back = Settings::parse(&s.text());
+        assert_eq!((back.volume, back.muted, back.resume, back.hardware, &back.audio_lang, &back.sub_lang, back.sub_scale, back.repeat, back.shuffle, back.look), (s.volume, s.muted, s.resume, s.hardware, &s.audio_lang, &s.sub_lang, s.sub_scale, s.repeat, s.shuffle, s.look));
         assert_eq!(Settings::parse("volume=400\nnonsense\nnew_key=1\n").volume, 100.0);
-        assert_eq!(Settings::parse(""), Settings::default());
+        assert!(Settings::parse("new_key=1\n").text().contains("new_key=1"));
+        let d = Settings::parse("");
+        assert_eq!((d.volume, d.resume, d.hardware, d.sub_scale, d.repeat), (100.0, true, true, 1.0, Repeat::Off));
     }
 }

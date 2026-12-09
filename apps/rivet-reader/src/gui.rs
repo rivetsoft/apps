@@ -1,4 +1,4 @@
-//! Rivet Reader' window: a bar along the top, the pages, and a sidebar with the thumbnails or the
+//! Rivet Reader's window: a bar along the top, the pages, and a sidebar with the thumbnails or the
 //! outline. Every document lives on rivet-doc's worker thread; the window asks it for pages at
 //! the size they're shown, draws what has come back, and never waits for it.
 
@@ -13,13 +13,21 @@ use rivet_doc::worker::{DocId, Job, Reply, Request, Worker};
 use rivet_doc::{Area, Info, Kind, Link, OpenError, OutlineItem, PageText, Target};
 use rivet_kit::mem::ByteCache;
 use rivet_look::a11y::{self, Access, Role};
-use rivet_look::live::{Choice, LiveLook};
-use rivet_look::palette;
-use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score};
-use rivet_look::theme::{Mode, r_button, r_md, r_sm, retro_ink, retro_line};
 use rivet_look::chooser::{Ask, Chooser, Filter};
+use rivet_look::dialog::{self, Answer, Question};
+use rivet_look::fonts::ui_font;
+use rivet_look::glyphs::Glyph;
+use rivet_look::icons::IconTheme;
+use rivet_look::live::LiveLook;
+use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score};
+use rivet_look::search::SearchBox;
+use rivet_look::status::{Line, Lines};
+use rivet_look::theme::{r_md, r_xs, retro_ink, retro_line};
+use rivet_look::{empty, list, palette, sidebar, toolbar, widgets};
+use rivet_menu::{AppMenu, Menus, Placement};
 
 use crate::places::{self, Place};
+use crate::prefs::{Page, Prefs};
 use crate::settings::{DarkPages, Settings, Side};
 use crate::view::{self, GAP, MARGIN, Zoom};
 
@@ -28,7 +36,6 @@ pub const ICON_SVG: &str = include_str!("../data/rivet-reader.svg");
 /// A page drawn bigger than this (its longest side, in pixels) is drawn at this size, and the
 /// part on screen is drawn again sharp on top of it.
 const CAP: f32 = 2600.0;
-const THUMB_W: f32 = 116.0;
 const THUMB_BOX: Vec2 = Vec2::new(116.0, 150.0);
 const ZOOMS: [f32; 9] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 8.0];
 
@@ -113,6 +120,12 @@ struct Password {
     wrong: bool,
 }
 
+/// Why the last document didn't open: a title and one line under it.
+struct Failed {
+    title: String,
+    line: String,
+}
+
 #[derive(Clone, Copy)]
 enum Cmd {
     Open,
@@ -136,7 +149,11 @@ enum Cmd {
 }
 
 pub struct DocsApp {
-    look: LiveLook,
+    ctx: egui::Context,
+    pub(crate) look: LiveLook,
+    pub(crate) prefs: Prefs,
+    pub(crate) icons: IconTheme,
+    appmenu: AppMenu,
     shot: Option<rivet_kit::Shot>,
     worker: Worker,
     next_id: DocId,
@@ -144,9 +161,9 @@ pub struct DocsApp {
     /// A document being opened.
     opening: Option<(DocId, PathBuf)>,
     /// Why the last one didn't open.
-    failed: Option<String>,
+    failed: Option<Failed>,
     password: Option<Password>,
-    settings: Settings,
+    pub(crate) settings: Settings,
     zoom: Zoom,
     scale: f32,
     scale_changed: Instant,
@@ -175,7 +192,10 @@ pub struct DocsApp {
     thumb_follow: bool,
     quick: Option<QuickPanel>,
     properties: bool,
-    note: Option<(String, bool, Instant)>,
+    /// What just happened, as a toast.
+    lines: Lines,
+    /// Wayland drops are being taken.
+    drops: bool,
     can_print: bool,
     printing: bool,
     chooser: Chooser<()>,
@@ -201,9 +221,14 @@ impl DocsApp {
         let ctx = cc.egui_ctx.clone();
         let worker = Worker::start(move || ctx.request_repaint());
         let (tx, rx) = channel();
-        let settings = if screenshot.is_some() { Settings::default() } else { Settings::load() };
+        let live = screenshot.is_none();
+        let settings = if live { Settings::load() } else { Settings::default() };
         let mut app = DocsApp {
+            ctx: cc.egui_ctx.clone(),
             look: LiveLook::new(),
+            prefs: Prefs::new(),
+            icons: IconTheme::new(&rivet_look::icons::detect_system_theme()),
+            appmenu: if live { AppMenu::start() } else { AppMenu::inert() },
             shot: screenshot.map(rivet_kit::Shot::new),
             worker,
             next_id: 1,
@@ -239,7 +264,8 @@ impl DocsApp {
             thumb_follow: true,
             quick: None,
             properties: false,
-            note: None,
+            lines: Lines::new(),
+            drops: false,
             can_print: false,
             printing: false,
             chooser: Chooser::default(),
@@ -266,7 +292,7 @@ impl DocsApp {
         app
     }
 
-    fn live(&self) -> bool {
+    pub(crate) fn live(&self) -> bool {
         self.shot.is_none()
     }
 
@@ -302,6 +328,22 @@ impl DocsApp {
         self.properties = env("PROPERTIES").is_some();
         if let Some(q) = env("QUICK") {
             self.quick = Some(QuickPanel { query: if q == "1" { String::new() } else { q }, sel: 0, focus: true });
+        }
+        // RIVET_THEME: light or dark. PREFS: Preferences open on a page (general, appearance,
+        // keyboard, about). MENUBAR: the menu bar shown. PASSWORD: asked for a locked file's
+        // password. DROP: files held over the window.
+        if let Ok(t) = std::env::var("RIVET_THEME") {
+            self.settings.look.for_shot(&t);
+        }
+        if let Some(p) = env("PREFS") {
+            self.open_prefs(Page::from_name(&p));
+        }
+        self.settings.show_menubar = env("MENUBAR").is_some();
+        if env("PASSWORD").is_some() {
+            self.password = Some(Password { path: PathBuf::from("/home/sam/Documents/Lease.pdf"), text: String::new(), wrong: false });
+        }
+        if env("DROP").is_some() {
+            rivet_kit::wldrop::set_preview(true);
         }
     }
 
@@ -344,11 +386,11 @@ impl DocsApp {
                 return;
             }
             Err(OpenError::NoPdfium(_)) => {
-                self.failed = Some("PDFs need PDFium, which isn't installed. Install PDFium with your package manager, or install Rivet Reader from Rivet Manager.".into());
+                self.failed = Some(Failed { title: "PDFium isn't installed".into(), line: "Install it with your package manager, or get Rivet Reader from Rivet Manager.".into() });
                 return;
             }
             Err(OpenError::Failed(why)) => {
-                self.failed = Some(format!("{} couldn't be opened. {why}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+                self.failed = Some(Failed { title: format!("{} couldn't be opened", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), line: why });
                 return;
             }
         };
@@ -369,11 +411,8 @@ impl DocsApp {
             }
             self.continuous = p.continuous;
             self.rot = p.rotation;
-            match p.sidebar.as_str() {
-                "pages" => self.sidebar = Side::Pages,
-                "outline" => self.sidebar = Side::Outline,
-                "hidden" => self.sidebar = Side::Hidden,
-                _ => {}
+            if let Some(s) = Side::from_key(&p.sidebar) {
+                self.sidebar = s;
             }
         }
         if !self.live() {
@@ -428,12 +467,7 @@ impl DocsApp {
             zoom: self.zoom.text(),
             continuous: self.continuous,
             rotation: self.rot,
-            sidebar: match self.sidebar {
-                Side::Pages => "pages",
-                Side::Outline => "outline",
-                Side::Hidden => "hidden",
-            }
-            .into(),
+            sidebar: self.sidebar.key().into(),
             opened: 0,
         });
         self.moved = None;
@@ -461,8 +495,8 @@ impl DocsApp {
         });
     }
 
-    fn say(&mut self, text: impl Into<String>, bad: bool) {
-        self.note = Some((text.into(), bad, Instant::now()));
+    fn say(&mut self, line: Line) {
+        self.lines.say(&self.ctx, line);
     }
 
     // ---- what comes back
@@ -514,9 +548,9 @@ impl DocsApp {
                 Msg::Printed(r) => {
                     self.printing = false;
                     match r {
-                        Ok(true) => self.say("Sent to the printer.", false),
+                        Ok(true) => self.say(Line::done("Sent to the printer.")),
                         Ok(false) => {}
-                        Err(e) => self.say(format!("The document didn't print. {e}"), true),
+                        Err(e) => self.say(Line::problem("The document didn't print.", e, "")),
                     }
                 }
                 Msg::CanPrint(yes) => self.can_print = yes,
@@ -524,10 +558,6 @@ impl DocsApp {
         }
         if self.opening.is_some() || self.printing || (self.find.open && !self.find.done && !self.find.sent.0.is_empty()) {
             ctx.request_repaint_after(Duration::from_millis(150));
-        }
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
-        if let Some(p) = dropped.into_iter().find(|p| rivet_doc::can_open(p)) {
-            self.open(p, None);
         }
         // Start the search a moment after the typing stops.
         if let Some(at) = self.find.changed
@@ -614,13 +644,7 @@ impl DocsApp {
                 let p = self.current;
                 self.go(p, None);
             }
-            Cmd::Continuous => {
-                self.continuous = !self.continuous;
-                self.settings.continuous = self.continuous;
-                self.save_settings();
-                let p = self.current;
-                self.go(p, None);
-            }
+            Cmd::Continuous => self.set_continuous(!self.continuous),
             Cmd::DarkPages => {
                 let dark_now = self.dark_pages.is_some();
                 self.settings.dark_pages = if dark_now { DarkPages::Off } else { DarkPages::On };
@@ -646,15 +670,42 @@ impl DocsApp {
         }
     }
 
-    fn save_settings(&self) {
+    pub(crate) fn set_continuous(&mut self, on: bool) {
+        self.continuous = on;
+        self.settings.continuous = on;
+        self.save_settings();
+        let p = self.current;
+        self.go(p, None);
+    }
+
+    pub(crate) fn save_settings(&mut self) {
         if self.live() {
             self.settings.save();
         }
     }
 
+    fn toggle_menubar(&mut self) {
+        self.settings.show_menubar = !self.settings.show_menubar;
+        self.save_settings();
+    }
+
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.quick.is_some() || self.password.is_some() {
+        let (prefs, bar, quit) = ctx.input_mut(|i| (i.consume_key(Modifiers::COMMAND, Key::Comma), i.consume_key(Modifiers::COMMAND, Key::M), i.consume_key(Modifiers::COMMAND, Key::Q)));
+        if quit {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if prefs {
+            self.open_prefs(Page::General);
+        }
+        if bar {
+            self.toggle_menubar();
+        }
+        if self.quick.is_some() || self.password.is_some() || self.properties || self.prefs.open {
             return;
+        }
+        // Esc in an empty find box closes it; with something typed, the box clears it first.
+        if self.find.open && self.find.query.is_empty() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.find.open = false;
         }
         let typing = ctx.egui_wants_keyboard_input();
         let cmd = Modifiers::COMMAND;
@@ -725,76 +776,14 @@ impl DocsApp {
 
 // ---- drawing
 
-#[derive(Clone, Copy)]
-enum Icon {
-    Sidebar,
-    Minus,
-    Plus,
-    Rotate,
-    Find,
-    Menu,
-    Up,
-    Down,
-    Close,
+/// A toolbar button showing one of Rivet's glyphs; `on` draws the selected tile under it.
+fn tool(ui: &mut egui::Ui, g: Glyph, tip: &str, enabled: bool, on: bool) -> egui::Response {
+    toolbar::icon_button(ui, g, "", tip, enabled, on, true, toolbar::BUTTON)
 }
 
-/// A square button with a small drawing on it: no font has to have the symbol.
-fn icon_button(ui: &mut egui::Ui, icon: Icon, tip: &str, on: bool) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());
-    let v = ui.visuals().clone();
-    if on && rivet_look::style::retro(ui.ctx()) {
-        rivet_look::theme::paint_selected(ui.painter(), r, r_button(), &v, v.panel_fill, false);
-    } else if on || resp.hovered() {
-        ui.painter().rect_filled(r, r_button(), palette::mix(v.panel_fill, v.text_color(), if on { 0.14 } else { 0.08 }));
-    }
-    let c = if on || resp.hovered() { v.strong_text_color() } else { v.text_color() };
-    let s = Stroke::new(1.5, c);
-    let p = ui.painter();
-    let m = r.center();
-    let line = |a: Vec2, b: Vec2| p.line_segment([m + a, m + b], s);
-    match icon {
-        Icon::Sidebar => {
-            p.rect_stroke(Rect::from_center_size(m, Vec2::new(16.0, 13.0)), 2.0, s, egui::StrokeKind::Middle);
-            line(Vec2::new(-3.0, -6.5), Vec2::new(-3.0, 6.5));
-        }
-        Icon::Minus => {
-            line(Vec2::new(-5.5, 0.0), Vec2::new(5.5, 0.0));
-        }
-        Icon::Plus => {
-            line(Vec2::new(-5.5, 0.0), Vec2::new(5.5, 0.0));
-            line(Vec2::new(0.0, -5.5), Vec2::new(0.0, 5.5));
-        }
-        Icon::Rotate => {
-            let pts: Vec<Pos2> = (0..=20).map(|i| {
-                let a = -2.6 + i as f32 / 20.0 * 4.4;
-                m + Vec2::new(a.cos(), a.sin()) * 6.0
-            }).collect();
-            let end = *pts.last().unwrap_or(&m);
-            p.add(egui::Shape::line(pts, s));
-            p.line_segment([end, end + Vec2::new(-3.5, -1.0)], s);
-            p.line_segment([end, end + Vec2::new(0.5, -3.8)], s);
-        }
-        Icon::Find => {
-            p.circle_stroke(m + Vec2::new(-1.5, -1.5), 5.0, s);
-            line(Vec2::new(2.2, 2.2), Vec2::new(6.0, 6.0));
-        }
-        Icon::Menu => {
-            for x in [-5.0, 0.0, 5.0] {
-                p.circle_filled(m + Vec2::new(x, 0.0), 1.6, c);
-            }
-        }
-        Icon::Up | Icon::Down => {
-            let d = if matches!(icon, Icon::Up) { -1.0 } else { 1.0 };
-            p.add(egui::Shape::line(vec![m + Vec2::new(-5.0, -2.5 * d), m + Vec2::new(0.0, 2.5 * d), m + Vec2::new(5.0, -2.5 * d)], s));
-        }
-        Icon::Close => {
-            line(Vec2::new(-4.5, -4.5), Vec2::new(4.5, 4.5));
-            line(Vec2::new(-4.5, 4.5), Vec2::new(4.5, -4.5));
-        }
-    }
-    let resp = resp.role(Role::Button, tip.split(" (").next().unwrap_or(tip)).described(tip);
-    let resp = if matches!(icon, Icon::Sidebar) { resp.toggled(on) } else { resp };
-    resp.on_hover_text(tip)
+/// A toolbar button with words, which stays down while `on`.
+fn toggle(ui: &mut egui::Ui, label: &str, tip: &str, on: bool) -> egui::Response {
+    toolbar::icon_button(ui, toolbar::Icon::None, label, tip, true, on, true, Vec2::new(0.0, toolbar::BUTTON.y))
 }
 
 /// A rendered page (or the part `sub` of it, as fractions of the page before rotation) drawn
@@ -836,75 +825,50 @@ fn outline_rows(items: &[OutlineItem], at: &mut Vec<usize>, open: Option<&HashSe
     }
 }
 
-/// A line in the middle of the empty space, with a quieter one under it.
-fn centered(ui: &mut egui::Ui, r: Rect, title: &str, under: &str) {
-    let v = ui.visuals().clone();
-    ui.painter().text(r.center() - Vec2::new(0.0, 30.0), Align2::CENTER_CENTER, title, egui::FontId::proportional(17.0), v.text_color());
-    let g = ui.painter().layout(under.to_string(), egui::FontId::proportional(13.0), v.weak_text_color(), (r.width() - 80.0).clamp(120.0, 520.0));
-    ui.painter().galley(Pos2::new(r.center().x - g.size().x / 2.0, r.center().y - 10.0), g, v.weak_text_color());
-}
-
 impl DocsApp {
+    /// The toolbar: the sidebar and Open, the document's name; then where you are, the zoom,
+    /// turning and the page views, Find, and the menu.
     fn top_bar(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-            let Some((name, n, kind, path)) = self.doc.as_ref().map(|d| (d.info.title.clone().filter(|t| t.len() < 80).unwrap_or_else(|| d.name()), d.sizes.len(), d.kind, d.path.display().to_string())) else {
-                if ui.add_enabled(!self.chooser.busy(), egui::Button::new("Open…")).on_hover_text("Ctrl+O").clicked() {
-                    self.pick();
-                }
-                return;
-            };
-            if icon_button(ui, Icon::Sidebar, "Sidebar (F9)", self.sidebar != Side::Hidden).clicked() {
+        let hamburger = self.appmenu.placement(self.settings.show_menubar) == Placement::Hamburger;
+        let doc = self.doc.as_ref().map(|d| (d.info.title.clone().filter(|t| t.len() < 80).unwrap_or_else(|| d.name()), d.path.display().to_string(), d.sizes.len(), d.kind));
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = toolbar::SPACING;
+            if doc.is_some() && tool(ui, Glyph::Sidebar, "Sidebar (F9)", true, self.sidebar != Side::Hidden).clicked() {
                 self.run(Cmd::Sidebar);
             }
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(egui::RichText::new(name).strong().size(14.0)).truncate()).on_hover_text(path);
+            if tool(ui, Glyph::Open, "Open a document (Ctrl+O)", !self.chooser.busy(), false).clicked() {
+                self.pick();
+            }
+            if let Some((name, path, ..)) = &doc {
+                ui.add_space(toolbar::GROUP_GAP);
+                ui.add(egui::Label::new(egui::RichText::new(name).strong().size(14.0)).truncate()).on_hover_text(path);
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let menu = icon_button(ui, Icon::Menu, "More", false);
-                egui::Popup::menu(&menu).show(|ui| {
-                    ui.set_min_width(190.0);
-                    if ui.button("Open…").clicked() {
-                        self.run(Cmd::Open);
-                        ui.close();
-                    }
-                    if kind == Kind::Pdf && self.can_print && ui.add_enabled(!self.printing, egui::Button::new("Print…")).clicked() {
-                        self.run(Cmd::Print);
-                        ui.close();
-                    }
-                    if ui.button("Properties").clicked() {
-                        self.run(Cmd::Properties);
-                        ui.close();
-                    }
-                    ui.separator();
-                    ui.label(egui::RichText::new("Dark pages").size(12.0).color(v.weak_text_color()));
-                    for (label, what) in [("With the Desktop", DarkPages::Auto), ("Always", DarkPages::On), ("Never", DarkPages::Off)] {
-                        if ui.add(egui::Button::selectable(self.settings.dark_pages == what, label)).clicked() {
-                            self.settings.dark_pages = what;
-                            self.save_settings();
-                        }
-                    }
-                });
-                if icon_button(ui, Icon::Find, "Find (Ctrl+F)", self.find.open).clicked() {
+                ui.spacing_mut().item_spacing.x = toolbar::SPACING;
+                if hamburger {
+                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                }
+                let Some((_, _, n, kind)) = doc else { return };
+                if tool(ui, Glyph::Find, "Find (Ctrl+F)", true, self.find.open).clicked() {
                     if self.find.open {
                         self.find.open = false;
                     } else {
                         self.run(Cmd::Find);
                     }
                 }
-                if kind == Kind::Pdf && ui.add(egui::Button::selectable(self.dark_pages.is_some(), "Dark Pages")).on_hover_text("Light text on dark pages, with pictures as they are").clicked() {
+                if kind == Kind::Pdf && toggle(ui, "Dark Pages", "Light text on dark pages, with pictures as they are", self.dark_pages.is_some()).clicked() {
                     self.run(Cmd::DarkPages);
                 }
-                if ui.add(egui::Button::selectable(!self.continuous, "Single Page")).on_hover_text("One page at a time, instead of all in a scroll").clicked() {
+                if toggle(ui, "Single Page", "One page at a time, instead of all in a scroll", !self.continuous).clicked() {
                     self.run(Cmd::Continuous);
                 }
-                if icon_button(ui, Icon::Rotate, "Rotate (Ctrl+R)", false).clicked() {
+                if tool(ui, Glyph::RotateRight, "Rotate (Ctrl+R)", true, false).clicked() {
                     self.run(Cmd::RotateRight);
                 }
-                ui.add_space(6.0);
-                if icon_button(ui, Icon::Plus, "Zoom In (Ctrl+Plus)", false).clicked() {
+                ui.add_space(toolbar::GROUP_GAP);
+                if tool(ui, Glyph::ZoomIn, "Zoom In (Ctrl+Plus)", true, false).clicked() {
                     self.run(Cmd::ZoomIn);
                 }
                 let label = match self.zoom {
@@ -912,26 +876,12 @@ impl DocsApp {
                     Zoom::Page => "Fit Page".to_string(),
                     Zoom::Scale(s) => format!("{:.0} %", s * 100.0),
                 };
-                let z = ui.add(egui::Button::new(label).min_size(Vec2::new(84.0, 0.0)));
-                egui::Popup::menu(&z).show(|ui| {
-                    for (label, c) in [("Fit Width", Cmd::FitWidth), ("Fit Page", Cmd::FitPage)] {
-                        if ui.button(label).clicked() {
-                            self.run(c);
-                            ui.close();
-                        }
-                    }
-                    ui.separator();
-                    for s in ZOOMS {
-                        if ui.add(egui::Button::selectable(self.zoom == Zoom::Scale(s), format!("{:.0} %", s * 100.0))).clicked() {
-                            self.set_zoom(Zoom::Scale(s));
-                            ui.close();
-                        }
-                    }
-                });
-                if icon_button(ui, Icon::Minus, "Zoom Out (Ctrl+Minus)", false).clicked() {
+                let chevron = self.icons.symbol(&ctx, &["pan-down-symbolic", "go-down-symbolic"], 12.0);
+                toolbar::choice_button(ui, &label, chevron.as_ref(), "Zoom", |ui| self.zoom_items(&mut Menus::popup(ui)));
+                if tool(ui, Glyph::ZoomOut, "Zoom Out (Ctrl+Minus)", true, false).clicked() {
                     self.run(Cmd::ZoomOut);
                 }
-                ui.add_space(6.0);
+                ui.add_space(toolbar::GROUP_GAP);
                 ui.label(egui::RichText::new(format!("of {n}")).color(v.weak_text_color()));
                 if !self.page_field_on {
                     self.page_field = (self.current + 1).to_string();
@@ -948,18 +898,127 @@ impl DocsApp {
         });
     }
 
+    /// The zoom's choices: the menus' View > Zoom and the toolbar's zoom button.
+    fn zoom_items(&mut self, m: &mut Menus) {
+        if m.radio("Fit Width", "Ctrl+0", self.zoom == Zoom::Width) {
+            self.run(Cmd::FitWidth);
+        }
+        if m.radio("Fit Page", "Ctrl+2", self.zoom == Zoom::Page) {
+            self.run(Cmd::FitPage);
+        }
+        m.separator();
+        for s in ZOOMS {
+            if m.radio(&format!("{:.0} %", s * 100.0), if s == 1.0 { "Ctrl+1" } else { "" }, self.zoom == Zoom::Scale(s)) {
+                self.set_zoom(Zoom::Scale(s));
+            }
+        }
+        m.separator();
+        if m.item("Zoom In", "Ctrl+Plus", true) {
+            self.run(Cmd::ZoomIn);
+        }
+        if m.item("Zoom Out", "Ctrl+Minus", true) {
+            self.run(Cmd::ZoomOut);
+        }
+    }
+
+    /// The app's menus, written once: the menu bar, the toolbar's menu button, or the panel's
+    /// App Menu.
+    fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
+        let has = self.doc.is_some();
+        let pdf = self.doc.as_ref().is_some_and(|d| d.kind == Kind::Pdf);
+        m.menu("File", |m| {
+            if m.item("Open…", "Ctrl+O", !self.chooser.busy()) {
+                self.run(Cmd::Open);
+            }
+            if m.item("Print…", "Ctrl+P", pdf && self.can_print && !self.printing) {
+                self.run(Cmd::Print);
+            }
+            m.separator();
+            if m.item("Properties", "Alt+Enter", has) {
+                self.run(Cmd::Properties);
+            }
+            m.separator();
+            if m.item("Quit", "Ctrl+Q", true) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+        m.menu("Edit", |m| {
+            if m.item("Copy", "Ctrl+C", self.selection.is_some())
+                && let Some(text) = self.selected_text()
+            {
+                ctx.copy_text(text);
+            }
+            if m.item("Find", "Ctrl+F", has) {
+                self.run(Cmd::Find);
+            }
+            m.separator();
+            if m.item("Preferences", "Ctrl+,", true) {
+                self.open_prefs(Page::General);
+            }
+        });
+        m.menu("View", |m| {
+            if m.check("Sidebar", "F9", self.sidebar != Side::Hidden) && has {
+                self.run(Cmd::Sidebar);
+            }
+            if m.check("Single Page", "", !self.continuous) {
+                self.run(Cmd::Continuous);
+            }
+            m.menu("Dark Pages", |m| {
+                for (label, what) in [("With the Desktop", DarkPages::Auto), ("Always", DarkPages::On), ("Never", DarkPages::Off)] {
+                    if m.radio(label, "", self.settings.dark_pages == what) {
+                        self.settings.dark_pages = what;
+                        self.save_settings();
+                    }
+                }
+            });
+            m.separator();
+            m.menu("Zoom", |m| self.zoom_items(m));
+            if m.item("Rotate Right", "Ctrl+R", has) {
+                self.run(Cmd::RotateRight);
+            }
+            if m.item("Rotate Left", "Ctrl+Shift+R", has) {
+                self.run(Cmd::RotateLeft);
+            }
+            m.separator();
+            if m.item("Quick Actions", "Ctrl+Shift+P", true) {
+                self.quick = Some(QuickPanel { query: String::new(), sel: 0, focus: true });
+            }
+            // On a panel's App Menu the window has no bar to show.
+            if !m.recording() && m.check("Show Menu Bar", rivet_menu::bar::SHORTCUT, self.settings.show_menubar) {
+                self.toggle_menubar();
+            }
+        });
+        m.menu("Go", |m| {
+            if m.item("First Page", "Home", has) {
+                self.run(Cmd::First);
+            }
+            if m.item("Last Page", "End", has) {
+                self.run(Cmd::Last);
+            }
+            if m.item("Back", "Alt+Left", !self.history.is_empty()) {
+                self.run(Cmd::Back);
+            }
+        });
+        m.menu("Help", |m| {
+            if m.item("Keyboard Shortcuts", "", true) {
+                self.open_prefs(Page::Keyboard);
+            }
+            if m.item("About Rivet Reader", "", true) {
+                self.open_prefs(Page::About);
+            }
+        });
+    }
+
     fn find_bar(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            let edit = ui.add(egui::TextEdit::singleline(&mut self.find.query).hint_text("Find in the document").desired_width(260.0)).accessible_name("Find in the document");
-            if self.find.focus {
-                edit.request_focus();
-                self.find.focus = false;
-            }
-            if edit.changed() {
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = toolbar::SPACING;
+            let focus = std::mem::take(&mut self.find.focus);
+            let out = SearchBox::new(&mut self.find.query, "docs-find", "Find in the document").width(280.0).focus(focus).show(ui);
+            if out.changed {
                 self.find.changed = Some(Instant::now());
             }
+            let edit = out.response;
             let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             let back = ui.input(|i| i.modifiers.shift);
             if enter {
@@ -973,13 +1032,13 @@ impl DocsApp {
                 let i = app.find.current.map_or(0, |c| if forward { (c + 1) % n } else { (c + n - 1) % n });
                 app.go_to_hit(i);
             };
-            if icon_button(ui, Icon::Up, "Previous (Shift+Enter)", false).clicked() || (enter && back) {
+            if tool(ui, Glyph::Up, "Previous (Shift+Enter)", n > 0, false).clicked() || (enter && back) {
                 step(self, false);
             }
-            if icon_button(ui, Icon::Down, "Next (Enter)", false).clicked() || (enter && !back) {
+            if tool(ui, Glyph::Down, "Next (Enter)", n > 0, false).clicked() || (enter && !back) {
                 step(self, true);
             }
-            if ui.add(egui::Button::selectable(self.find.match_case, "Match Case")).clicked() {
+            if toggle(ui, "Match Case", "Match upper and lower case", self.find.match_case).clicked() {
                 self.find.match_case = !self.find.match_case;
                 self.find.changed = Some(Instant::now() - Duration::from_secs(1));
             }
@@ -996,43 +1055,40 @@ impl DocsApp {
             };
             ui.label(egui::RichText::new(says).color(v.weak_text_color()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if icon_button(ui, Icon::Close, "Close (Esc)", false).clicked() {
+                if tool(ui, Glyph::Close, "Close (Esc)", true, false).clicked() {
                     self.find.open = false;
                 }
             });
         });
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui, accent: Color32) {
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
         let has_outline = self.doc.as_ref().is_some_and(|d| !d.outline.is_empty());
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            if ui.add(egui::Button::selectable(self.sidebar == Side::Pages, "Pages")).clicked() {
-                self.sidebar = Side::Pages;
-                self.settings.sidebar = Side::Pages;
+        if has_outline {
+            let mut side = if self.sidebar == Side::Outline { Side::Outline } else { Side::Pages };
+            if widgets::segmented(ui, &mut side, &[(Side::Pages, "Pages"), (Side::Outline, "Outline")]).changed() {
+                self.sidebar = side;
+                self.settings.sidebar = side;
                 self.thumbs_at = usize::MAX;
                 self.save_settings();
             }
-            if ui.add_enabled(has_outline, egui::Button::selectable(self.sidebar == Side::Outline, "Outline")).on_disabled_hover_text("This document has no outline.").clicked() {
-                self.sidebar = Side::Outline;
-                self.settings.sidebar = Side::Outline;
-                self.save_settings();
-            }
-        });
+        } else {
+            sidebar::heading(ui, "Pages");
+        }
         ui.add_space(6.0);
         if self.sidebar == Side::Outline && has_outline {
-            self.outline(ui, accent);
+            self.outline(ui);
         } else {
-            self.thumbnails(ui, accent);
+            self.thumbnails(ui);
         }
     }
 
-    fn thumbnails(&mut self, ui: &mut egui::Ui, accent: Color32) {
+    fn thumbnails(&mut self, ui: &mut egui::Ui) {
         let Some(d) = &self.doc else { return };
         let v = ui.visuals().clone();
         let (n, id, rot, kind) = (d.sizes.len(), d.id, self.rot, d.kind);
         let sizes = d.sizes.clone();
-        let row_h = THUMB_BOX.y + 26.0;
+        let row_h = THUMB_BOX.y + 30.0;
         let ppp = ui.ctx().pixels_per_point();
         let mut area = egui::ScrollArea::vertical().id_salt("docs-thumbs").auto_shrink([false, false]);
         let hovered = ui.rect_contains_pointer(ui.available_rect_before_wrap());
@@ -1053,13 +1109,13 @@ impl DocsApp {
                 let size = sizes[p];
                 let [w, h] = view::turned(size, rot);
                 let fit = (THUMB_BOX.x / w.max(1.0)).min(THUMB_BOX.y / h.max(1.0));
-                let tr = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 4.0 + THUMB_BOX.y / 2.0), Vec2::new(w * fit, h * fit));
+                let tr = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 6.0 + THUMB_BOX.y / 2.0), Vec2::new(w * fit, h * fit));
+                let on = p == self.current;
+                // The current page sits on the selected tile, as a selected row does.
+                let cell = Rect::from_center_size(Pos2::new(r.center().x, r.center().y), Vec2::new(THUMB_BOX.x + 20.0, row_h - 4.0));
+                let ink = list::paint(ui.painter(), cell, &v, v.panel_fill, on, resp.hovered(), None);
                 let painter = ui.painter();
-                // Retro: the current page stands out with a hard shadow.
-                if retro && p == self.current {
-                    painter.rect_filled(tr.translate(Vec2::splat(4.0)), 2.0, retro_ink(&v));
-                }
-                painter.rect_filled(tr, 2.0, paper);
+                painter.rect_filled(tr, r_xs(), paper);
                 let (uw, uh) = ((size[0] * fit * ppp).round().max(1.0) as u32, (size[1] * fit * ppp).round().max(1.0) as u32);
                 match self.thumbs.get(&p) {
                     Some(t) => {
@@ -1070,15 +1126,9 @@ impl DocsApp {
                     }
                     None => wanted.push((p, uw, uh)),
                 }
-                let on = p == self.current;
-                let stroke = if on { Stroke::new(2.0, accent) } else if resp.hovered() { Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.4)) } else { Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.12)) };
-                if retro && !on {
-                    painter.rect_stroke(tr, 2.0, Stroke::new(1.5, if resp.hovered() { v.selection.bg_fill } else { retro_line(&v) }), egui::StrokeKind::Outside);
-                } else {
-                    painter.rect_stroke(tr.expand(if on { 2.0 } else { 0.5 }), 3.0, stroke, egui::StrokeKind::Middle);
-                }
-                let label = if on { egui::RichText::new((p + 1).to_string()).strong().color(v.strong_text_color()) } else { egui::RichText::new((p + 1).to_string()).color(v.weak_text_color()) };
-                painter.text(Pos2::new(r.center().x, tr.bottom() + 11.0), Align2::CENTER_CENTER, label.text(), egui::FontId::proportional(12.0), if on { v.strong_text_color() } else { v.weak_text_color() });
+                let edge = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.15)) };
+                painter.rect_stroke(tr, r_xs(), edge, egui::StrokeKind::Outside);
+                painter.text(Pos2::new(r.center().x, tr.bottom() + 12.0), Align2::CENTER_CENTER, (p + 1).to_string(), ui_font(12.0), if on { ink.text } else { ink.weak });
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     go = Some(p);
                 }
@@ -1099,7 +1149,7 @@ impl DocsApp {
         }
     }
 
-    fn outline(&mut self, ui: &mut egui::Ui, accent: Color32) {
+    fn outline(&mut self, ui: &mut egui::Ui) {
         let Some(d) = &self.doc else { return };
         let v = ui.visuals().clone();
         let mut rows = Vec::new();
@@ -1110,41 +1160,26 @@ impl DocsApp {
         let here = all.iter().filter(|r| r.page.is_some_and(|p| p <= self.current)).max_by_key(|r| r.page).map(|r| r.path.clone());
         let mut toggle = None;
         let mut go = None;
-        let retro = rivet_look::style::retro(ui.ctx());
         ui.scope_builder(a11y::area(Role::Tree, "Outline"), |ui| {
         egui::ScrollArea::vertical().id_salt("docs-outline").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for row in &rows {
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::click());
+                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), list::ROW), Sense::click());
                 let resp = resp.role(Role::TreeItem, &row.title);
                 let resp = if row.parent { resp.expanded(self.outline_open.contains(&row.path)) } else { resp };
                 // The current section, or the entry it is folded away under.
                 let on = here.as_ref().is_some_and(|h| *h == row.path || (h.starts_with(&row.path) && !self.outline_open.contains(&row.path)));
-                if on && retro {
-                    // Retro: a tile with a hard shadow, kept clear of the edge so it shows.
-                    let tile = Rect::from_min_max(r.min, r.max - Vec2::new(4.0, 0.0)).shrink2(Vec2::new(0.0, 1.0));
-                    rivet_look::theme::paint_selected(ui.painter(), tile, r_button(), &v, v.panel_fill, false);
-                } else if on {
-                    ui.painter().rect_filled(r, r_sm(), palette::mix(v.panel_fill, accent, 0.22));
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(r, r_button(), palette::mix(v.panel_fill, v.text_color(), 0.06));
-                }
-                let x = r.left() + 6.0 + row.depth as f32 * 14.0;
+                let ink = list::paint(ui.painter(), r, &v, v.panel_fill, on, resp.hovered(), None);
+                let x = r.left() + 6.0 + row.depth as f32 * list::INDENT;
                 if row.parent {
-                    let open = self.outline_open.contains(&row.path);
-                    let c = Pos2::new(x + 5.0, r.center().y);
-                    let pts = if open { vec![c + Vec2::new(-3.5, -1.5), c + Vec2::new(0.0, 2.0), c + Vec2::new(3.5, -1.5)] } else { vec![c + Vec2::new(-1.5, -3.5), c + Vec2::new(2.0, 0.0), c + Vec2::new(-1.5, 3.5)] };
-                    ui.painter().add(egui::Shape::line(pts, Stroke::new(1.4, v.weak_text_color())));
+                    list::paint_disclosure(ui.painter(), Pos2::new(x + 5.0, r.center().y), self.outline_open.contains(&row.path), ink.weak);
                 }
-                let col = if on { v.strong_text_color() } else { v.text_color() };
                 // A long title ends in an ellipsis, with the whole of it on hover.
                 let room = r.right() - (x + 16.0) - 4.0;
-                let mut job = egui::text::LayoutJob::simple_singleline(row.title.clone(), egui::FontId::proportional(13.0), col);
-                job.wrap = egui::text::TextWrapping::truncate_at_width(room);
-                let g = ui.painter().layout_job(job);
+                let g = widgets::one_line(ui.painter(), &row.title, ui_font(13.0), ink.text, room);
                 let text_at = Pos2::new(x + 16.0, r.center().y - g.size().y / 2.0);
                 let cut = g.elided;
-                ui.painter().galley(text_at, g, col);
+                ui.painter().galley(text_at, g, ink.text);
                 let resp = if cut { resp.on_hover_text(&row.title) } else { resp };
                 if resp.clicked() {
                     let by_keyboard = resp.interact_pointer_pos().is_none();
@@ -1181,19 +1216,20 @@ impl DocsApp {
         let resp = ui.interact(rect, egui::Id::unique("docs-pages"), Sense::CLICK | Sense::DRAG).role(Role::Document, self.doc.as_ref().map_or("Pages".to_string(), |d| d.name()));
         let v = ui.visuals().clone();
         let Some(d) = &self.doc else {
-            let (title, under) = if let Some((_, p)) = &self.opening {
-                (format!("Opening {}…", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), String::new())
-            } else if let Some(why) = &self.failed {
-                ("Nothing to show".to_string(), why.clone())
-            } else {
-                ("No document open".to_string(), "Open a PDF or a comic, or drop one here.".to_string())
+            if let Some((_, p)) = &self.opening {
+                let title = format!("Opening {}…", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+                empty::page(ui, None, &title, "", "");
+                widgets::paint_spinner(ui, Pos2::new(rect.center().x, rect.top() + rect.height() * empty::TOP - 24.0), true);
+                return;
+            }
+            let ctx = ui.ctx().clone();
+            let icon = self.icons.symbol(&ctx, &["x-office-document-symbolic", "text-x-generic-symbolic"], empty::ICON);
+            let (title, line) = match &self.failed {
+                Some(f) => (f.title.clone(), f.line.clone()),
+                None => ("No document open".to_string(), "Open a PDF or a comic, or drop one here.".to_string()),
             };
-            centered(ui, rect, &title, &under);
-            if self.opening.is_none() {
-                let b = Rect::from_center_size(rect.center() + Vec2::new(0.0, 40.0), Vec2::new(110.0, 32.0));
-                if ui.put(b, egui::Button::new("Open…")).clicked() {
-                    self.pick();
-                }
+            if empty::page(ui, icon.as_ref(), &title, &line, "Open…") {
+                self.pick();
             }
             return;
         };
@@ -1330,12 +1366,12 @@ impl DocsApp {
             let size = sizes[p];
             if retro {
                 // Retro: each page sits on a hard shadow, outlined in ink.
-                painter.rect_filled(r.translate(Vec2::splat(4.0)), 0.0, retro_ink(&v));
-                painter.rect_filled(r.expand(1.5), 0.0, retro_line(&v));
+                painter.rect_filled(r.translate(Vec2::splat(4.0)), egui::CornerRadius::ZERO, retro_ink(&v));
+                painter.rect_filled(r.expand(1.5), egui::CornerRadius::ZERO, retro_line(&v));
             } else {
-                painter.rect_filled(r.expand(1.0), 1.0, palette::mix(v.panel_fill, Color32::BLACK, 0.25));
+                painter.rect_filled(r.expand(1.0), egui::CornerRadius::ZERO, palette::mix(v.panel_fill, Color32::BLACK, 0.25));
             }
-            painter.rect_filled(r, 0.0, paper);
+            painter.rect_filled(r, egui::CornerRadius::ZERO, paper);
             let (fw, fh) = (size[0] * self.scale * ppp, size[1] * self.scale * ppp);
             let k = (CAP / fw.max(fh)).min(1.0);
             let (bw, bh) = ((fw * k).round().max(1.0) as u32, (fh * k).round().max(1.0) as u32);
@@ -1375,6 +1411,7 @@ impl DocsApp {
             }
             // Search matches, then the selection.
             let doc = self.doc.as_ref().expect("open");
+            let others = rivet_look::theme::status(ui.ctx()).warning.gamma_multiply(0.45);
             for (i, (hp, areas)) in self.find.hits.iter().enumerate() {
                 if *hp != p {
                     continue;
@@ -1382,9 +1419,9 @@ impl DocsApp {
                 let current = self.find.current == Some(i);
                 for a in areas {
                     let s = view::area_to_screen(r, size, rot, *a).expand(1.0);
-                    painter.rect_filled(s, 2.0, if current { accent.gamma_multiply(0.55) } else { Color32::from_rgb(255, 214, 10).gamma_multiply(0.45) });
+                    painter.rect_filled(s, r_xs(), if current { accent.gamma_multiply(0.55) } else { others });
                     if current {
-                        painter.rect_stroke(s, 2.0, Stroke::new(1.5, accent), egui::StrokeKind::Outside);
+                        painter.rect_stroke(s, r_xs(), Stroke::new(1.5, accent), egui::StrokeKind::Outside);
                     }
                 }
             }
@@ -1472,7 +1509,7 @@ impl DocsApp {
                 if self.live()
                     && let Err(e) = rivet_xdg::launch::open_url(&u)
                 {
-                    self.say(format!("The link didn't open: {e}."), true);
+                    self.say(Line::problem("The link didn't open.", e.to_string(), ""));
                 }
             }
             None => {}
@@ -1495,24 +1532,19 @@ impl DocsApp {
                 self.scroll.y = ((q.y - track.top() - h / 2.0) / room * max).clamp(0.0, max);
             }
             let strong = bar.hovered() || bar.dragged();
-            painter.rect_filled(thumb, 4.0, palette::mix(v.panel_fill, v.text_color(), if strong { 0.45 } else { 0.25 }));
+            painter.rect_filled(thumb, r_xs(), palette::mix(v.panel_fill, v.text_color(), if strong { 0.45 } else { 0.25 }));
         }
 
-        // A line along the bottom: where a link goes, or what just happened.
-        let note = self.hover_link.clone().map(|t| (t, false)).or_else(|| self.note.as_ref().filter(|n| n.2.elapsed() < Duration::from_secs(4)).map(|n| (n.0.clone(), n.1)));
-        if let Some((text, bad)) = note {
-            let col = if bad { rivet_look::theme::status(ui.ctx()).danger } else { v.text_color() };
-            let g = painter.layout(text, egui::FontId::proportional(12.5), col, (view.x - 40.0).max(100.0));
-            let b = Rect::from_min_size(Pos2::new(rect.left() + 10.0, rect.bottom() - g.size().y - 18.0), g.size() + Vec2::new(16.0, 10.0));
-            if retro {
-                painter.rect_filled(b.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v));
-                painter.rect_filled(b, r_button(), v.window_fill);
-                painter.rect_stroke(b, r_button(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
-            } else {
-                painter.rect_filled(b, r_sm(), v.window_fill);
-                painter.rect_stroke(b, r_sm(), Stroke::new(1.0, palette::mix(v.window_fill, v.text_color(), 0.15)), egui::StrokeKind::Inside);
-            }
-            painter.galley(b.min + Vec2::new(8.0, 5.0), g, col);
+        // Where the link under the pointer goes, along the bottom.
+        if let Some(text) = self.hover_link.clone() {
+            let ctx = ui.ctx().clone();
+            egui::Area::new(egui::Id::unique("docs-link")).order(egui::Order::Foreground).interactable(false).fixed_pos(Pos2::new(rect.left() + 10.0, rect.bottom() - 10.0)).pivot(Align2::LEFT_BOTTOM).show(&ctx, |ui| {
+                let frame = egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(8, 4));
+                rivet_look::ink::framed(frame, &v).show(ui, |ui| {
+                    ui.set_max_width((view.x - 40.0).max(100.0));
+                    ui.add(egui::Label::new(egui::RichText::new(text).size(12.5)).truncate());
+                });
+            });
         }
 
         // Ask for what is missing, and say which pages are on screen.
@@ -1538,32 +1570,18 @@ impl DocsApp {
 
     fn password_window(&mut self, ctx: &egui::Context) {
         let Some(mut pw) = self.password.take() else { return };
-        let (mut open, mut cancel) = (false, false);
         let name = pw.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        egui::Modal::new(egui::Id::unique("docs-password")).show(ctx, |ui| {
-            ui.set_width(360.0);
-            ui.label(egui::RichText::new(format!("{name} is locked")).strong().size(15.0));
-            ui.add_space(4.0);
-            let says = if pw.wrong { "That password didn't open it. Try again." } else { "Type its password to open it." };
-            ui.label(says);
-            ui.add_space(10.0);
-            let edit = ui.add(egui::TextEdit::singleline(&mut pw.text).password(true).desired_width(f32::INFINITY)).accessible_name("Password");
+        let title = format!("{name} is locked");
+        let line = if pw.wrong { "That password didn't open it. Try again." } else { "Type its password to open it." };
+        let mut enter = false;
+        let answer = dialog::confirm_with(ctx, "docs-password", &Question::new(&title, "Open").line(line), |ui| {
+            let edit = ui.add(egui::TextEdit::singleline(&mut pw.text).password(true).hint_text("Password").desired_width(f32::INFINITY)).accessible_name("Password");
             edit.request_focus();
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add_enabled(!pw.text.is_empty(), egui::Button::new(egui::RichText::new("Open").strong())).clicked() || (!pw.text.is_empty() && ui.input(|i| i.key_pressed(Key::Enter))) {
-                        open = true;
-                    }
-                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                        cancel = true;
-                    }
-                });
-            });
+            enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
         });
-        if open {
+        if (answer == Some(Answer::Yes) || enter) && !pw.text.is_empty() {
             self.open(pw.path, Some(pw.text));
-        } else if !cancel {
+        } else if answer != Some(Answer::No) {
             self.password = Some(pw);
         }
     }
@@ -1591,13 +1609,13 @@ impl DocsApp {
             rows.push(("Page size", format!("{:.0} × {:.0} mm ({:.1} × {:.1} in)", w / 72.0 * 25.4, h / 72.0 * 25.4, w / 72.0, h / 72.0)));
         }
         if let Ok(m) = std::fs::metadata(&d.path) {
-            rows.push(("File size", human_size(m.len())));
+            rows.push(("File size", rivet_xdg::text::human_size(m.len())));
         }
         let mut close = false;
-        egui::Modal::new(egui::Id::unique("docs-properties")).show(ctx, |ui| {
-            ui.set_width(440.0);
-            ui.label(egui::RichText::new("Properties").strong().size(15.0));
-            ui.add_space(10.0);
+        egui::Modal::new(egui::Id::unique("docs-properties")).frame(dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (facts with one Close button, laid out in dialog::frame: dialog only asks questions)
+            ui.set_width(dialog::WIDTH);
+            ui.label(egui::RichText::new("Properties").heading().color(ui.visuals().strong_text_color()));
+            ui.add_space(14.0);
             egui::Grid::new("docs-props").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
                 for (k, v) in &rows {
                     ui.label(egui::RichText::new(*k).color(ui.visuals().weak_text_color()));
@@ -1605,11 +1623,14 @@ impl DocsApp {
                     ui.end_row();
                 }
             });
-            ui.add_space(12.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Close").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    close = true;
-                }
+            ui.add_space(18.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
+                    if ui.add(egui::Button::new("Close").corner_radius(rivet_look::theme::r_button())).clicked() || ui.input(|i| i.key_pressed(Key::Escape) || i.key_pressed(Key::Enter)) {
+                        close = true;
+                    }
+                });
             });
         });
         if close {
@@ -1696,20 +1717,6 @@ impl DocsApp {
     }
 }
 
-/// Bytes as a person reads them: "5 bytes", "1.2 MB".
-pub fn human_size(n: u64) -> String {
-    const UNITS: [&str; 5] = ["kB", "MB", "GB", "TB", "PB"];
-    if n < 1000 {
-        return if n == 1 { "1 byte".into() } else { format!("{n} bytes") };
-    }
-    let (mut v, mut i) = (n as f64 / 1000.0, 0);
-    while v >= 1000.0 && i < UNITS.len() - 1 {
-        v /= 1000.0;
-        i += 1;
-    }
-    if v < 10.0 { format!("{v:.1} {}", UNITS[i]) } else { format!("{v:.0} {}", UNITS[i]) }
-}
-
 impl Drop for DocsApp {
     fn drop(&mut self) {
         self.remember();
@@ -1718,15 +1725,25 @@ impl Drop for DocsApp {
 
 impl eframe::App for DocsApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
-        if self.shot.is_some() {
+        if let Some(shot) = &self.shot {
             raw.focused = true;
+            rivet_kit::scripted_click("RIVET_READER", shot.frames(), raw);
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let choice = Choice { mode: Mode::System, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: true, text_size: 0.0 };
+        if !self.drops && self.live() {
+            self.drops = true;
+            rivet_kit::wldrop::start_for(frame, &ctx);
+        }
+        self.look.set_style(self.settings.look.style);
+        let choice = self.settings.look.choice();
         self.look.frame(&ctx, &choice, self.live());
+        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.chooser.watch(frame);
         if let Some(((), paths)) = self.chooser.show(&ctx)
             && let Some(p) = paths.into_iter().next()
@@ -1753,24 +1770,32 @@ impl eframe::App for DocsApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.title = title;
         }
-        let bar = |top: i8, bottom: i8| egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 10, top, bottom });
-        egui::Panel::top("docs-top").show_separator_line(false).frame(bar(8, 6)).show(ui, |ui| {
-            self.top_bar(ui);
-            if self.find.open && self.doc.is_some() {
-                ui.add_space(4.0);
-                self.find_bar(ui);
-            }
-        });
+        if appmenu.placement(self.settings.show_menubar) == Placement::Bar {
+            egui::Panel::top("docs-menubar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(toolbar::SIDE_PAD, 2))).show(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut Menus::draw(ui), &ctx));
+            });
+        }
+        toolbar::panel("docs-top", v.panel_fill).show(ui, |ui| self.top_bar(ui));
+        if self.find.open && self.doc.is_some() {
+            let find = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 0, bottom: 8 });
+            egui::Panel::top("docs-find").show_separator_line(false).resizable(false).exact_size(toolbar::BUTTON.y + 8.0).frame(find).show(ui, |ui| self.find_bar(ui));
+        }
         if self.doc.is_some() && self.sidebar != Side::Hidden {
-            egui::Panel::left("docs-side").show_separator_line(false).resizable(false).exact_size(THUMB_W + 44.0).frame(bar(4, 8)).show(ui, |ui| self.sidebar(ui, accent));
+            let side = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 8 });
+            egui::Panel::left("docs-side").show_separator_line(false).resizable(false).exact_size(sidebar::NAV_WIDTH).frame(side).show(ui, |ui| self.sidebar(ui));
         }
         let middle = egui::Frame::new().fill(palette::mix(v.panel_fill, v.extreme_bg_color, 0.5)).corner_radius(r_md());
-        // Retro: the pages sit in a box with square corners, an ink outline and a hard shadow,
-        // clear of the window's edges so the shadow shows.
-        let middle = if rivet_look::style::retro(&ctx) { middle.corner_radius(r_button()).stroke(Stroke::new(1.5, rivet_look::theme::retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }).outer_margin(egui::Margin { left: 0, top: 0, right: 6, bottom: 6 }) } else { middle };
-        egui::CentralPanel::default().frame(middle).show(ui, |ui| self.pages_view(ui, accent));
+        // Retro: the pages sit in the Retro box, clear of the window's edges so the shadow shows.
+        let middle = if rivet_look::style::retro(&ctx) { rivet_look::ink::retro_frame(middle, &v).outer_margin(egui::Margin { left: 0, top: 0, right: 6, bottom: 6 }) } else { middle };
+        let area = egui::CentralPanel::default().frame(middle).show(ui, |ui| self.pages_view(ui, accent)).response.rect;
+        let dropped = rivet_kit::wldrop::show(&ctx, area, "Drop to open", "");
+        if let Some(p) = dropped.into_iter().find(|p| rivet_doc::can_open(p)) {
+            self.open(p, None);
+        }
+        self.lines.toast(&ctx, "reader");
         self.password_window(&ctx);
         self.properties_window(&ctx);
+        self.prefs_window(&ctx);
         self.quick_panel(&ctx);
         if self.shot.is_some() {
             // Checks: the picture is taken once every page asked for has been drawn.
