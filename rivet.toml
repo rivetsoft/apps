@@ -1,0 +1,60 @@
+# Rivet's workspace, for the rivet command (apps/rivet-cli; docs/cli.md). Each app's own
+# names, channel and tags are in [package.metadata.rivet] in its Cargo.toml; this file holds what
+# only this repository has: where the apps are, and what runs after an app's GitHub release.
+
+[workspace]
+projects = ["apps/*"]
+repo = "rivetsoft/apps"
+# Commands not written in Rust yet run through these scripts, unchanged.
+utilities = "utilities/rivet-dev"
+# rivet-look's styles, one word a line: a scene with styles = "all" is drawn in each.
+styles = "crates/rivet-look/styles"
+
+# Internal release targets: what happens after `rivet release live` publishes an app's release
+# (or every night, for edge builds). A repository without them ends at its GitHub release. Each
+# is for one platform (platform = "linux" when not said) and only reaches apps released on it.
+
+[[target]]
+name = "website"
+after = "publish"
+what = "rebuilds rivetsoft.github.io, whose pages and download buttons read the releases"
+by = "rivet release live (deploy.yml in rivetsoft/rivetsoft.github.io), and every hour"
+
+[[target]]
+name = "manager"
+after = "publish"
+what = "Rivet Manager and rivetctl offer it on its channel at their next check"
+by = "the catalog in crates/rivet-install/src/catalog.rs, which a test holds to the apps"
+
+[[target]]
+name = "arch"
+after = "publish"
+what = "builds, signs and adds it to the rivet pacman repository"
+by = "the Arch repository workflow; then rivet arch-pkgbuild APP in a pull request"
+workflow = "arch.yml"
+# The apps with a PKGBUILD in packaging/arch.
+apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "vice", "calendar", "color", "fetch", "manager", "rivetctl"]
+
+[[target]]
+name = "aur"
+after = "publish"
+what = "updates the rivet-files AUR recipe"
+by = "the AUR workflow"
+workflow = "aur-bump.yml"
+apps = ["files"]
+
+[[target]]
+name = "flatpak"
+after = "publish"
+what = "builds the Flatpak and attaches it to the release"
+by = "CI's Flatpak job"
+workflow = "ci.yml"
+apps = ["files"]
+
+[[target]]
+name = "edge"
+after = "nightly"
+what = "builds main into the app's rolling edge pre-release, for the Edge channel"
+by = "the Edge builds workflow (rivet edge APP on a computer)"
+workflow = "edge.yml"
+except = ["softcore"]

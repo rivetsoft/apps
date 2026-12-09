@@ -1,0 +1,5 @@
+# Every style rivet-look draws, by its word (Style::name), one per line. Tools that don't link
+# rivet-look read it here: `rivet shot` draws a scene with styles = "all" in each of these. A test
+# in src/style.rs holds it to Style::ALL, so a new style is added to both.
+modern
+retro

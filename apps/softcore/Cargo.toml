@@ -45,3 +45,19 @@ wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 raw-window-handle = "0.6"
 blocking = "1"
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "softcore"
+name = "Softcore"
+program = "softcore"
+icon = "softcore"
+desktop = "softcore-session.desktop"
+launcher = false
+kind = "compositor"
+system-deps = ["libseat", "libinput", "libudev", "gbm", "libdrm", "xkbcommon-dev", "egl", "wayland", "pipewire-dev", "libdisplay-info", "libclang"]
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "softcore-v"
+dist = "softcore"

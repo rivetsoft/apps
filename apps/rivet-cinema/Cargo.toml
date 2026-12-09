@@ -25,3 +25,23 @@ eframe = { version = "0.37.0", default-features = false, features = ["accesskit"
 raw-window-handle = "0.6"
 # MPRIS, so media keys and the panel's player controls reach it.
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "cinema"
+name = "Rivet Cinema"
+program = "rivet-cinema"
+icon = "rivet-cinema"
+desktop = "rivet-cinema.desktop"
+launcher = true
+kind = "gui"
+aliases = ["rivet-cinema"]
+system-deps = ["xkbcommon", "mpv"]
+screenshots = "cinema-screenshots"
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "rivet-cinema-v"
+dist = "rivet-cinema"
+held = true
+edge-while-held = true

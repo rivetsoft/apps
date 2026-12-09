@@ -1,0 +1,566 @@
+//! Rivet app projects: a Cargo package with `[package.metadata.rivet]`, alone in its repository
+//! or one of many in a workspace with a `rivet.toml` at its top.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::Result;
+
+/// `[package.metadata.rivet]`: what the rivet command and the release scripts know about an app.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Meta {
+    /// The short name commands take: `notes` in `rivet release notes`.
+    pub id: String,
+    /// The name people see: "Rivet Notes".
+    pub name: String,
+    /// The program the package builds and the release installs.
+    pub program: String,
+    /// The icon, `data/ICON.svg`.
+    pub icon: Option<String>,
+    /// The desktop file in `data/` that the release carries.
+    pub desktop: Option<String>,
+    /// Installed with an entry in the app launcher.
+    #[serde(default)]
+    pub launcher: bool,
+    /// What sort of program it is, which decides what each command does with it.
+    pub kind: AppKind,
+    /// Where it's built and released. Linux when not said.
+    #[serde(default = "linux_only")]
+    pub platforms: Vec<Platform>,
+    /// Other names commands accept for it.
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    /// What it needs from the system to build or run, as `rivet doctor` names them.
+    #[serde(default)]
+    pub system_deps: Vec<String>,
+    /// The workspace command that makes its README pictures again, when one does.
+    pub screenshots: Option<String>,
+    pub release: Release,
+    /// README pictures `rivet shot APP` draws with its sample data.
+    #[serde(default)]
+    pub scene: Vec<Scene>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Release {
+    pub channel: Channel,
+    /// Release tags are this and the version: `rivet-notes-v` + `0.4.1`.
+    pub tag: String,
+    /// The name of its downloads: `rivet-notes-0.4.1-x86_64-linux.tar.gz`.
+    pub dist: String,
+    /// Not ready to go out: release commands refuse it and pass over it.
+    #[serde(default)]
+    pub held: bool,
+    /// Held, but its nightly edge builds still go out.
+    #[serde(default)]
+    pub edge_while_held: bool,
+    /// Libraries the release carries beside the program.
+    #[serde(default)]
+    pub bundle: Vec<String>,
+    /// The name it was released under before, whose tags each release also makes.
+    pub old_name: Option<String>,
+    /// The glibc the release program is linked for, when newer than the default 2.31.
+    pub glibc: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Channel {
+    /// Full releases.
+    Stable,
+    /// Pre-releases, which Rivet Manager badges Alpha.
+    Alpha,
+    /// Not released yet, and in no release list.
+    Unreleased,
+}
+
+/// What sort of program an app is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AppKind {
+    /// A window (egui through rivet-kit).
+    Gui,
+    /// A full-screen program in a terminal (rivetctl).
+    Tui,
+    /// A command in a terminal (rivetfetch, rivet).
+    Cli,
+    /// A server, with no interface of its own on this computer (Rivet Cloud).
+    Server,
+    /// The compositor the session runs (Softcore).
+    Compositor,
+    /// A Rivet Shell plugin, loaded by the shell.
+    ShellPlugin,
+}
+
+impl AppKind {
+    pub fn word(self) -> &'static str {
+        match self {
+            AppKind::Gui => "gui",
+            AppKind::Tui => "tui",
+            AppKind::Cli => "cli",
+            AppKind::Server => "server",
+            AppKind::Compositor => "compositor",
+            AppKind::ShellPlugin => "shell-plugin",
+        }
+    }
+
+    /// Does it run in a terminal?
+    pub fn terminal(self) -> bool {
+        matches!(self, AppKind::Tui | AppKind::Cli)
+    }
+}
+
+/// Where an app is built and released.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Platform {
+    Linux,
+    Macos,
+    Windows,
+}
+
+impl Platform {
+    pub fn word(self) -> &'static str {
+        match self {
+            Platform::Linux => "linux",
+            Platform::Macos => "macos",
+            Platform::Windows => "windows",
+        }
+    }
+
+    pub fn parse(w: &str) -> Option<Platform> {
+        [Platform::Linux, Platform::Macos, Platform::Windows].into_iter().find(|p| p.word() == w)
+    }
+}
+
+fn linux() -> Platform {
+    Platform::Linux
+}
+
+fn linux_only() -> Vec<Platform> {
+    vec![Platform::Linux]
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scene {
+    /// Where the picture goes, from the top of the repository. With styles, `{style}` in it is
+    /// each style's word.
+    pub out: String,
+    /// The scene: variables the app reads when it draws itself.
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    /// For a program in a terminal: what it's run with, in Rivet Terminal.
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// Draw it in these styles: "all" (every style rivet-look has) or a list of their words. None
+    /// draws it once in the desktop's style.
+    pub styles: Option<Styles>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum Styles {
+    All(String),
+    These(Vec<String>),
+}
+
+/// One app project.
+#[derive(Debug, Clone)]
+pub struct Project {
+    /// Its folder.
+    pub dir: PathBuf,
+    /// Its folder from the top of the workspace (`apps/rivet-notes`), or "." alone.
+    pub rel: String,
+    /// The Cargo package.
+    pub package: String,
+    pub version: String,
+    /// The programs Cargo builds from it.
+    pub bins: Vec<String>,
+    /// Its dependencies' names.
+    pub deps: Vec<String>,
+    pub meta: Meta,
+}
+
+#[derive(Deserialize)]
+struct CargoToml {
+    package: Option<Package>,
+    #[serde(default)]
+    bin: Vec<Bin>,
+    #[serde(default)]
+    dependencies: BTreeMap<String, toml::Value>,
+}
+
+#[derive(Deserialize)]
+struct Package {
+    name: String,
+    version: Option<toml::Value>,
+    metadata: Option<Metadata>,
+}
+
+#[derive(Deserialize)]
+struct Metadata {
+    rivet: Option<toml::Value>,
+}
+
+#[derive(Deserialize)]
+struct Bin {
+    name: String,
+}
+
+impl Project {
+    /// The project in this folder, or None when its Cargo.toml has no `[package.metadata.rivet]`.
+    pub fn load(dir: &Path) -> Result<Option<Project>> {
+        let path = dir.join("Cargo.toml");
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("couldn't read {}: {e}", path.display()))?;
+        let cargo: CargoToml = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        let Some(package) = cargo.package else { return Ok(None) };
+        let Some(raw) = package.metadata.and_then(|m| m.rivet) else { return Ok(None) };
+        let meta: Meta = raw.try_into().map_err(|e| format!("{}: [package.metadata.rivet]: {e}", path.display()))?;
+        let version = package.version.as_ref().and_then(toml::Value::as_str).unwrap_or("").to_string();
+        let bins = if cargo.bin.is_empty() { vec![package.name.clone()] } else { cargo.bin.into_iter().map(|b| b.name).collect() };
+        Ok(Some(Project { dir: dir.to_path_buf(), rel: ".".into(), package: package.name, version, bins, deps: cargo.dependencies.into_keys().collect(), meta }))
+    }
+
+    /// Does this name pick this app?
+    pub fn named(&self, name: &str) -> bool {
+        let m = &self.meta;
+        m.id == name || m.aliases.iter().any(|a| a == name) || self.package == name || m.program == name || self.dir.file_name().is_some_and(|d| d == name)
+    }
+
+    /// Its release tag for this version.
+    pub fn tag(&self) -> String {
+        format!("{}{}", self.meta.release.tag, self.version)
+    }
+
+    /// Its downloads for this version, on this computer's architecture.
+    pub fn downloads(&self) -> Vec<String> {
+        self.downloads_at(&self.version)
+    }
+
+    /// Its downloads for a version.
+    pub fn downloads_at(&self, version: &str) -> Vec<String> {
+        let arch = std::env::consts::ARCH;
+        let r = &self.meta.release;
+        let mut out = vec![format!("{}-{version}-{arch}-linux.tar.gz", r.dist)];
+        if self.meta.kind != AppKind::Compositor {
+            out.push(format!("{}-{version}-{arch}.AppImage", self.meta.name.replace(' ', "_")));
+        }
+        out
+    }
+
+    /// The names the release scripts give it (utilities/lib/apps.sh's app_select), as shell
+    /// assignments, so a script can take them from here.
+    pub fn shell_vars(&self) -> Vec<(&'static str, String)> {
+        let m = &self.meta;
+        let r = &m.release;
+        let flag = |b: bool| if b { "1".to_string() } else { String::new() };
+        vec![
+            ("APP_ID", m.id.clone()),
+            ("APP", self.rel.clone()),
+            ("PKG", self.package.clone()),
+            ("BIN", m.program.clone()),
+            ("TITLE", m.name.clone()),
+            ("TAG_PREFIX", r.tag.clone()),
+            ("DIST_NAME", r.dist.clone()),
+            ("DESKTOP", m.desktop.clone().unwrap_or_default()),
+            ("LAUNCHER", flag(m.launcher)),
+            ("STABLE", flag(r.channel == Channel::Stable)),
+            ("HOLD", flag(r.held)),
+            ("EDGE_WHILE_HELD", flag(r.edge_while_held)),
+            ("COMPOSITOR", flag(m.kind == AppKind::Compositor)),
+            ("BUNDLE", r.bundle.join(" ")),
+            ("OLD_NAME", r.old_name.clone().unwrap_or_default()),
+            ("LINK_GLIBC", r.glibc.clone().unwrap_or_default()),
+        ]
+    }
+
+    /// What's wrong with its metadata, each as one line.
+    pub fn problems(&self) -> Vec<String> {
+        let m = &self.meta;
+        let r = &m.release;
+        let mut out = Vec::new();
+        let mut say = |s: String| out.push(format!("{}: {s}", self.rel));
+        if !m.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') || m.id.is_empty() {
+            say(format!("id \"{}\" is lowercase letters, digits and dashes", m.id));
+        }
+        if !self.bins.contains(&m.program) {
+            say(format!("program \"{}\" isn't a program the package builds ({})", m.program, self.bins.join(", ")));
+        }
+        if let Some(icon) = &m.icon
+            && !self.dir.join("data").join(format!("{icon}.svg")).is_file()
+        {
+            say(format!("no icon data/{icon}.svg"));
+        }
+        if let Some(desktop) = &m.desktop
+            && !self.dir.join("data").join(desktop).is_file()
+        {
+            say(format!("no desktop file data/{desktop}"));
+        }
+        if m.launcher && m.desktop.is_none() {
+            say("launcher = true needs a desktop file".into());
+        }
+        let gui = m.kind == AppKind::Gui;
+        if gui && (m.icon.is_none() || m.desktop.is_none()) {
+            say("a gui app has an icon and a desktop file".into());
+        }
+        let window = self.deps.iter().any(|d| d == "eframe" || d == "rivet-kit");
+        if gui && !window {
+            say("kind = \"gui\" but it doesn't use eframe or rivet-kit".into());
+        }
+        if matches!(m.kind, AppKind::Tui | AppKind::Cli | AppKind::Server) && window {
+            say(format!("kind = \"{}\" but it uses eframe or rivet-kit, which make a window", m.kind.word()));
+        }
+        if m.launcher && !gui {
+            say(format!("a {} program has no launcher entry", m.kind.word()));
+        }
+        if m.platforms.is_empty() {
+            say("platforms is empty".into());
+        }
+        if r.tag != "v" && !r.tag.ends_with("-v") {
+            say(format!("release tag \"{}\" ends in -v (or is v alone)", r.tag));
+        }
+        if r.edge_while_held && !r.held {
+            say("edge-while-held is for a held app".into());
+        }
+        for d in &m.system_deps {
+            if crate::doctor::dep(d).is_none() {
+                say(format!("system-deps: rivet doctor doesn't know \"{d}\" (one of: {})", crate::doctor::dep_names().join(", ")));
+            }
+        }
+        for b in &r.bundle {
+            if b != "pdfium" {
+                say(format!("bundle: \"{b}\" isn't a library a release can carry (pdfium)"));
+            }
+        }
+        for s in &m.scene {
+            if !s.out.ends_with(".png") {
+                say(format!("scene {}: pictures are .png", s.out));
+            }
+            if s.styles.is_some() && !s.out.contains("{style}") {
+                say(format!("scene {}: with styles, the picture's name has {{style}} in it", s.out));
+            }
+            if let Some(Styles::All(w)) = &s.styles
+                && w != "all"
+            {
+                say(format!("scene {}: styles is \"all\" or a list", s.out));
+            }
+            if !s.args.is_empty() && !m.kind.terminal() {
+                say(format!("scene {}: args are for a program in a terminal", s.out));
+            }
+            if !matches!(m.kind, AppKind::Gui | AppKind::Tui | AppKind::Cli) {
+                say(format!("scene {}: a {} program has nothing to draw", s.out, m.kind.word()));
+            }
+        }
+        if !self.dir.join("CHANGELOG.md").is_file() {
+            say("no CHANGELOG.md".into());
+        }
+        if !self.dir.join("README.md").is_file() {
+            say("no README.md".into());
+        }
+        out
+    }
+}
+
+/// `rivet.toml`: the workspace's projects and what runs after a release.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    pub workspace: WorkspaceSection,
+    /// Internal release targets, in the order they happen.
+    #[serde(default)]
+    pub target: Vec<Target>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct WorkspaceSection {
+    /// Folders of projects: `apps/*` is every folder in apps/ with a Cargo.toml.
+    pub projects: Vec<String>,
+    /// The GitHub repository releases go to.
+    pub repo: String,
+    /// The script commands not written in Rust yet are passed to.
+    pub utilities: Option<String>,
+    /// rivet-look's list of styles, which scenes with styles = "all" are drawn in.
+    pub styles: Option<String>,
+}
+
+/// Something that happens after an app's GitHub release.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct Target {
+    pub name: String,
+    /// When: once the release is published, or every night.
+    pub after: After,
+    /// What it does, in one line.
+    pub what: String,
+    /// What runs it: a command or a workflow.
+    pub by: String,
+    /// The workflow file that does it, in .github/workflows.
+    pub workflow: Option<String>,
+    /// The platform it's for: Linux when not said.
+    #[serde(default = "linux")]
+    pub platform: Platform,
+    /// Only these apps.
+    #[serde(default)]
+    pub apps: Vec<String>,
+    /// Every app but these.
+    #[serde(default)]
+    pub except: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum After {
+    Publish,
+    Nightly,
+}
+
+impl Target {
+    /// Does it happen for this app?
+    pub fn applies(&self, p: &Project) -> bool {
+        let r = &p.meta.release;
+        let released = match self.after {
+            After::Publish => !r.held && r.channel != Channel::Unreleased,
+            After::Nightly => (!r.held || r.edge_while_held) && r.channel != Channel::Unreleased,
+        };
+        released && p.meta.platforms.contains(&self.platform) && (self.apps.is_empty() || self.apps.iter().any(|a| p.named(a))) && !self.except.iter().any(|a| p.named(a))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// A repository of many projects with a rivet.toml: ours.
+    Workspace,
+    /// One project on its own: an outside developer's app.
+    Single,
+}
+
+#[derive(Debug, Clone)]
+pub struct Workspace {
+    pub root: PathBuf,
+    pub mode: Mode,
+    pub config: Option<Config>,
+    pub projects: Vec<Project>,
+}
+
+impl Workspace {
+    /// The workspace or project this command runs in: `RIVET_ROOT`, or the folder it's run from.
+    pub fn find() -> Result<Workspace> {
+        let start = match std::env::var_os("RIVET_ROOT") {
+            Some(r) => PathBuf::from(r),
+            None => std::env::current_dir().map_err(|e| format!("couldn't read the current folder: {e}"))?,
+        };
+        Workspace::find_from(&start)
+    }
+
+    /// The nearest rivet.toml above this folder, else the nearest Cargo.toml with Rivet metadata.
+    pub fn find_from(start: &Path) -> Result<Workspace> {
+        if let Some(dir) = start.ancestors().find(|d| d.join("rivet.toml").is_file()) {
+            return Workspace::load(dir);
+        }
+        for dir in start.ancestors().filter(|d| d.join("Cargo.toml").is_file()) {
+            if let Some(p) = Project::load(dir)? {
+                return Ok(Workspace { root: dir.to_path_buf(), mode: Mode::Single, config: None, projects: vec![p] });
+            }
+        }
+        Err(format!("{} isn't in a Rivet app: no rivet.toml above it, and no Cargo.toml with [package.metadata.rivet] (docs/cli.md)", start.display()))
+    }
+
+    /// The workspace whose rivet.toml is in this folder.
+    pub fn load(root: &Path) -> Result<Workspace> {
+        let path = root.join("rivet.toml");
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("couldn't read {}: {e}", path.display()))?;
+        let config: Config = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        let mut projects = Vec::new();
+        for pattern in &config.workspace.projects {
+            let dirs: Vec<PathBuf> = match pattern.strip_suffix("/*") {
+                Some(parent) => {
+                    let mut d: Vec<PathBuf> = std::fs::read_dir(root.join(parent)).map_err(|e| format!("rivet.toml: {pattern}: {e}"))?.flatten().map(|e| e.path()).filter(|p| p.join("Cargo.toml").is_file()).collect();
+                    d.sort();
+                    d
+                }
+                None => vec![root.join(pattern)],
+            };
+            for dir in dirs {
+                if let Some(mut p) = Project::load(&dir)? {
+                    p.rel = dir.strip_prefix(root).unwrap_or(&dir).to_string_lossy().into_owned();
+                    projects.push(p);
+                }
+            }
+        }
+        Ok(Workspace { root: root.to_path_buf(), mode: Mode::Workspace, config: Some(config), projects })
+    }
+
+    /// The app a command names. A single project needs no name; in a workspace, the app whose
+    /// folder the command is run in needs none either.
+    pub fn app(&self, name: Option<&str>) -> Result<&Project> {
+        match (self.mode, name) {
+            (Mode::Single, None) => Ok(&self.projects[0]),
+            (_, Some(n)) => self.projects.iter().find(|p| p.named(n)).ok_or_else(|| format!("no app named {n} (one of: {})", self.ids().join(", "))),
+            (Mode::Workspace, None) => {
+                let here = std::env::current_dir().ok().and_then(|d| d.canonicalize().ok());
+                here.and_then(|h| self.projects.iter().find(|p| p.dir.canonicalize().is_ok_and(|d| h.starts_with(d)))).ok_or_else(|| format!("name the app (one of: {})", self.ids().join(", ")))
+            }
+        }
+    }
+
+    /// Is this word an app's name?
+    pub fn is_app(&self, word: &str) -> bool {
+        !word.starts_with('-') && self.projects.iter().any(|p| p.named(word))
+    }
+
+    pub fn ids(&self) -> Vec<&str> {
+        self.projects.iter().map(|p| p.meta.id.as_str()).collect()
+    }
+
+    /// The script commands not written in Rust yet go to, when there is one.
+    pub fn utilities(&self) -> Option<PathBuf> {
+        let rel = self.config.as_ref()?.workspace.utilities.as_ref()?;
+        Some(self.root.join(rel))
+    }
+
+    /// Every style rivet-look draws, by its word, from the list it keeps for tools.
+    pub fn styles(&self) -> Result<Vec<String>> {
+        let rel = self.config.as_ref().and_then(|c| c.workspace.styles.as_ref()).ok_or("rivet.toml names no styles list (styles = \"crates/rivet-look/styles\"), so scenes can't be drawn in styles yet")?;
+        let path = self.root.join(rel);
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("couldn't read {}: {e}", path.display()))?;
+        Ok(text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(String::from).collect())
+    }
+
+    /// Every app's problems, and names two apps share.
+    pub fn problems(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.projects.iter().flat_map(Project::problems).collect();
+        let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
+        for p in &self.projects {
+            let mut names: Vec<&str> = vec![p.meta.id.as_str()];
+            names.extend(p.meta.aliases.iter().map(String::as_str));
+            for n in names {
+                if let Some(other) = seen.insert(n, p.rel.as_str())
+                    && other != p.rel
+                {
+                    out.push(format!("{}: the name {n} is also {other}'s", p.rel));
+                }
+            }
+        }
+        if let Some(c) = &self.config {
+            for t in &c.target {
+                if let Some(w) = &t.workflow
+                    && !self.root.join(".github/workflows").join(w).is_file()
+                {
+                    out.push(format!("rivet.toml: target {}: no .github/workflows/{w}", t.name));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// A word quoted for sh.
+pub fn sh_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}

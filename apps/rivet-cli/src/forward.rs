@@ -1,0 +1,83 @@
+//! Commands not written in Rust yet: run by the workspace's scripts (utilities/rivet-dev in
+//! Rivet's repository), with the same arguments, so they behave exactly as before.
+
+use std::os::unix::process::CommandExt;
+use std::process::{Command, ExitCode};
+
+use crate::Result;
+use crate::project::{Mode, Workspace};
+
+/// Every command rivet-dev has, with what it does, as `rivet help` lists them.
+pub const COMMANDS: &[(&str, &str)] = &[
+    ("apps", "Each app's version, last release tag and changes since"),
+    ("changes", "What the app's next release notes say"),
+    ("bump", "Set the app's next version and turn its notes into the changelog"),
+    ("ship", "Tag the bumped version on main and push it; GitHub makes a draft release"),
+    ("live", "Publish the drafts and rebuild the website"),
+    ("release-all", "Every app one at a time: bump and release, asking first"),
+    ("push", "Send the branch you're on to GitHub"),
+    ("publish", "push, by its old name"),
+    ("aur-bump", "Update Rivet Files' AUR PKGBUILDs for a published release"),
+    ("arch-pkgbuild", "Point packaging/arch's PKGBUILDs at the last release tags"),
+    ("arch-repo", "Build those PKGBUILDs into the rivet pacman repository in dist/arch"),
+    ("edge", "An edge build of this commit in dist/edge (--publish: to the Edge channel)"),
+    ("edge-changed", "The apps changed since their last edge build"),
+    ("appimage", "The app's AppImage in dist/ (rivet bundle)"),
+    ("portable", "Rivet Files' release program, linked for glibc 2.31"),
+    ("portable-bin", "Where that program is"),
+    ("check-glibc", "Fail if a program needs a glibc newer than --max"),
+    ("pdfium", "Download the pinned PDFium where Rivet Reader finds it"),
+    ("install", "Install the app for this user"),
+    ("link", "A command that always runs this folder's build"),
+    ("new", "A new app in apps/, from the shared crates"),
+    ("app-shot", "Draw the app with its sample data into a picture (rivet shot)"),
+    ("check-app", "What in an app drifts from the shared crates and Rivet's words (rivet check)"),
+    ("screenshots", "Rivet Files' README pictures"),
+    ("readme-screenshots", "The pictures at the top of the main README"),
+    ("notes-screenshots", "Rivet Notes' pictures"),
+    ("shell-screenshots", "Rivet Shell's picture over a wallpaper"),
+    ("ftp-screenshots", "Rivet FTP's pictures"),
+    ("edit-screenshots", "Rivet Edit's pictures"),
+    ("app-screenshots", "Snip, Vice, Calendar, Color, Long Shot, Fetch, Reader, Mail, Bookmarks and Recap's pictures"),
+    ("cinema-screenshots", "Rivet Cinema's pictures"),
+    ("flatpak-sources", "Add new crates from Cargo.lock to the Flatpak's offline list"),
+    ("bench", "The 100,000-file benchmark"),
+    ("edit-bench", "How long Rivet Edit's frames take on a 100,000-line file"),
+    ("qa", "Open every dialog in Rivet Files looking for crashes"),
+    ("welcome-e2e", "Rivet Manager end to end against a stand-in GitHub"),
+    ("rivetctl-e2e", "rivetctl end to end against the same stand-in GitHub"),
+];
+
+/// Is this a command the scripts run?
+pub fn known(cmd: &str) -> bool {
+    COMMANDS.iter().any(|(c, _)| *c == cmd)
+}
+
+/// The script commands go to, or why there's none.
+fn script(ws: &Workspace, cmd: &str) -> Result<std::path::PathBuf> {
+    if ws.mode == Mode::Single {
+        return Err(format!("rivet {cmd} works in a Rivet workspace for now, and this is a project on its own (docs/cli.md, \"Outside Rivet's repository\")"));
+    }
+    ws.utilities().ok_or_else(|| format!("rivet {cmd}: rivet.toml names no utilities to run it"))
+}
+
+/// Run the command through the scripts in place of this program, as if they were run directly.
+pub fn exec(ws: &Workspace, cmd: &str, args: &[String]) -> Result<ExitCode> {
+    let script = script(ws, cmd)?;
+    let err = Command::new("sh").arg(&script).arg(cmd).args(args).exec();
+    Err(format!("couldn't run {}: {err}", script.display()))
+}
+
+/// The same, then come back here: for a command that runs more than one.
+pub fn run(ws: &Workspace, cmd: &str, args: &[String]) -> Result<()> {
+    let script = script(ws, cmd)?;
+    let status = Command::new("sh").arg(&script).arg(cmd).args(args).status().map_err(|e| format!("couldn't run {}: {e}", script.display()))?;
+    if status.success() { Ok(()) } else { Err(format!("{cmd} {} failed", args.join(" "))) }
+}
+
+/// What a command prints, for showing inside another's.
+pub fn output(ws: &Workspace, cmd: &str, args: &[String]) -> Result<String> {
+    let script = script(ws, cmd)?;
+    let out = Command::new("sh").arg(&script).arg(cmd).args(args).output().map_err(|e| format!("couldn't run {}: {e}", script.display()))?;
+    if out.status.success() { Ok(String::from_utf8_lossy(&out.stdout).into_owned()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
+}

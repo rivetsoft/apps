@@ -128,12 +128,17 @@ class App:
     def __init__(self, dirname):
         self.dir = os.path.join(ROOT, "apps", dirname)
         self.dirname = dirname
-        self.id = {"rivet-files": "files", "rivetctl": "rivetctl", "riveting": "riveting", "softcore": "softcore", "rivet-fetch": "fetch"}.get(dirname, dirname.removeprefix("rivet-"))
+        self.id = {"rivet-files": "files", "rivetctl": "rivetctl", "riveting": "riveting", "softcore": "softcore", "rivet-fetch": "fetch", "rivet-cli": "cli"}.get(dirname, dirname.removeprefix("rivet-"))
         cargo = read(os.path.join(self.dir, "Cargo.toml"))
         bins = re.findall(r'\[\[bin\]\]\s*name\s*=\s*"([^"]+)"', cargo)
         pkg = re.search(r'^name\s*=\s*"([^"]+)"', cargo, re.M)
         self.program = bins[0] if bins else (pkg.group(1) if pkg else dirname)
-        self.window = bool(re.search(r"^eframe\s*=", cargo, re.M)) or "rivet-kit" in cargo
+        # The window rules are for kind = "gui" in [package.metadata.rivet] (docs/cli.md); a tui,
+        # cli or server program (rivetctl, Rivet Fetch, the rivet command, Rivet Cloud) is held to
+        # the changelog and README rules only. Without the metadata, what it builds with decides.
+        meta = re.search(r"^\[package\.metadata\.rivet\]\n(?:(?!\[).*\n)*?kind\s*=\s*\"([a-z-]+)\"", cargo, re.M)
+        self.kind = meta.group(1) if meta else None
+        self.window = self.kind in ("gui", "compositor") if meta else bool(re.search(r"^eframe\s*=", cargo, re.M)) or "rivet-kit" in cargo
         self.findings = []
 
     def add(self, path, line, rule, text):

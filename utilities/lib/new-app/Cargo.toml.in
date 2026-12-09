@@ -22,3 +22,22 @@ rivet-xdg = { path = "../../crates/rivet-xdg" }
 # The menus, drawn under the toolbar's menu button or shown on Rivet Shell's panel.
 rivet-menu = { path = "../../crates/rivet-menu" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
+
+# What the rivet command knows about this app (docs/cli.md). Held back from release until it's
+# ready: removing held here and HOLD=1 in utilities/lib/apps.sh releases it.
+[package.metadata.rivet]
+id = "{{id}}"
+name = "{{title}}"
+program = "{{program}}"
+icon = "{{program}}"
+desktop = "{{program}}.desktop"
+launcher = true
+kind = "gui"
+aliases = ["{{program}}"]
+system-deps = ["xkbcommon"]
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "{{program}}-v"
+dist = "{{program}}"
+held = true
