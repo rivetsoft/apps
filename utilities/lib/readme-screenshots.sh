@@ -24,7 +24,8 @@ cat > "$T/desk/matugen/config.toml" <<CONF
 input_path = '$T/desk/matugen/templates/rivet-colors.css'
 output_path = '$T/desk/rivet/colors.css'
 CONF
-matugen image "$WALL" -m dark -c "$T/desk/matugen/config.toml" -q
+# matugen 4 asks which color when a picture has several; --source-color-index picks the first.
+matugen image "$WALL" -m dark -c "$T/desk/matugen/config.toml" -q --source-color-index 0 2>/dev/null || matugen image "$WALL" -m dark -c "$T/desk/matugen/config.toml" -q
 # The apps' launcher entries and icons, and nothing else, so the dock and the launcher show the
 # Rivet apps installed and no other program on this computer.
 mkdir -p "$T/share/applications" "$T/share/icons/hicolor/scalable/apps"
