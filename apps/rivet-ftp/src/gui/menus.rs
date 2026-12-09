@@ -1,7 +1,7 @@
 //! Everything the menus and keyboard shortcuts can do, the menu bar, and the menu button shown
 //! when the menu bar is hidden.
 
-use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Vec2};
+use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 
 use super::*;
 
@@ -123,7 +123,7 @@ impl FtpApp {
                 {
                     let r = std::process::Command::new(exe).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
                     if let Err(e) = r {
-                        self.note = Some((format!("Couldn't open a window: {e}"), true));
+                        self.say(format!("Couldn't open a window: {e}"), true);
                     }
                 }
             }
@@ -132,7 +132,7 @@ impl FtpApp {
                 if let Some(c) = &self.conn {
                     let name = c.name.clone();
                     self.disconnect();
-                    self.note = Some((format!("Disconnected from {name}."), false));
+                    self.say(format!("Disconnected from {name}."), false);
                 }
             }
             Cmd::Preferences => self.prefs_open = !self.prefs_open,
@@ -200,14 +200,13 @@ impl FtpApp {
                 };
                 if !text.is_empty() {
                     ctx.copy_text(text.clone());
-                    self.note = Some((format!("Copied {text}"), false));
+                    self.say(format!("Copied {text}"), false);
                 }
             }
             Cmd::SortBy(col) => {
                 let p = self.pane(side);
-                p.sort = crate::listing::Sort { col, desc: if p.sort.col == col { p.sort.desc } else { col != crate::listing::SortCol::Name } };
-                let order = p.sort;
-                crate::listing::sort_by(std::sync::Arc::make_mut(&mut p.entries).as_mut_slice(), order);
+                let order = crate::listing::Sort { col, desc: if p.sort.col == col { p.sort.desc } else { col != crate::listing::SortCol::Name } };
+                p.resort(order);
             }
             Cmd::NewTab => self.new_tab(),
             Cmd::CloseTab => self.close_tab(self.active),
@@ -237,9 +236,8 @@ impl FtpApp {
             }
             Cmd::SortReverse => {
                 let p = self.pane(side);
-                p.sort.desc = !p.sort.desc;
-                let order = p.sort;
-                crate::listing::sort_by(std::sync::Arc::make_mut(&mut p.entries).as_mut_slice(), order);
+                let order = crate::listing::Sort { desc: !p.sort.desc, ..p.sort };
+                p.resort(order);
             }
             Cmd::Up => self.go_up(side),
             Cmd::LocalHome => {
@@ -268,7 +266,10 @@ impl FtpApp {
                 self.transfer_items(Side::Remote, items);
             }
             Cmd::ClearFinished => self.queue.retain(|j| j.state == JobState::Waiting),
-            Cmd::Shortcuts => self.keys_open = !self.keys_open,
+            Cmd::Shortcuts => {
+                self.prefs_page = super::prefs::Page::Keyboard;
+                self.prefs_open = true;
+            }
             Cmd::About => {
                 self.prefs_page = super::prefs::Page::About;
                 self.prefs_open = true;
@@ -408,10 +409,4 @@ impl FtpApp {
             self.item(m, ctx, "About Rivet FTP", Cmd::About, true);
         });
     }
-}
-
-pub(super) fn menu_style(ui: &mut egui::Ui) {
-    ui.set_min_width(220.0);
-    ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-    ui.spacing_mut().item_spacing.y = 3.0;
 }

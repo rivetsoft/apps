@@ -1,5 +1,5 @@
 //! The Rivet FTP window: saved connections on the left, this computer and the server side by
-//! side, and the transfer queue underneath. It uses Rivet's look (theme, desktop colours, icons
+//! side, and the transfer queue underneath. It uses Rivet's look (theme, desktop colors, icons
 //! and fonts) from the shared crates.
 
 mod dialogs;
@@ -14,37 +14,14 @@ mod toolbar;
 
 pub use prefs::ICON_SVG;
 
-/// The desktop font's file, read on a thread while the window opens: asking fontconfig takes
-/// tens of milliseconds, which the first frame would otherwise wait for.
-static FONT_LOOKUP: std::sync::Mutex<Option<std::thread::JoinHandle<Option<Vec<u8>>>>> = std::sync::Mutex::new(None);
-
-pub fn start_font_lookup() {
-    let job = std::thread::spawn(|| {
-        // Fills the cache the text size is read from, too.
-        let _ = rivet_look::fonts::desktop_font_cached();
-        let (_, path) = rivet_look::fonts::resolve("")?;
-        std::fs::read(path).ok()
-    });
-    *FONT_LOOKUP.lock().unwrap_or_else(|e| e.into_inner()) = Some(job);
-}
-
-/// The font file's bytes: from the lookup started early, or looked up now.
-fn desktop_font_bytes() -> Option<Vec<u8>> {
-    let job = FONT_LOOKUP.lock().unwrap_or_else(|e| e.into_inner()).take();
-    match job {
-        Some(j) => j.join().ok().flatten(),
-        None => std::fs::read(rivet_look::fonts::resolve("")?.1).ok(),
-    }
-}
-
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::time::SystemTime;
 
 use eframe::egui::{self, Pos2, Rect, Vec2};
 use rivet_connections::{Connection, Protocol, Store};
 use rivet_look::icons::IconTheme;
-use rivet_look::{palette, windows};
+use rivet_look::live::LiveLook;
+use rivet_look::windows;
 use rivet_xdg::mime::MimeDb;
 
 use crate::listing::Entry;
@@ -69,8 +46,13 @@ impl Side {
 #[derive(Default)]
 struct Pane {
     path: String,
-    /// Shared, so drawing a frame can hold the list without copying it.
+    /// What the list shows: everything read, through the filter. Shared, so drawing a frame
+    /// can hold the list without copying it.
     entries: std::sync::Arc<Vec<Entry>>,
+    /// Everything read from the folder, before the filter.
+    all: std::sync::Arc<Vec<Entry>>,
+    /// The listing's filter (empty: everything).
+    filter: String,
     selected: BTreeSet<String>,
     anchor: Option<usize>,
     cursor: Option<usize>,
@@ -92,6 +74,31 @@ struct Pane {
 type LocalListing = (String, crate::listing::Sort, Result<Vec<Entry>, String>);
 
 impl Pane {
+    /// A new listing, shown through the filter.
+    fn set_entries(&mut self, v: Vec<Entry>) {
+        self.all = std::sync::Arc::new(v);
+        self.refilter();
+    }
+
+    /// Show what the filter lets through, keeping the selection to what's shown.
+    fn refilter(&mut self) {
+        let q = self.filter.trim().to_lowercase();
+        self.entries = if q.is_empty() { self.all.clone() } else { std::sync::Arc::new(self.all.iter().filter(|e| e.name.to_lowercase().contains(&q)).cloned().collect()) };
+        let shown: BTreeSet<&str> = self.entries.iter().map(|e| e.name.as_str()).collect();
+        self.selected.retain(|n| shown.contains(n.as_str()));
+        if self.cursor.is_some_and(|c| c >= self.entries.len()) {
+            self.cursor = None;
+        }
+    }
+
+    /// Sort the listing in `order`.
+    fn resort(&mut self, order: crate::listing::Sort) {
+        self.sort = order;
+        crate::listing::sort_by(std::sync::Arc::make_mut(&mut self.all).as_mut_slice(), order);
+        self.refilter();
+        self.cursor = None;
+    }
+
     fn selected_entries(&self) -> Vec<Entry> {
         self.entries.iter().filter(|e| self.selected.contains(&e.name)).cloned().collect()
     }
@@ -290,9 +297,8 @@ pub struct FtpApp {
     store: Store,
     mime: MimeDb,
     icons: IconTheme,
-    palette: Option<palette::Palette>,
-    look_key: Option<String>,
-    font_set: bool,
+    /// The theme, fonts and the desktop's colors, followed live.
+    look: LiveLook,
 
     local: Pane,
     remote: Pane,
@@ -306,12 +312,7 @@ pub struct FtpApp {
     prefs_open: bool,
     prefs_page: prefs::Page,
     prefs_win: windows::WinState,
-    keys_open: bool,
-    keys_win: windows::WinState,
     app_icon: Option<egui::TextureHandle>,
-    /// Desktop color files and when they last changed (checked every couple of seconds).
-    palette_watch: Vec<(PathBuf, Option<SystemTime>)>,
-    palette_checked: f64,
 
     conn: Option<Connection>,
     browse: Option<Session>,
@@ -323,8 +324,10 @@ pub struct FtpApp {
 
     queue: Vec<Job>,
     quick: String,
-    /// The message beside the queue heading: what just happened, or what went wrong.
-    note: Option<(String, bool)>,
+    /// The status bar's lines: what just happened, or what went wrong.
+    lines: rivet_look::status::Lines,
+    /// Files dropped on the window are listened for (on Wayland).
+    drops: bool,
     form: Option<Form>,
     prompt: Option<Prompt>,
     shot: Option<rivet_kit::Shot>,
@@ -401,11 +404,16 @@ impl eframe::App for FtpApp {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let frame_start = std::time::Instant::now();
-        self.watch_palette(&ctx);
-        self.apply_look(&ctx);
+        if !self.drops && self.shot.is_none() {
+            self.drops = true;
+            rivet_kit::wldrop::start_for(frame, &ctx);
+        }
+        self.look.set_style(self.s.look.style);
+        self.look.frame(&ctx, &self.s.look.choice(), self.shot.is_none());
+        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
         self.poll(&ctx);
         self.poll_local();
         self.poll_background(&ctx);
@@ -423,27 +431,25 @@ impl eframe::App for FtpApp {
         self.shortcuts(&ctx);
         self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
-        // With the menus on the panel (Rivet Shell's app menu), the window leaves its bar out.
-        if self.s.show_menubar && !self.appmenu.shown() {
+        // The bar, the toolbar's menu button, or neither while the panel's App Menu shows them.
+        let placement = self.appmenu.placement(self.s.show_menubar);
+        if placement == rivet_menu::Placement::Bar {
             let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2));
             egui::Panel::top("menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
-                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw_styled(ui, &menus::menu_style), &ctx));
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), &ctx));
             });
         }
-        let chrome = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 8 });
-        egui::Panel::top("toolbar").show_separator_line(false).frame(chrome).show(ui, |ui| self.toolbar(ui));
+        rivet_look::toolbar::panel("toolbar", v.panel_fill).show(ui, |ui| self.toolbar(ui, placement));
+        self.status_bar(ui);
         let side = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 8, top: 0, bottom: 8 });
         if self.s.show_sidebar {
-            egui::Panel::left("sites").show_separator_line(false).frame(side).resizable(true).default_size(220.0).size_range(170.0..=360.0).show(ui, |ui| self.sidebar(ui));
+            egui::Panel::left("sites").show_separator_line(false).frame(side).resizable(true).default_size(rivet_look::sidebar::NAV_WIDTH).size_range(170.0..=360.0).show(ui, |ui| self.sidebar(ui));
         }
         if self.s.show_queue {
             // A card lined up under the panes, the same gap below them as between them.
             let left = if self.s.show_sidebar { 0 } else { 12 };
-            let q = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left, right: 12, top: 10, bottom: 12 });
+            let q = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left, right: 12, top: 10, bottom: 8 });
             egui::Panel::bottom("queue").show_separator_line(false).frame(q).resizable(true).default_size(230.0).size_range(110.0..=440.0).show(ui, |ui| self.queue_panel(ui));
-        } else {
-            let st = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 4, bottom: 6 });
-            egui::Panel::bottom("status").show_separator_line(false).frame(st).show(ui, |ui| self.status_line(ui));
         }
         let left_pad = if self.s.show_sidebar { 0 } else { 12 };
         // The tabs sit above the panes (beside the sidebar, not over it).
@@ -451,7 +457,7 @@ impl eframe::App for FtpApp {
             let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: left_pad, right: 12, top: 0, bottom: 6 });
             egui::Panel::top("tabs").show_separator_line(false).frame(bar).show(ui, |ui| self.tab_bar(ui));
         }
-        let main = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: left_pad, right: 12, top: 0, bottom: 0 });
+        let main = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: left_pad, right: 12, top: 0, bottom: if self.s.show_queue { 0 } else { 8 } });
         egui::CentralPanel::default().frame(main).show(ui, |ui| {
             let r = ui.max_rect();
             let gap = 10.0;
@@ -461,6 +467,12 @@ impl eframe::App for FtpApp {
             self.draw_pane(ui, Side::Local, left);
             self.draw_pane(ui, Side::Remote, right);
         });
+        // Files dropped on the window are sent to the server's folder.
+        let hint = if self.transfer.is_some() { self.remote.path.clone() } else { "Connect to a server first".to_string() };
+        let dropped = rivet_kit::wldrop::show(&ctx, ctx.content_rect(), "Drop to upload", &hint);
+        if !dropped.is_empty() {
+            self.upload_dropped(dropped);
+        }
         self.watch_edits(&ctx);
         self.windows(&ctx);
         self.dialogs(&ctx);

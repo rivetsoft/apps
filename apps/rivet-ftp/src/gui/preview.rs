@@ -67,7 +67,7 @@ impl FtpApp {
         let Some(first) = sel.iter().find(|e| !e.is_dir).cloned() else { return };
         let entries: Vec<crate::listing::Entry> = pane.entries.iter().filter(|e| !e.is_dir && lightbox::viewable(&self.mime_of(&e.name))).cloned().collect();
         if !entries.iter().any(|e| e.name == first.name) {
-            self.note = Some((format!("There's no preview for \"{}\".", first.name), false));
+            self.say(format!("There's no preview for \"{}\".", first.name), false);
             return;
         }
         let (folder, base) = match side {
@@ -75,7 +75,7 @@ impl FtpApp {
             Side::Remote => match preview_folder() {
                 Ok(f) => (Some(f.clone()), f),
                 Err(e) => {
-                    self.note = Some((format!("Couldn't make a folder for the preview: {e}"), true));
+                    self.say(format!("Couldn't make a folder for the preview: {e}"), true);
                     return;
                 }
             },
@@ -148,7 +148,7 @@ impl FtpApp {
         let Some(p) = self.preview.as_ref() else { return };
         let side = p.side;
         let cur = p.lb.current().clone();
-        let (_, accent, _) = self.look();
+        let accent = self.look.accent(&self.s.look.choice());
         let v = ctx.global_style().visuals.clone();
         let code_bg = palette::mix(v.panel_fill, v.extreme_bg_color, 0.55);
         let look = Look {
@@ -190,7 +190,7 @@ impl FtpApp {
                     Side::Local => {
                         let apps = self.apps().to_vec();
                         if let Err(e) = rivet_xdg::launch::open_default(&apps, &cur.mime, &cur.path) {
-                            self.note = Some((format!("Couldn't open it: {e}"), true));
+                            self.say(format!("Couldn't open it: {e}"), true);
                         }
                     }
                     Side::Remote => {

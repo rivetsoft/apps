@@ -18,10 +18,10 @@ use eframe::egui::{
 use rivet_look::a11y::Access;
 use rivet_look::icons::{self, IconTheme};
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{
-    Mode, r_button, r_lg, r_md, retro_frame, retro_ink, retro_line, retro_strong, status,
-};
-use rivet_look::{fonts, palette, prefs};
+use rivet_look::theme::{r_button, r_lg, r_md, retro_frame, status};
+use rivet_look::widgets::{self, tag};
+use rivet_look::{fonts, palette, prefs, toolbar};
+use rivet_menu::{AppMenu, Menus, Placement};
 
 use crate::catalog::Kind;
 use crate::doctor::{self, Action, Fix, Item, Level, Report};
@@ -45,31 +45,26 @@ pub enum View {
     Settings,
 }
 
+/// The views, in the toolbar's switch and the View menu.
+const VIEWS: [(View, &str); 4] = [(View::Apps, "Apps"), (View::Doctor, "Doctor"), (View::Cloud, "Rivet Cloud"), (View::Settings, "Settings")];
+
 /// The Settings view's pages, down its sidebar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 enum SettingsPage {
     #[default]
     Updates,
-    Style,
-    Look,
+    Appearance,
     Apps,
     About,
 }
 
 impl SettingsPage {
-    const ALL: [SettingsPage; 5] = [
-        SettingsPage::Updates,
-        SettingsPage::Style,
-        SettingsPage::Look,
-        SettingsPage::Apps,
-        SettingsPage::About,
-    ];
+    const ALL: [SettingsPage; 4] = [SettingsPage::Updates, SettingsPage::Appearance, SettingsPage::Apps, SettingsPage::About];
 
     fn label(self) -> &'static str {
         match self {
             SettingsPage::Updates => "Updates",
-            SettingsPage::Style => "Style",
-            SettingsPage::Look => "Look",
+            SettingsPage::Appearance => "Appearance",
             SettingsPage::Apps => "Where apps go",
             SettingsPage::About => "About",
         }
@@ -79,8 +74,7 @@ impl SettingsPage {
     fn about(self) -> &'static str {
         match self {
             SettingsPage::Updates => "Which versions you get, and when Manager looks for them",
-            SettingsPage::Style => "Modern or Retro, for Rivet Manager's window",
-            SettingsPage::Look => "Light or dark, and the desktop's colors",
+            SettingsPage::Appearance => "How Rivet Manager looks",
             SettingsPage::Apps => "Where the apps you install are kept",
             SettingsPage::About => "",
         }
@@ -89,17 +83,18 @@ impl SettingsPage {
     fn icons(self) -> &'static [&'static str] {
         match self {
             SettingsPage::Updates => &["software-update-available-symbolic", "view-refresh-symbolic"],
-            SettingsPage::Style => &["applications-graphics-symbolic", "preferences-desktop-theme-symbolic"],
-            SettingsPage::Look => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
+            SettingsPage::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             SettingsPage::Apps => &["folder-symbolic", "inode-directory-symbolic"],
             SettingsPage::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
     }
 
-    /// The page a name picks, for RIVET_MANAGER_SETTINGS: its label, or apps; Updates otherwise.
+    /// The page a name picks, for RIVET_MANAGER_SETTINGS: its label, or apps, or the old
+    /// pages' names (style, look); Updates otherwise.
     fn from_name(n: &str) -> SettingsPage {
         match n.to_ascii_lowercase().as_str() {
             "apps" => SettingsPage::Apps,
+            "style" | "look" => SettingsPage::Appearance,
             n => SettingsPage::ALL
                 .into_iter()
                 .find(|p| p.label().eq_ignore_ascii_case(n))
@@ -160,6 +155,8 @@ pub struct ManagerApp {
     cloud: cloud::CloudPage,
     /// The introduction's step, while it shows.
     intro: Option<usize>,
+    /// The menus, served to a panel that shows them.
+    appmenu: AppMenu,
 }
 
 impl ManagerApp {
@@ -171,18 +168,11 @@ impl ManagerApp {
         let mut s = Settings::load();
         let demo = screenshot.is_some();
         if demo {
-            settings::NO_SAVE.store(true, Ordering::Relaxed);
-            s = Settings {
-                theme: s.theme,
-                accent: s.accent,
-                follow_desktop_colors: s.follow_desktop_colors,
-                ..Settings::default()
-            };
+            settings::hold();
+            s = Settings { look: s.look, ..Settings::default() };
         }
-        match std::env::var("RIVET_MANAGER_THEME").as_deref() {
-            Ok("light") => (s.theme, s.follow_desktop_colors) = (Mode::Light, false),
-            Ok("dark") => (s.theme, s.follow_desktop_colors) = (Mode::Dark, false),
-            _ => {}
+        if let Ok(t) = std::env::var("RIVET_MANAGER_THEME") {
+            s.look.for_shot(&t);
         }
         let view = match std::env::var("RIVET_MANAGER_VIEW").as_deref() {
             Ok("settings") => View::Settings,
@@ -222,6 +212,7 @@ impl ManagerApp {
             cloud: if demo { cloud::CloudPage::sample() } else { cloud::CloudPage::new(&cc.egui_ctx) },
             // Checks: RIVET_MANAGER_INTRO names the step shown, from 1.
             intro: if demo { std::env::var("RIVET_MANAGER_INTRO").ok().and_then(|n| n.parse::<usize>().ok()).map(|n| n.saturating_sub(1)) } else { None },
+            appmenu: if demo { AppMenu::inert() } else { AppMenu::start() },
         };
         if !demo && !app.s.intro_seen {
             app.intro = Some(0);
@@ -284,12 +275,7 @@ impl ManagerApp {
     }
 
     fn choice(&self) -> Choice {
-        Choice {
-            mode: self.s.theme,
-            accent: self.s.accent,
-            follow_desktop_colors: self.s.follow_desktop_colors,
-            text_size: self.s.text_size,
-        }
+        self.s.look.choice()
     }
 
     /// Look for releases (off this thread).
@@ -639,165 +625,102 @@ impl ManagerApp {
         }
     }
 
-    // ---------------------------------------------------------------- the top bar
+    // ---------------------------------------------------------------- the toolbar and menus
 
-    fn top_bar(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
+    /// The app's menus, written once: under the toolbar's menu button, or on the panel.
+    fn menus(&mut self, m: &mut Menus) {
+        m.menu("File", |m| {
+            if m.item("Check for Updates", "Ctrl+R", !self.checking) {
+                self.check();
+            }
+            let n = state::updates(&self.rows).len();
+            if m.item("Update All", "", n > 0) {
+                self.update_all();
+            }
+            m.separator();
+            if m.item("Quit", "Ctrl+Q", true) {
+                self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+        m.menu("View", |m| {
+            for (view, label) in VIEWS {
+                if m.radio(label, "", self.view == view) {
+                    self.view = view;
+                }
+            }
+        });
+        m.menu("Help", |m| {
+            if m.item("Introduction", "", true) {
+                self.intro = Some(0);
+            }
+            if m.item("Releases Page", "", true) {
+                open_url(&format!("https://github.com/{}/releases", releases::repo()));
+            }
+            m.separator();
+            if m.item("About Rivet Manager", "", true) {
+                self.view = View::Settings;
+                self.settings_page = SettingsPage::About;
+            }
+        });
+    }
+
+    /// What the last look for updates found, or what went wrong.
+    fn status_line(&self) -> String {
+        if self.checking && self.checked.is_none() {
+            return "Looking for the Rivet apps…".to_string();
+        }
+        if let Some(e) = &self.error {
+            return format!("Couldn't look for updates: {e}");
+        }
+        let when = self.checked.map(|t| format!(" · checked {}", releases::ago(t))).unwrap_or_default();
+        match state::updates(&self.rows).len() {
+            0 if self.rows.iter().any(|r| r.installed.is_some()) => format!("Everything is up to date{when}"),
+            0 => format!("Pick the apps you'd like{when}"),
+            1 => format!("1 update is ready{when}"),
+            n => format!("{n} updates are ready{when}"),
+        }
+    }
+
+    /// The toolbar: the menu button, the views, and on the right what to do now and the last
+    /// look for updates.
+    fn toolbar(&mut self, ui: &mut egui::Ui, placement: Placement) {
         let n_updates = state::updates(&self.rows).len();
-        let wide = ui.available_width() >= 760.0;
-        ui.horizontal(|ui| {
-            let px = 44.0;
-            if let Some(tex) = self.textures.get("manager-logo").cloned().or_else(|| {
-                let img = icons::render_svg(
-                    ICON_SVG.as_bytes(),
-                    (px * ui.ctx().pixels_per_point()) as u32,
-                )?;
-                let t = ui
-                    .ctx()
-                    .load_texture("manager-logo", img, egui::TextureOptions::LINEAR);
-                self.textures.insert("manager-logo".into(), t.clone());
-                Some(t)
-            }) {
-                ui.add(egui::Image::new(&tex).fit_to_exact_size(Vec2::splat(px)));
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = toolbar::SPACING;
+            if placement == Placement::Hamburger {
+                rivet_menu::hamburger(ui, "Menu", |m| self.menus(m));
+                ui.add_space(toolbar::GROUP_GAP);
             }
-            ui.add_space(6.0);
-            ui.vertical(|ui| {
-                ui.add_space(2.0);
-                ui.label(
-                    RichText::new("Rivet Manager")
-                        .font(fonts::ui_font(19.0))
-                        .strong()
-                        .color(v.strong_text_color()),
-                );
-                let line = if self.checking && self.checked.is_none() {
-                    "Looking for the Rivet apps…".to_string()
-                } else if let Some(e) = &self.error {
-                    format!("Couldn't look for updates: {e}")
-                } else {
-                    let when = self
-                        .checked
-                        .map(|t| format!(" · checked {}", releases::ago(t)))
-                        .unwrap_or_default();
-                    match n_updates {
-                        0 if self.rows.iter().any(|r| r.installed.is_some()) => {
-                            format!("Everything is up to date{when}")
-                        }
-                        0 => format!("Pick the apps you'd like{when}"),
-                        1 => format!("1 update is ready{when}"),
-                        n => format!("{n} updates are ready{when}"),
-                    }
-                };
-                let color = if self.error.is_some() {
-                    status(ui.ctx()).danger
-                } else {
-                    v.weak_text_color()
-                };
-                ui.label(RichText::new(line).font(fonts::ui_font(12.5)).color(color))
-                    .announce();
-            });
-            if wide {
-                ui.add_space(18.0);
-                self.switch(ui);
-            }
+            let mut view = self.view;
+            ui.scope_builder(rivet_look::a11y::area(Role::TabList, "View"), |ui| widgets::segmented(ui, &mut view, &VIEWS));
+            self.view = view;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 if self.view == View::Apps {
                     if n_updates > 0 && primary(ui, &format!("Update All ({n_updates})")) {
                         self.update_all();
                     }
-                    let label = if self.checking {
-                        "Checking…"
-                    } else {
-                        "Check for Updates"
-                    };
-                    if ui
-                        .add_enabled(
-                            !self.checking,
-                            egui::Button::new(label).corner_radius(r_button()),
-                        )
-                        .on_hover_text("Ctrl+R")
-                        .clicked()
-                    {
+                    let label = if self.checking { "Checking…" } else { "Check for Updates" };
+                    if ui.add_enabled(!self.checking, egui::Button::new(label).corner_radius(r_button())).on_hover_text("Ctrl+R").clicked() {
                         self.check();
                     }
                     if self.checking {
-                        ui.add(egui::Spinner::new().size(16.0));
+                        widgets::spinner(ui);
                     }
                 }
                 if self.view == View::Doctor {
                     let busy = self.doctor_rx.is_some();
-                    if ui
-                        .add_enabled(
-                            !busy && self.loaded,
-                            egui::Button::new("Check Again").corner_radius(r_button()),
-                        )
-                        .clicked()
-                    {
+                    if ui.add_enabled(!busy && self.loaded, egui::Button::new("Check Again").corner_radius(r_button())).clicked() {
                         self.run_doctor();
                     }
                     if busy {
-                        ui.add(egui::Spinner::new().size(16.0));
+                        widgets::spinner(ui);
                     }
                 }
+                let color = if self.error.is_some() { status(ui.ctx()).danger } else { ui.visuals().weak_text_color() };
+                ui.add(egui::Label::new(RichText::new(self.status_line()).color(color)).truncate()).announce();
             });
         });
-        if !wide {
-            ui.add_space(10.0);
-            self.switch(ui);
-        }
-    }
-
-    /// Apps | Doctor | Rivet Cloud | Settings.
-    fn switch(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
-        let retro = rivet_look::style::retro(ui.ctx());
-        // Retro: square corners, an outline on the bar and the full ink on the view chosen.
-        let (ink, chosen) = if retro {
-            (
-                Stroke::new(1.5, retro_line(&v)),
-                Stroke::new(1.5, retro_strong(&v)),
-            )
-        } else {
-            (Stroke::NONE, Stroke::NONE)
-        };
-        egui::Frame::NONE
-            .fill(palette::mix(v.panel_fill, v.text_color(), 0.06))
-            .corner_radius(if retro { r_button() } else { r_md() })
-            .stroke(ink)
-            .inner_margin(egui::Margin::same(3))
-            .show(ui, |ui| {
-                ui.scope_builder(rivet_look::a11y::area(Role::TabList, "View"), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 2.0;
-                        for (view, label) in [
-                            (View::Apps, "Apps"),
-                            (View::Doctor, "Doctor"),
-                            (View::Cloud, "Rivet Cloud"),
-                            (View::Settings, "Settings"),
-                        ] {
-                            let on = self.view == view;
-                            let text = RichText::new(label).color(if on {
-                                v.selection.stroke.color
-                            } else {
-                                v.text_color()
-                            });
-                            let b = egui::Button::new(text)
-                                .fill(if on {
-                                    v.selection.bg_fill
-                                } else {
-                                    Color32::TRANSPARENT
-                                })
-                                .stroke(if on { chosen } else { Stroke::NONE })
-                                .corner_radius(r_button())
-                                .min_size(Vec2::new(72.0, 26.0));
-                            let resp = ui.add(b).role(Role::Tab, label).selected(on);
-                            if resp.clicked() {
-                                self.view = view;
-                            }
-                        }
-                    })
-                });
-            });
     }
 
     // ---------------------------------------------------------------- the apps
@@ -806,7 +729,7 @@ impl ManagerApp {
         if !self.loaded {
             ui.add_space(40.0);
             ui.vertical_centered(|ui| {
-                ui.add(egui::Spinner::new().size(22.0));
+                widgets::page_spinner(ui);
                 ui.add_space(8.0);
                 ui.label(
                     RichText::new("Looking at what's installed…")
@@ -1153,12 +1076,7 @@ impl ManagerApp {
             });
             if let Some(stage) = &job {
                 ui.add_space(8.0);
-                bar(
-                    ui,
-                    stage.fraction(),
-                    accent,
-                    &format!("{} progress", row.entry.title),
-                );
+                widgets::progress_bar(ui, stage.fraction(), 6.0, &format!("{} progress", row.entry.title));
                 ui.add_space(2.0);
                 ui.label(
                     RichText::new(stage.label())
@@ -1227,13 +1145,7 @@ impl ManagerApp {
                         .font(fonts::ui_font(12.5)),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let b = egui::Button::new(
-                            RichText::new("Remove")
-                                .color(rivet_look::theme::StatusColors::on(st.danger)),
-                        )
-                        .fill(st.danger)
-                        .corner_radius(r_button());
-                        if ui.add(b).clicked() {
+                        if widgets::danger_button(ui, "Remove").clicked() {
                             *act = Some(Act::Remove(i));
                         }
                         if ui
@@ -1286,7 +1198,7 @@ impl ManagerApp {
         let Some(report) = self.doctor.clone() else {
             ui.add_space(40.0);
             ui.vertical_centered(|ui| {
-                ui.add(egui::Spinner::new().size(22.0));
+                widgets::page_spinner(ui);
                 ui.add_space(8.0);
                 ui.label(RichText::new("Looking at what the apps use…").color(v.weak_text_color()));
             });
@@ -1374,6 +1286,18 @@ impl ManagerApp {
         }
     }
 
+    /// Rivet Manager's icon, `px` points across.
+    fn logo(&mut self, ctx: &egui::Context, px: f32) -> Option<egui::TextureHandle> {
+        let key = format!("manager-logo-{px}");
+        if let Some(t) = self.textures.get(&key) {
+            return Some(t.clone());
+        }
+        let img = icons::render_svg(ICON_SVG.as_bytes(), (px * ctx.pixels_per_point()) as u32)?;
+        let t = ctx.load_texture(key.clone(), img, egui::TextureOptions::LINEAR);
+        self.textures.insert(key, t.clone());
+        Some(t)
+    }
+
     fn settings_view(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let before = self.s.clone();
@@ -1396,85 +1320,78 @@ impl ManagerApp {
         let current = SettingsPage::ALL.iter().position(|p| *p == page).unwrap_or(0);
         let id = egui::Id::unique("manager-settings");
         let corner = CornerRadius::same(r_lg());
-        let picked = prefs::layout(ui, id, &tabs, current, true, corner, |ui| {
-            let weak = |t: &str| RichText::new(t).font(fonts::ui_font(12.0)).color(v.weak_text_color());
+        let about_icon = self.logo(&ctx, 96.0);
+        let palette = self.look.palette().cloned();
+        let picked = prefs::layout(ui, id, &tabs, current, page != SettingsPage::About, corner, |ui| {
+            let weak = v.weak_text_color();
+            let hint = |ui: &mut egui::Ui, text: &str| {
+                ui.add(egui::Label::new(RichText::new(text).small().color(weak)).wrap());
+            };
             match page {
-                SettingsPage::Updates => card(ui, |ui| {
-                    ui.checkbox(&mut self.s.tray, "Keep Rivet Manager in the tray");
-                    ui.indent("tray-note", |ui| {
-                        ui.visuals_mut().indent_has_left_vline = false;
-                        ui.label(weak("It starts when you sign in, looks for new versions, and shows a dot when there are some. Click it to open this window."))
-                    });
-                    ui.add_space(6.0);
-                    ui.add_enabled(self.s.tray, egui::Checkbox::new(&mut self.s.notify, "Send a notification when updates are ready"));
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        ui.label("Versions");
-                        for (c, label) in [(Channel::Stable, "Stable"), (Channel::Pre, "Alpha"), (Channel::Edge, "Edge")] {
-                            ui.selectable_value(&mut self.s.channel, c, label);
-                        }
-                    });
-                    ui.indent("channel-note", |ui| {
-                        ui.visuals_mut().indent_has_left_vline = false;
-                        ui.label(weak(match self.s.channel {
-                            Channel::Stable => "Apps with no stable version yet get their alpha versions.",
-                            Channel::Pre => "Alpha versions of every app, as soon as they're out.",
-                            Channel::Edge => "A build of each app's newest code, made every night. It is early and can break.",
-                        }))
-                    });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        ui.add_enabled_ui(self.s.tray, |ui| {
-                            let check_label = ui.label("Look for updates");
-                            let name = |h: u32| match h {
-                                0 => "only when I sign in".to_string(),
-                                24 => "every day".to_string(),
-                                h => format!("every {h} hours"),
-                            };
-                            let combo = egui::ComboBox::from_id_salt("check-hours").selected_text(name(self.s.check_hours)).show_ui(ui, |ui| {
-                                for h in [0, 3, 6, 12, 24] {
-                                    ui.selectable_value(&mut self.s.check_hours, h, name(h));
-                                }
+                SettingsPage::Updates => {
+                    prefs::card(ui, "Tray", |ui| {
+                        ui.checkbox(&mut self.s.tray, "Keep Rivet Manager in the tray");
+                        hint(ui, "It starts when you sign in and shows a dot when updates are ready.");
+                        ui.add_space(6.0);
+                        ui.add_enabled(self.s.tray, egui::Checkbox::new(&mut self.s.notify, "Send a notification when updates are ready"));
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.add_enabled_ui(self.s.tray, |ui| {
+                                let check_label = ui.label("Look for updates");
+                                let name = |h: u32| match h {
+                                    0 => "only when I sign in".to_string(),
+                                    24 => "every day".to_string(),
+                                    h => format!("every {h} hours"),
+                                };
+                                let combo = egui::ComboBox::from_id_salt("check-hours").selected_text(name(self.s.check_hours)).show_ui(ui, |ui| {
+                                    for h in [0, 3, 6, 12, 24] {
+                                        ui.selectable_value(&mut self.s.check_hours, h, name(h));
+                                    }
+                                });
+                                combo.response.labelled_by(check_label.id);
                             });
-                            combo.response.labelled_by(check_label.id);
                         });
                     });
-                }),
-                SettingsPage::Style => card(ui, |ui| {
-                    rivet_look::style::choice(ui, &mut self.s.style);
-                }),
-                SettingsPage::Look => card(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Light or dark");
-                        for (m, label) in [(Mode::System, "Like the Desktop"), (Mode::Light, "Light"), (Mode::Dark, "Dark")] {
-                            ui.selectable_value(&mut self.s.theme, m, label);
-                        }
+                    prefs::card(ui, "Versions", |ui| {
+                        widgets::segmented(ui, &mut self.s.channel, &[(Channel::Stable, "Stable"), (Channel::Pre, "Alpha"), (Channel::Edge, "Edge")]);
+                        ui.add_space(4.0);
+                        hint(
+                            ui,
+                            match self.s.channel {
+                                Channel::Stable => "Apps with no stable version yet get their alpha versions.",
+                                Channel::Pre => "Alpha versions of every app, as soon as they're out.",
+                                Channel::Edge => "Each app's newest code, built every night. It can break.",
+                            },
+                        );
                     });
-                    ui.checkbox(&mut self.s.follow_desktop_colors, "Use the desktop's colors");
-                }),
-                SettingsPage::Apps => card(ui, |ui| {
-                    let home = rivet_xdg::places::home();
+                }
+                SettingsPage::Appearance => {
+                    prefs::appearance(ui, palette.as_ref(), &mut self.s.look);
+                }
+                SettingsPage::Apps => prefs::card(ui, "Programs", |ui| {
                     let bin = local::bin_home();
-                    let shown = bin.strip_prefix(&home).map(|p| format!("~/{}", p.display())).unwrap_or_else(|_| bin.display().to_string());
-                    ui.label(format!("Programs go in {shown}, and each app is added to your app launcher. Nothing needs your password."));
+                    let shown = rivet_xdg::text::tidy_path(&bin);
+                    ui.label(format!("Programs go in {shown}, and each app is added to your app launcher."));
                     if !local::bin_home_on_path() && self.shot.is_none() {
                         ui.add_space(4.0);
-                        ui.label(RichText::new(format!("{shown} isn't on your PATH: the apps open from the launcher, but not by name in a terminal.")).font(fonts::ui_font(12.0)).color(status(ui.ctx()).warning));
+                        ui.label(RichText::new("Open them from the launcher: a terminal doesn't look in that folder.").small().color(status(ui.ctx()).warning));
                     }
                     ui.add_space(4.0);
-                    ui.label(weak("Apps installed some other way (a distribution package, AUR, Flatpak) are shown but left to that."));
+                    hint(ui, "Apps installed some other way, such as a package or Flatpak, are left to that.");
                 }),
-                SettingsPage::About => card(ui, |ui| {
-                    ui.label(format!("Rivet Manager {}", env!("CARGO_PKG_VERSION")));
-                    if ui.add(egui::Button::new("Show the Introduction").corner_radius(r_button())).clicked() {
-                        self.intro = Some(0);
-                    }
-                    ui.label(weak(&format!("Releases come from github.com/{}, checked against their SHA-256 sums.", releases::repo())));
-                    ui.add_space(6.0);
-                    if ui.add(egui::Button::new("Open the Releases Page").corner_radius(r_button())).clicked() {
-                        open_url(&format!("https://github.com/{}/releases", releases::repo()));
-                    }
-                }),
+                SettingsPage::About => {
+                    prefs::about(ui, about_icon.as_ref(), "Rivet Manager", env!("CARGO_PKG_VERSION"), "Installs and updates the Rivet apps.");
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(10.0);
+                        if ui.add(egui::Button::new("Show the Introduction").corner_radius(r_button())).clicked() {
+                            self.intro = Some(0);
+                        }
+                        ui.add_space(6.0);
+                        if ui.add(egui::Button::new("Open the Releases Page").corner_radius(r_button())).clicked() {
+                            open_url(&format!("https://github.com/{}/releases", releases::repo()));
+                        }
+                    });
+                }
             }
         });
         if let Some(i) = picked {
@@ -1591,7 +1508,7 @@ fn doctor_item(
             ui.painter().circle_stroke(
                 egui::pos2(r.center().x, r.top() + 9.0),
                 4.0,
-                Stroke::new(1.2, retro_line(&v)),
+                Stroke::new(1.2, rivet_look::theme::retro_line(&v)),
             );
         }
         ui.add_space(4.0);
@@ -1640,7 +1557,7 @@ fn doctor_item(
                             asked = Some(a.clone());
                         }
                         if busy {
-                            ui.add(egui::Spinner::new().size(14.0));
+                            widgets::spinner(ui);
                         }
                     });
                     if let Some((text, bad)) = note {
@@ -1699,61 +1616,7 @@ fn command_line(ui: &mut egui::Ui, command: &str) {
 
 /// A filled accent button (the main thing to do).
 fn primary(ui: &mut egui::Ui, text: &str) -> bool {
-    let v = ui.visuals().clone();
-    ui.add(
-        egui::Button::new(RichText::new(text).color(v.selection.stroke.color))
-            .fill(v.selection.bg_fill)
-            .corner_radius(r_button()),
-    )
-    .clicked()
-}
-
-/// A small coloured label ("Alpha", "Stable").
-fn tag(ui: &mut egui::Ui, text: &str, color: Color32) {
-    let v = ui.visuals();
-    let bg = palette::mix(v.panel_fill, color, if v.dark_mode { 0.28 } else { 0.18 });
-    let fg = palette::mix(
-        color,
-        v.strong_text_color(),
-        if v.dark_mode { 0.35 } else { 0.25 },
-    );
-    // Retro: outlined, like a sticker.
-    let line = if rivet_look::style::retro(ui.ctx()) {
-        Stroke::new(1.5, retro_frame(v))
-    } else {
-        Stroke::NONE
-    };
-    egui::Frame::NONE
-        .fill(bg)
-        .corner_radius(r_button())
-        .stroke(line)
-        .inner_margin(egui::Margin::symmetric(6, 1))
-        .show(ui, |ui| {
-            ui.label(RichText::new(text).font(fonts::ui_font(11.0)).color(fg));
-        });
-}
-
-/// A thin progress bar.
-fn bar(ui: &mut egui::Ui, f: f32, accent: Color32, name: &str) {
-    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), Sense::hover());
-    let resp = resp.role(Role::ProgressIndicator, name);
-    ui.ctx().accesskit_node_builder(resp.id, |n| {
-        n.set_min_numeric_value(0.0);
-        n.set_max_numeric_value(100.0);
-        n.set_numeric_value((f.clamp(0.0, 1.0) * 100.0).round() as f64);
-    });
-    let v = ui.visuals();
-    ui.painter()
-        .rect_filled(r, 3.0, palette::mix(v.panel_fill, v.text_color(), 0.12));
-    let mut done = r;
-    done.set_width((r.width() * f.clamp(0.0, 1.0)).max(6.0));
-    ui.painter().rect_filled(done, 3.0, accent);
-    // Retro: the bar is outlined.
-    if rivet_look::style::retro(ui.ctx()) {
-        let line = Stroke::new(1.5, retro_frame(v));
-        ui.painter()
-            .rect_stroke(r, 3.0, line, egui::StrokeKind::Outside);
-    }
+    widgets::primary_button(ui, text).clicked()
 }
 
 /// A settings card with a heading; `i` is its place on the page, for Retro's tags.
@@ -1804,18 +1667,7 @@ fn heading(ui: &mut egui::Ui, title: &str, i: usize) {
 /// A card: in Retro, a sticker with an outline and a hard shadow.
 fn card_frame(v: &egui::Visuals, fill: Color32, retro: bool) -> egui::Frame {
     let frame = egui::Frame::NONE.fill(fill).corner_radius(r_md());
-    if !retro {
-        return frame;
-    }
-    frame
-        .corner_radius(r_button())
-        .stroke(Stroke::new(1.5, retro_frame(v)))
-        .shadow(egui::Shadow {
-            offset: [4, 4],
-            blur: 0,
-            spread: 0,
-            color: retro_ink(v),
-        })
+    if retro { rivet_look::ink::retro_frame(frame, v) } else { frame }
 }
 
 fn open_url(url: &str) {
@@ -1839,7 +1691,7 @@ impl eframe::App for ManagerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let c = self.choice();
-        self.look.set_style(self.s.style);
+        self.look.set_style(self.s.look.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
         if self.raise.swap(false, Ordering::Relaxed) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
@@ -1854,6 +1706,10 @@ impl eframe::App for ManagerApp {
             self.run_doctor();
         }
         self.shortcuts(&ctx);
+        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m));
         if self.checked.is_some() && self.shot.is_none() {
             // "checked 3 minutes ago" keeps up.
             ctx.request_repaint_after(std::time::Duration::from_secs(30));
@@ -1873,24 +1729,14 @@ impl eframe::App for ManagerApp {
             }
             return;
         }
-        let top = egui::Frame::new()
-            .fill(v.panel_fill)
-            .inner_margin(egui::Margin {
-                left: 18,
-                right: 18,
-                top: 14,
-                bottom: 10,
-            });
-        egui::Panel::top("manager-top")
-            .show_separator_line(false)
-            .frame(top)
-            .show(ui, |ui| self.top_bar(ui));
+        let placement = self.appmenu.placement(false);
+        toolbar::panel("manager-toolbar", v.panel_fill).show(ui, |ui| self.toolbar(ui, placement));
         let main = egui::Frame::new()
             .fill(v.panel_fill)
             .inner_margin(egui::Margin {
                 left: 18,
                 right: 18,
-                top: 4,
+                top: 8,
                 bottom: 12,
             });
         egui::CentralPanel::default()
