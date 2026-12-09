@@ -144,7 +144,7 @@ def create(args):
     print()
     print("Next:")
     print(f"  cargo build -p {n['program']}")
-    print(f"  target/debug/{n['program']} --screenshot /tmp/{name}.png")
+    print(f"  utilities/rivet-dev app-shot {name} /tmp/{name}.png")
     print(f"  utilities/rivet-dev check-app {name}")
     print("The step-by-step is .claude/skills/rivet-app/SKILL.md.")
 

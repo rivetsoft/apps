@@ -1,6 +1,6 @@
 //! Preferences, drawn by `rivet_look::prefs` as in every app: General (this app's own settings),
-//! Appearance and Keyboard, then About apart at the bottom. To add a page: a `Page` variant, its
-//! line in `ALL`, `label`, `about` and `icons`, and its drawing in `App::prefs_window`.
+//! Appearance and Keyboard, then About apart at the bottom. To add a page: a `Page` variant, and
+//! its line in `ALL`, `label`, `about`, `icons` and the `match page` in `App::prefs_window`.
 
 use eframe::egui::{self, Vec2};
 use rivet_look::prefs::{self, card};
@@ -18,7 +18,7 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 4] = [Page::General, Page::Appearance, Page::Keyboard, Page::About];
+    pub const ALL: &[Page] = &[Page::General, Page::Appearance, Page::Keyboard, Page::About];
 
     fn label(self) -> &'static str {
         match self {
@@ -50,12 +50,12 @@ impl Page {
 
     /// The page {{ENV}}_PREFS names in screenshot runs.
     pub fn from_name(n: &str) -> Page {
-        Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(n)).unwrap_or_default()
+        Page::ALL.iter().copied().find(|p| p.label().eq_ignore_ascii_case(n)).unwrap_or_default()
     }
 }
 
 /// The keys, for the Keyboard page. Keep it in step with `App::keys` and the menus.
-const KEYS: [(&str, &str); 5] = [("New item", "Ctrl+N"), ("Show or hide the sidebar", "F9"), ("Preferences", "Ctrl+,"), ("Close a window", "Esc"), ("Quit", "Ctrl+Q")];
+const KEYS: &[(&str, &str)] = &[("New item", "Ctrl+N"), ("Show or hide the sidebar", "F9"), ("Preferences", "Ctrl+,"), ("Close a window", "Esc"), ("Quit", "Ctrl+Q")];
 
 /// Whether Preferences is open, on which page, and its window.
 pub struct Prefs {
@@ -96,7 +96,7 @@ impl App {
             Page::Appearance => {
                 prefs::appearance(ui, palette.as_ref(), &mut self.s.look);
             }
-            Page::Keyboard => card(ui, "Keys", |ui| prefs::keys(ui, "{{id}}-keys", &KEYS)),
+            Page::Keyboard => card(ui, "Keys", |ui| prefs::keys(ui, "{{id}}-keys", KEYS)),
             Page::About => prefs::about(ui, app_icon.as_ref(), "{{title}}", env!("CARGO_PKG_VERSION"), "{{line}}"),
         });
         self.prefs.win = win;

@@ -1,6 +1,6 @@
 //! {{title}}'s settings: `key=value` lines in `~/.config/{{program}}/settings`, read and written
 //! by `rivet_xdg::settings`. The look (`rivet_look::live::Appearance`) is kept under the keys every
-//! app uses. To add a setting: a field here, a line in `load` and a line in `save`.
+//! app uses. To add a setting: a field here, a line in `from_file` and a line in `save`.
 
 use rivet_look::live::Appearance;
 

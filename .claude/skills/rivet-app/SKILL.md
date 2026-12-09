@@ -54,36 +54,57 @@ utilities/rivet-dev app-shot stopwatch /tmp/stopwatch-light.png RIVET_STOPWATCH_
 
 Open the PNGs. You should see the toolbar band at the top, the sidebar on the left with the chosen
 row on a pink tile, and the page set into a darker rounded area. That's the house look; keep it.
+The sections and the list on the page (Inbox, Starred…) are only a placeholder to replace in step 3.
 
 ## 3. Fill in the app
 
 Work in this order. After each step: `cargo build -p rivet-stopwatch`, render, look.
 
-1. **Data.** Replace `Section` and `sample()` in `app.rs` with your app's own types and a tidy
-   made-up sample (real-looking names, nothing personal, no "foo" or "test"). Screenshot runs always
-   draw `sample()`; a real run loads the person's data. Keep data that takes time to load (files,
-   the network, programs) on a thread: a frame never waits.
+1. **Data.** Replace `Section`, `sample()` and the code that reads them (`new_item`, the title in
+   `toolbar`, `sidebar`, `page`) with your app's own types. Rewrite `app.rs` freely; keep its frame
+   (`ui()`), `menus`, `keys` and the screenshot hooks. The sample is what a real person might have:
+   "Morning 5K", "Tea steeping", "Plan the week". Never "Run 1", "Item 2", "foo", "test" or
+   anything personal. Screenshot runs always draw the sample; a real run starts from the person's
+   saved data (empty the first time). Keep work that takes time (files, the network, programs) on a
+   thread: a frame never waits. Something that changes every frame (a running clock) calls
+   `ctx.request_repaint()` only while it runs.
 2. **The page.** Draw it in `App::page`. Use `rivet_look::prefs::card(ui, "Title", |ui| …)` for a
-   group on a card, `ui.label`, `ui.button`, `rivet_look::widgets::switch`. For an empty page use
+   group on a card, `ui.label`, `ui.button`, `rivet_look::widgets::switch`. Rows of several columns
+   go in `egui::Grid::new("id").num_columns(3).spacing([24.0, 10.0])` inside a card (`prefs::grid` is
+   the two-column name-and-control layout for settings). A big readout is
+   `egui::RichText::new(text).font(ui_font(64.0))`. For an empty page use
    `sidebar::empty(ui, "No laps yet", "Press Lap while the stopwatch runs.")`.
 3. **The sidebar.** Rows are `sidebar::row(ui, icon, label, count, selected)` under
-   `sidebar::heading(ui, "Sections")`. Icons come from `self.icons.symbol(ctx, &["name-symbolic"], 16.0)`.
-   If the app has no list to pick from, remove the sidebar panel and its toggle.
-4. **Toolbar.** Buttons are `toolbar::icon_button(ui, icon, "fallback", "Tooltip (Key)", enabled, selected, true, BUTTON)`.
-   A labeled action (Start, Lap) is `ui.add(egui::Button::new("Lap").min_size(Vec2::new(64.0, BUTTON.y)))`.
+   `sidebar::heading(ui, "History")`; `count` is any short text at the right ("3", "28:14"), or "".
+   Several headings are fine ("Now" with one row, then "History"). Icons come from
+   `self.icons.symbol(ctx, &["name-symbolic"], 16.0)`. If the app has nothing to pick from,
+   remove the sidebar panel and its toggle.
+4. **Toolbar.** The app's main actions go in the toolbar, after the title. Icon buttons are
+   `toolbar::icon_button(ui, icon, "fallback", "Tooltip (Key)", enabled, selected, true, BUTTON)`.
+   A labeled action (Start, Lap) is
+   `ui.add_enabled(running, egui::Button::new("Lap").min_size(egui::Vec2::new(64.0, BUTTON.y))).on_hover_text("Take a lap (L)")`.
    The ≡ menu stays at the right.
-5. **Menus.** Every action goes in `fn menus(&mut self, m: &mut Menus, ctx)` as
+5. **Menus and keys.** Every action goes in `fn menus(&mut self, m: &mut Menus, ctx)` as
    `if m.item("Lap", "L", running) { self.lap(); }`. The same function draws the ≡ menu and the
    menus on Rivet Shell's panel. Give each key a line in `App::keys` and in `KEYS` in `prefs.rs`.
+   A key without Ctrl (Space, L) uses `Modifiers::NONE` and only fires when no text field has the
+   keyboard: wrap those in `if !ctx.egui_wants_keyboard_input() { … }`.
 6. **A setting.** In `settings.rs`: a field, `file.flag("sound", true)` (or `file.value("laps_kept", 50u32)`,
    `file.text_or("name", "")`) in `from_file`, and `self.file.set("sound", self.sound)` in `save`.
    Show it in `prefs.rs` inside a card: `ui.checkbox(&mut self.s.sound, "Play a sound for each lap")`.
-   Preferences saves when `self.s` changed. A new page is a `Page` variant plus its line in `ALL`,
-   `label`, `about` and `icons`.
-7. **A screenshot hook** for anything you can't see by default: read an env var in `App::new`
+   Preferences saves when `self.s` changed. A new page (Sound) takes five small edits in `prefs.rs`:
+   a `Page::Sound` variant; `Page::Sound` in `ALL` (before `Page::Keyboard`); its arms in `label`
+   ("Sound"), `about` (one short line, sentence case) and `icons`
+   (`&["audio-volume-high-symbolic"]`); and its arm in the `match page` in `prefs_window`, drawing
+   its cards. The compiler lists any arm you miss.
+7. **Things no crate does yet.** Sound: no crate plays one. Run a player that is on the computer
+   (`canberra-gtk-play -i bell`, else `pw-play FILE`) with `rivet_xdg::launch::spawn`, and disable
+   the setting with a short reason when neither is found. Anything else missing: write it in the
+   app for now and say so in your report, so it can move into a crate.
+8. **A screenshot hook** for anything you can't see by default: read an env var in `App::new`
    beside the others (`env("SCENE")` becomes `RIVET_STOPWATCH_SCENE`) and set up that state, with
    a line in the comment at the top of `app.rs`. `RIVET_STOPWATCH_CLICK=X,Y` clicks at frame 30.
-8. **Words.** Read `.claude/skills/rivet-copy/SKILL.md` before writing any string. Short version:
+9. **Words.** Read `.claude/skills/rivet-copy/SKILL.md` before writing any string. Short version:
    labels and checkboxes are sentence case ("Play a sound for each lap"); buttons and menu items are
    Title Case and 1 to 3 words ("Clear History"); no "!", no simply/just/easily/please/we; a hint is
    one sentence under 100 characters. No warning boxes or paragraphs: anything longer goes in
@@ -140,8 +161,10 @@ utilities/rivet-dev app-shot stopwatch /tmp/stopwatch.png
 
 ## 5. Finish
 
-- Save the README picture as `docs/screenshots/rivet-stopwatch-wide.png` (render at 1280x800 with
-  `app-shot`), and add the app's line to `utilities/lib/app-screenshots.sh` beside the others.
+- Save the README picture: `utilities/rivet-dev app-shot stopwatch docs/screenshots/rivet-stopwatch-wide.png`.
+  Then add the app to `utilities/lib/app-screenshots.sh`: its package in the `cargo build -p` line,
+  a render line like `"$BIN/rivet-stopwatch" --screenshot "$OUT/rivet-stopwatch-wide.png"` beside the
+  others, and its name in the comment at the top and the `echo` at the end.
 - Write the README in plain words: what it does, what's there, what's missing (it's early alpha).
 - Commit with the subject `Rivet Stopwatch: a stopwatch with laps and a history`.
 - Changes after the first version go in fragments, `apps/rivet-stopwatch/changes/NAME.md`; never

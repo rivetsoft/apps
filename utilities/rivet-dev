@@ -126,9 +126,11 @@ EOF
 
 cmd=${1:-help}
 [ $# -gt 0 ] && shift
-# An app name after the command (bump notes, release ftp --publish, install notes).
+# An app name after the command (bump notes, release ftp --publish, install notes). new,
+# check-app and app-shot take their app names as arguments themselves.
 . "$LIB/apps.sh"
-if [ $# -gt 0 ] && is_app "$1"; then
+case "$cmd" in new|check-app|app-shot) keep_app=1 ;; *) keep_app= ;; esac
+if [ $# -gt 0 ] && [ -z "$keep_app" ] && is_app "$1"; then
     app_select "$1"
     RIVET_APP=$APP_ID
     export RIVET_APP
