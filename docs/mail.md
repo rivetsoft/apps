@@ -190,6 +190,7 @@ The search bar takes filters beside plain words, every one of which must match:
 | `older_than:30d`, `newer_than:2w` | By age: `d` days, `w` weeks, `m` months of 30 days, `y` years |
 | `larger:5M`, `smaller:500K` | By size, in bytes, `K` or `M` |
 | `in:inbox`, `in:archive`, `in:Receipts`, `in:anywhere` | The folder: by what it's for (`inbox`, `sent`, `drafts`, `archive`, `trash`, `junk` or `spam`) or its name |
+| `is:newsletter`, `is:promotion`, `is:bulk` | Sorted as a newsletter, a promotion, or either (below) |
 
 Keys are any case. A value with a space is quoted. Without `in:`, every folder but the Trash and
 Junk is searched; `in:anywhere` takes those in too. A key Mail doesn't know, or a value it can't
@@ -210,6 +211,79 @@ for most mail is the day it was sent.
 
 Everything is drawn with `rivet-look`: the desktop's colors and font, Modern and Retro, light
 and dark, Rivet's icons. There's no web engine.
+
+### Newsletters and promotions
+
+Mail sorts the inbox into conversations with people and mail sent to many, on this computer and
+with no outside service (`rivet_mailbox::sort`). Each message's headers give its signs, kept in
+the cache's index beside its people (an index from before signs were kept is read again from the
+messages' headers once):
+
+| Sign | Points |
+| --- | --- |
+| `List-Unsubscribe` with an address in angle brackets | 3 |
+| `Precedence: bulk` or `junk` | 3 |
+| A mailing service's own header: Mailgun (`X-Mailgun-Sid`), Amazon SES (`X-SES-Outgoing`), SendGrid (`X-SG-EID`), Mailchimp and Mandrill (`X-MC-User`), Postmark, Mailjet, Brevo, Klaviyo, HubSpot, Salesforce, Campaign Monitor, a `Feedback-ID`, or an `X-Mailer` naming one | 3 |
+| `List-Id`, or `Precedence: list` | 2 |
+| From an address no one reads (`noreply@`, `newsletter@`, `news@`, `digest@`…) | 1 |
+| 10 or more messages from the sender kept here | 1 |
+| A reply in a conversation (In-Reply-To or References) not sent through a mailing service | −3 |
+
+A message with 3 points or more, from a sender this account has never written to (To or Cc of
+its sent mail), is bulk; one from someone it has written to never is. Bulk mail is a
+**promotion** when it's part of a campaign (a header with "campaign" in its name, or an address
+such as `deals@`, `offers@`, `sales@`, `shop@`) or its subject sells something ("% off",
+"sale", "coupon", "free shipping", "last chance"…); the rest is a **newsletter**. Two kinds,
+because the signs split them well enough to help: what's read later (issues, digests, status
+summaries) apart from what's selling, and a mistake between the two costs nothing, since both
+are out of the inbox. A conversation is bulk only when every message in it is and none is in
+Sent, so a newsletter replied to stays a conversation. A message's details show its kind and why
+("List-Unsubscribe, List-Id, sent with Mailgun, never written to").
+
+**Where it shows.** Each account chooses in Preferences, Accounts, Newsletters and promotions.
+On (the default), the inbox shows people and conversations, and **Newsletters** and
+**Promotions** under it in the folder list show the rest with their unread counts; nothing moves
+on the server. **Move to a folder** moves them there with `UID MOVE` (the folder is made when
+it isn't there; Newsletters by default) after each check for mail, as a batch of its own without
+Undo, and the two views take in that folder too. Mail from a sender put in the inbox is moved
+back from it. The accounts file keeps `sort=off` and `bulk-folder=NAME`.
+
+**Choices per sender.** The kind button on a message's details opens its sender's menu: Always
+in Inbox, Always in Newsletters, Always in Promotions, Let Mail Sort Them, Unsubscribe and Show
+All from Sender. The choices are kept in `~/.config/rivet-mail/senders`, one line each, by
+address or `@domain` (an address's own line wins over its domain's), and synced nowhere yet:
+
+```
+inbox=sam@example.org
+newsletters=@weekly.example
+promotions=deals@pine.example
+keep=status@cloud.example
+unsubscribed=old@shop.example 2026-12-09
+```
+
+Lines Mail doesn't know are kept as they are.
+
+**Unsubscribe** asks once in a toast over the window, then unsubscribes as the newest message's
+`List-Unsubscribe` offers, best first (`rivet_mailbox::unsubscribe`): when it has an HTTPS
+address and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058), one `POST` of
+`List-Unsubscribe=One-Click` through curl, with no cookies and no redirects followed; else a
+message to its `mailto:` address, sent from the account (subject and body "unsubscribe" when the
+address gives none); else its page opens in the browser. No link is fetched until the person
+asks. The same toast then offers **Archive All** for that sender's mail. DKIM isn't checked
+before the request; the request only ever reaches the address the message names.
+
+**Senders**, under Promotions, lists everyone sending newsletters and promotions, from every
+folder a search looks in, with how many messages, the newest and the room they take; the column
+heads sort it. Each row has Unsubscribe, **Archive All** (their mail in the inbox and the
+newsletters folder), **Delete All** (to the Trash, from every folder but Trash and Junk) and
+**Keep** (moves them to the end of the list). Archive All and Delete All take what's kept here at
+once and ask the server for the rest with `from:ADDRESS` (`UID SEARCH FROM`), then change it all
+as one batch of many conversations, with its Undo.
+
+`is:newsletter`, `is:promotion` and `is:bulk` match as the views sort, with the choices per
+sender. On the server, which can't know whom the account writes to, they're the headers
+(`OR HEADER List-Unsubscribe "" OR HEADER List-Id "" HEADER Precedence "bulk"`) and, for
+promotions, the subject words.
 
 ## Taken from Geary and Aerion, and left out
 

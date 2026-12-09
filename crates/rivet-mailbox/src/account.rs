@@ -104,6 +104,12 @@ pub struct Account {
     pub sign_replies: Option<bool>,
     /// Other addresses mail can be sent from with this account's server (`alias=` lines).
     pub aliases: Vec<crate::mime::Addr>,
+    /// Newsletters and promotions stay in the inbox (`sort=off`); by default they're shown
+    /// apart from it (`sort`).
+    pub no_sort: bool,
+    /// The folder on the server newsletters and promotions are moved to (`bulk-folder=`);
+    /// empty: nothing is moved, they're only shown apart.
+    pub bulk_folder: String,
 }
 
 /// What the servers are signed in to with.
@@ -205,6 +211,8 @@ pub fn parse(text: &str) -> Vec<Account> {
                 "client" => a.client = v.to_string(),
                 "signature" => a.signature = v.replace("\\n", "\n"),
                 "sign-replies" => a.sign_replies = Some(v == "yes"),
+                "sort" => a.no_sort = v == "off",
+                "bulk-folder" => a.bulk_folder = v.to_string(),
                 "alias" => a.aliases.extend(crate::mime::parse_addrs(v).into_iter().filter(|x| !x.email.is_empty())),
                 _ => {}
             }
@@ -225,7 +233,9 @@ pub fn text(list: &[Account]) -> String {
             let sig = if a.signature.is_empty() { String::new() } else { format!("signature={}\n", a.signature.replace('\n', "\\n")) };
             let replies = a.sign_replies.map(|on| format!("sign-replies={}\n", if on { "yes" } else { "no" })).unwrap_or_default();
             let aliases: String = a.aliases.iter().map(|x| format!("alias={}\n", x.display())).collect();
-            format!("[{}]\nemail={}\nname={}\n{auth}imap={}\nsmtp={}\n{client}{sig}{replies}{aliases}\n", a.id, a.email, a.name, a.imap.key(), a.smtp.key())
+            let sort = if a.no_sort { "sort=off\n".to_string() } else { String::new() };
+            let folder = if a.bulk_folder.is_empty() { String::new() } else { format!("bulk-folder={}\n", a.bulk_folder) };
+            format!("[{}]\nemail={}\nname={}\n{auth}imap={}\nsmtp={}\n{client}{sig}{replies}{aliases}{sort}{folder}\n", a.id, a.email, a.name, a.imap.key(), a.smtp.key())
         })
         .collect()
 }
@@ -308,6 +318,8 @@ mod tests {
             signature: "Rivet\nexample.org".into(),
             sign_replies: Some(false),
             aliases: vec![crate::mime::Addr::new("Rivet Help", "help@example.org"), crate::mime::Addr::new("", "me@example.org")],
+            no_sort: false,
+            bulk_folder: "Newsletters".into(),
         };
         let g = Account {
             id: "g".into(),
@@ -320,6 +332,8 @@ mod tests {
             signature: String::new(),
             sign_replies: None,
             aliases: Vec::new(),
+            no_sort: true,
+            bulk_folder: String::new(),
         };
         let list = vec![a, g];
         assert_eq!(parse(&text(&list)), list);

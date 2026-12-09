@@ -5,8 +5,9 @@
 //! dropped (`html`); messages grouped into conversations (`thread`); a cache of plain files that
 //! opens at once and reads offline (`cache`); the accounts and finding a provider's servers
 //! (`account`, `autoconfig`); each address's signature (`signature`); keeping the cache in step with
-//! the server (`sync`); what's typed in the search bar as a filter (`filter`); and changing many
-//! messages at once (`bulk`).
+//! the server (`sync`); what's typed in the search bar as a filter (`filter`); changing many
+//! messages at once (`bulk`); telling newsletters and promotions from people's mail (`sort`);
+//! and unsubscribing from a list (`unsubscribe`).
 //!
 //! Everything here blocks: an app runs it on a thread. `docs/mail.md` is the design.
 
@@ -24,8 +25,10 @@ pub mod mime;
 pub mod net;
 pub mod signature;
 pub mod smtp;
+pub mod sort;
 pub mod sync;
 pub mod thread;
+pub mod unsubscribe;
 
 pub use account::{Account, Auth, Security, Server};
 pub use cache::{Cache, Summary};

@@ -44,10 +44,13 @@ fn message_id(acct: &Account, folder: &str, m: &Summary) -> String {
 }
 
 /// What the shell shows: the panel item, its menu and the launcher's entries.
-pub fn status(accounts: &[(Account, Cache)]) -> Value {
+pub fn status(accounts: &[(Account, Cache)], rules: &rivet_mailbox::sort::Rules) -> Value {
     let mut all: Vec<(&Account, &str, &Summary)> = accounts.iter().filter_map(|(a, c)| inbox(c).map(|k| (a, k))).flat_map(|(a, k)| k.messages.iter().map(move |m| (a, k.folder.name.as_str(), m))).collect();
     all.sort_by_key(|(_, _, m)| std::cmp::Reverse(m.date));
-    let unread = all.iter().filter(|(_, _, m)| !m.seen()).count();
+    // Newsletters and promotions are counted as the window's inbox counts them: apart.
+    let sorters: Vec<(String, rivet_mailbox::sort::Sorter)> = accounts.iter().filter(|(a, _)| !a.no_sort).map(|(a, c)| (a.id.clone(), rivet_mailbox::sort::Sorter::new(c, &a.addresses().into_iter().map(|x| x.email).collect::<Vec<_>>(), rules.clone()))).collect();
+    let bulk = |a: &Account, m: &Summary| sorters.iter().find(|(id, _)| *id == a.id).is_some_and(|(_, s)| s.kind(m).bulk());
+    let unread = all.iter().filter(|(a, _, m)| !m.seen() && !bulk(a, m)).count();
     let mut menu = Vec::new();
     if accounts.is_empty() {
         menu.push(json!({"label": "No accounts yet: add one in Rivet Mail", "quiet": true}));
@@ -55,7 +58,7 @@ pub fn status(accounts: &[(Account, Cache)]) -> Value {
         menu.push(json!({"label": "No unread mail", "quiet": true}));
     }
     for (a, _) in accounts {
-        let mine: Vec<_> = all.iter().filter(|(acct, _, m)| acct.id == a.id && !m.seen()).take(MENU).collect();
+        let mine: Vec<_> = all.iter().filter(|(acct, _, m)| acct.id == a.id && !m.seen() && !bulk(acct, m)).take(MENU).collect();
         if mine.is_empty() {
             continue;
         }
@@ -156,7 +159,7 @@ pub fn run(sample: bool) -> ExitCode {
         // Checks: what the plugin says for the sample mail, once.
         let caches = crate::sample::caches(false);
         let accounts: Vec<(Account, Cache)> = [crate::sample::account(), crate::sample::work_account()].into_iter().zip(caches).collect();
-        println!("{}", status(&accounts));
+        println!("{}", status(&accounts, &rivet_mailbox::sort::Rules::load()));
         let _ = std::fs::remove_dir_all(crate::sample::root());
         return ExitCode::SUCCESS;
     }
@@ -186,7 +189,7 @@ pub fn run(sample: bool) -> ExitCode {
                 (a, c)
             })
             .collect();
-        let text = status(&accounts).to_string();
+        let text = status(&accounts, &rivet_mailbox::sort::Rules::load()).to_string();
         if text != last {
             println!("{text}");
             last = text;
@@ -211,7 +214,7 @@ mod tests {
     fn counts_unread_mail_and_lists_it() {
         let _one = crate::sample::ONE_AT_A_TIME.lock();
         let accounts: Vec<(Account, Cache)> = [crate::sample::account(), crate::sample::work_account()].into_iter().zip(crate::sample::caches(false)).collect();
-        let s = status(&accounts);
+        let s = status(&accounts, &Default::default());
         assert_eq!(s["text"], "3");
         assert_eq!(s["tooltip"], "3 unread messages");
         let menu = s["menu"].as_array().unwrap();
@@ -222,7 +225,7 @@ mod tests {
         assert_eq!(launcher[0]["label"], "Write a Message");
         assert!(launcher.iter().skip(1).all(|e| e["scoped"] == true));
         assert!(launcher.iter().any(|e| e["label"] == "Garden plans" && e["sub"] == "Priya Nair · priya@example.org"));
-        assert_eq!(status(&[])["menu"][0]["label"], "No accounts yet: add one in Rivet Mail");
+        assert_eq!(status(&[], &Default::default())["menu"][0]["label"], "No accounts yet: add one in Rivet Mail");
     }
 
     #[test]

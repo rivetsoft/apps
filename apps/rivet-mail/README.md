@@ -27,6 +27,7 @@ text in the composer, accepting invitations and PGP. [docs/mail.md](../../docs/m
   accounts. Email links open here once Rivet Mail is the app for them.
 - **Search** covers the mail kept on this computer, with filters such as `from:`, `is:unread`, `older_than:30d` and `in:`; Select All Matching reaches the matches only on the server.
 - **Many conversations at once:** pick them with Ctrl-click, Shift-click or Ctrl+A, then archive, delete, move, mark, star or junk them together, with one Undo.
+- **Newsletters and promotions** leave the inbox for views of their own, sorted on this computer from their headers and whether you've ever written to the sender. Unsubscribe in one click, and clean up a sender's mail at once from Senders.
 - **On Rivet Shell's panel.** Turn on the Mail plugin in Rivet Shell's Settings, Plugins: the
   unread count on the panel and the newest unread messages in its menu; in the launcher, Write a
   Message, and under `@mail` your messages by subject and sender, each opening its conversation
@@ -49,7 +50,8 @@ your own. `RIVET_MAIL_SCENE` picks what it shows: `compose` (a reply under its c
 `compose-window`, `reply-all`, `forward`, `draft-restored`, `send-failed`, `newsletter`, `attachment`,
 `search`, `setup`, `setup-password`, `setup-google`, `empty`, or for many conversations at once
 `bulk`, `bulk-filter`, `bulk-suggest`, `bulk-people`, `bulk-matching`, `bulk-progress`, `bulk-undo`
-and `bulk-failed`. `RIVET_MAIL_THEME=light` draws
+and `bulk-failed`, or for newsletters `sorted`, `newsletters`, `promotions`, `senders`, `sender-menu`,
+`unsubscribe` and `unsubscribed`. `RIVET_MAIL_THEME=light` draws
 it light, and `RIVET_STYLE=retro` in the Retro style. `sample-NAME` opens one of the rendering
 samples in `crates/rivet-mailbox/tests/corpus` (`sample-newsletter`, `sample-receipt`,
 `sample-reply-chain`…), and `RIVET_MAIL_SHOW=pictures,quoted` shows their pictures (from the

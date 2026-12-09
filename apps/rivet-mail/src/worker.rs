@@ -18,7 +18,9 @@ use rivet_mailbox::filter::{self, Filter};
 use rivet_mailbox::html::{self, Doc};
 use rivet_mailbox::imap::Imap;
 use rivet_mailbox::mime::{self, Message};
+use rivet_mailbox::sort::Sorter;
 use rivet_mailbox::sync::{self, Report};
+use rivet_mailbox::unsubscribe;
 
 /// A message opened to read.
 pub struct Opened {
@@ -109,6 +111,19 @@ pub enum Reply {
         query: String,
         found: Result<bulk::Found, String>,
     },
+    /// Unsubscribed from a sender (their address), or why it couldn't be done.
+    Unsubscribed {
+        email: String,
+        result: Result<(), String>,
+    },
+}
+
+/// How to unsubscribe, made ready on the window's thread.
+pub enum Unsub {
+    /// The list's one-click address (RFC 8058).
+    Post(String),
+    /// A message to send: who to, and its bytes.
+    Send(Vec<String>, Vec<u8>),
 }
 
 #[derive(Clone)]
@@ -324,10 +339,21 @@ impl Worker {
         });
     }
 
-    pub fn search(&self, cache: Cache, query: String) {
+    pub fn search(&self, cache: Cache, query: String, sorter: Arc<Sorter>) {
         self.spawn(move |say| {
-            let hits = cache.search(&query);
+            let hits = cache.search_sorted(&Filter::parse(&query), filter::today(), &sorter);
             say(Reply::Searched { query, hits });
+        });
+    }
+
+    /// Unsubscribe from a sender, only when the person asked.
+    pub fn unsubscribe(&self, acct: Account, cache: Cache, email: String, how: Unsub) {
+        self.spawn(move |say| {
+            let result = match how {
+                Unsub::Post(url) => unsubscribe::post(&url),
+                Unsub::Send(to, bytes) => sync::send(&acct, &cache, &to, &bytes),
+            };
+            say(Reply::Unsubscribed { email, result });
         });
     }
 }
