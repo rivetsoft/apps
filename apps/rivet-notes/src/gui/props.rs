@@ -65,11 +65,7 @@ pub(super) fn block(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons) -> bool {
             ui.painter().rect_filled(hr, r_sm(), v.widgets.hovered.weak_bg_fill.gamma_multiply(0.5));
         }
         let c = Pos2::new(hr.left() + 10.0, hr.center().y);
-        let tri = if d.props_open {
-            vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)]
-        } else {
-            vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)]
-        };
+        let tri = if d.props_open { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
         ui.painter().add(egui::Shape::convex_polygon(tri, weak, Stroke::NONE));
         let title = ui.painter().layout_no_wrap("Properties".into(), fonts::ui_font(13.0), v.strong_text_color());
         let tw = title.size().x;
@@ -400,13 +396,7 @@ fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs:
 
 /// A quiet text box: plain text until it's pointed at or typed in.
 fn field<'t>(text: &'t mut String, hint: &str, w: f32, color: Option<Color32>, font: egui::FontId, weak: Color32) -> egui::TextEdit<'t> {
-    egui::TextEdit::singleline(text)
-        .hint_text(egui::RichText::new(hint).color(weak.gamma_multiply(0.7)))
-        .font(font)
-        .background_color(Color32::TRANSPARENT)
-        .desired_width(w)
-        .margin(egui::Margin::symmetric(6, 3))
-        .text_color_opt(color)
+    egui::TextEdit::singleline(text).hint_text(egui::RichText::new(hint).color(weak.gamma_multiply(0.7))).font(font).background_color(Color32::TRANSPARENT).desired_width(w).margin(egui::Margin::symmetric(6, 3)).text_color_opt(color)
 }
 
 /// A chip with a small × at its end. Returns true when the × was clicked.
@@ -471,7 +461,13 @@ pub(super) fn calendar(ui: &mut egui::Ui, value: &str) -> Option<chrono::NaiveDa
                 if day == today && !sel {
                     ui.painter().rect_stroke(inner, r_sm(), Stroke::new(1.0, v.selection.bg_fill), egui::StrokeKind::Inside);
                 }
-                let fg = if sel { v.selection.stroke.color } else if day.month() == month.month() { v.text_color() } else { weak.gamma_multiply(0.6) };
+                let fg = if sel {
+                    v.selection.stroke.color
+                } else if day.month() == month.month() {
+                    v.text_color()
+                } else {
+                    weak.gamma_multiply(0.6)
+                };
                 ui.painter().text(r.center(), Align2::CENTER_CENTER, day.day().to_string(), fonts::ui_font(12.5), fg);
                 if resp.clicked() {
                     out = Some(day);
@@ -492,6 +488,7 @@ pub(super) fn calendar(ui: &mut egui::Ui, value: &str) -> Option<chrono::NaiveDa
 
 /// A small drawn icon for a property type.
 fn glyph(p: &egui::Painter, r: Rect, t: PropType, col: Color32, icons: &PropIcons) {
+    // check-app: allow (property types: rivet_look::glyphs has no text, number, date or list glyphs)
     let s = Stroke::new(1.3, col);
     let tex = |p: &egui::Painter, tex: &Option<egui::TextureHandle>, fallback: &str| match tex {
         Some(tx) => rivet_look::theme::paint_tex(p, tx, r, col),
@@ -508,12 +505,12 @@ fn glyph(p: &egui::Painter, r: Rect, t: PropType, col: Color32, icons: &PropIcon
         }
         PropType::Checkbox => {
             let b = r.shrink(1.5);
-            p.rect_stroke(b, 2.5, s, egui::StrokeKind::Inside);
+            p.rect_stroke(b, rivet_look::theme::r_xs(), s, egui::StrokeKind::Inside);
             p.line(vec![b.left_center() + Vec2::new(2.5, 0.0), b.center_bottom() + Vec2::new(-1.0, -3.0), b.right_top() + Vec2::new(-2.5, 3.0)], s);
         }
         PropType::Date => {
             let b = Rect::from_min_max(r.min + Vec2::new(1.0, 2.5), r.max - Vec2::new(1.0, 0.5));
-            p.rect_stroke(b, 2.0, s, egui::StrokeKind::Inside);
+            p.rect_stroke(b, rivet_look::theme::r_xs(), s, egui::StrokeKind::Inside);
             p.line_segment([Pos2::new(b.left(), b.top() + 3.5), Pos2::new(b.right(), b.top() + 3.5)], s);
             for x in [b.left() + 3.5, b.right() - 3.5] {
                 p.line_segment([Pos2::new(x, r.top() + 0.5), Pos2::new(x, b.top() + 1.5)], s);

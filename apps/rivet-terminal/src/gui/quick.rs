@@ -87,7 +87,7 @@ impl TermApp {
         for l in Layout::ALL {
             add("Layout", l.name(), "", Some(layout == l), Cmd::Layout(l));
         }
-        add("Layout", "One Pane at a Time", "Ctrl+Shift+Z", Some(layout == Layout::One), Cmd::Zoom);
+        add("Layout", "Zoom Pane", "Ctrl+Shift+Z", Some(layout == Layout::One), Cmd::Zoom);
         add("Edit", "Copy", "Ctrl+Shift+C", None, Cmd::Copy);
         add("Edit", "Paste", "Ctrl+Shift+V", None, Cmd::Paste);
         add("Edit", "Select All", "Ctrl+Shift+A", None, Cmd::SelectAll);
@@ -99,9 +99,9 @@ impl TermApp {
         add("View", "Usual Text Size", "Ctrl+Shift+Backspace", None, Cmd::UsualSize);
         add("View", "Color Theme…", "", None, Cmd::Themes);
         add("View", "Menu Bar", "Ctrl+Shift+M", Some(self.s.show_menubar), Cmd::MenuBar);
-        add("Theme", "Follow System", "", Some(self.s.theme == Mode::System && !self.s.follow_desktop_colors), Cmd::Theme(Mode::System));
-        add("Theme", "Light", "", Some(self.s.theme == Mode::Light && !self.s.follow_desktop_colors), Cmd::Theme(Mode::Light));
-        add("Theme", "Dark", "", Some(self.s.theme == Mode::Dark && !self.s.follow_desktop_colors), Cmd::Theme(Mode::Dark));
+        add("Theme", "Follow System", "", Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System));
+        add("Theme", "Light", "", Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light));
+        add("Theme", "Dark", "", Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark));
         add("Edit", "Preferences", "Ctrl+,", None, Cmd::Preferences);
         add("App", "Keyboard Shortcuts", "", None, Cmd::Keyboard);
         out
@@ -141,8 +141,8 @@ impl TermApp {
             Cmd::UsualSize => self.zoom = 0.0,
             Cmd::Themes => self.open_quick(QuickKind::Themes),
             Cmd::Theme(m) => {
-                self.s.theme = m;
-                self.s.follow_desktop_colors = false;
+                self.s.look.mode = m;
+                self.s.look.follow_desktop_colors = false;
             }
             Cmd::MenuBar => self.s.show_menubar = !self.s.show_menubar,
             Cmd::CopyOnSelect => self.s.copy_on_select = !self.s.copy_on_select,

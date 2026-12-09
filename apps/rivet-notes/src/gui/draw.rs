@@ -6,12 +6,15 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
+use rivet_look::dialog::{self, Answer, Question};
+use rivet_look::glyphs::{self, Glyph};
+use rivet_look::search::{self, SearchBox};
 use rivet_look::theme::{paint_tex, r_lg, r_md, r_sm, selected_tile, status};
-use rivet_look::{builtin_icons, fonts, highlight, palette};
+use rivet_look::{builtin_icons, fonts, highlight, list, palette, sidebar, toolbar};
 
 use super::*;
 
-const ROW_H: f32 = 28.0;
+const ROW_H: f32 = list::ROW;
 
 /// What a sidebar row (or its right-click menu) asks for.
 enum Pick {
@@ -48,23 +51,6 @@ enum Pick {
 #[derive(Clone, Copy)]
 struct PanelDrag(Browse);
 
-/// Comfortable menu rows, like Rivet's right-click menus.
-fn menu_style(ui: &mut egui::Ui) {
-    ui.set_min_width(220.0);
-    ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-    ui.spacing_mut().item_spacing.y = 3.0;
-}
-
-fn item(ui: &mut egui::Ui, label: &str, shortcut: &str) -> bool {
-    let b = egui::Button::new(label);
-    let b = if shortcut.is_empty() { b } else { b.shortcut_text(shortcut) };
-    let r = ui.add(b).clicked();
-    if r {
-        ui.close();
-    }
-    r
-}
-
 /// The vault-relative folder a note or folder is in (for "here").
 fn rel_folder(root: &Path, p: &Path, is_dir: bool) -> String {
     let dir = if is_dir { p } else { p.parent().unwrap_or(root) };
@@ -75,68 +61,67 @@ fn rel_folder(root: &Path, p: &Path, is_dir: bool) -> String {
 const CAN_LINK: &str = "notes-can-link";
 
 /// Right-click on a note.
-fn note_menu(ui: &mut egui::Ui, root: &Path, n: &Note, pick: &mut Option<Pick>) {
-    menu_style(ui);
-    if item(ui, "Open", "") {
+fn note_menu(m: &mut rivet_menu::Menus, root: &Path, n: &Note, pick: &mut Option<Pick>) {
+    if m.item("Open", "", true) {
         *pick = Some(Pick::Note(n.path.clone()));
     }
-    ui.separator();
+    m.separator();
     let here = rel_folder(root, &n.path, false);
-    if item(ui, "New Note…", "Ctrl+N") {
+    if m.item("New Note…", "Ctrl+N", true) {
         *pick = Some(Pick::NewNote(here.clone()));
     }
-    if item(ui, "Create New Folder…", "Shift+Ctrl+N") {
+    if m.item("Create New Folder…", "Shift+Ctrl+N", true) {
         *pick = Some(Pick::NewFolder(here));
     }
-    ui.separator();
-    if item(ui, "Rename…", "F2") {
+    m.separator();
+    if m.item("Rename…", "F2", true) {
         *pick = Some(Pick::Rename(n.path.clone()));
     }
-    if item(ui, "Duplicate", "") {
+    if m.item("Duplicate", "", true) {
         *pick = Some(Pick::Duplicate(n.path.clone()));
     }
-    if item(ui, "Move to Trash…", "Delete") {
+    if m.item("Move to Trash…", "Delete", true) {
         *pick = Some(Pick::Trash(n.path.clone()));
     }
-    ui.separator();
+    m.separator();
     // Only for a vault that syncs with Rivet Cloud (set by the sidebar each frame).
-    if ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::unique(CAN_LINK))).unwrap_or(false) && item(ui, "Share…", "") {
+    let can_link = m.ui().is_some_and(|ui| ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::unique(CAN_LINK))).unwrap_or(false));
+    if can_link && m.item("Share…", "", true) {
         *pick = Some(Pick::Share(n.path.clone()));
     }
-    if item(ui, "Copy Location", "") {
+    if m.item("Copy Location", "", true) {
         *pick = Some(Pick::CopyPath(n.path.clone()));
     }
-    if item(ui, "Show in Folder", "") {
+    if m.item("Show in Folder", "", true) {
         *pick = Some(Pick::ShowInFiles(n.path.clone()));
     }
 }
 
 /// Right-click on a folder.
-fn folder_menu(ui: &mut egui::Ui, root: &Path, rel: &str, open: bool, pick: &mut Option<Pick>) {
-    menu_style(ui);
+fn folder_menu(m: &mut rivet_menu::Menus, root: &Path, rel: &str, open: bool, pick: &mut Option<Pick>) {
     let path = root.join(rel);
-    if item(ui, if open { "Collapse" } else { "Expand" }, "") {
+    if m.item(if open { "Collapse" } else { "Expand" }, "", true) {
         *pick = Some(Pick::Fold(rel.to_string()));
     }
-    ui.separator();
-    if item(ui, "New Note…", "Ctrl+N") {
+    m.separator();
+    if m.item("New Note…", "Ctrl+N", true) {
         *pick = Some(Pick::NewNote(rel.to_string()));
     }
-    if item(ui, "Create New Folder…", "Shift+Ctrl+N") {
+    if m.item("Create New Folder…", "Shift+Ctrl+N", true) {
         *pick = Some(Pick::NewFolder(rel.to_string()));
     }
-    ui.separator();
-    if item(ui, "Rename…", "") {
+    m.separator();
+    if m.item("Rename…", "", true) {
         *pick = Some(Pick::Rename(path.clone()));
     }
-    if item(ui, "Move to Trash…", "") {
+    if m.item("Move to Trash…", "", true) {
         *pick = Some(Pick::Trash(path.clone()));
     }
-    ui.separator();
-    if item(ui, "Copy Location", "") {
+    m.separator();
+    if m.item("Copy Location", "", true) {
         *pick = Some(Pick::CopyPath(path.clone()));
     }
-    if item(ui, "Open in File Manager", "") {
+    if m.item("Open in File Manager", "", true) {
         *pick = Some(Pick::ShowInFiles(path));
     }
 }
@@ -145,26 +130,25 @@ impl NotesApp {
     pub(super) fn draw(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let v = ctx.global_style().visuals.clone();
         // With the menus on the panel (Rivet Shell's app menu), the window leaves its bar out.
-        if self.s.show_menubar && !self.appmenu.shown() {
+        if self.appmenu.placement(self.s.show_menubar) == rivet_menu::Placement::Bar {
             let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2));
             egui::Panel::top("menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
                 egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), ctx));
             });
         }
-        let chrome = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 8 });
-        egui::Panel::top("toolbar").show_separator_line(false).frame(chrome).show(ui, |ui| self.toolbar(ui));
+        toolbar::panel("toolbar", v.panel_fill).show(ui, |ui| self.toolbar(ui));
         let st = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 14, right: 14, top: 4, bottom: 6 });
         if self.s.show_statusbar {
             egui::Panel::bottom("status").show_separator_line(false).frame(st).show(ui, |ui| self.status_line(ui));
         }
         if self.s.show_sidebar && self.vault.is_some() {
             let side = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 8, top: 0, bottom: 4 });
-            egui::Panel::left("notes-side").show_separator_line(false).frame(side).resizable(true).default_size(260.0).size_range(190.0..=460.0).show(ui, |ui| self.sidebar(ui));
+            egui::Panel::left("notes-side").show_separator_line(false).frame(side).resizable(true).default_size(sidebar::TREE_WIDTH).size_range(190.0..=460.0).show(ui, |ui| self.sidebar(ui));
         }
         let peek = self.s.show_peek && self.vault.is_some();
         if peek {
             let side = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 2, right: 12, top: 0, bottom: 4 });
-            egui::Panel::right("notes-peek").show_separator_line(false).frame(side).resizable(true).default_size(270.0).size_range(220.0..=420.0).show(ui, |ui| self.peek(ui));
+            egui::Panel::right("notes-peek").show_separator_line(false).frame(side).resizable(true).default_size(sidebar::TREE_WIDTH).size_range(220.0..=420.0).show(ui, |ui| self.peek(ui));
         }
         let left = if self.s.show_sidebar && self.vault.is_some() { 0 } else { 12 };
         let right = if peek { 6 } else { 12 };
@@ -235,61 +219,38 @@ impl NotesApp {
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let v = ui.visuals().clone();
         let full = ui.max_rect();
         let mut left_end = full.left();
         let mut right_start = full.right();
         let row = ui
-            .horizontal(|ui| {
-                ui.set_min_height(32.0);
-                ui.spacing_mut().item_spacing.x = 6.0;
-                if !self.s.show_menubar && !self.appmenu.shown() {
-                    let fg = v.text_color();
-                    let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_sm());
-                    let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
-                        ui.set_min_width(220.0);
-                        if ui.add(egui::Button::new("Show Menu Bar").shortcut_text("Ctrl+M")).clicked() {
-                            self.s.show_menubar = true;
-                            self.s.save();
-                            ui.close();
-                        }
-                        ui.separator();
-                        let ctx = ui.ctx().clone();
-                        self.menus(&mut rivet_menu::Menus::draw(ui), &ctx);
-                    });
-                    let c = r.0.rect.center();
-                    for dy in [-4.5f32, 0.0, 4.5] {
-                        ui.painter().line_segment([c + Vec2::new(-6.5, dy), c + Vec2::new(6.5, dy)], Stroke::new(1.8, fg));
-                    }
+            .horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = toolbar::SPACING;
+                if self.appmenu.placement(self.s.show_menubar) == rivet_menu::Placement::Hamburger {
+                    let ctx = ui.ctx().clone();
+                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
                 }
+                let has_vault = self.vault.is_some();
                 // The left sidebar, right after the menu (Peek's button mirrors it at the far right).
                 let side_icon = self.icon(&ctx, &["sidebar-show-symbolic", "view-left-pane-symbolic"], 16.0);
-                if toggle_button(ui, &side_icon, "▯", "Sidebar (F9)", self.vault.is_some()).clicked() {
+                if toolbar::icon_button(ui, icon_or(&side_icon, Glyph::Sidebar), "", "Sidebar (F9)", has_vault, self.s.show_sidebar && has_vault, true, toolbar::BUTTON).clicked() {
                     self.s.show_sidebar = !self.s.show_sidebar;
                     self.s.save();
                 }
                 // New note: a plus, after the sidebar button.
                 let add_icon = self.icon(&ctx, &["list-add-symbolic", "tab-new-symbolic"], 16.0);
-                let b = match &add_icon {
-                    Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(v.text_color())),
-                    None => egui::Button::new(egui::RichText::new("+").size(18.0)),
-                };
-                let b = b.frame_when_inactive(false).min_size(Vec2::new(34.0, 32.0)).corner_radius(r_sm());
-                let r = if self.s.daily_notes && self.vault.is_some() {
+                let r = if self.s.daily_notes && has_vault {
                     // With daily notes on, the plus offers both.
-                    let (r, _) = egui::containers::menu::MenuButton::from_button(b).ui(ui, |ui| {
-                        menu_style(ui);
-                        ui.set_min_width(210.0);
-                        if item(ui, "New Note", "Ctrl+N") {
+                    toolbar::icon_menu_button(ui, icon_or(&add_icon, Glyph::Add), "", "New note (Ctrl+N) or daily note (Ctrl+D)", true, |ui| {
+                        let m = &mut rivet_menu::Menus::popup(ui);
+                        if m.item("New Note", "Ctrl+N", true) {
                             self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() });
                         }
-                        if item(ui, "Daily Note", "Ctrl+D") {
+                        if m.item("Daily Note", "Ctrl+D", true) {
                             self.daily_note();
                         }
-                    });
-                    r.role(Role::Button, "New").described("New note, Ctrl+N, or daily note, Ctrl+D").on_hover_text("New note (Ctrl+N) or daily note (Ctrl+D)")
+                    })
                 } else {
-                    let r = ui.add_enabled(self.vault.is_some(), b).role(Role::Button, "New Note").described("Ctrl+N").on_hover_text("New note (Ctrl+N)");
+                    let r = toolbar::icon_button(ui, icon_or(&add_icon, Glyph::Add), "", "New note (Ctrl+N)", has_vault, false, true, toolbar::BUTTON);
                     if r.clicked() {
                         self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() });
                     }
@@ -299,33 +260,22 @@ impl NotesApp {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // Peek, at the far right.
                     let peek_icon = self.icon(&ctx, &["sidebar-show-right-symbolic", "view-right-pane-symbolic", "dialog-information-symbolic"], 16.0);
-                    if toggle_button(ui, &peek_icon, "i", "Peek: this note's details and display (F11)", self.vault.is_some()).clicked() {
+                    if toolbar::icon_button(ui, icon_or(&peek_icon, Glyph::Info), "", "Peek: this note's details and display (F11)", has_vault, self.s.show_peek && has_vault, true, toolbar::BUTTON).clicked() {
                         self.s.show_peek = !self.s.show_peek;
                         self.s.save();
                     }
                     // The Todos page (with super todos on).
                     if self.s.super_todos {
                         let todo_icon = self.icon(&ctx, &["checkbox-checked-symbolic", "object-select-symbolic", "emblem-ok-symbolic"], 16.0);
-                        let b = match &todo_icon {
-                            Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(v.text_color())),
-                            None => egui::Button::new("Todos"),
-                        };
-                        let r = ui.add_enabled(self.vault.is_some(), b.frame_when_inactive(false).min_size(Vec2::new(34.0, 32.0)).corner_radius(r_sm()));
-                        if self.todo_page && !r.hovered() {
-                            ui.painter().rect_stroke(r.rect, r_sm(), v.widgets.hovered.bg_stroke, egui::StrokeKind::Inside);
-                        }
-                        if r.role(Role::Button, "Todos").toggled(self.todo_page).on_hover_text("Todos: every super todo in the vault").clicked() {
+                        if toolbar::icon_button(ui, icon_or(&todo_icon, Glyph::Check), "", "Todos: every super todo in the vault", has_vault, self.todo_page, true, toolbar::BUTTON).clicked() {
                             self.save_now();
                             self.todo_page = !self.todo_page;
                         }
                     }
                     // The rendered page.
                     let read_icon = self.icon(&ctx, &["view-reveal-symbolic", "document-open-symbolic", "x-office-document-symbolic"], 16.0);
-                    let b = match &read_icon {
-                        Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(v.text_color())),
-                        None => egui::Button::new("Read"),
-                    };
-                    if ui.add_enabled(self.doc.is_some(), b.frame_when_inactive(false).min_size(Vec2::new(34.0, 32.0)).corner_radius(r_sm())).role(Role::Button, "Reading View").described("Ctrl+Space").on_hover_text("Reading view (Ctrl+Space)").clicked() {
+                    let read: toolbar::Icon = read_icon.as_ref().into();
+                    if toolbar::icon_button(ui, read, "Read", "Reading view (Ctrl+Space)", self.doc.is_some(), false, true, toolbar::BUTTON).clicked() {
                         self.toggle_reading(&ctx);
                     }
                     // The editing mode, beside it: a bolt in live mode, brackets in source mode.
@@ -335,16 +285,7 @@ impl NotesApp {
                         (&["rivet-source-symbolic", "text-x-script-symbolic", "code-context-symbolic"], "</>", "Source mode: Markdown as written. Click for live mode")
                     };
                     let mode_icon = self.icon(&ctx, names, 16.0);
-                    let b = match &mode_icon {
-                        Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(v.text_color())),
-                        None => egui::Button::new(fallback),
-                    };
-                    let r = ui.add(b.frame_when_inactive(false).min_size(Vec2::new(34.0, 32.0)).corner_radius(r_sm()));
-                    // The active mode keeps its outline (the one it has under the pointer).
-                    if !r.hovered() {
-                        ui.painter().rect_stroke(r.rect, r_sm(), v.widgets.hovered.bg_stroke, egui::StrokeKind::Inside);
-                    }
-                    if r.role(Role::Button, if self.s.live_mode { "Editing mode: Live" } else { "Editing mode: Source" }).described(tip).on_hover_text(tip).clicked() {
+                    if toolbar::icon_button(ui, mode_icon.as_ref(), fallback, tip, true, false, true, toolbar::BUTTON).clicked() {
                         self.s.live_mode = !self.s.live_mode;
                         self.s.save();
                     }
@@ -353,45 +294,17 @@ impl NotesApp {
             })
             .response
             .rect;
-        // Search, centred on the window (and kept clear of the buttons either side), on the
-        // location bar's raised surface. Icon, hint and text share one centred line.
+        // Search, centred on the window (and kept clear of the buttons either side).
         let cx = full.center().x;
         let room = ((cx - left_end).min(right_start - cx) - 12.0) * 2.0;
         let w = room.min(560.0);
         if w < 120.0 {
             return;
         }
-        let rect = Rect::from_center_size(Pos2::new(cx, row.center().y), Vec2::new(w, 32.0));
-        let fill = palette::mix(v.window_fill, v.text_color(), 0.04);
-        let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) };
+        let rect = Rect::from_center_size(Pos2::new(cx, row.center().y), Vec2::new(w, search::HEIGHT));
         let find = self.icon(&ctx, &["edit-find-symbolic", "system-search-symbolic"], 14.0);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        // A focus ring while it's being typed in.
-        if ui.ctx().memory(|m| m.has_focus(egui::Id::unique("notes-search"))) {
-            ui.painter().rect_stroke(rect.expand(1.0), r_md(), Stroke::new(1.5, v.selection.bg_fill), egui::StrokeKind::Outside);
-        }
-        egui::Frame::NONE.fill(fill).shadow(shadow).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 0)).show(&mut child, |ui| {
-            ui.set_min_size(Vec2::new(w - 20.0, 32.0));
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                if let Some(t) = &find {
-                    ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(v.weak_text_color()));
-                }
-                let font = fonts::ui_font(13.5);
-                ui.add_enabled(
-                    self.vault.is_some(),
-                    egui::TextEdit::singleline(&mut self.search)
-                        .id(egui::Id::unique("notes-search"))
-                        .frame(egui::Frame::NONE)
-                        .margin(egui::Margin::ZERO)
-                        .font(font)
-                        .align(Align2::LEFT_CENTER)
-                        .hint_text("Search notes, or #tag")
-                        .desired_width(f32::INFINITY),
-                )
-                .accessible_name("Search notes");
-            });
-        });
+        SearchBox::new(&mut self.search, "notes-search", "Search notes, or #tag").width(w).icon(find.as_ref()).enabled(self.vault.is_some()).show(&mut child);
     }
 
     fn status_line(&mut self, ui: &mut egui::Ui) {
@@ -456,18 +369,7 @@ impl NotesApp {
         let notes: Vec<Note> = self.notes.iter().filter(|n| self.matches(n)).cloned().collect();
         let searching = !self.search.trim().is_empty();
         let collapsed: BTreeSet<String> = self.s.collapsed.iter().cloned().collect();
-        let data = SideData {
-            notes,
-            folders: self.folders.clone(),
-            tags: self.tag_counts(),
-            collapsed,
-            open,
-            root: root.clone(),
-            current: self.current_folder.clone(),
-            folder_icon,
-            note_icon,
-            tag_icon,
-        };
+        let data = SideData { notes, folders: self.folders.clone(), tags: self.tag_counts(), collapsed, open, root: root.clone(), current: self.current_folder.clone(), folder_icon, note_icon, tag_icon };
         let layout = self.s.layout.clone();
         ui.add_space(2.0);
         if searching {
@@ -678,10 +580,7 @@ impl NotesApp {
         let memories = vault::is_rivet_memories(&vault);
         let vault_name = self.vault_name();
         let vault_icon = self.icon(&ctx, &["vault-symbolic", "folder-symbolic"], 13.0);
-        let prop_icons = super::props::PropIcons {
-            tag: self.icon(&ctx, &["tag-symbolic"], 14.0),
-            link: self.icon(&ctx, &["insert-link-symbolic", "emblem-symbolic-link"], 14.0),
-        };
+        let prop_icons = super::props::PropIcons { tag: self.icon(&ctx, &["tag-symbolic"], 14.0), link: self.icon(&ctx, &["insert-link-symbolic", "emblem-symbolic-link"], 14.0) };
         // Pictures the note shows on lines of their own (live mode), fitted to the page.
         let images = if self.s.live_mode { self.note_pictures(&ctx, ui.available_width()) } else { Default::default() };
         // Files dropped on the window go into the attachments folder, linked at the cursor.
@@ -724,7 +623,7 @@ impl NotesApp {
                 .id(title_id)
                 .frame(egui::Frame::NONE)
                 .margin(egui::Margin::ZERO)
-                .font(egui::FontId::new(25.0 * fonts::scale(), rivet_look::live::editor_bold_family()))
+                .font(egui::FontId::new(25.0 * fonts::scale(), rivet_look::live::editor_bold_family())) // check-app: allow (the note font the person picked; ui_font is the interface font)
                 .text_color(v.strong_text_color())
                 .hint_text("Untitled")
                 .desired_width(f32::INFINITY),
@@ -766,7 +665,7 @@ impl NotesApp {
         }
         // ---- the text, colored like Markdown
         // The editor's own font; code (fenced blocks and `inline`) in the monospace one.
-        let font = egui::FontId::new(editor_size * fonts::scale(), rivet_look::live::editor_family());
+        let font = egui::FontId::new(editor_size * fonts::scale(), rivet_look::live::editor_family()); // check-app: allow (the note font the person picked; ui_font is the interface font)
         let mono = egui::FontId::monospace(editor_size * 0.92 * fonts::scale());
         // Live mode: rendered except on the line being edited.
         let live_raw = if live_on { super::live_edit::raw_range(&ctx, egui::Id::unique("note-body"), &d.body) } else { None };
@@ -844,11 +743,7 @@ impl NotesApp {
                 (cmd, Key::Num0, Fmt::Heading(0)),
                 (cmd, Key::Enter, Fmt::ToggleDone),
             ];
-            let pressed = if focused {
-                ctx.input_mut(|i| keys.iter().find(|(m, k, _)| i.consume_shortcut(&egui::KeyboardShortcut::new(*m, *k))).map(|(_, _, f)| *f))
-            } else {
-                None
-            };
+            let pressed = if focused { ctx.input_mut(|i| keys.iter().find(|(m, k, _)| i.consume_shortcut(&egui::KeyboardShortcut::new(*m, *k))).map(|(_, _, f)| *f)) } else { None };
             pressed.or(self.pending_fmt.take())
         };
         if let Some(f) = fmt {
@@ -869,432 +764,404 @@ impl NotesApp {
         let pad = col.left() - outer.left();
         let mut scroll_ui = ui.new_child(egui::UiBuilder::new().max_rect(outer).layout(egui::Layout::top_down(egui::Align::Min)));
         egui::ScrollArea::vertical().id_salt("note-text").auto_shrink([false, false]).show(&mut scroll_ui, |ui| {
-          ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            ui.add_space(pad);
-          ui.vertical(|ui| {
-            ui.set_width(col.width());
-            // Live mode: a press on a check box ticks it, and leaves the cursor (and the
-            // keyboard) where they were, so the line stays rendered.
-            let body_id = egui::Id::unique("note-body");
-            let tick = ctx
-                .input(|i| if i.pointer.primary_pressed() { i.pointer.interact_pos() } else { None })
-                .and_then(|p| d.live_boxes.iter().find(|(r, _)| r.contains(p)).map(|(_, b)| b.clone()));
-            // Note suggestions after `[[`: keys first (before the text sees them), and a clicked
-            // suggestion from last frame goes in now.
-            let focused_now = ctx.memory(|m| m.has_focus(body_id));
-            let caret = if focused_now {
-                egui::TextEdit::load_state(&ctx, body_id).and_then(|s| s.cursor.char_range()).map(|r| d.body.char_indices().nth(r.primary.index.0).map(|(b, _)| b).unwrap_or(d.body.len()))
-            } else {
-                None
-            };
-            let mut accept: Option<(usize, usize, String)> = self.link_pending.take();
-            if accept.is_none()
-                && let Some(c) = caret
-                && let Some((start, typed)) = crate::links::typing_link(&d.body, c)
-                && self.link_hide != Some(start)
-            {
-                let sugg = link_suggestions(&self.notes, &d.path, &typed);
-                if !sugg.is_empty() {
-                    let n = sugg.len();
-                    let (up, down, enter, esc) = ctx.input_mut(|i| {
-                        (
-                            i.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
-                            i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
-                            i.consume_key(egui::Modifiers::NONE, Key::Enter) || i.consume_key(egui::Modifiers::NONE, Key::Tab),
-                            i.consume_key(egui::Modifiers::NONE, Key::Escape),
-                        )
-                    });
-                    if down {
-                        self.link_sel = (self.link_sel + 1) % n;
-                    }
-                    if up {
-                        self.link_sel = (self.link_sel + n - 1) % n;
-                    }
-                    if esc {
-                        self.link_hide = Some(start);
-                    }
-                    if enter {
-                        accept = Some((start, c, sugg[self.link_sel.min(n - 1)].clone()));
-                    }
-                }
-            }
-            // The slash menu: keys first too, and a clicked item from last frame goes in now.
-            let mut slash_apply = self.slash_pending.take();
-            if slash_apply.is_none()
-                && accept.is_none()
-                && let Some(c) = caret
-                && let Some((start, q)) = crate::slash::typing(&d.body, c)
-                && self.slash_hide != Some(start)
-            {
-                let items = crate::slash::matches(&q, todos_on);
-                if !items.is_empty() {
-                    let n = items.len();
-                    let (up, down, enter, esc) = ctx.input_mut(|i| {
-                        (
-                            i.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
-                            i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
-                            i.consume_key(egui::Modifiers::NONE, Key::Enter) || i.consume_key(egui::Modifiers::NONE, Key::Tab),
-                            i.consume_key(egui::Modifiers::NONE, Key::Escape),
-                        )
-                    });
-                    if down {
-                        self.slash_sel = (self.slash_sel + 1) % n;
-                    }
-                    if up {
-                        self.slash_sel = (self.slash_sel + n - 1) % n;
-                    }
-                    if esc {
-                        self.slash_hide = Some(start);
-                    }
-                    if enter {
-                        slash_apply = Some((start, c, items[self.slash_sel.min(n - 1)].kind));
-                    }
-                }
-            }
-            if let Some((start, end, kind)) = slash_apply
-                && start < end
-                && end <= d.body.len()
-                && d.body.is_char_boundary(start)
-                && d.body.is_char_boundary(end)
-            {
-                let tag = todo_tags.first().cloned().unwrap_or_else(|| "task".into());
-                let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-                let (text, cur) = crate::slash::apply(&d.body, start, end, kind, &tag, &today);
-                d.body = text;
-                let mut st = egui::TextEdit::load_state(&ctx, body_id).unwrap_or_default();
-                st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(cur))));
-                st.store(&ctx, body_id);
-                ctx.memory_mut(|m| m.request_focus(body_id));
-                self.slash_sel = 0;
-                changed = true;
-            }
-            if let Some((start, end, name)) = accept
-                && start <= end
-                && end <= d.body.len()
-                && d.body.is_char_boundary(start)
-                && d.body.is_char_boundary(end)
-            {
-                // The name, then `]]` (unless it's already there).
-                let closed = d.body[end..].starts_with("]]");
-                d.body.replace_range(start..end, &if closed { name.clone() } else { format!("{name}]]") });
-                let after = d.body[..start].chars().count() + name.chars().count() + 2;
-                let mut st = egui::TextEdit::load_state(&ctx, body_id).unwrap_or_default();
-                st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(after))));
-                st.store(&ctx, body_id);
-                ctx.memory_mut(|m| m.request_focus(body_id));
-                self.link_sel = 0;
-                changed = true;
-            }
-            let keep = tick.as_ref().map(|_| (egui::TextEdit::load_state(&ctx, body_id), ctx.memory(|m| m.has_focus(body_id))));
-            // Code block panels go under the text.
-            let panels_under = ui.painter().add(egui::Shape::Noop);
-            let glow_under = ui.painter().add(egui::Shape::Noop);
-            let out = egui::TextEdit::multiline(&mut d.body)
-                .id(egui::Id::unique("note-body"))
-                .frame(egui::Frame::NONE)
-                .desired_width(f32::INFINITY)
-                .desired_rows(24)
-                .lock_focus(true)
-                .hint_text(egui::RichText::new("Write in Markdown…").size(editor_size * 1.06 * fonts::scale()).italics().color(weak))
-                .layouter(&mut layouter)
-                .show(ui);
-            (*out.response).clone().accessible_name("Note");
-            // Live mode: bullets, check boxes, quote bars and rules; a check box click ticks it.
-            if let (Some(hit), Some((state, focused))) = (tick.clone(), keep) {
-                match state {
-                    Some(s) => s.store(&ctx, body_id),
-                    None => egui::TextEdit::store_state(&ctx, body_id, egui::text_edit::TextEditState::default()),
-                }
-                if !focused {
-                    ctx.memory_mut(|m| m.surrender_focus(body_id));
-                }
-                match hit {
-                    super::live_edit::Hit::Check(b) => {
-                        if let Some(c) = d.body.as_bytes().get(b).copied()
-                            && matches!(c, b' ' | b'x' | b'X' | b'/')
-                        {
-                            d.body.replace_range(b..b + 1, if matches!(c, b'x' | b'X') { " " } else { "x" });
-                            changed = true;
-                        }
-                    }
-                    super::live_edit::Hit::Link(t) => follow = Some(t),
-                    super::live_edit::Hit::Task(n, at) => {
-                        self.task_pop = Some(super::todos::TaskPop { line: n, at, fresh: true, tag_input: String::new() });
-                    }
-                    super::live_edit::Hit::Copy(t) => {
-                        ctx.copy_text(t);
-                        self.note_msg = None;
-                    }
-                }
-            }
-            // Ctrl+click on a link (in either mode) follows it; Ctrl over one shows a hand.
-            let ctrl = ctx.input(|i| i.modifiers.command);
-            if ctrl
-                && let Some(p) = ctx.pointer_hover_pos()
-                && out.response.response.rect.contains(p)
-            {
-                let cc = out.galley.cursor_from_pos(p - out.galley_pos);
-                let byte = d.body.char_indices().nth(cc.index.0).map(|(b, _)| b).unwrap_or(d.body.len());
-                if let Some(l) = crate::links::link_at(&d.body, byte) {
-                    ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-                    if out.response.response.clicked() {
-                        follow = Some(l.target);
-                    }
-                }
-            }
-            // The suggestion list, under the cursor.
-            let caret_after = out.cursor_range.filter(|_| ctx.memory(|m| m.has_focus(body_id))).map(|r| r.primary);
-            if let Some(cc) = caret_after {
-                let c = d.body.char_indices().nth(cc.index.0).map(|(b, _)| b).unwrap_or(d.body.len());
-                match crate::links::typing_link(&d.body, c) {
-                    Some((start, typed)) if self.link_hide != Some(start) => {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.add_space(pad);
+                ui.vertical(|ui| {
+                    ui.set_width(col.width());
+                    // Live mode: a press on a check box ticks it, and leaves the cursor (and the
+                    // keyboard) where they were, so the line stays rendered.
+                    let body_id = egui::Id::unique("note-body");
+                    let tick = ctx.input(|i| if i.pointer.primary_pressed() { i.pointer.interact_pos() } else { None }).and_then(|p| d.live_boxes.iter().find(|(r, _)| r.contains(p)).map(|(_, b)| b.clone()));
+                    // Note suggestions after `[[`: keys first (before the text sees them), and a clicked
+                    // suggestion from last frame goes in now.
+                    let focused_now = ctx.memory(|m| m.has_focus(body_id));
+                    let caret = if focused_now { egui::TextEdit::load_state(&ctx, body_id).and_then(|s| s.cursor.char_range()).map(|r| d.body.char_indices().nth(r.primary.index.0).map(|(b, _)| b).unwrap_or(d.body.len())) } else { None };
+                    let mut accept: Option<(usize, usize, String)> = self.link_pending.take();
+                    if accept.is_none()
+                        && let Some(c) = caret
+                        && let Some((start, typed)) = crate::links::typing_link(&d.body, c)
+                        && self.link_hide != Some(start)
+                    {
                         let sugg = link_suggestions(&self.notes, &d.path, &typed);
                         if !sugg.is_empty() {
-                            let at = out.galley.pos_from_cursor(cc).translate(out.galley_pos.to_vec2());
-                            if let Some(name) = link_popup(&ctx, at.left_bottom() + Vec2::new(0.0, 4.0), &sugg, &mut self.link_sel) {
-                                self.link_pending = Some((start, c, name));
-                                ctx.request_repaint();
+                            let n = sugg.len();
+                            let (up, down, enter, esc) = ctx.input_mut(|i| {
+                                (i.consume_key(egui::Modifiers::NONE, Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, Key::Enter) || i.consume_key(egui::Modifiers::NONE, Key::Tab), i.consume_key(egui::Modifiers::NONE, Key::Escape))
+                            });
+                            if down {
+                                self.link_sel = (self.link_sel + 1) % n;
+                            }
+                            if up {
+                                self.link_sel = (self.link_sel + n - 1) % n;
+                            }
+                            if esc {
+                                self.link_hide = Some(start);
+                            }
+                            if enter {
+                                accept = Some((start, c, sugg[self.link_sel.min(n - 1)].clone()));
                             }
                         }
                     }
-                    Some(_) => {}
-                    None => {
-                        self.link_hide = None;
-                        self.link_sel = 0;
-                    }
-                }
-            }
-            // The slash menu, under the cursor.
-            if let Some(cc) = caret_after {
-                let c = d.body.char_indices().nth(cc.index.0).map(|(b, _)| b).unwrap_or(d.body.len());
-                match crate::slash::typing(&d.body, c) {
-                    Some((start, q)) if self.slash_hide != Some(start) => {
+                    // The slash menu: keys first too, and a clicked item from last frame goes in now.
+                    let mut slash_apply = self.slash_pending.take();
+                    if slash_apply.is_none()
+                        && accept.is_none()
+                        && let Some(c) = caret
+                        && let Some((start, q)) = crate::slash::typing(&d.body, c)
+                        && self.slash_hide != Some(start)
+                    {
                         let items = crate::slash::matches(&q, todos_on);
                         if !items.is_empty() {
-                            let at = out.galley.pos_from_cursor(cc).translate(out.galley_pos.to_vec2());
-                            if let Some(k) = slash_popup(&ctx, at.left_bottom() + Vec2::new(0.0, 4.0), &items, &mut self.slash_sel) {
-                                self.slash_pending = Some((start, c, k));
-                                ctx.request_repaint();
+                            let n = items.len();
+                            let (up, down, enter, esc) = ctx.input_mut(|i| {
+                                (i.consume_key(egui::Modifiers::NONE, Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, Key::Enter) || i.consume_key(egui::Modifiers::NONE, Key::Tab), i.consume_key(egui::Modifiers::NONE, Key::Escape))
+                            });
+                            if down {
+                                self.slash_sel = (self.slash_sel + 1) % n;
+                            }
+                            if up {
+                                self.slash_sel = (self.slash_sel + n - 1) % n;
+                            }
+                            if esc {
+                                self.slash_hide = Some(start);
+                            }
+                            if enter {
+                                slash_apply = Some((start, c, items[self.slash_sel.min(n - 1)].kind));
                             }
                         }
                     }
-                    Some(_) => {}
-                    None => {
-                        self.slash_hide = None;
-                        self.slash_sel = 0;
-                    }
-                }
-            }
-            d.live_boxes = super::live_edit::code_panels(ui, &d.body, &out, &live_look, panels_under);
-            // ---- line handles: drag a line (with what's nested under it) somewhere else
-            if !d.body.is_empty() {
-                let gx = out.galley_pos.x;
-                let clip = out.text_clip_rect;
-                let right = out.response.response.rect.right();
-                let starts: Vec<usize> = {
-                    let mut v = vec![0usize];
-                    let mut c = 0;
-                    for l in d.body.split_inclusive('\n') {
-                        c += l.chars().count();
-                        v.push(c);
-                    }
-                    v
-                };
-                let n_lines = d.body.split('\n').count();
-                let row_of = |n: usize| out.galley.pos_from_cursor(egui::text::CCursor::new(starts[n.min(starts.len() - 1)])).translate(out.galley_pos.to_vec2());
-                let line_at = |y: f32| {
-                    let cc = out.galley.cursor_from_pos(Vec2::new(0.0, y - out.galley_pos.y));
-                    starts.iter().rposition(|&s| s <= cc.index.0).unwrap_or(0).min(n_lines - 1)
-                };
-                let mut started = None;
-                // The handle under the pointer; while it's pressed, the same one stays.
-                let down = ctx.input(|i| i.pointer.primary_down());
-                let origin = ctx.input(|i| i.pointer.press_origin());
-                let held = d.grip.filter(|(_, _, r)| down && origin.is_some_and(|o| r.contains(o)));
-                let target = if d.line_drag.is_some() || self.task_pop.is_some() {
-                    None
-                } else if held.is_some() {
-                    held
-                } else if !down
-                    && let Some(p) = ctx.pointer_hover_pos()
-                    && p.y >= clip.top()
-                    && p.y <= clip.bottom()
-                    && p.x >= gx - 34.0
-                    && p.x <= right
-                {
-                    let n = line_at(p.y);
-                    let (a, b) = crate::blocks::block_at(&d.body, n);
-                    let first = d.body.split('\n').nth(a).unwrap_or("");
-                    let row = row_of(a);
-                    let grip = Rect::from_center_size(Pos2::new(gx - 16.0, row.center().y), Vec2::new(16.0, 22.0));
-                    (!first.trim().is_empty() && grip.top() >= clip.top() - 4.0 && grip.bottom() <= clip.bottom() + 4.0).then_some((a, b, grip))
-                } else {
-                    None
-                };
-                d.grip = target;
-                // A press on the handle that moves a few points starts the drag.
-                if let Some((a, b, _)) = held
-                    && let (Some(o), Some(p)) = (origin, ctx.input(|i| i.pointer.latest_pos()))
-                    && (p - o).length() > 4.0
-                {
-                    started = Some((a, b));
-                }
-                if let Some((a, b, grip)) = target {
+                    if let Some((start, end, kind)) = slash_apply
+                        && start < end
+                        && end <= d.body.len()
+                        && d.body.is_char_boundary(start)
+                        && d.body.is_char_boundary(end)
                     {
-                        egui::Area::new(egui::Id::unique("line-grip")).order(egui::Order::Foreground).fixed_pos(grip.min).show(&ctx, |ui| {
-                            let (r, resp) = ui.allocate_exact_size(grip.size(), Sense::DRAG);
-                            let resp = resp.role(Role::Button, if b > a { "Move these lines" } else { "Move this line" });
-                            let hot = resp.hovered();
-                            if hot {
-                                ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
-                                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-                            }
-                            let col = if hot { v.text_color() } else { weak.gamma_multiply(0.7) };
-                            for dy in [-5.0f32, 0.0, 5.0] {
-                                for dx in [-2.5f32, 2.5] {
-                                    ui.painter().circle_filled(r.center() + Vec2::new(dx, dy), 1.4, col);
+                        let tag = todo_tags.first().cloned().unwrap_or_else(|| "task".into());
+                        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+                        let (text, cur) = crate::slash::apply(&d.body, start, end, kind, &tag, &today);
+                        d.body = text;
+                        let mut st = egui::TextEdit::load_state(&ctx, body_id).unwrap_or_default();
+                        st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(cur))));
+                        st.store(&ctx, body_id);
+                        ctx.memory_mut(|m| m.request_focus(body_id));
+                        self.slash_sel = 0;
+                        changed = true;
+                    }
+                    if let Some((start, end, name)) = accept
+                        && start <= end
+                        && end <= d.body.len()
+                        && d.body.is_char_boundary(start)
+                        && d.body.is_char_boundary(end)
+                    {
+                        // The name, then `]]` (unless it's already there).
+                        let closed = d.body[end..].starts_with("]]");
+                        d.body.replace_range(start..end, &if closed { name.clone() } else { format!("{name}]]") });
+                        let after = d.body[..start].chars().count() + name.chars().count() + 2;
+                        let mut st = egui::TextEdit::load_state(&ctx, body_id).unwrap_or_default();
+                        st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(after))));
+                        st.store(&ctx, body_id);
+                        ctx.memory_mut(|m| m.request_focus(body_id));
+                        self.link_sel = 0;
+                        changed = true;
+                    }
+                    let keep = tick.as_ref().map(|_| (egui::TextEdit::load_state(&ctx, body_id), ctx.memory(|m| m.has_focus(body_id))));
+                    // Code block panels go under the text.
+                    let panels_under = ui.painter().add(egui::Shape::Noop);
+                    let glow_under = ui.painter().add(egui::Shape::Noop);
+                    let out = egui::TextEdit::multiline(&mut d.body)
+                        .id(egui::Id::unique("note-body"))
+                        .frame(egui::Frame::NONE)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(24)
+                        .lock_focus(true)
+                        .hint_text(egui::RichText::new("Write in Markdown…").size(editor_size * 1.06 * fonts::scale()).italics().color(weak))
+                        .layouter(&mut layouter)
+                        .show(ui);
+                    (*out.response).clone().accessible_name("Note");
+                    // Live mode: bullets, check boxes, quote bars and rules; a check box click ticks it.
+                    if let (Some(hit), Some((state, focused))) = (tick.clone(), keep) {
+                        match state {
+                            Some(s) => s.store(&ctx, body_id),
+                            None => egui::TextEdit::store_state(&ctx, body_id, egui::text_edit::TextEditState::default()),
+                        }
+                        if !focused {
+                            ctx.memory_mut(|m| m.surrender_focus(body_id));
+                        }
+                        match hit {
+                            super::live_edit::Hit::Check(b) => {
+                                if let Some(c) = d.body.as_bytes().get(b).copied()
+                                    && matches!(c, b' ' | b'x' | b'X' | b'/')
+                                {
+                                    d.body.replace_range(b..b + 1, if matches!(c, b'x' | b'X') { " " } else { "x" });
+                                    changed = true;
                                 }
                             }
-                            resp.on_hover_text(if b > a { "Drag to move these lines" } else { "Drag to move this line" });
-                        });
-                    }
-                }
-                if let Some(s) = started {
-                    d.line_drag = Some(s);
-                }
-                if let Some((a, b)) = d.line_drag {
-                    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-                    let released = !ctx.input(|i| i.pointer.primary_down());
-                    let p = ctx.input(|i| i.pointer.latest_pos());
-                    // Where it would go: before or after the line under the pointer.
-                    let gap = p.map(|p| {
-                        let y = p.y.clamp(clip.top(), clip.bottom());
-                        let n = line_at(y);
-                        let row = row_of(n);
-                        if y < row.center().y { n } else { crate::blocks::block_at(&d.body, n).1 + 1 }
-                    });
-                    if let Some(g) = gap {
-                        let y = if g < n_lines { row_of(g).top() - 1.0 } else { row_of(n_lines - 1).bottom() + 1.0 };
-                        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("line-drop")));
-                        let ok = !(g >= a && g <= b + 1);
-                        if ok {
-                            let acc = v.selection.bg_fill;
-                            painter.line_segment([Pos2::new(gx - 4.0, y), Pos2::new(right, y)], Stroke::new(2.0, acc));
-                            painter.circle_stroke(Pos2::new(gx - 8.0, y), 3.5, Stroke::new(2.0, acc));
-                        }
-                        // What's moving, beside the pointer.
-                        if let Some(p) = p {
-                            let first = d.body.split('\n').nth(a).unwrap_or("").trim().to_string();
-                            let label = if b > a { format!("{first}  +{}", b - a) } else { first };
-                            let g = painter.layout_no_wrap(label.chars().take(60).collect(), fonts::ui_font(12.5), v.text_color());
-                            let r = Rect::from_min_size(p + Vec2::new(14.0, 8.0), g.size() + Vec2::new(18.0, 10.0));
-                            painter.add(egui::epaint::Shadow { offset: [0, 3], blur: 10, spread: 0, color: Color32::from_black_alpha(70) }.as_shape(r, r_sm()));
-                            painter.rect_filled(r, r_sm(), v.window_fill);
-                            painter.rect_stroke(r, r_sm(), Stroke::new(1.0, v.selection.bg_fill), egui::StrokeKind::Inside);
-                            painter.galley(r.min + Vec2::new(9.0, 5.0), g, v.text_color());
+                            super::live_edit::Hit::Link(t) => follow = Some(t),
+                            super::live_edit::Hit::Task(n, at) => {
+                                self.task_pop = Some(super::todos::TaskPop { line: n, at, fresh: true, tag_input: String::new() });
+                            }
+                            super::live_edit::Hit::Copy(t) => {
+                                ctx.copy_text(t);
+                                self.note_msg = None;
+                            }
                         }
                     }
-                    if released {
-                        if let Some(g) = gap
-                            && let Some(new) = crate::blocks::move_block(&d.body, a, b, g)
+                    // Ctrl+click on a link (in either mode) follows it; Ctrl over one shows a hand.
+                    let ctrl = ctx.input(|i| i.modifiers.command);
+                    if ctrl
+                        && let Some(p) = ctx.pointer_hover_pos()
+                        && out.response.response.rect.contains(p)
+                    {
+                        let cc = out.galley.cursor_from_pos(p - out.galley_pos);
+                        let byte = d.body.char_indices().nth(cc.index.0).map(|(b, _)| b).unwrap_or(d.body.len());
+                        if let Some(l) = crate::links::link_at(&d.body, byte) {
+                            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                            if out.response.response.clicked() {
+                                follow = Some(l.target);
+                            }
+                        }
+                    }
+                    // The suggestion list, under the cursor.
+                    let caret_after = out.cursor_range.filter(|_| ctx.memory(|m| m.has_focus(body_id))).map(|r| r.primary);
+                    if let Some(cc) = caret_after {
+                        let c = d.body.char_indices().nth(cc.index.0).map(|(b, _)| b).unwrap_or(d.body.len());
+                        match crate::links::typing_link(&d.body, c) {
+                            Some((start, typed)) if self.link_hide != Some(start) => {
+                                let sugg = link_suggestions(&self.notes, &d.path, &typed);
+                                if !sugg.is_empty() {
+                                    let at = out.galley.pos_from_cursor(cc).translate(out.galley_pos.to_vec2());
+                                    if let Some(name) = link_popup(&ctx, at.left_bottom() + Vec2::new(0.0, 4.0), &sugg, &mut self.link_sel) {
+                                        self.link_pending = Some((start, c, name));
+                                        ctx.request_repaint();
+                                    }
+                                }
+                            }
+                            Some(_) => {}
+                            None => {
+                                self.link_hide = None;
+                                self.link_sel = 0;
+                            }
+                        }
+                    }
+                    // The slash menu, under the cursor.
+                    if let Some(cc) = caret_after {
+                        let c = d.body.char_indices().nth(cc.index.0).map(|(b, _)| b).unwrap_or(d.body.len());
+                        match crate::slash::typing(&d.body, c) {
+                            Some((start, q)) if self.slash_hide != Some(start) => {
+                                let items = crate::slash::matches(&q, todos_on);
+                                if !items.is_empty() {
+                                    let at = out.galley.pos_from_cursor(cc).translate(out.galley_pos.to_vec2());
+                                    if let Some(k) = slash_popup(&ctx, at.left_bottom() + Vec2::new(0.0, 4.0), &items, &mut self.slash_sel) {
+                                        self.slash_pending = Some((start, c, k));
+                                        ctx.request_repaint();
+                                    }
+                                }
+                            }
+                            Some(_) => {}
+                            None => {
+                                self.slash_hide = None;
+                                self.slash_sel = 0;
+                            }
+                        }
+                    }
+                    d.live_boxes = super::live_edit::code_panels(ui, &d.body, &out, &live_look, panels_under);
+                    // ---- line handles: drag a line (with what's nested under it) somewhere else
+                    if !d.body.is_empty() {
+                        let gx = out.galley_pos.x;
+                        let clip = out.text_clip_rect;
+                        let right = out.response.response.rect.right();
+                        let starts: Vec<usize> = {
+                            let mut v = vec![0usize];
+                            let mut c = 0;
+                            for l in d.body.split_inclusive('\n') {
+                                c += l.chars().count();
+                                v.push(c);
+                            }
+                            v
+                        };
+                        let n_lines = d.body.split('\n').count();
+                        let row_of = |n: usize| out.galley.pos_from_cursor(egui::text::CCursor::new(starts[n.min(starts.len() - 1)])).translate(out.galley_pos.to_vec2());
+                        let line_at = |y: f32| {
+                            let cc = out.galley.cursor_from_pos(Vec2::new(0.0, y - out.galley_pos.y));
+                            starts.iter().rposition(|&s| s <= cc.index.0).unwrap_or(0).min(n_lines - 1)
+                        };
+                        let mut started = None;
+                        // The handle under the pointer; while it's pressed, the same one stays.
+                        let down = ctx.input(|i| i.pointer.primary_down());
+                        let origin = ctx.input(|i| i.pointer.press_origin());
+                        let held = d.grip.filter(|(_, _, r)| down && origin.is_some_and(|o| r.contains(o)));
+                        let target = if d.line_drag.is_some() || self.task_pop.is_some() {
+                            None
+                        } else if held.is_some() {
+                            held
+                        } else if !down
+                            && let Some(p) = ctx.pointer_hover_pos()
+                            && p.y >= clip.top()
+                            && p.y <= clip.bottom()
+                            && p.x >= gx - 34.0
+                            && p.x <= right
                         {
-                            d.body = new;
-                            changed = true;
+                            let n = line_at(p.y);
+                            let (a, b) = crate::blocks::block_at(&d.body, n);
+                            let first = d.body.split('\n').nth(a).unwrap_or("");
+                            let row = row_of(a);
+                            let grip = Rect::from_center_size(Pos2::new(gx - 16.0, row.center().y), Vec2::new(16.0, 22.0));
+                            (!first.trim().is_empty() && grip.top() >= clip.top() - 4.0 && grip.bottom() <= clip.bottom() + 4.0).then_some((a, b, grip))
+                        } else {
+                            None
+                        };
+                        d.grip = target;
+                        // A press on the handle that moves a few points starts the drag.
+                        if let Some((a, b, _)) = held
+                            && let (Some(o), Some(p)) = (origin, ctx.input(|i| i.pointer.latest_pos()))
+                            && (p - o).length() > 4.0
+                        {
+                            started = Some((a, b));
                         }
-                        d.line_drag = None;
-                    }
-                    ctx.request_repaint();
-                }
-            }
-            // Super todos: a button beside the one at the cursor (or under the pointer).
-            let caret_char = out.cursor_range.filter(|_| ctx.memory(|m| m.has_focus(body_id))).map(|r| r.primary.index.0);
-            self.caret_state = caret_char.map(|c| (body_id, c));
-            if todos_on {
-                let caret_b = caret_char.map(|c| d.body.char_indices().nth(c).map(|(b, _)| b).unwrap_or(d.body.len()));
-                d.live_boxes.extend(NotesApp::task_buttons(ui, &d.body, &out, &todo_tags, caret_b, weak));
-                // A popover asked for by Shift+Ctrl+T opens under its line.
-                if let Some(n) = self.task_pop_line.take() {
-                    let start: usize = d.body.split_inclusive('\n').take(n).map(str::len).sum();
-                    let row = out.galley.pos_from_cursor(egui::text::CCursor::new(d.body[..start.min(d.body.len())].chars().count())).translate(out.galley_pos.to_vec2());
-                    let right = out.response.response.rect.right();
-                    self.task_pop = Some(super::todos::TaskPop { line: n, at: Pos2::new(right - 240.0, row.bottom() + 6.0), fresh: true, tag_input: String::new() });
-                }
-            }
-            if live_on {
-                let raw = if tick.is_some() { live_raw } else { super::live_edit::shift_raw(&live_before, &d.body, live_raw) };
-                let more = super::live_edit::decorate(ui, &d.body, raw, live_held, &out, &live_look, glow_under);
-                d.live_boxes.extend(more);
-            }
-            // Where a selection sits on screen, for the format bar.
-            if let Some(range) = out.cursor_range
-                && !range.is_empty()
-                && ui.ctx().memory(|m| m.has_focus(egui::Id::unique("note-body")))
-            {
-                let (lo, hi) = if range.primary.index.0 <= range.secondary.index.0 { (range.primary, range.secondary) } else { (range.secondary, range.primary) };
-                let top = out.galley.pos_from_cursor(lo).translate(out.galley_pos.to_vec2());
-                let bottom = out.galley.pos_from_cursor(hi).translate(out.galley_pos.to_vec2());
-                sel_rect = Some((top, bottom, out.text_clip_rect));
-            }
-            let r = out.response.response;
-            if r.changed() {
-                changed = true;
-            }
-            // The standard editing menu. The command runs next frame, with the keyboard back
-            // in the text (so the selection is kept).
-            // A click on the menu takes the keyboard from the text, which drops its selection
-            // before the item is drawn: the menu works on the selection it was opened on.
-            let menu_sel = egui::Id::unique("note-menu-selection");
-            let opened_on = ui.ctx().data_mut(|m| m.remove_temp::<egui::text_edit::TextEditState>(menu_sel));
-            let has_sel = opened_on.as_ref().or(egui::TextEdit::load_state(ui.ctx(), r.id).as_ref()).and_then(|s| s.cursor.char_range()).is_some_and(|c| !c.is_empty());
-            r.context_menu(|ui| {
-                let kept = if ui.memory(|m| m.has_focus(r.id)) { egui::TextEdit::load_state(ui.ctx(), r.id) } else { opened_on.clone() };
-                if let Some(s) = kept {
-                    ui.ctx().data_mut(|m| m.insert_temp(menu_sel, s));
-                }
-                menu_style(ui);
-                for (label, sc, c, on) in [
-                    ("Undo", "Ctrl+Z", EditCmd::Undo, true),
-                    ("Redo", "Shift+Ctrl+Z", EditCmd::Redo, true),
-                ] {
-                    if ui.add_enabled(on, egui::Button::new(label).shortcut_text(sc)).clicked() {
-                        edit = Some(c);
-                        ui.close();
-                    }
-                }
-                ui.separator();
-                for (label, sc, c, on) in [
-                    ("Cut", "Ctrl+X", EditCmd::Cut, has_sel),
-                    ("Copy", "Ctrl+C", EditCmd::Copy, has_sel),
-                    ("Paste", "Ctrl+V", EditCmd::Paste, true),
-                    ("Delete", "", EditCmd::Delete, has_sel),
-                ] {
-                    if ui.add_enabled(on, egui::Button::new(label).shortcut_text(sc)).clicked() {
-                        edit = Some(c);
-                        ui.close();
-                    }
-                }
-                ui.separator();
-                if ui.add(egui::Button::new("Select All").shortcut_text("Ctrl+A")).clicked() {
-                    edit = Some(EditCmd::SelectAll);
-                    ui.close();
-                }
-                ui.separator();
-                ui.menu_button("Format", |ui| {
-                    menu_style(ui);
-                    for (k, (f, label, sc)) in rivet_md::format::Fmt::ALL.iter().enumerate() {
-                        if [4, 5, 9, 14].contains(&k) {
-                            ui.separator();
+                        if let Some((a, b, grip)) = target {
+                            {
+                                egui::Area::new(egui::Id::unique("line-grip")).order(egui::Order::Foreground).fixed_pos(grip.min).show(&ctx, |ui| {
+                                    let (r, resp) = ui.allocate_exact_size(grip.size(), Sense::DRAG);
+                                    let resp = resp.role(Role::Button, if b > a { "Move these lines" } else { "Move this line" });
+                                    let hot = resp.hovered();
+                                    if hot {
+                                        ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
+                                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                                    }
+                                    let col = if hot { v.text_color() } else { weak.gamma_multiply(0.7) };
+                                    for dy in [-5.0f32, 0.0, 5.0] {
+                                        for dx in [-2.5f32, 2.5] {
+                                            ui.painter().circle_filled(r.center() + Vec2::new(dx, dy), 1.4, col);
+                                        }
+                                    }
+                                    resp.on_hover_text(if b > a { "Drag to move these lines" } else { "Drag to move this line" });
+                                });
+                            }
                         }
-                        if ui.add(egui::Button::new(*label).shortcut_text(*sc)).clicked() {
-                            fmt_pick = Some(*f);
-                            ui.close();
+                        if let Some(s) = started {
+                            d.line_drag = Some(s);
+                        }
+                        if let Some((a, b)) = d.line_drag {
+                            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+                            let released = !ctx.input(|i| i.pointer.primary_down());
+                            let p = ctx.input(|i| i.pointer.latest_pos());
+                            // Where it would go: before or after the line under the pointer.
+                            let gap = p.map(|p| {
+                                let y = p.y.clamp(clip.top(), clip.bottom());
+                                let n = line_at(y);
+                                let row = row_of(n);
+                                if y < row.center().y { n } else { crate::blocks::block_at(&d.body, n).1 + 1 }
+                            });
+                            if let Some(g) = gap {
+                                let y = if g < n_lines { row_of(g).top() - 1.0 } else { row_of(n_lines - 1).bottom() + 1.0 };
+                                let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("line-drop")));
+                                let ok = !(g >= a && g <= b + 1);
+                                if ok {
+                                    let acc = v.selection.bg_fill;
+                                    painter.line_segment([Pos2::new(gx - 4.0, y), Pos2::new(right, y)], Stroke::new(2.0, acc));
+                                    painter.circle_stroke(Pos2::new(gx - 8.0, y), 3.5, Stroke::new(2.0, acc));
+                                }
+                                // What's moving, beside the pointer.
+                                if let Some(p) = p {
+                                    let first = d.body.split('\n').nth(a).unwrap_or("").trim().to_string();
+                                    let label = if b > a { format!("{first}  +{}", b - a) } else { first };
+                                    let g = painter.layout_no_wrap(label.chars().take(60).collect(), fonts::ui_font(12.5), v.text_color());
+                                    let r = Rect::from_min_size(p + Vec2::new(14.0, 8.0), g.size() + Vec2::new(18.0, 10.0));
+                                    painter.add(egui::epaint::Shadow { offset: [0, 3], blur: 10, spread: 0, color: Color32::from_black_alpha(70) }.as_shape(r, r_sm()));
+                                    painter.rect_filled(r, r_sm(), v.window_fill);
+                                    painter.rect_stroke(r, r_sm(), Stroke::new(1.0, v.selection.bg_fill), egui::StrokeKind::Inside);
+                                    painter.galley(r.min + Vec2::new(9.0, 5.0), g, v.text_color());
+                                }
+                            }
+                            if released {
+                                if let Some(g) = gap
+                                    && let Some(new) = crate::blocks::move_block(&d.body, a, b, g)
+                                {
+                                    d.body = new;
+                                    changed = true;
+                                }
+                                d.line_drag = None;
+                            }
+                            ctx.request_repaint();
                         }
                     }
+                    // Super todos: a button beside the one at the cursor (or under the pointer).
+                    let caret_char = out.cursor_range.filter(|_| ctx.memory(|m| m.has_focus(body_id))).map(|r| r.primary.index.0);
+                    self.caret_state = caret_char.map(|c| (body_id, c));
+                    if todos_on {
+                        let caret_b = caret_char.map(|c| d.body.char_indices().nth(c).map(|(b, _)| b).unwrap_or(d.body.len()));
+                        d.live_boxes.extend(NotesApp::task_buttons(ui, &d.body, &out, &todo_tags, caret_b, weak));
+                        // A popover asked for by Shift+Ctrl+T opens under its line.
+                        if let Some(n) = self.task_pop_line.take() {
+                            let start: usize = d.body.split_inclusive('\n').take(n).map(str::len).sum();
+                            let row = out.galley.pos_from_cursor(egui::text::CCursor::new(d.body[..start.min(d.body.len())].chars().count())).translate(out.galley_pos.to_vec2());
+                            let right = out.response.response.rect.right();
+                            self.task_pop = Some(super::todos::TaskPop { line: n, at: Pos2::new(right - 240.0, row.bottom() + 6.0), fresh: true, tag_input: String::new() });
+                        }
+                    }
+                    if live_on {
+                        let raw = if tick.is_some() { live_raw } else { super::live_edit::shift_raw(&live_before, &d.body, live_raw) };
+                        let more = super::live_edit::decorate(ui, &d.body, raw, live_held, &out, &live_look, glow_under);
+                        d.live_boxes.extend(more);
+                    }
+                    // Where a selection sits on screen, for the format bar.
+                    if let Some(range) = out.cursor_range
+                        && !range.is_empty()
+                        && ui.ctx().memory(|m| m.has_focus(egui::Id::unique("note-body")))
+                    {
+                        let (lo, hi) = if range.primary.index.0 <= range.secondary.index.0 { (range.primary, range.secondary) } else { (range.secondary, range.primary) };
+                        let top = out.galley.pos_from_cursor(lo).translate(out.galley_pos.to_vec2());
+                        let bottom = out.galley.pos_from_cursor(hi).translate(out.galley_pos.to_vec2());
+                        sel_rect = Some((top, bottom, out.text_clip_rect));
+                    }
+                    let r = out.response.response;
+                    if r.changed() {
+                        changed = true;
+                    }
+                    // The standard editing menu. The command runs next frame, with the keyboard back
+                    // in the text (so the selection is kept).
+                    // A click on the menu takes the keyboard from the text, which drops its selection
+                    // before the item is drawn: the menu works on the selection it was opened on.
+                    let menu_sel = egui::Id::unique("note-menu-selection");
+                    let opened_on = ui.ctx().data_mut(|m| m.remove_temp::<egui::text_edit::TextEditState>(menu_sel));
+                    let has_sel = opened_on.as_ref().or(egui::TextEdit::load_state(ui.ctx(), r.id).as_ref()).and_then(|s| s.cursor.char_range()).is_some_and(|c| !c.is_empty());
+                    rivet_menu::context(&r, |m| {
+                        if let Some(ui) = m.ui() {
+                            let kept = if ui.memory(|m| m.has_focus(r.id)) { egui::TextEdit::load_state(ui.ctx(), r.id) } else { opened_on.clone() };
+                            if let Some(s) = kept {
+                                ui.ctx().data_mut(|m| m.insert_temp(menu_sel, s));
+                            }
+                        }
+                        for (label, sc, c, on) in [("Undo", "Ctrl+Z", EditCmd::Undo, true), ("Redo", "Shift+Ctrl+Z", EditCmd::Redo, true)] {
+                            if m.item(label, sc, on) {
+                                edit = Some(c);
+                            }
+                        }
+                        m.separator();
+                        for (label, sc, c, on) in [("Cut", "Ctrl+X", EditCmd::Cut, has_sel), ("Copy", "Ctrl+C", EditCmd::Copy, has_sel), ("Paste", "Ctrl+V", EditCmd::Paste, true), ("Delete", "", EditCmd::Delete, has_sel)] {
+                            if m.item(label, sc, on) {
+                                edit = Some(c);
+                            }
+                        }
+                        m.separator();
+                        if m.item("Select All", "Ctrl+A", true) {
+                            edit = Some(EditCmd::SelectAll);
+                        }
+                        m.separator();
+                        m.menu("Format", |m| {
+                            for (k, (f, label, sc)) in rivet_md::format::Fmt::ALL.iter().enumerate() {
+                                if [4, 5, 9, 14].contains(&k) {
+                                    m.separator();
+                                }
+                                if m.item(label, sc, true) {
+                                    fmt_pick = Some(*f);
+                                }
+                            }
+                        });
+                    });
                 });
             });
-          });
-          });
         });
         if changed {
             d.dirty = true;
@@ -1374,7 +1241,7 @@ impl NotesApp {
                         }
                     };
                     let font = fonts::ui_font(14.0);
-                    b(ui, egui::RichText::new("B").font(egui::FontId::new(font.size, rivet_look::live::editor_bold_family())).color(fg), "Bold (Ctrl+B)", Fmt::Bold);
+                    b(ui, egui::RichText::new("B").font(egui::FontId::new(font.size, rivet_look::live::editor_bold_family())).color(fg), "Bold (Ctrl+B)", Fmt::Bold); // check-app: allow (the note font the person picked; ui_font is the interface font)
                     b(ui, egui::RichText::new("I").font(font.clone()).italics().color(fg), "Italic (Ctrl+I)", Fmt::Italic);
                     b(ui, egui::RichText::new("S").font(font.clone()).strikethrough().color(fg), "Strikethrough (Shift+Ctrl+X)", Fmt::Strike);
                     b(ui, egui::RichText::new("</>").font(egui::FontId::monospace(12.5)).color(fg), "Code (Ctrl+E)", Fmt::Code);
@@ -1445,84 +1312,20 @@ impl NotesApp {
 
     fn prompts(&mut self, ctx: &egui::Context) {
         let Some(prompt) = self.prompt.take() else { return };
-        let mut next = None;
-        // Icons for the New Note / New Folder headers (Rivet's kit, like its New Folder dialog).
-        let px = 40.0;
-        let note_icon = self.icon(ctx, &["text-markdown", "text-x-generic"], px);
-        let folder_icon = self.icon(ctx, &["folder", "inode-directory"], px);
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(26)).corner_radius(r_lg());
-        // Return is the highlighted button when no field or button has the keyboard.
-        let ret = rivet_look::widgets::return_default(ctx);
-        egui::Modal::new(egui::Id::unique("notes-prompt")).frame(frame).show(ctx, |ui| {
-            ui.set_width(440.0);
-            let v = ui.visuals().clone();
-            let esc = ui.input(|i| i.key_pressed(Key::Escape));
-            // A title with an icon and a line under it (where it goes).
-            let header = |ui: &mut egui::Ui, icon: &Option<egui::TextureHandle>, title: &str, sub: &str| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 14.0;
-                    if let Some(t) = icon {
-                        let (r, _) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::hover());
-                        paint_tex(ui.painter(), t, r, Color32::WHITE);
-                    }
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 3.0;
-                        ui.label(egui::RichText::new(title).heading().color(v.strong_text_color()));
-                        ui.label(egui::RichText::new(sub).color(v.weak_text_color()));
-                    });
-                });
-                ui.add_space(18.0);
-            };
-            // A raised field, outlined in the accent while typing (like Rivet's dialogs).
-            let field = |ui: &mut egui::Ui, text: &mut String, hint: &str| -> bool {
-                let id = egui::Id::unique(("prompt-field", hint));
-                let focused = ui.memory(|m| m.has_focus(id));
-                let fill = palette::mix(v.window_fill, v.text_color(), 0.06);
-                let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) };
-                let stroke = Stroke::new(1.5, if focused { v.selection.bg_fill } else { Color32::TRANSPARENT });
-                let r = egui::Frame::NONE
-                    .fill(fill)
-                    .shadow(shadow)
-                    .stroke(stroke)
-                    .corner_radius(r_md())
-                    .inner_margin(egui::Margin::symmetric(12, 8))
-                    .show(ui, |ui| {
-                        ui.add(egui::TextEdit::singleline(text).id(id).frame(egui::Frame::NONE).font(fonts::ui_font(15.0)).min_size(Vec2::new(0.0, 24.0)).align(Align2::LEFT_CENTER).hint_text(hint).desired_width(f32::INFINITY)).accessible_name(hint)
-                    })
-                    .inner;
-                if !r.has_focus() && !r.lost_focus() {
-                    r.request_focus();
+        let place = |f: &str| if f.is_empty() { "the top of the vault".to_string() } else { format!("\"{f}\"") };
+        match prompt {
+            Prompt::NewNote { folder, mut title } => {
+                let line = format!("In {}", place(&folder));
+                match dialog::ask(ctx, "notes-new-note", &Question::new("New Note", "Create").line(&line), &mut title, "Title") {
+                    Some(Answer::Yes) if !title.trim().is_empty() => self.new_note(&folder, &title),
+                    Some(_) => {}
+                    None => self.prompt = Some(Prompt::NewNote { folder, title }),
                 }
-                r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
-            };
-            let buttons = |ui: &mut egui::Ui, ok: &str| -> (bool, bool) {
-                let (mut a, mut b) = (false, false);
-                ui.add_space(22.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    a = ui.add(egui::Button::new(egui::RichText::new(ok).color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm())).clicked();
-                    b = ui.add(egui::Button::new("Cancel").corner_radius(r_sm())).clicked();
-                });
-                (a, b)
-            };
-            let place = |f: &str| if f.is_empty() { "the top of the vault".to_string() } else { format!("\"{f}\"") };
-            match prompt {
-                Prompt::NewNote { folder, mut title } => {
-                    header(ui, &note_icon, "New Note", &format!("In {}", place(&folder)));
-                    let enter = field(ui, &mut title, "Title");
-                    let (ok, cancel) = buttons(ui, "Create");
-                    if (ok || enter) && !title.trim().is_empty() {
-                        self.new_note(&folder, &title);
-                    } else if !(cancel || esc) {
-                        next = Some(Prompt::NewNote { folder, title });
-                    }
-                }
-                Prompt::NewFolder { parent, mut name } => {
-                    header(ui, &folder_icon, "New Folder", &format!("In {}", place(&parent)));
-                    let enter = field(ui, &mut name, "Folder name");
-                    let (ok, cancel) = buttons(ui, "Create");
-                    if (ok || enter) && !name.trim().is_empty() && !name.contains('/') {
+            }
+            Prompt::NewFolder { parent, mut name } => {
+                let line = format!("In {}", place(&parent));
+                match dialog::ask(ctx, "notes-new-folder", &Question::new("New Folder", "Create").line(&line), &mut name, "Folder name") {
+                    Some(Answer::Yes) if !name.trim().is_empty() && !name.contains('/') => {
                         if let Some(vlt) = &self.vault {
                             let p = vlt.join(&parent).join(name.trim());
                             if let Err(e) = std::fs::create_dir_all(&p) {
@@ -1531,85 +1334,57 @@ impl NotesApp {
                             self.current_folder = p.strip_prefix(vlt).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
                         }
                         self.rescan();
-                    } else if !(cancel || esc) {
-                        next = Some(Prompt::NewFolder { parent, name });
                     }
+                    Some(Answer::Yes) => self.prompt = Some(Prompt::NewFolder { parent, name }),
+                    Some(Answer::No) => {}
+                    None => self.prompt = Some(Prompt::NewFolder { parent, name }),
                 }
-                Prompt::Rename { path, mut name } => {
-                    ui.heading("Rename");
-                    ui.add_space(10.0);
-                    let enter = field(ui, &mut name, "New name");
-                    let (ok, cancel) = buttons(ui, "Rename");
-                    if ok || enter {
-                        self.rename(&path, &name);
-                    } else if !(cancel || esc) {
-                        next = Some(Prompt::Rename { path, name });
-                    }
+            }
+            Prompt::Rename { path, mut name } => match dialog::ask(ctx, "notes-rename", &Question::new("Rename", "Rename"), &mut name, "New name") {
+                Some(Answer::Yes) => self.rename(&path, &name),
+                Some(Answer::No) => {}
+                None => self.prompt = Some(Prompt::Rename { path, name }),
+            },
+            Prompt::Delete(path) => {
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let title = format!("Move \"{name}\" to the Trash?");
+                let line = if path.is_dir() { "The folder and its notes go to the Trash." } else { "You can get it back from the Trash." };
+                match dialog::confirm(ctx, "notes-delete", &Question::danger(&title, "Move to Trash").line(line)) {
+                    Some(Answer::Yes) => self.trash(&path),
+                    Some(Answer::No) => {}
+                    None => self.prompt = Some(Prompt::Delete(path)),
                 }
-                Prompt::Delete(path) => {
-                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    ui.heading(format!("Move \"{name}\" to the Trash?"));
-                    ui.add_space(6.0);
-                    ui.label(if path.is_dir() { "The folder and every note in it go to the Trash. You can get them back from there." } else { "You can get it back from the Trash." });
-                    let (mut ok, mut cancel) = (false, false);
-                    ui.add_space(12.0);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().button_padding = Vec2::new(14.0, 6.0);
-                        let danger = status(ui.ctx()).danger;
-                        ok = ui.add(egui::Button::new(egui::RichText::new("Move to Trash").color(rivet_look::theme::StatusColors::on(danger))).fill(danger).corner_radius(r_sm())).clicked();
-                        cancel = ui.add(egui::Button::new("Cancel").corner_radius(r_sm())).clicked();
-                    });
-                    if ok || (ret && !cancel) {
-                        self.trash(&path);
-                    } else if !(cancel || esc) {
-                        next = Some(Prompt::Delete(path));
-                    }
-                }
-                Prompt::Conflict => {
-                    ui.heading("The note changed on disk");
-                    ui.add_space(6.0);
-                    ui.label("Another program changed this note while you had unsaved changes here.");
-                    let (mut keep, mut theirs) = (false, false);
-                    ui.add_space(12.0);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().button_padding = Vec2::new(14.0, 6.0);
-                        keep = ui.add(egui::Button::new(egui::RichText::new("Keep Mine").color(v.selection.stroke.color)).fill(v.selection.bg_fill).corner_radius(r_sm())).clicked();
-                        theirs = ui.add(egui::Button::new("Load Theirs").corner_radius(r_sm())).clicked();
-                    });
-                    if keep || (ret && !theirs) {
-                        self.save_now();
-                    } else if theirs {
+            }
+            Prompt::Conflict => {
+                let q = Question::danger("The note changed on disk", "Load Theirs").line("Another program changed it while you had unsaved changes.").no("Keep Mine");
+                match dialog::confirm(ctx, "notes-conflict", &q) {
+                    Some(Answer::Yes) => {
                         if let Some(p) = self.doc.take().map(|d| d.path) {
                             self.open_note(&p);
                         }
-                    } else {
-                        next = Some(Prompt::Conflict);
                     }
+                    Some(Answer::No) => self.save_now(),
+                    None => self.prompt = Some(Prompt::Conflict),
                 }
             }
-        });
-        if next.is_some() {
-            self.prompt = next;
         }
     }
-
 }
 
-/// A font family picker: the default entry, then the installed families.
+/// A toolbar icon from the icon theme, or the shared glyph when the theme has none.
+fn icon_or(icon: &Option<egui::TextureHandle>, glyph: Glyph) -> toolbar::Icon<'_> {
+    match icon {
+        Some(t) => t.into(),
+        None => glyph.into(),
+    }
+}
+
+/// A font family picker: the default entry, then the installed families, found by typing.
 pub(super) fn font_pick(ui: &mut egui::Ui, id: &str, value: &mut String, default_label: &str, families: &[String]) {
-    let shown = if value.is_empty() { default_label.to_string() } else { value.clone() };
-    egui::ComboBox::from_id_salt(id).width(280.0).height(360.0).selected_text(shown).show_ui(ui, |ui| {
-        menu_style(ui);
-        if ui.selectable_label(value.is_empty(), default_label).clicked() {
-            value.clear();
-        }
-        ui.separator();
-        for f in families {
-            if ui.selectable_label(value == f, f).clicked() {
-                *value = f.clone();
-            }
-        }
-    });
+    let key = egui::Id::unique(("notes-font-filter", id));
+    let mut filter: String = ui.data_mut(|d| d.get_temp(key)).unwrap_or_default();
+    rivet_look::widgets::font_picker(ui, id, value, families, &mut filter, default_label);
+    ui.data_mut(|d| d.insert_temp(key, filter));
 }
 
 /// The byte ranges of code in Markdown: fenced blocks (with their fence lines) and `inline`
@@ -1718,11 +1493,7 @@ fn drag_and_drop(ui: &egui::Ui, resp: &egui::Response, rect: Rect, me: &Path, na
 /// Notes to offer after `[[`, best first (the open note left out): their names as links use them.
 fn link_suggestions(notes: &[Note], open: &Path, typed: &str) -> Vec<String> {
     let typed = typed.trim();
-    let mut scored: Vec<(i32, &Note)> = notes
-        .iter()
-        .filter(|n| n.path != open)
-        .filter_map(|n| rivet_look::quick::fuzzy_score(&n.title, typed).max(rivet_look::quick::fuzzy_score(&n.rel, typed).map(|s| s - 200)).map(|s| (s, n)))
-        .collect();
+    let mut scored: Vec<(i32, &Note)> = notes.iter().filter(|n| n.path != open).filter_map(|n| rivet_look::quick::fuzzy_score(&n.title, typed).max(rivet_look::quick::fuzzy_score(&n.rel, typed).map(|s| s - 200)).map(|s| (s, n))).collect();
     if typed.is_empty() {
         scored.sort_by_key(|s| std::cmp::Reverse(s.1.modified));
     } else {
@@ -1809,17 +1580,6 @@ fn link_popup(ctx: &egui::Context, pos: Pos2, sugg: &[String], sel: &mut usize) 
     picked
 }
 
-/// A flat toolbar button for showing or hiding a sidebar. It looks the same open or closed;
-/// the sidebar itself shows which it is.
-fn toggle_button(ui: &mut egui::Ui, icon: &Option<egui::TextureHandle>, fallback: &str, tip: &str, enabled: bool) -> egui::Response {
-    let fg = ui.visuals().text_color();
-    let b = match icon {
-        Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg)),
-        None => egui::Button::new(fallback),
-    };
-    ui.add_enabled(enabled, b.frame_when_inactive(false).min_size(Vec2::new(34.0, 32.0)).corner_radius(r_sm())).role(Role::Button, tip).on_hover_text(tip)
-}
-
 /// What's being dragged, under the pointer.
 fn drag_label(ctx: &egui::Context) {
     let Some(drag) = egui::DragAndDrop::payload::<ItemDrag>(ctx) else { return };
@@ -1852,26 +1612,25 @@ fn panel(ui: &mut egui::Ui, kind: Browse, data: &SideData, pick: &mut Option<Pic
     // Right-click empty space: this panel's menu.
     let bg = ui.interact(ui.max_rect(), egui::Id::unique(("notes-side-bg", kind == Browse::Tags)), Sense::CLICK).role(Role::GenericContainer, if kind == Browse::Tags { "Tags" } else { "Folders" });
     let root = &data.root;
-    bg.context_menu(|ui| {
-        menu_style(ui);
-        if item(ui, "New Note…", "Ctrl+N") {
+    rivet_menu::context(&bg, |m| {
+        if m.item("New Note…", "Ctrl+N", true) {
             *pick = Some(Pick::NewNote(String::new()));
         }
-        if item(ui, "Create New Folder…", "Shift+Ctrl+N") {
+        if m.item("Create New Folder…", "Shift+Ctrl+N", true) {
             *pick = Some(Pick::NewFolder(String::new()));
         }
-        ui.separator();
-        if item(ui, "Collapse All", "") {
+        m.separator();
+        if m.item("Collapse All", "", true) {
             *pick = Some(Pick::FoldAll(true, kind));
         }
-        if item(ui, "Expand All", "") {
+        if m.item("Expand All", "", true) {
             *pick = Some(Pick::FoldAll(false, kind));
         }
-        ui.separator();
-        if item(ui, "Reload Vault", "F5") {
+        m.separator();
+        if m.item("Reload Vault", "F5", true) {
             *pick = Some(Pick::Reload);
         }
-        if item(ui, "Open in File Manager", "") {
+        if m.item("Open in File Manager", "", true) {
             *pick = Some(Pick::ShowInFiles(root.clone()));
         }
     });
@@ -1909,19 +1668,18 @@ fn panel(ui: &mut egui::Ui, kind: Browse, data: &SideData, pick: &mut Option<Pic
                 if h.clicked() {
                     *pick = Some(Pick::Fold(key(t)));
                 }
-                h.context_menu(|ui| {
-                    menu_style(ui);
-                    if item(ui, if folded { "Expand" } else { "Collapse" }, "") {
+                rivet_menu::context(&h, |m| {
+                    if m.item(if folded { "Expand" } else { "Collapse" }, "", true) {
                         *pick = Some(Pick::Fold(key(t)));
                     }
-                    if item(ui, &format!("Show Only #{t}"), "") {
+                    if m.item(&format!("Show Only #{t}"), "", true) {
                         *pick = Some(Pick::OnlyTag(t.clone()));
                     }
-                    ui.separator();
-                    if item(ui, "Collapse All", "") {
+                    m.separator();
+                    if m.item("Collapse All", "", true) {
                         *pick = Some(Pick::FoldAll(true, kind));
                     }
-                    if item(ui, "Expand All", "") {
+                    if m.item("Expand All", "", true) {
                         *pick = Some(Pick::FoldAll(false, kind));
                     }
                 });
@@ -1968,8 +1726,7 @@ fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open
     let mut x = rect.left() + 4.0;
     if let Some(o) = open {
         let c = Pos2::new(x + 6.0, rect.center().y);
-        let pts = if o { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
-        ui.painter().add(egui::Shape::convex_polygon(pts, if bar.hovered() { v.strong_text_color() } else { weak }, Stroke::NONE));
+        list::paint_disclosure(ui.painter(), c, o, if bar.hovered() { v.strong_text_color() } else { weak });
         if bar.clicked() {
             *pick = Some(Pick::FoldSlot(fold_key(slot)));
         }
@@ -1984,7 +1741,13 @@ fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open
         let r = Rect::from_min_size(Pos2::new(x, rect.top() + 3.0), Vec2::new(w, rect.height() - 6.0));
         let resp = ui.interact(r, egui::Id::unique(("panel-title", index, k)), if tabs { Sense::click_and_drag() } else { Sense::DRAG });
         let resp = if tabs { resp.role(Role::Tab, title(*p)).selected(on) } else { resp.role(Role::Button, format!("Move {}", title(*p))) };
-        let col = if on || !tabs { if resp.hovered() { v.strong_text_color() } else { v.text_color() } } else if resp.hovered() { v.text_color() } else { weak };
+        let col = if on || !tabs {
+            if resp.hovered() { v.strong_text_color() } else { v.text_color() }
+        } else if resp.hovered() {
+            v.text_color()
+        } else {
+            weak
+        };
         if tabs && on {
             let (fill, stroke) = selected_tile(&v, v.panel_fill);
             ui.painter().rect_filled(r, r_sm(), fill);
@@ -2009,51 +1772,33 @@ fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open
     // The ⋯ menu (drawn dots), also on right-click.
     let shown = slot.shown();
     let dots = Rect::from_center_size(Pos2::new(rect.right() - 14.0, rect.center().y), Vec2::new(24.0, 22.0));
-    let mut menu = |ui: &mut egui::Ui| {
-        menu_style(ui);
-        if ui.radio(!stacked, "Tabs").clicked() {
+    let mut menu = |m: &mut rivet_menu::Menus| {
+        if m.radio("Tabs", "", !stacked) {
             *pick = Some(Pick::Preset(Layout::tabs(shown)));
-            ui.close();
         }
-        if ui.radio(stacked, "Stacked").clicked() {
+        if m.radio("Stacked", "", stacked) {
             *pick = Some(Pick::Preset(Layout::stacked()));
-            ui.close();
         }
-        ui.separator();
-        if item(ui, "Collapse All", "") {
+        m.separator();
+        if m.item("Collapse All", "", true) {
             *pick = Some(Pick::FoldAll(true, shown));
         }
-        if item(ui, "Expand All", "") {
+        if m.item("Expand All", "", true) {
             *pick = Some(Pick::FoldAll(false, shown));
         }
     };
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(dots));
     let btn = egui::Button::new("").frame_when_inactive(false).min_size(dots.size()).corner_radius(r_sm());
-    let (r, _) = egui::containers::menu::MenuButton::from_button(btn).ui(&mut child, &mut menu);
-    for dx in [-5.0f32, 0.0, 5.0] {
-        ui.painter().circle_filled(r.rect.center() + Vec2::new(dx, 0.0), 1.6, weak);
-    }
+    let (r, _) = egui::containers::menu::MenuButton::from_button(btn).ui(&mut child, |ui| menu(&mut rivet_menu::Menus::popup(ui)));
+    glyphs::paint(ui.painter(), Rect::from_center_size(r.rect.center(), Vec2::splat(14.0)), Glyph::More, weak);
     r.role(Role::Button, "Panel Options").on_hover_text("Panel options");
-    bar.context_menu(menu);
+    rivet_menu::context(&bar, menu);
     rect
 }
 
 /// A folder (and what's in it) in the tree, then its sub-folders.
 #[allow(clippy::too_many_arguments)]
-fn folder_tree(
-    ui: &mut egui::Ui,
-    folder: &str,
-    depth: usize,
-    folders: &[String],
-    notes: &[Note],
-    collapsed: &BTreeSet<String>,
-    open: Option<&PathBuf>,
-    folder_icon: &Option<egui::TextureHandle>,
-    note_icon: &Option<egui::TextureHandle>,
-    pick: &mut Option<Pick>,
-    current: &str,
-    root: &Path,
-) {
+fn folder_tree(ui: &mut egui::Ui, folder: &str, depth: usize, folders: &[String], notes: &[Note], collapsed: &BTreeSet<String>, open: Option<&PathBuf>, folder_icon: &Option<egui::TextureHandle>, note_icon: &Option<egui::TextureHandle>, pick: &mut Option<Pick>, current: &str, root: &Path) {
     let parent_of = |f: &str| f.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
     for sub in folders.iter().filter(|f| parent_of(f) == folder) {
         let name = sub.rsplit('/').next().unwrap_or(sub);
@@ -2068,18 +1813,11 @@ fn folder_tree(
             *pick = Some(Pick::MoveTo(drag.path.clone(), sub.clone()));
         }
         let v = ui.visuals();
-        if *current == **sub {
-            let (fill, stroke) = selected_tile(v, v.panel_fill);
-            ui.painter().rect_filled(rect, r_sm(), fill);
-            ui.painter().rect_stroke(rect, r_sm(), stroke, egui::StrokeKind::Inside);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(rect, r_sm(), v.widgets.hovered.weak_bg_fill);
-        }
-        let x = rect.left() + 6.0 + depth as f32 * 14.0;
+        let ink = list::paint(ui.painter(), rect, v, v.panel_fill, *current == **sub, resp.hovered(), None);
+        let x = rect.left() + 6.0 + depth as f32 * list::INDENT;
         let c = Pos2::new(x + 4.0, rect.center().y);
-        let col = v.text_color();
-        let pts = if open_f { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
-        ui.painter().add(egui::Shape::convex_polygon(pts, v.weak_text_color(), Stroke::NONE));
+        let col = ink.text;
+        list::paint_disclosure(ui.painter(), c, open_f, ink.weak);
         if let Some(t) = folder_icon {
             paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(x + 20.0, rect.center().y), Vec2::splat(16.0)), Color32::WHITE);
         }
@@ -2092,7 +1830,7 @@ fn folder_tree(
         if resp.clicked() {
             *pick = Some(if *current == **sub || on_triangle { Pick::Fold(sub.clone()) } else { Pick::Folder(sub.clone()) });
         }
-        resp.context_menu(|ui| folder_menu(ui, root, sub, open_f, pick));
+        rivet_menu::context(&resp, |m| folder_menu(m, root, sub, open_f, pick));
         if open_f {
             // A faint guide down the left of the folder's contents, under their rows (so a
             // selected or hovered row covers it).
@@ -2124,13 +1862,9 @@ fn note_row(ui: &mut egui::Ui, n: &Note, depth: usize, open: bool, icon: &Option
         *pick = Some(Pick::MoveTo(drag.path.clone(), n.folder().to_string()));
     }
     let v = ui.visuals();
-    if open {
-        ui.painter().rect_filled(rect, r_sm(), v.selection.bg_fill);
-    } else if resp.hovered() {
-        ui.painter().rect_filled(rect, r_sm(), v.widgets.hovered.weak_bg_fill);
-    }
-    let fg = if open { v.selection.stroke.color } else { v.text_color() };
-    let x = rect.left() + 6.0 + depth as f32 * 14.0 + 12.0;
+    let ink = list::paint(ui.painter(), rect, v, v.panel_fill, open, resp.hovered(), None);
+    let fg = ink.text;
+    let x = rect.left() + 6.0 + depth as f32 * list::INDENT + 12.0;
     if let Some(t) = icon {
         paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(x + 8.0, rect.center().y), Vec2::splat(16.0)), Color32::WHITE);
     }
@@ -2141,7 +1875,7 @@ fn note_row(ui: &mut egui::Ui, n: &Note, depth: usize, open: bool, icon: &Option
     let y = if show_folder { rect.top() + 12.0 } else { rect.center().y };
     ui.painter().galley(Pos2::new(text_rect.left(), y - g.size().y / 2.0), g, fg);
     if show_folder {
-        let weak = if open { fg.gamma_multiply(0.8) } else { v.weak_text_color() };
+        let weak = ink.weak;
         let f = if n.folder().is_empty() { "Top of the vault".to_string() } else { n.folder().to_string() };
         ui.painter().with_clip_rect(text_rect).text(Pos2::new(text_rect.left(), rect.top() + 29.0), Align2::LEFT_CENTER, f, fonts::ui_font(11.5), weak);
     }
@@ -2162,7 +1896,7 @@ fn note_row(ui: &mut egui::Ui, n: &Note, depth: usize, open: bool, icon: &Option
     if resp.clicked() {
         *pick = Some(Pick::Note(n.path.clone()));
     }
-    resp.context_menu(|ui| note_menu(ui, root, n, pick));
+    rivet_menu::context(&resp, |m| note_menu(m, root, n, pick));
 }
 
 /// A tag's header: triangle, name, count (like Rivet's sidebar sections).
@@ -2173,8 +1907,7 @@ fn group_header(ui: &mut egui::Ui, name: &str, count: usize, open: bool, icon: &
     let v = ui.visuals();
     let col = if resp.hovered() { v.strong_text_color() } else { v.text_color() };
     let c = Pos2::new(rect.left() + 10.0, rect.center().y);
-    let pts = if open { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
-    ui.painter().add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
+    list::paint_disclosure(ui.painter(), c, open, col);
     let mut x = rect.left() + 22.0;
     if let Some(t) = icon {
         paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(x + 7.0, rect.center().y), Vec2::splat(14.0)), v.selection.bg_fill);

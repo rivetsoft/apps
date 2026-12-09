@@ -1,10 +1,16 @@
 //! Rivet Notes' settings and the list of vaults, kept in `~/.config/rivet-notes/settings` as
-//! plain `key=value` lines. Checks (screenshot runs) never save.
+//! plain `key=value` lines by `rivet_xdg::settings`, so keys this version doesn't know are kept.
+//! Checks (screenshot runs) never save.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rivet_look::theme::Mode;
+use rivet_look::live::Appearance;
+
+pub const PROGRAM: &str = "rivet-notes";
+
+/// The accent before a person picks one: Notes' own purple.
+const ACCENT: [u8; 3] = [0x91, 0x41, 0xac];
 
 pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
 
@@ -17,12 +23,8 @@ pub enum Browse {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
-    pub theme: Mode,
-    pub accent: [u8; 3],
-    pub follow_desktop_colors: bool,
-    /// Modern or Retro of its own (None follows the desktop's).
-    pub style: Option<rivet_look::style::Style>,
-    pub text_size: f32,
+    /// Style, light or dark, the accent, following the desktop's colors and the text size.
+    pub look: Appearance,
     pub show_menubar: bool,
     /// The bar along the bottom: the vault, how many notes, the open note's words.
     pub show_statusbar: bool,
@@ -78,51 +80,19 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings {
-            theme: Mode::System,
-            accent: [0x91, 0x41, 0xac],
-            follow_desktop_colors: true,
-            style: None,
-            text_size: 0.0,
-            show_menubar: true,
-            show_statusbar: true,
-            show_sidebar: true,
-            layout: Default::default(),
-            show_properties: true,
-            builtin_icons: true,
-            ui_font: String::new(),
-            editor_font: String::new(),
-            mono_font: String::new(),
-            editor_size: 15.0,
-            line_spacing: 1.6,
-            live_mode: false,
-            centered: false,
-            note_widths: Vec::new(),
-            daily_notes: false,
-            daily_folder: "Daily".into(),
-            attachments_folder: "Attachments".into(),
-            super_todos: false,
-            todo_tags: vec!["task".into()],
-            todo_board: false,
-            todo_centered: false,
-            show_peek: false,
-            show_breadcrumbs: true,
-            vaults: Vec::new(),
-            collapsed: Vec::new(),
-            memories_asked: false,
-        }
+        Settings::from_file(&rivet_xdg::settings::Settings::default())
     }
 }
 
 fn path() -> PathBuf {
-    rivet_xdg::places::config_home().join("rivet-notes/settings")
+    rivet_xdg::settings::path(PROGRAM)
 }
 
 /// The settings that follow the person to other computers when settings sync is on. Vaults,
 /// the sidebar's panels, folded folders and notes' own widths stay on each computer.
 pub fn portable() -> rivet_cloud_client::settings::Portable {
     rivet_cloud_client::settings::Portable {
-        app: "rivet-notes",
+        app: PROGRAM,
         file: path(),
         keys: &[
             "theme",
@@ -162,126 +132,106 @@ const SEP: char = '\u{1f}';
 
 impl Settings {
     pub fn load() -> Settings {
-        let mut s = Settings::default();
-        let Ok(text) = std::fs::read_to_string(path()) else { return s };
-        for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
-            let v = v.trim();
-            let b = v == "true";
-            match k.trim() {
-                "theme" => s.theme = match v { "light" => Mode::Light, "dark" => Mode::Dark, _ => Mode::System },
-                "accent" => {
-                    if let Some(h) = v.strip_prefix('#').filter(|h| h.len() == 6)
-                        && let Ok(n) = u32::from_str_radix(h, 16)
-                    {
-                        s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-                    }
-                }
-                "follow_desktop_colors" => s.follow_desktop_colors = b,
-                "style" => s.style = rivet_look::style::parse_override(v),
-                "text_size" => s.text_size = v.parse::<f32>().unwrap_or(0.0).clamp(0.0, 24.0),
-                "show_menubar" => s.show_menubar = b,
-                "show_statusbar" => s.show_statusbar = b,
-                "show_sidebar" => s.show_sidebar = b,
-                // Older settings: the two fixed arrangements.
-                "browse" if v == "tags" => s.layout.show(Browse::Tags),
-                "browse" => {}
-                "show_properties" => s.show_properties = b,
-                "builtin_icons" => s.builtin_icons = b,
-                "ui_font" => s.ui_font = v.to_string(),
-                "editor_font" => s.editor_font = v.to_string(),
-                "mono_font" => s.mono_font = v.to_string(),
-                "line_spacing" => s.line_spacing = v.parse::<f32>().unwrap_or(1.6).clamp(1.1, 2.4),
-                "editor_size" => s.editor_size = v.parse::<f32>().unwrap_or(15.0).clamp(10.0, 28.0),
-                "tags_below" if b => s.layout = crate::layout::Layout::stacked(),
-                "tags_below" => {}
-                "panels" => {
-                    let split = s.layout.split;
-                    s.layout = crate::layout::Layout::from_text(v, split);
-                }
-                "split" => s.layout.split = v.parse::<f32>().unwrap_or(0.4).clamp(0.15, 0.85),
-                "note_width" => s.centered = v == "centered",
-                "show_peek" => s.show_peek = b,
-                "edit_mode" => s.live_mode = v == "live",
-                "show_breadcrumbs" => s.show_breadcrumbs = b,
-                "daily_notes" => s.daily_notes = b,
-                "super_todos" => s.super_todos = b,
-                "todo_view" => s.todo_board = v == "board",
-                "todo_width" => s.todo_centered = v == "centered",
-                "todo_tags" => s.todo_tags = v.split(',').map(|t| t.trim().trim_start_matches('#').to_string()).filter(|t| !t.is_empty()).collect(),
-                "daily_folder" => s.daily_folder = v.trim_matches('/').to_string(),
-                "attachments_folder" => s.attachments_folder = v.trim_matches('/').to_string(),
-                "note_widths" => {
-                    s.note_widths = v
-                        .split(SEP)
-                        .filter_map(|e| match e.split_at_checked(1)? {
-                            ("c", p) if !p.is_empty() => Some((PathBuf::from(p), true)),
-                            ("f", p) if !p.is_empty() => Some((PathBuf::from(p), false)),
-                            _ => None,
-                        })
-                        .collect()
-                }
-                "vaults" => s.vaults = v.split(SEP).filter(|x| !x.is_empty()).map(PathBuf::from).collect(),
-                "collapsed" => s.collapsed = v.split(SEP).filter(|x| !x.is_empty()).map(str::to_string).collect(),
-                "memories_offer" => s.memories_asked = v == "asked",
-                _ => {}
-            }
-        }
-        s
+        Settings::from_file(&rivet_xdg::settings::Settings::load(PROGRAM))
     }
 
+    fn from_file(f: &rivet_xdg::settings::Settings) -> Settings {
+        let mut look = Appearance::load(f);
+        if f.get("accent").is_none() {
+            look.accent = ACCENT;
+        }
+        let list = |key: &str| -> Vec<String> { f.get(key).unwrap_or("").split(SEP).filter(|x| !x.is_empty()).map(str::to_string).collect() };
+        // The sidebar's panels; older settings had two fixed arrangements instead.
+        let mut layout = crate::layout::Layout::default();
+        if f.get("browse") == Some("tags") {
+            layout.show(Browse::Tags);
+        }
+        if f.flag("tags_below", false) {
+            layout = crate::layout::Layout::stacked();
+        }
+        let split = f.value("split", layout.split).clamp(0.15, 0.85);
+        if let Some(p) = f.get("panels") {
+            layout = crate::layout::Layout::from_text(p, split);
+        }
+        layout.split = split;
+        Settings {
+            look,
+            show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
+            show_statusbar: f.flag("show_statusbar", true),
+            show_sidebar: f.flag("show_sidebar", true),
+            layout,
+            show_properties: f.flag("show_properties", true),
+            builtin_icons: f.flag("builtin_icons", true),
+            ui_font: f.text_or("ui_font", ""),
+            editor_font: f.text_or("editor_font", ""),
+            mono_font: f.text_or("mono_font", ""),
+            editor_size: f.value("editor_size", 15.0f32).clamp(10.0, 28.0),
+            line_spacing: f.value("line_spacing", 1.6f32).clamp(1.1, 2.4),
+            live_mode: f.get("edit_mode") == Some("live"),
+            centered: f.get("note_width") == Some("centered"),
+            note_widths: list("note_widths")
+                .iter()
+                .filter_map(|e| match e.split_at_checked(1)? {
+                    ("c", p) if !p.is_empty() => Some((PathBuf::from(p), true)),
+                    ("f", p) if !p.is_empty() => Some((PathBuf::from(p), false)),
+                    _ => None,
+                })
+                .collect(),
+            show_peek: f.flag("show_peek", false),
+            show_breadcrumbs: f.flag("show_breadcrumbs", true),
+            daily_notes: f.flag("daily_notes", false),
+            daily_folder: f.text_or("daily_folder", "Daily").trim_matches('/').to_string(),
+            attachments_folder: f.text_or("attachments_folder", "Attachments").trim_matches('/').to_string(),
+            super_todos: f.flag("super_todos", false),
+            todo_tags: match f.get("todo_tags") {
+                Some(v) => v.split(',').map(|t| t.trim().trim_start_matches('#').to_string()).filter(|t| !t.is_empty()).collect(),
+                None => vec!["task".into()],
+            },
+            todo_board: f.get("todo_view") == Some("board"),
+            todo_centered: f.get("todo_width") == Some("centered"),
+            vaults: list("vaults").into_iter().map(PathBuf::from).collect(),
+            collapsed: list("collapsed"),
+            memories_asked: f.get("memories_offer") == Some("asked"),
+        }
+    }
+
+    /// Writes every key into the file as it is on disk now, keeping the keys it doesn't know.
     pub fn save(&self) {
         if NO_SAVE.load(Ordering::Relaxed) {
             return;
         }
-        let theme = match self.theme {
-            Mode::System => "system",
-            Mode::Light => "light",
-            Mode::Dark => "dark",
-        };
-        let [r, g, b] = self.accent;
         let join = |v: Vec<String>| v.into_iter().map(|x| x.replace(['\n', SEP], " ")).collect::<Vec<_>>().join(&SEP.to_string());
-        let text = format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nshow_menubar={}\nshow_statusbar={}\nshow_sidebar={}\npanels={}\nsplit={}\nshow_properties={}\nbuiltin_icons={}\nui_font={}\neditor_font={}\nmono_font={}\neditor_size={}\nline_spacing={}\nnote_width={}\nshow_peek={}\nedit_mode={}\nshow_breadcrumbs={}\ndaily_notes={}\nsuper_todos={}\ntodo_view={}\ntodo_width={}\ntodo_tags={}\ndaily_folder={}\nattachments_folder={}\nnote_widths={}\nvaults={}\ncollapsed={}\nmemories_offer={}\n",
-            self.follow_desktop_colors, rivet_look::style::override_name(self.style),
-            self.text_size,
-            self.show_menubar,
-            self.show_statusbar,
-            self.show_sidebar,
-            self.layout.to_text(),
-            self.layout.split,
-            self.show_properties,
-            self.builtin_icons,
-            self.ui_font.replace('\n', ""),
-            self.editor_font.replace('\n', ""),
-            self.mono_font.replace('\n', ""),
-            self.editor_size,
-            self.line_spacing,
-            if self.centered { "centered" } else { "full" },
-            self.show_peek,
-            if self.live_mode { "live" } else { "source" },
-            self.show_breadcrumbs,
-            self.daily_notes,
-            self.super_todos,
-            if self.todo_board { "board" } else { "list" },
-            if self.todo_centered { "centered" } else { "full" },
-            self.todo_tags.join(",").replace('\n', ""),
-            self.daily_folder.replace('\n', ""),
-            self.attachments_folder.replace('\n', ""),
-            join(self.note_widths.iter().map(|(p, c)| format!("{}{}", if *c { 'c' } else { 'f' }, p.to_string_lossy())).collect()),
-            join(self.vaults.iter().map(|p| p.to_string_lossy().into_owned()).collect()),
-            join(self.collapsed.clone()),
-            if self.memories_asked { "asked" } else { "" },
-        );
-        let p = path();
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let tmp = p.with_extension("tmp");
-        let mut kept = rivet_xdg::settings::Settings::read(&p);
-        kept.update(&text);
-        if std::fs::write(&tmp, kept.text()).is_ok() {
-            let _ = std::fs::rename(&tmp, &p);
+        let mut f = rivet_xdg::settings::Settings::load(PROGRAM);
+        self.look.store(&mut f);
+        f.set(rivet_menu::bar::KEY, self.show_menubar);
+        f.set("show_statusbar", self.show_statusbar);
+        f.set("show_sidebar", self.show_sidebar);
+        f.set("panels", self.layout.to_text());
+        f.set("split", self.layout.split);
+        f.set("show_properties", self.show_properties);
+        f.set("builtin_icons", self.builtin_icons);
+        f.set("ui_font", &self.ui_font);
+        f.set("editor_font", &self.editor_font);
+        f.set("mono_font", &self.mono_font);
+        f.set("editor_size", self.editor_size);
+        f.set("line_spacing", self.line_spacing);
+        f.set("note_width", if self.centered { "centered" } else { "full" });
+        f.set("show_peek", self.show_peek);
+        f.set("edit_mode", if self.live_mode { "live" } else { "source" });
+        f.set("show_breadcrumbs", self.show_breadcrumbs);
+        f.set("daily_notes", self.daily_notes);
+        f.set("super_todos", self.super_todos);
+        f.set("todo_view", if self.todo_board { "board" } else { "list" });
+        f.set("todo_width", if self.todo_centered { "centered" } else { "full" });
+        f.set("todo_tags", self.todo_tags.join(","));
+        f.set("daily_folder", &self.daily_folder);
+        f.set("attachments_folder", &self.attachments_folder);
+        f.set("note_widths", join(self.note_widths.iter().map(|(p, c)| format!("{}{}", if *c { 'c' } else { 'f' }, p.to_string_lossy())).collect()));
+        f.set("vaults", join(self.vaults.iter().map(|p| p.to_string_lossy().into_owned()).collect()));
+        f.set("collapsed", join(self.collapsed.clone()));
+        f.set("memories_offer", if self.memories_asked { "asked" } else { "" });
+        if let Err(e) = f.save(PROGRAM) {
+            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
         }
     }
 
@@ -336,5 +286,21 @@ mod tests {
         assert_eq!(s.note_width(Path::new("/v/Work/a.md")), Some(true));
         s.set_note_width(Path::new("/v/Work/a.md"), None);
         assert!(s.note_widths.is_empty());
+    }
+
+    #[test]
+    fn an_old_file_reads_as_it_did() {
+        let f = rivet_xdg::settings::Settings::parse("theme=dark\nshow_menubar=true\npanels=folders+!tags\nsplit=0.6\ntodo_tags=#task, next\ndaily_folder=/Journal/\nvaults=/a\u{1f}/b\nmemories_offer=asked\nedit_mode=live\n");
+        let s = Settings::from_file(&f);
+        assert_eq!(s.look.mode, rivet_look::theme::Mode::Dark);
+        assert_eq!(s.look.accent, ACCENT);
+        assert!(s.show_menubar && s.live_mode && s.memories_asked);
+        assert_eq!(s.layout.split, 0.6);
+        assert_eq!(s.todo_tags, vec!["task".to_string(), "next".to_string()]);
+        assert_eq!(s.daily_folder, "Journal");
+        assert_eq!(s.vaults, vec![PathBuf::from("/a"), PathBuf::from("/b")]);
+        let d = Settings::default();
+        assert_eq!(d.todo_tags, vec!["task".to_string()]);
+        assert_eq!(d.daily_folder, "Daily");
     }
 }

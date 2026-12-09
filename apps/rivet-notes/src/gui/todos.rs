@@ -3,8 +3,8 @@
 //! the vault is rolled up on the Todos page, which can be sorted and filtered.
 
 use chrono::{Datelike, NaiveDate};
-use eframe::egui::{self, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use eframe::egui::text::CCursor;
+use eframe::egui::{self, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::theme::{r_md, r_sm, r_xs, status};
 use rivet_look::{fonts, palette};
@@ -100,9 +100,10 @@ fn due_color(ctx: &egui::Context, d: NaiveDate, done: bool) -> Color32 {
 
 /// A small calendar.
 fn calendar_glyph(p: &egui::Painter, c: Pos2, s: f32, col: Color32) {
+    // check-app: allow (rivet_look::glyphs has no calendar)
     let st = Stroke::new(1.2, col);
     let r = Rect::from_center_size(c + Vec2::new(0.0, s * 0.06), Vec2::new(s, s * 0.85));
-    p.rect_stroke(r, 2.0, st, egui::StrokeKind::Inside);
+    p.rect_stroke(r, rivet_look::theme::r_xs(), st, egui::StrokeKind::Inside);
     p.line_segment([Pos2::new(r.left(), r.top() + s * 0.28), Pos2::new(r.right(), r.top() + s * 0.28)], st);
     for x in [r.left() + s * 0.28, r.right() - s * 0.28] {
         p.line_segment([Pos2::new(x, r.top() - s * 0.14), Pos2::new(x, r.top() + s * 0.12)], st);
@@ -114,7 +115,7 @@ fn calendar_glyph(p: &egui::Painter, c: Pos2, s: f32, col: Color32) {
 pub(super) fn due_pill(p: &egui::Painter, left: Pos2, d: NaiveDate, done: bool, size: f32) -> Rect {
     let ctx = p.ctx().clone();
     let col = due_color(&ctx, d, done);
-    let font = egui::FontId::proportional((size * 0.8).clamp(11.0, 14.0));
+    let font = fonts::ui_font((size * 0.8).clamp(11.0, 14.0));
     let g = p.layout_no_wrap(due_label(d), font, col);
     let h = g.size().y + 6.0;
     let r = Rect::from_min_size(Pos2::new(left.x, left.y - h / 2.0), Vec2::new(g.size().x + 30.0, h));
@@ -151,16 +152,16 @@ fn hollow_flag(p: &egui::Painter, c: Pos2, col: Color32) {
 /// A task's box: empty, half (in progress) or ticked.
 fn state_box(p: &egui::Painter, r: Rect, it: &Item, v: &egui::Visuals, hot: bool) {
     if it.done {
-        p.rect_filled(r, 3.5, v.selection.bg_fill);
+        p.rect_filled(r, rivet_look::theme::r_xs(), v.selection.bg_fill);
         let c = r.center();
         let s = Stroke::new(1.8, v.selection.stroke.color);
         p.line_segment([c + Vec2::new(-4.0, 0.0), c + Vec2::new(-1.2, 3.2)], s);
         p.line_segment([c + Vec2::new(-1.2, 3.2), c + Vec2::new(4.2, -3.2)], s);
     } else if it.doing {
-        p.rect_stroke(r, 3.5, Stroke::new(1.5, v.selection.bg_fill), egui::StrokeKind::Inside);
+        p.rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(1.5, v.selection.bg_fill), egui::StrokeKind::Inside);
         p.rect_filled(Rect::from_min_max(r.min, Pos2::new(r.center().x, r.max.y)).shrink(3.0), 1.5, v.selection.bg_fill);
     } else {
-        p.rect_stroke(r, 3.5, Stroke::new(if hot { 1.8 } else { 1.3 }, if hot { v.selection.bg_fill } else { v.weak_text_color() }), egui::StrokeKind::Inside);
+        p.rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(if hot { 1.8 } else { 1.3 }, if hot { v.selection.bg_fill } else { v.weak_text_color() }), egui::StrokeKind::Inside);
     }
 }
 
@@ -215,7 +216,15 @@ fn board_view(ui: &mut egui::Ui, rows: &[&(PathBuf, String, Item)], triggers: &[
     let dragging = egui::DragAndDrop::payload::<CardDrag>(&ctx);
     let released = ui.input(|i| i.pointer.any_released());
     let pointer = ctx.pointer_hover_pos();
-    let col_of = |it: &Item| if it.done { 2 } else if it.doing { 1 } else { 0 };
+    let col_of = |it: &Item| {
+        if it.done {
+            2
+        } else if it.doing {
+            1
+        } else {
+            0
+        }
+    };
     ui.add_space(10.0);
     if none_at_all {
         ui.add_space(20.0);
@@ -288,7 +297,7 @@ fn board_view(ui: &mut egui::Ui, rows: &[&(PathBuf, String, Item)], triggers: &[
                             }
                             if it.priority != Priority::None {
                                 let col = priority_color(&ctx, it.priority, weak);
-                                let g = ui.painter().layout_no_wrap(it.priority.label().to_string(), egui::FontId::proportional(11.5), col);
+                                let g = ui.painter().layout_no_wrap(it.priority.label().to_string(), fonts::ui_font(11.5), col);
                                 let h = g.size().y + 6.0;
                                 let pr = Rect::from_min_size(Pos2::new(x, row.center().y - h / 2.0), Vec2::new(g.size().x + 30.0, h));
                                 ui.painter().rect_filled(pr, h / 2.0, col.gamma_multiply(0.14));
@@ -352,26 +361,7 @@ fn board_view(ui: &mut egui::Ui, rows: &[&(PathBuf, String, Item)], triggers: &[
 
 /// The page's search box: a rounded field with a magnifier.
 fn search_box(ui: &mut egui::Ui, query: &mut String) {
-    let v = ui.visuals().clone();
-    let id = egui::Id::unique("todo-search");
-    let focused = ui.ctx().memory(|m| m.has_focus(id));
-    // The same height as the view switch beside it; icon, hint and text on one centered line.
-    let (r, _) = ui.allocate_exact_size(Vec2::new(210.0, 32.0), Sense::hover());
-    ui.painter().rect_filled(r, r_md(), palette::mix(v.extreme_bg_color, v.text_color(), 0.05));
-    let c = Pos2::new(r.left() + 15.0, r.center().y - 0.5);
-    let st = Stroke::new(1.4, v.weak_text_color());
-    ui.painter().circle_stroke(c, 4.5, st);
-    ui.painter().line_segment([c + Vec2::new(3.3, 3.3), c + Vec2::new(6.5, 6.5)], st);
-    let field = Rect::from_min_max(Pos2::new(r.left() + 28.0, r.top()), Pos2::new(r.right() - 10.0, r.bottom()));
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(field).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    child.add_sized(
-        field.size(),
-        egui::TextEdit::singleline(query).id(id).frame(egui::Frame::NONE).margin(egui::Margin::ZERO).hint_text("Search todos").font(fonts::ui_font(13.0)).align(egui::Align2::LEFT_CENTER),
-    )
-    .accessible_name("Search todos");
-    if focused {
-        ui.painter().rect_stroke(r, r_md(), Stroke::new(1.5, v.selection.bg_fill), egui::StrokeKind::Outside);
-    }
+    rivet_look::search::SearchBox::new(query, "todo-search", "Search todos").width(210.0).show(ui);
 }
 
 /// One choice out of a few, as a single rounded control.
@@ -458,18 +448,18 @@ fn mini_state(p: &egui::Painter, r: Rect, k: usize, col: Color32, fill: Color32)
     let r = r.shrink(0.5);
     match k {
         2 => {
-            p.rect_filled(r, 2.5, fill);
+            p.rect_filled(r, rivet_look::theme::r_xs(), fill);
             let c = r.center();
             let s = Stroke::new(1.4, Color32::WHITE);
             p.line_segment([c + Vec2::new(-3.0, 0.0), c + Vec2::new(-0.8, 2.4)], s);
             p.line_segment([c + Vec2::new(-0.8, 2.4), c + Vec2::new(3.2, -2.4)], s);
         }
         1 => {
-            p.rect_stroke(r, 2.5, Stroke::new(1.2, col), egui::StrokeKind::Inside);
+            p.rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(1.2, col), egui::StrokeKind::Inside);
             p.rect_filled(Rect::from_min_max(r.min, Pos2::new(r.center().x, r.max.y)).shrink(2.0), 1.0, col);
         }
         _ => {
-            p.rect_stroke(r, 2.5, Stroke::new(1.2, col), egui::StrokeKind::Inside);
+            p.rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(1.2, col), egui::StrokeKind::Inside);
         }
     }
 }
@@ -608,7 +598,13 @@ impl NotesApp {
                 caption(ui, Caption::Progress, "PROGRESS");
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    let cur = if it.done { 2 } else if it.doing { 1 } else { 0 };
+                    let cur = if it.done {
+                        2
+                    } else if it.doing {
+                        1
+                    } else {
+                        0
+                    };
                     for (k, label) in ["To do", "In progress", "Done"].into_iter().enumerate() {
                         let resp = ui.add(egui::Button::new(format!("       {label}")).selected(cur == k).corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0)));
                         let col = if cur == k { v.selection.stroke.color } else { v.text_color() };
@@ -847,7 +843,7 @@ impl NotesApp {
                 for t in &tags {
                     let on = tv.tag.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(t));
                     let (fg, fill) = if on { (v.selection.stroke.color, v.selection.bg_fill) } else { (weak, palette::mix(v.extreme_bg_color, v.text_color(), 0.06)) };
-                    let b = egui::Button::new(egui::RichText::new(format!("#{t}")).font(fonts::ui_font(12.0)).color(fg)).fill(fill).corner_radius(10.0).min_size(Vec2::new(0.0, 22.0));
+                    let b = egui::Button::new(egui::RichText::new(format!("#{t}")).font(fonts::ui_font(12.0)).color(fg)).fill(fill).corner_radius(rivet_look::theme::r_md()).min_size(Vec2::new(0.0, 22.0));
                     if ui.add(b).role(Role::Button, format!("Tag {t}")).toggled(on).on_hover_text(if on { "Show every tag" } else { "Only this tag" }).clicked() {
                         tv.tag = if on { None } else { Some(t.clone()) };
                     }
@@ -859,11 +855,14 @@ impl NotesApp {
         let q = tv.query.trim().to_lowercase();
         let mut rows: Vec<&(PathBuf, String, Item)> = all
             .iter()
-            .filter(|(_, _, i)| board || match tv.show {
-                Show::Open => !i.done,
-                Show::Doing => i.doing && !i.done,
-                Show::Done => i.done,
-                Show::All => true,
+            .filter(|(_, _, i)| {
+                board
+                    || match tv.show {
+                        Show::Open => !i.done,
+                        Show::Doing => i.doing && !i.done,
+                        Show::Done => i.done,
+                        Show::All => true,
+                    }
             })
             .filter(|(_, _, i)| match tv.when {
                 When::Any => true,

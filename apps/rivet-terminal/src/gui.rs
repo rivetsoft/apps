@@ -11,10 +11,12 @@ use std::sync::{Arc, Mutex};
 
 use eframe::egui::{self, Align2, Color32, Key, Modifiers, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
+use rivet_look::glyphs::Glyph;
 use rivet_look::icons::{self, IconTheme};
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{r_button, r_lg, r_md, retro_ink, retro_line};
-use rivet_look::{fonts, palette, windows};
+use rivet_look::search::{SearchBox, SearchKey};
+use rivet_look::theme::{r_button, r_lg, r_md, r_xs, retro_ink, retro_line};
+use rivet_look::{dialog, fonts, status, toolbar, windows};
 use rivet_term::{Notice, Session, Size, Spawn, TermColors, view};
 
 use crate::settings::Settings;
@@ -167,7 +169,8 @@ pub(crate) struct Win {
     pub(crate) prefs_open: bool,
     prefs_win: windows::WinState,
     pub(crate) prefs_page: prefs::Page,
-    pub(crate) note: Option<(String, f64)>,
+    /// Short notes (the layout changed, something went wrong), floated over the bottom.
+    pub(crate) note: status::Lines,
     title: String,
     pub(crate) find: Option<FindBar>,
     pub(crate) prompt: Option<Prompt>,
@@ -191,7 +194,7 @@ impl Win {
             prefs_open: false,
             prefs_win: windows::WinState::new(1, Vec2::new(700.0, 520.0)),
             prefs_page: prefs::Page::default(),
-            note: None,
+            note: status::Lines::new(),
             title: String::new(),
             find: None,
             prompt: None,
@@ -298,13 +301,6 @@ pub(crate) enum Dest {
     Window(egui::ViewportId),
 }
 
-/// The look of the menus: wide enough for the long shortcuts.
-fn menu_style(ui: &mut egui::Ui) {
-    ui.set_min_width(250.0);
-    ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-    ui.spacing_mut().item_spacing.y = 3.0;
-}
-
 pub struct TermApp {
     pub(crate) s: Settings,
     look: LiveLook,
@@ -331,10 +327,12 @@ pub struct TermApp {
     /// Checks: search with the find bar's text at this frame (after the demo has drawn).
     find_at: Option<u32>,
     /// Windows asked for by later launches.
-    inbox: Option<std::sync::mpsc::Receiver<Start>>,
+    inbox: Option<std::sync::mpsc::Receiver<rivet_xdg::instance::Message>>,
     flight: Option<Flight>,
     /// Quit was chosen: every window closes.
     quitting: bool,
+    /// Listening for files dropped on Wayland.
+    drops_started: bool,
     ctx: egui::Context,
     /// Wakes the thread that takes out panes whose program ended (see [`TermApp::reap`]).
     ended: std::sync::mpsc::Sender<()>,
@@ -348,23 +346,19 @@ pub struct TermApp {
 }
 
 impl TermApp {
-    pub fn new(cc: &eframe::CreationContext, mut start: Start, screenshot: Option<PathBuf>, inbox: Option<std::os::unix::net::UnixListener>) -> TermApp {
+    pub fn new(cc: &eframe::CreationContext, mut start: Start, screenshot: Option<PathBuf>, inbox: Option<rivet_xdg::instance::Inbox>) -> TermApp {
         let mut s = Settings::load();
         if screenshot.is_some() {
-            crate::settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
+            rivet_xdg::settings::hold();
             // Checks look the same everywhere.
-            s = Settings { theme: s.theme, accent: s.accent, follow_desktop_colors: s.follow_desktop_colors, ..Settings::default() };
+            s = Settings { look: rivet_look::live::Appearance { style: None, text_size: 0.0, ..s.look }, ..Settings::default() };
             s.builtin_icons = true;
         }
-        match std::env::var("RIVET_TERM_THEME").as_deref() {
-            Ok("light") => (s.theme, s.follow_desktop_colors) = (rivet_look::theme::Mode::Light, false),
-            Ok("dark") => (s.theme, s.follow_desktop_colors) = (rivet_look::theme::Mode::Dark, false),
-            _ => {}
-        }
+        s.look.for_shot(&std::env::var("RIVET_TERM_THEME").unwrap_or_default());
         // Checks: RIVET_TERM_ACCENT=rrggbb picks the accent (and stops following the desktop).
         if let Some(n) = std::env::var("RIVET_TERM_ACCENT").ok().and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok()) {
-            s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-            s.follow_desktop_colors = false;
+            s.look.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+            s.look.follow_desktop_colors = false;
         }
         if let Ok(n) = std::env::var("RIVET_TERM_SCHEME") {
             s.scheme = n;
@@ -377,10 +371,9 @@ impl TermApp {
         let mut root = Win::new(egui::ViewportId::ROOT, egui::ViewportBuilder::default(), start);
         root.prefs_open = std::env::var_os("RIVET_TERM_PREFS").is_some();
         root.prefs_page = prefs_page;
-        let inbox = inbox.map(|l| {
-            let (tx, rx) = std::sync::mpsc::channel();
-            crate::instance::serve(l, tx, cc.egui_ctx.clone());
-            rx
+        let inbox = inbox.map(|i| {
+            let ctx = cc.egui_ctx.clone();
+            i.serve(move || ctx.request_repaint())
         });
         let (ended, ended_rx) = std::sync::mpsc::channel();
         let ended_rx = screenshot.is_none().then_some(ended_rx);
@@ -416,6 +409,7 @@ impl TermApp {
             inbox,
             flight: None,
             quitting: false,
+            drops_started: false,
             ctx: cc.egui_ctx.clone(),
             ended,
             ended_rx,
@@ -457,7 +451,7 @@ impl TermApp {
     }
 
     pub(crate) fn choice(&self) -> Choice {
-        Choice { mode: self.s.theme, accent: self.s.accent, follow_desktop_colors: self.s.follow_desktop_colors, text_size: self.s.text_size }
+        self.s.look.choice()
     }
 
     pub(crate) fn accent(&self) -> Color32 {
@@ -494,7 +488,7 @@ impl TermApp {
                 // The desktop palette's own secondary and tertiary when following it (a new
                 // wallpaper changes all three), else ones made from the accent.
                 let a = self.accent();
-                let pal = self.palette().filter(|p| rivet_look::palette::follows(Some(p), self.s.follow_desktop_colors));
+                let pal = self.palette().filter(|p| rivet_look::palette::follows(Some(p), self.s.look.follow_desktop_colors));
                 let s = pal.as_ref().and_then(|p| p.secondary).unwrap_or_else(|| rivet_look::builtin_icons::derive_secondary(a));
                 let t = pal.as_ref().and_then(|p| p.tertiary).unwrap_or_else(|| rivet_look::builtin_icons::derive_tertiary(a));
                 TermColors::from_theme_trio(v.extreme_bg_color, v.text_color(), [a, s, t])
@@ -507,8 +501,7 @@ impl TermApp {
     }
 
     pub(crate) fn flash(&mut self, text: impl Into<String>) {
-        let now = self.ctx.input(|i| i.time);
-        self.w.note = Some((text.into(), now));
+        self.w.note.say(&self.ctx, status::Line::done(text));
     }
 
     // ---------------------------------------------------------------- tabs and panes
@@ -543,7 +536,7 @@ impl TermApp {
                 Some(Pane { id, session })
             }
             Err(e) => {
-                self.flash(e);
+                self.w.note.say(&self.ctx, status::Line::problem(e, "", ""));
                 None
             }
         }
@@ -971,27 +964,11 @@ impl TermApp {
         let mut select = None;
         let mut close = None;
         let mut new = false;
-        ui.horizontal(|ui| {
-            ui.set_min_height(32.0);
+        ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            if !self.s.show_menubar && !self.appmenu.shown() {
-                let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_button());
-                let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
-                    ui.set_min_width(240.0);
-                    if ui.add(egui::Button::new("Show Menu Bar").shortcut_text("Ctrl+Shift+M")).clicked() {
-                        self.s.show_menubar = true;
-                        self.s.save();
-                        ui.close();
-                    }
-                    ui.separator();
-                    let ctx = ui.ctx().clone();
-                    self.menus(&mut rivet_menu::Menus::draw_styled(ui, &menu_style), &ctx);
-                });
-                r.0.clone().role(Role::Button, "Menu").described("Opens the menus");
-                let c = r.0.rect.center();
-                for dy in [-4.5f32, 0.0, 4.5] {
-                    ui.painter().line_segment([c + Vec2::new(-6.5, dy), c + Vec2::new(6.5, dy)], Stroke::new(1.8, v.text_color()));
-                }
+            if self.appmenu.placement(self.s.show_menubar) == rivet_menu::Placement::Hamburger {
+                let ctx = ui.ctx().clone();
+                rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
                 ui.add_space(6.0);
             }
             // The tabs: the shared strip (Rivet Edit's and Rivet Files' too). Drag one to move it.
@@ -1030,14 +1007,7 @@ impl TermApp {
                 select = Some(now);
             }
             // A new tab.
-            let (r, resp) = ui.allocate_exact_size(Vec2::new(30.0, 30.0), Sense::click());
-            if resp.hovered() {
-                ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
-            }
-            let c = r.center();
-            ui.painter().line_segment([c + Vec2::new(-5.5, 0.0), c + Vec2::new(5.5, 0.0)], Stroke::new(1.6, v.text_color()));
-            ui.painter().line_segment([c + Vec2::new(0.0, -5.5), c + Vec2::new(0.0, 5.5)], Stroke::new(1.6, v.text_color()));
-            if resp.role(Role::Button, "New Tab").described("Ctrl+Shift+T").on_hover_text("New tab (Ctrl+Shift+T)").clicked() {
+            if toolbar::icon_button(ui, Glyph::Add, "+", "New tab (Ctrl+Shift+T)", true, false, true, toolbar::SMALL_BUTTON).clicked() {
                 new = true;
             }
             // On the right: settings sync, a new pane, and the layout.
@@ -1059,22 +1029,15 @@ impl TermApp {
                     ui.add_space(4.0);
                 }
                 let layout = self.w.tabs.get(self.w.active).map(|t| t.layout).unwrap_or_default();
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(34.0, 30.0), Sense::click());
-                if resp.hovered() {
-                    ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
-                }
-                layout_glyph(ui.painter(), r.center(), layout, v.text_color());
-                if resp.role(Role::Button, format!("Layout: {}", layout.name())).described("Ctrl+Shift+L for the next").on_hover_text(format!("Layout: {} (Ctrl+Shift+L for the next)", layout.name())).clicked() {
+                let tip = format!("Layout: {} (Ctrl+Shift+L for the next)", layout.name());
+                let resp = toolbar::icon_button(ui, toolbar::Icon::None, "", &tip, true, false, true, toolbar::BUTTON);
+                layout_glyph(ui.painter(), resp.rect.center(), Some(layout), v.text_color());
+                if resp.clicked() {
                     self.next_layout();
                 }
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(34.0, 30.0), Sense::click());
-                if resp.hovered() {
-                    ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
-                }
-                let b = Rect::from_center_size(r.center(), Vec2::new(16.0, 13.0));
-                ui.painter().rect_stroke(b, 2.5, Stroke::new(1.5, v.text_color()), egui::StrokeKind::Inside);
-                ui.painter().line_segment([Pos2::new(b.center().x, b.top()), Pos2::new(b.center().x, b.bottom())], Stroke::new(1.5, v.text_color()));
-                if resp.role(Role::Button, "New Pane").described("Beside this one, Ctrl+Shift+Enter").on_hover_text("New pane beside this one (Ctrl+Shift+Enter)").clicked() {
+                let resp = toolbar::icon_button(ui, toolbar::Icon::None, "", "New pane beside this one (Ctrl+Shift+Enter)", true, false, true, toolbar::BUTTON);
+                layout_glyph(ui.painter(), resp.rect.center(), None, v.text_color());
+                if resp.clicked() {
                     self.split();
                 }
             });
@@ -1158,7 +1121,7 @@ impl TermApp {
                     }
                 }
             });
-            if m.item("One Pane at a Time", "Ctrl+Shift+Z", true) {
+            if m.check("Zoom Pane", "Ctrl+Shift+Z", self.w.tabs.get(self.w.active).is_some_and(|t| t.layout == Layout::One)) {
                 self.toggle_zoom();
             }
             if m.item("Next Pane", "Ctrl+Shift+]", true) {
@@ -1206,7 +1169,7 @@ impl TermApp {
         });
     }
 
-    /// Detach Pane and Move Pane To, as the File menu has them.
+    /// Detach Pane and Move Pane To, for the File menu and a pane's own menu.
     fn move_menu(&mut self, m: &mut rivet_menu::Menus) {
         let others = self.window_names();
         if m.item("Detach Pane", "", self.w.panes() > 1) {
@@ -1300,7 +1263,17 @@ impl TermApp {
                 if dragging || hover.is_some_and(|h| r.contains(h)) {
                     let strong = resp.hovered() || dragging;
                     let bar = Rect::from_center_size(g.center(), Vec2::new(if strong { 32.0 } else { 26.0 }, 4.0));
-                    ui.painter().rect_filled(bar, 2.0, if strong { accent } else if retro { v.weak_text_color() } else { v.weak_text_color().gamma_multiply(0.7) });
+                    ui.painter().rect_filled(
+                        bar,
+                        r_xs(),
+                        if strong {
+                            accent
+                        } else if retro {
+                            v.weak_text_color()
+                        } else {
+                            v.weak_text_color().gamma_multiply(0.7)
+                        },
+                    );
                 }
                 if resp.hovered() && !dragging {
                     ctx.set_cursor_icon(egui::CursorIcon::Grab);
@@ -1386,101 +1359,63 @@ impl TermApp {
     /// The right-click menu on a pane.
     fn pane_menu(&mut self, resp: &egui::Response) {
         let has_sel = self.focused().and_then(view::selection_text).is_some();
-        resp.context_menu(|ui| {
-            ui.set_min_width(230.0);
-            ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-            ui.spacing_mut().item_spacing.y = 3.0;
-            let item = |ui: &mut egui::Ui, label: &str, keys: &str, on: bool| -> bool {
-                let r = ui.add_enabled(on, egui::Button::new(label).shortcut_text(keys)).clicked();
-                if r {
-                    ui.close();
-                }
-                r
-            };
-            if item(ui, "Copy", "Ctrl+Shift+C", has_sel) {
+        rivet_menu::context(resp, |m| {
+            if m.item("Copy", "Ctrl+Shift+C", has_sel) {
                 self.copy();
             }
-            if item(ui, "Paste", "Ctrl+Shift+V", true) {
+            if m.item("Paste", "Ctrl+Shift+V", true) {
                 self.paste();
             }
-            if item(ui, "Select All", "Ctrl+Shift+A", true) {
+            if m.item("Select All", "Ctrl+Shift+A", true) {
                 self.select_all();
             }
-            ui.separator();
-            if item(ui, "Find…", "Ctrl+Shift+F", true) {
+            m.separator();
+            if m.item("Find…", "Ctrl+Shift+F", true) {
                 self.open_find();
             }
-            if item(ui, "Clear Scrollback", "Ctrl+Shift+K", true) {
+            if m.item("Clear Scrollback", "Ctrl+Shift+K", true) {
                 self.clear_scrollback();
             }
-            ui.separator();
-            if item(ui, "New Pane", "Ctrl+Shift+Enter", true) {
+            m.separator();
+            if m.item("New Pane", "Ctrl+Shift+Enter", true) {
                 self.split();
             }
-            if item(ui, "New Tab", "Ctrl+Shift+T", true) {
+            if m.item("New Tab", "Ctrl+Shift+T", true) {
                 let h = self.here();
                 self.new_tab(h);
             }
-            if item(ui, "Next Layout", "Ctrl+Shift+L", true) {
+            if m.item("Next Layout", "Ctrl+Shift+L", true) {
                 self.next_layout();
             }
-            ui.separator();
-            self.move_items(ui);
-            ui.separator();
-            if item(ui, "Close Pane", "Ctrl+Shift+W", true) {
+            m.separator();
+            self.move_menu(m);
+            m.separator();
+            if m.item("Close Pane", "Ctrl+Shift+W", true) {
                 let f = self.w.tabs.get(self.w.active).map(|t| t.focus).unwrap_or(0);
                 self.close_pane(self.w.active, f, false);
             }
         });
     }
 
-    /// Detach Pane and Move Pane To, for the File menu and a pane's own menu.
-    fn move_items(&mut self, ui: &mut egui::Ui) {
-        let others = self.window_names();
-        let detach = ui.add_enabled(self.w.panes() > 1, egui::Button::new("Detach Pane")).on_disabled_hover_text("This is the window's only pane");
-        if detach.on_hover_text("Open this pane in a window of its own").clicked() {
-            self.send_pane(Dest::NewWindow);
-            ui.close();
-        }
-        if !others.is_empty() {
-            ui.menu_button("Move Pane To", |ui| {
-                ui.set_min_width(200.0);
-                for (vp, name) in others {
-                    if ui.button(name).clicked() {
-                        self.send_pane(Dest::Window(vp));
-                        ui.close();
-                    }
-                }
-            });
-        }
-    }
-
     /// The right-click menu on a tab.
     fn tab_menu(&mut self, resp: &egui::Response, tab: usize) {
-        resp.context_menu(|ui| {
-            ui.set_min_width(200.0);
-            ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-            ui.spacing_mut().item_spacing.y = 3.0;
-            if ui.add_enabled(self.w.tabs.len() > 1, egui::Button::new("Detach Tab")).on_disabled_hover_text("This is the window's only tab").clicked() {
+        rivet_menu::context(resp, |m| {
+            if m.item("Detach Tab", "", self.w.tabs.len() > 1) {
                 self.send_tab(tab, Dest::NewWindow);
-                ui.close();
             }
             let others = self.window_names();
             if !others.is_empty() {
-                ui.menu_button("Move Tab To", |ui| {
-                    ui.set_min_width(200.0);
+                m.menu("Move Tab To", |m| {
                     for (vp, name) in others {
-                        if ui.button(name).clicked() {
+                        if m.item(&name, "", true) {
                             self.send_tab(tab, Dest::Window(vp));
-                            ui.close();
                         }
                     }
                 });
             }
-            ui.separator();
-            if ui.button("Close Tab").clicked() {
+            m.separator();
+            if m.item("Close Tab", "", true) {
                 self.close_tab(tab, false);
-                ui.close();
             }
         });
     }
@@ -1488,46 +1423,41 @@ impl TermApp {
     /// The find bar, over the top right of the focused pane.
     fn find_bar(&mut self, ctx: &egui::Context, area: Rect) {
         let Some(mut f) = self.w.find.take() else { return };
-        let v = ctx.global_style().visuals.clone();
         let mut close = false;
         let mut step: Option<bool> = None;
         egui::Area::new(egui::Id::unique(("rivet-term-find", self.w.vp))).order(egui::Order::Foreground).fixed_pos(Pos2::new(area.right() - 372.0, area.top() + 10.0)).show(ctx, |ui| {
-            let corner = if rivet_look::style::retro(ctx) { r_button() } else { r_md() };
-            egui::Frame::popup(ui.style()).corner_radius(corner).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
+            dialog::frame(ctx).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    let id = egui::Id::unique(("rivet-term-find-field", self.w.vp));
-                    let before = f.query.clone();
-                    let r = ui.add(egui::TextEdit::singleline(&mut f.query).id(id).hint_text("Find in the scrollback").desired_width(220.0).margin(egui::Margin::symmetric(6, 3)));
-                    if f.focus {
-                        r.request_focus();
-                        f.focus = false;
-                    }
-                    if f.query != before {
+                    let shift = ui.input(|i| i.modifiers.shift);
+                    let out = SearchBox::new(&mut f.query, ("rivet-term-find-field", self.w.vp), "Find in the scrollback").width(240.0).focus(std::mem::take(&mut f.focus)).results(true, false).show(ui);
+                    if out.changed {
                         f.last = None;
                         step = Some(true);
                     }
-                    let (enter, shift, esc) = ui.input(|i| (i.key_pressed(Key::Enter), i.modifiers.shift, i.key_pressed(Key::Escape)));
-                    if r.lost_focus() && enter {
-                        step = Some(!shift);
-                        r.request_focus();
+                    match out.key {
+                        Some(SearchKey::Enter) => step = Some(!shift),
+                        Some(SearchKey::Up) => step = Some(true),
+                        Some(SearchKey::Down) => step = Some(false),
+                        Some(SearchKey::Close) => close = true,
+                        _ => {}
                     }
-                    if esc {
-                        close = true;
+                    if matches!(out.key, Some(SearchKey::Enter | SearchKey::Up | SearchKey::Down)) {
+                        out.response.request_focus();
                     }
                     if f.missed {
                         ui.label(egui::RichText::new("None").small().color(rivet_look::theme::status(ui.ctx()).danger)).announce();
                     }
-                    if ui.small_button("↑").role(Role::Button, "Previous match").on_hover_text("Older (Enter)").clicked() {
+                    let small = toolbar::SMALL_BUTTON;
+                    if toolbar::icon_button(ui, Glyph::Up, "↑", "Older (Enter)", true, false, true, small).clicked() {
                         step = Some(true);
                     }
-                    if ui.small_button("↓").role(Role::Button, "Next match").on_hover_text("Newer (Shift+Enter)").clicked() {
+                    if toolbar::icon_button(ui, Glyph::Down, "↓", "Newer (Shift+Enter)", true, false, true, small).clicked() {
                         step = Some(false);
                     }
-                    if ui.small_button("×").role(Role::Button, "Close Search").on_hover_text("Close (Esc)").clicked() {
+                    if toolbar::icon_button(ui, Glyph::Close, "×", "Close (Esc)", true, false, true, small).clicked() {
                         close = true;
                     }
-                    let _ = &v;
                 });
             });
         });
@@ -1553,27 +1483,8 @@ impl TermApp {
             Prompt::Quit { what } if self.others.is_empty() => (format!("Quit while {what} is running?"), "Everything running in the window will be stopped.", "Quit"),
             Prompt::Quit { what } => (format!("Quit while {what} is running?"), "Everything running in every window will be stopped.", "Quit"),
         };
-        // Return is the highlighted button, as Escape is Cancel, unless Tab has put the keyboard
-        // on Cancel. The key is taken so nothing behind the question sees it.
-        let mut answer = (rivet_look::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter))).then_some(true);
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(r_lg());
-        egui::Modal::new(egui::Id::unique(("rivet-term-prompt", self.w.vp))).frame(frame).show(ctx, |ui| {
-            ui.set_width(420.0);
-            let v = ui.visuals().clone();
-            ui.label(egui::RichText::new(&title).heading().color(v.strong_text_color()));
-            ui.add_space(4.0);
-            ui.label(egui::RichText::new(sub).color(v.weak_text_color()));
-            ui.add_space(18.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-                if ui.add(egui::Button::new(egui::RichText::new(yes).color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button())).clicked() {
-                    answer = Some(true);
-                }
-                if ui.add(egui::Button::new("Cancel").corner_radius(r_button())).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    answer = Some(false);
-                }
-            });
-        });
+        let q = dialog::Question::danger(&title, yes).line(sub);
+        let answer = dialog::confirm(ctx, ("rivet-term-prompt", self.w.vp), &q).map(|a| a == dialog::Answer::Yes);
         match answer {
             Some(true) => {
                 self.w.prompt = None;
@@ -1673,14 +1584,13 @@ impl TermApp {
         }
         // The window: menu bar (optional), the tab row, the panes.
         // With the menus on the panel (Rivet Shell's app menu), the window leaves its bar out.
-        if self.s.show_menubar && !self.appmenu.shown() {
+        if self.appmenu.placement(self.s.show_menubar) == rivet_menu::Placement::Bar {
             let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2));
             egui::Panel::top("term-menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
-                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw_styled(ui, &menu_style), &ctx));
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), &ctx));
             });
         }
-        let chrome = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 12, top: 6, bottom: 6 });
-        egui::Panel::top("term-tabs").show_separator_line(false).frame(chrome).show(ui, |ui| self.toolbar(ui));
+        toolbar::panel("term-tabs", v.panel_fill).show(ui, |ui| self.toolbar(ui));
         let main = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 2, bottom: 12 });
         let mut area = Rect::NOTHING;
         egui::CentralPanel::default().frame(main).show(ui, |ui| {
@@ -1688,31 +1598,21 @@ impl TermApp {
             self.panes(ui);
         });
         // A short note (the layout changed, something went wrong).
-        if let Some((text, at)) = &self.w.note {
-            let age = now - at;
-            if age < 2.2 {
-                let a = (1.0 - ((age - 1.6) / 0.6).clamp(0.0, 1.0)) as f32;
-                let g = ctx.fonts_mut(|f| f.layout_no_wrap(text.clone(), fonts::ui_font(12.5), v.strong_text_color()));
-                let r = Rect::from_center_size(Pos2::new(area.center().x, area.bottom() - 30.0), g.size() + Vec2::new(28.0, 14.0));
-                let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("rivet-term-note")));
-                if rivet_look::style::retro(&ctx) {
-                    // Retro: a solid box outlined in ink, with a hard shadow, fading as a whole.
-                    painter.rect_filled(r.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v).gamma_multiply(a));
-                    painter.rect(r, r_button(), palette::mix(v.window_fill, v.text_color(), 0.08).gamma_multiply(a), Stroke::new(1.5, retro_line(&v).gamma_multiply(a)), egui::StrokeKind::Inside);
-                } else {
-                    painter.rect_filled(r, r_md(), palette::mix(v.window_fill, v.text_color(), 0.08).gamma_multiply(a));
-                }
-                painter.galley(r.center() - g.size() / 2.0, g, v.strong_text_color().gamma_multiply(a));
-                ctx.request_repaint();
-            } else {
-                self.w.note = None;
-            }
-        }
+        self.w.note.toast(&ctx, &format!("rivet-term-note-{:?}", self.w.vp));
         if let (Some(at), Some(shot)) = (self.find_at, &self.shot)
             && shot.frames() >= at
         {
             self.find_at = None;
             self.find_step(true);
+        }
+        // Files dropped on the window: their paths are typed into the focused pane, quoted.
+        let dropped = rivet_kit::wldrop::show(&ctx, area, "Drop to paste the path", "");
+        if !dropped.is_empty()
+            && let Some(s) = self.focused()
+        {
+            let text: Vec<String> = dropped.iter().map(|p| shell_quote(&p.to_string_lossy())).collect();
+            view::paste(s, &(text.join(" ") + " "));
+            self.w.refocus = true;
         }
         self.find_bar(&ctx, area);
         self.quick_panel(&ctx);
@@ -1755,12 +1655,18 @@ impl TermApp {
     }
 }
 
-/// A small drawing of a layout, for its button.
-fn layout_glyph(p: &egui::Painter, c: Pos2, l: Layout, col: Color32) {
+/// A small drawing of a layout for its button, or of a pane split in two (None) for New Pane.
+/// The shared glyphs have no pictures of pane layouts.
+fn layout_glyph(p: &egui::Painter, c: Pos2, l: Option<Layout>, col: Color32) {
+    // check-app: allow (pane layouts are Terminal's own; rivet_look::glyphs has none)
     let b = Rect::from_center_size(c, Vec2::new(16.0, 13.0));
-    let s = Stroke::new(1.4, col);
-    p.rect_stroke(b, 2.5, s, egui::StrokeKind::Inside);
+    let s = Stroke::new(rivet_look::glyphs::weight(rivet_look::glyphs::SIZE), col);
+    p.rect_stroke(b, r_xs(), s, egui::StrokeKind::Inside);
     let (x, y) = (b.center().x, b.center().y);
+    let Some(l) = l else {
+        p.line_segment([Pos2::new(x, b.top()), Pos2::new(x, b.bottom())], s);
+        return;
+    };
     match l {
         Layout::Tall => {
             p.line_segment([Pos2::new(x, b.top()), Pos2::new(x, b.bottom())], s);
@@ -1788,6 +1694,14 @@ fn layout_glyph(p: &egui::Painter, c: Pos2, l: Layout, col: Color32) {
         }
         Layout::One => {}
     }
+}
+
+/// `word` as the shell reads it back: in single quotes, unless it's only safe characters.
+fn shell_quote(word: &str) -> String {
+    if !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+,:@%=".contains(c)) {
+        return word.to_string();
+    }
+    format!("'{}'", word.replace('\'', "'\\''"))
 }
 
 /// The program's windows, for eframe. Each window other than the first is a viewport of its
@@ -1827,9 +1741,16 @@ impl eframe::App for Windows {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let shared = self.0.clone();
-        lock(&self.0).root_frame(ui, &shared);
+        let mut app = lock(&self.0);
+        // Files dragged in from other apps: the toolkit only reports them on X11, so listen on
+        // Wayland too.
+        if !app.drops_started && app.shot.is_none() {
+            app.drops_started = true;
+            rivet_kit::wldrop::start_for(frame, ui.ctx());
+        }
+        app.root_frame(ui, &shared);
     }
 }
 
@@ -1845,7 +1766,7 @@ impl TermApp {
         let c = self.choice();
         // The terminal font is the monospace family; the interface follows the desktop.
         self.look.set_fonts(&ctx, "", "", &self.s.font);
-        self.look.set_style(self.s.style);
+        self.look.set_style(self.s.look.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
         let kit = self.s.builtin_icons.then(|| {
             let v = ctx.global_style().visuals.clone();
@@ -1853,11 +1774,12 @@ impl TermApp {
         });
         self.icons.set_builtin(kit);
         // Windows asked for by later launches of the program.
-        let asked: Vec<Start> = self.inbox.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+        let asked: Vec<Start> = self.inbox.as_ref().map(|rx| rx.try_iter().map(|m| crate::instance::decode(&m)).collect()).unwrap_or_default();
         for start in asked {
             self.open_window(start, Vec::new(), Vec2::new(960.0, 620.0));
         }
         self.others.append(&mut self.pending);
+        rivet_look::crash::show_unseen(ui.ctx(), &crate::CRASH);
         self.window(ui);
         // Screenshots draw every window inside the first, right away.
         let embed = ctx.embed_viewports();
