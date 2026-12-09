@@ -124,10 +124,10 @@ fn usage_popover(ui: &mut egui::Ui, q: &Quotas) {
                     let col = level(ui, win.used);
                     painter.text(Pos2::new(r.right(), r.top() + 8.0), Align2::RIGHT_CENTER, format!("{:.0}% used", win.used), ui_font(12.0), if win.used >= 75.0 { col } else { v.text_color() });
                     let bar = Rect::from_min_size(Pos2::new(r.left(), r.top() + 18.0), Vec2::new(w, 6.0));
-                    painter.rect_filled(bar, 3.0, mix(v.panel_fill, v.text_color(), 0.12));
+                    painter.rect_filled(bar, bar.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.12));
                     let frac = (win.used / 100.0).clamp(0.0, 1.0);
                     if frac > 0.0 {
-                        painter.rect_filled(Rect::from_min_size(bar.min, Vec2::new((bar.width() * frac).max(6.0), bar.height())), 3.0, col);
+                        painter.rect_filled(Rect::from_min_size(bar.min, Vec2::new((bar.width() * frac).max(6.0), bar.height())), bar.height() / 2.0, col);
                     }
                 }
             }

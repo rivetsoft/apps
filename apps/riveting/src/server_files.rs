@@ -208,7 +208,11 @@ impl App {
         std::thread::spawn(move || {
             let name = file.rsplit('/').next().unwrap_or(&file).to_string();
             let result = match fetch(&server, &rivet, &file, &to) {
-                Ok(()) if save => crate::files_view::save_copy(&to),
+                Ok(()) if save => {
+                    let _ = tx.send(Picked::Fetched(to));
+                    ctx.request_repaint();
+                    return;
+                }
                 Ok(()) => crate::files_view::open(&to).err(),
                 Err(e) => Some(format!("{name} couldn't be copied out of the computer. {e}")),
             };
@@ -219,16 +223,19 @@ impl App {
 
     /// Asks for a file on this desktop and writes it into the folder shown.
     fn add_server_file(&mut self, rivet: &str, folder: &str) {
-        let Some(server) = self.cloud.server.clone() else { return };
-        if self.checking {
+        if self.cloud.server.is_none() || self.checking {
             return;
         }
+        self.chooser.ask(crate::files_view::Pick::ServerFile(rivet.to_string(), folder.to_string()), rivet_xdg::portal::Ask::open("Add a File"));
+    }
+
+    /// Writes the file picked for Add a File into the folder shown, on its own thread.
+    pub(crate) fn put_server_file(&mut self, rivet: &str, folder: &str, from: PathBuf) {
+        let Some(server) = self.cloud.server.clone() else { return };
         let (tx, ctx, store, rivet, folder) = (self.picked_tx.clone(), self.ctx.clone(), self.server_files.places.clone(), rivet.to_string(), folder.to_string());
         std::thread::spawn(move || {
-            let Ok(picked) = rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::open("Add a File"), "") else { return };
-            let Some(from) = picked.first() else { return };
             let name = from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            let result = std::fs::read(from).map_err(|e| e.to_string()).and_then(|bytes| put(&server, &rivet, &joined(&folder, &name), &bytes));
+            let result = std::fs::read(&from).map_err(|e| e.to_string()).and_then(|bytes| put(&server, &rivet, &joined(&folder, &name), &bytes));
             App::list_again(&store, &rivet);
             let _ = tx.send(Picked::Saved(result.err().map(|e| format!("{name} couldn't be added. {e}"))));
             ctx.request_repaint();

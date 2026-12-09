@@ -377,7 +377,7 @@ impl App {
                     }
                     ui.add(egui::Label::new(view.shown.sentence.as_str()).wrap());
                     ui.add_space(12.0);
-                    let primary = |text: &str| egui::Button::new(RichText::new(text).color(theme::StatusColors::on(accent))).fill(accent);
+                    let primary = |text: &str| egui::Button::new(RichText::new(text).color(theme::on(accent))).fill(accent);
                     if view.shown.phase == Phase::Asleep && ui.add(primary("Wake Computer")).clicked() {
                         let feed = view.fresh(&ctx, size);
                         view.link.ask(Ask::Wake(feed, size.cols, size.lines));
@@ -426,7 +426,7 @@ impl App {
             if view.shown.phase == Phase::Starting {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_center_size(space.center(), Vec2::new(260.0, 70.0))).layout(Layout::top_down(Align::Center)), |ui| {
                     if !self.checking {
-                        ui.add(egui::Spinner::new().size(22.0));
+                        rivet_look::widgets::spinner(ui);
                         ui.add_space(8.0);
                     }
                     ui.label(RichText::new("Opening the terminal…").color(weak));

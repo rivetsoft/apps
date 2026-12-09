@@ -10,7 +10,7 @@ use rivet_engine::Protocol;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
 use rivet_look::palette::mix;
-use rivet_look::theme::{self, r_button};
+use rivet_look::theme::{self, r_button, r_sm};
 use rivet_usage::{Provider, State, until};
 
 use crate::desk::{Edit, Rivet};
@@ -104,7 +104,7 @@ impl App {
         if theme::retro() {
             ui.painter().rect(r, r_button(), fill, Stroke::new(1.5, theme::retro_line(&v)), egui::StrokeKind::Inside);
         } else {
-            ui.painter().rect_filled(r, 11.0, fill);
+            ui.painter().rect_filled(r, r.height() / 2.0, fill);
         }
         let mut x = r.left() + 10.0;
         if let Some(t) = &tex {
@@ -178,14 +178,7 @@ impl App {
             egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
                 ui.set_width(300.0);
                 ui.horizontal(|ui| {
-                    if let Some(t) = &find {
-                        let (r, _) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::hover());
-                        ui.painter().image(t.id(), Rect::from_center_size(r.center() + Vec2::new(3.0, 0.0), Vec2::splat(14.0)), UV, v.weak_text_color());
-                    }
-                    let field = ui.add(egui::TextEdit::singleline(&mut search).hint_text("Search models").frame(egui::Frame::NONE).desired_width(160.0)).accessible_name("Search models");
-                    if focus {
-                        field.request_focus();
-                    }
+                    rivet_look::search::SearchBox::new(&mut search, "riveting-model-search", "Search models").icon(find.as_ref()).width(190.0).focus(focus).show(ui);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let by = ui.add(egui::Button::selectable(!flat, RichText::new("By provider").size(12.0))).on_hover_text("Group the models under their provider");
                         if by.clicked() {
@@ -448,9 +441,9 @@ fn reasoning_slider(ui: &mut egui::Ui, at: usize) -> Option<usize> {
     let shown = picked.unwrap_or(at);
     let accent = v.selection.bg_fill;
     let painter = ui.painter();
-    painter.rect_filled(r, 6.0, mix(v.panel_fill, v.text_color(), 0.1));
+    painter.rect_filled(r, r_sm(), mix(v.panel_fill, v.text_color(), 0.1));
     let knob_x = x_of(shown);
-    painter.rect_filled(Rect::from_min_max(r.min, Pos2::new(knob_x + 6.0, r.bottom())), 6.0, accent.gamma_multiply(0.55));
+    painter.rect_filled(Rect::from_min_max(r.min, Pos2::new(knob_x + 6.0, r.bottom())), r_sm(), accent.gamma_multiply(0.55));
     for i in 1..n {
         let x = x_of(i);
         if (x - knob_x).abs() > 1.0 {

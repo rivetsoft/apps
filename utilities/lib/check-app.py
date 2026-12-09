@@ -54,8 +54,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # it's clean. A new app is never added here.
 REPORT_ONLY = {
     "softcore",
-    "fetch", "greeter", "bookmarks", "recap",
-    "rivetctl", "riveting", "cloud",
+    "fetch", "greeter",
+    "rivetctl", "cloud",
 }
 
 # Launcher entries named apart from their program: Rivet Files is the `rivet` program, and its

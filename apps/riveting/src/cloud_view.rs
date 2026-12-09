@@ -31,7 +31,7 @@ impl App {
             section(ui, "Where Rivets run", &mut |ui| {
                 if let Some(w) = &working {
                     ui.horizontal(|ui| {
-                        ui.spinner();
+                        rivet_look::widgets::spinner(ui);
                         ui.label(w);
                     });
                     return;
@@ -62,7 +62,7 @@ impl App {
             }
         });
         if on_cloud && page.forgetting() {
-            hint(ui, "Your Rivets run on this server. Forgetting it leaves them there, and the copy this computer kept when they moved stays in its riveting.moved folder.");
+            hint(ui, "Forgetting this server leaves your Rivets running on it.");
         }
         self.cloud.page = page;
         if did == Some(rivet_cloud_client::ui::page::Did::Connection) {
@@ -93,11 +93,11 @@ impl App {
         let mine = self.integrations.list.clone();
         let mut chosen: Option<(serde_json::Value, bool)> = None;
         section(ui, "Integrations on the server", &mut |ui| {
-            hint(ui, "Your Rivets on the server reach only the integrations added there. A key goes only when you send it, and the server keeps it encrypted.");
+            hint(ui, "Your Rivets on the server reach only the integrations added there.");
             ui.add_space(8.0);
             let Some(listing) = &listing else {
                 ui.horizontal(|ui| {
-                    ui.spinner();
+                    rivet_look::widgets::spinner(ui);
                     ui.label("Reading the server's integrations…");
                 });
                 return;

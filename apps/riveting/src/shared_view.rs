@@ -362,8 +362,8 @@ impl App {
         let face = |name: &str, color: &str| json!({ "name": name, "face": { "pose": "wave", "color": color } });
         let at = self.now() - 3600;
         self.cloud.shared.list = vec![
-            json!({ "share": "trip", "name": "Trip", "by": "Aaron", "access": "read", "busy": false, "lines": 4, "lead": "Nova", "members": [face("Nova", "#d53f8c"), face("Kai", "#0084b8"), face("Ada", "#e5a50a")], "last": { "speaker": "Ada", "text": "The hotel by the station has rooms on the 14th.", "at": at + 540 } }),
-            json!({ "share": "garden", "name": "Garden", "by": "Kim", "access": "edit", "memory": true, "board": true, "busy": true, "lines": 3, "members": [face("Fern", "#26a269"), face("Moss", "#8f5ea2")], "last": { "speaker": "Fern", "text": "Plant the garlic before the first frost.", "at": at + 300 } }),
+            json!({ "share": "trip", "name": "Trip", "by": "Aaron", "access": "read", "busy": false, "lines": 4, "lead": "Nova", "members": [face("Nova", "#d53f8c"), face("Kai", "#0084b8"), face("Ada", "#e5a50a")], "last": { "speaker": "Ada", "text": "The hotel by the station has rooms on the 14th.", "at": at + 540 } }), // check-app: allow sample faces' tints for screenshots
+            json!({ "share": "garden", "name": "Garden", "by": "Kim", "access": "edit", "memory": true, "board": true, "busy": true, "lines": 3, "members": [face("Fern", "#26a269"), face("Moss", "#8f5ea2")], "last": { "speaker": "Fern", "text": "Plant the garlic before the first frost.", "at": at + 300 } }), // check-app: allow sample faces' tints for screenshots
         ];
         let line = |speaker: &str, text: &str, at: u64, state: &str| json!({ "line": { "speaker": speaker, "text": text, "at": at, "state": state } });
         (self.cloud.shared.open, self.cloud.shared.lines) = if scene != "shared" {
@@ -491,9 +491,6 @@ impl App {
                     list.remove(k);
                 }
                 ui.add_space(4.0);
-            }
-            if can_write && ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
-                ui.label(RichText::new("Drop to attach to this message").size(12.5).color(v.selection.bg_fill));
             }
             let mut send = false;
             let mut attach = false;

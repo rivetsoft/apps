@@ -1,0 +1,8 @@
+- **Menus like the other Rivet apps.** The menu button opens Bookmarks, View and Help, and the same menus show in the panel's App Menu under Rivet Shell. Ctrl+M shows them as a menu bar instead.
+- A chosen card is marked the way chosen rows are in every Rivet app: a light tint with an accent outline.
+- Removing a group asks in the dialog every app uses: Return keeps the group, and only Remove Group takes it away.
+- Status lines go away on their own: a finished one after 6 seconds, one with Undo after 10. Problems stay until dismissed.
+- With no bookmarks, the page shows one Add Link button; importing a file is in the menu.
+- Preferences' Appearance and About pages are the ones every Rivet app shows.
+- Settings saved by a newer version are kept when this one saves.
+- After a crash, the next start offers to report it.

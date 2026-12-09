@@ -1,0 +1,8 @@
+- **Menus like the other Rivet apps.** The menu button opens Meeting, View and Help, and the same menus show in the panel's App Menu under Rivet Shell. Ctrl+M shows them as a menu bar instead.
+- The sidebar is 260 wide, with meetings in the two-line rows the other Rivet apps use, and the chosen one marked with a light tint and an accent outline.
+- The sound meters and the transcription progress bar are the ones every Rivet app draws.
+- Deleting a meeting asks in the dialog every app uses: Return keeps the meeting.
+- Status lines go away on their own: a finished one after 6 seconds. Problems stay until dismissed.
+- Preferences has a Keyboard page, and its Appearance and About pages are the ones every Rivet app shows.
+- Settings saved by a newer version are kept when this one saves.
+- After a crash, the next start offers to report it.

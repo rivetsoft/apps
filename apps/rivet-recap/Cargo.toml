@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
+rivet-menu = { path = "../../crates/rivet-menu" }
 # The tray icon, and opening folders and files.
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 # Recording the microphone and the call through PipeWire.

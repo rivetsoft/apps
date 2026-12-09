@@ -32,6 +32,22 @@ pub enum Picked {
     /// A picture chosen as this Rivet's face, made into one (see `face::picture_face`), or why
     /// it couldn't be.
     Face(String, Result<Vec<u8>, String>),
+    /// A file copied out of a computer, to ask where to save it.
+    Fetched(PathBuf),
+}
+
+/// What a file picker was opened for, given back with what was chosen.
+pub enum Pick {
+    /// Files to attach in the conversation with this key.
+    Attach(String),
+    /// A picture to be this Rivet's face.
+    Face(String),
+    /// Where to save a copy of this file.
+    SaveCopy(PathBuf),
+    /// The folder a Rivet's computer shares, put in this slot.
+    ShareFolder(std::sync::Arc<std::sync::Mutex<Option<PathBuf>>>),
+    /// A file to write into this folder of this Rivet's computer on the server.
+    ServerFile(String, String),
 }
 
 /// Saves a pasted picture as "Pasted picture.png" in a folder of its own under the temporary
@@ -58,14 +74,10 @@ pub fn mime(name: &str) -> &'static str {
     }
 }
 
-/// Asks where to save a copy of a file and copies it there. None, or what went wrong.
-pub(crate) fn save_copy(from: &Path) -> Option<String> {
+/// Copies a file to where the picker said to save it. None, or what went wrong.
+fn save_copy(from: &Path, to: &Path) -> Option<String> {
     let name = from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    match rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::save("Save a Copy", &name), "") {
-        Ok(to) if !to.is_empty() => std::fs::copy(from, &to[0]).err().map(|e| format!("{name} couldn't be saved: {e}.")),
-        Ok(_) => None,
-        Err(e) => Some(format!("{name} couldn't be saved: {e}.")),
-    }
+    std::fs::copy(from, to).err().map(|e| format!("{name} couldn't be saved: {e}."))
 }
 
 /// Opens a file in the desktop's app for it.
@@ -99,16 +111,7 @@ impl App {
         if self.checking {
             return;
         }
-        let tx = self.picked_tx.clone();
-        let ctx = self.ctx.clone();
-        std::thread::spawn(move || {
-            if let Ok(paths) = rivet_xdg::portal::ask(&rivet_xdg::portal::Ask::open_many("Attach Files"), "")
-                && !paths.is_empty()
-            {
-                let _ = tx.send(Picked::Attach(key, paths));
-                ctx.request_repaint();
-            }
-        });
+        self.chooser.ask(Pick::Attach(key), rivet_xdg::portal::Ask::open_many("Attach Files"));
     }
 
     /// Attaches a picture pasted in the conversation with this key: it's saved as a PNG on its
@@ -131,16 +134,36 @@ impl App {
         if self.checking {
             return;
         }
-        let (tx, ctx, id) = (self.picked_tx.clone(), self.ctx.clone(), id.to_string());
-        std::thread::spawn(move || {
-            let ask = rivet_xdg::portal::Ask::open("Choose a Picture").filter(rivet_xdg::portal::Filter::pictures());
-            if let Ok(paths) = rivet_xdg::portal::ask(&ask, "")
-                && let Some(path) = paths.first()
-            {
-                let _ = tx.send(Picked::Face(id, crate::face::picture_face(path)));
-                ctx.request_repaint();
+        self.chooser.ask(Pick::Face(id.to_string()), rivet_xdg::portal::Ask::open("Choose a Picture").filter(rivet_xdg::portal::Filter::pictures()));
+    }
+
+    /// What a file picker gave back: attachments, a face, where to save a copy, a shared folder
+    /// or a file for a computer on the server.
+    fn take_picked(&mut self, ctx: &egui::Context) {
+        let Some((pick, paths)) = self.chooser.show(ctx) else { return };
+        let Some(first) = paths.first().cloned() else { return };
+        let (tx, repaint) = (self.picked_tx.clone(), self.ctx.clone());
+        match pick {
+            Pick::Attach(key) => self.add_pending(key, paths),
+            Pick::Face(id) => {
+                std::thread::spawn(move || {
+                    let _ = tx.send(Picked::Face(id, crate::face::picture_face(&first)));
+                    repaint.request_repaint();
+                });
             }
-        });
+            Pick::SaveCopy(from) => {
+                std::thread::spawn(move || {
+                    let _ = tx.send(Picked::Saved(save_copy(&from, &first)));
+                    repaint.request_repaint();
+                });
+            }
+            Pick::ShareFolder(slot) => {
+                if let Ok(mut slot) = slot.lock() {
+                    *slot = Some(first);
+                }
+            }
+            Pick::ServerFile(rivet, folder) => self.put_server_file(&rivet, &folder, first),
+        }
     }
 
     /// Asks where to save a copy of a file, and copies it there.
@@ -148,13 +171,8 @@ impl App {
         if self.checking {
             return;
         }
-        let tx = self.picked_tx.clone();
-        let from = path.to_path_buf();
-        let ctx = self.ctx.clone();
-        std::thread::spawn(move || {
-            let _ = tx.send(Picked::Saved(save_copy(&from)));
-            ctx.request_repaint();
-        });
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        self.chooser.ask(Pick::SaveCopy(path.to_path_buf()), rivet_xdg::portal::Ask::save("Save a Copy", &name));
     }
 
     /// Opens a file in a Rivet's computer, or asks where to save a copy of it: it's copied out
@@ -169,7 +187,11 @@ impl App {
         let to = std::env::temp_dir().join(format!("riveting-computer-{}", std::process::id())).join(computer.name()).join(Path::new(&file).parent().unwrap_or(Path::new("")));
         std::thread::spawn(move || {
             let result = match computer.copy_out(&file, &to) {
-                Ok(copy) if save => save_copy(&copy),
+                Ok(copy) if save => {
+                    let _ = tx.send(Picked::Fetched(copy));
+                    ctx.request_repaint();
+                    return;
+                }
                 Ok(copy) => open(&copy).err(),
                 Err(e) => Some(format!("{file} couldn't be copied out of the computer: {e}")),
             };
@@ -215,27 +237,32 @@ impl App {
 
     /// Reads what the file pickers and drops brought in this frame.
     pub(crate) fn take_files(&mut self, ctx: &egui::Context) {
+        self.take_picked(ctx);
         while let Ok(p) = self.picked_rx.try_recv() {
             match p {
                 Picked::Attach(key, paths) => self.add_pending(key, paths),
                 Picked::Saved(err) => self.note = err,
+                Picked::Fetched(path) => self.save_as(&path),
                 Picked::Face(id, made) => match made.and_then(|png| self.settings.desk.set_picture(&id, &png)) {
                     Ok(()) => self.save(),
                     Err(e) => self.note = Some(e),
                 },
             }
         }
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
-        if !dropped.is_empty()
-            && let Some(conv) = self.open.clone()
-            && !matches!(conv, Conv::Side(_))
-        {
-            self.add_pending(conv.key(), dropped);
-        } else if !dropped.is_empty()
-            && self.open.is_none()
-            && let Some(share) = self.cloud.shared.writable()
-        {
-            self.add_pending(crate::shared_view::pending_key(&share), dropped);
+        // Files dropped on the window go to the open conversation's message.
+        let key = match self.open.clone() {
+            Some(Conv::Side(_)) => None,
+            Some(conv) => Some(conv.key()),
+            None => self.cloud.shared.writable().map(|share| crate::shared_view::pending_key(&share)),
+        };
+        match key {
+            Some(key) => {
+                let dropped = rivet_kit::wldrop::show(ctx, ctx.content_rect(), "Drop to attach to this message", "");
+                if !dropped.is_empty() {
+                    self.add_pending(key, dropped);
+                }
+            }
+            None => drop(rivet_kit::wldrop::poll(ctx)),
         }
         self.thumbs.poll(ctx);
         self.pictures.poll(ctx);
@@ -410,10 +437,7 @@ impl App {
             ui.label(RichText::new("What you attached in a chat or room, and what Rivets made in their own folders and computers.").size(12.5).color(v.weak_text_color()));
             ui.add_space(12.0);
             if all.is_empty() && computers.is_empty() && !self.has_server_files() {
-                ui.add_space(30.0);
-                ui.vertical_centered(|ui| {
-                    ui.label(RichText::new("No files yet. Attach one in a chat with the paper clip, or drop it on the window.").color(v.weak_text_color()));
-                });
+                Self::empty(ui, "No files yet. Attach one in a chat with the paper clip, or drop it on the window.");
                 return;
             }
             let mut groups: Vec<(String, Vec<&Shared>)> = Vec::new();

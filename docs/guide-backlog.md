@@ -1034,6 +1034,30 @@ From `prefs.rs`, Port, "Change it only if another program uses 7718."
 of the ports development servers use. A browser set to the start page keeps the old address after
 a change: turn Use as Home Page off and on again to give it the new one.
 
+## Rivet Recap
+
+### Preferences: Recording
+
+From `prefs.rs`, the Call's sound and Tray hints.
+
+A change of microphone or output applies to the next recording, not the one going on. Some
+desktops, such as GNOME without an extension, show no tray icons; Recap still records from its
+window and from `rivet-recap record`.
+
+### Preferences: Summaries
+
+From `prefs.rs`, the Summaries hint.
+
+With summaries off, the meeting's note still has what you typed and the transcript.
+
+### The recording notice and Privacy
+
+From `gui.rs` (the notice before the first recording) and `prefs.rs` (Privacy).
+
+Recording laws differ by place, and some require everyone on the call to agree to be recorded.
+Recap shows the notice before your first recording, with a sentence to copy into the meeting's
+chat or say out loud.
+
 ## Riveting
 
 ### Empty roster
@@ -1208,6 +1232,31 @@ room's opens from the button beside Room Settings. Routines open the same ways (
 open the file in Rivet Notes when Notes is installed (the memory folder opens as a vault).
 Archiving a Rivet keeps its memory. Delete Memory, on its Memory page, deletes it after a
 confirmation.
+
+### Hints cut to one sentence (December 2026)
+
+From the standardization pass; each was cut to its first sentence or merged into one.
+
+- Rivet Cloud (`cloud_view.rs`): your Rivets run on the server. Forgetting it leaves them there,
+  and the copy this computer kept when they moved stays in its `riveting.moved` folder. A key
+  goes only when you send it, and the server keeps it encrypted.
+- Composio (`composio_view.rs`): everyone on your server connects their apps under the server's
+  key, and the apps stay connected in your Composio project. A Rivet can always find an app's
+  actions and run them; while changes ask first, each action asks before it runs, and Allow for
+  This Chat covers that action only. A project API key lets Composio's apps be chosen for each
+  Rivet, with its own tools.
+- A Rivet's computer (`computer_view.rs`, `server_computer_view.rs`): it's a Linux container
+  with a shell, files and the internet. After a change its home folder stays, with what it
+  installed there.
+- The welcome (`gui.rs`): the Rivets run on this computer.
+- Deleting (`gui.rs`): rooms keep what a deleted Rivet said. A deleted room's cards stay on the
+  board, and each Rivet keeps its chat.
+- Integrations (`integrations_view.rs`): Rivets never see a key's value, and it isn't in any
+  chat. They use 1Password items by reference. Google is signed in to in your browser. A Rivet
+  with a computer runs an integration's server there.
+- Routines (`routines_view.rs`): a webhook is an address another service calls to wake a Rivet.
+  What a request carries goes to the Rivet as data, never as instructions. A routine is an
+  instruction a Rivet runs on a schedule, such as every weekday at 9:00.
 
 ## rivetctl
 

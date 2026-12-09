@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use rivet_cloud_client::Server;
 use rivet_integrations::composio::{self, Account, Library, SignIn, Status, Tool, Toolkit};
 use rivet_kit::mem::ByteCache;
+use rivet_look::fonts::ui_font;
 use serde_json::Value;
 
 use super::*;
@@ -231,7 +232,7 @@ fn plate() -> Color32 {
 fn sample_mark(slug: &str) -> Option<String> {
     let e = catalog::all().into_iter().find(|e| composio::squash(&e.id) == slug || composio::squash(&e.icon) == slug)?;
     let svg = e.mark()?;
-    let color = if slug == "github" { "#181717".to_string() } else { e.color.clone() };
+    let color = if slug == "github" { "#181717".to_string() } else { e.color.clone() }; // check-app: allow GitHub's brand color on its mark in screenshots
     Some(svg.replacen("<svg ", &format!("<svg fill=\"{color}\" "), 1))
 }
 
@@ -813,7 +814,7 @@ fn paint_app_tile(ui: &egui::Ui, marks: &mut Marks, t: &Toolkit, rect: egui::Rec
         Some(tex) => theme::paint_tex(p, &tex, egui::Rect::from_center_size(rect.center(), Vec2::splat(mark)), Color32::WHITE),
         None => {
             let letters = Entry { name: t.name.clone(), ..Default::default() }.letters();
-            p.text(rect.center(), egui::Align2::CENTER_CENTER, letters, egui::FontId::proportional(rect.width() * 0.38), v.text_color());
+            p.text(rect.center(), egui::Align2::CENTER_CENTER, letters, ui_font(rect.width() * 0.38), v.text_color());
         }
     }
 }
@@ -869,7 +870,7 @@ impl App {
             ui.label(RichText::new("Apps through Composio").size(12.0).strong().color(weak));
             ui.label(RichText::new(format!("{}", shown.len())).size(12.0).color(weak));
             if self.integrations.composio.reading.load(Ordering::Relaxed) {
-                ui.spinner();
+                rivet_look::widgets::spinner(ui);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.checkbox(&mut self.integrations.composio.show_all, "Show apps that need setup").on_hover_text(format!("{needing} apps need their sign-in set up in Composio first"));
@@ -1007,10 +1008,10 @@ impl App {
         ui.add(egui::Label::new(&t.description).wrap());
         ui.add_space(10.0);
         let accent = ui.visuals().selection.bg_fill;
-        let on = theme::StatusColors::on(accent);
+        let on = theme::on(accent);
         if let Some(c) = self.integrations.composio.connecting.as_ref().filter(|c| c.slug == slug) {
             ui.horizontal(|ui| {
-                ui.spinner();
+                rivet_look::widgets::spinner(ui);
                 ui.label(format!("Finish connecting {} in the browser window that opened.", c.name));
             });
             ui.add(egui::Label::new(RichText::new("Riveting waits 10 minutes. If no window opened, check your browser.").small().color(weak)).wrap());
@@ -1111,7 +1112,7 @@ impl App {
         let tools = match found {
             None => {
                 ui.horizontal(|ui| {
-                    ui.spinner();
+                    rivet_look::widgets::spinner(ui);
                     ui.label("Reading its tools…");
                 });
                 return;
@@ -1130,7 +1131,7 @@ impl App {
             ui.add(egui::Label::new(RichText::new("It has too many tools to give a Rivet all of them, so only the ones you turn on are used.").small().color(weak)).wrap());
         }
         if tools.len() > 12 {
-            ui.add(egui::TextEdit::singleline(&mut self.integrations.composio.tool_query).hint_text("Search its tools").desired_width(ui.available_width().min(460.0))).accessible_name("Search its tools");
+            rivet_look::search::SearchBox::new(&mut self.integrations.composio.tool_query, "riveting-composio-tools", "Search its tools").width(ui.available_width().min(460.0)).show(ui);
         }
         let q = self.integrations.composio.tool_query.trim().to_lowercase();
         let shown: Vec<&Tool> = tools.iter().filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q) || t.slug.to_lowercase().contains(&q)).collect();
@@ -1186,7 +1187,7 @@ impl App {
             match done.lock().ok().and_then(|mut d| d.take()) {
                 None => {
                     ui.horizontal(|ui| {
-                        ui.spinner();
+                        rivet_look::widgets::spinner(ui);
                         ui.label(format!("Disconnecting {}…", i.name));
                     });
                     return;
@@ -1294,12 +1295,12 @@ impl App {
             let busy = r.key_busy.is_some();
             if r.key_open {
                 ui.label(RichText::new("Composio project key").strong().color(v.strong_text_color()));
-                ui.add(egui::Label::new(RichText::new("Make it in Composio's developer dashboard, under Settings. Everyone on your server connects their apps under it.").small().color(weak)).wrap());
+                ui.add(egui::Label::new(RichText::new("Make it in Composio's developer dashboard, under Settings.").small().color(weak)).wrap());
                 let mut send = false;
                 ui.horizontal(|ui| {
                     let field = ui.add(egui::TextEdit::singleline(&mut r.key).password(true).hint_text("Paste the project API key").desired_width(ui.available_width().min(460.0) - 190.0)).accessible_name("Project API key");
                     send = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    send |= ui.add_enabled(!busy && !r.key.trim().is_empty(), egui::Button::new(RichText::new("Save Key").color(theme::StatusColors::on(accent))).fill(accent)).clicked();
+                    send |= ui.add_enabled(!busy && !r.key.trim().is_empty(), egui::Button::new(RichText::new("Save Key").color(theme::on(accent))).fill(accent)).clicked();
                     if ui.add_enabled(!busy, egui::Button::new("Cancel")).clicked() {
                         r.key_open = false;
                         zero(&mut r.key);
@@ -1322,7 +1323,7 @@ impl App {
                 }
             } else if r.key_sure {
                 ui.label(RichText::new("Remove the Composio key?").strong().color(v.strong_text_color()));
-                ui.add(egui::Label::new(RichText::new("Nobody on your server can use their apps until a key is added again. The apps stay connected in your Composio project.").small().color(weak)).wrap());
+                ui.add(egui::Label::new(RichText::new("Nobody on your server can use their apps until a key is added again.").small().color(weak)).wrap());
                 ui.horizontal(|ui| {
                     if ui.add_enabled_ui(!busy, |ui| rivet_look::widgets::danger_button(ui, "Remove Key")).inner.clicked() && !busy {
                         let done: FromOp<()> = Arc::default();
@@ -1367,7 +1368,7 @@ impl App {
                             r.key_sure = true;
                         }
                         if o.sealing {
-                            let add = if o.key { egui::Button::new("Replace Key") } else { egui::Button::new(RichText::new("Add Key").color(theme::StatusColors::on(accent))).fill(accent) };
+                            let add = if o.key { egui::Button::new("Replace Key") } else { egui::Button::new(RichText::new("Add Key").color(theme::on(accent))).fill(accent) };
                             if ui.add(add).clicked() {
                                 r.key_open = true;
                             }
@@ -1377,7 +1378,7 @@ impl App {
             }
             if busy {
                 ui.horizontal(|ui| {
-                    ui.spinner();
+                    rivet_look::widgets::spinner(ui);
                     ui.label(RichText::new("Asking your server…").small().color(weak));
                 });
             }
@@ -1409,7 +1410,7 @@ impl App {
         let weak = ui.visuals().weak_text_color();
         ui.add_space(14.0);
         ui.label(RichText::new("What Rivets can do through Composio").size(12.0).strong().color(weak));
-        ui.add(egui::Label::new(RichText::new("They can always find an app's actions and run them. While changes ask first, each action asks you, and Allow for This Chat covers that action only.").small().color(weak)).wrap());
+        ui.add(egui::Label::new(RichText::new("While changes ask first, each action asks you before it runs.").small().color(weak)).wrap());
         let choices: [(&[&str], &str, &str); 4] = [
             (composio::CONNECTING, "Connect apps from a chat", "A Rivet gives you Composio's link for an app it needs."),
             (&[composio::PROXY], "Send requests to an app's own API", "Reading runs at once. Anything else asks you first."),
@@ -1433,7 +1434,7 @@ impl App {
         if self.integrations.hub_kind == Some(composio::Kind::Project) {
             ui.add_space(14.0);
             ui.label(RichText::new("App library").size(12.0).strong().color(weak));
-            ui.add(egui::Label::new("Your key is a project API key, so Composio's apps can be in the library, each connected on its own, with its own tools, for the Rivets you choose.").wrap());
+            ui.add(egui::Label::new("Composio's apps can be in the library, each connected on its own, for the Rivets you choose.").wrap());
             ui.add(egui::Label::new(RichText::new("Your Rivets then stop using Composio's own tools. Apps you connected before need connecting again.").small().color(weak)).wrap());
             if ui.button("Use the App Library").clicked() {
                 *changed = Some(Integration { account: composio::new_user(), ..changed.clone().unwrap_or_else(|| i.clone()) });
@@ -1480,7 +1481,7 @@ impl App {
                         ui.add(egui::Label::new(RichText::new(format!("Every Rivet can use it. Composio keeps the sign-in, and {name} never sees it.")).small().color(weak)).wrap());
                     }
                     ui.horizontal(|ui| {
-                        let on = theme::StatusColors::on(accent);
+                        let on = theme::on(accent);
                         if ready && !connecting && ui.add_enabled(self.integrations.composio.connecting.is_none(), egui::Button::new(RichText::new(if t.sign_in == SignIn::None { "Add App" } else { "Connect" }).color(on)).fill(accent)).clicked() {
                             let ctx = ui.ctx().clone();
                             self.integrations.connect(&ctx, t);
@@ -1497,7 +1498,7 @@ impl App {
                     });
                     if connecting {
                         ui.horizontal(|ui| {
-                            ui.spinner();
+                            rivet_look::widgets::spinner(ui);
                             ui.label(RichText::new(format!("Finish connecting {} in the browser window that opened.", t.name)).small());
                         });
                     }

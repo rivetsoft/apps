@@ -5,8 +5,8 @@
 
 use eframe::egui::{self, RichText, Sense, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{Mode, r_md};
-use rivet_look::{fonts, palette, prefs, windows};
+use rivet_look::theme::r_md;
+use rivet_look::{fonts, prefs, windows};
 
 use rivet_engine::Protocol;
 
@@ -25,23 +25,25 @@ pub enum Page {
     Memory,
     Providers,
     Profile,
-    Look,
+    Appearance,
     Cloud,
     Integrations,
+    Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 7] = [Page::Memory, Page::Providers, Page::Profile, Page::Look, Page::Cloud, Page::Integrations, Page::About];
+    const ALL: [Page; 8] = [Page::Memory, Page::Providers, Page::Profile, Page::Appearance, Page::Cloud, Page::Integrations, Page::Keyboard, Page::About];
 
     fn label(self) -> &'static str {
         match self {
             Page::Memory => "Memory",
             Page::Providers => "Providers",
             Page::Profile => "Profile",
-            Page::Look => "Look",
+            Page::Appearance => "Appearance",
             Page::Cloud => "Rivet Cloud",
             Page::Integrations => "Integrations",
+            Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
     }
@@ -52,9 +54,10 @@ impl Page {
             Page::Memory => "What the Rivet picked in the sidebar remembers",
             Page::Providers => "The AI services your Rivets answer through",
             Page::Profile => "How the window shows you, and what your Rivets call you",
-            Page::Look => "The style, light or dark, and your messages' color",
+            Page::Appearance => "The style, light or dark, and your messages' color",
             Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
             Page::Integrations => "What your Rivets can reach outside Riveting",
+            Page::Keyboard => "Keys and what they do",
             Page::About => "",
         }
     }
@@ -64,18 +67,41 @@ impl Page {
             Page::Memory => "document-edit-symbolic",
             Page::Providers => "network-server-symbolic",
             Page::Profile => "avatar-default-symbolic",
-            Page::Look => "preferences-desktop-appearance-symbolic",
+            Page::Appearance => "preferences-desktop-appearance-symbolic",
             Page::Cloud => "network-workgroup-symbolic",
             Page::Integrations => "application-x-addon-symbolic",
+            Page::Keyboard => "input-keyboard-symbolic",
             Page::About => "help-about-symbolic",
         }
     }
 
     /// A page by its name, for the screenshot hook; Providers for any other name.
     pub fn from_name(n: &str) -> Page {
-        Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(n.trim())).unwrap_or(Page::Providers)
+        let n = n.trim();
+        if n.eq_ignore_ascii_case("look") {
+            return Page::Appearance;
+        }
+        Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(n)).unwrap_or(Page::Providers)
     }
 }
+
+/// The Keyboard page: what each key does, and the key.
+pub(crate) const KEYS: [(&str, &str); 14] = [
+    ("Add a Rivet", "Ctrl+N"),
+    ("New room", "Ctrl+Shift+N"),
+    ("Chat", "Ctrl+1"),
+    ("Board", "Ctrl+2"),
+    ("Memories", "Ctrl+3"),
+    ("Files", "Ctrl+4"),
+    ("Routines", "Ctrl+5"),
+    ("Previous or next conversation", "Alt+Up, Alt+Down"),
+    ("Search", "Ctrl+F"),
+    ("Step through your messages", "Ctrl+Up, Ctrl+Down"),
+    ("Stop the answer", "Esc"),
+    ("Show or hide the menu bar", "Ctrl+M"),
+    ("Open the menus on the panel", "F10"),
+    ("Preferences", "Ctrl+,"),
+];
 
 /// The window while it's open, and the Rivet `id` the Memory page is for.
 pub struct Prefs {
@@ -117,7 +143,8 @@ impl App {
         // The Memory page follows the selection.
         let picked = self.selected_rivet().cloned();
         pr.id = picked.as_ref().map(|r| r.id.clone());
-        let tab_icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icon(ctx, p.icon())).collect();
+        // Rivet's own symbols have no keyboard, so the Keyboard page's comes from the icon theme.
+        let tab_icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| if *p == Page::Keyboard { self.icons.symbol(ctx, &[p.icon(), "preferences-desktop-keyboard-symbolic"], 16.0) } else { self.icon(ctx, p.icon()) }).collect();
         let about_icon = if pr.page == Page::About { self.app_icon(ctx) } else { None };
         let page_now = pr.page;
         let status = self.provider_status();
@@ -367,7 +394,7 @@ impl App {
                             let [cr, cg, cb] = self.settings.profile.color;
                             let fill = egui::Color32::from_rgb(cr, cg, cb);
                             ui.painter().circle_filled(r.center(), 26.0, fill);
-                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, self.settings.profile.initial(), fonts::ui_font(24.0), rivet_look::theme::StatusColors::on(fill));
+                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, self.settings.profile.initial(), fonts::ui_font(24.0), rivet_look::theme::on(fill));
                             ui.add_space(12.0);
                             ui.vertical(|ui| {
                                 ui.add_space(8.0);
@@ -402,26 +429,11 @@ impl App {
                         hint(ui, "Your Rivets read your name before every answer. Leave Name empty to use the name on your account.");
                     });
                 }
-                Page::Look => {
-                    section(ui, "Style", &mut |ui| {
-                        rivet_look::style::choice(ui, &mut self.settings.style);
-                    });
-                    section(ui, "Colors", &mut |ui| {
-                        ui.checkbox(&mut self.settings.follow_desktop_colors, "Follow desktop colors");
-                        let manual = palette::shown(pal.as_ref(), self.settings.follow_desktop_colors).is_none();
-                        ui.add_space(6.0);
-                        ui.add_enabled_ui(manual, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.settings.theme, Mode::System, "Follow system");
-                                ui.selectable_value(&mut self.settings.theme, Mode::Light, "Light");
-                                ui.selectable_value(&mut self.settings.theme, Mode::Dark, "Dark");
-                            });
-                        });
-                        if !manual {
-                            ui.add_space(4.0);
-                            hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark here.");
-                        }
-                    });
+                Page::Appearance => {
+                    let mut a = rivet_look::live::Appearance { style: self.settings.style, mode: self.settings.theme, accent: self.settings.accent, follow_desktop_colors: self.settings.follow_desktop_colors, text_size: self.settings.text_size };
+                    if prefs::appearance(ui, pal.as_ref(), &mut a) {
+                        (self.settings.style, self.settings.theme, self.settings.accent, self.settings.follow_desktop_colors, self.settings.text_size) = (a.style, a.mode, a.accent, a.follow_desktop_colors, a.text_size);
+                    }
                     section(ui, "Chat", &mut |ui| {
                         ui.checkbox(&mut self.settings.rivet_bubbles, "Your messages in the Rivet's color");
                         ui.add_space(2.0);
@@ -430,21 +442,10 @@ impl App {
                 }
                 Page::Cloud => self.cloud_page(ui),
                 Page::Integrations => self.integrations_page(ui),
+                Page::Keyboard => section(ui, "Keys", &mut |ui| prefs::keys(ui, "riveting-keys", &KEYS)),
                 Page::About => {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(24.0);
-                        if let Some(t) = &about_icon {
-                            ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(96.0)));
-                        }
-                        ui.add_space(10.0);
-                        ui.label(RichText::new("Riveting").size(22.0).strong());
-                        ui.label(RichText::new(format!("Version {}, early alpha", env!("CARGO_PKG_VERSION"))).color(weak));
-                        ui.add_space(14.0);
-                        ui.label("The room your Rivets share, and the tasks they are doing.");
-                        ui.label(RichText::new("Not there yet: the phone.").color(weak));
-                        ui.add_space(14.0);
-                        ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
-                    });
+                    prefs::about(ui, about_icon.as_ref(), "Riveting", &format!("{}, early alpha", env!("CARGO_PKG_VERSION")), "The room your Rivets share, and the tasks they are doing.");
+                    ui.vertical_centered(|ui| ui.label(RichText::new("Not there yet: the phone.").color(weak)));
                 }
             }
         });
