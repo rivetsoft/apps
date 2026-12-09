@@ -97,7 +97,12 @@ pub(crate) fn ask(req: serde_json::Value) -> Result<ipc::Status, String> {
     ipc::ask(req)
 }
 
+/// Where crash reports go, and what the notice after one says.
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Recap", id: "recap", state: "rivet-recap", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
+
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
+    rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
     if let Some(i) = args.iter().position(|a| a == "--screenshot") {
@@ -183,6 +188,7 @@ fn main() -> ExitCode {
         None => {}
     }
     if screenshot.is_some() {
+        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         meeting::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
         let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
             let (w, h) = v.split_once('x')?;

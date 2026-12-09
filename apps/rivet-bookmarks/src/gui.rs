@@ -103,8 +103,12 @@ pub struct BookmarksApp {
     pub(crate) app_icon: Option<egui::TextureHandle>,
     pub(crate) prefs_win: WinState,
     pub(crate) chooser: rivet_look::chooser::Chooser<Pick>,
-    /// The line along the bottom, whether it's trouble, and whether Undo goes with it.
-    note: Option<(String, bool, bool)>,
+    /// The lines along the bottom: work under way, what was done (with Undo after a removal) and problems.
+    lines: rivet_look::status::Lines,
+    /// The window, for the time a line is said at.
+    ctx: egui::Context,
+    /// The menus on the panel's App Menu.
+    appmenu: rivet_menu::AppMenu,
     /// The bookmarks before the last removal, for Undo.
     undo: Option<Book>,
     drag: Option<Drag>,
@@ -169,7 +173,13 @@ impl BookmarksApp {
             prefs_page: Default::default(),
             app_icon: None,
             chooser: Default::default(),
-            note: None,
+            lines: rivet_look::status::Lines::new(),
+            ctx: cc.egui_ctx.clone(),
+            appmenu: match live {
+                true => rivet_menu::AppMenu::start(),
+                false if std::env::var("RIVET_APPMENU").as_deref() == Ok("1") => rivet_menu::AppMenu::shown_for_check(),
+                false => rivet_menu::AppMenu::inert(),
+            },
             undo: None,
             drag: None,
             drop_at: None,
@@ -257,7 +267,12 @@ impl BookmarksApp {
     }
 
     pub(crate) fn say(&mut self, text: impl Into<String>, trouble: bool) {
-        self.note = Some((text.into(), trouble, false));
+        let line = if trouble { rivet_look::status::Line::problem(text, "", "") } else { rivet_look::status::Line::done(text) };
+        self.lines.say(&self.ctx, line);
+    }
+
+    fn working(&mut self, text: &str) {
+        self.lines.say(&self.ctx, rivet_look::status::Line::working(text));
     }
 
     /// Keep the bookmarks, and note the file's time so it isn't read back as a change.
@@ -331,7 +346,7 @@ impl BookmarksApp {
         self.book.groups[at.0].links.remove(at.1);
         self.sel = None;
         self.save();
-        self.note = Some((format!("Removed “{name}”"), false, true));
+        self.lines.say(&self.ctx, rivet_look::status::Line::undo(format!("Removed “{name}”")));
     }
 
     fn remove_group(&mut self, gi: usize) {
@@ -340,7 +355,7 @@ impl BookmarksApp {
         self.book.groups.remove(gi);
         self.sel = None;
         self.save();
-        self.note = Some((format!("Removed the group “{name}”"), false, true));
+        self.lines.say(&self.ctx, rivet_look::status::Line::undo(format!("Removed the group “{name}”")));
     }
 
     fn new_link(&mut self, group: usize) {
@@ -382,7 +397,7 @@ impl BookmarksApp {
             ctx.request_repaint();
         });
         self.sending = Some(rx);
-        self.say("Saving…", false);
+        self.working("Saving…");
     }
 
     fn take_sent(&mut self) {
@@ -390,7 +405,7 @@ impl BookmarksApp {
         let Ok(r) = rx.try_recv() else { return };
         self.sending = None;
         match r {
-            Ok(()) => self.note = None,
+            Ok(()) => self.lines.done_working(""),
             Err(e) => self.say(e, true),
         }
         self.shared_seen = None;
@@ -406,7 +421,7 @@ impl BookmarksApp {
             ctx.request_repaint();
         });
         self.importing = Some(rx);
-        self.say("Importing…", false);
+        self.working("Importing…");
     }
 
     fn take_import(&mut self) {
@@ -454,7 +469,7 @@ impl BookmarksApp {
             return;
         }
         let typing = ctx.memory(|m| m.focused().is_some());
-        let (p, f, n, comma, enter, del, f2, esc) = ctx.input_mut(|i| {
+        let (p, f, n, comma, enter, del, f2, esc, bar) = ctx.input_mut(|i| {
             (
                 i.consume_key(Modifiers::COMMAND, Key::P),
                 i.consume_key(Modifiers::COMMAND, Key::F),
@@ -464,8 +479,12 @@ impl BookmarksApp {
                 !typing && i.consume_key(Modifiers::NONE, Key::Delete),
                 i.consume_key(Modifiers::NONE, Key::F2),
                 i.key_pressed(Key::Escape),
+                i.consume_key(Modifiers::COMMAND, Key::M),
             )
         });
+        if bar {
+            self.toggle_menubar();
+        }
         if p {
             self.quick = Some(QuickPanel::new());
         }
@@ -566,52 +585,77 @@ impl BookmarksApp {
                 if toolbar::icon_button(ui, add_group.as_ref(), "Add Group", "Add Group", true, false, true, toolbar::BUTTON).clicked() {
                     self.group_editor = Some(GroupEditor { at: None, name: String::new(), icon: String::new(), focus: true });
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    self.menu(ui);
-                });
+                if self.placement() == rivet_menu::Placement::Hamburger {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        rivet_menu::hamburger(ui, "Menu", |m| self.menus(m));
+                    });
+                }
             });
         });
     }
 
-    fn menu(&mut self, ui: &mut egui::Ui) {
-        toolbar::menu_button(ui, "Menu", |ui| {
-            if ui.button("Import Bookmarks File…").clicked() {
+    /// The menus, written once: the hamburger, the menu bar and the panel's App Menu draw them.
+    pub(crate) fn menus(&mut self, m: &mut rivet_menu::Menus) {
+        m.menu("Bookmarks", |m| {
+            if m.item("Add Link", "Ctrl+N", true) {
+                self.new_link(self.sel.map(|s| s.0).unwrap_or(0));
+            }
+            if m.item("Add Group", "", true) {
+                self.group_editor = Some(GroupEditor { at: None, name: String::new(), icon: String::new(), focus: true });
+            }
+            m.separator();
+            if m.item("Import Bookmarks File…", "", true) {
                 self.chooser.ask(Pick::Import, Ask::open("Import Bookmarks").filter(Filter::new("Bookmarks").exts(&["html", "htm"])));
-                ui.close();
             }
-            ui.separator();
-            if ui.button("Export for a Browser…").clicked() {
+            if m.item("Export for a Browser…", "", true) {
                 self.chooser.ask(Pick::ExportHtml, Ask::save("Export Bookmarks", "bookmarks.html"));
-                ui.close();
             }
-            ui.separator();
-            self.menu_extra(ui);
-            if ui.button("Preferences").clicked() {
+            m.separator();
+            if m.item("Open the Start Page", "", true) {
+                self.open_start_page();
+            }
+            m.separator();
+            if m.item("Preferences", "Ctrl+,", true) {
                 self.prefs_open = true;
-                ui.close();
             }
         });
+        m.menu("View", |m| {
+            if m.item("Find a Bookmark…", "Ctrl+P", true) {
+                self.quick = Some(QuickPanel::new());
+            }
+            if m.item("Search", "Ctrl+F", true) {
+                self.focus_filter = true;
+            }
+            m.separator();
+            if m.check("Menu Bar", rivet_menu::bar::SHORTCUT, self.s.show_menubar) {
+                self.toggle_menubar();
+            }
+        });
+        m.menu("Help", |m| {
+            if m.item("Keyboard Shortcuts", "", true) {
+                self.prefs_open = true;
+                self.prefs_page = crate::prefs::Page::Keyboard;
+            }
+            if m.item("About Rivet Bookmarks", "", true) {
+                self.prefs_open = true;
+                self.prefs_page = crate::prefs::Page::About;
+            }
+        });
+    }
+
+    fn toggle_menubar(&mut self) {
+        self.s.show_menubar = !self.s.show_menubar;
+        self.save_settings();
+    }
+
+    fn placement(&self) -> rivet_menu::Placement {
+        self.appmenu.placement(self.s.show_menubar)
     }
 
     fn empty(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(ui.available_height() * 0.25);
-        ui.vertical_centered(|ui| {
-            let v = ui.visuals().clone();
-            ui.label(egui::RichText::new("No bookmarks yet").font(ui_font(18.0)).color(v.strong_text_color()));
-            ui.add_space(6.0);
-            ui.label(egui::RichText::new("Add a link, or import the bookmarks a browser exports.").color(v.weak_text_color()));
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                let w = 2.0 * 150.0 + 8.0;
-                ui.add_space((ui.available_width() - w).max(0.0) / 2.0);
-                if ui.add_sized([150.0, 30.0], egui::Button::new("Add Link")).clicked() {
-                    self.new_link(0);
-                }
-                if ui.add_sized([150.0, 30.0], egui::Button::new("Import a File…")).clicked() {
-                    self.chooser.ask(Pick::Import, Ask::open("Import Bookmarks").filter(Filter::new("Bookmarks").exts(&["html", "htm"])));
-                }
-            });
-        });
+        if rivet_look::empty::page(ui, None, "No bookmarks yet", "Add a link, or import the bookmarks a browser exports.", "Add Link") {
+            self.new_link(0);
+        }
     }
 
     /// One card: its icon, name and the line under it.
@@ -624,34 +668,15 @@ impl BookmarksApp {
         let accent = v.selection.bg_fill;
         let p = ui.painter();
         let base = mix(v.panel_fill, v.text_color(), if v.dark_mode { 0.06 } else { 0.035 });
-        let fill = if selected {
-            mix(base, accent, 0.18)
-        } else if resp.hovered() {
-            mix(base, v.text_color(), 0.04)
-        } else {
-            base
-        };
+        let fill = if resp.hovered() { mix(base, v.text_color(), 0.04) } else { base };
         let fill = if lifted { fill.gamma_multiply(0.4) } else { fill };
-        if retro {
+        if selected && !lifted {
+            rivet_look::theme::paint_selected(p, r, if retro { r_button() } else { r_md() }, &v, base, false);
+        } else if retro {
             p.rect_filled(r.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v));
-            p.rect(r, r_button(), fill, Stroke::new(1.5, if selected { accent } else { retro_line(&v) }), StrokeKind::Inside);
+            p.rect(r, r_button(), fill, Stroke::new(1.5, retro_line(&v)), StrokeKind::Inside);
         } else {
-            p.rect(
-                r,
-                r_md(),
-                fill,
-                Stroke::new(
-                    1.0,
-                    if selected {
-                        accent
-                    } else if resp.hovered() {
-                        mix(base, accent, 0.6)
-                    } else {
-                        mix(base, v.text_color(), 0.06)
-                    },
-                ),
-                StrokeKind::Inside,
-            );
+            p.rect(r, r_md(), fill, Stroke::new(1.0, if resp.hovered() { mix(base, accent, 0.6) } else { mix(base, v.text_color(), 0.06) }), StrokeKind::Inside);
         }
         let ir = Rect::from_center_size(Pos2::new(r.left() + 28.0, r.center().y), Vec2::splat(28.0));
         match self.icon_for(ctx, link) {
@@ -664,7 +689,7 @@ impl BookmarksApp {
                 let p = ui.painter();
                 p.rect_filled(ir, r_sm(), c);
                 let letter: String = link.title().chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
-                p.text(ir.center(), Align2::CENTER_CENTER, letter, ui_font(15.0), rivet_look::theme::StatusColors::on(c));
+                p.text(ir.center(), Align2::CENTER_CENTER, letter, ui_font(15.0), rivet_look::theme::on(c));
             }
         }
         let p = ui.painter();
@@ -706,40 +731,35 @@ impl BookmarksApp {
             })
             .response;
         let resp = ui.interact(resp.rect, ui.scope_id().with(("group", gi)), Sense::click_and_drag()).role(Role::Heading, self.book.groups[gi].name.as_str());
-        resp.context_menu(|ui| {
-            if ui.button("Add Link").clicked() {
+        rivet_menu::context(&resp, |m| {
+            if m.item("Add Link", "", true) {
                 self.new_link(gi);
-                ui.close();
             }
-            if ui.button("Rename…").clicked() {
+            if m.item("Rename…", "", true) {
                 let g = &self.book.groups[gi];
                 self.group_editor = Some(GroupEditor { at: Some(gi), name: g.name.clone(), icon: g.icon.clone(), focus: true });
-                ui.close();
             }
-            if ui.add_enabled(gi > 0, egui::Button::new("Move Up")).clicked() {
+            if m.item("Move Up", "", gi > 0) {
                 self.book.move_group(gi, gi - 1);
                 self.save();
-                ui.close();
             }
-            if ui.add_enabled(gi + 1 < self.book.groups.len(), egui::Button::new("Move Down")).clicked() {
+            if m.item("Move Down", "", gi + 1 < self.book.groups.len()) {
                 self.book.move_group(gi, gi + 2);
                 self.save();
-                ui.close();
             }
-            if synced {
+            if synced && let Some(ui) = m.ui() {
                 ui.separator();
                 let id = self.book.groups[gi].id.clone();
                 rivet_cloud_client::ui::ai::item_switch(ui, &self.ai, "bookmarks", &id);
                 rivet_cloud_client::ui::ai::error(ui, &self.ai);
             }
-            ui.separator();
-            if ui.button("Remove Group…").clicked() {
+            m.separator();
+            if m.item("Remove Group…", "", true) {
                 if self.book.groups[gi].links.is_empty() {
                     self.removal = Some(Removal::Group(gi));
                 } else {
                     self.confirm_group = Some(gi);
                 }
-                ui.close();
             }
         });
         resp
@@ -796,31 +816,27 @@ impl BookmarksApp {
                         self.drag = Some(Drag::Link(gi, *li));
                         self.sel = Some((gi, *li));
                     }
-                    resp.on_hover_text(&link.url).context_menu(|ui| {
+                    let resp = resp.on_hover_text(&link.url);
+                    rivet_menu::context(&resp, |m| {
                         self.sel = Some((gi, *li));
-                        if ui.button("Open").clicked() {
+                        if m.item("Open", "", true) {
                             open = Some(link.url.clone());
-                            ui.close();
                         }
-                        if ui.button("Edit…").clicked() {
+                        if m.item("Edit…", "", true) {
                             self.edit_link((gi, *li));
-                            ui.close();
                         }
-                        if ui.button("Copy Address").clicked() {
-                            ui.ctx().copy_text(link.url.clone());
-                            ui.close();
+                        if m.item("Copy Address", "", true) {
+                            resp.ctx.copy_text(link.url.clone());
                         }
-                        if matches!(icons::source(&link), icons::Source::Site(_) | icons::Source::Address(_)) && ui.button("Fetch the Icon Again").clicked() {
+                        if matches!(icons::source(&link), icons::Source::Site(_) | icons::Source::Address(_)) && m.item("Fetch the Icon Again", "", true) {
                             icons::forget(&link);
                             if let Some(f) = self.fetcher.as_mut() {
                                 f.want(&link, true);
                             }
-                            ui.close();
                         }
-                        ui.separator();
-                        if ui.button("Remove").clicked() {
+                        m.separator();
+                        if m.item("Remove", "", true) {
                             self.removal = Some(Removal::Link(gi, *li));
-                            ui.close();
                         }
                     });
                     link_slots.push(((gi, *li), r));
@@ -908,24 +924,21 @@ impl BookmarksApp {
                 if resp.double_clicked() {
                     *open = Some(link.url.clone());
                 }
-                resp.on_hover_text(&link.url).context_menu(|ui| {
-                    if ui.button("Open").clicked() {
+                let resp = resp.on_hover_text(&link.url);
+                rivet_menu::context(&resp, |m| {
+                    if m.item("Open", "", true) {
                         *open = Some(link.url.clone());
-                        ui.close();
                     }
-                    if can_edit && ui.button("Edit…").clicked() {
+                    if can_edit && m.item("Edit…", "", true) {
                         edit = Some((si, Some(*li)));
-                        ui.close();
                     }
-                    if ui.button("Copy Address").clicked() {
-                        ui.ctx().copy_text(link.url.clone());
-                        ui.close();
+                    if m.item("Copy Address", "", true) {
+                        resp.ctx.copy_text(link.url.clone());
                     }
                     if can_edit {
-                        ui.separator();
-                        if ui.button("Remove").clicked() {
+                        m.separator();
+                        if m.item("Remove", "", true) {
                             remove = Some((si, *li));
-                            ui.close();
                         }
                     }
                 });
@@ -1173,30 +1186,14 @@ impl BookmarksApp {
             self.confirm_group = None;
             return;
         };
-        let (name, n) = (g.name.clone(), g.links.len());
-        let chrome = windows::Chrome { title: "Remove Group".into(), icon: None, close: None, flush: false };
-        let mut win = WinState::new(74, Vec2::new(380.0, 160.0));
-        let mut act = None;
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(340.0, 150.0), |ui| {
-            let v = ui.visuals().clone();
-            ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-            ui.label(egui::RichText::new(format!("Remove “{name}”?")).font(ui_font(14.5)).color(v.strong_text_color()));
-            ui.label(egui::RichText::new(if n == 1 { "Its link goes with it. Undo brings it back.".to_string() } else { format!("Its {n} links go with it. Undo brings them back.") }).color(v.weak_text_color()));
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                if rivet_look::widgets::danger_button(ui, "Remove Group").clicked() {
-                    act = Some(true);
-                }
-                if ui.button("Keep It").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    act = Some(false);
-                }
-            });
-        });
-        if !shown.open || act.is_some() {
-            self.confirm_group = None;
-        }
-        if act == Some(true) {
-            self.remove_group(gi);
+        let (title, line) = (format!("Remove “{}”?", g.name), if g.links.len() == 1 { "Its link goes with it. Undo brings it back.".to_string() } else { format!("Its {} links go with it. Undo brings them back.", g.links.len()) });
+        match rivet_look::dialog::confirm(ctx, "bookmarks-remove-group", &rivet_look::dialog::Question::danger(&title, "Remove Group").line(&line)) {
+            Some(rivet_look::dialog::Answer::Yes) => {
+                self.confirm_group = None;
+                self.remove_group(gi);
+            }
+            Some(rivet_look::dialog::Answer::No) => self.confirm_group = None,
+            None => {}
         }
     }
 
@@ -1237,7 +1234,7 @@ impl BookmarksApp {
     }
 
     fn status(&mut self, ui: &mut egui::Ui) {
-        let Some((text, trouble, undo)) = &self.note else {
+        if self.lines.is_empty() {
             let v = ui.ctx().global_style().visuals.clone();
             let count = format!("{} links in {} groups", self.book.link_count(), self.book.groups.len());
             let cloud = self.sync_sample.clone().or_else(|| self.syncer.as_ref().and_then(|s| s.status(self.s.sync)));
@@ -1264,17 +1261,11 @@ impl BookmarksApp {
             }
             return;
         };
-        let lines = vec![rivet_look::status::Line { who: String::new(), mark: if *trouble { rivet_look::status::Mark::Problem } else { rivet_look::status::Mark::Done }, text: text.clone(), detail: String::new(), fix: if *undo && self.undo.is_some() { "Undo".into() } else { String::new() } }];
-        match rivet_look::status::panel(ui, "bookmarks-status", &lines) {
-            Some(rivet_look::status::Click::Fix(_)) => {
-                if let Some(b) = self.undo.take() {
-                    self.book = b;
-                    self.save();
-                }
-                self.note = None;
-            }
-            Some(rivet_look::status::Click::Dismiss(_)) => self.note = None,
-            None => {}
+        if self.lines.panel(ui, "bookmarks-status").is_some_and(|l| l.fix == rivet_look::status::UNDO)
+            && let Some(b) = self.undo.take()
+        {
+            self.book = b;
+            self.save();
         }
     }
 
@@ -1338,7 +1329,15 @@ impl eframe::App for BookmarksApp {
             ctx.request_repaint_after(std::time::Duration::from_secs(2));
         }
         self.keys(&ctx);
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m));
         let v = ctx.global_style().visuals.clone();
+        if self.placement() == rivet_menu::Placement::Bar {
+            egui::Panel::top("bookmarks-menubar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(8, 2))).show(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui)));
+            });
+        }
         // The toolbar is a band of its own, as in Mail and Files: the panel's fill over the page's
         // deeper one, with a line under it (the ink line in Retro).
         let line = ui.visuals().widgets.noninteractive.bg_stroke;
@@ -1354,6 +1353,7 @@ impl eframe::App for BookmarksApp {
         self.confirm_window(&ctx);
         self.prefs_window(&ctx);
         self.quick_panel(&ctx);
+        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }

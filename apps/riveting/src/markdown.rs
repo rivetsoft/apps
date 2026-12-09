@@ -758,7 +758,7 @@ fn marker(ui: &mut egui::Ui, depth: usize, marker: Marker, task: Option<bool>, f
             let accent = ui.visuals().selection.bg_fill;
             p.rect_filled(r, theme::r_xs(), accent);
             let s = r.width();
-            p.line(vec![r.min + Vec2::new(s * 0.22, s * 0.52), r.min + Vec2::new(s * 0.42, s * 0.72), r.min + Vec2::new(s * 0.78, s * 0.3)], Stroke::new(1.6, theme::StatusColors::on(accent)));
+            p.line(vec![r.min + Vec2::new(s * 0.22, s * 0.52), r.min + Vec2::new(s * 0.42, s * 0.72), r.min + Vec2::new(s * 0.78, s * 0.3)], Stroke::new(1.6, theme::on(accent)));
         } else {
             p.rect_stroke(r, theme::r_xs(), Stroke::new(1.2, ink.weak), egui::StrokeKind::Inside);
         }

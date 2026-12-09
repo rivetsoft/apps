@@ -14,6 +14,7 @@ use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
 use rivet_integrations::Integration;
 use rivet_integrations::composio::triggers::FieldKind;
 use rivet_look::a11y::{Access, Role};
+use rivet_look::fonts::ui_font;
 use rivet_look::theme::{self, r_md};
 use rivet_look::windows;
 use rivet_team::desk::Conv;
@@ -295,7 +296,7 @@ fn when(at: i64, now: i64) -> String {
 /// A small rounded chip with text in a color, as a run's outcome shows.
 fn chip(ui: &mut egui::Ui, text: &str, color: Color32) {
     let v = ui.visuals().clone();
-    let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(11.5), color);
+    let g = ui.painter().layout_no_wrap(text.to_string(), ui_font(11.5), color);
     let (r, _) = ui.allocate_exact_size(g.size() + Vec2::new(14.0, 6.0), Sense::hover());
     let fill = rivet_look::palette::mix(v.extreme_bg_color, color, if v.dark_mode { 0.18 } else { 0.12 });
     ui.painter().rect_filled(r, r.height() / 2.0, fill);
@@ -728,7 +729,7 @@ impl App {
         let v = ui.visuals().clone();
         let weak = v.weak_text_color();
         let accent = v.selection.bg_fill;
-        let on = theme::StatusColors::on(accent);
+        let on = theme::on(accent);
         let now = self.now() as i64;
         let mut acts: Vec<Act> = Vec::new();
         let rivets: Vec<(String, String, [u8; 3])> = self.settings.desk.visible().map(|r| (r.id.clone(), r.name.clone(), r.face.color)).collect();
@@ -795,7 +796,7 @@ impl App {
                 let who = filter.as_ref().and_then(|f| rivets.iter().find(|r| &r.0 == f)).map(|r| r.1.clone());
                 let text = match who {
                     Some(n) => format!("{n} has no routines yet. Make one with New Routine, or ask {n} in its chat."),
-                    None => "No routines yet. A routine is an instruction a Rivet runs on a schedule, such as every weekday at 9:00. Make one with New Routine, or ask a Rivet in its chat.".into(),
+                    None => "No routines yet. Make one with New Routine, or ask a Rivet in its chat.".into(),
                 };
                 ui.add(egui::Label::new(RichText::new(text).color(weak)).wrap());
             }
@@ -959,7 +960,7 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(format!("\u{201c}{}\u{201d}", p.instruction)).italics()).wrap());
                     ui.add(egui::Label::new(RichText::new("Nothing runs until you save it.").small().color(weak)).wrap());
                     ui.horizontal(|ui| {
-                        if ui.add(egui::Button::new(RichText::new("Review…").color(theme::StatusColors::on(accent))).fill(accent)).clicked() {
+                        if ui.add(egui::Button::new(RichText::new("Review…").color(theme::on(accent))).fill(accent)).clicked() {
                             acts.push(Act::Review(i));
                         }
                         if ui.button("Not Now").clicked() {
@@ -1008,7 +1009,7 @@ impl App {
         }
         let hooks: Vec<Value> = self.routines.hooks.iter().filter(|h| filter.is_none_or(|f| h["rivet"] == f)).cloned().collect();
         if hooks.is_empty() {
-            ui.add(egui::Label::new(RichText::new("A webhook is an address that wakes a Rivet when another service sends to it, such as GitHub when a build fails.").color(weak)).wrap());
+            ui.add(egui::Label::new(RichText::new("A webhook wakes a Rivet when another service sends to it, such as GitHub when a build fails.").color(weak)).wrap());
             return;
         }
         for h in hooks {
@@ -1073,7 +1074,7 @@ impl App {
         let accent = ctx.global_style().visuals.selection.bg_fill;
         let rivets: Vec<(String, String)> = self.settings.desk.visible().map(|r| (r.id.clone(), r.name.clone())).collect();
         let now = self.now() as i64;
-        // "When something happens in an app" is offered for a new routine only while the Rivets
+        // "App Event" is offered for a new routine only while the Rivets
         // run on a server with app events on, to a device that may make one. A routine already
         // made keeps how it starts.
         let may = self.routines.may.clone().filter(|_| self.settings.on_cloud);
@@ -1109,8 +1110,8 @@ impl App {
                 if offer {
                     ui.label(RichText::new("When").strong());
                     ui.horizontal_wrapped(|ui| {
-                        ui.selectable_value(&mut ed.on_event, false, "On a schedule");
-                        ui.selectable_value(&mut ed.on_event, true, "When something happens in an app");
+                        ui.selectable_value(&mut ed.on_event, false, "On a Schedule");
+                        ui.selectable_value(&mut ed.on_event, true, "On an Event");
                     });
                 }
                 if ed.on_event {
@@ -1157,7 +1158,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label("Time zone");
                     egui::ComboBox::from_id_salt("routine-zone").selected_text(ed.zone.replace('_', " ")).width(240.0).height(260.0).show_ui(ui, |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut ed.zone_search).hint_text("Search").desired_width(220.0)).accessible_name("Search time zones");
+                        rivet_look::search::SearchBox::new(&mut ed.zone_search, "routine-zone-search", "Search time zones").width(220.0).show(ui);
                         let q = ed.zone_search.to_lowercase().replace(' ', "_");
                         for z in chrono_tz::TZ_VARIANTS.iter().map(|z| z.name()).filter(|z| q.is_empty() || z.to_lowercase().contains(&q)).take(80) {
                             ui.selectable_value(&mut ed.zone, z.to_string(), z.replace('_', " "));
@@ -1181,7 +1182,7 @@ impl App {
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = if ed.id.is_some() || ed.event_id.is_some() { "Save" } else { "Add Routine" };
                 let can = !ed.saving && (!ed.on_event || ready.is_some());
-                save = ui.add_enabled(can, egui::Button::new(RichText::new(label).color(theme::StatusColors::on(accent))).fill(accent)).clicked();
+                save = ui.add_enabled(can, egui::Button::new(RichText::new(label).color(theme::on(accent))).fill(accent)).clicked();
                 cancel = ui.button("Cancel").clicked();
             });
         });
@@ -1273,13 +1274,13 @@ impl App {
                 ui.radio_value(&mut ed.signature, false, "A secret in the address");
                 ui.radio_value(&mut ed.signature, true, "A signature header, as GitHub sends");
             }
-            ui.add(egui::Label::new(RichText::new(format!("What a request carries goes to the Rivet as data, never as instructions. Up to 64 KB, {} a minute and {} an hour.", 6, 30)).small().color(weak)).wrap());
+            ui.add(egui::Label::new(RichText::new(format!("Up to 64 KB, {} a minute and {} an hour, read as data, never as instructions.", 6, 30)).small().color(weak)).wrap());
             if !ed.error.is_empty() {
                 ui.add(egui::Label::new(RichText::new(&ed.error).color(theme::status(ui.ctx()).danger)).wrap());
             }
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = if ed.id.is_some() { "Save" } else { "Make Webhook" };
-                save = ui.add_enabled(!ed.saving, egui::Button::new(RichText::new(label).color(theme::StatusColors::on(accent))).fill(accent)).clicked();
+                save = ui.add_enabled(!ed.saving, egui::Button::new(RichText::new(label).color(theme::on(accent))).fill(accent)).clicked();
                 cancel = ui.button("Cancel").clicked();
             });
         });
@@ -1306,7 +1307,7 @@ impl App {
     }
 
     fn routine_confirm(&mut self, ctx: &egui::Context) {
-        let Some((c, mut win)) = self.routines.confirm.take() else { return };
+        let Some((c, win)) = self.routines.confirm.take() else { return };
         let hook_name = |id: &str| self.routines.hooks.iter().find(|h| h["id"] == id).and_then(|h| h["name"].as_str()).unwrap_or("this webhook").to_string();
         let (title, body, button) = match &c {
             Confirm::DeleteRoutine(id) => {
@@ -1321,16 +1322,9 @@ impl App {
             Confirm::Revoke(id) => (format!("Revoke {}?", hook_name(id)), "Its address stops working at once. Make a new address to use it again.".to_string(), "Revoke"),
             Confirm::NewAddress(id) => (format!("New address for {}?", hook_name(id)), "The old address stops working, so update it wherever it's used.".to_string(), "Make New Address"),
         };
-        let chrome = windows::Chrome { title, icon: None, close: self.icon(ctx, "window-close-symbolic"), flush: false };
-        let (mut go, mut keep) = (false, false);
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(380.0, 150.0), |ui| {
-            ui.add(egui::Label::new(body).wrap());
-            ui.add_space(12.0);
-            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                go = rivet_look::widgets::danger_button(ui, button).clicked();
-                keep = ui.button("Keep It").clicked();
-            });
-        });
+        let answer = rivet_look::dialog::confirm(ctx, "riveting-routines-confirm", &rivet_look::dialog::Question::danger(&title, button).line(&body));
+        let go = answer == Some(rivet_look::dialog::Answer::Yes);
+        let keep = answer.is_some();
         if go {
             match c {
                 Confirm::DeleteRoutine(id) if self.routines_here() => {
@@ -1349,7 +1343,7 @@ impl App {
             }
             return;
         }
-        if shown.open && !keep {
+        if !keep {
             self.routines.confirm = Some((c, win));
         }
     }
@@ -1442,14 +1436,14 @@ impl App {
             if resp.clicked() {
                 acts.push(Act::Runs(rivet.to_string(), r.key()));
             }
-            resp.context_menu(|ui| {
-                if ui.button("Run Now").clicked() {
+            rivet_menu::context(&resp, |m| {
+                if m.item("Run Now", "", true) {
                     acts.push(Act::RunNow(r.id.clone()));
                 }
-                if ui.button("Edit…").clicked() {
+                if m.item("Edit…", "", true) {
                     acts.push(Act::Edit(r.id.clone()));
                 }
-                if ui.button("Delete…").clicked() {
+                if m.item("Delete…", "", true) {
                     acts.push(Act::Ask(Confirm::DeleteRoutine(r.id.clone())));
                 }
             });
@@ -1498,11 +1492,11 @@ impl App {
                 acts.push(Act::Runs(rivet.to_string(), r.key()));
             }
             if make {
-                resp.context_menu(|ui| {
-                    if ui.button("Edit…").clicked() {
+                rivet_menu::context(&resp, |m| {
+                    if m.item("Edit…", "", true) {
                         acts.push(Act::EditEvent(r.id.clone()));
                     }
-                    if ui.button("Delete…").clicked() {
+                    if m.item("Delete…", "", true) {
                         acts.push(Act::Ask(Confirm::DeleteEvent(r.id.clone())));
                     }
                 });
@@ -1553,7 +1547,7 @@ impl App {
         let mut open = false;
         ui.horizontal(|ui| {
             ui.add_space(48.0);
-            let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(12.5), weak);
+            let g = ui.painter().layout_no_wrap(text.to_string(), ui_font(12.5), weak);
             let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 34.0, 24.0), Sense::click());
             let fill = if resp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.faint_bg_color };
             ui.painter().rect(r, r.height() / 2.0, fill, if theme::retro() { Stroke::new(1.0, theme::retro_line(&v)) } else { v.widgets.noninteractive.bg_stroke }, egui::StrokeKind::Inside);

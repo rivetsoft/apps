@@ -4121,6 +4121,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-marks",
+ "rivet-menu",
  "rivet-xdg",
  "serde_json",
 ]
@@ -4585,6 +4586,7 @@ dependencies = [
  "rivet-capture",
  "rivet-kit",
  "rivet-look",
+ "rivet-menu",
  "rivet-transcribe",
  "rivet-xdg",
  "serde_json",
@@ -4726,6 +4728,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-media",
+ "rivet-menu",
  "rivet-team",
  "rivet-term",
  "rivet-usage",

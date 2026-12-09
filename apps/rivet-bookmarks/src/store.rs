@@ -59,6 +59,8 @@ pub struct Settings {
     pub favorites_first: bool,
     /// The bookmarks sync with the Rivet Cloud server this computer is paired with.
     pub sync: bool,
+    /// The menus in a bar along the top of the window, instead of behind the toolbar's menu button.
+    pub show_menubar: bool,
 }
 
 impl Default for Settings {
@@ -76,45 +78,32 @@ impl Default for Settings {
             new_tab: false,
             favorites_first: false,
             sync: false,
+            show_menubar: rivet_menu::bar::default_for("rivet-bookmarks"),
         }
     }
 }
 
 impl Settings {
     pub fn parse(text: &str) -> Settings {
-        let mut s = Settings::default();
-        for (k, v) in text.lines().filter(|l| !l.trim_start().starts_with('#')).filter_map(|l| l.split_once('=')) {
-            let v = v.trim();
-            let yes = matches!(v, "true" | "yes" | "1");
-            match k.trim() {
-                "style" => s.style = rivet_look::style::parse_override(v),
-                "theme" => {
-                    s.theme = match v {
-                        "light" => rivet_look::theme::Mode::Light,
-                        "dark" => rivet_look::theme::Mode::Dark,
-                        _ => rivet_look::theme::Mode::System,
-                    }
-                }
-                "accent" => {
-                    if let Some(h) = v.strip_prefix('#').filter(|h| h.len() == 6)
-                        && let Ok(n) = u32::from_str_radix(h, 16)
-                    {
-                        s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-                    }
-                }
-                "follow_desktop_colors" => s.follow_desktop_colors = yes,
-                "text_size" => s.text_size = v.parse::<f32>().unwrap_or(0.0).clamp(0.0, 24.0),
-                "port" => s.port = v.parse().ok().filter(|p| *p >= 1024).unwrap_or(DEFAULT_PORT),
-                "search" if v.contains("%s") => s.search = v.to_string(),
-                "title" => s.title = v.to_string(),
-                "wallpaper" => s.wallpaper = v.to_string(),
-                "new_tab" => s.new_tab = yes,
-                "favorites_first" => s.favorites_first = yes,
-                "sync" => s.sync = yes,
-                _ => {}
-            }
+        let f = rivet_xdg::settings::Settings::parse(text);
+        let d = Settings::default();
+        let yes = |k: &str, default: bool| f.get(k).map(|v| matches!(v, "true" | "yes" | "1")).unwrap_or(default);
+        let look = rivet_look::live::Appearance::load(&f);
+        Settings {
+            style: look.style,
+            theme: look.mode,
+            accent: look.accent,
+            follow_desktop_colors: yes("follow_desktop_colors", d.follow_desktop_colors),
+            text_size: look.text_size,
+            port: f.get("port").and_then(|v| v.parse().ok()).filter(|p| *p >= 1024).unwrap_or(DEFAULT_PORT),
+            search: f.get("search").filter(|v| v.contains("%s")).map(str::to_string).unwrap_or(d.search),
+            title: f.text_or("title", &d.title),
+            wallpaper: f.text_or("wallpaper", &d.wallpaper),
+            new_tab: yes("new_tab", d.new_tab),
+            favorites_first: yes("favorites_first", d.favorites_first),
+            sync: yes("sync", d.sync),
+            show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), "rivet-bookmarks"),
         }
-        s
     }
 
     pub fn text(&self) -> String {
@@ -129,7 +118,7 @@ impl Settings {
         };
         let [r, g, b] = self.accent;
         format!(
-            "style={}\ntheme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nport={}\nsearch={}\ntitle={}\nwallpaper={}\nnew_tab={}\nfavorites_first={}\n{sync}",
+            "style={}\ntheme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nport={}\nsearch={}\ntitle={}\nwallpaper={}\nnew_tab={}\nfavorites_first={}\nshow_menubar={}\n{sync}",
             rivet_look::style::override_name(self.style),
             self.follow_desktop_colors,
             self.text_size,
@@ -138,7 +127,8 @@ impl Settings {
             one_line(&self.title),
             one_line(&self.wallpaper),
             self.new_tab,
-            self.favorites_first
+            self.favorites_first,
+            self.show_menubar
         )
     }
 
@@ -157,11 +147,18 @@ impl Settings {
         s
     }
 
+    /// Write the settings over the file's own lines, so keys a newer version wrote stay. `sync=`
+    /// leaves the file when it's turned off, as it was before it was ever on.
     pub fn save(&self) {
         if NO_SAVE.load(Ordering::Relaxed) {
             return;
         }
-        let _ = write_atomic(&settings_path(), &self.text());
+        let mut f = rivet_xdg::settings::Settings::read(&settings_path());
+        f.update(&self.text());
+        if !self.sync {
+            f.remove("sync");
+        }
+        let _ = f.write(&settings_path());
     }
 
     /// The window's look, from these settings.

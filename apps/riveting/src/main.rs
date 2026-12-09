@@ -344,6 +344,7 @@ fn integration_mcp(args: &[String]) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
     // A bug that stops Riveting leaves a report on this computer (shown on the next start).
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();

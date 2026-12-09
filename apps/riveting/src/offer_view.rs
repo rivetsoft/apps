@@ -18,7 +18,7 @@ impl App {
         let v = ui.visuals().clone();
         let accent = v.selection.bg_fill;
         let weak = v.weak_text_color();
-        let on = theme::StatusColors::on(accent);
+        let on = theme::on(accent);
         let mut answer: Option<(String, bool)> = None;
         for o in offers {
             let from = self.settings.desk.rivet(&o.from).cloned();

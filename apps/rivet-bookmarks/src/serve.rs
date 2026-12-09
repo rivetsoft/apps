@@ -57,11 +57,14 @@ fn css(c: Color32) -> String {
 /// The page's colors from the desktop's palette, or Rivet's own light or dark ones without one.
 pub fn colors(pal: Option<&palette::Palette>) -> Colors {
     let dark = pal.map(|p| p.is_dark()).unwrap_or_else(palette::prefers_dark);
-    let (dbg, dfg) = if dark { (Color32::from_rgb(0x1d, 0x1e, 0x23), Color32::from_rgb(0xe6, 0xe5, 0xea)) } else { (Color32::from_rgb(0xf6, 0xf5, 0xf4), Color32::from_rgb(0x24, 0x23, 0x2a)) };
+    let (dbg, dfg) = if dark { (Color32::from_rgb(0x1d, 0x1e, 0x23), Color32::from_rgb(0xe6, 0xe5, 0xea)) } else { (Color32::from_rgb(0xf6, 0xf5, 0xf4), Color32::from_rgb(0x24, 0x23, 0x2a)) }; // check-app: allow: the start page is HTML for a browser, with no egui visuals; its page and text colors without a desktop palette
     let bg = pal.and_then(|p| p.window_bg.or(p.view_bg)).unwrap_or(dbg);
     let fg = pal.and_then(|p| p.window_fg.or(p.view_fg)).unwrap_or(dfg);
-    let accent = pal.and_then(|p| p.accent).unwrap_or(Color32::from_rgb(0x35, 0x84, 0xe4));
-    let on_accent = pal.and_then(|p| p.accent_fg).unwrap_or_else(|| rivet_look::theme::StatusColors::on(accent));
+    let accent = pal.and_then(|p| p.accent).unwrap_or_else(|| {
+        let [r, g, b] = rivet_look::theme::ACCENTS[0].0;
+        Color32::from_rgb(r, g, b)
+    });
+    let on_accent = pal.and_then(|p| p.accent_fg).unwrap_or_else(|| rivet_look::theme::on(accent));
     let card = pal.and_then(|p| p.popover_bg.or(p.headerbar_bg)).filter(|c| *c != bg).unwrap_or_else(|| mix(bg, fg, if dark { 0.07 } else { 0.035 }));
     let drawn = Drawn::new(Style::Retro, accent, pal.and_then(|p| p.secondary), pal.and_then(|p| p.tertiary));
     Colors { dark, bg, card, fg, weak: mix(fg, bg, 0.35), accent, on_accent, line: mix(bg, fg, 0.16), bold: [drawn.bold(0), drawn.bold(1), drawn.bold(2)] }
@@ -143,14 +146,14 @@ pub fn page(site: &Site, stamp: &str) -> String {
         css(c.accent),
         css(c.on_accent),
         css(c.line),
-        if c.dark { "#000000".into() } else { css(rivet_look::ink::INK) },
+        if c.dark { css(Color32::BLACK) } else { css(rivet_look::ink::INK) },
         css(rivet_look::theme::retro_outline(c.fg, c.accent, c.dark)),
         css(c.bold[0]),
         css(c.bold[1]),
         css(c.bold[2]),
-        css(rivet_look::ink::on(c.bold[0])),
-        css(rivet_look::ink::on(c.bold[1])),
-        css(rivet_look::ink::on(c.bold[2])),
+        css(rivet_look::theme::on(c.bold[0])),
+        css(rivet_look::theme::on(c.bold[1])),
+        css(rivet_look::theme::on(c.bold[2])),
         if c.dark { "dark" } else { "light" }
     );
     let look = Look { vars, retro: site.retro, wallpaper: site.wallpaper.as_ref().map(|_| format!("/wallpaper?v={stamp}")) };

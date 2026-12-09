@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rivet_look::theme::Mode;
 
-use rivet_team::store::{Old, field, parse_line, parse_rivet, parse_task, put};
+use rivet_team::store::{Old, field, parse_line, parse_rivet, parse_task};
 
 use crate::desk::Desk;
 use crate::memory::Memories;
@@ -39,6 +39,8 @@ pub struct Settings {
     pub show_sidebar: bool,
     /// The open Rivet's details show, at the right, in a window wide enough for them.
     pub show_details: bool,
+    /// The menu bar shows in the window, in place of the menu button.
+    pub show_menubar: bool,
     /// The default provider and model, each provider's default model, and providers turned off.
     pub providers: Providers,
     /// You: your name, what the Rivets call you, and your color.
@@ -68,6 +70,7 @@ impl Default for Settings {
             rivet_bubbles: false,
             show_sidebar: true,
             show_details: true,
+            show_menubar: false,
             providers: Providers::default(),
             profile: Profile::default(),
             desk: Desk::empty(),
@@ -77,6 +80,25 @@ impl Default for Settings {
             favorite_models: Vec::new(),
         }
     }
+}
+
+/// The keys this build reads and writes itself, besides each provider's model lines.
+const KEYS: &[&str] = &["theme", "accent", "rivets_run", "follow_desktop_colors", "style", "text_size", "stream_replies", "late_notes", "bubbles", "show_sidebar", "show_details", rivet_menu::bar::KEY, "default_model", "favorite_models", "providers_off", "name", "call_me", "color"];
+
+/// Keys an earlier build wrote that this one moves elsewhere or leaves out when it has nothing to
+/// say, so a save takes them out of the file.
+fn dropped() -> Vec<String> {
+    let mut keys: Vec<String> = ["room", "rivet", "line", "task", "favorite_models"].map(str::to_string).to_vec();
+    for p in providers::ALL {
+        let id = providers::id(p);
+        keys.extend([format!("model_{id}"), format!("models_off_{id}"), format!("models_on_{id}")]);
+    }
+    keys
+}
+
+/// The key of a `key=value` line.
+fn key_of(line: &str) -> Option<&str> {
+    line.find('=').map(|i| line[..i].trim())
 }
 
 pub fn path() -> PathBuf {
@@ -131,121 +153,79 @@ impl Settings {
     }
 
     fn parse_old(text: &str) -> (Settings, Old) {
+        let f = rivet_xdg::settings::Settings::parse(text);
         let mut s = Settings::default();
         let mut old = Old::default();
+        let color = |v: Option<&str>| v.and_then(|v| v.strip_prefix('#')).filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok()).map(|n| [(n >> 16) as u8, (n >> 8) as u8, n as u8]);
+        s.theme = match f.get("theme") {
+            Some("light") => Mode::Light,
+            Some("dark") => Mode::Dark,
+            _ => Mode::System,
+        };
+        s.accent = color(f.get("accent")).unwrap_or(s.accent);
+        s.on_cloud = f.get("rivets_run") == Some("cloud");
+        s.follow_desktop_colors = f.get("follow_desktop_colors").is_none_or(|v| v == "true");
+        s.style = f.get("style").and_then(rivet_look::style::parse_override);
+        s.text_size = f.get("text_size").map(|v| v.parse::<f32>().unwrap_or(0.0).clamp(0.0, 24.0)).unwrap_or(0.0);
+        s.stream_replies = f.get("stream_replies") != Some("false");
+        s.late_notes = f.get("late_notes") != Some("false");
+        s.rivet_bubbles = f.get("bubbles") == Some("rivet");
+        s.show_sidebar = f.get("show_sidebar") != Some("false");
+        s.show_details = f.get("show_details") != Some("false");
+        s.show_menubar = rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), "riveting");
+        if let Some(v) = f.get("default_model") {
+            s.providers.default = Pick::parse(v).map(|p| p.setting()).unwrap_or_default();
+        }
+        if let Some(v) = f.get("favorite_models") {
+            s.favorite_models = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(str::to_string).collect();
+        }
+        if let Some(v) = f.get("providers_off") {
+            s.providers.off = v.split(',').map(str::trim).filter(|x| providers::ALL.iter().any(|p| providers::id(*p) == *x)).map(str::to_string).collect();
+        }
+        let mut model_keys = Vec::new();
+        for p in providers::ALL {
+            let id = providers::id(p);
+            for k in [format!("models_off_{id}"), format!("models_on_{id}")] {
+                if let Some(v) = f.get(&k)
+                    && s.providers.read_model_line(&k, v)
+                {
+                    model_keys.push(k);
+                }
+            }
+            let k = format!("model_{id}");
+            if let Some(v) = f.get(&k) {
+                if !v.is_empty() {
+                    s.providers.models.insert(id.to_string(), v.to_string());
+                }
+                model_keys.push(k);
+            }
+        }
+        s.profile.name = f.text_or("name", &s.profile.name);
+        s.profile.call_me = f.text_or("call_me", &s.profile.call_me);
+        s.profile.color = color(f.get("color")).unwrap_or(s.profile.color);
+        // The first builds kept the room, its Rivets, lines and cards in this file, one line each.
         for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else {
-                if !line.trim().is_empty() {
-                    s.other.push(line.to_string());
-                }
-                continue;
-            };
-            let v = v.trim();
-            let known = match k.trim() {
-                "theme" => {
-                    s.theme = match v {
-                        "light" => Mode::Light,
-                        "dark" => Mode::Dark,
-                        _ => Mode::System,
-                    };
-                    true
-                }
-                "accent" => {
-                    if let Some(h) = v.strip_prefix('#').filter(|h| h.len() == 6)
-                        && let Ok(n) = u32::from_str_radix(h, 16)
-                    {
-                        s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-                    }
-                    true
-                }
-                "rivets_run" => {
-                    s.on_cloud = v == "cloud";
-                    true
-                }
-                "follow_desktop_colors" => {
-                    s.follow_desktop_colors = v == "true";
-                    true
-                }
-                "style" => {
-                    s.style = rivet_look::style::parse_override(v);
-                    true
-                }
-                "text_size" => {
-                    s.text_size = v.parse::<f32>().unwrap_or(0.0).clamp(0.0, 24.0);
-                    true
-                }
-                "stream_replies" => {
-                    s.stream_replies = v != "false";
-                    true
-                }
-                "late_notes" => {
-                    s.late_notes = v != "false";
-                    true
-                }
-                "bubbles" => {
-                    s.rivet_bubbles = v == "rivet";
-                    true
-                }
-                "show_sidebar" => {
-                    s.show_sidebar = v != "false";
-                    true
-                }
-                "show_details" => {
-                    s.show_details = v != "false";
-                    true
-                }
-                "default_model" => {
-                    s.providers.default = Pick::parse(v).map(|p| p.setting()).unwrap_or_default();
-                    true
-                }
-                "favorite_models" => {
-                    s.favorite_models = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(str::to_string).collect();
-                    true
-                }
-                "providers_off" => {
-                    s.providers.off = v.split(',').map(str::trim).filter(|x| providers::ALL.iter().any(|p| providers::id(*p) == *x)).map(str::to_string).collect();
-                    true
-                }
-                k if s.providers.read_model_line(k, v) => true,
-                k if k.starts_with("model_") && providers::ALL.iter().any(|p| providers::id(*p) == &k[6..]) => {
-                    if !v.is_empty() {
-                        s.providers.models.insert(k[6..].to_string(), v.to_string());
-                    }
-                    true
-                }
-                "name" => {
-                    s.profile.name = v.to_string();
-                    true
-                }
-                "call_me" => {
-                    s.profile.call_me = v.to_string();
-                    true
-                }
-                "color" => {
-                    if let Some(h) = v.strip_prefix('#').filter(|h| h.len() == 6)
-                        && let Ok(n) = u32::from_str_radix(h, 16)
-                    {
-                        s.profile.color = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-                    }
-                    true
-                }
-                "room" => {
-                    old.room = Some(v.to_string());
-                    true
-                }
-                "rivet" => parse_rivet(v)
+            let rest = |key: &str| line.strip_prefix(key).map(str::trim);
+            let known = if let Some(v) = rest("room=") {
+                old.room = Some(v.to_string());
+                true
+            } else if let Some(v) = rest("rivet=") {
+                parse_rivet(v)
                     .map(|(r, lead)| {
                         if lead {
                             old.lead = Some(r.id.clone());
                         }
                         s.desk.rivets.push(r)
                     })
-                    .is_some(),
-                "line" => parse_line(v).map(|l| old.lines.push(l)).is_some(),
-                "task" => parse_task(v).map(|t| old.tasks.push(t)).is_some(),
-                _ => false,
+                    .is_some()
+            } else if let Some(v) = rest("line=") {
+                parse_line(v).map(|l| old.lines.push(l)).is_some()
+            } else if let Some(v) = rest("task=") {
+                parse_task(v).map(|t| old.tasks.push(t)).is_some()
+            } else {
+                key_of(line).is_some_and(|k| KEYS.contains(&k) || model_keys.iter().any(|m| m == k))
             };
-            if !known {
+            if !known && !line.trim().is_empty() {
                 s.other.push(line.to_string());
             }
         }
@@ -270,6 +250,7 @@ impl Settings {
         out.push_str(&format!("late_notes={}\n", self.late_notes));
         out.push_str(&format!("bubbles={}\n", if self.rivet_bubbles { "rivet" } else { "accent" }));
         out.push_str(&format!("show_sidebar={}\nshow_details={}\n", self.show_sidebar, self.show_details));
+        out.push_str(&format!("{}={}\n", rivet_menu::bar::KEY, self.show_menubar));
         out.push_str(&format!("rivets_run={}\n", if self.on_cloud { "cloud" } else { "here" }));
         out.push_str(&format!("providers_off={}\n", self.providers.off.iter().cloned().collect::<Vec<_>>().join(",")));
         for (id, model) in &self.providers.models {
@@ -297,7 +278,12 @@ impl Settings {
 
     pub fn write(&self, path: &Path, data: &Path) -> Result<(), String> {
         rivet_team::store::write_data(&self.desk, data).map_err(|e| failed("Couldn't save the Rivets and conversations. Check that your Riveting data folder can be written to.", data, &e))?;
-        put(path, &self.text()).map_err(|e| failed("Couldn't save the changes. Check that your settings folder can be written to.", path.parent().unwrap_or(path), &e))
+        let mut file = rivet_xdg::settings::Settings::read(path);
+        for k in dropped() {
+            file.remove(&k);
+        }
+        file.update(&self.text());
+        file.write(path).map_err(|e| failed("Couldn't save the changes. Check that your settings folder can be written to.", path.parent().unwrap_or(path), &e))
     }
 }
 

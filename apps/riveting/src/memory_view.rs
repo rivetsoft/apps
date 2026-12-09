@@ -7,8 +7,9 @@ use std::time::{Instant, SystemTime};
 
 use eframe::egui::{self, RichText, Sense, Vec2};
 use rivet_look::a11y::{Access, Role};
+use rivet_look::dialog::{self, Answer, Question};
 use rivet_look::fonts::ui_font;
-use rivet_look::{theme, windows};
+use rivet_look::theme;
 
 use crate::gui::{App, View};
 use crate::memory::{FILE_MAX, Kept, Memories, Memory, SHARED_TITLE, Whose, title};
@@ -250,7 +251,7 @@ impl App {
                         ui.add(egui::Label::new(RichText::new("Pinned").size(11.0).strong().color(weak)).selectable(false));
                     }
                     // Two lines of it at most; the rest is in the Memory view.
-                    let mut job = egui::text::LayoutJob::simple(item.text.clone(), egui::FontId::proportional(13.0), v.text_color(), width);
+                    let mut job = egui::text::LayoutJob::simple(item.text.clone(), ui_font(13.0), v.text_color(), width);
                     job.wrap.max_rows = 2;
                     ui.add(egui::Label::new(job).wrap().selectable(false));
                 })
@@ -391,19 +392,13 @@ impl App {
 
     /// Delete a Rivet's memory, after this confirmation.
     pub(crate) fn delete_memory_window(&mut self, ctx: &egui::Context) {
-        let Some((id, mut win)) = self.delete_memory.take() else { return };
+        let Some((id, win)) = self.delete_memory.take() else { return };
         let Some(name) = self.settings.desk.rivets.iter().find(|r| r.id == id).map(|r| r.name.clone()) else { return };
-        let chrome = windows::Chrome { title: format!("Delete {name}'s memory?"), icon: None, close: self.icon(ctx, "window-close-symbolic"), flush: false };
-        let mut go = false;
-        let mut keep = false;
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(380.0, 150.0), |ui| {
-            ui.add(egui::Label::new(format!("Every line {name} remembers goes, pinned ones too. This can't be undone.")).wrap());
-            ui.add_space(12.0);
-            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                go = rivet_look::widgets::danger_button(ui, "Delete Memory").clicked();
-                keep = ui.button("Keep It").clicked();
-            });
-        });
+        let title = format!("Delete {name}'s memory?");
+        let line = format!("Every line {name} remembers goes, pinned ones too. This can't be undone.");
+        let answer = dialog::confirm(ctx, "riveting-delete-memory", &Question::danger(&title, "Delete Memory").line(&line));
+        let go = answer == Some(Answer::Yes);
+        let keep = answer.is_some();
         if go {
             if self.checking {
                 return;
@@ -417,7 +412,7 @@ impl App {
             }
             return;
         }
-        if shown.open && !keep {
+        if !keep {
             self.delete_memory = Some((id, win));
         }
     }

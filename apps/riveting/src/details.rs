@@ -5,6 +5,7 @@
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
+use rivet_look::fonts::ui_font;
 use rivet_look::theme::{self, r_md};
 use rivet_team::desk::FACE_COLORS;
 
@@ -107,7 +108,7 @@ fn row(ui: &mut egui::Ui, key: &str, value: &str, empty: bool) -> egui::Response
         ui.painter().rect_filled(r.shrink2(Vec2::new(-4.0, 1.0)), theme::r_sm(), v.widgets.hovered.weak_bg_fill);
     }
     let p = ui.painter();
-    let k = p.layout_no_wrap(key.to_string(), egui::FontId::proportional(13.5), v.weak_text_color());
+    let k = p.layout_no_wrap(key.to_string(), ui_font(13.5), v.weak_text_color());
     let kw = k.size().x;
     p.galley(Pos2::new(r.left() + 2.0, r.center().y - k.size().y / 2.0), k, v.weak_text_color());
     // The caret at the right, and the value before it, cut to the room left.
@@ -212,7 +213,7 @@ impl App {
                 // the field keeps it, Escape puts it back.
                 for (which, text, size, empty, tip) in [(Inline::Name, r.name.as_str(), 18.0, "Name", "Rename"), (Inline::Title, r.title.as_str(), 14.0, "Add a title", "Change the title")] {
                     if d.inline == Some(which) {
-                        let field = ui.add(egui::TextEdit::singleline(&mut d.draft).font(egui::FontId::proportional(size)).align(egui::Align2::CENTER_CENTER).hint_text(empty).char_limit(if which == Inline::Name { 40 } else { 60 }).desired_width(ui.available_width() - 16.0)).accessible_name(tip);
+                        let field = ui.add(egui::TextEdit::singleline(&mut d.draft).font(ui_font(size)).align(egui::Align2::CENTER_CENTER).hint_text(empty).char_limit(if which == Inline::Name { 40 } else { 60 }).desired_width(ui.available_width() - 16.0)).accessible_name(tip);
                         if std::mem::take(&mut d.focus) {
                             field.request_focus();
                         }

@@ -11,7 +11,7 @@ pub const RECORDING: &str = include_str!("../data/rivet-recap-recording-symbolic
 pub const TRANSCRIBING: &str = include_str!("../data/rivet-recap-transcribing-symbolic.svg");
 
 /// The color the icons are drawn in, replaced by the panel's ink.
-const DRAWN_IN: &str = "#222222";
+const DRAWN_IN: &str = "#222222"; // check-app: allow: tray pixels, not the window: the color the SVGs are drawn in
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shown {
@@ -32,7 +32,7 @@ impl Shown {
 
 /// The ink for a panel: light on a dark one, Rivet's ink on a light one.
 pub fn ink(dark_panel: bool) -> &'static str {
-    if dark_panel { "#f2eef0" } else { "#24121b" }
+    if dark_panel { "#f2eef0" } else { "#24121b" } // check-app: allow: tray pixels for the panel, drawn in another process with no egui visuals
 }
 
 /// The icon's SVG in the panel's ink.
@@ -68,7 +68,7 @@ pub fn shots(dir: &std::path::Path) -> Result<(), String> {
     const PAD: usize = 12;
     let states = [Shown::Idle, Shown::Recording, Shown::Transcribing];
     for dark in [false, true] {
-        let panel = if dark { Color32::from_rgb(0x24, 0x1f, 0x22) } else { Color32::from_rgb(0xec, 0xe8, 0xea) };
+        let panel = if dark { Color32::from_rgb(0x24, 0x1f, 0x22) } else { Color32::from_rgb(0xec, 0xe8, 0xea) }; // check-app: allow: a stand-in panel behind the tray icons on the --tray-icons contact sheet
         let cell = 24 * ZOOM + PAD;
         let (w, h) = (PAD + SIZES.len() * (cell + 24 + PAD), PAD + states.len() * cell);
         let mut img = ColorImage::filled([w, h], panel);
