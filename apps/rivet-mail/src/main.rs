@@ -53,6 +53,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Mail", id: "mail", state: "rivet-mail", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let screenshot = args.iter().position(|a| a == "--screenshot").and_then(|i| {
@@ -113,11 +114,7 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
-    let start = match args.first().map(String::as_str) {
-        Some("--open") if args.len() >= 4 => args[3].parse().ok().map(|uid| app::Start::Open(args[1].clone(), args[2].clone(), uid)),
-        Some("--search") => Some(app::Start::Search(args[1..].join(" "))),
-        _ => args.into_iter().find(|a| a.starts_with("mailto:")).map(app::Start::Write),
-    };
+    let start = app::Start::from_args(&args);
     if screenshot.is_some() {
         rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         // RIVET_SHOT_SIZE=WxH for documentation pictures (1200x760 by default).
@@ -136,16 +133,23 @@ fn main() -> ExitCode {
         // them into its search.
         // RIVET_MAIL_REMOTE=ask|known|always selects Pictures from the internet.
         // RIVET_MAIL_REPLIES=window opens replies and forwards in a window of their own.
-        rivet_kit::headless::run(size.unwrap_or([1200.0, 760.0]), move |cc| Box::new(app::MailApp::new(cc, start, screenshot)));
+        rivet_kit::headless::run(size.unwrap_or([1200.0, 760.0]), move |cc| Box::new(app::MailApp::new(cc, start, screenshot, None)));
         return ExitCode::SUCCESS;
     }
+    // One window: a later `rivet-mail mailto:…` hands its arguments to the window already open,
+    // which writes the message.
+    let inbox = match rivet_xdg::instance::claim("rivet-mail", &rivet_xdg::instance::Message::from_args(args.iter().cloned())) {
+        rivet_xdg::instance::Claim::Handed => return ExitCode::SUCCESS,
+        rivet_xdg::instance::Claim::First(inbox) => Some(inbox),
+        rivet_xdg::instance::Claim::Alone => None,
+    };
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Mail").with_app_id("rivet-mail").with_inner_size([1200.0, 780.0]).with_min_inner_size([760.0, 480.0]);
     if let Some(img) = rivet_look::icons::render_svg(app::ICON_SVG.as_bytes(), 128) {
         let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
         viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    match eframe::run_native("Rivet Mail", options, Box::new(move |cc| Ok(Box::new(app::MailApp::new(cc, start, None))))) {
+    match eframe::run_native("Rivet Mail", options, Box::new(move |cc| Ok(Box::new(app::MailApp::new(cc, start, None, inbox))))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-mail: couldn't open the window: {e}");

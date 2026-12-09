@@ -1,17 +1,13 @@
 //! The status bar along the bottom of the window: what Mail is doing, what went wrong and how to
 //! fix it, a line each with the account it's about. It stays empty while there's nothing to say.
-//! The bar itself is `rivet_look::status`, shared with Calendar.
+//! The bar and its timings are `rivet_look::status`, shared with Calendar.
 
 use eframe::egui;
+use rivet_look::status::{Line, Mark};
 use rivet_mailbox::account::Auth;
 
 use super::prefs::Page;
 use super::{MailApp, Step};
-
-/// How long a line saying something finished stays up, in seconds.
-const DONE_FOR: f64 = 6.0;
-/// How long a finished change to many conversations can be undone, in seconds.
-const UNDO_FOR: f64 = 10.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Level {
@@ -43,17 +39,37 @@ pub(super) enum Fix {
     TryAgain,
 }
 
-#[derive(Clone, Debug)]
-pub(super) struct Notice {
-    /// The account's address, or empty when it isn't about one.
-    pub who: String,
-    pub level: Level,
-    pub text: String,
-    /// The server's or the system's own words, shown after the plain sentence.
-    pub detail: String,
-    pub fix: Fix,
-    /// When it was said, on the window's clock.
-    pub at: f64,
+impl Fix {
+    /// The button's words.
+    fn label(self) -> &'static str {
+        match self {
+            Fix::None => "",
+            Fix::SignIn => "Sign In Again",
+            Fix::Password => "Enter Password",
+            Fix::Retry => "Retry",
+            Fix::Undo | Fix::UndoBatch => rivet_look::status::UNDO,
+            Fix::OpenDraft => "Open Draft",
+            Fix::TryAgain => "Try Again",
+        }
+    }
+
+    /// The fix of a line, from its button: Undo on a line about an account takes back a message
+    /// waiting to be sent, and on one about no account a change to many conversations.
+    pub(super) fn of(line: &Line) -> Fix {
+        [Fix::SignIn, Fix::Password, Fix::Retry, Fix::OpenDraft, Fix::TryAgain].into_iter().find(|f| f.label() == line.fix).unwrap_or(if line.fix != rivet_look::status::UNDO {
+            Fix::None
+        } else if line.who.is_empty() {
+            Fix::UndoBatch
+        } else {
+            Fix::Undo
+        })
+    }
+}
+
+/// The line of a message waiting out Undo is kept apart from the account's other line, so a
+/// check for mail meanwhile leaves its Undo there: it's about the account, with a space after it.
+pub(super) fn sending_key(who: &str) -> String {
+    format!("{who} ")
 }
 
 /// Whether an account's problem is its sign-in being turned down or missing, rather than the
@@ -69,14 +85,26 @@ fn minutes(n: u32) -> String {
 impl MailApp {
     /// Put a line in the status bar, in place of the one about the same account.
     pub(super) fn say(&mut self, who: &str, level: Level, text: impl Into<String>, detail: impl Into<String>, fix: Fix) {
-        // A message waiting out Undo keeps its line until it goes.
-        self.notices.retain(|n| n.who != who || (n.fix == Fix::Undo && fix != Fix::Undo));
-        self.notices.push(Notice { who: who.to_string(), level, text: text.into(), detail: detail.into(), fix, at: self.clock });
+        let mark = match level {
+            Level::Working => Mark::Working,
+            Level::Done => Mark::Done,
+            Level::Problem => Mark::Problem,
+        };
+        let who = if fix == Fix::Undo { sending_key(who) } else { who.to_string() };
+        let line = Line { who, mark, text: text.into(), detail: detail.into(), fix: fix.label().into() };
+        self.lines.say(&self.ctx, line);
     }
 
     /// Take down the line saying what's under way for an account, once it has ended.
     pub(super) fn done_working(&mut self, who: &str) {
-        self.notices.retain(|n| n.who != who || n.level != Level::Working);
+        self.lines.done_working(who);
+    }
+
+    /// Take down an account's line unless it says something finished.
+    pub(super) fn clear_unless_done(&mut self, who: &str) {
+        if self.lines.lines().any(|l| l.who == who && l.mark != Mark::Done) {
+            self.lines.clear(who);
+        }
     }
 
     /// An account's check or change that failed: a sign-in turned down gets Sign In Again (or
@@ -143,60 +171,25 @@ impl MailApp {
     }
 
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        let now = self.clock;
-        if !self.checking {
-            let lasts = |n: &Notice| if n.fix == Fix::UndoBatch { UNDO_FOR } else { DONE_FOR };
-            self.notices.retain(|n| n.level != Level::Done || now - n.at < lasts(n));
-            if let Some(left) = self.notices.iter().filter(|n| n.level == Level::Done).map(|n| lasts(n) - (now - n.at)).reduce(f64::min) {
-                ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.05)));
-            }
+        let Some(line) = self.lines.panel(ui, "mail-status") else { return };
+        if self.sort.toast.as_ref().is_some_and(|t| t.name == line.who) {
+            return self.unsubscribe_fix(&line.fix);
         }
-        let notices = self.notices.clone();
-        let lines: Vec<rivet_look::status::Line> = notices
-            .iter()
-            .map(|n| rivet_look::status::Line {
-                who: n.who.clone(),
-                mark: match n.level {
-                    Level::Working => rivet_look::status::Mark::Working,
-                    Level::Done => rivet_look::status::Mark::Done,
-                    Level::Problem => rivet_look::status::Mark::Problem,
-                },
-                text: n.text.clone(),
-                detail: n.detail.clone(),
-                fix: match n.fix {
-                    Fix::None => String::new(),
-                    Fix::SignIn => "Sign In Again".into(),
-                    Fix::Password => "Enter Password".into(),
-                    Fix::Retry => "Retry".into(),
-                    Fix::Undo => "Undo".into(),
-                    Fix::OpenDraft => "Open Draft".into(),
-                    Fix::UndoBatch => "Undo".into(),
-                    Fix::TryAgain => "Try Again".into(),
-                },
-            })
-            .collect();
-        let act = rivet_look::status::panel(ui, "mail-status", &lines).map(|c| match c {
-            rivet_look::status::Click::Dismiss(k) => (k, None),
-            rivet_look::status::Click::Fix(k) => (k, Some(notices[k].fix)),
-        });
-        let Some((k, fix)) = act else { return };
-        let n = notices[k].clone();
-        self.notices.retain(|x| x.who != n.who || x.text != n.text);
-        let i = self.accounts.iter().position(|a| a.email == n.who);
-        match (fix, i) {
-            (Some(Fix::SignIn), Some(i)) => self.sign_in_again(i),
-            (Some(Fix::Password), Some(i)) => {
+        let who = line.who.trim();
+        let i = self.accounts.iter().position(|a| a.email == who);
+        match (Fix::of(&line), i) {
+            (Fix::SignIn, Some(i)) => self.sign_in_again(i),
+            (Fix::Password, Some(i)) => {
                 self.open_prefs(Page::Accounts);
                 if let Some(p) = self.prefs.as_mut() {
                     p.acct = i;
                 }
             }
-            (Some(Fix::Retry), Some(i)) => self.sync(i),
-            (Some(Fix::Undo), _) => self.undo_send(&n.who),
-            (Some(Fix::OpenDraft), _) => self.open_left_draft(),
-            (Some(Fix::UndoBatch), _) => self.undo_batch(),
-            (Some(Fix::TryAgain), _) => self.try_again(),
+            (Fix::Retry, Some(i)) => self.sync(i),
+            (Fix::Undo, _) => self.undo_send(who),
+            (Fix::OpenDraft, _) => self.open_left_draft(),
+            (Fix::UndoBatch, _) => self.undo_batch(),
+            (Fix::TryAgain, _) => self.try_again(),
             _ => {}
         }
     }
@@ -221,5 +214,14 @@ mod tests {
         for p in ["imap.example.com: connection timed out", "imap.example.com turned the connection away: BYE"] {
             assert!(!sign_in_problem(p), "{p}");
         }
+    }
+
+    #[test]
+    fn a_lines_button_gives_its_fix_back() {
+        for f in [Fix::None, Fix::SignIn, Fix::Password, Fix::Retry, Fix::OpenDraft, Fix::TryAgain] {
+            assert_eq!(Fix::of(&Line { fix: f.label().into(), ..Line::done("") }), f);
+        }
+        assert_eq!(Fix::of(&Line::undo("Archived 4 conversations.")), Fix::UndoBatch);
+        assert_eq!(Fix::of(&Line::undo("Sending to Sam Lee in 4 seconds.").about(sending_key("rivet@example.com"))), Fix::Undo);
     }
 }

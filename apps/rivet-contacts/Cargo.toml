@@ -14,8 +14,9 @@ path = "src/main.rs"
 
 [dependencies]
 rivet-card = { path = "../../crates/rivet-card" }
-rivet-kit = { path = "../../crates/rivet-kit" }
+rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
+rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 serde_json = "1.0.154"

@@ -1,67 +1,77 @@
-//! The toolbar's menu and Preferences: what the + beside Calendars adds, the views, and the
-//! pages for the settings, the accounts and Rivet Cloud. Preferences is drawn by
-//! `rivet_look::prefs`, as in the other apps, and its Rivet Cloud page by the pieces every app
-//! shares (`rivet_cloud_client::ui`).
+//! The menus and Preferences: what the + beside Calendars adds, the views, and the pages for
+//! the settings, the look, the accounts and Rivet Cloud. The menus are written once
+//! (`rivet_menu`), for the menu bar, the toolbar's menu button and a panel's App Menu.
+//! Preferences is drawn by `rivet_look::prefs`, as in the other apps, and its Rivet Cloud page by
+//! the pieces every app shares (`rivet_cloud_client::ui`).
 
 use super::*;
 use rivet_cloud_client::ui::page;
 use rivet_look::prefs;
-use rivet_look::theme::Mode;
 
 /// Preferences' pages, down the sidebar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Page {
     #[default]
     General,
+    Appearance,
     Accounts,
     Cloud,
     Keyboard,
+    About,
 }
 
 impl Page {
-    const ALL: [Page; 4] = [Page::General, Page::Accounts, Page::Cloud, Page::Keyboard];
+    const ALL: [Page; 6] = [Page::General, Page::Appearance, Page::Accounts, Page::Cloud, Page::Keyboard, Page::About];
 
     fn label(self) -> &'static str {
         match self {
             Page::General => "General",
+            Page::Appearance => "Appearance",
             Page::Accounts => "Accounts",
             Page::Cloud => "Rivet Cloud",
             Page::Keyboard => "Keyboard",
+            Page::About => "About",
         }
     }
 
     /// What the page is for, under its title.
     fn about(self) -> &'static str {
         match self {
-            Page::General => "How the calendar looks, and how it shows days and times",
+            Page::General => "How the calendar shows days and times",
+            Page::Appearance => "The style, colors and text size",
             Page::Accounts => "Online calendars kept in step with this computer",
             Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
             Page::Keyboard => "Keys and what they do",
+            Page::About => "",
         }
     }
 
     fn icons(self) -> &'static [&'static str] {
         match self {
             Page::General => &["preferences-system-symbolic", "emblem-system-symbolic"],
+            Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             Page::Accounts => &["system-users-symbolic", "avatar-default-symbolic"],
             Page::Cloud => page::ICONS,
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
+            Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
     }
 
-    /// The page RIVET_CALENDAR_PREFS names: general, accounts, cloud or keyboard.
+    /// The page RIVET_CALENDAR_PREFS names: general, appearance, accounts, cloud, keyboard or about.
     pub fn from_name(n: &str) -> Page {
         match n {
+            "appearance" => Page::Appearance,
             "accounts" => Page::Accounts,
             n if n.starts_with("cloud") => Page::Cloud,
             "keyboard" => Page::Keyboard,
+            "about" => Page::About,
             _ => Page::General,
         }
     }
 }
 
 /// The keys, for the Keyboard page.
-const KEYS: [(&str, &str); 10] = [("New event", "N"), ("Go to today", "T"), ("Earlier", "Left or J"), ("Later", "Right or K"), ("Day", "D"), ("Week", "W"), ("Month", "M"), ("Agenda", "A"), ("Preferences", "Ctrl+,"), ("Close a window", "Esc")];
+const KEYS: [(&str, &str); 11] = [("New event", "N"), ("Go to today", "T"), ("Earlier", "Left or J"), ("Later", "Right or K"), ("Day", "D"), ("Week", "W"), ("Month", "M"), ("Agenda", "A"), ("Menu bar", rivet_menu::bar::SHORTCUT), ("Preferences", "Ctrl+,"), ("Close a window", "Esc")];
 
 /// Preferences: whether it's open, on which page, and its Rivet Cloud page.
 pub struct Prefs {
@@ -71,11 +81,13 @@ pub struct Prefs {
     cloud: page::Page,
     /// Checks: the toolbar's menu is opened (RIVET_CALENDAR_MENU).
     pub show_menu: bool,
+    /// The app's icon, for the About page.
+    about_icon: Option<egui::TextureHandle>,
 }
 
 impl Prefs {
     pub fn new() -> Prefs {
-        Prefs { open: false, page: Page::default(), win: WinState::new(48, Vec2::new(720.0, 540.0)), cloud: page::Page::new(), show_menu: false }
+        Prefs { open: false, page: Page::default(), win: WinState::new(48, Vec2::new(720.0, 540.0)), cloud: page::Page::new(), show_menu: false, about_icon: None }
     }
 
     /// For checks: the Rivet Cloud page as `page::Page::sample` takes it.
@@ -104,73 +116,85 @@ impl CalendarApp {
         self.prefs.page = page;
     }
 
-    /// What the + beside Calendars offers, which the toolbar's menu offers too: a calendar, a
-    /// subscription, events from a file, and an account of each kind.
-    pub(super) fn add_items(&mut self, ui: &mut egui::Ui) {
+    /// Where the menus are this frame: the menu bar, the toolbar's menu button, or a panel.
+    pub(super) fn placement(&self) -> rivet_menu::Placement {
+        self.appmenu.placement(self.s.show_menubar)
+    }
+
+    pub(super) fn toggle_menubar(&mut self) {
+        self.s.show_menubar = !self.s.show_menubar;
+        self.s.save();
+    }
+
+    /// What the + beside Calendars offers, which the File menu offers too: a calendar, a
+    /// subscription and events from a file.
+    pub(super) fn add_items(&mut self, m: &mut Menus) {
         let color = COLORS[self.store.calendars.len() % COLORS.len()];
-        if ui.button("New Calendar…").clicked() {
+        if m.item("New Calendar…", "", true) {
             self.cal_edit = Some(CalEdit { dir: None, name: String::new(), color, feed: None });
-            ui.close();
         }
-        if ui.button("Subscribe to a Feed…").clicked() {
+        if m.item("Subscribe to a Feed…", "", true) {
             self.cal_edit = Some(CalEdit { dir: None, name: String::new(), color, feed: Some(String::new()) });
-            ui.close();
         }
-        if ui.button("Import Events…").clicked() {
-            if self.shot.is_none() {
-                self.chooser.ask((), Ask::open("Import Events").filter(Filter::calendars()).filter(Filter::all()).in_folder(Some(&rivet_xdg::places::home())));
-            }
-            ui.close();
-        }
-        ui.separator();
-        if ui.button("Add a Google Account…").clicked() {
-            self.account_edit = Some(AccountEdit::new(Some(Provider::Google)));
-            ui.close();
-        }
-        if ui.button("Add a Microsoft Account…").clicked() {
-            self.account_edit = Some(AccountEdit::new(Some(Provider::Microsoft)));
-            ui.close();
-        }
-        if ui.button("Add a CalDAV Account…").clicked() {
-            self.account_edit = Some(AccountEdit::new(None));
-            ui.close();
-        }
-        if ui.button("Add a Rivet Cloud Account…").clicked() {
-            self.add_cloud_account();
-            ui.close();
+        if m.item("Import Events…", "", true) && self.shot.is_none() {
+            self.chooser.ask((), Ask::open("Import Events").filter(Filter::calendars()).filter(Filter::all()).in_folder(Some(&rivet_xdg::places::home())));
         }
     }
 
-    /// The toolbar's menu: everything the window does that isn't a button on it.
-    pub(super) fn menu(&mut self, ui: &mut egui::Ui) {
-        ui.set_min_width(230.0);
-        ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-        ui.spacing_mut().item_spacing.y = 3.0;
-        if ui.add(egui::Button::new("New Event").shortcut_text("N")).clicked() {
-            self.new_event(self.day, None);
-            ui.close();
-        }
-        self.add_items(ui);
-        ui.separator();
-        for (view, label, key) in [(View::Day, "Day", "D"), (View::Week, "Week", "W"), (View::Month, "Month", "M"), (View::Agenda, "Agenda", "A")] {
-            if ui.add(egui::Button::new(label).selected(self.s.view == view).shortcut_text(key)).clicked() {
-                self.set_view(view);
-                ui.close();
+    /// The menus, written once: the menu bar draws them, the toolbar's menu button opens them,
+    /// and a panel's App Menu shows them.
+    pub(super) fn menus(&mut self, m: &mut Menus) {
+        m.menu("File", |m| {
+            if m.item("New Event", "N", true) {
+                self.new_event(self.day, None);
             }
-        }
-        if ui.checkbox(&mut self.s.show_sidebar, "Show Sidebar").changed() {
-            self.s.save();
-        }
-        ui.separator();
-        let synced = self.store.calendars.iter().any(|c| c.account.is_some());
-        if ui.add_enabled(synced && self.job.is_none(), egui::Button::new("Sync Now")).clicked() {
-            self.sync_soon = Some(0.0);
-            ui.close();
-        }
-        if ui.add(egui::Button::new("Preferences…").shortcut_text("Ctrl+,")).clicked() {
-            self.open_prefs(Page::General);
-            ui.close();
-        }
+            self.add_items(m);
+            m.separator();
+            let synced = self.store.calendars.iter().any(|c| c.account.is_some());
+            if m.item("Sync Now", "", synced && self.job.is_none()) {
+                self.sync_soon = Some(0.0);
+            }
+        });
+        m.menu("Accounts", |m| {
+            if m.item("Add a Google Account…", "", true) {
+                self.account_edit = Some(AccountEdit::new(Some(Provider::Google)));
+            }
+            if m.item("Add a Microsoft Account…", "", true) {
+                self.account_edit = Some(AccountEdit::new(Some(Provider::Microsoft)));
+            }
+            if m.item("Add a CalDAV Account…", "", true) {
+                self.account_edit = Some(AccountEdit::new(None));
+            }
+            if m.item("Add a Rivet Cloud Account…", "", true) {
+                self.add_cloud_account();
+            }
+        });
+        m.menu("View", |m| {
+            for v in [View::Day, View::Week, View::Month, View::Agenda] {
+                let face = view_face(v);
+                if m.radio(face.label, face.key, self.s.view == v) {
+                    self.set_view(v);
+                }
+            }
+            m.separator();
+            if m.item("Today", "T", true) {
+                self.day = Local::now().date_naive();
+                self.mini = self.day.with_day(1).unwrap_or(self.day);
+            }
+            m.separator();
+            if m.check("Sidebar", "", self.s.show_sidebar) {
+                self.s.show_sidebar = !self.s.show_sidebar;
+                self.s.save();
+            }
+            // On a panel's App Menu the window has no bar to show.
+            if !m.recording() && m.check("Menu Bar", rivet_menu::bar::SHORTCUT, self.s.show_menubar) {
+                self.toggle_menubar();
+            }
+            m.separator();
+            if m.item("Preferences…", "Ctrl+,", true) {
+                self.open_prefs(Page::General);
+            }
+        });
     }
 
     pub(super) fn prefs_window(&mut self, ctx: &egui::Context) {
@@ -179,14 +203,24 @@ impl CalendarApp {
         }
         let px = (16.0 * ctx.pixels_per_point()).round() as u32;
         let icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icons.texture(ctx, p.icons(), px)).collect();
-        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about())).collect();
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
         let page = self.prefs.page;
+        if page == Page::About && self.prefs.about_icon.is_none() {
+            self.prefs.about_icon = rivet_look::icons::render_svg(ICON_SVG.as_bytes(), 192).map(|img| ctx.load_texture("rivet-calendar-about", img, egui::TextureOptions::LINEAR));
+        }
         let mut win = std::mem::replace(&mut self.prefs.win, WinState::new(48, Vec2::ZERO));
-        let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page).unwrap_or(0), true, |ui| match page {
+        let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page).unwrap_or(0), page != Page::About, |ui| match page {
             Page::General => self.general_page(ui),
+            Page::Appearance => {
+                let pal = self.look.palette().cloned();
+                if prefs::appearance(ui, pal.as_ref(), &mut self.s.look) {
+                    self.s.save();
+                }
+            }
             Page::Accounts => self.accounts_page(ui),
             Page::Cloud => self.cloud_page(ui),
             Page::Keyboard => prefs::card(ui, "Keys", |ui| prefs::keys(ui, "calendar-keys", &KEYS)),
+            Page::About => prefs::about(ui, self.prefs.about_icon.as_ref(), "Rivet Calendar", env!("CARGO_PKG_VERSION"), "A calendar kept in plain .ics folders."),
         });
         self.prefs.win = win;
         if let Some(i) = shown.picked {
@@ -200,21 +234,6 @@ impl CalendarApp {
 
     fn general_page(&mut self, ui: &mut egui::Ui) {
         let before = self.s.clone();
-        prefs::card(ui, "Look", |ui| {
-            ui.checkbox(&mut self.s.follow_desktop_colors, "Follow desktop colors");
-            hint(ui, if self.s.follow_desktop_colors { "Your desktop colors are in charge. Turn this off to choose light or dark here." } else { "Light or dark below is used." });
-            ui.add_space(6.0);
-            ui.add_enabled_ui(!self.s.follow_desktop_colors, |ui| {
-                prefs::grid(ui, "calendar-look", |ui| {
-                    ui.label("Light or dark");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.s.theme, Mode::Light, "Light");
-                        ui.selectable_value(&mut self.s.theme, Mode::Dark, "Dark");
-                    });
-                    ui.end_row();
-                });
-            });
-        });
         prefs::card(ui, "Days and times", |ui| {
             prefs::grid(ui, "calendar-days", |ui| {
                 ui.label("Weeks start on");
@@ -232,6 +251,7 @@ impl CalendarApp {
             });
             ui.add_space(6.0);
             ui.checkbox(&mut self.s.show_sidebar, "Show the sidebar");
+            ui.checkbox(&mut self.s.show_menubar, "Show the menu bar");
         });
         if self.s != before {
             self.s.save();

@@ -94,11 +94,12 @@ pub(crate) enum PrefsTab {
     Menu,
     Modules,
     System,
+    Keyboard,
     About,
 }
 
 impl PrefsTab {
-    pub const ALL: [PrefsTab; 7] = [PrefsTab::Appearance, PrefsTab::Views, PrefsTab::Behavior, PrefsTab::Menu, PrefsTab::Modules, PrefsTab::System, PrefsTab::About];
+    pub const ALL: [PrefsTab; 8] = [PrefsTab::Appearance, PrefsTab::Views, PrefsTab::Behavior, PrefsTab::Menu, PrefsTab::Modules, PrefsTab::System, PrefsTab::Keyboard, PrefsTab::About];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -108,6 +109,7 @@ impl PrefsTab {
             PrefsTab::Menu => "Menu",
             PrefsTab::Modules => "Modules",
             PrefsTab::System => "System",
+            PrefsTab::Keyboard => "Keyboard",
             PrefsTab::About => "About",
         }
     }
@@ -128,6 +130,7 @@ impl PrefsTab {
             PrefsTab::Menu => "Whether the menu bar shows, and the toolbar's buttons",
             PrefsTab::Modules => "Extra tools you can turn on or off",
             PrefsTab::System => "How Rivet Files fits into the desktop and the terminal",
+            PrefsTab::Keyboard => "Keys and what they do",
             PrefsTab::About => "",
         }
     }
@@ -140,6 +143,7 @@ impl PrefsTab {
             PrefsTab::Menu => &["open-menu-symbolic", "view-more-symbolic", "application-menu-symbolic"],
             PrefsTab::Modules => &["application-x-addon-symbolic", "extension-symbolic", "applications-other-symbolic"],
             PrefsTab::System => &["computer-symbolic", "preferences-system-symbolic", "drive-harddisk-symbolic"],
+            PrefsTab::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             PrefsTab::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
     }
@@ -158,7 +162,6 @@ enum Dialog {
     OpenWith { paths: Vec<PathBuf>, mime: String, show_all: bool, filter: String, chosen: Option<usize>, remember: bool, focus: bool },
     RenameBookmark { idx: usize, text: String },
     Message(String, String),
-    Shortcuts,
     /// A crash report from last time (and whether it was copied).
     Crash(Box<rivet_look::crash::Notice>),
     Compress { paths: Vec<PathBuf>, name: String, format: crate::archive::Format, focus: bool },
@@ -172,7 +175,7 @@ struct DeleteAsk {
     paths: Vec<PathBuf>,
     /// Offer "Move to Trash" (not inside the Trash itself).
     allow_trash: bool,
-    /// Enter means "Delete Permanently" (Shift+Delete, or already in the Trash).
+    /// "Delete Permanently" comes first (Shift+Delete, or already in the Trash); Return still keeps.
     permanent_default: bool,
     folders: usize,
     files: usize,
@@ -250,7 +253,6 @@ pub struct RivetApp {
     /// Vim keys: visual mode (V) — movement extends the selection.
     vim_visual: bool,
     /// What's typed in the keyboard map's search field.
-    keymap_filter: String,
     /// File picker: the name being saved as, focus it once, files waiting on "Replace?", done.
     pick_name: String,
     pick_focus: bool,
@@ -358,8 +360,6 @@ pub struct RivetApp {
     /// Font lists fetched (once per Preferences opening).
     fonts_listed: bool,
     toolbar_drawing: bool,
-    /// Menus opened from the hamburger button get roomier items.
-    roomy_menus: bool,
     /// The menus on a panel (Rivet Shell's app menu), when one shows them.
     appmenu: rivet_menu::AppMenu,
     /// Draw tool buttons without a background (toolbar, status bar).
@@ -372,7 +372,7 @@ pub struct RivetApp {
 
 // The look shared with the other Rivet apps: corner radii (square in terminal mode) and the
 // status colours.
-pub(crate) use rivet_look::theme::{StatusColors, paint_tex, r_lg, r_md, r_sm, r_xs, selected_tile, set_square, status};
+pub(crate) use rivet_look::theme::{paint_tex, r_lg, r_md, r_sm, r_xs, selected_tile, set_square, status};
 // In-app windows (Preferences, Properties, …), shared with the other Rivet apps.
 use rivet_look::windows;
 
@@ -505,7 +505,7 @@ pub(crate) fn tui_panel(ui: &egui::Ui, panel: Rect, m: egui::Margin, title: &str
         Rect::from_min_max(Pos2::new(panel.left(), b.top()), Pos2::new(b.left(), b.bottom())),
         Rect::from_min_max(Pos2::new(b.right(), b.top()), Pos2::new(panel.right(), b.bottom())),
     ] {
-        painter.rect_filled(r, 0.0, bg);
+        painter.rect_filled(r, egui::CornerRadius::ZERO, bg);
     }
     tui_title(ui, b, title);
 }
@@ -569,7 +569,6 @@ impl RivetApp {
             vim_mult: 1,
             vim_goto: None,
             vim_visual: false,
-            keymap_filter: String::new(),
             pick_name: crate::picker::request().map(|r| r.name.clone()).unwrap_or_default(),
             pick_focus: crate::picker::request().is_some_and(|r| r.mode == crate::picker::Mode::Save),
             pick_confirm: None,
@@ -645,7 +644,6 @@ impl RivetApp {
             mono_filter: String::new(),
             fonts_listed: false,
             toolbar_drawing: false,
-            roomy_menus: false,
             // Screenshots: RIVET_APPMENU=1 draws the window as it is with its menus on the panel.
             appmenu: if private {
                 if std::env::var("RIVET_APPMENU").as_deref() == Ok("1") { rivet_menu::AppMenu::shown_for_check() } else { rivet_menu::AppMenu::inert() }
@@ -718,7 +716,7 @@ impl RivetApp {
                 }
             }
             Ok("about") => app.open_about(),
-            Ok("shortcuts") => app.dialog = Dialog::Shortcuts,
+            Ok("shortcuts") => app.open_keyboard(),
             Ok("connect") => app.open_connect_dialog(),
             Ok("compress") => {
                 let sel = app.tab().selected_paths();
@@ -847,7 +845,7 @@ impl RivetApp {
             return;
         }
         self.applied_font = Some(key);
-        let mut defs = egui::FontDefinitions::default();
+        let mut defs = egui::FontDefinitions::default(); // check-app: allow (terminal mode puts the monospace font first, loaded in the background, with Nerd Font icons)
         if let Some((name, path)) = crate::fonts::resolve(&self.s.ui_font)
             && let Some(data) = crate::fonts::data(&path) {
                 defs.font_data.insert("ui-font".into(), data);
@@ -892,7 +890,7 @@ impl RivetApp {
         if self.s.terminal && self.nerd_font.as_ref().is_none_or(|f| mono_path.as_ref().is_some_and(|(_, p)| *p != f.path)) {
             self.nerd_font = crate::nerd::find(mono_path.as_ref().map(|(_, p)| p.as_path())).map(Arc::new);
         }
-        ctx.set_fonts(defs);
+        ctx.set_fonts(defs); // check-app: allow (see the FontDefinitions above)
     }
 
     /// The theme's three colors: primary (accent), secondary and tertiary.
@@ -998,7 +996,7 @@ impl RivetApp {
             let scale = (rect.width() / size.x).min(rect.height() / size.y);
             let r = Rect::from_center_size(rect.center(), size * scale);
             painter.rect_filled(r.translate(Vec2::new(0.0, 1.0)), 1.5, Color32::from_black_alpha(18));
-            painter.rect_stroke(r, 1.0, Stroke::new(0.5, Color32::from_black_alpha(22)), StrokeKind::Outside);
+            painter.rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(0.5, Color32::from_black_alpha(22)), StrokeKind::Outside);
             return;
         }
         let Some(mask) = self.entry_mask(ctx, e, z) else { return };
@@ -1709,6 +1707,12 @@ impl RivetApp {
         self.open_prefs();
     }
 
+    /// Preferences, on its Keyboard page (F1).
+    fn open_keyboard(&mut self) {
+        self.prefs_tab = PrefsTab::Keyboard;
+        self.open_prefs();
+    }
+
     fn open_prefs(&mut self) {
         // Fresh font lists each time (fonts may have been installed meanwhile).
         self.fonts_listed = false;
@@ -1822,18 +1826,23 @@ impl RivetApp {
         watched.push(places::trash_dir().join("files"));
         watched.extend(self.color_watch.files().iter().cloned());
         self.watch.set_paths(watched);
-        // A status message disappears after 4 s; wake up for that only while one is shown.
-        if let Some((_, t)) = &self.status_msg {
+        // A status message goes after rivet_look::status::DONE_FOR, as in every app; wake up for
+        // that only while one is shown. With no status bar it floats over the window as a toast.
+        if let Some((m, t)) = &self.status_msg {
+            let lasts = std::time::Duration::from_secs_f64(rivet_look::status::DONE_FOR);
             let shown = t.elapsed();
-            if shown.as_secs() >= 4 {
+            if shown >= lasts {
                 self.status_msg = None;
             } else {
-                ctx.request_repaint_after(std::time::Duration::from_secs(4) - shown + std::time::Duration::from_millis(20));
+                ctx.request_repaint_after(lasts - shown + std::time::Duration::from_millis(20));
+                if (!self.s.show_statusbar || self.s.zen) && rivet_look::status::toast(ctx, "files-flash", &[rivet_look::status::Line::done(m.clone())]).is_some() {
+                    self.status_msg = None;
+                }
             }
         }
-        // files dropped from other applications: copy into the current folder
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
-        let dropped: Vec<PathBuf> = dropped.into_iter().filter(|p| !p.as_os_str().is_empty()).collect();
+        // Files dropped from other applications (X11, and Wayland through rivet_kit::wldrop):
+        // copy into the current folder.
+        let dropped = rivet_kit::wldrop::poll(ctx).files;
         // Our own drag, out and back into the folder it came from: nothing to do.
         let home_again = |d: &Path| dropped.iter().all(|p| p.parent() == Some(d));
         if !dropped.is_empty()
@@ -2088,7 +2097,7 @@ impl RivetApp {
             self.active = if m.shift { (self.active + n - 1) % n } else { (self.active + 1) % n };
         }
         if pressed(Key::F1) {
-            self.dialog = Dialog::Shortcuts;
+            self.open_keyboard();
         }
         if pressed(Key::F8) {
             self.s.show_statusbar = !self.s.show_statusbar;
@@ -2729,6 +2738,7 @@ impl RivetApp {
                 && let (RawDisplayHandle::Wayland(d), RawWindowHandle::Wayland(w)) = (d.as_raw(), w.as_raw())
             {
                 crate::wlclip::start(d.display.as_ptr(), w.surface.as_ptr(), ctx.clone());
+                rivet_kit::wldrop::start(d.display.as_ptr(), w.surface.as_ptr(), ctx.clone());
             }
         }
         // Another app copied something since: Rivet's own copy is no longer the one to paste.
