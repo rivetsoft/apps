@@ -89,17 +89,8 @@ impl Recorder {
             let writer = Writer::create(&path, RATE).map_err(|e| format!("couldn't write {} ({e})", path.display()))?;
             let mut child = command(app, t).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("couldn't start pw-record ({e})"))?;
             let live = Arc::new(Mutex::new(Live { level: Level::default(), state: TrackState::Starting, seconds: 0.0 }));
-            let problem: Arc<Mutex<String>> = Arc::default();
-            if let Some(err) = child.stderr.take() {
-                let problem = problem.clone();
-                std::thread::spawn(move || {
-                    for line in BufReader::new(err).lines().map_while(Result::ok) {
-                        if let Ok(mut p) = problem.lock() {
-                            *p = line;
-                        }
-                    }
-                });
-            }
+            // pw-record's last line of trouble, there once its standard error closes.
+            let problem = child.stderr.take().and_then(|err| std::thread::Builder::new().name(format!("record {} errors", t.name)).spawn(move || BufReader::new(err).lines().map_while(Result::ok).last().unwrap_or_default()).ok());
             let out = child.stdout.take().expect("piped");
             let l = live.clone();
             let reader = std::thread::Builder::new().name(format!("record {}", t.name)).spawn(move || read(out, writer, l, problem)).ok();
@@ -179,7 +170,7 @@ fn quote(s: &str) -> String {
 }
 
 /// Read a track's samples until pw-record ends, writing them and keeping its level.
-fn read(mut out: impl Read, mut writer: Writer, live: Arc<Mutex<Live>>, problem: Arc<Mutex<String>>) {
+fn read(mut out: impl Read, mut writer: Writer, live: Arc<Mutex<Live>>, problem: Option<JoinHandle<String>>) {
     let mut buf = vec![0u8; CHUNK];
     let mut odd: Option<u8> = None;
     let mut synced = Instant::now();
@@ -210,14 +201,11 @@ fn read(mut out: impl Read, mut writer: Writer, live: Arc<Mutex<Live>>, problem:
     }
     let seconds = writer.seconds();
     let _ = writer.finish();
+    // Its reason comes on standard error, which can still be on its way when the sound ends.
+    let problem = if seconds == 0.0 { problem.and_then(|h| h.join().ok()).unwrap_or_default() } else { String::new() };
     if let Ok(mut l) = live.lock() {
         l.level = Level::default();
-        l.state = if seconds == 0.0 {
-            let p = problem.lock().map(|p| p.clone()).unwrap_or_default();
-            TrackState::Failed(why(&p))
-        } else {
-            TrackState::Ended
-        };
+        l.state = if seconds == 0.0 { TrackState::Failed(why(&problem)) } else { TrackState::Ended };
     }
 }
 
@@ -288,7 +276,9 @@ mod tests {
         let tracks = [Track { name: "you".into(), source: Source::Microphone, device: Some("nomic".into()) }, Track { name: "others".into(), source: Source::Output, device: None }];
         let rec = Recorder::start(&dir.join("m"), "Rivet Recap", &tracks).unwrap();
         let t0 = Instant::now();
-        while rec.seconds() < 1.0 && t0.elapsed() < Duration::from_secs(10) {
+        // Until the tone's second is in and the track without a microphone has its outcome.
+        let settled = |rec: &Recorder| rec.seconds() >= 1.0 && rec.tracks()[0].2 != TrackState::Starting;
+        while !settled(&rec) && t0.elapsed() < Duration::from_secs(10) {
             std::thread::sleep(Duration::from_millis(20));
         }
         let states = rec.tracks();

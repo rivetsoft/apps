@@ -1,0 +1,1 @@
+- **The right reason when a track can't record.** With no microphone, Recap sometimes said the microphone "couldn't be recorded: PipeWire sent no sound" instead of "No microphone found". It now waits for PipeWire's reason before saying why.
