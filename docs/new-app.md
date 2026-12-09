@@ -67,10 +67,10 @@ one line each (`FILE:LINE: RULE: what`), then the fix for each rule:
 [How the Rivet apps fit together](ecosystem.md#how-the-target-is-kept-check-app) lists the
 shared API each rule asks for.
 
-CI runs it for every app on every push. The apps that came before it are on its report-only list
-(`REPORT_ONLY` in `utilities/lib/check-app.py`): their findings show in the log and don't fail
-the build. Any other app fails on its first finding, so a new app starts clean and stays clean.
-Once an older app is clean, take it off the list. A line that must stay (a color that is the
+CI runs it for every app on every push. Softcore and Greeter are on its report-only list
+(`REPORT_ONLY` in `utilities/lib/check-app.py`, with the reason for each): their findings show
+in the log and don't fail the build. Any other app fails on its first finding, so a new app
+starts clean and stays clean. A new app is never added to the list. A line that must stay (a color that is the
 data, such as a picker's swatches) ends with `// check-app: allow` and a comment saying why.
 
 The checks are patterns, not a compiler: they catch the usual ways an app drifts, and a clean

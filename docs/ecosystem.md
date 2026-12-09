@@ -321,21 +321,21 @@ The small controls in `rivet_look::widgets` replace each app's own copy:
 
 | Part | Comes from | Status |
 |---|---|---|
-| Colors, light or dark, accent, style (Modern or Retro), text size | `rivet_look::live`, `prefs::appearance` | Shared, but the Appearance page is copied in ten apps |
+| Colors, light or dark, accent, style (Modern or Retro), text size | `rivet_look::live`, `prefs::appearance` | Shared; every app's Appearance page is `prefs::appearance` |
 | Window start and `--screenshot` | `rivet_kit::app::run`, `rivet_kit::headless` | Shared |
-| Settings file | `rivet_xdg::settings` | Each app has its own parser today |
-| Toolbar, tabs, search, status bar | `rivet_look::{toolbar, tabs, search, status}` | Partly adopted |
-| Preferences, About, Keyboard | `rivet_look::prefs` (`show`, `card`, `about`, `keys`) | Six apps have no Preferences window yet |
-| Menus and the App Menu | `rivet_menu` (`Menus`, `hamburger`, `context`, `menu_style`, `bar`) | Files, Edit, Notes, Terminal and FTP; right-click menus still drawn by hand |
+| Settings file | `rivet_xdg::settings` | Shared |
+| Toolbar, tabs, search, status bar | `rivet_look::{toolbar, tabs, search, status}` | Search shared; Files, Bookmarks, Cinema, Recap and Riveting still lay out their own toolbar panel |
+| Preferences, About, Keyboard | `rivet_look::prefs` (`show`, `card`, `about`, `keys`) | Every app with a window; Manager has no Keyboard page |
+| Menus and the App Menu | `rivet_menu` (`Menus`, `hamburger`, `context`, `menu_style`, `bar`) | Every app with a window, right-click menus included |
 | File picker | `rivet_look::chooser` | Nearly everywhere |
 | Copy and paste, right-click on text | `rivet_look::clip` | Shared |
-| Crash notes | `rivet_xdg::crash::install` in `main`, `rivet_look::crash::show_unseen` each frame | Half the apps |
-| Drops in | `rivet_kit::wldrop::{start_for, show}` | Notes on Wayland; others read `dropped_files` |
-| Single instance | `rivet_xdg::instance::{claim, Inbox::serve}` | Terminal and Recap have their own sockets |
+| Crash notes | `rivet_xdg::crash::install` in `main`, `rivet_look::crash::show_unseen` each frame | Every app with a window but Greeter |
+| Drops in | `rivet_kit::wldrop::{start_for, show}` | Every app that takes dropped files |
+| Single instance | `rivet_xdg::instance::{claim, Inbox::serve}` | Mail, Calendar, Contacts, Edit, Terminal and Riveting; not Notes yet, and Recap keeps its own socket |
 | Notifications | `rivet_xdg::notify` (`notify`, `ask`, or `Note` for replacing and buttons) | Manager calls D-Bus itself |
-| Sizes and home paths | `rivet_xdg::text::{human_size, tidy_path, expand_home}` | Copied in eight apps |
+| Sizes and home paths | `rivet_xdg::text::{human_size, tidy_path, expand_home}` | Shared |
 | Rivet Cloud status | `rivet_cloud_client::ui::{sync_status, page}` | Every app that syncs |
-| Words | the `rivet-copy` skill, checked by `rivet-dev check-app` | Checked for new apps |
+| Words | the `rivet-copy` skill, checked by `rivet-dev check-app` | Checked for every app |
 
 When an app must use the plumbing:
 - **Crash notes:** every app with a window. `rivet_xdg::crash::install(CRASH)` first in `main`
@@ -363,14 +363,17 @@ is true.
 **Look.** The first nine items are for every app with a window:
 - [ ] **Rows:** one selected-row style and one hover, through `rivet_look::sidebar::row` and
   `rivet_look::list` (rows, two-line rows, sortable headers, disclosure). Row heights: 28 in
-  lists, 32 in sidebars, 52 for two-line rows.
-- [ ] **Sidebars:** two widths, one for navigation and one for trees and two-line rows.
+  lists, 32 in sidebars, 52 for two-line rows. Still open: Files', Edit's, Notes' and the
+  players' own rows.
+- [x] **Sidebars:** two widths, one for navigation and one for trees and two-line rows. Files
+  and Mail start at one and let the person drag it.
 - [ ] **Toolbar:** one height, from `rivet_look::toolbar`, with painted icons from
-  `rivet_look::glyphs`.
+  `rivet_look::glyphs`. Still open: Files, Bookmarks, Cinema, Recap and Riveting lay out their
+  own toolbar panel.
 - [ ] **Empty states:** `sidebar::empty` inside panes, and `empty::page(icon, title, line,
   action)` for a whole page with nothing in it: title 18 pt, 30% from the top, at most one
   button. An app with an empty page of its own uses it.
-- [ ] **Dialogs:** `rivet_look::dialog`: `confirm` (yes or no), `confirm_with` (more under
+- [x] **Dialogs:** `rivet_look::dialog`: `confirm` (yes or no), `confirm_with` (more under
   the line) and `ask` (a line of text), each from a `Question` with buttons named for the
   action. `Question::danger` shows an outlined danger button and "Keep It", and Return never
   confirms it; Esc keeps. Every question with one action and one way out uses it in place of
@@ -381,31 +384,38 @@ is true.
   timings: a done line goes after 6 s, one with Undo after 10 s, a problem stays until it's
   fixed or dismissed. `Lines::panel` shows them in a status bar, and `Lines::toast` floats
   them over the bottom of the window for an app with none. Undo is the line's fix button.
-- [ ] **Search:** `search::SearchBox` for every search and filter field.
-- [ ] **Progress:** one progress bar and one spinner size, from `rivet_look::widgets`.
-- [ ] **Accent:** every app follows the person's accent and the desktop's colors; none picks
+  Still open: Files, Calendar, Notes, Snip and Manager.
+- [x] **Search:** `search::SearchBox` for every search and filter field.
+- [ ] **Progress:** one progress bar and one spinner size, from `rivet_look::widgets`. Still
+  open: Files' operations bar is egui's.
+- [x] **Accent:** every app follows the person's accent and the desktop's colors; none picks
   its own.
-- [ ] **Shell Settings:** drawn with `rivet_look::prefs`, so it and every app's Preferences
+- [x] **Shell Settings:** drawn with `rivet_look::prefs`, so it and every app's Preferences
   share one sidebar, card, switch and search.
 
 **Behavior.** For every app:
-- [ ] **Settings:** `rivet_xdg::settings`, so no app loses a key a newer version wrote.
-- [ ] **Preferences:** a Preferences window with Appearance, Keyboard and About pages.
-- [ ] **Menus:** written once in `rivet_menu`, so they show in the panel's App Menu. The bar
+- [x] **Settings:** `rivet_xdg::settings`, so no app loses a key a newer version wrote.
+- [ ] **Preferences:** a Preferences window with Appearance, Keyboard and About pages. Still
+  open: Manager has no Keyboard page.
+- [x] **Menus:** written once in `rivet_menu`, so they show in the panel's App Menu. The bar
   (`Menus::draw`), the hamburger (`rivet_menu::hamburger`) and every right-click menu
   (`rivet_menu::context`) draw from it in `rivet_menu::menu_style`; no app keeps a menu style or
   an `egui::Response::context_menu` of its own. Where they go is `AppMenu::placement`, from the
   `show_menubar` key read with `rivet_menu::bar::shown`: the bar is on by default only in Files,
-  Edit, Notes and FTP.
-- [ ] **Crash notes:** installed, and the notice shown once after a crash.
-- [ ] **Drops:** files come in through `rivet_kit::wldrop::show`, so drops work on Wayland and
+  Edit, Notes and FTP. Greeter, a login screen, has no menu.
+- [x] **Crash notes:** installed, and the notice shown once after a crash. Greeter's waits
+  for its first release.
+- [x] **Drops:** files come in through `rivet_kit::wldrop::show`, so drops work on Wayland and
   every app shows the same drop highlight.
 - [ ] **Single instance:** apps opened from links or the panel (Mail, Calendar, Contacts,
   Notes, Edit) hand the request to the window already open, through `rivet_xdg::instance`.
-- [ ] **Small helpers:** `rivet_xdg::text::{human_size, tidy_path}`, avatars and the on-color are
+  Still open: Notes.
+- [x] **Small helpers:** `rivet_xdg::text::{human_size, tidy_path}`, avatars and the on-color are
   written once.
-- [ ] **Screenshots:** every app's README picture is drawn in the person's chosen palette, so
-  the pictures look like one product.
+- [x] **Screenshots:** every app's README picture is drawn in the person's chosen palette, so
+  the pictures look like one product: the scripts in `utilities/lib` make the Rivet scheme the
+  chosen palette (`shot-palette.sh`), in its light version for a light picture. The desktop's own
+  pictures (Rivet Shell, Softcore, Greeter) show the colors matugen makes from the wallpaper.
 
 **Staying each app's own:**
 - **Content:** Files' file views (until a `FileSource` lets FTP and Vice share them), Edit's
@@ -421,9 +431,9 @@ place that draws its own version of a shared piece, with the shared API to use i
 it for every app on every push.
 
 - An app on its report-only list (`REPORT_ONLY` in `utilities/lib/check-app.py`) only shows
-  its findings.
-- Any other app fails on its first finding. A new app starts clean, and an older app comes
-  off the list once its wave lands.
+  its findings. Since the last wave only Softcore and Greeter are on it, each with the reason
+  beside it.
+- Any other app fails on its first finding. A new app starts clean and stays clean.
 
 | Rule | Finds | Use instead |
 |---|---|---|

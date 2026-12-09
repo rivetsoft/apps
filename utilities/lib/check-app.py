@@ -3,9 +3,8 @@
 Rivet's words, found mechanically, each with the fix.
 
 Every finding is one line: FILE:LINE: RULE: what was found. Then: what to do instead.
-Apps on REPORT_ONLY (the ones written before this check) are listed and never fail; any other
-app fails on its first finding, so a new app starts clean. --strict fails every app. Take an app
-off REPORT_ONLY once it's clean, so it stays clean.
+Apps on REPORT_ONLY (Softcore and Greeter, each with its reason) are listed and never fail; any
+other app fails on its first finding, so a new app starts clean. --strict fails every app.
 
 The rules, and the fix each one asks for:
   own-color   A color made in the app (Color32::from_rgb, a hex literal, Color32::RED).
@@ -50,8 +49,8 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-# Apps written before this check: their findings are listed, and never fail CI. Take one off when
-# it's clean. A new app is never added here.
+# Apps whose findings are listed and never fail CI, each with the reason it stays. A new app is
+# never added here.
 REPORT_ONLY = {
     # The compositor: it runs the session, so it has no window, menu or launcher entry of an
     # app's, and its allocator and crash reports are its own.
