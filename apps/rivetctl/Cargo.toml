@@ -1,6 +1,6 @@
 [package]
 name = "rivetctl"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Install, update and build the Rivet apps from the terminal, in a full-screen list or one command at a time, and let AI assistants do the same through MCP"

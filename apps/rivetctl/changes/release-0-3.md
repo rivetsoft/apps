@@ -1,1 +1,0 @@
-- **Rivet Files under its new command.** Rivet Files' command is now `rivet-files`. Installing, updating or removing it takes the old `rivet` away when that is Rivet Files, and leaves any other program by that name alone.
