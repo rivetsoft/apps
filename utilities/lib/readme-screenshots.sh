@@ -2,11 +2,10 @@
 # Regenerate the pictures at the top of the repository's README: the desktop (Rivet Shell over
 # the dusk wallpaper, in the colors matugen makes from it) and a few apps in the Rivet scheme, each
 # in Retro and in Modern. Everything runs in a throwaway home with sample data and the sample
-# person Rivet, so nothing of yours is read or shown. Needs matugen and ImageMagick.
+# person Rivet, so nothing of yours is read or shown. Needs matugen, and ImageMagick or Pillow.
 set -e
 cd "$(dirname "$0")/../.."
 command -v matugen >/dev/null || { echo "readme-screenshots: matugen is needed for the desktop's colors" >&2; exit 1; }
-command -v magick >/dev/null || { echo "readme-screenshots: ImageMagick (magick) is needed" >&2; exit 1; }
 cargo build -q -p rivet-shell -p rivet -p rivet-notes -p rivet-edit -p rivet-calendar
 python3 docs/mascot/wallpaper.py --bare
 WALL="$(pwd)/docs/mascot/wallpaper/dusk.png"
@@ -37,7 +36,11 @@ desktop() {
     style=$1; shift
     env XDG_CONFIG_HOME="$T/desk" XDG_DATA_HOME="$T/share" XDG_DATA_DIRS="$T/share" RIVET_STYLE=$style RIVET_SHELL_WALL="$WALL" RIVET_SHOT_SIZE=1440x810 RIVET_SHOT_SCALE=2 "$@" \
         "$BIN/rivet-shell" --screenshot "$T/desktop-$style.png"
-    magick "$T/desktop-$style.png" -quality 88 "$OUT/readme-desktop-$style.jpg"
+    if command -v magick >/dev/null; then
+        magick "$T/desktop-$style.png" -quality 88 "$OUT/readme-desktop-$style.jpg"
+    else
+        python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=88, optimize=True)" "$T/desktop-$style.png" "$OUT/readme-desktop-$style.jpg"
+    fi
 }
 # Retro with the launcher open, Modern with quick settings.
 desktop retro RIVET_SHELL_POPUP=launcher
