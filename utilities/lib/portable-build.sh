@@ -16,8 +16,8 @@ triple=$("$ROOT/utilities/lib/gnu-triple.sh")
 # RIVET_GLIBC_LINK: a newer glibc for a program that needs one (LINK_GLIBC in apps.sh).
 link=${RIVET_GLIBC_LINK:-$GLIBC_LINK_VERSION}
 target=$triple.$link
-# Which program: RIVET_PKG (a cargo package; rivet, the file manager, by default).
-pkg=${RIVET_PKG:-rivet}
+# Which program: RIVET_PKG (a cargo package; rivet-files, the file manager, by default).
+pkg=${RIVET_PKG:-rivet-files}
 # A program that links libxkbcommon itself (Rivet Shell) links Ubuntu 22.04's copy, the one the
 # AppImage bundles, not the build machine's, which may need a newer glibc than the target's.
 libs=$CACHE/link-libs

@@ -86,7 +86,7 @@ jobs:
         run: cargo build --release --locked
 
       - name: Benchmark (folder timings, no window)
-        run: ./target/release/rivet --bench "$GITHUB_WORKSPACE" /usr/share/icons
+        run: ./target/release/rivet-files --bench "$GITHUB_WORKSPACE" /usr/share/icons
 
   # Does Softcore need checking: did apps/softcore, a crate it uses (all the way down), the
   # workspace's Cargo.toml or Cargo.lock, or this workflow change? Every other event checks it.

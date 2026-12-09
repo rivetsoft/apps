@@ -62,7 +62,7 @@ const SHOT_MAX: u64 = 3 * 1024 * 1024;
 /// Where a picture is drawn, from the home folder. Hidden, so it isn't among the Rivet's files.
 const SHOT: &str = ".cache/rivet-computer/screenshot.png";
 /// The apps that draw a file or folder they're given, instead of their sample data.
-const OPENS: [&str; 3] = ["rivet-notes", "rivet-edit", "rivet"];
+const OPENS: [&str; 3] = ["rivet-notes", "rivet-edit", "rivet-files"];
 /// The tools that see and drive the screen, offered only by a computer that has one.
 pub const SCREEN_TOOLS: [&str; 10] = ["screen", "list_windows", "focus_window", "open_app", "click", "type", "key", "scroll", "drag", "run_in_terminal"];
 /// How long a screen tool may take, starting the screen included.
@@ -250,7 +250,7 @@ fn all_tools(computer: &Computer) -> Vec<Value> {
     if windows.is_empty() {
         return tools;
     }
-    tools.push(json!({"name": "screenshot", "description": format!("Draw a Rivet app's window to a picture, as it looks with nothing else on the screen. Most apps draw their own sample data; {} draw what open names instead.", OPENS.join(", ")), "inputSchema": {"type": "object", "properties": {"program": {"type": "string", "enum": windows}, "open": {"type": "string", "description": "A file or folder in your computer for the app to open: a vault for rivet-notes, a file or folder for rivet-edit, a folder for rivet. A relative path is from your home folder."}}, "required": ["program"]}}));
+    tools.push(json!({"name": "screenshot", "description": format!("Draw a Rivet app's window to a picture, as it looks with nothing else on the screen. Most apps draw their own sample data; {} draw what open names instead.", OPENS.join(", ")), "inputSchema": {"type": "object", "properties": {"program": {"type": "string", "enum": windows}, "open": {"type": "string", "description": "A file or folder in your computer for the app to open: a vault for rivet-notes, a file or folder for rivet-edit, a folder for rivet-files. A relative path is from your home folder."}}, "required": ["program"]}}));
     if computer.has_screen() {
         let mut opens = windows.clone();
         opens.extend(shown_browser(computer));
@@ -1053,7 +1053,7 @@ mod tests {
         let fake = std::sync::Arc::new(crate::fake::Fake::new());
         let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
         let with = about(&c);
-        assert!(with.contains("It has these Rivet apps, by program: rivet-notes (Rivet Notes), rivet (Rivet Files), rivet-edit (Rivet Edit), "), "{with}");
+        assert!(with.contains("It has these Rivet apps, by program: rivet-notes (Rivet Notes), rivet-files (Rivet Files), rivet-edit (Rivet Edit), "), "{with}");
         assert!(with.contains(", rivetctl. Use them through their tools first"), "{with}");
         assert!(with.contains("It also has a screen") && with.contains("Use it for what the apps' tools can't do"), "{with}");
         let plain = about(&c.with_image(crate::Image::Plain));
@@ -1094,7 +1094,7 @@ mod tests {
     fn with_apps(shot_size: &'static str) -> std::sync::Arc<crate::fake::Fake> {
         let fake = crate::fake::Fake::scripted(move |argv, input| match argv {
             ["rivet-notes", "mcp"] => app_server("rivet-notes", &["search", "write_note"], input),
-            ["rivet", "mcp"] => app_server("rivet-files", &["list", "a tool with spaces"], input),
+            ["rivet-files", "mcp"] => app_server("rivet-files", &["list", "a tool with spaces"], input),
             ["rivet-edit", "mcp"] => crate::Ran { code: Some(1), output: "rivet-edit: there's no display to open a window on".into() },
             ["rivetctl", "mcp"] => panic!("rivetctl's tools are never asked for"),
             [_, "mcp"] => crate::Ran { code: Some(127), output: "not found".into() },
@@ -1123,7 +1123,7 @@ mod tests {
         assert_eq!(names(&list), want, "Edit, rivetctl and the apps with no tool server are left out, and so is a name that can't be a tool's");
         let tools = list["result"]["tools"].as_array().unwrap();
         assert_eq!(tools[14 + BROWSER_TOOLS.len()]["description"], "Rivet Notes: search things");
-        assert_eq!(tools[3]["inputSchema"]["properties"]["program"]["enum"], json!(["rivet-notes", "rivet", "rivet-edit", "rivet-calendar", "rivet-bookmarks", "rivet-terminal"]), "rivetctl has no window");
+        assert_eq!(tools[3]["inputSchema"]["properties"]["program"]["enum"], json!(["rivet-notes", "rivet-files", "rivet-edit", "rivet-calendar", "rivet-bookmarks", "rivet-terminal"]), "rivetctl has no window");
         let apps = crate::image::apps().iter().filter(|a| a.window).count();
         assert_eq!(mcp_runs(&fake), apps, "each app with a window is asked once, and rivetctl never");
         assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap()).len(), want.len());
@@ -1226,7 +1226,7 @@ mod tests {
         assert!(err(json!({})).starts_with("screenshot needs a program"));
         let big = with_apps("9999999");
         let c = Computer::at(big, "home", "ada", Settings { on: true, ..Settings::default() }, None);
-        let r = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "screenshot", "arguments": {"program": "rivet"}}})).unwrap();
+        let r = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "screenshot", "arguments": {"program": "rivet-files"}}})).unwrap();
         assert_eq!(r["result"]["content"][0]["text"], "The picture is 9765 KB, over the 3072 KB a screenshot can be.");
     }
 

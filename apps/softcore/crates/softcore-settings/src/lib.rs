@@ -548,7 +548,7 @@ impl Mods {
 pub const DEFAULT_BINDS: &str = "\
 Mod+Return spawn rivet-terminal
 Mod+Space spawn rivet-shell msg launcher
-Mod+E spawn rivet
+Mod+E spawn rivet-files
 Mod+Q close-window
 Mod+Left focus-column-left
 Mod+Right focus-column-right

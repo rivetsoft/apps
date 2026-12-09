@@ -1,18 +1,18 @@
 #!/bin/sh
-# Make a command open the build in this folder (rebuilds are picked up automatically): `rivet`,
+# Make a command open the build in this folder (rebuilds are picked up automatically): `rivet-files`,
 # or another app's when one is named. The link is to the debug build, so a system-wide one
 # lets programs that don't have your own folders on their path (a display manager, a system
 # service) run what you are working on.
-#   utilities/rivet-dev link               -> /usr/bin/rivet        (asks for your password)
+#   utilities/rivet-dev link               -> /usr/bin/rivet-files  (asks for your password)
 #   utilities/rivet-dev link shell         -> /usr/bin/rivet-shell
-#   utilities/rivet-dev link --user        -> ~/.local/bin/rivet    (no password)
+#   utilities/rivet-dev link --user        -> ~/.local/bin/rivet-files (no password)
 #   utilities/rivet-dev link [APP] --remove [--user]
 set -e
 cd "$(dirname "$0")/../.."
 . utilities/lib/apps.sh
 # The app: named before the command's flags (rivet-dev passes it on as RIVET_APP), or Rivet
 # Shell, which has no releases and so isn't in the list the other commands share.
-BIN=rivet PKG=rivet
+BIN=rivet-files PKG=rivet-files
 [ -n "$RIVET_APP" ] && app_select "$RIVET_APP"
 DIR=/usr/bin
 SUDO=sudo

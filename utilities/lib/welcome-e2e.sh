@@ -14,7 +14,8 @@
 #    back to the stable release, refuses a damaged download and one with no checksum, puts an
 #    app back when its installer fails, says when GitHub's limit is used up, leaves an app
 #    installed elsewhere alone, waits its turn behind an older Rivet Welcome, leaves an app kept
-#    at its version out of updates until it's let go, and removes an app and then itself.
+#    at its version out of updates until it's let go, updates a Rivet Files installed as `rivet`
+#    from before its program was renamed, and removes an app and then itself.
 # After each step it checks what --version says and the launcher entries.
 #
 # RIVET_MANAGER_BIN=PATH tests that program instead of building target/debug/rivet-manager.
@@ -113,6 +114,10 @@ pack() { # APP VERSION PROGRAM-FILE [INSTALLER-FILE]
         chmod +x "$stage/$BIN"
         if [ -n "${4:-}" ]; then
             cp "$4" "$stage/install.sh"
+        elif [ "$APP_ID" = files ]; then
+            # Rivet Files' own installer, with its launcher entry and icons beside it.
+            cp utilities/lib/install.sh apps/rivet-files/data/rivet-files.desktop "$stage/"
+            cp -R apps/rivet-files/data/icons "$stage/icons"
         else
             sed "s/@BIN@/$BIN/g; s/@TITLE@/$TITLE/g; s/@LAUNCHER@/$LAUNCHER/g" utilities/lib/install-app.sh > "$stage/install.sh"
         fi
@@ -444,6 +449,59 @@ rivet-manager update
 expect_version rivet-edit 0.3.1
 ok "let go, it updates to 0.3.1"
 printf 'edit=0.3.1\nnotes=0.2.0\n' > "$XDG_CONFIG_HOME/rivet-manager/pins"
+
+# ---------------------------------------------------------------------------------------------
+step "Rivet Files installed as rivet, from before its program was renamed, updates to rivet-files"
+# The old program, its launcher entry, and Rivet Files as the file picker, started from it.
+old_files() {
+    printf '#!/bin/sh\n[ "$1" = --version ] && echo "Rivet Files 0.12.0"\nexit 0\n' > "$BIN/rivet"
+    chmod +x "$BIN/rivet"
+    printf '[Desktop Entry]\nType=Application\nName=Rivet Files\nExec="%s" %%U\nIcon=rivet-files\n' "$BIN/rivet" > "$APPS/rivet-files.desktop"
+}
+old_files
+mkdir -p "$XDG_DATA_HOME/dbus-1/services"
+SERVICE="$XDG_DATA_HOME/dbus-1/services/org.freedesktop.impl.portal.desktop.rivet.service"
+printf '[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rivet\nExec=%s --portal\n' "$BIN/rivet" > "$SERVICE"
+rivet-manager list | grep "^files " | grep -q "0.12.0" || fail "the Rivet Files installed as rivet isn't found: $(rivet-manager list | grep '^files ')"
+ok "found as Rivet Files 0.12.0"
+pack files 0.13.0 "$(fake files 0.13.0)"; publish files 0.13.0 stable
+# A Rivet Manager from before the rename runs the new installer and then asks rivet its version.
+mkdir -p "$WORK/unpacked"
+tar -C "$WORK/unpacked" -xzf "$SRV/dl/rivet-files-0.13.0-$ARCH-linux.tar.gz"
+sh "$WORK/unpacked/rivet-files-0.13.0-$ARCH-linux/install.sh" >/dev/null
+expect_version rivet 0.13.0
+expect_version rivet-files 0.13.0
+expect_entry rivet-files rivet-files
+ok "the installer leaves rivet as a link to rivet-files, for a Rivet Manager from before"
+# This one takes the old program away when it updates Rivet Files.
+rm -f "$BIN/rivet" "$BIN/rivet-files"
+old_files
+printf '[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rivet\nExec=%s --portal\n' "$BIN/rivet" > "$SERVICE"
+rivet-manager update
+expect_version rivet-files 0.13.0
+{ [ ! -e "$BIN/rivet" ] && [ ! -L "$BIN/rivet" ]; } || fail "the old rivet is still in $BIN"
+expect_entry rivet-files rivet-files
+grep -qx "Exec=$BIN/rivet-files --portal" "$SERVICE" || fail "the file picker service doesn't start rivet-files: $(grep ^Exec= "$SERVICE")"
+ok "rivet is gone, and the file picker starts rivet-files"
+# A link left by an older Rivet Manager's update goes at the next update.
+ln -s rivet-files "$BIN/rivet"
+pack files 0.13.1 "$(fake files 0.13.1)"; publish files 0.13.1 stable
+rivet-manager update
+expect_version rivet-files 0.13.1
+{ [ ! -e "$BIN/rivet" ] && [ ! -L "$BIN/rivet" ]; } || fail "the link rivet is still in $BIN"
+ok "the link is gone"
+# Another program called rivet is never taken for Rivet Files.
+printf '#!/bin/sh\necho "rivet 1.0.0"\n' > "$BIN/rivet"
+chmod +x "$BIN/rivet"
+pack files 0.13.2 "$(fake files 0.13.2)"; publish files 0.13.2 stable
+rivet-manager update
+expect_version rivet-files 0.13.2
+rivet-manager remove files
+expect_version rivet-files none
+expect_no_entry rivet-files
+expect_version rivet 1.0.0
+ok "another program called rivet is left alone"
+rm "$BIN/rivet"
 
 # ---------------------------------------------------------------------------------------------
 step "Remove one app"

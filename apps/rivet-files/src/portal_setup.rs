@@ -3,11 +3,11 @@
 //! Turning it on writes three things, all in the user's own folders:
 //! * `~/.local/share/xdg-desktop-portal/portals/rivet.portal` — tells the portal Rivet exists;
 //! * `~/.local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rivet.service` — lets
-//!   the session bus start `rivet --portal` when a picker is needed;
+//!   the session bus start `rivet-files --portal` when a picker is needed;
 //! * a `FileChooser=rivet;…;` line in `~/.config/xdg-desktop-portal/<desktop>-portals.conf`
 //!   (or `portals.conf`), with the pickers used before kept after it as fallbacks.
 //!
-//! What it changed is remembered in `~/.local/state/rivet/portal-install`, so turning it off puts
+//! What it changed is remembered in `~/.local/state/rivet-files/portal-install`, so turning it off puts
 //! the original line back and removes only the files it made. Then the portal is restarted.
 
 use std::path::{Path, PathBuf};
@@ -37,7 +37,7 @@ fn service_file() -> PathBuf {
 }
 
 fn state_file() -> PathBuf {
-    places::state_home().join("rivet/portal-install")
+    places::state_home().join("rivet-files/portal-install")
 }
 
 /// Desktop names from XDG_CURRENT_DESKTOP, lower-case ("niri", "gnome").
@@ -165,12 +165,12 @@ fn exec() -> Option<String> {
     if plain(&exe) {
         return Some(format!("{} --portal", exe.display()));
     }
-    // This copy's path has a space: use a `rivet` command on PATH that runs this same program
+    // This copy's path has a space: use a `rivet-files` command on PATH that runs this same program
     // (the link Preferences → System makes, for instance).
     std::env::var_os("PATH")?
         .to_string_lossy()
         .split(':')
-        .map(|d| Path::new(d).join("rivet"))
+        .map(|d| Path::new(d).join("rivet-files"))
         .find(|c| plain(c) && c.canonicalize().is_ok_and(|r| r == exe))
         .map(|c| format!("{} --portal", c.display()))
 }
@@ -188,6 +188,19 @@ pub fn status() -> Status {
         Status::On
     } else {
         Status::Off(first.or_else(|| previous_backends(&text).into_iter().find(|b| b != "*")))
+    }
+}
+
+/// When the program Rivet was the file picker with is gone (an update renamed it `rivet-files`,
+/// or moved it), point the session bus at this one, so other apps' Open windows keep working.
+pub fn repair() {
+    if places::in_flatpak() || !state_file().is_file() {
+        return;
+    }
+    let Ok(text) = std::fs::read_to_string(service_file()) else { return };
+    let gone = text.lines().find_map(|l| l.strip_prefix("Exec=")).and_then(|e| e.split_whitespace().next()).is_some_and(|p| !Path::new(p).is_file());
+    if gone && let Some(exec) = exec() {
+        let _ = std::fs::write(service_file(), format!("[D-BUS Service]\nName={}\nExec={exec}\n", crate::portal::BUS_NAME));
     }
 }
 

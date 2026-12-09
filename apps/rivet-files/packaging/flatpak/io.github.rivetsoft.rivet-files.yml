@@ -4,7 +4,7 @@ runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
-command: rivet
+command: rivet-files
 finish-args:
   # Display. fallback-x11 covers X11 sessions; Wayland is preferred when present.
   - --share=ipc
@@ -27,17 +27,17 @@ finish-args:
   # Listing drives does not need this. Unmount asks udisks on the system bus.
   - --system-talk-name=org.freedesktop.UDisks2
 modules:
-  - name: rivet
+  - name: rivet-files
     buildsystem: simple
     build-options:
       append-path: /usr/lib/sdk/rust-stable/bin
       env:
-        CARGO_HOME: /run/build/rivet/cargo
+        CARGO_HOME: /run/build/rivet-files/cargo
         CARGO_NET_OFFLINE: "true"
     build-commands:
       - cargo --offline fetch --manifest-path Cargo.toml --locked
-      - cargo --offline build --release --locked -p rivet
-      - install -Dm755 target/release/rivet -t ${FLATPAK_DEST}/bin
+      - cargo --offline build --release --locked -p rivet-files
+      - install -Dm755 target/release/rivet-files -t ${FLATPAK_DEST}/bin
       - install -Dm644 apps/rivet-files/packaging/flatpak/io.github.rivetsoft.rivet-files.desktop -t ${FLATPAK_DEST}/share/applications
       - install -Dm644 apps/rivet-files/packaging/flatpak/io.github.rivetsoft.rivet-files.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
       - install -Dm644 LICENSE-MIT LICENSE-APACHE -t ${FLATPAK_DEST}/share/licenses/io.github.rivetsoft.rivet-files

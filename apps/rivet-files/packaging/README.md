@@ -103,7 +103,7 @@ The old id was never on Flathub, so there is no Flathub app to mark end-of-life.
 
 - **The new id says what it replaces.** The metainfo lists `io.github.ulinaaron.rivet-files` under `<replaces>` and `<provides>`, so software centers treat the new app as the old one's successor and keep its reviews. The desktop file carries `X-Flatpak-RenamedFrom=io.github.ulinaaron.rivet-files.desktop;`, so desktops that honor it move dock and favorite pins to the new entry.
 - **Bundles cannot switch on their own.** Flatpak's end-of-life rebase (`flatpak build-commit-from --end-of-life-rebase=OLD=NEW`) only acts when the new id is in the same remote, and a bundle installed from a file has an origin remote with no URL. Installing such a rebase bundle records the marker (`flatpak info` shows `End-of-life-rebase`) but `flatpak update` never offers the move, so releases don't ship one.
-- **Nothing needs copying.** Rivet ignores Flatpak's per-app `XDG_CONFIG_HOME` and `XDG_DATA_HOME` and keeps its settings, bookmarks, Trash and thumbnails in the real home directory (`~/.config/rivet`, `~/.local/share`, `~/.cache`), so both ids see the same files and `~/.var/app/io.github.ulinaaron.rivet-files` holds nothing Rivet needs.
+- **Nothing needs copying.** Rivet ignores Flatpak's per-app `XDG_CONFIG_HOME` and `XDG_DATA_HOME` and keeps its settings, bookmarks, Trash and thumbnails in the real home directory (`~/.config/rivet-files`, `~/.local/share`, `~/.cache`), so both ids see the same files and `~/.var/app/io.github.ulinaaron.rivet-files` holds nothing Rivet needs.
 
 To move, install the new bundle and remove the old app with its empty data folder:
 
@@ -118,7 +118,7 @@ If Rivet Files is ever published under one id on a remote with a URL (Flathub or
 
 Rivet Files isn't on the AUR; Arch users get it from Rivet's pacman repository. These recipes are kept current in case it goes there later. Two packages live here:
 
-- `apps/rivet-files/packaging/aur/rivet-files-bin` installs the release tarball (`rivet` plus the desktop file and icons).
+- `apps/rivet-files/packaging/aur/rivet-files-bin` installs the release tarball (`rivet-files` plus the desktop file and icons).
 - `apps/rivet-files/packaging/aur/rivet-files` builds from the git tag with cargo.
 
 They conflict with each other. `rivet-files-bin` is the one most people want.

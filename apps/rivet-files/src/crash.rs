@@ -4,7 +4,7 @@
 pub use rivet_xdg::crash::{NO_WRITE, Report};
 use rivet_xdg::crash::App;
 
-pub const APP: App = App { name: "Rivet Files", id: "files", state: "rivet", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
+pub const APP: App = App { name: "Rivet Files", id: "files", state: "rivet-files", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
 pub fn install() {
     rivet_xdg::crash::install(APP);

@@ -672,7 +672,7 @@ fn battery() -> Vec<Fact> {
 
 /// The Rivet apps on this computer, by the names people know them by.
 const RIVET_APPS: [(&str, &str); 8] = [
-    ("rivet", "Files"),
+    ("rivet-files", "Files"),
     ("rivet-shell", "Shell"),
     ("rivet-edit", "Edit"),
     ("rivet-terminal", "Terminal"),

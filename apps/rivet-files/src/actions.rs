@@ -1,6 +1,6 @@
 //! Custom right-click actions: people's own scripts in the menu.
 //!
-//! One file per action, ending in `.action`, in `~/.local/share/rivet/actions`:
+//! One file per action, ending in `.action`, in `~/.local/share/rivet-files/actions`:
 //!
 //! ```text
 //! [Action]
@@ -61,7 +61,7 @@ pub struct Item<'a> {
 
 /// Where actions live.
 pub fn own_folder() -> PathBuf {
-    crate::places::data_home().join("rivet/actions")
+    crate::places::data_home().join("rivet-files/actions")
 }
 
 /// All actions, re-read every few seconds (so new files show up without a restart).

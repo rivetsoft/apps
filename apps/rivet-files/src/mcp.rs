@@ -1,4 +1,4 @@
-//! `rivet mcp`: Rivet Files' tools for AI assistants, over the Model Context Protocol on
+//! `rivet-files mcp`: Rivet Files' tools for AI assistants, over the Model Context Protocol on
 //! standard input and output. JSON-RPC 2.0 messages, one per line, with `initialize`, `ping`,
 //! `tools/list` and `tools/call`, as `rivetctl mcp` speaks it. Nothing but those messages goes
 //! to standard output, and no window opens.

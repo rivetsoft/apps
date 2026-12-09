@@ -444,8 +444,8 @@ mod tests {
 
     #[test]
     fn the_focused_process_newest_first() {
-        let regs = [reg(":1.1", Some(10), "rivet", 1), reg(":1.2", Some(20), "rivet-edit", 2), reg(":1.3", Some(20), "rivet-edit", 3)];
-        assert_eq!(matched(&regs, Some(10), "rivet").map(|r| r.sender.as_str()), Some(":1.1"));
+        let regs = [reg(":1.1", Some(10), "rivet-files", 1), reg(":1.2", Some(20), "rivet-edit", 2), reg(":1.3", Some(20), "rivet-edit", 3)];
+        assert_eq!(matched(&regs, Some(10), "rivet-files").map(|r| r.sender.as_str()), Some(":1.1"));
         assert_eq!(matched(&regs, Some(20), "").map(|r| r.sender.as_str()), Some(":1.3"));
         assert_eq!(matched(&regs, Some(30), "rivet-edit"), None);
         // No process from the compositor: by program name.

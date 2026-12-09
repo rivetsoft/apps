@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")/../.."
 command -v matugen >/dev/null || { echo "readme-screenshots: matugen is needed for the desktop's colors" >&2; exit 1; }
 command -v magick >/dev/null || { echo "readme-screenshots: ImageMagick (magick) is needed" >&2; exit 1; }
-cargo build -q -p rivet-shell -p rivet -p rivet-notes -p rivet-edit -p rivet-calendar
+cargo build -q -p rivet-shell -p rivet-files -p rivet-notes -p rivet-edit -p rivet-calendar
 python3 docs/mascot/wallpaper.py --bare
 WALL="$(pwd)/docs/mascot/wallpaper/dusk.png"
 OUT="$(pwd)/docs/screenshots"

@@ -15,7 +15,7 @@ sha256sums=('84ab4dcf2ea2f7dcdfb6680c519fbb9da602a4d61847f3c04021d101ac349e32')
 
 package() {
   cd "${_pkgname}-${pkgver}-x86_64-linux"
-  install -Dm755 rivet "${pkgdir}/usr/bin/rivet"
+  install -Dm755 rivet-files "${pkgdir}/usr/bin/rivet-files"
   install -Dm644 rivet-files.desktop "${pkgdir}/usr/share/applications/rivet-files.desktop"
   mkdir -p "${pkgdir}/usr/share/icons"
   cp -a icons/hicolor "${pkgdir}/usr/share/icons/"

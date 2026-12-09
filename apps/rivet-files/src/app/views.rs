@@ -677,7 +677,7 @@ impl RivetApp {
             && ui.button("Open in Rivet Vice").clicked()
         {
             if let Err(e) = crate::archive::open_in_vice(one) {
-                eprintln!("rivet: {e}");
+                eprintln!("rivet-files: {e}");
             }
             ui.close();
         }

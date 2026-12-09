@@ -148,6 +148,21 @@ pub fn find(bin: &str) -> Option<PathBuf> {
 
 /// What `PROGRAM --version` says, given a few seconds. None when it isn't a Rivet app.
 pub fn version_of(path: &Path) -> Option<Version> {
+    parse_version_line(&version_text(path)?)
+}
+
+/// Whether `PROGRAM --version` names the app (`Rivet Files 0.12.0`), so a program of another
+/// app by the same name is never taken for it.
+fn says_it_is(path: &Path, e: &Entry) -> bool {
+    version_text(path).is_some_and(|out| {
+        out.lines()
+            .next()
+            .and_then(|l| l.trim().strip_prefix(e.title.as_str()))
+            .is_some_and(|rest| rest.starts_with(' '))
+    })
+}
+
+fn version_text(path: &Path) -> Option<String> {
     let mut child = Command::new(path)
         .arg("--version")
         .stdin(Stdio::null())
@@ -171,7 +186,7 @@ pub fn version_of(path: &Path) -> Option<Version> {
     }
     let mut out = String::new();
     std::io::Read::read_to_string(child.stdout.as_mut()?, &mut out).ok()?;
-    parse_version_line(&out)
+    Some(out)
 }
 
 /// "Rivet Files 0.7.0", "rivet-notes 0.2.0" or "softcore 0.1.0" → the version (another program
@@ -215,8 +230,12 @@ pub fn detect(e: &Entry) -> Option<Installed> {
     if let Some(p) = pretend(e) {
         return p;
     }
-    // An install from before a rename (Rivet Welcome's) is this app, to update.
-    let found = find(&e.bin).or_else(|| e.was.and_then(find)).and_then(|path| {
+    // An install from before a rename (Rivet Welcome's, or Rivet Files' `rivet`) is this app,
+    // to update.
+    let found = find(&e.bin)
+        .or_else(|| e.was.and_then(find))
+        .or_else(|| e.bin_was.and_then(find).filter(|p| says_it_is(p, e)))
+        .and_then(|path| {
         let version = version_of(&path);
         // A program by that name that isn't a Rivet app isn't this app.
         version.as_ref()?;
@@ -290,7 +309,23 @@ pub fn open(e: &Entry, path: &Path) -> Result<(), String> {
 
 /// The app's own files outside its program: the launcher entries that run it, and its icons.
 pub fn app_files(e: &Entry) -> Vec<PathBuf> {
-    let bin = bin_home().join(&e.bin);
+    let data = rivet_xdg::places::data_home();
+    let mut out = launchers(&bin_home().join(&e.bin));
+    if let Ok(sizes) = std::fs::read_dir(data.join("icons/hicolor")) {
+        for s in sizes.flatten() {
+            for ext in ["svg", "png"] {
+                let p = s.path().join(format!("apps/{}.{ext}", e.dist));
+                if p.is_file() {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The launcher entries that run this program.
+pub fn launchers(bin: &Path) -> Vec<PathBuf> {
     let data = rivet_xdg::places::data_home();
     let quoted = format!("\"{}\"", bin.display());
     let plain = bin.display().to_string();
@@ -310,16 +345,6 @@ pub fn app_files(e: &Entry) -> Vec<PathBuf> {
             }
         }
     }
-    if let Ok(sizes) = std::fs::read_dir(data.join("icons/hicolor")) {
-        for s in sizes.flatten() {
-            for ext in ["svg", "png"] {
-                let p = s.path().join(format!("apps/{}.{ext}", e.dist));
-                if p.is_file() {
-                    out.push(p);
-                }
-            }
-        }
-    }
     out
 }
 
@@ -329,8 +354,14 @@ pub fn clear(e: &Entry) -> Result<(), String> {
     // Its name from before a rename, which runs it too (rivet-welcome, for Rivet Manager).
     let before = e.was.map(|w| Entry { bin: w.into(), dist: w.into(), ..e.clone() });
     files.extend(before.iter().flat_map(app_files));
-    for bin in std::iter::once(&e.bin).chain(before.as_ref().map(|b| &b.bin)) {
-        let bin = bin_home().join(bin);
+    // Its program from before only the program was renamed (Rivet Files' `rivet`).
+    let old = old_program(e);
+    files.extend(old.iter().flat_map(|p| launchers(p)));
+    let bins = std::iter::once(&e.bin)
+        .chain(before.as_ref().map(|b| &b.bin))
+        .map(|b| bin_home().join(b))
+        .chain(old);
+    for bin in bins {
         if bin.symlink_metadata().is_ok() {
             std::fs::remove_file(&bin)
                 .map_err(|err| format!("couldn't remove {}: {err}", bin.display()))?;
@@ -345,6 +376,73 @@ pub fn clear(e: &Entry) -> Result<(), String> {
         .stderr(Stdio::null())
         .status();
     Ok(())
+}
+
+/// The program this app had before only its program was renamed (Rivet Files' `rivet`), when
+/// it's still in ~/.local/bin and is this app: a program that says it's this app, or a link to the
+/// new one. Any other program by that name is never taken for it.
+pub fn old_program(e: &Entry) -> Option<PathBuf> {
+    let old = bin_home().join(e.bin_was?);
+    old.symlink_metadata().ok()?;
+    let new = std::fs::canonicalize(bin_home().join(&e.bin)).ok();
+    let links_to_new = new.is_some() && std::fs::canonicalize(&old).ok() == new;
+    (links_to_new || says_it_is(&old, e)).then_some(old)
+}
+
+/// Once the new program is in, takes the old one away (see `old_program`) with the launcher
+/// entries that run it, and points a session bus service that started it (Rivet Files as the
+/// file picker) at the new one. The caller holds the app's lock.
+pub fn remove_old_program(e: &Entry) -> Result<(), String> {
+    let new = bin_home().join(&e.bin);
+    if !is_exe(&new) {
+        return Ok(());
+    }
+    let Some(old) = old_program(e) else {
+        return Ok(());
+    };
+    let entries = launchers(&old);
+    repoint_services(&old, &new);
+    std::fs::remove_file(&old)
+        .map_err(|err| format!("couldn't remove {}: {err}", old.display()))?;
+    for f in entries {
+        let _ = std::fs::remove_file(f);
+    }
+    let _ = Command::new("update-desktop-database")
+        .arg(rivet_xdg::places::data_home().join("applications"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    Ok(())
+}
+
+/// Session bus services of this user's (`~/.local/share/dbus-1/services`) that start `old`
+/// start `new` instead.
+fn repoint_services(old: &Path, new: &Path) {
+    let dir = rivet_xdg::places::data_home().join("dbus-1/services");
+    let Ok(list) = std::fs::read_dir(&dir) else {
+        return;
+    };
+    let old = old.display().to_string();
+    for f in list.flatten() {
+        let p = f.path();
+        let Ok(text) = std::fs::read_to_string(&p) else {
+            continue;
+        };
+        let mut changed = false;
+        let lines: Vec<String> = text
+            .lines()
+            .map(|l| match l.strip_prefix("Exec=") {
+                Some(cmd) if cmd.split_whitespace().next() == Some(old.as_str()) => {
+                    changed = true;
+                    format!("Exec={}{}", new.display(), &cmd[old.len()..])
+                }
+                _ => l.to_string(),
+            })
+            .collect();
+        if changed {
+            let _ = std::fs::write(&p, lines.join("\n") + "\n");
+        }
+    }
 }
 
 /// The program this app had under its name before a rename (Rivet Welcome's), when it's still
@@ -476,7 +574,7 @@ mod tests {
             ours: false,
             running: Running::No,
         };
-        assert_eq!(at("/usr/bin/rivet").source(), Source::Package);
+        assert_eq!(at("/usr/bin/rivet-files").source(), Source::Package);
         assert_eq!(
             at("/var/lib/flatpak/exports/bin/io.github.rivetsoft.rivet-files").source(),
             Source::Flatpak

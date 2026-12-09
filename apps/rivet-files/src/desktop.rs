@@ -156,9 +156,9 @@ fn write_mimeapps_default() -> bool {
     std::fs::write(&p, out.join("\n") + "\n").is_ok()
 }
 
-// ---------------------------------------------------------------- `rivet` command link
+// ---------------------------------------------------------------- `rivet-files` command link
 
-/// Where a global `rivet` command can live.
+/// Where a global `rivet-files` command can live.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum LinkSpot {
     /// ~/.local/bin — just for you, no password.
@@ -173,8 +173,8 @@ impl LinkSpot {
             LinkSpot::User => std::env::var_os("XDG_BIN_HOME")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| places::home().join(".local/bin"))
-                .join("rivet"),
-            LinkSpot::System => PathBuf::from("/usr/bin/rivet"),
+                .join("rivet-files"),
+            LinkSpot::System => PathBuf::from("/usr/bin/rivet-files"),
         }
     }
 }
@@ -221,7 +221,7 @@ pub fn link_command(spot: LinkSpot) -> String {
     if spot == LinkSpot::System { format!("sudo {cmd}") } else { cmd }
 }
 
-/// Point the `rivet` command at this build, so `rivet` works from anywhere and
+/// Point the `rivet-files` command at this build, so `rivet-files` works from anywhere and
 /// every rebuild is picked up automatically.
 pub fn link_command_here(spot: LinkSpot) -> Result<String, String> {
     if link_state(spot) == LinkState::NotALink {
@@ -236,7 +236,7 @@ pub fn link_command_here(spot: LinkSpot) -> Result<String, String> {
             }
             let _ = std::fs::remove_file(&dest);
             std::os::unix::fs::symlink(&exe, &dest).map_err(|e| e.to_string())?;
-            Ok(format!("The rivet command now opens this build ({}).", dest.display()))
+            Ok(format!("The rivet-files command now opens this build ({}).", dest.display()))
         }
         LinkSpot::System => {
             // pkexec asks for the administrator password with the desktop's own dialog.
@@ -250,7 +250,7 @@ pub fn link_command_here(spot: LinkSpot) -> Result<String, String> {
                 .map(|s| s.success())
                 .unwrap_or(false);
             if ok {
-                Ok(format!("The rivet command now opens this build for everyone ({}).", dest.display()))
+                Ok(format!("The rivet-files command now opens this build for everyone ({}).", dest.display()))
             } else {
                 Err(format!(
                     "The password prompt was canceled or isn't available. You can run this in a terminal instead (it's on your clipboard):\n\n{}",
@@ -323,19 +323,19 @@ mod tests {
 
     #[test]
     fn exec_line_quotes_spaces() {
-        let t = super::entry_text(std::path::Path::new("/home/me/My Apps/rivet"));
-        assert!(t.contains("Exec=\"/home/me/My Apps/rivet\" %U"));
+        let t = super::entry_text(std::path::Path::new("/home/me/My Apps/rivet-files"));
+        assert!(t.contains("Exec=\"/home/me/My Apps/rivet-files\" %U"));
         assert!(t.contains("Comment=Browse and organize your files"));
         assert!(!t.contains("organise"));
         let app = crate::launch::DesktopApp {
             id: "x".into(),
             name: "x".into(),
-            exec: "\"/home/me/My Apps/rivet\" %U".into(),
+            exec: "\"/home/me/My Apps/rivet-files\" %U".into(),
             icon: String::new(),
             mimes: vec![],
             categories: vec![],
             terminal: false,
         };
-        assert_eq!(crate::launch::exec_args(&app, &[std::path::PathBuf::from("/tmp")]), vec!["/home/me/My Apps/rivet".to_string(), "/tmp".to_string()]);
+        assert_eq!(crate::launch::exec_args(&app, &[std::path::PathBuf::from("/tmp")]), vec!["/home/me/My Apps/rivet-files".to_string(), "/tmp".to_string()]);
     }
 }
