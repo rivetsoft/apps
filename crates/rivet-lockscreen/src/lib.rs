@@ -4,8 +4,8 @@
 //! - `face`: the screen itself, drawn with egui: the time, who, the password field, power.
 //! - `look`: the part of a person's settings the screen uses (accent, style, font, clock), as
 //!   text and as an egui theme.
-//! - `screen`: the Wayland program that shows the face on every screen and asks for the
-//!   password, as a session lock, a layer over the desktop or one full-screen window.
+//! - `screen`: the Wayland program that shows the face on one screen, the wallpaper on the
+//!   rest, and asks for the password, as a session lock, a layer over the desktop or one full-screen window.
 //! - `handoff`: `/var/lib/rivet-greeter`, where each person's session leaves its wallpaper,
 //!   look, name, picture and session for the login screen, and the login screen finds them.
 //! - `shot`: the face drawn in memory and saved as a picture, for checks and screenshots.

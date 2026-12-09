@@ -8,16 +8,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
 use chrono::{Datelike, Local, TimeZone};
-use eframe::egui::{self, Align2, Color32, Rect, Sense, Vec2};
+use eframe::egui::{self, Color32, Rect, Sense, Vec2};
 use rivet_accounts::{Client, Provider};
 use rivet_look::a11y::Access;
 use rivet_look::chooser::{Ask, Chooser};
 use rivet_look::fonts::{Weight, ui_font, ui_font_weight};
+use rivet_look::glyphs::Glyph;
 use rivet_look::icons::IconTheme;
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::palette::mix;
-use rivet_look::theme::{paint_tex, r_button, r_md, r_sm, retro_ink, retro_line};
+use rivet_look::status::Lines;
+use rivet_look::theme::{paint_tex, r_button, r_md, r_sm, retro_line};
+use rivet_look::toolbar::Icon;
+use rivet_look::widgets::{self, one_line};
 use rivet_look::windows::{self, WinState};
+use rivet_look::{dialog, ink, sidebar};
 use rivet_mailbox::account::{self, Account, Auth, Security, Server};
 use rivet_mailbox::autoconfig::Found;
 use rivet_mailbox::cache::{Action, Cache, Summary};
@@ -26,6 +31,7 @@ use rivet_mailbox::html::{Block, Doc, Kind};
 use rivet_mailbox::imap::Role;
 use rivet_mailbox::mime::{Addr, Attachment};
 use rivet_mailbox::{sync, thread};
+use rivet_menu::{AppMenu, Menus};
 
 use crate::settings::{MarkRead, Pictures, Settings, Tool};
 use crate::worker::{Opened, Reply, Worker};
@@ -41,7 +47,7 @@ mod status;
 
 use composer::{Composer, Outgoing, Place, Writing};
 use prefs::{Page, Prefs};
-use status::{Fix, Level, Notice};
+use status::{Fix, Level};
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-mail.svg");
 /// The search field's width on the toolbar, and the room on each side of it.
@@ -192,7 +198,15 @@ pub struct MailApp {
     /// The conversation to mark as read once it has been open a moment, and when it was opened.
     read_due: Option<(u64, std::time::Instant)>,
     /// The status bar's lines, oldest first.
-    notices: Vec<Notice>,
+    lines: Lines,
+    /// The window's context, for the status bar's clock.
+    ctx: egui::Context,
+    /// The menus on Rivet Shell's panel, or not shown there.
+    appmenu: AppMenu,
+    /// Files dropped on the window are taken through `rivet_kit::wldrop` (started once).
+    drops: bool,
+    /// What later launches hand over (`rivet-mail mailto:…`), while this is the window open.
+    inbox: Option<Receiver<rivet_xdg::instance::Message>>,
     /// The window's clock at the start of this frame.
     clock: f64,
     pictures: HashMap<String, Option<egui::TextureHandle>>,
@@ -242,47 +256,15 @@ fn when(t: i64) -> String {
     }
 }
 
+/// A sender's picture: their initials on a circle of their color, the same in the list and
+/// beside their messages.
+fn avatar(p: &egui::Painter, v: &egui::Visuals, center: egui::Pos2, radius: f32, who: &Addr) {
+    widgets::paint_avatar(p, v, center, radius, who.shown(), widgets::avatar_color(&who.email));
+}
+
+/// A size as the attachments and the Senders list show it.
 fn size_text(n: usize) -> String {
-    if n < 1024 {
-        format!("{n} B")
-    } else if n < 1024 * 1024 {
-        format!("{} KB", n / 1024)
-    } else {
-        format!("{:.1} MB", n as f64 / 1048576.0)
-    }
-}
-
-/// A person's color, from their address.
-fn person_color(email: &str) -> Color32 {
-    const C: [[u8; 3]; 8] = [[0x5b, 0x8d, 0xef], [0x3f, 0xa8, 0x7c], [0xd9, 0x77, 0x3c], [0xb0, 0x5c, 0xd6], [0xd6, 0x4f, 0x6f], [0x2f, 0x9f, 0xb8], [0xa0, 0x8a, 0x2e], [0x6c, 0x74, 0xd8]];
-    let n = email.bytes().fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
-    let [r, g, b] = C[(n % 8) as usize];
-    Color32::from_rgb(r, g, b)
-}
-
-/// Up to two initials for a name, the first letters of its first and last words; for an
-/// address, the first letter of the part before the @.
-fn initials(name: &str) -> String {
-    let first = |w: &str| w.chars().find(|c| c.is_alphanumeric());
-    let words: Vec<&str> = if name.contains('@') { name.split('@').take(1).collect() } else { name.split_whitespace().collect() };
-    let mut out: String = words.first().and_then(|w| first(w)).into_iter().collect();
-    if words.len() > 1
-        && let Some(c) = words.last().and_then(|w| first(w))
-    {
-        out.push(c);
-    }
-    out.to_uppercase()
-}
-
-/// A person's picture: their initials on a circle of their color. The conversation list and the
-/// messages both draw senders with it, so a sender looks the same in both.
-fn avatar(p: &egui::Painter, center: egui::Pos2, radius: f32, who: &Addr, retro: bool, v: &egui::Visuals) {
-    let col = person_color(&who.email);
-    p.circle_filled(center, radius, col);
-    if retro {
-        p.circle_stroke(center, radius - 0.75, egui::Stroke::new(1.5, retro_line(v)));
-    }
-    p.text(center, Align2::CENTER_CENTER, initials(who.shown()), ui_font(radius * 0.8), rivet_look::theme::StatusColors::on(col));
+    rivet_xdg::text::human_size(n as u64)
 }
 
 fn role_icon(role: Role) -> &'static str {
@@ -308,6 +290,18 @@ pub enum Start {
     Search(String),
 }
 
+impl Start {
+    /// What a launch's arguments ask for: `--open ACCOUNT FOLDER UID`, `--search WORDS`, or a
+    /// mailto: address anywhere among them.
+    pub fn from_args(args: &[String]) -> Option<Start> {
+        match args.first().map(String::as_str) {
+            Some("--open") if args.len() >= 4 => args[3].parse().ok().map(|uid| Start::Open(args[1].clone(), args[2].clone(), uid)),
+            Some("--search") => Some(Start::Search(args[1..].join(" "))),
+            _ => args.iter().find(|a| a.starts_with("mailto:")).cloned().map(Start::Write),
+        }
+    }
+}
+
 /// A mailto: address as a draft (RFC 6068): who to, and its subject, body and copies.
 pub fn mailto_draft(url: &str, from: Addr) -> Draft {
     let rest = url.strip_prefix("mailto:").unwrap_or(url);
@@ -330,15 +324,16 @@ pub fn mailto_draft(url: &str, from: Addr) -> Draft {
 }
 
 impl MailApp {
-    pub fn new(cc: &eframe::CreationContext, start: Option<Start>, screenshot: Option<PathBuf>) -> MailApp {
+    pub fn new(cc: &eframe::CreationContext, start: Option<Start>, screenshot: Option<PathBuf>, inbox: Option<rivet_xdg::instance::Inbox>) -> MailApp {
         let checking = screenshot.is_some();
         if checking {
-            crate::settings::NO_SAVE.store(true, Ordering::Relaxed);
+            rivet_xdg::settings::hold();
         }
         let mut s = if checking { Settings::default() } else { Settings::load() };
-        // Checks: RIVET_MAIL_THEME=light|dark.
+        // Checks: RIVET_MAIL_THEME=light draws it light, in place of the desktop's colors; dark
+        // (the default) follows them.
         if checking && std::env::var("RIVET_MAIL_THEME").is_ok_and(|v| v == "light") {
-            s.theme = rivet_look::theme::Mode::Light;
+            s.look.for_shot("light");
         }
         // Checks: RIVET_MAIL_LIST=compact and RIVET_MAIL_PICTURES=off set the conversation list.
         if checking && std::env::var("RIVET_MAIL_LIST").is_ok_and(|v| v == "compact") {
@@ -372,7 +367,7 @@ impl MailApp {
         let n = accounts.len();
         let caches = if checking { caches } else { accounts.iter().map(|a| Cache { dir: rivet_mailbox::cache::account_dir(&a.id), folders: Vec::new() }).collect() };
         let mut look = LiveLook::new();
-        look.set_style(s.style);
+        look.set_style(s.look.style);
         look.set_weights(&[Weight::Medium, Weight::ExtraBold]);
         let mut app = MailApp {
             look,
@@ -404,7 +399,14 @@ impl MailApp {
             remove_ask: None,
             prefs: None,
             read_due: None,
-            notices: Vec::new(),
+            lines: Lines::new(),
+            ctx: cc.egui_ctx.clone(),
+            appmenu: if checking { AppMenu::inert() } else { AppMenu::start() },
+            drops: false,
+            inbox: inbox.map(|i| {
+                let ctx = cc.egui_ctx.clone();
+                i.serve(move || ctx.request_repaint())
+            }),
             clock: 0.0,
             pictures: HashMap::new(),
             signatures: HashMap::new(),
@@ -627,7 +629,7 @@ impl MailApp {
     }
 
     fn choice(&self) -> Choice {
-        Choice { mode: self.s.theme, accent: self.s.accent, follow_desktop_colors: self.s.follow_desktop_colors, text_size: self.s.text_size }
+        self.s.look.choice()
     }
 
     fn start_watchers(&mut self) {
@@ -991,7 +993,7 @@ impl MailApp {
                             let text = if report.sent == 1 { "Sent the message waiting in the Outbox.".to_string() } else { format!("Sent the {} messages waiting in the Outbox.", report.sent) };
                             self.say(&who, Level::Done, text, "", Fix::None);
                         } else {
-                            self.notices.retain(|n| n.who != who || n.level == Level::Done || n.fix == Fix::TryAgain);
+                            self.clear_unless_done(&who);
                         }
                         if self.caches[i].find(&self.folder).is_none() && i == self.acct {
                             self.folder = "INBOX".into();
@@ -1191,6 +1193,12 @@ impl MailApp {
         if cmd && pressed(egui::Key::Comma) {
             self.open_prefs(Page::Accounts);
         }
+        if cmd && !shift && pressed(egui::Key::M) {
+            self.toggle_menubar();
+        }
+        if cmd && pressed(egui::Key::Q) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         if cmd && pressed(egui::Key::N) && !self.accounts.is_empty() {
             self.compose(Draft { from: self.me(self.acct), ..Default::default() }, Writing::New);
         }
@@ -1234,6 +1242,14 @@ impl eframe::App for MailApp {
         let c = self.choice();
         self.look.set_fonts(&ctx, "", "", "");
         self.look.frame(&ctx, &c, self.shot.is_none());
+        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+        if !self.checking && !self.drops {
+            self.drops = rivet_kit::wldrop::start_for(frame, &ctx);
+        }
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
+        self.take_launches(&ctx);
         self.chooser.watch(frame);
         if let Some((want, paths)) = self.chooser.show(&ctx) {
             self.chosen(want, paths);
@@ -1246,18 +1262,17 @@ impl eframe::App for MailApp {
         self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
         let accent = v.selection.bg_fill;
-        let side_fill = mix(v.window_fill, v.panel_fill, 0.6);
-        egui::Panel::top("mail-toolbar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.toolbar(ui));
+        if self.appmenu.placement(self.s.show_menubar) == rivet_menu::Placement::Bar {
+            let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2));
+            egui::Panel::top("mail-menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut Menus::draw(ui), &ctx));
+            });
+        }
+        rivet_look::toolbar::panel("mail-toolbar", v.panel_fill).show(ui, |ui| self.toolbar(ui, &ctx));
         self.status_bar(ui);
         if !self.accounts.is_empty() {
             let folders_most = folders_most(ui.available_width());
-            egui::Panel::left("mail-folders")
-                .show_separator_line(false)
-                .resizable(true)
-                .default_size(self.s.sidebar_width)
-                .size_range(170.0..=folders_most)
-                .frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 10, bottom: 10 }))
-                .show(ui, |ui| self.sidebar(ui));
+            egui::Panel::left("mail-folders").show_separator_line(false).resizable(true).default_size(self.s.sidebar_width).size_range(170.0..=folders_most).frame(sidebar::frame(&v)).show(ui, |ui| self.sidebar(ui));
             let list_most = list_most(ui.available_width());
             let senders = self.view == sorting::View::Senders && self.searched.is_none();
             if !senders {
@@ -1272,7 +1287,7 @@ impl eframe::App for MailApp {
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 18, right: 18, top: 12, bottom: 12 })).show(ui, |ui| {
             if self.accounts.is_empty() {
-                self.no_accounts(ui, accent);
+                self.no_accounts(ui);
             } else if self.composer.as_ref().is_some_and(|c| c.conv.is_none() && !c.popped) {
                 self.composer_ui(ui, accent, Place::Panel);
             } else if self.view == sorting::View::Senders && self.searched.is_none() {
@@ -1285,7 +1300,7 @@ impl eframe::App for MailApp {
         });
         self.toast_ui(&ctx);
         self.composer_window(&ctx, accent);
-        self.setup_window(&ctx, accent);
+        self.setup_window(&ctx);
         self.prefs_window(&ctx);
         self.remove_window(&ctx);
         self.move_window(&ctx);
@@ -1344,24 +1359,28 @@ impl MailApp {
         }
     }
 
-    fn tool(&mut self, ui: &mut egui::Ui, icon: &str, fallback: &str, tip: &str, enabled: bool) -> bool {
+    /// A toolbar button: its icon from the icon theme, else `glyph`, else `fallback` as text.
+    fn tool(&mut self, ui: &mut egui::Ui, icon: &str, glyph: Option<Glyph>, fallback: &str, tip: &str, enabled: bool) -> bool {
         let tex = self.icon(ui.ctx(), icon);
-        rivet_look::toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, false, true, rivet_look::toolbar::BUTTON).clicked()
+        let shown = match (tex.as_ref(), glyph) {
+            (Some(t), _) => Icon::Texture(t),
+            (None, Some(g)) => Icon::Glyph(g),
+            (None, None) => Icon::None,
+        };
+        rivet_look::toolbar::icon_button(ui, shown, fallback, tip, enabled, false, true, rivet_look::toolbar::BUTTON).clicked()
     }
 
     /// Draws the toolbar from the arranged layout, the flexible spaces sharing the free width.
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
+    fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let layout = self.s.toolbar.clone();
         let bg = ui.interact(ui.max_rect(), egui::Id::unique("mail-toolbar-bg"), Sense::click()).role(egui::accesskit::Role::Toolbar, "Toolbar");
-        bg.context_menu(|ui| {
-            if ui.button("Customize Toolbar…").clicked() {
+        rivet_menu::context(&bg, |m| {
+            if m.item("Customize Toolbar…", "", true) {
                 self.open_prefs(Page::Toolbar);
-                ui.close();
             }
-            if ui.button("Reset Toolbar").clicked() {
+            if m.item("Reset Toolbar", "", true) {
                 self.s.toolbar = Tool::default_layout();
                 self.s.save();
-                ui.close();
             }
         });
         let width = |t: Tool| match t {
@@ -1401,7 +1420,7 @@ impl MailApp {
                         pad(ui, if rtl { first } else { last });
                         gap = true;
                     }
-                    _ => self.tool_item(ui, t, &mut gap),
+                    _ => self.tool_item(ui, t, &mut gap, ctx),
                 },
             );
         });
@@ -1418,7 +1437,7 @@ impl MailApp {
 
     /// One toolbar item. Buttons for a conversation show only while one is open, and a gap
     /// only after a button, so hidden buttons leave no space behind.
-    fn tool_item(&mut self, ui: &mut egui::Ui, t: Tool, gap: &mut bool) {
+    fn tool_item(&mut self, ui: &mut egui::Ui, t: Tool, gap: &mut bool, ctx: &egui::Context) {
         let some = !self.accounts.is_empty();
         let state = self.target_state();
         let icon = |t: Tool| t.icon().unwrap_or("");
@@ -1431,15 +1450,21 @@ impl MailApp {
                 }
                 return;
             }
-            Tool::Menu => self.menu(ui),
+            Tool::Menu => {
+                // With the menu bar or the panel's App Menu showing the menus, the button is left out.
+                if self.appmenu.placement(self.s.show_menubar) != rivet_menu::Placement::Hamburger {
+                    return;
+                }
+                rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, ctx));
+            }
             Tool::Write => {
-                if self.tool(ui, icon(t), "✎", "Write a Message (Ctrl+N)", some) {
+                if self.tool(ui, icon(t), Some(Glyph::Add), "", "Write a Message (Ctrl+N)", some) {
                     let d = Draft { from: self.me(self.acct), ..Default::default() };
                     self.compose(d, Writing::New);
                 }
             }
             Tool::Refresh => {
-                if self.tool(ui, icon(t), "⟳", "Check for New Mail", some) {
+                if self.tool(ui, icon(t), Some(Glyph::Refresh), "", "Check for New Mail", some) {
                     for i in 0..self.accounts.len() {
                         self.sync(i);
                     }
@@ -1447,48 +1472,48 @@ impl MailApp {
             }
             _ if self.hidden(t) => return,
             Tool::Delete => {
-                if self.tool(ui, icon(t), "🗑", "Delete (#)", state.is_some()) {
+                if self.tool(ui, icon(t), Some(Glyph::Trash), "", "Delete (#)", state.is_some()) {
                     self.act(bulk::Change::Delete);
                 }
             }
             Tool::Archive => {
-                if self.tool(ui, icon(t), "⬇", "Archive (E)", state.is_some()) {
+                if self.tool(ui, icon(t), Some(Glyph::Down), "", "Archive (E)", state.is_some()) {
                     self.act(bulk::Change::Archive);
                 }
             }
             Tool::Move => {
-                if self.tool(ui, icon(t), "⇥", "Move To (V)", state.is_some()) {
+                if self.tool(ui, icon(t), Some(Glyph::Open), "", "Move To (V)", state.is_some()) {
                     self.bulk.moving = true;
                 }
             }
             Tool::Junk => {
                 let junk = self.in_junk();
-                if self.tool(ui, icon(t), "⚠", if junk { "Not Junk (!)" } else { "Junk (!)" }, state.is_some()) {
+                if self.tool(ui, icon(t), Some(Glyph::Info), "", if junk { "Not Junk (!)" } else { "Junk (!)" }, state.is_some()) {
                     self.act(bulk::Change::Junk(!junk));
                 }
             }
             Tool::Star | Tool::Read => {
                 let Some((unread, starred)) = state else { return };
                 if t == Tool::Star {
-                    if self.tool(ui, icon(t), "⚑", if starred { "Unstar (S)" } else { "Star (S)" }, true) {
+                    if self.tool(ui, icon(t), None, "⚑", if starred { "Unstar (S)" } else { "Star (S)" }, true) {
                         self.act(bulk::Change::Star(!starred));
                     }
-                } else if self.tool(ui, icon(t), "✉", if unread { "Mark as Read (Shift+I)" } else { "Mark as Unread (Shift+U)" }, true) {
+                } else if self.tool(ui, icon(t), None, "✉", if unread { "Mark as Read (Shift+I)" } else { "Mark as Unread (Shift+U)" }, true) {
                     self.act(bulk::Change::Read(unread));
                 }
             }
             Tool::Forward => {
-                if self.tool(ui, icon(t), "→", "Forward (Ctrl+L)", true) {
+                if self.tool(ui, icon(t), Some(Glyph::Forward), "", "Forward (Ctrl+L)", true) {
                     self.forward_msg(None);
                 }
             }
             Tool::ReplyAll => {
-                if self.tool(ui, icon(t), "«", "Reply to All (Ctrl+Shift+R)", true) {
+                if self.tool(ui, icon(t), Some(Glyph::Back), "", "Reply to All (Ctrl+Shift+R)", true) {
                     self.reply_to(None, true);
                 }
             }
             Tool::Reply => {
-                if self.tool(ui, icon(t), "←", "Reply (Ctrl+R)", true) {
+                if self.tool(ui, icon(t), Some(Glyph::Back), "", "Reply (Ctrl+R)", true) {
                     self.reply_to(None, false);
                 }
             }
@@ -1517,22 +1542,89 @@ impl MailApp {
         }
     }
 
-    fn menu(&mut self, ui: &mut egui::Ui) {
-        rivet_look::toolbar::menu_button(ui, "Menu", |ui| {
-            if ui.button("Add Account…").clicked() {
+    /// The menus, written once: drawn by the toolbar's menu button, as the menu bar, or on Rivet
+    /// Shell's panel. Buttons and menu items are Title Case, 1 to 3 words.
+    fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
+        let some = !self.accounts.is_empty();
+        let reading = self.reading();
+        m.menu("File", |m| {
+            if m.item("New Message", "Ctrl+N", some) {
+                let d = Draft { from: self.me(self.acct), ..Default::default() };
+                self.compose(d, Writing::New);
+            }
+            if m.item("Check for Mail", "", some) {
+                for i in 0..self.accounts.len() {
+                    self.sync(i);
+                }
+            }
+            m.separator();
+            if m.item("Add Account…", "", true) {
                 self.setup = Some(Setup::new());
-                ui.close();
             }
-            if ui.add_enabled(!self.accounts.is_empty(), egui::Button::new("Remove This Account…")).clicked() {
+            if m.item("Remove Account…", "", some) {
                 self.remove_ask = Some(self.acct);
-                ui.close();
             }
-            ui.separator();
-            if ui.add(egui::Button::new("Preferences…").shortcut_text("Ctrl+,")).clicked() {
-                self.open_prefs(Page::Accounts);
-                ui.close();
+            m.separator();
+            if m.item("Quit", "Ctrl+Q", true) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
+        m.menu("Edit", |m| {
+            if m.item("Preferences", "Ctrl+,", true) {
+                self.open_prefs(Page::Accounts);
+            }
+        });
+        m.menu("View", |m| {
+            // On the panel the window has no bar to show, so the item is left off there.
+            if !m.recording() && m.check("Menu Bar", rivet_menu::bar::SHORTCUT, self.s.show_menubar) {
+                self.toggle_menubar();
+            }
+            if m.item("Customize Toolbar…", "", true) {
+                self.open_prefs(Page::Toolbar);
+            }
+        });
+        m.menu("Message", |m| {
+            if m.item("Reply", "Ctrl+R", reading) {
+                self.reply_to(None, false);
+            }
+            if m.item("Reply to All", "Ctrl+Shift+R", reading) {
+                self.reply_to(None, true);
+            }
+            if m.item("Forward", "Ctrl+L", reading) {
+                self.forward_msg(None);
+            }
+        });
+        m.menu("Help", |m| {
+            if m.item("Keyboard Shortcuts", "", true) {
+                self.open_prefs(Page::Keyboard);
+            }
+            if m.item("About Rivet Mail", "", true) {
+                self.open_prefs(Page::About);
+            }
+        });
+    }
+
+    fn toggle_menubar(&mut self) {
+        self.s.show_menubar = !self.s.show_menubar;
+        self.s.save();
+    }
+
+    /// What a later launch handed over: a mailto: to write to, a message to open or words to
+    /// search for; the window comes to the front either way.
+    fn take_launches(&mut self, ctx: &egui::Context) {
+        let Some(rx) = self.inbox.as_ref() else { return };
+        let mut came = Vec::new();
+        while let Ok(m) = rx.try_recv() {
+            came.push(m);
+        }
+        for m in came {
+            if let Some(start) = Start::from_args(&m.args()) {
+                self.start = Some(start);
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
@@ -1540,15 +1632,13 @@ impl MailApp {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             for ai in 0..self.accounts.len() {
                 let a = self.accounts[ai].clone();
-                let head = ui.add(egui::Label::new(egui::RichText::new(a.email.clone()).size(12.0).color(v.weak_text_color()).strong()).truncate().sense(Sense::click()));
-                head.context_menu(|ui| {
-                    if ui.button("Check for New Mail").clicked() {
+                let head = ui.add(egui::Label::new(egui::RichText::new(a.email.clone()).small().color(v.weak_text_color()).strong()).truncate().sense(Sense::click()));
+                rivet_menu::context(&head, |m| {
+                    if m.item("Check for Mail", "", true) {
                         self.sync(ai);
-                        ui.close();
                     }
-                    if ui.button("Remove Account…").clicked() {
+                    if m.item("Remove Account…", "", true) {
                         self.remove_ask = Some(ai);
-                        ui.close();
                     }
                 });
                 ui.add_space(2.0);
@@ -1560,7 +1650,7 @@ impl MailApp {
                     .collect();
                 if folders.is_empty() {
                     let word = if self.syncing.get(ai).copied().unwrap_or(false) { "Bringing your folders down…" } else { "No folders yet." };
-                    ui.label(egui::RichText::new(word).size(12.5).color(v.weak_text_color()));
+                    ui.label(egui::RichText::new(word).small().color(v.weak_text_color()));
                 }
                 let sorting = self.sorting(ai);
                 let inbox_bulk = if sorting { self.sorted(ai).map(|s| s.inbox_unread).unwrap_or(0) } else { 0 };
@@ -1650,7 +1740,7 @@ impl MailApp {
                     rivet_look::theme::paint_selected(&p, r, corner(retro, r_md()), &v, v.panel_fill, false)
                 } else {
                     if resp.hovered() {
-                        p.rect_filled(r, corner(retro, r_md()), v.widgets.hovered.weak_bg_fill);
+                        p.rect_filled(r, corner(retro, r_md()), rivet_look::list::hover_fill(&v, v.panel_fill));
                     }
                     v.text_color()
                 };
@@ -1672,7 +1762,7 @@ impl MailApp {
                         left += 22.0;
                     }
                 } else if pictures {
-                    avatar(&p, box_at, radius, &c.sender, retro, &v);
+                    avatar(&p, &v, box_at, radius, &c.sender);
                 }
                 if pictures {
                     left += 2.0 * radius + 8.0;
@@ -1712,7 +1802,7 @@ impl MailApp {
                 if resp.secondary_clicked() && !(many && picked.contains(&key)) {
                     menu_for = Some(key);
                 }
-                resp.context_menu(|ui| bulk::row_menu(ui, &folders, in_junk, &mut chosen));
+                rivet_menu::context(&resp, |m| bulk::row_menu(m, &folders, in_junk, &mut chosen));
             }
         });
         if let Some(k) = menu_for {
@@ -1729,19 +1819,11 @@ impl MailApp {
         }
     }
 
-    fn no_accounts(&mut self, ui: &mut egui::Ui, accent: Color32) {
-        let v = ui.visuals().clone();
-        ui.add_space(ui.available_height() * 0.3);
-        ui.vertical_centered(|ui| {
-            ui.label(egui::RichText::new("No accounts yet").font(ui_font(20.0)).color(v.strong_text_color()));
-            ui.add_space(6.0);
-            ui.label(egui::RichText::new("Add an account to read and send your mail here.").color(v.weak_text_color()));
-            ui.add_space(12.0);
-            let b = egui::Button::new(egui::RichText::new("Add Account").color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
-            if ui.add(b).clicked() {
-                self.setup = Some(Setup::new());
-            }
-        });
+    fn no_accounts(&mut self, ui: &mut egui::Ui) {
+        let icon = self.icon(ui.ctx(), "mail-unread-symbolic");
+        if rivet_look::empty::page(ui, icon.as_ref(), "No accounts yet", "Add an account to read and send your mail here.", "Add Account") {
+            self.setup = Some(Setup::new());
+        }
     }
 
     fn conversation(&mut self, ui: &mut egui::Ui, accent: Color32) {
@@ -1803,9 +1885,8 @@ impl MailApp {
             ui.add_space(10.0);
             for (mi, m) in open.messages.iter().enumerate() {
                 let expanded = open.expanded.get(mi).copied().unwrap_or(true);
-                let frame = egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).stroke(v.widgets.noninteractive.bg_stroke);
                 // Retro: a sticker, outlined in ink with a hard shadow.
-                let frame = if retro { frame.corner_radius(r_button()).stroke(egui::Stroke::new(1.5, rivet_look::theme::retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { frame };
+                let frame = ink::framed(egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).stroke(v.widgets.noninteractive.bg_stroke), &v);
                 let card = frame.inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let from = m.msg.from.first().cloned().unwrap_or_default();
@@ -1820,12 +1901,11 @@ impl MailApp {
                         if expanded {
                             ui.spacing_mut().item_spacing.x = 2.0;
                             let small = Vec2::new(28.0, 26.0);
-                            let more = egui::Button::new("…").min_size(small).frame_when_inactive(false);
-                            egui::containers::menu::MenuButton::from_button(more).ui(ui, |ui| message_menu(ui, mi, html, act)).0.on_hover_text("More");
-                            if rivet_look::toolbar::icon_button(ui, tex_all.as_ref(), "«", "Reply to All", true, false, true, small).clicked() {
+                            rivet_look::toolbar::icon_menu_button(ui, Glyph::More, "", "More", true, |ui| message_menu(&mut Menus::popup(ui), mi, html, act));
+                            if rivet_look::toolbar::icon_button(ui, icon_or(tex_all.as_ref(), Glyph::Back), "", "Reply to All", true, false, true, small).clicked() {
                                 *act = Some((mi, Act::ReplyAll));
                             }
-                            if rivet_look::toolbar::icon_button(ui, tex_reply.as_ref(), "←", "Reply", true, false, true, small).clicked() {
+                            if rivet_look::toolbar::icon_button(ui, icon_or(tex_reply.as_ref(), Glyph::Back), "", "Reply", true, false, true, small).clicked() {
                                 *act = Some((mi, Act::Reply));
                             }
                             ui.add_space(6.0);
@@ -1834,8 +1914,8 @@ impl MailApp {
                     };
                     let head = ui.horizontal_top(|ui| {
                         let (r, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
-                        avatar(ui.painter(), r.center(), 17.0, &from, retro, &v);
-                        let right = if narrow { 0.0 } else { (if expanded { 120.0 } else { 0.0 }) + ui.painter().layout_no_wrap(date.clone(), egui::FontId::proportional(12.5), v.weak_text_color()).size().x + 16.0 };
+                        avatar(ui.painter(), &v, r.center(), 17.0, &from);
+                        let right = if narrow { 0.0 } else { (if expanded { 126.0 } else { 0.0 }) + ui.painter().layout_no_wrap(date.clone(), ui_font(12.5), v.weak_text_color()).size().x + 16.0 };
                         let names = (ui.available_width() - right).max(60.0);
                         ui.allocate_ui_with_layout(Vec2::new(names, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                             ui.set_max_width(names);
@@ -1874,7 +1954,7 @@ impl MailApp {
                     let mut fold = head.response.rect;
                     fold.max.x = fold.max.x.min(actions_left);
                     let head_resp = ui.interact(fold, ui.scope_id().with(("head", mi)), Sense::click());
-                    head_resp.context_menu(|ui| message_menu(ui, mi, html, &mut act));
+                    rivet_menu::context(&head_resp, |m| message_menu(m, mi, html, &mut act));
                     let toggled = head_resp.clicked();
                     if !expanded {
                         return toggled;
@@ -1913,18 +1993,16 @@ impl MailApp {
                         ui.add_space(10.0);
                         ui.horizontal_wrapped(|ui| {
                             for (ai, a) in files {
-                                let b = symbol_button(ui, &mut self.icons, retro, "mail-attachment-symbolic", &format!("📎 {}  {}", a.name, size_text(a.data.len())), &format!("{}  {}", a.name, size_text(a.data.len()))).on_hover_text("Open it, or right-click to save it");
+                                let b = widgets::symbol_button(ui, &mut self.icons, "mail-attachment-symbolic", &format!("📎 {}  {}", a.name, size_text(a.data.len())), &format!("{}  {}", a.name, size_text(a.data.len()))).on_hover_text("Open it, or right-click to save it");
                                 if b.clicked() {
                                     open_file = Some((mi, ai));
                                 }
-                                b.context_menu(|ui| {
-                                    if ui.button("Open").clicked() {
+                                rivet_menu::context(&b, |m| {
+                                    if m.item("Open", "", true) {
                                         open_file = Some((mi, ai));
-                                        ui.close();
                                     }
-                                    if ui.button("Save As…").clicked() {
+                                    if m.item("Save As…", "", true) {
                                         save = Some((mi, ai));
-                                        ui.close();
                                     }
                                 });
                             }
@@ -1957,7 +2035,7 @@ impl MailApp {
                             let left = (o.due - self.clock).ceil().max(0.0) as u32;
                             let who = composer::who_to(&o.draft);
                             if o.handed || left == 0 {
-                                ui.add(egui::Spinner::new().size(14.0));
+                                widgets::spinner(ui);
                                 ui.label(format!("Sending to {who}…"));
                             } else {
                                 ui.label(format!("Sending to {who} in {left} s"));
@@ -1976,8 +2054,7 @@ impl MailApp {
                 let tex_all = self.icons.symbolic(ui.ctx(), "mail-reply-all-symbolic", 32);
                 let tex_fwd = self.icons.symbolic(ui.ctx(), "mail-forward-symbolic", 32);
                 let tex_reply = self.icons.symbolic(ui.ctx(), "mail-reply-sender-symbolic", 32);
-                let frame = egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).stroke(v.widgets.noninteractive.bg_stroke).inner_margin(egui::Margin { left: 14, right: 8, top: 6, bottom: 6 });
-                let frame = if retro { frame.corner_radius(r_button()).stroke(egui::Stroke::new(1.5, rivet_look::theme::retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { frame };
+                let frame = ink::framed(egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).stroke(v.widgets.noninteractive.bg_stroke).inner_margin(egui::Margin { left: 14, right: 8, top: 6, bottom: 6 }), &v);
                 frame.show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
@@ -1985,13 +2062,13 @@ impl MailApp {
                         let w = ui.available_width() - 3.0 * (small.x + ui.spacing().item_spacing.x);
                         let hint = if to.is_empty() { "Reply".to_string() } else { format!("Reply to {to}") };
                         ui.add(egui::TextEdit::singleline(&mut self.quick).frame(egui::Frame::NONE).desired_width(w).margin(egui::Margin::symmetric(0, 5)).hint_text(hint)).accessible_name("Reply");
-                        if rivet_look::toolbar::icon_button(ui, tex_reply.as_ref(), "←", "Reply (Ctrl+R)", true, false, true, small).clicked() {
+                        if rivet_look::toolbar::icon_button(ui, icon_or(tex_reply.as_ref(), Glyph::Back), "", "Reply (Ctrl+R)", true, false, true, small).clicked() {
                             act = Some((last, Act::Reply));
                         }
-                        if rivet_look::toolbar::icon_button(ui, tex_all.as_ref(), "«", "Reply to All (Ctrl+Shift+R)", true, false, true, small).clicked() {
+                        if rivet_look::toolbar::icon_button(ui, icon_or(tex_all.as_ref(), Glyph::Back), "", "Reply to All (Ctrl+Shift+R)", true, false, true, small).clicked() {
                             act = Some((last, Act::ReplyAll));
                         }
-                        if rivet_look::toolbar::icon_button(ui, tex_fwd.as_ref(), "→", "Forward (Ctrl+Shift+F)", true, false, true, small).clicked() {
+                        if rivet_look::toolbar::icon_button(ui, icon_or(tex_fwd.as_ref(), Glyph::Forward), "", "Forward (Ctrl+Shift+F)", true, false, true, small).clicked() {
                             act = Some((last, Act::Forward));
                         }
                     });
@@ -2092,7 +2169,7 @@ impl MailApp {
         }
     }
 
-    fn setup_window(&mut self, ctx: &egui::Context, accent: Color32) {
+    fn setup_window(&mut self, ctx: &egui::Context) {
         let Some(st) = self.setup.as_mut() else { return };
         let title = match st.step {
             Step::Address => "Add an Account".to_string(),
@@ -2226,8 +2303,7 @@ impl MailApp {
                     Step::SignIn(p) => (if st.cancel.is_some() { "Signing In…" } else { "Sign In" }, "sign-in", !st.own || (!st.client_id.trim().is_empty() && (!p.wants_secret() || !st.client_secret.trim().is_empty()))),
                     Step::Password => (if st.busy { "Adding…" } else { "Add Account" }, "add", !st.password.is_empty() && !st.imap.host.trim().is_empty() && !st.smtp.host.trim().is_empty()),
                 };
-                let ok = egui::Button::new(egui::RichText::new(label).color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
-                if ui.add_enabled(!st.busy && ready, ok).clicked() {
+                if ui.add_enabled_ui(!st.busy && ready, |ui| widgets::primary_button(ui, label)).inner.clicked() {
                     act = Some(what);
                 }
                 if ui.button(if st.cancel.is_some() { "Stop" } else { "Cancel" }).clicked() {
@@ -2289,48 +2365,25 @@ impl MailApp {
         }
     }
 
+    /// Removing an account asks first: its mail on this computer goes, the server's stays.
     fn remove_window(&mut self, ctx: &egui::Context) {
         let Some(i) = self.remove_ask else { return };
         let Some(a) = self.accounts.get(i).cloned() else {
             self.remove_ask = None;
             return;
         };
-        let chrome = windows::Chrome { title: format!("Remove {}?", a.email), icon: None, close: None, flush: false };
-        let mut win = WinState::new(72, Vec2::new(420.0, 160.0));
-        let mut act = None;
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(380.0, 150.0), |ui| {
-            ui.add(egui::Label::new("Its mail on this computer is deleted. The mail on the server stays as it is.").wrap());
-            ui.add_space(8.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if rivet_look::widgets::danger_button(ui, "Remove Account").clicked() {
-                    act = Some(true);
-                }
-                if ui.button("Keep It").clicked() {
-                    act = Some(false);
-                }
-            });
-        });
-        if !shown.open || act == Some(false) {
-            self.remove_ask = None;
-        }
-        if act == Some(true) {
-            self.remove_ask = None;
-            if !self.checking {
-                if let Err(e) = account::remove(&a.id) {
-                    self.say("", Level::Problem, format!("Couldn't remove {}.", a.email), e, Fix::None);
-                }
-                self.select(None);
-                self.reload_accounts();
+        let title = format!("Remove {}?", a.email);
+        let q = dialog::Question::danger(&title, "Remove Account").line("Its mail on this computer is deleted. The mail on the server stays.");
+        let Some(answer) = dialog::confirm(ctx, ("mail-remove-account", i), &q) else { return };
+        self.remove_ask = None;
+        if answer == dialog::Answer::Yes && !self.checking {
+            if let Err(e) = account::remove(&a.id) {
+                self.say("", Level::Problem, format!("Couldn't remove {}.", a.email), e, Fix::None);
             }
+            self.select(None);
+            self.reload_accounts();
         }
     }
-}
-
-/// Text on one line, cut with an ellipsis to fit `max`.
-fn one_line(p: &egui::Painter, text: &str, font: egui::FontId, color: Color32, max: f32) -> Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::simple_singleline(text.replace('\n', " "), font, color);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(max.max(10.0));
-    p.layout_job(job)
 }
 
 /// Addresses this account has sent mail to, from every Sent folder kept here. The account's own
@@ -2717,7 +2770,13 @@ fn layout_job(ui: &egui::Ui, spans: &[rivet_mailbox::html::Span], prefix: &str, 
         } else {
             v.text_color()
         };
-        let font_id = if mono || mono_block { egui::FontId::monospace(if mono_block { text_size } else { text_size - 1.0 }) } else { egui::FontId::new(text_size, body.family.clone()) };
+        let font_id = if mono || mono_block {
+            egui::FontId::monospace(if mono_block { text_size } else { text_size - 1.0 })
+        } else {
+            let mut f = body.clone();
+            f.size = text_size;
+            f
+        };
         let background = if mono && !mono_block { mix(v.panel_fill, v.text_color(), 0.08) } else { Color32::TRANSPARENT };
         egui::TextFormat { font_id, color, background, italics: italic, underline: if link { egui::Stroke::new(1.0, accent) } else { egui::Stroke::NONE }, ..Default::default() }
     };
@@ -2794,37 +2853,27 @@ enum Act {
 
 /// A message's menu: on its … button and on a right-click of its header. An HTML message can
 /// also open in the browser, for a layout the window can't draw.
-fn message_menu(ui: &mut egui::Ui, mi: usize, html: bool, act: &mut Option<(usize, Act)>) {
+fn message_menu(m: &mut Menus, mi: usize, html: bool, act: &mut Option<(usize, Act)>) {
     for (label, keys, a) in [("Reply", "Ctrl+R", Act::Reply), ("Reply to All", "Ctrl+Shift+R", Act::ReplyAll), ("Forward", "Ctrl+L", Act::Forward)] {
-        if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() {
+        if m.item(label, keys, true) {
             *act = Some((mi, a));
-            ui.close();
         }
     }
     if html {
-        ui.separator();
-        if ui.button("Open in Browser").on_hover_text("Shows the message as the sender laid it out, with the same pictures held back").clicked() {
+        m.separator();
+        if m.item("Open in Browser", "", true) {
             *act = Some((mi, Act::Original));
-            ui.close();
         }
     }
+}
+
+/// A button's icon from the icon theme, or `g` when the theme has none.
+fn icon_or(tex: Option<&egui::TextureHandle>, g: Glyph) -> Icon<'_> {
+    tex.map_or(Icon::Glyph(g), Icon::Texture)
 }
 
 fn corner(retro: bool, modern: u8) -> u8 {
     if retro { r_button() } else { modern }
-}
-
-/// A button with a symbol: in Retro, Rivet's own icon beside `label`, as Settings draws its
-/// symbols; otherwise `plain`, with the symbol written in the text.
-fn symbol_button(ui: &mut egui::Ui, icons: &mut IconTheme, retro: bool, icon: &str, plain: &str, label: &str) -> egui::Response {
-    let tex = if retro { icons.symbolic(ui.ctx(), icon, 32) } else { None };
-    match tex {
-        Some(t) => {
-            let img = egui::Image::new(egui::load::SizedTexture::from_handle(&t)).fit_to_exact_size(Vec2::splat(14.0)).tint(ui.visuals().text_color());
-            ui.add(egui::Button::image_and_text(img, label))
-        }
-        None => ui.button(plain),
-    }
 }
 
 #[cfg(test)]
@@ -2849,15 +2898,6 @@ mod tests {
         assert!(known.contains("kim@example.org"));
         assert!(!known.contains("rivet@example.com"));
         assert!(!known.contains("other@example.org"));
-    }
-
-    #[test]
-    fn initials_of_names_and_addresses() {
-        assert_eq!(initials("Ada Lovelace"), "AL");
-        assert_eq!(initials("Grace Brewster Hopper"), "GH");
-        assert_eq!(initials("rivet@example.com"), "R");
-        assert_eq!(initials("Harbor"), "H");
-        assert_eq!(initials(""), "");
     }
 
     #[test]
@@ -2913,7 +2953,11 @@ mod tests {
             remove_ask: None,
             prefs: None,
             read_due: None,
-            notices: Vec::new(),
+            lines: Lines::new(),
+            ctx: ctx.clone(),
+            appmenu: AppMenu::inert(),
+            drops: false,
+            inbox: None,
             clock: 0.0,
             pictures: HashMap::new(),
             signatures: signatures::sample(),
@@ -3063,7 +3107,7 @@ mod tests {
         app.send();
         assert!(app.composer.is_none());
         assert_eq!(app.outgoing.len(), 1);
-        assert!(app.notices.iter().any(|n| n.fix == Fix::Undo && n.text.starts_with("Sending to Sam Lee and 1 other in 5 seconds")));
+        assert!(app.lines.lines().any(|n| Fix::of(n) == Fix::Undo && n.text.starts_with("Sending to Sam Lee and 1 other in 5 seconds")));
         assert_eq!(app.outgoing[0].draft.cc, "kim@example.org");
         app.undo_send("rivet@example.com");
         assert_eq!(app.composer.as_ref().map(|c| c.id.as_str()), Some(id.as_str()));

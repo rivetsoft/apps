@@ -1,10 +1,10 @@
 //! Preferences, laid out as in every Rivet app: a sidebar of pages, and the page's settings on
 //! cards beside it under its title. Every change is saved at once.
 
-use eframe::egui::{self, Color32, Pos2, Sense, Stroke, Vec2};
+use eframe::egui::{self, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{ACCENTS, Mode, paint_tex, r_sm, r_xs, selected_tile};
-use rivet_look::{fonts, palette, prefs, windows};
+use rivet_look::theme::paint_tex;
+use rivet_look::{prefs, windows};
 use rivet_mailbox::account::{self, Account, Auth, Security};
 
 use super::status::{Fix, Level};
@@ -17,13 +17,14 @@ pub enum Page {
     Reading,
     Writing,
     Notifications,
-    Look,
+    Appearance,
     Toolbar,
+    Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 7] = [Page::Accounts, Page::Reading, Page::Writing, Page::Notifications, Page::Look, Page::Toolbar, Page::About];
+    const ALL: [Page; 8] = [Page::Accounts, Page::Reading, Page::Writing, Page::Notifications, Page::Appearance, Page::Toolbar, Page::Keyboard, Page::About];
 
     fn label(self) -> &'static str {
         match self {
@@ -31,8 +32,9 @@ impl Page {
             Page::Reading => "Reading",
             Page::Writing => "Writing",
             Page::Notifications => "Notifications",
-            Page::Look => "Look",
+            Page::Appearance => "Appearance",
             Page::Toolbar => "Toolbar",
+            Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
     }
@@ -44,8 +46,9 @@ impl Page {
             Page::Reading => "Pictures in mail, marking as read, and conversations",
             Page::Writing => "Which account new mail is from, and how replies are written",
             Page::Notifications => "When Mail tells you new mail has arrived",
-            Page::Look => "The style, colors, text size and conversation list",
+            Page::Appearance => "Colors, style, text size and the conversation list",
             Page::Toolbar => "The buttons on the toolbar, and their order",
+            Page::Keyboard => "Keys and what they do",
             Page::About => "",
         }
     }
@@ -56,17 +59,42 @@ impl Page {
             Page::Reading => "mail-unread-symbolic",
             Page::Writing => "mail-message-new-symbolic",
             Page::Notifications => "preferences-system-notifications-symbolic",
-            Page::Look => "preferences-desktop-appearance-symbolic",
+            Page::Appearance => "preferences-desktop-appearance-symbolic",
             Page::Toolbar => "open-menu-symbolic",
+            Page::Keyboard => "input-keyboard-symbolic",
             Page::About => "help-about-symbolic",
         }
     }
 
-    /// A page by its name, for the screenshot hook; Accounts for any other name.
+    /// A page by its name, for the screenshot hook ("look" is Appearance's old name); Accounts
+    /// for any other name.
     pub fn from_name(n: &str) -> Page {
+        if n.trim().eq_ignore_ascii_case("look") {
+            return Page::Appearance;
+        }
         Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(n.trim())).unwrap_or(Page::Accounts)
     }
 }
+
+/// The keys, for the Keyboard page. Keep it in step with `keys`, the menus and the toolbar.
+const KEYS: &[(&str, &str)] = &[
+    ("Write a message", "Ctrl+N"),
+    ("Reply", "Ctrl+R"),
+    ("Reply to all", "Ctrl+Shift+R"),
+    ("Forward", "Ctrl+L"),
+    ("Send the message", "Ctrl+Enter"),
+    ("Next or previous conversation", "J / K"),
+    ("Archive", "E"),
+    ("Delete", "#"),
+    ("Move to a folder", "V"),
+    ("Star or unstar", "S"),
+    ("Mark as read", "Shift+I"),
+    ("Mark as unread", "Shift+U"),
+    ("Junk or not junk", "!"),
+    ("Show or hide the menu bar", "Ctrl+M"),
+    ("Preferences", "Ctrl+,"),
+    ("Quit", "Ctrl+Q"),
+];
 
 /// The Preferences window while it's open: its page, where it is, the account picked on the
 /// Accounts page and a new password typed there.
@@ -100,7 +128,8 @@ impl MailApp {
 
     pub(super) fn prefs_window(&mut self, ctx: &egui::Context) {
         let Some(mut pr) = self.prefs.take() else { return };
-        let tab_icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icon(ctx, p.icon())).collect();
+        // Icon themes without a keyboard symbol show the find symbol there, as Notes does.
+        let tab_icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icon(ctx, p.icon()).or_else(|| (*p == Page::Keyboard).then(|| self.icon(ctx, "edit-find-symbolic")).flatten())).collect();
         if pr.page == Page::About && pr.about_icon.is_none() {
             pr.about_icon = rivet_look::icons::render_svg(super::ICON_SVG.as_bytes(), 192).map(|img| ctx.load_texture("rivet-mail-about", img, egui::TextureOptions::LINEAR));
         }
@@ -141,22 +170,12 @@ impl MailApp {
                             hint(ui, "No accounts yet. Add one to read and send your mail here.");
                         }
                         for (i, a) in self.accounts.iter().enumerate() {
-                            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::click());
                             let sel = i == pr.acct;
-                            let resp = resp.role(Role::RadioButton, a.email.as_str()).selected(sel);
-                            if sel {
-                                let (fill, stroke) = selected_tile(&v, card);
-                                ui.painter().rect_filled(r, r_sm(), fill);
-                                ui.painter().rect_stroke(r, r_sm(), stroke, egui::StrokeKind::Inside);
-                            } else if resp.hovered() {
-                                ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
-                            }
                             let kind = match a.provider() {
                                 Some(p) => format!("Signed in with {}", p.name()),
                                 None => a.imap.host.clone(),
                             };
-                            ui.painter().text(Pos2::new(r.left() + 10.0, r.top() + 12.0), egui::Align2::LEFT_CENTER, &a.email, fonts::ui_font(13.5), v.text_color());
-                            ui.painter().text(Pos2::new(r.left() + 10.0, r.top() + 29.0), egui::Align2::LEFT_CENTER, kind, fonts::ui_font(12.0), weak);
+                            let resp = rivet_look::list::Row::new(&a.email).second(&kind).selected(sel).on(card).show(ui).role(Role::RadioButton, a.email.as_str()).selected(sel);
                             if resp.clicked() {
                                 pr.acct = i;
                                 pr.password.clear();
@@ -286,7 +305,7 @@ impl MailApp {
                             ui.end_row();
                         });
                         ui.add_space(4.0);
-                        hint(ui, "Servers that can say when mail arrives send it right away, and the first check of a folder brings down this many of its newest messages.");
+                        hint(ui, "The first check of a folder brings down this many of its newest messages.");
                     });
                 }
                 Page::Reading => {
@@ -343,7 +362,7 @@ impl MailApp {
                         ui.label("Write replies and forwards");
                         ui.horizontal_wrapped(|ui| {
                             ui.selectable_value(&mut self.s.reply_window, false, "Under the conversation");
-                            ui.selectable_value(&mut self.s.reply_window, true, "In a window of their own");
+                            ui.selectable_value(&mut self.s.reply_window, true, "In a window");
                         });
                         ui.add_space(4.0);
                         hint(ui, "The Pop out and Pop in buttons on a reply move it between the two while you write.");
@@ -372,77 +391,8 @@ impl MailApp {
                         });
                     }
                 }
-                Page::Look => {
-                    section(ui, "Style", &mut |ui| {
-                        rivet_look::style::choice(ui, &mut self.s.style);
-                    });
-                    section(ui, "Desktop colors", &mut |ui| {
-                        ui.checkbox(&mut self.s.follow_desktop_colors, "Follow desktop colors");
-                        match (&pal, palette::follows(pal.as_ref(), self.s.follow_desktop_colors)) {
-                            (Some(p), true) => {
-                                ui.add_space(4.0);
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 6.0;
-                                    for c in [p.accent, p.window_bg, p.view_bg, p.window_fg].into_iter().flatten() {
-                                        let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-                                        ui.painter().rect_filled(r, r_xs(), c);
-                                        ui.painter().rect_stroke(r, r_xs(), Stroke::new(1.0, weak), egui::StrokeKind::Inside);
-                                    }
-                                    ui.label(egui::RichText::new(p.source_label()).small().color(weak));
-                                });
-                            }
-                            (None, true) => hint(ui, "No desktop color file was found, so Light or dark and Accent below are used."),
-                            _ => hint(ui, "Light or dark and Accent below are used."),
-                        }
-                    });
-                    let manual = palette::shown(pal.as_ref(), self.s.follow_desktop_colors).is_none();
-                    section(ui, "Colors", &mut |ui| {
-                        grid(ui, "mail-look", &mut |ui| {
-                            ui.label("Light or dark");
-                            ui.add_enabled_ui(manual, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.selectable_value(&mut self.s.theme, Mode::System, "Follow system");
-                                    ui.selectable_value(&mut self.s.theme, Mode::Light, "Light");
-                                    ui.selectable_value(&mut self.s.theme, Mode::Dark, "Dark");
-                                });
-                            });
-                            ui.end_row();
-                            ui.label("Accent");
-                            ui.add_enabled_ui(manual, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 8.0;
-                                    for (c, name) in ACCENTS {
-                                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-                                        let col = Color32::from_rgb(c[0], c[1], c[2]);
-                                        ui.painter().circle_filled(r.center(), 9.0, if manual { col } else { col.gamma_multiply(0.4) });
-                                        if self.s.accent == c {
-                                            ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, ui.visuals().strong_text_color()));
-                                        }
-                                        if resp.role(Role::RadioButton, name).selected(self.s.accent == c).on_hover_text(name).clicked() && manual {
-                                            self.s.accent = c;
-                                        }
-                                    }
-                                });
-                            });
-                            ui.end_row();
-                            ui.label("Text size");
-                            ui.horizontal(|ui| {
-                                if ui.selectable_label(self.s.text_size == 0.0, "Like the desktop").clicked() {
-                                    self.s.text_size = 0.0;
-                                }
-                                for (pt, label) in [(12.5, "Small"), (13.5, "Medium"), (15.0, "Large")] {
-                                    if ui.selectable_label(self.s.text_size == pt, label).clicked() {
-                                        self.s.text_size = pt;
-                                    }
-                                }
-                            });
-                            ui.end_row();
-                        });
-                        if !manual {
-                            ui.add_space(10.0);
-                            hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark and an accent here.");
-                        }
-                    });
+                Page::Appearance => {
+                    prefs::appearance(ui, pal.as_ref(), &mut self.s.look);
                     section(ui, "Conversation list", &mut |ui| {
                         ui.horizontal(|ui| {
                             ui.selectable_value(&mut self.s.compact, false, "Comfortable");
@@ -463,12 +413,7 @@ impl MailApp {
                             let p = ui.painter();
                             match t.icon().and_then(|name| icons.symbolic(ui.ctx(), name, 32)) {
                                 Some(tex) => paint_tex(p, &tex, r.shrink(1.0), fg),
-                                None if t == Tool::Menu => {
-                                    let c = r.center();
-                                    for dy in [-4.0f32, 0.0, 4.0] {
-                                        p.line_segment([c + Vec2::new(-6.0, dy), c + Vec2::new(6.0, dy)], Stroke::new(1.6, fg));
-                                    }
-                                }
+                                None if t == Tool::Menu => rivet_look::glyphs::paint(p, r, rivet_look::glyphs::Glyph::Menu, fg),
                                 None if t == Tool::Flex => rivet_look::toolbar::paint_flexible_space(p, r, ui.visuals().weak_text_color()),
                                 None => {
                                     let c = r.center();
@@ -478,22 +423,8 @@ impl MailApp {
                         });
                     });
                 }
-                Page::About => {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(24.0);
-                        if let Some(t) = &pr.about_icon {
-                            ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(96.0)));
-                        }
-                        ui.add_space(10.0);
-                        ui.label(egui::RichText::new("Rivet Mail").size(22.0).strong());
-                        ui.label(egui::RichText::new(format!("Version {}, early alpha", env!("CARGO_PKG_VERSION"))).color(weak));
-                        ui.add_space(14.0);
-                        ui.label("Mail from Google, Microsoft and any IMAP server, kept on this computer.");
-                        ui.label(egui::RichText::new("Not there yet: saving drafts, rich text in the composer and PGP.").color(weak));
-                        ui.add_space(14.0);
-                        ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
-                    });
-                }
+                Page::Keyboard => section(ui, "Keys", &mut |ui| prefs::keys(ui, "mail-keys", KEYS)),
+                Page::About => prefs::about(ui, pr.about_icon.as_ref(), "Rivet Mail", &format!("{}, early alpha", env!("CARGO_PKG_VERSION")), "Mail from Google, Microsoft and any IMAP server, kept on this computer."),
             }
         });
         pr.win = win;
@@ -534,8 +465,8 @@ impl MailApp {
             }
             None => {}
         }
-        if self.s.style != before.style {
-            self.look.set_style(self.s.style);
+        if self.s.look.style != before.look.style {
+            self.look.set_style(self.s.look.style);
         }
         if self.s.conversations != before.conversations {
             self.changed();

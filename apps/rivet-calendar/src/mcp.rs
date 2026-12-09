@@ -410,7 +410,7 @@ pub fn serve_on(ctx: &Ctx, input: impl BufRead, mut out: impl Write) {
 
 pub fn serve() -> ExitCode {
     // Nothing here opens a window or saves Calendar's settings.
-    crate::settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
+    rivet_xdg::settings::hold();
     let ctx = Ctx { root: crate::settings::Settings::load().root(), today: None };
     serve_on(&ctx, std::io::stdin().lock(), std::io::stdout().lock());
     ExitCode::SUCCESS

@@ -28,7 +28,8 @@ pub(super) fn line_of(text: &str, at: usize) -> usize {
 /// The text laid out: \`raw\` is the line the cursor is on, whose marks show.
 pub(super) fn job(text: &str, plain: bool, raw: Option<usize>, look: &Look) -> LayoutJob {
     let mut job = LayoutJob { text: text.to_string(), ..Default::default() };
-    let base = TextFormat { font_id: egui::FontId::proportional(look.size), color: look.text, line_height: Some(look.size * 1.45), ..Default::default() };
+    let font = rivet_look::fonts::ui_font(look.size);
+    let base = TextFormat { line_height: Some(font.size * 1.45), font_id: font, color: look.text, ..Default::default() };
     if plain {
         job.sections.push(egui::text::LayoutSection { leading_space: 0.0, byte_range: egui::text::ByteIndex(0)..egui::text::ByteIndex(text.len()), format: base });
         return job;
@@ -38,7 +39,7 @@ pub(super) fn job(text: &str, plain: bool, raw: Option<usize>, look: &Look) -> L
             job.sections.push(egui::text::LayoutSection { leading_space: 0.0, byte_range: egui::text::ByteIndex(range.start)..egui::text::ByteIndex(range.end), format: f });
         }
     };
-    let hidden = TextFormat { font_id: egui::FontId::proportional(1.0), color: Color32::TRANSPARENT, line_height: base.line_height, ..Default::default() };
+    let hidden = TextFormat { font_id: rivet_look::fonts::ui_font(1.0), color: Color32::TRANSPARENT, line_height: base.line_height, ..Default::default() };
     let mut at = 0;
     for (n, line) in text.split('\n').enumerate() {
         let here = raw == Some(n);

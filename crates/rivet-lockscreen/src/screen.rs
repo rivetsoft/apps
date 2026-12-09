@@ -1,4 +1,5 @@
-//! The Wayland program that shows the face on every screen and asks for the password:
+//! The Wayland program that shows the face on one screen, the wallpaper on the rest, and asks
+//! for the password:
 //!
 //! - `Mode::Lock` locks the session with the session-lock protocol (ext-session-lock-v1: niri,
 //!   Hyprland, Sway, Softcore and the other wlroots compositors). If it dies while locked, the
@@ -7,6 +8,10 @@
 //!   leaves), to try the look and the password safely.
 //! - `Mode::Greet` is greetd's login screen: a layer over every screen where there's layer
 //!   shell, else one full-screen window (cage), with Up and Down going through the accounts.
+//!
+//! The face is on one screen: the one at the top left of the layout, or the one the pointer is
+//! on when it first shows up, and then the one clicked. A window that cage stretches over every
+//! screen is cut along the screens' edges the same way, each part with the wallpaper of its own.
 //!
 //! Typing goes to the password. Tab walks the buttons (power, the player) with a ring round the
 //! one that has the keyboard, and Return or Space presses it. Each surface is in the screen
@@ -151,6 +156,13 @@ impl Role {
     }
 }
 
+/// One screen's part of a surface.
+struct Place {
+    surf: usize,
+    rect: Rect,
+    output: wl_output::WlOutput,
+}
+
 struct LSurf {
     role: Role,
     output: wl_output::WlOutput,
@@ -191,8 +203,12 @@ struct Lock {
     surfs: Vec<LSurf>,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
-    /// The surface the keyboard is on: Tab, Return and Space for its buttons go there.
+    /// The surface the keyboard is on, for the screen reader.
     kb_surface: Option<wl_surface::WlSurface>,
+    /// The screen the face is on, once the pointer or a click chose one.
+    face_on: Option<wl_output::WlOutput>,
+    /// The pointer has shown up on a screen.
+    pointer_seen: bool,
     mods: Modifiers,
     avatar: Option<egui::ColorImage>,
     typed: String,
@@ -270,6 +286,8 @@ pub fn run(screen: Screen) -> Result<u8, String> {
         pointer: None,
         keyboard: None,
         kb_surface: None,
+        face_on: None,
+        pointer_seen: false,
         mods: Modifiers::default(),
         avatar: None,
         typed: String::new(),
@@ -501,10 +519,56 @@ impl Lock {
         }
     }
 
-    /// The surface the keyboard is on (the first, before the compositor says).
+    /// The surface the face is on: Tab, Return and Space for its buttons go there.
     fn kb_surf(&mut self) -> Option<&mut LSurf> {
-        let i = self.kb_surface.as_ref().and_then(|ws| self.surfs.iter().position(|s| s.role.wl_surface() == ws)).unwrap_or(0);
+        let i = self.face().map(|p| p.surf).unwrap_or(0);
         self.surfs.get_mut(i)
+    }
+
+    /// Each screen a surface covers, in the surface's own coordinates: its whole self, or for
+    /// a window cage stretched over every screen, the part on each.
+    fn places(&self) -> Vec<Place> {
+        let mut places = Vec::new();
+        for (i, s) in self.surfs.iter().enumerate() {
+            let whole = Rect::from_min_size(Pos2::ZERO, Vec2::new(s.size.0 as f32, s.size.1 as f32));
+            if matches!(s.role, Role::Window(_)) {
+                let screens: Vec<(Rect, wl_output::WlOutput)> = self
+                    .output_state
+                    .outputs()
+                    .filter_map(|o| {
+                        let info = self.output_state.info(&o)?;
+                        let ((x, y), (w, h)) = (info.logical_position?, info.logical_size?);
+                        Some((Rect::from_min_size(Pos2::new(x as f32, y as f32), Vec2::new(w as f32, h as f32)), o))
+                    })
+                    .collect();
+                let bounds = screens.iter().fold(Rect::NOTHING, |b, (r, _)| b.union(*r));
+                if screens.len() > 1 && (bounds.width() - whole.width()).abs() <= 1.0 && (bounds.height() - whole.height()).abs() <= 1.0 {
+                    places.extend(screens.into_iter().map(|(r, output)| Place { surf: i, rect: r.translate(-bounds.min.to_vec2()), output }));
+                    continue;
+                }
+            }
+            places.push(Place { surf: i, rect: whole, output: s.output.clone() });
+        }
+        places
+    }
+
+    /// Where the face is: the screen chosen, else the one at the top left of the layout.
+    fn face(&self) -> Option<Place> {
+        let places = self.places();
+        let at = |p: &Place| self.output_state.info(&p.output).and_then(|i| i.logical_position).unwrap_or((i32::MAX, i32::MAX));
+        let chosen = self.face_on.as_ref().and_then(|o| places.iter().position(|p| &p.output == o));
+        let i = chosen.or_else(|| places.iter().enumerate().min_by_key(|(_, p)| at(p)).map(|(i, _)| i))?;
+        places.into_iter().nth(i)
+    }
+
+    /// Put the face on the screen under the pointer.
+    fn face_to(&mut self, surface: &wl_surface::WlSurface, pos: Pos2) {
+        let Some(i) = self.surfs.iter().position(|s| s.role.wl_surface() == surface) else { return };
+        let Some(place) = self.places().into_iter().find(|p| p.surf == i && p.rect.contains(pos)) else { return };
+        if self.face().is_none_or(|f| f.output != place.output) {
+            self.face_on = Some(place.output);
+            self.dirty_all();
+        }
     }
 
     fn key(&mut self, e: &KeyEvent) {
@@ -609,7 +673,21 @@ impl Lock {
         let (w, h) = self.surfs[i].size;
         let scale = self.surfs[i].scale;
         let (pw, ph) = (w * scale as u32, h * scale as u32);
-        let bg = self.bg_for((pw, ph));
+        let face_at = self.face().filter(|f| f.surf == i).map(|f| f.rect);
+        // Each screen's part of the surface in pixels, with its own wallpaper.
+        let parts: Vec<(Rect, [u32; 4], Option<usize>)> = self
+            .places()
+            .into_iter()
+            .filter(|p| p.surf == i)
+            .map(|p| {
+                let x0 = ((p.rect.min.x * scale as f32).round().max(0.0) as u32).min(pw);
+                let y0 = ((p.rect.min.y * scale as f32).round().max(0.0) as u32).min(ph);
+                let x1 = ((p.rect.max.x * scale as f32).round().max(0.0) as u32).clamp(x0, pw);
+                let y1 = ((p.rect.max.y * scale as f32).round().max(0.0) as u32).clamp(y0, ph);
+                (p.rect, [x0, y0, x1 - x0, y1 - y0], None)
+            })
+            .collect();
+        let parts: Vec<_> = parts.into_iter().map(|(r, px, _)| (r, px, if px[2] > 0 && px[3] > 0 { self.bg_for((px[2], px[3])) } else { None })).collect();
         let mut acts = Vec::new();
         let several = self.screen.mode == Mode::Greet && self.screen.people.len() > 1 && self.typed.is_empty();
         let Lock { surfs, screen, who, chosen, avatar, typed, busy, message, error_at, confirm, mods, bgs, live, .. } = self;
@@ -634,6 +712,12 @@ impl Lock {
         surf.access.before(&surf.ctx, &mut raw);
         let out = surf.ctx.run_ui(raw, |ui| {
             surf.theme.begin(ui.ctx(), look);
+            // The other screens: the wallpaper, darkened as the face's is.
+            let shade = egui::Color32::from_black_alpha(((look.dim as f32 / 100.0).clamp(0.0, 1.0) * 255.0) as u8);
+            for (r, _, _) in parts.iter().filter(|(r, _, _)| Some(*r) != face_at) {
+                ui.painter().rect_filled(*r, 0.0, shade);
+            }
+            let Some(at) = face_at else { return };
             let [accent, second, third] = surf.theme.colors(look);
             let view = face::View {
                 name: &person.name,
@@ -661,7 +745,10 @@ impl Lock {
                 track: live.track.as_ref().filter(|_| look.media).map(|(title, artist, playing)| face::Track { title, artist, playing: *playing }),
                 session: screen.sessions.get(*chosen).filter(|_| screen.mode == Mode::Greet && screen.sessions.len() > 1).map(|s| s.name.as_str()),
             };
-            acts = face::draw(ui, &view);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                ui.set_clip_rect(at);
+                acts = face::draw(ui, &view);
+            });
         });
         let mut out = out;
         surf.access.after(&mut out.platform_output, if screen.mode == Mode::Greet { "Sign in" } else { "Lock screen" });
@@ -670,16 +757,26 @@ impl Lock {
         delta.clear();
         let prims = surf.ctx.tessellate(out.shapes, scale as f32);
         let Ok((buffer, canvas)) = surf.pool.create_buffer(pw as i32, ph as i32, pw as i32 * 4, wl_shm::Format::Argb8888) else { return };
-        match bg.and_then(|i| bgs.get(i)) {
-            Some((_, px)) if px.len() == canvas.len() => canvas.copy_from_slice(px),
-            _ => {
-                // No wallpaper (yet): a deep gray, a little lighter at the top.
-                for y in 0..ph as usize {
-                    let t = y as f32 / ph.max(1) as f32;
-                    let c = (34.0 - 16.0 * t) as u8;
-                    let row = [c + 2, c, c, 255];
-                    for px in canvas[y * pw as usize * 4..(y + 1) * pw as usize * 4].as_chunks_mut::<4>().0 {
-                        *px = row;
+        if parts.iter().map(|(_, [_, _, w, h], _)| w * h).sum::<u32>() < pw * ph {
+            canvas.fill(0);
+        }
+        for (_, [x0, y0, rw, rh], bg) in &parts {
+            let (x0, y0, rw, rh) = (*x0 as usize, *y0 as usize, *rw as usize, *rh as usize);
+            let row_at = |y: usize| (y0 + y) * pw as usize * 4 + x0 * 4;
+            match bg.and_then(|i| bgs.get(i)) {
+                Some((_, px)) if px.len() == rw * rh * 4 => {
+                    for y in 0..rh {
+                        canvas[row_at(y)..row_at(y) + rw * 4].copy_from_slice(&px[y * rw * 4..(y + 1) * rw * 4]);
+                    }
+                }
+                _ => {
+                    // No wallpaper (yet): a deep gray, a little lighter at the top.
+                    for y in 0..rh {
+                        let c = (34.0 - 16.0 * (y as f32 / rh.max(1) as f32)) as u8;
+                        let row = [c + 2, c, c, 255];
+                        for px in canvas[row_at(y)..row_at(y) + rw * 4].as_chunks_mut::<4>().0 {
+                            *px = row;
+                        }
                     }
                 }
             }
@@ -842,6 +939,7 @@ impl KeyboardHandler for Lock {
 
 impl PointerHandler for Lock {
     fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
+        let mut face_to = None;
         for e in events {
             let Some(s) = self.surfs.iter_mut().find(|s| s.role.wl_surface() == &e.surface) else { continue };
             let pos = Pos2::new(e.position.0 as f32, e.position.1 as f32);
@@ -851,16 +949,26 @@ impl PointerHandler for Lock {
                         let _ = p.set_cursor(&self.conn, CursorIcon::Default);
                     }
                     s.events.push(egui::Event::PointerMoved(pos));
+                    if !std::mem::replace(&mut self.pointer_seen, true) {
+                        face_to = Some((e.surface.clone(), pos));
+                    }
                 }
                 PointerEventKind::Leave { .. } => s.events.push(egui::Event::PointerGone),
                 PointerEventKind::Motion { .. } => s.events.push(egui::Event::PointerMoved(pos)),
                 PointerEventKind::Press { button, .. } | PointerEventKind::Release { button, .. } if *button == 0x110 => {
                     let pressed = matches!(e.kind, PointerEventKind::Press { .. });
                     s.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+                    if pressed {
+                        self.pointer_seen = true;
+                        face_to = Some((e.surface.clone(), pos));
+                    }
                 }
                 _ => continue,
             }
             s.dirty = true;
+        }
+        if let Some((surface, pos)) = face_to {
+            self.face_to(&surface, pos);
         }
     }
 }
