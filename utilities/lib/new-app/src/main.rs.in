@@ -17,8 +17,13 @@ Usage:
 /// The app's icon, for the window, the launcher and the About page.
 pub const ICON_SVG: &str = include_str!("../data/{{program}}.svg");
 
+/// Crash reports: kept on this computer only, with personal details taken out, and shown once
+/// on the next start.
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "{{title}}", id: "{{id}}", state: "{{program}}", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
+
 fn main() -> ExitCode {
     rivet_kit::mem::alloc::setup();
+    rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let screenshot = rivet_kit::app::screenshot_arg(&mut args);
     match args.first().map(String::as_str) {

@@ -27,6 +27,22 @@ The rules, and the fix each one asks for:
   long        A hint, tooltip, label or page subtitle over its length budget, or more than one
               sentence ("no big descriptors"). Keep one short sentence; the rest goes in
               docs/guide-backlog.md.
+
+The shared pieces from the standardization waves (docs/ecosystem.md, "Target state"):
+  own-dialog        An egui::Modal of the app's own. Use rivet_look::dialog.
+  own-search        A search or filter field of the app's own. Use rivet_look::search::SearchBox.
+  own-drop          Files dropped in read from egui (dropped_files, hovered_files). Use rivet_kit::wldrop.
+  own-spinner       egui's spinner. Use rivet_look::widgets::spinner or page_spinner.
+  own-settings      A settings file parsed by hand (split_once('=')). Use rivet_xdg::settings.
+  own-context-menu  egui's context_menu. Use rivet_menu::context.
+  own-menu-style    A menu style or styled menu bar of the app's own. Use rivet_menu.
+  own-accent        An accent written into the code. Take it from the person's settings.
+  own-on-color      Text color on a fill worked out by the app. Use rivet_look::theme::on.
+  own-glyphs        Icons painted by the app. Use rivet_look::glyphs.
+  own-retro-box     Retro's 4,4 hard shadow made by hand. Use rivet_look::ink::retro_frame.
+  own-helper        human_size, a "~/" path or fuzzy_score written again. Use rivet_xdg::text
+                    and rivet_look::quick::fuzzy_score.
+  crash             No crash reports, or none shown. Use rivet_xdg::crash and rivet_look::crash.
 """
 import os
 import re
@@ -56,7 +72,36 @@ FIX = {
     "readme": "add README.md: the app's name, one line on what it does, its screenshot, how to build it",
     "copy": "follow .claude/skills/rivet-copy: no !, no simply/just/easily/please/we, sentence case for labels",
     "long": "one short sentence; move the rest to docs/guide-backlog.md",
+    "own-dialog": "ask with rivet_look::dialog::confirm or ask (Question::danger for a delete or discard); a dialog the app lays out itself goes in dialog::frame",
+    "own-search": "use rivet_look::search::SearchBox for every search and filter field",
+    "own-drop": "take dropped files with rivet_kit::wldrop::show(ctx, area, title, hint), which works on Wayland and draws the one drop highlight",
+    "own-spinner": "use rivet_look::widgets::spinner(ui) inline, or widgets::page_spinner(ui) for a page",
+    "own-settings": "keep settings with rivet_xdg::settings::Settings (load, value, flag, text_or, set, save), which keeps keys it doesn't know",
+    "own-context-menu": "write a right-click menu with rivet_menu::context(&resp, |m| …)",
+    "own-menu-style": "draw menus with rivet_menu: Menus::draw for the bar, rivet_menu::hamburger, and rivet_menu::menu_style for any other popup",
+    "own-accent": "take the accent from the person's settings: rivet_look::live::Appearance, shown with prefs::appearance",
+    "own-on-color": "use rivet_look::theme::on(fill) for text on a colored fill",
+    "own-glyphs": "draw icons with rivet_look::glyphs (glyphs::paint, glyphs::show) or toolbar::icon_button(ui, Glyph::…, …)",
+    "own-retro-box": "frame it with rivet_look::ink::retro_frame or ink::framed",
+    "own-helper": "use rivet_xdg::text::{human_size, tidy_path, expand_home} and rivet_look::quick::fuzzy_score",
+    "crash": "call rivet_xdg::crash::install(CRASH) in main() and rivet_look::crash::show_unseen(ctx, &CRASH) each frame",
 }
+
+# Patterns for the rules of the shared pieces, each matched against one line of code with its
+# comments left out.
+SHARED = [
+    ("own-dialog", re.compile(r"\begui::Modal::new\(|\bModal::new\(")),
+    ("own-search", re.compile(r"\.hint_text\(\s*\"(?:Search|Find|Filter)")),
+    ("own-drop", re.compile(r"\b(?:dropped_files|hovered_files)\b")),
+    ("own-spinner", re.compile(r"\b(?:egui::)?Spinner::new\(|\bui\.spinner\(\)|\.add\(\s*egui::Spinner\b")),
+    ("own-context-menu", re.compile(r"\.context_menu\(")),
+    ("own-menu-style", re.compile(r"\bfn (?:menu_style|comfy_menu|roomy_menu|roomy)\b|\.draw_styled\(")),
+    ("own-accent", re.compile(r"\baccent:\s*\[\s*0x[0-9a-fA-F]{2}\s*,")),
+    ("own-on-color", re.compile(r"\bink::on\(|\bStatusColors::on\(|\bfn (?:ink_on|accent_text)\b")),
+    ("own-glyphs", re.compile(r"\benum Glyphs?\b|\bfn \w*glyph\w*\s*[<(]")),
+    ("own-retro-box", re.compile(r"offset:\s*\[\s*4\s*,\s*4\s*\]|\bfn retro_box\b")),
+    ("own-helper", re.compile(r"\bfn (?:human_size|fuzzy_score|tilde_path)\b|\bfn (?:tilde|tidy|short)\s*\(\s*\w+\s*:\s*&(?:std::path::)?Path\s*\)")),
+]
 
 # Names that are capitalized wherever they are, so they don't make a label Title Case.
 NAMES = set("""Rivet Riveting Cloud Shell Files Notes Edit Terminal Calendar Mail Contacts Bookmarks Recap Snip
@@ -121,7 +166,7 @@ def code_lines(text):
     """Each line with its comments left out, and its number."""
     for i, l in enumerate(text.split("\n"), 1):
         s = l.strip()
-        if s.startswith("//") or s.startswith("*") or s.startswith("#["):
+        if s.startswith("//") or s.startswith("*") or s.startswith("#[") or "check-app: allow" in l:
             continue
         yield i, re.sub(r"\s//[^\"]*$", "", l)
 
@@ -140,6 +185,21 @@ def check_code(app, srcs):
             m = re.search(r"FontId::(?:new|proportional)\(|FontDefinitions::default\(\)|\.set_fonts\(\s*defs", l)
             if m:
                 app.add(p, i, "own-font", m.group(0))
+            own_settings = settings_file(p)
+            for rule, rx in SHARED:
+                m = rx.search(l)
+                # A settings file's default accent is the person's until they pick one.
+                if m and not (rule == "own-accent" and own_settings):
+                    app.add(p, i, rule, m.group(0))
+            if own_settings:
+                m = re.search(r"split_once\(\s*'='\s*\)|split_once\(\s*\"=\"\s*\)", l)
+                if m:
+                    app.add(p, i, "own-settings", m.group(0))
+
+
+def settings_file(path):
+    """Is this the code of the app's own settings file (not another format it reads)?"""
+    return os.path.basename(path) in ("settings.rs", "store.rs", "config.rs")
 
 
 def check_structure(app, srcs):
@@ -158,6 +218,10 @@ def check_structure(app, srcs):
             app.add(os.path.join(app.dir, "src/main.rs"), 0, "screenshot", "no --screenshot hook")
         if main and "alloc::setup()" not in main:
             app.add(os.path.join(app.dir, "src/main.rs"), 0, "alloc", "main() doesn't call rivet_kit::mem::alloc::setup()")
+        if main and "crash::install(" not in allsrc:
+            app.add(os.path.join(app.dir, "src/main.rs"), 0, "crash", "no crash reports: rivet_xdg::crash::install is never called")
+        elif main and not re.search(r"crash::show_unseen\(|crash::Notice\b", allsrc):
+            app.add(None, 0, "crash", "crash reports are kept but never shown: no rivet_look::crash::show_unseen")
         desk = os.path.join(app.dir, "data", app.program + ".desktop")
         dtext = read(desk)
         if not dtext:

@@ -414,6 +414,37 @@ is true.
 - **The desktop's surfaces:** the shell's panel and popups, and Softcore's title bars. They take
   the shared colors, glyphs and contrast, and keep their own layout.
 
-`utilities/rivet-dev check-app` enforces this: it lists what in an app draws its own color,
-corner, font, Preferences or menus. Older apps are listed until their wave lands, and a new app
-must come out clean.
+### How the target is kept: `check-app`
+
+`utilities/rivet-dev check-app` enforces the target state. It reads an app's code and lists every
+place that draws its own version of a shared piece, with the shared API to use instead. CI runs
+it for every app on every push.
+
+- An app on its report-only list (`REPORT_ONLY` in `utilities/lib/check-app.py`) only shows
+  its findings.
+- Any other app fails on its first finding. A new app starts clean, and an older app comes
+  off the list once its wave lands.
+
+| Rule | Finds | Use instead |
+|---|---|---|
+| `own-color`, `own-radius`, `own-font` | a color, corner radius or font made in the app | `ui.visuals()`, `theme::status`, `theme::r_*`, `fonts::ui_font` |
+| `own-accent` | an accent written into the code (a settings file's default is fine) | `live::Appearance`, shown with `prefs::appearance` |
+| `own-on-color` | text color on a fill worked out by the app (`StatusColors::on`, `ink::on`, its own) | `theme::on` |
+| `own-dialog` | an `egui::Modal` of the app's own | `dialog::confirm`, `ask`, `dialog::frame` |
+| `own-search` | a text field hinted "Search…", "Find…" or "Filter…" | `search::SearchBox` |
+| `own-spinner` | egui's spinner | `widgets::spinner`, `widgets::page_spinner` |
+| `own-glyphs` | an icon set painted by the app (`enum Glyph`, `fn …glyph(…)`) | `rivet_look::glyphs`, `toolbar::icon_button(ui, Glyph::…)` |
+| `own-retro-box` | Retro's 4,4 hard shadow made by hand | `ink::retro_frame`, `ink::framed` |
+| `own-context-menu` | egui's `context_menu` | `rivet_menu::context` |
+| `own-menu-style` | a menu style of the app's own, or `Menus::draw_styled` | `rivet_menu::menu_style`, `Menus::draw`, `rivet_menu::hamburger` |
+| `prefs`, `menus`, `no-menu` | Preferences or menus not drawn by the crates, or no menu | `prefs::show`, `rivet_menu::Menus` |
+| `own-drop` | dropped files read from egui (`dropped_files`, `hovered_files`) | `rivet_kit::wldrop::show` |
+| `own-settings` | a settings file parsed by hand (`split_once('=')` in settings.rs, store.rs or config.rs) | `rivet_xdg::settings::Settings` |
+| `own-helper` | `human_size`, a `~/` path or `fuzzy_score` written again | `rivet_xdg::text`, `quick::fuzzy_score` |
+| `crash` | no `crash::install`, or reports kept but never shown | `rivet_xdg::crash::install`, `rivet_look::crash::show_unseen` |
+| `copy`, `long` | words against the `rivet-copy` skill, or past their length | one short sentence; the rest in `docs/guide-backlog.md` |
+
+A line that must stay as it is gets `// check-app: allow` and a comment saying why. For
+example, Color's loupe draws its own letters before egui exists. The rules are patterns, not a
+compiler: they catch the usual ways an app drifts, and a clean result is not a review. The
+tests for the rules are `utilities/lib/check-app-test.py`, which CI runs before the check.

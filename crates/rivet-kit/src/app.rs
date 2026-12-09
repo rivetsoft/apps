@@ -1,5 +1,5 @@
 //! Starting an app's window, the same in every app: `--screenshot FILE.png` draws it in memory
-//! (`headless`) with settings never written, and otherwise it opens a real window with the app's
+//! (`headless`) with settings and crash reports never written, and otherwise it opens a real window with the app's
 //! title, id and icon. Needs the `window` feature.
 
 use std::path::PathBuf;
@@ -32,6 +32,7 @@ pub fn screenshot_arg(args: &mut Vec<String>) -> Option<PathBuf> {
 pub fn run(w: &Window, screenshot: Option<PathBuf>, make: impl FnOnce(&eframe::CreationContext, Option<Shot>) -> Box<dyn eframe::App> + 'static) -> ExitCode {
     if let Some(path) = screenshot {
         rivet_xdg::settings::hold();
+        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
             let (a, b) = v.split_once('x')?;
             Some([a.parse().ok()?, b.parse().ok()?])
