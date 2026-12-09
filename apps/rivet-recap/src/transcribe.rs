@@ -336,3 +336,36 @@ pub fn sample() -> Saved {
         covered_others: 734_000,
     }
 }
+
+/// A long meeting for checks: 60 lines, many of them long, as a real recording gives.
+pub fn long_sample() -> Saved {
+    const SAID: [&str; 10] = [
+        "Okay, the estimate for the warehouse project has been approved, so we need to get started on that work whenever the team has room, ideally before the end of the month.",
+        "And then, how are we feeling about the scanner testing and the other things you were looking at last week?",
+        "Mostly good.",
+        "The scanners pair fine, but two of them drop the connection after about an hour, and we still don't know whether that's the firmware or the access points on the loading dock.",
+        "Can we get the vendor on a call for that?",
+        "I asked on Tuesday. They said Thursday at the earliest, and they want logs from both units first, so I'll pull those tomorrow morning and send them over before lunch.",
+        "Right.",
+        "For the rollout itself I'd rather start with one shift, see what breaks, and only then move the second and third shifts over, because the night crew has nobody on call if it goes wrong.",
+        "That works for me. Let's write that down as the plan and check in again next week.",
+        "One more thing: the label printers need the new templates, and someone has to own that, otherwise it slips again like it did in October.",
+    ];
+    let mut s = Saved { phase: "final".into(), progress: 1.0, ..Saved::default() };
+    let mut at = 0;
+    for i in 0..60 {
+        let text = SAID[(i * 7) % SAID.len()];
+        let ms = 2_000 + text.len() as u64 * 55;
+        let speaker = ["Speaker 1", "Speaker 2", "", "Speaker 1"][i % 4];
+        let line = Line { start_ms: at, end_ms: at + ms, text: text.into(), speaker: speaker.into() };
+        if speaker.is_empty() {
+            s.you.push(line);
+        } else {
+            s.others.push(line);
+        }
+        at += ms + 1_500;
+    }
+    s.covered_you = at;
+    s.covered_others = at;
+    s
+}
