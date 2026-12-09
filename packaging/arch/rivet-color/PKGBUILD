@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild color from utilities/lib/arch.sh: change it there.
 pkgname=rivet-color
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Pick colors from the screen and keep them in palettes'
 arch=('x86_64' 'aarch64')
@@ -11,10 +11,10 @@ depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libx
 makedepends=('cargo')
 optdepends=('grim: pick on Sway, Hyprland and other wlroots compositors' 'slurp: choose the point to pick with grim' 'hyprpicker: pick on Hyprland' 'wl-clipboard: copy the color')
 options=('!lto')
-_tag=rivet-color-v0.1.1
-_dir=apps-rivet-color-v0.1.1
+_tag=rivet-color-v0.2.0
+_dir=apps-rivet-color-v0.2.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('9533004307f33501e1867305cdcdec1a8c8c98d18b4b444953b5a6b81cbaa841')
+sha256sums=('7aa74a7019ec8c347f2990ba72d0e275fd2c14566e1f8708c8034bc40371beb2')
 
 prepare() {
   cd "$_dir"
@@ -35,6 +35,7 @@ package() {
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-color" "$pkgdir/usr/bin/rivet-color"
   install -Dm644 apps/rivet-color/data/rivet-color.desktop -t "$pkgdir/usr/share/applications"
   install -Dm644 apps/rivet-color/data/rivet-color.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-color.svg"
+
   install -Dm644 apps/rivet-color/README.md apps/rivet-color/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }

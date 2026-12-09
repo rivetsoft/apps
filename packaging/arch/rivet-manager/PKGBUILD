@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
-# Written by utilities/rivet-dev arch-pkgbuild welcome from utilities/lib/arch.sh: change it there.
-pkgname=rivet-welcome
-pkgver=0.4.0
+# Written by utilities/rivet-dev arch-pkgbuild manager from utilities/lib/arch.sh: change it there.
+pkgname=rivet-manager
+pkgver=0.5.0
 pkgrel=1
 pkgdesc='Install and update the Rivet apps from their GitHub releases'
 arch=('x86_64' 'aarch64')
@@ -9,11 +9,13 @@ url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')
 depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig' 'curl' 'tar' 'coreutils')
 makedepends=('cargo')
+conflicts=('rivet-welcome')
+replaces=('rivet-welcome')
 options=('!lto')
-_tag=rivet-welcome-v0.4.0
-_dir=apps-rivet-welcome-v0.4.0
+_tag=rivet-manager-v0.5.0
+_dir=apps-rivet-manager-v0.5.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('f23268f86f26bb0bfa53b3e8071a03505b7bcb261a9104893bf58d416fe0318c')
+sha256sums=('dab0475915a33952555ed875b328c0c291e9e6cda55cd3d6209e8392ce27bf51')
 
 prepare() {
   cd "$_dir"
@@ -26,14 +28,15 @@ build() {
   export RUSTUP_TOOLCHAIN=stable
   # arch-repo shares one target folder between the packages; on its own, each builds in its own.
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
-  cargo build --frozen --release -p rivet-welcome
+  cargo build --frozen --release -p rivet-manager
 }
 
 package() {
   cd "$_dir"
-  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-welcome" "$pkgdir/usr/bin/rivet-welcome"
-  install -Dm644 apps/rivet-welcome/data/rivet-welcome.desktop -t "$pkgdir/usr/share/applications"
-  install -Dm644 apps/rivet-welcome/data/rivet-welcome.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-welcome.svg"
-  install -Dm644 apps/rivet-welcome/README.md apps/rivet-welcome/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-manager" "$pkgdir/usr/bin/rivet-manager"
+  install -Dm644 apps/rivet-manager/data/rivet-manager.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 apps/rivet-manager/data/rivet-manager.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-manager.svg"
+
+  install -Dm644 apps/rivet-manager/README.md apps/rivet-manager/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }

@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild files from utilities/lib/arch.sh: change it there.
 pkgname=rivet-files
-pkgver=0.11.1
+pkgver=0.12.0
 pkgrel=1
 pkgdesc='A file manager like Nemo, Thunar and Caja, without GTK or Qt'
 arch=('x86_64' 'aarch64')
@@ -12,10 +12,10 @@ makedepends=('cargo')
 optdepends=('ffmpeg: video previews and converting video and audio' 'udisks2: mount drives from the sidebar')
 conflicts=('rivet-files-bin')
 options=('!lto')
-_tag=v0.11.1
-_dir=apps-0.11.1
+_tag=v0.12.0
+_dir=apps-0.12.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('6c7241bc454139de901958158535be60dbdadeb0496d0cd0823413be12655f7b')
+sha256sums=('4fe757151f8417eb13897163a49ba0679730fbb5e181a66702b6abfb218aef4f')
 
 prepare() {
   cd "$_dir"
@@ -37,6 +37,7 @@ package() {
   install -Dm644 apps/rivet-files/data/rivet-files.desktop -t "$pkgdir/usr/share/applications"
   mkdir -p "$pkgdir/usr/share/icons"
   cp -a apps/rivet-files/data/icons/hicolor "$pkgdir/usr/share/icons/"
+
   install -Dm644 apps/rivet-files/README.md apps/rivet-files/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }

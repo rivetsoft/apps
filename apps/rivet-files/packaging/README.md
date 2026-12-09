@@ -1,6 +1,6 @@
 # Distributing Rivet Files
 
-The AppImage and the `.tar.gz` archive stay as they are. Flatpak and Arch packages are added beside them. Neither Flatpak on Flathub nor the AUR package can be published from this repository alone.
+The AppImage and the `.tar.gz` archive stay as they are. Flatpak and Arch packages are added beside them. On Arch, Rivet Files is a package in Rivet's signed pacman repository ([docs/arch.md](../../../docs/arch.md)), which the Arch repository workflow keeps. Flathub can't be published from this repository alone.
 
 ## What the sandbox allows
 
@@ -116,7 +116,7 @@ If Rivet Files is ever published under one id on a remote with a URL (Flathub or
 
 ## Publishing to the AUR
 
-Two packages live here:
+Rivet Files isn't on the AUR; Arch users get it from Rivet's pacman repository. These recipes are kept current in case it goes there later. Two packages live here:
 
 - `apps/rivet-files/packaging/aur/rivet-files-bin` installs the release tarball (`rivet` plus the desktop file and icons).
 - `apps/rivet-files/packaging/aur/rivet-files` builds from the git tag with cargo.

@@ -176,7 +176,7 @@ build_repo() {
     }
     mkdir -p "$OUT/build" "$OUT/sources" "$OUT/target"
     out=$(cd "$OUT" && pwd)
-    sign= repo_sign=
+    sign= repo_sign= keep=
     if [ -n "${GPGKEY:-}" ]; then
         sign="--sign --key $GPGKEY"
         repo_sign="--sign --key $GPGKEY --verify"
@@ -192,6 +192,7 @@ build_repo() {
         name=$DIST_NAME
         [ -f "packaging/arch/$name/PKGBUILD" ] || [ -z "$OLD_NAME" ] || name=$OLD_NAME
         [ -f "packaging/arch/$name/PKGBUILD" ] || { echo "No packaging/arch/$name/PKGBUILD: run utilities/rivet-dev arch-pkgbuild $APP_ID." >&2; exit 1; }
+        keep="$keep $name"
         rm -rf "$out/build/$name"
         mkdir -p "$out/build/$name"
         cp "packaging/arch/$name/PKGBUILD" "$out/build/$name/"
@@ -204,9 +205,6 @@ build_repo() {
         done
         if [ -f "$pkg" ]; then
             echo "$(basename "$pkg") is already built."
-            if [ -n "$sign" ] && [ ! -f "$pkg.sig" ]; then
-                gpg --batch --yes --detach-sign --no-armor -u "$GPGKEY" -o "$pkg.sig" "$pkg"
-            fi
             continue
         fi
         echo "Building $name…"
@@ -214,6 +212,20 @@ build_repo() {
         # so a library the build links, such as libxkbcommon, is never missing.
         (cd "$out/build/$name" && makepkg --config "$conf" --syncdeps --noconfirm $sign)
     done
+    # Building every app: a package that isn't one of them any more (rivet-welcome) goes.
+    if [ -n "${PRUNE:-}" ]; then
+        for p in "$out"/*.pkg.tar.zst; do
+            [ -e "$p" ] || continue
+            n=$(basename "$p" | sed -E 's/-[^-]+-[^-]+-[^-]+\.pkg\.tar\.zst$//')
+            case " $keep " in *" $n "*) ;; *) echo "Dropping $(basename "$p"): not a released app now."; rm -f "$p" "$p.sig" ;; esac
+        done
+    fi
+    # Every package is signed again, so the ones built under an earlier key get the current one.
+    if [ -n "$sign" ]; then
+        for p in "$out"/*.pkg.tar.zst; do
+            [ -e "$p" ] && gpg --batch --yes --detach-sign --no-armor -u "$GPGKEY" -o "$p.sig" "$p"
+        done
+    fi
     rm -f "$out/$REPO_NAME".db* "$out/$REPO_NAME".files*
     repo-add -q $repo_sign "$out/$REPO_NAME.db.tar.gz" "$out"/*.pkg.tar.zst
     # repo-add links rivet.db to rivet.db.tar.gz (and the same for .sig). A release can't hold a
@@ -235,6 +247,7 @@ build_repo() {
 cmd=${1:-}
 [ $# -gt 0 ] && shift
 if [ $# -eq 0 ] || [ "$1" = all ]; then
+    PRUNE=1
     set -- $(released_apps)
 fi
 case "$cmd" in

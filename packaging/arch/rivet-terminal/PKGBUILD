@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild terminal from utilities/lib/arch.sh: change it there.
 pkgname=rivet-terminal
-pkgver=0.3.3
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='A terminal with tabs and split panes'
 arch=('x86_64' 'aarch64')
@@ -10,10 +10,10 @@ license=('MIT OR Apache-2.0')
 depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig')
 makedepends=('cargo')
 options=('!lto')
-_tag=rivet-terminal-v0.3.3
-_dir=apps-rivet-terminal-v0.3.3
+_tag=rivet-terminal-v0.4.0
+_dir=apps-rivet-terminal-v0.4.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('2d6cfdc0b478b29b68804bb90164c894a44f7426c23e84d89474984a563e61d5')
+sha256sums=('01a24cea6b60636b84e0f95ef1eacee819e9f39fa2d9310d17b21c53399de4ec')
 
 prepare() {
   cd "$_dir"
@@ -34,6 +34,7 @@ package() {
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-terminal" "$pkgdir/usr/bin/rivet-terminal"
   install -Dm644 apps/rivet-terminal/data/rivet-terminal.desktop -t "$pkgdir/usr/share/applications"
   install -Dm644 apps/rivet-terminal/data/rivet-terminal.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-terminal.svg"
+
   install -Dm644 apps/rivet-terminal/README.md apps/rivet-terminal/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }

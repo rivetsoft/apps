@@ -234,7 +234,7 @@ jobs:
           done
 
       - name: Delete the signing key
-        if: always()
+        if: always() && steps.plan.outputs.apps != ''
         run: |
           if [ -n "${GPGKEY:-}" ]; then pacman-key --delete "$GPGKEY" || true; fi
           runuser -u builder -- env GNUPGHOME=/home/builder/.gnupg gpgconf --kill gpg-agent || true

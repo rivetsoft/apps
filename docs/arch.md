@@ -6,14 +6,14 @@ the repository soon after it's published.
 
 ## Add the repository
 
-1. Trust Rivet's signing key. It's in this repository as
-   [`packaging/arch/rivet.asc`](../packaging/arch/rivet.asc), with the fingerprint
-   `7A4C 976C 3B08 82D9 8950  9FFE 8ADF 8312 2F0C F0B2`.
+1. Trust Rivet's signing key, fingerprint
+   `9D68 50C3 7B9F 5792 F8B9  5E9F E72B A066 C691 2598`. It's on the website and in this
+   repository as [`packaging/arch/rivet.asc`](../packaging/arch/rivet.asc).
 
    ```sh
-   curl -fLO https://raw.githubusercontent.com/rivetsoft/apps/main/packaging/arch/rivet.asc
+   curl -fsSLO https://rivetsoft.github.io/rivet.asc
    sudo pacman-key --add rivet.asc
-   sudo pacman-key --lsign-key 7A4C976C3B0882D989509FFE8ADF83122F0CF0B2
+   sudo pacman-key --lsign-key 9D6850C37B9F5792F8B95E9FE72BA066C6912598
    ```
 
 2. Add the repository to `/etc/pacman.conf`, after the other repositories:
@@ -49,7 +49,8 @@ Updates come with the rest of your system, through `sudo pacman -Syu`.
 | `rivet-calendar` | `rivet-calendar` | Rivet Calendar (alpha) |
 | `rivet-color` | `rivet-color` | Rivet Color (alpha) |
 | `rivet-fetch` | `rivetfetch` | Rivet Fetch (alpha) |
-| `rivet-welcome` | `rivet-welcome` | Rivet Welcome 0.4 (alpha); Rivet Manager replaces it |
+| `rivet-manager` | `rivet-manager` | Rivet Manager (it replaces the `rivet-welcome` package) |
+| `rivetctl` | `rivetctl` | rivetctl |
 
 Alpha apps are early: some features are missing or rough, and their READMEs say which. Apps that
 haven't been released yet have no package.
@@ -69,7 +70,7 @@ sudo pacman -Rns rivet-notes
 
 To stop using the repository, remove the apps you installed from it, then the `[rivet]` section
 from `/etc/pacman.conf`, then `/var/lib/pacman/sync/rivet.db` and
-`/var/lib/pacman/sync/rivet.files`. `sudo pacman-key --delete 7A4C976C3B0882D989509FFE8ADF83122F0CF0B2`
+`/var/lib/pacman/sync/rivet.files`. `sudo pacman-key --delete 9D6850C37B9F5792F8B95E9FE72BA066C6912598`
 removes the key.
 
 ## Build it yourself
@@ -137,7 +138,8 @@ doesn't make packages that only run there.
 ### The signing key
 
 The packages and the database are signed with the key in `packaging/arch/rivet.asc` (ed25519,
-expires 2029-11-30). Its private half is the `RIVET_ARCH_SIGNING_KEY` secret, armored and
+expires 2029-12-09). The website serves the same file as `rivet.asc` (`public/rivet.asc` in
+rivetsoft.github.io), so change both together. Its private half is the `RIVET_ARCH_SIGNING_KEY` secret, armored and
 without a passphrase. The workflow refuses to publish when the secret is missing or isn't the key
 in `rivet.asc`, so the repository is never online unsigned.
 

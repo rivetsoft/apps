@@ -99,15 +99,17 @@ every later version is released here.
    on `main`. Rivet Files becomes the latest release, and the others are pre-releases or full
    releases as `apps.sh` says. Then it starts the website's rebuild
    (`gh workflow run deploy.yml -R rivetsoft/rivetsoft.github.io`). The website also rebuilds
-   every hour. Publishing as a person, rather than by the workflow, is what starts Rivet Files'
-   AUR and Flatpak workflows, which only run when a release is published.
+   every hour. Publishing as a person, rather than by the workflow, is what starts the Arch repository
+   workflow and Rivet Files' AUR-recipe and Flatpak workflows, which only run when a release is
+   published.
 
 Rivet Manager offers the update at its next check (at sign-in and every few hours, or Check for
 Updates).
 
 8. **Arch packages.** Publishing starts [the Arch repository workflow](../.github/workflows/arch.yml),
    which builds the new version, signs it and puts it in the `rivet` pacman repository on the
-   `arch` release. Then `utilities/rivet-dev arch-pkgbuild notes` points the app's PKGBUILD in
+   `arch` release; people who added it get it with their next `sudo pacman -Syu`. Check the run
+   under Actions → Arch repository: a failed run leaves the repository on the versions before. Then `utilities/rivet-dev arch-pkgbuild notes` points the app's PKGBUILD in
    `packaging/arch` at the new tag; commit it in a pull request. [arch.md](arch.md) has the rest.
 
 ### A rehearsal
