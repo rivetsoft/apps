@@ -202,7 +202,9 @@ impl Settings {
             let _ = std::fs::create_dir_all(d);
         }
         let tmp = p.with_extension("tmp");
-        if std::fs::write(&tmp, text).is_ok() {
+        let mut kept = rivet_xdg::settings::Settings::read(&p);
+        kept.update(&text);
+        if std::fs::write(&tmp, kept.text()).is_ok() {
             let _ = std::fs::rename(&tmp, &p);
         }
     }
