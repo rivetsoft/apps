@@ -94,11 +94,96 @@ pub struct Menus<'a> {
     inner: Inner<'a>,
 }
 
-/// The look of an in-window menu: wide enough for shortcuts, with room around each row.
+/// How wide a menu is at least, in the bar, the hamburger and on a right-click.
+pub const MENU_WIDTH: f32 = 220.0;
+/// The room around a menu row's label.
+pub const ROW_PADDING: egui::Vec2 = egui::Vec2::new(10.0, 5.0);
+/// The gap between menu rows.
+pub const ROW_GAP: f32 = 3.0;
+
+/// The look of every in-window menu: the bar's menus, the hamburger and right-click menus. Wide
+/// enough for shortcuts, with room around each row. An app never sets a menu's width or padding
+/// of its own.
 pub fn menu_style(ui: &mut egui::Ui) {
-    ui.set_min_width(230.0);
-    ui.spacing_mut().button_padding = egui::Vec2::new(10.0, 5.0);
-    ui.spacing_mut().item_spacing.y = 3.0;
+    ui.set_min_width(MENU_WIDTH);
+    ui.spacing_mut().button_padding = ROW_PADDING;
+    ui.spacing_mut().item_spacing.y = ROW_GAP;
+}
+
+/// A right-click menu on `resp`, written as the bar's menus are: `rows` runs while it's open,
+/// against [Menus], in [menu_style]. A [Menus::menu] inside it is a submenu. True while open.
+///
+/// ```ignore
+/// rivet_menu::context(&resp, |m| {
+///     if m.item("Rename", "F2", true) {
+///         self.rename(&file);
+///     }
+/// });
+/// ```
+pub fn context(resp: &egui::Response, rows: impl FnOnce(&mut Menus)) -> bool {
+    resp.context_menu(|ui| rows(&mut Menus::popup(ui))).is_some()
+}
+
+/// The three-bar menu button of an app without a menu bar, opening the app's menus (the same
+/// function the bar and the App Menu draw from), each top-level menu as a submenu.
+///
+/// ```ignore
+/// rivet_menu::hamburger(ui, "Menu", |m| self.menus(m));
+/// ```
+pub fn hamburger(ui: &mut egui::Ui, tip: &str, rows: impl FnOnce(&mut Menus)) -> egui::Response {
+    rivet_look::toolbar::menu_button(ui, tip, |ui| rows(&mut Menus::popup(ui)))
+}
+
+/// Where an app's menus are drawn this frame. [AppMenu::placement] gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    /// The in-window menu bar ([Menus::draw]).
+    Bar,
+    /// The toolbar's three-bar button ([hamburger]).
+    Hamburger,
+    /// On the panel's App Menu: neither the bar nor the hamburger is drawn.
+    Panel,
+}
+
+impl Placement {
+    /// Where the menus go, from the app's menu bar setting ([bar::shown]) and whether a panel
+    /// shows them ([AppMenu::shown]).
+    pub fn of(bar: bool, on_panel: bool) -> Placement {
+        if on_panel {
+            Placement::Panel
+        } else if bar {
+            Placement::Bar
+        } else {
+            Placement::Hamburger
+        }
+    }
+}
+
+/// The menu bar switch every app with menus reads from its settings file. The bar is on by
+/// default only in the apps people use with it (Files, Edit, Notes and FTP); every other app
+/// opens with its hamburger, and a person can turn the bar on in any of them.
+pub mod bar {
+    /// The settings key: `show_menubar=true` or `false`.
+    pub const KEY: &str = "show_menubar";
+    /// The programs whose bar is on when the key isn't set (Files is the `rivet` program).
+    pub const ON_BY_DEFAULT: &[&str] = &["rivet", "rivet-edit", "rivet-notes", "rivet-ftp"];
+    /// The shortcut that shows and hides the bar.
+    pub const SHORTCUT: &str = "Ctrl+M";
+
+    /// Whether `program` shows its bar before a person chooses.
+    pub fn default_for(program: &str) -> bool {
+        ON_BY_DEFAULT.contains(&program)
+    }
+
+    /// Whether `program` shows its bar, from the key's value in its settings file (`None` when
+    /// it isn't there; anything but `true`, `1`, `false` or `0` counts as not there).
+    pub fn shown(value: Option<&str>, program: &str) -> bool {
+        match value.map(str::trim) {
+            Some("true" | "1") => true,
+            Some("false" | "0") => false,
+            _ => default_for(program),
+        }
+    }
 }
 
 impl<'a> Menus<'a> {
@@ -108,7 +193,17 @@ impl<'a> Menus<'a> {
         Menus { inner: Inner::Draw { ui, style: &menu_style } }
     }
 
-    /// Draw with a menu style of the app's own, applied inside every menu and submenu.
+    /// Draw the rows straight into an open popup (a right-click menu, the hamburger, a button's
+    /// menu), in [menu_style]; a [Menus::menu] in it is a submenu. [context] and [hamburger] use
+    /// it, so an app rarely needs it.
+    pub fn popup(ui: &'a mut egui::Ui) -> Menus<'a> {
+        menu_style(ui);
+        Menus { inner: Inner::Draw { ui, style: &menu_style } }
+    }
+
+    /// Draw with a menu style of the app's own, applied inside every menu and submenu. Kept for
+    /// the apps that still pass their own copy (Files, FTP) until they draw with [Menus::draw];
+    /// new code uses [Menus::draw], so every menu has the one [menu_style].
     pub fn draw_styled(ui: &'a mut egui::Ui, style: &'a dyn Fn(&mut egui::Ui)) -> Menus<'a> {
         Menus { inner: Inner::Draw { ui, style } }
     }
@@ -350,6 +445,115 @@ mod tests {
         // A disabled row never runs.
         assert!(!record(Some((4, "Close")), &mut ran).1);
         assert!(ran.is_empty());
+    }
+
+    #[test]
+    fn the_bar_is_on_by_default_in_four_apps() {
+        for p in ["rivet", "rivet-edit", "rivet-notes", "rivet-ftp"] {
+            assert!(bar::shown(None, p), "{p}");
+            assert!(!bar::shown(Some("false"), p), "{p}");
+            assert!(bar::shown(Some("maybe"), p), "{p}");
+        }
+        for p in ["rivet-terminal", "rivet-calendar", "rivet-mail", "rivet-cinema"] {
+            assert!(!bar::shown(None, p), "{p}");
+            assert!(bar::shown(Some("true"), p), "{p}");
+            assert!(bar::shown(Some(" 1 "), p), "{p}");
+        }
+    }
+
+    #[test]
+    fn the_panel_takes_the_menus_from_bar_and_hamburger() {
+        assert_eq!(Placement::of(true, false), Placement::Bar);
+        assert_eq!(Placement::of(false, false), Placement::Hamburger);
+        assert_eq!(Placement::of(true, true), Placement::Panel);
+        assert_eq!(Placement::of(false, true), Placement::Panel);
+        assert_eq!(AppMenu::inert().placement(true), Placement::Bar);
+        assert_eq!(AppMenu::shown_for_check().placement(false), Placement::Panel);
+    }
+
+    const SCREEN: egui::Rect = egui::Rect { min: egui::Pos2::ZERO, max: egui::Pos2::new(600.0, 400.0) };
+
+    fn run(ctx: &egui::Context, events: Vec<egui::Event>, draw: impl FnMut(&mut egui::Ui)) {
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(SCREEN), events, ..Default::default() }, draw);
+        out.textures_delta.clear();
+    }
+
+    fn press(at: egui::Pos2, button: egui::PointerButton, pressed: bool) -> Vec<egui::Event> {
+        vec![egui::Event::PointerMoved(at), egui::Event::PointerButton { pos: at, button, pressed, modifiers: egui::Modifiers::NONE }]
+    }
+
+    /// What the menu showed in one frame: its width, and where its first row was.
+    #[derive(Default)]
+    struct Seen {
+        width: f32,
+        first: Option<egui::Pos2>,
+        chosen: Vec<&'static str>,
+        open: bool,
+    }
+
+    fn rows(m: &mut Menus, seen: &mut Seen) {
+        if let Some(ui) = m.ui() {
+            seen.width = ui.min_rect().width().max(ui.available_width());
+            seen.first = Some(ui.next_widget_position() + egui::Vec2::new(20.0, 2.0));
+            assert_eq!(ui.spacing().button_padding, ROW_PADDING);
+        }
+        if m.item("Rename", "F2", true) {
+            seen.chosen.push("rename");
+        }
+        m.separator();
+        m.menu("Open With", |m| {
+            m.item("Rivet Edit", "", true);
+        });
+    }
+
+    fn right_click_frame(ctx: &egui::Context, events: Vec<egui::Event>) -> Seen {
+        let mut seen = Seen::default();
+        run(ctx, events, |ui| {
+            let resp = ui.add_sized([200.0, 40.0], egui::Label::new("A file").sense(egui::Sense::click()));
+            seen.open = context(&resp, |m| rows(m, &mut seen));
+        });
+        seen
+    }
+
+    #[test]
+    fn a_right_click_menu_is_written_as_menus_are() {
+        let ctx = egui::Context::default();
+        let on = egui::Pos2::new(30.0, 20.0);
+        assert!(!right_click_frame(&ctx, Vec::new()).open);
+        right_click_frame(&ctx, press(on, egui::PointerButton::Secondary, true));
+        right_click_frame(&ctx, press(on, egui::PointerButton::Secondary, false));
+        let seen = right_click_frame(&ctx, Vec::new());
+        assert!(seen.open);
+        assert!(seen.width >= MENU_WIDTH, "{}", seen.width);
+        let row = seen.first.unwrap();
+        right_click_frame(&ctx, press(row, egui::PointerButton::Primary, true));
+        let seen = right_click_frame(&ctx, press(row, egui::PointerButton::Primary, false));
+        assert_eq!(seen.chosen, ["rename"]);
+        assert!(!right_click_frame(&ctx, Vec::new()).open, "choosing a row closes the menu");
+    }
+
+    #[test]
+    fn the_hamburger_draws_the_same_menus() {
+        let ctx = egui::Context::default();
+        let frame = |events: Vec<egui::Event>| {
+            let mut ran = Vec::new();
+            let mut menus = 0;
+            run(&ctx, events, |ui| {
+                hamburger(ui, "Menu", |m| {
+                    menus += 1;
+                    assert!(!m.recording());
+                    let width = m.ui().map(|ui| ui.min_rect().width().max(ui.available_width())).unwrap_or(0.0);
+                    assert!(width >= MENU_WIDTH, "{width}");
+                    sample(m, false, &mut ran);
+                });
+            });
+            menus
+        };
+        let at = egui::Pos2::new(10.0, 10.0);
+        assert_eq!(frame(Vec::new()), 0);
+        frame(press(at, egui::PointerButton::Primary, true));
+        frame(press(at, egui::PointerButton::Primary, false));
+        assert_eq!(frame(Vec::new()), 1);
     }
 
     #[test]

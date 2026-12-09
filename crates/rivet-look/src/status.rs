@@ -1,8 +1,21 @@
 //! The status bar along the bottom of a window: what an app is doing, what went wrong and how to
 //! fix it, a line each. It stays empty while there's nothing to say. Rivet Mail and Rivet Calendar
-//! share it, so a problem reads the same in both.
+//! share it, so a problem reads the same in both. An app with no status bar shows the same lines
+//! floating over the bottom of its window (`toast`). `Lines` keeps them and takes a finished one
+//! down on time, so a note lasts as long in every app.
 
 use eframe::egui::{self, Rect, Sense, Vec2};
+
+use crate::a11y::Access;
+
+/// How long a line saying something finished stays up, in seconds.
+pub const DONE_FOR: f64 = 6.0;
+/// How long a line whose fix is Undo stays up, in seconds.
+pub const UNDO_FOR: f64 = 10.0;
+/// The fix button that takes back what a line says was done.
+pub const UNDO: &str = "Undo";
+/// The widest a toast gets, in points.
+const TOAST_WIDTH: f32 = 520.0;
 
 /// What a line is: under way, finished, or a problem that stays until it's fixed or dismissed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +34,48 @@ pub struct Line {
     pub text: String,
     pub detail: String,
     pub fix: String,
+}
+
+impl Line {
+    fn new(mark: Mark, text: impl Into<String>) -> Line {
+        Line { who: String::new(), mark, text: text.into(), detail: String::new(), fix: String::new() }
+    }
+
+    /// Something under way, with a spinner, until the app takes it down.
+    pub fn working(text: impl Into<String>) -> Line {
+        Line::new(Mark::Working, text)
+    }
+
+    /// Something finished. It goes after `DONE_FOR`.
+    pub fn done(text: impl Into<String>) -> Line {
+        Line::new(Mark::Done, text)
+    }
+
+    /// Something finished that can be taken back: its fix is Undo, and it goes after `UNDO_FOR`.
+    pub fn undo(text: impl Into<String>) -> Line {
+        Line { fix: UNDO.into(), ..Line::new(Mark::Done, text) }
+    }
+
+    /// A problem, with the system's own words in `detail` and the button that fixes it in `fix`
+    /// (either may be empty). It stays until it's fixed, replaced or dismissed.
+    pub fn problem(text: impl Into<String>, detail: impl Into<String>, fix: impl Into<String>) -> Line {
+        Line { detail: detail.into(), fix: fix.into(), ..Line::new(Mark::Problem, text) }
+    }
+
+    /// The same line, about `who` (an account, a server), named at its start.
+    pub fn about(self, who: impl Into<String>) -> Line {
+        Line { who: who.into(), ..self }
+    }
+
+    /// How long it stays up, in seconds. None while it's under way (the app takes it down when
+    /// the work ends) and for a problem (it stays until it's fixed or dismissed).
+    pub fn lasts(&self) -> Option<f64> {
+        match self.mark {
+            Mark::Done if self.fix == UNDO => Some(UNDO_FOR),
+            Mark::Done => Some(DONE_FOR),
+            Mark::Working | Mark::Problem => None,
+        }
+    }
 }
 
 /// Which button of a line was pressed.
@@ -43,54 +98,244 @@ pub fn panel(ui: &mut egui::Ui, id: &str, lines: &[Line]) -> Option<Click> {
 
 /// The lines themselves, for a bar the app has already placed.
 pub fn bar(ui: &mut egui::Ui, lines: &[Line]) -> Option<Click> {
-    let v = ui.visuals().clone();
-    let warning = crate::theme::status(ui.ctx()).warning;
     let mut act = None;
     ui.set_min_height(24.0);
     for (k, n) in lines.iter().enumerate() {
-        ui.horizontal(|ui| {
-            ui.set_min_height(24.0);
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-            match n.mark {
-                Mark::Working => {
-                    egui::Spinner::new().size(13.0).paint_at(ui, Rect::from_center_size(r.center(), Vec2::splat(13.0)));
-                }
-                Mark::Problem => {
-                    ui.painter().circle_filled(r.center(), 7.5, warning);
-                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "!", crate::fonts::ui_font(12.0), crate::theme::StatusColors::on(warning));
-                }
-                Mark::Done => {
-                    let c = r.center();
-                    let tick = [c + Vec2::new(-5.0, 0.5), c + Vec2::new(-1.5, 4.0), c + Vec2::new(5.0, -4.0)];
-                    ui.painter().line(tick.to_vec(), egui::Stroke::new(1.6, v.weak_text_color()));
-                }
-            }
-            if !n.who.is_empty() {
-                ui.label(egui::RichText::new(&n.who).size(12.5).strong().color(v.strong_text_color()));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                let small = |t: &str| egui::Button::new(egui::RichText::new(t).size(12.5));
-                if n.mark != Mark::Working && ui.add(small("Dismiss")).clicked() {
-                    act = Some(Click::Dismiss(k));
-                }
-                if !n.fix.is_empty() && ui.add(small(&n.fix)).clicked() {
-                    act = Some(Click::Fix(k));
-                }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    let color = if n.mark == Mark::Problem { v.text_color() } else { v.weak_text_color() };
-                    let line = egui::Label::new(egui::RichText::new(&n.text).size(12.5).color(color)).truncate();
-                    let r = ui.add(line);
-                    if !n.detail.is_empty() && !n.detail.eq_ignore_ascii_case(&n.text) {
-                        ui.add(egui::Label::new(egui::RichText::new(&n.detail).size(12.0).color(v.weak_text_color())).truncate()).on_hover_text(n.detail.as_str());
-                    } else {
-                        r.on_hover_text(n.text.as_str());
-                    }
-                });
-            });
-        });
+        if let Some(c) = row(ui, k, n) {
+            act = Some(c);
+        }
     }
     act
+}
+
+/// The same lines floating over the bottom of the window, for an app with no status bar: on a
+/// raised card (the Retro ink in the Retro style), the newest at the bottom. Draws nothing
+/// while there are no lines. `id` tells it apart from the rest of the window.
+pub fn toast(ctx: &egui::Context, id: &str, lines: &[Line]) -> Option<Click> {
+    if lines.is_empty() {
+        return None;
+    }
+    let width = TOAST_WIDTH.min(ctx.content_rect().width() - 48.0).max(200.0);
+    let mut act = None;
+    egui::Area::new(egui::Id::unique(("rivet-toast", id))).anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -24.0)).order(egui::Order::Foreground).show(ctx, |ui| {
+        crate::dialog::frame(ctx).inner_margin(egui::Margin { left: 12, right: 8, top: 6, bottom: 6 }).show(ui, |ui| {
+            ui.set_width(width);
+            act = bar(ui, lines);
+        });
+    });
+    act
+}
+
+/// One line of a bar or a toast.
+fn row(ui: &mut egui::Ui, k: usize, n: &Line) -> Option<Click> {
+    let v = ui.visuals().clone();
+    let warning = crate::theme::status(ui.ctx()).warning;
+    let mut act = None;
+    ui.horizontal(|ui| {
+        ui.set_min_height(24.0);
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+        match n.mark {
+            Mark::Working => {
+                egui::Spinner::new().size(13.0).paint_at(ui, Rect::from_center_size(r.center(), Vec2::splat(13.0)));
+            }
+            Mark::Problem => {
+                ui.painter().circle_filled(r.center(), 7.5, warning);
+                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "!", crate::fonts::ui_font(12.0), crate::theme::StatusColors::on(warning));
+            }
+            Mark::Done => {
+                let c = r.center();
+                let tick = [c + Vec2::new(-5.0, 0.5), c + Vec2::new(-1.5, 4.0), c + Vec2::new(5.0, -4.0)];
+                ui.painter().line(tick.to_vec(), egui::Stroke::new(1.6, v.weak_text_color()));
+            }
+        }
+        if !n.who.is_empty() {
+            ui.label(egui::RichText::new(&n.who).size(12.5).strong().color(v.strong_text_color()));
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let small = |t: &str| egui::Button::new(egui::RichText::new(t).size(12.5));
+            if n.mark != Mark::Working && ui.add(small("Dismiss")).clicked() {
+                act = Some(Click::Dismiss(k));
+            }
+            if !n.fix.is_empty() && ui.add(small(&n.fix)).clicked() {
+                act = Some(Click::Fix(k));
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let color = if n.mark == Mark::Problem { v.text_color() } else { v.weak_text_color() };
+                let line = egui::Label::new(egui::RichText::new(&n.text).size(12.5).color(color)).truncate();
+                let r = ui.add(line).announce();
+                if !n.detail.is_empty() && !n.detail.eq_ignore_ascii_case(&n.text) {
+                    ui.add(egui::Label::new(egui::RichText::new(&n.detail).size(12.0).color(v.weak_text_color())).truncate()).on_hover_text(n.detail.as_str());
+                } else {
+                    r.on_hover_text(n.text.as_str());
+                }
+            });
+        });
+    });
+    act
+}
+
+/// The lines an app has up, each with when it was said, so a finished one goes on time: a done
+/// line after `DONE_FOR`, one with Undo after `UNDO_FOR`. Problems stay until they're fixed or
+/// dismissed, and work under way until the app ends it. Times are the window's clock.
+#[derive(Clone, Debug, Default)]
+pub struct Lines {
+    said: Vec<(Line, f64)>,
+}
+
+impl Lines {
+    pub fn new() -> Lines {
+        Lines::default()
+    }
+
+    /// Put up a line, in place of the one about the same `who` (an app that says one thing at a
+    /// time leaves `who` empty, so each line replaces the last).
+    pub fn say(&mut self, ctx: &egui::Context, line: Line) {
+        self.say_at(line, ctx.input(|i| i.time));
+    }
+
+    fn say_at(&mut self, line: Line, now: f64) {
+        self.said.retain(|(l, _)| l.who != line.who);
+        self.said.push((line, now));
+    }
+
+    /// Take down the work under way about `who`, once it has ended without a line of its own.
+    pub fn done_working(&mut self, who: &str) {
+        self.said.retain(|(l, _)| l.who != who || l.mark != Mark::Working);
+    }
+
+    /// Take down every line about `who`.
+    pub fn clear(&mut self, who: &str) {
+        self.said.retain(|(l, _)| l.who != who);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.said.is_empty()
+    }
+
+    /// The lines up now, oldest first.
+    pub fn lines(&self) -> impl Iterator<Item = &Line> {
+        self.said.iter().map(|(l, _)| l)
+    }
+
+    /// Take down the lines whose time is up. Gives the seconds until the next one goes.
+    fn expire_at(&mut self, now: f64) -> Option<f64> {
+        self.said.retain(|(l, at)| l.lasts().is_none_or(|t| now - at < t));
+        self.said.iter().filter_map(|(l, at)| l.lasts().map(|t| t - (now - at))).reduce(f64::min)
+    }
+
+    /// Take down the lines whose time is up, and ask for a frame when the next one is due.
+    fn tick(&mut self, ctx: &egui::Context) {
+        if let Some(left) = self.expire_at(ctx.input(|i| i.time)) {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.05)));
+        }
+    }
+
+    /// What a click did: a dismissed line is taken down here; a line whose fix was pressed is
+    /// taken down and given back, for the app to do the fix.
+    fn answer(&mut self, click: Option<Click>) -> Option<Line> {
+        match click? {
+            Click::Dismiss(k) => {
+                self.said.remove(k);
+                None
+            }
+            Click::Fix(k) => Some(self.said.remove(k).0),
+        }
+    }
+
+    /// Show the lines in a status bar at the bottom of `ui` (as `panel`). Gives the line whose
+    /// fix was pressed.
+    pub fn panel(&mut self, ui: &mut egui::Ui, id: &str) -> Option<Line> {
+        self.tick(ui.ctx());
+        let lines: Vec<Line> = self.lines().cloned().collect();
+        let click = panel(ui, id, &lines);
+        self.answer(click)
+    }
+
+    /// Show the lines as a toast (as `toast`). Gives the line whose fix was pressed.
+    pub fn toast(&mut self, ctx: &egui::Context, id: &str) -> Option<Line> {
+        self.tick(ctx);
+        let lines: Vec<Line> = self.lines().cloned().collect();
+        let click = toast(ctx, id, &lines);
+        self.answer(click)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_done_line_goes_after_six_seconds_and_undo_after_ten() {
+        assert_eq!(Line::done("Copied.").lasts(), Some(DONE_FOR));
+        assert_eq!(Line::undo("Moved to the trash.").lasts(), Some(UNDO_FOR));
+        assert_eq!(Line::undo("Moved to the trash.").fix, UNDO);
+        assert_eq!(Line::problem("Couldn't connect.", "timed out", "Retry").lasts(), None);
+        assert_eq!(Line::working("Copying…").lasts(), None);
+        assert_eq!((DONE_FOR, UNDO_FOR), (6.0, 10.0));
+    }
+
+    #[test]
+    fn lines_go_on_time_and_problems_stay() {
+        let mut l = Lines::new();
+        l.say_at(Line::done("Saved.").about("a"), 0.0);
+        l.say_at(Line::undo("Deleted 3 notes.").about("b"), 0.0);
+        l.say_at(Line::problem("Couldn't sync.", "", "Retry").about("c"), 0.0);
+        l.say_at(Line::working("Syncing…").about("d"), 0.0);
+        assert_eq!(l.expire_at(1.0), Some(5.0));
+        assert_eq!(l.lines().count(), 4);
+        assert_eq!(l.expire_at(6.5), Some(3.5));
+        assert_eq!(l.lines().map(|n| n.who.as_str()).collect::<Vec<_>>(), ["b", "c", "d"]);
+        assert_eq!(l.expire_at(10.5), None);
+        assert_eq!(l.lines().map(|n| n.who.as_str()).collect::<Vec<_>>(), ["c", "d"]);
+        assert_eq!(l.expire_at(10_000.0), None);
+        assert_eq!(l.lines().count(), 2);
+        l.done_working("d");
+        assert_eq!(l.lines().map(|n| n.who.as_str()).collect::<Vec<_>>(), ["c"]);
+    }
+
+    #[test]
+    fn a_new_line_replaces_the_one_about_the_same_thing() {
+        let mut l = Lines::new();
+        l.say_at(Line::working("Copying…"), 0.0);
+        l.say_at(Line::done("Copied."), 1.0);
+        assert_eq!(l.lines().cloned().collect::<Vec<_>>(), [Line::done("Copied.")]);
+        l.say_at(Line::problem("Couldn't sign in.", "", "Sign In Again").about("me@example.com"), 2.0);
+        assert_eq!(l.lines().count(), 2);
+        l.clear("me@example.com");
+        assert_eq!(l.lines().count(), 1);
+    }
+
+    #[test]
+    fn a_fix_gives_the_line_back_and_dismiss_takes_it_down() {
+        let mut l = Lines::new();
+        l.say_at(Line::undo("Deleted.").about("a"), 0.0);
+        l.say_at(Line::done("Saved.").about("b"), 0.0);
+        assert_eq!(l.answer(Some(Click::Fix(0))), Some(Line::undo("Deleted.").about("a")));
+        assert_eq!(l.answer(Some(Click::Dismiss(0))), None);
+        assert!(l.is_empty());
+    }
+
+    /// One frame of an 800×600 window with a toast. Gives how many shapes it drew.
+    fn run(ctx: &egui::Context, lines: &[Line]) -> usize {
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(800.0, 600.0))), ..Default::default() }, |ui| {
+            toast(ui.ctx(), "test", lines);
+        });
+        out.textures_delta.clear();
+        out.shapes.iter().filter(|s| !matches!(s.shape, egui::Shape::Noop)).count()
+    }
+
+    #[test]
+    fn a_toast_floats_over_the_bottom_and_shows_nothing_when_empty() {
+        let ctx = egui::Context::default();
+        assert_eq!(run(&ctx, &[]), 0);
+        run(&ctx, &[Line::undo("Moved 2 files to the trash.")]);
+        run(&ctx, &[Line::undo("Moved 2 files to the trash.")]);
+        let r = ctx.memory(|m| m.area_rect(egui::Id::unique(("rivet-toast", "test")))).expect("the toast is shown");
+        assert!(r.width() <= TOAST_WIDTH + 40.0, "{r:?}");
+        assert!((r.center().x - 400.0).abs() < 1.0, "centered: {r:?}");
+        assert!(r.bottom() <= 600.0 - 20.0 && r.bottom() > 500.0, "at the bottom: {r:?}");
+    }
 }

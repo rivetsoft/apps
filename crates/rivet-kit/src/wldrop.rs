@@ -5,6 +5,16 @@
 //! drop silently does nothing. This worker answers it on the window's own Wayland connection
 //! (its own event queue and thread): it accepts offers carrying `text/uri-list`, says whether a
 //! drag is over the window, and hands over the files once they're dropped.
+//!
+//! An app takes drops through `show`, which reads both paths (the toolkit's on X11, this
+//! worker's on Wayland) and draws the one drop highlight while files are held over the window:
+//!
+//! ```ignore
+//! // Once, when the window is up:
+//! rivet_kit::wldrop::start_for(frame, ctx);
+//! // Each frame:
+//! for path in rivet_kit::wldrop::show(ctx, ctx.content_rect(), "Drop to open", "") { … }
+//! ```
 
 use std::io::Read;
 use std::os::fd::{AsFd, FromRawFd, OwnedFd};
@@ -61,6 +71,69 @@ pub fn hovering() -> bool {
 /// The files dropped since last asked.
 pub fn take_dropped() -> Vec<PathBuf> {
     SHARED.get().and_then(|s| s.as_ref()).and_then(|s| s.dropped.lock().ok().map(|mut v| std::mem::take(&mut *v))).unwrap_or_default()
+}
+
+static PREVIEW: AtomicBool = AtomicBool::new(false);
+
+/// Files coming in this frame, from either path.
+#[derive(Debug, Default)]
+pub struct Incoming {
+    /// Files are held over the window.
+    pub hovering: bool,
+    /// Files dropped since the last frame.
+    pub files: Vec<PathBuf>,
+}
+
+/// What's coming in: the toolkit's hovered and dropped files (X11) and this worker's (Wayland),
+/// together. Call it once a frame: the dropped files are handed over only once.
+pub fn poll(ctx: &egui::Context) -> Incoming {
+    let (hovering, mut files) = ctx.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect::<Vec<_>>()));
+    files.extend(take_dropped());
+    Incoming { hovering: hovering || self::hovering() || PREVIEW.load(Ordering::Relaxed), files }
+}
+
+/// Take what's dropped on `area` (the window's content, or the part that takes drops) and
+/// show the drop highlight over it while files are held there. `title` says what a drop does
+/// ("Drop to open", "Drop to attach to this message"); `hint`, when not empty, one short line
+/// under it.
+pub fn show(ctx: &egui::Context, area: egui::Rect, title: &str, hint: &str) -> Vec<PathBuf> {
+    let d = poll(ctx);
+    if d.hovering {
+        highlight(ctx, area, title, hint);
+    }
+    d.files
+}
+
+/// Show the highlight as if files were held over the window, for screenshots and checks.
+pub fn set_preview(on: bool) {
+    PREVIEW.store(on, Ordering::Relaxed);
+}
+
+/// The drop highlight: `area` tinted with the accent and outlined, and what a drop does in
+/// its middle. Drawn above everything else in the window; in Retro, a sticker with a hard
+/// shadow.
+pub fn highlight(ctx: &egui::Context, area: egui::Rect, title: &str, hint: &str) {
+    use rivet_look::{fonts::ui_font, palette::mix, theme};
+    let v = ctx.global_style().visuals.clone();
+    let accent = v.selection.bg_fill;
+    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("rivet-drop-highlight")));
+    let r = area.shrink(10.0);
+    let fill = mix(v.panel_fill, accent, 0.12).gamma_multiply(0.94);
+    if theme::retro() {
+        let radius = theme::r_button();
+        p.rect_filled(r.translate(egui::Vec2::splat(4.0)), radius, theme::retro_ink(&v));
+        p.rect_filled(r, radius, mix(v.panel_fill, accent, 0.12));
+        p.rect_stroke(r, radius, egui::Stroke::new(1.5, theme::retro_line(&v)), egui::StrokeKind::Inside);
+    } else {
+        let radius = theme::r_lg();
+        p.rect_filled(r, radius, fill);
+        p.rect_stroke(r, radius, egui::Stroke::new(2.0, accent), egui::StrokeKind::Inside);
+    }
+    let (title_at, hint_at) = if hint.is_empty() { (r.center(), r.center()) } else { (r.center() - egui::vec2(0.0, 12.0), r.center() + egui::vec2(0.0, 14.0)) };
+    p.text(title_at, egui::Align2::CENTER_CENTER, title, ui_font(18.0), v.strong_text_color());
+    if !hint.is_empty() {
+        p.text(hint_at, egui::Align2::CENTER_CENTER, hint, ui_font(13.0), v.weak_text_color());
+    }
 }
 
 /// `%20`-style escapes undone.
@@ -258,8 +331,47 @@ impl Dispatch<WlDataOffer, OfferMimes> for State {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_uri_list;
-    use std::path::PathBuf;
+    use super::*;
+
+    fn frame(ctx: &egui::Context, raw: egui::RawInput, mut run: impl FnMut(&egui::Context)) {
+        let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 400.0))), ..raw };
+        ctx.run_ui(raw, |ui| run(ui.ctx())).textures_delta.clear();
+    }
+
+    #[derive(Debug)]
+    struct File(PathBuf);
+    impl egui::DroppedFile for File {
+        fn path(&self) -> &std::path::Path {
+            &self.0
+        }
+        fn bytes(&self) -> Result<Vec<u8>, String> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn drops_from_the_toolkit_come_through_once() {
+        let ctx = egui::Context::default();
+        let hovered = egui::HoveredFile { path: Some("/tmp/a.txt".into()), ..Default::default() };
+        let mut got = Vec::new();
+        frame(&ctx, egui::RawInput { hovered_files: vec![hovered], ..Default::default() }, |ctx| got = show(ctx, ctx.content_rect(), "Drop to open", ""));
+        assert!(got.is_empty());
+        let files: Vec<egui::DroppedFileHandle> = vec![std::sync::Arc::new(File("/tmp/a.txt".into())), std::sync::Arc::new(File(PathBuf::new()))];
+        frame(&ctx, egui::RawInput { dropped_files: files, ..Default::default() }, |ctx| got = show(ctx, ctx.content_rect(), "Drop to open", ""));
+        assert_eq!(got, [PathBuf::from("/tmp/a.txt")]);
+        frame(&ctx, egui::RawInput::default(), |ctx| got = show(ctx, ctx.content_rect(), "Drop to open", ""));
+        assert!(got.is_empty());
+    }
+
+    #[test]
+    fn the_highlight_shows_only_while_held() {
+        let ctx = egui::Context::default();
+        let hovered = egui::HoveredFile { path: Some("/tmp/a.txt".into()), ..Default::default() };
+        frame(&ctx, egui::RawInput { hovered_files: vec![hovered], ..Default::default() }, |ctx| {
+            assert!(poll(ctx).hovering);
+        });
+        frame(&ctx, egui::RawInput::default(), |ctx| assert!(!poll(ctx).hovering));
+    }
 
     #[test]
     fn reads_uri_lists() {

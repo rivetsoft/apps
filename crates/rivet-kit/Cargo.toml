@@ -13,19 +13,18 @@ fast_image_resize = "6.1.0"
 image = { version = "0.25", default-features = false, features = ["png"] }
 libc = "0.2.191"
 raw-window-handle = "0.6"
+# The drop highlight (`wldrop::highlight`) is drawn in the shared look.
+rivet-look = { path = "../rivet-look" }
 rivet-mem = { path = "../rivet-mem" }
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
-# The `window` feature (`app`): the window's icon, and holding settings in screenshot runs.
-rivet-look = { path = "../rivet-look", optional = true }
+# The `window` feature (`app`): holding settings in screenshot runs.
 rivet-xdg = { path = "../rivet-xdg", optional = true }
 
 [features]
 # `rivet_kit::app`: opening an app's window or drawing it for `--screenshot`.
-window = ["dep:rivet-look", "dep:rivet-xdg", "eframe/glow", "eframe/wayland", "eframe/x11", "eframe/default_fonts", "eframe/accesskit", "eframe/clipboard"]
+window = ["dep:rivet-xdg", "eframe/glow", "eframe/wayland", "eframe/x11", "eframe/default_fonts", "eframe/accesskit", "eframe/clipboard"]
 
 [dev-dependencies]
-# The shared controls the accessibility check walks (tests/access.rs).
-rivet-look = { path = "../rivet-look" }
 # The tests build alone (eframe needs a windowing backend to compile).
 eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "wayland", "x11"] }

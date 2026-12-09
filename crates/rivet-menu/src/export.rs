@@ -94,6 +94,11 @@ impl AppMenu {
         self.shared.shown.load(Ordering::Relaxed)
     }
 
+    /// Where the app draws its menus this frame, given its menu bar setting ([crate::bar::shown]).
+    pub fn placement(&self, bar: bool) -> crate::Placement {
+        crate::Placement::of(bar, self.shown())
+    }
+
     /// Call every frame with the app's menus: plays back clicks from the panel (running their
     /// actions here, on the app's thread) and tells the panel when the menus changed. Does
     /// nothing while no panel shows them. An app with several windows in one process calls it
