@@ -1,1 +1,0 @@
-- A folder's right-click menu has Open in Rivet Edit, when Rivet Edit is installed.

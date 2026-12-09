@@ -1,0 +1,9 @@
+- **Rivet Files' command is now `rivet-files`.** On its first start it copies its settings, filters and actions from the old `rivet` folders, which stay where they were. Rivet Manager and rivetctl take the old `rivet` command away when they update Rivet Files, and the Open and Save windows it gives other apps keep working.
+- **The Rivet look.** Rivet Files looks like the other Rivet apps: selected files have a tint and a thin accent edge instead of a solid fill, and the list's column headings, right-click menus, menu bar, search boxes, dialogs and buttons are the ones used across Rivet.
+- **Preferences looks like Rivet Shell's Settings.** The sidebar runs the window's full height, each page has its title and a line on what it's for at its top, and a search field finds a page. Keyboard shortcuts (F1) are its Keyboard page.
+- **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet Files' menus show there and the window leaves out its own menu bar. F10 opens them. Take the item off the panel, or use another desktop, and the menu bar comes back at once.
+- A folder's right-click menu has Open in Rivet Edit, when Rivet Edit is installed.
+- Return in a dialog moves files to the Trash, and never deletes permanently or empties the Trash. Those need a click.
+- Messages along the bottom stay up for 6 seconds, and float over the window while the status bar is hidden.
+- Files dragged in from other apps on Wayland are copied into the folder shown.
+- The sidebar starts 220 points wide.
