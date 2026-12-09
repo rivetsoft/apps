@@ -18,6 +18,7 @@ rivet-card = { path = "../../crates/rivet-card" }
 rivet-cloud-client = { path = "../../crates/rivet-cloud-client", features = ["ui"] }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
+rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
 chrono = "0.4.45"
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
