@@ -1,0 +1,6 @@
+- Rivet Vice follows your accent color, style and light or dark choice, set in its new Preferences, which also has a Keyboard page and About.
+- The menus are in the toolbar's menu button, or on the panel's App Menu in Rivet Shell; the menu bar can be turned on with Ctrl+M.
+- Selected rows use the tint and thin accent edge used across Rivet, and the headings, find box, empty window and New Archive dialog match the other apps.
+- Messages along the bottom go after 6 seconds; a problem stays, with the archive tool's own words after it.
+- Files can be dropped on the window on Wayland too.
+- Crash reports are kept on this computer and shown once on the next start.

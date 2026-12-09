@@ -134,7 +134,7 @@ impl Default for Settings {
             live_accent: None,
             window_w: 1000.0,
             window_h: 640.0,
-            sidebar_width: 190.0,
+            sidebar_width: rivet_look::sidebar::NAV_WIDTH,
             sidebar_right: false,
             toolbar_bottom: false,
             media_tools: true,
@@ -162,13 +162,12 @@ fn path() -> std::path::PathBuf {
 impl Settings {
     pub fn load() -> Self {
         let mut s = Settings { filters: crate::filters::FilterSet::load(), ..Default::default() };
-        let Ok(text) = std::fs::read_to_string(path()) else { return s };
-        for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
-            let v = v.trim();
+        let file = rivet_xdg::settings::Settings::read(&path());
+        for (k, _) in Settings::default().pairs() {
+            let Some(v) = file.get(k) else { continue };
             let b = v == "true";
             let f = v.parse::<f32>().ok();
-            match k.trim() {
+            match k {
                 "view" => s.view = match v { "list" => ViewMode::List, "compact" => ViewMode::Compact, "columns" => ViewMode::Columns, _ => ViewMode::Icons },
                 "sort" => s.sort = match v { "size" => SortKey::Size, "type" => SortKey::Type, "modified" => SortKey::Modified, _ => SortKey::Name },
                 "sort_desc" => s.sort_desc = b,
@@ -188,7 +187,7 @@ impl Settings {
                 "sidebar_icon" => s.sidebar_icon = match f.unwrap_or(16.0) { x if x <= 0.0 => 0.0, x if x < 18.0 => 16.0, x if x < 22.0 => 20.0, _ => 24.0 },
                 "sidebar_tree" => s.sidebar_tree = b,
                 "show_statusbar" => s.show_statusbar = b,
-                "show_menubar" => s.show_menubar = b,
+                "show_menubar" => s.show_menubar = rivet_menu::bar::shown(Some(v), "rivet"),
                 "show_thumbnails" => s.show_thumbnails = b,
                 "single_click" => s.single_click = b,
                 "confirm_trash" => s.confirm_trash = b,
@@ -229,66 +228,78 @@ impl Settings {
     /// the file, keeping everything else as it is on disk. Each window is its own process with
     /// its own copy, so writing the whole copy would undo what another window changed since.
     pub fn save(&self, base: &Settings) {
-        let mine = self.text();
-        let before = base.text();
-        let before: std::collections::HashMap<&str, &str> = key_values(&before).collect();
-        let changed: Vec<(&str, &str)> = key_values(&mine).filter(|(k, v)| before.get(k) != Some(v)).collect();
+        let changed = self.changed_since(base);
         if changed.is_empty() {
             return;
         }
         let p = path();
-        let disk = std::fs::read_to_string(&p).unwrap_or_default();
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
+        let mut disk = rivet_xdg::settings::Settings::read(&p);
+        for (k, v) in &changed {
+            disk.set(k, v);
         }
-        let _ = std::fs::write(p, merge(&disk, &changed));
+        if let Err(e) = disk.write(&p) {
+            eprintln!("rivet: couldn't save the settings: {e}");
+        }
     }
 
-    /// Every saved setting as `key=value` lines.
-    fn text(&self) -> String {
+    /// The keys whose values differ from `base`'s, with their new values.
+    fn changed_since(&self, base: &Settings) -> Vec<(&'static str, String)> {
+        let before = base.pairs();
+        self.pairs().into_iter().filter(|(k, v)| before.iter().find(|(b, _)| b == k).is_none_or(|(_, bv)| bv != v)).collect()
+    }
+
+    /// Every saved setting, as the file's keys and values.
+    fn pairs(&self) -> Vec<(&'static str, String)> {
         let view = match self.view { ViewMode::Icons => "icons", ViewMode::List => "list", ViewMode::Compact => "compact", ViewMode::Columns => "columns" };
         let sort = match self.sort { SortKey::Name => "name", SortKey::Size => "size", SortKey::Type => "type", SortKey::Modified => "modified" };
         let theme = match self.theme { ThemeChoice::System => "system", ThemeChoice::Light => "light", ThemeChoice::Dark => "dark" };
-        format!(
-            "view={view}\nsort={sort}\nsort_desc={}\nfolders_first={}\nshow_hidden={}\nzoom={}\nlist_zoom={}\ndecorations={}\nicon_theme={}\nbuiltin_icons={}\nui_font={}\nui_font_size={}\nicon_color={}\ntheme={theme}\nshow_sidebar={}\nsidebar_icon={}\nsidebar_tree={}\nshow_statusbar={}\nshow_menubar={}\nshow_thumbnails={}\nsingle_click={}\nconfirm_trash={}\nfollow_desktop_colors={}\nstyle={}\naccent=#{:02x}{:02x}{:02x}\nwindow_w={}\nwindow_h={}\nsidebar_width={}\ntoolbar={}\ncompress_format={}\nsidebar_right={}\nshow_peek={}\npeek_left={}\npeek_width={}\npeek_preview_h={}\ntoolbar_bottom={}\nstatusbar_top={}\nmedia_tools={}\nbulk_rename={}\nzen={}\nterminal={}\nmono_font={}\nvim_keys={}\ncustom_actions={}\n",
-            self.sort_desc, self.folders_first, self.show_hidden, self.zoom, self.list_zoom, self.decorations,
-            self.icon_theme, self.builtin_icons, self.ui_font, self.ui_font_size, self.icon_color.id(), self.show_sidebar, self.sidebar_icon, self.sidebar_tree, self.show_statusbar, self.show_menubar, self.show_thumbnails,
-            self.single_click, self.confirm_trash, self.follow_desktop_colors, rivet_look::style::override_name(self.style), self.accent[0], self.accent[1], self.accent[2],
-            self.window_w, self.window_h, self.sidebar_width, toolbar_string(&self.toolbar), self.compress_format,
-            self.sidebar_right, self.show_peek, self.peek_left, self.peek_width, self.peek_preview_h, self.toolbar_bottom, self.statusbar_top, self.media_tools, self.bulk_rename, self.zen, self.terminal, self.mono_font, self.vim_keys, self.custom_actions
-        )
+        vec![
+            ("view", view.to_string()),
+            ("sort", sort.to_string()),
+            ("sort_desc", self.sort_desc.to_string()),
+            ("folders_first", self.folders_first.to_string()),
+            ("show_hidden", self.show_hidden.to_string()),
+            ("zoom", self.zoom.to_string()),
+            ("list_zoom", self.list_zoom.to_string()),
+            ("decorations", self.decorations.to_string()),
+            ("icon_theme", self.icon_theme.to_string()),
+            ("builtin_icons", self.builtin_icons.to_string()),
+            ("ui_font", self.ui_font.to_string()),
+            ("ui_font_size", self.ui_font_size.to_string()),
+            ("icon_color", self.icon_color.id().to_string()),
+            ("theme", theme.to_string()),
+            ("show_sidebar", self.show_sidebar.to_string()),
+            ("sidebar_icon", self.sidebar_icon.to_string()),
+            ("sidebar_tree", self.sidebar_tree.to_string()),
+            ("show_statusbar", self.show_statusbar.to_string()),
+            ("show_menubar", self.show_menubar.to_string()),
+            ("show_thumbnails", self.show_thumbnails.to_string()),
+            ("single_click", self.single_click.to_string()),
+            ("confirm_trash", self.confirm_trash.to_string()),
+            ("follow_desktop_colors", self.follow_desktop_colors.to_string()),
+            ("style", rivet_look::style::override_name(self.style).to_string()),
+            ("accent", format!("#{:02x}{:02x}{:02x}", self.accent[0], self.accent[1], self.accent[2])),
+            ("window_w", self.window_w.to_string()),
+            ("window_h", self.window_h.to_string()),
+            ("sidebar_width", self.sidebar_width.to_string()),
+            ("toolbar", toolbar_string(&self.toolbar).to_string()),
+            ("compress_format", self.compress_format.to_string()),
+            ("sidebar_right", self.sidebar_right.to_string()),
+            ("show_peek", self.show_peek.to_string()),
+            ("peek_left", self.peek_left.to_string()),
+            ("peek_width", self.peek_width.to_string()),
+            ("peek_preview_h", self.peek_preview_h.to_string()),
+            ("toolbar_bottom", self.toolbar_bottom.to_string()),
+            ("statusbar_top", self.statusbar_top.to_string()),
+            ("media_tools", self.media_tools.to_string()),
+            ("bulk_rename", self.bulk_rename.to_string()),
+            ("zen", self.zen.to_string()),
+            ("terminal", self.terminal.to_string()),
+            ("mono_font", self.mono_font.to_string()),
+            ("vim_keys", self.vim_keys.to_string()),
+            ("custom_actions", self.custom_actions.to_string()),
+        ]
     }
-}
-
-fn key_values(text: &str) -> impl Iterator<Item = (&str, &str)> {
-    text.lines().filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim(), v.trim()))
-}
-
-/// The file's text with `changed` written over it: those keys get the new values, missing ones
-/// are added at the end, and every other line (another window's change, a key from a newer
-/// version) stays.
-fn merge(disk: &str, changed: &[(&str, &str)]) -> String {
-    let mut out = String::new();
-    let mut written: Vec<&str> = Vec::new();
-    for line in disk.lines() {
-        let key = line.split_once('=').map(|(k, _)| k.trim());
-        match key.and_then(|k| changed.iter().find(|(c, _)| *c == k)) {
-            Some((k, v)) => {
-                out.push_str(&format!("{k}={v}\n"));
-                written.push(k);
-            }
-            None => {
-                out.push_str(line);
-                out.push('\n');
-            }
-        }
-    }
-    for (k, v) in changed {
-        if !written.contains(k) {
-            out.push_str(&format!("{k}={v}\n"));
-        }
-    }
-    out
 }
 
 /// Something that can be placed on the toolbar.
@@ -555,19 +566,20 @@ mod tests {
         let base = Settings::default();
         let mut first = base.clone();
         first.toolbar = parse_toolbar("back,forward");
-        let changed_by_first: Vec<(String, String)> = {
-            let (a, b) = (first.text(), base.text());
-            let b: std::collections::HashMap<&str, &str> = key_values(&b).collect();
-            key_values(&a).filter(|(k, v)| b.get(k) != Some(v)).map(|(k, v)| (k.to_string(), v.to_string())).collect()
-        };
+        let changed_by_first = first.changed_since(&base);
         assert_eq!(changed_by_first.len(), 1);
-        let pairs: Vec<(&str, &str)> = changed_by_first.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-        let disk = merge(&base.text(), &pairs);
+        let mut disk = rivet_xdg::settings::Settings::parse("future_key=1\n");
+        for (k, v) in &changed_by_first {
+            disk.set(k, v);
+        }
         // The second, still holding the old toolbar, changes only the zoom.
-        let disk = merge(&disk, &[("zoom", "96")]);
-        let back = key_values(&disk).collect::<std::collections::HashMap<_, _>>();
-        assert_eq!(back["toolbar"], toolbar_string(&first.toolbar));
-        assert_eq!(back["zoom"], "96");
-        assert_eq!(merge("future_key=1\n", &[("zoom", "96")]), "future_key=1\nzoom=96\n");
+        let mut second = base.clone();
+        second.zoom = 96.0;
+        for (k, v) in &second.changed_since(&base) {
+            disk.set(k, v);
+        }
+        assert_eq!(disk.get("toolbar"), Some(toolbar_string(&first.toolbar).as_str()));
+        assert_eq!(disk.get("zoom"), Some("96"));
+        assert_eq!(disk.get("future_key"), Some("1"));
     }
 }

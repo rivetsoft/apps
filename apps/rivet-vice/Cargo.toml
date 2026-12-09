@@ -17,6 +17,7 @@ path = "src/main.rs"
 rivet-archive = { path = "../../crates/rivet-archive" }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
+rivet-menu = { path = "../../crates/rivet-menu" }
 # The file picker, for the archive to open and the folder to extract into.
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }

@@ -25,34 +25,6 @@ fn select_stem(ctx: &egui::Context, id: Id, text: &str, is_dir: bool) {
     }
 }
 
-/// An on/off switch (a pill with a sliding knob), in the accent color when on.
-pub(super) fn switch(ui: &mut egui::Ui, on: &mut bool, enabled: bool, label: &str) -> egui::Response {
-    let size = Vec2::new(40.0, 22.0);
-    let (rect, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
-    let mut resp = resp.role(Role::Switch, label).toggled(*on);
-    if enabled && resp.clicked() {
-        *on = !*on;
-        resp.mark_changed();
-    }
-    let v = ui.visuals().clone();
-    let t = ui.ctx().animate_bool_responsive(resp.id, *on);
-    let off_fill = v.widgets.inactive.bg_fill;
-    let mut track = crate::palette::mix(off_fill, v.selection.bg_fill, t);
-    let mut knob = if t > 0.5 { v.selection.stroke.color } else { v.text_color() };
-    if !enabled {
-        track = track.gamma_multiply(0.5);
-        knob = knob.gamma_multiply(0.5);
-    }
-    ui.painter().rect_filled(rect, rect.height() / 2.0, track);
-    let r = rect.height() / 2.0 - 3.0;
-    let x = egui::lerp((rect.left() + r + 3.0)..=(rect.right() - r - 3.0), t);
-    ui.painter().circle_filled(egui::Pos2::new(x, rect.center().y), r, knob);
-    if resp.hovered() && enabled {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    resp
-}
-
 /// A label with a drawn tick (the symbol isn't in every system font).
 fn check_label(ui: &mut egui::Ui, text: &str) {
     let (r, _) = ui.allocate_exact_size(Vec2::new(16.0, 16.0), Sense::hover());
@@ -64,69 +36,6 @@ fn check_label(ui: &mut egui::Ui, text: &str) {
 }
 
 
-fn danger_button(ui: &mut egui::Ui, label: &str) -> bool {
-    let d = super::status(ui.ctx()).danger;
-    ui.add(egui::Button::new(egui::RichText::new(label).color(super::StatusColors::on(d))).fill(d)).clicked()
-}
-
-/// A font family list you can type into: Enter picks the closest match. `system_label` is
-/// the "use the system's" entry (an empty `value`). Returns whether the choice changed.
-fn font_picker(ui: &mut egui::Ui, id: &str, value: &mut String, families: &[String], filter: &mut String, system_label: &str) -> bool {
-    let mut changed = false;
-    let current = if value.is_empty() { system_label.to_string() } else { value.clone() };
-    let opened = egui::ComboBox::from_id_salt(id).selected_text(current).width(260.0).height(320.0).show_ui(ui, |ui| {
-        let field_bg = crate::palette::mix(ui.visuals().window_fill, ui.visuals().text_color(), 0.06);
-        let search = egui::Frame::NONE
-            .fill(field_bg)
-            .corner_radius(super::r_sm())
-            .inner_margin(egui::Margin::symmetric(8, 4))
-            .show(ui, |ui| ui.add(egui::TextEdit::singleline(filter).frame(egui::Frame::NONE).hint_text("Type a font name…").desired_width(f32::INFINITY)))
-            .inner;
-        search.request_focus();
-        let pick_best = ui.input(|i| i.key_pressed(Key::Enter));
-        ui.add_space(4.0);
-        let typed = filter.trim().to_string();
-        let mut matches: Vec<(i32, &String)> = families.iter().filter_map(|f| super::chrome::fuzzy_score(f, &typed).map(|s| (s, f))).collect();
-        if !typed.is_empty() {
-            matches.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
-        }
-        let show_system = typed.is_empty() || super::chrome::fuzzy_score(system_label, &typed).is_some();
-        if pick_best && !typed.is_empty()
-            && let Some((_, best)) = matches.first() {
-                *value = (*best).clone();
-                changed = true;
-                ui.close();
-            }
-        if show_system && ui.selectable_label(value.is_empty(), system_label).clicked() {
-            value.clear();
-            changed = true;
-        }
-        if show_system && !matches.is_empty() {
-            ui.separator();
-        }
-        if matches.is_empty() && !show_system {
-            ui.label(egui::RichText::new("No matching font").color(ui.visuals().weak_text_color()));
-        }
-        for (_, fam) in matches {
-            if ui.selectable_label(*value == *fam, fam.as_str()).clicked() {
-                *value = fam.clone();
-                changed = true;
-            }
-        }
-    });
-    // Start fresh the next time the list opens.
-    if opened.inner.is_none() {
-        filter.clear();
-    }
-    changed
-}
-
-/// A filled button in the theme-tinted success color (e.g. Rename).
-fn success_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    let c = super::status(ui.ctx()).success;
-    ui.add(egui::Button::new(egui::RichText::new(label).color(super::StatusColors::on(c))).fill(c))
-}
-
 impl RivetApp {
     /// Compress…: a name, a format (with a one-line hint each), and where it goes.
     /// Returns true when the dialog should close.
@@ -135,8 +44,8 @@ impl RivetApp {
         let Dialog::Compress { paths, name, format, focus } = &mut self.dialog else { return true };
         let mut ok = false;
         let mut cancel = false;
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(super::r_lg());
-        let r = egui::Modal::new(Id::unique("compress")).frame(frame).show(ctx, |ui| {
+        let frame = rivet_look::dialog::frame(ctx);
+        let r = egui::Modal::new(Id::unique("compress")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
             ui.set_width(420.0);
             let v = ui.visuals().clone();
             ui.label(egui::RichText::new("Compress").heading());
@@ -187,9 +96,9 @@ impl RivetApp {
                     ui.painter().circle_filled(c, 3.5, dot);
                 }
                 let x = rect.left() + 36.0;
-                ui.painter().text(Pos2::new(x, rect.top() + 6.0), egui::Align2::LEFT_TOP, f.ext().trim_start_matches('.'), egui::FontId::proportional(13.5), fg);
+                ui.painter().text(Pos2::new(x, rect.top() + 6.0), egui::Align2::LEFT_TOP, f.ext().trim_start_matches('.'), crate::fonts::ui_font(13.5), fg);
                 let hint = if avail { f.hint().to_string() } else { "Not installed on this system".into() };
-                ui.painter().text(Pos2::new(x, rect.top() + 22.0), egui::Align2::LEFT_TOP, hint, egui::FontId::proportional(11.5), sub);
+                ui.painter().text(Pos2::new(x, rect.top() + 22.0), egui::Align2::LEFT_TOP, hint, crate::fonts::ui_font(11.5), sub);
                 if resp.clicked() {
                     *format = f;
                 }
@@ -198,8 +107,7 @@ impl RivetApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
-                let create = egui::Button::new(egui::RichText::new("Create").color(v.selection.stroke.color)).fill(v.selection.bg_fill);
-                if ui.add_enabled(!name.trim().is_empty() && format.available(), create).clicked() {
+                if ui.add_enabled_ui(!name.trim().is_empty() && format.available(), |ui| rivet_look::widgets::primary_button(ui, "Create")).inner.clicked() {
                     ok = true;
                 }
                 if ui.button("Cancel").clicked() {
@@ -249,8 +157,8 @@ impl RivetApp {
         match &mut self.dialog {
             Dialog::None => {}
             Dialog::Rename { path, text, focus } => {
-                let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(super::r_lg());
-                let r = egui::Modal::new(Id::unique("rename")).frame(frame).show(ctx, |ui| {
+                let frame = rivet_look::dialog::frame(ctx);
+                let r = egui::Modal::new(Id::unique("rename")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
                     ui.set_width(380.0);
                     ui.heading("Rename");
                     ui.add_space(12.0);
@@ -272,7 +180,7 @@ impl RivetApp {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
-                        let ok = success_button(ui, "Rename").clicked() || enter;
+                        let ok = rivet_look::widgets::primary_button(ui, "Rename").clicked() || enter;
                         let cancel = ui.button("Cancel").clicked();
                         (ok, cancel)
                     })
@@ -289,7 +197,7 @@ impl RivetApp {
                             if target.exists() {
                                 next = Some(Dialog::Message("Name already used".into(), format!("“{new}” already exists in this folder.")));
                             } else if let Err(e) = std::fs::rename(&*path, &target) {
-                                next = Some(Dialog::Message("Could not rename".into(), e.to_string()));
+                                next = Some(Dialog::Message("Couldn’t rename".into(), format!("It wasn’t renamed to “{new}”: {e}.")));
                             } else {
                                 self.history.record(crate::undo::Step::Renamed(path.clone(), target.clone()));
                                 let t = &mut self.tabs[self.active];
@@ -307,7 +215,7 @@ impl RivetApp {
                 }
             }
             Dialog::NewItem { folder, text, focus, template } => {
-                let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(super::r_lg());
+                let frame = rivet_look::dialog::frame(ctx);
                 // What's wrong with the name, checked as you type (None = fine to create).
                 let name = text.trim().to_string();
                 let problem: Option<String> = if name.is_empty() {
@@ -321,7 +229,7 @@ impl RivetApp {
                 } else {
                     None
                 };
-                let r = egui::Modal::new(Id::unique("newitem")).frame(frame).show(ctx, |ui| {
+                let r = egui::Modal::new(Id::unique("newitem")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
                     ui.set_width(400.0);
                     let v = ui.visuals().clone();
                     // Icon, title, and where it goes.
@@ -396,8 +304,7 @@ impl RivetApp {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
-                        let create = egui::Button::new(egui::RichText::new("Create").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill);
-                        let ok = ui.add_enabled(problem.is_none(), create).clicked() || (enter && problem.is_none());
+                        let ok = ui.add_enabled_ui(problem.is_none(), |ui| rivet_look::widgets::primary_button(ui, "Create")).inner.clicked() || (enter && problem.is_none());
                         let cancel = ui.button("Cancel").clicked();
                         (ok, cancel)
                     })
@@ -428,7 +335,7 @@ impl RivetApp {
                                     t.scroll_to = Some(p);
                                 }
                             }
-                            Err(e) => next = Some(Dialog::Message("Could not create".into(), e.to_string())),
+                            Err(e) => next = Some(Dialog::Message("Couldn’t create".into(), format!("“{name}” wasn’t made: {e}."))),
                         }
                     }
                     close = true;
@@ -453,83 +360,48 @@ impl RivetApp {
                 close = self.resize_dialog(ctx);
             }
             Dialog::ConfirmEmptyTrash => {
-                let enter = rivet_look::widgets::return_default(ctx);
-                let icon = self.icon(ctx, &["user-trash-full", "user-trash"], 48.0);
                 let n = std::fs::read_dir(places::trash_dir().join("files")).map(|r| r.count()).unwrap_or(0);
-                let count = if n == 1 { "1 item".to_string() } else { format!("{n} items") };
-                // As roomy as the Delete dialog: the Trash's icon by the question, the buttons on the right.
-                let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(super::r_lg());
-                let r = egui::Modal::new(Id::unique("emptytrash")).frame(frame).show(ctx, |ui| {
-                    ui.set_width(400.0);
-                    let v = ui.visuals().clone();
-                    ui.horizontal(|ui| {
-                        if let Some(t) = &icon {
-                            let (r, _) = ui.allocate_exact_size(Vec2::splat(52.0), Sense::hover());
-                            super::paint_tex(ui.painter(), t, r.shrink(2.0), Color32::WHITE);
-                            ui.add_space(8.0);
-                        }
-                        ui.vertical(|ui| {
-                            ui.label(egui::RichText::new("Empty the Trash?").heading());
-                            ui.label(egui::RichText::new(count).color(v.weak_text_color()));
-                        });
-                    });
-                    ui.add_space(12.0);
-                    ui.label(egui::RichText::new("Everything in it is deleted for good. This can’t be undone.").color(v.weak_text_color()));
-                    ui.add_space(16.0);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        ui.spacing_mut().button_padding = Vec2::new(12.0, 5.0);
-                        // Rightmost = the default (Enter).
-                        (danger_button(ui, "Empty Trash"), ui.button("Cancel").clicked())
-                    })
-                    .inner
-                });
-                if r.inner.0 || (enter && !r.inner.1) {
-                    self.ops.push(fsops::spawn_op(OpKind::EmptyTrash, vec![], None));
-                    close = true;
-                }
-                if r.inner.1 || r.should_close() {
-                    close = true;
+                let line = if n == 1 { "1 item is deleted for good. This can’t be undone.".to_string() } else { format!("{n} items are deleted for good. This can’t be undone.") };
+                let q = rivet_look::dialog::Question::danger("Empty the Trash?", "Empty Trash").line(&line);
+                match rivet_look::dialog::confirm(ctx, "emptytrash", &q) {
+                    Some(rivet_look::dialog::Answer::Yes) => {
+                        self.ops.push(fsops::spawn_op(OpKind::EmptyTrash, vec![], None));
+                        close = true;
+                    }
+                    Some(rivet_look::dialog::Answer::No) => close = true,
+                    None => {}
                 }
             }
             Dialog::Message(title, body) => {
                 let enter = rivet_look::widgets::return_default(ctx);
-                let r = egui::Modal::new(Id::unique("msg")).show(ctx, |ui| {
-                    ui.set_max_width(440.0);
-                    ui.heading(title.as_str());
+                let r = egui::Modal::new(Id::unique("msg")).frame(rivet_look::dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (a notice with one button, in dialog::frame)
+                    ui.set_max_width(rivet_look::dialog::WIDTH);
+                    ui.label(egui::RichText::new(title.as_str()).heading().color(ui.visuals().strong_text_color()));
                     ui.add_space(4.0);
-                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| ui.label(body.as_str()));
-                    ui.add_space(8.0);
-                    ui.button("Close").clicked()
+                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| ui.label(egui::RichText::new(body.as_str()).color(ui.visuals().weak_text_color())));
+                    ui.add_space(18.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| rivet_look::widgets::primary_button(ui, "Close").clicked()).inner
                 });
                 if r.inner || enter || r.should_close() {
                     close = true;
                 }
             }
             Dialog::RenameBookmark { idx, text } => {
-                let r = egui::Modal::new(Id::unique("renamebm")).show(ctx, |ui| {
-                    ui.set_width(320.0);
-                    ui.heading("Rename Bookmark");
-                    let resp = ui.text_edit_singleline(text);
-                    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                    ui.horizontal(|ui| (ui.button("Rename").clicked() || enter, ui.button("Cancel").clicked())).inner
-                });
-                if r.inner.0 {
-                    if let Some(b) = self.bookmarks.get_mut(*idx) {
-                        b.label = text.trim().to_string();
-                        let _ = places::save_bookmarks(&self.bookmarks);
+                let q = rivet_look::dialog::Question::new("Rename Bookmark", "Rename");
+                match rivet_look::dialog::ask(ctx, "renamebm", &q, text, "Name") {
+                    Some(rivet_look::dialog::Answer::Yes) => {
+                        if let Some(b) = self.bookmarks.get_mut(*idx) {
+                            b.label = text.trim().to_string();
+                            let _ = places::save_bookmarks(&self.bookmarks);
+                        }
+                        close = true;
                     }
-                    close = true;
-                }
-                if r.inner.1 || r.should_close() {
-                    close = true;
+                    Some(rivet_look::dialog::Answer::No) => close = true,
+                    None => {}
                 }
             }
             Dialog::OpenWith { .. } => {
                 close = self.open_with_dialog(ctx);
-            }
-            Dialog::Shortcuts => {
-                close = self.keymap_dialog(ctx);
             }
             Dialog::Crash(n) => {
                 close = n.show(ctx);
@@ -571,10 +443,9 @@ impl RivetApp {
         let (allow_trash, permanent_default) = (d.allow_trash, d.permanent_default);
 
         let mut choice: Option<bool> = None; // Some(true) = permanently, Some(false) = trash
-        // A roomier box than the default dialog frame.
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(super::r_lg());
+        let frame = rivet_look::dialog::frame(ctx);
         let enter = rivet_look::widgets::return_default(ctx);
-        let r = egui::Modal::new(Id::unique("confirmdel")).frame(frame).show(ctx, |ui| {
+        let r = egui::Modal::new(Id::unique("confirmdel")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame: icons, the list and three choices)
             ui.set_width(440.0);
             let v = ui.visuals().clone();
             ui.horizontal(|ui| {
@@ -585,7 +456,7 @@ impl RivetApp {
                         // A count badge on the icon.
                         let c = r.right_bottom() - Vec2::splat(6.0);
                         ui.painter().circle_filled(c, 10.0, v.selection.bg_fill);
-                        ui.painter().text(c, egui::Align2::CENTER_CENTER, n.min(99).to_string(), crate::fonts::ui_font(11.0), v.selection.stroke.color);
+                        ui.painter().text(c, egui::Align2::CENTER_CENTER, n.min(99).to_string(), crate::fonts::ui_font(11.0), rivet_look::theme::on(v.selection.bg_fill));
                     }
                     ui.add_space(8.0);
                 }
@@ -624,37 +495,37 @@ impl RivetApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 ui.spacing_mut().button_padding = Vec2::new(12.0, 5.0);
-                // Rightmost = the default (Enter).
-                let red = egui::Button::new(egui::RichText::new("Delete Permanently").color(if permanent_default { super::StatusColors::on(danger) } else { danger }));
-                let red = if permanent_default { red.fill(danger) } else { red.stroke(Stroke::new(1.0, danger.gamma_multiply(0.6))) };
-                let trash = egui::Button::new(egui::RichText::new("Move to Trash").color(if permanent_default { v.text_color() } else { v.selection.stroke.color }));
-                let trash = if permanent_default { trash } else { trash.fill(v.selection.bg_fill) };
+                // Rightmost: Move to Trash, which Return picks. Return never deletes permanently.
                 let mut clicked_cancel = false;
                 if permanent_default {
-                    if ui.add(red).clicked() {
+                    if rivet_look::widgets::danger_button(ui, "Delete Permanently").clicked() {
                         choice = Some(true);
                     }
-                    if allow_trash && ui.add(trash).clicked() {
+                    if allow_trash && ui.button("Move to Trash").clicked() {
                         choice = Some(false);
                     }
                 } else {
-                    if ui.add(trash).clicked() {
+                    if rivet_look::widgets::primary_button(ui, "Move to Trash").clicked() {
                         choice = Some(false);
                     }
-                    if ui.add(red).clicked() {
+                    if rivet_look::widgets::danger_button(ui, "Delete Permanently").clicked() {
                         choice = Some(true);
                     }
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(rivet_look::dialog::KEEP).clicked() {
                     clicked_cancel = true;
                 }
                 clicked_cancel
             })
             .inner
         });
-        // Return is the highlighted button, unless Tab has put the keyboard on another one.
+        // Return moves to the Trash, unless Tab has put the keyboard on another button. Where
+        // only deleting permanently is offered, Return keeps the files.
         if choice.is_none() && !r.inner && enter {
-            choice = Some(permanent_default);
+            if permanent_default {
+                return true;
+            }
+            choice = Some(false);
         }
         let paths = match &self.dialog {
             Dialog::ConfirmDelete(d) => d.paths.clone(),
@@ -723,8 +594,8 @@ impl RivetApp {
         let Dialog::OpenWith { show_all, filter, chosen, remember, focus, .. } = &mut self.dialog else { return true };
         let mut launch_now = false;
         let mut cancel = false;
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(super::r_lg());
-        let r = egui::Modal::new(Id::unique("openwith")).frame(frame).show(ctx, |ui| {
+        let frame = rivet_look::dialog::frame(ctx);
+        let r = egui::Modal::new(Id::unique("openwith")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
             ui.set_width(460.0);
             let v = ui.visuals().clone();
             // ---- header: the file and its type
@@ -746,20 +617,7 @@ impl RivetApp {
             });
             ui.add_space(12.0);
             // ---- search
-            let field = crate::palette::mix(v.window_fill, v.text_color(), 0.06);
-            egui::Frame::NONE.fill(field).corner_radius(super::r_md()).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if let Some(t) = &search_icon {
-                        let (r, _) = ui.allocate_exact_size(Vec2::new(18.0, 24.0), Sense::hover());
-                        super::paint_tex(ui.painter(), t, Rect::from_center_size(r.center(), Vec2::splat(15.0)), v.weak_text_color());
-                    }
-                    let resp = ui.add(egui::TextEdit::singleline(filter).frame(egui::Frame::NONE).hint_text("Search applications").desired_width(f32::INFINITY));
-                    if *focus {
-                        resp.request_focus();
-                        *focus = false;
-                    }
-                });
-            });
+            rivet_look::search::SearchBox::new(filter, "files-open-with", "Search applications").icon(search_icon.as_ref()).focus(std::mem::take(focus)).show(ui);
             ui.add_space(10.0);
             // ---- list
             egui::ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -797,7 +655,7 @@ impl RivetApp {
                     if *is_default {
                         let tag = ui.painter().layout_no_wrap("Default".into(), crate::fonts::ui_font(11.0), v.weak_text_color());
                         let tr = Rect::from_min_size(Pos2::new(rect.right() - tag.size().x - 22.0, rect.center().y - 9.0), Vec2::new(tag.size().x + 14.0, 18.0));
-                        ui.painter().rect_filled(tr, 9.0, crate::palette::mix(v.window_fill, v.text_color(), 0.08));
+                        ui.painter().rect_filled(tr, super::r_md(), crate::palette::mix(v.window_fill, v.text_color(), 0.08));
                         ui.painter().galley(Pos2::new(tr.left() + 7.0, tr.center().y - tag.size().y / 2.0), tag, v.weak_text_color());
                     }
                     if resp.clicked() {
@@ -816,8 +674,7 @@ impl RivetApp {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
-                    let open = egui::Button::new(egui::RichText::new("Open").color(v.selection.stroke.color)).fill(v.selection.bg_fill);
-                    if ui.add_enabled(chosen.is_some(), open).clicked() {
+                    if ui.add_enabled_ui(chosen.is_some(), |ui| rivet_look::widgets::primary_button(ui, "Open")).inner.clicked() {
                         launch_now = true;
                     }
                     if ui.button("Cancel").clicked() {
@@ -906,7 +763,7 @@ impl RivetApp {
                         .corner_radius(super::r_md())
                         .inner_margin(egui::Margin::symmetric(10, 6))
                         .show(ui, |ui| {
-                            ui.add(egui::TextEdit::singleline(&mut st.name).frame(egui::Frame::NONE).font(egui::FontId::proportional(15.0)).desired_width(f32::INFINITY))
+                            ui.add(egui::TextEdit::singleline(&mut st.name).frame(egui::Frame::NONE).font(crate::fonts::ui_font(15.0)).desired_width(f32::INFINITY))
                         })
                         .inner;
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
@@ -1148,7 +1005,6 @@ impl RivetApp {
         // Test hook: RIVET_PREFS_SCROLL=PX opens Preferences scrolled down (for screenshots).
         let scroll_to = std::env::var("RIVET_PREFS_SCROLL").ok().and_then(|v| v.parse::<f32>().ok());
         let tab_now = self.prefs_tab;
-        let mut show_shortcuts = false;
         let mut show_crash: Option<std::path::PathBuf> = None;
         let mut picker_change: Option<bool> = None;
         self.app_icon_texture(ctx);
@@ -1163,26 +1019,15 @@ impl RivetApp {
                 ui.data_mut(|d| d.insert_temp(egui::Id::unique("rivet-prefs-scrolled"), true));
                 ui.scroll_with_delta(Vec2::new(0.0, -y));
             }
-            let card_fill = ui.visuals().faint_bg_color;
-            // One titled, roomy card per group of settings.
-            let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
-                ui.label(egui::RichText::new(title).strong().size(14.5));
-                ui.add_space(4.0);
-                egui::Frame::NONE.fill(card_fill).corner_radius(super::r_md()).inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    body(ui);
-                });
-                ui.add_space(22.0);
-            };
             let hint = |ui: &mut egui::Ui, text: &str| {
                 ui.add(egui::Label::new(egui::RichText::new(text).small().color(weak)).wrap());
             };
             match tab_now {
                 PrefsTab::Appearance => {
-                    section(ui, "Style", &mut |ui| {
+                    prefs::card(ui, "Style", |ui| {
                         changed |= rivet_look::style::choice(ui, &mut self.s.style);
                     });
-                    section(ui, "Desktop colors", &mut |ui| {
+                    prefs::card(ui, "Desktop colors", |ui| {
                 changed |= ui.checkbox(&mut self.s.follow_desktop_colors, egui::RichText::new("Follow desktop colors").strong()).changed();
                 ui.add_space(6.0);
                 match (&self.palette, palette::follows(self.palette.as_ref(), self.s.follow_desktop_colors)) {
@@ -1215,27 +1060,20 @@ impl RivetApp {
                 });
                     });
                     let manual = palette::shown(self.palette.as_ref(), self.s.follow_desktop_colors).is_none();
-                    section(ui, "Colors", &mut |ui| {
+                    prefs::card(ui, "Colors", |ui| {
                         egui::Grid::new("prefs-look").num_columns(2).spacing([24.0, 18.0]).min_col_width(120.0).show(ui, |ui| {
                     ui.label("Light or dark");
                     ui.add_enabled_ui(manual, |ui| {
-                        ui.horizontal(|ui| {
-                            changed |= ui.selectable_value(&mut self.s.theme, ThemeChoice::System, "Follow system").changed();
-                            changed |= ui.selectable_value(&mut self.s.theme, ThemeChoice::Light, "Light").changed();
-                            changed |= ui.selectable_value(&mut self.s.theme, ThemeChoice::Dark, "Dark").changed();
-                        });
+                        changed |= rivet_look::widgets::segmented(ui, &mut self.s.theme, &[(ThemeChoice::System, "Follow system"), (ThemeChoice::Light, "Light"), (ThemeChoice::Dark, "Dark")]).changed();
                     });
                     ui.end_row();
                     // Terminal mode: the same layout, dressed like a terminal program.
                     ui.label("Mode");
                     ui.vertical(|ui| {
-                        ui.horizontal(|ui| {
-                            changed |= ui.selectable_value(&mut self.s.terminal, false, "Standard").changed();
-                            changed |= ui.selectable_value(&mut self.s.terminal, true, "Terminal").changed();
-                        });
+                        changed |= rivet_look::widgets::segmented(ui, &mut self.s.terminal, &[(false, "Standard"), (true, "Terminal")]).changed();
                         // Only when something's missing: without a Nerd Font the icons stay as they are.
                         if self.s.terminal && self.nerd_font.is_none() {
-                            hint(ui, "No Nerd Font found, so icons stay as they are. Install one (or pick one as the Monospace Font) for terminal-style icons.");
+                            hint(ui, "Install a Nerd Font, or pick one as the monospace font, for terminal-style icons.");
                         }
                     });
                     ui.end_row();
@@ -1262,7 +1100,7 @@ impl RivetApp {
                     ui.end_row();
                         });
                     });
-                    section(ui, "Icons", &mut |ui| {
+                    prefs::card(ui, "Icons", |ui| {
                 egui::Grid::new("prefs-look-icons").num_columns(2).spacing([24.0, 16.0]).min_col_width(120.0).show(ui, |ui| {
                     ui.label("Icon theme");
                     let sys = format!("System ({})", self.system_icon_theme);
@@ -1319,17 +1157,17 @@ impl RivetApp {
                     }
                 });
                     });
-                    section(ui, "Typography", &mut |ui| {
+                    prefs::card(ui, "Typography", |ui| {
                 egui::Grid::new("prefs-look-text").num_columns(2).spacing([24.0, 16.0]).min_col_width(120.0).show(ui, |ui| {
                     // UI font family and size.
                     ui.label("Font");
                     let system_name = crate::fonts::desktop_font_cached().map(|(f, _)| f).unwrap_or_else(|| "Sans".into());
-                    changed |= font_picker(ui, "uifont", &mut self.s.ui_font, &self.font_families, &mut self.font_filter, &format!("System ({system_name})"));
+                    changed |= rivet_look::widgets::font_picker(ui, "uifont", &mut self.s.ui_font, &self.font_families, &mut self.font_filter, &format!("System ({system_name})"));
                     ui.end_row();
                     // The monospace font: text previews, and everything in terminal mode.
                     ui.label("Monospace font");
                     let mono_system = format!("System ({})", crate::fonts::system_mono_name());
-                    changed |= font_picker(ui, "monofont", &mut self.s.mono_font, &self.mono_families, &mut self.mono_filter, &mono_system);
+                    changed |= rivet_look::widgets::font_picker(ui, "monofont", &mut self.s.mono_font, &self.mono_families, &mut self.mono_filter, &mono_system);
                     ui.end_row();
                     ui.label("Text size");
                     ui.horizontal(|ui| {
@@ -1348,27 +1186,19 @@ impl RivetApp {
                     ui.end_row();
                 });
                     });
-                    section(ui, "Window", &mut |ui| {
+                    prefs::card(ui, "Window", |ui| {
                 egui::Grid::new("prefs-window").num_columns(2).spacing([24.0, 16.0]).min_col_width(120.0).show(ui, |ui| {
                     ui.label("Title bar");
-                    ui.horizontal(|ui| {
-                        changed |= ui.selectable_value(&mut self.s.decorations, true, "System").changed();
-                        changed |= ui.selectable_value(&mut self.s.decorations, false, "App").changed();
-                    });
+                    changed |= rivet_look::widgets::segmented(ui, &mut self.s.decorations, &[(true, "System"), (false, "App")]).changed();
                     ui.end_row();
                     ui.label("Toolbar");
-                    ui.horizontal(|ui| {
-                        changed |= ui.selectable_value(&mut self.s.toolbar_bottom, false, "Top").changed();
-                        changed |= ui.selectable_value(&mut self.s.toolbar_bottom, true, "Bottom").changed();
-                    });
+                    changed |= rivet_look::widgets::segmented(ui, &mut self.s.toolbar_bottom, &[(false, "Top"), (true, "Bottom")]).changed();
                     ui.end_row();
                     ui.label("Status bar");
                     ui.horizontal(|ui| {
                         let mut pick = if !self.s.show_statusbar { 0 } else if self.s.statusbar_top { 1 } else { 2 };
                         let before = pick;
-                        ui.selectable_value(&mut pick, 0, "Off");
-                        ui.selectable_value(&mut pick, 1, "Top");
-                        ui.selectable_value(&mut pick, 2, "Bottom");
+                        rivet_look::widgets::segmented(ui, &mut pick, &[(0, "Off"), (1, "Top"), (2, "Bottom")]);
                         if pick != before {
                             self.s.show_statusbar = pick != 0;
                             if pick != 0 {
@@ -1379,18 +1209,13 @@ impl RivetApp {
                     });
                     ui.end_row();
                     ui.label("Sidebar");
-                    ui.horizontal(|ui| {
-                        changed |= ui.selectable_value(&mut self.s.sidebar_right, false, "Left").changed();
-                        changed |= ui.selectable_value(&mut self.s.sidebar_right, true, "Right").changed();
-                    });
+                    changed |= rivet_look::widgets::segmented(ui, &mut self.s.sidebar_right, &[(false, "Left"), (true, "Right")]).changed();
                     ui.end_row();
                     ui.label("Peek panel");
                     ui.horizontal(|ui| {
                         let mut pick = if !self.s.show_peek { 0 } else if self.s.peek_left { 1 } else { 2 };
                         let before = pick;
-                        ui.selectable_value(&mut pick, 0, "Off");
-                        ui.selectable_value(&mut pick, 1, "Left");
-                        ui.selectable_value(&mut pick, 2, "Right");
+                        rivet_look::widgets::segmented(ui, &mut pick, &[(0, "Off"), (1, "Left"), (2, "Right")]);
                         if pick != before {
                             self.s.show_peek = pick != 0;
                             if pick != 0 {
@@ -1404,7 +1229,7 @@ impl RivetApp {
                     });
                 }
                 PrefsTab::Views => {
-                    section(ui, "Folders", &mut |ui| {
+                    prefs::card(ui, "Folders", |ui| {
                 egui::Grid::new("prefs-views").num_columns(2).spacing([18.0, 10.0]).min_col_width(110.0).show(ui, |ui| {
                     ui.label("Default view");
                     ui.horizontal(|ui| {
@@ -1429,22 +1254,22 @@ impl RivetApp {
                     });
                 }
                 PrefsTab::Behavior => {
-                    section(ui, "Opening and deleting", &mut |ui| {
+                    prefs::card(ui, "Opening and deleting", |ui| {
                 changed |= ui.checkbox(&mut self.s.single_click, "Single click to open items").changed();
                 changed |= ui.checkbox(&mut self.s.confirm_trash, "Ask before moving files to the Trash").changed();
                     });
-                    section(ui, "Keyboard", &mut |ui| {
+                    prefs::card(ui, "Keyboard", |ui| {
                         changed |= ui.checkbox(&mut self.s.vim_keys, "Vim keys").changed();
                         if self.s.vim_keys && ui.button("Show the Keys").clicked() {
-                            self.dialog = Dialog::Shortcuts;
+                            self.prefs_tab = PrefsTab::Keyboard;
                         }
                     });
                 }
                 PrefsTab::Menu => {
-                    section(ui, "Menu bar", &mut |ui| {
+                    prefs::card(ui, "Menu bar", |ui| {
                         changed |= ui.checkbox(&mut self.s.show_menubar, "Show the menu bar").changed();
                     });
-                    section(ui, "Toolbar", &mut |ui| {
+                    prefs::card(ui, "Toolbar", |ui| {
                 let fg = ui.visuals().text_color();
                 let icons = &mut self.icons;
                 changed |= rivet_look::toolbar::editor(ui, &mut self.s.toolbar, &ToolItem::ALL, &ToolItem::default_layout(), |ui, r, item| {
@@ -1499,7 +1324,7 @@ impl RivetApp {
                                     ui.label(about);
                                 });
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    flipped = switch(ui, on, enabled, title).changed();
+                                    flipped = rivet_look::widgets::switch(ui, on, enabled, title).changed();
                                 });
                             });
                             flipped
@@ -1568,7 +1393,7 @@ impl RivetApp {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| actions(ui));
                         });
                     };
-                    section(ui, "Desktop", &mut |ui| {
+                    prefs::card(ui, "Desktop", |ui| {
                         let installed = desktop::is_installed();
                         row(ui, "App launcher", None, Some(installed), if installed { "Added" } else { "Not added" }, &mut |ui| {
                             if installed {
@@ -1594,7 +1419,7 @@ impl RivetApp {
                             }
                         });
                     });
-                    section(ui, "Terminal command", &mut |ui| {
+                    prefs::card(ui, "Terminal command", |ui| {
                         let spots = [(desktop::LinkSpot::User, "This account", "Link"), (desktop::LinkSpot::System, "Everyone", "Link")];
                         for (n, (spot, name, button)) in spots.into_iter().enumerate() {
                             if n > 0 {
@@ -1633,7 +1458,7 @@ impl RivetApp {
                         }
                     });
                     // Rivet as the "Open" / "Save" window other apps show.
-                    section(ui, "File picker", &mut |ui| {
+                    prefs::card(ui, "File picker", |ui| {
                         let status = crate::portal_setup::status();
                         let (ok, text) = match &status {
                             crate::portal_setup::Status::On => (Some(true), "Rivet".to_string()),
@@ -1648,7 +1473,7 @@ impl RivetApp {
                                 }
                             }
                             crate::portal_setup::Status::Off(_) => {
-                                if ui.button("Use Rivet").on_hover_text("Apps that ask the desktop for a file picker get Rivet; the one used now stays as the fallback").clicked() {
+                                if ui.button("Use Rivet").on_hover_text("Other apps open and save files in Rivet Files").clicked() {
                                     picker_change = Some(true);
                                 }
                             }
@@ -1656,7 +1481,7 @@ impl RivetApp {
                         });
                     });
                     // Reports from crashes, kept on this computer only.
-                    section(ui, "Crash reports", &mut |ui| {
+                    prefs::card(ui, "Crash reports", |ui| {
                         let reports = crate::crash::reports();
                         let folder = crate::crash::dir();
                         let shown = match folder.strip_prefix(crate::places::home()) {
@@ -1680,36 +1505,18 @@ impl RivetApp {
                         });
                     });
                 }
+                PrefsTab::Keyboard => super::keymap::keyboard_page(ui, self.s.vim_keys),
                 PrefsTab::About => {
-                    ui.add_space(18.0);
+                    prefs::about(ui, about_icon.as_ref(), "Rivet Files", env!("CARGO_PKG_VERSION"), "Organize and open your files.");
                     ui.vertical_centered(|ui| {
-                        if let Some(t) = &about_icon {
-                            ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(112.0)));
-                        }
-                        ui.add_space(8.0);
-                        ui.label(egui::RichText::new("Rivet Files").size(24.0).strong());
-                        ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(weak));
-                        ui.add_space(14.0);
-                        ui.set_max_width(380.0);
-                        ui.add(egui::Label::new("Organize and open your files.").halign(egui::Align::Center).wrap());
-                        ui.add_space(14.0);
-                        ui.hyperlink_to("github.com/rivetsoft/apps", "https://github.com/rivetsoft/apps");
                         ui.add_space(6.0);
-                        ui.label(egui::RichText::new("Licensed under MIT or Apache-2.0").small().color(weak));
                         ui.label(egui::RichText::new(format!("Icon theme in use: {}", self.icons.name)).small().color(weak));
-                        ui.add_space(16.0);
-                        if ui.button("Keyboard Shortcuts").clicked() {
-                            show_shortcuts = true;
-                        }
                     });
                 }
             }
         });
         if let Some(i) = shown.picked {
             self.prefs_tab = PrefsTab::ALL[i];
-        }
-        if show_shortcuts {
-            self.dialog = Dialog::Shortcuts;
         }
         if let Some(on) = picker_change {
             let r = if on { crate::portal_setup::enable() } else { crate::portal_setup::disable() };

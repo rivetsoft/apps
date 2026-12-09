@@ -4,7 +4,7 @@ use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 
 use super::chrome::fuzzy_score;
-use super::{Action, Dialog, RivetApp, r_lg, r_sm};
+use super::{Action, RivetApp, r_lg, r_sm};
 use crate::model::Location;
 use crate::places;
 use crate::settings::{SortKey, ThemeChoice, ViewMode};
@@ -275,7 +275,7 @@ impl RivetApp {
                     self.pending.push(Action::AddBookmark(d));
                 }
             }
-            Cmd::Shortcuts => self.dialog = Dialog::Shortcuts,
+            Cmd::Shortcuts => self.open_keyboard(),
             Cmd::About => self.open_about(),
         }
         if dirty {
@@ -346,7 +346,7 @@ impl RivetApp {
         let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, Vec2::new(0.0, top));
         let backdrop = Color32::from_black_alpha(if ctx.global_style().visuals.dark_mode { 90 } else { 50 });
         let before = qa.query.clone();
-        let r = egui::Modal::new(id).area(area).frame(frame).backdrop_color(backdrop).show(ctx, |ui| {
+        let r = egui::Modal::new(id).area(area).frame(frame).backdrop_color(backdrop).show(ctx, |ui| { // check-app: allow (a quick panel at the top of the window, not a dialog)
             ui.set_width(w);
             let v = ui.visuals().clone();
             self.palette_field(ui, ctx, &mut qa.query, &mut qa.focus, "Type a command or option…");
@@ -383,13 +383,13 @@ impl RivetApp {
                     if let Some(on) = row.state {
                         let b = Rect::from_center_size(Pos2::new(rect.left() + 18.0, cy), Vec2::splat(14.0));
                         if on {
-                            ui.painter().rect_filled(b, 3.0, v.selection.bg_fill);
+                            ui.painter().rect_filled(b, rivet_look::theme::r_xs(), v.selection.bg_fill);
                             let c = b.center();
                             let s = Stroke::new(1.6, v.selection.stroke.color);
                             ui.painter().line_segment([c + Vec2::new(-3.5, 0.0), c + Vec2::new(-1.0, 2.8)], s);
                             ui.painter().line_segment([c + Vec2::new(-1.0, 2.8), c + Vec2::new(3.8, -2.8)], s);
                         } else {
-                            ui.painter().rect_stroke(b, 3.0, Stroke::new(1.2, v.weak_text_color()), StrokeKind::Inside);
+                            ui.painter().rect_stroke(b, rivet_look::theme::r_xs(), Stroke::new(1.2, v.weak_text_color()), StrokeKind::Inside);
                         }
                     }
                     let x = rect.left() + 36.0;
@@ -401,7 +401,7 @@ impl RivetApp {
                     if !row.keys.is_empty() {
                         let g = ui.painter().layout_no_wrap(row.keys.to_string(), crate::fonts::ui_font(12.0), v.weak_text_color());
                         let kr = Rect::from_min_size(Pos2::new(rect.right() - 12.0 - g.size().x - 12.0, cy - 10.0), Vec2::new(g.size().x + 12.0, 20.0));
-                        ui.painter().rect_stroke(kr, 5.0, Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color), StrokeKind::Inside);
+                        ui.painter().rect_stroke(kr, rivet_look::theme::r_sm(), Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color), StrokeKind::Inside);
                         ui.painter().galley(Pos2::new(kr.left() + 6.0, cy - g.size().y / 2.0), g, v.weak_text_color());
                     }
                     if resp.clicked() {
