@@ -1090,8 +1090,14 @@ impl SettingsApp {
                     ui.end_row();
                     ui.label(if side { "Min height" } else { "Min width" });
                     let most = *crate::panels::GROUP_MIN_LEN.end();
-                    ui.add(egui::Slider::new(&mut group.min, 0..=most).step_by(10.0).custom_formatter(|n, _| if n == 0.0 { "Off".into() } else { format!("{n} pt") })).accessible_name("Group min length").on_hover_text("Keeps the group at least this long, with its items in the middle");
+                    ui.add(egui::Slider::new(&mut group.min, 0..=most).step_by(10.0).custom_formatter(|n, _| if n == 0.0 { "Off".into() } else { format!("{n} pt") })).accessible_name("Group min length").on_hover_text("Keeps the group at least this long");
                     ui.end_row();
+                    if group.min > 0 {
+                        ui.label("Align");
+                        let aligns = crate::panels::GroupAlign::ALL.map(|a| (a, a.label(side)));
+                        segmented(ui, &mut group.align, &aligns);
+                        ui.end_row();
+                    }
                     ui.label("Shows");
                     ui.horizontal(|ui| {
                         let text = |n: u32| match n {

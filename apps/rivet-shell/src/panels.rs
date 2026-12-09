@@ -141,11 +141,60 @@ pub struct Group {
     /// The least its background (its room, without one) is along the panel, in points, its
     /// items in the middle (0: as long as its items).
     pub min: u32,
+    /// Where its items sit in the room a Min width leaves.
+    pub align: GroupAlign,
 }
 
 impl Default for Group {
     fn default() -> Self {
-        Group { items: Vec::new(), bg: None, fg: Paint::Auto, show: 0, gradient: false, height: None, size: GroupSize::Normal, opacity: 1.0, min: 0 }
+        Group { items: Vec::new(), bg: None, fg: Paint::Auto, show: 0, gradient: false, height: None, size: GroupSize::Normal, opacity: 1.0, min: 0, align: GroupAlign::Center }
+    }
+}
+
+/// Where a group's items sit when its Min width makes it longer than they are: at its start
+/// (left, or top on a side panel), in its middle, or at its end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum GroupAlign {
+    Start,
+    #[default]
+    Center,
+    End,
+}
+
+impl GroupAlign {
+    pub const ALL: [GroupAlign; 3] = [GroupAlign::Start, GroupAlign::Center, GroupAlign::End];
+    pub fn name(self) -> &'static str {
+        match self {
+            GroupAlign::Start => "start",
+            GroupAlign::Center => "center",
+            GroupAlign::End => "end",
+        }
+    }
+    pub fn label(self, side: bool) -> &'static str {
+        match (self, side) {
+            (GroupAlign::Start, false) => "Start",
+            (GroupAlign::Center, false) => "Center",
+            (GroupAlign::End, false) => "End",
+            (GroupAlign::Start, true) => "Top",
+            (GroupAlign::Center, true) => "Middle",
+            (GroupAlign::End, true) => "Bottom",
+        }
+    }
+    pub fn from(v: &str) -> GroupAlign {
+        match v.trim() {
+            "start" => GroupAlign::Start,
+            "end" => GroupAlign::End,
+            _ => GroupAlign::Center,
+        }
+    }
+    /// How the room past its items is split between its start and its end, in whole points:
+    /// in the middle, the odd one at the end.
+    pub fn split(self, more: f32) -> (f32, f32) {
+        match self {
+            GroupAlign::Start => (0.0, more),
+            GroupAlign::Center => ((more / 2.0).floor(), more - (more / 2.0).floor()),
+            GroupAlign::End => (more, 0.0),
+        }
     }
 }
 
@@ -232,6 +281,9 @@ impl Group {
         if self.min > 0 {
             t.push_str(&format!("/min:{}", self.min));
         }
+        if self.align != GroupAlign::Center {
+            t.push_str(&format!("/align:{}", self.align.name()));
+        }
         t
     }
     pub fn parse(v: &str) -> Group {
@@ -248,6 +300,7 @@ impl Group {
                 "size" => g.size = GroupSize::from(x),
                 "opacity" => g.opacity = x.trim().parse::<f32>().ok().filter(|o| o.is_finite()).map_or(1.0, |o| o.clamp(*GROUP_OPACITY.start(), *GROUP_OPACITY.end())),
                 "min" => g.min = x.trim().parse::<u32>().unwrap_or(0).min(*GROUP_MIN_LEN.end()),
+                "align" => g.align = GroupAlign::from(x),
                 _ => {}
             }
         }
@@ -1393,8 +1446,8 @@ mod tests {
         assert_eq!((spacer("spacer:24"), spacer("spacer"), spacer("spacer:9999"), spacer("spacers"), label("spacer:24").as_str()), (Some(24), Some(16), Some(600), None, "Spacer"));
         // Groups: kept in the panel's line; an item joins beside the group's others.
         let mut g = PanelCfg::default();
-        g.groups.push(Group { items: list(&["volume", "brightness"]), bg: Some(Paint::Role(Role::Primary)), fg: Paint::Custom([255, 0, 128]), show: 1, gradient: true, height: Some(30), size: GroupSize::Compact, opacity: 0.6, min: 120 });
-        g.groups.push(Group { items: list(&["clock"]), bg: None, fg: Paint::Role(Role::TertiaryContainer), show: 0, gradient: false, height: None, size: GroupSize::Large, opacity: 1.0, min: 0 });
+        g.groups.push(Group { items: list(&["volume", "brightness"]), bg: Some(Paint::Role(Role::Primary)), fg: Paint::Custom([255, 0, 128]), show: 1, gradient: true, height: Some(30), size: GroupSize::Compact, opacity: 0.6, min: 120, align: GroupAlign::Start });
+        g.groups.push(Group { items: list(&["clock"]), bg: None, fg: Paint::Role(Role::TertiaryContainer), show: 0, gradient: false, height: None, size: GroupSize::Large, opacity: 1.0, min: 0, align: GroupAlign::Center });
         g.fuse = true;
         (g.offset, g.gap) = (Some(14), Some(0));
         assert_eq!((g.height(), g.bar_rect(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 50.0)))), (50.0, Rect::from_min_max(Pos2::new(14.0, 14.0), Pos2::new(986.0, 50.0))));
@@ -1436,6 +1489,22 @@ mod tests {
         assert_eq!((plain.opacity, plain.min), (1.0, 0));
         assert!(!plain.text().contains("opacity") && !plain.text().contains("min"));
         assert_eq!((Group::parse("a/opacity:0").opacity, Group::parse("a/opacity:x").opacity, Group::parse("a/min:5000").min), (0.1, 1.0, 800));
+    }
+
+    /// A group's alignment is kept by name, and only when it isn't the middle.
+    #[test]
+    fn group_align_round_trip() {
+        for align in GroupAlign::ALL {
+            let g = Group { items: vec!["app-menu".into()], bg: Some(Paint::Auto), min: 300, align, ..Group::default() };
+            assert_eq!(Group::parse(&g.text()), g);
+            let mut p = PanelCfg::default();
+            p.groups.push(g);
+            assert_eq!(PanelCfg::parse(&p.text()).groups[0].align, align);
+        }
+        assert_eq!(Group::parse("a/min:200/align:end").align, GroupAlign::End);
+        assert_eq!((Group::parse("a").align, Group::parse("a/align:sideways").align), (GroupAlign::Center, GroupAlign::Center));
+        assert!(!Group::parse("a/min:200").text().contains("align"));
+        assert_eq!((GroupAlign::Start.split(9.0), GroupAlign::Center.split(9.0), GroupAlign::End.split(9.0)), ((0.0, 9.0), (4.0, 5.0), (9.0, 0.0)));
     }
 
     #[test]

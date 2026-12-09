@@ -724,7 +724,7 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
                 }
                 let all = run.iter().fold(run[0].1, |a, c| a.union(c.1));
                 let all = if vert { all.expand2(Vec2::new(0.0, GROUP_IN)) } else { all.expand2(Vec2::new(GROUP_IN, 0.0)) };
-                across(at_least(all, group.min as f32, vert), cfg.pill(Some(group)), vert)
+                across(at_least(all, group.min as f32, group.align, vert), cfg.pill(Some(group)), vert)
             });
             runs.push((k..k + n, g, back, [true, true]));
             k += n;
@@ -870,8 +870,8 @@ fn arrange(zones: &mut [Vec<(String, f32, bool)>; 3], start: f32, room: f32, gap
 fn pill_rect(cfg: &PanelCfg, cells: impl Iterator<Item = Rect>, group: Option<&crate::panels::Group>, line: f32, vert: bool, reach: f32) -> Rect {
     let all = cells.reduce(|a, c| a.union(c)).unwrap_or(Rect::NOTHING);
     let t = cfg.pill(group);
-    let min = group.map_or(0.0, |g| g.min as f32);
-    let all = at_least(all, min - 2.0 * reach, vert);
+    let (min, align) = group.map_or((0.0, crate::panels::GroupAlign::Center), |g| (g.min as f32, g.align));
+    let all = at_least(all, min - 2.0 * reach, align, vert);
     if vert { Rect::from_min_max(Pos2::new(line - t / 2.0, all.top() - reach), Pos2::new(line + t / 2.0, all.bottom() + reach)) } else { Rect::from_min_max(Pos2::new(all.left() - reach, line - t / 2.0), Pos2::new(all.right() + reach, line + t / 2.0)) }
 }
 
@@ -1054,17 +1054,22 @@ fn group_reach(cfg: &PanelCfg, group: &crate::panels::Group, gap: f32) -> f32 {
     }
 }
 
-/// `r` made at least `min` long along the panel, about its middle.
-/// Its start is rounded up to a whole point: items whose widths differ by an odd point sit half
-/// a point apart in the room a Min width keeps, and the background stays where it is.
-fn at_least(r: Rect, min: f32, vert: bool) -> Rect {
-    if vert {
-        if r.height() < min { Rect::from_min_size(Pos2::new(r.left(), (r.center().y - min / 2.0).ceil()), Vec2::new(r.width(), min)) } else { r }
-    } else if r.width() < min {
-        Rect::from_min_size(Pos2::new((r.center().x - min / 2.0).ceil(), r.top()), Vec2::new(min, r.height()))
-    } else {
-        r
+/// `r` made at least `min` long along the panel: from its start, about its middle, or back
+/// from its end, as its group's items are aligned.
+/// In the middle, its start is rounded up to a whole point: items whose widths differ by an odd
+/// point sit half a point apart in the room a Min width keeps, and the background stays where it is.
+fn at_least(r: Rect, min: f32, align: crate::panels::GroupAlign, vert: bool) -> Rect {
+    use crate::panels::GroupAlign;
+    let (lo, hi) = if vert { (r.top(), r.bottom()) } else { (r.left(), r.right()) };
+    if hi - lo >= min {
+        return r;
     }
+    let from = match align {
+        GroupAlign::Start => lo,
+        GroupAlign::Center => ((lo + hi) / 2.0 - min / 2.0).ceil(),
+        GroupAlign::End => hi - min,
+    };
+    if vert { Rect::from_min_size(Pos2::new(r.left(), from), Vec2::new(r.width(), min)) } else { Rect::from_min_size(Pos2::new(from, r.top()), Vec2::new(min, r.height())) }
 }
 
 fn group_open_id(panel: usize, group: usize) -> egui::Id {
@@ -1131,7 +1136,7 @@ fn grouped(ctx: &egui::Context, panel: usize, cfg: &PanelCfg, items: Vec<(String
         let reach = group_reach(cfg, group, gap);
         let span = mid.iter().map(|i| i.1).sum::<f32>() + gap * mid.len().saturating_sub(1) as f32;
         let more = (group.min as f32 - span - 2.0 * reach).max(0.0).ceil();
-        let (more_start, more_end) = ((more / 2.0).floor(), more - (more / 2.0).floor());
+        let (more_start, more_end) = group.align.split(more);
         let base = (group.bg.is_some() || cfg.islands).then_some(if cfg.islands { ISLAND_IN } else { GROUP_IN });
         let pad = |more: f32| match base {
             Some(w) => Some(w + more),
@@ -2070,6 +2075,82 @@ mod tests {
                 // Past it, the group grows as its items need.
                 let zone = grouped(&ctx, 0, &cfg, items(&[("app-menu", 400.0)]), cfg.spacing());
                 assert!(zone.iter().filter(|i| i.0 == GROUP_PAD).all(|i| i.1 <= ISLAND_IN), "{zone:?}");
+            }
+        }
+    }
+
+    /// A group's items sit at its start, in its middle or at its end in the room its Min width
+    /// keeps, with its usual padding at that end; the group keeps its length and place.
+    #[test]
+    fn group_min_width_aligns() {
+        use crate::panels::GroupAlign;
+        let ctx = egui::Context::default();
+        for line in ["edge=top;islands=true", "edge=top;islands=true;fuse=true", "edge=top", "edge=top;floating=true", "edge=left;islands=true", "edge=left"] {
+            let vert = line.starts_with("edge=left");
+            for bg in ["primary", "none"] {
+                let mut placed = Vec::new();
+                for align in GroupAlign::ALL {
+                    let cfg = PanelCfg::parse(&format!("{line};center=workspaces,app-menu;group=workspaces/bg:{bg};group=app-menu/bg:{bg}/min:300/align:{}", align.name()));
+                    let mut lengths = Vec::new();
+                    let mut pills = Vec::new();
+                    for w in [60.0, 141.0, 220.0] {
+                        let zone = grouped(&ctx, 0, &cfg, items(&[("workspaces", 50.0), ("app-menu", w)]), cfg.spacing());
+                        let total: f32 = zone.iter().map(|i| i.1).sum::<f32>() + cfg.spacing() * (zone.len() - 1) as f32;
+                        lengths.push(total);
+                        let cells = if vert {
+                            let th = (cfg.bar() - 8.0).max(12.0);
+                            let cell = move |at: f32, len: f32| Rect::from_min_size(Pos2::new(20.0 - th / 2.0, at), Vec2::new(th, len));
+                            place(&cfg, &zone, 0.0, cfg.spacing(), th, true, &cell)
+                        } else {
+                            laid(&cfg, &zone)
+                        };
+                        let along = |r: Rect| if vert { (r.top(), r.bottom()) } else { (r.left(), r.right()) };
+                        let (lo, hi) = along(cells.iter().find(|c| c.0 == "app-menu").unwrap().1);
+                        let at = zone.iter().position(|i| i.0 == "app-menu").unwrap();
+                        let (pad_lo, pad_hi) = (zone[at - 1].1, zone[at + 1].1);
+                        let base = if bg == "primary" || cfg.islands { if cfg.islands { ISLAND_IN } else { GROUP_IN } } else { 0.0 };
+                        let more = (300.0 - (w + 2.0 * group_reach(&cfg, &cfg.groups[1], cfg.spacing()))).ceil();
+                        match align {
+                            GroupAlign::Start => assert_eq!((pad_lo, pad_hi), (base, base + more), "{line} {bg} {w}"),
+                            GroupAlign::End => assert_eq!((pad_lo, pad_hi), (base + more, base), "{line} {bg} {w}"),
+                            GroupAlign::Center => assert!((pad_lo - pad_hi).abs() <= 1.0, "{line} {bg} {w}"),
+                        }
+                        placed.push((align, lo, hi));
+                        let pill = if cfg.islands {
+                            Some(*islands(&cfg, &cells, 20.0, vert, cfg.spacing() + ISLAND_IN).last().unwrap())
+                        } else if bg == "primary" {
+                            let r = Rect::from_min_max(Pos2::new(lo, 0.0), Pos2::new(hi, 1.0));
+                            let r = r.expand2(Vec2::new(GROUP_IN, 0.0));
+                            let b = at_least(r, 300.0, align, false);
+                            Some(if vert { Rect::from_min_max(Pos2::new(0.0, b.left()), Pos2::new(1.0, b.right())) } else { b })
+                        } else {
+                            None
+                        };
+                        if let Some(p) = pill {
+                            let (a, b) = along(p);
+                            // It covers its items, and its padding is at the aligned end.
+                            assert!(a <= lo && hi <= b, "{line} {bg} {align:?} {w}: {p:?}");
+                            match align {
+                                GroupAlign::Start if !(cfg.islands && cfg.fuse) => assert_eq!(lo - a, if cfg.islands { cfg.spacing() + ISLAND_IN } else { GROUP_IN }),
+                                GroupAlign::End => assert_eq!(b - hi, if cfg.islands { cfg.spacing() + ISLAND_IN } else { GROUP_IN }),
+                                _ => {}
+                            }
+                            pills.push((a, b));
+                        }
+                    }
+                    // The same room and the same pill whatever its items' widths, as in the middle.
+                    assert!(lengths.windows(2).all(|l| l[0] == l[1]), "{line} {bg} {align:?}: {lengths:?}");
+                    assert!(pills.windows(2).all(|p| p[0] == p[1]), "{line} {bg} {align:?}: {pills:?}");
+                    if cfg.islands && !cfg.fuse {
+                        assert!(pills.iter().all(|p| (p.1 - p.0 - 300.0).abs() < 1.0), "{pills:?}");
+                    }
+                }
+                // Start keeps the items' leading edge still; End their trailing edge.
+                let edge = |a: GroupAlign, f: fn(&(GroupAlign, f32, f32)) -> f32| placed.iter().filter(|p| p.0 == a).map(f).collect::<Vec<_>>();
+                assert!(edge(GroupAlign::Start, |p| p.1).windows(2).all(|x| x[0] == x[1]), "{line} {bg}: {placed:?}");
+                assert!(edge(GroupAlign::End, |p| p.2).windows(2).all(|x| x[0] == x[1]), "{line} {bg}: {placed:?}");
+                let first = |a: GroupAlign| placed.iter().find(|p| p.0 == a).unwrap().1;
+                assert!(first(GroupAlign::Start) < first(GroupAlign::Center) && first(GroupAlign::Center) < first(GroupAlign::End), "{line} {bg}: {placed:?}");
             }
         }
     }
