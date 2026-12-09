@@ -89,7 +89,8 @@ impl StatusColors {
         StatusColors { info: m(Color32::from_rgb(0x35, 0x84, 0xe4)), danger: m(Color32::from_rgb(0xe0, 0x1b, 0x24)), warning: m(Color32::from_rgb(0xe5, 0xa5, 0x0a)), success: m(Color32::from_rgb(0x26, 0xa2, 0x69)) }
     }
 
-    /// Readable text on a filled button of this color.
+    /// Readable text on a filled button of this color, by a plain brightness cut. New code uses
+    /// [`on`], which measures contrast.
     pub fn on(c: Color32) -> Color32 {
         if palette::luminance(c) > 0.62 { Color32::from_gray(20) } else { Color32::WHITE }
     }
@@ -361,6 +362,13 @@ pub fn retro_strong(v: &egui::Visuals) -> Color32 {
 /// (the least, raised until it reads) and hard shadows.
 const CALM: [[f32; 2]; 3] = [[0.34, 0.3], [0.5, 0.5], [0.6, 0.7]];
 
+/// The color for text and symbols on a fill (an accent button, a status badge, a colored chip,
+/// a calendar's event): white, then Retro's ink, then black, the first that reads on it at
+/// WCAG AA (4.5 to 1). The one on-color every app uses; the web app's `onFill` matches it.
+pub fn on(fill: Color32) -> Color32 {
+    palette::on_fill(fill)
+}
+
 /// How far apart two colors are, as WCAG counts it: 1 (the same) to 21 (black on white).
 pub fn contrast(a: Color32, b: Color32) -> f32 {
     let l = |c: Color32| {
@@ -478,6 +486,19 @@ mod tests {
             assert_eq!([retro_frame(&v), retro_line(&v), retro_strong(&v)], [ink; 3]);
             assert_eq!(v.window_shadow.color, if dark { Color32::BLACK } else { crate::ink::INK });
         }
+    }
+
+    #[test]
+    fn on_reads_on_any_fill() {
+        let mut fills: Vec<Color32> = ACCENTS.iter().map(|(c, _)| Color32::from_rgb(c[0], c[1], c[2])).collect();
+        let s = StatusColors::from_theme(Color32::from_rgb(0xd5, 0x3f, 0x8c));
+        fills.extend([s.info, s.danger, s.warning, s.success]);
+        fills.extend((0..=255).step_by(15).flat_map(|g| [Color32::from_gray(g), Color32::from_rgb(g, 255 - g, 128)]));
+        for fill in fills {
+            assert!(contrast(on(fill), fill) >= 4.5, "{fill:?}: {:?} reads at {}", on(fill), contrast(on(fill), fill));
+        }
+        assert_eq!(on(Color32::from_rgb(0x1e, 0x13, 0x1a)), Color32::WHITE);
+        assert_ne!(on(Color32::from_rgb(0xff, 0xf5, 0xd0)), Color32::WHITE);
     }
 
     #[test]

@@ -16,6 +16,7 @@ pub mod crash;
 pub mod dialog;
 pub mod empty;
 pub mod fonts;
+pub mod glyphs;
 pub mod highlight;
 pub mod ink;
 pub mod list;

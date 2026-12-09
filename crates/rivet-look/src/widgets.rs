@@ -257,7 +257,7 @@ pub fn paint_avatar(p: &egui::Painter, v: &egui::Visuals, c: Pos2, radius: f32, 
     if crate::theme::retro() {
         p.circle_stroke(c, radius - 0.75, Stroke::new(1.5, crate::theme::retro_line(v)));
     }
-    p.text(c, egui::Align2::CENTER_CENTER, initials(name), ui_font(radius * 0.8), crate::theme::StatusColors::on(color));
+    p.text(c, egui::Align2::CENTER_CENTER, initials(name), ui_font(radius * 0.8), crate::theme::on(color));
 }
 
 /// A person's picture `size` across, named for a screen reader.
@@ -279,7 +279,7 @@ pub fn paint_check(p: &egui::Painter, v: &egui::Visuals, r: Rect, on: bool, colo
         }
         let m = r.center();
         let s = r.width() / 16.0;
-        p.add(egui::Shape::line(vec![m + Vec2::new(-3.5, 0.0) * s, m + Vec2::new(-1.0, 2.8) * s, m + Vec2::new(3.8, -2.8) * s], Stroke::new(1.6, crate::theme::StatusColors::on(c))));
+        p.add(egui::Shape::line(vec![m + Vec2::new(-3.5, 0.0) * s, m + Vec2::new(-1.0, 2.8) * s, m + Vec2::new(3.8, -2.8) * s], Stroke::new(1.6, crate::theme::on(c))));
     } else {
         p.rect_stroke(r, radius, Stroke::new(1.5, c), egui::StrokeKind::Inside);
     }

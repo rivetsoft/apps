@@ -242,7 +242,7 @@ module behind each part, and which apps still draw it themselves (December 2026)
 | # | Part | Drawn by | Still drawn by the app itself |
 |---|---|---|---|
 | 1 | **Menu bar** | `rivet_menu::Menus`: the menus are written once, then drawn as the bar or the hamburger (`rivet_menu::hamburger`), or exported to the panel's App Menu. Right-click menus are `rivet_menu::context`, in the same `menu_style` | Mail, Calendar, Contacts, Bookmarks, Riveting, Recap, Manager and the media apps build a hamburger menu by hand |
-| 2 | **Toolbar** | `rivet_look::toolbar`: `frame`, `icon_button`, `menu_button`, `flex_row`, the toolbar `editor` | Edit, Terminal, FTP, Notes, Snip, Long Shot, Cinema, Reader, Color |
+| 2 | **Toolbar** | `rivet_look::toolbar`: `panel` (50 tall), `icon_button` with an icon or a `glyphs::Glyph`, `menu_button`, `flex_row`, the toolbar `editor` | Edit, Terminal, FTP, Notes, Snip, Long Shot, Cinema, Reader, Color |
 | 3 | **Location and search** | `toolbar::location_frame` and `crumb`; `search::SearchBox` | Files, Notes, Edit, Terminal, Vice and Reader have their own search fields |
 | 4 | **Sidebar** | `rivet_look::sidebar`: `frame`, `heading`, `row` (32 high), `empty`; two widths, `NAV_WIDTH` (220) for navigation and `TREE_WIDTH` (260) for trees and two-line rows | Most apps (this module is new) |
 | 5 | **Content** | The app's own view, colored by `rivet_look::theme`. Its lists are `rivet_look::list`, whose selected row is `theme::paint_selected` | Rows and selection are drawn in five different styles today |
@@ -265,7 +265,28 @@ Inside the content, an app shares a few more things:
 What each app keeps for itself is its content: Files' views, Edit's editor, Calendar's grid,
 Mail's reading pane, Cinema's video.
 
-## Lists and small controls
+### Toolbar, symbols, the Retro box and text on a fill
+
+An app must use these instead of drawing its own:
+- **The toolbar:** `toolbar::panel(id, fill).show(ui, …)` is the bar along the top, always
+  `toolbar::HEIGHT` (50) tall. Its buttons are `toolbar::icon_button` and
+  `icon_menu_button` at `toolbar::BUTTON` (34×32), with the three-bar `toolbar::menu_button`
+  at the right end. Any app with a row of buttons above its content uses it, the media apps
+  included.
+- **Symbols:** `rivet_look::glyphs` is Rivet's one painted set (play, pause, next, previous,
+  close, find, zoom, turn, open, save, back, forward, record, more and the rest of
+  `Glyph::ALL`), with one line weight from the theme (`glyphs::weight`, heavier in Retro).
+  Pass a `Glyph` straight to `icon_button`, or draw one with `glyphs::paint` or `show`.
+  Use it wherever an app would paint its own symbol or fall back to an emoji or a unicode
+  arrow; icons from the icon theme stay for files, folders and apps.
+- **The Retro box:** `ink::retro_frame(frame, visuals)` gives a card, bar or popover Retro's
+  corner, ink line and hard shadow, keeping its fill and margins; `ink::framed` does it only
+  when the window is Retro. Never write the 1.5 line and the 4,4 shadow out by hand.
+- **Text on a fill:** `theme::on(fill)` is the color for text and symbols on an accent
+  button, a badge or an event: white, then ink, then black, whichever reads at 4.5 to 1. Measure
+  any other pair with `theme::contrast`.
+
+### Lists and small controls
 
 A list of things a person picks from (files, messages, people, tracks, a tree of folders) is
 drawn with `rivet_look::list`, never with its own selected color, hover or row height:
