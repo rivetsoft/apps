@@ -1,8 +1,0 @@
-- Selected files are drawn with the tint and thin accent edge used across Rivet, in every view, instead of a solid accent fill.
-- The list view's column headings, the right-click menus, the menu bar and the toolbar's menu button share the look of the other Rivet apps.
-- Keyboard shortcuts (F1) are a Keyboard page in Preferences.
-- The filter in the location bar and the Open With search are the search box used across Rivet.
-- Dialogs share Rivet's dialog frame and buttons. Return moves files to the Trash, and never deletes permanently or empties the Trash; those need a click.
-- Messages along the bottom stay up for 6 seconds, and float over the window while the status bar is hidden.
-- Files dragged in from other apps on Wayland are copied into the folder shown.
-- The sidebar starts 220 points wide.
