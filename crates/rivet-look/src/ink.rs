@@ -70,9 +70,29 @@ pub fn text_lifted(p: &egui::Painter, c: Pos2, s: &str, font: FontId, color: Col
     text(p, c, s, font, color, 0.0, weight);
 }
 
-/// Ink or white, whichever reads on `fill`.
+/// Ink or white, whichever reads on `fill`, by a plain brightness cut. New code uses
+/// [`crate::theme::on`], which measures contrast.
 pub fn on(fill: Color32) -> Color32 {
     if crate::palette::luminance(fill) > 0.45 { INK } else { Color32::WHITE }
+}
+
+/// How far Retro's hard shadow falls under a box, right and down, in points.
+pub const RETRO_LIFT: i8 = 4;
+/// The width of Retro's line round a box.
+pub const RETRO_LINE: f32 = 1.5;
+
+/// The Retro box, for a card, a bar, a popover or a floating panel: `frame` with the button
+/// corner, the theme's frame ink round it and a hard shadow under it, its fill and margins kept.
+/// Use it in place of writing the corner, the stroke and the shadow out by hand.
+pub fn retro_frame(frame: egui::Frame, v: &egui::Visuals) -> egui::Frame {
+    let shadow = egui::Shadow { offset: [RETRO_LIFT; 2], blur: 0, spread: 0, color: crate::theme::retro_ink(v) };
+    frame.corner_radius(crate::theme::r_button()).stroke(Stroke::new(RETRO_LINE, crate::theme::retro_frame(v))).shadow(shadow)
+}
+
+/// `frame` as a Retro box ([`retro_frame`]) when the window is drawn Retro, and as it is in
+/// Modern.
+pub fn framed(frame: egui::Frame, v: &egui::Visuals) -> egui::Frame {
+    if crate::theme::retro() { retro_frame(frame, v) } else { frame }
 }
 
 /// A picture in a rounded square, outlined.
@@ -164,4 +184,22 @@ pub fn tag_heading(ui: &mut egui::Ui, text_s: &str, size: f32, fill: Color32, i:
     let tilt = [-1.5, 1.0, -1.0, 1.5][i % 4];
     tag(ui.painter(), r.left_center() + Vec2::new(s.x / 2.0 + 1.0, -1.0), text_s, font, fill, tilt);
     resp
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retro_frame_keeps_the_fill_and_margins_and_adds_the_box() {
+        let v = egui::Visuals::dark();
+        let base = egui::Frame::NONE.fill(Color32::RED).inner_margin(egui::Margin::same(12));
+        let f = retro_frame(base, &v);
+        assert_eq!(f.fill, Color32::RED);
+        assert_eq!(f.inner_margin, egui::Margin::same(12));
+        assert_eq!(f.stroke, Stroke::new(RETRO_LINE, crate::theme::retro_frame(&v)));
+        assert_eq!(f.shadow.offset, [RETRO_LIFT, RETRO_LIFT]);
+        assert_eq!(f.shadow.blur, 0);
+        assert_eq!(f.corner_radius, CornerRadius::same(crate::theme::r_button()));
+    }
 }

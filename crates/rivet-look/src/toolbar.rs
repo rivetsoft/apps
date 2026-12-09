@@ -1,11 +1,13 @@
-//! The toolbar Rivet Files, Rivet Vice and Rivet Mail share: flat icon buttons with tooltips,
-//! the raised location bar with its folder buttons, the menu button drawn as three bars, and the
-//! editor that arranges a toolbar. Each app keeps its own actions; these are only how they look
-//! and what a screen reader hears.
+//! The toolbar every app with one shares: the bar itself at one height ([`panel`], [`HEIGHT`]),
+//! flat icon buttons with tooltips that show an icon or one of Rivet's [`Glyph`]s, the raised
+//! location bar with its folder buttons, the menu button drawn as three bars, and the editor that
+//! arranges a toolbar. Each app keeps its own actions; these are only how they look and what a
+//! screen reader hears.
 
 use eframe::egui::{self, Color32, Stroke, StrokeKind, Vec2};
 
 use crate::a11y::Access;
+use crate::glyphs::{self, Glyph};
 use crate::palette::mix;
 use crate::theme::{r_button, r_md, r_sm, selected_tile};
 use crate::widgets::{arrow_button, trash_button};
@@ -21,17 +23,77 @@ pub const GROUP_GAP: f32 = 7.0;
 /// Between two buttons in a group.
 pub const SPACING: f32 = 5.0;
 
+/// How tall a window's toolbar is, its padding included, in every app: a row of [`BUTTON`]s with
+/// [`frame`]'s padding above and below.
+pub const HEIGHT: f32 = 50.0;
+
 /// The frame of a toolbar panel.
 pub fn frame(fill: Color32) -> egui::Frame {
     egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(SIDE_PAD, 9))
 }
 
+/// A window's toolbar: a panel along the top in `fill` (the chrome's), [`HEIGHT`] tall
+/// whatever is on it, with no line under it. Show it before the sidebars and the content:
+/// `toolbar::panel("notes-toolbar", fill).show(ui, |ui| ...)`.
+pub fn panel(id: impl egui::AsIdSalt, fill: Color32) -> egui::Panel {
+    egui::Panel::top(id).show_separator_line(false).resizable(false).exact_size(HEIGHT).frame(frame(fill))
+}
+
+/// What a toolbar button shows: an icon from the icon theme or Rivet's own, one of Rivet's
+/// painted [`Glyph`]s, or nothing (its fallback text). An `Option<&TextureHandle>` and a
+/// `Glyph` both turn into one, so `icon_button(ui, tex.as_ref(), …)` and
+/// `icon_button(ui, Glyph::Find, …)` both work.
+#[derive(Clone, Copy)]
+pub enum Icon<'a> {
+    None,
+    Texture(&'a egui::TextureHandle),
+    Glyph(Glyph),
+}
+
+impl<'a> From<Option<&'a egui::TextureHandle>> for Icon<'a> {
+    fn from(t: Option<&'a egui::TextureHandle>) -> Self {
+        t.map_or(Icon::None, Icon::Texture)
+    }
+}
+
+impl<'a> From<&'a egui::TextureHandle> for Icon<'a> {
+    fn from(t: &'a egui::TextureHandle) -> Self {
+        Icon::Texture(t)
+    }
+}
+
+impl From<Glyph> for Icon<'_> {
+    fn from(g: Glyph) -> Self {
+        Icon::Glyph(g)
+    }
+}
+
+/// The button for `icon`: an image button for a texture, an empty one (painted over by
+/// [`paint_glyph`]) for a glyph, a text one otherwise.
+fn icon_widget<'a>(icon: Icon<'a>, fallback: &str, fg: Color32) -> egui::Button<'a> {
+    match icon {
+        Icon::Texture(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg)),
+        Icon::Glyph(_) => egui::Button::new(""),
+        Icon::None => egui::Button::new(fallback.to_string()),
+    }
+}
+
+/// Paint a glyph button's symbol in the middle of its rect, faded when it can't be pressed.
+fn paint_glyph(ui: &egui::Ui, icon: Icon, r: egui::Rect, fg: Color32, enabled: bool) {
+    if let Icon::Glyph(g) = icon {
+        let fg = if enabled { fg } else { fg.gamma_multiply(ui.visuals().disabled_alpha()) };
+        glyphs::paint(ui.painter(), egui::Rect::from_center_size(r.center(), Vec2::splat(glyphs::SIZE)), g, fg);
+    }
+}
+
 /// An icon button with a tooltip, which is also its name for a screen reader. `icon` is a
-/// 16-pixel icon from the icon theme or Rivet's own, tinted with the text color; without one
-/// `fallback` is shown as text. Flat buttons have no frame until the pointer is over them, and
-/// `selected` (a view that is on, a panel that is shown) draws the selected tile under it.
+/// 16-pixel icon from the icon theme or Rivet's own, tinted with the text color, or one of
+/// Rivet's painted [`Glyph`]s; without either `fallback` is shown as text. Flat buttons have
+/// no frame until the pointer is over them, and `selected` (a view that is on, a panel that is
+/// shown) draws the selected tile under it.
 #[allow(clippy::too_many_arguments)]
-pub fn icon_button(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, fallback: &str, tip: &str, enabled: bool, selected: bool, flat: bool, size: Vec2) -> egui::Response {
+pub fn icon_button<'a>(ui: &mut egui::Ui, icon: impl Into<Icon<'a>>, fallback: &str, tip: &str, enabled: bool, selected: bool, flat: bool, size: Vec2) -> egui::Response {
+    let icon = icon.into();
     // Active buttons get the same look as a selected file; the icon keeps the normal text color.
     let fg = if selected && !flat {
         ui.visuals().selection.stroke.color
@@ -40,10 +102,7 @@ pub fn icon_button(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, fallba
     } else {
         ui.visuals().text_color()
     };
-    let btn = match icon {
-        Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg)),
-        None => egui::Button::new(fallback),
-    };
+    let btn = icon_widget(icon, fallback, fg);
     // A slot underneath the button for the selected tile.
     let under = ui.painter().add(egui::Shape::Noop);
     let btn = btn.selected(selected && !flat).min_size(size).frame_when_inactive(!flat || (selected && !flat));
@@ -54,6 +113,7 @@ pub fn icon_button(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, fallba
         let r = resp.rect;
         ui.painter().set(under, egui::Shape::Vec(vec![egui::Shape::rect_filled(r, r_sm(), fill), egui::Shape::rect_stroke(r, r_sm(), stroke, StrokeKind::Inside)]));
     }
+    paint_glyph(ui, icon, resp.rect, fg, enabled);
     resp.tip(tip)
 }
 
@@ -68,7 +128,7 @@ pub fn location_frame(v: &egui::Visuals, plain: Option<Stroke>) -> egui::Frame {
             Some(_) => v.extreme_bg_color,
             None => mix(v.window_fill, v.text_color(), 0.04),
         };
-        return egui::Frame::NONE.fill(fill).stroke(stroke).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: crate::theme::retro_ink(v) }).corner_radius(r_button()).inner_margin(egui::Margin::same(4));
+        return crate::ink::retro_frame(egui::Frame::NONE.fill(fill), v).stroke(stroke).inner_margin(egui::Margin::same(4));
     }
     let (fill, shadow, stroke) = match plain {
         Some(stroke) => (v.extreme_bg_color, egui::Shadow::NONE, stroke),
@@ -90,15 +150,13 @@ pub fn crumb(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, label: &str,
 }
 
 /// An icon button that opens `menu` below it (a choice of views, a choice of ways to do one
-/// thing), named by its tooltip like [`icon_button`].
-pub fn icon_menu_button<R>(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, fallback: &str, tip: &str, enabled: bool, menu: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
+/// thing), named by its tooltip like [`icon_button`], and showing an icon or a glyph as it does.
+pub fn icon_menu_button<'a, R>(ui: &mut egui::Ui, icon: impl Into<Icon<'a>>, fallback: &str, tip: &str, enabled: bool, menu: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
+    let icon = icon.into();
     let fg = if enabled { ui.visuals().text_color() } else { ui.visuals().weak_text_color() };
-    let btn = match icon {
-        Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg)),
-        None => egui::Button::new(fallback),
-    };
-    let btn = btn.min_size(BUTTON).frame_when_inactive(false);
+    let btn = icon_widget(icon, fallback, fg).min_size(BUTTON).frame_when_inactive(false);
     let r = ui.add_enabled_ui(enabled, |ui| egui::containers::menu::MenuButton::from_button(btn).ui(ui, menu).0).inner;
+    paint_glyph(ui, icon, r.rect, fg, true);
     r.tip(tip)
 }
 
@@ -142,16 +200,10 @@ pub fn inset(v: &egui::Visuals, around: Around) -> (egui::Frame, egui::Frame) {
     (outer, inner.corner_radius(corner))
 }
 
-/// The menu button: three bars, the same in every icon theme, opening `menu` below it.
+/// The menu button: three bars ([`Glyph::Menu`]), the same in every icon theme, opening `menu`
+/// below it. It is a [`BUTTON`] like the rest of the toolbar, and sits at its right end.
 pub fn menu_button<R>(ui: &mut egui::Ui, tip: &str, menu: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
-    let fg = ui.visuals().text_color();
-    let btn = egui::Button::new("").min_size(BUTTON).frame_when_inactive(false);
-    let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, menu);
-    let c = r.0.rect.center();
-    for dy in [-4.5f32, 0.0, 4.5] {
-        ui.painter().line_segment([c + Vec2::new(-6.5, dy), c + Vec2::new(6.5, dy)], Stroke::new(1.8, fg));
-    }
-    r.0.tip(tip)
+    icon_menu_button(ui, Glyph::Menu, "", tip, true, menu)
 }
 
 /// Draws a toolbar's items in a row, where the flexible ones share the width the others leave
@@ -290,4 +342,55 @@ pub fn editor_buttons<T: Item>(ui: &mut egui::Ui, layout: &mut Vec<T>, all: &[T]
         }
     });
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs one frame with a toolbar of `row` and gives the toolbar's rect.
+    fn bar(row: impl Fn(&mut egui::Ui)) -> egui::Rect {
+        let ctx = egui::Context::default();
+        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(800.0, 600.0))), ..Default::default() };
+        let mut rect = egui::Rect::NOTHING;
+        let mut full = ctx.run_ui(input, |ui| {
+            rect = panel("test-toolbar", Color32::DARK_GRAY).show(ui, |ui| ui.horizontal(|ui| row(ui))).response.rect;
+        });
+        full.textures_delta.clear();
+        rect
+    }
+
+    #[test]
+    fn a_toolbar_is_one_height_whatever_is_on_it() {
+        let buttons = bar(|ui| {
+            icon_button(ui, Glyph::Back, "", "Back", true, false, true, BUTTON);
+            icon_button(ui, Glyph::Find, "", "Find", false, true, true, BUTTON);
+            menu_button(ui, "Menu", |ui| ui.label("Preferences"));
+        });
+        let small = bar(|ui| {
+            icon_button(ui, Glyph::Close, "", "Close", true, false, true, SMALL_BUTTON);
+        });
+        let text = bar(|ui| {
+            icon_button(ui, None, "Open", "Open a file", true, false, false, BUTTON);
+        });
+        for r in [buttons, small, text] {
+            assert_eq!(r.height(), HEIGHT, "{r:?}");
+        }
+        assert_eq!(BUTTON.y + 2.0 * 9.0, HEIGHT);
+    }
+
+    #[test]
+    fn a_glyph_button_paints_its_glyph() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            icon_button(ui, Glyph::Play, "", "Play", true, false, true, BUTTON);
+        });
+        out.textures_delta.clear();
+        // Its background and the triangle, at least.
+        assert!(!out.shapes.is_empty());
+        let tex = ctx.load_texture("t", egui::ColorImage::new([16, 16], vec![Color32::WHITE; 256]), Default::default());
+        assert!(matches!(Icon::from(Some(&tex)), Icon::Texture(_)));
+        assert!(matches!(Icon::from(None::<&egui::TextureHandle>), Icon::None));
+        assert!(matches!(Icon::from(Glyph::Find), Icon::Glyph(Glyph::Find)));
+    }
 }

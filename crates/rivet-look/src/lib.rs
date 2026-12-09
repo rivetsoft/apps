@@ -14,6 +14,7 @@ pub mod chooser;
 pub mod clip;
 pub mod crash;
 pub mod fonts;
+pub mod glyphs;
 pub mod highlight;
 pub mod ink;
 pub mod live;
