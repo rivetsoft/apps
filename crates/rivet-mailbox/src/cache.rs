@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::compose::{self, Draft};
+use crate::filter::Filter;
 use crate::imap::{Folder, Role};
 use crate::mime::{self, Addr};
 
@@ -458,25 +459,23 @@ impl Cache {
         self.set_pending(&list)
     }
 
-    /// Messages whose text has every word of `query` (any case), in their people, subject or
-    /// text: their folder and UID, newest first.
+    /// Messages that match what's typed in the search bar: every plain word (any case) in their
+    /// people, subject or text, and every filter (`from:`, `is:unread`, `in:`…, see `filter`).
+    /// Their folder and UID, newest first.
     pub fn search(&self, query: &str) -> Vec<(usize, u32)> {
-        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-        if words.is_empty() {
+        self.search_filter(&Filter::parse(query), crate::filter::today())
+    }
+
+    pub fn search_filter(&self, f: &Filter, today: chrono::NaiveDate) -> Vec<(usize, u32)> {
+        if f.is_empty() {
             return Vec::new();
         }
         let mut hits = Vec::new();
-        for (i, k) in self.folders.iter().enumerate() {
+        for i in f.scope(&self.folders) {
+            let k = &self.folders[i];
             let fd = self.folder_dir(&k.folder.name);
             for m in &k.messages {
-                let people: String = m.from.iter().chain(&m.to).chain(&m.cc).map(|a| format!("{} {} ", a.name, a.email)).collect();
-                let head = format!("{people} {} {}", m.subject, m.preview).to_lowercase();
-                let mut missing: Vec<&String> = words.iter().filter(|w| !head.contains(w.as_str())).collect();
-                if !missing.is_empty() {
-                    let body = std::fs::read_to_string(fd.join(format!("{}.txt", m.uid))).unwrap_or_default().to_lowercase();
-                    missing.retain(|w| !body.contains(w.as_str()));
-                }
-                if missing.is_empty() {
+                if f.matches(m, &mut || std::fs::read_to_string(fd.join(format!("{}.txt", m.uid))).unwrap_or_default(), today) {
                     hits.push((m.date, i, m.uid));
                 }
             }
@@ -598,6 +597,10 @@ mod tests {
         assert_eq!(back.search("BLUE noon"), [(0, 2)]);
         assert_eq!(back.search("kim"), [(0, 1)]);
         assert!(back.search("purple").is_empty());
+        assert_eq!(back.search("from:sam is:unread"), [(0, 2)]);
+        assert_eq!(back.search("is:read before:2026-11-30 in:inbox"), [(0, 1)]);
+        assert_eq!(back.search("in:inbox"), [(0, 2), (0, 1)]);
+        assert!(back.search("in:archive").is_empty());
         let mut back = back;
         back.apply(Action::Flag { folder: "INBOX".into(), uids: vec![2], flag: "\\Seen".into(), on: true }).unwrap();
         back.apply(Action::Move { folder: "INBOX".into(), uids: vec![1], dest: "Archive".into() }).unwrap();

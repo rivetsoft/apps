@@ -329,3 +329,97 @@ fn an_html_signature_with_a_logo_goes_and_comes_back() {
     assert!(doc.images.iter().any(|i| i.src == format!("cid:{cid}") && !i.remote));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Many messages at once: a filter finds 500 old newsletters on the server, most of them never
+/// brought down, Select All archives them in batches, and Undo brings every one back. Then all
+/// of them are marked read and that's undone too.
+#[test]
+fn archiving_500_by_filter_and_undoing_it() {
+    use rivet_mailbox::bulk::{self, Job, Op};
+    use rivet_mailbox::filter::{self, Filter};
+    let Some((host, imap_port, smtp_port)) = server() else {
+        eprintln!("RIVET_MAIL_LIVE isn't set: skipped");
+        return;
+    };
+    let stamp = chrono::Utc::now().timestamp_millis();
+    let email = format!("bulk{stamp}@example.org");
+    let acct = Account { id: "bulk".into(), email: email.clone(), name: "Rivet".into(), auth: Auth::Password(email.clone()), imap: Server::new(&host, imap_port, Security::Plain), smtp: Server::new(&host, smtp_port, Security::Plain), ..Default::default() };
+    let cred = Credential::Password { user: email.clone(), pass: "secret".into() };
+    let dir = std::env::temp_dir().join(format!("rivet-mail-live-bulk-{stamp}"));
+    let mut cache = Cache::open_at(&dir);
+
+    // 500 newsletters from two months ago, 20 from this week, and 10 old letters from a friend.
+    let mut imap = Imap::connect(&acct.imap, &cred).expect("connect");
+    let then = chrono::Utc::now() - chrono::Duration::days(60);
+    let old = then.format("%d-%b-%Y %H:%M:%S +0000").to_string();
+    let put = |imap: &mut Imap, from: &str, n: usize, date: Option<&str>| {
+        let sent = if date.is_some() { then.to_rfc2822() } else { chrono::Utc::now().to_rfc2822() };
+        let message = format!("From: {from}\r\nTo: {email}\r\nSubject: Issue {n}\r\nDate: {sent}\r\nMessage-ID: <{n}.{stamp}.{}>\r\n\r\nThis week's news.\r\n", from.replace(['<', '>', ' '], ""));
+        imap.append_at("INBOX", &[], date, message.as_bytes()).expect("append");
+    };
+    for n in 0..500 {
+        put(&mut imap, "News <newsletter@x.org>", n, Some(&old));
+    }
+    for n in 500..520 {
+        put(&mut imap, "News <newsletter@x.org>", n, None);
+    }
+    for n in 0..10 {
+        put(&mut imap, "Sam <sam@example.org>", n, Some(&old));
+    }
+    // Only the newest 40 are brought down.
+    let report = sync::sync_with(&acct, imap, &cred, &mut cache, 40, &|_| {}).expect("sync");
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    let inbox = cache.by_role(Role::Inbox).expect("an inbox");
+    assert_eq!(cache.folders[inbox].messages.len(), 40);
+
+    // Kept here, the filter finds only some; on the server, all 500.
+    let f = Filter::parse("from:newsletter@x.org older_than:30d");
+    let here = cache.search_filter(&f, filter::today());
+    assert!(here.len() < 500, "{}", here.len());
+    let folders: Vec<String> = f.scope(&cache.folders).into_iter().map(|i| cache.folders[i].folder.name.clone()).collect();
+    let mut imap = Imap::connect(&acct.imap, &cred).expect("connect");
+    let found = bulk::search(&mut imap, &folders, &f, filter::today()).expect("search");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].1.len(), 500);
+    for (_, u) in &here {
+        assert!(found[0].1.contains(&cache.folders[inbox].messages.iter().find(|m| m.uid == *u).unwrap().uid));
+    }
+
+    // Archived, in batches.
+    let dest = sync::archive_dest(&acct, &cache);
+    let jobs: Vec<Job> = found.iter().map(|(folder, uids)| Job { folder: folder.clone(), uids: uids.clone(), op: Op::Move(dest.clone()) }).collect();
+    let mut steps = Vec::new();
+    let out = bulk::apply(&mut imap, &jobs, &AtomicBool::new(false), &mut |n| steps.push(n));
+    assert!(out.failed.is_empty(), "{:?}", out.failed);
+    assert_eq!(out.changed(), 500);
+    assert_eq!(steps, vec![250, 500]);
+    let count = |imap: &mut Imap, folder: &str, criteria: &str| {
+        imap.select(folder, true).expect("select");
+        imap.search(criteria).expect("search").len()
+    };
+    assert_eq!(count(&mut imap, "INBOX", "ALL"), 30);
+    assert_eq!(count(&mut imap, &dest, "FROM \"newsletter@x.org\""), 500);
+
+    // Undo puts every one back.
+    let back = bulk::undo(&mut imap, &out.done, &mut |_| {});
+    assert!(back.failed.is_empty(), "{:?}", back.failed);
+    assert_eq!(back.changed(), 500);
+    assert_eq!(count(&mut imap, "INBOX", "ALL"), 530);
+    assert_eq!(count(&mut imap, &dest, "ALL"), 0);
+    assert_eq!(count(&mut imap, "INBOX", &f.criteria(filter::today())), 500);
+
+    // Marked read, then undone: only those that changed go back.
+    let all = bulk::search(&mut imap, &["INBOX".into()], &Filter::parse("from:newsletter@x.org"), filter::today()).expect("search");
+    imap.select("INBOX", false).expect("select");
+    let first: Vec<u32> = all[0].1.iter().copied().take(5).collect();
+    imap.store(&first, true, &["\\Seen"]).expect("store");
+    let jobs = vec![Job { folder: "INBOX".into(), uids: all[0].1.clone(), op: Op::Flag("\\Seen".into(), true) }];
+    let out = bulk::apply(&mut imap, &jobs, &AtomicBool::new(false), &mut |_| {});
+    assert_eq!(out.changed(), 515);
+    assert_eq!(count(&mut imap, "INBOX", "UNSEEN"), 10);
+    let back = bulk::undo(&mut imap, &out.done, &mut |_| {});
+    assert_eq!(back.changed(), 515);
+    assert_eq!(count(&mut imap, "INBOX", "SEEN"), 5);
+    imap.logout();
+    let _ = std::fs::remove_dir_all(&dir);
+}

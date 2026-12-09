@@ -4,15 +4,19 @@
 //! made into formatted text with its links, its remote pictures held back and its tracking pixels
 //! dropped (`html`); messages grouped into conversations (`thread`); a cache of plain files that
 //! opens at once and reads offline (`cache`); the accounts and finding a provider's servers
-//! (`account`, `autoconfig`); each address's signature (`signature`); and keeping the cache in step with the server (`sync`).
+//! (`account`, `autoconfig`); each address's signature (`signature`); keeping the cache in step with
+//! the server (`sync`); what's typed in the search bar as a filter (`filter`); and changing many
+//! messages at once (`bulk`).
 //!
 //! Everything here blocks: an app runs it on a thread. `docs/mail.md` is the design.
 
 pub mod account;
 pub mod autoconfig;
+pub mod bulk;
 pub mod cache;
 pub mod codec;
 pub mod compose;
+pub mod filter;
 pub mod html;
 pub mod imap;
 pub mod markup;

@@ -140,8 +140,73 @@ message to a window of its own (Pop in brings a reply back).
   stays.
 
 Keys: Ctrl+N write, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+Shift+F or Ctrl+L forward (each
-to the newest message), A archive, S star, Delete, J and K or the arrows to move through the list, Ctrl+Enter
-send.
+to the newest message), E or A archive, # or Delete delete, V move to a folder, Shift+I mark as read,
+Shift+U mark as unread, S star or unstar, ! junk or not junk, J and K or the arrows to move through
+the list, Ctrl+Enter send.
+
+### Many conversations at once
+
+Ctrl-click picks one more conversation (the open one is picked with it), Shift-click picks the run
+from the last one picked, Ctrl+A picks the whole list, Space or X picks the one the arrows are on,
+Shift+Up and Shift+Down grow the run, and Esc lets go. Hovering a row turns its picture into a box
+to tick; while anything is picked every row shows its box. With more than one picked, the
+conversation's place says how many ("12 conversations selected") with Archive, Delete, Move To,
+Mark as Read or Unread, Star or Unstar, and Junk or Not Junk. The same actions are on the toolbar
+(Move To and Junk can be added to it), on the keys above, and in a row's right-click menu, which
+works on the picked conversations or, on a row not picked, on that one.
+
+One conversation open works as before (its changes wait in `pending`). A change to many goes
+straight to the server on a thread of its own (`rivet_mailbox::bulk`): the messages are grouped by
+folder and changed 250 UIDs to a command, with `UID MOVE` (or `UID COPY` and `EXPUNGE` where the
+server has no MOVE) and `UID STORE`. A flag change first asks the server which of the UIDs don't
+have the flag that way yet (`UID SEARCH UID … UNSEEN`), so only those change and only those go
+back on Undo. Google and Microsoft accounts are read over IMAP too, so they take the same path;
+Gmail's Archive is a move to All Mail.
+
+The list changes at once: moved messages are hidden (until a sync finds them gone), and flags are
+set in the cache. Past 250 messages the status bar counts them ("Archiving 250 of 1,240
+messages…"). **Undo** is there while it runs and for 10 seconds after: it shows everything again at
+once, stops between batches, and moves each message back from where the server said it went
+(UIDPLUS's `COPYUID`), or, on a server without UIDPLUS, finds it there by its Message-ID; flags go
+back the other way. A sync then brings the moved-back messages under their new UIDs. Deleting from
+the Trash is for good and offers no Undo. Batches that fail come back to the list and leave one
+line, such as "3 messages couldn't be archived.", with **Try Again** and the server's words after
+it. A batch needs the connection: offline it fails with Try Again rather than waiting in
+`pending`.
+
+### Search filters
+
+The search bar takes filters beside plain words, every one of which must match:
+
+| Filter | Matches |
+| --- | --- |
+| `word`, `"two words"` | The words anywhere: the people, the subject or the text |
+| `from:sam`, `from:news@x.org` | The sender's name or address contains it |
+| `to:kim` | To or Cc |
+| `subject:"year end"` | Words in the subject |
+| `has:attachment` | Files attached (on the server: a `multipart/mixed` message or an attachment part) |
+| `is:unread`, `is:read`, `is:starred` | The message's flags |
+| `before:2026-05-01`, `after:2026-05-01` | Came before that day, or on it and after |
+| `older_than:30d`, `newer_than:2w` | By age: `d` days, `w` weeks, `m` months of 30 days, `y` years |
+| `larger:5M`, `smaller:500K` | By size, in bytes, `K` or `M` |
+| `in:inbox`, `in:archive`, `in:Receipts`, `in:anywhere` | The folder: by what it's for (`inbox`, `sent`, `drafts`, `archive`, `trash`, `junk` or `spam`) or its name |
+
+Keys are any case. A value with a space is quoted. Without `in:`, every folder but the Trash and
+Junk is searched; `in:anywhere` takes those in too. A key Mail doesn't know, or a value it can't
+read (`before:soon`), is searched for as words, and a key still being typed (`is:`) is left out
+until it has its value. Typing a key's start suggests the keys (`is:` offers `is:unread`,
+`is:read` and `is:starred`), and `from:` or `to:` suggests people from Rivet Contacts and those
+mail came from; the arrows and Enter or a click put one in. The filters show as chips under the
+list's title, each with a ✕ that takes it out of the search.
+
+Search runs over the mail kept here (`Cache::search`, through `rivet_mailbox::filter`). With the
+whole list picked (Ctrl+A), Mail asks the server for every match too (`UID SEARCH` in each folder
+the filter looks in, the filter made into IMAP criteria by `Filter::criteria`), and a bar over the
+list offers **Select All N Matching** when the server has more than the list shows. With it on,
+an action takes in every match on the server, those never brought down included, so
+`from:newsletter@x.org older_than:30d`, Ctrl+A, Select All Matching and Archive clears them from
+the whole mailbox. On the server, dates are the day it got the message (`BEFORE`, `SINCE`), which
+for most mail is the day it was sent.
 
 Everything is drawn with `rivet-look`: the desktop's colors and font, Modern and Retro, light
 and dark, Rivet's icons. There's no web engine.
@@ -262,7 +327,7 @@ outbox                  mail that couldn't be sent yet
 
 A folder's name is percent-encoded as its folder name. Opening the window reads the indexes only;
 a message's file is read when it's opened. Search reads the `.txt` files of the account, on a
-thread, so it covers what's kept here, not what's only on the server.
+thread, so it covers what's kept here; Select All Matching asks the server for the rest.
 
 Read, star, archive and delete are applied to the cache at once and added to `pending`; the
 next sync takes them to the server and drops the ones it accepted. They work offline, and stay

@@ -12,7 +12,9 @@ use eframe::egui::{self, ColorImage};
 use rivet_accounts::{Client, Provider, Service, signins};
 use rivet_mailbox::account::{self, Account, Auth, Credential};
 use rivet_mailbox::autoconfig::{self, Found};
+use rivet_mailbox::bulk::{self, Done, Job, Outcome};
 use rivet_mailbox::cache::{Cache, Summary};
+use rivet_mailbox::filter::{self, Filter};
 use rivet_mailbox::html::{self, Doc};
 use rivet_mailbox::imap::Imap;
 use rivet_mailbox::mime::{self, Message};
@@ -84,6 +86,28 @@ pub enum Reply {
     Pushed {
         id: String,
         result: Result<Vec<String>, String>,
+    },
+    /// How many messages of a batch of changes (its number) are done.
+    BulkProgress {
+        batch: u64,
+        done: usize,
+    },
+    /// A batch of changes done, or as far as it got; `undone`: what taking it back did, when
+    /// Undo was chosen while it ran.
+    BulkDone {
+        batch: u64,
+        outcome: Result<Outcome, String>,
+        undone: Option<Outcome>,
+    },
+    /// A batch of changes taken back.
+    BulkUndone {
+        batch: u64,
+        outcome: Result<Outcome, String>,
+    },
+    /// Every message on the server matching a search, by folder.
+    Matched {
+        query: String,
+        found: Result<bulk::Found, String>,
     },
 }
 
@@ -256,6 +280,47 @@ impl Worker {
             let cache = Cache::open(&acct.id);
             let result = sync::push(&acct, &cache);
             say(Reply::Pushed { id: acct.id.clone(), result });
+        });
+    }
+
+    /// Make changes to many messages on the server, in batches. `stop` set while it runs takes
+    /// back what was done.
+    pub fn bulk(&self, acct: Account, batch: u64, jobs: Vec<Job>, stop: Arc<AtomicBool>) {
+        self.spawn(move |say| {
+            let outcome = sync::connect(&acct).map(|(mut imap, _)| {
+                let out = bulk::apply(&mut imap, &jobs, &stop, &mut |done| say(Reply::BulkProgress { batch, done }));
+                let undone = stop.load(Ordering::Relaxed).then(|| bulk::undo(&mut imap, &out.done, &mut |_| {}));
+                imap.logout();
+                (out, undone)
+            });
+            match outcome {
+                Ok((out, undone)) => say(Reply::BulkDone { batch, outcome: Ok(out), undone }),
+                Err(e) => say(Reply::BulkDone { batch, outcome: Err(e), undone: None }),
+            }
+        });
+    }
+
+    /// Take back a batch of changes that finished.
+    pub fn bulk_undo(&self, acct: Account, batch: u64, done: Vec<Done>) {
+        self.spawn(move |say| {
+            let outcome = sync::connect(&acct).map(|(mut imap, _)| {
+                let out = bulk::undo(&mut imap, &done, &mut |_| {});
+                imap.logout();
+                out
+            });
+            say(Reply::BulkUndone { batch, outcome });
+        });
+    }
+
+    /// Find every message on the server matching `query` in `folders`.
+    pub fn find_all(&self, acct: Account, query: String, folders: Vec<String>) {
+        self.spawn(move |say| {
+            let found = sync::connect(&acct).and_then(|(mut imap, _)| {
+                let found = bulk::search(&mut imap, &folders, &Filter::parse(&query), filter::today());
+                imap.logout();
+                found
+            });
+            say(Reply::Matched { query, found });
         });
     }
 
