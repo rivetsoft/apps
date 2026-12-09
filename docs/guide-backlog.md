@@ -7,6 +7,41 @@ it.
 
 ## Rivet Shell
 
+### Settings: hints cut to one line (standardization, wave 2)
+
+From Rivet Shell's Settings, where each hint is now one short sentence.
+
+- **Clipboard** (`settings_app.rs`): passwords copied from a password manager are never kept in
+  the history. Turning the history off forgets every copy, pinned ones too.
+- **Notifications** (`settings_app.rs`): past notifications stay in quick settings. If mako, dunst
+  or another shell is running, that program shows notifications instead of Rivet Shell.
+- **Colors, contrast** (`settings_app/colors.rs`): 0 keeps the generated scheme as designed.
+- **Displays** (`settings_app/displays.rs`): the shell adds one line to the end of the compositor's
+  config file so the screen settings made here take effect, and saves a copy of the original first.
+  After you apply, the screens go back to how they were unless you keep the changes in time.
+- **Idle and lock** (`settings_app/idle_lock.rs`): the lock command has to stay open until you
+  unlock, so the shell knows the screen is locked. With swaylock, leave out `-f`.
+- **AI item** (`settings_app/item_opts.rs`): Claude, Codex and Grok use the sign-in from their own
+  apps. For OpenRouter or DeepSeek, add the key to the shell's AI environment file as
+  `OPENROUTER_API_KEY` or `DEEPSEEK_API_KEY`.
+- **Sub panels** (`settings_app/panel_editor.rs`): moving the pointer straight through the edge
+  doesn't open the panel; it has to pause there.
+- **Side panels** (`settings_app/panel_editor.rs`): numbers sit under their symbols, the clock wraps
+  onto lines and the window title runs downward. Plugins you turn on appear under Add Item.
+- **Plugins** (`settings_app/plugins.rs`): third-party plugins are made by other people.
+- **Softcore, blur** (`settings_app/softcore_page.rs`): Rivet Shell blurs behind its own surfaces in
+  their own shapes; turn that on in Appearance.
+- **Softcore, key bindings** (`settings_app/softcore_page.rs`): a binding with no action takes one
+  of Softcore's own away.
+- **Applications** (`settings_app/themed_apps.rs`): kitty, Ghostty, Alacritty, foot, Zed and btop
+  can take the theme's colors. Qt apps opened before the theme was turned on take it when they
+  start again.
+- **Weather** (`settings_app/weather_opts.rs`): the weather is asked for only while the widget or
+  the panel item is on.
+- **Window look** (`settings_app/window_look.rs`): gaps, borders and corners can be set in Rivet
+  Shell's Settings on niri, Hyprland and mango; on other compositors, in the compositor's own
+  settings.
+
 ### Plugins: hooks
 
 From `settings_app/plugins.rs`, Hooks section.
@@ -559,6 +594,32 @@ Rivet Shell's lock screen checks the password through PAM, using the "rivet-shel
 `/etc/pam.d/rivet-shell` exists and the "login" service otherwise. With another
 locker, the command must keep running until the screen unlocks, so the shell knows the screen is
 locked. That is why swaylock's `-f` (which makes it return at once) has to be left out.
+
+## Rivet Files
+
+### Sidebar: Host system files (Flatpak)
+
+Location: `apps/rivet-files/src/app/chrome.rs`, the tooltip on "Host system files".
+
+- In the Flatpak, File System at the top of the sidebar is the Flatpak's own copy of the
+  system: its /usr, /bin and /etc. Host system files is the computer's own /usr, /bin and
+  /etc, through /run/host.
+
+### Preferences: terminal mode's icons
+
+Location: `apps/rivet-files/src/app/dialogs.rs`, the hint under the monospace font.
+
+- Terminal mode draws its file icons from a Nerd Font. It uses the monospace font when that
+  is a Nerd Font, and otherwise looks for one installed. Without one, the icons stay as
+  they are.
+
+### Preferences: Use Rivet as the file picker
+
+Location: `apps/rivet-files/src/app/dialogs.rs`, the tooltip on "Use Rivet".
+
+- Apps that ask the desktop for a file picker (through the portal) get Rivet Files' Open
+  and Save window. The picker used before stays as the fallback, for anything Rivet Files
+  can't answer.
 
 ## Rivet Vice
 

@@ -4,7 +4,7 @@ use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Id, Key, Vec2};
 use std::path::PathBuf;
 
-use super::{Dialog, RivetApp, r_lg, r_md};
+use super::{Dialog, RivetApp, r_md};
 use crate::media::{self, Keep, Size};
 use crate::preview::Kind;
 
@@ -47,7 +47,7 @@ pub(super) fn header(ui: &mut egui::Ui, title: &str, close_icon: &Option<egui::T
             let resp = resp.role(Role::Button, "Close").on_hover_text("Close (Esc)");
             let fg = if resp.hovered() {
                 ui.painter().circle_filled(r.center(), 13.0, danger);
-                super::StatusColors::on(danger)
+                rivet_look::theme::on(danger)
             } else {
                 ui.visuals().text_color()
             };
@@ -77,7 +77,7 @@ fn footer(ui: &mut egui::Ui, note: &str, action: &str, enabled: bool) -> (bool, 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
-            let btn = egui::Button::new(egui::RichText::new(action).color(if enabled { super::StatusColors::on(success) } else { weak }))
+            let btn = egui::Button::new(egui::RichText::new(action).color(if enabled { rivet_look::theme::on(success) } else { weak }))
                 .fill(if enabled { success } else { ui.visuals().widgets.inactive.weak_bg_fill });
             ok = ui.add_enabled(enabled, btn).clicked();
             cancel = ui.button("Cancel").clicked();
@@ -95,7 +95,7 @@ fn card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
 }
 
 fn frame(ctx: &egui::Context) -> egui::Frame {
-    egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(r_lg())
+    rivet_look::dialog::frame(ctx)
 }
 
 impl RivetApp {
@@ -105,7 +105,7 @@ impl RivetApp {
         let Dialog::Convert(st) = &mut self.dialog else { return true };
         let mut ok = false;
         let mut cancel = false;
-        let r = egui::Modal::new(Id::unique("convert")).frame(frame(ctx)).show(ctx, |ui| {
+        let r = egui::Modal::new(Id::unique("convert")).frame(frame(ctx)).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
             ui.set_width(520.0);
             ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
             ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
@@ -172,7 +172,7 @@ impl RivetApp {
         let mut ok = false;
         let mut cancel = false;
         let size = if st.by_percent { Size::Percent(st.percent.max(1)) } else { Size::Fit(st.width.max(1), st.height.max(1)) };
-        let r = egui::Modal::new(Id::unique("resize")).frame(frame(ctx)).show(ctx, |ui| {
+        let r = egui::Modal::new(Id::unique("resize")).frame(frame(ctx)).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
             ui.set_width(520.0);
             ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
             ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);

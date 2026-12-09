@@ -147,7 +147,7 @@ impl Kit {
         let t = ink::measure(&self.p, text, font.clone());
         let r = Rect::from_center_size(c, t + Vec2::new(26.0, 12.0) * self.k);
         ink::sticker(&self.p, r, &self.card(fill, tilt, 4.0, self.r_tag));
-        ink::text(&self.p, c, text, font, ink::on(fill), tilt, 0.0);
+        ink::text(&self.p, c, text, font, rivet_look::theme::on(fill), tilt, 0.0);
         r.size()
     }
 }
@@ -185,7 +185,7 @@ pub fn draw(ui: &mut egui::Ui, v: &View) -> Vec<LockAct> {
         well: vis.extreme_bg_color,
         text: vis.text_color(),
         weak: vis.weak_text_color(),
-        bad: Color32::from_rgb(0xe8, 0x4a, 0x5f),
+        bad: rivet_look::theme::status(ui.ctx()).danger,
         r_card: r,
         r_ctl: r * 0.6,
         r_tag: r * 0.35,
@@ -213,7 +213,7 @@ fn sticker_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>)
     let ts = ink::measure(p, &time, font.clone());
     let clock = Rect::from_center_size(Pos2::new(cx, full.top() + full.height() * 0.28), Vec2::new(ts.x + 80.0 * k, ts.y + 12.0 * k));
     ink::sticker(p, clock, &kit.card(v.accent, -2.5, 12.0, kit.r_card));
-    ink::text(p, clock.center(), &time, font, ink::on(v.accent), -2.5, 1.4 * k);
+    ink::text(p, clock.center(), &time, font, rivet_look::theme::on(v.accent), -2.5, 1.4 * k);
     if v.date {
         let date = v.now.format("%A, %B %-d").to_string().to_uppercase();
         let dw = ink::measure(p, &date, ink::mono(20.0 * k)).x;
@@ -369,7 +369,7 @@ fn who(kit: &Kit, v: &View, r: Rect, radius: f32) {
         None => {
             ink::sticker(&kit.p, r, &kit.card(v.accent, 0.0, 0.0, radius));
             let initial = v.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-            ink::text(&kit.p, r.center(), &initial, ink::heavy(r.height() * 0.5), ink::on(v.accent), 0.0, 0.8 * kit.k);
+            ink::text(&kit.p, r.center(), &initial, ink::heavy(r.height() * 0.5), rivet_look::theme::on(v.accent), 0.0, 0.8 * kit.k);
         }
     }
 }
@@ -449,7 +449,7 @@ pub(crate) fn session_pill(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, 
     } else {
         let fill = if resp.hovered() { rivet_look::palette::mix(v.second, kit.surface, 0.2) } else { v.second };
         ink::sticker(p, r, &kit.card(fill, 0.0, 0.0, kit.r_tag));
-        ink::on(fill)
+        rivet_look::theme::on(fill)
     };
     p.text(Pos2::new(r.left() + 14.0 * k, r.center().y), egui::Align2::LEFT_CENTER, name, font, col);
     // Up and down marks, as on a list to choose from.
@@ -528,7 +528,7 @@ fn track(ui: &mut egui::Ui, kit: &Kit, v: &View, t: &Track, r: Rect, tilt: f32, 
     let art = r.height() - 28.0 * k;
     let ac = at(Vec2::new(-r.width() / 2.0 + 14.0 * k + art / 2.0, 0.0));
     ink::sticker(p, Rect::from_center_size(ac, Vec2::splat(art)), &kit.card(v.third, tilt, 0.0, kit.r_ctl));
-    glyph::note(p, ac, ink::on(v.third), k);
+    glyph::note(p, ac, rivet_look::theme::on(v.third), k);
     let tx = -r.width() / 2.0 + 28.0 * k + art;
     // The text stops short of the back button.
     let room = right - 64.0 * k - 15.0 * k - 10.0 * k - tx;
@@ -575,7 +575,7 @@ fn power(ui: &mut egui::Ui, kit: &Kit, v: &View, bottom_right: Pos2, acts: &mut 
         let lift = if lifted && !pressed { 4.0 } else { 0.0 };
         let shift = if pressed && lifted { Vec2::splat(3.0 * k) } else { Vec2::ZERO };
         ink::sticker(p, r.translate(shift), &kit.card(fill, 0.0, lift, kit.r_ctl));
-        let col = if asking { ink::on(v.accent) } else { kit.text };
+        let col = if asking { rivet_look::theme::on(v.accent) } else { kit.text };
         match a {
             LockAct::Suspend => glyph::moon(p, c + shift, col, false),
             LockAct::Restart => glyph::refresh(p, c + shift, col),
@@ -610,65 +610,43 @@ pub(crate) fn split_time(t: &str) -> (String, String) {
 
 /// The power buttons' and the media card's symbols, drawn with lines (Rivet Shell draws the same
 /// ones elsewhere).
+/// The face's symbols, from the set every Rivet app shares, centered on `c`; the player's
+/// scale with the face (`k`).
 pub mod glyph {
-    use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, Vec2};
+    use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
+    use rivet_look::glyphs::{self, Glyph};
 
-    fn arc(p: &egui::Painter, c: Pos2, r: f32, from: f32, to: f32, s: Stroke) {
-        let n = 14;
-        let pts: Vec<Pos2> = (0..=n)
-            .map(|i| {
-                let a = from + (to - from) * i as f32 / n as f32;
-                c + Vec2::new(a.cos(), a.sin()) * r
-            })
-            .collect();
-        p.add(Shape::line(pts, s));
+    fn at(p: &egui::Painter, c: Pos2, size: f32, g: Glyph, col: Color32) {
+        glyphs::paint(p, Rect::from_center_size(c, Vec2::splat(size)), g, col);
     }
 
     pub fn power(p: &egui::Painter, c: Pos2, col: Color32) {
-        let s = Stroke::new(1.9, col);
-        use std::f32::consts::PI;
-        arc(p, c + Vec2::new(0.0, 1.0), 7.0, -PI / 2.0 + 0.7, 3.0 * PI / 2.0 - 0.7, s);
-        p.line_segment([c + Vec2::new(0.0, -7.5), c + Vec2::new(0.0, 0.5)], s);
+        at(p, c, 17.0, Glyph::Power, col);
     }
 
     pub fn moon(p: &egui::Painter, c: Pos2, col: Color32, _on: bool) {
-        use std::f32::consts::PI;
-        let s = Stroke::new(1.9, col);
-        arc(p, c, 7.5, PI * 0.15, PI * 1.85, s);
-        arc(p, c + Vec2::new(3.8, -2.6), 5.5, PI * 0.42, PI * 1.25, s);
+        at(p, c, 17.0, Glyph::Moon, col);
     }
 
     pub fn refresh(p: &egui::Painter, c: Pos2, col: Color32) {
-        use std::f32::consts::PI;
-        arc(p, c, 6.5, -PI * 0.3, PI * 1.45, Stroke::new(1.8, col));
-        let tip = c + Vec2::new((-PI * 0.3).cos(), (-PI * 0.3).sin()) * 6.5;
-        p.add(Shape::convex_polygon(vec![tip + Vec2::new(-3.8, -2.6), tip + Vec2::new(2.0, -3.8), tip + Vec2::new(0.6, 2.4)], col, Stroke::NONE));
+        at(p, c, 16.0, Glyph::Refresh, col);
     }
 
     pub fn play(p: &egui::Painter, c: Pos2, col: Color32, k: f32) {
-        let s = 8.0 * k;
-        p.add(Shape::convex_polygon(vec![c + Vec2::new(-s * 0.7, -s), c + Vec2::new(s, 0.0), c + Vec2::new(-s * 0.7, s)], col, Stroke::NONE));
+        at(p, c, 18.0 * k, Glyph::Play, col);
     }
 
     pub fn pause(p: &egui::Painter, c: Pos2, col: Color32, k: f32) {
-        for dx in [-4.5, 4.5] {
-            p.rect_filled(Rect::from_center_size(c + Vec2::new(dx * k, 0.0), Vec2::new(4.0 * k, 16.0 * k)), 1.0, col);
-        }
+        at(p, c, 18.0 * k, Glyph::Pause, col);
     }
 
     pub fn skip(p: &egui::Painter, c: Pos2, col: Color32, k: f32, back: bool) {
-        let s = 6.5 * k;
-        let d = if back { -1.0 } else { 1.0 };
-        p.add(Shape::convex_polygon(vec![c + Vec2::new(-s * 0.8 * d, -s), c + Vec2::new(s * 0.6 * d, 0.0), c + Vec2::new(-s * 0.8 * d, s)], col, Stroke::NONE));
-        p.rect_filled(Rect::from_center_size(c + Vec2::new(s * 0.85 * d, 0.0), Vec2::new(2.6 * k, 2.0 * s)), 0.0, col);
+        at(p, c, 16.0 * k, if back { Glyph::Previous } else { Glyph::Next }, col);
     }
 
     /// A music note, for a track with no cover.
     pub fn note(p: &egui::Painter, c: Pos2, col: Color32, k: f32) {
-        let s = Stroke::new(2.4 * k, col);
-        p.circle_filled(c + Vec2::new(-5.0, 8.0) * k, 5.0 * k, col);
-        p.line_segment([c + Vec2::new(-0.5, 8.0) * k, c + Vec2::new(-0.5, -11.0) * k], s);
-        p.line_segment([c + Vec2::new(-0.5, -11.0) * k, c + Vec2::new(8.0, -7.0) * k], s);
+        at(p, c, 26.0 * k, Glyph::Music, col);
     }
 }
 

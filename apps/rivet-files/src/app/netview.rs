@@ -7,7 +7,7 @@ use eframe::egui::{self, Color32, Id, Key, Pos2, Rect, Sense, Vec2};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
 
-use super::{paint_tex, Action, RivetApp, r_lg, r_md, r_sm};
+use super::{paint_tex, Action, RivetApp, r_md, r_sm};
 use crate::model::Location;
 use crate::network::{self, Login, MountError, NetPlace};
 
@@ -186,7 +186,7 @@ impl RivetApp {
                         self.net.scanned = false;
                     }
                     if self.net.busy.is_some() || self.net.scanning {
-                        ui.spinner();
+                        rivet_look::widgets::spinner(ui);
                     }
                 });
             });
@@ -327,8 +327,8 @@ impl RivetApp {
         let Some(ask) = &mut self.connect_ask else { return };
         let mut submit = false;
         let mut cancel = false;
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(r_lg());
-        let r = egui::Modal::new(Id::unique("connect")).frame(frame).show(ctx, |ui| {
+        let frame = rivet_look::dialog::frame(ctx);
+        let r = egui::Modal::new(Id::unique("connect")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
             ui.set_width(420.0);
             let v = ui.visuals().clone();
             let title = match &ask.for_place {
@@ -379,9 +379,8 @@ impl RivetApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
-                let ok = egui::Button::new(egui::RichText::new("Connect").color(v.selection.stroke.color)).fill(v.selection.bg_fill);
                 let can = ask.for_place.is_some() || ask.address.contains("://");
-                if ui.add_enabled(can, ok).clicked() {
+                if ui.add_enabled_ui(can, |ui| rivet_look::widgets::primary_button(ui, "Connect")).inner.clicked() {
                     submit = true;
                 }
                 if ui.button("Cancel").clicked() {

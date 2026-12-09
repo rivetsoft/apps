@@ -3,12 +3,17 @@
 //! Extract use too; this is the window around it, and a command line for other programs.
 
 mod gui;
+mod prefs;
+mod settings;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 
 use rivet_archive::Format;
+
+/// Crash reports, kept on this computer and shown once on the next start.
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Vice", id: "vice", state: "rivet-vice", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
 const HELP: &str = "Rivet Vice: open archives, extract from them and make new ones
 
@@ -98,6 +103,8 @@ fn headless(extract_to: Option<Option<PathBuf>>, compress: Option<Format>, files
 }
 
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
+    rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
     if let Some(i) = args.iter().position(|a| a == "--screenshot") {

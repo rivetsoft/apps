@@ -64,7 +64,7 @@ pub fn draw(ui: &mut egui::Ui, r: Rect, idx: usize, m: &Model, items: &Icons, ac
                 p.image(t.id(), ir, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
             }
             None => {
-                p.rect_filled(ir.shrink(1.0), 5.0, mix(accent, v.panel_fill, 0.3));
+                p.rect_filled(ir.shrink(1.0), rivet_look::theme::r_sm(), mix(accent, v.panel_fill, 0.3));
                 p.text(ir.center(), Align2::CENTER_CENTER, a.name.chars().next().unwrap_or('?').to_uppercase().to_string(), ui_font(11.0), Color32::WHITE);
             }
         }

@@ -172,7 +172,7 @@ pub fn osd(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         let c = Pos2::new(r.left() + 30.0 * k, r.center().y);
         let col = if on { accent } else { v.weak_text_color() };
         let key = Rect::from_center_size(at(c), Vec2::splat(24.0));
-        gp.rect_stroke(key, 5.0, egui::Stroke::new(1.6, col), egui::StrokeKind::Inside);
+        gp.rect_stroke(key, 5.0, egui::Stroke::new(1.6, col), egui::StrokeKind::Inside); // check-app: allow (a key's outline in the Caps Lock symbol)
         if kind == OsdKind::CapsLock {
             // An arrow up over a bar: ⇪.
             let s = egui::Stroke::new(1.6, col);
@@ -189,7 +189,7 @@ pub fn osd(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     }
     let c = at(Pos2::new(r.left() + 26.0 * k, r.center().y));
     match kind {
-        OsdKind::Volume => glyph::speaker(&gp, c + Vec2::new(2.0, 0.0), muted, fg),
+        OsdKind::Volume => glyph::speaker(&gp, c, muted, fg),
         OsdKind::Mic => glyph::mic(&gp, c, fg, muted),
         OsdKind::Brightness => glyph::sun(&gp, c, fg),
         OsdKind::CapsLock | OsdKind::NumLock => {}

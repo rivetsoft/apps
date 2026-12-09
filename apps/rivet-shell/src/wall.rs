@@ -450,16 +450,6 @@ pub fn expand(path: &str) -> PathBuf {
     }
 }
 
-/// A path for people: the home folder as `~`.
-pub fn short(path: &Path) -> String {
-    let home = rivet_xdg::places::home();
-    match path.strip_prefix(&home) {
-        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
-        Ok(rest) => format!("~/{}", rest.display()),
-        Err(_) => path.display().to_string(),
-    }
-}
-
 /// Folders that usually hold wallpapers, the ones that exist: the pictures folder's
 /// Wallpapers, the pictures folder, the desktop's own backgrounds.
 pub fn suggested_dirs() -> Vec<PathBuf> {
@@ -521,7 +511,7 @@ mod tests {
         let list = pictures(&dir);
         assert_eq!(list.len(), 2);
         assert_eq!(expand("~/Pictures"), rivet_xdg::places::home().join("Pictures"));
-        assert_eq!(short(&rivet_xdg::places::home().join("a b")), "~/a b");
+        assert_eq!(rivet_xdg::text::tidy_path(&rivet_xdg::places::home().join("a b")), "~/a b");
         let px = cover_bgra(&p, 100, 100).unwrap();
         assert_eq!(px.len(), 100 * 100 * 4);
         assert!(px.as_chunks::<4>().0.iter().all(|p| p[3] == 255));

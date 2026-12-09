@@ -1,6 +1,6 @@
 //! The file area: icon, list and compact views (columns are in columns.rs), rubber-band selection and context menus.
 
-use eframe::egui::{self, Align2, Color32, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use eframe::egui::{self, Color32, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -170,8 +170,10 @@ impl RivetApp {
             };
             let rect = ui.available_rect_before_wrap();
             let resp = ui.allocate_rect(rect, Sense::click());
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, msg, crate::fonts::ui_font(15.0), ui.visuals().weak_text_color());
-            resp.context_menu(|ui| self.background_menu(ui));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                rivet_look::empty::page(ui, None, msg, "", "");
+            });
+            rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.background_menu(ui) });
             if let Some(p) = resp.dnd_release_payload::<DragFiles>()
                 && let Some(d) = self.current_dir()
             {
@@ -230,7 +232,7 @@ impl RivetApp {
         if resp.drag_stopped() {
             self.tab_mut().rubber = None;
         }
-        resp.context_menu(|ui| self.background_menu(ui));
+        rivet_menu::context(resp, |menu| if let Some(ui) = menu.ui() { self.background_menu(ui) });
         if let Some(p) = resp.dnd_release_payload::<DragFiles>()
             && let Some(d) = self.current_dir()
         {
@@ -347,7 +349,7 @@ impl RivetApp {
                 self.click_item(vi, ctx, &resp);
                 self.dnd_item(ctx, vi, &resp);
                 let resp = resp.on_hover_text_at_pointer(self.tooltip(&e));
-                resp.context_menu(|ui| self.item_menu(ui, &e));
+                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.item_menu(ui, &e) });
             }
             if let Some((tile, tex, icon_rect, tint, galley, pos, fg, is_link, ent)) = expanded {
                 let v = ui.visuals().clone();
@@ -378,7 +380,6 @@ impl RivetApp {
     fn list_view(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let z = self.s.list_zoom;
         let row_h = (z + 6.0).max(24.0);
-        let header_h = 26.0;
         let in_trash = matches!(self.tab().loc, Location::Trash);
         let in_search = matches!(self.tab().loc, Location::Search { .. } | Location::Recent);
         let full_w = ui.available_width();
@@ -409,41 +410,13 @@ impl RivetApp {
         }
         columns.retain(|c| c.2 > 0.0);
 
-        let (hrect, _) = ui.allocate_exact_size(Vec2::new(full_w, header_h), Sense::hover());
-        let v = ui.visuals().clone();
-        ui.painter().rect_filled(hrect.shrink2(Vec2::new(4.0, 1.0)), r_sm(), v.faint_bg_color);
-        let mut x = hrect.left() + 4.0;
-        for (i, (label, key, w)) in columns.iter().enumerate() {
-            let r = Rect::from_min_size(Pos2::new(x, hrect.top()), Vec2::new(*w, header_h));
-            let resp = ui.interact(r, Id::unique(("hdr", self.pane_salt, i)), Sense::click());
-            if resp.hovered() && key.is_some() {
-                ui.painter().rect_filled(r, 0.0, v.widgets.hovered.weak_bg_fill);
-            }
-            let sorted = *key == Some(self.s.sort);
-            let mut job = egui::text::LayoutJob::simple_singleline(label.to_string(), crate::fonts::ui_font(12.5), v.strong_text_color());
-            job.wrap = egui::text::TextWrapping::truncate_at_width((w - if sorted { 32.0 } else { 12.0 }).max(10.0));
-            let g = ui.painter().layout_job(job);
-            let tr = Rect::from_min_size(Pos2::new(r.left() + 8.0, r.center().y - g.size().y / 2.0), g.size());
-            ui.painter().with_clip_rect(r.intersect(ui.clip_rect())).galley(tr.min, g, v.strong_text_color());
-            if sorted {
-                // Sort direction arrow, drawn so it never depends on the font having the glyph.
-                let c = Pos2::new(tr.right() + 10.0, r.center().y);
-                let pts = if self.s.sort_desc { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-4.0, 2.0), c + Vec2::new(4.0, 2.0), c + Vec2::new(0.0, -3.0)] };
-                ui.painter().add(egui::Shape::convex_polygon(pts, v.strong_text_color(), Stroke::NONE));
-            }
-            if resp.clicked()
-                && let Some(k) = key
-            {
-                if self.s.sort == *k {
-                    self.s.sort_desc = !self.s.sort_desc;
-                } else {
-                    self.s.sort = *k;
-                    self.s.sort_desc = false;
-                }
-                self.resort_all();
-            }
-            x += w;
+        let heads: Vec<rivet_look::list::Column<SortKey>> = columns.iter().enumerate().map(|(i, (title, sort, w))| rivet_look::list::Column { title, width: if i == 0 { w + 4.0 } else { *w }, sort: *sort }).collect();
+        let mut sort = rivet_look::list::Sort { key: self.s.sort, descending: self.s.sort_desc };
+        if rivet_look::list::header(ui, &heads, &mut sort) {
+            (self.s.sort, self.s.sort_desc) = (sort.key, sort.descending);
+            self.resort_all();
         }
+        let v = ui.visuals().clone();
 
         let scroll_to = self.tab_mut().scroll_to.take();
         egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt(("listview", self.active, self.pane_salt)).show(ui, |ui| {
@@ -473,24 +446,12 @@ impl RivetApp {
                 let resp = self.item_access(resp, &e, selected, vi);
                 // Rows are inset and rounded like every other item.
                 let pill = row.shrink2(Vec2::new(4.0, 0.0));
-                if selected {
-                    ui.painter().rect_filled(pill, r_sm(), v.selection.bg_fill);
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(pill, r_sm(), v.widgets.hovered.weak_bg_fill);
-                } else if vi % 2 == 1 {
-                    ui.painter().rect_filled(pill, r_sm(), v.faint_bg_color);
-                }
+                let ink = rivet_look::list::paint(ui.painter(), pill, &v, v.extreme_bg_color, selected, resp.hovered(), Some(vi));
                 self.drop_highlight(ui, row, &resp, e.is_dir);
-                let fg = if selected { v.selection.stroke.color } else { v.text_color() };
-                let weak = if selected { v.selection.stroke.color } else { v.weak_text_color() };
+                let (fg, weak) = (ink.text, ink.weak);
                 let icon_rect = Rect::from_min_size(Pos2::new(row.left() + 10.0, row.center().y - z / 2.0), Vec2::splat(z));
                 let tint = self.tint_for(&e);
-                if selected {
-                    // On the highlight: the icon's own shape in one solid colour.
-                    if let Some(t) = self.entry_mask(ctx, &e, z) {
-                        paint_tex(ui.painter(), &t, icon_rect, v.selection.stroke.color);
-                    }
-                } else if let Some(t) = self.entry_texture(ctx, &e, z) {
+                if let Some(t) = self.entry_texture(ctx, &e, z) {
                     let painter = ui.painter().clone();
                     self.icon_lift(ctx, &painter, &e, &t, icon_rect, v.dark_mode);
                     paint_tex(ui.painter(), &t, icon_rect, tint);
@@ -532,7 +493,7 @@ impl RivetApp {
                 }
                 self.click_item(vi, ctx, &resp);
                 self.dnd_item(ctx, vi, &resp);
-                resp.context_menu(|ui| self.item_menu(ui, &e));
+                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.item_menu(ui, &e) });
             }
         });
     }
@@ -574,21 +535,11 @@ impl RivetApp {
                 let resp = ui.interact(item, Id::unique(("item", self.pane_salt, &e.path)), Sense::CLICK | Sense::DRAG);
                 let resp = self.item_access(resp, &e, selected, vi);
                 let v = ui.visuals().clone();
-                if selected {
-                    ui.painter().rect_filled(item, r_sm(), v.selection.bg_fill);
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(item, r_sm(), v.widgets.hovered.weak_bg_fill);
-                }
+                let fg = rivet_look::list::paint(ui.painter(), item, &v, v.extreme_bg_color, selected, resp.hovered(), None).text;
                 self.drop_highlight(ui, item, &resp, e.is_dir);
-                let fg = if selected { v.selection.stroke.color } else { v.text_color() };
                 let icon_rect = Rect::from_min_size(Pos2::new(item.left() + 6.0, item.center().y - z / 2.0), Vec2::splat(z));
                 let tint = self.tint_for(&e);
-                if selected {
-                    // On the highlight: the icon's own shape in one solid colour.
-                    if let Some(t) = self.entry_mask(ctx, &e, z) {
-                        paint_tex(ui.painter(), &t, icon_rect, v.selection.stroke.color);
-                    }
-                } else if let Some(t) = self.entry_texture(ctx, &e, z) {
+                if let Some(t) = self.entry_texture(ctx, &e, z) {
                     let painter = ui.painter().clone();
                     self.icon_lift(ctx, &painter, &e, &t, icon_rect, v.dark_mode);
                     paint_tex(ui.painter(), &t, icon_rect, tint);
@@ -600,7 +551,7 @@ impl RivetApp {
                 self.click_item(vi, ctx, &resp);
                 self.dnd_item(ctx, vi, &resp);
                 let resp = resp.on_hover_text_at_pointer(self.tooltip(&e));
-                resp.context_menu(|ui| self.item_menu(ui, &e));
+                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.item_menu(ui, &e) });
             }
         });
         rows_per_col
@@ -625,7 +576,7 @@ impl RivetApp {
     // -------------------------------------------------------------- context menus
 
     pub(super) fn item_menu(&mut self, ui: &mut egui::Ui, e: &Entry) {
-        Self::comfy_menu(ui);
+        rivet_menu::menu_style(ui);
         if crate::picker::active() {
             self.picker_item_menu(ui, e);
             return;
@@ -701,7 +652,7 @@ impl RivetApp {
                 self.pending.push(Action::Run(e.path.clone()));
             }
             ui.menu_button("Open With", |ui| {
-                Self::comfy_menu(ui);
+                rivet_menu::menu_style(ui);
                 let apps: Vec<(usize, String)> = launch::apps_for(&self.apps, &e.mime).into_iter().filter_map(|a| self.apps.iter().position(|x| x.id == a.id).map(|i| (i, a.name.clone()))).take(15).collect();
                 for (i, name) in apps {
                     if ui.button(name).clicked() {
@@ -838,7 +789,7 @@ impl RivetApp {
         }
         for s in subs {
             ui.menu_button(&s, |ui| {
-                Self::comfy_menu(ui);
+                rivet_menu::menu_style(ui);
                 for a in fitting.iter().filter(|a| a.submenu.as_deref() == Some(s.as_str())) {
                     if ui.button(&a.name).clicked() {
                         chosen = Some(a.clone());
@@ -854,7 +805,7 @@ impl RivetApp {
     }
 
     pub(super) fn background_menu(&mut self, ui: &mut egui::Ui) {
-        Self::comfy_menu(ui);
+        rivet_menu::menu_style(ui);
         if crate::picker::active() {
             self.picker_background_menu(ui);
             return;
@@ -870,7 +821,7 @@ impl RivetApp {
             self.pending.push(Action::NewFolder);
         }
         ui.menu_button("Create New Document", |ui| {
-            Self::comfy_menu(ui);
+            rivet_menu::menu_style(ui);
             if ui.button("Empty Document").clicked() {
                 self.pending.push(Action::NewFile(None));
             }
@@ -902,7 +853,7 @@ impl RivetApp {
         }
         ui.separator();
         ui.menu_button("Sort Items", |ui| {
-            Self::comfy_menu(ui);
+            rivet_menu::menu_style(ui);
             self.sort_menu(ui)
         });
         if Self::menu_toggle(ui, &mut self.s.show_hidden, "Show Hidden Files", "Ctrl+H") {
