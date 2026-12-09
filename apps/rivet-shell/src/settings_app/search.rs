@@ -3,10 +3,10 @@
 //! a result opens its page, scrolls to its card and outlines it for a moment; a panel item's
 //! options open its gear's card.
 
+use eframe::egui::{self, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
-use rivet_look::palette::mix;
-use rivet_look::theme::{r_md, r_sm};
+use rivet_look::search::{SearchBox, SearchKey};
+use rivet_look::theme::r_md;
 
 use super::Page;
 
@@ -257,59 +257,25 @@ pub fn mark(ui: &mut egui::Ui, title: &str, r: Rect) {
     ctx.request_repaint();
 }
 
-/// The search field's id, for the keyboard to be put on it.
+/// The search box's id, in the overview and the sidebar alike, so the keyboard stays in it
+/// when typing in the overview brings the sidebar.
+pub const FIELD: &str = "shell-settings-search";
+
+/// The search box's id, for the keyboard to be put on it.
 pub fn field_id() -> egui::Id {
-    egui::Id::unique("shell-settings-search")
+    egui::Id::unique(egui::Id::unique(FIELD))
 }
 
-/// The sidebar's search field. Ctrl+F focuses it; Escape clears it.
+/// The overview's search box. Ctrl+F focuses it; Escape clears it.
 pub fn field(ui: &mut egui::Ui, query: &mut String) -> egui::Response {
-    let v = ui.visuals().clone();
-    let id = field_id();
-    if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
-        ui.memory_mut(|m| m.request_focus(id));
-    }
-    let focused = ui.memory(|m| m.has_focus(id));
-    let w = ui.available_width();
-    let (r, _) = ui.allocate_exact_size(Vec2::new(w, 32.0), Sense::hover());
-    let fill = if focused { v.extreme_bg_color } else { mix(v.extreme_bg_color, v.text_color(), 0.04) };
-    ui.painter().rect_filled(r, r_sm(), fill);
-    let stroke = if focused { Stroke::new(1.5, v.selection.bg_fill) } else { Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.14)) };
-    ui.painter().rect_stroke(r, r_sm(), stroke, egui::StrokeKind::Inside);
-    magnifier(ui.painter(), Pos2::new(r.left() + 15.0, r.center().y), v.weak_text_color());
-    let clear = !query.is_empty();
-    let text_r = Rect::from_min_max(Pos2::new(r.left() + 28.0, r.top()), Pos2::new(r.right() - if clear { 26.0 } else { 8.0 }, r.bottom()));
-    let edit = egui::TextEdit::singleline(query).id(id).frame(egui::Frame::NONE).hint_text("Search settings").font(egui::FontId::new(13.0, egui::FontFamily::Proportional)).align(egui::Align2::LEFT_CENTER).desired_width(text_r.width());
-    let resp = ui.put(text_r, edit).accessible_name("Search settings");
-    if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-        query.clear();
-    }
-    if clear {
-        let xr = Rect::from_center_size(Pos2::new(r.right() - 14.0, r.center().y), Vec2::splat(20.0));
-        let x_resp = ui.interact(xr, id.with("clear"), Sense::click()).role(Role::Button, "Clear search");
-        if x_resp.hovered() {
-            ui.painter().circle_filled(xr.center(), 9.0, mix(fill, v.text_color(), 0.12));
-        }
-        crate::glyph::x(ui.painter(), xr.center(), 3.5, v.weak_text_color());
-        if x_resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Clear").clicked() {
-            query.clear();
-            ui.memory_mut(|m| m.request_focus(id));
-        }
-    }
-    resp
+    SearchBox::new(query, egui::Id::unique(FIELD), "Search settings").show(ui).response
 }
 
-fn magnifier(p: &egui::Painter, c: Pos2, col: Color32) {
-    let s = Stroke::new(1.5, col);
-    p.circle_stroke(c + Vec2::new(-1.5, -1.5), 4.5, s);
-    p.line_segment([c + Vec2::new(1.8, 1.8), c + Vec2::new(5.0, 5.0)], s);
-}
-
-/// The results under the field; returns the one picked (clicked, or Enter for the one marked).
-/// `sel` is the marked one, moved with the arrow keys while the field has focus.
-pub fn results(ui: &mut egui::Ui, hits: &[&'static Entry], sel: &mut usize, keys: bool, chosen: Option<&'static str>) -> Option<&'static Entry> {
+/// The results under the box; returns the one picked (clicked, or Enter for the one marked).
+/// `sel` is the marked one, moved with the arrow keys the box hands on.
+pub fn results(ui: &mut egui::Ui, hits: &[&'static Entry], sel: &mut usize, key: Option<SearchKey>, chosen: Option<&'static str>) -> Option<&'static Entry> {
     let v = ui.visuals().clone();
-    let side = ui.visuals().panel_fill;
+    let side = rivet_look::windows::sidebar_fill(&v);
     let mut picked = None;
     if hits.is_empty() {
         ui.add_space(8.0);
@@ -317,35 +283,25 @@ pub fn results(ui: &mut egui::Ui, hits: &[&'static Entry], sel: &mut usize, keys
         return None;
     }
     *sel = (*sel).min(hits.len() - 1);
-    if keys {
-        ui.input(|i| {
-            if i.key_pressed(egui::Key::ArrowDown) {
-                *sel = (*sel + 1).min(hits.len() - 1);
-            }
-            if i.key_pressed(egui::Key::ArrowUp) {
-                *sel = sel.saturating_sub(1);
-            }
-            if i.key_pressed(egui::Key::Enter) {
-                picked = Some(hits[*sel]);
-            }
-        });
+    match key {
+        Some(SearchKey::Down) => *sel = (*sel + 1).min(hits.len() - 1),
+        Some(SearchKey::Up) => *sel = sel.saturating_sub(1),
+        Some(SearchKey::Enter) => picked = Some(hits[*sel]),
+        _ => {}
     }
+    let keys = ui.memory(|m| m.has_focus(field_id()));
     let n = hits.len();
     ui.label(egui::RichText::new(if n == 1 { "1 result".to_string() } else { format!("{n} results") }).color(v.weak_text_color()).size(11.5));
     for (k, en) in hits.iter().enumerate() {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), Sense::click());
         let on = chosen == Some(en.title);
         let resp = resp.role(Role::ListBoxOption, en.title).selected(on).described(place(en));
-        if on {
-            rivet_look::theme::paint_selected(ui.painter(), r, r_sm(), &v, side, false);
-        } else if resp.hovered() || (keys && k == *sel) {
-            ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
-        }
+        let ink = rivet_look::list::paint(ui.painter(), r, &v, side, on, resp.hovered() || (keys && k == *sel), None);
         let p = ui.painter();
-        let g = crate::ui::one_line(p, en.title, rivet_look::fonts::ui_font(13.0), v.text_color(), r.width() - 20.0);
-        p.galley(Pos2::new(r.left() + 10.0, r.top() + 6.0), g, if on { v.strong_text_color() } else { v.text_color() });
-        let g = crate::ui::one_line(p, &place(en), rivet_look::fonts::ui_font(11.5), v.weak_text_color(), r.width() - 20.0);
-        p.galley(Pos2::new(r.left() + 10.0, r.top() + 24.0), g, v.weak_text_color());
+        let g = rivet_look::widgets::one_line(p, en.title, rivet_look::fonts::ui_font(13.0), ink.text, r.width() - 20.0);
+        p.galley(Pos2::new(r.left() + 10.0, r.top() + 6.0), g, ink.text);
+        let g = rivet_look::widgets::one_line(p, &place(en), rivet_look::fonts::ui_font(11.5), ink.weak, r.width() - 20.0);
+        p.galley(Pos2::new(r.left() + 10.0, r.top() + 24.0), g, ink.weak);
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             *sel = k;
             picked = Some(*en);

@@ -53,10 +53,13 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # Apps written before this check: their findings are listed, and never fail CI. Take one off when
 # it's clean. A new app is never added here.
 REPORT_ONLY = {
-    "files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color",
+    "files", "notes", "edit", "terminal", "ftp", "snip", "softcore", "vice", "calendar", "color",
     "fetch", "longshot", "reader", "cinema", "greeter", "mail", "contacts", "bookmarks", "recap",
     "rivetctl", "riveting", "cloud", "manager",
 }
+
+# Apps whose menu entry isn't named after their program.
+DESKTOP = {"shell": "rivet-shell-settings.desktop"}
 
 FIX = {
     "own-color": "use ui.visuals(), rivet_look::theme::status(ctx), rivet_look::style::drawn(ctx) or the palette",
@@ -206,7 +209,7 @@ def check_structure(app, srcs):
     allsrc = "\n".join(t for _, t in srcs)
     main = read(os.path.join(app.dir, "src/main.rs"))
     if app.window:
-        if '"Preferences' in allsrc and not re.search(r"prefs::(?:show|layout)\(", allsrc):
+        if '"Preferences' in allsrc and not re.search(r"prefs::(?:show|layout|layout_with)\(", allsrc):
             app.add(None, 0, "prefs", "Preferences is mentioned but no prefs::show or prefs::layout draws it")
         uses_menu = "rivet_menu::" in allsrc or "use rivet_menu" in allsrc
         m = re.search(r"egui::MenuBar::new\(\)|egui::menu::bar\(|\.menu_button\(\s*\"(?:File|Edit|View|Help)\"", allsrc)
@@ -222,7 +225,9 @@ def check_structure(app, srcs):
             app.add(os.path.join(app.dir, "src/main.rs"), 0, "crash", "no crash reports: rivet_xdg::crash::install is never called")
         elif main and not re.search(r"crash::show_unseen\(|crash::Notice\b", allsrc):
             app.add(None, 0, "crash", "crash reports are kept but never shown: no rivet_look::crash::show_unseen")
-        desk = os.path.join(app.dir, "data", app.program + ".desktop")
+        # Rivet Shell's entry is its Settings window (apps.sh picks the same file); the shell
+        # itself is started by the session, not from a menu.
+        desk = os.path.join(app.dir, "data", DESKTOP.get(app.id, app.program + ".desktop"))
         dtext = read(desk)
         if not dtext:
             app.add(desk, 0, "desktop", "missing")

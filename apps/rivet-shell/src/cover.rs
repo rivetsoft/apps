@@ -92,7 +92,7 @@ pub fn tone(pixels: impl Iterator<Item = [u8; 4]>) -> Color32 {
         weight += w;
     }
     if weight <= 0.0 {
-        return Color32::from_gray(128);
+        return Color32::from_gray(128); // check-app: allow (a cover with no colors: the neutral middle its tint starts from)
     }
     Color32::from_rgb((sum[0] / weight).round() as u8, (sum[1] / weight).round() as u8, (sum[2] / weight).round() as u8)
 }

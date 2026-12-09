@@ -14,7 +14,7 @@ impl SettingsApp {
         let here: Vec<&themed::App> = themed::APPS.iter().filter(|a| shot || a.installed()).collect();
         section(ui, "Terminals and editors", &mut |ui| {
             if here.is_empty() {
-                hint(ui, "kitty, Ghostty, Alacritty, foot, Zed and btop can take the theme's colors. None of them is installed.");
+                hint(ui, "None of kitty, Ghostty, Alacritty, foot, Zed or btop is installed.");
                 return;
             }
             hint(ui, "Each one turned on changes with the wallpaper.");
@@ -98,7 +98,7 @@ impl SettingsApp {
                     hint(ui, "qt6ct has colors of its own chosen.");
                 });
             } else {
-                hint(ui, "Open Qt apps change within a few seconds. Ones open since before this was on take it when they start again.");
+                hint(ui, "Open Qt apps change within a few seconds; older ones on their next start.");
             }
             if let Some(n) = self.note.as_ref().filter(|n| n.starts_with("Couldn't set qt6ct")) {
                 ui.add_space(4.0);

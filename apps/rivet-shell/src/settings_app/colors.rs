@@ -7,7 +7,7 @@ use rivet_look::palette;
 use rivet_look::theme::{ACCENTS, Mode, SURFACES_DARK, SURFACES_LIGHT, r_lg, r_md};
 
 use super::panel_editor::segmented;
-use super::{SettingsApp, grid, hint, section};
+use super::{SettingsApp, hint, section};
 use crate::config::Settings;
 use crate::style::Roles;
 
@@ -134,7 +134,7 @@ impl SettingsApp {
         p.text(b.center(), egui::Align2::CENTER_CENTER, "Button", font(12.0), text);
         let track = egui::Rect::from_min_size(egui::pos2(b.right() + gap + 4.0, b.center().y - 9.0), Vec2::new(32.0, 18.0));
         let on = colors.tone(crate::style::Slot::Toggle, self.s.color_use);
-        p.rect_filled(track, 9.0, on);
+        p.rect_filled(track, track.height() / 2.0, on);
         p.circle_filled(egui::pos2(track.right() - 9.0, track.center().y), 6.5, crate::ui::on(on));
         p.text(egui::pos2(track.right() + 10.0, b.center().y), egui::Align2::LEFT_CENTER, "Text", font(13.5), text);
         ui.add_space(24.0);
@@ -152,7 +152,7 @@ impl SettingsApp {
             ui.label(egui::RichText::new("matugen isn't installed, so no colors are made. Pick a palette to use colors without it.").small().color(warn));
         }
         ui.add_space(10.0);
-        grid(ui, "shell-matugen", &mut |ui| {
+        rivet_look::prefs::grid(ui, "shell-matugen", |ui| {
             ui.label("Light or dark");
             segmented(ui, &mut self.s.color_mode, &[(Mode::Dark, "Dark"), (Mode::Light, "Light")]);
             ui.end_row();
@@ -166,7 +166,7 @@ impl SettingsApp {
             ui.end_row();
             ui.label("Contrast");
             ui.horizontal(|ui| {
-                ui.add(egui::Slider::new(&mut self.s.matugen_contrast, -1.0..=1.0).step_by(0.05).fixed_decimals(2)).accessible_name("Contrast").on_hover_text("Lower for softer colors, higher for stronger ones. 0 keeps the scheme as designed.");
+                ui.add(egui::Slider::new(&mut self.s.matugen_contrast, -1.0..=1.0).step_by(0.05).fixed_decimals(2)).accessible_name("Contrast").on_hover_text("Lower for softer colors, higher for stronger ones");
                 if self.s.matugen_contrast != 0.0 && super::controls::reset(ui).clicked() {
                     self.s.matugen_contrast = 0.0;
                 }
@@ -202,7 +202,7 @@ impl SettingsApp {
 
     /// The shell's own style and accent.
     fn own_colors(&mut self, ui: &mut egui::Ui) {
-        grid(ui, "shell-look", &mut |ui| {
+        rivet_look::prefs::grid(ui, "shell-look", |ui| {
             ui.label("Light or dark");
             segmented(ui, &mut self.s.theme, &[(Mode::System, "Follow System"), (Mode::Light, "Light"), (Mode::Dark, "Dark")]);
             ui.end_row();

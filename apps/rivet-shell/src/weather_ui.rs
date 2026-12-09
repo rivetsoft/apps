@@ -94,7 +94,7 @@ pub fn view(p: &egui::Painter, r: Rect, w: &Weather, units: Units, parts: &[Part
             }
             Part::Now => {
                 icon(p, Pos2::new(row.left() + 24.0, row.center().y), 44.0, Sky::of(now.code), now.day, t.text, t.accent);
-                let g = p.layout_no_wrap(units.temp(now.temp), egui::FontId::proportional(38.0), t.strong);
+                let g = p.layout_no_wrap(units.temp(now.temp), rivet_look::fonts::ui_font(38.0), t.strong);
                 let tx = row.left() + 58.0;
                 p.galley(Pos2::new(tx, row.center().y - g.size().y / 2.0), g.clone(), t.strong);
                 // Beside the temperature: what it is, and what it feels like.

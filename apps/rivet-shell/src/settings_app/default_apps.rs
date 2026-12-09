@@ -5,7 +5,7 @@ use eframe::egui::{self, Vec2};
 use rivet_xdg::defaults::Role;
 use rivet_xdg::launch::DesktopApp;
 
-use super::{SettingsApp, grid, hint, section};
+use super::{SettingsApp, hint, section};
 
 /// What each role has now: read when the page shows and every two seconds after, so a change
 /// made in another app shows here too.
@@ -82,7 +82,7 @@ impl SettingsApp {
         let icons: Vec<Vec<Option<egui::TextureHandle>>> = rows.iter().map(|(_, _, apps)| apps.iter().map(|a| self.app_texture(&ctx, a, 20.0)).collect()).collect();
         let mut picked: Option<(Role, DesktopApp)> = None;
         section(ui, "Default apps", &mut |ui| {
-            grid(ui, "shell-default-apps", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-default-apps", |ui| {
                 for ((role, id, apps), icons) in rows.iter().zip(&icons) {
                     ui.label(role.label());
                     ui.horizontal(|ui| {

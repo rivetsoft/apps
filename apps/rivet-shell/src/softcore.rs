@@ -223,31 +223,8 @@ pub fn sample() -> State {
     State { files: Vec::new(), settings, values, binds, layers: parse_layers(SAMPLE_LAYERS) }
 }
 
-const SAMPLE_TABLE: &str = r##"{"file":"/home/rivet/.config/softcore/settings","keyed":[],"lists":["spawn"],"settings":[
-{"default":"12","group":"Windows","help":"In pixels.","key":"gaps","kind":{"max":200,"min":0,"type":"int"},"label":"Gaps between windows"},
-{"default":"","group":"Windows","help":"In pixels. Empty: the same as between windows.","key":"gaps_out","kind":{"max":400,"min":0,"optional":true,"type":"int"},"label":"Gaps at the screen's edges"},
-{"default":"","group":"Windows","help":"Empty: Rivet's accent.","key":"border_active","kind":{"optional":true,"type":"color"},"label":"Focused window's border"},
-{"default":"","group":"Windows","help":"A second colour makes the border a gradient from the first to this one. Empty: one colour.","key":"border_active_to","kind":{"optional":true,"type":"color"},"label":"Focused window's border runs to"},
-{"default":"","group":"Windows","help":"Empty: the Rivet theme's outline.","key":"border_inactive","kind":{"optional":true,"type":"color"},"label":"Other windows' border"},
-{"default":"","group":"Windows","help":"Empty: one colour.","key":"border_inactive_to","kind":{"optional":true,"type":"color"},"label":"Other windows' border runs to"},
-{"default":"0.4","group":"Windows","help":"","key":"shadow_opacity","kind":{"max":1.0,"min":0.0,"step":0.05,"type":"float"},"label":"Shadow strength"},
-{"default":"#000000","group":"Windows","help":"","key":"shadow_color","kind":{"type":"color"},"label":"Shadow colour"},
-{"default":"true","group":"Windows","help":"","key":"blur","kind":{"type":"bool"},"label":"Blur behind see-through windows"},
-{"default":"5","group":"Windows","help":"","key":"blur_strength","kind":{"max":10,"min":1,"type":"int"},"label":"Blur strength"},
-{"default":"","group":"Windows","help":"Their names, with commas between.","key":"blur_layers","kind":{"type":"text"},"label":"Shell surfaces to blur behind"},
-{"default":"horizontal","group":"Columns","help":"horizontal: columns side by side, scrolling left and right. vertical: rows one under the other, scrolling up and down. auto: vertical on a display taller than it is wide.","key":"scroll","kind":{"choices":["horizontal","vertical","auto"],"type":"choice"},"label":"Windows scroll"},
-{"default":"0.3333,0.5,0.6667","group":"Columns","help":"The widths the next-width key steps through, as parts of the screen.","key":"column_widths","kind":{"type":"widths"},"label":"Column widths"},
-{"default":"0.5","group":"Columns","help":"","key":"default_width","kind":{"max":1.0,"min":0.1,"step":0.05,"type":"float"},"label":"A new column's width"},
-{"default":"true","group":"Motion","help":"","key":"animations","kind":{"type":"bool"},"label":"Animations"},
-{"default":"1","group":"Motion","help":"","key":"animation_speed","kind":{"max":4.0,"min":0.25,"step":0.25,"type":"float"},"label":"Animation speed"},
-{"default":"auto","group":"Keyboard","help":"auto: Super on displays of its own, Alt in a window of another desktop.","key":"mod","kind":{"choices":["auto","super","alt"],"type":"choice"},"label":"The Mod key"},
-{"default":"true","group":"Keyboard","help":"","key":"default_binds","kind":{"type":"bool"},"label":"Softcore's own key bindings"},
-{"default":"","group":"Keyboard","help":"As xkb names it: us, de, us,ru. Empty: the system's.","key":"xkb_layout","kind":{"type":"text"},"label":"Layout"},
-{"default":"600","group":"Keyboard","help":"In milliseconds.","key":"repeat_delay","kind":{"max":5000,"min":50,"type":"int"},"label":"Delay before a held key repeats"},
-{"default":"true","group":"Pointer","help":"","key":"tap_to_click","kind":{"type":"bool"},"label":"Tap to click"},
-{"default":"false","group":"Pointer","help":"","key":"natural_scroll","kind":{"type":"bool"},"label":"Natural scrolling"},
-{"default":"24","group":"Pointer","help":"","key":"cursor_size","kind":{"max":256,"min":8,"type":"int"},"label":"Cursor size"}
-]}"##;
+/// Softcore's settings as `softcore msg settings` lists them, for screenshots.
+const SAMPLE_TABLE: &str = include_str!("softcore_sample.json");
 
 const SAMPLE_LISTING: &str = "# /home/rivet/.config/softcore/settings
 

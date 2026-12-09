@@ -1,7 +1,7 @@
 //! The Settings window's sidebar: the pages in groups, each with a symbol drawn in the accent
 //! colour (in the text's colour on the chosen page), and the line under a page's title.
 
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::icons::IconTheme;
 use rivet_look::ink::{self, Halftone, Sticker};
@@ -10,10 +10,16 @@ use rivet_look::{fonts, palette, theme::r_md};
 use super::search;
 
 use super::Page;
-use crate::glyph;
 
 /// The pages under a small heading each; About sits apart at the end.
-pub(super) const GROUPS: &[(&str, &[Page])] = &[("Account", &[Page::User]), ("Connections", &[Page::Network, Page::Bluetooth, Page::Vpn]), ("Look", &[Page::Wallpaper, Page::Appearance, Page::Applications]), ("Desktop", &[Page::Panel, Page::Dock, Page::Widgets, Page::Launcher]), ("System", &[Page::Displays, Page::Sound, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Idle, Page::Plugins, Page::Softcore]), ("", &[Page::About])];
+pub(super) const GROUPS: &[(&str, &[Page])] = &[
+    ("Account", &[Page::User]),
+    ("Connections", &[Page::Network, Page::Bluetooth, Page::Vpn]),
+    ("Look", &[Page::Wallpaper, Page::Appearance, Page::Applications]),
+    ("Desktop", &[Page::Panel, Page::Dock, Page::Widgets, Page::Launcher]),
+    ("System", &[Page::Displays, Page::Sound, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Idle, Page::Plugins, Page::Softcore]),
+    ("", &[Page::About]),
+];
 
 /// What a page is for, under its title.
 pub(super) fn about(page: Page) -> &'static str {
@@ -41,87 +47,14 @@ pub(super) fn about(page: Page) -> &'static str {
     }
 }
 
-/// A page's symbol, 16 points across, around `c`.
-pub(super) fn icon(p: &egui::Painter, page: Page, c: Pos2, col: Color32) {
-    let s = Stroke::new(1.5, col);
-    let screen = Rect::from_center_size(c, Vec2::new(15.0, 12.0));
-    match page {
-        Page::User => {
-            // A head over shoulders.
-            p.circle_filled(c + Vec2::new(0.0, -3.0), 3.2, col);
-            p.rect_filled(Rect::from_min_max(c + Vec2::new(-6.0, 2.0), c + Vec2::new(6.0, 7.0)), egui::CornerRadius { nw: 6, ne: 6, sw: 2, se: 2 }, col);
-        }
-        Page::Wallpaper => {
-            // A picture: a sun over hills.
-            p.rect_stroke(screen, 2.5, s, egui::StrokeKind::Inside);
-            p.circle_filled(c + Vec2::new(-3.0, -2.0), 1.6, col);
-            p.add(egui::Shape::line(vec![c + Vec2::new(-5.5, 4.0), c + Vec2::new(-1.0, 0.5), c + Vec2::new(1.5, 2.5), c + Vec2::new(3.5, 0.5), c + Vec2::new(6.0, 3.5)], s));
-        }
-        Page::Appearance => glyph::contrast(p, c, col),
-        Page::Applications => {
-            // A window with a swatch of colour in it.
-            p.rect_stroke(screen, 2.5, s, egui::StrokeKind::Inside);
-            p.line_segment([Pos2::new(screen.left() + 1.0, screen.top() + 3.5), Pos2::new(screen.right() - 1.0, screen.top() + 3.5)], s);
-            p.circle_filled(c + Vec2::new(0.0, 2.0), 2.4, col);
-        }
-        Page::Network => glyph::wifi(p, c - Vec2::new(0.0, 1.0), col),
-        Page::Bluetooth => glyph::bluetooth(p, c, col, true),
-        Page::Sound => glyph::speaker(p, c, false, col),
-        Page::Vpn => glyph::vpn(p, c, col, false),
-        Page::Panel => {
-            // A screen with a bar along its top.
-            p.rect_stroke(screen, 2.5, s, egui::StrokeKind::Inside);
-            p.rect_filled(Rect::from_min_size(screen.min + Vec2::new(2.5, 2.5), Vec2::new(10.0, 2.5)), 1.0, col);
-        }
-        Page::Dock => {
-            // A screen with a dock at the bottom.
-            p.rect_stroke(screen, 2.5, s, egui::StrokeKind::Inside);
-            p.rect_filled(Rect::from_center_size(Pos2::new(c.x, screen.bottom() - 3.75), Vec2::new(7.0, 2.5)), 1.25, col);
-        }
-        Page::Widgets => {
-            // Tiles: a tall one and two small.
-            p.rect_stroke(Rect::from_min_max(c + Vec2::new(-7.0, -6.5), c + Vec2::new(-0.5, 6.5)), 2.0, s, egui::StrokeKind::Inside);
-            p.rect_stroke(Rect::from_min_max(c + Vec2::new(1.5, -6.5), c + Vec2::new(7.0, -0.5)), 2.0, s, egui::StrokeKind::Inside);
-            p.rect_filled(Rect::from_min_max(c + Vec2::new(1.5, 1.5), c + Vec2::new(7.0, 6.5)), 2.0, col);
-        }
-        Page::Launcher => glyph::grid(p, c, col),
-        Page::Notifications => glyph::bell(p, c, col, false),
-        Page::Clipboard => glyph::clipboard(p, c, col),
-        Page::DefaultApps => {
-            // Four app tiles, the chosen one filled.
-            for (i, o) in [Vec2::new(-3.75, -3.75), Vec2::new(3.75, -3.75), Vec2::new(-3.75, 3.75), Vec2::new(3.75, 3.75)].into_iter().enumerate() {
-                let r = Rect::from_center_size(c + o, Vec2::splat(6.0));
-                if i == 0 { p.rect_filled(r, 1.75, col) } else { p.rect_stroke(r, 1.75, s, egui::StrokeKind::Inside) };
-            }
-        }
-        Page::Displays => {
-            // A screen on its stand.
-            p.rect_stroke(Rect::from_center_size(c - Vec2::new(0.0, 1.5), Vec2::new(15.0, 10.5)), 2.5, s, egui::StrokeKind::Inside);
-            p.line_segment([c + Vec2::new(-3.5, 6.5), c + Vec2::new(3.5, 6.5)], s);
-        }
-        Page::Idle => {
-            // A lock: its shackle behind its body.
-            p.rect_stroke(Rect::from_center_size(c + Vec2::new(0.0, -2.5), Vec2::new(8.0, 9.0)), 4.0, s, egui::StrokeKind::Inside);
-            p.rect_filled(Rect::from_center_size(c + Vec2::new(0.0, 2.5), Vec2::new(12.0, 8.0)), 2.0, col);
-        }
-        Page::Plugins => {
-            // A puzzle piece, near enough: a block with a knob on top and one at its side.
-            p.rect_filled(Rect::from_min_max(c + Vec2::new(-6.5, -2.5), c + Vec2::new(4.0, 7.0)), 2.0, col);
-            p.circle_filled(c + Vec2::new(-1.25, -3.5), 2.75, col);
-            p.circle_filled(c + Vec2::new(5.0, 2.25), 2.75, col);
-        }
-        Page::Softcore => {
-            // Columns side by side, the one in the middle focused.
-            p.rect_stroke(Rect::from_min_max(c + Vec2::new(-7.5, -5.5), c + Vec2::new(-4.0, 5.5)), 1.5, s, egui::StrokeKind::Inside);
-            p.rect_filled(Rect::from_min_max(c + Vec2::new(-2.5, -6.5), c + Vec2::new(2.5, 6.5)), 1.5, col);
-            p.rect_stroke(Rect::from_min_max(c + Vec2::new(4.0, -5.5), c + Vec2::new(7.5, 5.5)), 1.5, s, egui::StrokeKind::Inside);
-        }
-        Page::About => {
-            p.circle_stroke(c, 6.75, s);
-            p.circle_filled(c + Vec2::new(0.0, -3.0), 1.0, col);
-            p.line_segment([c + Vec2::new(0.0, -0.5), c + Vec2::new(0.0, 3.5)], s);
-        }
-    }
+/// The heading of the group a page is in; About's is none, as it sits apart.
+pub(super) fn group(page: Page) -> &'static str {
+    GROUPS.iter().find(|(_, pages)| pages.contains(&page)).map(|(name, _)| *name).unwrap_or("")
+}
+
+/// The sidebar's layout, for the keyboard to be put on a page in it.
+pub(super) fn layout_id() -> egui::Id {
+    egui::Id::unique("shell-settings-pages")
 }
 
 /// A page's name in Rivet's own icon set, which gives its symbol in the Retro style.
@@ -150,25 +83,12 @@ pub(super) fn icon_name(page: Page) -> &'static str {
     }
 }
 
-/// A page's symbol from Rivet's own icon set, `size` points across around `c`; the drawn one
-/// when the set has none.
+/// A page's symbol from Rivet's own icon set, `size` points across around `c`.
 pub(super) fn set_icon(p: &egui::Painter, icons: &mut IconTheme, page: Page, c: Pos2, size: f32, col: Color32) {
     let px = (size * p.ctx().pixels_per_point()).round() as u32;
-    match icons.symbolic(p.ctx(), icon_name(page), px) {
-        Some(t) => rivet_look::theme::paint_tex(p, &t, Rect::from_center_size(c, Vec2::splat(size)), col),
-        None => big_icon(p, page, c, col, size / 16.0),
+    if let Some(t) = icons.symbolic(p.ctx(), icon_name(page), px) {
+        rivet_look::theme::paint_tex(p, &t, Rect::from_center_size(c, Vec2::splat(size)), col);
     }
-}
-
-/// A page's symbol drawn `scale` times its size, around `c`.
-fn big_icon(p: &egui::Painter, page: Page, c: Pos2, col: Color32, scale: f32) {
-    let grow = egui::emath::TSTransform::new(c.to_vec2() * (1.0 - scale), scale);
-    // The shapes' clip is scaled along with them, so it starts out shrunk by as much.
-    let p = p.with_clip_rect(grow.inverse() * p.clip_rect());
-    let first = p.add(egui::Shape::Noop);
-    icon(&p, page, c, col);
-    let last = p.add(egui::Shape::Noop);
-    p.ctx().graphics_mut(|g| g.entry(p.layer_id()).transform_range(first, last, grow));
 }
 
 /// The overview: a search field over every page as a symbol and its name, group by group.
@@ -196,7 +116,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
             let fill = drawn.bold(0);
             let dots = Halftone { dot: palette::mix(fill, ink::INK, 0.45), spacing: 11.0, from: -0.7, to: 1.0, toward: Vec2::new(1.0, 0.3) };
             ink::halftone_sticker(p, hero, &Sticker { fill, ink: edge, shadow: shade, radius: r_md() as f32, tilt: 0.0, lift: 6.0, line: 2.0 }, &dots);
-            let on = ink::on(fill);
+            let on = rivet_look::theme::on(fill);
             p.text(Pos2::new(hero.left() + 22.0, hero.top() + 32.0), egui::Align2::LEFT_CENTER, "Settings", ink::heavy(30.0), on);
             let tag = ink::mono(12.0);
             let ts = ink::tag_size(p, "Rivet Shell", tag.clone());
@@ -246,7 +166,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
                         let t = r.shrink(3.0).translate(if hot { Vec2::splat(-1.5) } else { Vec2::ZERO });
                         let dots = Halftone { dot: palette::mix(color, ink::INK, 0.32), spacing: 8.0, from: -0.3, to: 0.9, toward: Vec2::new(1.0, -1.0) };
                         ink::halftone_sticker(ui.painter(), t, &Sticker { fill: color, ink: edge, shadow: shade, radius: r_md() as f32, tilt: 0.0, lift: if hot { 6.0 } else { 4.0 }, line: 2.0 }, &dots);
-                        let on = ink::on(color);
+                        let on = rivet_look::theme::on(color);
                         set_icon(ui.painter(), icons, *page, Pos2::new(t.center().x, t.top() + 32.0), 30.0, on);
                         ui.painter().text(Pos2::new(t.center().x, t.bottom() - 17.0), egui::Align2::CENTER_CENTER, page.label(), ink::heavy(12.5), on);
                         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -255,12 +175,10 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
                         continue;
                     }
                     if resp.hovered() || resp.has_focus() {
-                        ui.painter().rect_filled(r, r_md(), palette::mix(v.panel_fill, v.text_color(), 0.07));
+                        ui.painter().rect_filled(r, r_md(), rivet_look::list::hover_fill(&v, v.panel_fill));
                     }
-                    let c = Pos2::new(r.center().x, r.top() + 36.0);
-                    // A tile of the accent, its symbol in the colour that reads on it.
-                    ui.painter().rect_filled(Rect::from_center_size(c, Vec2::splat(46.0)), 12.0, accent);
-                    big_icon(ui.painter(), *page, c, v.selection.stroke.color, 1.6);
+                    // The page's line symbol in the accent, as in the sidebar.
+                    set_icon(ui.painter(), icons, *page, Pos2::new(r.center().x, r.top() + 36.0), 32.0, accent);
                     ui.painter().text(Pos2::new(r.center().x, r.bottom() - 16.0), egui::Align2::CENTER_CENTER, page.label(), fonts::ui_font(12.5), v.text_color());
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         picked = Some(*page);
@@ -306,29 +224,4 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
         }
     });
     picked
-}
-
-/// A page's place in the sidebar, for the keyboard to be put on it.
-pub(super) fn page_id(page: Page) -> egui::Id {
-    egui::Id::unique(("settings-side-page", page as u8))
-}
-
-/// The sidebar's All Settings, for the keyboard to be put on it.
-pub(super) fn all_id() -> egui::Id {
-    egui::Id::unique("settings-side-all")
-}
-
-/// The sidebar's way back to the overview.
-pub(super) fn all_settings(ui: &mut egui::Ui, side: Color32) -> egui::Response {
-    let v = ui.visuals().clone();
-    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::hover());
-    let resp = ui.interact(r, all_id(), Sense::click()).role(Role::Button, "All Settings");
-    if resp.hovered() {
-        ui.painter().rect_filled(r, r_md(), palette::mix(side, v.text_color(), 0.07));
-    }
-    let c = Pos2::new(r.left() + 21.0, r.center().y);
-    let s = Stroke::new(1.5, v.weak_text_color());
-    ui.painter().add(egui::Shape::line(vec![c + Vec2::new(2.0, -4.5), c + Vec2::new(-2.5, 0.0), c + Vec2::new(2.0, 4.5)], s));
-    ui.painter().text(Pos2::new(r.left() + 42.0, r.center().y), egui::Align2::LEFT_CENTER, "All Settings", fonts::ui_font(13.5), v.text_color());
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

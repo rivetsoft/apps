@@ -157,7 +157,7 @@ fn avatar(kit: &Kit, v: &View, r: Rect, radius: f32) {
         None => {
             kit.p.rect_filled(r, corners(radius), v.accent);
             let initial = v.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-            kit.p.text(r.center(), Align2::CENTER_CENTER, initial, ui_font(r.height() * 0.46), rivet_look::ink::on(v.accent));
+            kit.p.text(r.center(), Align2::CENTER_CENTER, initial, ui_font(r.height() * 0.46), rivet_look::theme::on(v.accent));
         }
     }
 }
@@ -279,7 +279,7 @@ fn track_inside(ui: &mut egui::Ui, kit: &Kit, v: &View, t: &Track, r: Rect, acts
     p.text(Pos2::new(tx, r.center().y + 3.0 * k), Align2::LEFT_TOP, artist, ui_font(15.0 * k), kit.weak);
     glyph::skip(p, play - Vec2::new(36.0 * k, 0.0), kit.text, k, true);
     p.circle_filled(play, 17.0 * k, v.accent);
-    let on = rivet_look::ink::on(v.accent);
+    let on = rivet_look::theme::on(v.accent);
     if t.playing {
         glyph::pause(p, play, on, k)
     } else {
@@ -308,7 +308,7 @@ fn power(ui: &mut egui::Ui, kit: &Kit, v: &View, right_mid: Pos2, acts: &mut Vec
         } else if resp.hovered() {
             p.rect_filled(r, corners(kit.r_ctl), rivet_look::palette::mix(kit.surface, kit.text, 0.12));
         }
-        let col = if asking { rivet_look::ink::on(v.accent) } else { kit.text };
+        let col = if asking { rivet_look::theme::on(v.accent) } else { kit.text };
         match a {
             LockAct::Suspend => glyph::moon(p, c, col, false),
             LockAct::Restart => glyph::refresh(p, c, col),
