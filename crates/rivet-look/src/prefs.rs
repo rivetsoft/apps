@@ -290,6 +290,102 @@ pub fn card(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(28.0);
 }
 
+/// The Appearance page every app shows, as cards: the style, following the desktop's colors, and
+/// light or dark, the accent and the text size when it doesn't. `palette` is `LiveLook::palette`.
+/// True when something changed, for the app to save its settings.
+pub fn appearance(ui: &mut egui::Ui, palette: Option<&crate::palette::Palette>, a: &mut crate::live::Appearance) -> bool {
+    use crate::theme::{ACCENTS, Mode};
+    let before = *a;
+    let weak = ui.visuals().weak_text_color();
+    card(ui, "Style", |ui| {
+        crate::style::choice(ui, &mut a.style);
+    });
+    card(ui, "Desktop colors", |ui| {
+        ui.checkbox(&mut a.follow_desktop_colors, "Follow desktop colors");
+        if let (Some(p), true) = (palette, crate::palette::follows(palette, a.follow_desktop_colors)) {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                for c in [p.accent, p.window_bg, p.view_bg, p.window_fg].into_iter().flatten() {
+                    let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                    ui.painter().rect_filled(r, r_xs(), c);
+                    ui.painter().rect_stroke(r, r_xs(), Stroke::new(1.0, weak), egui::StrokeKind::Inside);
+                }
+                ui.label(egui::RichText::new(p.source_label()).small().color(weak));
+            });
+        }
+    });
+    let manual = crate::palette::shown(palette, a.follow_desktop_colors).is_none();
+    card(ui, "Colors", |ui| {
+        grid(ui, "rivet-appearance", |ui| {
+            ui.label("Light or dark");
+            ui.add_enabled_ui(manual, |ui| {
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut a.mode, Mode::System, "Follow System");
+                    ui.selectable_value(&mut a.mode, Mode::Light, "Light");
+                    ui.selectable_value(&mut a.mode, Mode::Dark, "Dark");
+                });
+            });
+            ui.end_row();
+            ui.label("Accent");
+            ui.add_enabled_ui(manual, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    for (c, name) in ACCENTS {
+                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+                        let col = Color32::from_rgb(c[0], c[1], c[2]);
+                        ui.painter().circle_filled(r.center(), 9.0, if manual { col } else { col.gamma_multiply(0.4) });
+                        if a.accent == c {
+                            ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, ui.visuals().strong_text_color()));
+                        }
+                        if resp.role(Role::RadioButton, name).selected(a.accent == c).on_hover_text(name).clicked() && manual {
+                            a.accent = c;
+                        }
+                    }
+                });
+            });
+            ui.end_row();
+            ui.label("Text size");
+            ui.horizontal(|ui| {
+                if ui.selectable_label(a.text_size == 0.0, "Like the Desktop").clicked() {
+                    a.text_size = 0.0;
+                }
+                for (pt, label) in [(12.5, "Small"), (13.5, "Medium"), (15.0, "Large")] {
+                    if ui.selectable_label(a.text_size == pt, label).clicked() {
+                        a.text_size = pt;
+                    }
+                }
+            });
+            ui.end_row();
+        });
+        if !manual {
+            ui.add_space(10.0);
+            ui.add(egui::Label::new(egui::RichText::new("Your desktop colors are in charge. Turn off Follow desktop colors to choose here.").small().color(weak)).wrap());
+        }
+    });
+    *a != before
+}
+
+/// The About page every app shows, last in Preferences' sidebar (`Tab::apart`, with no heading):
+/// the app's icon, name and version, one line on what it is, and a link to its source.
+pub fn about(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, name: &str, version: &str, line: &str) {
+    let weak = ui.visuals().weak_text_color();
+    ui.vertical_centered(|ui| {
+        ui.add_space(24.0);
+        if let Some(t) = icon {
+            ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(96.0)));
+        }
+        ui.add_space(10.0);
+        ui.label(egui::RichText::new(name).size(22.0).strong());
+        ui.label(egui::RichText::new(format!("Version {version}")).color(weak));
+        ui.add_space(14.0);
+        ui.label(line);
+        ui.label(egui::RichText::new("No GTK or Qt.").color(weak));
+        ui.add_space(14.0);
+        ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
+    });
+}
+
 /// A card's settings in two columns: each one's name, then its control.
 pub fn grid(ui: &mut egui::Ui, id: &str, body: impl FnOnce(&mut egui::Ui)) {
     egui::Grid::new(id).num_columns(2).spacing([24.0, 14.0]).min_col_width(120.0).show(ui, body);

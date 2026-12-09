@@ -4397,6 +4397,7 @@ dependencies = [
  "raw-window-handle",
  "rivet-look",
  "rivet-mem",
+ "rivet-xdg",
  "wayland-backend",
  "wayland-client",
 ]

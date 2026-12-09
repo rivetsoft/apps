@@ -1,6 +1,8 @@
 //! Tools shared by the Rivet apps for checks and screenshots.
 
 pub mod access;
+#[cfg(feature = "window")]
+pub mod app;
 pub mod headless;
 pub mod scale;
 pub mod soft;

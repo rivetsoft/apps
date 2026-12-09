@@ -14,20 +14,7 @@ T="$(mktemp -d /tmp/rivet-app-docs-XXXXXX)"
 mkdir -p "$T/home" "$T/config/rivet"
 # The Rivet scheme as the chosen palette (what Rivet Shell's settings write), so every app
 # draws in the website's pink.
-cat > "$T/config/rivet/palette.css" <<'EOF'
-/* Rivet colors: Rivet */
-@define-color accent_bg_color #d53f8c;
-@define-color accent_fg_color #ffffff;
-@define-color window_bg_color #281d24;
-@define-color window_fg_color #e8dde3;
-@define-color headerbar_bg_color #281d24;
-@define-color sidebar_bg_color #241920;
-@define-color view_bg_color #1e131a;
-@define-color view_fg_color #e8dde3;
-@define-color popover_bg_color #32272e;
-@define-color secondary #0084b8;
-@define-color tertiary #fff270;
-EOF
+cp utilities/lib/rivet-palette.css "$T/config/rivet/palette.css"
 export HOME="$T/home" TMPDIR="$T" XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" XDG_CACHE_HOME="$T/cache"
 export RIVET_SHOT_SIZE=1280x800
 

@@ -59,6 +59,26 @@ jobs:
       - name: Lint (clippy)
         run: cargo clippy --workspace --exclude softcore --exclude softcore-settings --all-targets --locked -- -D warnings
 
+      # Each app against the shared crates and Rivet's words (docs/new-app.md). Apps on the
+      # report-only list show their findings here; any other app fails on one.
+      - name: Apps match the shared crates (check-app)
+        run: python3 utilities/lib/check-app.py all
+
+      # A new app from `rivet-dev new` builds, passes clippy and check-app, and draws its window,
+      # so the template never falls behind the crates. Made in this throwaway checkout only.
+      - name: A new app from the generator builds
+        run: |
+          set -eu
+          python3 utilities/lib/new-app.py scaffoldcheck --line "Checks that a new app builds."
+          cargo clippy -p rivet-scaffoldcheck --all-targets -- -D warnings
+          cargo test -p rivet-scaffoldcheck -p rivet-install every_released_app_is_known
+          python3 utilities/lib/check-app.py scaffoldcheck
+          RIVET_SHOT_SIZE=1280x800 cargo run -q -p rivet-scaffoldcheck -- --screenshot /tmp/scaffold.png
+          test -s /tmp/scaffold.png
+          python3 utilities/lib/new-app.py scaffoldcheck --remove
+          git checkout -- Cargo.lock
+          git diff --exit-code -- AGENTS.md Cargo.toml utilities crates
+
       - name: Release build
         run: cargo build --release --locked
 

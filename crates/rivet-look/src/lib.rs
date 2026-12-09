@@ -26,6 +26,7 @@ pub mod qt;
 pub mod quick;
 pub mod schemes;
 pub mod search;
+pub mod sidebar;
 pub mod status;
 pub mod style;
 pub mod tabdrag;

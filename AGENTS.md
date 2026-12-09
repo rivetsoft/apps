@@ -137,6 +137,11 @@ second app will want (a control, a dialog, a file-type rule, a way to launch thi
 the crate. A piece that is still written as part of one app's window needs lifting out first;
 `docs/shared-crates.md` describes that work and what is still to move.
 
+**A new app** starts from `utilities/rivet-dev new NAME --line "…"`, never from a copy of another
+app, and follows `.claude/skills/rivet-app/SKILL.md`. `utilities/rivet-dev check-app APP` lists what
+drifts from the crates (its own colors, radii, fonts, Preferences or menus) and from Rivet's words;
+CI fails a new app on any finding. `docs/new-app.md` has the details.
+
 ### 2. Files on disk
 
 - **The desktop's colors.** GTK color files (`@define-color name value;`), the kind matugen

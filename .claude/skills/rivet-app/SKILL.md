@@ -1,0 +1,158 @@
+---
+name: rivet-app
+description: Build a new Rivet app, or a new feature in a small one, step by step - generate it with rivet-dev new, fill it in with the shared crates, run check-app, render it and compare it with the reference screenshots. Use it whenever you start an app in apps/, and when an app's look, Preferences, menus or settings drift from the others.
+---
+
+# Building a Rivet app
+
+Rivet's apps look and behave like one system because every app takes its window, look, sidebar,
+Preferences, menus and settings from the shared crates. Your job is to write only what is new about
+the app (its data and its page) and take everything else from the crates. Follow the steps in
+order. Don't skip the render: a screenshot is how you see what you made.
+
+Run every command from the repository root (the folder with `Cargo.toml` and `AGENTS.md`).
+
+## 1. Generate the app
+
+```sh
+utilities/rivet-dev new stopwatch --title "Rivet Stopwatch" --line "Times things, with laps and a history."
+```
+
+- NAME is one lowercase word. The program becomes `rivet-stopwatch`, the folder `apps/rivet-stopwatch`.
+- `--line` is one plain sentence on what the app does, at most 100 characters, no "!".
+- It writes the app and lists it everywhere apps are listed: `utilities/lib/apps.sh` (with
+  `HOLD=1`, so it is never released by accident), Rivet Manager's catalog
+  (`crates/rivet-install/src/catalog.rs`), the map in `AGENTS.md` and the list at the top of
+  `Cargo.toml`. Don't edit those by hand. `utilities/rivet-dev new stopwatch --remove` takes it all out again.
+
+What you get, and what each file is for:
+
+| File | What it holds | You change it to |
+| --- | --- | --- |
+| `src/main.rs` | `alloc::setup()`, `--help`, `--version`, `--install-desktop-entry`, `--screenshot`, the window | add command-line commands, if any |
+| `src/app.rs` | the window: toolbar, sidebar, page, menus, keys, sample data | put in your data and your page |
+| `src/prefs.rs` | Preferences: General, Appearance, Keyboard, About | add your settings to General (or a page) |
+| `src/settings.rs` | `~/.config/rivet-stopwatch/settings` | add a field per setting |
+| `data/rivet-stopwatch.desktop`, `.svg` | launcher entry, placeholder icon | leave; the icon is replaced before release |
+| `README.md`, `CHANGELOG.md` | the README, "## Unreleased" | add a sentence or two |
+
+## 2. Build it and look at it before changing anything
+
+```sh
+cargo build -p rivet-stopwatch
+utilities/rivet-dev check-app stopwatch          # must say: rivet-stopwatch: clean
+```
+
+Render it in the Rivet colors, in a throwaway home (never your own settings). This is the same scene
+the README pictures use:
+
+```sh
+utilities/rivet-dev app-shot stopwatch /tmp/stopwatch.png
+utilities/rivet-dev app-shot stopwatch /tmp/stopwatch-prefs.png RIVET_STOPWATCH_PREFS=general
+utilities/rivet-dev app-shot stopwatch /tmp/stopwatch-light.png RIVET_STOPWATCH_THEME=light
+```
+
+Open the PNGs. You should see the toolbar band at the top, the sidebar on the left with the chosen
+row on a pink tile, and the page set into a darker rounded area. That's the house look; keep it.
+
+## 3. Fill in the app
+
+Work in this order. After each step: `cargo build -p rivet-stopwatch`, render, look.
+
+1. **Data.** Replace `Section` and `sample()` in `app.rs` with your app's own types and a tidy
+   made-up sample (real-looking names, nothing personal, no "foo" or "test"). Screenshot runs always
+   draw `sample()`; a real run loads the person's data. Keep data that takes time to load (files,
+   the network, programs) on a thread: a frame never waits.
+2. **The page.** Draw it in `App::page`. Use `rivet_look::prefs::card(ui, "Title", |ui| …)` for a
+   group on a card, `ui.label`, `ui.button`, `rivet_look::widgets::switch`. For an empty page use
+   `sidebar::empty(ui, "No laps yet", "Press Lap while the stopwatch runs.")`.
+3. **The sidebar.** Rows are `sidebar::row(ui, icon, label, count, selected)` under
+   `sidebar::heading(ui, "Sections")`. Icons come from `self.icons.symbol(ctx, &["name-symbolic"], 16.0)`.
+   If the app has no list to pick from, remove the sidebar panel and its toggle.
+4. **Toolbar.** Buttons are `toolbar::icon_button(ui, icon, "fallback", "Tooltip (Key)", enabled, selected, true, BUTTON)`.
+   A labeled action (Start, Lap) is `ui.add(egui::Button::new("Lap").min_size(Vec2::new(64.0, BUTTON.y)))`.
+   The ≡ menu stays at the right.
+5. **Menus.** Every action goes in `fn menus(&mut self, m: &mut Menus, ctx)` as
+   `if m.item("Lap", "L", running) { self.lap(); }`. The same function draws the ≡ menu and the
+   menus on Rivet Shell's panel. Give each key a line in `App::keys` and in `KEYS` in `prefs.rs`.
+6. **A setting.** In `settings.rs`: a field, `file.flag("sound", true)` (or `file.value("laps_kept", 50u32)`,
+   `file.text_or("name", "")`) in `from_file`, and `self.file.set("sound", self.sound)` in `save`.
+   Show it in `prefs.rs` inside a card: `ui.checkbox(&mut self.s.sound, "Play a sound for each lap")`.
+   Preferences saves when `self.s` changed. A new page is a `Page` variant plus its line in `ALL`,
+   `label`, `about` and `icons`.
+7. **A screenshot hook** for anything you can't see by default: read an env var in `App::new`
+   beside the others (`env("SCENE")` becomes `RIVET_STOPWATCH_SCENE`) and set up that state, with
+   a line in the comment at the top of `app.rs`. `RIVET_STOPWATCH_CLICK=X,Y` clicks at frame 30.
+8. **Words.** Read `.claude/skills/rivet-copy/SKILL.md` before writing any string. Short version:
+   labels and checkboxes are sentence case ("Play a sound for each lap"); buttons and menu items are
+   Title Case and 1 to 3 words ("Clear History"); no "!", no simply/just/easily/please/we; a hint is
+   one sentence under 100 characters. No warning boxes or paragraphs: anything longer goes in
+   `docs/guide-backlog.md`.
+
+## Use this, not that
+
+| For | Use | Not |
+| --- | --- | --- |
+| Starting the window | `rivet_kit::app::run` (already in main.rs) | `eframe::run_native` yourself |
+| Colors | `ui.visuals()` (`text_color()`, `weak_text_color()`, `selection.bg_fill`, `panel_fill`, `extreme_bg_color`), `rivet_look::theme::status(ctx).danger` / `.success`, `rivet_look::style::drawn(ctx).nth(i)` for a set of distinct colors | `Color32::from_rgb(…)`, `Color32::RED`, hex |
+| Corners | `rivet_look::theme::r_xs()`, `r_sm()`, `r_md()`, `r_lg()`, `r_button()` | `CornerRadius::same(6)`, `.corner_radius(8.0)` |
+| Text size | `rivet_look::fonts::ui_font(15.0)`, `RichText::new(t).small()` / `.strong()` / `.monospace()` | `FontId::proportional(15.0)`, loading fonts |
+| The look each frame | `self.look.frame(&ctx, &self.s.look.choice(), self.live())` (already there) | `ctx.set_visuals`, your own theme |
+| Toolbar | `toolbar::frame`, `toolbar::icon_button`, `toolbar::menu_button` | a hand-drawn bar or ≡ |
+| Page beside the sidebar | `toolbar::inset(&v, Around { left: true, .. })` | a plain `CentralPanel` |
+| Sidebar | `sidebar::frame`, `sidebar::heading`, `sidebar::row` | `selectable_label` rows, your own highlight |
+| Empty page | `sidebar::empty(ui, title, action)` | a big paragraph |
+| Icons | `self.icons.symbol(ctx, &["name-symbolic"], 16.0)` | emoji, PNG files of your own |
+| Preferences | `rivet_look::prefs::show` with `prefs::card`, `prefs::grid`, `prefs::keys` | `egui::Window`, your own sidebar |
+| Appearance page | `prefs::appearance(ui, palette, &mut self.s.look)` | your own theme and accent pickers |
+| About page | `prefs::about(ui, icon, title, version, line)` | a separate About window |
+| Menus | `rivet_menu::Menus` in one `fn menus`, `AppMenu` (already wired) | `egui::MenuBar`, `ui.menu_button("File")` |
+| Settings file | `rivet_xdg::settings::Settings` through `src/settings.rs` | serde, JSON, your own parser |
+| Opening a link, file or folder | `rivet_xdg::launch::open_url`, `show_folder` | `Command::new("xdg-open")` |
+| Choosing a file | `rivet_look::chooser::Chooser` with `rivet_xdg::portal::Ask` | a text field for a path |
+| Windows inside the app (a dialog) | `rivet_look::windows::show` with a `WinState` | `egui::Window` |
+| Quick open (Ctrl+P) | `rivet_look::quick::QuickPanel` | your own fuzzy search |
+
+Before writing something not in this table, search the crates: `grep -rn "pub fn" crates/rivet-look/src/`.
+If a second app will want it, it belongs in a crate, not your app.
+
+## 4. Check, render, compare
+
+```sh
+cargo build -p rivet-stopwatch
+cargo clippy -p rivet-stopwatch --all-targets -- -D warnings
+cargo test -p rivet-stopwatch
+utilities/rivet-dev check-app stopwatch
+utilities/rivet-dev app-shot stopwatch /tmp/stopwatch.png
+```
+
+- **check-app** prints each finding as `FILE:LINE: RULE: what`, then the fix for each rule. Fix every
+  one; a new app fails CI on any finding. If a line really must stay (a color that is data, such as
+  a color picker's swatches), end it with the comment `// check-app: allow` and say why in the comment.
+- **Compare** your render with `docs/screenshots/rivet-calendar-wide.png`,
+  `docs/screenshots/readme-notes-modern.png` and `docs/screenshots/readme-files-modern.png`. Check:
+  the toolbar's height and title size match; the sidebar rows are the same height with the same
+  pink tile; the page sits in the same darker rounded area; text sizes are the same; nothing is
+  cramped against an edge; no color appears that isn't in those pictures.
+- Render Preferences too (`RIVET_STOPWATCH_PREFS=general`, `about`) and the light theme.
+- Format only the files you changed: `rustfmt --edition 2024 --config max_width=300,use_small_heuristics=Max apps/rivet-stopwatch/src/*.rs`.
+  Never run plain `cargo fmt`.
+
+## 5. Finish
+
+- Save the README picture as `docs/screenshots/rivet-stopwatch-wide.png` (render at 1280x800 with
+  `app-shot`), and add the app's line to `utilities/lib/app-screenshots.sh` beside the others.
+- Write the README in plain words: what it does, what's there, what's missing (it's early alpha).
+- Commit with the subject `Rivet Stopwatch: a stopwatch with laps and a history`.
+- Changes after the first version go in fragments, `apps/rivet-stopwatch/changes/NAME.md`; never
+  edit `CHANGELOG.md`.
+
+## Common mistakes
+
+- Drawing your own toolbar, sidebar highlight or Preferences window because it seemed quicker. The
+  crates' versions follow Retro, the desktop's colors and accessibility; yours won't.
+- A sample with placeholder text ("Item 1", "Lorem ipsum", "test"). Use believable content.
+- Warning boxes, long hints, "!" in messages. One short sentence, or nothing.
+- Saving settings in a screenshot run (the generated code can't: `rivet_kit::app::run` holds them).
+- Forgetting a key in `KEYS` or a menu item for a toolbar button: every action is in the menus.
+- Building and rendering an old binary: `cargo clippy` doesn't rebuild it, `cargo build` does.

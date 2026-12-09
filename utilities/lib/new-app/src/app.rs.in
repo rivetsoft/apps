@@ -1,0 +1,222 @@
+//! {{title}}'s window: the toolbar (the sidebar button, the page's title, the menu button), the
+//! sidebar of sections, and the page set into the chrome as in Rivet Files and Calendar.
+//!
+//! Screenshot runs (`--screenshot FILE.png`) draw `sample()` and never save. Their scene is set
+//! with {{ENV}}_THEME (light or dark), {{ENV}}_PREFS (a Preferences page: general, appearance,
+//! keyboard, about), {{ENV}}_SECTION (a section's place, from 0), and {{ENV}}_CLICK=X,Y.
+
+use eframe::egui::{self, Key, Modifiers};
+use rivet_look::fonts::ui_font;
+use rivet_look::icons::IconTheme;
+use rivet_look::live::LiveLook;
+use rivet_look::sidebar;
+use rivet_look::toolbar::{self, BUTTON, SPACING};
+use rivet_menu::{AppMenu, Menus};
+
+use crate::prefs::{Page, Prefs};
+use crate::settings::Settings;
+
+/// One section in the sidebar, and what its page lists.
+pub struct Section {
+    pub name: String,
+    pub icon: &'static [&'static str],
+    pub items: Vec<String>,
+}
+
+/// Made-up data for screenshots and the first start: nothing of anyone's own.
+fn sample() -> Vec<Section> {
+    let s = |name: &str, icon: &'static [&'static str], items: &[&str]| Section { name: name.into(), icon, items: items.iter().map(|i| i.to_string()).collect() };
+    vec![
+        s("Inbox", &["mail-inbox-symbolic", "folder-symbolic"], &["Plan the week", "Call the plumber", "Book the train"]),
+        s("Starred", &["starred-symbolic"], &["Read the new chapter", "Water the plants"]),
+        s("Recent", &["document-open-recent-symbolic"], &["Shopping list", "Trip ideas", "Gift ideas", "Recipes"]),
+        s("Done", &["object-select-symbolic"], &["Renew the library card"]),
+    ]
+}
+
+pub struct App {
+    pub look: LiveLook,
+    pub icons: IconTheme,
+    pub s: Settings,
+    pub prefs: Prefs,
+    shot: Option<rivet_kit::Shot>,
+    appmenu: AppMenu,
+    sections: Vec<Section>,
+    section: usize,
+}
+
+impl App {
+    pub fn new(_cc: &eframe::CreationContext, shot: Option<rivet_kit::Shot>) -> App {
+        let live = shot.is_none();
+        let mut s = if live { Settings::load() } else { Settings::default() };
+        let env = |k: &str| if live { None } else { std::env::var(format!("{{ENV}}_{k}")).ok() };
+        if let Some(t) = env("THEME") {
+            s.look.for_shot(&t);
+        }
+        let mut app = App { look: LiveLook::new(), icons: IconTheme::new("hicolor"), s, prefs: Prefs::new(), appmenu: if live { AppMenu::start() } else { AppMenu::inert() }, shot, sections: sample(), section: 0 };
+        if let Some(p) = env("PREFS") {
+            app.open_prefs(Page::from_name(&p));
+        }
+        if let Some(i) = env("SECTION").and_then(|v| v.parse().ok()) {
+            app.section = i;
+        }
+        app.section = app.section.min(app.sections.len().saturating_sub(1));
+        app
+    }
+
+    fn live(&self) -> bool {
+        self.shot.is_none()
+    }
+
+    fn new_item(&mut self) {
+        if let Some(sec) = self.sections.get_mut(self.section) {
+            sec.items.push("New item".into());
+        }
+    }
+
+    fn toggle_sidebar(&mut self) {
+        self.s.show_sidebar = !self.s.show_sidebar;
+        self.s.save();
+    }
+
+    /// The app's menus, written once: drawn under the toolbar's menu button, or shown on Rivet
+    /// Shell's panel. Buttons and menu items are Title Case, 1 to 3 words.
+    fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
+        m.menu("File", |m| {
+            if m.item("New Item", "Ctrl+N", true) {
+                self.new_item();
+            }
+            m.separator();
+            if m.item("Quit", "Ctrl+Q", true) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+        m.menu("Edit", |m| {
+            if m.item("Preferences", "Ctrl+,", true) {
+                self.open_prefs(Page::General);
+            }
+        });
+        m.menu("View", |m| {
+            if m.check("Show Sidebar", "F9", self.s.show_sidebar) {
+                self.toggle_sidebar();
+            }
+        });
+        m.menu("Help", |m| {
+            if m.item("About {{title}}", "", true) {
+                self.open_prefs(Page::About);
+            }
+        });
+    }
+
+    fn keys(&mut self, ctx: &egui::Context) {
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::N)) {
+            self.new_item();
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F9)) {
+            self.toggle_sidebar();
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Comma)) {
+            self.open_prefs(Page::General);
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Q)) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let side = self.icons.symbol(ctx, &["sidebar-show-symbolic", "view-left-pane-symbolic"], 16.0);
+        let add = self.icons.symbol(ctx, &["list-add-symbolic"], 16.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = SPACING;
+            let on = self.s.show_sidebar;
+            if toolbar::icon_button(ui, side.as_ref(), "◧", if on { "Hide the sidebar (F9)" } else { "Show the sidebar (F9)" }, true, false, true, BUTTON).clicked() {
+                self.toggle_sidebar();
+            }
+            if toolbar::icon_button(ui, add.as_ref(), "+", "New item (Ctrl+N)", true, false, true, BUTTON).clicked() {
+                self.new_item();
+            }
+            ui.add_space(8.0);
+            let title = self.sections.get(self.section).map_or("", |s| s.name.as_str()).to_string();
+            ui.label(egui::RichText::new(title).font(ui_font(20.0)).color(ui.visuals().strong_text_color()));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // With the menus on Rivet Shell's panel, the window leaves its menu button out.
+                if !self.appmenu.shown() {
+                    toolbar::menu_button(ui, "Menu", |ui| {
+                        ui.set_min_width(220.0);
+                        self.menus(&mut Menus::draw(ui), ctx);
+                    });
+                }
+            });
+        });
+    }
+
+    fn sidebar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        sidebar::heading(ui, "Sections");
+        for i in 0..self.sections.len() {
+            let icon = self.icons.symbol(ctx, self.sections[i].icon, 16.0);
+            let sec = &self.sections[i];
+            if sidebar::row(ui, icon.as_ref(), &sec.name, &sec.items.len().to_string(), i == self.section).clicked() {
+                self.section = i;
+            }
+        }
+    }
+
+    fn page(&mut self, ui: &mut egui::Ui) {
+        let Some(sec) = self.sections.get(self.section) else { return };
+        if sec.items.is_empty() {
+            sidebar::empty(ui, "Nothing here yet", "Add an item with New Item.");
+            return;
+        }
+        rivet_look::prefs::card(ui, &format!("{} items", sec.items.len()), |ui| {
+            for item in &sec.items {
+                ui.label(item);
+                ui.add_space(4.0);
+            }
+        });
+    }
+}
+
+impl eframe::App for App {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if let Some(shot) = &self.shot {
+            rivet_kit::scripted_click("{{ENV}}", shot.frames(), raw);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.look.set_fonts(&ctx, "", "", "");
+        self.look.set_style(self.s.look.style);
+        self.look.frame(&ctx, &self.s.look.choice(), self.live());
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
+        self.keys(&ctx);
+        let v = ctx.global_style().visuals.clone();
+        egui::Panel::top("{{id}}-toolbar").show_separator_line(false).frame(toolbar::frame(v.panel_fill)).show(ui, |ui| self.toolbar(ui, &ctx));
+        if self.s.show_sidebar {
+            egui::Panel::left("{{id}}-sidebar").show_separator_line(false).resizable(false).exact_size(240.0).frame(sidebar::frame(&v)).show(ui, |ui| self.sidebar(ui, &ctx));
+        }
+        let (outer, inner) = toolbar::inset(&v, toolbar::Around { left: self.s.show_sidebar, right: false, bottom: false });
+        egui::CentralPanel::no_frame().frame(outer).show(ui, |ui| {
+            inner.inner_margin(egui::Margin { left: 24, right: 24, top: 18, bottom: 16 }).show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                self.page(ui);
+            });
+        });
+        self.prefs_window(&ctx);
+        if let Some(shot) = self.shot.as_mut() {
+            shot.step(&ctx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sample_has_something_in_every_section() {
+        assert!(sample().iter().all(|s| !s.items.is_empty() && !s.name.is_empty()));
+    }
+}
