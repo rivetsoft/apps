@@ -1,0 +1,1 @@
+- **Bold text is bold with variable fonts.** With a variable font such as Adwaita Sans, bold text and headings were drawn in the regular weight. They now use the font's real bold.

@@ -146,8 +146,8 @@ impl LiveLook {
         }
         ed.extend(base);
         // Its bold face, found by family name (the editor's, else the interface's).
-        let fam = if ed_ok { Some(editor_font.to_string()) } else { ui.as_ref().map(|(f, _)| f.clone()) };
-        let bold_ok = fam.and_then(|f| fonts::file_for_style(&f, "Bold")).and_then(|p| fonts::data(&p)).map(|data| {
+        let (fam, regular) = if ed_ok { (Some(editor_font.to_string()), defs.font_data.get("editor-font").cloned()) } else { (ui.as_ref().filter(|_| ui_ok).map(|(f, _)| f.clone()), defs.font_data.get("ui-font").cloned()) };
+        let bold_ok = fonts::weight_face(fam.as_deref(), regular.as_deref(), fonts::Weight::Bold).map(|data| {
             defs.font_data.insert("editor-bold".into(), data);
         });
         let mut bold = ed.clone();
