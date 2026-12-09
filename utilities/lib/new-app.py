@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""rivet-dev new NAME: a new Rivet app, complete and building, in apps/rivet-NAME.
+
+    utilities/rivet-dev new stopwatch --title "Rivet Stopwatch" --line "Times things, with laps and a history."
+    utilities/rivet-dev new --remove stopwatch     # take a generated app out again, everywhere
+
+The app is made from utilities/lib/new-app/ (each file's {{placeholders}} filled in) and is listed
+where every app is listed: ALL_APPS and app_select in utilities/lib/apps.sh (held, HOLD=1), Rivet
+Manager's catalog (held), the map in AGENTS.md and the list at the top of Cargo.toml.
+"""
+import argparse
+import os
+import re
+import shutil
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "new-app")
+APPS_SH = os.path.join(ROOT, "utilities/lib/apps.sh")
+CATALOG = os.path.join(ROOT, "crates/rivet-install/src/catalog.rs")
+AGENTS = os.path.join(ROOT, "AGENTS.md")
+CARGO = os.path.join(ROOT, "Cargo.toml")
+
+
+def read(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+def write(p, text):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def fail(msg):
+    print(f"rivet-dev new: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def all_apps():
+    m = re.search(r'^ALL_APPS="([^"]*)"', read(APPS_SH), re.M)
+    return m.group(1).split() if m else []
+
+
+def names(name, title, line):
+    line = line.strip()
+    if not line.endswith("."):
+        line += "."
+    bare = line[:-1]
+    lower = line[0].lower() + line[1:] if line[:2] != line[:2].upper() else line
+    return {
+        "id": name,
+        "program": f"rivet-{name}",
+        "title": title,
+        "ENV": "RIVET_" + name.upper().replace("-", "_"),
+        "line": line,
+        "line_bare": bare,
+        "line_lower": lower,
+        "line_lower_nodot": lower[:-1],
+    }
+
+
+def fill(text, n):
+    for k, v in n.items():
+        text = text.replace("{{" + k + "}}", v)
+    left = re.findall(r"\{\{[A-Za-z_]+\}\}", text)
+    if left:
+        fail(f"the template has placeholders nobody fills: {', '.join(sorted(set(left)))}")
+    return text
+
+
+def create(args):
+    name = args.name
+    if not re.fullmatch(r"[a-z][a-z0-9]{1,19}", name):
+        fail("NAME is one lowercase word of letters and digits, like stopwatch (the program is rivet-NAME)")
+    if name in all_apps():
+        fail(f"{name} is already an app (ALL_APPS in utilities/lib/apps.sh)")
+    title = args.title or "Rivet " + name.capitalize()
+    if not title.startswith("Rivet "):
+        fail('--title is "Rivet Something", the name people see')
+    if not args.line:
+        fail('--line is required: one sentence on what the app does, like "Times things, with laps and a history."')
+    if len(args.line) > 100 or "!" in args.line:
+        fail("--line is one plain sentence of at most 100 characters, with no exclamation mark")
+    n = names(name, title, args.line)
+    dest = os.path.join(ROOT, "apps", n["program"])
+    if os.path.exists(dest):
+        fail(f"{os.path.relpath(dest, ROOT)} is already there")
+
+    made = []
+    for base, _, files in os.walk(TEMPLATE):
+        for f in sorted(files):
+            if not f.endswith(".in"):
+                continue
+            src = os.path.join(base, f)
+            rel = fill(os.path.relpath(src, TEMPLATE)[:-3], n)
+            write(os.path.join(dest, rel), fill(read(src), n))
+            made.append(os.path.join("apps", n["program"], rel))
+
+    # utilities/lib/apps.sh: the list, and the app's line, held back from release.
+    sh = read(APPS_SH)
+    sh = re.sub(r'^ALL_APPS="([^"]*)"', lambda m: f'ALL_APPS="{m.group(1)} {name}"', sh, count=1, flags=re.M)
+    case = f'        {name} | {n["program"]})\n            APP_ID={name} TITLE="{title}" HOLD=1 ;;\n'
+    anchor = "        rivetctl | ctl)\n"
+    if anchor not in sh:
+        fail("couldn't find where app_select's apps end in utilities/lib/apps.sh")
+    write(APPS_SH, sh.replace(anchor, case + anchor, 1))
+
+    # Rivet Manager's catalog: known, and held like the app.
+    cat = read(CATALOG)
+    m = re.search(r'\n        Entry \{\n            held: true,\n            \.\.entry\(\n                "cloud",', cat)
+    if not m:
+        fail("couldn't find Rivet Cloud's entry in crates/rivet-install/src/catalog.rs to put the app before")
+    blurb = n["line"].replace('"', '\\"')
+    entry = (
+        "\n        Entry {\n            held: true,\n            ..entry(\n"
+        f'                "{name}",\n                "{title}",\n                "{n["program"]}",\n                "{n["program"]}",\n'
+        f'                "{n["program"]}-v",\n                "{blurb}",\n                Kind::App,\n'
+        f'                include_str!("../../../apps/{n["program"]}/data/{n["program"]}.svg"),\n            )\n        }},'
+    )
+    write(CATALOG, cat[: m.start()] + entry + cat[m.start() :])
+
+    # AGENTS.md's map, before rivetctl's row.
+    ag = read(AGENTS)
+    row = f'| `apps/{n["program"]}` | `{n["program"]}` | {n["line"]} Held back from release (`HOLD=1`); built from source. |\n'
+    anchor = "| `apps/rivetctl` |"
+    if anchor not in ag:
+        fail("couldn't find rivetctl's row in AGENTS.md to put the app before")
+    write(AGENTS, ag.replace(anchor, row + anchor, 1))
+
+    # The list at the top of Cargo.toml.
+    cg = read(CARGO)
+    anchor = "#   apps/rivetctl "
+    if anchor in cg:
+        line = f'#   apps/{n["program"]}'.ljust(23) + f' {title} ({n["line_lower_nodot"]})\n'
+        cg = cg.replace(anchor, line + anchor, 1)
+        write(CARGO, cg)
+
+    print(f"Made {title} in apps/{n['program']}:")
+    for f in made:
+        print("  " + f)
+    print("and listed it in utilities/lib/apps.sh (HOLD=1), crates/rivet-install/src/catalog.rs, AGENTS.md and Cargo.toml.")
+    print()
+    print("Next:")
+    print(f"  cargo build -p {n['program']}")
+    print(f"  utilities/rivet-dev app-shot {name} /tmp/{name}.png")
+    print(f"  utilities/rivet-dev check-app {name}")
+    print("The step-by-step is .claude/skills/rivet-app/SKILL.md.")
+
+
+def remove(args):
+    name = args.name
+    program = f"rivet-{name}"
+    if name not in all_apps():
+        fail(f"{name} isn't in ALL_APPS")
+    sh = read(APPS_SH)
+    sh = re.sub(r'^(ALL_APPS="[^"]*)"', lambda m: re.sub(rf"\s{re.escape(name)}(?=\s|$)", "", m.group(1)) + '"', sh, count=1, flags=re.M)
+    sh = re.sub(rf"        {re.escape(name)} \| {re.escape(program)}\)\n[^\n]*\n", "", sh, count=1)
+    write(APPS_SH, sh)
+    cat = read(CATALOG)
+    cat = re.sub(rf'\n        Entry \{{\n            held: true,\n            \.\.entry\(\n                "{re.escape(name)}",\n.*?\n        \}},', "", cat, count=1, flags=re.S)
+    write(CATALOG, cat)
+    write(AGENTS, re.sub(rf"^\| `apps/{re.escape(program)}` \|.*\n", "", read(AGENTS), count=1, flags=re.M))
+    write(CARGO, re.sub(rf"^#   apps/{re.escape(program)} .*\n", "", read(CARGO), count=1, flags=re.M))
+    dest = os.path.join(ROOT, "apps", program)
+    if os.path.isdir(dest):
+        shutil.rmtree(dest)
+    print(f"Removed apps/{program} and its lines in apps.sh, catalog.rs, AGENTS.md and Cargo.toml.")
+
+
+def main():
+    p = argparse.ArgumentParser(prog="rivet-dev new", description="Make a new Rivet app that builds, in apps/rivet-NAME.")
+    p.add_argument("name", metavar="NAME", help="one lowercase word: stopwatch makes rivet-stopwatch")
+    p.add_argument("--title", help='the name people see (default "Rivet Name")')
+    p.add_argument("--line", help="one sentence on what it does, for the About page, the launcher and the README")
+    p.add_argument("--remove", action="store_true", help="take a generated app out again, everywhere it was listed")
+    args = p.parse_args()
+    (remove if args.remove else create)(args)
+
+
+if __name__ == "__main__":
+    main()

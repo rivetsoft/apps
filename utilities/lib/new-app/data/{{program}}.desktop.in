@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name={{title}}
+Comment={{line_bare}}
+Exec={{program}}
+Icon={{program}}
+Terminal=false
+Categories=Utility;
+StartupWMClass={{program}}

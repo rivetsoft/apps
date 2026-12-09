@@ -13,6 +13,7 @@ GitHub wiki; links into the code (`../…`) would then need to become full GitHu
 - [Rivet on Arch Linux](arch.md): the apps as pacman packages, and the repository they make
 - [From alpha to stable](stability.md): the bar an app meets to be stable, and how to promote it
 - [Shared crates](shared-crates.md): which code the apps share, and the order of the move
+- [Making a new app](new-app.md): `rivet-dev new`, `rivet-dev check-app` and the rivet-app skill
 
 ## Rivet Shell (alpha)
 

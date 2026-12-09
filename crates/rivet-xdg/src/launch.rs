@@ -337,6 +337,25 @@ pub fn rivet_program(name: &str) -> Option<PathBuf> {
     beside.filter(|p| p.is_file()).or(on_path)
 }
 
+/// `--install-desktop-entry` for a Rivet app: its launcher entry (`desktop`, the text of
+/// `data/PROGRAM.desktop`, with `Exec=PROGRAM` pointed at this very program) and its icon, for this
+/// user. Returns where the entry went.
+pub fn install_entry(program: &str, desktop: &str, icon_svg: &str) -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    let data = places::data_home();
+    let entry = data.join(format!("applications/{program}.desktop"));
+    let icon = data.join(format!("icons/hicolor/scalable/apps/{program}.svg"));
+    let text = desktop.replace(&format!("Exec={program}"), &format!("Exec=\"{}\"", exe.display()));
+    for (p, body) in [(&entry, text.as_str()), (&icon, icon_svg)] {
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+    }
+    let _ = Command::new("update-desktop-database").arg(data.join("applications")).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    Ok(entry)
+}
+
 /// Start a program with these arguments, apart from this one: it isn't waited on here, and its
 /// output goes nowhere.
 pub fn spawn(program: &Path, args: &[String]) -> Result<(), String> {

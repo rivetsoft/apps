@@ -487,6 +487,14 @@ impl IconTheme {
         Some(t)
     }
 
+    /// A symbol for an app's own toolbar, sidebar or Preferences, `pt` points across: Rivet's own
+    /// symbolic icon when it has one by any of `names`, else the icon theme's. White, to be tinted
+    /// with the text color when drawn.
+    pub fn symbol(&mut self, ctx: &egui::Context, names: &[&str], pt: f32) -> Option<egui::TextureHandle> {
+        let px = (pt * ctx.pixels_per_point()).round() as u32 * 2;
+        names.iter().find_map(|n| self.symbolic(ctx, n, px)).or_else(|| self.texture(ctx, names, px))
+    }
+
     /// Get a texture for the first available icon name, rendered at `px` pixels.
     pub fn texture(&mut self, ctx: &egui::Context, names: &[&str], px: u32) -> Option<egui::TextureHandle> {
         if let Some(t) = self.nerd_texture(ctx, names, px, false) {
@@ -670,6 +678,11 @@ pub fn load_picture(path: &Path, max_px: u32) -> Option<egui::ColorImage> {
     let img = if img.width().max(img.height()) > max_px { img.resize(max_px, max_px, image::imageops::FilterType::Triangle) } else { img };
     let rgba = img.to_rgba8();
     Some(egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
+}
+
+/// An SVG of the app's own, such as its icon for the About page, as a texture `px` pixels square.
+pub fn svg_texture(ctx: &egui::Context, name: &str, svg: &str, px: u32) -> Option<egui::TextureHandle> {
+    render_svg(svg.as_bytes(), px).map(|img| ctx.load_texture(name, img, egui::TextureOptions::LINEAR))
 }
 
 pub fn render_svg(data: &[u8], px: u32) -> Option<egui::ColorImage> {

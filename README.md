@@ -131,6 +131,7 @@ online.
 - [Documentation in this repository](docs/README.md): longer write-ups and plans
 - [Contributing](CONTRIBUTING.md): how to send a change, and the rules it follows
 - [Development](docs/development.md): building, checking and the layout of this repository
+- [Making a new app](docs/new-app.md): the generator, the conformance check and the step-by-step, so a new app matches the rest
 
 ## License
 

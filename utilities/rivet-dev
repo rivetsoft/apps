@@ -81,6 +81,22 @@ Using your build
                                    app's own (`link shell` for rivet-shell). In /usr/bin, or
                                    ~/.local/bin with --user
 
+Making an app
+  new NAME --line "SENTENCE" [--title "Rivet Name"]
+                                   A new app in apps/rivet-NAME that builds, from the shared
+                                   crates, listed everywhere apps are and held back from
+                                   release. Step by step: .claude/skills/rivet-app/SKILL.md
+  new NAME --remove                Take a generated app out again
+  app-shot APP OUT.png [VAR=VALUE…]
+                                   Build APP and draw it with its sample data in the Rivet
+                                   scheme at 1280x800, in a throwaway home (VAR=VALUE sets
+                                   the scene, e.g. RIVET_NOTES_THEME=light)
+  check-app APP… | all [--strict]  What in an app drifts from the shared look and words: its
+                                   own colors, radii or fonts, Preferences or menus not from
+                                   the crates, a missing screenshot hook, changelog or
+                                   launcher entry, words against rivet-copy. Fails for apps
+                                   not on its report-only list, or with --strict
+
 Docs and checks
   screenshots                      Regenerate Rivet Files' screenshots (sample home folder)
   readme-screenshots               Regenerate the pictures at the top of the main README: the
@@ -110,9 +126,11 @@ EOF
 
 cmd=${1:-help}
 [ $# -gt 0 ] && shift
-# An app name after the command (bump notes, release ftp --publish, install notes).
+# An app name after the command (bump notes, release ftp --publish, install notes). new,
+# check-app and app-shot take their app names as arguments themselves.
 . "$LIB/apps.sh"
-if [ $# -gt 0 ] && is_app "$1"; then
+case "$cmd" in new|check-app|app-shot) keep_app=1 ;; *) keep_app= ;; esac
+if [ $# -gt 0 ] && [ -z "$keep_app" ] && is_app "$1"; then
     app_select "$1"
     RIVET_APP=$APP_ID
     export RIVET_APP
@@ -153,6 +171,9 @@ case "$cmd" in
     bench)         exec python3 "$LIB/bench-100k.py" "$@" ;;
     edit-bench)    cd "$HERE/.." && exec cargo test --release -p rivet-edit edit_bench -- --ignored --nocapture ;;
     qa)            exec sh "$LIB/qa.sh" "$@" ;;
+    app-shot)      exec sh "$LIB/app-shot.sh" "$@" ;;
+    new)           exec python3 "$LIB/new-app.py" "$@" ;;
+    check-app)     exec python3 "$LIB/check-app.py" "$@" ;;
     welcome-e2e)   exec sh "$LIB/welcome-e2e.sh" "$@" ;;
     rivetctl-e2e)  exec sh "$LIB/rivetctl-e2e.sh" "$@" ;;
     edge)          exec sh "$LIB/edge.sh" "$@" ;;

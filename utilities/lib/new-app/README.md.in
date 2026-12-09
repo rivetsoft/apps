@@ -1,0 +1,16 @@
+# {{title}}
+
+{{line}}
+
+Early alpha: not released yet, built from source.
+
+![{{title}}](../../docs/screenshots/{{program}}-wide.png)
+
+## Build and run
+
+```sh
+cargo run -p {{program}}
+target/debug/{{program}} --screenshot out.png    # the window with sample data, drawn in memory
+```
+
+Its settings are in `~/.config/{{program}}/settings`.

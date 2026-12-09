@@ -1,0 +1,24 @@
+[package]
+name = "{{program}}"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "{{line_bare}}"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/rivetsoft/apps"
+publish = false
+
+[[bin]]
+name = "{{program}}"
+path = "src/main.rs"
+
+[dependencies]
+# The window, --screenshot drawn in memory, and the allocator's setup.
+rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
+# The look: colors, fonts, icons, the toolbar, the sidebar, Preferences.
+rivet-look = { path = "../../crates/rivet-look" }
+# The settings file, the launcher entry, opening files and folders.
+rivet-xdg = { path = "../../crates/rivet-xdg" }
+# The menus, drawn under the toolbar's menu button or shown on Rivet Shell's panel.
+rivet-menu = { path = "../../crates/rivet-menu" }
+eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }

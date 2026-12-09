@@ -2,7 +2,7 @@
 //! bookmarks and drives (`places`), file types from shared-mime-info (`mime`), and default
 //! applications, Open With and terminals (`launch`), and the default app for each role, such as
 //! the web browser or the terminal (`defaults`), the program that marks pictures up (`edit`), and
-//! the marker on folders kept from AI (`ai`).
+//! the marker on folders kept from AI (`ai`), and an app's `key=value` settings file (`settings`).
 
 pub mod ai;
 pub mod crash;
@@ -13,6 +13,7 @@ pub mod launch;
 pub mod mime;
 pub mod order;
 pub mod places;
+pub mod settings;
 pub mod trash;
 #[cfg(feature = "portal")]
 pub mod appearance;

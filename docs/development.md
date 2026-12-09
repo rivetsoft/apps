@@ -71,6 +71,10 @@ Every app can draw itself into a PNG without a display (`--screenshot out.png`),
 rebuilds the pictures in `docs/screenshots/` from throwaway sample data. `utilities/rivet-dev help` lists
 every developer task; the scripts behind it are in `utilities/lib/`.
 
+`utilities/rivet-dev check-app APP` (or `all`) lists what in an app drifts from the shared crates
+and Rivet's words; CI runs it for every app. A new app starts from `utilities/rivet-dev new`
+([Making a new app](new-app.md)).
+
 ## Setting up a computer
 
 Besides Rust, a computer that releases or pushes needs:

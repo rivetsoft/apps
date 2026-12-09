@@ -84,6 +84,76 @@ pub struct Choice {
     pub text_size: f32,
 }
 
+/// The look a person picks in an app's Appearance page (`prefs::appearance`): the style, light or
+/// dark, the accent, whether to follow the desktop's colors, and the text size. Kept in the app's
+/// settings file as `style`, `theme`, `accent`, `follow_desktop_colors` and `text_size`, the
+/// keys every app uses.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Appearance {
+    /// None follows the desktop's style.
+    pub style: Option<crate::style::Style>,
+    pub mode: theme::Mode,
+    pub accent: [u8; 3],
+    pub follow_desktop_colors: bool,
+    /// Text size in points; 0 follows the desktop's.
+    pub text_size: f32,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Appearance { style: None, mode: theme::Mode::System, accent: theme::ACCENTS[0].0, follow_desktop_colors: true, text_size: 0.0 }
+    }
+}
+
+impl Appearance {
+    pub fn load(s: &rivet_xdg::settings::Settings) -> Appearance {
+        let d = Appearance::default();
+        let accent = s.get("accent").and_then(|v| v.strip_prefix('#')).filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok()).map(|n| [(n >> 16) as u8, (n >> 8) as u8, n as u8]);
+        Appearance {
+            style: s.get("style").and_then(crate::style::parse_override),
+            mode: match s.get("theme") {
+                Some("light") => theme::Mode::Light,
+                Some("dark") => theme::Mode::Dark,
+                _ => theme::Mode::System,
+            },
+            accent: accent.unwrap_or(d.accent),
+            follow_desktop_colors: s.flag("follow_desktop_colors", d.follow_desktop_colors),
+            text_size: s.value("text_size", 0.0f32).clamp(0.0, 24.0),
+        }
+    }
+
+    pub fn store(&self, s: &mut rivet_xdg::settings::Settings) {
+        let [r, g, b] = self.accent;
+        s.set("style", crate::style::override_name(self.style));
+        s.set(
+            "theme",
+            match self.mode {
+                theme::Mode::Light => "light",
+                theme::Mode::Dark => "dark",
+                theme::Mode::System => "system",
+            },
+        );
+        s.set("accent", format!("#{r:02x}{g:02x}{b:02x}"));
+        s.set("follow_desktop_colors", self.follow_desktop_colors);
+        s.set("text_size", self.text_size);
+    }
+
+    /// What `LiveLook::frame` takes.
+    pub fn choice(&self) -> Choice {
+        Choice { mode: self.mode, accent: self.accent, follow_desktop_colors: self.follow_desktop_colors, text_size: self.text_size }
+    }
+
+    /// For screenshots: `light` or `dark` picks that mode with the accent here, anything else
+    /// leaves it as it is.
+    pub fn for_shot(&mut self, theme: &str) {
+        match theme {
+            "light" => (self.mode, self.follow_desktop_colors) = (theme::Mode::Light, false),
+            "dark" => (self.mode, self.follow_desktop_colors) = (theme::Mode::Dark, false),
+            _ => {}
+        }
+    }
+}
+
 /// The font family for an app's editor text (set up by `LiveLook::set_fonts`).
 pub fn editor_family() -> egui::FontFamily {
     egui::FontFamily::Name("editor".into())

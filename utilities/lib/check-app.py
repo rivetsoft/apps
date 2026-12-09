@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""rivet-dev check-app APP… | all [--strict]: what in an app drifts from the shared crates and
+Rivet's words, found mechanically, each with the fix.
+
+Every finding is one line: FILE:LINE: RULE: what was found. Then: what to do instead.
+Apps on REPORT_ONLY (the ones written before this check) are listed and never fail; any other
+app fails on its first finding, so a new app starts clean. --strict fails every app. Take an app
+off REPORT_ONLY once it's clean, so it stays clean.
+
+The rules, and the fix each one asks for:
+  own-color   A color made in the app (Color32::from_rgb, a hex literal, Color32::RED).
+              Use ui.visuals() colors, rivet_look::theme::status(ctx), rivet_look::style::drawn(ctx)
+              or the palette. Rivet Shell's desktop colors reach every app only through these.
+  own-radius  A corner radius written as a number. Use rivet_look::theme::r_xs/r_sm/r_md/r_lg/r_button.
+  own-font    A font made or loaded in the app (FontId::new/proportional, FontDefinitions).
+              Use rivet_look::fonts::ui_font(size), or RichText .small()/.strong()/.monospace().
+  prefs       A Preferences window not drawn by rivet_look::prefs::show (or prefs::layout).
+  menus       Menus not written through rivet_menu::Menus (egui's MenuBar, ui.menu_button("File")).
+  no-menu     A window with neither rivet_menu nor rivet_look::toolbar::menu_button.
+  screenshot  No --screenshot hook (rivet_kit::app::run or rivet_kit::headless).
+  alloc       main() doesn't call rivet_kit::mem::alloc::setup() first.
+  changelog   No CHANGELOG.md, or no "## Unreleased" (or released version) section in it.
+  desktop     No data/PROGRAM.desktop (with Name, Exec=PROGRAM and Icon=PROGRAM) or data/PROGRAM.svg.
+  readme      No README.md.
+  copy        Words against the rivet-copy skill: an exclamation mark; simply, just, easily,
+              please or we; Title Case on a label, checkbox, hint or tooltip (those are sentence case).
+  long        A hint, tooltip, label or page subtitle over its length budget, or more than one
+              sentence ("no big descriptors"). Keep one short sentence; the rest goes in
+              docs/guide-backlog.md.
+"""
+import os
+import re
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+# Apps written before this check: their findings are listed, and never fail CI. Take one off when
+# it's clean. A new app is never added here.
+REPORT_ONLY = {
+    "files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color",
+    "fetch", "longshot", "reader", "cinema", "greeter", "mail", "contacts", "bookmarks", "recap",
+    "rivetctl", "riveting", "cloud", "manager",
+}
+
+FIX = {
+    "own-color": "use ui.visuals(), rivet_look::theme::status(ctx), rivet_look::style::drawn(ctx) or the palette",
+    "own-radius": "use rivet_look::theme::r_xs()/r_sm()/r_md()/r_lg()/r_button()",
+    "own-font": "use rivet_look::fonts::ui_font(size), or RichText .small()/.strong()/.monospace()",
+    "prefs": "draw Preferences with rivet_look::prefs::show (pages as prefs::Tab, settings on prefs::card)",
+    "menus": "write the menus once as fn menus(&mut self, m: &mut rivet_menu::Menus), drawn with Menus::draw and exported with rivet_menu::AppMenu",
+    "no-menu": "add rivet_look::toolbar::menu_button at the toolbar's right, drawing the rivet_menu menus",
+    "screenshot": "start the window with rivet_kit::app::run(&window, screenshot, …) and step the Shot each frame",
+    "alloc": "call rivet_kit::mem::alloc::setup() as the first line of main()",
+    "changelog": "keep CHANGELOG.md with a \"## Unreleased\" section (changes go in changes/NAME.md fragments)",
+    "desktop": "add data/PROGRAM.desktop (Name=, Exec=PROGRAM, Icon=PROGRAM) and data/PROGRAM.svg",
+    "readme": "add README.md: the app's name, one line on what it does, its screenshot, how to build it",
+    "copy": "follow .claude/skills/rivet-copy: no !, no simply/just/easily/please/we, sentence case for labels",
+    "long": "one short sentence; move the rest to docs/guide-backlog.md",
+}
+
+# Names that are capitalized wherever they are, so they don't make a label Title Case.
+NAMES = set("""Rivet Riveting Cloud Shell Files Notes Edit Terminal Calendar Mail Contacts Bookmarks Recap Snip
+Vice Color Fetch Reader Cinema Greeter Manager Softcore Long Shot FTP SFTP FTPS Google Microsoft
+Outlook Gmail CalDAV CardDAV IMAP SMTP Wayland Linux GTK Qt KDE GNOME Hyprland Sway Niri PipeWire
+Firefox Chromium Chrome Markdown PDF PDFs AppImage Flatpak Docker Podman Incus Boat Composio Claude
+Codex Grok OpenCode OpenRouter DeepSeek Hermes GitHub Retro Modern Ctrl Shift Alt Super Esc Enter Tab
+Preferences Integrations Appearance Keyboard General About F2 F9 F10 F11 MCP OAuth Whisper API AI URL USB SSH Rivets Rivet's I Monday Sunday January OK""".split())
+
+UI_LABEL = r"(?:\.label\(|\.checkbox\([^,()]*,|\bhint\(\s*ui\s*,|\.on_hover_text\(|\.hint_text\(|\bempty\(\s*ui\s*,|\bnote\(\s*ui\s*,|\.about\(|\bcard\(\s*ui\s*,|\bheading\(\s*ui\s*,|\bswitch\([^,()]*,[^,()]*,[^,()]*,|egui::Label::new\(|RichText::new\()"
+UI_BUTTON = r"(?:\.button\(|Button::new\(|\.selectable_label\([^,()]*,|\.selectable_value\([^,()]*,[^,()]*,|\bm\.item\(|\bm\.check\(|\bm\.radio\(|\bm\.menu\(|\.menu_button\(|Tab::new\(|\.small_button\()"
+STR = r'\s*(?:&?format!\()?\s*"((?:[^"\\]|\\.)*)"'
+LABEL_RE = re.compile(UI_LABEL + STR)
+BUTTON_RE = re.compile(UI_BUTTON + STR)
+
+
+class App:
+    def __init__(self, dirname):
+        self.dir = os.path.join(ROOT, "apps", dirname)
+        self.dirname = dirname
+        self.id = {"rivet-files": "files", "rivetctl": "rivetctl", "riveting": "riveting", "softcore": "softcore", "rivet-fetch": "fetch"}.get(dirname, dirname.removeprefix("rivet-"))
+        cargo = read(os.path.join(self.dir, "Cargo.toml"))
+        bins = re.findall(r'\[\[bin\]\]\s*name\s*=\s*"([^"]+)"', cargo)
+        pkg = re.search(r'^name\s*=\s*"([^"]+)"', cargo, re.M)
+        self.program = bins[0] if bins else (pkg.group(1) if pkg else dirname)
+        self.window = bool(re.search(r"^eframe\s*=", cargo, re.M)) or "rivet-kit" in cargo
+        self.findings = []
+
+    def add(self, path, line, rule, text):
+        self.findings.append((os.path.relpath(path, ROOT) if path else os.path.relpath(self.dir, ROOT), line, rule, text))
+
+
+def read(p):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def sources(app):
+    out = []
+    for base, dirs, files in os.walk(os.path.join(app.dir, "src")):
+        dirs[:] = [d for d in dirs if d not in ("tests", "app") or True]
+        for f in sorted(files):
+            if f.endswith(".rs") and f != "tests.rs":
+                p = os.path.join(base, f)
+                text = read(p)
+                # Leave out the tests at the end of the file: they hold made-up values on purpose.
+                m = re.search(r"^#\[cfg\(test\)\]\s*\n\s*mod tests", text, re.M)
+                if m:
+                    text = text[: m.start()]
+                out.append((p, text))
+    return out
+
+
+def line_of(text, pos):
+    return text.count("\n", 0, pos) + 1
+
+
+def code_lines(text):
+    """Each line with its comments left out, and its number."""
+    for i, l in enumerate(text.split("\n"), 1):
+        s = l.strip()
+        if s.startswith("//") or s.startswith("*") or s.startswith("#["):
+            continue
+        yield i, re.sub(r"\s//[^\"]*$", "", l)
+
+
+def check_code(app, srcs):
+    for p, text in srcs:
+        for i, l in code_lines(text):
+            if "check-app: allow" in l:
+                continue
+            m = re.search(r"Color32::from_(?:rgb|rgba_unmultiplied|rgba_premultiplied|gray|hex)\(\s*(?:0x|\d)|Color32::(?:RED|GREEN|BLUE|YELLOW|GOLD|ORANGE|BROWN|KHAKI|LIGHT_\w+|DARK_\w+|GRAY|LIGHT_GRAY)\b|\"#[0-9a-fA-F]{6}\"", l)
+            if m:
+                app.add(p, i, "own-color", m.group(0))
+            m = re.search(r"CornerRadius::same\(\s*\d+|\.corner_radius\(\s*\d+(?:\.\d+)?\s*\)|rect_(?:filled|stroke)\([^,]+,\s*\d+(?:\.\d+)?\s*,", l)
+            if m:
+                app.add(p, i, "own-radius", m.group(0))
+            m = re.search(r"FontId::(?:new|proportional)\(|FontDefinitions::default\(\)|\.set_fonts\(\s*defs", l)
+            if m:
+                app.add(p, i, "own-font", m.group(0))
+
+
+def check_structure(app, srcs):
+    allsrc = "\n".join(t for _, t in srcs)
+    main = read(os.path.join(app.dir, "src/main.rs"))
+    if app.window:
+        if '"Preferences' in allsrc and not re.search(r"prefs::(?:show|layout)\(", allsrc):
+            app.add(None, 0, "prefs", "Preferences is mentioned but no prefs::show or prefs::layout draws it")
+        uses_menu = "rivet_menu::" in allsrc or "use rivet_menu" in allsrc
+        m = re.search(r"egui::MenuBar::new\(\)|egui::menu::bar\(|\.menu_button\(\s*\"(?:File|Edit|View|Help)\"", allsrc)
+        if m and not uses_menu:
+            app.add(None, 0, "menus", f"menus drawn with {m.group(0)} and not through rivet_menu")
+        if not uses_menu and "toolbar::menu_button" not in allsrc and "menu_button(" not in allsrc:
+            app.add(None, 0, "no-menu", "the window has no menu")
+        if not re.search(r"--screenshot|screenshot_arg", allsrc):
+            app.add(os.path.join(app.dir, "src/main.rs"), 0, "screenshot", "no --screenshot hook")
+        if main and "alloc::setup()" not in main:
+            app.add(os.path.join(app.dir, "src/main.rs"), 0, "alloc", "main() doesn't call rivet_kit::mem::alloc::setup()")
+        desk = os.path.join(app.dir, "data", app.program + ".desktop")
+        dtext = read(desk)
+        if not dtext:
+            app.add(desk, 0, "desktop", "missing")
+        else:
+            for k in ("Name=", f"Exec={app.program}", f"Icon={app.program}"):
+                if k not in dtext:
+                    app.add(desk, 0, "desktop", f"no {k} line")
+        svg = os.path.join(app.dir, "data", app.program + ".svg")
+        if not os.path.exists(svg):
+            app.add(svg, 0, "desktop", "no icon")
+    cl = os.path.join(app.dir, "CHANGELOG.md")
+    ctext = read(cl)
+    if not ctext:
+        app.add(cl, 0, "changelog", "missing")
+    elif not re.search(r"^## (?:Unreleased|\d+\.\d+\.\d+)", ctext, re.M):
+        app.add(cl, 0, "changelog", "no \"## Unreleased\" section")
+    if not os.path.exists(os.path.join(app.dir, "README.md")):
+        app.add(None, 0, "readme", "no README.md")
+
+
+def sentences(s):
+    return len([x for x in re.split(r"(?<=[.?])\s+(?=[A-Z])", s.strip()) if x])
+
+
+SMALL = set("a an and as at but by for from in into of on onto or over the to with".split())
+
+
+def title_case(s):
+    words = re.findall(r"[A-Za-z][A-Za-z']*", re.sub(r"\{[^}]*\}", "", s))[1:]
+    rest = [w for w in words if w.lower() not in SMALL and w not in NAMES and len(w) >= 3]
+    if not rest or not all(w[0].isupper() for w in rest):
+        return False
+    return len(rest) >= 2 or any(w.lower() in SMALL and w[0].isupper() for w in words)
+
+
+def check_copy(app, srcs):
+    for p, text in srcs:
+        for rx, kind in ((LABEL_RE, "label"), (BUTTON_RE, "button")):
+            for m in rx.finditer(text):
+                s = m.group(1)
+                if not re.search(r"[A-Za-z]{2}", s) or "\\n" in s and kind == "button":
+                    continue
+                i = line_of(text, m.start())
+                call = m.group(0)
+                if re.search(r"!(?:\s|$|\")", s + '"') and not re.search(r"!=", s):
+                    app.add(p, i, "copy", f'exclamation mark: "{s}"')
+                w = re.search(r"\b(simply|just|easily|please|we)\b", s, re.I)
+                if w:
+                    app.add(p, i, "copy", f'"{w.group(1)}" in "{s}"')
+                plain = re.sub(r"\{[^}]*\}", "x", s)
+                if kind == "label" and "RichText" not in call and "Label::new" not in call and title_case(s) and len(s) < 60 and not s.endswith("…"):
+                    app.add(p, i, "copy", f'Title Case on a label (labels are sentence case): "{s}"')
+                budget = 70 if call.startswith(".about") else 80 if "on_hover_text" in call else 100
+                words = [w for w in plain.split() if w.strip("…") not in NAMES]
+                if kind == "button" and len(words) > 4:
+                    app.add(p, i, "long", f'a button or menu item of {len(plain.split())} words (1 to 3): "{s}"')
+                elif kind == "label" and (len(plain) > budget or sentences(plain) > 2):
+                    app.add(p, i, "long", f'{len(plain)} characters, {sentences(plain)} sentences (budget {budget}, one sentence): "{s[:60]}…"')
+
+
+def check(dirname):
+    app = App(dirname)
+    srcs = sources(app)
+    if app.window:
+        check_code(app, srcs)
+        check_copy(app, srcs)
+    check_structure(app, srcs)
+    return app
+
+
+def app_dirs():
+    return sorted(d for d in os.listdir(os.path.join(ROOT, "apps")) if os.path.isfile(os.path.join(ROOT, "apps", d, "Cargo.toml")))
+
+
+def resolve(name):
+    for d in (name, f"rivet-{name}"):
+        if os.path.isfile(os.path.join(ROOT, "apps", d, "Cargo.toml")):
+            return d
+    if name == "files":
+        return "rivet-files"
+    sys.exit(f"check-app: no app {name} in apps/")
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    strict = "--strict" in sys.argv
+    if not args or "-h" in sys.argv or "--help" in sys.argv:
+        print(__doc__)
+        return 0 if args or "-h" in sys.argv or "--help" in sys.argv else 1
+    dirs = app_dirs() if args == ["all"] else [resolve(a) for a in args]
+    gh = os.environ.get("GITHUB_ACTIONS") == "true"
+    failed = []
+    for d in dirs:
+        app = check(d)
+        report_only = app.id in REPORT_ONLY and not strict
+        if not app.findings:
+            print(f"{d}: clean")
+            continue
+        by = {}
+        for f in app.findings:
+            by[f[2]] = by.get(f[2], 0) + 1
+        summary = ", ".join(f"{n} {r}" for r, n in sorted(by.items()))
+        print(f"{d}: {len(app.findings)} findings ({summary}){' (report-only)' if report_only else ''}")
+        for path, line, rule, text in app.findings:
+            where = f"{path}:{line}" if line else path
+            print(f"  {where}: {rule}: {text}")
+            if gh and not report_only:
+                print(f"::error file={path},line={max(line, 1)},title=check-app {rule}::{text}. {FIX[rule]}")
+        print("  To fix:")
+        for r in sorted(by):
+            print(f"    {r}: {FIX[r]}")
+        if not report_only:
+            failed.append(d)
+    if failed:
+        print(f"\ncheck-app: {', '.join(failed)} drift from the shared crates or Rivet's words; fix the findings above.", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
