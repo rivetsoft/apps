@@ -23,3 +23,24 @@ eframe = { version = "0.37.0", default-features = false, features = ["accesskit"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # The local time, for a saved picture's name.
 libc = "0.2.191"
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "snip"
+name = "Rivet Snip"
+program = "rivet-snip"
+icon = "rivet-snip"
+desktop = "rivet-snip.desktop"
+launcher = true
+kind = "gui"
+aliases = ["rivet-snip"]
+system-deps = ["xkbcommon"]
+screenshots = "app-screenshots"
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "rivet-snip-v"
+dist = "rivet-snip"
+
+[[package.metadata.rivet.scene]]
+out = "docs/screenshots/rivet-snip-wide.png"

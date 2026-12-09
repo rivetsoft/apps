@@ -40,3 +40,22 @@ zbus = { version = "5", default-features = false, features = ["blocking-api", "a
 wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }
 # Clipboard history, where the compositor has ext-data-control only in its wlr form.
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "shell"
+name = "Rivet Shell"
+program = "rivet-shell"
+icon = "rivet-shell"
+desktop = "rivet-shell-settings.desktop"
+launcher = true
+kind = "gui"
+aliases = ["rivet-shell"]
+system-deps = ["xkbcommon-dev", "pam-dev"]
+screenshots = "shell-screenshots"
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "rivet-shell-v"
+dist = "rivet-shell"
+glibc = "2.33"

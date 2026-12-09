@@ -4189,6 +4189,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-cli"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "rivet-cloud"
 version = "0.1.0"
 dependencies = [

@@ -22,3 +22,20 @@ rivet-xdg = { path = "../../crates/rivet-xdg" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 # Reading the clipboard for Ctrl+Shift+V (the same one egui uses).
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "terminal"
+name = "Rivet Terminal"
+program = "rivet-terminal"
+icon = "rivet-terminal"
+desktop = "rivet-terminal.desktop"
+launcher = true
+kind = "gui"
+aliases = ["term", "rivet-terminal"]
+system-deps = ["xkbcommon"]
+
+[package.metadata.rivet.release]
+channel = "stable"
+tag = "rivet-terminal-v"
+dist = "rivet-terminal"

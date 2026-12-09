@@ -14,6 +14,7 @@
 #   apps/rivet-reader    Rivet Reader (reads PDFs and comics; the documents are crates/rivet-doc)
 #   apps/rivet-cinema    Rivet Cinema (video and music player, through libmpv loaded at run time)
 #   apps/rivet-bookmarks Rivet Bookmarks (bookmarks in groups, and a start page for the browser)
+#   apps/rivet-cli     the rivet command (new, dev, check, shot, bundle, release; docs/cli.md)
 #   apps/rivetctl      rivetctl (installs, updates and builds the apps from the terminal; MCP)
 #   apps/riveting      Riveting (the window on your Rivets; held back)
 #   apps/rivet-cloud   Rivet Cloud (the server you host yourself; held back)

@@ -5,6 +5,7 @@
 # service) run what you are working on.
 #   utilities/rivet-dev link               -> /usr/bin/rivet        (asks for your password)
 #   utilities/rivet-dev link shell         -> /usr/bin/rivet-shell
+#   utilities/rivet-dev link cli --user    -> ~/.local/bin/rivet, the rivet command (apps/rivet-cli)
 #   utilities/rivet-dev link --user        -> ~/.local/bin/rivet    (no password)
 #   utilities/rivet-dev link [APP] --remove [--user]
 set -e
@@ -13,6 +14,9 @@ cd "$(dirname "$0")/../.."
 # The app: named before the command's flags (rivet-dev passes it on as RIVET_APP), or Rivet
 # Shell, which has no releases and so isn't in the list the other commands share.
 BIN=rivet PKG=rivet
+# The rivet command is built in a folder of its own: until Rivet Files' program is renamed, both
+# would be target/debug/rivet.
+TARGET=target
 [ -n "$RIVET_APP" ] && app_select "$RIVET_APP"
 DIR=/usr/bin
 SUDO=sudo
@@ -22,10 +26,11 @@ for a in "$@"; do
         --user) DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"; SUDO=""; mkdir -p "$DIR" ;;
         --remove) REMOVE=1 ;;
         shell | rivet-shell) BIN=rivet-shell PKG=rivet-shell ;;
-        *) echo "Unknown: $a (an app, shell, --user or --remove)" >&2; exit 1 ;;
+        cli | rivet-cli) BIN=rivet PKG=rivet-cli TARGET=target/rivet-cli ;;
+        *) echo "Unknown: $a (an app, shell, cli, --user or --remove)" >&2; exit 1 ;;
     esac
 done
-EXE="$(pwd)/target/debug/$BIN"
+EXE="$(pwd)/$TARGET/debug/$BIN"
 DEST="$DIR/$BIN"
 if [ -e "$DEST" ] && [ ! -L "$DEST" ]; then
     echo "$DEST is a real file (probably from a package); leaving it alone." >&2
@@ -36,6 +41,6 @@ if [ -n "$REMOVE" ]; then
     echo "Removed $DEST"
     exit 0
 fi
-[ -x "$EXE" ] || cargo build -p "$PKG"
+[ -x "$EXE" ] || cargo build -p "$PKG" --target-dir "$TARGET"
 $SUDO ln -sfn "$EXE" "$DEST"
 echo "$DEST -> $EXE"

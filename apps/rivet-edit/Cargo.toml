@@ -43,3 +43,21 @@ tree-sitter-css = "0.25"
 tree-sitter-toml-ng = "0.7"
 tree-sitter-yaml = "0.7"
 tree-sitter-cpp = "0.23"
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "edit"
+name = "Rivet Edit"
+program = "rivet-edit"
+icon = "rivet-edit"
+desktop = "rivet-edit.desktop"
+launcher = true
+kind = "gui"
+aliases = ["rivet-edit"]
+system-deps = ["xkbcommon"]
+screenshots = "edit-screenshots"
+
+[package.metadata.rivet.release]
+channel = "stable"
+tag = "rivet-edit-v"
+dist = "rivet-edit"

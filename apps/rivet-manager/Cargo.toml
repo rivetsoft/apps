@@ -24,3 +24,21 @@ rivet-cloud-client = { path = "../../crates/rivet-cloud-client", features = ["ui
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 # The tray icon (StatusNotifierItem and its dbusmenu) and notifications.
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "manager"
+name = "Rivet Manager"
+program = "rivet-manager"
+icon = "rivet-manager"
+desktop = "rivet-manager.desktop"
+launcher = true
+kind = "gui"
+aliases = ["rivet-manager", "welcome", "rivet-welcome"]
+system-deps = ["xkbcommon"]
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "rivet-manager-v"
+dist = "rivet-manager"
+old-name = "rivet-welcome"

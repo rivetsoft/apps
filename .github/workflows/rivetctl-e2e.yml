@@ -10,6 +10,7 @@ on:
       - "crates/rivet-install/**"
       - "crates/rivet-xdg/**"
       - "utilities/**"
+      - "apps/rivet-cli/**"
       - "Cargo.lock"
       - ".github/workflows/rivetctl-e2e.yml"
   push:
@@ -19,6 +20,7 @@ on:
       - "crates/rivet-install/**"
       - "crates/rivet-xdg/**"
       - "utilities/**"
+      - "apps/rivet-cli/**"
       - "Cargo.lock"
       - ".github/workflows/rivetctl-e2e.yml"
   workflow_dispatch:
@@ -40,10 +42,16 @@ jobs:
         with:
           key: rivetctl-e2e
 
+      # The rivet command (apps/rivet-cli; docs/cli.md), which runs the steps below.
+      - name: Install the rivet command
+        run: |
+          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
+          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+
       - name: Build rivetctl
         run: cargo build --locked -p rivetctl
 
       - name: List, install, change channel, keep, update and remove apps, and do it over MCP
         env:
           RIVETCTL_BIN: target/debug/rivetctl
-        run: ./utilities/rivet-dev rivetctl-e2e
+        run: rivet rivetctl-e2e

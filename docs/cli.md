@@ -1,0 +1,236 @@
+# The rivet command
+
+`rivet` (apps/rivet-cli) is the command for Rivet apps: it makes a new app, runs it, checks it
+against the shared crates, draws its pictures, bundles it and releases it. It works on a **Rivet
+app project**, a Cargo package with a `[package.metadata.rivet]` table, and on a **workspace** of
+them with a `rivet.toml` at the top. This repository is the workspace, and it's the main case:
+Rivet is one big monorepo. A repository holding one app of its own, an outside developer's, is the
+special case.
+
+`utilities/rivet-dev` was the entry point before. Every one of its commands is a `rivet` command
+too, with the same name and options, and in this first version `rivet` runs most of them through
+`utilities/rivet-dev`, so they behave exactly as they did. The scripts move into Rust one command
+at a time (see [What comes next](#what-comes-next)).
+
+## Installing it
+
+```sh
+cargo install --locked --path apps/rivet-cli     # ~/.cargo/bin/rivet
+utilities/rivet-dev link cli --user              # or ~/.local/bin/rivet, a link to this folder's build
+cargo run -q -p rivet-cli -- help                # or without installing it
+```
+
+`rivet` finds its workspace from the folder it runs in (or `RIVET_ROOT`): the nearest `rivet.toml`
+above it, else the nearest Cargo.toml with `[package.metadata.rivet]`.
+
+**The name, for now.** Rivet Files' program is `rivet` until it's renamed `rivet-files` (a change
+of its own). Until then, whichever `rivet` comes first on the PATH runs (`rivet --version` says
+`rivet 0.1.0` for this one), and both programs build to `target/debug/rivet`, which Cargo warns
+about. `link cli` builds the command in `target/rivet-cli/` to stay out of the way, and
+`cargo install` builds in a folder of its own.
+
+## Commands
+
+In a workspace a command names the app (`rivet release notes`), or takes the app whose folder it's
+run in. In a repository of one app, the name is left out.
+
+| Command | What it does |
+| --- | --- |
+| `rivet new NAME --line "…" [--kind gui]` | A new app in `apps/` from the shared crates, with its metadata, held back from release. It passes `rivet check` as made. Only `gui` has a template so far. |
+| `rivet dev [APP] [--release] [-- ARGS]` | `cargo run` for the app's program. |
+| `rivet check [APP… \| all] [--strict]` | The metadata (the rules below), then `check-app`'s rules for what fits the app's kind. |
+| `rivet shot APP [OUT.png] [VAR=VALUE…] [-- ARGS]` | One picture at 1280x800 with sample data in a throwaway home folder, or with no `OUT.png` the app's README pictures from its scenes. `rivet shot readme` makes the main README's. |
+| `rivet bundle APP [--format F] [--platform P] [--dry-run]` | A bundle on this computer: an AppImage by default (see [Bundles](#bundles-and-platforms)). |
+| `rivet release APP --dry-run` | What releasing the app would do from where it is: its version, last tag, downloads, each step with the command for it, the workspace's targets, and the notes. Changes nothing. |
+| `rivet release bump\|changelog\|ship\|live\|build\|all\|edge APP` | The release steps, as in [releasing.md](releasing.md). |
+| `rivet release targets` | What runs after a release in this workspace. |
+| `rivet doctor [APP]` | What this computer has and is missing: the tools (Rust, git, squashfs-tools, Zig, gh) and each app's system libraries (PDFium, mpv, the compositor's), with the install command for this distribution. |
+| `rivet manifest [APP] [--sh]` | What rivet knows about the apps; `--sh` prints one app's as the release scripts' variables. |
+| `rivet COMMAND` | Any other `rivet-dev` command: `apps`, `changes`, `edge-changed`, `arch-repo`, `welcome-e2e` and the rest. `rivet help` lists them. |
+
+## The manifest: `[package.metadata.rivet]`
+
+Each app's Cargo.toml says what it is. Cargo ignores the table; `rivet` reads it, and a test
+(`cargo test -p rivet-cli`) walks every app's and holds it to the release scripts' table in
+`utilities/lib/apps.sh` until the scripts read it themselves.
+
+```toml
+[package.metadata.rivet]
+id = "notes"                      # the name commands take
+name = "Rivet Notes"              # the name people see
+program = "rivet-notes"           # a program the package builds
+kind = "gui"                      # gui, tui, cli, server, compositor or shell-plugin
+icon = "rivet-notes"              # data/rivet-notes.svg
+desktop = "rivet-notes.desktop"   # in data/, carried by the release
+launcher = true                   # installed with an entry in the app launcher
+aliases = ["rivet-notes"]         # other names commands accept
+platforms = ["linux"]             # linux (the default), macos, windows
+system-deps = ["xkbcommon"]       # what rivet doctor checks for it
+screenshots = "notes-screenshots" # the command that makes all its pictures, if one does
+
+[package.metadata.rivet.release]
+channel = "stable"                # stable (full releases), alpha (pre-releases) or unreleased
+tag = "rivet-notes-v"             # tags are this and the version
+dist = "rivet-notes"              # downloads are rivet-notes-0.5.0-x86_64-linux.tar.gz and so on
+held = false                      # held back: release commands refuse it and pass over it
+edge-while-held = false           # held, but its nightly edge builds still go out
+bundle = []                       # libraries the release carries (pdfium)
+old-name = "rivet-welcome"        # the name it was released under before (Rivet Manager)
+glibc = "2.33"                    # when the release program needs a newer glibc than 2.31
+
+[[package.metadata.rivet.scene]]
+out = "docs/screenshots/rivet-calendar-{style}.png"
+env = { RIVET_CALENDAR_VIEW = "month" }
+styles = "all"
+```
+
+### Kinds
+
+Not every app has a window, and each command does what fits the kind:
+
+| Kind | Apps | check | shot | bundle |
+| --- | --- | --- | --- | --- |
+| `gui` | the windowed apps, Rivet Shell, Rivet Greeter | every rule: shared look, menus, Preferences, the screenshot hook, desktop file and icon | the window draws itself (`--screenshot`) | AppImage (default), binary |
+| `tui` | rivetctl | changelog and README; no window rules | drawn running in Rivet Terminal | AppImage, binary |
+| `cli` | Rivet Fetch, the rivet command | the same | drawn running in Rivet Terminal | AppImage, binary |
+| `server` | Rivet Cloud | the same | skipped, saying so | binary (default) or a container image; no AppImage, desktop file or icon |
+| `compositor` | Softcore | as now (report-only) | skipped, saying so | its release archive is built on Ubuntu 24.04 by the Release workflow |
+| `shell-plugin` | none yet | metadata only | skipped | none: Rivet Shell loads it |
+
+A `gui` app must build with eframe or rivet-kit, and a `tui`, `cli` or `server` program must not.
+Only a `gui` app has a launcher entry. The AppImage of a `tui` or `cli` program carries a hidden
+desktop file (an AppImage needs one), as the release scripts make it today.
+
+### Scenes and styles
+
+A scene is one README picture: where it goes, the variables that set the app up for it and, for a
+program in a terminal, the arguments it's run with. `styles` draws the scene once per style, with
+`{style}` in its name taking each style's word:
+
+- `styles = "all"`: every style rivet-look draws.
+- `styles = ["retro"]`: those.
+- no `styles`: once, in the desktop's style.
+
+**The styles come from rivet-look**, not from rivet or the manifests: rivet-look keeps their words
+in `crates/rivet-look/styles` (one a line, held to `Style::ALL` by its test), `rivet.toml` points at
+that list, and `rivet shot` passes each to the app as `RIVET_STYLE`. A style added to rivet-look is
+drawn by every scene with `styles = "all"` without changing any app's metadata.
+
+### What `rivet check` holds the metadata to
+
+The id is lowercase; the program is one the package builds; the icon and desktop file are in
+`data/`; a `gui` app has both; the kind matches what it builds with; tags end in `-v` (or are `v`,
+Rivet Files'); `edge-while-held` is only for a held app; each system dependency is one `rivet
+doctor` knows; scenes are `.png`, have `{style}` when they have styles, and only terminal programs
+take arguments; no two apps share a name; and each release target's workflow exists.
+
+## Bundles and platforms
+
+Apps are built for Linux, and `platforms` lets an app say it's for more. Each platform has its own
+bundles, and everything that belongs to one host stays in that platform's part of rivet
+(`src/platform.rs`):
+
+| Platform | Bundles | Built so far |
+| --- | --- | --- |
+| `linux` | `appimage`, `binary`, `tarball`, `image`, `flatpak`, `arch` | yes: Zig linking for glibc 2.31, squashfs for AppImages, Arch packaging and signing |
+| `macos` | `app`, `dmg` | no: rivet says these aren't built yet |
+| `windows` | `msi`, `zip` | no: the same |
+
+On Linux, `appimage` and `binary` are built here; `image` builds a server's Dockerfile with podman
+or docker; `arch` runs `arch-repo` (it needs makepkg); `tarball` is made with a release, from a
+tag (`rivet release build`); `flatpak` is Rivet Files' and built by CI. A release target is for one
+platform too (`platform`, Linux when not said), and reaches only apps released there.
+
+## The workspace: `rivet.toml`
+
+```toml
+[workspace]
+projects = ["apps/*"]                 # every folder in apps/ with a Cargo.toml
+repo = "rivetsoft/apps"               # where releases go
+utilities = "utilities/rivet-dev"     # where commands not written in Rust yet run
+styles = "crates/rivet-look/styles"   # rivet-look's styles
+
+[[target]]
+name = "arch"
+after = "publish"                     # or "nightly"
+platform = "linux"
+what = "builds, signs and adds it to the rivet pacman repository"
+by = "the Arch repository workflow; then rivet arch-pkgbuild APP in a pull request"
+workflow = "arch.yml"
+apps = ["files", "notes", "…"]        # only these; or except = [...]
+```
+
+The targets are this repository's **internal release targets**: what happens after an app's
+GitHub release, and only here. Ours are the website's rebuild, Rivet Manager's catalog and
+channels, the Arch repository and its signing, Rivet Files' AUR recipe and Flatpak, and the
+nightly edge builds. They run as they always have (`rivet release live`, and the GitHub workflows a
+published release starts); `rivet.toml` names them so `rivet release APP --dry-run` and `rivet
+release targets` can say what will happen. A held app gets none, and one on edge while held gets
+the edge builds only.
+
+```mermaid
+flowchart LR
+    subgraph shared["Every Rivet app"]
+        B["rivet release bump"] --> S["rivet release ship<br/>tag and push"]
+        S --> W["Release workflow<br/>tarball + AppImage, draft"]
+        W --> L["rivet release live<br/>GitHub release published"]
+    end
+    L --> T{"rivet.toml targets?"}
+    T -- "Rivet's workspace" --> WEB["website rebuild"]
+    T -- "Rivet's workspace" --> MAN["Rivet Manager catalog<br/>and channels"]
+    T -- "Rivet's workspace" --> ARCH["Arch repository<br/>signed packages"]
+    T -- "Rivet Files only" --> AUR["AUR recipe, Flatpak"]
+    T -- "an outside project:<br/>none" --> END["done: their own<br/>GitHub release"]
+    N["every night"] --> EDGE["edge builds<br/>for the Edge channel"]
+```
+
+## Outside Rivet's repository
+
+An outside developer's app is one project in a repository of its own: a Cargo.toml with
+`[package.metadata.rivet]` and no `rivet.toml`. Commands take no app name there, and a release ends
+at their own GitHub release with a tarball and an AppImage: there are no targets.
+
+The app depends on Rivet's crates straight from this monorepo, as **git dependencies pinned to
+each crate's own tag**, so nothing is split out of it:
+
+```toml
+[dependencies]
+rivet-look = { git = "https://github.com/rivetsoft/apps", tag = "rivet-look-v0.1.0" }
+rivet-kit = { git = "https://github.com/rivetsoft/apps", tag = "rivet-kit-v0.1.0" }
+rivet-xdg = { git = "https://github.com/rivetsoft/apps", tag = "rivet-xdg-v0.1.0" }
+rivet-menu = { git = "https://github.com/rivetsoft/apps", tag = "rivet-menu-v0.1.0" }
+```
+
+Cargo finds each crate by name inside the repository. crates.io can come later; nothing here needs
+it. Styles for `styles = "all"` come from the `styles` file in the rivet-look checkout Cargo
+fetched.
+
+What works outside the repository today: `rivet dev`, `rivet check` (the metadata), `rivet
+doctor`, `rivet manifest` and `rivet release --dry-run`. The rest say they need Rivet's workspace
+for now, until their scripts are in Rust and the crates have tags.
+
+## How it's built
+
+`apps/rivet-cli` is one Rust program with no interface crates: serde and toml read the metadata,
+and the rest is the standard library. `src/project.rs` is the manifest and the workspace,
+`src/release.rs` the release steps and their dry run, `src/platform.rs` the bundles per platform,
+`src/shot.rs` the pictures, `src/doctor.rs` the checks of the computer, and `src/forward.rs` hands
+the other commands to `utilities/rivet-dev`. A test fails when `rivet-dev` gains a command `rivet`
+doesn't pass on.
+
+## What comes next
+
+These are later pull requests, one at a time:
+
+1. The release scripts read `[package.metadata.rivet]` (through `rivet manifest APP --sh`), and
+   `app_select`'s table in `utilities/lib/apps.sh` goes; Rivet Manager's catalog test reads the
+   manifests too.
+2. Commands move from `utilities/lib` into Rust one at a time, starting with `changes`, `bump`,
+   `apps` and `app-shot`, then the release and bundle scripts. `utilities/rivet-dev` then forwards to
+   `rivet` instead of the other way round, and is removed when it's empty.
+3. Rivet's crates get version tags (`rivet-look-v0.1.0`, `rivet-kit-v…`, `rivet-xdg-v…`,
+   `rivet-menu-v…`), so `rivet new` outside this repository makes a project that depends on them by
+   tag, and `rivet bundle`, `shot` and `release` work there with a plain GitHub release at the end.
+4. `rivet new --kind tui`, `cli` and `server` templates.
+5. macOS and Windows bundles, when an app is released there.
+6. A getting-started page on the website, from this one.

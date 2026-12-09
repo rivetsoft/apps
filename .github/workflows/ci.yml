@@ -75,7 +75,8 @@ jobs:
           python3 utilities/lib/new-app.py scaffoldcheck --line "Checks that a new app builds."
           cargo clippy -p rivet-scaffoldcheck --all-targets -- -D warnings
           cargo test -p rivet-scaffoldcheck -p rivet-install every_released_app_is_known
-          python3 utilities/lib/check-app.py scaffoldcheck
+          cargo test -p rivet-cli manifests_match_the_release_scripts
+          cargo run -q -p rivet-cli -- check scaffoldcheck
           RIVET_SHOT_SIZE=1280x800 cargo run -q -p rivet-scaffoldcheck -- --screenshot /tmp/scaffold.png
           test -s /tmp/scaffold.png
           python3 utilities/lib/new-app.py scaffoldcheck --remove
@@ -321,6 +322,12 @@ jobs:
         timeout-minutes: 10
         run: sh utilities/lib/ci-apt.sh binutils squashfs-tools curl ca-certificates xz-utils shared-mime-info librsvg2-bin libpam0g-dev libxkbcommon-dev
 
+      # The rivet command (apps/rivet-cli; docs/cli.md), which runs the steps below.
+      - name: Install the rivet command
+        run: |
+          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
+          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+
       - name: Check the app is listed everywhere the release needs it
         run: |
           . utilities/lib/apps.sh
@@ -332,7 +339,7 @@ jobs:
         env:
           RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
           RIVET_GOOGLE_CLIENT_SECRET: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_SECRET || '' }}
-        run: ./utilities/rivet-dev appimage ${{ matrix.app }}
+        run: rivet bundle ${{ matrix.app }} --format appimage
 
       - name: Smoke-test on this glibc
         env:
@@ -341,8 +348,8 @@ jobs:
           set -eu
           . utilities/lib/apps.sh
           app_select ${{ matrix.app }}
-          bin=$(RIVET_PKG=$PKG RIVET_BIN=$BIN ./utilities/rivet-dev portable-bin)
-          ./utilities/rivet-dev check-glibc --max 2.35 "$bin"
+          bin=$(RIVET_PKG=$PKG RIVET_BIN=$BIN rivet portable-bin)
+          rivet check-glibc --max 2.35 "$bin"
           "$bin" --version | grep -q "$(app_version)"
           # Calendar and Mail sign in to Google with Rivet's client, built in from the repository's secrets.
           case ${{ matrix.app }} in calendar|mail) [ -z "$RIVET_GOOGLE_CLIENT_ID" ] || grep -qaF "$RIVET_GOOGLE_CLIENT_ID" "$bin" || { echo "::error::the build has no Google client ID"; exit 1; } ;; esac
@@ -353,7 +360,7 @@ jobs:
       - name: Rivet Files' own checks
         if: matrix.app == 'files'
         run: |
-          bin=$(./utilities/rivet-dev portable-bin)
+          bin=$(rivet portable-bin)
           "$bin" --help | grep -q -- '--measure'
           "$bin" --help | grep -q -- '--bench'
           "$bin" --bench "$GITHUB_WORKSPACE"

@@ -69,7 +69,9 @@ utilities/rivet-dev qa                                   # Rivet Files: every di
 Every app can draw itself into a PNG without a display (`--screenshot out.png`), and
 `utilities/rivet-dev screenshots` (or `notes-`, `ftp-`, `edit-` or `shell-screenshots`)
 rebuilds the pictures in `docs/screenshots/` from throwaway sample data. `utilities/rivet-dev help` lists
-every developer task; the scripts behind it are in `utilities/lib/`.
+every developer task; the scripts behind it are in `utilities/lib/`. The `rivet` command
+([cli.md](cli.md); `cargo install --locked --path apps/rivet-cli`) runs each of them as `rivet TASK`,
+and adds `rivet dev`, `check`, `shot`, `bundle`, `release APP --dry-run` and `doctor`.
 
 `utilities/rivet-dev check-app APP` (or `all`) lists what in an app drifts from the shared crates
 and Rivet's words; CI runs it for every app. A new app starts from `utilities/rivet-dev new`
@@ -94,9 +96,12 @@ Each app is released on its own, with its own version, changelog and tags: `v0.1
 Files, `rivet-notes-v0.4.1` and so on. In short:
 
 1. Add each change's notes as a fragment, `apps/<app>/changes/<short-name>.md`, as you work.
-2. `utilities/rivet-dev bump notes patch` in a pull request, and merge it.
-3. `utilities/rivet-dev ship notes` on `main`: tags and pushes, and GitHub builds a draft release.
-4. `utilities/rivet-dev live notes` publishes it and rebuilds the website.
+2. `rivet release bump notes patch` in a pull request, and merge it.
+3. `rivet release ship notes` on `main`: tags and pushes, and GitHub builds a draft release.
+4. `rivet release live notes` publishes it and rebuilds the website.
+
+`rivet release notes --dry-run` shows all of it for an app from where it stands. The commands are
+the `rivet` command's ([cli.md](cli.md)); `utilities/rivet-dev bump notes` and the rest still work.
 
 [Releasing](releasing.md) has every step, what a release contains, what Rivet Manager reads from
 it, and what to do when something goes wrong.

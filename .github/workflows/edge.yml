@@ -90,6 +90,12 @@ jobs:
         timeout-minutes: 10
         run: sh utilities/lib/ci-apt.sh binutils squashfs-tools curl ca-certificates xz-utils shared-mime-info librsvg2-bin libpam0g-dev libxkbcommon-dev
 
+      # The rivet command (apps/rivet-cli; docs/cli.md), which runs the steps below.
+      - name: Install the rivet command
+        run: |
+          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
+          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+
       # Rivet's Google client, so Calendar and Mail can sign in to Google; never Microsoft's,
       # which Rivet doesn't have yet.
       - name: Build it
@@ -99,7 +105,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          ./utilities/rivet-dev edge ${{ matrix.app }}
+          rivet release edge ${{ matrix.app }}
 
       # What Rivet Manager will do with it: check the sums, unpack, install, ask the version.
       - name: Check the downloads
@@ -124,4 +130,4 @@ jobs:
           ls -l
 
       - name: Publish it
-        run: ./utilities/rivet-dev edge ${{ matrix.app }} --publish
+        run: rivet release edge ${{ matrix.app }} --publish

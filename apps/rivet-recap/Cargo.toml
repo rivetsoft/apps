@@ -31,3 +31,26 @@ chrono = "0.4.45"
 serde_json = "1.0.154"
 # Speaker separation on this computer: pyannote segmentation and CAM++ embeddings.
 sherpa-onnx = "=2.0.3"
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "recap"
+name = "Rivet Recap"
+program = "rivet-recap"
+icon = "rivet-recap"
+desktop = "rivet-recap.desktop"
+launcher = true
+kind = "gui"
+aliases = ["rivet-recap"]
+system-deps = ["xkbcommon", "pipewire"]
+screenshots = "app-screenshots"
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "rivet-recap-v"
+dist = "rivet-recap"
+held = true
+
+[[package.metadata.rivet.scene]]
+out = "docs/screenshots/rivet-recap-wide.png"
+env = { RIVET_RECAP_SCENE = "recording" }
