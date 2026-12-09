@@ -41,7 +41,7 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
   has Check for Updates and Install Updates. It works with any tray that speaks
   StatusNotifierItem: Rivet Shell, KDE, waybar and others. Turn it off in Settings.
 
-![Rivet Manager's settings: the tray, notifications, which versions to install and how often to look](../../docs/screenshots/welcome-settings-wide.png)
+![Rivet Manager's Settings on the Updates page: the tray, notifications, which versions to install and how often to look](../../docs/screenshots/welcome-settings-wide.png)
 
 ## Rivet Cloud
 
