@@ -273,7 +273,7 @@ pub(crate) fn show(ui: &mut Ui, id: Id, text: &mut Text, cache: &mut Cache, min_
             if kept.composing {
                 painter.line_segment([r.left_bottom(), r.right_bottom()], v.text_cursor.stroke);
             } else {
-                painter.rect_filled(r, 0.0, v.selection.bg_fill);
+                painter.rect_filled(r, egui::CornerRadius::ZERO, v.selection.bg_fill);
             }
         });
     }

@@ -15,9 +15,9 @@ mod markdown;
 mod navigate;
 mod prefs;
 mod quick;
-mod scm;
 #[cfg(test)]
 mod scenarios;
+mod scm;
 mod treemenu;
 mod view;
 mod vimkeys;
@@ -191,8 +191,14 @@ pub struct EditApp {
     prefs_win: windows::WinState,
     pub(crate) prefs_page: prefs::Page,
     families: Option<Vec<String>>,
-    /// The message in the status bar: what happened, or what went wrong.
+    /// A message to show next: what happened, or what went wrong (true).
     pub(crate) note: Option<(String, bool)>,
+    /// The notes on show, above the status bar: a done one goes after a while, a problem stays.
+    pub(crate) lines: rivet_look::status::Lines,
+    /// What later launches of Rivet Edit asked this window to open.
+    inbox: Option<std::sync::mpsc::Receiver<rivet_xdg::instance::Message>>,
+    /// Listening for files dropped on Wayland.
+    drops_started: bool,
     shot: Option<rivet_kit::Shot>,
     /// The menus on a panel (Rivet Shell's app menu), when one shows them.
     pub(crate) appmenu: rivet_menu::AppMenu,
@@ -280,10 +286,11 @@ fn mtime(p: &Path) -> Option<SystemTime> {
 }
 
 impl EditApp {
-    pub fn new(_cc: &eframe::CreationContext, start: Start, screenshot: Option<PathBuf>) -> EditApp {
+    pub fn new(cc: &eframe::CreationContext, start: Start, screenshot: Option<PathBuf>, inbox: Option<rivet_xdg::instance::Inbox>) -> EditApp {
         let mut s = Settings::load();
         if screenshot.is_some() {
             crate::settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
+            rivet_xdg::settings::hold();
             // Checks look the same everywhere: Rivet's own icons, the default fonts.
             s.builtin_icons = true;
             s.code_font.clear();
@@ -301,14 +308,10 @@ impl EditApp {
         // Test hooks for checks.
         // Checks: RIVET_EDIT_ACCENT=rrggbb picks the accent (and stops following the desktop).
         if let Some(n) = std::env::var("RIVET_EDIT_ACCENT").ok().and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok()) {
-            s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-            s.follow_desktop_colors = false;
+            s.look.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+            s.look.follow_desktop_colors = false;
         }
-        match std::env::var("RIVET_EDIT_THEME").as_deref() {
-            Ok("light") => (s.theme, s.follow_desktop_colors) = (rivet_look::theme::Mode::Light, false),
-            Ok("dark") => (s.theme, s.follow_desktop_colors) = (rivet_look::theme::Mode::Dark, false),
-            _ => {}
-        }
+        s.look.for_shot(&std::env::var("RIVET_EDIT_THEME").unwrap_or_default());
         if let Ok(n) = std::env::var("RIVET_EDIT_SCHEME") {
             s.code_scheme = n;
         }
@@ -336,6 +339,12 @@ impl EditApp {
             prefs_page: std::env::var("RIVET_EDIT_PREFS").map(|p| prefs::Page::from_name(&p)).unwrap_or_default(),
             families: None,
             note: None,
+            lines: rivet_look::status::Lines::new(),
+            inbox: inbox.map(|i| {
+                let ctx = cc.egui_ctx.clone();
+                i.serve(move || ctx.request_repaint())
+            }),
+            drops_started: false,
             shot: screenshot.clone().map(rivet_kit::Shot::new),
             // Screenshots: RIVET_APPMENU=1 draws the window as it is with its menus on the panel.
             appmenu: match screenshot {
@@ -362,7 +371,7 @@ impl EditApp {
             tree_asked: None,
             tree_script: None,
             find_pending: None,
-            lsp: crate::lsp::Lsp::new(Some(_cc.egui_ctx.clone())),
+            lsp: crate::lsp::Lsp::new(Some(cc.egui_ctx.clone())),
             complete: None,
             complete_seq: 0,
             sig: None,
@@ -384,7 +393,7 @@ impl EditApp {
             // Checks: RIVET_EDIT_CLOUD=none|off|synced shows the Rivet Cloud page that way.
             cloud: if screenshot.is_some() { rivet_cloud_client::ui::page::Page::sample(&std::env::var("RIVET_EDIT_CLOUD").unwrap_or_default()) } else { rivet_cloud_client::ui::page::Page::new() },
             sync: screenshot.is_none().then(|| {
-                let ctx = _cc.egui_ctx.clone();
+                let ctx = cc.egui_ctx.clone();
                 rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), move || ctx.request_repaint())
             }),
             sync_sample: screenshot.is_some().then(|| rivet_cloud_client::status::Status::sample("this app's settings")).flatten(),
@@ -484,10 +493,10 @@ impl EditApp {
     }
 
     fn choice(&self) -> Choice {
-        Choice { mode: self.s.theme, accent: self.s.accent, follow_desktop_colors: self.s.follow_desktop_colors, text_size: self.s.text_size }
+        self.s.look.choice()
     }
 
-/// The editor's scheme now (the one being previewed, else the chosen one).
+    /// The editor's scheme now (the one being previewed, else the chosen one).
     pub(crate) fn scheme(&self) -> Option<&'static crate::schemes::Scheme> {
         let name = self.scheme_preview.as_deref().unwrap_or(&self.s.code_scheme);
         crate::schemes::Scheme::by_name(name)
@@ -701,7 +710,24 @@ impl EditApp {
         match workspace::open_text(&p) {
             Ok(text) => {
                 let indent = self.indent_for(&text);
-                let tab = Tab { path: Some(p.clone()), saved: text.clone(), text: crate::text::Text::new(text), dirty_seen: Default::default(), hist_seen: 0, disk: mtime(&p), cache: Default::default(), line_col: (1, 1), preview, sels: Vec::new(), lang: Default::default(), indent, hist: Default::default(), gutter: Default::default(), structure: Default::default(), words: Default::default() };
+                let tab = Tab {
+                    path: Some(p.clone()),
+                    saved: text.clone(),
+                    text: crate::text::Text::new(text),
+                    dirty_seen: Default::default(),
+                    hist_seen: 0,
+                    disk: mtime(&p),
+                    cache: Default::default(),
+                    line_col: (1, 1),
+                    preview,
+                    sels: Vec::new(),
+                    lang: Default::default(),
+                    indent,
+                    hist: Default::default(),
+                    gutter: Default::default(),
+                    structure: Default::default(),
+                    words: Default::default(),
+                };
                 // A new preview takes the old one's place (when it wasn't changed).
                 match self.tabs.iter().position(|t| t.preview && !t.dirty()).filter(|_| preview) {
                     Some(i) => {
@@ -735,7 +761,24 @@ impl EditApp {
 
     pub(crate) fn new_tab(&mut self) {
         let indent = self.default_indent();
-        self.tabs.push(Tab { path: None, text: Default::default(), saved: String::new(), dirty_seen: Default::default(), hist_seen: 0, disk: None, cache: Default::default(), line_col: (1, 1), preview: false, sels: Vec::new(), lang: Default::default(), indent, hist: Default::default(), gutter: Default::default(), structure: Default::default(), words: Default::default() });
+        self.tabs.push(Tab {
+            path: None,
+            text: Default::default(),
+            saved: String::new(),
+            dirty_seen: Default::default(),
+            hist_seen: 0,
+            disk: None,
+            cache: Default::default(),
+            line_col: (1, 1),
+            preview: false,
+            sels: Vec::new(),
+            lang: Default::default(),
+            indent,
+            hist: Default::default(),
+            gutter: Default::default(),
+            structure: Default::default(),
+            words: Default::default(),
+        });
         self.active = self.tabs.len() - 1;
     }
 
@@ -830,6 +873,18 @@ impl EditApp {
         }
     }
 
+    /// A file or folder dropped on the window or handed over by a later launch: a file opens
+    /// in a tab, a folder becomes the workspace (or opens in a window of its own when there is one).
+    pub(crate) fn open_dropped(&mut self, p: PathBuf) {
+        if !p.is_dir() {
+            self.open_file(&p);
+        } else if self.root.is_none() {
+            self.open_folder(p);
+        } else {
+            self.new_window(Some(p));
+        }
+    }
+
     pub(crate) fn workspace_name(&self) -> Option<String> {
         self.root.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned())
     }
@@ -862,11 +917,7 @@ impl EditApp {
             crate::pulse::Pulse::start(ctx.clone(), self.git.status_reply())
         });
         let focused = ctx.input(|i| i.focused);
-        pulse.watch(crate::pulse::Watch {
-            files: self.tabs.iter().filter_map(|t| Some((t.path.clone()?, t.disk))).collect(),
-            root: self.root.clone().filter(|_| !self.files_cut),
-            repo: self.git.repo.clone().filter(|_| focused && self.git.running.is_none()),
-        });
+        pulse.watch(crate::pulse::Watch { files: self.tabs.iter().filter_map(|t| Some((t.path.clone()?, t.disk))).collect(), root: self.root.clone().filter(|_| !self.files_cut), repo: self.git.repo.clone().filter(|_| focused && self.git.running.is_none()) });
         for f in pulse.found() {
             match f {
                 crate::pulse::Found::Disk => self.check_disk(),
@@ -909,13 +960,7 @@ impl EditApp {
         // Shifted ones first: a plain Ctrl+P pattern also matches with Shift held.
         let new_window = ctx.input_mut(|i| i.consume_shortcut(&k(shift, Key::N)));
         // Git: the panel (Shift+Ctrl+G, as in VS Code), the next and previous change (Alt+F5).
-        let (git, change_back, change) = ctx.input_mut(|i| {
-            (
-                i.consume_shortcut(&k(shift, Key::G)),
-                i.consume_shortcut(&k(Modifiers { shift: true, ..alt }, Key::F5)),
-                i.consume_shortcut(&k(alt, Key::F5)),
-            )
-        });
+        let (git, change_back, change) = ctx.input_mut(|i| (i.consume_shortcut(&k(shift, Key::G)), i.consume_shortcut(&k(Modifiers { shift: true, ..alt }, Key::F5)), i.consume_shortcut(&k(alt, Key::F5))));
         if git {
             self.show_git();
             ctx.memory_mut(|m| m.request_focus(egui::Id::unique("git-message")));
@@ -943,15 +988,7 @@ impl EditApp {
             )
         });
         // Find (Ctrl+F), replace (Ctrl+H), search the folder (Shift+Ctrl+F), next / previous (F3).
-        let (search, find, replace, f3_back, f3) = ctx.input_mut(|i| {
-            (
-                i.consume_shortcut(&k(shift, Key::F)),
-                i.consume_shortcut(&k(cmd, Key::F)),
-                i.consume_shortcut(&k(cmd, Key::H)),
-                i.consume_shortcut(&k(Modifiers::SHIFT, Key::F3)),
-                i.consume_shortcut(&k(Modifiers::NONE, Key::F3)),
-            )
-        });
+        let (search, find, replace, f3_back, f3) = ctx.input_mut(|i| (i.consume_shortcut(&k(shift, Key::F)), i.consume_shortcut(&k(cmd, Key::F)), i.consume_shortcut(&k(cmd, Key::H)), i.consume_shortcut(&k(Modifiers::SHIFT, Key::F3)), i.consume_shortcut(&k(Modifiers::NONE, Key::F3))));
         if search {
             self.open_search();
         } else if (find || replace) && !self.tabs.is_empty() {
@@ -1037,10 +1074,13 @@ impl eframe::App for EditApp {
             // settle (text:abc types a, b and c, a frame each; _ is a space); RIVET_EDIT_TYPE=text
             // types it after them.
             if let Ok(keys) = std::env::var("RIVET_EDIT_KEY") {
-                let list: Vec<String> = keys.split_whitespace().flat_map(|k| match k.strip_prefix("text:") {
-                    Some(t) => t.chars().map(|c| format!("text:{}", if c == '_' { ' ' } else { c })).collect(),
-                    None => vec![k.to_string()],
-                }).collect();
+                let list: Vec<String> = keys
+                    .split_whitespace()
+                    .flat_map(|k| match k.strip_prefix("text:") {
+                        Some(t) => t.chars().map(|c| format!("text:{}", if c == '_' { ' ' } else { c })).collect(),
+                        None => vec![k.to_string()],
+                    })
+                    .collect();
                 let f = shot.frames() as usize;
                 if (40..40 + list.len()).contains(&f)
                     && let Some(t) = list[f - 40].strip_prefix("text:")
@@ -1076,6 +1116,23 @@ impl eframe::App for EditApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.chooser.watch(frame);
+        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+        // Files dragged in from other apps: the toolkit only reports them on X11, so listen on
+        // Wayland too.
+        if !self.drops_started && self.shot.is_none() {
+            self.drops_started = true;
+            rivet_kit::wldrop::start_for(frame, &ctx);
+        }
+        // A later launch handed over what it was asked to open.
+        let asked: Vec<rivet_xdg::instance::Message> = self.inbox.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+        for m in asked {
+            let dir = m.dir().unwrap_or_else(rivet_xdg::places::home);
+            for a in m.args() {
+                let p = dir.join(rivet_xdg::text::expand_home(&a));
+                self.open_dropped(p);
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
         if let Some((want, paths)) = self.chooser.show(&ctx) {
             self.chosen(want, paths);
         }
@@ -1086,7 +1143,7 @@ impl eframe::App for EditApp {
         let c = self.choice();
         // The code font is the monospace family; the interface follows the desktop.
         self.look.set_fonts(&ctx, "", "", &self.s.code_font);
-        self.look.set_style(self.s.style);
+        self.look.set_style(self.s.look.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
         let kit = self.s.builtin_icons.then(|| {
             let v = ctx.global_style().visuals.clone();

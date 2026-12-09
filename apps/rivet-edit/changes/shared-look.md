@@ -1,0 +1,7 @@
+- Find, folder search, the file tree, the Git panel's buttons and menus, and the questions before saving, renaming, discarding or deleting now look and behave as they do in the other Rivet apps. Return never confirms discarding changes or moving a file to the Trash.
+- Notes about what just happened show along the bottom of the window, above the status bar, as in Rivet Notes.
+- Opening a file while Rivet Edit is already running opens it in a tab of that window. A folder opens in it when no folder is open there yet, or in a new window when one is.
+- Dropping files on the window opens them, under a highlight that says so, on Wayland too.
+- Open Folder in New Window… is now called Open in New Window….
+- After Rivet Edit stops because of a bug, it offers to report it the next time it starts.
+- The toolbar's buttons, the tree's rows and the sidebar's width, and Preferences' Appearance, Keyboard and About pages are the shared ones. Some hints in Preferences are shorter.

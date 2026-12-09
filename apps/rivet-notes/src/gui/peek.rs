@@ -107,22 +107,22 @@ impl NotesApp {
                 }
             }
             if !outgoing.is_empty() {
-            card(ui, &format!("Links  {}", outgoing.len()), |ui| {
-                for t in &outgoing {
-                    match vault::resolve(&self.notes, &d.path, t) {
-                        Some(n) => {
-                            if link_row(ui, &n.title, true).on_hover_text("Open this note").clicked() {
-                                go = Some(n.path.clone());
+                card(ui, &format!("Links  {}", outgoing.len()), |ui| {
+                    for t in &outgoing {
+                        match vault::resolve(&self.notes, &d.path, t) {
+                            Some(n) => {
+                                if link_row(ui, &n.title, true).on_hover_text("Open this note").clicked() {
+                                    go = Some(n.path.clone());
+                                }
                             }
-                        }
-                        None => {
-                            if link_row(ui, t, false).on_hover_text("Not made yet").clicked() {
-                                make = Some(t.clone());
+                            None => {
+                                if link_row(ui, t, false).on_hover_text("Not made yet").clicked() {
+                                    make = Some(t.clone());
+                                }
                             }
                         }
                     }
-                }
-            });
+                });
             }
             // ---- the file
             card(ui, "File", |ui| {
@@ -132,35 +132,37 @@ impl NotesApp {
                 let chars = d.body.chars().count();
                 let lines = d.body.lines().count();
                 let minutes = words.div_ceil(220).max(1);
-                rows(ui, &[
-                    ("Name", name),
-                    ("Folder", folder),
-                    ("Size", meta.as_ref().map(|m| human_size(m.len())).unwrap_or_else(|| "—".into())),
-                    ("Words", format!("{words}")),
-                    ("Characters", format!("{chars}")),
-                    ("Lines", format!("{lines}")),
-                    ("Reading time", format!("About {minutes} min")),
-                    ("Location", d.path.parent().map(|p| {
-                        // The home folder as ~.
-                        let home = rivet_xdg::places::home();
-                        match p.strip_prefix(&home) {
-                            Ok(rest) if !home.as_os_str().is_empty() => format!("~/{}", rest.display()),
-                            _ => p.display().to_string(),
-                        }
-                    }).unwrap_or_default()),
-                ]);
+                rows(
+                    ui,
+                    &[
+                        ("Name", name),
+                        ("Folder", folder),
+                        ("Size", meta.as_ref().map(|m| rivet_xdg::text::human_size(m.len())).unwrap_or_else(|| "—".into())),
+                        ("Words", format!("{words}")),
+                        ("Characters", format!("{chars}")),
+                        ("Lines", format!("{lines}")),
+                        ("Reading time", format!("About {minutes} min")),
+                        (
+                            "Location",
+                            d.path
+                                .parent()
+                                .map(|p| {
+                                    // The home folder as ~.
+                                    let home = rivet_xdg::places::home();
+                                    match p.strip_prefix(&home) {
+                                        Ok(rest) if !home.as_os_str().is_empty() => format!("~/{}", rest.display()),
+                                        _ => p.display().to_string(),
+                                    }
+                                })
+                                .unwrap_or_default(),
+                        ),
+                    ],
+                );
             });
             // ---- dates
             card(ui, "Dates", |ui| {
                 let edited = meta.as_ref().and_then(|m| m.modified().ok()).map(when).unwrap_or_else(|| "—".into());
-                let created = d
-                    .fm
-                    .as_ref()
-                    .and_then(|f| f.get("created").or_else(|| f.get("date")))
-                    .map(|x| x.as_text())
-                    .filter(|t| !t.is_empty())
-                    .or_else(|| meta.as_ref().and_then(|m| m.created().ok()).map(when))
-                    .unwrap_or_else(|| "—".into());
+                let created = d.fm.as_ref().and_then(|f| f.get("created").or_else(|| f.get("date"))).map(|x| x.as_text()).filter(|t| !t.is_empty()).or_else(|| meta.as_ref().and_then(|m| m.created().ok()).map(when)).unwrap_or_else(|| "—".into());
                 let saved = if d.dirty { "Not yet (saving…)".to_string() } else { d.saved_at.clone().map(|t| format!("Today at {t}")).unwrap_or_else(|| "Unchanged since opened".into()) };
                 rows(ui, &[("Edited", edited), ("Created", created), ("Saved", saved)]);
             });
@@ -230,7 +232,11 @@ impl NotesApp {
                     done += 1;
                     continue;
                 }
-                if it.doing { doing += 1 } else { todo += 1 }
+                if it.doing {
+                    doing += 1
+                } else {
+                    todo += 1
+                }
                 match it.due {
                     Some(d) if d < t0 => late += 1,
                     Some(d) if d == t0 => today += 1,
@@ -349,13 +355,5 @@ fn when(t: SystemTime) -> String {
         format!("Yesterday at {}", t.format("%H:%M"))
     } else {
         t.format("%Y-%m-%d %H:%M").to_string()
-    }
-}
-
-fn human_size(n: u64) -> String {
-    match n {
-        0..1024 => format!("{n} bytes"),
-        1024..1_048_576 => format!("{:.1} KB", n as f64 / 1024.0),
-        _ => format!("{:.1} MB", n as f64 / 1_048_576.0),
     }
 }
