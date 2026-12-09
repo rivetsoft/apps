@@ -3,6 +3,9 @@
 #
 #   utilities/rivet-dev <command> [options]
 #
+# The rivet command (apps/rivet-cli, docs/cli.md) runs every one of these as `rivet <command>`,
+# through this script, and adds its own: dev, check, shot, bundle, release's steps and doctor.
+#
 # Run it from anywhere; every command works from the repository root.
 # The scripts behind each command live in utilities/lib/.
 set -e
@@ -14,6 +17,9 @@ usage() {
 Rivet developer utilities
 
 Usage: utilities/rivet-dev <command> [APP] [options]
+
+Each of these is also `rivet <command>` (apps/rivet-cli; docs/cli.md): install it with
+`cargo install --locked --path apps/rivet-cli` or `utilities/rivet-dev link cli --user`.
 
 APP is files (the default), notes, edit, terminal, ftp, snip, shell, softcore, vice, calendar,
 color, fetch, longshot, reader, cinema, greeter or manager, for the commands marked [APP]. Each app has its own version, changelog and
@@ -76,10 +82,10 @@ Using your build
                                    --default also makes Rivet Files the default file manager;
                                    --uninstall (Rivet Files) removes its program, desktop
                                    entry and icons
-  link [APP|shell] [--user] [--remove]
+  link [APP|shell|cli] [--user] [--remove]
                                    A command that always runs this build: `rivet-files`, or the
-                                   app's own (`link shell` for rivet-shell). In /usr/bin, or
-                                   ~/.local/bin with --user
+                                   app's own (`link shell` for rivet-shell, `link cli` for the
+                                   rivet command). In /usr/bin, or ~/.local/bin with --user
 
 Making an app
   new NAME --line "SENTENCE" [--title "Rivet Name"]

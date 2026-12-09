@@ -19,6 +19,7 @@ use eframe::egui::{
 };
 use rivet_xdg::places;
 
+/// A new style goes in ALL and in the `styles` file beside Cargo.toml, which tools read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Style {
     #[default]
@@ -298,6 +299,13 @@ pub fn retro(ctx: &egui::Context) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The styles file lists every style, for tools that don't link this crate (rivet shot).
+    #[test]
+    fn the_styles_file_lists_every_style() {
+        let file: Vec<&str> = include_str!("../styles").lines().filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+        assert_eq!(file, Style::ALL.map(Style::name));
+    }
 
     #[test]
     fn reads_the_style_and_skips_what_it_does_not_know() {

@@ -29,3 +29,27 @@ libc = "0.2.191"
 [dev-dependencies]
 # Reading back the camera details a saved JPEG carries.
 kamadak-exif = "0.6"
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "longshot"
+name = "Rivet Long Shot"
+program = "rivet-longshot"
+icon = "rivet-longshot"
+desktop = "rivet-longshot.desktop"
+launcher = true
+kind = "gui"
+aliases = ["rivet-longshot"]
+system-deps = ["xkbcommon"]
+screenshots = "app-screenshots"
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "rivet-longshot-v"
+dist = "rivet-longshot"
+held = true
+edge-while-held = true
+
+[[package.metadata.rivet.scene]]
+out = "docs/screenshots/rivet-longshot-wide.png"
+env = { RIVET_LONGSHOT_DETAILS = "1", RIVET_LONGSHOT_PICK = "0" }

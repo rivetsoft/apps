@@ -5,6 +5,12 @@ app is released on its own, with its own version, changelog and tags, from this 
 Softcore, the compositor, is released from here too, with a few differences: see
 [Softcore](#softcore) below.
 
+The commands below are the `rivet` command's ([cli.md](cli.md)): install it with `cargo install
+--locked --path apps/rivet-cli`. Each one runs the same script `utilities/rivet-dev` does, so
+`utilities/rivet-dev bump notes` and the rest still work. Each app's names, channel and tags are in
+the `[package.metadata.rivet]` of its Cargo.toml, and what happens after a release here is in
+`rivet.toml` (`rivet release targets` lists it).
+
 ## What a release is
 
 | Thing | Rivet Files | Every other app (Notes here) |
@@ -47,7 +53,7 @@ second one under the old name (`OLD_NAME=rivet-welcome` in `utilities/lib/apps.s
 `install.sh`; once it's installed, `rivet-welcome` in `~/.local/bin` is a link to `rivet-manager`, so
 the Rivet Welcome that installed it finds the version it asked for. `release-app.sh` makes it
 beside the draft and `live` publishes it with the release; the Release workflow passes over
-the tag. `rivet-dev welcome-e2e` checks the whole path, starting from the last released Rivet
+the tag. `rivet welcome-e2e` checks the whole path, starting from the last released Rivet
 Welcome.
 
 ## Softcore
@@ -76,26 +82,27 @@ every later version is released here.
 ## Releasing an app
 
 1. **As you work**, add each change's notes as a fragment, `changes/<short-name>.md` in the app's
-   folder (see [AGENTS.md](../AGENTS.md)). `utilities/rivet-dev changes notes` shows the notes so far.
-2. **Choose the version.** `utilities/rivet-dev apps` shows each app's version, last tag and the
+   folder (see [AGENTS.md](../AGENTS.md)). `rivet release changelog notes` shows the notes so far, and
+   `rivet release notes --dry-run` the whole release from where it stands, changing nothing.
+2. **Choose the version.** `rivet apps` shows each app's version, last tag and the
    changes since. Before 1.0: `minor` for something new a person can do, `patch` for fixes and
    small changes. A first release keeps the version in `Cargo.toml` (usually `0.1.0`).
-3. **Bump in a pull request.** On a branch, `utilities/rivet-dev bump notes patch` (or `minor`,
+3. **Bump in a pull request.** On a branch, `rivet release bump notes patch` (or `minor`,
    `major`, `X.Y.Z`) sets the version in `Cargo.toml` and `Cargo.lock`, turns `## Unreleased` and
    the fragments into `## 0.4.1`, deletes the fragments and commits "Release Rivet Notes 0.4.1". Several apps can be bumped in one pull
    request. CI checks it; merge it.
-4. **Ship.** On `main`, up to date with GitHub: `utilities/rivet-dev ship notes` (several apps, or
+4. **Ship.** On `main`, up to date with GitHub: `rivet release ship notes` (several apps, or
    `all` for every app whose version isn't tagged yet; `--dry-run` first to see the list). It
    checks the changelog has the version's section, tags the commit and pushes the tag.
 5. **GitHub builds it.** The tag starts [the Release workflow](../.github/workflows/release.yml)
    on Ubuntu 22.04. It checks the tag matches `Cargo.toml` and is on `main`, runs
-   `utilities/rivet-dev release notes` (the same build as on a computer), then does what Rivet
+   `rivet release build notes` (the same build as on a computer), then does what Rivet
    Manager will do: checks the sums, unpacks the portable build, runs its `install.sh` into a
    throwaway home and asks the program its version, and runs the AppImage. Then it makes a
    **draft** release with the files and the notes. `gh run list --workflow release.yml` follows it.
 6. **Look at the draft** on the releases page: the notes, the four files. Nothing outside sees it
    yet.
-7. **Go live.** `utilities/rivet-dev live notes` (or `all`) publishes each draft for the version
+7. **Go live.** `rivet release live notes` (or `all`) publishes each draft for the version
    on `main`. Rivet Files becomes the latest release, and the others are pre-releases or full
    releases as `apps.sh` says. Then it starts the website's rebuild
    (`gh workflow run deploy.yml -R rivetsoft/rivetsoft.github.io`). The website also rebuilds
@@ -109,14 +116,14 @@ Updates).
 8. **Arch packages.** Publishing starts [the Arch repository workflow](../.github/workflows/arch.yml),
    which builds the new version, signs it and puts it in the `rivet` pacman repository on the
    `arch` release; people who added it get it with their next `sudo pacman -Syu`. Check the run
-   under Actions → Arch repository: a failed run leaves the repository on the versions before. Then `utilities/rivet-dev arch-pkgbuild notes` points the app's PKGBUILD in
+   under Actions → Arch repository: a failed run leaves the repository on the versions before. Then `rivet arch-pkgbuild notes` points the app's PKGBUILD in
    `packaging/arch` at the new tag; commit it in a pull request. [arch.md](arch.md) has the rest.
 
 ### A rehearsal
 
 Actions → Release → Run workflow, with an app's name, builds that app's downloads from the branch
 chosen and keeps them as the run's artifacts. No tag, no release. On a computer,
-`utilities/rivet-dev release notes` builds the same files in `dist/` (and tags locally; delete
+`rivet release build notes` builds the same files in `dist/` (and tags locally; delete
 the tag with `git tag -d` if you don't ship it).
 
 ### When something goes wrong
@@ -129,7 +136,7 @@ the tag with `git tag -d` if you don't ship it).
 
 ### Without GitHub Actions
 
-`utilities/rivet-dev release notes --publish` builds on your computer, tags, pushes and publishes
+`rivet release build notes --publish` builds on your computer, tags, pushes and publishes
 in one go, and `release-all` walks through every app the same way. They make the same files with
 the same names; prefer the workflow, which builds every release on the same system.
 
@@ -144,15 +151,15 @@ version is bumped, nothing goes in the changelog, and the website never lists it
 | Version | `0.4.3-edge.20261127.gabc1234`: the next patch version, the commit's day (UTC) and the commit. `--version` says it, so you can tell exactly which build is installed. |
 | Where | One rolling GitHub pre-release per app, tagged `rivet-notes-edge` (`rivet-files-edge` for Files), never the latest. Each build replaces the last one's files. |
 | Files | The portable archive and the AppImage with their `.sha256`, named like a release's: `rivet-notes-0.4.3-edge.20261127.gabc1234-x86_64-linux.tar.gz`. |
-| Notes | The commit, the day, and the app's unreleased notes (`utilities/rivet-dev changes`). |
+| Notes | The commit, the day, and the app's unreleased notes (`rivet changes`). |
 
 [The Edge builds workflow](../.github/workflows/edge.yml) runs every night at 07:23 UTC. It
 builds each app whose folder, crates, `Cargo.toml` or `Cargo.lock` changed since its last edge
-build (`utilities/rivet-dev edge-changed` lists them), with the same release scripts and checks
+build (`rivet edge-changed` lists them), with the same release scripts and checks
 as the Release workflow, then publishes it. Actions → Edge builds → Run workflow builds the apps
 named, or every changed app, at once.
 
-On a computer, `utilities/rivet-dev edge notes` builds the same files in `dist/edge/` without
+On a computer, `rivet release edge notes` builds the same files in `dist/edge/` without
 touching your branch (it works in a throwaway worktree), and `--publish` puts them in
 `rivet-notes-edge`.
 
@@ -169,7 +176,7 @@ An app that is built and listed but not ready to go out has `HOLD=1` on its line
 `app_select` (`utilities/lib/apps.sh`). Rivet Long Shot, Rivet Reader, Rivet Cinema, Rivet
 Greeter and Rivet Mail are held this way.
 
-- `utilities/rivet-dev release longshot` and `bump longshot` refuse it, saying it's held and
+- `rivet release build longshot` and `rivet release bump longshot` refuse it, saying it's held and
   that removing `HOLD=1` from its line releases it. There's no flag around this: releasing a
   held app takes that one-line change.
 - `release-all` (`--only` included), `ship` and `live` pass over it, and say so.
@@ -177,7 +184,7 @@ Greeter and Rivet Mail are held this way.
   release of it turns up. Its test `every_released_app_is_known` checks that the apps held
   there are the ones with `HOLD=1`.
 - CI still builds its portable release, so it keeps building the way a release would.
-- It gets no edge build: `edge-changed` leaves it out, `rivet-dev edge longshot` refuses, and
+- It gets no edge build: `edge-changed` leaves it out, `rivet release edge longshot` refuses, and
   the Edge builds workflow fails if one is asked for. An app that should have edge builds while
   it's held also has `EDGE_WHILE_HELD=1` on its line, and `edge_while_held: true` in
   `catalog.rs`; Rivet Manager and rivetctl then list it to people on the Edge channel only, and

@@ -1,0 +1,216 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::forward;
+use crate::project::{AppKind, Channel, Mode, Platform, Project, Workspace};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
+}
+
+fn workspace() -> Workspace {
+    Workspace::load(&root()).expect("rivet.toml and every app's metadata load")
+}
+
+fn sh(script: &str) -> String {
+    let out = Command::new("sh").arg("-c").arg(script).current_dir(root()).output().expect("sh runs");
+    assert!(out.status.success(), "{script}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// Every folder in apps/ is an app with [package.metadata.rivet], and none has a problem.
+#[test]
+fn every_app_has_a_manifest() {
+    let ws = workspace();
+    assert_eq!(ws.mode, Mode::Workspace);
+    let dirs: Vec<String> = std::fs::read_dir(root().join("apps")).unwrap().flatten().filter(|e| e.path().join("Cargo.toml").is_file()).map(|e| format!("apps/{}", e.file_name().to_string_lossy())).collect();
+    for d in &dirs {
+        assert!(ws.projects.iter().any(|p| &p.rel == d), "{d}/Cargo.toml has no [package.metadata.rivet] (docs/cli.md)");
+    }
+    assert_eq!(ws.projects.len(), dirs.len());
+    let problems = ws.problems();
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The release scripts' table (utilities/lib/apps.sh) says what each app's metadata says, until the
+/// scripts read the metadata themselves.
+#[test]
+fn manifests_match_the_release_scripts() {
+    let ws = workspace();
+    let all: Vec<String> = sh(". utilities/lib/apps.sh; echo $ALL_APPS").split_whitespace().map(String::from).collect();
+    let released: Vec<&Project> = ws.projects.iter().filter(|p| p.meta.release.channel != Channel::Unreleased).collect();
+    for p in &released {
+        assert!(all.contains(&p.meta.id), "{} is in no release list: add it to ALL_APPS in utilities/lib/apps.sh, or make its channel unreleased", p.meta.id);
+    }
+    for id in &all {
+        let p = ws.app(Some(id)).unwrap_or_else(|e| panic!("{id} from ALL_APPS: {e}"));
+        let prints: Vec<String> = p.shell_vars().iter().map(|(k, _)| format!("printf '%s=%s\\n' {k} \"${k}\"")).collect();
+        let script = format!(". utilities/lib/apps.sh; app_select {id}; {}", prints.join("; "));
+        let theirs: BTreeMap<String, String> = sh(&script).lines().filter_map(|l| l.split_once('=')).map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        for (k, ours) in p.shell_vars() {
+            // Softcore's archive carries its session file, not the softcore.desktop apps.sh names.
+            if k == "DESKTOP" && p.meta.kind == AppKind::Compositor {
+                continue;
+            }
+            assert_eq!(theirs.get(k).map(String::as_str), Some(ours.as_str()), "{id}: {k} in apps.sh and in {}/Cargo.toml", p.rel);
+        }
+        for a in &p.meta.aliases {
+            assert_eq!(sh(&format!(". utilities/lib/apps.sh; app_select {a}; echo $APP_ID")).trim(), id, "alias {a}");
+        }
+    }
+}
+
+/// Every command utilities/rivet-dev has is a rivet command, and rivet passes on no other.
+#[test]
+fn every_rivet_dev_command_is_a_rivet_command() {
+    let text = std::fs::read_to_string(root().join("utilities/rivet-dev")).unwrap();
+    let mut theirs = Vec::new();
+    for l in text.lines() {
+        let Some(rest) = l.strip_prefix("    ") else { continue };
+        let Some((label, _)) = rest.split_once(')') else { continue };
+        if label.is_empty() || !label.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '|') {
+            continue;
+        }
+        theirs.extend(label.split('|').filter(|c| !c.starts_with('-')).map(String::from));
+    }
+    assert!(theirs.len() > 30, "read rivet-dev's commands: {theirs:?}");
+    for c in &theirs {
+        // rivet release is its own command, with rivet-dev's release as its build step.
+        assert!(c == "help" || c == "release" || forward::known(c), "rivet-dev {c} has no rivet command: add it to forward::COMMANDS");
+    }
+    for (c, _) in forward::COMMANDS {
+        assert!(theirs.iter().any(|t| t == c), "rivet passes {c} on, but rivet-dev has no such command");
+    }
+}
+
+/// An app from rivet new has metadata that loads and passes.
+#[test]
+fn the_new_app_template_has_metadata() {
+    let text = std::fs::read_to_string(root().join("utilities/lib/new-app/Cargo.toml.in")).unwrap();
+    assert!(text.contains("[package.metadata.rivet]"));
+    let filled = text.replace("{{program}}", "rivet-stopwatch").replace("{{id}}", "stopwatch").replace("{{title}}", "Rivet Stopwatch").replace("{{line_bare}}", "Times things");
+    let dir = std::env::temp_dir().join(format!("rivet-cli-template-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("data")).unwrap();
+    std::fs::write(dir.join("Cargo.toml"), filled).unwrap();
+    let p = Project::load(&dir).unwrap().expect("metadata");
+    assert_eq!(p.meta.id, "stopwatch");
+    assert!(p.meta.release.held, "a new app starts held back");
+    assert_eq!(p.meta.kind, AppKind::Gui);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A repository of one app: found from inside it, and no name needed.
+#[test]
+fn a_project_on_its_own() {
+    let dir = std::env::temp_dir().join(format!("rivet-cli-single-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("src/deep")).unwrap();
+    std::fs::create_dir_all(dir.join("data")).unwrap();
+    std::fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"clock\"\nversion = \"0.3.0\"\n\n[dependencies]\neframe = \"0.37\"\n\n[package.metadata.rivet]\nid = \"clock\"\nname = \"Clock\"\nprogram = \"clock\"\nicon = \"clock\"\ndesktop = \"clock.desktop\"\nlauncher = true\nkind = \"gui\"\n\n[package.metadata.rivet.release]\nchannel = \"alpha\"\ntag = \"clock-v\"\ndist = \"clock\"\n",
+    )
+    .unwrap();
+    for f in ["data/clock.svg", "data/clock.desktop", "README.md", "CHANGELOG.md"] {
+        std::fs::write(dir.join(f), "").unwrap();
+    }
+    let ws = Workspace::find_from(&dir.join("src/deep")).unwrap();
+    assert_eq!(ws.mode, Mode::Single);
+    let p = ws.app(None).unwrap();
+    assert_eq!(p.tag(), "clock-v0.3.0");
+    assert_eq!(p.downloads()[1], format!("Clock-0.3.0-{}.AppImage", std::env::consts::ARCH));
+    assert!(ws.problems().is_empty(), "{:?}", ws.problems());
+    assert!(ws.config.is_none(), "no rivet.toml, so no release targets");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Mistakes in the metadata are found, each with its field.
+#[test]
+fn bad_metadata_is_found() {
+    let ws = workspace();
+    let mut p = ws.app(Some("notes")).unwrap().clone();
+    p.meta.program = "notes".into();
+    p.meta.release.tag = "notes".into();
+    p.meta.system_deps.push("libfoo".into());
+    p.meta.kind = AppKind::Cli;
+    p.meta.scene.push(crate::project::Scene { out: "docs/screenshots/x.png".into(), env: Default::default(), args: vec![], styles: Some(crate::project::Styles::All("all".into())) });
+    let found = p.problems().join("\n");
+    for want in ["program \"notes\"", "release tag", "libfoo", "kind = \"cli\" but it uses eframe", "no launcher entry", "{style}"] {
+        assert!(found.contains(want), "{want} in:\n{found}");
+    }
+}
+
+/// The internal targets go to the apps they're for.
+#[test]
+fn release_targets_pick_their_apps() {
+    let ws = workspace();
+    let targets = &ws.config.as_ref().unwrap().target;
+    let names = |id: &str| -> Vec<&str> {
+        let p = ws.app(Some(id)).unwrap();
+        targets.iter().filter(|t| t.applies(p)).map(|t| t.name.as_str()).collect()
+    };
+    assert!(names("files").contains(&"aur") && names("files").contains(&"flatpak"));
+    assert!(!names("notes").contains(&"aur"));
+    assert!(names("notes").contains(&"arch") && names("notes").contains(&"website"));
+    assert!(!names("softcore").contains(&"arch"), "Softcore has no Arch package yet");
+    assert!(!names("softcore").contains(&"edge"), "Softcore gets no edge builds");
+    assert_eq!(names("mail"), Vec::<&str>::new(), "a held app gets nothing");
+    assert_eq!(names("reader"), vec!["edge"], "held, but on edge");
+}
+
+/// Styles come from rivet-look's list, which its own test holds to its Style::ALL.
+#[test]
+fn styles_come_from_rivet_look() {
+    let styles = workspace().styles().unwrap();
+    assert!(styles.len() >= 2, "{styles:?}");
+    let src = std::fs::read_to_string(root().join("crates/rivet-look/src/style.rs")).unwrap();
+    for s in &styles {
+        assert!(src.contains(&format!("\"{s}\"")), "rivet-look's style.rs names {s}");
+    }
+}
+
+/// Every app is made for Linux, and the kinds are the ones the commands expect.
+#[test]
+fn kinds_and_platforms() {
+    let ws = workspace();
+    let kind = |id: &str| ws.app(Some(id)).unwrap().meta.kind;
+    assert_eq!(kind("rivetctl"), AppKind::Tui);
+    assert_eq!(kind("fetch"), AppKind::Cli);
+    assert_eq!(kind("cli"), AppKind::Cli);
+    assert_eq!(kind("cloud"), AppKind::Server);
+    assert_eq!(kind("softcore"), AppKind::Compositor);
+    assert_eq!(kind("notes"), AppKind::Gui);
+    assert!(ws.projects.iter().all(|p| p.meta.platforms == [Platform::Linux]));
+    let p = ws.app(Some("notes")).unwrap();
+    let err = crate::platform::bundle(&ws, p, Platform::Macos, None, true).unwrap_err();
+    assert!(err.contains("isn't made for macos"), "{err}");
+    let mut mac = p.clone();
+    mac.meta.platforms.push(Platform::Macos);
+    let err = crate::platform::bundle(&ws, &mac, Platform::Macos, Some("dmg"), true).unwrap_err();
+    assert!(err.contains("aren't built yet"), "{err}");
+    let err = crate::platform::bundle(&ws, ws.app(Some("cloud")).unwrap(), Platform::Linux, Some("appimage"), true).unwrap_err();
+    assert!(err.contains("server"), "{err}");
+}
+
+/// A `rivet` that is still Rivet Files' old command is told apart from this one.
+#[test]
+fn files_old_rivet_is_recognized() {
+    let dir = std::env::temp_dir().join(format!("rivet-cli-old-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let files = dir.join("rivet-files");
+    std::fs::write(&files, "#!/bin/sh\necho 'Rivet Files 0.12.0'\n").unwrap();
+    let other = dir.join("other");
+    std::fs::write(&other, "#!/bin/sh\necho 'rivet 0.1.0'\n").unwrap();
+    for f in [&files, &other] {
+        Command::new("chmod").arg("+x").arg(f).status().unwrap();
+    }
+    let link = dir.join("rivet");
+    std::os::unix::fs::symlink(&files, &link).unwrap();
+    assert!(crate::doctor::is_files(&link, &link.canonicalize().unwrap()), "a link to rivet-files");
+    let old = dir.join("old");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::copy(&files, old.join("rivet")).unwrap();
+    assert!(crate::doctor::is_files(&old.join("rivet"), &old.join("rivet")), "Files' old program, by its --version");
+    assert!(!crate::doctor::is_files(&other, &other), "anything else");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

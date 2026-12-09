@@ -1,8 +1,8 @@
 name: Release
 
 # Builds an app's downloads on GitHub and makes a draft release of them, when its tag is pushed
-# (utilities/rivet-dev ship APP). A person checks the draft and publishes it with
-# utilities/rivet-dev live APP. Rivet Manager and the website ignore drafts until then.
+# (rivet release ship APP). A person checks the draft and publishes it with
+# rivet release live APP. Rivet Manager and the website ignore drafts until then.
 # A rivet-welcome-v tag is Rivet Manager's release under its old name, made with Rivet Manager's
 # own (utilities/lib/release-app.sh), so it builds nothing here.
 # How a release goes, step by step: docs/releasing.md.
@@ -95,7 +95,13 @@ jobs:
           echo "title=$TITLE" >> "$GITHUB_OUTPUT"
           echo "version=$(app_version)" >> "$GITHUB_OUTPUT"
 
-      # The archive and the AppImage, exactly as utilities/rivet-dev release builds them on a
+      # The rivet command (apps/rivet-cli; docs/cli.md), which runs the steps below.
+      - name: Install the rivet command
+        run: |
+          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
+          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+
+      # The archive and the AppImage, exactly as rivet release build builds them on a
       # computer (release.sh tags only when the tag isn't there, so the pushed tag is kept).
       - name: Build the downloads
         env:
@@ -104,7 +110,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          ./utilities/rivet-dev release ${{ steps.app.outputs.id }}
+          rivet release build ${{ steps.app.outputs.id }}
 
       # What Rivet Manager will do with them: check the sums, unpack, install, ask the version.
       - name: Check the downloads
@@ -129,7 +135,7 @@ jobs:
 
       - name: Make the draft release
         if: github.event_name == 'push'
-        run: ./utilities/rivet-dev release ${{ steps.app.outputs.id }} --draft
+        run: rivet release build ${{ steps.app.outputs.id }} --draft
 
       - name: Keep the downloads with the run
         uses: actions/upload-artifact@v4
@@ -200,8 +206,14 @@ jobs:
           grep -q "^## $version\$" "$APP/CHANGELOG.md" || { echo "::error::$APP/CHANGELOG.md has no section for $version"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # The rivet command (apps/rivet-cli; docs/cli.md), which runs the steps below.
+      - name: Install the rivet command
+        run: |
+          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
+          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+
       - name: Build the download
-        run: ./utilities/rivet-dev release softcore
+        run: rivet release build softcore
 
       # What a person will do with it: check the sum, unpack, install for everyone, ask the
       # version, then take it away again.
@@ -225,7 +237,7 @@ jobs:
 
       - name: Make the draft release
         if: github.event_name == 'push'
-        run: ./utilities/rivet-dev release softcore --draft
+        run: rivet release build softcore --draft
 
       - name: Keep the download with the run
         uses: actions/upload-artifact@v4

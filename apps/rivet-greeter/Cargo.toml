@@ -17,3 +17,22 @@ rivet-lockscreen = { path = "../../crates/rivet-lockscreen" }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
 eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "greeter"
+name = "Rivet Greeter"
+program = "rivet-greeter"
+icon = "rivet-greeter"
+desktop = "rivet-greeter.desktop"
+launcher = false
+kind = "gui"
+aliases = ["rivet-greeter"]
+system-deps = ["xkbcommon-dev"]
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "rivet-greeter-v"
+dist = "rivet-greeter"
+held = true
+glibc = "2.33"

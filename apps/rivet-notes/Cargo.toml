@@ -25,3 +25,21 @@ rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 chrono = "0.4.45"
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 serde_json = "1.0.154"
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "notes"
+name = "Rivet Notes"
+program = "rivet-notes"
+icon = "rivet-notes"
+desktop = "rivet-notes.desktop"
+launcher = true
+kind = "gui"
+aliases = ["rivet-notes"]
+system-deps = ["xkbcommon"]
+screenshots = "notes-screenshots"
+
+[package.metadata.rivet.release]
+channel = "stable"
+tag = "rivet-notes-v"
+dist = "rivet-notes"

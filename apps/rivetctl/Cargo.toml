@@ -23,3 +23,19 @@ libc = "0.2.191"
 # dialogs, and its test backend draws a screen in memory for checks. crossterm (MIT) is its
 # terminal side: raw mode, the alternate screen and key events.
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "rivetctl"
+name = "rivetctl"
+program = "rivetctl"
+icon = "rivetctl"
+desktop = "rivetctl.desktop"
+launcher = false
+kind = "tui"
+aliases = ["ctl"]
+
+[package.metadata.rivet.release]
+channel = "stable"
+tag = "rivetctl-v"
+dist = "rivetctl"

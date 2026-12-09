@@ -21,3 +21,24 @@ rivet-menu = { path = "../../crates/rivet-menu" }
 # The file picker, for the archive to open and the folder to extract into.
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+
+# What the rivet command knows about this app (docs/cli.md).
+[package.metadata.rivet]
+id = "vice"
+name = "Rivet Vice"
+program = "rivet-vice"
+icon = "rivet-vice"
+desktop = "rivet-vice.desktop"
+launcher = true
+kind = "gui"
+aliases = ["rivet-vice"]
+system-deps = ["xkbcommon"]
+screenshots = "app-screenshots"
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "rivet-vice-v"
+dist = "rivet-vice"
+
+[[package.metadata.rivet.scene]]
+out = "docs/screenshots/rivet-vice-wide.png"
