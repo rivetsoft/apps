@@ -157,13 +157,18 @@ fn remove_service() -> Result<PathBuf, String> {
     Ok(unit)
 }
 
+/// Crash reports, kept for the person to share: the shell's own, shown in its Settings.
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Shell", id: "shell", state: "rivet-shell", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
+
 fn settings_window(screenshot: Option<PathBuf>) -> ExitCode {
     if screenshot.is_some() {
+        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         // Checks: RIVET_SHELL_WIN=960x2400 sizes the window, to see a long page in one picture.
         let size = std::env::var("RIVET_SHELL_WIN").ok().and_then(|v| v.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]))).unwrap_or([960.0, 680.0]);
         rivet_kit::headless::run(size, move |cc| Box::new(settings_app::SettingsApp::new(cc, screenshot)));
         return ExitCode::SUCCESS;
     }
+    rivet_xdg::crash::install(CRASH);
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Shell Settings").with_app_id("rivet-shell-settings").with_inner_size([960.0, 680.0]).with_min_inner_size([640.0, 420.0]);
     if let Some(img) = rivet_look::icons::render_svg(settings_app::ICON_SVG.as_bytes(), 128) {
         let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
@@ -392,6 +397,7 @@ fn main() -> ExitCode {
                 return guard::watch();
             }
             guard::log_panics();
+            rivet_xdg::crash::install(CRASH);
             // A check of the watcher: RIVET_SHELL_CRASH=1 stops the shell as a bug would.
             if std::env::var_os("RIVET_SHELL_CRASH").is_some() {
                 panic!("asked to crash (RIVET_SHELL_CRASH)");

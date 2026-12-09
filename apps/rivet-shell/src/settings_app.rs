@@ -6,11 +6,11 @@ use rivet_look::a11y::{Access, Role};
 use std::path::PathBuf;
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
-use rivet_look::icons::IconTheme;
 use rivet_look::chooser::{Ask, Chooser, Filter};
+use rivet_look::icons::IconTheme;
 use rivet_look::live::LiveLook;
-use rivet_look::theme::{Mode, r_md, r_xs};
-use rivet_look::{fonts, palette};
+use rivet_look::theme::Mode;
+use rivet_look::{palette, prefs};
 use rivet_xdg::launch::DesktopApp;
 
 use crate::config::{Board, DockHide, Placed, Settings, Side, Transition, WidgetKind};
@@ -436,26 +436,15 @@ impl Drop for SettingsApp {
     }
 }
 
+/// A card of settings under its title, as every app's Preferences has, outlined a moment when
+/// a search picked it.
 fn section(ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)) {
     let fill = ui.visuals().faint_bg_color;
-    if rivet_look::style::retro(ui.ctx()) {
-        // Retro: the section's name on a tag, its color and lean picked by the name so they vary
-        // down the page and stay put between frames.
-        let i = title.bytes().map(usize::from).sum::<usize>();
-        let color = rivet_look::style::drawn(ui.ctx()).bold(i);
-        rivet_look::ink::tag_heading(ui, title, 13.5, color, i);
-        ui.add_space(8.0);
-    } else {
-        ui.label(egui::RichText::new(title).strong().size(15.0));
-        ui.add_space(6.0);
-    }
-    let fr = egui::Frame::NONE.fill(fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(20, 18)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
+    let r = prefs::card_rect(ui, title, |ui| {
         on_card(ui.visuals_mut(), fill);
         body(ui);
     });
-    search::mark(ui, title, fr.response.rect);
-    ui.add_space(28.0);
+    search::mark(ui, title, r);
 }
 
 /// Controls on a card: wells, rails and outlines set from the card's own color, so fields,
@@ -491,10 +480,6 @@ fn hint(ui: &mut egui::Ui, text: &str) {
     }
     let weak = ui.visuals().weak_text_color();
     ui.add(egui::Label::new(egui::RichText::new(text).size(12.0).color(weak)).wrap());
-}
-
-fn grid(ui: &mut egui::Ui, id: &str, body: &mut dyn FnMut(&mut egui::Ui)) {
-    egui::Grid::new(id).num_columns(2).spacing([24.0, 14.0]).min_col_width(170.0).show(ui, |ui| body(ui));
 }
 
 impl eframe::App for SettingsApp {
@@ -557,8 +542,9 @@ impl eframe::App for SettingsApp {
             self.chosen(want, paths);
         }
         ctx.data_mut(|d| d.insert_temp(egui::Id::unique(item_opts::PICKER_BUSY), self.file_picker.busy() || self.shot.is_some()));
-        let retro = rivet_look::style::retro(&ctx);
-        let side_fill = palette::mix(v.window_fill, v.panel_fill, 0.6);
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
+            ctx.memory_mut(|m| m.request_focus(search::field_id()));
+        }
         // The overview takes the whole window; typing in its search brings the sidebar and its
         // results, and clearing the search brings the overview back.
         let overview = self.home && self.search.trim().is_empty();
@@ -581,142 +567,91 @@ impl eframe::App for SettingsApp {
             });
         }
         if !overview {
-            egui::Panel::left("shell-settings-pages").show_separator_line(false).resizable(false).exact_size(230.0).frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 14, bottom: 8 })).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                let field = search::field(ui, &mut self.search);
-                ui.add_space(10.0);
-                if !self.search.trim().is_empty() {
-                    if field.changed() {
-                        self.search_sel = 0;
-                    }
-                    let hits = search::find(&self.search);
-                    egui::ScrollArea::vertical().id_salt("shell-search-results").auto_shrink([false, false]).show(ui, |ui| {
-                        if let Some(en) = search::results(ui, &hits, &mut self.search_sel, field.has_focus() || field.lost_focus(), self.search_chosen) {
-                            self.go(ui.ctx(), en);
+            let order = Page::in_order();
+            let current = order.iter().position(|p| *p == self.page).unwrap_or(0);
+            // The keyboard put on a page's row (moved to by a key), or on All Settings.
+            if let Some(p) = self.focus_page.take() {
+                let at = order.iter().position(|x| *x == p).unwrap_or(0);
+                ctx.memory_mut(|m| m.request_focus(prefs::row_id(nav::layout_id(), at)));
+            }
+            let px = (32.0 * ctx.pixels_per_point()).round() as u32;
+            let icons: Vec<Option<egui::TextureHandle>> = order.iter().map(|p| self.icons.symbolic(&ctx, nav::icon_name(*p), px)).collect();
+            let back = self.icons.symbolic(&ctx, "go-previous-symbolic", px);
+            let mut grouped = Vec::new();
+            let tabs: Vec<prefs::Tab> = order
+                .iter()
+                .zip(&icons)
+                .map(|(p, t)| {
+                    let mut tab = prefs::Tab::new(p.label(), t.as_ref()).about(nav::about(*p));
+                    match nav::group(*p) {
+                        "" => tab = tab.apart(true),
+                        g if !grouped.contains(&g) => {
+                            grouped.push(g);
+                            tab = tab.group(g);
                         }
-                    });
-                    return;
+                        _ => {}
+                    }
+                    tab
+                })
+                .collect();
+            let mut query = std::mem::take(&mut self.search);
+            let (mut sel, chosen) = (self.search_sel, self.search_chosen);
+            let mut go: Option<&'static search::Entry> = None;
+            let mut results = |ui: &mut egui::Ui, q: &str, key: Option<rivet_look::search::SearchKey>, changed: bool| {
+                if changed {
+                    sel = 0;
                 }
-                self.search_chosen = None;
-                // The pages scroll under the search field when the window is short.
-                egui::ScrollArea::vertical().id_salt("shell-pages").auto_shrink([false, false]).show(ui, |ui| {
-                    let all = nav::all_settings(ui, side_fill);
-                    if all.clicked() {
-                        self.home = true;
-                    }
-                    // Down from All Settings: the first page.
-                    if all.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)) {
-                        self.focus_page = Page::in_order().first().copied();
-                    }
-                    for (name, pages) in nav::GROUPS {
-                        // A small heading over each group; About sits apart.
-                        if name.is_empty() {
-                            ui.add_space(14.0);
-                        } else {
-                            let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::hover());
-                            ui.painter().text(Pos2::new(r.left() + 12.0, r.bottom() - 9.0), egui::Align2::LEFT_CENTER, name.to_uppercase(), fonts::ui_font(10.5), v.weak_text_color().gamma_multiply(0.8));
-                        }
-                        for p in pages.iter().filter(|p| p.shown()) {
-                            let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::hover());
-                            let resp = ui.interact(r, nav::page_id(*p), Sense::click()).role(Role::Button, p.label()).selected(self.page == *p && !self.home);
-                            if self.focus_page == Some(*p) {
-                                self.focus_page = None;
-                                resp.request_focus();
-                                resp.scroll_to_me(None);
-                            }
-                            // Up and Down go through the pages, each opening as it's reached; up
-                            // from the first, All Settings.
-                            if resp.has_focus() {
-                                let (up, down) = ui.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)));
-                                let order = Page::in_order();
-                                let at = order.iter().position(|x| x == p).unwrap_or(0);
-                                let to = if down { order.get(at + 1).copied() } else if up && at > 0 { order.get(at - 1).copied() } else { None };
-                                if let Some(t) = to {
-                                    self.page = t;
-                                    self.home = false;
-                                    self.focus_page = Some(t);
-                                } else if up {
-                                    ui.memory_mut(|m| m.request_focus(nav::all_id()));
-                                }
-                            }
-                            let sel = *p == self.page && !self.home;
-                            // The chosen page: lit, and in Retro a solid accent sticker.
-                            let fg = if sel {
-                                rivet_look::theme::paint_selected(ui.painter(), r, r_md(), &v, side_fill, true)
-                            } else {
-                                if resp.hovered() {
-                                    ui.painter().rect_filled(r, r_md(), palette::mix(side_fill, v.text_color(), 0.07));
-                                }
-                                v.text_color()
-                            };
-                            // The symbol in the accent colour; on the chosen page, in the text's.
-                            // Retro takes it from Rivet's own icon set.
-                            let at = Pos2::new(r.left() + 21.0, r.center().y);
-                            let col = if sel { fg } else { accent };
-                            if retro {
-                                nav::set_icon(ui.painter(), &mut self.icons, *p, at, 18.0, col);
-                            } else {
-                                nav::icon(ui.painter(), *p, at, col);
-                            }
-                            ui.painter().text(Pos2::new(r.left() + 42.0, r.center().y), egui::Align2::LEFT_CENTER, p.label(), fonts::ui_font(13.5), fg);
-                            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                self.page = *p;
-                                self.home = false;
-                            }
-                        }
-                    }
-                });
-            });
+                let hits = search::find(q);
+                go = search::results(ui, &hits, &mut sel, key, chosen);
+            };
+            // Checks: RIVET_SHELL_SCROLL=600 shows the page scrolled that far down.
+            let scroll = self.shot.as_ref().and_then(|_| std::env::var("RIVET_SHELL_SCROLL").ok()).and_then(|y| y.parse::<f32>().ok());
+            let side = prefs::Side { top: Some(prefs::Tab::new("All Settings", back.as_ref())), query: Some(&mut query), hint: Some("Search settings"), search_id: Some(search::FIELD), results: Some(&mut results), scroll };
+            let mut picked = None;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {
-                // Checks: RIVET_SHELL_SCROLL=600 shows the page scrolled that far down.
-                let mut area = egui::ScrollArea::vertical().id_salt(("shell-page", self.page as u8)).auto_shrink([false, false]);
-                if let Some(y) = self.shot.as_ref().and_then(|_| std::env::var("RIVET_SHELL_SCROLL").ok()).and_then(|y| y.parse::<f32>().ok()) {
-                    area = area.vertical_scroll_offset(y);
-                }
-                area.show(ui, |ui| {
-                    egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 22, top: 18, bottom: 22 }).show(ui, |ui| {
-                        ui.set_width(ui.available_width().max(380.0));
-                        ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
-                        ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
-                        if self.page != Page::About && retro {
-                            self.retro_header(ui);
-                        } else if self.page != Page::About {
-                            ui.vertical(|ui| {
-                                ui.spacing_mut().item_spacing.y = 3.0;
-                                ui.label(egui::RichText::new(self.page.label()).size(21.0).strong());
-                                ui.label(egui::RichText::new(nav::about(self.page)).size(12.5).color(v.weak_text_color()));
-                            });
-                            ui.add_space(18.0);
-                        }
-                        match self.page {
-                            Page::Wallpaper => self.wallpaper_page(ui, accent),
-                            Page::Appearance => self.appearance_page(ui),
-                        Page::Applications => {
-                            self.themed_apps_section(ui);
-                            self.qt_apps_section(ui);
-                            self.browser_colors_section(ui);
-                        }
-                        Page::Network => self.network_page(ui),
-                        Page::Bluetooth => self.bluetooth_page(ui),
-                        Page::Vpn => self.vpn_page(ui),
-                        Page::Sound => self.sound_page(ui),
-                        Page::User => self.user_page(ui, accent),
-                            Page::Panel => self.panel_page(ui),
-                            Page::Dock => self.dock_page(ui),
-                            Page::Widgets => self.widgets_page(ui),
-                            Page::Launcher => self.launcher_page(ui),
-                            Page::Notifications => self.notifications_page(ui),
-                            Page::Clipboard => self.clipboard_page(ui),
-                            Page::DefaultApps => self.default_apps_page(ui),
-                            Page::Displays => self.displays_page(ui, accent),
-                            Page::Idle => self.idle_page(ui),
-                            Page::Plugins => self.plugins_page(ui),
-                            Page::Softcore => self.softcore_page(ui, accent),
-                            Page::About => self.about_page(ui),
-                        }
-                    });
+                picked = prefs::layout_with(ui, nav::layout_id(), &tabs, current, self.page != Page::About, egui::CornerRadius::ZERO, side, |ui| match self.page {
+                    Page::Wallpaper => self.wallpaper_page(ui, accent),
+                    Page::Appearance => self.appearance_page(ui),
+                    Page::Applications => {
+                        self.themed_apps_section(ui);
+                        self.qt_apps_section(ui);
+                        self.browser_colors_section(ui);
+                    }
+                    Page::Network => self.network_page(ui),
+                    Page::Bluetooth => self.bluetooth_page(ui),
+                    Page::Vpn => self.vpn_page(ui),
+                    Page::Sound => self.sound_page(ui),
+                    Page::User => self.user_page(ui, accent),
+                    Page::Panel => self.panel_page(ui),
+                    Page::Dock => self.dock_page(ui),
+                    Page::Widgets => self.widgets_page(ui),
+                    Page::Launcher => self.launcher_page(ui),
+                    Page::Notifications => self.notifications_page(ui),
+                    Page::Clipboard => self.clipboard_page(ui),
+                    Page::DefaultApps => self.default_apps_page(ui),
+                    Page::Displays => self.displays_page(ui, accent),
+                    Page::Idle => self.idle_page(ui),
+                    Page::Plugins => self.plugins_page(ui),
+                    Page::Softcore => self.softcore_page(ui, accent),
+                    Page::About => self.about_page(ui),
                 });
             });
+            self.search = query;
+            self.search_sel = sel;
+            if self.search.trim().is_empty() {
+                self.search_chosen = None;
+            }
+            match picked {
+                Some(i) if i == order.len() => self.home = true,
+                Some(i) => {
+                    self.page = order[i];
+                    self.home = false;
+                }
+                None => {}
+            }
+            if let Some(en) = go {
+                self.go(&ctx, en);
+            }
         }
         if self.page == Page::Plugins && !overview {
             self.plugin_overlay(&ctx);
@@ -744,6 +679,9 @@ impl eframe::App for SettingsApp {
             let _ = crate::ipc::send(ask);
         }
         self.focus_ring(&ctx, accent);
+        if live {
+            rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+        }
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
@@ -751,25 +689,6 @@ impl eframe::App for SettingsApp {
 }
 
 impl SettingsApp {
-    /// A page's title in Retro: on a sticker in one of the theme's colors, with a halftone screen
-    /// along its right side and the page's symbol from Rivet's own icon set.
-    fn retro_header(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
-        let (line, shade) = (rivet_look::theme::retro_strong(&v), rivet_look::theme::retro_ink(&v));
-        let fill = rivet_look::style::drawn(ui.ctx()).bold(Page::in_order().iter().position(|p| *p == self.page).unwrap_or(0));
-        let on = rivet_look::ink::on(fill);
-        let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 84.0), Sense::hover());
-        let card = Rect::from_min_size(r.min, r.size() - Vec2::new(8.0, 8.0));
-        let p = ui.painter();
-        let dots = rivet_look::ink::Halftone { dot: palette::mix(fill, rivet_look::ink::INK, 0.4), spacing: 10.0, from: -0.8, to: 1.0, toward: Vec2::new(1.0, 0.25) };
-        rivet_look::ink::halftone_sticker(p, card, &rivet_look::ink::Sticker { fill, ink: line, shadow: shade, radius: r_md() as f32, tilt: 0.0, lift: 5.0, line: 2.0 }, &dots);
-        nav::set_icon(p, &mut self.icons, self.page, Pos2::new(card.left() + 36.0, card.center().y), 30.0, on);
-        p.text(Pos2::new(card.left() + 68.0, card.center().y - 11.0), egui::Align2::LEFT_CENTER, self.page.label(), rivet_look::ink::heavy(22.0), on);
-        let about = crate::ui::one_line(p, nav::about(self.page), fonts::ui_font(12.5), on, card.width() * 0.62);
-        p.galley(Pos2::new(card.left() + 68.0, card.center().y + 4.0), about, on);
-        ui.add_space(18.0);
-    }
-
     /// The keys that work anywhere in the window: the next or previous page (Ctrl+Page Down
     /// and Up, or Alt+Down and Up), and back to All Settings (Alt+Left, or Esc when nothing is
     /// being typed and no menu is open). Also notes whether the keyboard is in use.
@@ -809,7 +728,7 @@ impl SettingsApp {
                 self.page = t;
                 self.home = false;
                 // The keyboard follows in the sidebar, when it was there.
-                if ctx.memory(|m| m.focused()).is_some_and(|id| order.iter().any(|p| nav::page_id(*p) == id)) {
+                if ctx.memory(|m| m.focused()).is_some_and(|id| (0..order.len()).any(|i| prefs::row_id(nav::layout_id(), i) == id)) {
                     self.focus_page = Some(t);
                 }
             }
@@ -837,7 +756,7 @@ impl SettingsApp {
         }
         let shown = r.interact_rect;
         if shown.is_positive() {
-            ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("settings-focus-ring"))).rect_stroke(shown.expand(2.0), 7.0, egui::Stroke::new(2.0, accent), egui::StrokeKind::Outside);
+            ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("settings-focus-ring"))).rect_stroke(shown.expand(2.0), rivet_look::theme::r_md(), egui::Stroke::new(2.0, accent), egui::StrokeKind::Outside);
         }
     }
 }
@@ -864,7 +783,7 @@ impl SettingsApp {
     fn wallpaper_page(&mut self, ui: &mut egui::Ui, accent: Color32) {
         self.picture_section(ui, accent);
         section(ui, "Transition", &mut |ui| {
-            grid(ui, "shell-wall-transition", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-wall-transition", |ui| {
                 ui.label("A new picture");
                 let choices: Vec<(Transition, &str)> = Transition::ALL.iter().map(|t| (*t, t.label())).collect();
                 panel_editor::segmented(ui, &mut self.s.wall_transition, &choices);
@@ -893,7 +812,7 @@ impl SettingsApp {
         self.colors_preview(ui);
         let live = self.shot.is_none();
         section(ui, "Style", &mut |ui| {
-            grid(ui, "shell-style", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-style", |ui| {
                 ui.label("Style");
                 let mut style = rivet_look::style::desktop();
                 let was = style;
@@ -923,7 +842,7 @@ impl SettingsApp {
         });
         self.colors_section(ui);
         section(ui, "Color use", &mut |ui| {
-            grid(ui, "shell-color-use", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-color-use", |ui| {
                 ui.label("Other theme colors");
                 panel_editor::segmented(ui, &mut self.s.color_use, &[(0, "Accent Only"), (1, "Some"), (2, "A Lot")]);
                 ui.end_row();
@@ -988,7 +907,7 @@ impl SettingsApp {
             }
         });
         section(ui, "Text", &mut |ui| {
-            grid(ui, "shell-text", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-text", |ui| {
                 ui.label("Font");
                 ui.horizontal(|ui| {
                     font_pick::font_pick(ui, "shell-font", &mut self.s.font, &format!("Like the Desktop ({})", font_pick::desktop_name()));
@@ -1015,12 +934,12 @@ impl SettingsApp {
     fn clipboard_page(&mut self, ui: &mut egui::Ui) {
         section(ui, "Clipboard history", &mut |ui| {
             controls::master(ui, &mut self.s.clip_on, "Keep a history of what you copy");
-            hint(ui, "Passwords from your password manager are never kept. Turning this off forgets every copy, pinned ones too.");
+            hint(ui, "Turning this off forgets every copy, pinned ones too.");
             controls::rule(ui);
             let on = self.s.clip_on;
             let s = &mut self.s;
             ui.add_enabled_ui(on, |ui| {
-                grid(ui, "shell-clip", &mut |ui| {
+                rivet_look::prefs::grid(ui, "shell-clip", |ui| {
                     ui.label("Copies to keep");
                     ui.add(egui::Slider::new(&mut s.clip_length, crate::clip::LENGTH));
                     ui.end_row();
@@ -1050,7 +969,7 @@ impl SettingsApp {
             let name = editor.as_deref().unwrap_or("Rivet Snip");
             let open = format!("Open in {name}");
             ui.add_enabled_ui(on && editor.is_some(), |ui| {
-                grid(ui, "shell-shots", &mut |ui| {
+                rivet_look::prefs::grid(ui, "shell-shots", |ui| {
                     ui.label("After a screenshot");
                     panel_editor::segmented(ui, &mut s.after_shot, &[(AfterShot::Notify, "Show a Notification"), (AfterShot::Edit, open.as_str())]);
                     ui.end_row();
@@ -1070,7 +989,7 @@ impl SettingsApp {
     fn notifications_page(&mut self, ui: &mut egui::Ui) {
         section(ui, "Notifications", &mut |ui| {
             controls::master(ui, &mut self.s.notifications, "Show apps' notifications");
-            hint(ui, "Past notifications stay in quick settings. If mako, dunst or another shell is running, it shows them instead.");
+            hint(ui, "Past notifications stay in quick settings.");
             controls::rule(ui);
             if self.s.notifications {
                 self.notes_preview(ui);
@@ -1079,7 +998,7 @@ impl SettingsApp {
             let on = self.s.notifications;
             let s = &mut self.s;
             ui.add_enabled_ui(on, |ui| {
-                grid(ui, "shell-notes", &mut |ui| {
+                rivet_look::prefs::grid(ui, "shell-notes", |ui| {
                     use crate::config::{LaunchSize, NotePlace};
                     ui.label("Where");
                     let places = [(NotePlace::ByPanel, "By the Panel"), (NotePlace::TopLeft, "Top Left"), (NotePlace::TopRight, "Top Right"), (NotePlace::BottomLeft, "Bottom Left"), (NotePlace::BottomRight, "Bottom Right")];
@@ -1114,7 +1033,7 @@ impl SettingsApp {
             ui.add_enabled_ui(on, |ui| {
                 controls::switch(ui, &mut s.osd_keys, "Show Caps Lock and Num Lock turning on and off");
                 ui.add_space(8.0);
-                grid(ui, "shell-osd", &mut |ui| {
+                rivet_look::prefs::grid(ui, "shell-osd", |ui| {
                     use crate::config::{LaunchSize, OsdPlace};
                     use crate::style::Role;
                     ui.label("Where");
@@ -1133,7 +1052,7 @@ impl SettingsApp {
             });
         });
         section(ui, "Night Light", &mut |ui| {
-            grid(ui, "shell-night", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-night", |ui| {
                 ui.label("Warmth");
                 ui.add(egui::Slider::new(&mut self.s.night_kelvin, 2500..=6000).step_by(100.0).suffix(" K")).accessible_name("Warmth");
                 ui.end_row();
@@ -1171,7 +1090,7 @@ impl SettingsApp {
             controls::master(ui, &mut self.s.dock, "Show the dock");
             controls::rule(ui);
             ui.add_enabled_ui(self.s.dock, |ui| {
-                grid(ui, "shell-dock", &mut |ui| {
+                rivet_look::prefs::grid(ui, "shell-dock", |ui| {
                     ui.label("Icon size");
                     ui.add(egui::Slider::new(&mut self.s.dock_icon, 28.0..=80.0).step_by(2.0).suffix(" pt")).accessible_name("Icon size");
                     ui.end_row();
@@ -1232,14 +1151,20 @@ impl SettingsApp {
             }
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.add_filter).hint_text("Find an app to pin…").desired_width(200.0)).accessible_name("Find an app to pin");
-                egui::ComboBox::from_id_salt("shell-dock-add").selected_text("Pin…").width(220.0).height(360.0).show_ui(ui, |ui| {
-                    for (id, name) in &candidates {
-                        if ui.selectable_label(false, name).clicked() {
-                            add = Some(id.clone());
+                rivet_look::search::SearchBox::new(&mut self.add_filter, "shell-dock-add-filter", "Find an app to pin…").width(200.0).show(ui);
+                egui::ComboBox::from_id_salt("shell-dock-add")
+                    .selected_text("Pin…")
+                    .width(220.0)
+                    .height(360.0)
+                    .show_ui(ui, |ui| {
+                        for (id, name) in &candidates {
+                            if ui.selectable_label(false, name).clicked() {
+                                add = Some(id.clone());
+                            }
                         }
-                    }
-                }).response.accessible_name("Pin an app");
+                    })
+                    .response
+                    .accessible_name("Pin an app");
             });
         });
         if let Some((i, d)) = op {
@@ -1267,7 +1192,7 @@ impl SettingsApp {
             if out.is_empty() { "None yet".to_string() } else { out.join(", ") }
         };
         section(ui, "On the desktop", &mut |ui| {
-            grid(ui, "shell-widgets", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-widgets", |ui| {
                 ui.label("Widgets");
                 ui.label(names(&self.s, Board::Desktop));
                 ui.end_row();
@@ -1293,7 +1218,7 @@ impl SettingsApp {
         section(ui, "HUD", &mut |ui| {
             hint(ui, "A screen of widgets that opens over your windows: apps, the calendar, what's playing and more.");
             ui.add_space(8.0);
-            grid(ui, "shell-hud", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-hud", |ui| {
                 ui.label("Widgets");
                 ui.label(names(&self.s, Board::Hud));
                 ui.end_row();
@@ -1326,31 +1251,7 @@ impl SettingsApp {
     }
 
     fn about_page(&mut self, ui: &mut egui::Ui) {
-        let weak = ui.visuals().weak_text_color();
-        ui.vertical_centered(|ui| {
-            ui.add_space(24.0);
-            if let Some(t) = &self.app_icon {
-                ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(96.0)));
-            }
-            ui.add_space(10.0);
-            ui.label(egui::RichText::new("Rivet Shell").size(22.0).strong());
-            ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(weak));
-            ui.add_space(14.0);
-            // The description in a column of its own, 420 points wide, in the page's middle.
-            let w = ui.available_width().min(420.0);
-            ui.allocate_ui_with_layout(Vec2::new(w, 0.0), egui::Layout::top_down(egui::Align::Center), |ui| {
-                ui.set_width(w);
-                ui.add(egui::Label::new("A panel, dock, desktop widgets and wallpaper for Wayland desktops that can show them, styled to match the Rivet apps.").halign(egui::Align::Center).wrap());
-            });
-            ui.add_space(10.0);
-            let keys = egui::RichText::new("Bind a key to open the launcher:  rivet-shell msg launcher").font(fonts::ui_font(12.0)).color(weak);
-            ui.label(keys);
-            ui.add_space(14.0);
-            ui.hyperlink_to("github.com/rivetsoft/apps", "https://github.com/rivetsoft/apps");
-            ui.add_space(6.0);
-            ui.label(egui::RichText::new("Licensed under MIT or Apache-2.0").small().color(weak));
-        });
-        let _ = r_xs();
+        prefs::about(ui, self.app_icon.as_ref(), "Rivet Shell", env!("CARGO_PKG_VERSION"), "A panel, dock, widgets and wallpaper for Wayland desktops.");
     }
 }
 

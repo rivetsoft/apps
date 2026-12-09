@@ -79,7 +79,7 @@ impl Picker {
                 }
                 let id = egui::Id::unique("shell-wall-dir");
                 if !ui.memory(|m| m.has_focus(id)) {
-                    self.dir_text = wall::short(dir);
+                    self.dir_text = rivet_xdg::text::tidy_path(dir);
                 }
                 let r = ui.add(egui::TextEdit::singleline(&mut self.dir_text).id(id).desired_width(ui.available_width()).hint_text("~/Pictures/Wallpapers")).accessible_name("Wallpaper folder");
                 // Taken when typing stops (the line under it says when there's no such folder).
@@ -96,7 +96,7 @@ impl Picker {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
                 for (d, tip) in recent.iter().map(|d| (d, "A folder used before")).chain(usual.iter().map(|d| (d, "A usual place for wallpapers"))).take(6) {
-                    if ui.add(egui::Button::new(egui::RichText::new(wall::short(d)).small())).on_hover_text(tip).clicked() {
+                    if ui.add(egui::Button::new(egui::RichText::new(rivet_xdg::text::tidy_path(d)).small())).on_hover_text(tip).clicked() {
                         out.dir = Some(d.clone());
                     }
                 }
@@ -124,7 +124,7 @@ impl Picker {
             ui.label(egui::RichText::new(status).small().color(weak));
             if n > 12 {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Find by name…").desired_width(180.0)).accessible_name("Find by name");
+                    rivet_look::search::SearchBox::new(&mut self.filter, "shell-wall-filter", "Find by name…").width(180.0).show(ui);
                 });
             }
         });

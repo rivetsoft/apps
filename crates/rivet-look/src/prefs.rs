@@ -8,7 +8,8 @@ use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Vec2}
 use crate::a11y::{Access, Role};
 use crate::fonts::ui_font;
 use crate::palette::mix;
-use crate::theme::{paint_selected, paint_tex, r_md, r_sm, r_xs};
+use crate::search::{SearchBox, SearchKey};
+use crate::theme::{paint_selected, paint_tex, r_md, r_xs};
 use crate::windows::{self, WinState};
 
 /// One page in the sidebar.
@@ -63,7 +64,7 @@ pub struct Shown {
 
 /// From this many pages, the sidebar has a search field.
 pub const SEARCH_FROM: usize = 7;
-const SIDEBAR_W: f32 = 212.0;
+const SIDEBAR_W: f32 = crate::sidebar::NAV_WIDTH;
 
 /// Draws Preferences as an in-app window on the page at `current`, with the page's title and
 /// what it's for over it when `heading` is set (About draws its own).
@@ -89,22 +90,50 @@ pub fn set_search(ctx: &egui::Context, win: &WinState, query: &str) {
     ctx.data_mut(|d| d.insert_temp(window_id(win).with("search"), query.to_string()));
 }
 
+/// What an app whose sidebar does more than pick pages adds to [`layout_with`]: Shell's
+/// Settings, with its way back to the overview and a search that finds single settings.
+#[derive(Default)]
+pub struct Side<'a> {
+    /// A row over the pages, picked as `tabs.len()`.
+    pub top: Option<Tab<'a>>,
+    /// What's typed in the search, when the app keeps it; else it's kept here.
+    pub query: Option<&'a mut String>,
+    /// The search box's hint, "Search preferences" when none is given.
+    pub hint: Option<&'a str>,
+    /// The search box's id (`SearchBox::new`'s), so a box elsewhere with the same one hands
+    /// the keyboard over.
+    pub search_id: Option<&'a str>,
+    /// Draws what the search finds in place of the pages it matches, given what's typed, the
+    /// key the box handed on and whether what's typed changed.
+    #[allow(clippy::type_complexity)]
+    pub results: Option<&'a mut dyn FnMut(&mut egui::Ui, &str, Option<SearchKey>, bool)>,
+    /// The page scrolled this far down, for checks.
+    pub scroll: Option<f32>,
+}
+
 /// The sidebar and the page, filling `ui`: what [`show`] draws inside its window, for an app
 /// whose settings are a view of its own window rather than a window. `corner` rounds the
 /// sidebar's outer corners. Returns the page picked this frame.
 pub fn layout(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, heading: bool, corner: CornerRadius, page: impl FnOnce(&mut egui::Ui)) -> Option<usize> {
+    layout_with(ui, id, tabs, current, heading, corner, Side::default(), page)
+}
+
+/// [`layout`], with what `side` adds to the sidebar.
+#[allow(clippy::too_many_arguments)]
+pub fn layout_with(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, heading: bool, corner: CornerRadius, side: Side, page: impl FnOnce(&mut egui::Ui)) -> Option<usize> {
     let v = ui.visuals().clone();
     let full_h = ui.available_height();
-    let side = windows::sidebar_fill(&v);
+    let fill = windows::sidebar_fill(&v);
+    let scroll = side.scroll;
     let mut picked = None;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        egui::Frame::NONE.fill(side).corner_radius(corner).inner_margin(egui::Margin { left: 12, right: 12, top: 14, bottom: 8 }).show(ui, |ui| {
+        egui::Frame::NONE.fill(fill).corner_radius(corner).inner_margin(egui::Margin { left: 12, right: 12, top: 14, bottom: 8 }).show(ui, |ui| {
             ui.set_width(SIDEBAR_W - 24.0);
             ui.set_min_height(full_h - 22.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                picked = sidebar(ui, id, tabs, current, side);
+                picked = sidebar(ui, id, tabs, current, fill, side);
             });
         });
         ui.vertical(|ui| {
@@ -115,7 +144,11 @@ pub fn layout(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, hea
                     title(ui, tab, current);
                 });
             }
-            egui::ScrollArea::vertical().id_salt(id.with(("page", current))).auto_shrink([false, false]).show(ui, |ui| {
+            let mut area = egui::ScrollArea::vertical().id_salt(id.with(("page", current))).auto_shrink([false, false]);
+            if let Some(y) = scroll {
+                area = area.vertical_scroll_offset(y);
+            }
+            area.show(ui, |ui| {
                 egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 22, top: if heading { 0 } else { 18 }, bottom: 22 }).show(ui, |ui| {
                     ui.set_width(ui.available_width().max(360.0));
                     ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
@@ -128,21 +161,46 @@ pub fn layout(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, hea
     picked
 }
 
-/// The pages, in their groups, or those the search finds.
-fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, side: Color32) -> Option<usize> {
+/// A page's place in the sidebar of the layout `id`, for the keyboard to be put on it; the
+/// row over the pages (`Side::top`) is at `tabs.len()`.
+pub fn row_id(id: egui::Id, index: usize) -> egui::Id {
+    id.with(("row", index))
+}
+
+/// The pages, in their groups, or those the search finds. Up and Down go from page to page,
+/// each opening as it's reached.
+fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, fill: Color32, side: Side) -> Option<usize> {
+    let Side { top, query: kept, hint, search_id, mut results, .. } = side;
     let mut picked = None;
     let qid = id.with("search");
-    let mut query: String = ui.data(|d| d.get_temp(qid)).unwrap_or_default();
-    let mut enter = false;
-    if tabs.len() >= SEARCH_FROM {
-        let field = search_field(ui, qid.with("field"), &mut query);
-        enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        ui.data_mut(|d| d.insert_temp(qid, query.clone()));
+    let mut own: String = ui.data(|d| d.get_temp(qid)).unwrap_or_default();
+    let keep_here = kept.is_none();
+    let query = match kept {
+        Some(q) => q,
+        None => &mut own,
+    };
+    let mut key = None;
+    let mut changed = false;
+    let mut box_id = None;
+    if tabs.len() >= SEARCH_FROM || search_id.is_some() {
+        let salt = search_id.map(egui::Id::unique).unwrap_or(qid.with("field"));
+        box_id = Some(egui::Id::unique(salt));
+        let out = SearchBox::new(query, salt, hint.unwrap_or("Search preferences")).results(true, false).show(ui);
+        (key, changed) = (out.key, out.changed);
         ui.add_space(10.0);
     }
+    if keep_here {
+        ui.data_mut(|d| d.insert_temp(qid, query.clone()));
+    }
     let q = query.trim().to_lowercase();
+    let mut shown: Vec<usize> = Vec::new();
     egui::ScrollArea::vertical().id_salt(id.with("pages")).auto_shrink([false, false]).show(ui, |ui| {
         if q.is_empty() {
+            if let Some(t) = &top
+                && row(ui, t, false, fill, row_id(id, tabs.len()), true)
+            {
+                picked = Some(tabs.len());
+            }
             for (i, tab) in tabs.iter().enumerate() {
                 if tab.apart {
                     ui.add_space(14.0);
@@ -150,10 +208,15 @@ fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, side: 
                 if let Some(name) = tab.group {
                     group_label(ui, name);
                 }
-                if row(ui, tab, i == current, side) {
+                if row(ui, tab, i == current, fill, row_id(id, i), false) {
                     picked = Some(i);
                 }
+                shown.push(i);
             }
+            return;
+        }
+        if let Some(draw) = results.as_mut() {
+            draw(ui, &q, key, changed);
             return;
         }
         let hits: Vec<usize> = (0..tabs.len()).filter(|i| tabs[*i].matches(&q)).collect();
@@ -161,15 +224,46 @@ fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, side: 
             ui.add_space(6.0);
             ui.label(egui::RichText::new("No pages match").size(12.5).color(ui.visuals().weak_text_color()));
         }
-        if enter && let Some(first) = hits.first() {
+        if key == Some(SearchKey::Enter)
+            && let Some(first) = hits.first()
+        {
             picked = Some(*first);
         }
+        if key == Some(SearchKey::Down)
+            && let Some(first) = hits.first()
+        {
+            ui.memory_mut(|m| m.request_focus(row_id(id, *first)));
+        }
         for i in hits {
-            if row(ui, &tabs[i], i == current, side) {
+            if row(ui, &tabs[i], i == current, fill, row_id(id, i), false) {
                 picked = Some(i);
             }
+            shown.push(i);
         }
     });
+    // Up and Down from a page's row: the next page, opened; up from the first, the row over
+    // the pages, or the search box.
+    let focused = ui.memory(|m| m.focused());
+    let at = focused.and_then(|f| shown.iter().position(|i| row_id(id, *i) == f));
+    let on_top = top.is_some() && focused == Some(row_id(id, tabs.len()));
+    if at.is_some() || on_top {
+        let (up, down) = ui.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)));
+        let to = match (at, up, down) {
+            (None, _, true) => shown.first().copied(),
+            (Some(a), _, true) => shown.get(a + 1).copied(),
+            (Some(a), true, _) if a > 0 => shown.get(a - 1).copied(),
+            _ => None,
+        };
+        if let Some(t) = to {
+            picked = Some(t);
+            ui.memory_mut(|m| m.request_focus(row_id(id, t)));
+        } else if up && at == Some(0) {
+            let back = if top.is_some() { Some(row_id(id, tabs.len())) } else { box_id };
+            if let Some(b) = back {
+                ui.memory_mut(|m| m.request_focus(b));
+            }
+        }
+    }
     picked
 }
 
@@ -180,11 +274,15 @@ fn group_label(ui: &mut egui::Ui, name: &str) {
 }
 
 /// One page in the sidebar: its symbol in the accent color (the text's on the chosen page),
-/// and its name. True when it's clicked.
-fn row(ui: &mut egui::Ui, tab: &Tab, sel: bool, side: Color32) -> bool {
+/// and its name. True when it's clicked. `quiet`: the symbol in the weak text color, for the
+/// row over the pages.
+fn row(ui: &mut egui::Ui, tab: &Tab, sel: bool, side: Color32, id: egui::Id, quiet: bool) -> bool {
     let v = ui.visuals().clone();
-    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
-    let resp = resp.role(Role::Tab, tab.label).selected(sel);
+    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::hover());
+    let resp = ui.interact(r, id, Sense::click()).role(Role::Tab, tab.label).selected(sel);
+    if resp.gained_focus() {
+        resp.scroll_to_me(None);
+    }
     let fg = if sel {
         paint_selected(ui.painter(), r, r_md(), &v, side, true)
     } else {
@@ -194,7 +292,14 @@ fn row(ui: &mut egui::Ui, tab: &Tab, sel: bool, side: Color32) -> bool {
         v.text_color()
     };
     if let Some(t) = tab.icon {
-        paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(16.0)), if sel { fg } else { v.selection.bg_fill });
+        let tint = if sel {
+            fg
+        } else if quiet {
+            v.weak_text_color()
+        } else {
+            v.selection.bg_fill
+        };
+        paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(16.0)), tint);
     }
     ui.painter().text(Pos2::new(r.left() + 42.0, r.center().y), egui::Align2::LEFT_CENTER, tab.label, ui_font(13.5), fg);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
@@ -237,44 +342,13 @@ fn title(ui: &mut egui::Ui, tab: &Tab, index: usize) {
     ui.add_space(18.0);
 }
 
-/// The sidebar's search field. Escape clears it.
-fn search_field(ui: &mut egui::Ui, id: egui::Id, query: &mut String) -> egui::Response {
-    let v = ui.visuals().clone();
-    let focused = ui.memory(|m| m.has_focus(id));
-    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::hover());
-    let fill = if focused { v.extreme_bg_color } else { mix(v.extreme_bg_color, v.text_color(), 0.04) };
-    ui.painter().rect_filled(r, r_sm(), fill);
-    let stroke = if focused { Stroke::new(1.5, v.selection.bg_fill) } else { Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.14)) };
-    ui.painter().rect_stroke(r, r_sm(), stroke, egui::StrokeKind::Inside);
-    let (c, s) = (Pos2::new(r.left() + 15.0, r.center().y), Stroke::new(1.5, v.weak_text_color()));
-    ui.painter().circle_stroke(c + Vec2::new(-1.5, -1.5), 4.5, s);
-    ui.painter().line_segment([c + Vec2::new(1.8, 1.8), c + Vec2::new(5.0, 5.0)], s);
-    let clear = !query.is_empty();
-    let text_r = Rect::from_min_max(Pos2::new(r.left() + 28.0, r.top()), Pos2::new(r.right() - if clear { 26.0 } else { 8.0 }, r.bottom()));
-    let edit = egui::TextEdit::singleline(query).id(id).frame(egui::Frame::NONE).hint_text("Search preferences").font(egui::FontId::new(13.0, egui::FontFamily::Proportional)).align(egui::Align2::LEFT_CENTER).desired_width(text_r.width());
-    let resp = ui.put(text_r, edit).accessible_name("Search preferences");
-    if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-        query.clear();
-    }
-    if clear {
-        let xr = Rect::from_center_size(Pos2::new(r.right() - 14.0, r.center().y), Vec2::splat(20.0));
-        let x = ui.interact(xr, id.with("clear"), Sense::click()).role(Role::Button, "Clear search");
-        if x.hovered() {
-            ui.painter().circle_filled(xr.center(), 9.0, mix(fill, v.text_color(), 0.12));
-        }
-        let (c, s) = (xr.center(), Stroke::new(1.5, v.weak_text_color()));
-        ui.painter().line_segment([c + Vec2::new(-3.5, -3.5), c + Vec2::new(3.5, 3.5)], s);
-        ui.painter().line_segment([c + Vec2::new(3.5, -3.5), c + Vec2::new(-3.5, 3.5)], s);
-        if x.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Clear").clicked() {
-            query.clear();
-            ui.memory_mut(|m| m.request_focus(id));
-        }
-    }
-    resp
-}
-
 /// A group of settings on a card, under its title; in Retro, the title on a tag.
 pub fn card(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+    card_rect(ui, title, body);
+}
+
+/// [`card`], giving where the card is, for an app that marks one (a search result's).
+pub fn card_rect(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) -> Rect {
     if crate::theme::retro() {
         let i = title.bytes().map(usize::from).sum::<usize>();
         crate::ink::tag_heading(ui, title, 13.5, crate::style::drawn(ui.ctx()).bold(i), i);
@@ -283,11 +357,12 @@ pub fn card(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
         ui.label(egui::RichText::new(title).strong().size(15.0));
         ui.add_space(6.0);
     }
-    egui::Frame::NONE.fill(ui.visuals().faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(20, 18)).show(ui, |ui| {
+    let r = egui::Frame::NONE.fill(ui.visuals().faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(20, 18)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         body(ui);
     });
     ui.add_space(28.0);
+    r.response.rect
 }
 
 /// The Appearance page every app shows, as cards: the style, following the desktop's colors, and

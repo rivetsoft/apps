@@ -8,7 +8,7 @@ use rivet_look::theme::r_sm;
 
 use rivet_look::a11y::{Access, Role as A11y};
 
-use super::{SettingsApp, grid, hint, section};
+use super::{SettingsApp, hint, section};
 use crate::style::{BASE, Resolved, Role, Roles, Style};
 
 fn pct(x: f32) -> String {
@@ -121,7 +121,7 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
     let surface = ui.visuals().panel_fill;
     let now = own.on(parent);
     super::controls::subhead(ui, "Shape");
-    grid(ui, &format!("{id}-shape"), &mut |ui| {
+    rivet_look::prefs::grid(ui, &format!("{id}-shape"), |ui| {
         ui.label("Corners");
         ui.horizontal(|ui| {
             let mut r = now.radius;
@@ -191,7 +191,7 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
     });
     ui.add_space(14.0);
     super::controls::subhead(ui, "Color");
-    grid(ui, &format!("{id}-color"), &mut |ui| {
+    rivet_look::prefs::grid(ui, &format!("{id}-color"), |ui| {
         ui.label("Background");
         ui.horizontal_wrapped(|ui| {
             if let Some(r) = roles(ui, now.fill, &Role::ALL, colors, surface, true) {
@@ -308,7 +308,7 @@ impl SettingsApp {
             // Where the bar sits: these are the panel's own (not Appearance's).
             let p = &mut self.s.panels[sel];
             super::controls::subhead(ui, "Size and spacing");
-            super::grid(ui, &format!("shell-panel-space-{sel}"), &mut |ui| {
+            rivet_look::prefs::grid(ui, &format!("shell-panel-space-{sel}"), |ui| {
                 let max = crate::panels::SPACE_MAX;
                 ui.label("Font");
                 ui.horizontal(|ui| {

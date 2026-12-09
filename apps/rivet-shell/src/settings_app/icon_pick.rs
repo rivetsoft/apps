@@ -4,7 +4,7 @@
 use eframe::egui::{self, Pos2, Rect, Sense, Vec2};
 use rivet_look::theme::r_md;
 
-use super::{SettingsApp, grid, hint, section};
+use super::{SettingsApp, hint, section};
 
 /// The installed themes (looked for once: it reads every icon folder).
 fn installed() -> &'static [String] {
@@ -34,7 +34,7 @@ const SAMPLES: [&[&str]; 8] = [
 impl SettingsApp {
     pub(super) fn icons_section(&mut self, ui: &mut egui::Ui) {
         section(ui, "Icons", &mut |ui| {
-            grid(ui, "shell-icons", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-icons", |ui| {
                 ui.label("Icon theme");
                 ui.horizontal(|ui| {
                     let like = format!("Like the Desktop ({})", desktop());
