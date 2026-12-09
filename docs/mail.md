@@ -32,10 +32,47 @@ written under the message it answers, as one more card, and opens scrolled so th
 message stays in view above it. Its text starts at six lines and grows with what's written to
 about half the view, then scrolls; closing it goes back to where the conversation was read to.
 In a narrow window a message's date and buttons move under its sender, and the folders and the
-list give up width so the conversation keeps at least 360 pixels. Either has From
-(with more than one account), To (Cc and Bcc on request), Subject, the text, Attach Files and
-Send, and the **Pop out** button (an icon, named in its tooltip) moves it to a window of its own
-(Pop in brings a reply back).
+list give up width so the conversation keeps at least 360 pixels. The conversation ends in a
+Reply box with Reply, Reply to All and Forward beside it; typing in the box opens a reply with
+what was typed. The **Pop out** button (an icon, named in its tooltip) moves a reply or a new
+message to a window of its own (Pop in brings a reply back).
+
+### The composer
+
+- **From** shows only when there's more than one address to send from: each account's address
+  and its aliases (`alias=Name <address>` lines in the account). A reply goes from the address
+  the message came to (`compose::addressed_as`). Another account in From swaps in its signature.
+- **To, Cc and Bcc** hold people as chips (`app/recipients.rs`). Tab, Enter, a comma or a
+  semicolon makes what's typed a chip, a pasted list becomes several, leaving the field makes
+  what's left a chip, and Backspace in the empty box takes the last one off. Clicking a chip
+  puts it back in the box to change. A chip that isn't an address is drawn in the danger color
+  and Send names it. Suggestions come from Rivet Contacts (`rivet-card`'s `suggest`, read once
+  when the composer opens) and then the people mail came from or went to, newest first; the
+  arrows move through them. Cc and Bcc are hidden behind their buttons on To's line until used.
+- **Subject** is shown for a new message and a forward; a reply under its conversation keeps
+  its `Re:` subject out of the way (the popped-out window shows it).
+- **The text** is egui's text editor (cursor, selection, undo and redo, wrapping) with a
+  layouter (`app/editor.rs`) that draws a little Markdown as what it means: `**bold**`,
+  `*italic*` or `_italic_`, `[words](address)` and bare web addresses, `- ` and `1. ` lists, and
+  `> ` quotes. On the cursor's line the marks show faintly; on other lines they fold away and list
+  and quote marks become bullets and bars. The bar under the text and Ctrl+B, Ctrl+I, Ctrl+K,
+  Shift+Ctrl+8, 7 and 9 apply them through `rivet_md::format`, which Notes' editor uses too.
+  It's sent as HTML (`markup::to_html`) with a plain-text copy beside it (`markup::to_plain`:
+  the marks gone, a link's address after its words, lists and quotes kept), as
+  multipart/alternative, inside multipart/mixed with attachments. **Plain Text** in the
+  composer's menu drops the marks and sends text/plain alone.
+- **The signature** is the account's, kept apart from the text and drawn under it after its
+  `-- ` line; Signature in the menu leaves it off this message.
+- **The quote** ("On <date>, <name> wrote:" and the quoted text, or a forward's block) is kept
+  apart too, folded behind a `•••` button, and opens to read or change. It goes after the
+  signature, as quoted lines in the plain copy and as `<blockquote type="cite">` in the HTML.
+- **Attachments**: Attach in the bar, files dropped on the window, files pasted from a file
+  manager and pictures pasted from the clipboard (attached as PNG). Each is a chip with its name,
+  size and a button to remove it. When the text says "attached", "attachment" or "enclosed" (not
+  in quoted lines) and nothing is attached, a line under the text says so, with Attach Files.
+- **Sending**: Send (Ctrl+Enter) waits five seconds; the conversation shows "Sending to … in 3 s"
+  with Undo, then a spinner until the server takes it. A failed send opens the composer again
+  with the reason on one line (the server's words in its tooltip) and Try Again.
 
 ### Replying
 
@@ -46,24 +83,26 @@ Send, and the **Pop out** button (an icon, named in its tooltip) moves it to a w
   other kind stays (`Fwd: Re: …`).
 - **Threading:** In-Reply-To names the message, References carries its References (or its
   In-Reply-To) and its id, so the reply joins the conversation in every client.
-- **The quote** is what the window shows: the message's HTML made into text when it has some,
+- **The quote** (kept apart from the text, as above) is what the window shows: the message's HTML made into text when it has some,
   else its plain text, under "On <date>, <name> wrote:" in this computer's time zone. The plain
   version a mailer sends beside its HTML is a rough copy (picture and tracking addresses in
   brackets, blocks run together), so it's never quoted. From the HTML, pictures and a
   newsletter's footer (why it was sent, unsubscribe, the mailing address) are left out, and a
   link's address follows its words once, only when it's short and not a tracker's redirect
   (`compose::quote`, `html::plain_with_links`). Lines wrap at 76 characters, runs of empty
-  quoted lines become one, and lines already quoted get one more `>`. The cursor starts above it, after a blank line, and the
-  signature (when replies are signed) sits between the two, after its `-- ` line. Choosing
-  another account in From swaps the signature.
-- **A forward** has a block with From, Date, Subject, To and Cc, then the text, and carries the
-  attachments; pictures shown in an HTML message's text go as attachments, since the forward is
-  plain text.
+  quoted lines become one, and lines already quoted get one more `>`. The cursor starts in the empty text, and the signature
+  (when replies are signed) goes between the text and the quote, after its `-- ` line.
+- **A forward** has a block with From, Date, Subject, To and Cc, then the text, kept as its
+  quote, and carries the attachments; pictures shown in an HTML message's text go as
+  attachments, since the forwarded text is quoted as text.
 - **Drafts** are kept two seconds after the last change, and when the composer closes, as the
   message they'd send (with Bcc) in the account's `.drafts` folder. At the start the newest comes
   back, under its conversation when it's a reply or forward; opening a conversation with a draft
   brings its draft back. A new message left for a conversation is kept, with **Open Draft** in the
   status bar. Discard asks first once something was written, and always for a draft brought back.
+  A kept draft's plain copy holds the text with its marks, and an `X-Rivet-Parts` header says
+  how long the text and the signature are and whether it's plain text, so it opens apart as it
+  was written; other programs see its HTML. A draft another program left opens as one text.
 - **Drafts on the server.** A kept draft goes up to the account's Drafts folder at most every 10
   seconds while it changes, and at once when the composer closes (details under The protocols).
   The Drafts folder lists drafts by who they're to and keeps them out of other folders'
@@ -77,8 +116,8 @@ Send, and the **Pop out** button (an icon, named in its tooltip) moves it to a w
   composer again with the reason in a plain sentence and the server's words under it; the draft
   stays.
 
-Keys: Ctrl+N write, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+L forward (each to the newest
-message), A archive, S star, Delete, J and K or the arrows to move through the list, Ctrl+Enter
+Keys: Ctrl+N write, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+Shift+F or Ctrl+L forward (each
+to the newest message), A archive, S star, Delete, J and K or the arrows to move through the list, Ctrl+Enter
 send.
 
 Everything is drawn with `rivet-look`: the desktop's colors and font, Modern and Retro, light
@@ -103,8 +142,8 @@ Left out, for now or for good:
   web engine, so mail's HTML is made into formatted text (below). Most mail reads well this way;
   heavily designed newsletters lose their layout but keep their words, links and pictures.
 - **Unified inbox.** Each account's folders stand alone. A combined inbox is a later step.
-- **Rich text writing.** The composer writes plain text, which every client reads.
-- **Contacts.** Addresses aren't completed from an address book yet.
+- **A full rich-text editor.** The composer formats a little Markdown as it's typed (bold,
+  italic, links, lists, quotes) rather than offering fonts, colors and tables.
 - **Plugins inside the app.** Rivet Shell's plugin (below) is the way in from outside.
 
 ## Accounts
@@ -310,17 +349,16 @@ sign-in). Screenshots of the window use sample mail (`apps/rivet-mail/README.md`
 
 Now: Google, Microsoft and password accounts with servers found from the address; folders;
 conversations; reading HTML and plain text with pictures held back and trackers dropped; writing,
-replying, replying to all and forwarding, with attachments, written under the conversation or
-in a window; drafts kept as you write, here and in the server's Drafts folder; Undo Send; archive, delete, star, read and
+replying, replying to all and forwarding, with formatting sent as HTML, people as chips with
+suggestions, attachments dropped or pasted, written under the conversation or in a window; drafts kept as you write, here and in the server's Drafts folder; Undo Send; archive, delete, star, read and
 unread, offline included; search of the kept mail; notifications; IDLE; `mailto:` links; Rivet
 Shell's Mail plugin.
 
 Later, roughly in order:
 
 1. Moving to any folder by dragging, and folder management.
-2. Address completion from the addresses in the kept mail.
-3. A unified inbox.
-4. Showing calendar invitations as events with Accept and Decline, through Rivet Calendar.
-5. PGP, JMAP and Exchange (EWS) accounts.
-6. One window: `--open` and `--search` from the plugin open a new window even when one is
+2. A unified inbox.
+3. Showing calendar invitations as events with Accept and Decline, through Rivet Calendar.
+4. PGP, JMAP and Exchange (EWS) accounts.
+5. One window: `--open` and `--search` from the plugin open a new window even when one is
    open, as Rivet FTP's plugin does.

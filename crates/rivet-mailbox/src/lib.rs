@@ -1,5 +1,6 @@
 //! Mail with no interface, for Rivet Mail: IMAP for reading (`imap`) and SMTP for sending
-//! (`smtp`), over TLS (`net`); messages read and written as MIME (`mime`, `compose`); mail's HTML
+//! (`smtp`), over TLS (`net`); messages read and written as MIME (`mime`, `compose`, with what's written sent as HTML
+//! from `markup`); mail's HTML
 //! made into formatted text with its links, its remote pictures held back and its tracking pixels
 //! dropped (`html`); messages grouped into conversations (`thread`); a cache of plain files that
 //! opens at once and reads offline (`cache`); the accounts and finding a provider's servers
@@ -14,6 +15,7 @@ pub mod codec;
 pub mod compose;
 pub mod html;
 pub mod imap;
+pub mod markup;
 pub mod mime;
 pub mod net;
 pub mod smtp;

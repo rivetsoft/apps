@@ -4463,6 +4463,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-mailbox",
+ "rivet-md",
  "rivet-xdg",
  "serde_json",
 ]

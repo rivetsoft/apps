@@ -515,7 +515,7 @@ impl NotesApp {
                 }
                 Page::Keyboard => {
                     for (group, keys) in KEYS {
-                        let rows: Vec<(String, String)> = if group == "Formatting" { crate::format::Fmt::ALL.iter().map(|(_, l, k)| (l.to_string(), k.to_string())).collect() } else { keys.iter().map(|(l, k)| (l.to_string(), k.to_string())).collect() };
+                        let rows: Vec<(String, String)> = if group == "Formatting" { rivet_md::format::Fmt::ALL.iter().map(|(_, l, k)| (l.to_string(), k.to_string())).collect() } else { keys.iter().map(|(l, k)| (l.to_string(), k.to_string())).collect() };
                         section(ui, group, &mut |ui| {
                             egui::Grid::new(("keys", group)).num_columns(2).spacing([28.0, 9.0]).min_col_width(220.0).show(ui, |ui| {
                                 for (what, k) in &rows {

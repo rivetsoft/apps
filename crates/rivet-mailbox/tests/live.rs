@@ -24,7 +24,7 @@ fn send(acct: &Account, cred: &Credential, cache: &Cache, to: &str, subject: &st
         Some(m) => compose::reply(m, &Addr::new(&acct.name, &acct.email), &[], false),
         None => Draft { from: Addr::new(&acct.name, &acct.email), to: to.into(), subject: subject.into(), ..Default::default() },
     };
-    d.body = format!("{body}{}", d.body);
+    d.body = body.to_string();
     if reply.is_none() {
         d.attachments.push(rivet_mailbox::mime::Attachment { name: "notes.txt".into(), mime: "text/plain".into(), data: b"attached".to_vec(), ..Default::default() });
     }
@@ -158,8 +158,8 @@ fn a_reply_round_trip() {
     assert_eq!(r.to, format!("Sam Lee <{}>", sam.email));
     assert_eq!(r.cc, kim);
     assert_eq!(r.subject, "Re: Lunch");
-    assert!(r.body.contains("Sam Lee wrote:\n> Noon works."), "{}", r.body);
-    r.body = format!("See you there.{}", r.body);
+    assert!(r.quote.contains("Sam Lee wrote:\n> Noon works."), "{}", r.quote);
+    r.body = "See you there.".into();
     // Kept as a draft while it's written, and read back the same.
     mine.keep_draft("d1", &compose::draft_file(&r, chrono::Local::now().fixed_offset())).unwrap();
     assert_eq!(mine.drafts()[0].1, r);
@@ -226,4 +226,56 @@ fn tls_to_real_servers() {
     if let Some(addr) = wrong {
         assert!(rivet_mailbox::net::Conn::open(&addr.ip().to_string(), 993, true).is_err());
     }
+}
+
+/// The composer's message: formatted text, a signature, a quote folded under it and an
+/// attachment, as a reply. It goes out through SMTP, comes back through IMAP, and reads back as
+/// HTML with its plain copy, threaded under what it answers.
+#[test]
+fn a_formatted_reply_goes_and_comes_back() {
+    let Some((host, imap_port, smtp_port)) = server() else {
+        eprintln!("RIVET_MAIL_LIVE isn't set: skipped");
+        return;
+    };
+    let stamp = chrono::Utc::now().timestamp_millis();
+    let email = format!("composer{stamp}@example.org");
+    let acct = Account { id: "live".into(), email: email.clone(), name: "Rivet".into(), auth: Auth::Password(email.clone()), imap: Server::new(&host, imap_port, Security::Plain), smtp: Server::new(&host, smtp_port, Security::Plain), ..Default::default() };
+    let cred = Credential::Password { user: email.clone(), pass: "secret".into() };
+    let dir = std::env::temp_dir().join(format!("rivet-mail-live-composer-{stamp}"));
+    let mut cache = Cache::open_at(&dir);
+    send(&acct, &cred, &cache, &email, "Re: RE: Seating", "Who sits where?", None);
+    std::thread::sleep(Duration::from_millis(500));
+    sync::sync_with(&acct, Imap::connect(&acct.imap, &cred).expect("connect"), &cred, &mut cache, 300, &|_| {}).expect("sync");
+    let inbox = cache.by_role(Role::Inbox).expect("an inbox");
+    let first = cache.folders[inbox].messages[0].clone();
+    let asked = rivet_mailbox::mime::parse(&cache.raw("INBOX", first.uid).expect("kept"));
+
+    let mut d = compose::reply(&asked, &Addr::new(&acct.name, &acct.email), &[], true);
+    assert_eq!(d.subject, "Re: Seating");
+    d.to = email.clone();
+    d.body = "Here's the **plan**:\n\n1. Sam by the window\n2. Kim next to *Lee*\n\nMore at [the board](https://example.org/board).".into();
+    d.signature = "Rivet".into();
+    d.attachments.push(rivet_mailbox::mime::Attachment { name: "plan.pdf".into(), mime: "application/pdf".into(), data: b"%PDF-1.4 plan".to_vec(), ..Default::default() });
+    let (bytes, id) = compose::build(&d, chrono::Local::now().fixed_offset());
+    sync::send_with(&acct, &cred, &cache, &d.recipients(), &bytes).expect("send");
+    std::thread::sleep(Duration::from_millis(500));
+    sync::sync_with(&acct, Imap::connect(&acct.imap, &cred).expect("connect"), &cred, &mut cache, 300, &|_| {}).expect("sync");
+    let inbox = cache.by_role(Role::Inbox).expect("an inbox");
+    let got = cache.folders[inbox].messages.iter().find(|m| m.message_id == id).cloned().expect("the reply came back");
+    let m = rivet_mailbox::mime::parse(&cache.raw("INBOX", got.uid).expect("kept"));
+    assert_eq!(m.subject, "Re: Seating");
+    assert_eq!(m.in_reply_to, std::slice::from_ref(&asked.message_id));
+    assert_eq!(m.references, std::slice::from_ref(&asked.message_id));
+    let text = m.text.clone().expect("a plain copy").replace("\r\n", "\n");
+    assert!(text.starts_with("Here's the plan:\n\n1. Sam by the window\n2. Kim next to Lee\n\nMore at the board <https://example.org/board>.\n\n-- \nRivet\n\nOn "), "{text}");
+    assert!(text.contains("wrote:\n> Who sits where?"), "{text}");
+    let html = m.html.clone().expect("HTML");
+    assert!(html.contains("<b>plan</b>") && html.contains("<ol>") && html.contains("<a href=\"https://example.org/board\">the board</a>") && html.contains("<blockquote type=\"cite\""), "{html}");
+    assert_eq!(m.attachments.len(), 1);
+    assert_eq!(m.attachments[0].data, b"%PDF-1.4 plan");
+    // Both messages are one conversation.
+    let ids: Vec<(&str, &[String])> = cache.folders[inbox].messages.iter().map(|m| (m.message_id.as_str(), m.parents.as_slice())).collect();
+    let g = rivet_mailbox::thread::group(&ids);
+    assert!(g.len() == 2 && g[0] == g[1], "one conversation: {g:?}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

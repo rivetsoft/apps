@@ -666,7 +666,7 @@ impl NotesApp {
         let line_spacing = self.s.line_spacing;
         let now = ctx.input(|i| i.time);
         let mut edit: Option<EditCmd> = None;
-        let mut fmt_pick: Option<crate::format::Fmt> = None;
+        let mut fmt_pick: Option<rivet_md::format::Fmt> = None;
         let mut sel_rect: Option<(Rect, Rect, Rect)> = None;
         let page = self.page_rect;
         let todos_on = self.s.super_todos;
@@ -822,7 +822,7 @@ impl NotesApp {
             ctx.memory_mut(|m| m.request_focus(body_id));
         }
         let fmt = {
-            use crate::format::Fmt;
+            use rivet_md::format::Fmt;
             let cmd = egui::Modifiers::COMMAND;
             let shift = egui::Modifiers { shift: true, ..egui::Modifiers::COMMAND };
             let focused = ctx.memory(|m| m.has_focus(body_id));
@@ -855,7 +855,7 @@ impl NotesApp {
             let mut state = egui::TextEdit::load_state(&ctx, body_id).unwrap_or_default();
             let len = d.body.chars().count();
             let (a, b) = state.cursor.char_range().map(|r| (r.primary.index.0, r.secondary.index.0)).unwrap_or((len, len));
-            let (text, (na, nb)) = crate::format::apply(&d.body, (a, b), f);
+            let (text, (na, nb)) = rivet_md::format::apply(&d.body, (a, b), f);
             if text != d.body {
                 d.body = text;
                 changed = true;
@@ -1282,7 +1282,7 @@ impl NotesApp {
                 ui.separator();
                 ui.menu_button("Format", |ui| {
                     menu_style(ui);
-                    for (k, (f, label, sc)) in crate::format::Fmt::ALL.iter().enumerate() {
+                    for (k, (f, label, sc)) in rivet_md::format::Fmt::ALL.iter().enumerate() {
                         if [4, 5, 9, 14].contains(&k) {
                             ui.separator();
                         }
@@ -1349,8 +1349,8 @@ impl NotesApp {
 
     /// A small bar over the selected text: bold, italic, strikethrough, code, link, headings,
     /// list and quote. Returns the format clicked.
-    fn format_bar(&mut self, ctx: &egui::Context, top: Rect, bottom: Rect, clip: Rect) -> Option<crate::format::Fmt> {
-        use crate::format::Fmt;
+    fn format_bar(&mut self, ctx: &egui::Context, top: Rect, bottom: Rect, clip: Rect) -> Option<rivet_md::format::Fmt> {
+        use rivet_md::format::Fmt;
         let v = ctx.global_style().visuals.clone();
         let list_icon = self.icon(ctx, &["view-list-symbolic"], 14.0);
         let quote_icon = self.icon(ctx, &["format-text-blockquote-symbolic", "mail-reply-sender-symbolic"], 14.0);

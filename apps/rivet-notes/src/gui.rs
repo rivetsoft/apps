@@ -122,7 +122,7 @@ pub struct NotesApp {
     /// The reading view, when open.
     reading: Option<read::Reading>,
     /// A format chosen from a menu, applied to the editor's selection next frame.
-    pending_fmt: Option<crate::format::Fmt>,
+    pending_fmt: Option<rivet_md::format::Fmt>,
     /// Where the selection's format bar was last drawn (kept up while the pointer is on it).
     fmt_bar: Option<egui::Rect>,
     /// The note's page inside the window (for a centered column's margins).
@@ -369,17 +369,17 @@ impl NotesApp {
         {
             let mut it = spec.split(',');
             let f = match it.next().unwrap_or("") {
-                "bold" => Some(crate::format::Fmt::Bold),
-                "italic" => Some(crate::format::Fmt::Italic),
-                "link" => Some(crate::format::Fmt::Link),
-                "h2" => Some(crate::format::Fmt::Heading(2)),
-                "task" => Some(crate::format::Fmt::Task),
+                "bold" => Some(rivet_md::format::Fmt::Bold),
+                "italic" => Some(rivet_md::format::Fmt::Italic),
+                "link" => Some(rivet_md::format::Fmt::Link),
+                "h2" => Some(rivet_md::format::Fmt::Heading(2)),
+                "task" => Some(rivet_md::format::Fmt::Task),
                 _ => None,
             };
             let a: usize = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
             let b: usize = it.next().and_then(|x| x.parse().ok()).unwrap_or(a);
             if let Some(f) = f {
-                let (t, _) = crate::format::apply(&d.body, (a, b), f);
+                let (t, _) = rivet_md::format::apply(&d.body, (a, b), f);
                 d.body = t;
                 d.dirty = true;
             }
@@ -1135,7 +1135,7 @@ impl NotesApp {
 
     /// The Format menu's items.
     fn format_items(&mut self, m: &mut rivet_menu::Menus) {
-        use crate::format::Fmt;
+        use rivet_md::format::Fmt;
         let on = self.doc.is_some();
         for (k, (f, label, sc)) in Fmt::ALL.iter().enumerate() {
             // Groups: emphasis, link, headings, lists, code block.

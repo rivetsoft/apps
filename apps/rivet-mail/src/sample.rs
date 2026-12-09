@@ -19,6 +19,7 @@ pub fn account() -> Account {
         smtp: Server::new("smtp.example.com", 465, Security::Tls),
         client: String::new(),
         signature: "Rivet".into(),
+        aliases: vec![rivet_mailbox::Addr::new("Rivet", "hello@example.com")],
     }
 }
 
@@ -32,6 +33,7 @@ pub fn work_account() -> Account {
         smtp: Server::new("smtp-mail.outlook.com", 587, Security::StartTls),
         client: String::new(),
         signature: String::new(),
+        aliases: Vec::new(),
     }
 }
 

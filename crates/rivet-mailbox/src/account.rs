@@ -99,6 +99,8 @@ pub struct Account {
     pub client: String,
     /// Added to the end of new messages, after a `-- ` line.
     pub signature: String,
+    /// Other addresses mail can be sent from with this account's server (`alias=` lines).
+    pub aliases: Vec<crate::mime::Addr>,
 }
 
 /// What the servers are signed in to with.
@@ -109,6 +111,13 @@ pub enum Credential {
 }
 
 impl Account {
+    /// Every address it sends from: its own, then its aliases.
+    pub fn addresses(&self) -> Vec<crate::mime::Addr> {
+        let mut out = vec![crate::mime::Addr::new(&self.name, &self.email)];
+        out.extend(self.aliases.iter().filter(|a| !a.email.eq_ignore_ascii_case(&self.email)).map(|a| crate::mime::Addr::new(if a.name.is_empty() { &self.name } else { &a.name }, &a.email)));
+        out
+    }
+
     /// The user name the servers are signed in to as.
     pub fn user(&self) -> &str {
         match &self.auth {
@@ -192,6 +201,7 @@ pub fn parse(text: &str) -> Vec<Account> {
                 "smtp" => a.smtp = Server::from_key(v),
                 "client" => a.client = v.to_string(),
                 "signature" => a.signature = v.replace("\\n", "\n"),
+                "alias" => a.aliases.extend(crate::mime::parse_addrs(v).into_iter().filter(|x| !x.email.is_empty())),
                 _ => {}
             }
         }
@@ -209,7 +219,8 @@ pub fn text(list: &[Account]) -> String {
             };
             let client = if a.client.is_empty() { String::new() } else { format!("client={}\n", a.client) };
             let sig = if a.signature.is_empty() { String::new() } else { format!("signature={}\n", a.signature.replace('\n', "\\n")) };
-            format!("[{}]\nemail={}\nname={}\n{auth}imap={}\nsmtp={}\n{client}{sig}\n", a.id, a.email, a.name, a.imap.key(), a.smtp.key())
+            let aliases: String = a.aliases.iter().map(|x| format!("alias={}\n", x.display())).collect();
+            format!("[{}]\nemail={}\nname={}\n{auth}imap={}\nsmtp={}\n{client}{sig}{aliases}\n", a.id, a.email, a.name, a.imap.key(), a.smtp.key())
         })
         .collect()
 }
@@ -290,11 +301,22 @@ mod tests {
             smtp: Server::new("smtp.example.org", 587, Security::StartTls),
             client: String::new(),
             signature: "Rivet\nexample.org".into(),
+            aliases: vec![crate::mime::Addr::new("Rivet Help", "help@example.org"), crate::mime::Addr::new("", "me@example.org")],
         };
-        let g =
-            Account { id: "g".into(), email: "rivet@gmail.example".into(), name: "Rivet".into(), auth: Auth::SignIn(Provider::Google), imap: Server::new("imap.gmail.com", 993, Security::Tls), smtp: Server::new("smtp.gmail.com", 465, Security::Tls), client: "own".into(), signature: String::new() };
+        let g = Account {
+            id: "g".into(),
+            email: "rivet@gmail.example".into(),
+            name: "Rivet".into(),
+            auth: Auth::SignIn(Provider::Google),
+            imap: Server::new("imap.gmail.com", 993, Security::Tls),
+            smtp: Server::new("smtp.gmail.com", 465, Security::Tls),
+            client: "own".into(),
+            signature: String::new(),
+            aliases: Vec::new(),
+        };
         let list = vec![a, g];
         assert_eq!(parse(&text(&list)), list);
+        assert_eq!(list[0].addresses().iter().map(|a| a.display()).collect::<Vec<_>>(), ["Rivet <rivet@example.org>", "Rivet Help <help@example.org>", "Rivet <me@example.org>"]);
         assert!(list[1].is_gmail() && list[1].server_files_sent());
         assert_eq!(list[1].user(), "rivet@gmail.example");
         assert_eq!(Server::from_key("::1:1143:plain"), Server::new("::1", 1143, Security::Plain));
