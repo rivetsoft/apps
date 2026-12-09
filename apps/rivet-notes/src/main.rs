@@ -5,7 +5,6 @@ mod attach;
 mod blocks;
 mod cloud;
 mod conflicts;
-mod format;
 mod layout;
 mod links;
 mod live;

@@ -1,5 +1,7 @@
 //! The composer. A new message is written in place of the conversation; a reply or a forward is
 //! written under its conversation, as one more card. Either can pop out to a window of its own.
+//! The people are chips (`recipients`), the text is formatted as it's typed (`editor`) and sent as
+//! HTML with a plain copy, and the quote waits folded behind a button.
 //! What's written is kept as a draft a moment after each change, so it comes back after Mail
 //! closes, and goes up to the account's Drafts folder on the server every few seconds while it
 //! changes, so other computers and programs see it. Send waits a few seconds, with Undo in the status bar, before the message goes; a
@@ -9,14 +11,14 @@ use chrono::{Local, TimeZone};
 use eframe::egui::{self, Color32, Rect, Vec2};
 use rivet_look::chooser::Ask;
 use rivet_look::fonts::ui_font;
-use rivet_look::theme::{r_button, r_md, retro_frame, retro_ink};
+use rivet_look::theme::{r_button, r_md, r_sm, retro_frame, retro_ink};
 use rivet_mailbox::cache::{Action, Cache, DRAFT_ID, OnServer};
-use rivet_mailbox::compose::{self, Draft};
+use rivet_mailbox::compose::{self, Draft, mentions_attachment};
 use rivet_mailbox::imap::Role;
 use rivet_mailbox::mime::{self, Addr, parse_addrs};
 
 use super::status::{Fix, Level, sign_in_problem};
-use super::{MailApp, Want, size_text, symbol_button};
+use super::{MailApp, Want, editor, recipients, size_text};
 
 /// How long a message waits after Send before it goes, so Undo can take it back, in seconds.
 pub(super) const UNDO_FOR: f64 = 5.0;
@@ -59,6 +61,7 @@ impl Writing {
 pub(super) enum Focus {
     None,
     To,
+    /// The text, with the cursor at its end.
     Body,
 }
 
@@ -93,14 +96,38 @@ pub(super) struct Composer {
     /// When it changed after it was last kept, on the window's clock.
     pub changed_at: Option<f64>,
     pub show_cc: bool,
+    pub show_bcc: bool,
     pub discard_ask: bool,
     /// What went wrong, in a sentence, and the server's own words.
     pub problem: Option<(String, String)>,
+    /// The problem was a send that failed, so Try Again sends it again.
+    pub retry: bool,
     pub focus: Focus,
-    /// The signature as it was put in the text, so another account's replaces it.
-    pub sig: String,
     /// Said above it when it came back after Mail closed.
     pub restored: Option<String>,
+    /// What's typed in To, Cc and Bcc and not yet a chip, and the suggestion the arrows are on.
+    pub typing: [String; 3],
+    pub pick: usize,
+    /// The quote is shown, to read or change.
+    pub quote_open: bool,
+    /// People to suggest: from contacts, and the people mail came from or went to, newest first.
+    pub contacts: Option<rivet_card::Store>,
+    pub known: Vec<Addr>,
+}
+
+impl Composer {
+    /// What's typed in To, Cc and Bcc made into people, before the message is kept or sent.
+    fn finish_typing(&mut self) {
+        for (k, list) in [&mut self.draft.to, &mut self.draft.cc, &mut self.draft.bcc].into_iter().enumerate() {
+            let t = std::mem::take(&mut self.typing[k]);
+            if t.trim().is_empty() {
+                continue;
+            }
+            let mut people = parse_addrs(list);
+            people.extend(compose::take_addresses(&t, true).0);
+            *list = recipients::join(&people);
+        }
+    }
 }
 
 /// A message after Send: waiting out Undo, then handed to the worker to go.
@@ -120,13 +147,8 @@ fn new_id() -> String {
     compose::message_id("").split('@').next().unwrap_or("draft").to_string()
 }
 
-/// The signature as it goes in a message's text: above a quote, after the delimiter line.
-fn sig_block(sig: &str) -> String {
-    if sig.trim().is_empty() { String::new() } else { format!("\n\n-- \n{}", sig.trim_end()) }
-}
-
 /// Who a message goes to, as a sentence says it: "Sam Lee", or "Sam Lee and 2 others".
-fn who_to(d: &Draft) -> String {
+pub(super) fn who_to(d: &Draft) -> String {
     let all: Vec<Addr> = [&d.to, &d.cc, &d.bcc].into_iter().flat_map(|s| parse_addrs(s)).collect();
     let first = all.first().map(|a| a.shown().to_string()).unwrap_or_default();
     match all.len() {
@@ -141,21 +163,21 @@ pub(super) fn send_problem(e: &str) -> String {
     let after = |w: &str| e.split_once(w).map(|(_, r)| r.split(':').next().unwrap_or("").trim().to_string());
     let code = e.split_once(": ").map(|(_, r)| r.trim_start()).and_then(|r| r.get(..3)).unwrap_or("");
     if e.contains("didn't take the sign-in") || sign_in_problem(e) {
-        "The mail server didn't accept the sign-in, so the message wasn't sent. Sign in again in Preferences, Accounts, then send it.".into()
+        "The mail server didn't accept the sign-in. Sign in again in Preferences.".into()
     } else if let Some(who) = after("won't send to ") {
-        format!("The mail server won't deliver to {who}. Check the address, then send it again.")
+        format!("The mail server won't deliver to {who}. Check the address.")
     } else if let Some(who) = after("won't send from ") {
-        format!("The mail server won't send from {who}. Choose another address in From, or check the account in Preferences.")
+        format!("The mail server won't send from {who}. Choose another From address.")
     } else if e.contains("didn't take the message") && (code == "552" || e.contains("5.3.4") || e.to_lowercase().contains("size")) {
-        "The message is too big for the mail server. Take off an attachment, then send it again.".into()
+        "The message is too big for the mail server. Remove an attachment.".into()
     } else if code.starts_with('4') {
-        "The mail server is busy and didn't take the message. Send it again in a few minutes.".into()
+        "The mail server is busy. Try again in a few minutes.".into()
     } else if e.contains("didn't take the message") {
-        "The mail server turned the message down. Its reason is below.".into()
+        "The mail server turned the message down.".into()
     } else if e.contains("only connects without TLS") {
-        "Mail sends only over a secure connection. Choose TLS in the account's server settings.".into()
+        "Mail sends only over a secure connection. Choose TLS in Preferences.".into()
     } else {
-        "Mail couldn't send the message. It's kept here, so send it again when the server answers.".into()
+        "Mail couldn't reach the mail server. The message is kept here.".into()
     }
 }
 
@@ -171,26 +193,88 @@ impl MailApp {
         if chosen.is_some() {
             draft.from = self.me(acct);
         }
-        let mut sig = String::new();
         if let Some(a) = self.accounts.get(acct)
             && (fresh || self.s.sign_replies)
         {
-            sig = sig_block(&a.signature);
-            draft.body = format!("{sig}{}", draft.body);
+            draft.signature = a.signature.trim_end().to_string();
         }
         let focus = if kind == Writing::Reply || !draft.to.trim().is_empty() { Focus::Body } else { Focus::To };
         let conv = if kind == Writing::New { None } else { self.selected };
         let popped = kind != Writing::New && self.s.reply_window;
-        self.composer = Some(Composer { acct, show_cc: !draft.cc.is_empty() || !draft.bcc.is_empty(), kind, conv, popped, id: new_id(), opened: draft.clone(), kept: draft.clone(), kept_in: None, kept_at: None, changed_at: None, discard_ask: false, problem: None, focus, sig, restored: None, draft });
+        self.composer = Some(self.composer_for(acct, draft, kind, conv, popped, new_id(), None, focus, None));
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn composer_for(&self, acct: usize, draft: Draft, kind: Writing, conv: Option<u64>, popped: bool, id: String, kept_in: Option<usize>, focus: Focus, restored: Option<String>) -> Composer {
+        // Checks never read the person's own contacts.
+        let contacts = if self.checking { None } else { Some(rivet_card::Store::open(&rivet_card::default_root())) };
+        Composer {
+            acct,
+            show_cc: !draft.cc.is_empty(),
+            show_bcc: !draft.bcc.is_empty(),
+            kind,
+            conv,
+            popped,
+            id,
+            opened: draft.clone(),
+            kept: draft.clone(),
+            kept_in,
+            kept_at: None,
+            changed_at: None,
+            discard_ask: false,
+            problem: None,
+            retry: false,
+            focus,
+            restored,
+            typing: Default::default(),
+            pick: 0,
+            quote_open: false,
+            contacts,
+            known: self.people_known(),
+            draft,
+        }
+    }
+
+    /// Everyone mail came from or went to, newest first, each address once, without the
+    /// person's own; with a few sample contacts in checks.
+    fn people_known(&self) -> Vec<Addr> {
+        let own: Vec<String> = self.accounts.iter().flat_map(|a| a.addresses()).map(|a| a.email.to_lowercase()).collect();
+        let mut seen: Vec<(i64, &Addr)> = Vec::new();
+        for c in &self.caches {
+            for k in &c.folders {
+                for m in &k.messages {
+                    let people: Box<dyn Iterator<Item = &Addr>> = if k.folder.role == Role::Sent { Box::new(m.to.iter().chain(&m.cc)) } else { Box::new(m.from.iter()) };
+                    seen.extend(people.map(|a| (m.date, a)));
+                }
+            }
+        }
+        seen.sort_by_key(|s| std::cmp::Reverse(s.0));
+        let mut out: Vec<Addr> = Vec::new();
+        for (_, a) in seen {
+            let e = a.email.to_lowercase();
+            if !e.is_empty() && !own.contains(&e) && !e.contains("noreply") && !e.contains("no-reply") && !out.iter().any(|o| o.email.eq_ignore_ascii_case(&a.email)) {
+                out.push(a.clone());
+            }
+            if out.len() >= 2000 {
+                break;
+            }
+        }
+        if self.checking {
+            out.extend([Addr::new("Samira Khan", "samira@example.org"), Addr::new("Sam Ortiz", "sam.ortiz@studio.example")]);
+        }
+        out
     }
 
     /// Reply to a message of the open conversation (the newest when `mi` is none).
     pub(super) fn reply_to(&mut self, mi: Option<usize>, all: bool) {
         let Some(m) = self.open.as_ref().and_then(|o| mi.map_or(o.messages.last(), |i| o.messages.get(i))).map(|m| m.msg.clone()) else { return };
-        let own: Vec<String> = self.accounts.iter().map(|a| a.email.clone()).collect();
-        let mut d = compose::reply(&m, &self.me(self.acct), &own, all);
+        let mine: Vec<Addr> = self.accounts.iter().flat_map(|a| a.addresses()).collect();
+        let own: Vec<String> = mine.iter().map(|a| a.email.clone()).collect();
+        // From the address it came to, when that's one of this account's.
+        let me = compose::addressed_as(&m, &self.accounts.get(self.acct).map(|a| a.addresses()).unwrap_or_default()).cloned().unwrap_or_else(|| self.me(self.acct));
+        let mut d = compose::reply(&m, &me, &own, all);
         if !self.s.quote {
-            d.body.clear();
+            d.quote.clear();
         }
         self.compose(d, Writing::Reply);
     }
@@ -359,10 +443,8 @@ impl MailApp {
             }
             self.leave_composer(true);
         }
-        let sig = self.accounts.get(acct).map(|a| sig_block(&a.signature)).filter(|s| !s.is_empty() && draft.body.contains(s.as_str())).unwrap_or_default();
         let popped = kind != Writing::New && self.s.reply_window;
-        self.composer =
-            Some(Composer { acct, show_cc: !draft.cc.is_empty() || !draft.bcc.is_empty(), kind, conv, popped, id, opened: draft.clone(), kept: draft.clone(), kept_in: Some(acct), kept_at: None, changed_at: None, discard_ask: false, problem: None, focus: Focus::Body, sig, restored, draft });
+        self.composer = Some(self.composer_for(acct, draft, kind, conv, popped, id, Some(acct), Focus::Body, restored));
     }
 
     /// At the start, bring back the newest draft of an account just read, once.
@@ -388,17 +470,19 @@ impl MailApp {
     /// The composer's message checked, kept, and sent once Undo's wait is over.
     pub(super) fn send(&mut self) {
         let Some(c) = self.composer.as_mut() else { return };
+        c.finish_typing();
+        c.retry = false;
         let to = c.draft.recipients();
         if to.is_empty() {
             c.problem = Some(("Add someone to send it to.".into(), String::new()));
             c.focus = Focus::To;
             return;
         }
-        if let Some(bad) = to.iter().find(|a| !a.contains('@') || a.contains(char::is_whitespace)) {
-            c.problem = Some((format!("\u{201c}{bad}\u{201d} isn't an email address. Check it, then send again."), String::new()));
+        if let Some(bad) = to.iter().find(|a| !compose::is_address(a)) {
+            c.problem = Some((format!("\u{201c}{bad}\u{201d} isn't an email address."), String::new()));
             return;
         }
-        if c.draft.subject.trim().is_empty() && c.draft.body.trim().is_empty() && c.draft.attachments.is_empty() {
+        if c.draft.subject.trim().is_empty() && c.draft.body.trim().is_empty() && c.draft.quote.trim().is_empty() && c.draft.attachments.is_empty() {
             c.problem = Some(("Write something to send.".into(), String::new()));
             return;
         }
@@ -489,6 +573,7 @@ impl MailApp {
                     self.open_draft(i, o.id, o.draft.clone(), None);
                     if let Some(c) = self.composer.as_mut() {
                         c.problem = Some((plain, e));
+                        c.retry = true;
                     }
                     self.say(&who, Level::Problem, format!("The message to {} wasn't sent. It's open again to fix and send.", who_to(&o.draft)), "", Fix::None);
                 } else {
@@ -543,16 +628,37 @@ impl MailApp {
 
     pub(super) fn composer_ui(&mut self, ui: &mut egui::Ui, accent: Color32, place: Place) {
         let v = ui.visuals().clone();
-        let accounts: Vec<(Addr, String)> = self.accounts.iter().map(|a| (Addr::new(&a.name, &a.email), a.signature.clone())).collect();
+        let froms: Vec<(usize, Addr)> = self.accounts.iter().enumerate().flat_map(|(i, a)| a.addresses().into_iter().map(move |x| (i, x))).collect();
+        let sigs: Vec<String> = self.accounts.iter().map(|a| a.signature.trim_end().to_string()).collect();
         let retro = rivet_look::style::retro(ui.ctx());
-        let pop_out = self.icons.symbolic(ui.ctx(), "rivet-pop-out-symbolic", 32);
-        let pop_in = self.icons.symbolic(ui.ctx(), "rivet-pop-in-symbolic", 32);
+        let ctx = ui.ctx().clone();
+        let mut icon = |name: &str| self.icons.symbolic(&ctx, name, 32);
+        let pop_out = icon("rivet-pop-out-symbolic");
+        let pop_in = icon("rivet-pop-in-symbolic");
+        let clip = icon("mail-attachment-symbolic");
+        let send_icon = icon("mail-send-symbolic");
+        let link_icon = icon("insert-link-symbolic");
+        let bullets = icon("format-list-bulleted-symbolic");
+        let numbers = icon("format-list-numbered-symbolic");
+        let quote_icon = icon("format-text-blockquote-symbolic");
+        let trash = icon("user-trash-symbolic");
+        let more = icon("open-menu-symbolic");
+        let look = editor::Look::of(ui, accent);
+        let danger = rivet_look::theme::status(ui.ctx()).danger;
+        let warning = rivet_look::theme::status(ui.ctx()).warning;
         let Some(c) = self.composer.as_mut() else { return };
         let mut send = false;
         let mut close = false;
         let mut attach = false;
         let mut pop: Option<bool> = None;
         let inline = place == Place::Inline;
+        // Files dropped on the window, and pictures or files pasted, are attached.
+        for f in ui.ctx().input(|i| i.raw.dropped_files.clone()) {
+            if !f.path().as_os_str().is_empty() {
+                attach_file(c, f.path());
+            }
+        }
+        take_pasted(ui.ctx(), c);
         if !inline {
             ui.set_max_width(ui.available_width().min(860.0));
             let title = c.kind.title();
@@ -563,9 +669,7 @@ impl MailApp {
             }
             ui.add_space(8.0);
         }
-        let frame = if !inline {
-            egui::Frame::NONE
-        } else if retro {
+        let frame = if retro {
             egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_button()).stroke(egui::Stroke::new(1.5, retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }).inner_margin(egui::Margin::symmetric(16, 12))
         } else {
             egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).stroke(v.widgets.noninteractive.bg_stroke).inner_margin(egui::Margin::symmetric(16, 12))
@@ -573,8 +677,13 @@ impl MailApp {
         // The visible height of the conversation the reply is written in, or of its window.
         let view = ui.clip_rect().height();
         let mut place_view = false;
+        let sep = |ui: &mut egui::Ui| {
+            let r = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), egui::Sense::hover()).0;
+            ui.painter().hline(r.x_range(), r.center().y, egui::Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color.gamma_multiply(0.7)));
+        };
         let card = frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 4.0;
             if inline {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(c.kind.title()).strong().color(v.strong_text_color()));
@@ -583,176 +692,327 @@ impl MailApp {
                             pop = Some(true);
                         }
                         if let Some(at) = &c.kept_at {
-                            ui.add(egui::Label::new(egui::RichText::new(format!("Draft saved at {at}")).size(12.0).color(v.weak_text_color())).truncate());
+                            ui.add(egui::Label::new(egui::RichText::new(format!("Saved {at}")).size(12.0).color(v.weak_text_color())).truncate());
                         }
                     });
                 });
-                ui.add_space(6.0);
             }
             if let Some(note) = &c.restored {
                 ui.label(egui::RichText::new(note).size(12.5).color(v.weak_text_color()));
-                ui.add_space(6.0);
             }
-            // The fields take the room the labels leave, so none runs past the card.
-            let label_w = ["From", "To", "Cc", "Bcc", "Subject"].iter().map(|l| ui.painter().layout_no_wrap(l.to_string(), egui::TextStyle::Body.resolve(ui.style()), v.text_color()).size().x).fold(0.0, f32::max);
-            let w = (ui.available_width() - label_w - 12.0 - if retro { 5.0 } else { 0.0 }).max(80.0);
-            let cc_w = if c.show_cc { 0.0 } else { text_button_width(ui, "Cc, Bcc") + ui.spacing().item_spacing.x };
-            let mut to_resp = None;
-            egui::Grid::new(("compose-fields", place as u8)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                if accounts.len() > 1 {
-                    ui.label("From");
-                    let combo_w = w - ui.spacing().icon_width - ui.spacing().button_padding.x * 2.0 - ui.spacing().item_spacing.x;
-                    egui::ComboBox::from_id_salt(("compose-from", place as u8)).selected_text(c.draft.from.display()).width(combo_w.max(40.0)).truncate().show_ui(ui, |ui| {
-                        for (i, (a, sig)) in accounts.iter().enumerate() {
-                            if ui.selectable_label(c.acct == i, a.display()).clicked() && c.acct != i {
-                                // The new account's signature takes the old one's place.
-                                let new = sig_block(sig);
-                                if !c.sig.is_empty() && c.draft.body.contains(&c.sig) {
-                                    c.draft.body = c.draft.body.replacen(&c.sig, &new, 1);
-                                    c.sig = new;
+            // From, when there's more than one address to send from.
+            if froms.len() > 1 {
+                ui.horizontal(|ui| {
+                    recipients::row_label(ui, "From");
+                    let shown = c.draft.from.display();
+                    egui::ComboBox::from_id_salt(("compose-from", place as u8)).selected_text(shown).width((ui.available_width() - 40.0).clamp(120.0, 360.0)).truncate().show_ui(ui, |ui| {
+                        for (i, a) in &froms {
+                            let on = c.acct == *i && c.draft.from.email.eq_ignore_ascii_case(&a.email);
+                            if ui.selectable_label(on, a.display()).clicked() && !on {
+                                // Another account's signature takes the old one's place.
+                                if *i != c.acct && c.draft.signature.trim_end() == sigs.get(c.acct).map(String::as_str).unwrap_or("") {
+                                    c.draft.signature = sigs.get(*i).cloned().unwrap_or_default();
                                 }
-                                c.acct = i;
+                                c.acct = *i;
                                 c.draft.from = a.clone();
                             }
                         }
                     });
-                    ui.end_row();
-                }
-                ui.label("To");
-                ui.horizontal(|ui| {
-                    to_resp = Some(ui.add_sized([(w - cc_w).max(60.0), 24.0], egui::TextEdit::singleline(&mut c.draft.to).hint_text("name@example.com")).accessible_name("To"));
-                    if !c.show_cc && ui.small_button("Cc, Bcc").clicked() {
-                        c.show_cc = true;
-                    }
                 });
-                ui.end_row();
-                if c.show_cc {
-                    ui.label("Cc");
-                    ui.add_sized([w, 24.0], egui::TextEdit::singleline(&mut c.draft.cc)).accessible_name("Cc");
-                    ui.end_row();
-                    ui.label("Bcc");
-                    ui.add_sized([w, 24.0], egui::TextEdit::singleline(&mut c.draft.bcc)).accessible_name("Bcc");
-                    ui.end_row();
+                sep(ui);
+            }
+            // To, Cc and Bcc. Cc and Bcc wait behind their buttons on To's line.
+            let contacts = c.contacts.as_ref();
+            let known = &c.known;
+            let find = |typed: &str, taken: &[Addr]| -> Vec<Addr> {
+                let book: Vec<Addr> = contacts.map(|s| s.suggest(typed, 8).into_iter().map(|h| Addr::new(&h.name, &h.email)).collect()).unwrap_or_default();
+                recipients::suggest(typed, &book, known, taken, 6)
+            };
+            let focus_to = c.focus == Focus::To;
+            let buttons = !c.show_cc || !c.show_bcc;
+            let right = if buttons { 70.0 } else { 0.0 };
+            let top = ui.cursor().min;
+            let fields: [(&str, bool); 3] = [("To", true), ("Cc", c.show_cc), ("Bcc", c.show_bcc)];
+            let mut changed = false;
+            for (k, (label, shown)) in fields.into_iter().enumerate() {
+                if !shown {
+                    continue;
                 }
-                ui.label("Subject");
-                ui.add_sized([w, 24.0], egui::TextEdit::singleline(&mut c.draft.subject)).accessible_name("Subject");
-                ui.end_row();
-            });
-            if let Some(resp) = &to_resp {
-                let token = rivet_card::token(&c.draft.to);
-                let hits = if resp.has_focus() && !token.is_empty() { rivet_card::Store::open(&rivet_card::default_root()).suggest(token, 6) } else { Vec::new() };
-                let mut picked = None;
-                egui::Popup::from_response(resp).open(!hits.is_empty()).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    for hit in &hits {
-                        let label = if hit.name.is_empty() || hit.name.eq_ignore_ascii_case(&hit.email) { hit.email.clone() } else { format!("{}  ·  {}", hit.name, hit.email) };
-                        if ui.button(label).clicked() {
-                            picked = Some(rivet_card::insert(&c.draft.to, &hit.name, &hit.email));
+                let list = match k {
+                    0 => &mut c.draft.to,
+                    1 => &mut c.draft.cc,
+                    _ => &mut c.draft.bcc,
+                };
+                let id = egui::Id::unique(("compose-people", place as u8, k));
+                let hint = if k == 0 { "Name or email" } else { "" };
+                let f = recipients::field(ui, label, id, list, &mut c.typing[k], &mut c.pick, &find, focus_to && k == 0, hint, if k == 0 { right } else { 0.0 });
+                changed |= f.changed;
+                sep(ui);
+            }
+            let _ = changed;
+            if buttons {
+                let w = ui.max_rect().right();
+                let mut x = w;
+                for (label, which) in [("Bcc", 2), ("Cc", 1)] {
+                    let hidden = if which == 1 { !c.show_cc } else { !c.show_bcc };
+                    if !hidden {
+                        continue;
+                    }
+                    let tw = text_button_width(ui, label);
+                    x -= tw;
+                    let r = Rect::from_min_size(egui::pos2(x, top.y + 1.0), Vec2::new(tw, 24.0));
+                    // Drawn over To's line without taking room in the column.
+                    let mut over = ui.new_child(egui::UiBuilder::new().max_rect(r));
+                    if over.add(egui::Button::new(egui::RichText::new(label).color(v.weak_text_color())).frame_when_inactive(false)).on_hover_text(if which == 1 { "Add Cc" } else { "Add Bcc" }).clicked() {
+                        if which == 1 {
+                            c.show_cc = true;
+                        } else {
+                            c.show_bcc = true;
                         }
                     }
-                });
-                if let Some(next) = picked {
-                    c.draft.to = next;
+                    x -= 2.0;
                 }
             }
-            ui.add_space(8.0);
-            // Under a conversation the text starts at six lines and grows with what's written, up
-            // to about half the view, then scrolls; in a window or in place of the conversation it
-            // fills the room.
-            let (rows, most) = if inline { (6, body_most(view)) } else { (((ui.available_height() - 120.0) / 19.0).max(6.0) as usize, f32::INFINITY) };
-            // Retro: the message is a box, so it gets a hard shadow, with room left for it.
-            let behind = ui.painter().add(egui::Shape::Noop);
-            let width = if retro { ui.available_width() - 5.0 } else { ui.available_width() };
-            // A scroll area inside the conversation is only as tall as the view leaves it, so it's
-            // given the height its text had last time, up to the most.
+            // A reply keeps its subject out of the way; a new message and a forward show it.
+            if !(inline && c.kind == Writing::Reply) {
+                ui.horizontal(|ui| {
+                    recipients::row_label(ui, "Subject");
+                    ui.add(egui::TextEdit::singleline(&mut c.draft.subject).frame(egui::Frame::NONE).desired_width(ui.available_width()).margin(egui::Margin::symmetric(4, 4)).id_salt(("compose-subject", place as u8))).accessible_name("Subject");
+                });
+                sep(ui);
+            }
+            ui.add_space(4.0);
+            // The text. Under a conversation it starts at six lines and grows with what's written,
+            // up to about half the view, then scrolls; in a window or in place of the
+            // conversation it fills the room.
+            let (rows, most) = if inline { (6, body_most(view)) } else { (((ui.available_height() - 150.0) / 21.0).max(6.0) as usize, f32::INFINITY) };
+            let body_id = egui::Id::unique(("compose-body", place as u8));
+            if ui.memory(|m| m.has_focus(body_id))
+                && !c.draft.plain
+                && let Some(f) = editor::keys(ui)
+            {
+                editor::apply(ui.ctx(), body_id, &mut c.draft.body, f);
+            }
+            let raw = if ui.memory(|m| m.has_focus(body_id)) { egui::TextEdit::load_state(ui.ctx(), body_id).and_then(|s| s.cursor.char_range()).map(|r| editor::line_of(&c.draft.body, r.primary.index.0)) } else { None };
+            let plain = c.draft.plain;
             let tall_id = egui::Id::unique(("compose-body-height", place as u8));
             let tall: f32 = ui.data(|d| d.get_temp(tall_id)).unwrap_or(0.0);
+            let hint = if c.kind == Writing::Reply { "Write your reply" } else { "Write your message" };
             let scroller = egui::ScrollArea::vertical().id_salt(("compose-body-scroll", place as u8)).max_height(most).min_scrolled_height(tall.min(most)).auto_shrink([false, true]).show(ui, |ui| {
-                ui.set_width(width);
-                egui::TextEdit::multiline(&mut c.draft.body).id_salt(("compose-body", place as u8)).desired_rows(rows).desired_width(f32::INFINITY).font(egui::TextStyle::Body).show(ui)
+                let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
+                    let mut job = editor::job(buf.as_str(), plain, raw, &look);
+                    job.wrap.max_width = wrap;
+                    ui.fonts_mut(|f| f.layout_job(job))
+                };
+                let out = egui::TextEdit::multiline(&mut c.draft.body)
+                    .id(body_id)
+                    .frame(egui::Frame::NONE)
+                    .margin(egui::Margin::symmetric(0, 2))
+                    .desired_rows(rows)
+                    .desired_width(f32::INFINITY)
+                    .lock_focus(true)
+                    .hint_text(egui::RichText::new(hint).size(look.size).color(v.weak_text_color()))
+                    .layouter(&mut layouter)
+                    .show(ui);
+                editor::decorate(ui, &c.draft.body, plain, raw, &out, &look);
+                out
             });
             ui.data_mut(|d| d.insert_temp(tall_id, scroller.content_size.y));
             let body = scroller.inner;
             let body_resp = (*body.response).clone().accessible_name("Message");
-            if retro {
-                ui.painter().set(behind, egui::Shape::rect_filled(scroller.inner_rect.translate(Vec2::splat(4.0)), r_button(), retro_ink(&v)));
-            }
-            // The cursor starts above the quote and the signature, or in To when it's empty.
+            // The cursor starts at the end of what's written, or in To when it's empty.
             match std::mem::replace(&mut c.focus, Focus::None) {
                 Focus::Body => {
                     body_resp.request_focus();
                     let mut st = body.state;
-                    st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(0))));
+                    let end = c.draft.body.chars().count();
+                    st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(end))));
                     st.store(ui.ctx(), body_resp.id);
                     place_view = inline;
                 }
-                Focus::To => {
-                    if let Some(r) = &to_resp {
-                        r.request_focus();
-                        place_view = inline;
-                    }
-                }
+                Focus::To => place_view = inline,
                 Focus::None => {}
+            }
+            // The signature, after its line, as it goes in the message.
+            if !c.draft.signature.trim().is_empty() {
+                ui.add(egui::Label::new(egui::RichText::new(format!("-- \n{}", c.draft.signature.trim_end())).size(13.0).color(v.weak_text_color())).selectable(false));
+            }
+            // The quote waits folded behind a button, as it goes after the signature.
+            if !c.draft.quote.trim().is_empty() {
+                ui.add_space(2.0);
+                let tip = if c.quote_open { "Hide the quoted message" } else { "Show the quoted message" };
+                let dots = egui::Button::new(egui::RichText::new("•••").size(10.0).color(v.text_color())).fill(v.widgets.inactive.weak_bg_fill).corner_radius(r_sm().max(6)).min_size(Vec2::new(34.0, 16.0));
+                if ui.add(dots).on_hover_text(tip).accessible_name(tip).clicked() {
+                    c.quote_open = !c.quote_open;
+                }
+                if c.quote_open {
+                    let r = egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 0, top: 2, bottom: 2 }).show(ui, |ui| {
+                        ui.add(egui::TextEdit::multiline(&mut c.draft.quote).frame(egui::Frame::NONE).desired_width(f32::INFINITY).desired_rows(2).text_color(v.weak_text_color()).font(egui::FontId::proportional(13.5)).id_salt(("compose-quote", place as u8))).accessible_name("Quoted message");
+                    });
+                    let rr = r.response.rect;
+                    ui.painter().vline(rr.left() + 2.0, rr.y_range(), egui::Stroke::new(2.0, v.weak_text_color().gamma_multiply(0.5)));
+                }
             }
             if !c.draft.attachments.is_empty() {
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
                     let mut remove = None;
                     for (i, a) in c.draft.attachments.iter().enumerate() {
-                        if symbol_button(ui, &mut self.icons, retro, "mail-attachment-symbolic", &format!("📎 {}  {}  ✕", a.name, size_text(a.data.len())), &format!("{}  {}  ✕", a.name, size_text(a.data.len()))).on_hover_text("Take it off").clicked() {
-                            remove = Some(i);
-                        }
+                        egui::Frame::NONE.fill(v.widgets.inactive.weak_bg_fill).corner_radius(r_sm().max(6)).inner_margin(egui::Margin { left: 8, right: 3, top: 3, bottom: 3 }).show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.x = 5.0;
+                            match &clip {
+                                Some(t) => {
+                                    ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(v.text_color()));
+                                }
+                                None => {
+                                    ui.label("📎");
+                                }
+                            }
+                            ui.add(egui::Label::new(egui::RichText::new(&a.name).size(13.0)).truncate());
+                            ui.label(egui::RichText::new(size_text(a.data.len())).size(12.0).color(v.weak_text_color()));
+                            if ui.add(egui::Button::new(egui::RichText::new("✕").size(10.0).color(v.weak_text_color())).frame(false).min_size(Vec2::splat(18.0))).on_hover_text("Remove").clicked() {
+                                remove = Some(i);
+                            }
+                        });
                     }
                     if let Some(i) = remove {
                         c.draft.attachments.remove(i);
                     }
                 });
             }
+            // Said "attached" with nothing attached.
+            if c.draft.attachments.is_empty() && mentions_attachment(&c.draft.body) {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("You mention an attachment, but nothing is attached.").size(12.5).color(warning));
+                    if ui.small_button("Attach Files…").clicked() {
+                        attach = true;
+                    }
+                });
+            }
+            // What went wrong, on one line; the server's own words when pointed at.
             if let Some((p, detail)) = &c.problem {
-                ui.add_space(6.0);
-                ui.add(egui::Label::new(egui::RichText::new(p).color(rivet_look::theme::status(ui.ctx()).danger).size(12.5)).wrap());
-                if !detail.is_empty() {
-                    ui.add(egui::Label::new(egui::RichText::new(detail).color(v.weak_text_color()).size(11.5)).wrap());
-                }
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    let l = ui.add(egui::Label::new(egui::RichText::new(p).color(danger).size(12.5)).truncate());
+                    if !detail.is_empty() {
+                        l.on_hover_text(detail);
+                    }
+                    if c.retry && ui.small_button("Try Again").clicked() {
+                        send = true;
+                    }
+                });
             }
-            ui.add_space(8.0);
-            // Send and the rest on the left, Discard on the right; on a narrow card Discard (and
-            // its question) goes to a line of its own rather than over the buttons.
-            let gap = ui.spacing().item_spacing.x;
-            let mut left = text_button_width(ui, "Send") + text_button_width(ui, "Attach Files…") + gap * 2.0;
-            if place == Place::Panel || place == Place::Window && c.conv.is_some() {
-                left += POP_WIDTH + gap;
-            }
-            let right = if c.discard_ask {
-                text_button_width(ui, "Keep Writing") + text_button_width(ui, "Discard") + ui.painter().layout_no_wrap("Discard what you wrote?".into(), egui::FontId::proportional(12.5), v.text_color()).size().x + gap * 3.0
-            } else {
-                text_button_width(ui, "Discard") + if inline { 0.0 } else { c.kept_at.as_ref().map_or(0.0, |_| 140.0) }
-            };
-            let wrap = left + right > ui.available_width();
+            ui.add_space(6.0);
+            // Send, the formatting, Attach; Discard and the menu on the right.
             ui.horizontal(|ui| {
-                let b = egui::Button::new(egui::RichText::new("Send").color(rivet_look::theme::StatusColors::on(accent))).fill(accent);
-                if ui.add(b).on_hover_text("Ctrl+Enter").clicked() || ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let on = rivet_look::theme::StatusColors::on(accent);
+                let b = match &send_icon {
+                    Some(t) => egui::Button::image_and_text(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(on), egui::RichText::new("Send").color(on)),
+                    None => egui::Button::new(egui::RichText::new("Send").color(on)),
+                };
+                if ui.add(b.fill(accent).min_size(Vec2::new(76.0, 28.0)).corner_radius(r_button())).on_hover_text("Ctrl+Enter").clicked() || ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) {
                     send = true;
                 }
-                if ui.button("Attach Files…").clicked() {
+                ui.add_space(8.0);
+                let mut fmt = None;
+                if !c.draft.plain {
+                    let fg = v.text_color();
+                    if editor::fmt_button(ui, None, egui::RichText::new("B").font(egui::FontId::new(15.0, rivet_look::live::editor_bold_family())).color(fg), "Bold (Ctrl+B)") {
+                        fmt = Some(editor::Fmt::Bold);
+                    }
+                    if editor::fmt_button(ui, None, egui::RichText::new("I").size(15.0).italics().color(fg), "Italic (Ctrl+I)") {
+                        fmt = Some(editor::Fmt::Italic);
+                    }
+                    if editor::fmt_button(ui, link_icon.as_ref(), egui::RichText::new("Link"), "Link (Ctrl+K)") {
+                        fmt = Some(editor::Fmt::Link);
+                    }
+                    if editor::fmt_button(ui, bullets.as_ref(), egui::RichText::new("•"), "Bulleted List (Shift+Ctrl+8)") {
+                        fmt = Some(editor::Fmt::Bullet);
+                    }
+                    if editor::fmt_button(ui, numbers.as_ref(), egui::RichText::new("1."), "Numbered List (Shift+Ctrl+7)") {
+                        fmt = Some(editor::Fmt::Numbered);
+                    }
+                    if editor::fmt_button(ui, quote_icon.as_ref(), egui::RichText::new("❝"), "Quote (Shift+Ctrl+9)") {
+                        fmt = Some(editor::Fmt::Quote);
+                    }
+                    ui.add_space(4.0);
+                }
+                if let Some(f) = fmt {
+                    editor::apply(ui.ctx(), body_id, &mut c.draft.body, f);
+                }
+                if editor::fmt_button(ui, clip.as_ref(), egui::RichText::new("Attach"), "Attach Files") {
                     attach = true;
                 }
-                let pop_size = Vec2::new(POP_WIDTH, ui.spacing().interact_size.y);
-                if place == Place::Panel && rivet_look::toolbar::icon_button(ui, pop_out.as_ref(), "⇱", "Pop out", true, false, false, pop_size).clicked() {
+                let pop_size = Vec2::new(28.0, 26.0);
+                if place == Place::Panel && rivet_look::toolbar::icon_button(ui, pop_out.as_ref(), "⇱", "Pop out", true, false, true, pop_size).clicked() {
                     pop = Some(true);
                 }
-                if place == Place::Window && c.conv.is_some() && rivet_look::toolbar::icon_button(ui, pop_in.as_ref(), "⇲", "Pop in", true, false, false, pop_size).clicked() {
+                if place == Place::Window && c.conv.is_some() && rivet_look::toolbar::icon_button(ui, pop_in.as_ref(), "⇲", "Pop in", true, false, true, pop_size).clicked() {
                     pop = Some(false);
                 }
-                if wrap {
-                    return;
-                }
-                discard_row(ui, c, inline, &v, &mut close);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    if c.discard_ask {
+                        if ui.button("Keep Writing").clicked() {
+                            c.discard_ask = false;
+                        }
+                        if rivet_look::widgets::danger_button(ui, "Discard").clicked() {
+                            close = true;
+                        }
+                        ui.add(egui::Label::new(egui::RichText::new("Discard this draft?").size(12.5)).truncate());
+                        return;
+                    }
+                    if rivet_look::toolbar::icon_button(ui, trash.as_ref(), "Discard", "Discard", true, false, true, Vec2::new(28.0, 26.0)).clicked() {
+                        if asks_first(c) { c.discard_ask = true } else { close = true }
+                    }
+                    let menu = match &more {
+                        Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(15.0)).tint(v.text_color())),
+                        None => egui::Button::new("…"),
+                    };
+                    egui::containers::menu::MenuButton::from_button(menu.frame_when_inactive(false).min_size(Vec2::new(28.0, 26.0)))
+                        .ui(ui, |ui| {
+                            let mut plain = c.draft.plain;
+                            if ui.checkbox(&mut plain, "Plain Text").clicked() {
+                                // Plain text drops the formatting's marks rather than sending them.
+                                if plain {
+                                    c.draft.body = rivet_mailbox::markup::to_plain(&c.draft.body);
+                                }
+                                c.draft.plain = plain;
+                            }
+                            let own = sigs.get(c.acct).cloned().unwrap_or_default();
+                            if !own.is_empty() {
+                                let mut signed = !c.draft.signature.trim().is_empty();
+                                if ui.checkbox(&mut signed, "Signature").clicked() {
+                                    c.draft.signature = if signed { own } else { String::new() };
+                                }
+                            }
+                            ui.separator();
+                            if ui.add_enabled(!c.show_cc, egui::Button::new("Add Cc")).clicked() {
+                                c.show_cc = true;
+                                ui.close();
+                            }
+                            if ui.add_enabled(!c.show_bcc, egui::Button::new("Add Bcc")).clicked() {
+                                c.show_bcc = true;
+                                ui.close();
+                            }
+                        })
+                        .0
+                        .on_hover_text("More");
+                    if let Some(at) = c.kept_at.as_ref().filter(|_| !inline) {
+                        ui.label(egui::RichText::new(format!("Saved {at}")).size(12.0).color(v.weak_text_color()));
+                    }
+                });
             });
-            if wrap {
-                ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| discard_row(ui, c, inline, &v, &mut close));
-            }
         });
+        // Files held over the window: the card says they'll be attached.
+        if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
+            let r = card.response.rect;
+            ui.painter().rect_filled(r, r_md(), v.panel_fill.gamma_multiply(0.85));
+            ui.painter().rect_stroke(r.shrink(1.0), r_md(), egui::Stroke::new(2.0, accent), egui::StrokeKind::Inside);
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "Drop to Attach", egui::FontId::proportional(16.0), v.strong_text_color());
+        }
         // A reply that just opened is scrolled so all of it shows with the end of the message it
         // answers above it (up to a third of the view). It's done for a few frames, as the text
         // box takes its height only once its text is laid out.
@@ -801,27 +1061,68 @@ impl MailApp {
     }
 }
 
-/// Discard on the right of the composer's last line, the question it asks once something was
-/// written, and when the draft was saved (in the title line instead, under a conversation).
-fn discard_row(ui: &mut egui::Ui, c: &mut Composer, inline: bool, v: &egui::Visuals, close: &mut bool) {
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if c.discard_ask {
-            if ui.button("Keep Writing").clicked() {
-                c.discard_ask = false;
-            }
-            if rivet_look::widgets::danger_button(ui, "Discard").clicked() {
-                *close = true;
-            }
-            ui.add(egui::Label::new(egui::RichText::new("Discard what you wrote?").size(12.5)).wrap());
-        } else {
-            if ui.button("Discard").clicked() {
-                if asks_first(c) { c.discard_ask = true } else { *close = true }
-            }
-            if let Some(at) = c.kept_at.as_ref().filter(|_| !inline) {
-                ui.label(egui::RichText::new(format!("Draft saved at {at}")).size(12.0).color(v.weak_text_color()));
-            }
+/// Attach the file at \`p\`, or say in the composer why it couldn't be.
+pub(super) fn attach_file(c: &mut Composer, p: &std::path::Path) {
+    match std::fs::read(p) {
+        Ok(data) => {
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "attachment".into());
+            let mime = rivet_xdg::mime::MimeDb::load().guess_by_name(p).unwrap_or_else(|| "application/octet-stream".into());
+            c.draft.attachments.push(rivet_mailbox::mime::Attachment { name, mime, data, ..Default::default() });
         }
+        Err(e) => {
+            c.problem = Some((format!("Couldn't attach {}. Check you can open it.", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), e.to_string()));
+            c.retry = false;
+        }
+    }
+}
+
+/// Files copied in a file manager and pasted: their paths, one per line, when every line is a file.
+fn pasted_files(text: &str) -> Option<Vec<std::path::PathBuf>> {
+    let paths: Vec<std::path::PathBuf> = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| std::path::PathBuf::from(rivet_xdg::places::percent_decode(l.strip_prefix("file://").unwrap_or(l)))).collect();
+    (!paths.is_empty() && paths.iter().all(|p| p.is_absolute() && p.is_file())).then_some(paths)
+}
+
+/// A picture pasted into the composer is attached as a PNG, and files pasted from a file manager
+/// are attached, instead of their paths being typed in.
+fn take_pasted(ctx: &egui::Context, c: &mut Composer) {
+    let mut files = Vec::new();
+    let mut pictures = Vec::new();
+    ctx.input_mut(|i| {
+        i.events.retain(|e| match e {
+            egui::Event::PasteImage(img) => {
+                pictures.push(img.clone());
+                false
+            }
+            egui::Event::Paste(text) => match pasted_files(text) {
+                Some(found) => {
+                    files.extend(found);
+                    false
+                }
+                None => true,
+            },
+            _ => true,
+        })
     });
+    for f in files {
+        attach_file(c, &f);
+    }
+    for img in pictures {
+        if let Some(data) = png(&img) {
+            let n = c.draft.attachments.iter().filter(|a| a.name.starts_with("Pasted picture")).count();
+            let name = if n == 0 { "Pasted picture.png".to_string() } else { format!("Pasted picture {}.png", n + 1) };
+            c.draft.attachments.push(rivet_mailbox::mime::Attachment { name, mime: "image/png".into(), data, ..Default::default() });
+        }
+    }
+}
+
+/// A picture as PNG bytes.
+pub(super) fn png(img: &egui::ColorImage) -> Option<Vec<u8>> {
+    let [w, h] = img.size;
+    let rgba: Vec<u8> = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
+    let buf = image::RgbaImage::from_raw(w as u32, h as u32, rgba)?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    buf.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
 }
 
 /// Whether Discard asks first: once something was written, and for a draft brought back, since
@@ -843,9 +1144,6 @@ pub(super) fn context_above(view: f32, reply: f32) -> f32 {
 }
 
 /// How wide a button with these words is drawn.
-/// How wide the Pop out and Pop in buttons are.
-const POP_WIDTH: f32 = 30.0;
-
 pub(super) fn text_button_width(ui: &egui::Ui, text: &str) -> f32 {
     ui.painter().layout_no_wrap(text.to_string(), egui::TextStyle::Button.resolve(ui.style()), Color32::WHITE).size().x + ui.spacing().button_padding.x * 2.0
 }
@@ -856,18 +1154,16 @@ mod tests {
 
     #[test]
     fn failed_sends_are_said_plainly() {
-        assert_eq!(send_problem("The mail server won't send to sam@example.org: 550 5.1.1 User unknown"), "The mail server won't deliver to sam@example.org. Check the address, then send it again.");
+        assert_eq!(send_problem("The mail server won't send to sam@example.org: 550 5.1.1 User unknown"), "The mail server won't deliver to sam@example.org. Check the address.");
         assert!(send_problem("The mail server didn't take the message: 552 5.3.4 Message size exceeds fixed limit").starts_with("The message is too big"));
         assert!(send_problem("The mail server didn't take the message: 451 4.3.0 Try again later").starts_with("The mail server is busy"));
         assert!(send_problem("The mail server didn't take the sign-in: 535 5.7.8 Bad credentials").starts_with("The mail server didn't accept the sign-in"));
-        assert!(send_problem("The mail server stopped answering (connection reset).").starts_with("Mail couldn't send the message."));
+        assert!(send_problem("The mail server stopped answering (connection reset).").starts_with("Mail couldn't reach the mail server."));
     }
 
     #[test]
     fn who_a_message_goes_to() {
         let d = Draft { to: "Sam Lee <sam@example.org>, kim@example.org".into(), cc: "lee@example.org".into(), ..Default::default() };
         assert_eq!(who_to(&d), "Sam Lee and 2 others");
-        assert_eq!(sig_block("Rivet\n"), "\n\n-- \nRivet");
-        assert_eq!(sig_block(" "), "");
     }
 }

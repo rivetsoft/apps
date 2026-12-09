@@ -125,7 +125,8 @@ fn main() -> ExitCode {
             let (w, h) = v.split_once('x')?;
             Some([w.parse().ok()?, h.parse().ok()?])
         });
-        // RIVET_MAIL_SCENE=main (the default) | compose | compose-window | reply-all | forward |
+        // RIVET_MAIL_SCENE=main (the default) | compose | compose-window | compose-new | compose-suggest |
+        // compose-quote | compose-plain | compose-attach | compose-forgot | sending | reply-all | forward |
         // draft-restored | drafts | draft-resumed | send-failed | newsletter | attachment | search | setup |
         // setup-password | setup-google | empty | sample-NAME (a rendering sample, see sample.rs).
         // RIVET_MAIL_SHOW=pictures,quoted shows a sample's pictures and quoted history; reply opens
