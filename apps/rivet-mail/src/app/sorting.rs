@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Align2, Rect, Sense, Vec2};
 use rivet_look::fonts::{Weight, ui_font, ui_font_weight};
-use rivet_look::theme::{paint_tex, r_md};
+use rivet_look::theme::r_md;
 use rivet_mailbox::account::Account;
 use rivet_mailbox::bulk::{Job, Op};
 use rivet_mailbox::cache::{Cache, LOCAL_UID, Summary};
@@ -20,8 +20,10 @@ use rivet_mailbox::sort::{self, Kind, Place, Rules, Sorter};
 use rivet_mailbox::unsubscribe::{self, Method};
 
 use super::bulk::{Change, Plan, count, number};
+use rivet_look::status::Line as StatusLine;
+
 use super::status::{Fix, Level};
-use super::{MailApp, corner, open_link, size_text, when};
+use super::{MailApp, open_link, size_text, when};
 use crate::worker::Unsub;
 
 /// What the list shows.
@@ -46,7 +48,7 @@ pub(super) enum By {
     Size,
 }
 
-/// The question about unsubscribing, then how it went, over the bottom of the window.
+/// Unsubscribing from a list: asked first, then how it went in the status bar, about the list.
 #[derive(Clone, Debug)]
 pub(super) struct Toast {
     pub acct: usize,
@@ -341,6 +343,7 @@ impl MailApp {
         if let Some(x) = self.sort.toast.as_mut() {
             x.step = Step::Working;
         }
+        self.say_unsubscribe();
         if !self.checking {
             self.worker.unsubscribe(acct, self.caches[t.acct].clone(), t.email.clone(), how);
         }
@@ -356,6 +359,38 @@ impl MailApp {
                 self.save_rules();
             }
             Err(e) => t.step = Step::Failed(e),
+        }
+        self.say_unsubscribe();
+    }
+
+    /// The status bar's line for how unsubscribing is going, about the list.
+    pub(super) fn say_unsubscribe(&mut self) {
+        let Some(t) = self.sort.toast.clone() else { return };
+        let line = match &t.step {
+            Step::Ask => return,
+            Step::Working => StatusLine::working("Unsubscribing…"),
+            Step::Done => {
+                let text = match t.method {
+                    Method::Page(_) => "The unsubscribe page is open in your browser.",
+                    _ => "Unsubscribed.",
+                };
+                let n = self.archivable(&t.email);
+                StatusLine { fix: if n > 0 { format!("Archive All {}", number(n)) } else { String::new() }, ..StatusLine::done(text) }
+            }
+            Step::Failed(e) => StatusLine::problem("Couldn't unsubscribe. Try again later.", e.clone(), "Try Again"),
+        };
+        self.lines.say(&self.ctx, line.about(t.name.clone()));
+    }
+
+    /// A button on the unsubscribe line: Try Again, or Archive All of the list's mail in the inbox.
+    pub(super) fn unsubscribe_fix(&mut self, fix: &str) {
+        let Some(t) = self.sort.toast.clone() else { return };
+        if fix.starts_with("Archive All") {
+            self.sort.toast = None;
+            self.acct = t.acct;
+            self.clean_sender(&t.email, &t.name, Change::Archive);
+        } else {
+            self.unsubscribe_now();
         }
     }
 
@@ -486,6 +521,7 @@ impl MailApp {
                     let method = Method::OneClick("https://harbor-weekly.example/unsubscribe/r1v3t".into());
                     let step = if scene == "unsubscribed" { Step::Done } else { Step::Ask };
                     self.sort.toast = Some(Toast { acct: 0, email: "newsletter@harbor-weekly.example".into(), name: "The Weekly Harbor".into(), method, step });
+                    self.say_unsubscribe();
                 }
             }
             "promotions" => {
@@ -499,27 +535,9 @@ impl MailApp {
 
     /// A row in the folder list: its icon, name and unread count.
     pub(super) fn side_row(&mut self, ui: &mut egui::Ui, icon: &str, shown: &str, unread: usize, selected: bool) -> egui::Response {
-        let v = ui.visuals().clone();
-        let retro = rivet_look::style::retro(ui.ctx());
-        let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
-        let p = ui.painter_at(r.expand(4.0));
-        let ink = if selected {
-            rivet_look::theme::paint_selected(&p, r, corner(retro, r_md()), &v, v.panel_fill, false)
-        } else {
-            if resp.hovered() {
-                p.rect_filled(r, corner(retro, r_md()), v.widgets.hovered.weak_bg_fill);
-            }
-            v.text_color()
-        };
-        if let Some(tex) = self.icon(ui.ctx(), icon) {
-            paint_tex(&p, &tex, Rect::from_center_size(egui::pos2(r.left() + 16.0, r.center().y), Vec2::splat(16.0)), if selected { ink } else { v.text_color().gamma_multiply(0.8) });
-        }
-        p.text(egui::pos2(r.left() + 34.0, r.center().y), Align2::LEFT_CENTER, shown, ui_font(14.0), ink);
-        if unread > 0 {
-            // A plain count in the muted text color; on the selected row, the row's own text color, softened.
-            let fg = if selected { ink.gamma_multiply(0.8) } else { v.weak_text_color() };
-            p.text(egui::pos2(r.right() - 10.0, r.center().y), Align2::RIGHT_CENTER, unread.to_string(), ui_font(12.5), fg);
-        }
+        let tex = self.icon(ui.ctx(), icon);
+        let count = if unread > 0 { unread.to_string() } else { String::new() };
+        let resp = rivet_look::sidebar::row(ui, tex.as_ref(), shown, &count, selected);
         resp.role(egui::accesskit::Role::TreeItem, if unread > 0 { format!("{shown}, {unread} unread") } else { shown.to_string() }).selected(selected)
     }
 
@@ -682,79 +700,18 @@ impl MailApp {
     }
 
     /// The toast about unsubscribing: the question, then how it went with Archive All.
+    /// Asks before unsubscribing; how it goes is said in the status bar.
     pub(super) fn toast_ui(&mut self, ctx: &egui::Context) {
-        let Some(t) = self.sort.toast.clone() else { return };
-        let mut click: Option<&str> = None;
-        let archivable = if t.step == Step::Done { self.archivable(&t.email) } else { 0 };
-        egui::Area::new(egui::Id::unique("mail-toast")).anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -46.0)).order(egui::Order::Foreground).show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
-                ui.set_max_width(560.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let v = ui.visuals().clone();
-                    match &t.step {
-                        Step::Ask => {
-                            ui.vertical(|ui| {
-                                ui.spacing_mut().item_spacing.y = 2.0;
-                                ui.label(egui::RichText::new(format!("Unsubscribe from {}?", t.name)).strong());
-                                let how = match t.method {
-                                    Method::OneClick(_) => "Mail asks the list to take you off it.",
-                                    Method::Mail(_) => "Mail sends the list an unsubscribe message for you.",
-                                    Method::Page(_) => "The list's unsubscribe page opens in your browser.",
-                                };
-                                ui.label(egui::RichText::new(how).size(12.5).color(v.weak_text_color()));
-                            });
-                            ui.add_space(8.0);
-                            if ui.button("Cancel").clicked() {
-                                click = Some("cancel");
-                            }
-                            if ui.add(egui::Button::new(egui::RichText::new("Unsubscribe").color(rivet_look::theme::StatusColors::on(v.selection.bg_fill))).fill(v.selection.bg_fill)).clicked() {
-                                click = Some("go");
-                            }
-                        }
-                        Step::Working => {
-                            ui.add(egui::Spinner::new().size(14.0));
-                            ui.label(format!("Unsubscribing from {}…", t.name));
-                        }
-                        Step::Done => {
-                            let text = match t.method {
-                                Method::Page(_) => "The unsubscribe page is open in your browser.".to_string(),
-                                _ => format!("Unsubscribed from {}.", t.name),
-                            };
-                            ui.label(text);
-                            ui.add_space(8.0);
-                            if archivable > 0 && ui.button(format!("Archive All {}", number(archivable))).on_hover_text("Archive every message from them in your inbox").clicked() {
-                                click = Some("archive");
-                            }
-                            if ui.add(egui::Button::new("✕").frame_when_inactive(false)).on_hover_text("Close").clicked() {
-                                click = Some("cancel");
-                            }
-                        }
-                        Step::Failed(e) => {
-                            ui.vertical(|ui| {
-                                ui.spacing_mut().item_spacing.y = 2.0;
-                                ui.label(format!("Couldn't unsubscribe from {}. Try again later.", t.name));
-                                ui.label(egui::RichText::new(e).size(12.0).color(v.weak_text_color()));
-                            });
-                            if ui.button("Try Again").clicked() {
-                                click = Some("go");
-                            }
-                            if ui.add(egui::Button::new("✕").frame_when_inactive(false)).on_hover_text("Close").clicked() {
-                                click = Some("cancel");
-                            }
-                        }
-                    }
-                });
-            });
-        });
-        match click {
-            Some("go") => self.unsubscribe_now(),
-            Some("archive") => {
-                self.sort.toast = None;
-                self.acct = t.acct;
-                self.clean_sender(&t.email, &t.name, Change::Archive);
-            }
-            Some(_) => self.sort.toast = None,
+        let Some(t) = self.sort.toast.clone().filter(|t| t.step == Step::Ask) else { return };
+        let title = format!("Unsubscribe from {}?", t.name);
+        let how = match t.method {
+            Method::OneClick(_) => "Mail asks the list to take you off it.",
+            Method::Mail(_) => "Mail sends the list an unsubscribe message for you.",
+            Method::Page(_) => "The list's unsubscribe page opens in your browser.",
+        };
+        match rivet_look::dialog::confirm(ctx, "mail-unsubscribe", &rivet_look::dialog::Question::new(&title, "Unsubscribe").line(how)) {
+            Some(rivet_look::dialog::Answer::Yes) => self.unsubscribe_now(),
+            Some(rivet_look::dialog::Answer::No) => self.sort.toast = None,
             None => {}
         }
     }

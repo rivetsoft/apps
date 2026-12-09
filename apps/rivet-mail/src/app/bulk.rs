@@ -201,6 +201,8 @@ pub(super) struct State {
     pub hidden: HashMap<(String, String), HashSet<u32>>,
     /// The Move To window is open.
     pub moving: bool,
+    /// The folder picked in the Move To window, by its place in the list.
+    pub move_pick: usize,
     /// The suggestion under the search bar the arrows are on.
     pub suggest_pick: usize,
     /// The people mail came from, for `from:` suggestions, and the list version they're for.
@@ -240,50 +242,39 @@ pub(super) fn complete(q: &str, s: &Suggestion) -> String {
     out
 }
 
-/// A row's box: empty, or filled with the accent and a tick.
+/// A row's box: empty, or filled with the accent and a tick; lit under the pointer.
 pub(super) fn paint_box(p: &egui::Painter, center: egui::Pos2, on: bool, hover: bool, v: &egui::Visuals) {
     let r = Rect::from_center_size(center, Vec2::splat(18.0));
-    let accent = v.selection.bg_fill;
-    if on {
-        p.rect_filled(r, 4.0, accent);
-        let ink = rivet_look::theme::StatusColors::on(accent);
-        let pts = [r.left_top() + Vec2::new(4.5, 9.5), r.left_top() + Vec2::new(7.8, 12.8), r.left_top() + Vec2::new(13.5, 5.8)];
-        p.line_segment([pts[0], pts[1]], Stroke::new(2.0, ink));
-        p.line_segment([pts[1], pts[2]], Stroke::new(2.0, ink));
-    } else {
-        p.rect_filled(r, 4.0, v.extreme_bg_color);
-        p.rect_stroke(r, 4.0, Stroke::new(1.5, if hover { v.strong_text_color() } else { v.weak_text_color() }), egui::StrokeKind::Inside);
+    if !on {
+        p.rect_filled(r, rivet_look::theme::r_xs(), if hover { rivet_look::list::hover_fill(v, v.panel_fill) } else { v.extreme_bg_color });
     }
+    rivet_look::widgets::paint_check(p, v, r, on, None);
 }
 
 /// What a row's menu offers: the actions, with Move To's folders and Junk the right way round.
-pub(super) fn row_menu(ui: &mut egui::Ui, folders: &[(String, String)], in_junk: bool, chosen: &mut Option<Change>) {
-    fn item(ui: &mut egui::Ui, label: &str, keys: &str, c: Change, chosen: &mut Option<Change>) {
-        if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() {
+pub(super) fn row_menu(m: &mut rivet_menu::Menus, folders: &[(String, String)], in_junk: bool, chosen: &mut Option<Change>) {
+    fn item(m: &mut rivet_menu::Menus, label: &str, keys: &str, c: Change, chosen: &mut Option<Change>) {
+        if m.item(label, keys, true) {
             *chosen = Some(c);
-            ui.close();
         }
     }
-    item(ui, "Archive", "E", Change::Archive, chosen);
-    item(ui, "Delete", "#", Change::Delete, chosen);
-    ui.menu_button("Move To", |ui| {
+    item(m, "Archive", "E", Change::Archive, chosen);
+    item(m, "Delete", "#", Change::Delete, chosen);
+    m.menu("Move To", |m| {
         for (name, shown) in folders {
-            if ui.button(shown).clicked() {
-                *chosen = Some(Change::Move(name.clone()));
-                ui.close();
-            }
+            item(m, shown, "", Change::Move(name.clone()), chosen);
         }
     });
-    ui.separator();
-    item(ui, "Mark as Read", "Shift+I", Change::Read(true), chosen);
-    item(ui, "Mark as Unread", "Shift+U", Change::Read(false), chosen);
-    item(ui, "Star", "S", Change::Star(true), chosen);
-    item(ui, "Unstar", "S", Change::Star(false), chosen);
-    ui.separator();
+    m.separator();
+    item(m, "Mark as Read", "Shift+I", Change::Read(true), chosen);
+    item(m, "Mark as Unread", "Shift+U", Change::Read(false), chosen);
+    item(m, "Star", "S", Change::Star(true), chosen);
+    item(m, "Unstar", "S", Change::Star(false), chosen);
+    m.separator();
     if in_junk {
-        item(ui, "Not Junk", "!", Change::Junk(false), chosen);
+        item(m, "Not Junk", "!", Change::Junk(false), chosen);
     } else {
-        item(ui, "Junk", "!", Change::Junk(true), chosen);
+        item(m, "Junk", "!", Change::Junk(true), chosen);
     }
 }
 
@@ -657,8 +648,8 @@ impl MailApp {
                     return;
                 }
                 let text = format!("{} {} of {}…", b.doing, number(done), count(b.total, "message"));
-                if let Some(n) = self.notices.iter_mut().find(|n| n.who.is_empty() && n.level == Level::Working && n.fix == Fix::UndoBatch) {
-                    n.text = text;
+                if self.lines.lines().any(|n| n.who.is_empty() && n.mark == rivet_look::status::Mark::Working && Fix::of(n) == Fix::UndoBatch) {
+                    self.say("", Level::Working, text, "", Fix::UndoBatch);
                 }
             }
             Reply::BulkDone { batch, outcome, undone } => {
@@ -871,7 +862,7 @@ impl MailApp {
                         for (a, b) in [(Vec2::new(-d, -d), Vec2::new(d, d)), (Vec2::new(-d, d), Vec2::new(d, -d))] {
                             ui.painter().line_segment([c + a, c + b], Stroke::new(1.4, col));
                         }
-                        if resp.on_hover_text("Remove This Filter").clicked() {
+                        if resp.on_hover_text("Remove this filter").clicked() {
                             drop = Some(k);
                         }
                     });
@@ -1027,29 +1018,28 @@ impl MailApp {
             return;
         }
         let folders: Vec<(String, String)> = self.move_folders().into_iter().filter(|(n, _)| *n != self.folder).collect();
-        let mut chosen = None;
-        let modal = egui::Modal::new(egui::Id::unique("mail-move-to")).show(ctx, |ui| {
-            ui.set_width(260.0);
-            ui.label(egui::RichText::new("Move To").font(ui_font(16.0)).strong());
-            ui.add_space(8.0);
+        let mut pick = self.bulk.move_pick.min(folders.len().saturating_sub(1));
+        let mut now = false;
+        let q = rivet_look::dialog::Question::new("Move to a folder", "Move");
+        let answer = rivet_look::dialog::confirm_with(ctx, "mail-move-to", &q, |ui| {
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                for (name, shown) in &folders {
-                    if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(shown).frame_when_inactive(false)).clicked() {
-                        chosen = Some(name.clone());
+                for (i, (_, shown)) in folders.iter().enumerate() {
+                    let r = rivet_look::list::row(ui, None, shown, "", i == pick);
+                    if r.clicked() {
+                        pick = i;
                     }
+                    now |= r.double_clicked();
                 }
             });
-            ui.add_space(6.0);
-            if ui.button("Cancel").clicked() {
-                self.bulk.moving = false;
-            }
         });
-        if modal.should_close() {
+        self.bulk.move_pick = pick;
+        if answer == Some(rivet_look::dialog::Answer::Yes) || now {
             self.bulk.moving = false;
-        }
-        if let Some(d) = chosen {
+            if let Some((name, _)) = folders.get(pick) {
+                self.act(Change::Move(name.clone()));
+            }
+        } else if answer.is_some() {
             self.bulk.moving = false;
-            self.act(Change::Move(d));
         }
     }
 
@@ -1214,15 +1204,15 @@ mod tests {
         app.refresh_convs();
         assert!(app.convs.len() < n);
         assert!(app.bulk.picks.keys.is_empty());
-        assert!(app.notices.iter().any(|x| x.fix == Fix::UndoBatch && x.text.starts_with("Archiving")));
+        assert!(app.lines.lines().any(|x| Fix::of(x) == Fix::UndoBatch && x.text.starts_with("Archiving")));
         let id = app.bulk.next - 1;
         app.bulk_reply(Reply::BulkProgress { batch: id, done: 1 });
         app.bulk_reply(Reply::BulkDone { batch: id, outcome: Ok(bulk::Outcome::default()), undone: None });
-        assert!(app.notices.iter().any(|x| x.text.starts_with("Archived")));
+        assert!(app.lines.lines().any(|x| x.text.starts_with("Archived")));
         app.undo_batch();
         app.refresh_convs();
         assert_eq!(app.convs.len(), n);
-        assert!(app.notices.iter().any(|x| x.text == "Undoing…"));
+        assert!(app.lines.lines().any(|x| x.text == "Undoing…"));
     }
 
     #[test]
@@ -1253,9 +1243,9 @@ mod tests {
         let failed = Job { uids: job.uids[..1].to_vec(), ..job.clone() };
         let done = Done { folder: job.folder.clone(), op: job.op.clone(), uids: job.uids[1..].to_vec(), moved: vec![], ids: vec![] };
         app.bulk_reply(Reply::BulkDone { batch: id, outcome: Ok(bulk::Outcome { done: vec![done], failed: vec![(failed, "NO busy".into())], stopped: false }), undone: None });
-        let line = app.notices.iter().find(|x| x.fix == Fix::TryAgain).expect("one line");
+        let line = app.lines.lines().find(|x| Fix::of(x) == Fix::TryAgain).expect("one line");
         assert_eq!(line.text, "1 message couldn't be archived.");
-        assert_eq!(app.notices.iter().filter(|x| x.who.is_empty()).count(), 1);
+        assert_eq!(app.lines.lines().filter(|x| x.who.is_empty()).count(), 1);
         // The one that failed shows again.
         app.refresh_convs();
         assert!(!app.convs.is_empty() && app.convs.len() < n);

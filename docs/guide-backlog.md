@@ -580,6 +580,31 @@ others). Without one, suggestions come from the words in the file.
 From `gui/prefs.rs`, Preferences, Editor, Vim keys: Normal, Insert and Visual modes, with counts,
 motions, text objects, the `.` repeat, search, and `:w`, `:q` and `:s`. The status bar shows the
 mode, and the Keyboard page lists them all.
+## Rivet Files
+
+### Sidebar: Host system files (Flatpak)
+
+Location: `apps/rivet-files/src/app/chrome.rs`, the tooltip on "Host system files".
+
+- In the Flatpak, File System at the top of the sidebar is the Flatpak's own copy of the
+  system: its /usr, /bin and /etc. Host system files is the computer's own /usr, /bin and
+  /etc, through /run/host.
+
+### Preferences: terminal mode's icons
+
+Location: `apps/rivet-files/src/app/dialogs.rs`, the hint under the monospace font.
+
+- Terminal mode draws its file icons from a Nerd Font. It uses the monospace font when that
+  is a Nerd Font, and otherwise looks for one installed. Without one, the icons stay as
+  they are.
+
+### Preferences: Use Rivet as the file picker
+
+Location: `apps/rivet-files/src/app/dialogs.rs`, the tooltip on "Use Rivet".
+
+- Apps that ask the desktop for a file picker (through the portal) get Rivet Files' Open
+  and Save window. The picker used before stays as the fallback, for anything Rivet Files
+  can't answer.
 
 ## Rivet Vice
 
@@ -693,6 +718,15 @@ Location: `apps/rivet-files/src/app/views.rs`, the right-click menu, "Open in Ri
 - The editor offers every day, every weekday, every week, every month and every year. A rule made in another program (every second Tuesday, the last Friday of the month) shows as Custom and is kept as it is unless another is chosen.
 - Opening one occurrence of a repeating event offers Change: This One or Every One. This One changes only that date (the others stay as they were); Every One moves the whole series by as much as this occurrence was moved.
 - Delete does the same: this occurrence only, or the event and every occurrence.
+
+### Rivet Cloud accounts
+
+From `app.rs`, the Rivet Cloud account dialog and Move to Rivet Cloud.
+
+A Rivet Cloud account adds the calendars on the paired server and syncs them both ways, signed in
+as this computer. Your other calendars stay as they are. Moving an account to Rivet Cloud makes it
+sync from the server, even when Rivet Calendar isn't open, and it leaves this computer; add a Rivet
+Cloud account to see its calendars here again.
 
 ## Rivet Snip
 
@@ -814,6 +848,13 @@ server after each check for mail, so other mail apps and phones see them there t
 uses what the list offers: a one-click request, a message sent from your account, or the list's
 page in your browser. Senders lists everyone who sends them; Keep moves a sender to the end of
 that list and changes nothing else.
+
+### Checking for mail
+
+From `app/prefs.rs`, Accounts, "Checking for mail".
+
+Servers that can say when mail arrives send it right away. The first check of a folder brings down
+this many of its newest messages.
 
 ## Rivet Contacts
 
