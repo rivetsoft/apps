@@ -308,7 +308,7 @@ impl RivetApp {
                 super::paint_tex(ui.painter(), &t, Rect::from_center_size(rect.center(), Vec2::splat(96.0)), Color32::WHITE);
             }
             if self.peek.rx.is_some() && kind != Kind::Other {
-                ui.put(Rect::from_min_size(rect.right_bottom() - Vec2::splat(26.0), Vec2::splat(18.0)), egui::Spinner::new().size(14.0));
+                rivet_look::widgets::paint_spinner(ui, rect.right_bottom() - Vec2::splat(17.0), false);
             }
             ui.add_space(4.0);
         }
@@ -460,9 +460,7 @@ impl RivetApp {
                     let (total, free) = disk.unwrap_or((0, 0));
                     let used = total.saturating_sub(free);
                     let frac = if total > 0 { used as f32 / total as f32 } else { 0.0 };
-                    let (bar, _) = ui.allocate_exact_size(Vec2::new(width - 20.0, 6.0), Sense::hover());
-                    ui.painter().rect_filled(bar, 3.0, v.widgets.inactive.bg_fill);
-                    ui.painter().rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * frac, bar.height())), 3.0, v.selection.bg_fill);
+                    rivet_look::widgets::progress_bar(ui, frac, 6.0, "Space used");
                     ui.add_space(2.0);
                     ui.label(if disk.is_some() { format!("{} free of {}", fsops::human_size(free), fsops::human_size(total)) } else { "…".to_string() });
                 });
@@ -595,7 +593,7 @@ impl RivetApp {
                     let c = chev_r.center();
                     for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                         let sq = Rect::from_center_size(c + Vec2::new(dx * 3.4, dy * 3.4), Vec2::splat(5.0));
-                        ui.painter().rect_filled(sq, 1.5, fg);
+                        ui.painter().rect_filled(sq, rivet_look::theme::r_xs(), fg);
                     }
                     if cresp.on_hover_text("Open with another application…").clicked() {
                         self.pending.push(Action::OpenWithDialog(vec![e.path.clone()]));
@@ -608,7 +606,7 @@ impl RivetApp {
                     x += 26.0;
                 }
                 // "Open with Image Viewer" when it fits, otherwise just "Open" (the app shows on hover).
-                let font = egui::FontId::proportional(13.5);
+                let font = crate::fonts::ui_font(13.5);
                 let fits = ui.painter().layout_no_wrap(label.clone(), font.clone(), fg).size().x <= r.right() - x - 10.0;
                 let shown = if fits || e.is_dir { label.clone() } else { "Open".to_string() };
                 let mut job = egui::text::LayoutJob::simple_singleline(shown, font, fg);
@@ -710,7 +708,7 @@ impl RivetApp {
             }
             toggle |= bresp.on_hover_text(if playing { "Pause" } else { "Play (muted)" }).clicked();
             let time = format!("{} / {}", preview::duration_text(self.peek.video_pos), preview::duration_text(duration));
-            let tw = ui.painter().layout_no_wrap(time.clone(), egui::FontId::proportional(11.5), col).size().x;
+            let tw = ui.painter().layout_no_wrap(time.clone(), crate::fonts::ui_font(11.5), col).size().x;
             let bar_w = (ui.available_width() - tw - 12.0).max(30.0);
             let (bar, bar_resp) = ui.allocate_exact_size(Vec2::new(bar_w, 22.0), Sense::click_and_drag());
             let bar_resp = bar_resp.role(Role::Slider, "Position");
@@ -728,10 +726,10 @@ impl RivetApp {
                 }
             }
             let track = Rect::from_center_size(bar.center(), Vec2::new(bar.width(), 4.0));
-            ui.painter().rect_filled(track, 2.0, v.widgets.inactive.bg_fill);
+            ui.painter().rect_filled(track, rivet_look::theme::r_xs(), v.widgets.inactive.bg_fill);
             let frac = if duration > 0.0 { (self.peek.video_pos / duration).clamp(0.0, 1.0) as f32 } else { 0.0 };
             let done = Rect::from_min_max(track.min, Pos2::new(track.left() + track.width() * frac, track.bottom()));
-            ui.painter().rect_filled(done, 2.0, v.selection.bg_fill);
+            ui.painter().rect_filled(done, rivet_look::theme::r_xs(), v.selection.bg_fill);
             if bar_resp.hovered() || bar_resp.dragged() {
                 ui.painter().circle_filled(Pos2::new(done.right(), track.center().y), 6.0, v.selection.bg_fill);
             }

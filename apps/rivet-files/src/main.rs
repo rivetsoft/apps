@@ -310,7 +310,7 @@ fn main() -> eframe::Result {
         settings.show_peek = false;
         settings.zen = false;
         settings.view = settings::ViewMode::List;
-        settings.sidebar_width = settings.sidebar_width.min(180.0);
+        settings.sidebar_width = settings.sidebar_width.min(rivet_look::sidebar::NAV_WIDTH);
         let t = r.window_title();
         picker::begin(r);
         Some(t)

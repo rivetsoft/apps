@@ -303,19 +303,7 @@ pub fn dir_size(p: &Path, deadline: std::time::Instant) -> (u64, u64, bool) {
     (size, count, true)
 }
 
-pub fn human_size(n: u64) -> String {
-    const U: [&str; 6] = ["bytes", "kB", "MB", "GB", "TB", "PB"];
-    if n < 1000 {
-        return if n == 1 { "1 byte".into() } else { format!("{n} bytes") };
-    }
-    let mut v = n as f64;
-    let mut i = 0;
-    while v >= 1000.0 && i < U.len() - 1 {
-        v /= 1000.0;
-        i += 1;
-    }
-    format!("{:.1} {}", v, U[i])
-}
+pub use rivet_xdg::text::human_size;
 
 #[cfg(test)]
 mod tests {

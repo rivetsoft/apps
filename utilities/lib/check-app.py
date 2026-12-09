@@ -53,10 +53,14 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # Apps written before this check: their findings are listed, and never fail CI. Take one off when
 # it's clean. A new app is never added here.
 REPORT_ONLY = {
-    "files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "color",
+    "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "color",
     "fetch", "longshot", "reader", "cinema", "greeter", "bookmarks", "recap",
     "rivetctl", "riveting", "cloud", "manager",
 }
+
+# Launcher entries named apart from their program: Rivet Files is the `rivet` program, and its
+# entry and icon are rivet-files (what the AppImage, Flatpak and AUR packages install).
+LAUNCHER = {"files": "rivet-files"}
 
 FIX = {
     "own-color": "use ui.visuals(), rivet_look::theme::status(ctx), rivet_look::style::drawn(ctx) or the palette",
@@ -222,15 +226,16 @@ def check_structure(app, srcs):
             app.add(os.path.join(app.dir, "src/main.rs"), 0, "crash", "no crash reports: rivet_xdg::crash::install is never called")
         elif main and not re.search(r"crash::show_unseen\(|crash::Notice\b", allsrc):
             app.add(None, 0, "crash", "crash reports are kept but never shown: no rivet_look::crash::show_unseen")
-        desk = os.path.join(app.dir, "data", app.program + ".desktop")
+        entry = LAUNCHER.get(app.id, app.program)
+        desk = os.path.join(app.dir, "data", entry + ".desktop")
         dtext = read(desk)
         if not dtext:
             app.add(desk, 0, "desktop", "missing")
         else:
-            for k in ("Name=", f"Exec={app.program}", f"Icon={app.program}"):
+            for k in ("Name=", f"Exec={app.program}", f"Icon={entry}"):
                 if k not in dtext:
                     app.add(desk, 0, "desktop", f"no {k} line")
-        svg = os.path.join(app.dir, "data", app.program + ".svg")
+        svg = os.path.join(app.dir, "data", entry + ".svg")
         if not os.path.exists(svg):
             app.add(svg, 0, "desktop", "no icon")
     cl = os.path.join(app.dir, "CHANGELOG.md")
