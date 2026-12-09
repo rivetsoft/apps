@@ -93,6 +93,14 @@ impl Settings {
         }
     }
 
+    /// Set every `key=value` line of `text`, keeping the keys it doesn't mention: for an app
+    /// that writes all of its own keys as text and must keep the keys of a newer version.
+    pub fn update(&mut self, text: &str) {
+        for (k, v) in Settings::parse(text).lines {
+            self.set(&k, v);
+        }
+    }
+
     pub fn remove(&mut self, key: &str) {
         self.lines.retain(|(k, _)| k != key);
     }
@@ -129,6 +137,13 @@ mod tests {
         s.set("sound", false);
         s.set("theme", "dark\nsneaky=1");
         assert_eq!(s.text(), "sound=false\nfrom_a_newer_version=7\nvolume=40\ntheme=dark sneaky=1\n");
+    }
+
+    #[test]
+    fn an_update_keeps_the_keys_it_does_not_name() {
+        let mut s = Settings::parse("theme=light\nfrom_a_newer_version=7\nrecent=/a\n");
+        s.update("theme=dark\nrecent=\nnew_key=x=y\n");
+        assert_eq!(s.text(), "theme=dark\nfrom_a_newer_version=7\nrecent=\nnew_key=x=y\n");
     }
 
     #[test]

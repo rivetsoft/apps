@@ -124,7 +124,9 @@ impl Settings {
             let _ = std::fs::create_dir_all(d);
         }
         let tmp = p.with_extension(format!("part-{}", std::process::id()));
-        if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, &p).is_err() {
+        let mut kept = rivet_xdg::settings::Settings::read(&p);
+        kept.update(&text);
+        if std::fs::write(&tmp, kept.text()).is_ok() && std::fs::rename(&tmp, &p).is_err() {
             let _ = std::fs::remove_file(&tmp);
         }
     }
