@@ -4,7 +4,7 @@ use eframe::egui::{self, Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, St
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use super::{r_md, accent_color, paint_tex, Action, Dialog, DragFiles, RivetApp};
+use super::{r_md, accent_color, paint_tex, Action, DragFiles, RivetApp};
 use crate::fsops;
 use crate::model::{self, Location};
 use crate::places;
@@ -15,13 +15,6 @@ use crate::settings::{SortKey, ToolItem, ViewMode};
 const MENU_EXTRA_PAD: f32 = 3.0;
 /// Left/right padding of the toolbar, shared by the status bar so the two line up.
 pub(super) const TOOLBAR_SIDE_PAD: i8 = rivet_look::toolbar::SIDE_PAD;
-
-/// Roomier items, for the menus behind the hamburger button.
-fn roomy(ui: &mut egui::Ui) {
-    ui.set_min_width(220.0);
-    ui.spacing_mut().button_padding = Vec2::new(10.0, 6.0);
-    ui.spacing_mut().item_spacing.y = 4.0;
-}
 
 impl RivetApp {
     pub(super) fn window_resize_edges(&mut self, ctx: &egui::Context) {
@@ -67,25 +60,10 @@ impl RivetApp {
         hit
     }
 
-    /// Comfortable spacing for right-click menus: wider, taller rows.
-    pub(super) fn comfy_menu(ui: &mut egui::Ui) {
-        ui.set_min_width(210.0);
-        ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-        ui.spacing_mut().item_spacing.y = 3.0;
-    }
-
-    /// Roomier items for menus opened from the hamburger button.
-    fn roomy_menu(&self, ui: &mut egui::Ui) {
-        if self.roomy_menus {
-            roomy(ui);
-        }
-    }
-
     pub(super) fn header(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let csd = !self.s.decorations;
         // With the menus on the panel (Rivet Shell's app menu), the window leaves its bar out.
         let show_menu = self.s.show_menubar && !self.s.zen && !self.appmenu.shown();
-        let style = |_: &mut egui::Ui| {};
         if !show_menu && !csd {
             return;
         }
@@ -110,10 +88,10 @@ impl RivetApp {
                                 + 8.0;
                             ui.allocate_ui_with_layout(Vec2::new(w, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.set_max_width(w);
-                                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw_styled(ui, &style), ctx));
+                                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), ctx));
                             });
                         } else {
-                            egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw_styled(ui, &style), ctx));
+                            egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), ctx));
                         }
                     }
                     if csd {
@@ -166,7 +144,7 @@ impl RivetApp {
                 let c = if kind == 2 { super::status(ctx).danger } else { ui.visuals().widgets.hovered.bg_fill };
                 ui.painter().circle_filled(rect.center(), 11.0, c);
             }
-            let tint = if hovered && kind == 2 { super::StatusColors::on(super::status(ctx).danger) } else { fg };
+            let tint = if hovered && kind == 2 { rivet_look::theme::on(super::status(ctx).danger) } else { fg };
             if let Some(t) = self.icon(ctx, names, 16.0) {
                 paint_tex(ui.painter(), &t, Rect::from_center_size(rect.center(), Vec2::splat(16.0)), tint);
             } else {
@@ -432,7 +410,7 @@ impl RivetApp {
         });
         m.menu("Help", |m| {
             if m.item("Keyboard Shortcuts", "F1", true) {
-                self.dialog = Dialog::Shortcuts;
+                self.open_keyboard();
             }
             m.separator();
             if m.item("About Rivet", "", true) {
@@ -469,7 +447,13 @@ impl RivetApp {
         let tex = self.icon(ctx, icons, 16.0);
         let flat = self.toolbar_drawing || self.flat_buttons;
         let size = if self.toolbar_drawing { rivet_look::toolbar::BUTTON } else { rivet_look::toolbar::SMALL_BUTTON };
-        rivet_look::toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, selected, flat, size)
+        // Without the icon theme's icon: Rivet's painted glyph for it, else the fallback text.
+        let icon = match (tex.as_ref(), painted_stand_in(fallback)) {
+            (Some(t), _) => rivet_look::toolbar::Icon::Texture(t),
+            (None, Some(g)) => rivet_look::toolbar::Icon::Glyph(g),
+            (None, None) => rivet_look::toolbar::Icon::None,
+        };
+        rivet_look::toolbar::icon_button(ui, icon, fallback, tip, enabled, selected, flat, size)
     }
 
     /// Draw one configurable toolbar item.
@@ -580,21 +564,18 @@ impl RivetApp {
 
     /// With the menu bar hidden, its menus live behind this hamburger button.
     fn hamburger_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        self.roomy_menus = true;
-        rivet_look::toolbar::menu_button(ui, "Menu (Ctrl+M shows the menu bar again)", |ui| {
-            self.roomy_menu(ui);
+        rivet_menu::hamburger(ui, "Menu (Ctrl+M shows the menu bar again)", |m| {
             if self.s.zen {
-                if ui.add(egui::Button::new("Leave Zen Mode").shortcut_text("F12")).clicked() {
+                if m.item("Leave Zen Mode", "F12", true) {
                     self.toggle_zen();
                 }
-            } else if ui.add(egui::Button::new("Show Menubar").shortcut_text("Ctrl+M")).clicked() {
+            } else if m.item("Show Menubar", "Ctrl+M", true) {
                 self.s.show_menubar = true;
                 self.dirty_settings = true;
             }
-            ui.separator();
-            self.menus(&mut rivet_menu::Menus::draw_styled(ui, &roomy), ctx);
+            m.separator();
+            self.menus(m, ctx);
         });
-        self.roomy_menus = false;
     }
 
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -614,8 +595,7 @@ impl RivetApp {
         }
         // Right-click on empty toolbar space to customize it.
         let bg = ui.interact(ui.max_rect(), Id::unique("toolbar-bg"), Sense::CLICK).role(Role::Toolbar, "Toolbar");
-        bg.context_menu(|ui| {
-            Self::comfy_menu(ui);
+        rivet_menu::context(&bg, |menu| if let Some(ui) = menu.ui() {
             if ui.button("Customize Toolbar…").clicked() {
                 self.open_prefs();
             }
@@ -756,21 +736,13 @@ impl RivetApp {
         let in_dir = self.current_dir().is_some() || matches!(self.tab().loc, Location::Search { .. });
         let changed;
         let mut run_deep = false;
-        // Search icon at the start of the field.
-        let fg = ui.visuals().weak_text_color();
-        if let Some(t) = self.icon(ctx, &["edit-find-symbolic", "system-search-symbolic"], 16.0) {
-            let (r, _) = ui.allocate_exact_size(Vec2::new(20.0, 26.0), Sense::hover());
-            paint_tex(ui.painter(), &t, Rect::from_center_size(r.center(), Vec2::splat(15.0)), fg);
-        }
+        let icon = self.icon(ctx, &["edit-find-symbolic", "system-search-symbolic"], 16.0);
         {
             let focus = self.search_focus;
             let t = &mut self.tabs[self.active];
-            let resp = ui.add(
-                egui::TextEdit::singleline(&mut t.filter)
-                    .frame(egui::Frame::NONE).align(egui::Align2::LEFT_CENTER).min_size(Vec2::new(0.0, 26.0))
-                    .desired_width((ui.available_width() - 150.0).max(80.0))
-                    .hint_text("Filter this folder. Press Enter to search all subfolders."),
-            );
+            let width = (ui.available_width() - 150.0).max(80.0);
+            let out = rivet_look::search::SearchBox::new(&mut t.filter, ("files-filter", self.active), "Filter this folder").icon(icon.as_ref()).focus(focus).fill(Color32::TRANSPARENT).size(26.0, 13.5).width(width).show(ui);
+            let resp = out.response.on_hover_text("Enter searches the subfolders too");
             if focus {
                 resp.request_focus();
                 if let Some(mut state) = egui::TextEdit::load_state(ctx, resp.id) {
@@ -779,12 +751,12 @@ impl RivetApp {
                     state.store(ctx, resp.id);
                 }
             }
-            changed = resp.changed();
+            changed = out.changed;
             if resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) && !t.filter.trim().is_empty() {
                 run_deep = true;
             }
             if t.searching {
-                ui.spinner();
+                rivet_look::widgets::spinner(ui);
             }
         }
         self.search_focus = false;
@@ -865,8 +837,7 @@ impl RivetApp {
             self.start_path_editing();
         }
         let here = self.current_dir();
-        bg.context_menu(|ui| {
-            Self::comfy_menu(ui);
+        rivet_menu::context(&bg, |menu| if let Some(ui) = menu.ui() {
             if let Some(d) = &here
                 && ui.button("Copy Location").clicked() {
                     ui.ctx().copy_text(d.display().to_string());
@@ -902,8 +873,7 @@ impl RivetApp {
                             _ => None,
                         };
                         if let Some(d) = crumb_dir {
-                            resp.context_menu(|ui| {
-                                Self::comfy_menu(ui);
+                            rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() {
                                 if ui.button("Copy Location").clicked() {
                                     ui.ctx().copy_text(d.display().to_string());
                                     self.flash("Location copied");
@@ -1256,12 +1226,12 @@ impl RivetApp {
         ui.painter().galley(Pos2::new(icon_rect.right() + 12.0, icon_rect.center().y - g.size().y / 2.0), g, fg);
         if let Some(u) = usage {
             let bar = Rect::from_min_max(Pos2::new(icon_rect.right() + 12.0, rect.bottom() - 9.0), Pos2::new(text_right, rect.bottom() - 6.0));
-            ui.painter().rect_filled(bar, 1.5, v.widgets.inactive.bg_fill);
+            ui.painter().rect_filled(bar, rivet_look::theme::r_xs(), v.widgets.inactive.bg_fill);
             let mut filled = bar;
             filled.set_right(bar.left() + bar.width() * u.clamp(0.0, 1.0));
             // The theme's tertiary color; red when nearly full.
             let c = if u > 0.9 { super::status(ui.ctx()).danger } else { self.theme_trio().2 };
-            ui.painter().rect_filled(filled, 1.5, c);
+            ui.painter().rect_filled(filled, rivet_look::theme::r_xs(), c);
         }
         let mut eject_clicked = false;
         if eject {
@@ -1307,7 +1277,7 @@ impl RivetApp {
     fn my_computer(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let home = places::home();
         let (resp, _) = self.place_row(ui, ctx, &["user-home"], "Home", Some(Location::Dir(home.clone())), None, false);
-        resp.context_menu(|ui| { Self::comfy_menu(ui); self.place_menu(ui, &home) });
+        rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, &home) });
         let d = self.user_dirs.clone();
         for (p, icon, label) in [
             (&d.desktop, "user-desktop", "Desktop"),
@@ -1320,19 +1290,19 @@ impl RivetApp {
             if let Some(p) = p {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| label.into());
                 let (resp, _) = self.place_row(ui, ctx, &[icon, "folder"], &name, Some(Location::Dir(p.clone())), None, false);
-                resp.context_menu(|ui| { Self::comfy_menu(ui); self.place_menu(ui, p) });
+                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, p) });
             }
         }
         self.place_row(ui, ctx, &["document-open-recent", "folder-recent"], "Recent", Some(Location::Recent), None, false);
         let root_usage = places::disk_space(Path::new("/")).map(|(t, f)| if t > 0 { 1.0 - f as f32 / t as f32 } else { 0.0 });
         let (resp, _) = self.place_row(ui, ctx, &["drive-harddisk-system", "drive-harddisk"], "File System", Some(Location::Dir("/".into())), root_usage, false);
-        resp.context_menu(|ui| { Self::comfy_menu(ui); self.place_menu(ui, Path::new("/")) });
+        rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, Path::new("/")) });
         // Flatpak's /usr and /etc are the runtime. The computer's copies are under /run/host.
         if places::in_flatpak() {
             let host = PathBuf::from("/run/host");
             if host.is_dir() {
                 let (resp, _) = self.place_row(ui, ctx, &["drive-harddisk", "folder"], "Host system files", Some(Location::Dir(host.clone())), None, false);
-                let _ = resp.on_hover_text("The computer's /usr, /bin and /etc. Flatpak keeps its own copies of those at the top of File System.");
+                let _ = resp.on_hover_text("The computer's own system folders, not the Flatpak's copies");
             }
         }
         // A file picker has no use for the Trash.
@@ -1341,9 +1311,10 @@ impl RivetApp {
         }
         let trash_icon: &[&str] = if self.trash_empty { &["user-trash"] } else { &["user-trash-full", "user-trash"] };
         let (resp, _) = self.place_row(ui, ctx, trash_icon, "Trash", Some(Location::Trash), None, false);
-        resp.context_menu(|ui| {
-                    Self::comfy_menu(ui);
-            if ui.add_enabled(!self.trash_empty, egui::Button::new("Empty Trash")).clicked() {
+        rivet_menu::context(&resp, |menu| {
+            if let Some(ui) = menu.ui()
+                && ui.add_enabled(!self.trash_empty, egui::Button::new("Empty Trash")).clicked()
+            {
                 self.pending.push(Action::EmptyTrash);
             }
         });
@@ -1361,8 +1332,7 @@ impl RivetApp {
                     vec!["folder-remote", "folder"]
                 };
                 let (resp, _) = self.place_row(ui, ctx, &icon, &b.label, Some(Location::Dir(b.path.clone())), None, false);
-                resp.context_menu(|ui| {
-                    Self::comfy_menu(ui);
+                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() {
                     self.place_menu(ui, &b.path);
                     ui.separator();
                     if ui.button("Rename…").clicked() {
@@ -1384,8 +1354,7 @@ impl RivetApp {
                 if eject {
                     self.pending.push(Action::Unmount(m.clone()));
                 }
-                resp.context_menu(|ui| {
-                    Self::comfy_menu(ui);
+                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() {
                     self.place_menu(ui, &m.path);
                     ui.separator();
                     if ui.button("Unmount").clicked() {
@@ -1403,7 +1372,7 @@ impl RivetApp {
                 if eject {
                     self.pending.push(Action::Unmount(m.clone()));
                 }
-                resp.context_menu(|ui| { Self::comfy_menu(ui); self.place_menu(ui, &m.path) });
+                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, &m.path) });
             }
         }
     }
@@ -1512,7 +1481,7 @@ impl RivetApp {
             if resp.dnd_hover_payload::<DragFiles>().is_some() {
                 ui.painter().rect_stroke(rect, r_md(), Stroke::new(2.0, accent), StrokeKind::Inside);
             }
-            resp.context_menu(|ui| { Self::comfy_menu(ui); self.place_menu(ui, &p) });
+            rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, &p) });
         }
     }
 
@@ -1532,35 +1501,24 @@ impl RivetApp {
     }
 }
 
-/// How well `name` matches what was typed (higher is better), or None.
-/// Starts-with beats contains, which beats the letters appearing in order.
-pub(super) fn fuzzy_score(name: &str, typed: &str) -> Option<i32> {
-    if typed.is_empty() {
-        return Some(0);
-    }
-    let n = name.to_lowercase();
-    let t = typed.to_lowercase();
-    if n == t {
-        return Some(3000);
-    }
-    if n.starts_with(&t) {
-        return Some(2000 - n.len() as i32);
-    }
-    if let Some(pos) = n.find(&t) {
-        return Some(1000 - pos as i32 * 4 - n.len() as i32);
-    }
-    // Letters in order, with as few gaps as possible.
-    let mut gaps = 0;
-    let mut last: Option<usize> = None;
-    let mut chars = n.char_indices();
-    for tc in t.chars() {
-        let (i, _) = chars.find(|(_, c)| *c == tc)?;
-        if let Some(l) = last {
-            gaps += (i - l - 1) as i32;
-        }
-        last = Some(i);
-    }
-    Some(500 - gaps * 8 - n.len() as i32)
+pub(super) use rivet_look::quick::fuzzy_score;
+
+/// The painted glyph standing in for a toolbar button's fallback text, where there is one.
+fn painted_stand_in(fallback: &str) -> Option<rivet_look::glyphs::Glyph> {
+    use rivet_look::glyphs::Glyph;
+    Some(match fallback {
+        "◀" => Glyph::Back,
+        "▶" => Glyph::Forward,
+        "▲" => Glyph::Up,
+        "⟳" => Glyph::Refresh,
+        "🔍" => Glyph::Find,
+        "+" => Glyph::Add,
+        "🗑" => Glyph::Trash,
+        "i" => Glyph::Info,
+        "◧" | "◨" => Glyph::Sidebar,
+        "≡" => Glyph::Menu,
+        _ => return None,
+    })
 }
 
 /// Sub-folders of the folder typed so far (`prefix`, up to and including the last "/")

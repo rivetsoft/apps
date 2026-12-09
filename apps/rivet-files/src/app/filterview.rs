@@ -213,7 +213,7 @@ impl RivetApp {
             }
             if active.as_ref() == Some(scope) {
                 let u = Rect::from_center_size(Pos2::new(r.center().x, r.bottom() - 3.0), Vec2::new(16.0, 2.5));
-                ui.painter().rect_filled(u, 1.5, accent);
+                ui.painter().rect_filled(u, rivet_look::theme::r_xs(), accent);
             }
             let tip = match i {
                 0 => "Global: for every folder that has no filter of its own".to_string(),
@@ -251,7 +251,7 @@ impl RivetApp {
                 let title = rows.iter().find(|(s, _)| *s == pick).map(|(_, l)| l.clone()).unwrap_or_default();
                 ui.add(egui::Label::new(egui::RichText::new(title).strong()).truncate());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    super::dialogs::switch(ui, &mut f.enabled, true, "Use these filters").on_hover_text(if f.enabled { "On" } else { "Off" });
+                    rivet_look::widgets::switch(ui, &mut f.enabled, true, "Use these filters").on_hover_text(if f.enabled { "On" } else { "Off" });
                 });
             });
             let heading = |ui: &mut egui::Ui, t: &str| {

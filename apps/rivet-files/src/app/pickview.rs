@@ -334,9 +334,9 @@ impl RivetApp {
         };
         let mut go = false;
         let mut back = false;
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(super::r_lg());
+        let frame = rivet_look::dialog::frame(ctx);
         let enter = rivet_look::widgets::return_default(ctx);
-        let r = egui::Modal::new(Id::unique("picker-replace")).frame(frame).show(ctx, |ui| {
+        let r = egui::Modal::new(Id::unique("picker-replace")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
             ui.set_width(380.0);
             ui.label(egui::RichText::new(title).heading());
             ui.add_space(8.0);
@@ -345,7 +345,7 @@ impl RivetApp {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let danger = super::status(ui.ctx()).danger;
-                    if ui.add(egui::Button::new(egui::RichText::new("Replace").color(super::StatusColors::on(danger))).fill(danger)).clicked() {
+                    if ui.add(egui::Button::new(egui::RichText::new("Replace").color(rivet_look::theme::on(danger))).fill(danger)).clicked() {
                         go = true;
                     }
                     if ui.button("Cancel").clicked() {

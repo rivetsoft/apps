@@ -560,6 +560,32 @@ Rivet Shell's lock screen checks the password through PAM, using the "rivet-shel
 locker, the command must keep running until the screen unlocks, so the shell knows the screen is
 locked. That is why swaylock's `-f` (which makes it return at once) has to be left out.
 
+## Rivet Files
+
+### Sidebar: Host system files (Flatpak)
+
+Location: `apps/rivet-files/src/app/chrome.rs`, the tooltip on "Host system files".
+
+- In the Flatpak, File System at the top of the sidebar is the Flatpak's own copy of the
+  system: its /usr, /bin and /etc. Host system files is the computer's own /usr, /bin and
+  /etc, through /run/host.
+
+### Preferences: terminal mode's icons
+
+Location: `apps/rivet-files/src/app/dialogs.rs`, the hint under the monospace font.
+
+- Terminal mode draws its file icons from a Nerd Font. It uses the monospace font when that
+  is a Nerd Font, and otherwise looks for one installed. Without one, the icons stay as
+  they are.
+
+### Preferences: Use Rivet as the file picker
+
+Location: `apps/rivet-files/src/app/dialogs.rs`, the tooltip on "Use Rivet".
+
+- Apps that ask the desktop for a file picker (through the portal) get Rivet Files' Open
+  and Save window. The picker used before stays as the fallback, for anything Rivet Files
+  can't answer.
+
 ## Rivet Vice
 
 ### Opening, extracting and making archives

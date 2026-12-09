@@ -204,20 +204,14 @@ impl RivetApp {
     fn column_row(&mut self, ui: &egui::Ui, ctx: &egui::Context, row: Rect, e: &Entry, selected: bool, on_path: bool, hovered: bool, z: f32) {
         let v = ui.visuals().clone();
         let pill = row.shrink2(Vec2::new(4.0, 0.0));
-        if selected {
-            ui.painter().rect_filled(pill, r_sm(), v.selection.bg_fill);
-        } else if on_path {
-            ui.painter().rect_filled(pill, r_sm(), v.selection.bg_fill.gamma_multiply(0.3));
-        } else if hovered {
-            ui.painter().rect_filled(pill, r_sm(), v.widgets.hovered.weak_bg_fill);
+        let bg = v.extreme_bg_color;
+        if on_path && !selected {
+            // The folders leading to the next column: the selected tile's tint, with no edge.
+            ui.painter().rect_filled(pill, r_sm(), super::selected_tile(&v, bg).0);
         }
-        let fg = if selected { v.selection.stroke.color } else { v.text_color() };
+        let fg = rivet_look::list::paint(ui.painter(), pill, &v, bg, selected, hovered && !on_path, None).text;
         let icon_rect = Rect::from_min_size(Pos2::new(pill.left() + 6.0, row.center().y - z / 2.0), Vec2::splat(z));
-        if selected {
-            if let Some(t) = self.entry_mask(ctx, e, z) {
-                paint_tex(ui.painter(), &t, icon_rect, fg);
-            }
-        } else if let Some(t) = self.entry_texture(ctx, e, z) {
+        if let Some(t) = self.entry_texture(ctx, e, z) {
             let painter = ui.painter().clone();
             self.icon_lift(ctx, &painter, e, &t, icon_rect, v.dark_mode);
             paint_tex(ui.painter(), &t, icon_rect, self.tint_for(e));
@@ -282,7 +276,7 @@ impl RivetApp {
                 self.click_item(vi, ctx, &resp);
                 self.dnd_item(ctx, vi, &resp);
                 let resp = resp.on_hover_text_at_pointer(self.tooltip(&e));
-                resp.context_menu(|ui| self.item_menu(ui, &e));
+                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.item_menu(ui, &e) });
             }
         });
     }

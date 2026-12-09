@@ -6,7 +6,7 @@ use eframe::egui::{self, Id, Key, Vec2};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use super::{Dialog, RivetApp, r_lg, r_md};
+use super::{Dialog, RivetApp, r_md};
 use crate::rename::{self, CaseMode, DateSource, From, Mode, Part, Rules};
 
 pub(super) struct BulkState {
@@ -24,12 +24,7 @@ impl BulkState {
 
 /// A row of pill choices (the same look as Preferences).
 fn pills<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)]) {
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(4.0, 6.0);
-        for (v, label) in choices {
-            ui.selectable_value(value, *v, *label);
-        }
-    });
+    rivet_look::widgets::segmented(ui, value, choices);
 }
 
 /// A text field in the app's shaded style.
@@ -67,8 +62,8 @@ impl RivetApp {
         let mut ok = false;
         let mut cancel = false;
 
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(r_lg());
-        let r = egui::Modal::new(Id::unique("bulk-rename")).frame(frame).show(ctx, |ui| {
+        let frame = rivet_look::dialog::frame(ctx);
+        let r = egui::Modal::new(Id::unique("bulk-rename")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
             ui.set_width(760.0);
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
@@ -83,7 +78,7 @@ impl RivetApp {
                     let resp = resp.role(Role::Button, "Close").on_hover_text("Close (Esc)");
                     let fg = if resp.hovered() {
                         ui.painter().circle_filled(r.center(), 13.0, danger);
-                        super::StatusColors::on(danger)
+                        rivet_look::theme::on(danger)
                     } else {
                         v.text_color()
                     };
@@ -293,7 +288,7 @@ impl RivetApp {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
                     let can = changes > 0 && problems == 0;
-                    let btn = egui::Button::new(egui::RichText::new("Rename").color(if can { super::StatusColors::on(success) } else { weak })).fill(if can { success } else { v.widgets.inactive.weak_bg_fill });
+                    let btn = egui::Button::new(egui::RichText::new("Rename").color(if can { rivet_look::theme::on(success) } else { weak })).fill(if can { success } else { v.widgets.inactive.weak_bg_fill });
                     if ui.add_enabled(can, btn).clicked() {
                         ok = true;
                     }
