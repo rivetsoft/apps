@@ -25,7 +25,12 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
   and a small `/usr/local/bin/softcore-session` that starts the Softcore of whoever signs in, so
   GDM, SDDM, LightDM, greetd and Rivet Greeter all list it and updates never need the password
   again. When no password window can open, it gives the `sudo` command to run instead.
-  Removing Softcore takes both files away, with the same password.
+  An entry that starts `/usr/local/bin/softcore` itself (from installing by hand before the
+  launcher) is moved aside to `softcore.desktop.before-rivet` and replaced, so the session
+  runs the Softcore Rivet Manager updates; the program there stays, and Doctor says when the
+  session runs a copy other than the installed one.
+  Removing Softcore takes both files away, with the same password, unless a Softcore
+  installed for everyone is still there for the launcher to start.
 - **Stable, alpha or edge.** Settings → Versions decides what's offered. Stable: an app's
   stable releases, or its alpha versions while it has no stable release yet. Alpha: every
   release, alpha versions included. Edge: a build of each app's newest code from `main`, made

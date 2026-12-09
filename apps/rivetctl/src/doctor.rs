@@ -31,6 +31,9 @@ fn fix_text(fix: &Fix) -> Option<String> {
         Fix::Action(Action::LoginScreen(id)) => {
             format!("rivetctl install {id} puts it back; it asks for your password.")
         }
+        Fix::Action(Action::LoginProgram(id)) => format!(
+            "rivetctl install {id} makes the login screen start it; it asks for your password. Sign out and back in after."
+        ),
         Fix::Action(Action::FilePicker(p)) => {
             format!("{} --file-picker on sets it up again.", p.display())
         }

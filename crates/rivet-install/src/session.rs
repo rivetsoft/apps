@@ -3,7 +3,10 @@
 //! can write, so this is the one step of an install that asks for a password. It writes two
 //! files: the session entry, and a small launcher in /usr/local/bin that starts the Softcore of
 //! whoever signs in (the one Rivet Manager keeps in their ~/.local/bin), so updates never need
-//! root again. Nothing here is written without asking: the root part runs through pkexec, or
+//! root again. An entry from before the launcher (Softcore's own installer used to start
+//! /usr/local/bin/softcore directly) kept the session on that copy however often Softcore was
+//! updated; it is set aside, never deleted, and replaced by this one. Nothing here is written
+//! without asking: the root part runs through pkexec, or
 //! sudo in a terminal, and when neither can ask, the exact command to run is given instead.
 
 use std::os::unix::fs::PermissionsExt;
@@ -45,6 +48,9 @@ pub enum Status {
     Changed,
     /// Nothing lists Softcore.
     Missing,
+    /// Listed by an entry that starts one copy of Softcore directly (/usr/local/bin/softcore,
+    /// from installing by hand), so the session never runs the one Rivet Manager updates.
+    Bypassed,
     /// Listed by something else (Softcore's own installer for everyone, a package): left alone.
     Other,
 }
@@ -52,12 +58,12 @@ pub enum Status {
 impl Status {
     /// Softcore shows at login, one way or another.
     pub fn shown(self) -> bool {
-        matches!(self, Status::Listed | Status::Other)
+        matches!(self, Status::Listed | Status::Other | Status::Bypassed)
     }
 
     /// This step has something to put in place.
     pub fn needs_writing(self) -> bool {
-        matches!(self, Status::Changed | Status::Missing)
+        matches!(self, Status::Changed | Status::Missing | Status::Bypassed)
     }
 
     /// Rivet Manager's files are there, to take away on removal.
@@ -73,6 +79,7 @@ fn pretend() -> Option<Status> {
         "missing" => Some(Status::Missing),
         "changed" => Some(Status::Changed),
         "other" => Some(Status::Other),
+        "bypassed" => Some(Status::Bypassed),
         _ => None,
     }
 }
@@ -81,16 +88,48 @@ pub fn status() -> Status {
     pretend().unwrap_or_else(|| status_in(Path::new("/")))
 }
 
+/// The program an entry's Exec line starts, without its arguments.
+fn exec(text: &str) -> Option<&str> {
+    text.lines()
+        .find_map(|l| l.trim().strip_prefix("Exec="))?
+        .split_whitespace()
+        .next()
+}
+
+fn ours(text: &str) -> bool {
+    text.lines().any(|l| l.trim() == "X-Rivet-Welcome=true")
+}
+
+/// An entry that starts the copy installed by hand, or whichever `softcore` comes first on the
+/// login manager's PATH, instead of the launcher. A package's entry (/usr/bin) is left alone.
+fn bypasses(text: &str) -> bool {
+    !ours(text) && matches!(exec(text), Some("softcore" | "/usr/local/bin/softcore"))
+}
+
+/// The entries login managers read, in the order they look: /usr/local/share comes before
+/// /usr/share in XDG_DATA_DIRS, so an entry there hides the other.
+fn entries(root: &Path) -> [(PathBuf, Option<String>); 2] {
+    [LOCAL_SESSIONS, SESSIONS].map(|dir| {
+        let p = root.join(dir).join(FILE);
+        let text = std::fs::read_to_string(&p).ok();
+        (p, text)
+    })
+}
+
 /// The same, under `root` (a test's folder, or `/`).
 pub fn status_in(root: &Path) -> Status {
-    let Ok(text) = std::fs::read_to_string(root.join(SESSIONS).join(FILE)) else {
-        return if root.join(LOCAL_SESSIONS).join(FILE).is_file() {
+    let [(_, local), (_, system)] = entries(root);
+    if local.as_deref().is_some_and(bypasses) || system.as_deref().is_some_and(bypasses) {
+        return Status::Bypassed;
+    }
+    let Some(text) = system else {
+        return if local.is_some() {
             Status::Other
         } else {
             Status::Missing
         };
     };
-    if !text.lines().any(|l| l.trim() == "X-Rivet-Welcome=true") {
+    if !ours(&text) {
         return Status::Other;
     }
     // The login manager runs the launcher as the person signing in, so everyone has to be
@@ -108,11 +147,21 @@ pub fn status_in(root: &Path) -> Status {
 
 /// The root part of adding the entry, as a script for sh: both files from here-documents (so
 /// nothing is copied from a folder anyone else could change), then their SELinux labels.
+/// An entry that bypasses the launcher is first set aside beside itself as
+/// softcore.desktop.before-rivet, which login managers don't read, so nothing is deleted.
 fn add_script(root: &Path) -> String {
     let p = |rel: &str| root.join(rel).display().to_string();
     let (entry, launcher) = (p(&format!("{SESSIONS}/{FILE}")), p(LAUNCHER));
+    let aside: String = entries(root)
+        .iter()
+        .filter(|(_, text)| text.as_deref().is_some_and(bypasses))
+        .map(|(e, _)| {
+            let e = e.display();
+            format!("b='{e}.before-rivet'\nif [ -e \"$b\" ]; then b=\"$b.$(date +%s)\"; fi\nmv -f '{e}' \"$b\"\n")
+        })
+        .collect();
     format!(
-        "set -e\numask 022\nmkdir -p '{sessions}' '{bin}'\ncat > '{launcher}.new' <<'RIVET_LAUNCHER'\n{LAUNCHER_TEXT}RIVET_LAUNCHER\nchmod 755 '{launcher}.new'\nmv -f '{launcher}.new' '{launcher}'\ncat > '{entry}.new' <<'RIVET_ENTRY'\n{text}RIVET_ENTRY\nchmod 644 '{entry}.new'\nmv -f '{entry}.new' '{entry}'\nif command -v restorecon >/dev/null 2>&1; then restorecon '{launcher}' '{entry}' >/dev/null 2>&1 || true; fi\n",
+        "set -e\numask 022\n{aside}mkdir -p '{sessions}' '{bin}'\ncat > '{launcher}.new' <<'RIVET_LAUNCHER'\n{LAUNCHER_TEXT}RIVET_LAUNCHER\nchmod 755 '{launcher}.new'\nmv -f '{launcher}.new' '{launcher}'\ncat > '{entry}.new' <<'RIVET_ENTRY'\n{text}RIVET_ENTRY\nchmod 644 '{entry}.new'\nmv -f '{entry}.new' '{entry}'\nif command -v restorecon >/dev/null 2>&1; then restorecon '{launcher}' '{entry}' >/dev/null 2>&1 || true; fi\n",
         sessions = p(SESSIONS),
         bin = p("usr/local/bin"),
         text = entry_text(),
@@ -216,8 +265,10 @@ pub fn add(ask: Ask) -> Result<(), Refusal> {
 }
 
 /// Take Rivet Manager's entry and launcher away, when they're there.
+/// They stay while a Softcore installed for everyone is left (by hand, or a package), since
+/// the launcher starts that one for people without their own.
 pub fn remove(ask: Ask) -> Result<(), Refusal> {
-    if !status().ours() {
+    if !status().ours() || system_wide(Path::new("/")) {
         return Ok(());
     }
     let root = Path::new("/");
@@ -228,6 +279,76 @@ pub fn remove(ask: Ask) -> Result<(), Refusal> {
         root,
         false,
     )
+}
+
+fn system_wide(root: &Path) -> bool {
+    SYSTEM_PROGRAMS.iter().any(|p| runnable(&root.join(p)))
+}
+
+/// Softcore installed for everyone, in the launcher's order after the person's own.
+const SYSTEM_PROGRAMS: [&str; 2] = ["usr/local/bin/softcore", "usr/bin/softcore"];
+
+fn runnable(p: &Path) -> bool {
+    std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// What signing in to Softcore starts for this person: the entry login managers use and the
+/// program it ends up running (through the launcher, the one it picks). None when nothing
+/// lists Softcore or the program it names isn't there.
+pub fn runs() -> Option<(PathBuf, PathBuf)> {
+    runs_in(Path::new("/"), &crate::local::bin_home())
+}
+
+/// The same, under `root`, for someone whose own programs are in `bin_home`.
+pub fn runs_in(root: &Path, bin_home: &Path) -> Option<(PathBuf, PathBuf)> {
+    let (entry, text) = entries(root).into_iter().find_map(|(p, t)| Some((p, t?)))?;
+    let program = match exec(&text)? {
+        e if e == format!("/{LAUNCHER}") => std::iter::once(bin_home.join("softcore"))
+            .chain(SYSTEM_PROGRAMS.iter().map(|p| root.join(p)))
+            .find(|p| runnable(p))?,
+        e if e.starts_with('/') => root.join(e.trim_start_matches('/')),
+        name => ["usr/local/bin", "usr/bin"]
+            .iter()
+            .map(|d| root.join(d).join(name))
+            .find(|p| runnable(p))?,
+    };
+    runnable(&program).then_some((entry, program))
+}
+
+/// The Softcore compositors this person has running now, by the program each started from
+/// (which reads `... (deleted)` once an update has replaced it), with its process's own copy
+/// to ask its version.
+pub fn running() -> Vec<(String, PathBuf)> {
+    // SAFETY: getuid only reads.
+    let me = unsafe { libc::getuid() };
+    let Ok(procs) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    procs
+        .flatten()
+        .filter(|d| {
+            d.file_name()
+                .to_string_lossy()
+                .bytes()
+                .all(|b| b.is_ascii_digit())
+        })
+        .filter(|d| {
+            d.metadata()
+                .is_ok_and(|m| std::os::unix::fs::MetadataExt::uid(&m) == me)
+        })
+        .filter_map(|d| {
+            let exe = std::fs::read_link(d.path().join("exe")).ok()?;
+            let shown = exe.display().to_string();
+            if !shown.trim_end_matches(" (deleted)").ends_with("/softcore") {
+                return None;
+            }
+            // Its helpers (softcore msg, softcore portal) are the same program; the compositor
+            // is the one with no subcommand.
+            let cmd = std::fs::read(d.path().join("cmdline")).ok()?;
+            let first = cmd.split(|b| *b == 0).nth(1).unwrap_or_default();
+            (first.is_empty() || first.starts_with(b"-")).then(|| (shown, d.path().join("exe")))
+        })
+        .collect()
 }
 
 /// Keep the script, run it as root the way `ask` says, and check the result under `root`.
@@ -382,7 +503,7 @@ mod tests {
         let root = temp("other");
         let entry = root.join(SESSIONS).join(FILE);
         std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
-        let theirs = "[Desktop Entry]\nName=Softcore\nExec=/usr/local/bin/softcore\n";
+        let theirs = "[Desktop Entry]\nName=Softcore\nExec=/usr/bin/softcore\n";
         std::fs::write(&entry, theirs).unwrap();
         assert_eq!(status_in(&root), Status::Other);
         assert!(status_in(&root).shown() && !status_in(&root).ours());
@@ -395,6 +516,118 @@ mod tests {
         std::fs::create_dir_all(local.parent().unwrap()).unwrap();
         std::fs::write(&local, theirs).unwrap();
         assert_eq!(status_in(&root), Status::Other);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Softcore's own installer writes the same two files, so the login screen starts the same
+    /// way however Softcore was installed.
+    #[test]
+    fn softcores_installer_writes_the_same_files() {
+        assert_eq!(
+            include_str!("../../../apps/softcore/data/softcore-session"),
+            LAUNCHER_TEXT
+        );
+        assert_eq!(
+            include_str!("../../../apps/softcore/data/softcore-session.desktop"),
+            entry_text()
+        );
+    }
+
+    fn exe(p: &Path) {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// An entry from installing by hand starts /usr/local/bin/softcore, never the copy Rivet
+    /// Manager updates. Adding sets it aside and puts the launcher's in its place; the program
+    /// there stays.
+    #[test]
+    fn an_entry_that_starts_softcore_directly_is_set_aside() {
+        let root = temp("bypassed");
+        let mine = root.join("home/.local/bin");
+        exe(&mine.join("softcore"));
+        let system = root.join("usr/local/bin/softcore");
+        exe(&system);
+        let entry = root.join(SESSIONS).join(FILE);
+        std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+        let theirs =
+            "[Desktop Entry]\nName=Softcore\nExec=/usr/local/bin/softcore\nType=Application\n";
+        std::fs::write(&entry, theirs).unwrap();
+        assert_eq!(status_in(&root), Status::Bypassed);
+        assert!(
+            status_in(&root).needs_writing()
+                && status_in(&root).shown()
+                && !status_in(&root).ours()
+        );
+        assert_eq!(runs_in(&root, &mine), Some((entry.clone(), system.clone())));
+        sh(&add_script(&root));
+        assert_eq!(status_in(&root), Status::Listed);
+        assert_eq!(
+            std::fs::read_to_string(root.join(SESSIONS).join("softcore.desktop.before-rivet"))
+                .unwrap(),
+            theirs
+        );
+        assert!(system.is_file());
+        assert_eq!(
+            runs_in(&root, &mine),
+            Some((entry.clone(), mine.join("softcore")))
+        );
+        // Without a copy of their own, someone signing in gets the one for everyone.
+        assert_eq!(runs_in(&root, &root.join("nobody")), Some((entry, system)));
+        // And removing Softcore from Rivet Manager leaves the login screen to that one.
+        assert!(system_wide(&root));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// One in /usr/local/share hides /usr/share's, so it is set aside too, and an earlier
+    /// set-aside copy isn't overwritten.
+    #[test]
+    fn a_hiding_entry_is_set_aside_without_losing_an_earlier_one() {
+        let root = temp("hiding");
+        sh(&add_script(&root));
+        let local = root.join(LOCAL_SESSIONS).join(FILE);
+        std::fs::create_dir_all(local.parent().unwrap()).unwrap();
+        std::fs::write(&local, "[Desktop Entry]\nExec=softcore --tty\n").unwrap();
+        std::fs::write(
+            root.join(LOCAL_SESSIONS)
+                .join("softcore.desktop.before-rivet"),
+            "earlier",
+        )
+        .unwrap();
+        assert_eq!(status_in(&root), Status::Bypassed);
+        exe(&root.join("usr/bin/softcore"));
+        assert_eq!(
+            runs_in(&root, &root.join("nobody")).map(|(e, _)| e),
+            Some(local.clone())
+        );
+        sh(&add_script(&root));
+        assert_eq!(status_in(&root), Status::Listed);
+        assert!(!local.exists());
+        let kept: Vec<String> = std::fs::read_dir(local.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(kept.len(), 2, "{kept:?}");
+        assert_eq!(
+            std::fs::read_to_string(
+                root.join(LOCAL_SESSIONS)
+                    .join("softcore.desktop.before-rivet")
+            )
+            .unwrap(),
+            "earlier"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nothing_listed_runs_nothing() {
+        let root = temp("runs-nothing");
+        assert_eq!(runs_in(&root, &root.join("bin")), None);
+        sh(&add_script(&root));
+        assert_eq!(runs_in(&root, &root.join("bin")), None);
+        assert!(!system_wide(&root));
         let _ = std::fs::remove_dir_all(&root);
     }
 

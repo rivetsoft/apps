@@ -64,6 +64,7 @@ of sessions from the next time you log out:
 | --- | --- |
 | The program | `/usr/local/bin/softcore` |
 | The entry login managers list | `/usr/share/wayland-sessions/softcore.desktop` |
+| What that entry starts: your own Softcore from `~/.local/bin` (Rivet Manager's), else this one | `/usr/local/bin/softcore-session` |
 | What makes the session one to systemd | `/usr/lib/systemd/user/softcore-session.target` |
 | The portal's files (which backend answers what: [What apps that aren't Rivet's get](#what-apps-that-arent-rivets-get)) | `/usr/share/xdg-desktop-portal/portals/softcore.portal`, `/usr/share/xdg-desktop-portal/softcore-portals.conf` |
 

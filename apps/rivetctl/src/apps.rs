@@ -335,6 +335,7 @@ pub fn row_json(w: &World, r: &Row) -> Value {
             rivet_install::session::Status::Other => "listed by another install",
             rivet_install::session::Status::Changed => "needs updating",
             rivet_install::session::Status::Missing => "not listed",
+            rivet_install::session::Status::Bypassed => "starts another copy",
         }),
     })
 }

@@ -1176,6 +1176,14 @@ impl ManagerApp {
                     "Add to Login Screen",
                     Act::AddToLogin(i),
                 )),
+                (Some(inst), Some(session::Status::Bypassed)) if inst.ours => Some((
+                    format!(
+                        "The login screen starts another copy of {}, not this one.",
+                        row.entry.title
+                    ),
+                    "Use the Installed One",
+                    Act::AddToLogin(i),
+                )),
                 (None, Some(s)) if s.ours() => Some((
                     format!("The login screen still lists {}.", row.entry.title),
                     "Take Off Login Screen",
@@ -1315,7 +1323,9 @@ impl ManagerApp {
                                     }
                                     let owner = match &item.fix {
                                         Fix::Action(
-                                            Action::Reinstall(id) | Action::LoginScreen(id),
+                                            Action::Reinstall(id)
+                                            | Action::LoginScreen(id)
+                                            | Action::LoginProgram(id),
                                         ) => id.as_str(),
                                         Fix::Action(Action::FilePicker(_)) => "files",
                                         _ => g.app.as_str(),
@@ -1351,7 +1361,7 @@ impl ManagerApp {
                     self.jobs.insert(id, p);
                 }
             }
-            Some(Action::LoginScreen(id)) => {
+            Some(Action::LoginScreen(id) | Action::LoginProgram(id)) => {
                 if let Some(i) = row(&id) {
                     self.act(Act::AddToLogin(i));
                 }
@@ -1619,6 +1629,7 @@ fn doctor_item(
                     let label = match a {
                         Action::Reinstall(_) => "Install Again",
                         Action::LoginScreen(_) => "Add to Login Screen",
+                        Action::LoginProgram(_) => "Use the Installed One",
                         Action::FilePicker(_) => "Set Up Again",
                     };
                     ui.horizontal(|ui| {

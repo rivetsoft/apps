@@ -57,6 +57,8 @@ Usage:
   softcore validate         Check the settings file and say what couldn't be read
   softcore install          Put the session's files in place; --system installs Softcore
                             for everyone and lists it in the login manager
+  softcore doctor           Say which Softcore the login screen's session starts, and
+                            whether it is this one
   softcore --screenshot OUT.png
                             Save a picture of a panel (SOFTCORE_PANEL: keys, quit,
                             errors, chord or shot; SOFTCORE_THEME: light or dark)
@@ -91,6 +93,7 @@ fn main() {
         Some("portal") => std::process::exit(portal::run()),
         Some("install") => std::process::exit(install::run(&args[1..], false)),
         Some("uninstall") => std::process::exit(install::run(&args[1..], true)),
+        Some("doctor") => std::process::exit(install::doctor()),
         Some("settings") => std::process::exit(settings_cli::run(&args[1..])),
         Some("validate") => {
             let c = config::load();
@@ -153,6 +156,8 @@ fn main() {
     } else {
         tracing_subscriber::fmt().with_env_filter("warn,softcore=info").with_writer(std::io::stderr).init();
     }
+    // Which copy started is what tells an old session from an updated one in the log.
+    tracing::info!("softcore {} from {}", env!("CARGO_PKG_VERSION"), std::env::current_exe().map_or_else(|_| "an unknown place".into(), |p| p.display().to_string()));
     // Programs Softcore starts aren't waited for; this lets them go when they finish.
     unsafe {
         libc::signal(libc::SIGCHLD, libc::SIG_IGN);
