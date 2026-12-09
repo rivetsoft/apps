@@ -3,7 +3,8 @@
 use eframe::egui::{self, Color32, Key, Sense, Stroke, Vec2};
 use rivet_connections::Protocol;
 use rivet_look::palette;
-use rivet_look::theme::{paint_tex, r_button, r_lg, r_md, retro_ink, retro_line, status};
+use rivet_look::dialog::{self, Answer, Question};
+use rivet_look::theme::{paint_tex, r_button, r_md, retro_ink, retro_line, status};
 use super::draw::corner;
 
 use super::logic::expand;
@@ -12,8 +13,7 @@ use rivet_connections::keys::KeyType;
 
 /// A filled accent button (the main choice in a dialog).
 fn primary(ui: &mut egui::Ui, text: &str) -> bool {
-    let v = ui.visuals().clone();
-    ui.add(egui::Button::new(egui::RichText::new(text).color(v.selection.stroke.color)).fill(v.selection.bg_fill).corner_radius(r_button())).clicked()
+    rivet_look::widgets::primary_button(ui, text).clicked()
 }
 
 fn plain(ui: &mut egui::Ui, text: &str) -> bool {
@@ -95,20 +95,6 @@ fn full_date(e: &crate::listing::Entry) -> String {
     }
 }
 
-/// A small colored tag ("Newer").
-fn tag(ui: &mut egui::Ui, text: &str, color: Color32) {
-    let v = ui.visuals();
-    // Retro: solid, the color mixed into the dialog, and outlined in ink.
-    let frame = if rivet_look::style::retro(ui.ctx()) {
-        egui::Frame::NONE.fill(palette::mix(v.window_fill, color, 0.22)).stroke(Stroke::new(1.5, retro_line(v))).corner_radius(r_button())
-    } else {
-        egui::Frame::NONE.fill(color.gamma_multiply(0.22)).corner_radius(rivet_look::theme::r_xs())
-    };
-    frame.inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
-        ui.label(egui::RichText::new(text).size(11.0).color(ui.visuals().strong_text_color()));
-    });
-}
-
 /// `secret` that can take the keyboard (`focus`).
 fn secret_focused(ui: &mut egui::Ui, id: &str, text: &mut String, hint: &str, width: f32, accent: Color32, focus: bool) -> bool {
     let enter = secret(ui, id, text, hint, width, accent);
@@ -144,15 +130,6 @@ fn secret(ui: &mut egui::Ui, id: &str, text: &mut String, hint: &str, width: f32
     resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
 }
 
-/// A text field that has the keyboard; true when Enter was pressed in it.
-fn field(ui: &mut egui::Ui, text: &mut String, hint: &str) -> bool {
-    let r = ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY)).accessible_name(hint);
-    if !r.has_focus() && !r.lost_focus() {
-        r.request_focus();
-    }
-    r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
-}
-
 impl FtpApp {
     pub(super) fn dialogs(&mut self, ctx: &egui::Context) {
         self.form_dialog(ctx);
@@ -174,8 +151,8 @@ impl FtpApp {
             form.key_other = true;
         }
         let accent = ctx.global_style().visuals.selection.bg_fill;
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(r_lg());
-        egui::Modal::new(egui::Id::unique("conn-form")).frame(frame).show(ctx, |ui| {
+        // Laid out here (a whole form), in the shared dialog frame.
+        egui::Modal::new(egui::Id::unique("conn-form")).frame(dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (a form of its own, in dialog::frame)
             ui.set_width(460.0);
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
@@ -209,7 +186,7 @@ impl FtpApp {
             form.focused_once = true;
             if first
                 && let Some(name) = &form.original
-                && !crate::settings::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed)
+                && !crate::settings::held()
             {
                 form.has_saved = rivet_connections::secrets::lookup(name, rivet_connections::secrets::Kind::Password).is_some();
             }
@@ -223,7 +200,7 @@ impl FtpApp {
                     // A drawn chevron (the same in every font).
                     let btn = egui::Button::new("").min_size(Vec2::new(34.0, 34.0)).corner_radius(corner(rivet_look::style::retro(ui.ctx()), r_md()));
                     let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
-                        super::menus::menu_style(ui);
+                        rivet_menu::menu_style(ui);
                         if ui.selectable_label(form.category.is_empty(), "None").clicked() {
                             form.category.clear();
                             ui.close();
@@ -290,7 +267,7 @@ impl FtpApp {
                     st.visuals.widgets.hovered.weak_bg_fill = palette::mix(fill, st.visuals.widgets.hovered.weak_bg_fill, 0.5);
                     st.visuals.widgets.open.weak_bg_fill = fill;
                     egui::ComboBox::from_id_salt("f-key-pick").width(w - 8.0).height(320.0).selected_text(label).show_ui(ui, |ui| {
-                        super::menus::menu_style(ui);
+                        rivet_menu::menu_style(ui);
                         if ui.selectable_label(form.key.is_empty() && !form.key_other, "Automatic: ssh agent and usual keys").clicked() {
                             form.key.clear();
                             form.key_other = false;
@@ -323,7 +300,7 @@ impl FtpApp {
                 }
             }
             // A password kept in the keyring (never in the connections file).
-            let keyring = rivet_connections::secrets::available() && !crate::settings::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed);
+            let keyring = rivet_connections::secrets::available() && !crate::settings::held();
             if keyring {
                 row(ui, "Password", &mut |ui| {
                     if form.has_saved && !form.forget {
@@ -387,8 +364,8 @@ impl FtpApp {
                         match saved {
                             Ok(()) => {
                                 keep = false;
-                                self.note = Some((format!("Saved \"{}\".", c.name), false));
-                                if !crate::settings::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) {
+                                self.say(format!("Saved \"{}\".", c.name), false);
+                                if !crate::settings::held() {
                                     use rivet_connections::secrets;
                                     if let Some(old) = form.original.as_ref().filter(|o| **o != c.name) {
                                         secrets::rename(old, &c.name);
@@ -399,7 +376,7 @@ impl FtpApp {
                                     if !form.password.is_empty()
                                         && let Err(e) = secrets::store(&c.name, secrets::Kind::Password, &form.password)
                                     {
-                                        self.note = Some((format!("Saved \"{}\", but not its password: {e}", c.name), true));
+                                        self.say(format!("Saved \"{}\", but not its password: {e}", c.name), true);
                                     }
                                 }
                                 if connect {
@@ -429,8 +406,7 @@ impl FtpApp {
         let mut create = false;
         let accent = ctx.global_style().visuals.selection.bg_fill;
         let icon = self.icons.texture(ctx, &["dialog-password", "channel-secure", "security-high", "dialog-password-symbolic"], (40.0 * ctx.pixels_per_point()) as u32);
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(r_lg());
-        egui::Modal::new(egui::Id::unique("new-key")).frame(frame).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::unique("new-key")).frame(dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (a form of its own, in dialog::frame)
             ui.set_width(440.0);
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
@@ -477,7 +453,7 @@ impl FtpApp {
             row(ui, "Passphrase", &mut |ui| { let w = ui.available_width(); enter |= secret(ui, "k-pass", &mut nk.pass, "Optional, recommended", w, accent) });
             row(ui, "Repeat it", &mut |ui| { let w = ui.available_width(); enter |= secret(ui, "k-pass2", &mut nk.pass2, "", w, accent) });
             ui.add_space(4.0);
-            ui.add(egui::Label::new(egui::RichText::new("A passphrase keeps the key safe if someone copies it. Your ssh agent can remember it, so you type it once per session.").size(12.0).color(weak)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new("A passphrase keeps the key safe if someone copies it.").size(12.0).color(weak)).wrap());
             if let Some(e) = &nk.error {
                 ui.add_space(4.0);
                 ui.label(egui::RichText::new(e).color(status(ctx).danger));
@@ -502,7 +478,7 @@ impl FtpApp {
                 match rivet_connections::keys::generate(&rivet_connections::keys::ssh_dir(), &name, nk.kind, nk.comment.trim(), &nk.pass) {
                     Ok(_) => {
                         keep = false;
-                        self.note = Some((format!("Made the key {name}."), false));
+                        self.say(format!("Made the key {name}."), false);
                         if nk.for_form
                             && let Some(f) = self.form.as_mut()
                         {
@@ -523,6 +499,11 @@ impl FtpApp {
 
     fn prompt_dialog(&mut self, ctx: &egui::Context) {
         let Some(prompt) = self.prompt.take() else { return };
+        // The plain questions are the shared dialogs.
+        let prompt = match self.ask_prompt(ctx, prompt) {
+            Some(p) => p,
+            None => return,
+        };
         let mut next: Option<Prompt> = None;
         let px = (36.0 * ctx.pixels_per_point()) as u32;
         let lock_icon = matches!(prompt, Prompt::Secret(_)).then(|| self.icons.texture(ctx, &["dialog-password", "channel-secure", "security-high"], px)).flatten();
@@ -537,62 +518,13 @@ impl FtpApp {
             }
             _ => (None, String::new()),
         };
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(22)).corner_radius(r_lg());
         // Return is the highlighted button when no field or button has the keyboard.
         let ret = rivet_look::widgets::return_default(ctx);
-        egui::Modal::new(egui::Id::unique("prompt")).frame(frame).show(ctx, |ui| {
-            ui.set_width(400.0);
+        // Laid out here (a password, permissions, a three-way choice), in the shared dialog frame.
+        egui::Modal::new(egui::Id::unique("prompt")).frame(dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (laid out here, in dialog::frame)
+            ui.set_width(dialog::WIDTH);
             let esc = ui.input(|i| i.key_pressed(Key::Escape));
             match prompt {
-                Prompt::NewFolder(side, mut name) => {
-                    ui.heading("New folder");
-                    ui.add_space(8.0);
-                    let enter = field(ui, &mut name, "Folder name");
-                    ui.add_space(10.0);
-                    let (mut ok, mut cancel) = (false, false);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ok = primary(ui, "Create");
-                        cancel = plain(ui, "Cancel");
-                    });
-                    if (ok || enter) && !name.trim().is_empty() {
-                        self.new_folder(side, &name);
-                    } else if !(cancel || esc) {
-                        next = Some(Prompt::NewFolder(side, name));
-                    }
-                }
-                Prompt::Rename(side, old, mut name) => {
-                    ui.heading("Rename");
-                    ui.add_space(8.0);
-                    let enter = field(ui, &mut name, "New name");
-                    ui.add_space(10.0);
-                    let (mut ok, mut cancel) = (false, false);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ok = primary(ui, "Rename");
-                        cancel = plain(ui, "Cancel");
-                    });
-                    if ok || enter {
-                        self.rename(side, &old, &name);
-                    } else if !(cancel || esc) {
-                        next = Some(Prompt::Rename(side, old, name));
-                    }
-                }
-                Prompt::Delete(items) => {
-                    let what = if items.len() == 1 { format!("\"{}\"", items[0].name) } else { format!("{} items", items.len()) };
-                    ui.heading(format!("Delete {what} from the server?"));
-                    ui.add_space(6.0);
-                    ui.label("This can't be undone. Folders are deleted with everything in them.");
-                    ui.add_space(10.0);
-                    let (mut ok, mut cancel) = (false, false);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ok = ui.add(egui::Button::new(egui::RichText::new("Delete").color(rivet_look::theme::StatusColors::on(status(ctx).danger))).fill(status(ctx).danger).corner_radius(r_button())).clicked();
-                        cancel = plain(ui, "Cancel");
-                    });
-                    if ok {
-                        self.delete_remote(items);
-                    } else if !(cancel || esc || ret) {
-                        next = Some(Prompt::Delete(items));
-                    }
-                }
                 Prompt::Secret(mut ask) => {
                     use rivet_connections::secrets::Kind;
                     let v = ui.visuals().clone();
@@ -624,7 +556,7 @@ impl FtpApp {
                     let accent = v.selection.bg_fill;
                     let enter = secret_focused(ui, "secret-ask", &mut ask.text, hint_text, w, accent, first);
                     ui.add_space(8.0);
-                    if rivet_connections::secrets::available() && !crate::settings::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) {
+                    if rivet_connections::secrets::available() && !crate::settings::held() {
                         ui.checkbox(&mut ask.remember, "Remember it in the keyring");
                     } else {
                         ui.label(egui::RichText::new("Install secret-tool (libsecret) to keep passwords in your keyring.").small().color(v.weak_text_color()));
@@ -678,7 +610,7 @@ impl FtpApp {
                         if !e.is_dir {
                             ui.label(egui::RichText::new("Size").color(weak));
                             // The exact count too, unless the short form already is it ("56 bytes").
-                            let short = crate::listing::human_size(e.size);
+                            let short = rivet_xdg::text::human_size(e.size);
                             ui.label(if e.size < 1000 { short } else { format!("{short} ({} bytes)", e.size) });
                             ui.end_row();
                         }
@@ -747,64 +679,7 @@ impl FtpApp {
                         next = Some(Prompt::Info(info));
                     }
                 }
-                Prompt::NewCategory(conn, mut name) => {
-                    ui.heading("New Category");
-                    ui.add_space(2.0);
-                    ui.label(egui::RichText::new(format!("For {conn}")).color(ui.visuals().weak_text_color()));
-                    ui.add_space(10.0);
-                    let enter = field(ui, &mut name, "Clients, Home lab, …");
-                    ui.add_space(12.0);
-                    let (mut ok, mut cancel) = (false, false);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ok = primary(ui, "Create");
-                        cancel = plain(ui, "Cancel");
-                    });
-                    if (ok || enter) && !name.trim().is_empty() {
-                        self.set_category(&conn, Some(name.trim().to_string()));
-                    } else if !(cancel || esc) {
-                        next = Some(Prompt::NewCategory(conn, name));
-                    }
-                }
-                Prompt::RenameCategory(old, mut name) => {
-                    ui.heading("Rename Category");
-                    ui.add_space(10.0);
-                    let enter = field(ui, &mut name, "Category name");
-                    ui.add_space(4.0);
-                    ui.label(egui::RichText::new("Leave it empty to take its connections out of the category.").small().color(ui.visuals().weak_text_color()));
-                    ui.add_space(12.0);
-                    let (mut ok, mut cancel) = (false, false);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ok = primary(ui, "Rename");
-                        cancel = plain(ui, "Cancel");
-                    });
-                    if ok || enter {
-                        self.rename_category(&old, &name);
-                    } else if !(cancel || esc) {
-                        next = Some(Prompt::RenameCategory(old, name));
-                    }
-                }
-                Prompt::EditConflict(i) => {
-                    let name = self.edits.get(i).map(|e| e.remote.rsplit('/').next().unwrap_or("").to_string()).unwrap_or_default();
-                    ui.heading(format!("\"{name}\" changed on the server"));
-                    ui.add_space(6.0);
-                    ui.add(egui::Label::new("Someone changed it on the server since you opened it. Replace the server's copy with yours?").wrap());
-                    ui.add_space(10.0);
-                    let (mut replace, mut later) = (false, false);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        replace = primary(ui, "Replace Server's Copy");
-                        later = plain(ui, "Not Now");
-                    });
-                    if (replace || (ret && !later)) && i < self.edits.len() {
-                        self.upload_edit(i);
-                    } else if later || esc {
-                        // Keep watching; the next save asks again.
-                        if let Some(ed) = self.edits.get_mut(i) {
-                            ed.state = super::edit::EditState::Watching;
-                        }
-                    } else {
-                        next = Some(Prompt::EditConflict(i));
-                    }
-                }
+                Prompt::NewFolder(..) | Prompt::Rename(..) | Prompt::Delete(_) | Prompt::NewCategory(..) | Prompt::RenameCategory(..) | Prompt::EditConflict(_) => {}
                 Prompt::Replace(mut p) => {
                     let v = ui.visuals().clone();
                     let weak = v.weak_text_color();
@@ -813,7 +688,6 @@ impl FtpApp {
                     let boxed = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::NONE };
                     let n = p.clashes.len();
                     let (place, from, there) = if p.dir == Dir::Up { ("on the server", "From this computer", "On the server") } else { ("on this computer", "From the server", "On this computer") };
-                    ui.set_width(460.0);
                     ui.heading(if n == 1 { format!("\"{}\" is already {place}", p.clashes[0]) } else { format!("{n} items are already {place}") });
                     ui.add_space(4.0);
                     ui.label(egui::RichText::new("Compare them, then choose what to do.").color(weak));
@@ -834,11 +708,11 @@ impl FtpApp {
                                 egui::Grid::new(("clash", name.as_str())).num_columns(3).spacing([16.0, 4.0]).show(ui, |ui| {
                                     for (label, e, is_newer) in [(from, src, newer == std::cmp::Ordering::Greater), (there, dst, newer == std::cmp::Ordering::Less)] {
                                         ui.label(egui::RichText::new(label).color(weak));
-                                        ui.label(if e.is_dir { "Folder".to_string() } else { crate::listing::human_size(e.size) });
+                                        ui.label(if e.is_dir { "Folder".to_string() } else { rivet_xdg::text::human_size(e.size) });
                                         ui.horizontal(|ui| {
                                             ui.label(full_date(e));
                                             if is_newer {
-                                                tag(ui, "Newer", status(ctx).success);
+                                                rivet_look::widgets::tag(ui, "Newer", status(ctx).success);
                                             }
                                         });
                                         ui.end_row();
@@ -892,5 +766,74 @@ impl FtpApp {
         if next.is_some() {
             self.prompt = next;
         }
+    }
+
+    /// The questions the shared dialogs ask: a name, or yes or no. Gives back any other prompt,
+    /// and nothing once this one is answered or still open (it's put back).
+    fn ask_prompt(&mut self, ctx: &egui::Context, prompt: Prompt) -> Option<Prompt> {
+        match prompt {
+            Prompt::NewFolder(side, mut name) => match dialog::ask(ctx, "ftp-new-folder", &Question::new("New Folder", "Create"), &mut name, "Folder name") {
+                Some(Answer::Yes) => self.new_folder(side, &name),
+                Some(Answer::No) => {}
+                None => self.prompt = Some(Prompt::NewFolder(side, name)),
+            },
+            Prompt::Rename(side, old, mut name) => match dialog::ask(ctx, "ftp-rename", &Question::new("Rename", "Rename"), &mut name, "New name") {
+                Some(Answer::Yes) => self.rename(side, &old, &name),
+                Some(Answer::No) => {}
+                None => self.prompt = Some(Prompt::Rename(side, old, name)),
+            },
+            Prompt::Delete(items) => {
+                let what = if items.len() == 1 { format!("\"{}\"", items[0].name) } else { format!("{} items", items.len()) };
+                let title = format!("Delete {what} from the server?");
+                let q = Question::danger(&title, "Delete").line("This can't be undone, and folders go with everything in them.");
+                match dialog::confirm(ctx, "ftp-delete", &q) {
+                    Some(Answer::Yes) => self.delete_remote(items),
+                    Some(Answer::No) => {}
+                    None => self.prompt = Some(Prompt::Delete(items)),
+                }
+            }
+            Prompt::NewCategory(conn, mut name) => {
+                let line = format!("For {conn}");
+                match dialog::ask(ctx, "ftp-new-category", &Question::new("New Category", "Create").line(&line), &mut name, "Clients, Home lab, …") {
+                    Some(Answer::Yes) => self.set_category(&conn, Some(name.trim().to_string())),
+                    Some(Answer::No) => {}
+                    None => self.prompt = Some(Prompt::NewCategory(conn, name)),
+                }
+            }
+            Prompt::RenameCategory(old, mut name) => {
+                // Left empty, its connections leave the category, so the field may be empty.
+                let mut enter = false;
+                let q = Question::new("Rename Category", "Rename").line("Empty takes its connections out of it.");
+                let answer = dialog::confirm_with(ctx, "ftp-rename-category", &q, |ui| {
+                    let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Category name").desired_width(f32::INFINITY)).accessible_name("Category name");
+                    if !r.has_focus() && !r.lost_focus() {
+                        r.request_focus();
+                    }
+                    enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                });
+                match (answer, enter) {
+                    (Some(Answer::Yes), _) | (None, true) => self.rename_category(&old, &name),
+                    (Some(Answer::No), _) => {}
+                    (None, false) => self.prompt = Some(Prompt::RenameCategory(old, name)),
+                }
+            }
+            Prompt::EditConflict(i) => {
+                let name = self.edits.get(i).map(|e| e.remote.rsplit('/').next().unwrap_or("").to_string()).unwrap_or_default();
+                let title = format!("\"{name}\" changed on the server");
+                let q = Question::danger(&title, "Replace Server's Copy").line("Someone changed it since you opened it.").no("Not Now");
+                match dialog::confirm(ctx, "ftp-edit-conflict", &q) {
+                    Some(Answer::Yes) if i < self.edits.len() => self.upload_edit(i),
+                    Some(_) => {
+                        // Keep watching; the next save asks again.
+                        if let Some(ed) = self.edits.get_mut(i) {
+                            ed.state = super::edit::EditState::Watching;
+                        }
+                    }
+                    None => self.prompt = Some(Prompt::EditConflict(i)),
+                }
+            }
+            other => return Some(other),
+        }
+        None
     }
 }

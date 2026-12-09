@@ -4494,6 +4494,7 @@ dependencies = [
  "rivet-install",
  "rivet-kit",
  "rivet-look",
+ "rivet-menu",
  "rivet-xdg",
  "zbus",
 ]

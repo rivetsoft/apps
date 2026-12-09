@@ -313,12 +313,16 @@ fn cli_remove(names: &[String]) -> ExitCode {
     }
 }
 
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Manager", id: "manager", state: "rivet-manager", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
+
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
     rivet_install::set_host(rivet_install::Host {
         title: "Rivet Manager",
         version: env!("CARGO_PKG_VERSION"),
         app: "manager",
     });
+    rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
     if let Some(i) = args.iter().position(|a| a == "--screenshot") {

@@ -1,0 +1,5 @@
+- **A toolbar like the other apps'.** The title block is gone: the views are a switch in the toolbar, beside a menu button with Check for Updates, Update All, the views, the introduction and About. On Rivet Shell, the menus show on the panel's App Menu instead.
+- **Appearance page.** Style and Look are one page, the one every Rivet app has, which adds the accent color and the text size.
+- The release channel is a switch, and About shows Rivet Manager's icon.
+- Progress bars, spinners, buttons and the Remove button are the ones every Rivet app shares.
+- After a crash, Rivet Manager shows what went wrong the next time it opens, with a way to report it on GitHub.

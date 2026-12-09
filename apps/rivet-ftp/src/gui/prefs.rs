@@ -1,10 +1,10 @@
-//! Preferences, Keyboard Shortcuts and About: in-app windows drawn like Rivet's.
+//! Preferences, with its Keyboard and About pages: the shared Preferences window.
 
-use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
-use rivet_look::theme::{self, ACCENTS, Mode, paint_tex, r_button, r_md, r_xs, retro_ink, retro_line};
-use rivet_look::{fonts, palette, prefs, windows};
+use eframe::egui::{self, Sense, Stroke, Vec2};
+use rivet_look::prefs::{self, card, grid};
+use rivet_look::theme::{paint_tex, r_button};
+use rivet_look::{palette, windows};
 
-use rivet_look::a11y::{Access, Role};
 use super::menus::{Cmd, GLOBAL, LIST, shortcut_for};
 use super::*;
 use crate::settings::OnExists;
@@ -16,11 +16,12 @@ pub(super) enum Page {
     Transfers,
     Connections,
     Keys,
+    Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 6] = [Page::Appearance, Page::Toolbar, Page::Transfers, Page::Connections, Page::Keys, Page::About];
+    const ALL: [Page; 7] = [Page::Appearance, Page::Toolbar, Page::Transfers, Page::Connections, Page::Keys, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
@@ -28,6 +29,7 @@ impl Page {
             Page::Transfers => "Transfers",
             Page::Connections => "Connections",
             Page::Keys => "SSH Keys",
+            Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
     }
@@ -39,6 +41,7 @@ impl Page {
             Page::Transfers => "What happens when you send, edit or delete files",
             Page::Connections => "Your saved servers, and reaching them from a terminal",
             Page::Keys => "The keys you log in to servers with",
+            Page::Keyboard => "Keys and what they do",
             Page::About => "",
         }
     }
@@ -49,6 +52,7 @@ impl Page {
             Page::Transfers => &["network-transmit-receive-symbolic", "emblem-synchronizing-symbolic", "view-refresh-symbolic"],
             Page::Connections => &["network-server-symbolic", "network-workgroup-symbolic", "folder-remote-symbolic"],
             Page::Keys => &["dialog-password-symbolic", "channel-secure-symbolic", "security-high-symbolic", "changes-prevent-symbolic"],
+            Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
     }
@@ -65,16 +69,9 @@ impl FtpApp {
         self.app_icon.clone()
     }
 
-    fn chrome(&mut self, ctx: &egui::Context, title: &str, icon: &[&str]) -> windows::Chrome {
-        windows::Chrome { title: title.into(), icon: self.named_icon(ctx, icon), close: self.named_icon(ctx, &["window-close-symbolic"]), flush: false }
-    }
-
     pub(super) fn windows(&mut self, ctx: &egui::Context) {
         if self.prefs_open {
             self.prefs_window(ctx);
-        }
-        if self.keys_open {
-            self.keys_window(ctx);
         }
     }
 
@@ -91,115 +88,17 @@ impl FtpApp {
         let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page_now).unwrap_or(0), page_now != Page::About, |ui| {
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
-            let card_fill = v.faint_bg_color;
-            let retro = rivet_look::style::retro(ui.ctx());
-            // Retro: headings are tags, one after another leaning different ways, and cards are
-            // stickers outlined in ink with a hard shadow, with room left for it.
-            let shown = std::cell::Cell::new(0);
-            let card = egui::Frame::NONE.fill(card_fill).corner_radius(r_md());
-            let card = if retro { card.corner_radius(r_button()).stroke(Stroke::new(1.5, rivet_look::theme::retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }) } else { card };
-            let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
-                if retro {
-                    let i = shown.replace(shown.get() + 1);
-                    rivet_look::ink::tag_heading(ui, title, 13.0, rivet_look::style::drawn(ui.ctx()).bold(i), i);
-                } else {
-                    ui.label(egui::RichText::new(title).strong().size(14.5));
-                }
-                ui.add_space(4.0);
-                card.inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
-                    ui.set_width(ui.available_width() - if retro { 5.0 } else { 0.0 });
-                    body(ui);
-                });
-                ui.add_space(22.0);
-            };
             let hint = |ui: &mut egui::Ui, text: &str| {
                 ui.add(egui::Label::new(egui::RichText::new(text).small().color(weak)).wrap());
-            };
-            // A label on the left and its control on the right, like Rivet's rows.
-            let grid = |ui: &mut egui::Ui, id: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
-                egui::Grid::new(id).num_columns(2).spacing([24.0, 18.0]).min_col_width(150.0).show(ui, |ui| body(ui));
             };
             let mut remove: Option<String> = None;
             let mut edit: Option<String> = None;
             let mut open: Option<String> = None;
             match page_now {
                 Page::Appearance => {
-                    let pal = self.palette.clone();
-                    section(ui, "Style", &mut |ui| {
-                        rivet_look::style::choice(ui, &mut self.s.style);
-                    });
-                    section(ui, "Desktop colors", &mut |ui| {
-                        ui.checkbox(&mut self.s.follow_desktop_colors, "Follow desktop colors");
-                        ui.add_space(6.0);
-                        match (&pal, rivet_look::palette::follows(pal.as_ref(), self.s.follow_desktop_colors)) {
-                            (Some(p), true) => {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 6.0;
-                                    for c in [p.accent, p.window_bg, p.view_bg, p.window_fg].into_iter().flatten() {
-                                        let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-                                        ui.painter().rect_filled(r, r_xs(), c);
-                                        ui.painter().rect_stroke(r, r_xs(), Stroke::new(1.0, weak), egui::StrokeKind::Inside);
-                                    }
-                                    ui.add_space(4.0);
-                                    ui.label(egui::RichText::new(p.source_label()).small().color(weak)).on_hover_text(p.source.display().to_string());
-                                });
-                            }
-                            (None, true) => hint(ui, "No desktop color file was found, so Light or dark and Accent below are used."),
-                            _ => hint(ui, "Light or dark and Accent below are used."),
-                        }
-                    });
-                    let manual = rivet_look::palette::shown(pal.as_ref(), self.s.follow_desktop_colors).is_none();
-                    section(ui, "Colors", &mut |ui| {
-                        grid(ui, "ftp-look", &mut |ui| {
-                            ui.label("Light or dark");
-                            ui.add_enabled_ui(manual, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.selectable_value(&mut self.s.theme, Mode::System, "Follow system");
-                                    ui.selectable_value(&mut self.s.theme, Mode::Light, "Light");
-                                    ui.selectable_value(&mut self.s.theme, Mode::Dark, "Dark");
-                                });
-                            });
-                            ui.end_row();
-                            ui.label("Accent");
-                            ui.add_enabled_ui(manual, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 8.0;
-                                    for (c, name) in ACCENTS {
-                                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-                                        let resp = resp.role(Role::RadioButton, name).selected(self.s.accent == c);
-                                        let col = Color32::from_rgb(c[0], c[1], c[2]);
-                                        // Retro: solid, so turned off the color is mixed into the card.
-                                        let off = if retro { palette::mix(card_fill, col, 0.4) } else { col.gamma_multiply(0.4) };
-                                        ui.painter().circle_filled(r.center(), 9.0, if manual { col } else { off });
-                                        if self.s.accent == c {
-                                            ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, ui.visuals().strong_text_color()));
-                                        }
-                                        if resp.on_hover_text(name).clicked() && manual {
-                                            self.s.accent = c;
-                                        }
-                                    }
-                                });
-                            });
-                            ui.end_row();
-                            ui.label("Text size");
-                            ui.horizontal(|ui| {
-                                if ui.selectable_label(self.s.text_size == 0.0, "Like the desktop").clicked() {
-                                    self.s.text_size = 0.0;
-                                }
-                                for (pt, label) in [(12.5, "Small"), (13.5, "Medium"), (15.0, "Large")] {
-                                    if ui.selectable_label(self.s.text_size == pt, label).clicked() {
-                                        self.s.text_size = pt;
-                                    }
-                                }
-                            });
-                            ui.end_row();
-                        });
-                        if !manual {
-                            ui.add_space(10.0);
-                            hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark and an accent here.");
-                        }
-                    });
-                    section(ui, "Window", &mut |ui| {
+                    let pal = self.look.palette().cloned();
+                    prefs::appearance(ui, pal.as_ref(), &mut self.s.look);
+                    card(ui, "Window", |ui| {
                         ui.checkbox(&mut self.s.show_sidebar, "Saved connections beside the panes");
                         ui.checkbox(&mut self.s.show_queue, "Transfers under the panes");
                         ui.checkbox(&mut self.s.show_hidden, "Hidden files");
@@ -207,91 +106,30 @@ impl FtpApp {
                 }
                 Page::Toolbar => {
                     use crate::settings::Tool;
-                    section(ui, "Menu bar", &mut |ui| {
+                    card(ui, "Menu bar", |ui| {
                         ui.checkbox(&mut self.s.show_menubar, "Show the menu bar");
-                        hint(ui, "Hidden, its menus fold into the menu button on the toolbar. Ctrl+M switches.");
+                        hint(ui, "Hidden, its menus fold into the toolbar's menu button (Ctrl+M).");
                     });
-                    let tools = self.s.toolbar.clone();
-                    let tex: Vec<Option<egui::TextureHandle>> = tools.iter().map(|t| if t.icons().0.is_empty() { None } else { self.named_icon(ui.ctx(), t.icons().0) }).collect();
-                    section(ui, "Toolbar", &mut |ui| {
-                        let mut op: Option<(usize, i32)> = None; // -1 up, +1 down, 0 remove
-                        let n = self.s.toolbar.len();
+                    let tex: Vec<(Tool, Option<egui::TextureHandle>)> = Tool::ALL.iter().map(|t| (*t, if t.icons().0.is_empty() { None } else { self.named_icon(ui.ctx(), t.icons().0) })).collect();
+                    card(ui, "Toolbar", |ui| {
                         let fg = v.text_color();
-                        for (i, t) in self.s.toolbar.clone().into_iter().enumerate() {
-                            let field = t == Tool::QuickConnect;
-                            let row_fill = if field { v.selection.bg_fill.gamma_multiply(0.18) } else { Color32::TRANSPARENT };
-                            // Retro: solid, the accent mixed into the card.
-                            let row_fill = if field && retro { palette::mix(card_fill, v.selection.bg_fill, 0.18) } else { row_fill };
-                            egui::Frame::NONE.fill(row_fill).corner_radius(r_button()).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.set_width(ui.available_width());
-                                    let (r, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
-                                    match (&tex[i], t) {
-                                        (Some(tx), _) => paint_tex(ui.painter(), tx, r.shrink(1.0), fg),
-                                        (None, Tool::Menu) => {
-                                            let c = r.center();
-                                            for dy in [-4.0f32, 0.0, 4.0] {
-                                                ui.painter().line_segment([c + Vec2::new(-6.0, dy), c + Vec2::new(6.0, dy)], Stroke::new(1.6, fg));
-                                            }
-                                        }
-                                        (None, Tool::Separator) => {
-                                            let c = r.center();
-                                            ui.painter().line_segment([c - Vec2::new(0.0, 7.0), c + Vec2::new(0.0, 7.0)], Stroke::new(1.5, weak));
-                                        }
-                                        (None, _) => {
-                                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, t.icons().1, fonts::ui_font(11.0), fg);
-                                        }
-                                    }
-                                    ui.label(if field { egui::RichText::new(t.label()).strong() } else { egui::RichText::new(t.label()) });
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        ui.spacing_mut().item_spacing.x = 4.0;
-                                        ui.allocate_ui_with_layout(Vec2::new(28.0, 22.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            ui.set_min_width(28.0);
-                                            if !t.fixed() && rivet_look::widgets::trash_button(ui).on_hover_text("Remove from the toolbar").clicked() {
-                                                op = Some((i, 0));
-                                            }
-                                        });
-                                        if rivet_look::widgets::arrow_button(ui, false, i + 1 < n).on_hover_text("Move down").clicked() {
-                                            op = Some((i, 1));
-                                        }
-                                        if rivet_look::widgets::arrow_button(ui, true, i > 0).on_hover_text("Move up").clicked() {
-                                            op = Some((i, -1));
-                                        }
-                                    });
-                                });
-                            });
-                        }
-                        if let Some((i, dir)) = op {
-                            match dir {
-                                0 => {
-                                    self.s.toolbar.remove(i);
+                        rivet_look::toolbar::editor(ui, &mut self.s.toolbar, &Tool::ALL, &Tool::default_layout(), |ui, r, t| {
+                            match (tex.iter().find(|(x, _)| *x == t).and_then(|(_, tx)| tx.as_ref()), t.shared_icon()) {
+                                (Some(tx), _) => paint_tex(ui.painter(), tx, r.shrink(1.0), fg),
+                                (None, Some(g)) => rivet_look::glyphs::paint(ui.painter(), r.shrink(1.0), g, fg),
+                                (None, None) => {
+                                    let c = r.center();
+                                    ui.painter().line_segment([c - Vec2::new(0.0, 7.0), c + Vec2::new(0.0, 7.0)], Stroke::new(1.5, weak));
                                 }
-                                -1 => self.s.toolbar.swap(i, i - 1),
-                                _ => self.s.toolbar.swap(i, i + 1),
-                            }
-                        }
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            let missing: Vec<Tool> = Tool::ALL.into_iter().filter(|t| *t == Tool::Separator || !self.s.toolbar.contains(t)).collect();
-                            egui::ComboBox::from_id_salt("ftp-toolbar-add").selected_text("Add a button…").width(220.0).show_ui(ui, |ui| {
-                                super::menus::menu_style(ui);
-                                for t in missing {
-                                    if ui.selectable_label(false, t.label()).clicked() {
-                                        self.s.toolbar.push(t);
-                                    }
-                                }
-                            });
-                            if ui.button("Reset to Default").clicked() {
-                                self.s.toolbar = Tool::default_layout();
                             }
                         });
                         ui.add_space(6.0);
-                        hint(ui, "Buttons before Quick Connect sit on its left, the rest on its right. Right-click the toolbar to come back here.");
+                        hint(ui, "Buttons before Quick Connect sit on its left, the rest on its right.");
                     });
                 }
                 Page::Transfers => {
-                    section(ui, "Sending files", &mut |ui| {
-                        grid(ui, "ftp-send", &mut |ui| {
+                    card(ui, "Sending files", |ui| {
+                        grid(ui, "ftp-send", |ui| {
                             ui.label("If it's already there");
                             ui.horizontal(|ui| {
                                 ui.selectable_value(&mut self.s.on_exists, OnExists::Ask, "Ask");
@@ -316,12 +154,12 @@ impl FtpApp {
                         v.dedup_by(|a, b| a.0 == b.0);
                         v
                     };
-                    section(ui, "Editing server files", &mut |ui| {
-                        grid(ui, "ftp-edit", &mut |ui| {
+                    card(ui, "Editing server files", |ui| {
+                        grid(ui, "ftp-edit", |ui| {
                             ui.label("Open them with");
                             let current = editors.iter().find(|(id, _)| *id == self.s.editor).map(|(_, n)| n.clone()).unwrap_or_else(|| "The default app for each type".into());
                             egui::ComboBox::from_id_salt("ftp-editor").width(260.0).selected_text(current).show_ui(ui, |ui| {
-                                super::menus::menu_style(ui);
+                                rivet_menu::menu_style(ui);
                                 if ui.selectable_label(self.s.editor.is_empty(), "The default app for each type").clicked() {
                                     self.s.editor.clear();
                                 }
@@ -335,14 +173,14 @@ impl FtpApp {
                             ui.end_row();
                         });
                         ui.add_space(8.0);
-                        hint(ui, "Right-click a file on the server and choose Open in Editor (or press F4). Each time you save, it goes back to the server; if someone changed the server's copy in the meantime, you're asked first.");
+                        hint(ui, "Open a server file with F4, and each save goes back to the server.");
                     });
-                    section(ui, "Deleting", &mut |ui| {
+                    card(ui, "Deleting", |ui| {
                         ui.checkbox(&mut self.s.confirm_delete, "Ask before deleting files on the server");
                         hint(ui, "Files deleted on a server can't be brought back.");
                     });
-                    section(ui, "This computer", &mut |ui| {
-                        grid(ui, "ftp-local", &mut |ui| {
+                    card(ui, "This computer", |ui| {
+                        grid(ui, "ftp-local", |ui| {
                             ui.label("Start in");
                             ui.horizontal(|ui| {
                                 ui.selectable_value(&mut self.s.remember_local, true, "Where you left off");
@@ -357,7 +195,7 @@ impl FtpApp {
                     let items = self.store.items.clone();
                     let current = self.conn.as_ref().map(|c| c.name.clone());
                     let server_icon = self.named_icon(ui.ctx(), &["network-server-symbolic", "network-workgroup-symbolic"]);
-                    section(ui, "Saved connections", &mut |ui| {
+                    card(ui, "Saved connections", |ui| {
                         if items.is_empty() {
                             hint(ui, "None yet.");
                         }
@@ -406,11 +244,11 @@ impl FtpApp {
                             }
                         });
                     });
-                    let store_path = tilde(&self.store.path);
-                    let ssh_path = tilde(&self.store.ssh_config_path());
+                    let store_path = rivet_xdg::text::tidy_path(&self.store.path);
+                    let ssh_path = rivet_xdg::text::tidy_path(&self.store.ssh_config_path());
                     let example = items.iter().find(|c| c.ssh_config_block().is_some()).map(|c| c.alias()).unwrap_or_else(|| "NAME".into());
-                    section(ui, "From a terminal", &mut |ui| {
-                        grid(ui, "ftp-term", &mut |ui| {
+                    card(ui, "From a terminal", |ui| {
+                        grid(ui, "ftp-term", |ui| {
                             ui.label("Log in with ssh");
                             chip(ui, &format!("rivet-ftp ssh {example}"));
                             ui.end_row();
@@ -419,12 +257,12 @@ impl FtpApp {
                             ui.end_row();
                         });
                         ui.add_space(10.0);
-                        hint(ui, "Put the Include line near the top of ~/.ssh/config, and saved connections answer to their short names. Rivet FTP rewrites that file whenever you save a connection.");
+                        hint(ui, "Put the Include line near the top of ~/.ssh/config.");
                     });
-                    section(ui, "Where they're kept", &mut |ui| {
+                    card(ui, "Where they're kept", |ui| {
                         ui.label(egui::RichText::new(&store_path).monospace().size(12.5));
                         ui.add_space(2.0);
-                        hint(ui, "Plain text that only you can read. Passwords are never written there: SSH logins use your keys or ssh agent.");
+                        hint(ui, "Plain text that only you can read, with no passwords in it.");
                     });
                 }
                 Page::Keys => {
@@ -434,15 +272,15 @@ impl FtpApp {
                     let key_icon = self.named_icon(ui.ctx(), &["dialog-password-symbolic", "channel-secure-symbolic", "security-high-symbolic"]);
                     let users: Vec<Vec<String>> = keys.iter().map(|k| self.key_users(k)).collect();
                     let mut copy_id: Option<String> = None;
-                    section(ui, "Your keys", &mut |ui| {
+                    card(ui, "Your keys", |ui| {
                         if loading && keys.is_empty() {
                             ui.horizontal(|ui| {
-                                ui.add(egui::Spinner::new().size(14.0));
+                                rivet_look::widgets::spinner(ui);
                                 ui.label(egui::RichText::new("Looking in ~/.ssh…").color(weak));
                             });
                         } else if keys.is_empty() {
                             ui.label("You don't have any SSH keys yet.");
-                            hint(ui, "A key lets you log in to servers without a password. Make one below, then add it to your servers.");
+                            hint(ui, "A key logs you in to servers without a password.");
                         }
                         for (i, k) in keys.iter().enumerate() {
                             if i > 0 {
@@ -464,14 +302,18 @@ impl FtpApp {
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 6.0;
                                         ui.label(egui::RichText::new(&k.name).strong());
-                                        badge(ui, &k.kind_label(), false);
+                                        rivet_look::widgets::tag(ui, &k.kind_label(), weak);
                                         match k.passphrase {
-                                            Some(true) => badge(ui, "Passphrase", false),
-                                            Some(false) => badge(ui, "No passphrase", false),
+                                            Some(true) => {
+                                                rivet_look::widgets::tag(ui, "Passphrase", weak);
+                                            }
+                                            Some(false) => {
+                                                rivet_look::widgets::tag(ui, "No passphrase", weak);
+                                            }
                                             None => {}
                                         }
                                         if k.in_agent {
-                                            badge(ui, "In ssh agent", true);
+                                            rivet_look::widgets::tag(ui, "In ssh agent", v.selection.bg_fill);
                                         }
                                     });
                                     let mut line = String::new();
@@ -491,15 +333,15 @@ impl FtpApp {
                                 });
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
-                                if ui.add_enabled(k.public.is_some(), egui::Button::new("Copy Public Key")).on_hover_text("The public half is safe to share: paste it into a server's or a code host's list of keys").clicked()
+                                if ui.add_enabled(k.public.is_some(), egui::Button::new("Copy Public Key")).on_hover_text("Safe to share: paste it into a server's list of keys").clicked()
                                     && let Some(pk) = &k.public
                                 {
                                     ui.ctx().copy_text(pk.clone());
-                                    self.note = Some((format!("Copied the public key of {}", k.name), false));
+                                    self.say(format!("Copied the public key of {}", k.name), false);
                                 }
                                 ui.add_enabled_ui(k.public.is_some() && !sftp.is_empty(), |ui| {
                                     ui.menu_button("Add to Server", |ui| {
-                                        super::menus::menu_style(ui);
+                                        rivet_menu::menu_style(ui);
                                         ui.label(egui::RichText::new("Opens a terminal: log in once with your password").small().color(weak));
                                         ui.separator();
                                         for c in &sftp {
@@ -526,41 +368,34 @@ impl FtpApp {
                             }
                         });
                     });
-                    section(ui, "How keys are used", &mut |ui| {
-                        hint(ui, "Choose a key for each connection in its settings (Edit…). Without one, ssh tries your ssh agent and its usual keys.");
+                    card(ui, "How keys are used", |ui| {
+                        hint(ui, "Choose a key in each connection's settings; without one, ssh tries its usual keys.");
                         ui.add_space(4.0);
-                        hint(ui, "Keys stay in ~/.ssh. Rivet FTP never sends a private key anywhere; Add to Server sends only the public half.");
+                        hint(ui, "Rivet FTP never sends a private key anywhere.");
                     });
                     if let Some(cmd) = copy_id
                         && let Err(e) = rivet_xdg::launch::run_shell(&cmd, None, true)
                     {
-                        self.note = Some((format!("Couldn't open a terminal: {e}"), true));
+                        self.say(format!("Couldn't open a terminal: {e}"), true);
                     }
                 }
-                Page::About => {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(24.0);
-                        if let Some(t) = &about_icon {
-                            ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(96.0)));
-                        }
-                        ui.add_space(10.0);
-                        ui.label(egui::RichText::new("Rivet FTP").size(22.0).strong());
-                        ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(weak));
-                        ui.add_space(14.0);
-                        ui.label("Transfer files to and from your servers, side by side.");
-                        ui.label(egui::RichText::new("Built on Rivet Files. No GTK or Qt.").color(weak));
-                        ui.add_space(14.0);
-                        ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
-                    });
+                Page::Keyboard => {
+                    let mut rows: Vec<(&str, String)> = vec![("Move through the list", "Up / Down".into()), ("Extend the selection", "Shift+Up / Down".into()), ("Open a folder, or send a file across", "Enter".into())];
+                    for (_, _, c) in GLOBAL.iter().chain(LIST) {
+                        rows.push((cmd_label(*c), shortcut_for(*c)));
+                    }
+                    let keys: Vec<(&str, &str)> = rows.iter().map(|(w, k)| (*w, k.as_str())).collect();
+                    card(ui, "Keys", |ui| prefs::keys(ui, "ftp-keys", &keys));
                 }
+                Page::About => prefs::about(ui, about_icon.as_ref(), "Rivet FTP", env!("CARGO_PKG_VERSION"), "Transfer files to and from your servers, side by side."),
             }
             if let Some(name) = remove
                 && let Some(gone) = self.store.remove(&name)
             {
-                self.note = Some(match self.store.save() {
-                    Ok(()) => (format!("Removed \"{}\".", gone.name), false),
-                    Err(e) => (format!("Couldn't save: {e}"), true),
-                });
+                match self.store.save() {
+                    Ok(()) => self.say(format!("Removed \"{}\".", gone.name), false),
+                    Err(e) => self.say(format!("Couldn't save: {e}"), true),
+                }
             }
             if let Some(name) = edit
                 && let Some(c) = self.store.find(&name)
@@ -589,57 +424,6 @@ impl FtpApp {
             self.s.save();
         }
     }
-
-    fn keys_window(&mut self, ctx: &egui::Context) {
-        let chrome = self.chrome(ctx, "Keyboard Shortcuts", &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"]);
-        let area = ctx.content_rect().shrink(6.0);
-        let mut win = std::mem::replace(&mut self.keys_win, windows::WinState::new(1, Vec2::ZERO));
-        let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(440.0, 420.0), |ui| {
-            let v = ui.visuals().clone();
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let mut rows: Vec<(&str, String)> = vec![
-                    ("Move through the list", "Up / Down".into()),
-                    ("Extend the selection", "Shift+Up / Down".into()),
-                    ("Open a folder, or send a file across", "Enter".into()),
-                ];
-                for (_, _, c) in GLOBAL.iter().chain(LIST) {
-                    rows.push((cmd_label(*c), shortcut_for(*c)));
-                }
-                egui::Grid::new("ftp-keys").num_columns(2).spacing([28.0, 10.0]).striped(false).show(ui, |ui| {
-                    for (what, keys) in rows {
-                        ui.label(what);
-                        egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_xs()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
-                            ui.label(egui::RichText::new(keys).monospace());
-                        });
-                        ui.end_row();
-                    }
-                });
-            });
-        });
-        self.keys_win = win;
-        if !shown.open {
-            self.keys_open = false;
-        }
-    }
-
-    /// The look, from the settings and (when followed) the desktop's colors.
-    pub(super) fn look(&self) -> (theme::Mode, Color32, Option<&palette::Palette>) {
-        let pal = palette::shown(self.palette.as_ref(), self.s.follow_desktop_colors);
-        let a = self.s.accent;
-        let accent = pal.and_then(|p| p.accent).unwrap_or(Color32::from_rgb(a[0], a[1], a[2]));
-        (self.s.theme, accent, pal)
-    }
-}
-
-/// A small rounded tag ("ED25519", "In ssh agent"); `accent` colors it.
-fn badge(ui: &mut egui::Ui, text: &str, accent: bool) {
-    let v = ui.visuals().clone();
-    let (fill, fg) = if accent { (palette::mix(v.faint_bg_color, v.selection.bg_fill, 0.35), v.text_color()) } else { (palette::mix(v.faint_bg_color, v.text_color(), 0.08), v.weak_text_color()) };
-    // Retro: outlined in ink, like a sticker.
-    let line = if rivet_look::style::retro(ui.ctx()) { Stroke::new(1.5, retro_line(&v)) } else { Stroke::NONE };
-    egui::Frame::NONE.fill(fill).corner_radius(r_xs()).stroke(line).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
-        ui.label(egui::RichText::new(text).size(11.0).color(fg));
-    });
 }
 
 /// A command in a quiet box, with a Copy button beside it.
@@ -695,13 +479,5 @@ fn cmd_label(c: Cmd) -> &'static str {
         Cmd::ClearFinished => "Clear finished transfers",
         Cmd::Shortcuts => "Keyboard shortcuts",
         Cmd::About => "About",
-    }
-}
-
-fn tilde(p: &std::path::Path) -> String {
-    let home = rivet_xdg::places::home();
-    match p.strip_prefix(&home) {
-        Ok(rest) => format!("~/{}", rest.display()),
-        Err(_) => p.display().to_string(),
     }
 }

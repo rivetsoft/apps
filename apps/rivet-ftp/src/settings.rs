@@ -1,13 +1,10 @@
-//! Rivet FTP's preferences, kept in `~/.config/rivet-ftp/settings` as plain `key=value` lines.
-//! Checks (screenshot runs) start from the defaults and never save.
+//! Rivet FTP's preferences, kept in `~/.config/rivet-ftp/settings` as plain `key=value` lines by
+//! `rivet_xdg::settings`, which keeps keys it doesn't know. Checks (screenshot runs) start from the
+//! defaults and never save.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use rivet_look::live::Appearance;
 
-use rivet_look::theme::Mode;
-
-/// Set for screenshot runs: settings are never written.
-pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
+pub const PROGRAM: &str = "rivet-ftp";
 
 /// One thing on the toolbar. The quick-connect field and the menu button can be moved but
 /// not removed; the menu button shows only while the menu bar is hidden.
@@ -117,13 +114,13 @@ impl Tool {
     pub fn icons(self) -> (&'static [&'static str], &'static str) {
         use Tool::*;
         match self {
-            Menu => (&[], "≡"),
+            Menu => (&[], "Menu"),
             Connections => (&["network-server-symbolic", "network-workgroup-symbolic", "folder-remote-symbolic"], "Sites"),
             NewConnection => (&["list-add-symbolic", "bookmark-new-symbolic", "list-add"], "+"),
             QuickConnect => (&["network-server-symbolic", "network-workgroup-symbolic"], "…"),
-            Disconnect => (&["network-offline-symbolic", "process-stop-symbolic", "window-close-symbolic"], "×"),
+            Disconnect => (&["network-offline-symbolic", "process-stop-symbolic", "window-close-symbolic"], "Disconnect"),
             Up => (&["go-up-symbolic", "go-up"], "Up"),
-            Refresh => (&["view-refresh-symbolic", "view-refresh"], "⟳"),
+            Refresh => (&["view-refresh-symbolic", "view-refresh"], "Reload"),
             Home => (&["user-home-symbolic", "go-home-symbolic", "user-home"], "Home"),
             ServerHome => (&["folder-remote-symbolic", "network-server-symbolic"], "Srv"),
             NewFolder => (&["folder-new-symbolic", "folder-new"], "+"),
@@ -138,10 +135,42 @@ impl Tool {
         }
     }
 
+    /// Rivet's own glyph for the button, when the icon theme has no icon for it.
+    pub fn shared_icon(self) -> Option<rivet_look::glyphs::Glyph> {
+        use rivet_look::glyphs::Glyph;
+        use Tool::*;
+        Some(match self {
+            Menu => Glyph::Menu,
+            NewConnection | NewFolder => Glyph::Add,
+            Disconnect => Glyph::Close,
+            Up | Upload => Glyph::Up,
+            Download => Glyph::Down,
+            Refresh => Glyph::Refresh,
+            Properties => Glyph::Info,
+            Preferences => Glyph::Settings,
+            _ => return None,
+        })
+    }
+
     pub fn from_id(s: &str) -> Option<Tool> {
         // "info" was the old name of Properties.
         let s = if s == "info" { "properties" } else { s };
         Tool::ALL.into_iter().find(|t| t.id() == s)
+    }
+}
+
+impl rivet_look::toolbar::Item for Tool {
+    fn label(self) -> &'static str {
+        Tool::label(self)
+    }
+    fn anchor(self) -> bool {
+        self == Tool::QuickConnect
+    }
+    fn fixed(self) -> bool {
+        Tool::fixed(self)
+    }
+    fn repeats(self) -> bool {
+        self == Tool::Separator
     }
 }
 
@@ -168,13 +197,8 @@ pub enum OnExists {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
-    pub theme: Mode,
-    pub accent: [u8; 3],
-    pub follow_desktop_colors: bool,
-    /// Modern or Retro of its own (None follows the desktop's).
-    pub style: Option<rivet_look::style::Style>,
-    /// Text size in points; 0 follows the desktop's.
-    pub text_size: f32,
+    /// The style, light or dark, the accent, the desktop's colors and the text size.
+    pub look: Appearance,
     pub show_menubar: bool,
     pub show_sidebar: bool,
     pub show_queue: bool,
@@ -192,127 +216,81 @@ pub struct Settings {
     pub toolbar: Vec<Tool>,
     /// Sidebar categories shown folded up.
     pub collapsed: Vec<String>,
+    /// The file as it was read, so keys this version doesn't know are written back unchanged.
+    file: rivet_xdg::settings::Settings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings {
-            theme: Mode::System,
-            accent: [0x35, 0x84, 0xe4],
-            follow_desktop_colors: true,
-            style: None,
-            text_size: 0.0,
-            show_menubar: true,
-            show_sidebar: true,
-            show_queue: true,
-            show_hidden: false,
-            on_exists: OnExists::Ask,
-            double_click_sends: true,
-            confirm_delete: true,
-            clear_finished: false,
-            remember_local: true,
-            last_local: String::new(),
-            editor: String::new(),
-            toolbar: Tool::default_layout(),
-            collapsed: Vec::new(),
-        }
+        Settings::from_file(rivet_xdg::settings::Settings::default())
     }
 }
 
-fn path() -> PathBuf {
-    rivet_xdg::places::config_home().join("rivet-ftp/settings")
+/// Settings are never written from now on (screenshot runs and checks).
+pub fn hold() {
+    rivet_xdg::settings::hold();
+}
+
+/// Whether settings, passwords and keys are left alone (screenshot runs and checks).
+pub fn held() -> bool {
+    rivet_xdg::settings::held()
 }
 
 impl Settings {
     pub fn load() -> Settings {
-        let mut s = Settings::default();
-        let Ok(text) = std::fs::read_to_string(path()) else { return s };
-        for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
-            let v = v.trim();
-            let b = v == "true";
-            match k.trim() {
-                "theme" => s.theme = match v { "light" => Mode::Light, "dark" => Mode::Dark, _ => Mode::System },
-                "accent" => {
-                    if let Some(c) = parse_hex(v) {
-                        s.accent = c;
-                    }
-                }
-                "follow_desktop_colors" => s.follow_desktop_colors = b,
-                "style" => s.style = rivet_look::style::parse_override(v),
-                "text_size" => s.text_size = v.parse::<f32>().unwrap_or(0.0).clamp(0.0, 24.0),
-                "show_menubar" => s.show_menubar = b,
-                "show_sidebar" => s.show_sidebar = b,
-                "show_queue" => s.show_queue = b,
-                "show_hidden" => s.show_hidden = b,
-                "on_exists" => s.on_exists = match v { "replace" => OnExists::Replace, "skip" => OnExists::Skip, _ => OnExists::Ask },
-                "double_click_sends" => s.double_click_sends = b,
-                "confirm_delete" => s.confirm_delete = b,
-                "clear_finished" => s.clear_finished = b,
-                "remember_local" => s.remember_local = b,
-                "last_local" => s.last_local = v.to_string(),
-                "editor" => s.editor = v.to_string(),
-                "toolbar" => s.toolbar = parse_toolbar(v),
-                // Names are kept apart by the unit separator, which no one types.
-                "collapsed" => s.collapsed = v.split('\u{1f}').filter(|x| !x.is_empty()).map(str::to_string).collect(),
-                _ => {}
-            }
-        }
-        s
+        Settings::from_file(rivet_xdg::settings::Settings::load(PROGRAM))
     }
 
-    pub fn save(&self) {
-        if NO_SAVE.load(Ordering::Relaxed) {
-            return;
+    fn from_file(f: rivet_xdg::settings::Settings) -> Settings {
+        Settings {
+            look: Appearance::load(&f),
+            show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
+            show_sidebar: f.flag("show_sidebar", true),
+            show_queue: f.flag("show_queue", true),
+            show_hidden: f.flag("show_hidden", false),
+            on_exists: match f.get("on_exists") {
+                Some("replace") => OnExists::Replace,
+                Some("skip") => OnExists::Skip,
+                _ => OnExists::Ask,
+            },
+            double_click_sends: f.flag("double_click_sends", true),
+            confirm_delete: f.flag("confirm_delete", true),
+            clear_finished: f.flag("clear_finished", false),
+            remember_local: f.flag("remember_local", true),
+            last_local: f.text_or("last_local", ""),
+            editor: f.text_or("editor", ""),
+            toolbar: f.get("toolbar").map(parse_toolbar).unwrap_or_else(Tool::default_layout),
+            // Names are kept apart by the unit separator, which no one types.
+            collapsed: f.text_or("collapsed", "").split('\u{1f}').filter(|x| !x.is_empty()).map(str::to_string).collect(),
+            file: f,
         }
-        let theme = match self.theme {
-            Mode::System => "system",
-            Mode::Light => "light",
-            Mode::Dark => "dark",
-        };
+    }
+
+    pub fn save(&mut self) {
         let on_exists = match self.on_exists {
             OnExists::Ask => "ask",
             OnExists::Replace => "replace",
             OnExists::Skip => "skip",
         };
-        let [r, g, b] = self.accent;
-        let text = format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nshow_menubar={}\nshow_sidebar={}\nshow_queue={}\nshow_hidden={}\non_exists={on_exists}\ndouble_click_sends={}\nconfirm_delete={}\nclear_finished={}\nremember_local={}\nlast_local={}\neditor={}\ntoolbar={}\ncollapsed={}\n",
-            self.follow_desktop_colors, rivet_look::style::override_name(self.style),
-            self.text_size,
-            self.show_menubar,
-            self.show_sidebar,
-            self.show_queue,
-            self.show_hidden,
-            self.double_click_sends,
-            self.confirm_delete,
-            self.clear_finished,
-            self.remember_local,
-            self.last_local.replace('\n', ""),
-            self.editor.replace('\n', ""),
-            self.toolbar.iter().map(|t| t.id()).collect::<Vec<_>>().join(","),
-            self.collapsed.iter().map(|c| c.replace(['\n', '\u{1f}'], " ")).collect::<Vec<_>>().join("\u{1f}"),
-        );
-        let p = path();
-        if let Some(dir) = p.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let tmp = p.with_extension("tmp");
-        let mut kept = rivet_xdg::settings::Settings::read(&p);
-        kept.update(&text);
-        if std::fs::write(&tmp, kept.text()).is_ok() {
-            let _ = std::fs::rename(&tmp, &p);
+        let f = &mut self.file;
+        self.look.store(f);
+        f.set(rivet_menu::bar::KEY, self.show_menubar);
+        f.set("show_sidebar", self.show_sidebar);
+        f.set("show_queue", self.show_queue);
+        f.set("show_hidden", self.show_hidden);
+        f.set("on_exists", on_exists);
+        f.set("double_click_sends", self.double_click_sends);
+        f.set("confirm_delete", self.confirm_delete);
+        f.set("clear_finished", self.clear_finished);
+        f.set("remember_local", self.remember_local);
+        f.set("last_local", self.last_local.replace('\n', ""));
+        f.set("editor", self.editor.replace('\n', ""));
+        f.set("toolbar", self.toolbar.iter().map(|t| t.id()).collect::<Vec<_>>().join(","));
+        f.set("collapsed", self.collapsed.iter().map(|c| c.replace(['\n', '\u{1f}'], " ")).collect::<Vec<_>>().join("\u{1f}"));
+        if let Err(e) = self.file.save(PROGRAM) {
+            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
         }
     }
-}
-
-fn parse_hex(s: &str) -> Option<[u8; 3]> {
-    let h = s.strip_prefix('#')?;
-    if h.len() != 6 {
-        return None;
-    }
-    let n = u32::from_str_radix(h, 16).ok()?;
-    Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
 }
 
 #[cfg(test)]
@@ -329,9 +307,19 @@ mod tests {
     }
 
     #[test]
-    fn hex_colors() {
-        assert_eq!(parse_hex("#3584e4"), Some([0x35, 0x84, 0xe4]));
-        assert_eq!(parse_hex("3584e4"), None);
-        assert_eq!(parse_hex("#zzz"), None);
+    fn old_files_read_as_they_are_and_keep_unknown_keys() {
+        let f = rivet_xdg::settings::Settings::parse("theme=dark\naccent=#3584e4\nshow_menubar=false\non_exists=skip\ntoolbar=menu,upload\ncollapsed=A\u{1f}B\nfuture_key=1\n");
+        let mut s = Settings::from_file(f);
+        assert_eq!(s.look.mode, rivet_look::theme::Mode::Dark);
+        assert_eq!(s.look.accent, [0x35, 0x84, 0xe4]);
+        assert!(!s.show_menubar);
+        assert_eq!(s.on_exists, OnExists::Skip);
+        assert_eq!(s.collapsed, vec!["A".to_string(), "B".to_string()]);
+        assert_eq!(s.toolbar, vec![Tool::Menu, Tool::Upload, Tool::QuickConnect]);
+        s.show_hidden = true;
+        let look = s.look;
+        look.store(&mut s.file);
+        assert_eq!(s.file.get("future_key"), Some("1"));
+        assert!(Settings::default().show_menubar);
     }
 }
